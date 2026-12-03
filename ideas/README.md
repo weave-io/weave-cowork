@@ -1,0 +1,55 @@
+# Ideas
+
+What we're thinking about building in CoWork but haven't decided on yet. Each idea has its own folder, so it can
+grow there: research notes, mockups and its open questions, until the user decides on it.
+
+Planned and agreed work doesn't live here. The plan of action is `mockups/cowork/plan-of-action.html`, the sandbox
+stages are in `mockups/cowork/foundations-roadmap.html`, and agreed work becomes build briefs in `docs/build/`.
+
+## The ideas
+
+| Idea | Status | Contexts | Came from |
+|------|--------|----------|-----------|
+| [Tasks: threads that agents take from a queue](tasks/README.md) | seed | Conversation, Agents, Runners | Vercel board |
+| [Thread states and labels you can wait on](thread-states-and-labels/README.md) | seed | Conversation | Linear's agent sessions, Vercel board |
+| [Agents that start themselves](agents-that-start-themselves/README.md) | seed | Agents, Conversation | Vercel board, the collaboration plan |
+| [Threads that sync with GitHub, Slack and Linear](sync-with-other-tools/README.md) | seed | Conversation, Identity | Vercel board, the collaboration plan |
+| [CI and deployments that post as themselves](ci-and-deployments-post/README.md) | seed | Identity, Conversation | Vercel board |
+| [CoWork from your own harness and shell](your-own-harness/README.md) | prototype | Identity, Conversation | The collaboration plan, Vercel board |
+| [Quotes and notes on the canvas](quotes-and-notes/README.md) | prototype | Artifacts, Conversation | The collaboration plan |
+| [Documents through connections](documents-and-connections/README.md) | prototype | Projects, Artifacts, Sandboxing | The collaboration plan |
+| [scribe and the library](scribe-and-the-library/README.md) | prototype | Agents, Artifacts | The collaboration plan |
+| [Thousands of threads](thousands-of-threads/README.md) | prototype | Sandboxing, Runners | The collaboration plan |
+| [CoWork's MCP server on the current revision](mcp-current-revision/README.md) | seed | Runners, Agents | The collaboration plan |
+| [Messages that never get lost](messages-never-lost/README.md) | prototype | Conversation | The foundations plan (stage 2) |
+| [Knowing who's there](knowing-whos-there/README.md) | prototype | Conversation, Voice | The foundations plan (stage 3) |
+| [Calls and screens in any thread](calls-in-threads/README.md) | prototype | Voice, Agents | The foundations plan (stage 4) |
+| [Pools for every cloud](pools-for-every-cloud/README.md) | prototype | Sandboxing | The foundations plan |
+
+Research behind several ideas is in [`sources/`](sources/).
+
+## How an idea moves
+
+| Status | Means | What happens next |
+|--------|-------|-------------------|
+| **seed** | Written down. Nothing checked yet. | Someone fleshes it out: facts from the code and by trying things, what others do. |
+| **shaping** | Being fleshed out. | Its unknowns are written as options with costs and a recommendation. |
+| **prototype** | A clickable prototype exists in `mockups/cowork/`, and its unknowns are written up. | The user decides. |
+| **agreed** | The user said yes, to the whole idea or a part of it (say which). | It becomes briefs and PRs, as AGENTS.md says. |
+| **built** | Shipped. The idea links its PRs. | Nothing. Keep the page as the record of why. |
+| **parked** | Not now. The page says why and what would bring it back. | Look again when that happens. |
+| **dropped** | No. The page says why. | Nothing. Keep it so nobody proposes it again without knowing why. |
+
+Only the user moves an idea to **agreed**, **parked** or **dropped**. Agents may add ideas as **seed**, flesh them
+out, and build prototypes.
+
+## Writing an idea
+
+- One folder per idea, named for what it does (`tasks`, not `board-tasks` or `idea-7`), with a `README.md` from
+  [`_template.md`](_template.md). Mockups for it go in `mockups/cowork/` and are linked from the page.
+- Use the settled words from AGENTS.md. An idea that needs a new word lists it under "New words" as proposed. It's
+  settled only once the user agrees, and then it goes into AGENTS.md.
+- Say where the idea came from, with links. Ideas from other products say what that product does, not what we
+  assume it does.
+- Keep the index above and the page's status in step, and add a line to its History whenever it moves.
+- Invented data only: Alex, Rosa, Sam, Lumen Labs, #checkout-app.
