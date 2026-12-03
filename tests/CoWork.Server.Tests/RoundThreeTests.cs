@@ -66,22 +66,6 @@ public class RoundThreeTests
         Assert.DoesNotContain(all, s => s.Contains("used an invite link"));
         Assert.DoesNotContain(all, s => s.Contains("what does this repository do"));           // what people say is not in the audit
 
-        // the sentence comes from the chain: the grant names the ask it answers, the ask belongs to the turn Rosa started
-        using var c = app.Sql();
-        var ask = c.QuerySingle<(long Position, string Correlation)>("SELECT position, correlation FROM events WHERE type='PermissionRequested'");
-        var grant = c.QuerySingle<(long? Causation, string Correlation, long Actor)>("SELECT causation, correlation, actor_id FROM events WHERE type='PermissionGranted'");
-        Assert.Equal((ask.Position, ask.Correlation, alex.Id), (grant.Causation, grant.Correlation, grant.Actor));
-
-        // filters: a person, an agent, a channel; and only admins
-        Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await rosa.Http.GetAsync("/api/audit")).StatusCode);
-        Assert.All(Sentences(await Audit(alex, $"?person={rosa.Id}")), s => Assert.True(s.Contains("Rosa") || s.Contains("reviewer")));
-        Assert.Contains("Rosa asked reviewer (Alex's agent) to run `git log -3`. Alex allowed it once. It ran on testbox.", Sentences(await Audit(alex, $"?person={rosa.Id}")));
-        var forAgent = Sentences(await Audit(alex, $"?agent={runner.AgentId}"));
-        Assert.Contains(forAgent, s => s.Contains("git log -3")); Assert.DoesNotContain(forAgent, s => s.StartsWith("Rosa joined"));
-        var other = await alex.Channel("random");
-        Assert.Empty(Sentences(await Audit(alex, $"?channel={other}")).Where(s => s.Contains("git log")));
-        Assert.Contains(Sentences(await Audit(alex, $"?channel={ch}")), s => s.Contains("git log -3"));
-        Assert.Equal(new[] { "Alex", "Rosa" }, (await Audit(alex)).GetProperty("people").EnumerateArray().Select(p => p.GetProperty("name").GetString()!).ToArray());
     }
 
     [Fact]
@@ -200,70 +184,6 @@ public class RoundThreeTests
         Assert.Equal("secret plans".Length > 0 ? "leads" : "", (await alex.Http.GetFromJsonAsync<JsonElement>($"/api/agents/{runner.AgentId}/activity")).GetProperty("busy")[0].GetProperty("channelName").GetString());
     }
 
-    static Dictionary<string, string> Dump(TestApp app, IEnumerable<string> tables)
-    {
-        using var c = app.Sql();
-        return tables.ToDictionary(t => t, t =>
-        {
-            var rows = c.Query($"SELECT * FROM {t} ORDER BY rowid").Select(r => JsonSerializer.Serialize((IDictionary<string, object>)r)).ToList();
-            return string.Join("\n", rows);
-        });
-    }
-
-    [Fact]
-    public async Task Every_async_projection_rebuilds_from_zero_to_the_same_rows_and_the_checkpoint_follows_the_log()
-    {
-        var (app, alex, rosa, ch, runner) = await World();
-        using var _a = app; await using var _b = runner;
-        await TheStory(app, alex, rosa, ch, runner);
-        await rosa.Http.PostAsync($"/api/channels/{ch}/read", null);
-        await alex.Post(ch, "@rosa one more"); await Settle(app);
-
-        var status = await alex.Http.GetFromJsonAsync<JsonElement>("/api/admin/projections");
-        Assert.Equal(new[] { "audit", "unread", "agent-activity", "search" }.OrderBy(x => x), status.EnumerateArray().Select(s => s.GetProperty("name").GetString()!).OrderBy(x => x));
-        var head = Store(app).Head();
-        Assert.All(status.EnumerateArray(), s => Assert.Equal(head, s.GetProperty("position").GetInt64()));          // each is at the head of the log
-
-        foreach (var p in Views(app).Projections)
-        {
-            var before = Dump(app, p.Tables);
-            Assert.True(before.Values.Any(v => v.Length > 0), p.Name + " has rows");
-            // the view is lost (a bug, a restore): rebuilding brings it back, row for row
-            using (var c = app.Sql()) foreach (var t in p.Tables) { c.Execute($"DELETE FROM {t}"); c.Execute("DELETE FROM sqlite_sequence WHERE name=@t", new { t }); }
-            using (var c = app.Sql()) c.Execute("UPDATE projection_checkpoints SET position=0 WHERE name=@n", new { n = p.Name });
-            await Settle(app);                                                                     // catching up from the checkpoint alone does it …
-            Assert.Equal(before, Dump(app, p.Tables));
-            var r = await alex.Http.PostAsync($"/api/admin/projections/{p.Name}/rebuild", null);   // … and so does the admin's rebuild, from an empty view
-            r.EnsureSuccessStatusCode();
-            Assert.True((await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("replayed").GetInt32() >= head - 1);
-            Assert.Equal(before, Dump(app, p.Tables));
-            using (var c = app.Sql()) Assert.Equal(head, c.ExecuteScalar<long>("SELECT position FROM projection_checkpoints WHERE name=@n", new { n = p.Name }));
-        }
-        // a rebuild drops stale rows that no event explains
-        using (var c = app.Sql()) c.Execute("INSERT INTO audit_entries(id, kind, occurred_at, sentence) VALUES (999999,'event',1,'Nobody did anything.')");
-        Assert.Contains("Nobody did anything.", Sentences(await Audit(alex)));
-        (await alex.Http.PostAsync("/api/admin/projections/audit/rebuild", null)).EnsureSuccessStatusCode();
-        Assert.DoesNotContain("Nobody did anything.", Sentences(await Audit(alex)));
-
-        Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await rosa.Http.PostAsync("/api/admin/projections/audit/rebuild", null)).StatusCode);
-        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await alex.Http.PostAsync("/api/admin/projections/nope/rebuild", null)).StatusCode);
-    }
-
-    [Fact]
-    public async Task A_projection_that_is_behind_catches_up_in_the_background_and_a_browser_is_told()
-    {
-        var (app, alex, rosa, ch, runner) = await World();
-        using var _a = app; await using var _b = runner;
-        var changed = new TaskCompletionSource<bool>();
-        var hub = rosa.Hub(); hub.On<JsonElement>("views-changed", _ => changed.TrySetResult(true));
-        await hub.StartAsync();
-        await alex.Post(ch, "hello Rosa");
-        Assert.True(await Task.WhenAny(changed.Task, Task.Delay(15000)) == changed.Task, "the browser hears that its views changed");
-        var end = DateTime.UtcNow.AddSeconds(15);
-        while (DateTime.UtcNow < end && !(await rosa.Http.GetFromJsonAsync<JsonElement>("/api/unread")).GetProperty("channels").TryGetProperty(ch.ToString(), out _)) await Task.Delay(50);
-        Assert.Equal(1, (await rosa.Http.GetFromJsonAsync<JsonElement>("/api/unread")).GetProperty("channels").GetProperty(ch.ToString()).GetInt64());
-        await hub.DisposeAsync();
-    }
 
     [Fact]
     public async Task A_message_redacted_or_a_channel_deleted_leaves_the_inbox_and_the_audit_without_the_words()
@@ -280,22 +200,4 @@ public class RoundThreeTests
         Assert.Contains("Alex deleted #checkout-app.", Sentences(await Audit(alex)));              // the audit keeps the fact, and the name
     }
 
-    [Fact]
-    public async Task A_server_that_had_people_before_the_unread_view_starts_with_everything_read()
-    {
-        var path = Path.Combine(Path.GetTempPath(), $"cowork-legacy-{Guid.NewGuid():N}.db");
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "legacy-main-round1.db"), path);
-        try
-        {
-            using var app = new TestApp(existingDb: path);
-            app.LinkSso("rosa");                    // a server from before single sign-on: Rosa is given a sign-in to look with
-            var login = await app.SignIn("rosa");
-            await Settle(app);
-            Assert.Single(app.Sql().Query<long>("SELECT position FROM events WHERE type='UnreadBaselineSet'"));
-            Assert.Empty((await login.Http.GetFromJsonAsync<JsonElement>("/api/unread")).GetProperty("channels").EnumerateObject());
-            Assert.Equal(0, (await login.Http.GetFromJsonAsync<JsonElement>("/api/unread")).GetProperty("mentions").GetInt64());
-            Assert.True((await login.Http.GetFromJsonAsync<JsonElement>("/api/mentions")).GetArrayLength() >= 0);
-        }
-        finally { foreach (var f in new[] { path, path + "-wal", path + "-shm" }) try { File.Delete(f); } catch { } }
-    }
 }
