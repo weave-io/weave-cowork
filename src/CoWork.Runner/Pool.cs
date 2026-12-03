@@ -212,7 +212,8 @@ public sealed class PoolLink : IAsyncDisposable
             await Must(_podman, TimeSpan.FromMinutes(10), args.ToArray(), new() { ["COWORK_THREAD_TOKEN"] = s.ThreadToken });
             _started[s.SandboxId] = 0;
             Log($"[{_pool.Name}] {s.SandboxId}: {(resume ? "resumed" : "started")} {name} from {s.Template.Image}, {s.Limits.MemoryMb} MB, no network; it may reach {string.Join(", ", Hosts(s).DefaultIfEmpty("only the server"))}");
-            await Report(new SandboxStateReport(s.SandboxId, SandboxStates.Running, null, workspaceMs, t1.ElapsedMilliseconds));
+            // a resume that found no volume started afresh: the server tells the thread, instead of claiming its workspace was kept
+            await Report(new SandboxStateReport(s.SandboxId, SandboxStates.Running, resume && fresh ? SandboxReasons.WorkspaceGone : null, workspaceMs, t1.ElapsedMilliseconds));
         }
         catch (Exception e)
         {

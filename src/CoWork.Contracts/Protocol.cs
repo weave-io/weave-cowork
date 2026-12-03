@@ -101,6 +101,14 @@ public static class SandboxStates
     public const string Suspended = "suspended", Resuming = "resuming", Running = "running", Suspending = "suspending", Failed = "failed", Deleted = "deleted", Kept = "kept";
 }
 
+/// <summary>Reasons a pool gives in <see cref="SandboxStateReport.Reason"/> that the server acts on. Any other reason is only shown.</summary>
+public static class SandboxReasons
+{
+    /// <summary>A resume found no workspace (its volume was gone, e.g. the pool's machine was reinstalled), so the pool started the sandbox afresh.
+    /// Sent with <see cref="SandboxStates.Running"/>; a server that doesn't know it shows the sandbox as resumed, as before.</summary>
+    public const string WorkspaceGone = "workspace-gone";
+}
+
 // ---- artifacts (brief 9) ----------------------------------------------------------------------------------------------
 /// <summary>Server → runner: the agent called <c>cowork_show</c>. Read <see cref="Path"/> in the thread's workspace (and, for a page, the folder it's
 /// in) and upload it to <c>/api/runner/artifacts/{RequestId}</c> with the runner's token (a sandbox's: its thread token).</summary>
