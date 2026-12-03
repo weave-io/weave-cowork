@@ -146,14 +146,14 @@ public sealed class ThreadViews
         return c.Query<MemberRow>(Q.MemberSelect + " JOIN thread_agents ta ON ta.agent_id=m.id AND ta.thread_id=@rootId WHERE m.removed=0", new { rootId })
             .Select(a => (object)new
             {
-                id = a.Id, handle = a.Handle, displayName = a.DisplayName, online = a.IsTemplate ? _sandboxes.ConnectionOf(a.Id, rootId) is not null : _runners.IsOnline(a.Id),
+                id = a.Id, handle = a.Handle, displayName = a.DisplayName, online = a.IsTeamAgent ? _sandboxes.ConnectionOf(a.Id, rootId) is not null : _runners.IsOnline(a.Id),
                 placement = a.Placement,
                 // Pause all agents: who paused this thread's project
                 pausedBy = c.ExecuteScalar<string?>(@"SELECT m.display_name FROM threads t JOIN channels ch ON ch.id=t.channel_id JOIN projects p ON p.id=ch.project_id JOIN members m ON m.id=p.paused_by
                     WHERE t.root_id=@rootId AND p.paused_at IS NOT NULL", new { rootId }),
-                usage = a.IsTemplate ? c.QueryFirstOrDefault<ThreadUsage>("SELECT COALESCE(SUM(calls),0) AS Calls, COALESCE(SUM(prompt_tokens+completion_tokens),0) AS Tokens, SUM(cost) AS Cost FROM model_usage WHERE thread_id=@rootId AND agent_id=@id", new { rootId, id = a.Id }) : null,
-                // a template's sandbox for this thread: where it is and what state it's in
-                sandbox = a.IsTemplate ? c.QueryFirstOrDefault<ThreadSandbox>("SELECT s.state, p.name AS pool, s.starts, p.offline_since AS PoolOfflineSince FROM sandboxes s LEFT JOIN pools p ON p.id=s.pool_id WHERE s.thread_id=@rootId AND s.agent_id=@id", new { rootId, id = a.Id }) : null,
+                usage = a.IsTeamAgent ? c.QueryFirstOrDefault<ThreadUsage>("SELECT COALESCE(SUM(calls),0) AS Calls, COALESCE(SUM(prompt_tokens+completion_tokens),0) AS Tokens, SUM(cost) AS Cost FROM model_usage WHERE thread_id=@rootId AND agent_id=@id", new { rootId, id = a.Id }) : null,
+                // a team agent's sandbox for this thread: where it is and what state it's in
+                sandbox = a.IsTeamAgent ? c.QueryFirstOrDefault<ThreadSandbox>("SELECT s.state, p.name AS pool, s.starts, p.offline_since AS PoolOfflineSince FROM sandboxes s LEFT JOIN pools p ON p.id=s.pool_id WHERE s.thread_id=@rootId AND s.agent_id=@id", new { rootId, id = a.Id }) : null,
                 busy = c.ExecuteScalar<int>("SELECT COUNT(*) FROM open_turns WHERE thread_id=@rootId AND agent_id=@id", new { rootId, id = a.Id }) > 0,
                 queued = c.ExecuteScalar<int>(Deliveries.QueuedIn, new { agentId = a.Id, stream = $"thread-{rootId}" }),
                 queuedPosts = c.Query<long?>(Deliveries.QueuedPostsIn, new { agentId = a.Id, stream = $"thread-{rootId}" }).Where(p => p is not null).ToList(),

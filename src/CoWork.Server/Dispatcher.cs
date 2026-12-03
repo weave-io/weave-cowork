@@ -53,8 +53,8 @@ public sealed class Dispatcher
         _sandboxes.Lost += SandboxLost;
     }
 
-    /// <summary>Where a message for this agent in this thread goes: a template's sandbox for that thread, else the agent's runner.</summary>
-    private string? ConnectionFor(MemberRow agent, long threadId) => agent.IsTemplate ? _sandboxConns.ConnectionOf(agent.Id, threadId) : _runners.ConnectionOf(agent.Id);
+    /// <summary>Where a message for this agent in this thread goes: a team agent's sandbox for that thread, else the agent's runner.</summary>
+    private string? ConnectionFor(MemberRow agent, long threadId) => agent.IsTeamAgent ? _sandboxConns.ConnectionOf(agent.Id, threadId) : _runners.ConnectionOf(agent.Id);
 
     private static readonly Regex MentionRx = new(@"(?<![\w@])@([a-zA-Z0-9][a-zA-Z0-9_-]*)", RegexOptions.Compiled);
     private static string NewTurn() => "t-" + Guid.NewGuid().ToString("N")[..12];
@@ -218,9 +218,9 @@ public sealed class Dispatcher
         await _lock.WaitAsync();
         try
         {
-            bool template;
-            using (var c = _db.Open()) template = c.ExecuteScalar<string?>("SELECT placement FROM agents WHERE member_id=@agentId", new { agentId }) == "pool";
-            if (!template && _runners.ConnectionOf(agentId) is null) return;
+            bool teamAgent;
+            using (var c = _db.Open()) teamAgent = c.ExecuteScalar<string?>("SELECT placement FROM agents WHERE member_id=@agentId", new { agentId }) == "pool";
+            if (!teamAgent && _runners.ConnectionOf(agentId) is null) return;
             var sends = new List<(Deliveries.Row Row, string Turn, DeliverMessage Msg, string Conn)>();
             var needSandbox = new List<(long Thread, long? Behalf)>();
             var stored = _store.Append(ctx =>
@@ -239,12 +239,12 @@ public sealed class Dispatcher
                 {
                     if (!seen.Add(r.ThreadId) || busy.Contains(r.ThreadId)) continue;
                     var to = ConnectionFor(agent, r.ThreadId);
-                    if (to is null) { if (agent.IsTemplate) needSandbox.Add((r.ThreadId, r.Behalf)); continue; }      // a template's thread with no sandbox connected: ask for one
+                    if (to is null) { if (agent.IsTeamAgent) needSandbox.Add((r.ThreadId, r.Behalf)); continue; }      // a team agent's thread with no sandbox connected: ask for one
                     var turn = r.Turn ?? NewTurn();
-                    var host = agent.IsTemplate ? ctx.Scalar<string?>("SELECT p.name FROM sandboxes s JOIN pools p ON p.id=s.pool_id WHERE s.thread_id=@t AND s.agent_id=@agentId", new { t = r.ThreadId, agentId }) : agent.RunnerHost;
+                    var host = agent.IsTeamAgent ? ctx.Scalar<string?>("SELECT p.name FROM sandboxes s JOIN pools p ON p.id=s.pool_id WHERE s.thread_id=@t AND s.agent_id=@agentId", new { t = r.ThreadId, agentId }) : agent.RunnerHost;
                     evs.Add(new NewEvent($"thread-{r.ThreadId}", "TurnStarted", new { agentId, deliveryId = r.Position, host }, agentId, r.Behalf, turn, r.Position));
-                    var (project, where) = WorkspaceOf(ctx, r.ThreadId, agent, forPool: agent.IsTemplate);
-                    var setup = agent.IsTemplate && project is { } sp ? ctx.Scalar<string?>("SELECT setup_command FROM projects WHERE id=@sp", new { sp }) : null;
+                    var (project, where) = WorkspaceOf(ctx, r.ThreadId, agent, forPool: agent.IsTeamAgent);
+                    var setup = agent.IsTeamAgent && project is { } sp ? ctx.Scalar<string?>("SELECT setup_command FROM projects WHERE id=@sp", new { sp }) : null;
                     sends.Add((r, turn, new DeliverMessage(r.Position, r.ThreadId, agentId, agent.Handle, agent.Instructions ?? "",
                         JsonSerializer.Deserialize<string[]>(agent.HarnessCommand!)!, agent.Workspace ?? "", r.Text, record, project, where, string.IsNullOrWhiteSpace(setup) ? null : setup), to));
                 }
@@ -277,7 +277,7 @@ public sealed class Dispatcher
         var project = ctx.Scalar<long?>("SELECT project_id FROM channels WHERE id=@ch", new { ch = t.ChannelId });
         if (project is null) return (null, null);
         var slug = t.Slug ?? Projects.Slug(ctx.Scalar<string>("SELECT body FROM posts WHERE id=@threadId", new { threadId }) ?? "", threadId);
-        var ws = Projects.WorkspaceFor(ctx.Query<WorkspaceRow>("SELECT * FROM workspaces WHERE project_id=@project ORDER BY id", new { project }), forPool ? null : agent.RunnerHost);   // a pool's sandboxes reach repositories, not folders on someone's machine
+        var ws = Projects.FolderFor(ctx.Query<WorkspaceRow>("SELECT * FROM workspaces WHERE project_id=@project ORDER BY id", new { project }), forPool ? null : agent.RunnerHost);   // a pool's sandboxes reach repositories, not folders on someone's machine
         var branch = Projects.Branch(slug);
         return (project, ws is null
             ? new ThreadWorkspace(null, "none", "none", null, null, null, branch)
@@ -589,7 +589,7 @@ public sealed class Dispatcher
                     {
                         host = c.ExecuteScalar<string?>("SELECT runner_host FROM agents WHERE member_id=@agentId", new { agentId });
                         if (c.ExecuteScalar<string?>("SELECT p.name FROM sandboxes s JOIN pools p ON p.id=s.pool_id WHERE s.thread_id=@t AND s.agent_id=@agentId", new { t = e.ThreadId, agentId }) is { } pool)
-                        { host = pool; sandboxed = true; }      // a template's sandbox: the place is in a container on the pool
+                        { host = pool; sandboxed = true; }      // a team agent's sandbox: the place is in a container on the pool
                     }
                     _store.Append(new[] { Ev(st, "ThreadWorkspaceReady", new { agentId, workspaceId = e.WorkspaceId, place = e.Status, branch = e.Title, location = e.Text, host, sandboxed }) });
                 }
@@ -712,10 +712,10 @@ public sealed class Dispatcher
         return Task.CompletedTask;
     }
 
-    /// <summary>How long the person who started a template's thread has to answer before the project's leads may (decision 7).</summary>
+    /// <summary>How long the person who started a team agent's thread has to answer before the project's leads may (decision 7).</summary>
     public static long LeadAfterMs = 30 * 60_000;
 
-    /// <summary>Who answers an agent's asks: a pinned agent's owner; a template's in a project, whoever started the thread, and its leads as a fallback.</summary>
+    /// <summary>Who answers an agent's asks: a personal agent's owner; a team agent's in a project, whoever started the thread, and its leads as a fallback.</summary>
     internal static (long Answerer, long[] Leads) Answerers(IDecisionContext ctx, long agentId, long threadId, long owner)
     {
         if (ctx.Scalar<string?>("SELECT placement FROM agents WHERE member_id=@agentId", new { agentId }) != "pool") return (owner, Array.Empty<long>());

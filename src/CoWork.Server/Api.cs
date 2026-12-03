@@ -17,7 +17,7 @@ public record QuoteBody(long ArtifactId, int Version);
 public record AnswerBody(string? OptionId);
 public record RoleBody(string Role);
 public record AgentEditBody(string? DisplayName, string? About, string? Instructions, string? HarnessCommand, string? Workspace, bool? RecordToolOutput = null, string? Image = null, string? Model = null);
-/// <param name="Placement">runner: its owner connects a runner (pinned); pool: a team template, a sandbox per thread on a pool.</param>
+/// <param name="Placement">runner: a personal agent: its owner connects a runner; pool: a team agent, a sandbox per thread on a pool.</param>
 public record AgentBody(string Handle, string? DisplayName, string? About, string? Instructions, string? HarnessCommand, string? Workspace, string? Placement = null, string? Image = null, string? Model = null);
 
 public static partial class Api
@@ -59,8 +59,8 @@ public static partial class Api
             var position = store.Head();          // read first: a browser catches up from here, so nothing after it can be missed
             using var c = db.Open();
             var server = c.ExecuteScalar<string>("SELECT value FROM settings WHERE key='server_name'");
-            var poolOnline = pools.Online.Count > 0;         // a template is available while a pool is online
-            var members = c.Query<MemberRow>(Q.MemberSelect).Select(m => Q.MemberDto(m, m.Kind == "agent" && (m.IsTemplate ? poolOnline : runners.IsOnline(m.Id)))).ToList();
+            var poolOnline = pools.Online.Count > 0;         // a team agent is available while a pool is online
+            var members = c.Query<MemberRow>(Q.MemberSelect).Select(m => Q.MemberDto(m, m.Kind == "agent" && (m.IsTeamAgent ? poolOnline : runners.IsOnline(m.Id)))).ToList();
             var visible = Access.VisibleChannelIds(c, me).ToHashSet();
             var channels = c.Query<ChannelRow>("SELECT * FROM channels ORDER BY name").Where(ch => visible.Contains(ch.Id)).Select(ch => new
             {

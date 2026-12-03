@@ -44,12 +44,12 @@ public static class Projects
 {
     public static ProjectRow? Get(SqliteConnection c, long id) => c.QueryFirstOrDefault<ProjectRow>("SELECT * FROM projects WHERE id=@id", new { id });
 
-    public static List<WorkspaceRow> Workspaces(SqliteConnection c, long projectId) =>
+    public static List<WorkspaceRow> Folders(SqliteConnection c, long projectId) =>
         c.Query<WorkspaceRow>("SELECT * FROM workspaces WHERE project_id=@projectId ORDER BY id", new { projectId }).ToList();
 
     /// <summary>The workspace a thread in the project works in, for an agent whose runner is on <paramref name="runnerHost"/>: the project's first
     /// workspace that agent can reach (a repository always; a folder only on its own machine). Null when the project has none it can reach.</summary>
-    public static WorkspaceRow? WorkspaceFor(IEnumerable<WorkspaceRow> all, string? runnerHost) =>
+    public static WorkspaceRow? FolderFor(IEnumerable<WorkspaceRow> all, string? runnerHost) =>
         all.FirstOrDefault(w => w.Kind != "none" && w.ReachableFrom(runnerHost));
 
     static readonly Regex Words = new("[a-z0-9]+", RegexOptions.Compiled);

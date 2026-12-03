@@ -80,7 +80,7 @@ try {
   await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Reads the code')
   await a.fill('[name=instructions]', 'You are researcher. Answer in one short sentence. Read files with your read tool; never run shell commands.')
   await a.fill('[name=image]', IMAGE)
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=template-created]'); await a.keyboard.press('Escape')
+  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
   await a.click('[data-testid=new-project]')
   await a.fill('[name=projectName]', 'Checkout app'); await a.fill('[name=about]', 'Cart and payment')
   await a.click('[data-testid=start-repository]'); await a.fill('[name=repoUrl]', BARE); await a.fill('[name=branch]', 'main')

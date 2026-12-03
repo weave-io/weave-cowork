@@ -1,12 +1,12 @@
 // Brief 9: artifacts and markdown. Browsers for Alex (admin, Checkout app's lead), Rosa and Sam (not in Checkout app); a REAL pool with REAL
-// containers and REAL OpenCode 2.4.1 (the researcher template), and a REAL runner with --host build-01 serving Alex's pinned reviewer with
+// containers and REAL OpenCode 2.4.1 (the researcher team agent), and a REAL runner with --host build-01 serving Alex's personal agent reviewer with
 // REAL OpenCode 2.4.1. Model calls go to this machine's GitHub Copilot sign-in (the user agreed, 25 Nov 2026).
 // The demo: Rosa asks researcher for a report she can share with finance; its answer renders as markdown (a heading, a list, a table, inline
 // code, a link that opens in a new tab) → it writes reports/tax-apis/index.html with a CSS file and an image beside it and calls cowork_show:
 // a card in its message → Rosa, who started the thread and is looking at it, gets the canvas beside the thread; Alex, also looking, only the
 // card, and clicking it opens the canvas for him → tabs, the version picker, full screen, copy link, download, close, "Open full view" →
 // Rosa asks for a change under the canvas: her reply quotes the artifact and its version; researcher edits the file and shows it again: v2,
-// the card and the open tabs follow, v1 is still in the picker → Alex's pinned reviewer shows a markdown document from its worktree → from
+// the card and the open tabs follow, v1 is still in the picker → Alex's personal agent reviewer shows a markdown document from its worktree → from
 // inside the report, document.cookie, a fetch to /api/… and a fetch to any other host all fail; Sam gets 404 for the artifact → on a phone the
 // canvas fills the screen with a back button.
 // Starts its own server (default port 5885). Everything in podman carries the pool's label and is removed by it at the end.
@@ -29,7 +29,7 @@ const HARNESS = `${HOME}/.weave/harnesses/opencode2/.opencode/bin/opencode acp`
 const IMAGE = SANDBOX_IMAGE              // never the trial's own tag (see lib.mjs)
 const LONG = 300000
 rmSync(DIR, { recursive: true, force: true }); mkdirSync(`${DIR}/data`, { recursive: true }); mkdirSync(SHOTS, { recursive: true })
-const SCRATCH = freshHarnessHome('p13')            // the pinned runner's own home and OpenCode data, deleted at the end
+const SCRATCH = freshHarnessHome('p13')            // the personal agent's runner's own home and OpenCode data, deleted at the end
 writeFileSync(`${SCRATCH.dir}/config/opencode/opencode.json`, JSON.stringify({ $schema: 'https://opencode.ai/config.json', permission: { edit: 'allow', bash: 'deny', webfetch: 'deny' }, ...MODEL }))
 const sql = (q) => JSON.parse(execFileSync('python3', ['-I', '-c', 'import sqlite3,sys,json;c=sqlite3.connect(sys.argv[1]);print(json.dumps(c.execute(sys.argv[2]).fetchall()))', DB, q]).toString())
 const until = async (what, probe, ms = 60000) => { const end = Date.now() + ms; for (;;) { const v = await probe(); if (v) return v; if (Date.now() > end) throw new Error('FAILED: timed out waiting for ' + what); await new Promise(r => setTimeout(r, 250)) } }
@@ -84,7 +84,7 @@ const events = (type, thread) => sql(`select count(*) from events where type='${
 const threadOf = (text) => until('the thread', () => sql(`select root_id from threads t join posts p on p.id=t.root_id where p.body like '%${text}%'`)[0]?.[0])
 const channel = () => sql("select id from channels where name='checkout-app'")[0][0]
 const memberId = (handle) => sql(`select id from members where handle='${handle}'`)[0][0]
-// a template's asks go to whoever started the thread: Rosa allows its edits (every time), never a host it wants to reach
+// a team agent's asks go to whoever started the thread: Rosa allows its edits (every time), never a host it wants to reach
 async function allowEdits(p) {
   const btn = p.locator('[data-testid=thread-view] [data-testid=ask-card]:not(:has([data-testid=ask-egress])) button[data-answer]')
   const n = await btn.count()
@@ -110,7 +110,7 @@ try {
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]'); await a.fill('[name=image]', IMAGE)
   await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Researches and writes reports')
   await a.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Be brief in chat. When you make a report or document, write it as files in your workspace and show it with CoWork\'s cowork_show tool. Never look anything up on the internet; make up plausible figures when asked.')
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=template-created]'); await a.keyboard.press('Escape')
+  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
   await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reviews the checkout app')
   await a.fill('[name=instructions]', 'You are reviewer, on the Lumen Labs checkout app. Be brief in chat. When you make a document, write it as a file in your workspace and show it with CoWork\'s cowork_show tool.')
@@ -132,7 +132,7 @@ try {
     await a.click('[data-testid=add-agent-confirm]'); await a.waitForSelector(`[data-agent-row=${handle}]`)
   }
   for (const p of [r, a]) { await p.goto(`${BASE}/c/${channel()}`); await p.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")') }
-  ok('set up: pool-01 and Copilot; researcher (a template) and reviewer (pinned on build-01) in Checkout app; Rosa is in it, Sam isn\'t')
+  ok('set up: pool-01 and Copilot; researcher (a team agent) and reviewer (personal, on build-01) in Checkout app; Rosa is in it, Sam isn\'t')
 
   // --- 1 and 2. Rosa asks for a report; the answer is markdown; researcher writes a page with its CSS and an image and shows it ---
   await r.fill('[data-testid=composer]', '@researcher Compare three tax APIs (Tallyrate, Levy.io and Vatbook) for EU refunds and make a report I can share with finance. ' +
@@ -258,7 +258,7 @@ try {
   expect(v1text !== v2text && new URL(r.url()).searchParams.get('v') === '1', 'v1 is still there, as it was (and the address says ?v=1)')
   await r.selectOption('[data-testid=canvas-version]', '2'); await r.waitForSelector('[data-testid=canvas][data-version="2"]')
 
-  // --- 6. Alex's pinned reviewer shows a markdown document from its worktree ---
+  // --- 6. Alex's personal agent reviewer shows a markdown document from its worktree ---
   await a.goto(`${BASE}/c/${channel()}`); await a.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")')
   await a.fill('[data-testid=composer]', '@reviewer Read src/tax.ts and write a short review of it as a markdown document at reviews/tax/review.md (a level-1 heading, a bullet list and a small table), then call cowork_show with that path.')
   await a.keyboard.press('Enter')
@@ -269,7 +269,7 @@ try {
   const by = sql(`select actor_id, on_behalf_of from events where type='ArtifactPublished' and stream_id='thread-${alexThread}'`)[0]
   const where = sql(`select place, host from thread_agents where thread_id=${alexThread}`)[0]
   expect(doc.kind === 'markdown' && doc.path === 'reviews/tax/review.md' && by[0] === memberId('reviewer') && by[1] === memberId('alex') && where[0] === 'worktree' && where[1] === 'build-01',
-    `reviewer (pinned) showed ${doc.path} (${doc.kind}) from its worktree on build-01, for Alex`)
+    `reviewer (a personal agent) showed ${doc.path} (${doc.kind}) from its worktree on build-01, for Alex`)
   await a.waitForSelector(`[data-testid=canvas][data-artifact="${doc.artifactId}"] [data-testid=artifact-doc] h1`)
   ok('Alex started that thread and was looking: his canvas opened with the document rendered: ' + clean(await a.textContent('[data-testid=artifact-doc] h1')))
   await until("reviewer's turn to end", () => events('TurnEnded', alexThread) >= 1, LONG)

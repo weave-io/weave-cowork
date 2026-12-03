@@ -21,10 +21,10 @@ public class MemberRow
     public string? Workspace { get; set; }
     public string? RunnerHost { get; set; }
     public bool HasToken { get; set; }
-    public string Placement { get; set; } = "runner";   // agents: runner (pinned, its owner connects a runner) | pool (a team template: a sandbox per thread)
+    public string Placement { get; set; } = "runner";   // agents: runner (a personal agent: its owner connects a runner) | pool (a team agent: a sandbox per thread)
     public string? Image { get; set; }
     public string? Model { get; set; }
-    public bool IsTemplate => Placement == "pool";
+    public bool IsTeamAgent => Placement == "pool";
 }
 
 public class ChannelRow
@@ -110,10 +110,10 @@ public static class Q
         role = m.Role, ownerId = m.OwnerId, about = m.About, online,
         harnessCommand = m.HarnessCommand is null ? null : JsonSerializer.Deserialize<string[]>(m.HarnessCommand),
         // a team agent has no machine: one in runner_host came from a runner enrolled for it before that was refused
-        workspace = m.Workspace, runnerHost = m.IsTemplate ? null : m.RunnerHost, connected = m.HasToken || m.IsTemplate,
+        workspace = m.Workspace, runnerHost = m.IsTeamAgent ? null : m.RunnerHost, connected = m.HasToken || m.IsTeamAgent,
         placement = m.Kind == "agent" ? m.Placement : null, image = m.Image, model = m.Model,
     };
 
-    /// <summary>An agent that can be given work: a pinned agent whose runner enrolled, or a team template (a pool starts it). As SQL on `m`, `rs`, `a`.</summary>
+    /// <summary>An agent that can be given work: a personal agent whose runner enrolled, or a team agent (a pool starts it). As SQL on `m`, `rs`, `a`.</summary>
     public const string CanWork = "(rs.token_hash IS NOT NULL OR a.placement='pool')";
 }

@@ -5,9 +5,9 @@ using Microsoft.Data.Sqlite;
 
 namespace CoWork.Server;
 
-public record WorkspaceBody(string? Name, string? Kind, string? Url, string? Branch, string? Path, string? Host);
+public record ProjectFolderBody(string? Name, string? Kind, string? Url, string? Branch, string? Path, string? Host);
 public record ProjectChannelBody(string? Name, string? Kind);
-public record ProjectBody(string? Name, string? About, WorkspaceBody? Workspace, long[]? MemberIds, ProjectChannelBody[]? Channels);
+public record ProjectBody(string? Name, string? About, ProjectFolderBody? Workspace, long[]? MemberIds, ProjectChannelBody[]? Channels);
 public record ProjectPatchBody(string? Name, string? About);
 public record ProjectMemberBody(string? Role);
 public record ProjectAgentBody(string? TakesWorkFrom);
@@ -25,7 +25,7 @@ public static partial class Api
             if (name.Length is 0 or > 60) return Err(400, "Name the project (up to 60 characters).");
             var about = (b.About ?? "").Trim();
             if (about.Length > 300) return Err(400, "Keep what it's about to 300 characters.");
-            var (ws, wsError) = CheckWorkspace(b.Workspace);
+            var (ws, wsError) = CheckFolder(b.Workspace);
             if (wsError is not null) return Err(400, wsError);
             var channels = (b.Channels ?? Array.Empty<ProjectChannelBody>()).Select(x => (Name: NormaliseChannel(x.Name), Kind: x.Kind ?? "text")).ToList();
             if (channels.Count == 0) channels.Add((NormaliseChannel(name), "text"));
@@ -53,7 +53,7 @@ public static partial class Api
                 var evs = new List<NewEvent> { new(s, "ProjectCreated", new { projectId = id, name, about }, me) };
                 evs.Add(new(s, "ProjectMemberAdded", new { projectId = id, memberId = me, role = "lead" }, me, CausedByIndex: 0));
                 foreach (var p in people) evs.Add(new(s, "ProjectMemberAdded", new { projectId = id, memberId = p, role = "member" }, me, CausedByIndex: 0));
-                if (ws is not null) evs.Add(new(s, "WorkspaceAdded", WorkspaceData(id, d.NextId("workspaces"), ws), me, CausedByIndex: 0));
+                if (ws is not null) evs.Add(new(s, "WorkspaceAdded", FolderData(id, d.NextId("workspaces"), ws), me, CausedByIndex: 0));
                 foreach (var ch in channels)
                 {
                     var cid = d.NextId("channels");
@@ -153,7 +153,7 @@ public static partial class Api
             return Results.Ok(new { ok = true });
         });
 
-        authed.MapPost("/projects/{id:long}/workspaces", async (long id, WorkspaceBody b, HttpContext ctx, Db db, Realtime rt, IEventStore store) =>
+        authed.MapPost("/projects/{id:long}/workspaces", async (long id, ProjectFolderBody b, HttpContext ctx, Db db, Realtime rt, IEventStore store) =>
         {
             var me = Me(ctx);
             using (var c = db.Open())
@@ -161,11 +161,11 @@ public static partial class Api
                 if (!Access.CanSeeProject(c, id, me)) return Err(404, "No such project.");
                 if (!Access.CanEditProject(c, id, me)) return Err(403, "Only the project's leads or an admin can add a repository or folder.");
             }
-            var (ws, error) = CheckWorkspace(b);
+            var (ws, error) = CheckFolder(b);
             if (error is not null) return Err(400, error);
             if (ws is null) return Err(400, "Add a repository or a folder.");
             long wid = 0;
-            store.Append(d => { wid = d.NextId("workspaces"); return new[] { new NewEvent($"project-{id}", "WorkspaceAdded", WorkspaceData(id, wid, ws), me) }; });
+            store.Append(d => { wid = d.NextId("workspaces"); return new[] { new NewEvent($"project-{id}", "WorkspaceAdded", FolderData(id, wid, ws), me) }; });
             await rt.ToAll("bootstrap-changed");
             return Results.Ok(new { id = wid });
         });
@@ -234,7 +234,7 @@ public static partial class Api
                 if (c.ExecuteScalar<int>("SELECT COUNT(*) FROM project_agents WHERE project_id=@id AND agent_id=@agentId", new { id, agentId }) == 0) return Results.Ok(new { ok = true });
             }
             store.Append(new[] { new NewEvent($"project-{id}", "AgentRemovedFromProject", new { projectId = id, agentId }, me) });
-            await sandboxes.StopAll(agentId, id, "it left the project");        // a template's thread tokens for this project stop working
+            await sandboxes.StopAll(agentId, id, "it left the project");        // a team agent's thread tokens for this project stop working
             await rt.ToAll("bootstrap-changed");
             return Results.Ok(new { ok = true });
         });
@@ -260,13 +260,13 @@ public static partial class Api
         });
     }
 
-    static object WorkspaceData(long projectId, long workspaceId, WorkspaceBody w) => new
+    static object FolderData(long projectId, long workspaceId, ProjectFolderBody w) => new
     {
         projectId, workspaceId, name = w.Name, kind = w.Kind, url = w.Url, branch = w.Branch, path = w.Path, host = w.Host,
     };
 
     /// <summary>A workspace as given, cleaned up, or why it can't be one. Kind "none" (or no workspace) is no workspace: null and no error.</summary>
-    static (WorkspaceBody? Ws, string? Error) CheckWorkspace(WorkspaceBody? w)
+    static (ProjectFolderBody? Ws, string? Error) CheckFolder(ProjectFolderBody? w)
     {
         if (w is null || (w.Kind ?? "none") == "none") return (null, null);
         var name = string.IsNullOrWhiteSpace(w.Name) ? "app" : w.Name.Trim();
@@ -279,12 +279,12 @@ public static partial class Api
                 if (url.StartsWith('-')) return (null, "That isn't a repository address.");
                 var branch = string.IsNullOrWhiteSpace(w.Branch) ? "main" : w.Branch.Trim();
                 if (branch.StartsWith('-') || branch.Contains(' ') || branch.Contains("..")) return (null, "That isn't a branch name.");
-                return (new WorkspaceBody(name, "repository", url, branch, null, null), null);
+                return (new ProjectFolderBody(name, "repository", url, branch, null, null), null);
             case "folder":
                 var path = (w.Path ?? "").Trim(); var host = (w.Host ?? "").Trim();
                 if (path.Length == 0) return (null, "Add the folder's path.");
                 if (host.Length == 0) return (null, "Say which machine the folder is on (the runner's host name).");
-                return (new WorkspaceBody(name, "folder", null, string.IsNullOrWhiteSpace(w.Branch) ? null : w.Branch.Trim(), path, host), null);
+                return (new ProjectFolderBody(name, "folder", null, string.IsNullOrWhiteSpace(w.Branch) ? null : w.Branch.Trim(), path, host), null);
             default:
                 return (null, "Choose a repository, a folder or none.");
         }
@@ -294,7 +294,7 @@ public static partial class Api
     static object Settings(SqliteConnection c, long id, long me, RunnerRegistry runners, PoolRegistry pools)
     {
         var p = Projects.Get(c, id)!;
-        var workspaces = Projects.Workspaces(c, id);
+        var workspaces = Projects.Folders(c, id);
         var agents = c.Query<ProjectAgentRow>("SELECT agent_id, takes_work_from FROM project_agents WHERE project_id=@id ORDER BY agent_id", new { id })
             .Select(pa => (Grant: pa, Agent: Q.Member(c, pa.AgentId)!)).Where(x => !x.Agent.Removed).ToList();
         string NameOf(long? m) => m is null ? "someone" : Q.Member(c, m.Value)?.DisplayName ?? "someone";
@@ -315,23 +315,23 @@ public static partial class Api
             agents = agents.Select(a => new
             {
                 id = a.Agent.Id, handle = a.Agent.Handle, displayName = a.Agent.DisplayName, ownerId = a.Agent.OwnerId, ownerName = NameOf(a.Agent.OwnerId),
-                runnerHost = a.Agent.RunnerHost, online = a.Agent.IsTemplate ? pools.Online.Count > 0 : runners.IsOnline(a.Agent.Id), takesWorkFrom = a.Grant.TakesWorkFrom,
-                sandboxed = a.Agent.IsTemplate, placement = a.Agent.Placement,
-                pools = a.Agent.IsTemplate ? c.Query<string>("SELECT name FROM pools WHERE removed=0 AND enrolled_at IS NOT NULL ORDER BY id").ToList() : null,
+                runnerHost = a.Agent.RunnerHost, online = a.Agent.IsTeamAgent ? pools.Online.Count > 0 : runners.IsOnline(a.Agent.Id), takesWorkFrom = a.Grant.TakesWorkFrom,
+                sandboxed = a.Agent.IsTeamAgent, placement = a.Agent.Placement,
+                pools = a.Agent.IsTeamAgent ? c.Query<string>("SELECT name FROM pools WHERE removed=0 AND enrolled_at IS NOT NULL ORDER BY id").ToList() : null,
                 canChange = Access.CanEditProject(c, id, me) || a.Agent.OwnerId == me,
             }).ToList(),
             channels = c.Query<ChannelRow>("SELECT * FROM channels WHERE project_id=@id ORDER BY kind='voice', name", new { id }).Where(ch => Access.CanSee(c, ch.Id, me))
                 .Select(ch => new { id = ch.Id, name = ch.Name, kind = ch.Kind, isPrivate = ch.IsPrivate }).ToList(),
-            rules = Rules(workspaces, agents.Any(a => a.Agent.IsTemplate)),
+            rules = Rules(workspaces, agents.Any(a => a.Agent.IsTeamAgent)),
             locked = Locked(c, id),
         };
     }
 
     /// <summary>The rules in force in every project today, said plainly. They're the server's and runner's own behaviour, not settings.</summary>
-    static List<string> Rules(List<WorkspaceRow> ws, bool templates = false)
+    static List<string> Rules(List<WorkspaceRow> ws, bool teamAgents = false)
     {
         var rules = new List<string>();
-        if (templates)
+        if (teamAgents)
             rules.Add("A team agent's thread runs in its own sandbox on a pool: a copy of the repository on its own `cowork/<thread>` branch, no model key and no push credential in it, and no network but the server and the project's list. It stops when idle and keeps its volume.");
         if (ws.Any(w => w.Kind == "repository"))
             rules.Add($"Each thread works in its own worktree on a `cowork/<thread>` branch. A hook refuses pushes to {Projects.List(ws.Where(w => w.Kind == "repository").Select(w => $"`{w.Branch}`").Distinct().ToList())}.");
@@ -339,7 +339,7 @@ public static partial class Api
             rules.Add("A folder can only be used by agents whose runner is on its machine. A git folder gets a worktree per thread too; any other folder is shared.");
         if (ws.Count == 0) rules.Add("No repository or folder: each thread gets an empty workspace on its agent's machine.");
         rules.Add("A personal agent's permission requests go to its owner only; everyone else sees that it's waiting.");
-        if (templates) rules.Add("A team agent's permission requests go to whoever started the thread, and to a lead if they haven't answered in 30 minutes.");
+        if (teamAgents) rules.Add("A team agent's permission requests go to whoever started the thread, and to a lead if they haven't answered in 30 minutes.");
         rules.Add("An agent only takes work from who its grant says; anyone else gets a short reply in the thread.");
         rules.Add("Agent-to-agent turns stop after 3 without a person.");
         rules.Add("What an agent's harness keeps for this project stays in a data folder for this project.");

@@ -111,14 +111,14 @@ public static partial class Api
             return await sandboxes.StartAfresh(id, me) ? Results.Ok(new { ok = true }) : Err(409, "That sandbox isn't lost, so there's nothing to start afresh.");
         });
 
-        // Where agents run: the runners people connected (one per pinned agent) and the pools, with their slots and sandboxes
+        // Where agents run: the runners people connected (one per personal agent) and the pools, with their slots and sandboxes
         authed.MapGet("/where", (HttpContext ctx, Db db, RunnerRegistry runners, PoolRegistry pools) =>
         {
             var me = Me(ctx);
             using var c = db.Open();
             if (!Access.IsAdmin(c, me)) return Err(403, "Only admins can do that.");
-            var pinned = c.Query<MemberRow>(Q.MemberSelect + " WHERE m.kind='agent' AND m.removed=0 AND COALESCE(a.placement,'runner')='runner' ORDER BY m.handle").ToList();
-            var runnerRows = pinned.Select(a => new
+            var personal = c.Query<MemberRow>(Q.MemberSelect + " WHERE m.kind='agent' AND m.removed=0 AND COALESCE(a.placement,'runner')='runner' ORDER BY m.handle").ToList();
+            var runnerRows = personal.Select(a => new
             {
                 agentId = a.Id, handle = a.Handle, host = a.RunnerHost, online = runners.IsOnline(a.Id), connected = a.HasToken,
                 owner = a.OwnerId is { } o ? Q.Member(c, o)?.DisplayName : null,

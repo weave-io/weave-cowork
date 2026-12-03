@@ -159,7 +159,7 @@ public sealed class ArtifactSigner
 
 /// <summary>
 /// Artifacts (brief 9): what an agent shows people. The agent writes a file in its workspace and calls <c>cowork_show</c> on CoWork's MCP server;
-/// the server asks the agent's runner (its sandbox's, or its pinned runner) for the file, the runner reads it and the folder it's in (a page brings
+/// the server asks the agent's runner (its sandbox's, or its owner's runner) for the file, the runner reads it and the folder it's in (a page brings
 /// its CSS and images; at most 25 MB) and uploads them with its own token. The server keeps the bytes content-addressed and writes
 /// <c>ArtifactPublished</c> on the thread's stream: the same path in the same thread is the next version. People see a card; the canvas shows it
 /// from a short-lived signed address in a sandboxed frame with a strict CSP, so the page can't read CoWork's cookies, call its API or reach
@@ -220,8 +220,8 @@ public sealed class Artifacts
 
     private string? ConnectionFor(SqliteConnection c, Mcp.Caller who)
     {
-        var template = c.ExecuteScalar<string?>("SELECT placement FROM agents WHERE member_id=@a", new { a = who.AgentId }) == "pool";
-        return template ? _sandboxes.ConnectionOf(who.AgentId, who.ThreadId) : _runners.ConnectionOf(who.AgentId);
+        var teamAgent = c.ExecuteScalar<string?>("SELECT placement FROM agents WHERE member_id=@a", new { a = who.AgentId }) == "pool";
+        return teamAgent ? _sandboxes.ConnectionOf(who.AgentId, who.ThreadId) : _runners.ConnectionOf(who.AgentId);
     }
 
     /// <summary>The tool: asks the agent's runner for the file and waits for its upload (or its reason why not).</summary>
@@ -249,7 +249,7 @@ public sealed class Artifacts
 
     public static void Map(WebApplication app)
     {
-        // the runner's upload for a cowork_show call, with its token (a sandbox's thread token; a pinned runner's own and the thread)
+        // the runner's upload for a cowork_show call, with its token (a sandbox's thread token; a personal agent's runner's own and the thread)
         app.MapPost("/api/runner/artifacts/{requestId}", (string requestId, HttpContext ctx, Artifacts a) => a.Upload(requestId, ctx)).DisableAntiforgery();
         // the artifact itself, at a signed address, for the canvas's sandboxed frame
         app.MapGet("/a/{token}/{**path}", (string token, string? path, HttpContext ctx, Artifacts a) => a.Serve(token, path, ctx));

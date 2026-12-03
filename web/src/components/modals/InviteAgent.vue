@@ -14,7 +14,7 @@ const handle = ref(''), about = ref(''), instructions = ref(''), harness = ref('
 // what kind: a personal agent (its owner's runner on their machine) or a team agent (a sandbox per thread on a pool; admins only, it spends the server's models)
 const placement = ref<'runner' | 'pool'>('runner'), image = ref('cowork-sandbox-opencode:2.4.1'), model = ref('claude-haiku-4.5')
 const error = ref(''), busy = ref(false)
-const created = ref<{ agentId: number; handle: string; code?: string; command?: string; template?: boolean } | null>(null)
+const created = ref<{ agentId: number; handle: string; code?: string; command?: string; teamAgent?: boolean } | null>(null)
 const ready = computed(() => !!handle.value.trim() && (placement.value === 'pool' ? !!model.value.trim() && !!image.value.trim() : !!workspace.value.trim()))
 const agent = computed(() => store.members.find(m => m.id === created.value?.agentId))
 const online = computed(() => !!agent.value?.online)
@@ -28,7 +28,7 @@ async function create() {
     created.value = await post('/agents', placement.value === 'pool'
       ? { handle: handle.value, about: about.value, instructions: instructions.value, harnessCommand: harness.value, placement: 'pool', image: image.value, model: model.value }
       : { handle: handle.value, about: about.value, instructions: instructions.value, harnessCommand: harness.value, workspace: workspace.value })
-    if (created.value?.template) await loadBootstrap()
+    if (created.value?.teamAgent) await loadBootstrap()
   }
   catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' } finally { busy.value = false }
 }
@@ -50,7 +50,7 @@ async function join() {
         </div>
       </div>
       <p v-if="placement === 'runner'" class="mt-0 text-[13px] text-muted">A personal agent is a harness (like OpenCode) running on a machine you control. It takes part in threads, and each thread is one harness session. You own it: its permission requests come to you.</p>
-      <p v-else class="mt-0 text-[13px] text-muted" data-testid="template-explainer">A team agent. Nobody connects it: when someone asks it in a project where it's enabled, a pool starts a sandbox for that thread. It uses the server's models through CoWork's gateway, and whoever started the thread answers its asks.</p>
+      <p v-else class="mt-0 text-[13px] text-muted" data-testid="team-agent-explainer">A team agent. Nobody connects it: when someone asks it in a project where it's enabled, a pool starts a sandbox for that thread. It uses the server's models through CoWork's gateway, and whoever started the thread answers its asks.</p>
       <Field name="handle" label="Name" v-model="handle" :placeholder="placement === 'pool' ? 'researcher' : 'reviewer'" hint="People mention it with @name." />
       <Field name="about" label="About" v-model="about" placeholder="Reviews pull requests for the checkout app" />
       <Field name="instructions" label="Instructions" v-model="instructions" textarea placeholder="You review code. Be concise, and say what you checked." />
@@ -64,7 +64,7 @@ async function join() {
       <div class="flex justify-end"><Button type="submit" data-testid="create-agent" :disabled="busy || !ready"><Spinner v-if="busy" size="sm" />Create agent</Button></div>
     </form>
 
-    <div v-else-if="created.template" data-testid="template-created">
+    <div v-else-if="created.teamAgent" data-testid="team-agent-created">
       <p class="mt-0 flex items-center gap-2 font-semibold"><StatusDot :state="online ? 'online' : 'offline'" /> {{ created.handle }} is a team agent</p>
       <p class="text-[13px] text-muted">Enable it in a project's settings (Add an agent). From then on, mentioning <b>@{{ created.handle }}</b> in that project starts a sandbox for the thread on {{ online ? 'a pool' : 'a pool, once one is connected (Where agents run → Add a pool)' }}.</p>
       <div class="flex justify-end"><Button @click="closeModal">Close</Button></div>

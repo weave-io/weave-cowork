@@ -1,5 +1,5 @@
 // Brief 10: panels you can size. Browsers for Alex (admin, Checkout app's lead) and Rosa; a REAL pool with REAL containers and REAL OpenCode
-// 2.4.1 (the researcher template), model calls through the gateway to this machine's GitHub Copilot sign-in (the user agreed, 25 Nov 2026).
+// 2.4.1 (the researcher team agent), model calls through the gateway to this machine's GitHub Copilot sign-in (the user agreed, 25 Nov 2026).
 // The demo: Rosa asks researcher for a report without saying where to put it, and it shows it on the first try (cowork_show's description
 // says the file must be in the workspace) → her canvas opens beside the thread; the handle on its left edge shows a line and a resize cursor on
 // hover; she drags it narrower (past the canvas's minimum, the pointer over the report's iframe, which doesn't take the drag) and wider; the
@@ -84,7 +84,7 @@ const channel = () => sql("select id from channels where name='checkout-app'")[0
 // place of a path, never reaches CoWork, so the harness's own tool rows count too)
 const harnessShows = (thread) => [...new Set(sql(`select data from events where type='ToolCallDetailed' and stream_id='thread-${thread}' order by position`).map(x => JSON.parse(x[0])).filter(d => /^cowork_show\b/.test(d.title ?? '')).map(d => d.toolId))]
 const showCalls = (thread) => sql(`select data from events where type='CoworkToolCalled' and stream_id='thread-${thread}' order by position`).map(x => JSON.parse(x[0])).filter(d => d.tool === 'cowork_show')
-// a template's asks go to whoever started the thread: Rosa allows its edits, never a host it wants to reach
+// a team agent's asks go to whoever started the thread: Rosa allows its edits, never a host it wants to reach
 async function allowEdits(p) {
   const btn = p.locator('[data-testid=thread-view] [data-testid=ask-card]:not(:has([data-testid=ask-egress])) button[data-answer]')
   const n = await btn.count()
@@ -123,7 +123,7 @@ try {
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]'); await a.fill('[name=image]', IMAGE)
   await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Researches and writes reports')
   await a.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Be brief in chat. When someone asks for a report, make it an HTML page and show it to them with CoWork\'s cowork_show tool. Never look anything up on the internet; make up plausible figures when asked.')
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=template-created]'); await a.keyboard.press('Escape')
+  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
   await a.click('[data-testid=new-project]')
   await a.fill('[name=projectName]', 'Checkout app'); await a.fill('[name=about]', 'Cart, payment and order confirmation')
   await a.click('[data-testid=start-repository]'); await a.fill('[name=repoUrl]', BARE); await a.fill('[name=branch]', 'main')
@@ -134,7 +134,7 @@ try {
   if (await a.locator('[data-pick-agent=researcher]').count()) { await a.click('[data-pick-agent=researcher]'); await a.waitForTimeout(400) }
   await a.click('[data-testid=add-agent-confirm]'); await a.waitForSelector('[data-agent-row=researcher]')
   for (const p of [r, a]) { await p.goto(`${BASE}/c/${channel()}`); await p.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")') }
-  ok('set up: pool-01 and Copilot; researcher (a template, with instructions that don\'t say where files go) in Checkout app with Rosa')
+  ok('set up: pool-01 and Copilot; researcher (a team agent, with instructions that don\'t say where files go) in Checkout app with Rosa')
 
   // --- 7. asked for a report without a path, researcher shows it on the first try ---
   await r.fill('[data-testid=composer]', '@researcher Make me a short report comparing three tax APIs (Tallyrate, Levy.io and Vatbook) for EU refunds, with a table of their prices per 1,000 calls and a paragraph on each. Make the figures up. Show it to me so I can read it beside this thread.')

@@ -10,7 +10,7 @@ namespace CoWork.Server;
 /// <summary>
 /// CoWork's tools for agents, as an MCP server (Streamable HTTP, JSON responses) at <c>/mcp</c>. Every agent's runner passes it to the harness
 /// in <c>session/new</c> (brief 7, round 3; AGENTS.md rule 3: agents pull context, we don't inject it). A sandbox authenticates with its
-/// thread token; a pinned runner with its own token and the thread in <c>X-Cowork-Thread</c> (a thread its agent is in). Every call is for that
+/// thread token; a personal agent's runner with its own token and the thread in <c>X-Cowork-Thread</c> (a thread its agent is in). Every call is for that
 /// one thread and is checked against the agent's boundary: it reads and searches only the channels it takes part in, and the only thing it
 /// writes is its own thread's outcome. Each call is recorded (`CoworkToolCalled`), refused ones too.
 /// </summary>
