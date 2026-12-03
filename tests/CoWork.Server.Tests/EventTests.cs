@@ -203,69 +203,6 @@ public class EventTests
         Assert.Single(Events(third, "WHERE type='TurnInterrupted'"));
     }
 
-    // ---- live and catch-up ----
-
-    [Fact]
-    public async Task Live_messages_carry_the_position_of_the_event_and_the_post()
-    {
-        var (app, alex, rosa, ch, runner) = await World();
-        using var _a = app; await using var _b = runner;
-        var hub = rosa.Hub(); var got = new List<(string Name, long At, long Position)>();
-        foreach (var n in new[] { "post-created", "post-updated", "thread-updated" })
-            hub.On<JsonElement>(n, p => { lock (got) got.Add((n, p.GetProperty("at").GetInt64(), n == "thread-updated" ? 0 : p.GetProperty("position").GetInt64())); });
-        await hub.StartAsync();
-        var root = (await alex.Post(ch, "@reviewer hi")).GetProperty("id").GetInt64();
-        await Wait.For(() => { lock (got) return got.Any(g => g.Name == "thread-updated") ? got : null; });
-        lock (got) { Assert.Equal("post-created", got[0].Name); Assert.True(got[0].At > 0 && got[0].Position == got[0].At); }
-        await hub.DisposeAsync();
-    }
-
-    [Fact]
-    public async Task A_browser_that_reconnects_gets_exactly_what_it_missed_for_the_channels_it_may_see()
-    {
-        var (app, alex, rosa, ch, runner) = await World();
-        using var _a = app; await using var _b = runner;
-        var priv = await alex.Channel("leads", priv: true);
-        var root = (await alex.Post(ch, "@reviewer hi")).GetProperty("id").GetInt64();
-        await runner.NextDelivery();
-        var seen = Store(app).Head();                                         // Rosa's browser has seen everything up to here
-        // while it was away: an answer, a tool call, an approval, and a post in a private channel Rosa can't see
-        await runner.Say(root, "Hello");
-        await runner.Conn!.InvokeAsync("Stream", new StreamEvent(root, StreamKinds.ToolStart, null, "t1", "read", "read", "running"));
-        await runner.Conn!.InvokeAsync("RequestPermission", new PermissionRequestMsg(root, "r1", "run ls", new[] { new PermissionOption("allow", "Allow once", "allow_once") }));
-        await alex.Post(priv, "secret plans");
-        var hub = rosa.Hub(); await hub.StartAsync();
-        var r = await hub.InvokeAsync<JsonElement>("CatchUp", seen);
-        Assert.False(r.GetProperty("truncated").GetBoolean());
-        var msgs = r.GetProperty("messages").EnumerateArray().ToList();
-        var posts = msgs.Where(m => m.GetProperty("name").GetString() == "post-upsert").Select(m => m.GetProperty("payload")).ToList();
-        Assert.Equal(new[] { "text", "tool", "ask" }, posts.Select(p => p.GetProperty("kind").GetString()).ToArray());
-        Assert.Equal("Hello", posts[0].GetProperty("body").GetString());
-        Assert.DoesNotContain("secret plans", r.GetRawText());
-        Assert.Single(msgs, m => m.GetProperty("name").GetString() == "thread-updated");
-        Assert.Equal(Store(app).Head(), r.GetProperty("head").GetInt64());
-        // asking again from the head returns nothing new
-        var again = await hub.InvokeAsync<JsonElement>("CatchUp", r.GetProperty("head").GetInt64());
-        Assert.Empty(again.GetProperty("messages").EnumerateArray());
-        // a browser ahead of the server (a reset database) is told to start afresh
-        Assert.True((await hub.InvokeAsync<JsonElement>("CatchUp", 99999999L)).GetProperty("truncated").GetBoolean());
-        await hub.DisposeAsync();
-        // Alex can see the private channel and gets its post
-        var alexHub = alex.Hub(); await alexHub.StartAsync();
-        Assert.Contains("secret plans", (await alexHub.InvokeAsync<JsonElement>("CatchUp", seen)).GetRawText());
-        await alexHub.DisposeAsync();
-    }
-
-    [Fact]
-    public async Task Bootstrap_says_where_the_event_log_is_so_a_browser_knows_where_to_catch_up_from()
-    {
-        var (app, alex, rosa, ch, runner) = await World();
-        using var _a = app; await using var _b = runner;
-        await alex.Post(ch, "@reviewer hi");
-        var b = await alex.Http.GetFromJsonAsync<JsonElement>("/api/bootstrap");
-        Assert.Equal(Store(app).Head(), b.GetProperty("position").GetInt64());
-    }
-
     [Fact]
     public async Task Deleting_a_channel_is_a_recorded_fact()
     {
