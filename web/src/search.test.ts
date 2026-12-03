@@ -1,30 +1,62 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { highlight, plain, hasFilter, toggleFilter, resultPath } from './search'
 
-describe('search helpers', () => {
-  test('marks become hits and the rest stays text', () => {
+// The server marks a hit in a snippet with \u0002 … \u0003.
+describe('highlight', () => {
+  it('makes marked words hits and keeps the rest as text', () => {
     expect(highlight('roundTax \u0002rounds\u0003 each line, so a \u0002refund\u0003 drifts…')).toEqual([
       { text: 'roundTax ', hit: false }, { text: 'rounds', hit: true }, { text: ' each line, so a ', hit: false }, { text: 'refund', hit: true }, { text: ' drifts…', hit: false },
     ])
-    expect(highlight('\u0002Rounding\u0003')).toEqual([{ text: 'Rounding', hit: true }])
-    expect(highlight('<b>not html</b>')).toEqual([{ text: '<b>not html</b>', hit: false }])
   })
-  test("a snippet's markdown reads as text", () => {
-    expect(plain('…but **Vatbook does not support partial \u0002refunds\u0003 at all**—so')).toBe('…but Vatbook does not support partial \u0002refunds\u0003 at all—so')
-    expect(plain('Rounds VAT *per line* before summing 2. **\u0002Refund\u0003** (`refundTotal` in \u0002refunds\u0003.ts')).toBe('Rounds VAT per line before summing 2. \u0002Refund\u0003 (refundTotal in \u0002refunds\u0003.ts')
-    expect(plain('### \u0002Refund\u0003 rounding')).toBe('\u0002Refund\u0003 rounding')
-    expect(plain('2 * 3 and snake_case_name stay')).toBe('2 * 3 and snake_case_name stay')
-    expect(highlight('**\u0002Refund\u0003**')).toEqual([{ text: 'Refund', hit: true }])
+
+  it.each([
+    ['a snippet that is all hit', '\u0002Rounding\u0003', [{ text: 'Rounding', hit: true }]],
+    ['HTML, as text', '<b>not html</b>', [{ text: '<b>not html</b>', hit: false }]],
+    ['a hit in bold, without the stars', '**\u0002Refund\u0003**', [{ text: 'Refund', hit: true }]],
+  ])('reads %s', (_what, snippet, parts) => {
+    expect(highlight(snippet)).toEqual(parts)
   })
-  test('chips add a filter and take it out again', () => {
-    expect(toggleFilter('refund rounding', 'is:thread')).toBe('refund rounding is:thread ')
-    expect(toggleFilter('', 'from:@reviewer')).toBe('from:@reviewer ')
-    expect(toggleFilter('refund from:@Reviewer rounding', 'from:@reviewer')).toBe('refund rounding')
+})
+
+// a snippet's markdown reads as text
+describe('plain', () => {
+  it.each([
+    ['bold', '…but **Vatbook does not support partial \u0002refunds\u0003 at all**—so', '…but Vatbook does not support partial \u0002refunds\u0003 at all—so'],
+    ['italics, bold and code around hits', 'Rounds VAT *per line* before summing 2. **\u0002Refund\u0003** (`refundTotal` in \u0002refunds\u0003.ts', 'Rounds VAT per line before summing 2. \u0002Refund\u0003 (refundTotal in \u0002refunds\u0003.ts'],
+    ['a heading', '### \u0002Refund\u0003 rounding', '\u0002Refund\u0003 rounding'],
+    ['stars and underscores that aren\'t markdown, kept', '2 * 3 and snake_case_name stay', '2 * 3 and snake_case_name stay'],
+  ])('takes out %s', (_what, snippet, text) => {
+    expect(plain(snippet)).toBe(text)
+  })
+})
+
+// chips add a filter and take it out again
+describe('toggleFilter', () => {
+  it.each([
+    ['adds a filter after the words', 'refund rounding', 'is:thread', 'refund rounding is:thread '],
+    ['adds a filter to an empty search', '', 'from:@reviewer', 'from:@reviewer '],
+    ['takes out a filter that is there, whatever its case', 'refund from:@Reviewer rounding', 'from:@reviewer', 'refund rounding'],
+  ])('%s', (_what, query, filter, toggled) => {
+    expect(toggleFilter(query, filter)).toBe(toggled)
+  })
+})
+
+describe('hasFilter', () => {
+  it('finds a filter whatever its case', () => {
     expect(hasFilter('refund IN:#checkout-app', 'in:#checkout-app')).toBe(true)
+  })
+
+  it('doesn\'t take a longer filter for the one asked about', () => {
     expect(hasFilter('refund in:#checkout-apps', 'in:#checkout-app')).toBe(false)
   })
-  test('a result opens the channel at the post, or the thread with the reply', () => {
+})
+
+describe('resultPath', () => {
+  it('opens the channel at a post', () => {
     expect(resultPath({ channelId: 2, threadId: null, postId: 7 })).toBe('/c/2?post=7')
+  })
+
+  it('opens the thread at a reply', () => {
     expect(resultPath({ channelId: 2, threadId: 5, postId: 9 })).toBe('/c/2/t/5?post=9')
   })
 })
