@@ -1,0 +1,160 @@
+# Running CoWork on one machine: the runbook
+
+How to look after a CoWork server set up with `deploy/single-host/cowork-host.sh`: where things live, the logs, backups,
+updates and rolling back, and how to stop or remove it. The examples use `https://cowork.example.ts.net` for CoWork and
+`https://login.example.ts.net:8443` for a sign-in provider of your own. Use your own addresses.
+
+The script's own help is `deploy/single-host/cowork-host.sh` with no arguments.
+
+## What runs where
+
+Everything runs as **systemd user services** of the Linux user who ran `install`. That user has lingering on, so the
+services run without anyone signed in. Nothing listens on a public interface. An HTTPS proxy in front serves the
+address people open.
+
+| Service | What it is | Listens on |
+|---------|------------|------------|
+| `cowork-server` | The CoWork server and the web app | `127.0.0.1:5880` |
+| `cowork-pool` | The pool: starts a sandbox (rootless podman) for each team agent's thread | Nothing: it connects out to the server |
+| `cowork-dex` | Dex, the default sign-in provider. Not there when you gave `install` an `--oidc-authority` | `127.0.0.1:5556`, served under `<url>/dex` |
+| `cowork-update.timer` | Runs `cowork-host.sh auto-update` every 5 minutes, after `auto-update on` | Nothing |
+
+| Path | What's in it |
+|------|--------------|
+| The clone the script is in, e.g. `~/weave-cowork` | The source that gets built. `auto-update` checks out commits here, so don't work in this clone |
+| `~/.config/cowork-host/host.env` | The address, and the sign-in provider (Dex's client secret, or your provider's authority, client id and secret) |
+| `~/.config/cowork-host/server.env` | The server's settings: data folder, sign-in, voice, the model sign-in. Written by `install`; `voice` and `copilot-sync` add to it |
+| `~/.config/cowork-host/runner/` | The pool's token |
+| `~/.config/cowork-host/people.tsv`, `dex.yaml` | Dex's sign-ins (only with Dex) |
+| `~/.config/cowork-host/copilot-auth.json` | The model sign-in the gateway uses, after `copilot-login` |
+| `~/.local/share/cowork-host/data/` | **The data**: `cowork.db` (SQLite) and the artifacts' files |
+| `~/.local/share/cowork-host/app/`, `runner/` | The running build. `app/.cowork-commit` says which commit it is |
+| `~/.local/share/cowork-host/app.prev/`, `runner.prev/` | The build before, kept for going back |
+| `~/.local/share/cowork-host/backups/` | Database copies made before each update (the newest 10) |
+| `~/.local/share/cowork-host/updates.log` | One line for each update, failed update and failed check |
+| `~/.config/systemd/user/cowork-*` | The service and timer units |
+
+```sh
+deploy/single-host/cowork-host.sh status     # the services, and when the next update check is
+```
+
+### On Windows, in WSL2
+
+The script runs unchanged in a WSL2 distribution with systemd on (`[boot] systemd=true` in `/etc/wsl.conf`, the
+default for new Ubuntu installs). A few things on the Windows side keep it running:
+
+- **`%UserProfile%\.wslconfig`**: enough memory for builds and sandboxes, and no idle shutdown:
+  ```ini
+  [wsl2]
+  memory=8GB
+  vmIdleTimeout=-1
+  [general]
+  instanceIdleTimeout=-1
+  ```
+  `wsl --shutdown` applies it, which stops the services until the distribution starts again.
+- **A scheduled task at logon** that starts the distribution and keeps it running, for example
+  `conhost.exe --headless wsl.exe -d Ubuntu-24.04 --exec /bin/sleep infinity`. Without it, nothing starts after a
+  reboot until someone opens WSL.
+- **No sleep on AC power**: `powercfg /change standby-timeout-ac 0` and `powercfg /change hibernate-timeout-ac 0`.
+- **The HTTPS proxy can run on Windows.** WSL2 forwards `127.0.0.1` ports to Windows, so a proxy on Windows (for
+  example `tailscale serve --bg --https=443 http://127.0.0.1:5880`) reaches the server. Check the forwarding from
+  PowerShell with `Invoke-WebRequest http://127.0.0.1:5880/api/setup/status`.
+
+## Signing people in
+
+- **With Dex** (the default): `cowork-host.sh person add rosa@lumen.example "Rosa"` prints a password, shown once.
+- **With a provider of your own**:
+  ```sh
+  COWORK_HOST_OIDC_AUTHORITY=https://login.example.ts.net:8443 COWORK_HOST_OIDC_CLIENT_ID=cowork \
+  COWORK_HOST_OIDC_CLIENT_SECRET=… deploy/single-host/cowork-host.sh install --url https://cowork.example.ts.net
+  ```
+  At the provider, the client allows authorization code with PKCE, the redirect `https://cowork.example.ts.net/signin-oidc`,
+  and the scopes `openid`, `profile` and `email`. CoWork reads `sub`, `email`, `name` and `preferred_username`, from
+  the ID token or the userinfo endpoint. People get their accounts there; `install --dex` goes back to Dex.
+
+Either way, the first person to open CoWork sets the server up and is its admin. Everyone else needs an invite link
+from CoWork as well as a sign-in.
+
+## Logs
+
+```sh
+deploy/single-host/cowork-host.sh logs server     # the last 80 lines; also: pool, dex, update
+journalctl --user -u cowork-server -f              # follow it
+journalctl --user -u cowork-update --since today   # what the update checks did
+cat ~/.local/share/cowork-host/updates.log         # every update, in one line each
+```
+
+If sign-in sends people back to `/?sso=failed`, the server's log says why (`Single sign-on didn't complete`).
+
+## Backup and restore
+
+`auto-update` copies the database before every update into `~/.local/share/cowork-host/backups/` and keeps the newest 10.
+For a copy of your own, use SQLite's online backup, which is safe while the server runs:
+
+```sh
+python3 -c 'import sqlite3,sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d); d.close()' \
+  ~/.local/share/cowork-host/data/cowork.db ~/cowork-$(date +%F).db
+```
+
+A full backup also keeps the artifacts' files in `~/.local/share/cowork-host/data/` and the settings in
+`~/.config/cowork-host/` (they hold secrets: keep the copy private). A separate sign-in provider has its own data to
+back up.
+
+To restore a database copy:
+
+```sh
+deploy/single-host/cowork-host.sh stop
+rm -f ~/.local/share/cowork-host/data/cowork.db-wal ~/.local/share/cowork-host/data/cowork.db-shm
+cp ~/.local/share/cowork-host/backups/<copy>.db ~/.local/share/cowork-host/data/cowork.db
+deploy/single-host/cowork-host.sh start
+```
+
+A backup's name says when it was made and which commit was running then (`20261203T101500Z-3fb90e5.db`). Restore it
+with the build of that commit, because a newer build may have migrated the database.
+
+## Updates and rolling back
+
+```sh
+deploy/single-host/cowork-host.sh auto-update on    # every 5 minutes (off: auto-update off)
+deploy/single-host/cowork-host.sh auto-update       # once, now
+```
+
+Each run:
+
+1. Fetches `origin/main`. If it's the commit already running, it stops there.
+2. Asks GitHub for that commit's checks: through `gh` when it's signed in, otherwise GitHub's public API, with no
+   token. It updates only when ".NET build and test" and "Web type check, test and build" passed (skipped counts, for
+   docs-only changes). While they run, it waits. When they fail, it says so once in `updates.log` and stays put.
+3. Backs up the database, checks the commit out in the clone, builds it, restarts the server and the pool, and waits up
+   to a minute for `/api/setup/status` to answer.
+4. If the server isn't healthy by then, it goes back to the build before and the database from before the update, and
+   logs `Update failed, still on <commit>`. It doesn't try that commit again; the next commit on main gets a fresh try.
+
+To go back by hand, to any commit:
+
+```sh
+deploy/single-host/cowork-host.sh auto-update off      # or it moves forward again within 5 minutes
+git -C ~/weave-cowork checkout --detach <commit>
+deploy/single-host/cowork-host.sh rebuild
+```
+
+If the newer build had migrated the database, also restore the backup made before it (above). `rebuild` keeps the build
+it replaced in `app.prev`.
+
+## Stop, start and uninstall
+
+```sh
+deploy/single-host/cowork-host.sh stop        # the server, the pool, Dex and the update timer, until start or a reboot
+deploy/single-host/cowork-host.sh start
+deploy/single-host/cowork-host.sh uninstall   # removes the services, the timer, the sandboxes and their volumes
+```
+
+`uninstall` keeps the data and the settings. To remove everything, after `uninstall`:
+
+```sh
+rm -rf ~/.local/share/cowork-host ~/.config/cowork-host
+podman rmi cowork-sandbox-opencode:2.4.1
+```
+
+Then remove what's outside the script: the HTTPS proxy's rule (e.g. `tailscale serve --https=443 off`), a separate
+sign-in provider, and on Windows the scheduled task and the `.wslconfig` settings.
