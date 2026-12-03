@@ -189,6 +189,9 @@ public sealed class Workspaces
         catch (Exception) { return null; }
     }
 
+    /// <summary>What a git command that ran out of time says, e.g. "git fetch took longer than 0.5 minutes."</summary>
+    public static string TookTooLong(string command, TimeSpan timeout) => $"git {command} took longer than {timeout.TotalMinutes:0.#} minutes.";
+
     private static async Task<(int Code, string Out, string Err)> Run(string? cwd, TimeSpan timeout, string[] args)
     {
         var psi = new ProcessStartInfo("git") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
@@ -199,7 +202,7 @@ public sealed class Workspaces
         var o = p.StandardOutput.ReadToEndAsync(); var e = p.StandardError.ReadToEndAsync();
         using var cts = new CancellationTokenSource(timeout);
         try { await p.WaitForExitAsync(cts.Token); }
-        catch (OperationCanceledException) { try { p.Kill(entireProcessTree: true); } catch { } throw new InvalidOperationException($"git {args[0]} took longer than {timeout.TotalMinutes:0.#} minutes."); }
+        catch (OperationCanceledException) { try { p.Kill(entireProcessTree: true); } catch { } throw new InvalidOperationException(TookTooLong(args[0], timeout)); }
         return (p.ExitCode, await o, await e);
     }
 }

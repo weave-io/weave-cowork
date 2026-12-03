@@ -1,4 +1,5 @@
 using CoWork.Contracts;
+using CoWork.Runner.Tests.Support;
 
 namespace CoWork.Runner.Tests.Artifacts;
 
@@ -173,6 +174,19 @@ public class ArtifactPickTests : IDisposable
         var big = ArtifactFiles.Pick(_ws, "big/index.html").Error;
 
         Assert.StartsWith("The folder big is 25.0 MB; cowork_show takes at most 25 MB.", big);
+    }
+
+    [Fact]
+    public void Pick_AFolderTooBigOnAMachineWithADecimalComma_StillSaysTheSizeWithAPoint()
+    {
+        // the agent reads this answer, whatever language the runner's machine is set to
+        Write("big/index.html");
+        using (var f = File.Create(Path.Combine(_ws, "big", "video.bin"))) f.SetLength(ArtifactLimits.MaxBytes + 1);
+        using var german = MachineCulture.German();
+
+        var big = ArtifactFiles.Pick(_ws, "big/index.html").Error;
+
+        Assert.StartsWith("The folder big is 25.0 MB;", big);
     }
 
     // ---- an answer the agent can act on --------------------------------------------------------------------------------------------------
