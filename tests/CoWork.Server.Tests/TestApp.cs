@@ -237,16 +237,33 @@ public sealed class FakePool : IAsyncDisposable
         e.EnsureSuccessStatusCode();
         var pr = (await e.Content.ReadFromJsonAsync<PoolEnrolResponse>())!;
         var p = new FakePool(app) { PoolId = pr.PoolId, Name = pr.Name, Token = pr.Token };
-        p.Conn = HubFor(app, "/hubs/pool", pr.Token);
-        p.Conn.On<CreateSandbox>("CreateSandbox", c => p.Commands.Writer.TryWrite(c));
-        p.Conn.On<ResumeSandbox>("ResumeSandbox", c => p.Commands.Writer.TryWrite(c));
-        p.Conn.On<SuspendSandbox>("SuspendSandbox", c => p.Commands.Writer.TryWrite(c));
-        p.Conn.On<DeleteSandbox>("DeleteSandbox", c => p.Commands.Writer.TryWrite(c));
-        p.Conn.On<AllowEgress>("AllowEgress", c => p.Commands.Writer.TryWrite(c));
-        await p.Conn.StartAsync();
-        await p.Conn.InvokeAsync("Hello", new PoolHello(slots, memoryMb, Array.Empty<string>()));
+        await p.Connect(slots, memoryMb);
         return p;
     }
+
+    private async Task Connect(int slots, long memoryMb)
+    {
+        Conn = HubFor(_app, "/hubs/pool", Token);
+        Conn.On<CreateSandbox>("CreateSandbox", c => Commands.Writer.TryWrite(c));
+        Conn.On<ResumeSandbox>("ResumeSandbox", c => Commands.Writer.TryWrite(c));
+        Conn.On<SuspendSandbox>("SuspendSandbox", c => Commands.Writer.TryWrite(c));
+        Conn.On<DeleteSandbox>("DeleteSandbox", c => Commands.Writer.TryWrite(c));
+        Conn.On<AllowEgress>("AllowEgress", c => Commands.Writer.TryWrite(c));
+        await Conn.StartAsync();
+        await Conn.InvokeAsync("Hello", new PoolHello(slots, memoryMb, Array.Empty<string>()));
+    }
+
+    /// <summary>The pool's process stops: its connection closes, and it returns once the server counts the pool as offline.</summary>
+    public async Task GoOffline()
+    {
+        await Conn!.DisposeAsync();
+        var pools = _app.Services.GetRequiredService<PoolRegistry>();
+        var end = DateTime.UtcNow.AddSeconds(15);
+        while (pools.IsOnline(PoolId)) { if (DateTime.UtcNow > end) throw new Xunit.Sdk.XunitException($"{Name} still online"); await Task.Delay(25); }
+    }
+
+    /// <summary>The pool's process starts again with its token and says hello, running nothing.</summary>
+    public Task ComeBack(int slots = 2, long memoryMb = 1500) => Connect(slots, memoryMb);
 
     public static HubConnection HubFor(TestApp app, string path, string token) =>
         new HubConnectionBuilder().WithUrl(new Uri(app.Server.BaseAddress, path), o =>

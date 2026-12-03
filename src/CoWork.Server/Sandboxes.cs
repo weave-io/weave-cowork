@@ -61,10 +61,11 @@ public sealed class SandboxProjection : IInlineProjection
                 var resume = e.Bool("resume");
                 x.Execute(@"INSERT INTO sandboxes(id, thread_id, agent_id, project_id, state, image, memory_mb, branch, requested_by, requested_at, post_id)
                             VALUES (@id,@t,@a,@p,'waiting',@image,@mem,@branch,@by,@at,@post)
-                            ON CONFLICT(id) DO UPDATE SET state='waiting', pool_id=NULL, image=@image, memory_mb=@mem, requested_by=@by, requested_at=@at, post_id=@post, reason=NULL,
+                            ON CONFLICT(id) DO UPDATE SET state='waiting', pool_id=@pool, image=@image, memory_mb=@mem, requested_by=@by, requested_at=@at, post_id=@post, reason=NULL,
                               starts=CASE WHEN @resume THEN starts ELSE 0 END",            // not a resume (its volume was deleted): it starts afresh
                     new { id, t = ThreadProjection.ThreadOf(e), a = e.Long("agentId"), p = e.LongOrNull("projectId"), image = e.Str("image"), mem = e.LongOrNull("memoryMb"),
-                          branch = e.Str("branch"), by = e.OnBehalfOf, at = e.OccurredAt, post = e.Long("postId"), resume });
+                          branch = e.Str("branch"), by = e.OnBehalfOf, at = e.OccurredAt, post = e.Long("postId"), resume,
+                          pool = resume ? e.LongOrNull("poolId") : null });          // a resume waits for the pool that has its volume
                 var harness = e.Str("harness") ?? "the harness";
                 var ws = e.Str("workspace");
                 var line = x.Scalar<int>("SELECT COUNT(*) FROM sandboxes WHERE state='waiting'");          // this one included: its place in the queue
@@ -383,7 +384,7 @@ public sealed class SandboxRow
 /// <summary>
 /// The scheduler (docs/architecture/provisioning.html, "One request, step by step"). A message for a template with no running sandbox in its
 /// thread asks for one: <see cref="Ensure"/> records `SandboxRequested` (it waits in line), then <see cref="PlaceWaiting"/> gives the oldest
-/// waiting sandbox a slot on the online pool with the most room (`SandboxPlaced`), mints its thread token and sends the pool
+/// waiting sandbox a slot on the online pool with the most room (a resume: on the pool that has its volume) (`SandboxPlaced`), mints its thread token and sends the pool
 /// <see cref="CreateSandbox"/> or <see cref="ResumeSandbox"/>. The pool reports back (<see cref="OnReport"/>). The delivery stays queued until the
 /// runner inside connects with the token. An idle sandbox is suspended (<see cref="Suspend"/>): its token is revoked and the pool stops the
 /// container but keeps the volume.
@@ -471,15 +472,17 @@ public sealed class Sandboxes
                 var channelId = ctx.Scalar<long>("SELECT channel_id FROM threads WHERE root_id=@threadId", new { threadId });
                 var (project, where) = Dispatcher.WorkspaceOf(ctx, threadId, agent, forPool: true);
                 var id = row?.Id ?? ctx.NextId("sandboxes");
+                var resume = row is not null && row.Starts > 0 && row.State != "deleted";            // a deleted volume starts afresh
+                var volumePool = resume ? row!.PoolId : null;
                 var cmd = JsonSerializer.Deserialize<string[]>(agent.HarnessCommand ?? "[]") ?? Array.Empty<string>();
                 return new[]
                 {
                     new NewEvent($"thread-{threadId}", "SandboxRequested", new
                     {
-                        sandboxId = id, agentId, projectId = project, channelId, postId = ctx.NextId("posts"), resume = row is not null && row.Starts > 0 && row.State != "deleted",       // a deleted volume starts afresh
+                        sandboxId = id, agentId, projectId = project, channelId, postId = ctx.NextId("posts"), resume, poolId = volumePool,
                         image = agent.Image ?? DefaultImage, memoryMb = (long?)null, branch = where?.Branch ?? Projects.Branch(Projects.Slug("", threadId)),
                         harness = string.Join(' ', cmd.Select(a => a.Split('/').Last())), workspace = where is { Kind: "repository" } ? where.Name : null,
-                        waiting = WaitingFor(ctx),
+                        waiting = WaitingFor(ctx, volumePool),
                     }, agentId, behalf),
                 };
             });
@@ -488,10 +491,13 @@ public sealed class Sandboxes
         await PlaceWaiting();
     }
 
-    /// <summary>"Waiting for room on pool-01 (2 of 2 busy)", or why there is no room at all.</summary>
-    private string WaitingFor(IDecisionContext ctx)
+    /// <summary>"Waiting for room on pool-01 (2 of 2 busy)", or why there is no room at all. A resume waits for the pool with its volume.</summary>
+    private string WaitingFor(IDecisionContext ctx, long? volumePool)
     {
         var online = Candidates(ctx);
+        if (volumePool is { } vp)
+            return online.FirstOrDefault(c => c.Id == vp) is { } own ? $"Waiting for room on {own.Name} ({own.Busy} of {own.Slots} busy)"
+                : $"Waiting for {ctx.Scalar<string>("SELECT name FROM pools WHERE id=@vp", new { vp })} to come back online";
         if (online.Count == 0) return ctx.Scalar<int>("SELECT COUNT(*) FROM pools WHERE removed=0 AND enrolled_at IS NOT NULL") == 0
             ? "No pool is connected to this server yet" : "No pool is online";
         if (online.Count == 1) return $"Waiting for room on {online[0].Name} ({online[0].Busy} of {online[0].Slots} busy)";
@@ -525,11 +531,14 @@ public sealed class Sandboxes
                 _store.Append(ctx =>
                 {
                     placed = null;
-                    var w = ctx.Query<SandboxRow>(@"SELECT s.* FROM sandboxes s LEFT JOIN projects p ON p.id=s.project_id WHERE s.state='waiting' AND p.paused_at IS NULL
-                        ORDER BY s.requested_at, s.id LIMIT 1").FirstOrDefault();
-                    if (w is null) return Array.Empty<NewEvent>();
-                    var pool = Candidates(ctx).FirstOrDefault(c => c.Busy < c.Slots);
-                    if (pool is null) return Array.Empty<NewEvent>();
+                    var room = Candidates(ctx).Where(c => c.Busy < c.Slots).ToList();
+                    if (room.Count == 0) return Array.Empty<NewEvent>();
+                    // oldest first; a resume only fits the pool that has its volume, so one waiting for its pool doesn't hold up the rest
+                    var (w, pool) = ctx.Query<SandboxRow>(@"SELECT s.* FROM sandboxes s LEFT JOIN projects p ON p.id=s.project_id WHERE s.state='waiting' AND p.paused_at IS NULL
+                            ORDER BY s.requested_at, s.id")
+                        .Select(s => (Row: s, Pool: room.FirstOrDefault(c => s.Starts == 0 || s.PoolId is null || c.Id == s.PoolId)))
+                        .FirstOrDefault(x => x.Pool is not null);
+                    if (w is null || pool is null) return Array.Empty<NewEvent>();
                     var token = Tokens.NewToken();
                     // a token for this start only: earlier ones for the sandbox stop working
                     ctx.Execute("UPDATE thread_tokens SET revoked_at=@now WHERE sandbox_id=@id AND revoked_at IS NULL", new { now = Db.Now(), id = w.Id });
