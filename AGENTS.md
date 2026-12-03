@@ -21,6 +21,8 @@ web/                  Vue 3 + Vite + TypeScript + Tailwind; built into the serve
 tests/                xUnit projects; web tests with vitest
 deploy/               Dockerfile, docker-compose.yml, examples
 docs/                 build briefs, screenshots
+ideas/                ideas not yet decided, one folder each (ideas/README.md)
+mockups/cowork/       prototypes and plan pages
 ```
 
 ## The model (don't blur these)
@@ -58,6 +60,9 @@ docs/                 build briefs, screenshots
 ## Before building anything: a prototype and the unknowns
 
 No functionality is built until the user has seen it and decided.
+
+Ideas start in `ideas/`, one folder each, and are fleshed out there (`ideas/README.md` says how an idea moves). When
+the user wants one built, it goes through the steps below. Only the user agrees to, parks or drops an idea.
 
 1. **A clickable mockup and prototype** in `mockups/cowork/`, in the app's own look, that walks through the change as a
    person would use it. Show it beside the chat (a page tab) and check it yourself first (Playwright, desktop and phone,
