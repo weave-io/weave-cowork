@@ -14,7 +14,7 @@ defineExpose({ scroller })
 
 let atEnd = true
 const outgoing = computed(() => outgoingIn(props.thread.root.channelId, props.thread.rootId))
-const last = () => [props.thread.replies.length, props.thread.replies.at(-1)?.body.length, props.thread.replies.at(-1)?.meta?.state, outgoing.value.length]
+const last = () => [props.thread.replies.length, props.thread.replies.at(-1)?.body.length, props.thread.replies.at(-1)?.meta?.state, outgoing.value.map(m => m.state + m.slow).join()]
 watch(last, () => {
   const s = scroller.value
   atEnd = !s || s.scrollHeight - s.scrollTop - s.clientHeight < 160
