@@ -29,6 +29,9 @@ public class AgentEditingTests
         return new World(app, alex, rosa, sam, made);
     }
 
+    static async Task<string?> ErrorOf(HttpResponseMessage r) =>
+        (await r.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("error", out var e) ? e.GetString() : null;
+
     static Task<HttpResponseMessage> Edit(Person who, long agent, AgentEdit edit) => who.Http.PutAsJsonAsync($"/api/agents/{agent}", edit);
 
     [Fact]
@@ -67,6 +70,27 @@ public class AgentEditingTests
         var r = await Edit(w.Rosa, w.Reviewer, NewSettings with { agentFolder = " " });
 
         Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+    }
+
+    /// <summary>`workspace` was the agent folder's name in the API before 3 December 2026; a client still sending it is told its new name.</summary>
+    [Fact]
+    public async Task MakeAgent_WithItsAgentFolderAsWorkspace_SaysTheFieldIsAgentFolderNow()
+    {
+        using var w = await RosasReviewer();
+
+        var r = await w.Rosa.Http.PostAsJsonAsync("/api/agents", new { handle = "tester", instructions = "Run the tests.", harnessCommand = "opencode acp", workspace = "/w" });
+
+        Assert.Equal((HttpStatusCode.BadRequest, "`workspace` is now `agentFolder`."), (r.StatusCode, await ErrorOf(r)));
+    }
+
+    [Fact]
+    public async Task EditAgent_WithItsAgentFolderAsWorkspace_SaysTheFieldIsAgentFolderNow()
+    {
+        using var w = await RosasReviewer();
+
+        var r = await w.Rosa.Http.PutAsJsonAsync($"/api/agents/{w.Reviewer}", new { displayName = "Reviewer", about = "a", instructions = "secret plan", harnessCommand = "opencode acp", workspace = "/w2" });
+
+        Assert.Equal((HttpStatusCode.BadRequest, "`workspace` is now `agentFolder`."), (r.StatusCode, await ErrorOf(r)));
     }
 
     [Fact]

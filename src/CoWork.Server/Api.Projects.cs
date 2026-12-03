@@ -7,7 +7,11 @@ namespace CoWork.Server;
 
 public record ProjectFolderBody(string? Name, string? Kind, string? Url, string? Branch, string? Path, string? Host);
 public record ProjectChannelBody(string? Name, string? Kind);
-public record ProjectBody(string? Name, string? About, ProjectFolderBody? Folder, long[]? MemberIds, ProjectChannelBody[]? Channels);
+public record ProjectBody(string? Name, string? About, ProjectFolderBody? Folder, long[]? MemberIds, ProjectChannelBody[]? Channels)
+{
+    /// <summary>The repository or folder's name before 3 December 2026; only read to say it's <c>folder</c> now.</summary>
+    public JsonElement? Workspace { get; init; }
+}
 public record ProjectPatchBody(string? Name, string? About);
 public record ProjectMemberBody(string? Role);
 public record ProjectAgentBody(string? TakesWorkFrom);
@@ -20,6 +24,7 @@ public static partial class Api
         // a project, with its lead, people, a workspace and its channels, in one write
         authed.MapPost("/projects", async (ProjectBody b, HttpContext ctx, Db db, Realtime rt, IEventStore store) =>
         {
+            if (Renamed(b.Workspace, "workspace", "folder") is { } renamed) return renamed;
             var me = Me(ctx);
             var name = (b.Name ?? "").Trim();
             if (name.Length is 0 or > 60) return Err(400, "Name the project (up to 60 characters).");
