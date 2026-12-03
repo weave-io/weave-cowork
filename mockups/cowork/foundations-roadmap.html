@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork foundations: the plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --main-bg: #F3F2EF; --panel-bg: #FFFFFF; --card-bg: #FAF9F7; --border: rgba(26,25,24,.09); --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --ok: #15803d; --ok-bg: rgba(22,163,74,.1); --warn: #a85a05; --warn-bg: rgba(217,119,6,.1); --bad: #B92323; --bad-bg: rgba(220,38,38,.08);
+  --hover: rgba(26,25,24,.05); --r-btn: 8px; --r-card: 10px; --t: 150ms ease-out;
+  --sans: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  --c-person: #D95A3A; --c-agent: #5B6EC7; --c-runner: #0f9b8e; --c-server: #8b5cf6; --c-ext: #a16207;
+  --code-bg: #0b0b0e;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20; --border: rgba(255,255,255,.075); --text: #e8e8ec; --muted: #8e8e9a;
+    --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+    --ok: #22c55e; --ok-bg: rgba(34,197,94,.12); --warn: #f59e0b; --warn-bg: rgba(245,158,11,.12); --bad: #EF5E5F; --bad-bg: rgba(239,68,68,.12); --hover: rgba(255,255,255,.045);
+    --c-person: #DE6E52; --c-agent: #8284F4; --c-runner: #2dd4bf; --c-server: #a78bfa; --c-ext: #eab308; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.6 var(--sans); }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+a { color: var(--accent-text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.page { max-width: 1100px; margin: 0 auto; padding: 28px 16px 80px; }
+.eyebrow { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+h1 { font-size: 27px; font-weight: 600; margin: 4px 0 6px; letter-spacing: -.01em; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0; max-width: 820px; }
+nav.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 22px 0 24px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--main-bg); z-index: 2; }
+nav.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 9px 12px; color: var(--muted); cursor: pointer; font: inherit; font-weight: 500; transition: color var(--t); }
+nav.tabs button:hover { color: var(--text); }
+nav.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+section[hidden] { display: none; }
+h2 { font-size: 19px; font-weight: 600; margin: 30px 0 10px; text-wrap: balance; }
+section > h2:first-child { margin-top: 0; }
+h3 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+p { max-width: 860px; }
+.lead { font-size: 15.5px; max-width: 860px; }
+.muted { color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; }
+.card { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 15px 17px; min-width: 0; }
+.card p { margin: 6px 0; } .card ul { margin: 6px 0 0; padding-left: 18px; } .card li { margin: 3px 0; }
+.card.hl { border-color: var(--accent); }
+.pill { display: inline-block; white-space: nowrap; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); } .pill.warn { background: var(--warn-bg); color: var(--warn); } .pill.bad { background: var(--bad-bg); color: var(--bad); } .pill.info { background: var(--accent-dim); color: var(--accent-text); } .pill.quiet { background: var(--hover); color: var(--muted); }
+.tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--panel-bg); }
+table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--hover); }
+tr:last-child td { border-bottom: 0; }
+.ans { display: grid; grid-template-columns: 230px minmax(0,1fr); gap: 6px 18px; padding: 13px 0; border-top: 1px solid var(--border); }
+.ans:first-of-type { border-top: 0; }
+.ans .qq { font-weight: 600; }
+.ans p { margin: 0 0 4px; }
+.ans .go { font-size: 12.5px; }
+pre { background: var(--code-bg); color: #d6d6de; border-radius: var(--r-btn); padding: 12px 14px; font: 12px/1.55 var(--mono); overflow-x: auto; margin: 8px 0; }
+pre .c { color: #697098; } pre .k { color: #c792ea; } pre .s { color: #c3e88d; } pre .f { color: #82aaff; }
+.q { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 13px 16px; margin: 10px 0; }
+.opt { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 6px; margin: 4px 0; }
+.opt.best b:first-child { color: var(--ok); }
+.rec { color: var(--ok); font-weight: 600; font-size: 12px; white-space: nowrap; }
+.callout { border-left: 3px solid var(--accent); background: var(--accent-dim); padding: 10px 14px; border-radius: 0 var(--r-btn) var(--r-btn) 0; margin: 12px 0; max-width: 880px; }
+.callout p { margin: 3px 0; }
+.callout.warn { border-left-color: var(--warn); background: var(--warn-bg); }
+.src { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.layers { display: grid; gap: 6px; max-width: 900px; }
+.layer { display: grid; grid-template-columns: 170px minmax(0,1fr); gap: 14px; align-items: center; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 10px 14px; }
+.layer b { font-weight: 600; }
+.layer .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px; background: var(--card-bg); white-space: nowrap; }
+.chip.ours { border-color: var(--accent); color: var(--accent-text); }
+.layer.mid { border-color: var(--accent); background: var(--accent-dim); }
+.verbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.verb { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-btn); padding: 8px 11px; font-size: 13px; }
+.verb code { font-size: 12px; }
+.verb div { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+ol.slices { padding-left: 0; list-style: none; counter-reset: s; display: grid; gap: 8px; margin: 10px 0; }
+ol.slices li { counter-increment: s; display: grid; grid-template-columns: 30px minmax(0,1fr); gap: 10px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 11px 14px; }
+ol.slices li::before { content: counter(s); width: 24px; height: 24px; border-radius: 50%; background: var(--accent-dim); color: var(--accent-text); display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
+.gap td:first-child { white-space: nowrap; }
+@media (max-width: 860px) {
+  .grid2, .grid3 { grid-template-columns: minmax(0,1fr); }
+  .ans, .layer { grid-template-columns: minmax(0,1fr); gap: 4px; }
+}
+.stage { display: grid; grid-template-columns: 34px minmax(0,1fr); gap: 12px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 13px 16px; }
+.stage.now { border-color: var(--accent); }
+.stage .n { width: 28px; height: 28px; border-radius: 50%; background: var(--hover); color: var(--muted); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.stage.now .n { background: var(--accent); color: #fff; }
+.stage p { margin: 3px 0 0; color: var(--muted); font-size: 13.5px; }
+.stages { display: grid; gap: 8px; max-width: 900px; }
+.brief { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 15px 18px; margin: 12px 0; max-width: 940px; }
+.brief h3 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 15.5px; }
+.brief h3 .id { font-family: var(--mono); font-size: 12px; color: var(--accent-text); }
+.brief .demo { border-left: 3px solid var(--accent); padding: 2px 0 2px 12px; margin: 8px 0; font-size: 14px; }
+.brief dl { display: grid; grid-template-columns: 120px minmax(0,1fr); gap: 4px 14px; margin: 8px 0 0; font-size: 13.5px; }
+.brief dt { color: var(--muted); font-weight: 600; font-size: 12.5px; padding-top: 1px; }
+.brief dd { margin: 0; }
+.brief dd ul { margin: 0; padding-left: 18px; } .brief dd li { margin: 2px 0; }
+@media (max-width: 860px) { .brief dl { grid-template-columns: minmax(0,1fr); } .brief dt { padding-top: 6px; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="eyebrow">Weave CoWork · plan · 3 December 2026</div>
+  <h1>Foundations, in order: sandboxes first</h1>
+  <p class="sub">The foundations proposal broken into stages, with the first stage (how agents are provisioned and sandboxed) broken into briefs you can build one at a time. Each brief has a demo sentence, ends with the live checks passing, and leaves everything that exists working. It builds on the <a href="foundations-plan.html">foundations plan</a> and its <a href="foundations.html">prototype</a>.</p>
+
+  <nav class="tabs" role="tablist">
+    <button data-tab="stages" aria-selected="true">The stages</button>
+    <button data-tab="today" aria-selected="false">Sandboxes today</button>
+    <button data-tab="s1" aria-selected="false">Stage 1, brief by brief</button>
+    <button data-tab="decide" aria-selected="false">Decisions</button>
+  </nav>
+
+  <!-- ============ STAGES ============ -->
+  <section id="stages">
+    <p class="lead">Five stages. Each one rests on the one before it: collaboration features need messages people trust, and those need agents that start, pause and come back reliably wherever they run. Stage 1 is the only one planned in detail; the others get planned when we reach them, with what stage 1 taught us.</p>
+    <div class="stages">
+      <div class="stage now"><div class="n">1</div><div><b>Agents that run anywhere, reliably</b> <span class="pill info">now</span>
+        <p>Harden the podman pool, publish the provider contract, prove it with a check suite and a second provider (Kubernetes), and let rules choose where a thread runs. Seven briefs, below.</p></div></div>
+      <div class="stage"><div class="n">2</div><div><b>Messages that never get lost</b>
+        <p>Client message ids and idempotent posts, a send queue that survives going offline, clear states (Sending…, Waiting to send, Didn't send · Try again), drafts per thread. The lost-message bug itself is fixed sooner, on its own (decision 5).</p></div></div>
+      <div class="stage"><div class="n">3</div><div><b>Knowing who's there</b>
+        <p>Web Push with the server's own keys, presence (active, away, in a call, focus until), what agents are doing, typing, and speed budgets with tests that fail when slower.</p></div></div>
+      <div class="stage"><div class="n">4</div><div><b>Calls and screens</b>
+        <p>Calls in any thread on the existing LiveKit, camera and screen share, pointing and drawing, then agents that listen and answer by name, and notes from scribe.</p></div></div>
+      <div class="stage"><div class="n">5</div><div><b>Collaboration</b>
+        <p>From the collaboration plan: quote in thread, annotate pages, documents through an MCP gateway, your own harness as you, and scribe's library.</p></div></div>
+    </div>
+    <div class="callout"><p><b>Order inside stage 1:</b> hardening first, because every later brief stands on today's pool. Then the contract and its checks, before any new provider, so the second provider is written against something fixed. The first cloud provider (AWS Fargate) comes after the Kubernetes one and needs a test account (decision 4).</p></div>
+  </section>
+
+  <!-- ============ TODAY ============ -->
+  <section id="today" hidden>
+    <p class="lead">Read from the code on 3 December 2026 (<code>Protocol.cs</code>, <code>Pool.cs</code>, <code>Sandboxes.cs</code>, <code>Dispatcher.cs</code>) and the build log's open items. More is there than missing: the shape is right, but the contract is implicit and only one provider exists.</p>
+    <div class="tablewrap gap"><table>
+      <tr><th>Area</th><th>Today</th><th>Brief</th></tr>
+      <tr><td>Commands</td><td><span class="pill ok">built</span> Create, resume, suspend, delete, allow a host, in Agent Substrate's shape; the pool says what it runs when it connects and the server reconciles.</td><td>keep</td></tr>
+      <tr><td>A sandbox dies mid-turn</td><td><span class="pill ok">built</span> The turn starts again once ("stopped unexpectedly. Trying again."), then ends.</td><td>keep</td></tr>
+      <tr><td>A pool goes away</td><td><span class="pill bad">gap</span> The server only notes when it was last seen. Its sandboxes still look running, and their threads wait with nothing saying why. Nobody is told when no pool is online.</td><td>1.1</td></tr>
+      <tr><td>Stuck states</td><td><span class="pill warn">partial</span> A sandbox whose pool restarts mid-delete stays <code>deleting</code>.</td><td>1.1</td></tr>
+      <tr><td>Versions and features</td><td><span class="pill bad">gap</span> No protocol version. A pool says slots and memory, not what a suspend keeps, what isolation it gives or how it keeps workspaces. The contract lives in one C# file.</td><td>1.2</td></tr>
+      <tr><td>One provider, built in</td><td><span class="pill warn">partial</span> The podman calls sit inside the pool's connection code (<code>PoolLink</code>), so a second provider would copy the connection, retries and reconciling.</td><td>1.2</td></tr>
+      <tr><td>Images</td><td><span class="pill warn">partial</span> Templates name an image by tag, so a rebuilt tag changes running templates.</td><td>1.2</td></tr>
+      <tr><td>Proof</td><td><span class="pill bad">gap</span> The promises (no network, only two ways out, a workspace that lasts, no keys inside) are checked by live checks of the whole app, not by a check a provider can run against itself.</td><td>1.3</td></tr>
+      <tr><td>Network</td><td><span class="pill warn">podman only</span> <code>--network none</code> and two unix sockets per sandbox. Clouds don't share unix sockets between tasks. The thread token is opaque, so a shared proxy couldn't check it itself.</td><td>1.4</td></tr>
+      <tr><td>Workspaces</td><td><span class="pill warn">podman only</span> A volume on the pool's disk: a thread can never move to another pool, and a pool that's gone takes its threads' work with it.</td><td>1.5</td></tr>
+      <tr><td>Placement</td><td><span class="pill warn">partial</span> The pool with the most free slots wins; no matching of templates or projects to pools.</td><td>1.7</td></tr>
+    </table></div>
+  </section>
+
+  <!-- ============ STAGE 1 ============ -->
+  <section id="s1" hidden>
+    <p class="lead">Seven briefs. 1.1 to 1.5 change almost nothing anyone sees; 1.1 and 1.7 change screens, so each gets a mockup for your OK before it's built.</p>
+
+    <div class="brief"><h3><span class="id">1.1</span> The pool you have, hardened <span class="pill quiet">small screen change</span></h3>
+      <div class="demo">Alex stops pool-01 while Rosa's thread is running. The thread's card says "pool-01 is offline · waiting for it", the admin sees "No pool online". When pool-01 comes back the thread picks up where it was. Sending the same create twice makes one container.</div>
+      <dl>
+        <dt>Builds</dt><dd><ul><li>A pool that's gone for longer than a grace period marks its sandboxes "pool offline"; their deliveries wait with that reason; reconnecting reconciles them as today.</li>
+          <li>A notice for admins when no pool is online, and on the starting card.</li>
+          <li><code>deleting</code> and other in-between states are settled when the pool says hello.</li>
+          <li>Tests that a repeated create or resume never makes two containers, and that a pool restart mid-start ends in one known state.</li></ul></dd>
+        <dt>Checked by</dt><dd>Server and runner tests, and a live check that stops and restarts a real pool mid-turn.</dd>
+      </dl></div>
+
+    <div class="brief"><h3><span class="id">1.2</span> The provider contract, v1 <span class="pill quiet">no screen change</span></h3>
+      <div class="demo">The podman pool connects as "podman · protocol 1 · shared kernel · suspend keeps the volume · native workspace". A pool from before still connects as protocol 0 and works.</div>
+      <dl>
+        <dt>Builds</dt><dd><ul><li>The provider messages move to their own versioned contract, with a JSON schema generated from it and checked in tests, so a provider can be written in any language.</li>
+          <li>Hello carries the version and features: what a suspend keeps (volume, root filesystem, memory), isolation (shared kernel, user kernel, VM), workspace (native, object store), warm pool.</li>
+          <li>The pool's code splits into the part every provider needs (connection, retries, reconciling, state reports: the start of the .NET SDK) and the podman part.</li>
+          <li>Templates pin their image by digest.</li></ul></dd>
+        <dt>Checked by</dt><dd>All existing tests and the sandbox live checks unchanged; a schema test; an old-protocol pool test.</dd>
+      </dl></div>
+
+    <div class="brief"><h3><span class="id">1.3</span> The check suite <span class="pill quiet">admin text only</span></h3>
+      <div class="demo"><code>cowork-runner provider test</code> against the podman pool: five promises pass and start and resume times print. Started with networking left on by mistake, "only two ways out" fails, and the server won't place threads on that pool.</div>
+      <dl>
+        <dt>Builds</dt><dd><ul><li>A probe sandbox that tests from inside: it can't see the host or other sandboxes; it reaches the server and the proxy and nothing else; its workspace survives suspend and resume; its limits hold; it holds no keys (no pool token, no provider keys).</li>
+          <li>The server keeps each provider's last result; a failed check stops placement, a warning shows.</li></ul></dd>
+        <dt>Checked by</dt><dd>Run in the live checks against podman, and against a deliberately broken pool.</dd>
+      </dl></div>
+
+    <div class="brief"><h3><span class="id">1.4</span> Network and tokens that work on any cloud <span class="pill quiet">no screen change</span></h3>
+      <div class="demo">The podman pool runs in "shared proxy" mode (one egress proxy for all its sandboxes, reached by address, not by socket) and still passes the check suite.</div>
+      <dl>
+        <dt>Builds</dt><dd><ul><li>A signed, short-lived thread token naming the sandbox, thread and agent, which the gateway and a shared proxy can check without asking the server; revoking stays instant.</li>
+          <li>The runner inside a sandbox reaches the server and the proxy by address as well as by socket.</li>
+          <li>The egress proxy as a service that applies each sandbox's rules by its token: what Kubernetes and Fargate need.</li></ul></dd>
+        <dt>Checked by</dt><dd>The check suite in both modes; the existing egress live checks.</dd>
+      </dl></div>
+
+    <div class="brief"><h3><span class="id">1.5</span> Workspaces that can move <span class="pill quiet">no screen change</span></h3>
+      <div class="demo">Rosa's thread suspends on pool-01. pool-01 is removed. Her next message resumes it on pool-02 with her branch, files and the harness's session as they were.</div>
+      <dl>
+        <dt>Builds</dt><dd><ul><li>An object-store workspace: on suspend the runner packs the worktree and the harness's home into an S3-compatible bucket; on resume it unpacks them and the harness loads its session.</li>
+          <li>A provider says which it uses; a thread on a native workspace stays where it is.</li></ul></dd>
+        <dt>Checked by</dt><dd>Locally against MinIO in a container; the check suite's "workspace survives" with the object store.</dd>
+      </dl></div>
+
+    <div class="brief"><h3><span class="id">1.6</span> A second provider: Kubernetes <span class="pill quiet">no screen change</span></h3>
+      <div class="demo">A thread runs in an agent-sandbox Sandbox on a local kind cluster, with gVisor where the node has it, suspends and resumes, and the check suite passes. The same provider is meant for EKS, GKE and AKS.</div>
+      <dl>
+        <dt>Builds</dt><dd><ul><li>A provider process (on the SDK from 1.2) that creates a SandboxClaim per thread, a persistent volume for the workspace and a NetworkPolicy that allows only the proxy and the server.</li>
+          <li>It's the test of the contract: anything it needed that the contract didn't have goes back into v1 before v1 is called stable.</li></ul></dd>
+        <dt>Checked by</dt><dd>The check suite on kind (memory capped), and one live thread end to end.</dd>
+      </dl></div>
+
+    <div class="brief"><h3><span class="id">1.7</span> Choosing where a thread runs <span class="pill warn">screen change · mockup first</span></h3>
+      <div class="demo">Alex adds a rule: guests' threads need a user kernel or a VM. Sam (a guest) starts a thread; it runs on the Kubernetes provider while Rosa's runs on the pool. "Where agents run" shows both providers, their check results and their start times.</div>
+      <dl>
+        <dt>Builds</dt><dd><ul><li>An ordered list of rules (project, template, who started it, required features) giving a provider and fallbacks. A thread stays with its provider unless its workspace can move.</li>
+          <li>The admin's "Where agents run", from the prototype's screen, after you've OK'd a mockup of it.</li></ul></dd>
+        <dt>Checked by</dt><dd>Tests for the rules; a live check with two providers and two people.</dd>
+      </dl></div>
+
+    <div class="callout warn"><p><b>After stage 1, when there's an account to test in:</b> AWS Fargate with EFS or the object-store workspace, then Agent Substrate and the other managed services as customers ask. A Go SDK when the first outside provider wants one.</p></div>
+  </section>
+
+  <!-- ============ DECISIONS ============ -->
+  <section id="decide" hidden>
+    <p class="lead">Decisions 1 to 3 were on the foundations plan and are still open. 4 and 5 are new.</p>
+    <div class="q"><h3>1 · How providers plug in</h3>
+      <div class="opt best"><b>A</b><div>Separate processes that connect out to CoWork over the published protocol, in any language. Cloud credentials stay with the customer. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>.NET plugins inside the server. Simpler to start, but cloud SDKs and credentials end up in the server.</div></div></div>
+    <div class="q"><h3>2 · What CoWork ships and maintains</h3>
+      <div class="opt best"><b>A</b><div>podman, Kubernetes (agent-sandbox) and AWS Fargate built in; Azure and the sandbox services as community providers on the same SDK and checks. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>A provider per cloud service from the start.</div></div></div>
+    <div class="q"><h3>3 · Workspaces</h3>
+      <div class="opt best"><b>A</b><div>Native volumes where a provider has them; the object store as the portable fallback. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Object store everywhere: one mechanism, but every resume pays for the copy.</div></div></div>
+    <div class="q"><h3>4 · Where the Kubernetes and cloud providers get tested</h3>
+      <div class="opt best"><b>A</b><div>Kubernetes on a local kind cluster on this machine, memory capped (it's 14 GB, so not alongside other heavy work). Fargate waits until there's an AWS test account. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Kubernetes on another machine or a small cloud cluster from the start.</div></div></div>
+    <div class="q"><h3>5 · The lost-message bug</h3>
+      <div class="opt best"><b>A</b><div>Fix it now in its own session and PR (the composer keeps your text until the server confirms; a failed send says so), separate from stage 1. Stage 2 builds the full send queue later. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Leave it for stage 2.</div></div></div>
+  </section>
+</div>
+<script>
+const tabs = document.querySelectorAll('nav.tabs button');
+function show(name) {
+  tabs.forEach(x => x.setAttribute('aria-selected', String(x.dataset.tab === name)));
+  document.querySelectorAll('section').forEach(s => s.hidden = s.id !== name);
+}
+tabs.forEach(t => t.addEventListener('click', () => { show(t.dataset.tab); window.scrollTo({ top: 0 }); }));
+</script>
+</body>
+</html>

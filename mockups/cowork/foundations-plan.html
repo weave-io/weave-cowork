@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork foundations plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --main-bg: #F3F2EF; --panel-bg: #FFFFFF; --card-bg: #FAF9F7; --border: rgba(26,25,24,.09); --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --ok: #15803d; --ok-bg: rgba(22,163,74,.1); --warn: #a85a05; --warn-bg: rgba(217,119,6,.1); --bad: #B92323; --bad-bg: rgba(220,38,38,.08);
+  --hover: rgba(26,25,24,.05); --r-btn: 8px; --r-card: 10px; --t: 150ms ease-out;
+  --sans: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  --c-person: #D95A3A; --c-agent: #5B6EC7; --c-runner: #0f9b8e; --c-server: #8b5cf6; --c-ext: #a16207;
+  --code-bg: #0b0b0e;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20; --border: rgba(255,255,255,.075); --text: #e8e8ec; --muted: #8e8e9a;
+    --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+    --ok: #22c55e; --ok-bg: rgba(34,197,94,.12); --warn: #f59e0b; --warn-bg: rgba(245,158,11,.12); --bad: #EF5E5F; --bad-bg: rgba(239,68,68,.12); --hover: rgba(255,255,255,.045);
+    --c-person: #DE6E52; --c-agent: #8284F4; --c-runner: #2dd4bf; --c-server: #a78bfa; --c-ext: #eab308; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.6 var(--sans); }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+a { color: var(--accent-text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.page { max-width: 1100px; margin: 0 auto; padding: 28px 16px 80px; }
+.eyebrow { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+h1 { font-size: 27px; font-weight: 600; margin: 4px 0 6px; letter-spacing: -.01em; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0; max-width: 820px; }
+nav.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 22px 0 24px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--main-bg); z-index: 2; }
+nav.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 9px 12px; color: var(--muted); cursor: pointer; font: inherit; font-weight: 500; transition: color var(--t); }
+nav.tabs button:hover { color: var(--text); }
+nav.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+section[hidden] { display: none; }
+h2 { font-size: 19px; font-weight: 600; margin: 30px 0 10px; text-wrap: balance; }
+section > h2:first-child { margin-top: 0; }
+h3 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+p { max-width: 860px; }
+.lead { font-size: 15.5px; max-width: 860px; }
+.muted { color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; }
+.card { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 15px 17px; min-width: 0; }
+.card p { margin: 6px 0; } .card ul { margin: 6px 0 0; padding-left: 18px; } .card li { margin: 3px 0; }
+.card.hl { border-color: var(--accent); }
+.pill { display: inline-block; white-space: nowrap; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); } .pill.warn { background: var(--warn-bg); color: var(--warn); } .pill.bad { background: var(--bad-bg); color: var(--bad); } .pill.info { background: var(--accent-dim); color: var(--accent-text); } .pill.quiet { background: var(--hover); color: var(--muted); }
+.tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--panel-bg); }
+table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--hover); }
+tr:last-child td { border-bottom: 0; }
+.ans { display: grid; grid-template-columns: 230px minmax(0,1fr); gap: 6px 18px; padding: 13px 0; border-top: 1px solid var(--border); }
+.ans:first-of-type { border-top: 0; }
+.ans .qq { font-weight: 600; }
+.ans p { margin: 0 0 4px; }
+.ans .go { font-size: 12.5px; }
+pre { background: var(--code-bg); color: #d6d6de; border-radius: var(--r-btn); padding: 12px 14px; font: 12px/1.55 var(--mono); overflow-x: auto; margin: 8px 0; }
+pre .c { color: #697098; } pre .k { color: #c792ea; } pre .s { color: #c3e88d; } pre .f { color: #82aaff; }
+.q { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 13px 16px; margin: 10px 0; }
+.opt { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 6px; margin: 4px 0; }
+.opt.best b:first-child { color: var(--ok); }
+.rec { color: var(--ok); font-weight: 600; font-size: 12px; white-space: nowrap; }
+.callout { border-left: 3px solid var(--accent); background: var(--accent-dim); padding: 10px 14px; border-radius: 0 var(--r-btn) var(--r-btn) 0; margin: 12px 0; max-width: 880px; }
+.callout p { margin: 3px 0; }
+.callout.warn { border-left-color: var(--warn); background: var(--warn-bg); }
+.src { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.layers { display: grid; gap: 6px; max-width: 900px; }
+.layer { display: grid; grid-template-columns: 170px minmax(0,1fr); gap: 14px; align-items: center; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 10px 14px; }
+.layer b { font-weight: 600; }
+.layer .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px; background: var(--card-bg); white-space: nowrap; }
+.chip.ours { border-color: var(--accent); color: var(--accent-text); }
+.layer.mid { border-color: var(--accent); background: var(--accent-dim); }
+.verbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.verb { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-btn); padding: 8px 11px; font-size: 13px; }
+.verb code { font-size: 12px; }
+.verb div { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+ol.slices { padding-left: 0; list-style: none; counter-reset: s; display: grid; gap: 8px; margin: 10px 0; }
+ol.slices li { counter-increment: s; display: grid; grid-template-columns: 30px minmax(0,1fr); gap: 10px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 11px 14px; }
+ol.slices li::before { content: counter(s); width: 24px; height: 24px; border-radius: 50%; background: var(--accent-dim); color: var(--accent-text); display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
+.gap td:first-child { white-space: nowrap; }
+@media (max-width: 860px) {
+  .grid2, .grid3 { grid-template-columns: minmax(0,1fr); }
+  .ans, .layer { grid-template-columns: minmax(0,1fr); gap: 4px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="eyebrow">Weave CoWork · proposal · 29 November 2026</div>
+  <h1>Foundations: sandboxes anywhere, calls, and a chat you can trust</h1>
+  <p class="sub">A sandbox layer that any cloud or any team can plug into, built on what Agent Substrate, agent-sandbox and the sandbox services already settled. Then what makes CoWork feel like a proper place to work together: messages that never get lost, presence, video calls and screen sharing. The <a href="foundations.html">clickable prototype</a> shows each one.</p>
+
+  <nav class="tabs" role="tablist">
+    <button data-tab="short" aria-selected="true">Short answers</button>
+    <button data-tab="contract" aria-selected="false">The sandbox contract</button>
+    <button data-tab="providers" aria-selected="false">Providers by cloud</button>
+    <button data-tab="trust" aria-selected="false">A chat you can trust</button>
+    <button data-tab="calls" aria-selected="false">Calls and screens</button>
+    <button data-tab="decide" aria-selected="false">Decisions and slices</button>
+  </nav>
+
+  <!-- ============ SHORT ============ -->
+  <section id="short">
+    <p class="lead">CoWork is closer to this than it looks. The pool protocol was written in the shape of Agent Substrate's actor API: create, resume, suspend and delete, with network rules and credential references as data. So a new provider translates those messages; it doesn't need a redesign. What's missing is turning that into a published, versioned contract with providers for each cloud, a check suite that keeps them honest, and rules for choosing between them.</p>
+    <div class="ans"><div class="qq">Can a customer run sandboxes on AWS, GCP or Azure?</div><div>
+      <p>Yes, through <b>providers</b>. A provider is a process the customer runs in their own account. It connects out to CoWork, the way a pool does today, and turns "start a sandbox for this thread" into the cloud's own calls: ECS tasks on Fargate, agent-sandbox objects on GKE or EKS, Container Apps sessions on Azure. CoWork never holds cloud credentials.</p>
+      <a class="go" href="foundations.html#places">Prototype: Where agents run</a> · <a class="go" href="#" data-goto="providers">Providers by cloud</a></div></div>
+    <div class="ans"><div class="qq">Can customers extend it themselves?</div><div>
+      <p>Yes, on three levels. Configure a built-in provider. Write their own in any language, against a published protocol, with SDKs for .NET and Go and a template. Or wrap a provider to add their own rules, such as "Payments API only runs in our vault network". Every provider has to pass the same check suite before it can take threads.</p>
+      <a class="go" href="foundations.html#add">Prototype: Add a provider and run the checks</a></div></div>
+    <div class="ans"><div class="qq">Why not just adopt Agent Substrate or agent-sandbox?</div><div>
+      <p>We use them as providers and copy their shape, but we don't make them a requirement. Both need Kubernetes, and a self-hosted tool can't demand a cluster: a team with one Linux box, or one on Fargate, should work too. CoWork's contract sits above them. The Kubernetes provider creates agent-sandbox objects, so it inherits warm pools, gVisor or Kata, and snapshots where the cluster offers them.</p>
+      <a class="go" href="#" data-goto="contract">The contract</a></div></div>
+    <div class="ans"><div class="qq">What makes it feel premium?</div><div>
+      <p>Nothing you write is ever lost, and the app tells you exactly what state things are in. Today a message that fails to send disappears, because the composer clears before the server answers. The fix is a message id from the client, a send queue that survives going offline, and clear states: sending, waiting to send, didn't send with Try again. Catch-up after a reconnect is already built. Add presence, typing and push notifications, and a speed budget for the things people do most.</p>
+      <a class="go" href="foundations.html#net">Prototype: When the network drops</a> · <a class="go" href="#" data-goto="trust">Details</a></div></div>
+    <div class="ans"><div class="qq">Video calls and screen sharing?</div><div>
+      <p>On the LiveKit CoWork already uses for voice: camera and screen are more tracks in the same room. Calls belong where the work is, so any thread can have one, not just voice channels. Others can draw on a shared screen, and agents can join to listen and answer when asked by name. An agent can also share the browser running inside its sandbox. After the call, scribe posts notes with decisions and to-dos that link into the recording.</p>
+      <a class="go" href="foundations.html#call">Prototype: A call in a thread</a> · <a class="go" href="#" data-goto="calls">Details</a></div></div>
+  </section>
+
+  <!-- ============ CONTRACT ============ -->
+  <section id="contract" hidden>
+    <h2>Where the contract sits</h2>
+    <div class="layers">
+      <div class="layer"><b>CoWork server</b><div class="chips"><span class="chip">threads</span><span class="chip">scheduler and queue</span><span class="chip">rules: which provider</span><span class="chip">thread tokens</span><span class="chip">model and MCP gateways</span></div></div>
+      <div class="layer mid"><b>Provider protocol v1</b><div class="chips"><span class="chip ours">create</span><span class="chip ours">resume</span><span class="chip ours">suspend</span><span class="chip ours">delete</span><span class="chip ours">report state</span><span class="chip ours">network rules</span><span class="chip ours">refusals</span><span class="chip ours">capacity</span></div></div>
+      <div class="layer"><b>Providers</b><div class="chips"><span class="chip">podman pool (built)</span><span class="chip">Kubernetes: agent-sandbox</span><span class="chip">GKE Agent Sandbox / Substrate</span><span class="chip">AWS: ECS on Fargate</span><span class="chip">Azure: Container Apps sandboxes</span><span class="chip">E2B, Daytona, Modal</span><span class="chip">your own</span></div></div>
+      <div class="layer"><b>Isolation underneath</b><div class="chips"><span class="chip">crun</span><span class="chip">gVisor</span><span class="chip">Kata</span><span class="chip">Firecracker</span><span class="chip">Hyper-V</span></div></div>
+      <div class="layer"><b>Inside every sandbox</b><div class="chips"><span class="chip">cowork-runner</span><span class="chip">the harness over ACP</span><span class="chip">the workspace</span><span class="chip">the thread's token, nothing else</span></div></div>
+    </div>
+    <p>Everything above the line stays the same whichever provider runs a thread, and so does everything inside the sandbox. Only the middle changes: how a container gets made, kept and reached.</p>
+
+    <h2>Five calls, three reports</h2>
+    <div class="verbs">
+      <div class="verb"><code>Create(spec)</code><div>Image, harness, limits, network rules, workspace, the thread's token. <span class="pill ok">built</span></div></div>
+      <div class="verb"><code>Resume(spec)</code><div>Same spec, a fresh token; the workspace comes back. <span class="pill ok">built</span></div></div>
+      <div class="verb"><code>Suspend(id)</code><div>Stop computing, keep the workspace. <span class="pill ok">built</span></div></div>
+      <div class="verb"><code>Delete(id, keepIfChanged)</code><div>Remove it all, unless the branch has work. <span class="pill ok">built</span></div></div>
+      <div class="verb"><code>AllowEgress(id, host)</code><div>Someone allowed a host; tell the proxy. <span class="pill ok">built</span></div></div>
+      <div class="verb"><code>Hello(capacity, running)</code><div>On connect: room left and what's running. <span class="pill ok">built</span></div></div>
+      <div class="verb"><code>State(id, state, reason, timings)</code><div>Running, suspended, failed, deleted. <span class="pill ok">built</span></div></div>
+      <div class="verb"><code>Refusal(id, host)</code><div>The proxy refused a host: the thread asks someone. <span class="pill ok">built</span></div></div>
+    </div>
+    <p>This is today's pool protocol (<code>src/CoWork.Contracts/Protocol.cs</code>). To make it a contract others build on, it needs six things:</p>
+    <div class="grid3">
+      <div class="card"><h3>A version and features</h3><p><code>Hello</code> says which protocol version and features a provider has: what a suspend keeps (<code>volumes</code>, <code>rootfs</code> or <code>memory</code>, in Substrate's terms), <code>warm-pool</code>, <code>gpu</code>, <code>workspace:native</code> or <code>workspace:object-store</code>, the isolation it gives (<code>shared-kernel</code>, <code>user-kernel</code>, <code>vm</code>). Rules and templates can then ask for them: "guests' threads need user-kernel or vm".</p></div>
+      <div class="card"><h3>A spec others can read</h3><p>The messages as a JSON schema over a WebSocket, which is how the pool already talks. Anyone can write a provider in any language. SDKs for .NET and Go do the connection, retries and state bookkeeping, so a provider only writes the cloud calls.</p></div>
+      <div class="card"><h3>A check suite</h3><p><code>cowork provider test</code> starts a probe sandbox and proves the five promises: isolation, only two ways out, a workspace that lasts, limits, no keys inside. It also times create and resume. Built-in providers run it in CI. A provider that fails a check can't take threads, and one that only warns shows it.</p></div>
+      <div class="card"><h3>Safe to retry</h3><p>Create and resume are keyed by the sandbox id: asking twice gets the same sandbox, never two. A provider that restarts says what it runs in <code>Hello</code>, and the server reconciles (built for the pool).</p></div>
+      <div class="card"><h3>Numbers you can see</h3><p>Every provider reports create and resume times, capacity and failures with reasons. "Where agents run" shows them per provider, so a slow or failing provider shows up before people notice it in their threads.</p></div>
+      <div class="card"><h3>Rules to choose</h3><p>An ordered list: conditions on project, template, who started the thread and required features, then a provider with fallbacks. A thread stays on the provider that started it, because its workspace lives there.</p></div>
+    </div>
+
+    <h2>The two hard parts: network and workspace</h2>
+    <div class="grid2">
+      <div class="card"><h3>"Only two ways out", on any cloud</h3><p>Today the pool gives each container <code>--network none</code> and two unix sockets: one to the server, one to its egress proxy. Clouds don't do unix sockets between tasks, so the contract states the <b>result</b> and each provider says how it gets there:</p><ul>
+        <li><b>Kubernetes:</b> a NetworkPolicy that allows only the proxy and the server.</li>
+        <li><b>AWS:</b> private subnets with no internet route, and a security group that allows only the proxy service and the server.</li>
+        <li><b>Azure sandboxes:</b> an egress policy that allows only the proxy and the server.</li>
+      </ul><p>The check suite tests the result from inside, whatever the mechanism.</p></div>
+      <div class="card"><h3>A workspace that survives</h3><p>Today it's a podman volume on the pool's disk. A provider either keeps workspaces natively (a persistent volume, EFS, an attached disk) or uses a <b>generic object-store workspace</b>. In that case the runner packs the worktree and the harness's home into a bucket on suspend and unpacks them on resume. That's slower, but it works on any cloud with a bucket, and it lets a thread move between providers. Features say which one a provider uses.</p></div>
+    </div>
+
+    <h2>What we take from prior art</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Prior art</th><th>Its verbs</th><th>What we copy</th><th>What we don't</th></tr></thead>
+      <tbody id="prior">
+        <tr><td><b>Agent Substrate</b><div class="src">CNCF, 1.0 Nov 2026</div></td><td>A gRPC Control API: CreateActor, ResumeActor, SuspendActor, RevertActor, DeleteActor; ActorTemplate, WorkerPool, EgressPolicy; snapshots at volume, root filesystem or memory level</td><td>The verbs and shapes (our pool protocol already follows them); "suspend fidelity" as a declared feature; templates pinned by image digest</td><td>Making Kubernetes a requirement</td></tr>
+        <tr><td><b>kubernetes-sigs/agent-sandbox</b></td><td>Sandbox, SandboxTemplate, SandboxWarmPool, SandboxClaim; SDK create, suspend, resume, terminate</td><td>Claims from a warm pool; idempotent create (a claim name with "adopt existing"), so a retried create never makes two</td><td>Kubernetes objects as our API</td></tr>
+        <tr><td><b>Jenkins, Buildkite, GitHub ARC, Coder provisioners</b></td><td>A worker that connects back and asks for jobs</td><td>Providers connect out to CoWork, so cloud credentials stay with the customer and nothing listens in their network</td><td>CI-specific job models</td></tr>
+        <tr><td><b>Terraform providers (go-plugin)</b></td><td>Plugins as separate processes over versioned gRPC, any language</td><td>A versioned protocol with features; providers released on their own schedule</td><td>Terraform as the way to start a sandbox: too slow per thread</td></tr>
+        <tr><td><b>OpenHands, Rivet Sandbox Agent SDK, LangChain Deep Agents</b></td><td>One interface with many back ends (Docker, Kubernetes, E2B, Daytona, Modal, Vercel)</td><td>Interchangeable providers behind one contract</td><td>In-process plugins. OpenHands also moved its cloud runtimes out of the main repo because it wasn't testing them, which is why we want a check suite</td></tr>
+      </tbody></table></div>
+  </section>
+
+  <!-- ============ PROVIDERS ============ -->
+  <section id="providers" hidden>
+    <p class="lead">Which service fits "a sandbox per thread, minutes to hours long, locked-down network, workspace that survives a pause", on each cloud. Built in means CoWork ships it, tests it in CI and keeps it working. Community means it's listed, uses the same SDK and check suite, and someone else maintains it.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Cloud</th><th>Service</th><th>Isolation</th><th>Start and resume</th><th>Workspace</th><th>Network lock</th><th>Status</th></tr></thead>
+      <tbody id="ptable">
+        <tr><td><b>Your machines</b></td><td>Rootless podman pool</td><td>Shared kernel; gVisor optional</td><td>1–2 s; resume ~4 s</td><td>Local volume</td><td>No network + two sockets</td><td><span class="pill ok">built</span></td></tr>
+        <tr><td><b>Any Kubernetes</b><div class="src">EKS, GKE, AKS, your own</div></td><td>agent-sandbox: a SandboxClaim per thread from a warm pool</td><td>gVisor or Kata, by RuntimeClass</td><td>Seconds from a warm pool</td><td>Persistent volume claim</td><td>NetworkPolicy</td><td><span class="pill info">built in · next</span></td></tr>
+        <tr><td><b>Google Cloud</b></td><td>GKE Agent Sandbox (managed agent-sandbox)</td><td>gVisor, or microVMs</td><td>Pod snapshots bring memory back in 3–5 s</td><td>PVC; snapshots in Cloud Storage</td><td>NetworkPolicy</td><td><span class="pill info">the Kubernetes provider</span></td></tr>
+        <tr><td><b>Google Cloud</b></td><td>Agent Substrate 1.0 (CNCF, Nov 2026; managed on GKE)</td><td>gVisor or Cloud Hypervisor microVMs</td><td>Suspend and resume under 500 ms (Google's figure)</td><td>Snapshots of volumes, root filesystem or memory</td><td>Its own egress policy and gateway</td><td><span class="pill info">built in · later</span></td></tr>
+        <tr><td><b>AWS</b></td><td>ECS on Fargate</td><td>A Firecracker microVM per task</td><td>20–90 s; no memory kept</td><td>EFS access point per thread (a Fargate disk is deleted when the task stops)</td><td>Private subnets, security groups</td><td><span class="pill info">built in</span></td></tr>
+        <tr><td><b>AWS</b></td><td>EKS with agent-sandbox</td><td>gVisor (any node); Kata needs metal or nested virtualisation</td><td>As Kubernetes</td><td>EBS or EFS volume</td><td>NetworkPolicy</td><td><span class="pill quiet">the Kubernetes provider</span></td></tr>
+        <tr><td><b>AWS</b></td><td>The podman pool on EC2</td><td>Shared kernel or gVisor; Firecracker on C8i, M8i, R8i (nested virtualisation, Feb 2026)</td><td>As your own machines</td><td>EBS</td><td>As built</td><td><span class="pill ok">built</span></td></tr>
+        <tr><td><b>AWS</b></td><td>Bedrock AgentCore Runtime Instances</td><td>EC2 instances in your account</td><td>Sessions up to 14 days; resume by session id</td><td>EBS kept across stops</td><td>VPC</td><td><span class="pill quiet">candidate</span></td></tr>
+        <tr><td><b>Azure</b></td><td>Container Apps sandboxes (preview)</td><td>A microVM per sandbox</td><td>Under 1 s; suspend in memory or to disk</td><td>Blob or a data disk</td><td>Egress proxy with host rules and secret injection</td><td><span class="pill quiet">community</span></td></tr>
+        <tr><td><b>Azure</b></td><td>AKS with Kata pod sandboxing</td><td>Kata on Cloud Hypervisor</td><td>As Kubernetes</td><td>Managed disks</td><td>NetworkPolicy</td><td><span class="pill quiet">the Kubernetes provider</span></td></tr>
+        <tr><td><b>Any</b></td><td>E2B (also self-hostable), Modal</td><td>Firecracker, gVisor</td><td>~1 s from a pause, with memory</td><td>Theirs</td><td>Their allow lists</td><td><span class="pill quiet">community</span></td></tr>
+      </tbody></table></div>
+    <h2>What that means</h2>
+    <div class="grid2">
+      <div class="card"><h3>One Kubernetes provider covers three clouds</h3><p>agent-sandbox runs on EKS, GKE and AKS alike, so one provider (a SandboxClaim per thread, a PVC for the workspace, a NetworkPolicy) serves all three. On GKE it also gets pod snapshots, so a suspended thread keeps its memory.</p></div>
+      <div class="card"><h3>Fargate works, with two costs</h3><p>It's the right answer for a team that wants no servers and no cluster: each sandbox is its own microVM. But it starts in tens of seconds and a task's disk is deleted when it stops, so workspaces go on EFS (or the object-store workspace) and resumes are slow. Put it behind faster providers in the rules, or use EKS for speed.</p></div>
+      <div class="card"><h3>The managed services are converging on our model</h3><p>Agent Substrate, Azure's Container Apps sandboxes and AgentCore Runtime Instances all offer a sandbox per session with suspend, resume and an egress proxy outside the sandbox that holds the credentials. That's CoWork's design. Each is a translation of the same five calls when a customer asks for it.</p></div>
+      <div class="card"><h3>Watch these</h3><p>Azure's sandboxes are a preview. Daytona's open-source repository was archived in October 2026, so its self-hosted future is unclear. AWS App Runner closed to new customers in April 2026. Pin provider versions and run the check suite in CI against each cloud we ship.</p></div>
+    </div>
+    <p class="src">Sources: opensource.googleblog.com (Substrate 1.0, 5 Nov 2026) · ate.dev/docs/reference/api-guide · github.com/kubernetes-sigs/agent-sandbox · docs.cloud.google.com (GKE Agent Sandbox) · docs.aws.amazon.com (ECS EBS volumes; AgentCore Runtime Instances) · learn.microsoft.com (Container Apps sandboxes; AKS pod sandboxing). Fargate start times and nested virtualisation dates come from third parties.</p>
+  </section>
+
+  <!-- ============ TRUST ============ -->
+  <section id="trust" hidden>
+    <h2>What's there, and what's missing</h2>
+    <div class="tablewrap gap"><table>
+      <thead><tr><th>Area</th><th>Today</th><th>What it should do</th></tr></thead>
+      <tbody>
+        <tr><td><b>Reconnect</b></td><td><span class="pill ok">built</span> SignalR reconnects forever; on reconnect the browser asks for every event after the last position it saw, and live messages wait until that's applied.</td><td>Keep. Show the state: a quiet "Reconnecting…" bar, then "Caught up on 3 messages".</td></tr>
+        <tr><td><b>Sending</b></td><td><span class="pill bad">gap</span> The composer clears and then posts. If the post fails, the text is gone and nothing says so. A retry could post twice.</td><td>Each message gets an id in the browser, as Discord's nonce and Matrix's transaction id do. The server treats a second post with the same id as the same post. The message shows at once as "Sending…", and the text stays until the server confirms.</td></tr>
+        <tr><td><b>Offline</b></td><td><span class="pill bad">gap</span> Nothing works without a connection.</td><td>A send queue in the browser's storage: messages wait as "Waiting to send" and go in order when you're back. Drafts are kept per channel and thread.</td></tr>
+        <tr><td><b>Notifications</b></td><td><span class="pill bad">gap</span> None outside the open tab.</td><td>Web Push with the server's own keys (no third party for the web). Payloads carry only an id; the app fetches the message when it wakes, so no content passes through anyone else. iPhones get it for CoWork added to the home screen. Native apps later go through a small relay (like Mattermost's push proxy) or UnifiedPush. Asks for you always come through; everything else follows your settings and focus time.</td></tr>
+        <tr><td><b>Presence</b></td><td><span class="pill warn">partial</span> Only who's in a voice room.</td><td>Active, away, in a call, focus until a time, sent only for the people on your screen (Slack does the same, so presence stays cheap). Agents show what they're doing: working on 1 thread, asleep until mentioned. Typing indicators in channels and threads.</td></tr>
+        <tr><td><b>Unread</b></td><td><span class="pill ok">built</span> Unread replies in threads.</td><td>"New since you were away" line, and jump to the first unread.</td></tr>
+      </tbody></table></div>
+
+    <h2>Speed is part of feeling premium</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Action</th><th>Budget</th><th>How</th></tr></thead>
+      <tbody>
+        <tr><td>Your message appears after you press Enter</td><td>under 50 ms</td><td>Shown before the server answers, from the send queue</td></tr>
+        <tr><td>Open a channel or thread you've seen</td><td>under 100 ms</td><td>From what's loaded; refreshed behind</td></tr>
+        <tr><td>An agent shows it heard you</td><td>under 1 s</td><td>A "working" row the moment the delivery is queued, before the sandbox starts (Linear's rule: activity within 10 s, or it says it isn't answering)</td></tr>
+        <tr><td>Search as you type</td><td>under 150 ms</td><td>FTS on the server, as built</td></tr>
+        <tr><td>Join a call</td><td>under 2 s</td><td>Room token fetched when you open the thread</td></tr>
+      </tbody></table></div>
+    <p>Each one gets a test that fails when it's slower, run against a scratch server with a few thousand posts. The other premium details are small ones done everywhere: a quick switcher (⌘K), keyboard for everything, drafts that follow you between devices, and no layout jumps as things load.</p>
+  </section>
+
+  <!-- ============ CALLS ============ -->
+  <section id="calls" hidden>
+    <h2>Calls on what's already there</h2>
+    <p>Voice channels already run on LiveKit, which CoWork's server signs tokens for. Video and screen share are more tracks in the same room, and the browser SDK already handles them, so the server side barely changes. What's new is <b>where</b> calls happen and what they leave behind.</p>
+    <div class="grid2">
+      <div class="card"><h3>A call in any thread</h3><p>A Call button on every thread and channel opens a room named after it. The thread shows who's in it, and the call stays in the thread afterwards: who joined and for how long. Voice channels stay for drop-in rooms like a standup.</p></div>
+      <div class="card"><h3>Screens you can point at</h3><p>Anyone can share a screen or one window, with audio. Others get a pointer with their name, and can draw on the shared screen when the sharer allows it. Strokes go over LiveKit's lossy data tracks, scaled to the screen, and fade after a few seconds unless pinned, as Slack's huddles do. Remote control needs a native helper (as Tuple has), so it waits.</p></div>
+      <div class="card"><h3>Agents in the call</h3><p>An agent in the thread can join as a participant. By default it listens: it answers when someone says its name, and it acts only on a typed request or a button. It runs as a LiveKit Agents worker next to the server. Speech goes to text through the gateway, and the agent's turn goes to its harness session in the thread, like any message from a person, marked as spoken.</p></div>
+      <div class="card"><h3>An agent shares its own browser</h3><p>The sandbox runs a headless browser (the agent already uses one for tests and pages). The runner streams its frames over the connection it already has, and the pool or the server publishes them into the room as a video track (LiveKit lets server code push frames into a video source). The sandbox's network stays locked: no WebRTC from inside it. People can watch, point and draw. Taking control is a later step, and it would be an ask.</p></div>
+    </div>
+    <h2>After the call</h2>
+    <ul>
+      <li><b>Recording</b> only when someone presses Record. Everyone sees a banner, and new joiners are told before they join. Recordings go to the server's storage through LiveKit Egress.</li>
+      <li><b>Captions</b> during the call. Transcripts are kept 30 days by default (the server's setting) and are visible to the thread's people.</li>
+      <li><b>Notes</b> from scribe in the thread, from the transcript and what was shown: decided, to do, shown on screen. Each line has a time that opens the recording there. Anyone in the thread can edit them, and they're filed in the library.</li>
+      <li><b>Quotes:</b> a moment in the transcript can be quoted into the thread like a sentence from a page.</li>
+    </ul>
+    <h2>Reliability for calls</h2>
+    <div class="grid2">
+      <div class="card"><h3>Getting through</h3><p>LiveKit's built-in TURN over TLS on port 443, so calls work from offices that block UDP. One setting in <code>cowork-host.sh voice</code>.</p></div>
+      <div class="card"><h3>Bad networks</h3><p>Simulcast for cameras and screen shares, so a weak connection gets a smaller picture instead of a frozen one. Audio first: if bandwidth drops, video goes before voice.</p></div>
+      <div class="card"><h3>Size</h3><p>Self-hosted LiveKit keeps each room on one node, which comfortably holds a team call. Bigger rooms need more nodes behind Redis, or LiveKit Cloud.</p></div>
+      <div class="card"><h3>Privacy</h3><p>End-to-end encryption as a per-call choice, covering media and the drawing data. With it on, agents, captions and recording are off, because the server can't hear the call. The call says so.</p></div>
+    </div>
+  </section>
+
+  <!-- ============ DECIDE ============ -->
+  <section id="decide" hidden>
+    <h2>Decisions</h2>
+    <div class="q"><h3>1 · How providers plug in</h3>
+      <div class="opt best"><b>A</b><div>Out-of-process providers that connect out over a published, versioned protocol (today's pool protocol), in any language, with SDKs and a check suite. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>.NET plugins loaded into the server. Simpler to start, but cloud SDKs and credentials end up in the server, and only .NET teams can extend it.</div></div>
+      <div class="opt"><b>C</b><div>Kubernetes only, through agent-sandbox. Every cloud has managed Kubernetes, but a cluster becomes a requirement.</div></div></div>
+    <div class="q"><h3>2 · Which providers CoWork ships</h3>
+      <div class="opt best"><b>A</b><div>Ship three: podman (built), Kubernetes through agent-sandbox (EKS, GKE with pod snapshots, AKS), and AWS Fargate with EFS for teams without a cluster. Next in line when a customer asks: Agent Substrate, AgentCore Runtime Instances. Azure's Container Apps sandboxes and sandbox services as community providers on the same SDK and checks. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>A native provider per cloud service from the start. More to maintain before anyone asks.</div></div></div>
+    <div class="q"><h3>3 · Workspaces across providers</h3>
+      <div class="opt best"><b>A</b><div>Native volumes where a provider has them, and the object-store workspace as the portable fallback that every provider can use. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Object store everywhere. One mechanism, but every resume pays for the copy.</div></div></div>
+    <div class="q"><h3>4 · Calls</h3>
+      <div class="opt best"><b>A</b><div>Calls in any thread on the existing LiveKit; screen share with pointers and drawing; agents listen and answer by name; recording only on request; notes from scribe. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Video in voice channels only, no agents in calls. Smaller, and it misses calls next to the work.</div></div></div>
+    <div class="q"><h3>5 · Reliability first</h3>
+      <div class="opt best"><b>A</b><div>Fix sending (ids, queue, states) and add push notifications before any new feature in this list. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Build them alongside the features.</div></div></div>
+
+    <h2>Slices, in order</h2>
+    <ol class="slices">
+      <li><div><b>Messages that never get lost</b><p>Rosa sends with the network off; it shows "Waiting to send" and goes when she's back; a server error shows "Didn't send · Try again"; sending twice never posts twice. Client ids, idempotent posts, the send queue, the states.</p></div></li>
+      <li><div><b>The provider protocol v1</b><p>The pool protocol published as a versioned schema with features; the podman pool says what it offers; <code>cowork provider test</code> passes against it in CI.</p></div></li>
+      <li><div><b>The Kubernetes provider</b><p>A thread runs in an agent-sandbox Sandbox with gVisor on a kind cluster, suspends and resumes; the check suite passes. Then rules choose between the pool and the cluster.</p></div></li>
+      <li><div><b>Video and screens in threads</b><p>Sam starts a call in a thread, turns on his camera, shares a window; Rosa points and draws; the call stays in the thread afterwards.</p></div></li>
+      <li><div><b>Push and presence</b><p>Alex's phone and desktop get "researcher is waiting for you" while the tab is closed; presence shows in a call, focus and what agents are doing.</p></div></li>
+      <li><div><b>AWS Fargate and the object-store workspace</b><p>A thread runs on Fargate in a test account, suspends to a bucket, resumes; the check suite passes; the network check proves it can't reach the internet.</p></div></li>
+      <li><div><b>Agents in calls, and call notes</b><p>reviewer joins a call, answers when named, shares its sandbox's browser; scribe posts notes with times into the recording.</p></div></li>
+    </ol>
+  </section>
+</div>
+<script>
+const tabs = document.querySelectorAll('nav.tabs button');
+function show(name) {
+  tabs.forEach(x => x.setAttribute('aria-selected', String(x.dataset.tab === name)));
+  document.querySelectorAll('section').forEach(s => s.hidden = s.id !== name);
+}
+tabs.forEach(t => t.addEventListener('click', () => { show(t.dataset.tab); window.scrollTo({ top: 0 }); }));
+document.querySelectorAll('[data-goto]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); show(a.dataset.goto); window.scrollTo({ top: 0 }); }));
+</script>
+</body>
+</html>

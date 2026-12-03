@@ -1,0 +1,1367 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork collaboration prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Tokens copied from web/src/assets/main.css (the default dark theme and the light theme). */
+:root {
+  --rail-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20; --main-bg: #0d0d10;
+  --border: rgba(255,255,255,.075); --text: #e8e8ec; --muted: #8e8e9a; --hover: rgba(255,255,255,.045);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --error: #ef4444; --error-text: #EF5E5F;
+  --queued: #8b5cf6; --queued-text: #9F78F8; --coral-text: #DE6E52;
+  --radius-card: 10px; --radius-btn: 8px; --radius-panel: 12px; --t: 150ms ease-out;
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sheet-shadow: none; --scrim: rgba(0,0,0,.6);
+  --sans: "Inter", system-ui, -apple-system, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  --av-alex: #12876b; --av-rosa: #c2410c; --av-sam: #2563eb; --av-jo: #7c3aed;
+  --av-reviewer: #be185d; --av-researcher: #0e7490; --av-triage: #a16207; --av-claude: #9a3412;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --rail-bg: #FFFFFF; --panel-bg: #FFFFFF; --card-bg: #FFFFFF; --main-bg: #F3F2EF;
+  --border: rgba(26,25,24,.09); --text: #1A1918; --muted: #67645F; --hover: rgba(26,25,24,.05);
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #9A5304;
+  --complete: #2563eb; --complete-text: #1D4FC4; --error: #dc2626; --error-text: #B92323;
+  --queued: #7c3aed; --queued-text: #6427CF; --coral-text: #A7452D;
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+  --sheet-shadow: 0 1px 2px rgba(26,25,24,.04), 0 12px 32px -18px rgba(26,25,24,.18); --scrim: rgba(26,25,24,.35);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 12px; }
+code { background: var(--hover); border: 1px solid var(--border); padding: 0 5px; border-radius: 5px; overflow-wrap: anywhere; }
+.muted { color: var(--muted); }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+
+/* ---- walkthrough bar (not part of the app) ---- */
+.walk { border-bottom: 1px solid var(--border); background: var(--panel-bg); }
+.walk .in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 16px; max-width: 1440px; margin: 0 auto; }
+.walk .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.walk .brand img { width: 26px; height: auto; }
+.steps { display: flex; flex-wrap: wrap; gap: 2px; }
+.steps button { background: none; border: 0; padding: 6px 10px; border-radius: var(--radius-btn); color: var(--muted); cursor: pointer; font-weight: 500; }
+.steps button b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--hover); font-size: 11px; margin-right: 6px; }
+.steps button:hover { color: var(--text); background: var(--hover); }
+.steps button[aria-current="true"] { color: var(--text); background: var(--accent-dim); }
+.steps button[aria-current="true"] b { background: var(--accent); color: #fff; }
+.walk .right { margin-left: auto; display: flex; gap: 12px; align-items: center; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 2px; gap: 2px; background: var(--main-bg); }
+.seg button { border: 0; background: none; padding: 3px 10px; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.seg button[aria-pressed="true"] { background: var(--card-bg); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+.note { max-width: 1440px; margin: 0 auto; padding: 10px 16px 0; color: var(--muted); font-size: 13px; }
+.note b { color: var(--text); font-weight: 600; }
+
+/* ---- the app frame ---- */
+.stage { max-width: 1440px; margin: 0 auto; padding: 10px 16px 24px; }
+.app { position: relative; display: grid; grid-template-columns: 56px 236px minmax(0,1fr); height: 760px; background: var(--rail-bg); border: 1px solid var(--border); border-radius: var(--radius-panel); overflow: hidden; }
+.app.with-panel { grid-template-columns: 56px 236px minmax(0,1fr) 400px; }
+.rail { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; }
+.rail img { width: 30px; margin-bottom: 8px; }
+.rail button { width: 38px; height: 38px; display: grid; place-items: center; border: 0; background: none; border-radius: var(--radius-btn); color: var(--muted); cursor: pointer; }
+.rail button.on { background: var(--hover); color: var(--text); }
+.rail .grow { flex: 1; }
+.side { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 8px; }
+.side .head { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px 12px; font-weight: 600; font-size: 15px; }
+.side .scroll { overflow: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1px; }
+.nav { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 10px; border: 0; background: none; border-radius: var(--radius-btn); color: var(--muted); cursor: pointer; text-align: left; font-weight: 500; }
+.nav:hover { background: var(--hover); color: var(--text); }
+.nav.on { background: var(--accent-dim); color: var(--text); }
+.nav .n { margin-left: auto; font-size: 11px; font-weight: 600; background: var(--idle); color: #1a1205; border-radius: 999px; padding: 0 6px; }
+.nav .n.q { background: var(--hover); color: var(--muted); }
+.cat > span:first-child { white-space: nowrap; }
+.cat { display: flex; align-items: center; justify-content: space-between; padding: 14px 10px 4px; font-size: 11.5px; letter-spacing: .05em; font-weight: 600; color: var(--muted); text-transform: uppercase; }
+.cat .acts { display: flex; gap: 2px; }
+.cat .acts button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 5px; display: grid; }
+.cat .acts button:hover { color: var(--text); background: var(--hover); }
+.cat .tag { font-size: 10px; letter-spacing: .04em; color: var(--accent-text); background: var(--accent-dim); padding: 0 6px; border-radius: 999px; margin-left: 6px; }
+.side .foot { display: flex; align-items: center; gap: 9px; padding: 10px; border-top: 1px solid var(--border); font-weight: 500; }
+.main { background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; min-height: 0; box-shadow: var(--sheet-shadow); }
+.app.with-panel .main { border-right: 1px solid var(--border); }
+.topbar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); min-height: 56px; }
+.topbar h2 { font-size: 15px; margin: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.topbar .desc { color: var(--muted); font-size: 13px; border-left: 1px solid var(--border); padding-left: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.topbar .sp { margin-left: auto; }
+.body { flex: 1; overflow: auto; padding: 14px 16px; min-height: 0; }
+.composer { margin: 0 16px 14px; border: 1px solid var(--border); border-radius: var(--radius-card); padding: 11px 14px; color: var(--muted); background: var(--card-bg); }
+
+.av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 600; font-size: 13px; flex: none; }
+.av.sm { width: 20px; height: 20px; font-size: 10px; }
+.av.xs { width: 18px; height: 18px; font-size: 9.5px; }
+.av.agent { border-radius: 8px; }
+.av.sm.agent, .av.xs.agent { border-radius: 5px; }
+.avs { display: inline-flex; } .avs .av { box-shadow: 0 0 0 2px var(--card-bg); } .avs .av + .av { margin-left: -5px; }
+.badge { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .03em; padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+.badge.agent { background: var(--accent-dim); color: var(--accent-text); text-transform: uppercase; }
+.pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pill.plain::before { display: none; }
+.pill.working { color: var(--running-text); background: color-mix(in srgb, var(--running) 13%, transparent); }
+.pill.waiting { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 14%, transparent); }
+.pill.blocked { color: var(--error-text); background: color-mix(in srgb, var(--error) 12%, transparent); }
+.pill.done { color: var(--complete-text); background: color-mix(in srgb, var(--complete) 13%, transparent); }
+.pill.starting { color: var(--queued-text); background: color-mix(in srgb, var(--queued) 14%, transparent); }
+.pill.info { color: var(--accent-text); background: var(--accent-dim); }
+.pill.quiet { color: var(--muted); background: var(--hover); }
+
+.post { display: flex; gap: 12px; padding: 8px 0; }
+.post .who { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.post .who b { font-weight: 600; }
+.post .who .t { color: var(--muted); font-size: 12px; }
+.post p { margin: 2px 0 0; }
+.mention { color: var(--accent-text); background: var(--accent-dim); border-radius: 4px; padding: 0 3px; }
+.tchip { margin-top: 8px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--border); border-radius: var(--radius-card); padding: 7px 11px; background: var(--card-bg); font-size: 13px; cursor: pointer; }
+.tchip .lnk { color: var(--accent-text); font-weight: 500; display: inline-flex; gap: 6px; align-items: center; }
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--card-bg); padding: 6px 12px; border-radius: var(--radius-btn); cursor: pointer; font-weight: 500; white-space: nowrap; }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.danger { color: var(--error-text); }
+.btn.sm { padding: 3px 9px; font-size: 12.5px; }
+
+/* ---- thread panel ---- */
+.panel { background: var(--panel-bg); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.session { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.session .tag { font-family: var(--mono); font-size: 11px; border: 1px solid var(--border); border-radius: 5px; padding: 0 6px; }
+.session b { color: var(--text); font-weight: 600; }
+.states { display: flex; gap: 6px; align-items: center; padding: 8px 16px; border-bottom: 1px dashed var(--border); font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.tool { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 5px 10px; font-family: var(--mono); font-size: 12px; margin-top: 6px; min-width: 0; background: var(--card-bg); }
+.tool .k { color: var(--muted); }
+.tool .d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.tool .ok { color: var(--running); }
+.spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin 1s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+.boot { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 10px 12px; display: grid; gap: 7px; font-size: 13px; background: var(--card-bg); }
+.boot div { display: flex; gap: 9px; align-items: center; }
+.boot .ok { color: var(--running); }
+.boot .t { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ask { border: 1px solid color-mix(in srgb, var(--idle) 45%, var(--border)); background: color-mix(in srgb, var(--idle) 7%, var(--card-bg)); border-radius: var(--radius-card); padding: 11px 13px; margin-top: 8px; display: grid; gap: 8px; }
+.ask .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.ask .why { font-size: 12.5px; color: var(--muted); }
+.outcome { border: 1px solid color-mix(in srgb, var(--complete) 40%, var(--border)); border-radius: var(--radius-card); padding: 12px 14px; display: grid; gap: 8px; margin-top: 8px; background: var(--card-bg); }
+.outcome ul { margin: 0; padding-left: 18px; } .outcome li { margin: 3px 0; }
+.outcome .meta { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.artefact { display: flex; gap: 8px; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 6px 10px; font-size: 13px; }
+.artefact .sub { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
+
+/* ---- dialogs ---- */
+.scrim { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: start center; padding: 28px 16px; overflow: auto; z-index: 5; }
+.dialog { width: min(640px, 100%); background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--menu-shadow); }
+.dialog .dh { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.dialog .dh h3 { margin: 0; font-size: 15px; }
+.dialog .db { padding: 6px 18px 4px; }
+.dialog .df { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); flex-wrap: wrap; align-items: center; }
+.dialog .df .left { margin-right: auto; color: var(--muted); font-size: 12.5px; }
+.fs { padding: 12px 0; border-top: 1px solid var(--border); display: grid; gap: 9px; }
+.fs:first-child { border-top: 0; }
+.fs > .lbl { font-size: 12px; font-weight: 600; color: var(--muted); }
+.field { display: grid; gap: 4px; min-width: 0; }
+.field span { font-size: 12px; font-weight: 600; color: var(--muted); }
+.input { width: 100%; border: 1px solid var(--border); background: var(--main-bg); color: var(--text); border-radius: var(--radius-btn); padding: 7px 10px; font: inherit; min-width: 0; }
+.input.mono { font-family: var(--mono); font-size: 12.5px; }
+.row2 { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+.choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.choice { text-align: left; border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-card); padding: 9px 11px; cursor: pointer; display: grid; gap: 2px; }
+.choice b { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+.choice span { font-size: 12px; color: var(--muted); }
+.choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); }
+.hint { font-size: 12.5px; color: var(--muted); display: flex; gap: 7px; align-items: flex-start; }
+.hint svg { margin-top: 2px; }
+.checks { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.check { display: inline-flex; align-items: center; gap: 7px; }
+.box { width: 15px; height: 15px; border-radius: 4px; border: 1.5px solid var(--muted); display: inline-grid; place-items: center; }
+.box.on { background: var(--accent); border-color: var(--accent); }
+.box.on::after { content: ""; width: 7px; height: 4px; border: 2px solid #fff; border-top: 0; border-right: 0; transform: translateY(-1px) rotate(-45deg); }
+.box.locked { opacity: .55; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px 2px 3px; font-size: 13px; background: var(--card-bg); }
+.chip.add { padding: 2px 10px; color: var(--muted); cursor: pointer; }
+.chip .r { color: var(--muted); font-size: 11.5px; }
+.arow { display: flex; align-items: center; gap: 10px; padding: 7px 0; }
+.arow + .arow { border-top: 1px solid var(--border); }
+.arow .txt { flex: 1; min-width: 0; }
+.arow .txt b { font-weight: 600; }
+.arow .txt div { font-size: 12.5px; color: var(--muted); }
+.sw { width: 32px; height: 18px; border-radius: 999px; background: var(--hover); border: 1px solid var(--border); position: relative; flex: none; cursor: pointer; padding: 0; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); transition: left var(--t); }
+.sw[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+.sw[aria-checked="true"]::after { left: 16px; background: #fff; }
+.money { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.money .input { width: 90px; font-variant-numeric: tabular-nums; }
+
+/* ---- boundary ---- */
+.bound { display: grid; grid-template-columns: 128px 1fr; gap: 8px 14px; margin: 4px 0 8px; font-size: 13.5px; }
+.bound dt { color: var(--muted); font-size: 12px; font-weight: 600; padding-top: 2px; display: flex; gap: 6px; align-items: flex-start; }
+.bound dd { margin: 0; }
+.warnline { display: flex; gap: 8px; align-items: flex-start; border-radius: var(--radius-btn); padding: 8px 10px; font-size: 13px; background: color-mix(in srgb, var(--idle) 10%, transparent); }
+.warnline svg { color: var(--idle-text); margin-top: 2px; }
+.okline { display: flex; gap: 8px; align-items: flex-start; border-radius: var(--radius-btn); padding: 8px 10px; font-size: 13px; background: color-mix(in srgb, var(--running) 9%, transparent); }
+.okline svg { color: var(--running-text); margin-top: 2px; }
+.ahead { display: flex; gap: 12px; align-items: center; padding: 12px 0 6px; }
+.ahead .av { width: 40px; height: 40px; font-size: 16px; border-radius: 10px; }
+
+/* ---- settings ---- */
+.settings { max-width: 860px; display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }
+.card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-card); }
+.card .ch { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 11px 14px; border-bottom: 1px solid var(--border); }
+.card .ch h3 { margin: 0; font-size: 14px; }
+.card .ch .sub { color: var(--muted); font-size: 12.5px; }
+.card .ch .sp { margin-left: auto; }
+.card .cb { padding: 4px 14px; }
+.line { display: flex; gap: 10px; align-items: center; padding: 9px 0; flex-wrap: wrap; }
+.line + .line { border-top: 1px solid var(--border); }
+.line .ic { width: 30px; height: 30px; border-radius: 8px; background: var(--hover); display: grid; place-items: center; color: var(--muted); flex: none; }
+.line .txt { flex: 1; min-width: 200px; }
+.line .txt b { font-weight: 600; }
+.line .txt div { font-size: 12.5px; color: var(--muted); }
+.tbl { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 640px; }
+.tbl th, .tbl td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.tbl th { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.tbl tr:last-child td { border-bottom: 0; }
+.scrollx { overflow-x: auto; }
+.meter { height: 8px; border-radius: 999px; background: var(--hover); overflow: hidden; display: flex; }
+.meter i { display: block; height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.legend i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.allow { display: flex; flex-wrap: wrap; gap: 6px; }
+.allow code { font-size: 11.5px; }
+
+/* ---- board ---- */
+.board { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 12px; align-items: start; }
+.col { background: var(--main-bg); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 8px; display: grid; gap: 8px; }
+.col h4 { margin: 2px 4px 2px; font-size: 12px; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 8px; text-transform: uppercase; letter-spacing: .04em; }
+.col h4 .c { font-variant-numeric: tabular-nums; }
+.task { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 9px 10px; display: grid; gap: 6px; cursor: pointer; }
+.task:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
+.task .tt { font-weight: 600; font-size: 13.5px; line-height: 1.35; }
+.task .mt { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.task .oc { font-size: 12.5px; color: var(--muted); border-left: 2px solid var(--complete); padding-left: 8px; }
+.task.foryou { border-color: color-mix(in srgb, var(--idle) 55%, var(--border)); }
+.task .mt.by { display: block; }
+.task .mt.by .av { display: inline-grid; vertical-align: -4px; margin-right: 5px; }
+.task .nest { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+
+/* ---- search ---- */
+.sgrid { display: grid; grid-template-columns: minmax(0,1fr) 280px; gap: 18px; align-items: start; }
+.sbox { display: flex; gap: 8px; align-items: center; border: 1px solid var(--accent); border-radius: var(--radius-card); padding: 8px 12px; background: var(--main-bg); }
+.sbox .q { flex: 1; font-size: 15px; min-width: 0; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.filters .f { font-family: var(--mono); font-size: 11.5px; border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; color: var(--muted); }
+.filters .f.on { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); background: var(--accent-dim); }
+.group { margin-top: 16px; }
+.group h4 { margin: 0 0 6px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+.hit { border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-card); padding: 10px 12px; display: grid; gap: 5px; }
+.hit + .hit { margin-top: 8px; }
+.hit .tt { font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.hit .mt { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+mark { background: color-mix(in srgb, var(--idle) 28%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.aside { border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-card); padding: 12px 14px; display: grid; gap: 8px; font-size: 13px; }
+.aside h4 { margin: 0; font-size: 13.5px; }
+
+[hidden] { display: none !important; }
+
+@media (max-width: 1100px) {
+  .app.with-panel { grid-template-columns: 56px minmax(0,1fr) 380px; }
+  .app.with-panel .side { display: none; }
+  .board { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .sgrid { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .app, .app.with-panel { grid-template-columns: minmax(0,1fr); height: auto; min-height: 640px; }
+  .rail, .side { display: none; }
+  .app.with-panel .main { display: none; }
+  .main { border-left: 0; }
+  .body { max-height: none; }
+  .choices, .row2 { grid-template-columns: 1fr; }
+  .bound { grid-template-columns: 1fr; gap: 2px; } .bound dd { margin-bottom: 8px; }
+  .board { grid-template-columns: 1fr; }
+  .topbar .desc { display: none; }
+  .scrim { position: fixed; padding: 12px; }
+  .walk .right { margin-left: 0; }
+}
+
+</style>
+<style>
+/* ---- additions for this mockup ---- */
+.app.with-canvas { grid-template-columns: 56px 236px minmax(0,1fr) minmax(420px, 46%); }
+.app.no-side { grid-template-columns: 56px minmax(0,1fr) minmax(420px, 52%); }
+.app.no-side .side { display: none; }
+.thead { padding: 14px 18px 10px; border-bottom: 1px solid var(--border); display: grid; gap: 4px; }
+.thead .crumb { font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.thead h2 { font-size: 18px; margin: 0; display: flex; gap: 8px; align-items: center; }
+.thead h2 .edit { color: var(--muted); }
+.md h3 { font-size: 14.5px; margin: 10px 0 4px; }
+.md p { margin: 4px 0; }
+.md ul, .md ol { margin: 4px 0; padding-left: 20px; }
+.md li { margin: 2px 0; }
+.md table { border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+.md th, .md td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; }
+.md th { background: var(--hover); font-weight: 600; }
+.md td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.md pre { background: #0b0b0e; color: #d6d6de; border-radius: var(--radius-btn); padding: 10px 12px; font: 12px/1.55 var(--mono); overflow-x: auto; margin: 6px 0; }
+.md pre .k { color: #c792ea; } .md pre .s { color: #c3e88d; } .md pre .c { color: #697098; } .md pre .f { color: #82aaff; }
+.md a { color: var(--accent-text); }
+.md .task { list-style: none; margin-left: -18px; display: flex; gap: 7px; align-items: center; }
+.md blockquote { margin: 6px 0; padding: 2px 10px; border-left: 3px solid var(--border); color: var(--muted); }
+.acard { display: grid; grid-template-columns: 74px minmax(0,1fr) auto; gap: 12px; align-items: center; border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-card); padding: 8px 10px; margin-top: 8px; max-width: 560px; cursor: pointer; }
+.acard:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.acard.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.thumb { width: 74px; height: 52px; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); background: #fff; position: relative; }
+.thumb iframe { width: 740px; height: 520px; transform: scale(.1); transform-origin: 0 0; border: 0; pointer-events: none; }
+.acard b { display: block; }
+.acard .meta { font-size: 12px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.kind { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; padding: 0 6px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); text-transform: uppercase; }
+.canvas { background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ctabs { display: flex; align-items: flex-end; gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.ctab { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; font-size: 12.5px; color: var(--muted); white-space: nowrap; cursor: pointer; background: none; }
+.ctab.on { background: var(--card-bg); border-color: var(--border); color: var(--text); margin-bottom: -1px; }
+.ctab .x { opacity: .6; }
+.cbar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+.cbar b { color: var(--text); font-size: 13.5px; }
+.cbar .sp { margin-left: auto; display: flex; gap: 4px; }
+.ibtn { border: 1px solid var(--border); background: var(--card-bg); border-radius: 7px; width: 28px; height: 28px; display: grid; place-items: center; color: var(--muted); cursor: pointer; }
+.vsel { border: 1px solid var(--border); border-radius: 7px; padding: 2px 8px; font-size: 12px; background: var(--main-bg); color: var(--text); }
+.cview { flex: 1; min-height: 0; background: #e9e8e4; padding: 12px; overflow: auto; }
+.cview iframe { width: 100%; height: 100%; min-height: 440px; border: 0; border-radius: 8px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.cask { border-top: 1px solid var(--border); padding: 10px 12px; display: grid; gap: 6px; }
+.cask .row { display: flex; gap: 8px; }
+.cask .input { flex: 1; }
+.cask .hint { font-size: 12px; }
+.inline-art { border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; margin-top: 8px; max-width: 720px; background: var(--card-bg); }
+.inline-art .bar { display: flex; gap: 8px; align-items: center; padding: 7px 10px; border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--muted); }
+.inline-art .bar b { color: var(--text); }
+.inline-art .bar .sp { margin-left: auto; display: flex; gap: 4px; }
+.inline-art iframe { display: block; width: 100%; height: 330px; border: 0; background: #fff; }
+.inline-art .more { text-align: center; font-size: 12.5px; padding: 6px; color: var(--accent-text); border-top: 1px solid var(--border); }
+.libgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.libcard { border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-card); overflow: hidden; cursor: pointer; display: grid; }
+.libcard:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.libcard.on { border-color: var(--accent); }
+.libcard .shot { height: 118px; background: #fff; overflow: hidden; position: relative; border-bottom: 1px solid var(--border); }
+.libcard .shot iframe { width: 1000px; height: 660px; transform: scale(.21); transform-origin: 0 0; border: 0; pointer-events: none; }
+.libcard .shot .ph { position: absolute; inset: 0; display: grid; place-items: center; color: #8a8f99; font-size: 12px; background: #f4f4f2; }
+.libcard .info { padding: 9px 11px; display: grid; gap: 3px; }
+.libcard .info b { font-size: 13.5px; }
+.libcard .info .meta { font-size: 12px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.filters2 { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.compare .card { padding: 12px 14px; }
+.compare h4 { margin: 0 0 8px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.doc { max-width: 1040px; display: grid; gap: 14px; }
+.doc .card { padding: 14px 16px; }
+.doc h3 { margin: 0 0 6px; font-size: 15px; }
+.doc p { margin: 6px 0; }
+.seq { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 8px; }
+.seq .s { border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-card); padding: 10px 12px; font-size: 13px; }
+.seq .s b { display: block; color: var(--accent-text); font-size: 12px; margin-bottom: 3px; }
+.optrow { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.optrow .card { padding: 12px 14px; }
+.optrow .card.rec { border-color: var(--accent); }
+@media (max-width: 1100px) { .app.with-canvas { grid-template-columns: 56px minmax(0,1fr) minmax(380px, 50%); } .app.with-canvas .side { display: none; } .seq, .optrow { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 760px) { .app.with-canvas, .app.no-side { grid-template-columns: minmax(0,1fr); } .app.with-canvas .main { display: none; } .compare, .seq, .optrow { grid-template-columns: 1fr; } }
+
+</style>
+<style>
+/* ---- additions for the collaboration prototype ---- */
+:root { --av-scribe: #4d7c0f; --av-priya: #9333ea; --hl: rgba(250, 204, 21, .32); --hl-strong: rgba(250, 204, 21, .55); --hl-mine: rgba(99,102,241,.30); --doc-bg: #ffffff; --doc-text: #1d2433; --doc-muted: #5b6475; --doc-line: #e3e6ec; --code-bg: #0f1117; }
+:root[data-theme="light"] { --hl: rgba(234, 179, 8, .28); --hl-strong: rgba(234, 179, 8, .5); --hl-mine: rgba(91,110,199,.25); }
+section.step[hidden] { display: none; }
+.app { height: 780px; }
+.composer.real { display: grid; gap: 8px; color: var(--text); padding: 8px 10px; }
+.composer.real textarea { width: 100%; border: 0; background: none; color: var(--text); font: inherit; resize: none; min-height: 22px; outline: none; }
+.composer.real textarea::placeholder { color: var(--muted); }
+.composer.real .row { display: flex; gap: 8px; align-items: center; }
+.composer.real .row .sp { margin-left: auto; }
+.qchip { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 8px; align-items: start; border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); background: var(--accent-dim); border-radius: var(--radius-btn); padding: 6px 8px; font-size: 12.5px; }
+.qchip .src { color: var(--accent-text); font-weight: 600; font-size: 11.5px; display: flex; gap: 5px; align-items: center; }
+.qchip .q { color: var(--text); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.qchip button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0; display: grid; }
+.quote { border-left: 3px solid var(--accent); background: var(--hover); border-radius: 0 var(--radius-btn) var(--radius-btn) 0; padding: 6px 10px; margin: 6px 0 4px; font-size: 13px; display: grid; gap: 3px; max-width: 620px; }
+.quote .src { font-size: 11.5px; color: var(--accent-text); font-weight: 600; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; cursor: pointer; }
+.quote .src .ver { color: var(--muted); font-weight: 500; }
+.quote pre { margin: 2px 0 0; font: 11.5px/1.55 var(--mono); white-space: pre; overflow-x: auto; color: var(--text); }
+.quote.code { border-left-color: var(--complete); }
+.unfurl { display: grid; grid-template-columns: 34px minmax(0,1fr); gap: 10px; border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-card); padding: 10px 12px; margin-top: 8px; max-width: 600px; }
+.unfurl .logo { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 14px; }
+.unfurl .t { font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.unfurl .m { font-size: 12.5px; color: var(--muted); }
+.unfurl .acc { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; margin-top: 4px; flex-wrap: wrap; }
+.unfurl .acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.unfurl.locked { border-style: dashed; }
+.lg-gdoc { background: #2563eb; } .lg-gh { background: #24292f; } .lg-notion { background: #3f3f46; } .lg-linear { background: #5e6ad2; }
+.srcs { display: grid; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.srcs .r { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.srcs .r .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.srcs .r .who { margin-left: auto; color: var(--muted); white-space: nowrap; }
+.mini-logo { width: 18px; height: 18px; border-radius: 5px; display: inline-grid; place-items: center; color: #fff; font-size: 10px; font-weight: 700; flex: none; }
+
+/* the document in the canvas: a page the reader can select in */
+.cview.doc-host { background: var(--main-bg); padding: 14px; position: relative; }
+.docwrap { display: grid; grid-template-columns: minmax(0,1fr) 170px; gap: 12px; align-items: start; }
+.docpage { background: var(--doc-bg); color: var(--doc-text); border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.25); padding: 26px 28px 34px; font: 14px/1.6 Georgia, 'Iowan Old Style', serif; min-width: 0; position: relative; }
+.docpage .k { font: 600 10.5px/1 system-ui, sans-serif; letter-spacing: .08em; color: #0e7490; text-transform: uppercase; }
+.docpage h1 { font-size: 24px; margin: 8px 0 4px; letter-spacing: -.01em; line-height: 1.2; }
+.docpage h2 { font-size: 16px; margin: 18px 0 6px; }
+.docpage p { margin: 6px 0; }
+.docpage .sub { color: var(--doc-muted); font: 13px/1.5 system-ui, sans-serif; margin-bottom: 14px; }
+.docpage table { border-collapse: collapse; width: 100%; font: 12.5px/1.45 system-ui, sans-serif; }
+.docpage th, .docpage td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--doc-line); }
+.docpage th { color: var(--doc-muted); font-weight: 600; font-size: 11.5px; }
+.docpage td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.docpage .note { background: #f4f7fa; border-radius: 8px; padding: 10px 12px; font: 13px/1.5 system-ui, sans-serif; color: var(--doc-text); max-width: none; margin: 0; }
+.docpage mark.an { background: var(--hl); border-bottom: 2px solid rgba(202, 138, 4, .7); cursor: pointer; padding: 0; border-radius: 2px; }
+.docpage mark.an.mine { background: var(--hl-mine); border-bottom-color: var(--accent); }
+.docpage mark.an.on { background: var(--hl-strong); }
+.docpage mark.an.orph { background: none; border-bottom: 2px dashed #b91c1c; }
+.docpage ::selection { background: rgba(99,102,241,.35); }
+.docpage .gd-title { font: 600 22px/1.25 Arial, sans-serif; margin: 2px 0 6px; }
+.docpage.gdoc { font: 14px/1.6 Arial, Helvetica, sans-serif; }
+.docpage.gdoc h2 { font: 600 15px/1.3 Arial, sans-serif; }
+.sugg { border: 1px solid color-mix(in srgb, var(--queued) 45%, var(--border)); background: color-mix(in srgb, var(--queued) 7%, var(--card-bg)); border-radius: var(--radius-card); padding: 10px 12px; display: grid; gap: 6px; font-size: 13px; }
+.sugg del { color: var(--error-text); } .sugg ins { color: var(--running-text); text-decoration: none; background: color-mix(in srgb, var(--running) 12%, transparent); border-radius: 3px; padding: 0 2px; }
+.margin { display: grid; gap: 8px; position: relative; }
+.mnote { border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-btn); padding: 7px 9px; font-size: 12px; display: grid; gap: 4px; cursor: pointer; }
+.mnote.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.mnote .h { display: flex; gap: 6px; align-items: center; font-weight: 600; }
+.mnote .h .t { color: var(--muted); font-weight: 400; margin-left: auto; font-size: 11px; }
+.mnote .rep { border-top: 1px solid var(--border); padding-top: 4px; color: var(--muted); }
+.mnote.orph { border-style: dashed; }
+.seltool { position: absolute; z-index: 6; display: flex; gap: 2px; padding: 3px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 9px; box-shadow: var(--menu-shadow); }
+.seltool button { border: 0; background: none; padding: 5px 9px; border-radius: 6px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; font-size: 12.5px; font-weight: 500; white-space: nowrap; color: var(--text); }
+.seltool button:hover { background: var(--hover); }
+.seltool .div { width: 1px; background: var(--border); margin: 3px 2px; }
+.banner > span { flex: 1 1 260px; min-width: 0; }
+.banner { display: flex; gap: 8px; align-items: center; padding: 8px 12px; font-size: 12.5px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.banner.info { background: var(--accent-dim); }
+.banner.warn { background: color-mix(in srgb, var(--idle) 12%, transparent); }
+.wire { font: 11.5px/1.55 var(--mono); background: var(--code-bg); color: #d6d6de; border-radius: var(--radius-btn); padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; }
+.wire .t { color: #82aaff; } .wire .a { color: #c792ea; } .wire .s { color: #c3e88d; } .wire .c { color: #697098; }
+.tryhint { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--accent-text); background: var(--accent-dim); padding: 2px 8px; border-radius: 999px; }
+.typing { display: inline-flex; gap: 3px; } .typing i { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; } .typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
+@keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .typing i { animation: none; } }
+
+/* code view */
+.codeview { background: var(--code-bg); color: #d6d6de; font: 12px/1.7 var(--mono); border-radius: 8px; overflow: auto; }
+.codeview .ln { display: grid; grid-template-columns: 46px minmax(0,1fr); }
+.codeview .ln .no { color: #59607a; text-align: right; padding-right: 12px; cursor: pointer; user-select: none; }
+.codeview .ln .no:hover { color: #c8cbe0; }
+.codeview .ln .src { white-space: pre; padding-right: 14px; }
+.codeview .ln.sel { background: rgba(99,102,241,.22); }
+.codeview .ln.sel .no { color: #c8cbe0; box-shadow: inset 2px 0 0 #6365f1; }
+.codeview .ln.cm { background: rgba(250,204,21,.10); }
+.codeview .k { color: #c792ea; } .codeview .s { color: #c3e88d; } .codeview .c { color: #697098; } .codeview .f { color: #82aaff; } .codeview .n { color: #f78c6c; }
+.cthread { margin: 4px 10px 8px 46px; background: var(--panel-bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-btn); font: 12.5px/1.5 var(--sans); display: grid; }
+.cthread .c1 { display: flex; gap: 8px; padding: 8px 10px; }
+.cthread .c1 + .c1 { border-top: 1px solid var(--border); }
+.cthread .c1 b { font-weight: 600; }
+.cthread .c1 p { margin: 1px 0 0; }
+.cthread .foot { border-top: 1px solid var(--border); padding: 6px 10px; display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
+.outgrid > .body > * { min-width: 0; }
+.outgrid > .body { grid-template-columns: minmax(0,1fr); }
+.difftag { white-space: nowrap; font-family: var(--mono); font-size: 11px; border: 1px solid var(--border); border-radius: 5px; padding: 0 6px; color: var(--muted); }
+
+/* library */
+.libpage { max-width: 1120px; display: grid; grid-template-columns: minmax(0,1fr) 300px; gap: 18px; align-items: start; }
+.libpage .colm { display: grid; gap: 12px; min-width: 0; }
+.ltabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 4px; flex-wrap: wrap; }
+.ltabs button { border: 0; background: none; border-bottom: 2px solid transparent; padding: 7px 11px; color: var(--muted); cursor: pointer; font-weight: 500; }
+.ltabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.entry { border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-card); padding: 12px 14px; display: grid; gap: 6px; }
+.entry h4 { margin: 0; font-size: 14.5px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.entry p { margin: 0; }
+.entry .srcl { display: flex; gap: 6px; flex-wrap: wrap; }
+.sref { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px 1px 4px; color: var(--muted); background: var(--panel-bg); white-space: nowrap; }
+.sref .dot { width: 14px; height: 14px; border-radius: 4px; display: inline-grid; place-items: center; color: #fff; font-size: 8.5px; font-weight: 700; }
+.ptag { font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 999px; background: var(--hover); color: var(--muted); white-space: nowrap; }
+.entry.link { border-color: color-mix(in srgb, var(--queued) 45%, var(--border)); }
+.entry.decision h4::before { content: "Decided"; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; font-weight: 700; color: var(--complete-text); background: color-mix(in srgb, var(--complete) 13%, transparent); padding: 1px 7px; border-radius: 999px; }
+.topics { display: grid; gap: 2px; }
+.topic { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 8px; padding: 8px 10px; border-radius: var(--radius-btn); cursor: pointer; border: 0; background: none; text-align: left; width: 100%; }
+.topic:hover { background: var(--hover); }
+.topic.on { background: var(--accent-dim); }
+.topic b { font-weight: 600; }
+.topic span { font-size: 12px; color: var(--muted); }
+.topic .c { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+.timeline { display: grid; gap: 0; }
+.tl { display: grid; grid-template-columns: 86px 18px minmax(0,1fr); gap: 8px; }
+.tl .d { font-size: 12px; color: var(--muted); text-align: right; padding-top: 10px; font-variant-numeric: tabular-nums; }
+.tl .rail2 { position: relative; }
+.tl .rail2::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; width: 2px; background: var(--border); }
+.tl .rail2 i { position: absolute; left: 3px; top: 13px; width: 12px; height: 12px; border-radius: 50%; background: var(--panel-bg); border: 2px solid var(--accent); }
+.tl .bd { padding: 8px 0 10px; display: grid; gap: 4px; }
+.tl .bd b { font-weight: 600; }
+.dtable { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dtable th, .dtable td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.dtable th { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+
+/* outside */
+.outgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 0; height: 100%; min-height: 0; }
+.outgrid > div { min-width: 0; min-height: 0; overflow: auto; }
+.term { background: #0b0c10; color: #d4d6de; font: 12.5px/1.6 var(--mono); padding: 14px 16px; height: 100%; overflow: auto; }
+.term .p { color: #8b8fa3; }
+.term .u { color: #fff; }
+.term .tc { color: #82aaff; }
+.term .ok { color: #22c55e; }
+.term .dim { color: #6b6f85; }
+.term .blk { border-left: 2px solid #2a2d3a; padding-left: 10px; margin: 4px 0 8px; white-space: pre-wrap; }
+.term .hdr { color: #9aa0b8; border: 1px solid #2a2d3a; border-radius: 6px; padding: 6px 10px; margin-bottom: 10px; }
+.snip { background: var(--code-bg); color: #d6d6de; font: 12px/1.6 var(--mono); border-radius: var(--radius-btn); padding: 10px 12px; overflow-x: auto; white-space: pre; margin: 0; }
+.snip .c { color: #697098; }
+.client { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 9px 0; }
+.client + .client { border-top: 1px solid var(--border); }
+.client .ic { width: 30px; height: 30px; border-radius: 8px; background: var(--hover); display: grid; place-items: center; color: var(--muted); }
+.client b { font-weight: 600; }
+.client .d { font-size: 12.5px; color: var(--muted); }
+.scopes { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 3px; }
+.scope { font-size: 11px; border: 1px solid var(--border); border-radius: 5px; padding: 0 6px; color: var(--muted); }
+.scope.no { text-decoration: line-through; opacity: .75; }
+.via { font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 7px; display: inline-flex; gap: 4px; align-items: center; }
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ways .card { padding: 11px 13px; display: grid; gap: 4px; font-size: 13px; }
+.ways .card b { font-size: 13.5px; }
+
+/* scale */
+.tiles { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 10px; }
+.tile { border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-card); padding: 10px 12px; display: grid; gap: 2px; }
+.tile .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.tile .l { font-size: 12px; color: var(--muted); }
+.life { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 0; border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+.life > div { padding: 10px 12px; display: grid; gap: 3px; font-size: 12.5px; border-left: 1px solid var(--border); background: var(--card-bg); }
+.life > div:first-child { border-left: 0; }
+.life b { font-size: 13px; display: flex; gap: 6px; align-items: center; }
+.life .n { font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 600; }
+.life .c { color: var(--muted); }
+.life .dotc { width: 8px; height: 8px; border-radius: 50%; }
+.rtsel { display: inline-flex; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 2px; background: var(--main-bg); }
+.rtsel button { border: 0; background: none; padding: 3px 9px; border-radius: 6px; font-size: 12px; color: var(--muted); cursor: pointer; font-weight: 500; }
+.rtsel button[aria-pressed="true"] { background: var(--card-bg); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+.slots { display: flex; gap: 2px; flex-wrap: wrap; max-width: 240px; }
+.slots i { width: 8px; height: 12px; border-radius: 2px; background: var(--hover); border: 1px solid var(--border); }
+.slots i.r { background: var(--running); border-color: transparent; }
+.slots i.w { background: var(--queued); border-color: transparent; }
+.prio { white-space: nowrap; }
+.queue .q1 { display: grid; grid-template-columns: 112px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 7px 0; font-size: 13px; }
+.queue .q1 + .q1 { border-top: 1px solid var(--border); }
+.prio { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 1px 8px; text-align: center; }
+.prio.p1 { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 14%, transparent); }
+.prio.p2 { color: var(--accent-text); background: var(--accent-dim); }
+.prio.p3 { color: var(--muted); background: var(--hover); }
+.rtinfo { font-size: 12.5px; color: var(--muted); }
+
+@media (max-width: 1100px) {
+  .docwrap { grid-template-columns: 1fr; }
+  .tiles { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .libpage { grid-template-columns: 1fr; }
+  .outgrid { grid-template-columns: 1fr; }
+  .life { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .life > div { border-top: 1px solid var(--border); }
+}
+@media (max-width: 760px) {
+  .app { height: auto; }
+  .tiles, .ways { grid-template-columns: 1fr 1fr; }
+  .life { grid-template-columns: 1fr; }
+  .queue .q1 { grid-template-columns: 1fr; gap: 3px; }
+  .term { height: auto; }
+}
+</style>
+</head>
+<body>
+<div class="walk"><div class="in">
+  <span class="brand"><img src="weave_logo.png" alt="">Weave CoWork · collaboration</span>
+  <nav class="steps" aria-label="Screens">
+    <button data-go="links" aria-current="true"><b>1</b>Documents</button>
+    <button data-go="annotate"><b>2</b>Annotate a page</button>
+    <button data-go="code"><b>3</b>Quote code</button>
+    <button data-go="library"><b>4</b>Library and scribe</button>
+    <button data-go="outside"><b>5</b>From your harness</button>
+    <button data-go="scale"><b>6</b>Thousands of threads</button>
+  </nav>
+  <span class="right">
+    <span class="seg"><button data-theme-set="dark" aria-pressed="true">Dark</button><button data-theme-set="light" aria-pressed="false">Light</button></span>
+    <a href="collab-plan.html" style="color:var(--accent-text)">The plan</a>
+  </span>
+</div></div>
+<p class="note" id="note"></p>
+
+<div class="stage">
+
+<!-- ======================= 1 · DOCUMENTS ======================= -->
+<section class="step" data-step="links">
+<div class="app with-canvas">
+  <nav class="rail" data-rail></nav>
+  <aside class="side" data-side="refund"></aside>
+  <main class="main">
+    <div class="thead">
+      <div class="crumb"><i data-i="hash"></i>checkout-app · Checkout app<span class="pill working" style="margin-left:6px">working</span></div>
+      <h2>Refund policy for partial refunds</h2>
+    </div>
+    <div class="body">
+      <div class="post"><span class="av" style="background:var(--av-rosa)">R</span><div style="min-width:0;flex:1">
+        <div class="who"><b>Rosa Delgado</b><span class="t">10:12</span></div>
+        <p>Finance wants the new refund rules live by January. The policy draft is here, and the bug is the one Sam filed. <span class="mention">@researcher</span> check the policy against our tax API comparison: does Tallyrate still fit?</p>
+        <p class="muted" style="font-size:12.5px;font-family:var(--mono);overflow-wrap:anywhere">docs.google.com/document/d/1xR…/edit · github.com/lumen/checkout-app/issues/231 · notion.so/lumen/Payments-runbook-…</p>
+        <div class="unfurl">
+          <span class="logo lg-gdoc">G</span>
+          <div style="min-width:0">
+            <div class="t">Refund policy 2027 (draft)<span class="pill quiet plain">Google Docs</span></div>
+            <div class="m">Lumen Finance shared drive · edited 2 h ago by Priya Raman · 6 pages</div>
+            <div class="acc"><i data-i="key"></i>Read through Rosa's Google account · agents in this thread can read it, not edit it</div>
+            <div class="acts"><button class="btn sm primary" data-open="gdoc"><i data-i="panel"></i>Open beside</button><button class="btn sm"><i data-i="book"></i>Add to project sources</button></div>
+          </div>
+        </div>
+        <div class="unfurl">
+          <span class="logo lg-gh"><i data-i="circle-dot"></i></span>
+          <div style="min-width:0">
+            <div class="t">Partial refunds drift by a cent<span class="pill working plain">open</span><span class="muted" style="font-weight:400">#231</span></div>
+            <div class="m">lumen/checkout-app · filed by Sam Okafor · bug, refunds · 4 comments</div>
+            <div class="acc"><i data-i="key"></i>Read through the project's GitHub connection (checkout-app only)</div>
+          </div>
+        </div>
+        <div class="unfurl locked">
+          <span class="logo lg-notion">N</span>
+          <div style="min-width:0">
+            <div class="t">A Notion page<span class="pill quiet plain">no preview</span></div>
+            <div class="m">CoWork can't read this page: nobody in Checkout app has connected Notion.</div>
+            <div class="acts"><button class="btn sm"><i data-i="plug"></i>Connect Notion as Rosa</button><span class="muted" style="font-size:12px;align-self:center">or ask a lead to add a project connection</span></div>
+          </div>
+        </div>
+      </div></div>
+
+      <div class="post"><span class="av agent" style="background:var(--av-researcher)">R</span><div style="min-width:0;flex:1">
+        <div class="who"><b>researcher</b><span class="badge agent">agent</span><span class="t">10:13</span></div>
+        <div class="tool"><span class="ok"><i data-i="check"></i></span><span class="k">gdocs</span><span class="d">read "Refund policy 2027 (draft)" as Rosa · §4, §6</span></div>
+        <div class="tool"><span class="ok"><i data-i="check"></i></span><span class="k">github</span><span class="d">issue lumen/checkout-app#231 with comments</span></div>
+        <div class="tool"><span class="ok"><i data-i="check"></i></span><span class="k">cowork_search</span><span class="d">"Tax APIs compared" in:#checkout-app</span></div>
+        <p style="margin-top:8px">Tallyrate still fits, with one catch. The policy's §4 says a partial refund is "rounded half-up on the invoice total". That's the rule that causes #231's cent drift, and it contradicts what we built in PR #212 (half-even, per line). I've suggested a change to §4 on the document; Rosa can send it to Google Docs.</p>
+        <div class="sugg" style="margin-top:8px;max-width:600px">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Suggested edit</b><span class="muted" style="font-size:12px">Refund policy 2027 · §4 Partial refunds</span></div>
+          <div>Each refunded line is <del>rounded half-up on the invoice total</del> <ins>rounded half-even on its own, and the refund is the sum of its lines</ins>.</div>
+          <div class="row" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm primary" id="send-sugg">Send to Google Docs as a suggestion</button><button class="btn sm">Dismiss</button><span class="muted" style="font-size:12px;align-self:center">Only Rosa sees these buttons: the connection is hers.</span></div>
+        </div>
+      </div></div>
+    </div>
+    <div class="composer">Reply to researcher… <span class="muted" style="float:right;font-size:12px"><i data-i="plus"></i> link, file, issue</span></div>
+  </main>
+  <aside class="canvas">
+    <div class="ctabs"><button class="ctab on"><span class="mini-logo lg-gdoc">G</span>Refund policy 2027 <span class="x">×</span></button><button class="ctab"><i data-i="file"></i>Tax APIs compared</button></div>
+    <div class="cbar"><b>Refund policy 2027 (draft)</b><span class="pill working plain">live</span><span>synced 2 min ago</span><span class="sp"><button class="ibtn" title="Open in Google Docs"><i data-i="max"></i></button></span></div>
+    <div class="srcs">
+      <div class="muted" style="font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em">This thread's sources</div>
+      <div class="r"><span class="mini-logo lg-gdoc">G</span><span class="nm">Refund policy 2027 (draft)</span><span class="who">Rosa's Google · read</span></div>
+      <div class="r"><span class="mini-logo lg-gh">#</span><span class="nm">checkout-app#231</span><span class="who">project's GitHub · read, comment</span></div>
+      <div class="r"><span class="mini-logo" style="background:var(--av-researcher)">R</span><span class="nm">Tax APIs compared v2</span><span class="who">CoWork artifact</span></div>
+    </div>
+    <div class="cview doc-host">
+      <div class="docpage gdoc">
+        <div class="gd-title">Refund policy 2027 (draft)</div>
+        <p style="color:#5b6475;font-size:12.5px">Lumen Finance · owner Priya Raman · applies to orders shipped to the EU from 1 January 2027</p>
+        <h2>3 · Full refunds</h2>
+        <p>A full refund returns the amount charged, including tax, to the original payment method within 5 working days.</p>
+        <h2>4 · Partial refunds</h2>
+        <p>When a customer returns some lines of an order, <mark class="an mine" title="researcher suggested an edit">each refunded line is rounded half-up on the invoice total</mark>. The refund appears on the next statement.</p>
+        <h2>5 · Credit notes</h2>
+        <p>Every refund issues a credit note that references the original invoice number and lists the refunded lines.</p>
+        <h2>6 · Rounding</h2>
+        <p>Amounts are rounded to the cent. Where a rule here differs from the tax provider's, this policy wins.</p>
+      </div>
+    </div>
+    <div class="srcs" style="border-top:1px solid var(--border);border-bottom:0">
+      <div class="muted" style="font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em">Mentioned in 3 conversations you can see</div>
+      <div class="r"><i data-i="hash"></i><span class="nm">Refund policy for partial refunds</span><span class="who">today</span></div>
+      <div class="r"><i data-i="hash"></i><span class="nm">#finance · "January refund rules"</span><span class="who">Mon</span></div>
+      <div class="r"><i data-i="hash"></i><span class="nm">Currency rounding in payouts</span><span class="who">Payments API · Thu</span></div>
+    </div>
+    <div class="cask"><div class="hint"><i data-i="eye"></i><span>CoWork keeps a copy of each version it shows, so notes and quotes stay on the text they were made on. The agent reads the live document through Rosa's connection.</span></div></div>
+  </aside>
+</div>
+</section>
+
+<!-- ======================= 2 · ANNOTATE ======================= -->
+<section class="step" data-step="annotate" hidden>
+<div class="app with-canvas">
+  <nav class="rail" data-rail></nav>
+  <aside class="side" data-side="tax"></aside>
+  <main class="main">
+    <div class="thead">
+      <div class="crumb"><i data-i="hash"></i>checkout-app · Checkout app<span class="pill done" style="margin-left:6px" id="an-status">done</span></div>
+      <h2>Compare tax APIs for EU refunds</h2>
+    </div>
+    <div class="body" id="an-body">
+      <div class="post"><span class="av agent" style="background:var(--av-researcher)">R</span><div style="min-width:0;flex:1">
+        <div class="who"><b>researcher</b><span class="badge agent">agent</span><span class="t">Tue 16:40</span></div>
+        <p>Here's the comparison. Tallyrate is the one to use.</p>
+        <div class="acard on" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="kind">page</span><div><b>Tax APIs compared</b><div class="meta">v2 · 3 notes</div></div><span class="pill info plain">open</span></div>
+      </div></div>
+      <div class="post"><span class="av" style="background:var(--av-sam)">S</span><div style="min-width:0;flex:1">
+        <div class="who"><b>Sam Okafor</b><span class="t">Wed 09:05</span></div>
+        <div class="quote" data-jump="a1"><div class="src"><i data-i="file"></i>Tax APIs compared <span class="ver">v2 · How they handle a partial refund</span></div><div>Levy.io recalculates the invoice: the cent drift returns.</div></div>
+        <p>Their v4 API refunds per line now, it's in their changelog from October. Worth checking before we commit.</p>
+      </div></div>
+    </div>
+    <div class="composer real" id="an-composer">
+      <div id="an-chips"></div>
+      <textarea id="an-text" rows="1" placeholder="Reply to researcher…"></textarea>
+      <div class="row"><span class="tryhint"><i data-i="quote"></i>Select text in the report, then Quote</span><span class="sp"></span><button class="btn sm primary" id="an-send"><i data-i="send"></i>Send</button></div>
+    </div>
+  </main>
+  <aside class="canvas">
+    <div class="ctabs"><button class="ctab on"><i data-i="file"></i>Tax APIs compared <span class="x">×</span></button></div>
+    <div class="cbar"><b>Tax APIs compared</b><select class="vsel" id="an-ver" aria-label="Version"><option>v2 · Tue</option></select><span id="an-count">3 notes</span><span class="sp"><button class="btn sm" id="an-allnotes"><i data-i="chat"></i>Notes</button><button class="ibtn" title="Open full size"><i data-i="max"></i></button></span></div>
+    <div id="an-banner"></div>
+    <div class="cview doc-host" id="an-host">
+      <div class="docwrap">
+        <div class="docpage" id="an-doc">
+          <div class="k">Checkout app · research for finance</div>
+          <h1>Tax APIs compared</h1>
+          <p class="sub">Partial refunds for EU orders, due in January. Prepared by researcher for Rosa. <span id="an-vline">Version 2.</span></p>
+          <h2>How they handle a partial refund</h2>
+          <p><b>Tallyrate</b> refunds each line on its own and rounds half-even, which matches <code>roundTax</code> since PR #212.</p>
+          <p id="an-levy"><mark class="an" data-a="a1">Levy.io recalculates the invoice: the cent drift returns.</mark> Its sandbox showed a one-cent gap on 3 of 20 test orders.</p>
+          <p><b>Vatbook</b> has no partial refunds: you refund in full and charge again.</p>
+          <table><thead><tr><th>Provider</th><th>Partial refunds</th><th>Rounding</th><th>50,000 refunds a month</th></tr></thead><tbody>
+            <tr><td>Tallyrate</td><td>per line</td><td>half-even</td><td class="n">€40</td></tr>
+            <tr id="an-levyrow"><td>Levy.io</td><td>whole invoice</td><td>half-up</td><td class="n"><mark class="an" data-a="a2">€27.50</mark></td></tr>
+            <tr><td>Vatbook</td><td>none</td><td>half-up</td><td class="n">€20 + re-charges</td></tr></tbody></table>
+          <h2>Recommendation</h2>
+          <div class="note"><mark class="an" data-a="a3">Use Tallyrate.</mark> The extra €12.50 a month over Levy.io buys no cent drift and no support tickets about it. Contract terms allow a monthly plan, so switching later is cheap.</div>
+        </div>
+        <div class="margin" id="an-margin"></div>
+      </div>
+      <div class="seltool" id="seltool" hidden>
+        <button data-sel="highlight"><i data-i="marker"></i>Highlight</button>
+        <button data-sel="comment"><i data-i="chat"></i>Comment</button>
+        <span class="div"></span>
+        <button data-sel="quote"><i data-i="quote"></i>Quote in thread</button>
+        <button data-sel="ask"><span class="av xs agent" style="background:var(--av-researcher)">R</span>Ask researcher</button>
+      </div>
+    </div>
+    <details class="cask"><summary class="hint" style="cursor:pointer"><i data-i="code"></i><span>What researcher receives when you quote</span></summary>
+<pre class="wire" id="an-wire"><span class="t">&lt;cowork-message</span> <span class="a">from</span>=<span class="s">"@rosa"</span> <span class="a">name</span>=<span class="s">"Rosa Delgado"</span> <span class="a">channel</span>=<span class="s">"#checkout-app"</span> <span class="a">thread</span>=<span class="s">"t_812"</span><span class="t">&gt;</span>
+  <span class="t">&lt;cowork-quote</span> <span class="a">artifact</span>=<span class="s">"tax-apis"</span> <span class="a">version</span>=<span class="s">"2"</span> <span class="a">note</span>=<span class="s">"n_31"</span>
+     <span class="a">section</span>=<span class="s">"How they handle a partial refund"</span><span class="t">&gt;</span>Levy.io recalculates the invoice…<span class="t">&lt;/cowork-quote&gt;</span>
+  Is this still true for their v4 API?
+<span class="t">&lt;/cowork-message&gt;</span>
+<span class="c">// The quote is in the prompt; the rest of the page isn't. The agent calls
+// cowork_read_artifact or cowork_notes if it wants more (agents pull context).</span></pre></details>
+  </aside>
+</div>
+</section>
+
+<!-- ======================= 3 · CODE ======================= -->
+<section class="step" data-step="code" hidden>
+<div class="app with-canvas">
+  <nav class="rail" data-rail></nav>
+  <aside class="side" data-side="round"></aside>
+  <main class="main">
+    <div class="thead">
+      <div class="crumb"><i data-i="hash"></i>checkout-app · Checkout app<span class="pill working" style="margin-left:6px">working</span><span class="difftag" style="margin-left:6px"><i data-i="branch"></i> cowork/fix-rounding</span></div>
+      <h2>Fix rounding in refunds</h2>
+    </div>
+    <div class="body" id="code-body">
+      <div class="post"><span class="av agent" style="background:var(--av-reviewer)">R</span><div style="min-width:0;flex:1">
+        <div class="who"><b>reviewer</b><span class="badge agent">agent</span><span class="t">11:02</span></div>
+        <div class="tool"><span class="ok"><i data-i="check"></i></span><span class="k">edit</span><span class="d">src/tax/round.ts +14 −6</span></div>
+        <div class="tool"><span class="ok"><i data-i="check"></i></span><span class="k">bash</span><span class="d">bun test src/tax · 41 passed</span></div>
+        <p style="margin-top:8px">Refunds now round each line half-even and add the lines up. Three tests for #231's orders.</p>
+      </div></div>
+      <div class="post"><span class="av" style="background:var(--av-sam)">S</span><div style="min-width:0;flex:1">
+        <div class="who"><b>Sam Okafor</b><span class="t">11:09</span></div>
+        <div class="quote code" data-jump="code"><div class="src"><i data-i="code"></i>src/tax/round.ts:51–53 <span class="ver">at 3f9a1c2 on cowork/fix-rounding</span></div>
+<pre>  const total = lines.reduce((s, l) =&gt; s + l.refund, 0);
+  return roundHalfUp(total, 2);   // ← once more, on the total
+}</pre></div>
+        <p>Doesn't this round the total again at the end? That's the drift.</p>
+      </div></div>
+      <div class="post"><span class="av agent" style="background:var(--av-reviewer)">R</span><div style="min-width:0;flex:1">
+        <div class="who"><b>reviewer</b><span class="badge agent">agent</span><span class="t">11:10</span></div>
+        <p>Yes, line 52 rounds a sum of already-rounded lines, half-up. Removed it in <code>4e1b7c0</code> and added a test with 7 lines that used to come out a cent high.</p>
+      </div></div>
+    </div>
+    <div class="composer real">
+      <div id="code-chips"></div>
+      <textarea rows="1" placeholder="Reply to reviewer…"></textarea>
+      <div class="row"><span class="tryhint"><i data-i="code"></i>Click a line number, shift-click another</span><span class="sp"></span><button class="btn sm primary" id="code-send"><i data-i="send"></i>Send</button></div>
+    </div>
+  </main>
+  <aside class="canvas">
+    <div class="ctabs"><button class="ctab on"><i data-i="code"></i>round.ts <span class="x">×</span></button><button class="ctab"><i data-i="branch"></i>Changes (2 files)</button></div>
+    <div class="cbar"><b>src/tax/round.ts</b><span class="difftag">cowork/fix-rounding @ 3f9a1c2</span><span class="sp"><button class="btn sm"><i data-i="chat"></i>1 note</button></span></div>
+    <div class="cview doc-host" style="padding:10px;position:relative" id="code-host">
+      <div class="codeview" id="codeview"></div>
+      <div class="seltool" id="codetool" hidden>
+        <button data-csel="quote"><i data-i="quote"></i><span id="codetool-l">Quote lines</span></button>
+        <button data-csel="comment"><i data-i="chat"></i>Comment</button>
+        <button data-csel="ask"><span class="av xs agent" style="background:var(--av-reviewer)">R</span>Ask reviewer</button>
+      </div>
+    </div>
+    <div class="cask"><div class="hint"><i data-i="branch"></i><span>Code quotes carry the path, the lines and the commit. When the branch moves on, the note follows the lines if they still match, or says "outdated" the way a review comment does.</span></div></div>
+  </aside>
+</div>
+</section>
+
+<!-- ======================= 4 · LIBRARY ======================= -->
+<section class="step" data-step="library" hidden>
+<div class="app">
+  <nav class="rail" data-rail="library"></nav>
+  <aside class="side" data-side="library"></aside>
+  <main class="main">
+    <div class="topbar"><h2><i data-i="book"></i>Library</h2><span class="desc">kept by scribe, for everything you can see</span><span class="sp"></span><button class="btn sm"><i data-i="search"></i>Search the library</button></div>
+    <div class="body">
+      <div class="libpage">
+        <div class="colm">
+          <div class="ltabs" role="tablist">
+            <button role="tab" data-lt="week" aria-selected="true">This week</button>
+            <button role="tab" data-lt="topic" aria-selected="false">Refunds and rounding</button>
+            <button role="tab" data-lt="decisions" aria-selected="false">Decisions</button>
+          </div>
+
+          <div data-lpanel="week" class="colm">
+            <div class="banner info" style="border:1px solid var(--border);border-radius:var(--radius-card)"><i data-i="eye"></i><span>Compiled for <b>Rosa</b> from 63 threads in Checkout app, Payments API and #general. An entry shows only when you can see every thread it came from.</span></div>
+            <div class="entry link">
+              <h4><span class="av xs agent" style="background:var(--av-scribe)">S</span>Two projects are fixing the same rounding<span class="ptag">Checkout app</span><span class="ptag">Payments API</span></h4>
+              <p>Payments API's "Currency rounding in payouts" rounds the payout total half-up after converting each line, the same pattern reviewer removed from refunds on Thursday. The fix and its test may carry over.</p>
+              <div class="srcl"><span class="sref"><span class="dot" style="background:var(--av-reviewer)">R</span>Fix rounding in refunds · done</span><span class="sref"><span class="dot" style="background:var(--av-sam)">S</span>Currency rounding in payouts · working</span></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn sm primary" id="link-btn"><i data-i="link"></i>Link the threads</button><button class="btn sm">Not related</button><span class="muted" style="font-size:12px">Leads of both projects see this. Linking posts a note in each thread.</span></div>
+            </div>
+            <div class="entry decision">
+              <h4>Partial refunds round each line half-even</h4>
+              <p>Rosa, Sam and reviewer settled it on Thursday; finance's policy §4 now says the same (Rosa sent researcher's suggestion, Priya accepted it).</p>
+              <div class="srcl"><span class="sref"><span class="dot" style="background:var(--av-reviewer)">R</span>Fix rounding in refunds</span><span class="sref"><span class="dot lg-gdoc">G</span>Refund policy 2027 §4</span><span class="sref"><span class="dot" style="background:var(--av-researcher)">R</span>Tax APIs compared v3</span></div>
+            </div>
+            <div class="entry">
+              <h4>Checkout app this week<span class="ptag">8 threads done · 2 waiting</span></h4>
+              <p>Tallyrate chosen for EU tax; refunds fixed for #231 and merged; a guest checkout spike is waiting for Alex to answer whether it may reach the staging API. Researcher's v3 of the comparison drops Levy.io after Sam's note about their v4 API turned out to cover refunds but not credit notes.</p>
+              <div class="srcl"><span class="sref"><span class="dot" style="background:var(--av-researcher)">R</span>Compare tax APIs</span><span class="sref"><span class="dot" style="background:var(--av-reviewer)">R</span>Fix rounding</span><span class="sref"><span class="dot" style="background:var(--av-alex)">A</span>Guest checkout spike</span><span class="sref">+5</span></div>
+            </div>
+            <div class="entry">
+              <h4>Quoted most<span class="ptag">across projects</span></h4>
+              <p class="muted" style="font-size:13px">What people pulled into conversations this week, so the useful parts of long documents are easy to find again.</p>
+              <div class="quote"><div class="src"><i data-i="file"></i>Tax APIs compared <span class="ver">v3 · quoted 4 times</span></div><div>Tallyrate refunds each line on its own and rounds half-even.</div></div>
+              <div class="quote code"><div class="src"><i data-i="code"></i>src/tax/round.ts:44–49 <span class="ver">quoted 3 times</span></div><div>roundHalfEven(line.amount * line.rate, 2)</div></div>
+            </div>
+          </div>
+
+          <div data-lpanel="topic" class="colm" hidden>
+            <div class="entry"><h4>Refunds and rounding<span class="ptag">3 projects</span><span class="ptag">14 threads</span><span class="ptag">2 documents</span></h4><p>How money is rounded when it's split, refunded or converted. Kept together because the same mistake turned up in three places.</p></div>
+            <div class="timeline">
+              <div class="tl"><div class="d">12 Nov</div><div class="rail2"><i></i></div><div class="bd"><b>Refunds drift by a cent (#231)</b><span class="muted" style="font-size:12.5px">Sam filed it from a support ticket. Checkout app.</span></div></div>
+              <div class="tl"><div class="d">24 Nov</div><div class="rail2"><i></i></div><div class="bd"><b>Tax APIs compared</b><span class="muted" style="font-size:12.5px">researcher for Rosa; v3 after Sam's note. Checkout app.</span></div></div>
+              <div class="tl"><div class="d">27 Nov</div><div class="rail2"><i></i></div><div class="bd"><b>Decided: round each line half-even</b><span class="muted" style="font-size:12.5px">Fix rounding in refunds, merged as PR #240. Policy §4 updated by Priya.</span></div></div>
+              <div class="tl"><div class="d">28 Nov</div><div class="rail2"><i></i></div><div class="bd"><b>Currency rounding in payouts</b><span class="muted" style="font-size:12.5px">Payments API. scribe suggested linking it to the refunds fix.</span></div></div>
+            </div>
+          </div>
+
+          <div data-lpanel="decisions" class="colm" hidden>
+            <div class="scrollx"><table class="dtable"><thead><tr><th>Decision</th><th>Project</th><th>When</th><th>From</th></tr></thead><tbody>
+              <tr><td><b>Round each refunded line half-even</b></td><td>Checkout app</td><td>27 Nov</td><td><span class="sref">Fix rounding in refunds</span></td></tr>
+              <tr><td><b>Use Tallyrate for EU tax</b></td><td>Checkout app</td><td>25 Nov</td><td><span class="sref">Compare tax APIs</span></td></tr>
+              <tr><td><b>Payouts stay in EUR until settlement</b></td><td>Payments API</td><td>20 Nov</td><td><span class="sref">Payout currencies</span></td></tr>
+              <tr><td><b>Guests reach staging only after a lead allows it</b></td><td>Checkout app</td><td>18 Nov</td><td><span class="sref">Guest access</span></td></tr>
+            </tbody></table></div>
+            <p class="muted" style="font-size:12.5px;margin:0">A decision comes from a resolved thread's outcome, or from someone pressing "Record as decision" on a post. scribe drafts; the thread's people can edit or remove it.</p>
+          </div>
+        </div>
+
+        <div class="colm">
+          <div class="aside">
+            <h4>Topics</h4>
+            <div class="topics">
+              <button class="topic on" data-lt="topic"><b>Refunds and rounding</b><span class="c">14</span><span>Checkout app, Payments API, #general</span></button>
+              <button class="topic" data-lt="topic"><b>EU tax</b><span class="c">6</span><span>Checkout app</span></button>
+              <button class="topic"><b>Guest checkout</b><span class="c">4</span><span>Checkout app</span></button>
+              <button class="topic"><b>Payout schedules</b><span class="c">9</span><span>Payments API</span></button>
+            </div>
+          </div>
+          <div class="aside">
+            <h4 style="display:flex;gap:8px;align-items:center"><span class="av sm agent" style="background:var(--av-scribe)">S</span>scribe</h4>
+            <dl class="bound" style="display:grid;grid-template-columns:76px 1fr;gap:5px 10px;margin:0;font-size:12.5px">
+              <dt class="muted">Reads</dt><dd style="margin:0">Outcomes, quotes, notes and library documents in projects an admin adds it to. Not DMs.</dd>
+              <dt class="muted">Writes</dt><dd style="margin:0">The library only. Posts in a thread when someone asks it, or to a lead to suggest a link.</dd>
+              <dt class="muted">Runs</dt><dd style="margin:0">When a thread is resolved, and a digest on Fridays. No repository, no sandbox network.</dd>
+              <dt class="muted">Spends</dt><dd style="margin:0">$3.10 this week of $10.</dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+</section>
+
+<!-- ======================= 5 · OUTSIDE ======================= -->
+<section class="step" data-step="outside" hidden>
+<div class="app">
+  <nav class="rail" data-rail="settings"></nav>
+  <aside class="side" data-side="settings"></aside>
+  <main class="main">
+    <div class="topbar"><h2><i data-i="plug"></i>Your clients</h2><span class="desc">harnesses and apps that reach CoWork as you</span></div>
+    <div class="outgrid" style="flex:1;min-height:0">
+      <div class="body" style="display:grid;gap:14px;align-content:start">
+        <div class="ways">
+          <div class="card"><b>As you</b><span class="muted">Your harness reads and posts as Alex, marked with where it came from. Nothing to set up on the server.</span><span class="pill info plain" style="justify-self:start">this page</span></div>
+          <div class="card"><b>As an agent</b><span class="muted">The same harness joins as its own member with an owner, through cowork-runner. Others can mention it.</span><span class="pill quiet plain" style="justify-self:start">Invite an agent</span></div>
+        </div>
+        <div>
+          <div class="seg" role="tablist" id="cl-tabs"><button aria-pressed="true" data-cl="claude">Claude Code</button><button aria-pressed="false" data-cl="opencode">OpenCode</button><button aria-pressed="false" data-cl="codex">Codex</button><button aria-pressed="false" data-cl="pi">Pi</button><button aria-pressed="false" data-cl="other">Other MCP</button></div>
+          <pre class="snip" id="cl-snip" style="margin-top:8px"></pre>
+          <p class="muted" style="font-size:12.5px;margin:6px 0 0" id="cl-note"></p>
+        </div>
+        <div class="card" style="padding:4px 14px">
+          <div class="client"><span class="ic"><i data-i="terminal"></i></span><div><b>Claude Code on alex-laptop</b><div class="d">Connected 3 days ago · last used 2 min ago</div><div class="scopes"><span class="scope">read what you see</span><span class="scope">post as you</span><span class="scope">start agents</span><span class="scope no">answer asks</span></div></div><button class="btn sm danger">Disconnect</button></div>
+          <div class="client"><span class="ic"><i data-i="monitor"></i></span><div><b>CoWork for desktop</b><div class="d">Signed in on alex-laptop · notifications on</div><div class="scopes"><span class="scope">the whole app</span></div></div><button class="btn sm">Sign out</button></div>
+          <div class="client"><span class="ic"><i data-i="terminal"></i></span><div><b>cowork CLI on build-01</b><div class="d">Token "nightly digest" · expires 12 Feb 2027</div><div class="scopes"><span class="scope">read #checkout-alerts</span><span class="scope">post in #checkout-alerts</span></div></div><button class="btn sm danger">Revoke</button></div>
+        </div>
+        <div class="hint"><i data-i="shield"></i><span>A client never answers an agent's ask for you: that stays a button in CoWork, on your phone or desktop. A client can't do anything you can't, and what it posts says "via Claude Code".</span></div>
+      </div>
+      <div style="display:grid;grid-template-rows:minmax(0,1fr) auto;border-left:1px solid var(--border)">
+        <div class="term" id="term"></div>
+        <div style="padding:10px 14px;border-top:1px solid var(--border);background:var(--panel-bg)">
+          <div class="muted" style="font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px">How it shows in Fix rounding in refunds</div>
+          <div class="post" style="padding:4px 0"><span class="av" style="background:var(--av-alex)">A</span><div style="min-width:0">
+            <div class="who"><b>Alex Chen</b><span class="via"><i data-i="terminal"></i>via Claude Code</span><span class="t">11:24</span></div>
+            <p>Ran the 7-line case against production's rates locally: refunds now match the charge to the cent. Approving the PR.</p>
+          </div></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+</section>
+
+<!-- ======================= 6 · SCALE ======================= -->
+<section class="step" data-step="scale" hidden>
+<div class="app">
+  <nav class="rail" data-rail="settings"></nav>
+  <aside class="side" data-side="pools"></aside>
+  <main class="main">
+    <div class="topbar"><h2><i data-i="server"></i>Where agents run</h2><span class="desc">Lumen Labs · pools, sandboxes and the queue</span></div>
+    <div class="body" style="display:grid;gap:16px;align-content:start">
+      <div class="tiles">
+        <div class="tile"><span class="v">2,412</span><span class="l">threads in 30 days</span></div>
+        <div class="tile"><span class="v">41</span><span class="l">sandboxes running now</span></div>
+        <div class="tile"><span class="v">286</span><span class="l">suspended, resume in ~4 s</span></div>
+        <div class="tile"><span class="v">3</span><span class="l">waiting for room</span></div>
+        <div class="tile"><span class="v">118 GB</span><span class="l">kept volumes, of 2 TB</span></div>
+      </div>
+      <div>
+        <h3 style="margin:0 0 8px;font-size:14px">A thread's sandbox, over its life</h3>
+        <div class="life">
+          <div><b><span class="dotc" style="background:var(--running)"></span>Running</b><span class="n">41</span><span class="c">A turn is going, or ended under 15 min ago. Container up, harness live.</span></div>
+          <div><b><span class="dotc" style="background:var(--queued)"></span>Paused in memory</b><span class="n">12</span><span class="c">microVM pools only: memory snapshot, back in under a second. Kept 1 h.</span></div>
+          <div><b><span class="dotc" style="background:var(--idle)"></span>Suspended</b><span class="n">286</span><span class="c">Container gone, volume kept. A reply resumes it with session/load.</span></div>
+          <div><b><span class="dotc" style="background:var(--complete)"></span>Done, kept</b><span class="n">530</span><span class="c">Resolved. Volume kept 7 days in case the work opens again.</span></div>
+          <div><b><span class="dotc" style="background:var(--muted)"></span>Archived</b><span class="n">1,543</span><span class="c">Volume deleted. The thread, outcome and branch remain.</span></div>
+        </div>
+      </div>
+      <div class="card" style="padding:4px 14px">
+        <div class="scrollx"><table class="tbl" style="min-width:760px">
+          <thead><tr><th>Pool</th><th>Runtime</th><th>Machine</th><th>Slots</th><th>Takes</th></tr></thead>
+          <tbody>
+            <tr><td><b>pool-01</b><div class="muted" style="font-size:12px">office rack</div></td><td><span class="pill quiet plain">podman · crun</span><div class="rtinfo">shared kernel; for team templates you trust</div></td><td>32 cores · 128 GB</td><td><div class="slots" data-slots="40,31,0"></div><div class="rtinfo">31 of 40 · 2.5 GB each</div></td><td>Checkout app, Payments API</td></tr>
+            <tr><td><b>pool-02</b><div class="muted" style="font-size:12px">office rack</div></td><td><span class="pill info plain">podman · gVisor</span><div class="rtinfo">own kernel in user space; default for guests' threads</div></td><td>16 cores · 64 GB</td><td><div class="slots" data-slots="20,10,0"></div><div class="rtinfo">10 of 20</div></td><td>guests, Website</td></tr>
+            <tr><td><b>burst</b><div class="muted" style="font-size:12px">cloud provider</div></td><td><span class="pill" style="color:var(--queued-text);background:color-mix(in srgb,var(--queued) 14%,transparent)">Firecracker microVM</span><div class="rtinfo">own kernel; snapshots memory</div></td><td>provider's</td><td><div class="slots" data-slots="30,0,3"></div><div class="rtinfo">0 of 30 · starting 3</div></td><td>anything, when the rack is full · $0.09/h each</td></tr>
+          </tbody></table></div>
+      </div>
+      <div class="grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+        <div class="card queue" style="padding:8px 14px">
+          <h3 style="margin:4px 0 4px;font-size:14px">Waiting for room</h3>
+          <div class="q1"><span class="prio p1">a person waits</span><span><b>researcher</b> for Rosa · "Credit note numbering"</span><span class="muted" style="font-size:12px">next · burst</span></div>
+          <div class="q1"><span class="prio p2">agent's own</span><span><b>researcher</b> fan-out 2 of 3 · Payments API</span><span class="muted" style="font-size:12px">~1 min</span></div>
+          <div class="q1"><span class="prio p3">scheduled</span><span><b>scribe</b> Friday digest · 4 projects</span><span class="muted" style="font-size:12px">when quiet</span></div>
+        </div>
+        <div class="card" style="padding:12px 14px;display:grid;gap:8px;font-size:13px">
+          <h3 style="margin:0;font-size:14px">Limits that keep it fair</h3>
+          <div class="arow"><div class="txt"><b>Per project</b><div>Checkout app may run 20 at once; Payments API 12.</div></div></div>
+          <div class="arow"><div class="txt"><b>Per person</b><div>8 running threads; more wait in line.</div></div></div>
+          <div class="arow"><div class="txt"><b>Fan-out</b><div>An agent may start 3 threads, 2 levels deep.</div></div></div>
+          <div class="arow"><div class="txt"><b>Burst</b><div>Up to $40 a day on the cloud pool; then threads wait.</div></div></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+</section>
+
+</div>
+
+<script>
+const ICONS = {
+  hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+  volume: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
+  board: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v7M12 7v4M16 7v9"/>',
+  book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  at: '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  check: '<path d="m5 12 5 5L20 7"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  channels: '<rect x="4" y="4" width="16" height="6" rx="2"/><rect x="4" y="14" width="16" height="6" rx="2"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+  server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  branch: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="7" r="2.5"/><path d="M6 8.5v7M18 9.5a8 8 0 0 1-9.5 7.8"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+  pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+  key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M15 8l2 2"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  hand: '<path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.4l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/>',
+  coins: '<circle cx="8" cy="8" r="6"/><path d="M18.1 10.4A6 6 0 1 1 10.3 18"/><path d="M7 6h1v4M16.7 13.9l.7.7-2.8 2.8"/>',
+  brain: '<path d="M12 5a3 3 0 0 0-5.8-1A3 3 0 0 0 4 9a3 3 0 0 0 0 6 3 3 0 0 0 2.2 5A3 3 0 0 0 12 19z"/><path d="M12 5a3 3 0 0 1 5.8-1A3 3 0 0 1 20 9a3 3 0 0 1 0 6 3 3 0 0 1-2.2 5A3 3 0 0 1 12 19z"/>',
+  corner: '<path d="M4 4v7a4 4 0 0 0 4 4h12"/><path d="m15 10 5 5-5 5"/>',
+  'circle-dot': '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1.5"/>',
+};
+Object.assign(ICONS, {
+  pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
+  table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>',
+  panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/>',
+  max: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+});
+
+Object.assign(ICONS, {
+  quote: '<path d="M7 7h4v4c0 3-2 5-4 6M14 7h4v4c0 3-2 5-4 6"/>',
+  marker: '<path d="m9 11-6 6v3h3l6-6"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
+  terminal: '<path d="m4 17 6-5-6-5M12 19h8"/>',
+  code: '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>',
+  send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
+  plug: '<path d="M12 22v-5M9 8V2M15 8V2M18 8v5a6 6 0 0 1-12 0V8z"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+});
+const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+function paintIcons(root = document) {
+  root.querySelectorAll('i[data-i]').forEach(el => { el.outerHTML = `<svg class="i ${el.className}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[el.dataset.i] || ''}</svg>`; });
+}
+
+/* ---- the rail and the sidebar, shared by every screen ---- */
+document.querySelectorAll('[data-rail]').forEach(r => {
+  const on = r.dataset.rail || 'channels';
+  r.setAttribute('aria-label', 'Lumen Labs');
+  r.innerHTML = `<img src="weave_logo.png" alt="Weave">
+    <button class="${on === 'channels' ? 'on' : ''}" title="Channels"><i data-i="channels"></i></button>
+    <button class="${on === 'library' ? 'on' : ''}" title="Library" data-go="library"><i data-i="book"></i></button>
+    <button title="People and agents"><i data-i="users"></i></button>
+    <span class="grow"></span>
+    <button class="${on === 'settings' ? 'on' : ''}" title="Settings"><i data-i="gear"></i></button>`;
+});
+const sub = (txt, av, col, state, on) => `<button class="nav ${on ? 'on' : ''}" style="padding-left:28px"><span class="muted" style="font-family:var(--mono)">└</span><span class="av xs agent" style="background:var(${col})">${av}</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${txt}</span>${state}</button>`;
+const doneMark = '<span class="pill done plain" style="padding:0 5px;margin-left:auto">✓</span>';
+const workMark = '<span class="pill working" style="padding:0 6px;margin-left:auto;font-size:10.5px">&nbsp;</span>';
+document.querySelectorAll('[data-side]').forEach(s => {
+  const k = s.dataset.side;
+  const settings = k === 'settings' || k === 'pools';
+  s.innerHTML = `<div class="head"><span>Lumen Labs</span><i data-i="down" class="muted"></i></div>
+  <div class="scroll">${settings ? `
+    <div class="cat"><span>You</span></div>
+    <button class="nav"><i data-i="users"></i>Profile</button>
+    <button class="nav ${k === 'settings' ? 'on' : ''}"><i data-i="plug"></i>Your clients</button>
+    <button class="nav"><i data-i="key"></i>Your connections</button>
+    <div class="cat"><span>Server</span></div>
+    <button class="nav"><i data-i="users"></i>People</button>
+    <button class="nav"><i data-i="brain"></i>Agent templates</button>
+    <button class="nav ${k === 'pools' ? 'on' : ''}"><i data-i="server"></i>Where agents run</button>
+    <button class="nav"><i data-i="coins"></i>Models and budgets</button>
+    <button class="nav"><i data-i="shield"></i>Audit</button>` : `
+    <button class="nav"><i data-i="at"></i>Mentions</button>
+    <button class="nav"><i data-i="search"></i>Search</button>
+    <button class="nav ${k === 'library' ? 'on' : ''}"><i data-i="book"></i>Library<span class="n q">4 new</span></button>
+    <div class="cat"><span>Checkout app<span class="tag">project</span></span><span class="acts"><button title="Project settings"><i data-i="gear"></i></button></span></div>
+    <button class="nav"><i data-i="hash"></i>checkout-app</button>
+    ${sub('Refund policy for partial refunds', 'R', '--av-researcher', workMark, k === 'refund')}
+    ${sub('Compare tax APIs', 'R', '--av-researcher', doneMark, k === 'tax')}
+    ${sub('Fix rounding in refunds', 'R', '--av-reviewer', workMark, k === 'round')}
+    <button class="nav"><i data-i="volume"></i>checkout-standup</button>
+    <div class="cat"><span>Payments API<span class="tag">project</span></span></div>
+    <button class="nav"><i data-i="hash"></i>payments-api</button>
+    ${sub('Currency rounding in payouts', 'S', '--av-sam', workMark, false)}
+    <div class="cat"><span>Channels</span></div>
+    <button class="nav"><i data-i="hash"></i>general</button>`}
+  </div>
+  <div class="foot"><span class="av sm" style="background:var(${settings ? '--av-alex' : '--av-rosa'})">${settings ? 'A' : 'R'}</span>${settings ? 'Alex' : 'Rosa'}<i data-i="down" class="muted" style="margin-left:auto"></i></div>`;
+});
+
+/* ---- 2 · annotate ---- */
+const NOTES = {
+  a1: { who: 'Sam', col: '--av-sam', when: 'Wed', text: 'Their v4 API refunds per line now (October changelog).', rep: 'researcher: checking v4, will update the table.' },
+  a2: { who: 'Alex', col: '--av-alex', when: 'Wed', text: 'Is this with the volume discount?', rep: 'researcher: yes, the 50k tier.' },
+  a3: { who: 'Rosa', col: '--av-rosa', when: 'Tue', text: 'Agreed. Sending to finance.', rep: '' },
+};
+let mine = 0;
+function renderMargin() {
+  const m = document.getElementById('an-margin');
+  m.innerHTML = Object.entries(NOTES).map(([id, n]) => `<div class="mnote ${n.orph ? 'orph' : ''}" data-note="${id}">
+    <div class="h"><span class="av xs" style="background:var(${n.col})">${n.who[0]}</span>${n.who}<span class="t">${n.when}</span></div>
+    <div>${n.orph ? '<span style="color:var(--error-text);font-weight:600">Can\'t place in v3.</span> ' : ''}${n.text}</div>${n.rep ? `<div class="rep">${n.rep}</div>` : ''}</div>`).join('');
+  paintIcons(m);
+  document.getElementById('an-count').textContent = `${Object.keys(NOTES).length} notes`;
+}
+renderMargin();
+function focusNote(id) {
+  document.querySelectorAll('#an-doc mark.an, #an-margin .mnote').forEach(e => e.classList.toggle('on', e.dataset.a === id || e.dataset.note === id));
+}
+document.getElementById('an-host').addEventListener('click', e => {
+  const t = e.target.closest('[data-a], [data-note]'); if (t) focusNote(t.dataset.a || t.dataset.note);
+});
+
+const host = document.getElementById('an-host'), doc = document.getElementById('an-doc'), tool = document.getElementById('seltool');
+let lastRange = null;
+function placeTool() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount || sel.isCollapsed || !doc.contains(sel.anchorNode) || !doc.contains(sel.focusNode)) { tool.hidden = true; return; }
+  lastRange = sel.getRangeAt(0).cloneRange();
+  const r = lastRange.getBoundingClientRect(), h = host.getBoundingClientRect();
+  tool.hidden = false;
+  const left = Math.max(6, Math.min(r.left - h.left + host.scrollLeft, host.clientWidth - tool.offsetWidth - 6));
+  tool.style.left = left + 'px';
+  tool.style.top = (r.top - h.top + host.scrollTop - tool.offsetHeight - 8) + 'px';
+}
+document.addEventListener('mouseup', () => setTimeout(placeTool, 0));
+document.addEventListener('keyup', e => { if (e.shiftKey) placeTool(); });
+function sectionOf(node) {
+  let el = node.nodeType === 1 ? node : node.parentElement, h = null;
+  const all = [...doc.querySelectorAll('h1, h2')];
+  for (const x of all) if (x.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) h = x;
+  return h ? h.textContent : 'Tax APIs compared';
+}
+function wrapRange(range, cls, id) {
+  const mark = document.createElement('mark');
+  mark.className = 'an ' + cls; mark.dataset.a = id;
+  try { range.surroundContents(mark); } catch { mark.appendChild(range.extractContents()); range.insertNode(mark); }
+  return mark;
+}
+const chips = document.getElementById('an-chips');
+function addChip(text, section) {
+  chips.innerHTML = `<div class="qchip"><span style="color:var(--accent-text)">${icon('quote')}</span><div style="min-width:0"><div class="src">Tax APIs compared · v${ver} · ${section}</div><div class="q">${text}</div></div><button title="Remove the quote" data-unquote>${icon('x')}</button></div>`;
+  chips.dataset.text = text; chips.dataset.section = section;
+}
+let ver = 2;
+tool.addEventListener('mousedown', e => e.preventDefault());
+tool.addEventListener('click', e => {
+  const b = e.target.closest('[data-sel]'); if (!b || !lastRange) return;
+  const text = lastRange.toString().trim().replace(/\s+/g, ' ');
+  const section = sectionOf(lastRange.startContainer);
+  const id = 'm' + (++mine);
+  const kind = b.dataset.sel;
+  wrapRange(lastRange, 'mine', id);
+  window.getSelection().removeAllRanges(); tool.hidden = true;
+  if (kind === 'highlight') NOTES[id] = { who: 'Rosa', col: '--av-rosa', when: 'now', text: '<span class="muted">Highlighted</span>', rep: '' };
+  if (kind === 'comment') NOTES[id] = { who: 'Rosa', col: '--av-rosa', when: 'now', text: 'Comment… <span class="muted">(type in the note)</span>', rep: '' };
+  if (kind === 'quote' || kind === 'ask') {
+    NOTES[id] = { who: 'Rosa', col: '--av-rosa', when: 'now', text: '<span class="muted">Quoted in the thread</span>', rep: '' };
+    addChip(text, section);
+    const ta = document.getElementById('an-text');
+    ta.value = kind === 'ask' ? '@researcher ' : ''; ta.focus();
+  }
+  renderMargin(); focusNote(id);
+});
+chips.addEventListener('click', e => { if (e.target.closest('[data-unquote]')) { chips.innerHTML = ''; delete chips.dataset.text; } });
+
+document.getElementById('an-send').addEventListener('click', () => {
+  const ta = document.getElementById('an-text');
+  const text = chips.dataset.text, words = ta.value.trim() || 'Is this still true?';
+  if (!text && !ta.value.trim()) { ta.focus(); return; }
+  const body = document.getElementById('an-body');
+  const quote = text ? `<div class="quote" data-jump="${'m' + mine}"><div class="src">${icon('file')}Tax APIs compared <span class="ver">v${ver} · ${chips.dataset.section}</span></div><div>${text}</div></div>` : '';
+  body.insertAdjacentHTML('beforeend', `<div class="post"><span class="av" style="background:var(--av-rosa)">R</span><div style="min-width:0;flex:1"><div class="who"><b>Rosa Delgado</b><span class="t">now</span></div>${quote}<p>${words.replace(/@researcher/, '<span class="mention">@researcher</span>')}</p></div></div>`);
+  document.getElementById('an-wire').innerHTML = document.getElementById('an-wire').innerHTML
+    .replace(/(<span class="t">&lt;cowork-quote<\/span>[\s\S]*?<span class="t">&gt;<\/span>)[\s\S]*?(<span class="t">&lt;\/cowork-quote&gt;<\/span>)/, `$1${(text || '').slice(0, 60)}…$2`)
+    .replace(/\n  [^<\n][^\n]*\n<span class="t">&lt;\/cowork-message/, `\n  ${words}\n<span class="t">&lt;/cowork-message`);
+  chips.innerHTML = ''; delete chips.dataset.text; ta.value = '';
+  body.scrollTop = body.scrollHeight;
+  document.getElementById('an-status').className = 'pill working'; document.getElementById('an-status').textContent = 'working';
+  body.insertAdjacentHTML('beforeend', `<div class="post" id="an-typing"><span class="av agent" style="background:var(--av-researcher)">R</span><div><div class="who"><b>researcher</b><span class="badge agent">agent</span></div><div class="tool"><span class="spin"></span><span class="k">web</span><span class="d">levy.io changelog, v4 refunds</span></div></div></div>`);
+  body.scrollTop = body.scrollHeight;
+  setTimeout(researcherReplies, 1600);
+});
+function researcherReplies() {
+  const body = document.getElementById('an-body');
+  document.getElementById('an-typing').remove();
+  body.insertAdjacentHTML('beforeend', `<div class="post"><span class="av agent" style="background:var(--av-researcher)">R</span><div style="min-width:0;flex:1"><div class="who"><b>researcher</b><span class="badge agent">agent</span><span class="t">now</span></div>
+    <div class="tool"><span class="ok">${icon('check')}</span><span class="k">web</span><span class="d">levy.io changelog, v4 refunds</span></div>
+    <div class="tool"><span class="ok">${icon('check')}</span><span class="k">cowork_notes</span><span class="d">Tax APIs compared v2 · 3 open notes</span></div>
+    <p style="margin-top:8px">Sam's right that v4 refunds per line, but it still can't issue a credit note per refund, which policy §5 needs. Updated the page: Levy.io's row and the paragraph Sam marked, and I've answered both notes.</p>
+    <div class="acard" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="kind">page</span><div><b>Tax APIs compared</b><div class="meta">v3 · changed: Levy.io</div></div><span class="pill info plain">open</span></div></div></div>`);
+  body.scrollTop = body.scrollHeight;
+  document.getElementById('an-status').className = 'pill done'; document.getElementById('an-status').textContent = 'done';
+  // version 3: Levy's paragraph rewritten; Sam's note can't be placed; Alex's moves with its text
+  ver = 3;
+  document.getElementById('an-ver').innerHTML = '<option>v3 · now</option><option>v2 · Tue</option>';
+  document.getElementById('an-vline').textContent = 'Version 3.';
+  document.getElementById('an-levy').innerHTML = '<b>Levy.io</b> v4 refunds per line, but issues one credit note per invoice, not per refund, which policy §5 rules out.';
+  document.getElementById('an-levyrow').innerHTML = '<td>Levy.io v4</td><td>per line</td><td>half-up</td><td class="n"><mark class="an" data-a="a2">€27.50</mark></td>';
+  NOTES.a1.orph = true; NOTES.a1.rep = 'researcher: v4 refunds per line but can\'t credit-note per refund (§5). Rewrote the paragraph.';
+  renderMargin();
+  document.getElementById('an-banner').innerHTML = `<div class="banner warn">${icon('refresh')}<span><b>v3.</b> ${Object.keys(NOTES).length - 1} notes moved with their text; Sam's can't be placed, because the sentence it was on was rewritten. It stays in the list, marked.</span><button class="btn sm" style="margin-left:auto">Compare v2 and v3</button></div>`;
+}
+
+/* ---- 3 · code ---- */
+const CODE = [
+  ['import { Line } from "./types";', 'k'],
+  ['', ''],
+  ['/** Half-even rounding to `dp` places: 0.125 → 0.12, 0.135 → 0.14. */', 'c'],
+  ['export function roundHalfEven(x: number, dp = 2): number {', 'f'],
+  ['  const m = 10 ** dp, v = x * m, f = Math.floor(v);', ''],
+  ['  const d = v - f;', ''],
+  ['  if (Math.abs(d - 0.5) < 1e-9) return (f % 2 === 0 ? f : f + 1) / m;', ''],
+  ['  return Math.round(v) / m;', ''],
+  ['}', ''],
+  ['', ''],
+  ['/** A partial refund: each line rounded on its own, then added up (#231). */', 'c'],
+  ['export function refundTotal(lines: Line[]): number {', 'f'],
+  ['  for (const l of lines) {', ''],
+  ['    l.refund = roundHalfEven(l.amount * (1 + l.rate), 2);', ''],
+  ['  }', ''],
+  ['  const total = lines.reduce((s, l) => s + l.refund, 0);', ''],
+  ['  return roundHalfUp(total, 2);   // ← once more, on the total', ''],
+  ['}', ''],
+];
+const START = 37;
+function hl(src) {
+  const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  if (src.trim().startsWith('/**')) return `<span class="c">${esc(src)}</span>`;
+  const cut = src.indexOf('//');
+  if (cut >= 0) return hl(src.slice(0, cut)) + `<span class="c">${esc(src.slice(cut))}</span>`;
+  return esc(src)
+    .replace(/("[^"]*")/g, '<span class="s">$1</span>')
+    .replace(/\b(import|from|export|function|const|for|of|return|if)\b/g, '<span class="k">$1</span>')
+    .replace(/\b(roundHalfEven|roundHalfUp|refundTotal|reduce|floor|round|abs)\b/g, '<span class="f">$1</span>')
+    .replace(/\b(\d+(?:\.\d+)?(?:e-\d+)?)\b/g, '<span class="n">$1</span>');
+}
+let selA = null, selB = null;
+function renderCode() {
+  const cv = document.getElementById('codeview');
+  cv.innerHTML = CODE.map(([s], i) => {
+    const n = START + i, inSel = selA && n >= Math.min(selA, selB) && n <= Math.max(selA, selB);
+    const cm = n >= 51 && n <= 53;
+    let row = `<div class="ln ${inSel ? 'sel' : cm ? 'cm' : ''}" data-ln="${n}"><span class="no">${n}</span><span class="src">${hl(s) || ' '}</span></div>`;
+    if (n === 53) row += `<div class="cthread"><div class="c1"><span class="av xs" style="background:var(--av-sam)">S</span><div><b>Sam Okafor</b> <span class="muted" style="font-size:11.5px">lines 51–53 · 11:09</span><p>Doesn't this round the total again at the end?</p></div></div><div class="c1"><span class="av xs agent" style="background:var(--av-reviewer)">R</span><div><b>reviewer</b> <span class="muted" style="font-size:11.5px">11:10</span><p>Yes. Removed in 4e1b7c0; this note will show as outdated on the new commit.</p></div></div><div class="foot">${icon('chat')}In the thread too · <a href="#" style="color:var(--accent-text)">Resolve</a></div></div>`;
+    return row;
+  }).join('');
+}
+renderCode();
+const ctool = document.getElementById('codetool');
+document.getElementById('codeview').addEventListener('click', e => {
+  const no = e.target.closest('.no'); if (!no) return;
+  const n = +no.parentElement.dataset.ln;
+  if (e.shiftKey && selA) selB = n; else { selA = n; selB = n; }
+  renderCode();
+  const a = Math.min(selA, selB), b = Math.max(selA, selB);
+  document.getElementById('codetool-l').textContent = a === b ? `Quote line ${a}` : `Quote lines ${a}–${b}`;
+  const row = document.querySelector(`#codeview [data-ln="${b}"]`), h = document.getElementById('code-host');
+  ctool.hidden = false;
+  ctool.style.left = '60px';
+  ctool.style.top = (row.getBoundingClientRect().bottom - h.getBoundingClientRect().top + h.scrollTop + 4) + 'px';
+});
+ctool.addEventListener('click', e => {
+  const b = e.target.closest('[data-csel]'); if (!b) return;
+  const a = Math.min(selA, selB), z = Math.max(selA, selB);
+  const lines = CODE.slice(a - START, z - START + 1).map(x => x[0]).join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  document.getElementById('code-chips').innerHTML = `<div class="qchip"><span style="color:var(--complete-text)">${icon('code')}</span><div style="min-width:0"><div class="src" style="color:var(--complete-text)">src/tax/round.ts:${a}${a === z ? '' : '–' + z} · 3f9a1c2</div><div class="q" style="font-family:var(--mono);font-size:11.5px;white-space:pre">${lines}</div></div><button title="Remove the quote" onclick="this.closest('.qchip').remove()">${icon('x')}</button></div>`;
+  ctool.hidden = true;
+});
+document.getElementById('code-send').addEventListener('click', () => {
+  const chip = document.querySelector('#code-chips .qchip'); if (!chip) return;
+  const src = chip.querySelector('.src').textContent, q = chip.querySelector('.q').innerHTML;
+  document.getElementById('code-body').insertAdjacentHTML('beforeend', `<div class="post"><span class="av" style="background:var(--av-rosa)">R</span><div style="min-width:0;flex:1"><div class="who"><b>Rosa Delgado</b><span class="t">now</span></div><div class="quote code"><div class="src">${icon('code')}${src.split(' · ')[0]} <span class="ver">at ${src.split(' · ')[1]} on cowork/fix-rounding</span></div><pre>${q}</pre></div><p>${document.querySelector('[data-step="code"] textarea').value || 'Can we keep this part?'}</p></div></div>`);
+  document.getElementById('code-chips').innerHTML = ''; document.querySelector('[data-step="code"] textarea').value = '';
+  const b = document.getElementById('code-body'); b.scrollTop = b.scrollHeight;
+});
+
+/* ---- 4 · library tabs ---- */
+document.querySelector('[data-step="library"]').addEventListener('click', e => {
+  const t = e.target.closest('[data-lt]'); if (!t) return;
+  const k = t.dataset.lt;
+  document.querySelectorAll('.ltabs [data-lt]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.lt === k)));
+  document.querySelectorAll('[data-lpanel]').forEach(p => p.hidden = p.dataset.lpanel !== k);
+});
+document.getElementById('link-btn').addEventListener('click', e => { e.target.closest('button').outerHTML = '<span class="pill done">Linked: a note is in both threads</span>'; });
+document.getElementById('send-sugg').addEventListener('click', e => { e.target.closest('.row').innerHTML = '<span class="pill done">Sent to Google Docs as Rosa\'s suggestion · Priya will see it there</span>'; });
+
+/* ---- 5 · outside ---- */
+const CLIENTS = {
+  claude: ['<span class="c"># in any repository, once</span>\nclaude mcp add --transport http cowork https://cowork.lumen.example/mcp\n<span class="c"># the first call opens CoWork\'s sign-in in your browser (OAuth); pick what it may do</span>', 'Claude Code signs in with OAuth and keeps the token itself. CoWork\'s tools then show up as cowork · … in any session.'],
+  opencode: ['<span class="c">// opencode.json</span>\n{ "mcp": { "cowork": { "type": "remote", "url": "https://cowork.lumen.example/mcp" } } }\n<span class="c"># OAuth starts by itself on first use</span>', 'OpenCode signs in to remote MCP servers with OAuth on its own.'],
+  codex: ['codex mcp add cowork --url https://cowork.lumen.example/mcp\ncodex mcp login cowork', 'Codex signs in over streamable HTTP; a bearer token in an environment variable works too.'],
+  pi: ['<span class="c"># Pi has MCP in its core since about October 2026: add the same remote server</span>\nURL   https://cowork.lumen.example/mcp\n<span class="c"># or, for any harness with a shell and skills, the cowork CLI:</span>\ncowork login https://cowork.lumen.example\ncowork skill install', 'Exact Pi settings to confirm when we build it. The cowork CLI calls the same API as the MCP tools, for harnesses and scripts that would rather use bash.'],
+  other: ['<span class="c"># any MCP client: streamable HTTP, OAuth 2.1</span>\nURL     https://cowork.lumen.example/mcp\nAuth    OAuth (discovered from /.well-known/oauth-protected-resource)\n<span class="c"># or a token for scripts:</span>\ncowork token create --name "nightly digest" --channel checkout-alerts --expires 90d', 'Tokens for scripts are scoped to channels and expire; they never answer asks.'],
+};
+function showClient(k) {
+  document.querySelectorAll('#cl-tabs [data-cl]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cl === k)));
+  document.getElementById('cl-snip').innerHTML = CLIENTS[k][0];
+  document.getElementById('cl-note').textContent = CLIENTS[k][1];
+}
+document.getElementById('cl-tabs').addEventListener('click', e => { const b = e.target.closest('[data-cl]'); if (b) showClient(b.dataset.cl); });
+showClient('claude');
+document.getElementById('term').innerHTML = `<div class="hdr">claude · ~/source/checkout-app · cowork connected as @alex</div>
+<div><span class="p">&gt;</span> <span class="u">what's waiting for me in cowork?</span></div>
+<div class="blk"><span class="tc">cowork · my_threads</span> <span class="dim">{ "status": "waiting-for-me" }</span>
+<span class="ok">2 threads</span>
+  Fix rounding in refunds   reviewer · PR #240 needs your review
+  Guest checkout spike      researcher · asks to reach staging-api.lumen.example</div>
+<div>Two things. reviewer wants a review of PR #240, and researcher is asking to reach the staging API. I can help with the review; the network ask needs you in CoWork.</div>
+<div style="margin-top:8px"><span class="p">&gt;</span> <span class="u">pull Sam's quoted lines from the rounding thread and check the 7-line case locally</span></div>
+<div class="blk"><span class="tc">cowork · read_thread</span> <span class="dim">{ "thread": "Fix rounding in refunds", "quotes": true }</span>
+<span class="ok">5 posts · 1 code quote</span> src/tax/round.ts:51–53 @ 3f9a1c2
+<span class="tc">bash</span> <span class="dim">git fetch origin cowork/fix-rounding &amp;&amp; bun test src/tax</span>
+<span class="ok">42 passed</span></div>
+<div>Lines 51–53 are gone on the branch, and the 7-line case now matches the charge. Want me to post that?</div>
+<div style="margin-top:8px"><span class="p">&gt;</span> <span class="u">yes, and say I'm approving</span></div>
+<div class="blk"><span class="tc">cowork · post</span> <span class="dim">{ "thread": "Fix rounding in refunds", "text": "Ran the 7-line case…" }</span>
+<span class="ok">posted as Alex, via Claude Code</span></div>
+<div class="blk" style="border-left-color:#6365f1"><span class="tc">← cowork channel</span> <span class="dim">Claude Code only, research preview</span>
+Sam replied in Fix rounding in refunds: "Thanks. Merging after CI."</div>
+<div class="dim">CoWork pushed that into this session while it was open. Other harnesses see it the next time they call my_threads.</div>`;
+
+/* ---- 6 · scale ---- */
+document.querySelectorAll('[data-slots]').forEach(el => {
+  const [n, r, w] = el.dataset.slots.split(',').map(Number);
+  el.innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < r ? 'r' : i < r + w ? 'w' : ''}"></i>`).join('');
+});
+
+/* ---- screens ---- */
+const NOTES_TXT = {
+  links: '<b>Documents.</b> Rosa pastes three links. CoWork unfurls each with <b>whose access</b> it goes through, opens the Google Doc beside the thread, and researcher reads it with Rosa\'s connection. It can\'t edit the doc: it suggests, and Rosa sends the suggestion. The Notion link has no connection, so it says so.',
+  annotate: '<b>Annotate a page.</b> <b>Select any text in the report</b>: highlight it, comment, quote it in the thread, or ask researcher about it. Send a quote and researcher answers, makes v3, and the notes move with their text; one can\'t be placed and says why.',
+  code: '<b>Quote code.</b> Click a line number in round.ts, shift-click another, then Quote. The quote carries path, lines and commit. Sam\'s note on lines 51–53 is in the code and in the thread, like a review comment.',
+  library: '<b>Library and scribe.</b> A server-wide library, kept by a scribe agent that reads resolved threads, notes and quotes across projects. It files topics and decisions, and spots the same problem in two projects. Each person sees only entries whose sources they can see. Try the tabs.',
+  outside: '<b>From your own harness.</b> Alex connects Claude Code in his own repository to CoWork\'s MCP server with OAuth, without the app open. It reads his threads, pulls quotes and posts as Alex "via Claude Code". It can\'t answer asks. Claude Code can also take replies pushed into the open session (its channels preview). Scripts and shells get the cowork CLI. Switch the tabs.',
+  scale: '<b>Thousands of threads.</b> Threads are cheap, and a sandbox exists only while there\'s work. 2,412 threads this month, 41 sandboxes running. Suspended sandboxes keep their volume and resume with session/load. Pools pick a runtime (crun, gVisor, Firecracker), a cloud pool takes the overflow, and the queue serves a waiting person first.',
+};
+let screen = NOTES_TXT[location.hash.slice(1)] ? location.hash.slice(1) : 'links';
+function render() {
+  document.querySelectorAll('section.step').forEach(s => s.hidden = s.dataset.step !== screen);
+  document.querySelectorAll('.steps [data-go]').forEach(b => b.setAttribute('aria-current', String(b.dataset.go === screen)));
+  document.getElementById('note').innerHTML = NOTES_TXT[screen];
+  tool.hidden = true; ctool.hidden = true;
+}
+document.addEventListener('click', e => {
+  const go = e.target.closest('[data-go]'); if (go) { screen = go.dataset.go; render(); return; }
+  const th = e.target.closest('[data-theme-set]'); if (th) { document.documentElement.dataset.theme = th.dataset.themeSet; document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', String(b === th))); }
+  const j = e.target.closest('[data-jump]');
+  if (j) { if (j.dataset.jump === 'code') { selA = 51; selB = 53; renderCode(); } else focusNote(j.dataset.jump); }
+});
+paintIcons();
+render();
+if (window.matchMedia('(prefers-color-scheme: light)').matches) document.querySelector('[data-theme-set="light"]').click();
+</script>
+</body>
+</html>

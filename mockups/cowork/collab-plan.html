@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork collaboration plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --main-bg: #F3F2EF; --panel-bg: #FFFFFF; --card-bg: #FAF9F7; --border: rgba(26,25,24,.09); --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --ok: #15803d; --ok-bg: rgba(22,163,74,.1); --warn: #a85a05; --warn-bg: rgba(217,119,6,.1); --bad: #B92323; --bad-bg: rgba(220,38,38,.08);
+  --hover: rgba(26,25,24,.05); --r-btn: 8px; --r-card: 10px; --t: 150ms ease-out;
+  --sans: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  --c-person: #D95A3A; --c-agent: #5B6EC7; --c-runner: #0f9b8e; --c-server: #8b5cf6; --c-ext: #a16207;
+  --code-bg: #0b0b0e;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20; --border: rgba(255,255,255,.075); --text: #e8e8ec; --muted: #8e8e9a;
+    --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+    --ok: #22c55e; --ok-bg: rgba(34,197,94,.12); --warn: #f59e0b; --warn-bg: rgba(245,158,11,.12); --bad: #EF5E5F; --bad-bg: rgba(239,68,68,.12); --hover: rgba(255,255,255,.045);
+    --c-person: #DE6E52; --c-agent: #8284F4; --c-runner: #2dd4bf; --c-server: #a78bfa; --c-ext: #eab308; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.6 var(--sans); }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+a { color: var(--accent-text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.page { max-width: 1100px; margin: 0 auto; padding: 28px 16px 80px; }
+.eyebrow { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+h1 { font-size: 27px; font-weight: 600; margin: 4px 0 6px; letter-spacing: -.01em; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0; max-width: 820px; }
+nav.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 22px 0 24px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--main-bg); z-index: 2; }
+nav.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 9px 12px; color: var(--muted); cursor: pointer; font: inherit; font-weight: 500; transition: color var(--t); }
+nav.tabs button:hover { color: var(--text); }
+nav.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+section[hidden] { display: none; }
+h2 { font-size: 19px; font-weight: 600; margin: 30px 0 10px; text-wrap: balance; }
+section > h2:first-child { margin-top: 0; }
+h3 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+p { max-width: 860px; }
+.lead { font-size: 15.5px; max-width: 860px; }
+.muted { color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; }
+.card { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 15px 17px; min-width: 0; }
+.card p { margin: 6px 0; } .card ul { margin: 6px 0 0; padding-left: 18px; } .card li { margin: 3px 0; }
+.card.hl { border-color: var(--accent); }
+.pill { display: inline-block; white-space: nowrap; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); } .pill.warn { background: var(--warn-bg); color: var(--warn); } .pill.bad { background: var(--bad-bg); color: var(--bad); } .pill.info { background: var(--accent-dim); color: var(--accent-text); } .pill.quiet { background: var(--hover); color: var(--muted); }
+.tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--panel-bg); }
+table { border-collapse: collapse; width: 100%; min-width: 680px; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--hover); }
+tr:last-child td { border-bottom: 0; }
+td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ans { display: grid; grid-template-columns: 230px minmax(0,1fr); gap: 6px 18px; padding: 13px 0; border-top: 1px solid var(--border); }
+.ans:first-of-type { border-top: 0; }
+.ans .qq { font-weight: 600; }
+.ans p { margin: 0 0 4px; }
+.ans .go { font-size: 12.5px; }
+.flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; margin: 10px 0; }
+.flow .s { flex: 1 1 150px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 10px 12px; font-size: 13px; min-width: 0; }
+.flow .s.hl { border-color: var(--accent); }
+.flow .s b { display: block; font-size: 12px; color: var(--accent-text); }
+.flow .x { align-self: center; color: var(--muted); }
+pre { background: var(--code-bg); color: #d6d6de; border-radius: var(--r-btn); padding: 12px 14px; font: 12px/1.55 var(--mono); overflow-x: auto; margin: 8px 0; }
+pre .c { color: #697098; } pre .k { color: #c792ea; } pre .s { color: #c3e88d; }
+.q { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 13px 16px; margin: 10px 0; }
+.q h3 { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.opt { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 6px; margin: 4px 0; }
+.opt.best b:first-child { color: var(--ok); }
+.rec { color: var(--ok); font-weight: 600; font-size: 12px; white-space: nowrap; }
+.callout { border-left: 3px solid var(--accent); background: var(--accent-dim); padding: 10px 14px; border-radius: 0 var(--r-btn) var(--r-btn) 0; margin: 12px 0; max-width: 880px; }
+.callout p { margin: 3px 0; }
+.callout.warn { border-left-color: var(--warn); background: var(--warn-bg); }
+.who { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.who i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.p i { background: var(--c-person); } .a i { background: var(--c-agent); } .r i { background: var(--c-runner); } .s i { background: var(--c-server); } .e i { background: var(--c-ext); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin: 6px 0 10px; }
+.src { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+/* architecture picture */
+.arch { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; align-items: stretch; }
+.lane { border: 1px dashed var(--border); border-radius: var(--r-card); padding: 10px; display: grid; gap: 8px; align-content: start; background: var(--card-bg); min-width: 0; }
+.lane > .t { font-size: 11.5px; font-weight: 600; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+.box { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-btn); padding: 8px 10px; font-size: 13px; display: grid; gap: 2px; border-left-width: 3px; }
+.box b { font-weight: 600; }
+.box span { color: var(--muted); font-size: 12px; }
+.box.new { box-shadow: 0 0 0 1px var(--accent); }
+.box.p { border-left-color: var(--c-person); } .box.a { border-left-color: var(--c-agent); } .box.r { border-left-color: var(--c-runner); } .box.s { border-left-color: var(--c-server); } .box.e { border-left-color: var(--c-ext); }
+.newtag { font-size: 10px; font-weight: 700; letter-spacing: .04em; color: var(--accent-text); text-transform: uppercase; }
+/* calculator */
+.calc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.calc label { display: grid; grid-template-columns: minmax(0,1fr) 110px; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--border); font-size: 13.5px; }
+.calc label:first-of-type { border-top: 0; }
+.calc input { width: 100%; font: inherit; font-variant-numeric: tabular-nums; padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--r-btn); background: var(--main-bg); color: var(--text); text-align: right; }
+.out { display: grid; gap: 0; }
+.out div { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13.5px; }
+.out div:first-child { border-top: 0; }
+.out b { font-variant-numeric: tabular-nums; font-size: 15px; }
+.bar { height: 10px; border-radius: 999px; background: var(--hover); overflow: hidden; margin-top: 8px; }
+.bar i { display: block; height: 100%; background: var(--accent); }
+.states { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 8px; }
+.states .card { padding: 10px 12px; font-size: 13px; }
+.states .card b { display: block; }
+ol.slices { padding-left: 0; list-style: none; counter-reset: s; display: grid; gap: 8px; margin: 10px 0; }
+ol.slices li { counter-increment: s; display: grid; grid-template-columns: 30px minmax(0,1fr); gap: 10px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 11px 14px; }
+ol.slices li::before { content: counter(s); width: 24px; height: 24px; border-radius: 50%; background: var(--accent-dim); color: var(--accent-text); display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
+@media (max-width: 860px) {
+  .grid2, .grid3, .arch, .calc { grid-template-columns: minmax(0,1fr); }
+  .states { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .ans { grid-template-columns: minmax(0,1fr); gap: 4px; }
+}
+@media (max-width: 420px) { .states { grid-template-columns: minmax(0,1fr); } }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="eyebrow">Weave CoWork · proposal · 29 November 2026</div>
+  <h1>What collaboration looks like</h1>
+  <p class="sub">Documents, notes and quotes, a librarian across projects, reaching CoWork from your own harness, and what it takes to run thousands of threads. What others do, how it fits CoWork's model, what to decide and what to build first. The <a href="collab.html">clickable prototype</a> shows each idea in the app.</p>
+
+  <nav class="tabs" role="tablist">
+    <button data-tab="short" aria-selected="true">Short answers</button>
+    <button data-tab="others" aria-selected="false">What others do</button>
+    <button data-tab="docs" aria-selected="false">Documents and notes</button>
+    <button data-tab="scribe" aria-selected="false">Librarian</button>
+    <button data-tab="protocol" aria-selected="false">Reaching CoWork</button>
+    <button data-tab="scale" aria-selected="false">Scale and sandboxes</button>
+    <button data-tab="decide" aria-selected="false">Decisions and slices</button>
+  </nav>
+
+  <!-- ================= SHORT ================= -->
+  <section id="short">
+    <p class="lead">Everything here fits the existing model of members, projects, threads as sessions, and agents that pull their own context. Nothing needs a second model. Three new things carry most of it: <b>a connection</b> (whose access a document is read through), <b>a note</b> (a highlight, comment or quote anchored to an exact piece of text), and <b>the library</b> (what outlives a thread, kept by an agent called scribe).</p>
+    <div class="ans"><div class="qq">How do we collaborate on Google Docs, Notion, GitHub issues?</div><div>
+      <p>Paste a link and it unfurls with <b>whose access</b> it's read through. Agents read the live document through CoWork, which forwards to the provider's own MCP server with the connection's token, so the token never enters a sandbox. Agents don't edit outside documents. They suggest, and the connection's owner sends the suggestion.</p>
+      <a class="go" href="collab.html#links">Prototype: Documents</a> · <a class="go" href="#" data-goto="docs">Details</a></div></div>
+    <div class="ans"><div class="qq">Can people highlight, comment and quote what's on the canvas?</div><div>
+      <p>Yes, on pages, code and opened documents alike. Select text and choose Highlight, Comment, Quote in thread or Ask the agent. A quote reaches the agent as a <code>&lt;cowork-quote&gt;</code> with its source, version and anchor, and the rest of the page stays out of the prompt. Notes follow their text to the next version, and when one can't be placed it says so.</p>
+      <a class="go" href="collab.html#annotate">Prototype: Annotate</a> · <a class="go" href="collab.html#code">Quote code</a></div></div>
+    <div class="ans"><div class="qq">Who organises what's learnt across projects?</div><div>
+      <p>An agent template called <b>scribe</b>. It reads resolved threads, notes, quotes and library documents in the projects an admin adds it to, and writes only to the library: topics, decisions, weekly digests, and "these two threads are the same problem". You see an entry only if you can see every thread it came from.</p>
+      <a class="go" href="collab.html#library">Prototype: Library</a> · <a class="go" href="#" data-goto="scribe">Details</a></div></div>
+    <div class="ans"><div class="qq">How do Claude Code, OpenCode, Codex or Pi reach CoWork without the app?</div><div>
+      <p>Through the MCP server CoWork already has, opened to <b>people's own harnesses</b> with OAuth. Your harness reads your threads, pulls quotes and posts as you, marked "via Claude Code". It can't answer an agent's ask for you. Scripts and shells get a <code>cowork</code> CLI on the same API. Apps (desktop, phone) use the same HTTP and SignalR API as the web app. Each protocol has one job.</p>
+      <a class="go" href="collab.html#outside">Prototype: From your harness</a> · <a class="go" href="#" data-goto="protocol">Details</a></div></div>
+    <div class="ans"><div class="qq">Does it scale to thousands of threads?</div><div>
+      <p>Threads, yes: they're rows and events. Sandboxes are the cost, and a sandbox only runs while there's work. At 2,000 threads a day the model below gives about 110 sandboxes at the peak hour, around 280 GB of memory, which is three 128 GB machines or a cloud pool. The pool contract stays as it is. What changes is a runtime per pool (gVisor or microVMs where the code isn't trusted), a cloud provider for overflow, a queue that serves a waiting person first, and a shorter idle time.</p>
+      <a class="go" href="collab.html#scale">Prototype: Thousands of threads</a> · <a class="go" href="#" data-goto="scale">The model</a></div></div>
+    <div class="ans"><div class="qq">Is anyone doing this already?</div><div>
+      <p>Slack Code (August 2026) is closest: tagging a coding agent opens a "code channel" with plan, diffs and previews. Claude Tag, Devin, Cursor and Codex all run in Slack, each on its vendor's own cloud. None is self-hosted, none runs any harness in your own sandboxes, and none has an owner who approves for each agent. That's CoWork's place.</p>
+      <a class="go" href="#" data-goto="others">What others do</a></div></div>
+  </section>
+
+  <!-- ================= OTHERS ================= -->
+  <section id="others" hidden>
+    <p class="lead">Researched on 29 November 2026. Where a fact comes from a third party, or sources disagree, it says so.</p>
+    <h2>People and coding agents in one conversation</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Product</th><th>How an agent joins</th><th>Where it runs</th><th>Thread and session</th><th>Who approves</th></tr></thead>
+      <tbody>
+        <tr><td><b>Slack Code</b><div class="src">Aug 2026; API Oct 2026</div></td><td>Tag a coding agent; a "code channel" opens with tabs for conversation, plan, diffs, previews</td><td>The agent vendor's cloud (Claude Code, Devin, Copilot, Vercel Agent)</td><td>One channel per task, archived when done</td><td>People sign off on merges; the agent has the channel's permissions</td></tr>
+        <tr><td><b>Claude Tag</b><div class="src">beta Jun 2026</div></td><td>One Claude per channel; anyone continues anyone's work</td><td>Anthropic's cloud</td><td>Channel-wide</td><td>Asks before using someone's personal connectors; "allow with review"</td></tr>
+        <tr><td><b>Devin</b></td><td>@Devin; DMs start sessions</td><td>Devin's cloud</td><td>Thread syncs both ways with the session</td><td>Replies from people without access are kept out of its context and marked</td></tr>
+        <tr><td><b>Cursor</b></td><td>@Cursor in Slack, Teams, Linear, GitHub</td><td>Isolated Ubuntu VMs; snapshots kept 30 days</td><td>Thread copied to cursor.com</td><td>The person who started it</td></tr>
+        <tr><td><b>Codex</b></td><td>@Codex in Slack</td><td>Container, no internet by default; a proxy puts real secrets into requests to listed hosts</td><td>One task per mention; state cached 12 h</td><td>The person who started it</td></tr>
+        <tr><td><b>Linear</b></td><td>Mention or delegate an issue</td><td>The agent's own servers</td><td>An agent session with states: pending, active, awaiting input, error, complete, stale</td><td>The agent is never the accountable party</td></tr>
+        <tr><td><b>Zed Delta</b><div class="src">beta Sep 2026</div></td><td>Multiplayer agent threads over a CRDT layer on git</td><td>Zed's</td><td>Private until you invite people; review subthreads instead of PRs</td><td>Unclear</td></tr>
+        <tr><td><b>Factory, Warp Oz, Amp</b></td><td>From Slack, Linear, Jira; shared sessions</td><td>Vendor machine pools, pre-warmed</td><td>Shared or handed off between local and cloud</td><td>Varies; Amp's multiplayer shares the machine's secrets</td></tr>
+      </tbody></table></div>
+    <p class="src">Sources: slack.com/blog/developers/slack-code-api · anthropic.com/news/introducing-claude-tag · docs.devin.ai/integrations/slack · cursor.com/docs/cloud-agent · developers.openai.com/codex/cloud/environments · linear.app/developers/agent-interaction · thenewstack.io (Zed Delta) · docs.factory.com</p>
+
+    <h2>What we take from them</h2>
+    <div class="grid2">
+      <div class="card"><h3>Confirmed: a thread per piece of work</h3><p>Slack's code channels, Devin's thread sync and Linear's agent sessions all landed on CoWork's model: one task, one space, one session, with status. Linear's states (and its "unresponsive after 10 seconds without activity") are worth copying into thread status.</p></div>
+      <div class="card"><h3>Who can see what</h3><p>Devin keeps messages from people without access out of the agent's context, and labels them. Dust lets someone use an agent only if they can see everything it reads. Teams makes the asker approve an answer drawn from sources others can't see. CoWork needs the same rule for scribe and for connections.</p></div>
+      <div class="card"><h3>Links as objects</h3><p>Slack's Work Objects unfurl a link into a card and a side panel that lists every conversation mentioning it. That's the shape for documents in CoWork: one object, many threads.</p></div>
+      <div class="card"><h3>Selecting to talk about something</h3><p>Cursor's Design Mode adds an element or text to the chat, and Lovable has "select elements". Hypothesis has the most mature anchoring: quote, prefix and suffix, fuzzy matching, and an "unanchored" list.</p></div>
+    </div>
+    <div class="callout"><p><b>Where nobody is:</b> self-hosted, any harness over ACP, in your own sandboxes, with a named owner who approves for each agent and keys that never enter the sandbox. Slack Code's API could be a way in later: CoWork threads mirrored into Slack code channels.</p></div>
+
+    <h2>Protocols, late 2026</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Protocol</th><th>State</th><th>What it means for CoWork</th></tr></thead>
+      <tbody>
+        <tr><td><b>MCP</b> 2026-07-28</td><td>Stateless core (no initialize handshake or session id), <code>server/discover</code>, client ID metadata documents preferred over dynamic registration, one <code>subscriptions/listen</code> stream, asks as "input required" retries, tasks as an extension</td><td>CoWork's <code>/mcp</code> speaks 2025-06-18 today. Move to 2026-07-28 and keep the older revision working: harnesses lag, and Claude Code's channels refuse the new one.</td></tr>
+        <tr><td><b>MCP Apps</b></td><td>Stable Jan 2026: a tool points at a <code>ui://</code> page the host shows in a sandboxed frame</td><td>Approval cards and artifact previews could show inside Claude, VS Code and others, not only in CoWork.</td></tr>
+        <tr><td><b>Claude Code channels</b></td><td>Research preview: an MCP server pushes messages into a running session started with <code>--channels</code>; admins must allow it</td><td>The only way today to push a CoWork reply into someone's open harness. Others poll.</td></tr>
+        <tr><td><b>ACP</b> (Zed)</td><td>v1 stable; remote transport and proxies are still proposals; one connection is one client</td><td>Keep ACP between runner and harness only. The runner relaying it over CoWork's own link is the normal way.</td></tr>
+        <tr><td><b>A2A</b></td><td>v1.0 in 2026, Linux Foundation</td><td>For agents on other systems later. Not needed now.</td></tr>
+        <tr><td><b>Pi</b></td><td>Added MCP to its core in about October 2026</td><td>The same remote MCP server serves it; the CLI covers anything else.</td></tr>
+        <tr><td><b>Copilot CLI over ACP</b></td><td>Open bugs: drops MCP servers a client passes in <code>--acp</code> mode; doesn't save OAuth tokens</td><td>Pass CoWork's tools with header tokens, not OAuth, and test it live.</td></tr>
+      </tbody></table></div>
+    <p class="src">Sources: blog.modelcontextprotocol.io/posts/2026-07-28 · github.com/modelcontextprotocol/ext-apps · code.claude.com/docs/en/channels · agentclientprotocol.com · github.com/github/copilot-cli/issues/4994</p>
+  </section>
+
+  <!-- ================= DOCS ================= -->
+  <section id="docs" hidden>
+    <h2>Documents: a link, a connection, a reader</h2>
+    <p>A pasted link becomes a <b>document</b> object in CoWork: one per URL, with a card in the post and a list of every conversation that mentions it. To read it, CoWork needs a <b>connection</b>, which is someone's access to that provider. Whose access is the most important fact on the card.</p>
+    <div class="flow">
+      <div class="s"><b>1 · Link</b>Rosa pastes a Google Doc link into a thread.</div><div class="x">→</div>
+      <div class="s"><b>2 · Unfurl</b>The server reads its title and metadata with a connection Rosa may use: hers, or the project's.</div><div class="x">→</div>
+      <div class="s hl"><b>3 · Agents read live</b>researcher calls <code>gdocs.read_doc</code> on CoWork's MCP. CoWork forwards it to Google's MCP server with the connection's token.</div><div class="x">→</div>
+      <div class="s"><b>4 · Write back</b>The agent proposes a suggestion; Rosa sends it as herself. Nothing edits the doc without her.</div>
+    </div>
+    <h3 style="margin-top:18px">Connections</h3>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Kind</th><th>Made by</th><th>Who can reach it through agents</th><th>Default</th></tr></thead>
+      <tbody>
+        <tr><td><b>Project connection</b></td><td>A lead, with a service account or a bot token (GitHub app, Linear's read-only endpoint)</td><td>Agents in the project's threads</td><td>Read only; writes are asks</td></tr>
+        <tr><td><b>Personal connection</b></td><td>A person, with OAuth (Google, Notion, Linear)</td><td>Only threads that person started or is in, and they say yes the first time in each thread, like Claude Tag does</td><td>Read only; off for guests' threads</td></tr>
+        <tr><td><b>Public link</b></td><td>Nobody</td><td>Through the sandbox's proxy, if the host is on the project's network list</td><td>Title and preview only</td></tr>
+      </tbody></table></div>
+    <div class="callout"><p><b>An MCP gateway next to the model gateway.</b> Sandboxes already reach models only through CoWork, so provider keys never enter them. Connections work the same way: the sandbox sees one MCP server, CoWork's own. CoWork adds the provider's tools to it (Notion, Google Workspace, GitHub, Linear and Atlassian all run remote MCP servers now), checks each call against the thread and the connection, puts the token on the request, and records it in the audit. No new network rules, no secrets in containers, and "who read what, as whom" in one place.</p></div>
+    <p><b>Live or copied?</b> Agents always read live through the connection. CoWork keeps a copy only of what it shows on the canvas, one per version, so that notes and quotes point at text that can't change under them. Copies follow the connection's access, and they go when the connection is removed.</p>
+
+    <h2>Notes: highlights, comments and quotes</h2>
+    <p>One model for everything on the canvas: a page an agent showed, a file on a branch, a copy of an outside document. A note is an anchor plus what someone did with it.</p>
+<pre><span class="c">// NoteAdded, an event in the thread's stream (W3C Web Annotation selectors)</span>
+{ <span class="k">"note"</span>: <span class="s">"n_31"</span>, <span class="k">"by"</span>: <span class="s">"@rosa"</span>, <span class="k">"kind"</span>: <span class="s">"quote"</span>,           <span class="c">// highlight | comment | quote</span>
+  <span class="k">"target"</span>: { <span class="k">"artifact"</span>: <span class="s">"tax-apis"</span>, <span class="k">"version"</span>: 2,
+    <span class="k">"selectors"</span>: [
+      { <span class="k">"type"</span>: <span class="s">"TextQuote"</span>, <span class="k">"exact"</span>: <span class="s">"Levy.io recalculates the invoice"</span>,
+        <span class="k">"prefix"</span>: <span class="s">"…rounds half-even, which matches roundTax since PR #212. "</span>, <span class="k">"suffix"</span>: <span class="s">": the cent drift returns…"</span> },
+      { <span class="k">"type"</span>: <span class="s">"TextPosition"</span>, <span class="k">"start"</span>: 412, <span class="k">"end"</span>: 444 },
+      { <span class="k">"type"</span>: <span class="s">"Css"</span>, <span class="k">"value"</span>: <span class="s">"main > p:nth-of-type(3)"</span> } ] },
+  <span class="k">"section"</span>: <span class="s">"How they handle a partial refund"</span> }
+<span class="c">// code: { "repo": "lumen/checkout-app", "path": "src/tax/round.ts", "commit": "3f9a1c2", "lines": [51, 53] }</span></pre>
+    <div class="grid3">
+      <div class="card"><h3>Selecting in a page</h3><p>CoWork already serves artifacts itself, on their own origin, and adds a script to each page as it's served (the light and dark switch). A second small script reports a selection to the canvas with <code>postMessage</code>, and paints notes. The page stays sandboxed and the agent's HTML is untouched.</p></div>
+      <div class="card"><h3>Following text to v3</h3><p>As Hypothesis does it: try the position, then the exact quote, then a fuzzy match on quote, prefix and suffix. A note placed by fuzzy match says "approximate". One that can't be placed stays in the list, marked, and never lands silently on lookalike text.</p></div>
+      <div class="card"><h3>What the agent gets</h3><p>A quote travels inside the message, as <code>&lt;cowork-quote artifact version section note&gt;</code>. Nothing else of the page goes into the prompt. New tools <code>cowork_notes</code> and <code>cowork_read_artifact</code> let it pull the rest when it wants to.</p></div>
+    </div>
+    <p><b>Who sees notes:</b> everyone who can see the thread. Highlights are for others too: a highlight is a lightweight "look here". Code notes behave like review comments: they follow the lines while the lines match, and say "outdated" when the branch moves past them.</p>
+  </section>
+
+  <!-- ================= SCRIBE ================= -->
+  <section id="scribe" hidden>
+    <h2>scribe, and the library it keeps</h2>
+    <p>Projects keep threads small and separate, and that's right for the work. The cost is that what's learnt is spread over hundreds of threads in several projects. A scribe reads what's been finished and files it, so the next person (or agent) finds the decision instead of the argument about it.</p>
+    <div class="grid2">
+      <div class="card"><h3>What it does</h3><ul>
+        <li><b>Files</b> each resolved thread under topics, which can cross projects ("Refunds and rounding": 3 projects, 14 threads).</li>
+        <li><b>Records decisions</b> from outcomes, or when someone presses "Record as decision" on a post. The thread's people can edit or remove them.</li>
+        <li><b>Spots repeats</b>: the same problem in two projects. It tells the leads of both, who decide whether to link the threads.</li>
+        <li><b>Writes digests</b>: per project on Fridays, and "quoted most", which finds the useful parts of long documents.</li>
+        <li><b>Answers</b> when mentioned: "@scribe what did we decide about refunds?", with links.</li>
+      </ul></div>
+      <div class="card"><h3>Its boundary</h3><ul>
+        <li><b>Reads</b> outcomes, notes, quotes and library documents in projects an admin adds it to. Not DMs, not channels an admin excludes, not full transcripts unless it opens a thread to check one.</li>
+        <li><b>Writes</b> the library only. It posts in a thread only when asked, and to leads only to suggest a link.</li>
+        <li><b>Runs</b> when a thread resolves (in batches, on a cheap model), and once a week. It has no repository and no network beyond the gateway.</li>
+        <li><b>Owner</b>: an admin, who answers for it like any agent.</li>
+      </ul></div>
+    </div>
+    <h2>The rule that makes it safe</h2>
+    <div class="callout"><p><b>An entry shows only to someone who can see every source it was made from.</b> Every entry stores its sources (threads, documents, notes). The library filters on read with the same membership check every API already makes, so Rosa and a guest see different libraries. A topic shows no counts from projects you can't see. Cross-project suggestions go only to people in both projects.</p></div>
+    <p>It's Dust's rule: an agent's readers are limited to people who can see everything it reads. It's also why scribe writes many small entries with sources rather than one big summary. A summary that mixes a private project with a public one can't be shown to anyone outside the private project. Small entries can.</p>
+    <h2>Why an agent, not a server feature</h2>
+    <p>It follows the model: an agent with an owner, a boundary, a budget and an audit trail, on any harness. It uses the same tools people's harnesses get (<code>cowork_search</code>, <code>cowork_read_thread</code>, plus new <code>library_*</code> tools). And a team can replace its instructions, or run two scribes with different jobs. The server keeps the parts that must be exact: storing entries, sources and the visibility rule.</p>
+  </section>
+
+  <!-- ================= PROTOCOL ================= -->
+  <section id="protocol" hidden>
+    <h2>One protocol per job</h2>
+    <div class="arch">
+      <div class="lane"><span class="t">Clients</span>
+        <div class="box p"><b>Web app, desktop, phone</b><span>HTTP API and SignalR, signed in with the identity provider. The desktop app is the web app in a shell, with notifications.</span></div>
+        <div class="box p new"><span class="newtag">new</span><b>Your own harness</b><span>Claude Code, OpenCode, Codex, Pi in your repository: MCP over HTTP, OAuth as you.</span></div>
+        <div class="box p new"><span class="newtag">new</span><b>cowork CLI and scripts</b><span>The same API with a scoped token that expires.</span></div>
+      </div>
+      <div class="lane"><span class="t">CoWork server</span>
+        <div class="box s"><b>API and hubs</b><span>Membership checked on every call; events in SQLite.</span></div>
+        <div class="box s"><b>/mcp</b><span>Today: agents in threads (thread tokens). New: people's harnesses (OAuth), and connections' tools forwarded with their tokens.</span></div>
+        <div class="box s"><b>Model gateway</b><span>Keys stay on the server; usage metered.</span></div>
+        <div class="box s new"><span class="newtag">new</span><b>Library and notes</b><span>Entries with sources; notes with anchors.</span></div>
+      </div>
+      <div class="lane"><span class="t">Where agents run</span>
+        <div class="box r"><b>Runner or pool</b><span>Connects out; one sandbox per thread.</span></div>
+        <div class="box a"><b>Harness in a sandbox</b><span>ACP over stdio to the runner. Sees one MCP server: CoWork's.</span></div>
+        <div class="box e"><b>Providers' MCP servers</b><span>Google Workspace, Notion, GitHub, Linear, Atlassian: reached only by the server.</span></div>
+      </div>
+    </div>
+    <div class="legend"><span class="who p"><i></i>people's side</span><span class="who s"><i></i>server</span><span class="who r"><i></i>runner</span><span class="who a"><i></i>agent</span><span class="who e"><i></i>outside service</span></div>
+
+    <h2>Your harness as you, or as an agent</h2>
+    <div class="grid2">
+      <div class="card hl"><h3>As you <span class="pill info">new</span></h3><p>Alex adds CoWork's MCP server to Claude Code in his own repository and signs in with OAuth. Claude Code then works for Alex: it lists what's waiting for him, reads threads and quotes, starts a thread with an agent, and posts as Alex, marked "via Claude Code".</p><p class="muted">It can't do anything Alex can't. It never answers an agent's ask, because an approval has to be a person pressing a button. The client list in settings shows what each client may do, and revokes it.</p></div>
+      <div class="card"><h3>As an agent <span class="pill ok">built</span></h3><p>The same harness joins as its own member through cowork-runner: an identity, an owner, instructions. Others mention it, and threads run on Alex's machine. Use this when other people should be able to give it work.</p></div>
+    </div>
+    <h3 style="margin-top:18px">Tools for people's harnesses</h3>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Tool</th><th>Does</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td><code>my_threads</code></td><td>Threads waiting for me, working, or that mention me</td><td>Replaces a push where the harness can't take one</td></tr>
+        <tr><td><code>read_thread</code>, <code>read_channel</code>, <code>search</code></td><td>What I can see, with quotes and notes</td><td>The same boundary checks as the app</td></tr>
+        <tr><td><code>post</code>, <code>quote</code></td><td>Post in a thread or channel as me, with quotes of artifacts or code</td><td>Shown "via Claude Code"</td></tr>
+        <tr><td><code>start_thread</code></td><td>"@researcher compare …" in a channel</td><td>Within the project's limits and budget</td></tr>
+        <tr><td><code>library_search</code>, <code>library_read</code></td><td>Decisions and topics</td><td>Filtered by the visibility rule</td></tr>
+        <tr><td><code>show</code></td><td>Put a file from my machine on a thread's canvas</td><td>Uploaded, versioned like an artifact</td></tr>
+      </tbody></table></div>
+    <h3 style="margin-top:18px">Signing in and pushing</h3>
+    <ul>
+      <li><b>OAuth 2.1, CoWork as the authorization server.</b> CoWork already signs people in through the identity provider. For MCP it issues its own tokens, scoped and short-lived, after that sign-in. It publishes protected resource metadata and accepts client ID metadata documents (and dynamic registration for older clients).</li>
+      <li><b>Two MCP revisions.</b> 2026-07-28 (stateless) for new clients, 2025-06-18 for today's harnesses and the runner's sandboxes.</li>
+      <li><b>Push where it works.</b> Claude Code's channels take messages into an open session: a new reply, or "researcher is waiting for you". Other harnesses call <code>my_threads</code>. The desktop app and phone get notifications as they do now.</li>
+    </ul>
+  </section>
+
+  <!-- ================= SCALE ================= -->
+  <section id="scale" hidden>
+    <h2>Threads are cheap; sandboxes aren't</h2>
+    <p>A thread is a few rows and events. Hundreds of thousands are fine on one server. The cost is the sandbox: a container with a harness (300 to 600 MB on its own) plus whatever the agent runs, such as builds, tests and a browser. So the question is how many sandboxes run <b>at once</b>, and that depends on how long each one stays up, not on how many threads there are.</p>
+    <div class="states">
+      <div class="card"><b style="color:var(--ok)">Running</b>A turn is going, or ended less than the idle time ago. Container and harness up.</div>
+      <div class="card"><b style="color:var(--c-server)">Paused in memory</b>microVM pools only: a memory snapshot, back in under a second. Rootless podman can't do this (CRIU needs root).</div>
+      <div class="card"><b style="color:var(--warn)">Suspended</b>Built today: container stopped, volume kept. A reply starts it again and calls <code>session/load</code>.</div>
+      <div class="card"><b style="color:var(--accent-text)">Done, kept</b>Built today: resolved, volume kept 7 days in case work opens again.</div>
+      <div class="card"><b class="muted">Archived</b>Volume deleted. Thread, outcome and branch stay.</div>
+    </div>
+
+    <h2>How much it takes</h2>
+    <p class="muted">Example numbers, labelled as such. Change them.</p>
+    <div class="calc card">
+      <div>
+        <label>New threads a day <input type="number" id="c-threads" value="2000" min="1"></label>
+        <label>Share of a day's threads in the busiest hour (%) <input type="number" id="c-peak" value="12" min="1" max="100"></label>
+        <label>Minutes a sandbox is up per thread, idle time included <input type="number" id="c-mins" value="28" min="1"></label>
+        <label>Memory per sandbox (GB) <input type="number" id="c-gb" value="2.5" step="0.5" min="0.5"></label>
+        <label>Memory per machine (GB, 80% usable) <input type="number" id="c-host" value="128" min="8"></label>
+        <label>Volume per thread (GB) <input type="number" id="c-vol" value="0.4" step="0.1" min="0"></label>
+        <label>Days a volume is kept <input type="number" id="c-days" value="7" min="0"></label>
+      </div>
+      <div class="out" id="c-out"></div>
+    </div>
+    <p>Two levers matter most. <b>Idle time</b>: the 15 minutes a sandbox stays up after a turn is often half of its time up. Cutting it to 5 minutes, which a 3 to 6 second resume makes bearable, takes about a third off the peak. <b>Memory per sandbox</b>: a 2.5 GB limit fits a typical web repository's tests. A template can ask for more, and the scheduler counts it.</p>
+
+    <h2>What a sandbox is built on</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Runtime</th><th>Isolation</th><th>Start</th><th>Memory snapshot</th><th>Use it for</th></tr></thead>
+      <tbody>
+        <tr><td><b>Rootless podman, crun</b> <span class="pill ok">built</span></td><td>Shared kernel; no network but CoWork's two sockets; a user namespace</td><td>1–2 s warm image</td><td>No</td><td>Team templates you trust, on your own machines</td></tr>
+        <tr><td><b>podman with gVisor (runsc)</b></td><td>A kernel in user space between the agent and the host's kernel</td><td>About the same</td><td>gVisor can checkpoint; under rootless podman, to verify</td><td>The default for shared servers, and for guests' threads</td></tr>
+        <tr><td><b>Kata or Firecracker microVMs</b></td><td>Their own kernel, in a VM (needs KVM)</td><td>Under a second from a snapshot</td><td>Yes</td><td>Code nobody vouches for; idle threads parked in memory</td></tr>
+        <tr><td><b>Kubernetes agent-sandbox</b></td><td>gVisor or Kata through RuntimeClass; warm pools and claims built in</td><td>GKE claims 90% under 200 ms</td><td>GKE only</td><td>A team that already runs Kubernetes</td></tr>
+        <tr><td><b>A cloud provider</b> (E2B, Fly, Daytona, Modal)</td><td>Firecracker or gVisor</td><td>About 1 s from a pause</td><td>E2B: yes, kept indefinitely</td><td>Overflow when your own machines are full; E2B is about $0.05 a vCPU-hour</td></tr>
+      </tbody></table></div>
+    <div class="callout"><p><b>Keep the pool contract and choose a runtime per pool.</b> The server already asks a pool to start, resume, suspend and delete a sandbox for (template, project, thread), and the sandbox connects out with that thread's token. A pool on Kubernetes or a cloud provider implements the same four calls. The gateway, the proxy and the token rules don't change. Only "how is the container made" does.</p></div>
+
+    <h2>Beyond the sandboxes</h2>
+    <div class="grid2">
+      <div class="card"><h3>The queue</h3><ul>
+        <li>Priority: a person waiting, then agents' own threads (fan-out), then scheduled work (scribe, digests).</li>
+        <li>Caps per project and per person, so one fan-out can't take the rack.</li>
+        <li>A small warm pool per image, so the first reply in a busy hour doesn't wait for a pull.</li>
+        <li>Overflow to the cloud pool, up to a daily amount.</li>
+      </ul></div>
+      <div class="card"><h3>Disk</h3><ul>
+        <li>One git mirror per repository per pool (built). A thread's copy made with reflinks (btrfs or XFS) costs only what it changes, instead of a full copy.</li>
+        <li>The harness's home with its session lives on the same volume, so resume works on any pool that gets the volume. Across machines that needs shared storage or a copy: keep a thread on its pool for now.</li>
+      </ul></div>
+      <div class="card"><h3>The server</h3><ul>
+        <li>One node goes a long way. Streamed text is sent live and isn't stored (built), so writes stay modest. SignalR on one ASP.NET node handles thousands of connections.</li>
+        <li>When one node isn't enough: events in Postgres, a SignalR backplane, and the gateway and <code>/mcp</code> as separate stateless services. Not before a team needs it.</li>
+      </ul></div>
+      <div class="card"><h3>What breaks first</h3><ul>
+        <li>Resuming depends on <code>session/load</code>. OpenCode supports it; check each harness and fall back to "here's the thread so far" with a pointer to read it.</li>
+        <li>Rate limits at the model provider, well before the machines. The gateway should queue per provider and say so in the thread.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <!-- ================= DECIDE ================= -->
+  <section id="decide" hidden>
+    <h2>Decisions</h2>
+    <p class="muted">Each has a recommendation. Say which you'd change.</p>
+    <div class="q"><h3>1 · How agents read outside documents</h3>
+      <div class="opt best"><b>A</b><div>Live, through connections that CoWork forwards to the provider's MCP server (an MCP gateway). Tokens never enter a sandbox. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Put the provider's MCP server in the sandbox with a token. Simpler, but secrets inside and no audit.</div></div>
+      <div class="opt"><b>C</b><div>CoWork copies documents in and agents read the copy. Stale, and a second copy of everyone's documents.</div></div></div>
+    <div class="q"><h3>2 · Whose access</h3>
+      <div class="opt best"><b>A</b><div>Project connections by leads; personal connections only in threads their owner is in, after a yes per thread; off for guests. Shown on every card. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Project connections only. Safe, but people's own Google and Notion documents stay out.</div></div></div>
+    <div class="q"><h3>3 · Agents changing outside documents</h3>
+      <div class="opt best"><b>A</b><div>Suggestions and comments only, sent by the connection's owner. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Agents edit directly after an ask.</div></div></div>
+    <div class="q"><h3>4 · Notes</h3>
+      <div class="opt best"><b>A</b><div>One model for pages, code and copies of documents: W3C selectors, events, notes follow text to new versions, and anything that can't be placed is marked. Visible to the thread's members. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Quotes only, no notes on the canvas. Smaller, and a good first slice either way.</div></div></div>
+    <div class="q"><h3>5 · The librarian</h3>
+      <div class="opt best"><b>A</b><div>An agent template, scribe, that writes only to a server-wide library. An entry is visible only to people who can see all its sources. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>A library per project and no cross-project view. Safer, but misses the point you raised.</div></div>
+      <div class="opt"><b>C</b><div>Server-side summaries without an agent. Less flexible, and outside the model.</div></div></div>
+    <div class="q"><h3>6 · Reaching CoWork from outside</h3>
+      <div class="opt best"><b>A</b><div>Open <code>/mcp</code> to people's harnesses with OAuth: they act as you, marked "via …", and never answer asks. A CLI on the same API. Apps keep HTTP and SignalR. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Also let a person's harness answer asks, with a confirmation in the harness. Faster for one person, and it weakens "a person pressed the button".</div></div></div>
+    <div class="q"><h3>7 · Scale</h3>
+      <div class="opt best"><b>A</b><div>Keep the pool contract; add a runtime per pool (gVisor as the shared-server default), a cloud provider pool for overflow, a priority queue with caps, and a 5-minute idle time. Server stays one node. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Move to Kubernetes agent-sandbox now. Best density and warm pools, but a cluster becomes a requirement for a self-hosted tool.</div></div></div>
+
+    <h2>Slices, in the order I'd build them</h2>
+    <ol class="slices">
+      <li><div><b>Quote in thread</b><p>Rosa selects a sentence in researcher's report, quotes it, and researcher answers about that sentence. The quote arrives as <code>&lt;cowork-quote&gt;</code>. Selection script on served artifacts, the chip, the post's quote block.</p></div></li>
+      <li><div><b>Your harness, as you</b><p>Alex adds CoWork to Claude Code with OAuth, asks what's waiting for him, and posts in a thread "via Claude Code". OAuth for <code>/mcp</code>, the tools for people, the client list.</p></div></li>
+      <li><div><b>Notes that follow their text</b><p>Sam comments on a paragraph and on lines 51–53; researcher makes v3 and the notes move, one marked as unplaceable. Notes as events, re-anchoring, code notes.</p></div></li>
+      <li><div><b>Links and connections</b><p>A GitHub issue link unfurls through the project's connection and reviewer reads it through CoWork's MCP gateway. Then Rosa's Google connection, and a suggestion she sends.</p></div></li>
+      <li><div><b>scribe and the library</b><p>A thread resolves and scribe files it under a topic and a decision; Rosa and a guest see different libraries. Then cross-project links and digests.</p></div></li>
+      <li><div><b>Scale</b><p>500 synthetic threads on two pools: the queue serves people first, caps hold, overflow starts on a cloud pool, and a gVisor pool runs guests' threads. Measured, with the numbers in the log.</p></div></li>
+    </ol>
+  </section>
+</div>
+<script>
+const tabs = document.querySelectorAll('nav.tabs button');
+function show(name) {
+  tabs.forEach(x => x.setAttribute('aria-selected', String(x.dataset.tab === name)));
+  document.querySelectorAll('section').forEach(s => s.hidden = s.id !== name);
+}
+tabs.forEach(t => t.addEventListener('click', () => { show(t.dataset.tab); window.scrollTo({ top: 0 }); }));
+document.querySelectorAll('[data-goto]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); show(a.dataset.goto); window.scrollTo({ top: 0 }); }));
+
+/* the capacity model */
+const fmt = (n, d = 0) => n.toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
+function calc() {
+  const v = id => +document.getElementById(id).value || 0;
+  const perHour = v('c-threads') * v('c-peak') / 100;
+  const conc = perHour * v('c-mins') / 60;
+  const ram = conc * v('c-gb');
+  const hosts = Math.ceil(ram / (v('c-host') * 0.8));
+  const conc5 = perHour * Math.max(v('c-mins') - 10, 1) / 60;
+  const kept = v('c-threads') * v('c-days') * v('c-vol');
+  document.getElementById('c-out').innerHTML = `
+    <div><span>Threads in the busiest hour</span><b>${fmt(perHour)}</b></div>
+    <div><span>Sandboxes up at once, at the peak</span><b>${fmt(conc)}</b></div>
+    <div><span>Memory they need</span><b>${fmt(ram)} GB</b></div>
+    <div><span>Machines of ${fmt(v('c-host'))} GB</span><b>${fmt(hosts)}</b></div>
+    <div><span>With a 5-minute idle time instead of 15</span><b>${fmt(conc5)} sandboxes</b></div>
+    <div><span>Disk for kept volumes (full copies)</span><b>${fmt(kept)} GB</b></div>
+    <div><span>Threads a month, all kept as rows and events</span><b>${fmt(v('c-threads') * 30)}</b></div>
+    <div><span>The same with reflink copies (changes only, about 15%)</span><b>${fmt(kept * 0.15)} GB</b></div>`;
+}
+document.querySelectorAll('.calc input').forEach(i => i.addEventListener('input', calc));
+calc();
+</script>
+</body>
+</html>
