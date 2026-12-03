@@ -53,6 +53,8 @@ public class PostRow
     public long Position { get; set; }
     public int ReplyCount { get; set; }
     public bool HasThread { get; set; }
+    /// <summary>The id the author's browser gave the message before sending it (null for agents' posts and older ones).</summary>
+    public string? ClientId { get; set; }
 }
 
 public static class Q
@@ -85,6 +87,7 @@ public static class Q
         id = p.Id, channelId = p.ChannelId, threadId = p.ThreadId, authorId = p.AuthorId, body = p.Body, kind = p.Kind,
         meta = string.IsNullOrEmpty(p.Meta) ? null : JsonNode.Parse(p.Meta), streaming = p.Streaming, createdAt = p.CreatedAt, position = p.Position,
         replyCount = p.ReplyCount, hasThread = p.HasThread || p.ReplyCount > 0,
+        clientId = p.ClientId,  // the author's browser matches it to the message it showed as sending
         threadAgents,
         threadStatus,           // a thread's root: where its work stands (starting, working, waiting, done)
         threadTitle,            // a thread's root: the thread's title (brief 8)

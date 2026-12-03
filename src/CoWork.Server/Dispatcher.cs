@@ -112,16 +112,25 @@ public sealed class Dispatcher
 
     /// <summary>A person posts. One transaction records the post and, if agents should hear it, the thread, who joined and what was delivered to each.
     /// Returns the post's id (a thread's id is its root post's id).</summary>
-    public async Task<long> Post(long authorId, long channelId, long? threadId, string body, Quote? quote = null)
+    /// <summary>
+    /// A person's post (or reply). With a client id the author already used, it is that post: nothing is recorded again, so no agent is asked
+    /// twice. Returns the post's id, or null when the client id was used for a post in another channel or thread.
+    /// </summary>
+    public async Task<long?> Post(long authorId, long channelId, long? threadId, string body, Quote? quote = null, string? clientId = null)
     {
-        long postId = 0; var toPump = new List<long>();
+        long postId = 0; var elsewhere = false; var toPump = new List<long>();
         await _lock.WaitAsync();
         try
         {
             _store.Append(ctx =>
             {
-                toPump.Clear();
+                toPump.Clear(); elsewhere = false;
                 var evs = new List<NewEvent>();
+                if (clientId is not null && ctx.Query<PostRow>("SELECT id, channel_id, thread_id FROM posts WHERE author_id=@authorId AND client_id=@clientId", new { authorId, clientId }).FirstOrDefault() is { } sent)
+                {
+                    postId = sent.Id; elsewhere = sent.ChannelId != channelId || sent.ThreadId != threadId;
+                    return evs;
+                }
                 var author = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@authorId", new { authorId }).First();
                 var channel = ctx.Query<ChannelRow>("SELECT * FROM channels WHERE id=@channelId", new { channelId }).First();
                 postId = ctx.NextId("posts");
@@ -129,8 +138,8 @@ public sealed class Dispatcher
                 var mentioned = ctx.Query<MemberRow>(Q.MemberSelect + @" WHERE m.kind='agent' AND m.removed=0 AND " + Q.CanWork + @"
                     AND m.id IN (SELECT member_id FROM channel_audience WHERE channel_id=@channelId)", new { channelId })
                     .Where(a => a.Id != author.Id && mentions.Contains(a.Handle.ToLowerInvariant())).ToList();
-                object posted = quote is null ? new { postId, channelId, threadId, body = body, mentions }
-                    : new { postId, channelId, threadId, body = body, mentions, quote = new { artifactId = quote.ArtifactId, version = quote.Version, title = quote.Title, path = quote.Path } };
+                object posted = quote is null ? new { postId, channelId, threadId, body = body, mentions, clientId }
+                    : new { postId, channelId, threadId, body = body, mentions, clientId, quote = new { artifactId = quote.ArtifactId, version = quote.Version, title = quote.Title, path = quote.Path } };
                 // the agent's grant in the channel's project says who may give it work; a mention from anyone else gets a short reply instead
                 var refused = mentioned.Where(a => Refusal(ctx, channel, a, authorId) is not null).ToList();
                 mentioned = mentioned.Except(refused).ToList();
@@ -199,7 +208,7 @@ public sealed class Dispatcher
         }
         finally { _lock.Release(); }
         foreach (var a in toPump.Distinct()) await Pump(a);
-        return postId;
+        return elsewhere ? null : postId;
     }
 
     /// <summary>Sends each agent's next queued delivery per thread, if the runner is connected and that thread's agent is idle.</summary>

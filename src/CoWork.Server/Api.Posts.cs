@@ -26,6 +26,7 @@ public static partial class Api
                 var body = (b.Body ?? "").Trim();
                 if (body.Length == 0) return Err(400, "Write something first.");
                 if (body.Length > 8000) return Err(400, "That's too long (8,000 characters at most).");
+                if (b.ClientId is { Length: > 64 }) return Err(400, "That message's id is too long.");
                 if (b.ThreadId is not null)
                 {
                     var root = Q.Post(c, b.ThreadId.Value);
@@ -37,9 +38,12 @@ public static partial class Api
                     quote = new Dispatcher.Quote(q.ArtifactId, q.Version, a.Title, a.Path);
                 }
             }
-            var postId = await d.Post(me, id, b.ThreadId, (b.Body ?? "").Trim(), quote);
+            var clientId = string.IsNullOrWhiteSpace(b.ClientId) ? null : b.ClientId;
+            var postId = await d.Post(me, id, b.ThreadId, (b.Body ?? "").Trim(), quote, clientId);
+            // the same client id for another channel or thread: a broken client, not a repeated send
+            if (postId is null) return Err(409, "That message was already sent somewhere else.");
             using var c2 = db.Open();
-            return Results.Ok(Q.FullPostDto(c2, postId));
+            return Results.Ok(Q.FullPostDto(c2, postId.Value));
         });
 
         authed.MapGet("/threads/{rootId:long}", (long rootId, HttpContext ctx, Db db, Dispatcher d) =>
