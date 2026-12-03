@@ -186,7 +186,7 @@ public class ArtifactPickTests : IDisposable
         var answer = ArtifactFiles.Pick(_ws, "/tmp/opencode/tax-report.html").Error;
 
         Assert.Equal($"/tmp/opencode/tax-report.html isn't in your workspace ({ws}); cowork_show only shows files inside it. " +
-            $"Write the file inside your workspace ({ws}), for example {ws}/reports/tax-report.html, then call cowork_show with that path.", answer);
+            $"Write the file inside your workspace ({ws}), for example {Path.Combine(ws, "reports", "tax-report.html")}, then call cowork_show with that path.", answer);
     }
 
     [Fact]
@@ -196,7 +196,7 @@ public class ArtifactPickTests : IDisposable
 
         var answer = ArtifactFiles.Pick(_ws, "../secret.txt").Error;
 
-        Assert.EndsWith($"for example {ws}/reports/secret.txt, then call cowork_show with that path.", answer);
+        Assert.EndsWith($"for example {Path.Combine(ws, "reports", "secret.txt")}, then call cowork_show with that path.", answer);
     }
 
     [Fact]
