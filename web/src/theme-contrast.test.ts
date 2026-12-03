@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { expect, test } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { themes } from './theme'
 import { avatarColors } from './avatarColors'
 
@@ -23,14 +23,25 @@ const lum = (hex: string) => {
 const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
 const resolve = (v: Record<string, string>, name: string): string => { let x = v[name]; for (let i = 0; i < 4 && x?.startsWith('var('); i++) x = v[x.slice(6, -1)]; return x }
 
-for (const t of themes) test(`${t.id}: text reads at 4.5:1 on its surfaces`, () => {
-  const v = vars(t.id)
-  const surfaces = ['rail-bg', 'panel-bg', 'card-bg', 'main-bg'].map(n => resolve(v, n))
-  for (const s of surfaces) for (const fg of ['text', 'muted', 'accent-text', 'error-text', 'running-text', 'idle-text'])
-    expect(ratio(resolve(v, fg), s), `${fg} on ${s}`).toBeGreaterThanOrEqual(4.5)
+const SURFACES = ['rail-bg', 'panel-bg', 'card-bg', 'main-bg']
+const TEXTS = ['text', 'muted', 'accent-text', 'error-text', 'running-text', 'idle-text']
+/** Every text token on every surface token. */
+const textOnSurfaces = TEXTS.flatMap(text => SURFACES.map(surface => ({ text, surface })))
+
+describe.each(themes.map(t => ({ id: t.id })))('the $id theme', ({ id }) => {
+  it.each(textOnSurfaces)('$text reads at 4.5:1 on $surface', ({ text, surface }) => {
+    const v = vars(id)
+
+    expect(ratio(resolve(v, text), resolve(v, surface)), `${text} on ${resolve(v, surface)}`).toBeGreaterThanOrEqual(4.5)
+  })
 })
 
-test('avatar colours: white initials read at 4.5:1 and no two colours are alike', () => {
-  for (const c of avatarColors) expect(ratio('#FFFFFF', c), c).toBeGreaterThanOrEqual(4.5)
-  expect(new Set(avatarColors).size).toBe(avatarColors.length)
+describe('avatar colours', () => {
+  it.each(avatarColors)('%s has white initials that read at 4.5:1', colour => {
+    expect(ratio('#FFFFFF', colour), colour).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('has no two colours alike', () => {
+    expect(new Set(avatarColors).size).toBe(avatarColors.length)
+  })
 })
