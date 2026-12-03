@@ -121,7 +121,7 @@ before using it.
 | Context | What it owns | Its words |
 |---------|--------------|-----------|
 | **Identity** | who someone is and what they may join | person, sign-in (OIDC issuer + subject), sign-in provider, invite, admin |
-| **Conversation** | what people and agents say | member (a person or an agent, nothing else), channel, post, thread, reply, mention |
+| **Conversation** | what people and agents say | member (a person or an agent, nothing else), channel, post, thread, reply, mention, client id (the id a browser gives a message before sending it: the same client id from the same author is the same post) |
 | **Agents** | who an agent is and who answers for it | agent, team agent, personal agent, owner (a personal agent's), who answers, instructions, harness command, agent folder, ask |
 | **Projects** | the work an agent may touch | project, lead, contributor, repository, folder, branch, network list, budget |
 | **Sandboxing** | where a thread's harness runs | pool (its kind: podman, Kubernetes, …), pool protocol, sandbox, sandbox template, thread token, egress proxy |

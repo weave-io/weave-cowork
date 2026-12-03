@@ -10,7 +10,8 @@ namespace CoWork.Server;
 
 public record InviteBody(int? MaxUses, int? ExpiresInDays);
 public record ChannelBody(string? Name, string? Topic, bool? IsPrivate, string? Kind = null, long? ProjectId = null);
-public record PostBody(string Body, long? ThreadId, QuoteBody? Quote = null);
+/// <param name="ClientId">The id the browser gave the message before sending it: sent again with the same one, it is the same post.</param>
+public record PostBody(string Body, long? ThreadId, QuoteBody? Quote = null, string? ClientId = null);
 /// <summary>A reply written under the canvas quotes the artifact and the version the person was looking at.</summary>
 public record QuoteBody(long ArtifactId, int Version);
 public record AnswerBody(string? OptionId);
