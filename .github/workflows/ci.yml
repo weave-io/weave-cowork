@@ -1,0 +1,97 @@
+name: CI
+
+# Every pull request to main and every push to main. The live checks in tests/live/ (podman, Dex, LiveKit, a real
+# harness and model) stay out of CI for now.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read # the changes job lists a pull request's files
+
+# A new push to a branch cancels that branch's run still in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Docs-only changes (Markdown, mockups) skip the build and tests. That's decided per job rather than with the
+  # workflow's paths-ignore: a skipped workflow leaves a required check pending forever, while a job skipped by its
+  # `if` counts as passed, so a docs-only pull request can still merge.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!mockups/**'
+
+  dotnet:
+    name: .NET build and test
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # The runner's tests drive tests/CoWork.Runner.Tests/fake_acp_agent.py, a scripted ACP agent, with the image's
+      # python3 (standard library only). No real harness, podman, Dex or LiveKit is needed.
+      - name: Check python3
+        run: python3 --version
+
+      - name: Build
+        run: dotnet build CoWork.slnx --configuration Release
+
+      - name: Test the server
+        run: dotnet test tests/CoWork.Server.Tests --configuration Release --no-build
+
+      - name: Test the runner
+        run: dotnet test tests/CoWork.Runner.Tests --configuration Release --no-build
+
+  web:
+    name: Web type check, test and build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.3'
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Type check
+        run: bun x vue-tsc --noEmit
+
+      - name: Test
+        run: bun run test
+
+      # `bun run build` is the type check again and then vite; the type check just ran, so only vite here.
+      - name: Build
+        run: bun x vite build
