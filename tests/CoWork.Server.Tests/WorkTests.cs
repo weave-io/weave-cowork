@@ -31,7 +31,7 @@ public class WorkTests
         return (res.StatusCode, text.Length == 0 ? null : JsonNode.Parse(text));
     }
 
-    static async Task<(string Text, bool Error)> Tool(TestApp app, string token, string name, object args, long? thread = null)
+    internal static async Task<(string Text, bool Error)> Tool(TestApp app, string token, string name, object args, long? thread = null)
     {
         var (status, body) = await Mcp(app, token, "tools/call", new { name, arguments = args }, thread);
         Assert.Equal(HttpStatusCode.OK, status);

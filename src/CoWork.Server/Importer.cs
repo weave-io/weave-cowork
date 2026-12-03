@@ -191,7 +191,7 @@ public static class LegacyImporter
         void Table(string name, string sql)
         {
             foreach (var row in x.Query<dynamic>(sql))
-                sb.Append(name).Append(": ").AppendLine(string.Join(" | ", ((IDictionary<string, object>)row).Values.Select(v => v?.ToString() ?? "∅")));
+                sb.Append(name).Append(": ").Line(string.Join(" | ", ((IDictionary<string, object>)row).Values.Select(v => v?.ToString() ?? "∅")));
         }
         Table("settings", "SELECT key, value FROM settings ORDER BY key");
         Table("members", "SELECT id, kind, handle, display_name, created_at, removed FROM members ORDER BY id");
@@ -203,7 +203,7 @@ public static class LegacyImporter
         Table("threads", "SELECT root_id, channel_id, started_by, agent_chain FROM threads ORDER BY root_id");
         Table("thread_agents", "SELECT thread_id, agent_id FROM thread_agents ORDER BY thread_id, agent_id");
         foreach (var p in x.Query<PostRow>("SELECT id, channel_id, thread_id, author_id, body, kind, meta, streaming, created_at FROM posts ORDER BY id"))
-            sb.Append("post: ").Append(string.Join(" | ", p.Id, p.ChannelId, p.ThreadId, p.AuthorId, p.Body, p.Kind, p.Streaming, p.CreatedAt, CanonicalMeta(p))).AppendLine();
+            sb.Append("post: ").Append(string.Join(" | ", p.Id, p.ChannelId, p.ThreadId, p.AuthorId, p.Body, p.Kind, p.Streaming, p.CreatedAt, CanonicalMeta(p))).Line();
         return sb.ToString();
     }
 
