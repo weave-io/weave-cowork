@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brief 1.1: decisions for a pool that goes offline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --panel-bg: #141418; --card-bg: #1b1b20; --main-bg: #0d0d10;
+  --border: rgba(255,255,255,.075); --text: #e8e8ec; --muted: #8e8e9a; --hover: rgba(255,255,255,.045);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b; --error: #ef4444; --error-text: #EF5E5F;
+  --radius-card: 10px; --radius-btn: 8px;
+  --sans: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --panel-bg: #FFFFFF; --card-bg: #FFFFFF; --main-bg: #F3F2EF;
+  --border: rgba(26,25,24,.09); --text: #1A1918; --muted: #67645F; --hover: rgba(26,25,24,.05);
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #9A5304; --error: #dc2626; --error-text: #B92323;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14.5px/1.6 var(--sans); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--hover); border: 1px solid var(--border); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+a { color: var(--accent-text); }
+.wrap { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }
+header { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+header img { width: 30px; }
+header h1 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
+header .sub { color: var(--muted); font-size: 13px; width: 100%; }
+.seg { margin-left: auto; display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 2px; gap: 2px; background: var(--panel-bg); }
+.seg button { border: 0; background: none; padding: 3px 10px; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.seg button[aria-pressed="true"] { background: var(--card-bg); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+.lead { margin: 14px 0 6px; color: var(--muted); max-width: 760px; }
+.lead b { color: var(--text); }
+.demo { margin: 14px 0; border-left: 3px solid var(--accent); padding: 8px 14px; background: var(--accent-dim); border-radius: 0 var(--radius-btn) var(--radius-btn) 0; }
+h2 { font-size: 16px; margin: 30px 0 10px; display: flex; gap: 10px; align-items: baseline; }
+h2 .n { color: var(--muted); font-weight: 500; font-size: 13px; }
+.facts { width: 100%; border-collapse: collapse; font-size: 13.5px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+.facts th, .facts td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.facts th { font-size: 12px; color: var(--muted); font-weight: 600; }
+.facts tr:last-child td { border-bottom: 0; }
+.tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 999px; white-space: nowrap; }
+.tag.ok { color: var(--running-text); background: color-mix(in srgb, var(--running) 13%, transparent); }
+.tag.gap { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 15%, transparent); }
+.tag.bug { color: var(--error-text); background: color-mix(in srgb, var(--error) 13%, transparent); }
+.scrollx { overflow-x: auto; }
+.d { margin: 14px 0; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 14px 16px; scroll-margin-top: 12px; }
+.d h3 { margin: 0; font-size: 15px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.d h3 .k { color: var(--muted); font-weight: 600; font-size: 12.5px; font-family: var(--mono); }
+.d h3 a { font-size: 12.5px; font-weight: 500; margin-left: auto; }
+.d .q { margin: 6px 0 10px; color: var(--muted); font-size: 13.5px; }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.opt { border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 10px 12px; background: var(--card-bg); font-size: 13.5px; }
+.opt > b { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-weight: 600; }
+.opt p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.opt .cost { margin-top: 6px; font-size: 12.5px; }
+.opt.rec { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--card-bg)); }
+.opt.rec > b::after { content: "Recommended"; font-size: 10.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #fff; background: var(--accent); border-radius: 999px; padding: 0 7px; }
+.why { margin: 10px 0 0; font-size: 13px; }
+.why b { font-weight: 600; }
+ul.plain { margin: 6px 0; padding-left: 20px; } ul.plain li { margin: 3px 0; }
+.ask { margin-top: 26px; padding: 14px 16px; border-radius: var(--radius-card); border: 1px solid color-mix(in srgb, var(--idle) 45%, var(--border)); background: color-mix(in srgb, var(--idle) 8%, var(--panel-bg)); }
+.ask h2 { margin-top: 0; }
+@media (max-width: 600px) { .seg { margin-left: 0; } .facts { min-width: 560px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <img src="weave_logo.png" alt="">
+  <h1>Brief 1.1: a pool that goes offline</h1>
+  <span class="seg" role="group" aria-label="Theme"><button data-t="dark" aria-pressed="true">Dark</button><button data-t="light" aria-pressed="false">Light</button></span>
+  <span class="sub">Weave CoWork · decisions before building · 3 December 2026 · goes with the <a href="pool-offline.html">prototype</a></span>
+</header>
+
+<div class="demo"><b>Demo:</b> Alex stops pool-01 while Rosa’s thread is running. The thread’s card says “pool-01 is offline · waiting for it”; the admin sees “No pool online”. When pool-01 comes back the thread picks up where it was. Sending the same create twice makes one container.</div>
+<p class="lead">I read the pool and sandbox code (<code>Sandboxes.cs</code>, <code>Dispatcher.cs</code>, <code>Pool.cs</code>, <code>Protocol.cs</code>, <code>WhereAgentsRun.vue</code>, <code>SandboxCard.vue</code>) to find what’s true today. <b>Nine decisions</b> are left for you, each with a recommendation. If you take all the recommendations, the prototype shows exactly what gets built.</p>
+
+<h2>What’s true today <span class="n">read from the code; each bug gets a test that fails first</span></h2>
+<div class="scrollx"><table class="facts">
+<tr><th style="width:110px"></th><th>What happens</th><th style="width:150px">Where</th></tr>
+<tr><td><span class="tag gap">gap</span></td><td>When a pool disconnects, the server only records it and updates <code>last_seen</code>. Its sandboxes still count as running, so nothing in a thread changes and nobody is told.</td><td><code>PoolHub.OnDisconnectedAsync</code>, projection of <code>PoolDisconnected</code></td></tr>
+<tr><td><span class="tag gap">gap</span></td><td>A sandbox’s only way out is its pool’s proxy, so when the pool process stops, the runner inside drops at once. The thread says <i>“researcher’s sandbox stopped unexpectedly. Trying again.”</i> and then waits with nothing saying why. That uses up the turn’s one retry, so if the sandbox dies again after the pool comes back, the turn ends.</td><td><code>Dispatcher.SandboxLost</code></td></tr>
+<tr><td><span class="tag ok">works</span></td><td>When the pool starts again it stops containers left running from before (volumes kept), says it runs nothing, and the server resumes the sandbox on its volume. The harness session is loaded again and the interrupted message goes in again. <b>“Picks up where it was” mostly works today</b>; what’s missing is everything shown in between.</td><td><code>PoolLink.Hello</code>, <code>Sandboxes.OnHello</code></td></tr>
+<tr><td><span class="tag ok">works</span></td><td>A sandbox that dies mid-turn gets its turn started once more, then the turn ends. This stays as it is.</td><td><code>Dispatcher.SandboxLost</code></td></tr>
+<tr><td><span class="tag ok">fixed</span></td><td><i>Fixed in PR #8, merged 3 Dec.</i> A sandbox that’s <b>starting or resuming</b> when its pool restarts stays <code>starting</code> for good and keeps a slot busy: on hello, the server only settles <code>running</code> and <code>suspending</code>.</td><td><code>Sandboxes.OnHello</code></td></tr>
+<tr><td><span class="tag ok">fixed</span></td><td><i>Fixed in PR #10, merged 3 Dec.</i> A sandbox that’s <b>deleting</b> when its pool restarts stays <code>deleting</code>. A reply to that (done) thread then waits for good: nothing asks for a sandbox while one is deleting, and nothing tries again once it’s deleted or kept.</td><td><code>Sandboxes.Retire</code>, <code>Ensure</code>, <code>OnReport</code></td></tr>
+<tr><td><span class="tag bug">bug</span></td><td>A resume isn’t tied to the pool that has the volume. Asking for one clears <code>pool_id</code>, and the scheduler puts it on any pool with room. On another pool the volume doesn’t exist, so the pool <b>quietly starts afresh</b> while the card says <i>“Its volume still has the branch and the session”</i>. You never see this with one pool, but you would with two.</td><td><code>SandboxRequested</code> projection, <code>PlaceWaiting</code>, <code>PoolLink.Start</code></td></tr>
+<tr><td><span class="tag gap">gap</span></td><td>Removing a pool leaves its sandboxes as they were, waiting for a pool that can’t come back.</td><td><code>DELETE /pools/{id}</code></td></tr>
+<tr><td><span class="tag ok">proven</span></td><td><i>A runner test in PR #8 proves it.</i> Sending the same create twice: the pool handles one command per sandbox at a time and names the container after the sandbox, so a second create replaces the container rather than adding one. It ends in one container, started with the latest thread token.</td><td><code>PoolLink.Start</code></td></tr>
+<tr><td><span class="tag ok">fact</span></td><td>The server notices a pool that vanished (machine off, network cut) after 10 s, and a pool that was stopped at once. A pool tries to reconnect after 1, 2, 4, 8, 16, then every 30 s.</td><td><code>Program.cs</code> hub options, <code>PoolLink.Backoff</code></td></tr>
+</table></div>
+
+<h2>Decisions</h2>
+
+<section class="d" id="d1">
+  <h3><span class="k">1</span>The grace period before a pool counts as offline <a href="pool-offline.html?step=2&v=grace">see step 2</a></h3>
+  <p class="q">Long enough that a restart nobody needs to know about shows nothing; short enough that a dead machine shows soon.</p>
+  <div class="opts">
+    <div class="opt"><b>10 seconds</b><p>Shows almost at once. A pool or server restart often shows as offline for a moment and then comes back.</p></div>
+    <div class="opt rec"><b>30 seconds</b><p>Covers a pool restart (a few seconds plus stopping old containers) and a server restart (pools reconnect within 1–3 s). A dead machine shows after about 40 s.</p></div>
+    <div class="opt"><b>2 minutes</b><p>Quietest. Rosa watches a frozen spinner for two minutes before learning why.</p></div>
+  </div>
+  <p class="why">During the grace period the harness session’s line says <b>“reconnecting to pool-01…”</b> and nothing else changes. The “stopped unexpectedly” notice no longer appears for a pool that’s away. The period is a server setting with this default, not something people change in the app.</p>
+</section>
+
+<section class="d" id="d2">
+  <h3><span class="k">2</span>Does a pool going away use up the turn’s one retry? <a href="pool-offline.html?step=2">see step 2</a></h3>
+  <div class="opts">
+    <div class="opt rec"><b>No</b><p>The turn goes back in line with “pool-01 went offline. It runs again when pool-01 is back.” A sandbox that dies on its own still gets one retry.</p><p class="cost">Cost: the dispatcher tells “its pool went away” apart from “it died”.</p></div>
+    <div class="opt"><b>Yes, as today</b><p>Simpler, but a pool restart leaves the turn with no retry, and a hiccup afterwards ends it.</p></div>
+  </div>
+</section>
+
+<section class="d" id="d3">
+  <h3><span class="k">3</span>Who is told, and where <a href="pool-offline.html?step=4">see step 4</a></h3>
+  <p class="q">Everyone in the thread always sees the card, the pill (“waiting for pool-01”) and the harness session’s line. The question is who else hears about it.</p>
+  <div class="opts">
+    <div class="opt"><b>Thread and Where agents run only</b><p>Admins find out when they open Where agents run (now with “offline for 6 minutes” and the threads waiting).</p></div>
+    <div class="opt rec"><b>Plus a bar for admins</b><p>While <b>no</b> pool is online, admins see a bar across the app: “No pool online since 2:02 PM · 2 threads are waiting”. While some pool is offline, a dot on Settings. People who aren’t admins never see either.</p></div>
+    <div class="opt"><b>Plus notifications</b><p>The thread’s starter and whoever answers for the agent also get a notification in Mentions. That’s better done with Web Push in stage 3; until then it adds noise to Mentions.</p></div>
+  </div>
+</section>
+
+<section class="d" id="d4">
+  <h3><span class="k">4</span>A message sent while the pool is offline <a href="pool-offline.html?step=3">see step 3</a></h3>
+  <div class="opts">
+    <div class="opt rec"><b>It waits</b><p>Posted for people at once, marked “Waits for pool-01”, and sent to the agent in order when the pool is back. A line above the composer says so before you send. This is how a pinned agent’s offline runner already works.</p></div>
+    <div class="opt"><b>It fails</b><p>“Didn’t reach researcher · Try again”. People have to come back and send it again, and the interrupted turn is still waiting anyway.</p></div>
+    <div class="opt"><b>It waits, up to a limit</b><p>It fails after, say, an hour. That adds a second clock to explain, and decision 5 already covers the pool that never returns.</p></div>
+  </div>
+</section>
+
+<section class="d" id="d5">
+  <h3><span class="k">5</span>If the pool never comes back <a href="pool-offline.html?step=6">see step 6</a></h3>
+  <p class="q">A sandbox’s workspace is a volume on the pool’s disk (until brief 1.5), so giving up on a pool loses the threads’ branches and harness sessions, including anything not pushed.</p>
+  <div class="opts">
+    <div class="opt rec"><b>Wait until an admin removes it</b><p>Nothing gives up by itself: a pool switched off for a weekend loses nothing. Removing the pool asks for confirmation, listing the threads affected. Each of those threads then says its sandbox <b>can’t come back</b>; waiting messages are kept, and <b>Start afresh</b> (anyone who can post in the thread) starts a new sandbox elsewhere and sends them.</p></div>
+    <div class="opt"><b>Give up after 24 hours</b><p>The same as the recommendation, but automatic. Needs no admin, but loses work if a machine is off over a weekend.</p></div>
+    <div class="opt"><b>Also let the thread give up</b><p>On top of the recommendation: after the grace period, the thread’s starter can choose Start afresh without waiting for an admin, abandoning that thread’s workspace. More control for them; more ways to lose work.</p></div>
+  </div>
+</section>
+
+<section class="d" id="d6">
+  <h3><span class="k">6</span>Where threads go while a pool is offline <a href="pool-offline.html?step=4&v=one">see step 4, second view</a></h3>
+  <p class="q">New threads already go only to pools that are online. The question is threads whose workspace is on the offline pool, including a stopped thread someone replies to.</p>
+  <div class="opts">
+    <div class="opt rec"><b>They wait for their pool</b><p>A resume always goes to the pool with its workspace. This also fixes the bug above, where a resume landed on another pool and quietly lost its harness session. (That fix is already under way in its own session, as AGENTS.md’s Bugs section asks.)</p></div>
+    <div class="opt"><b>Start afresh elsewhere</b><p>They move to another pool at once and lose their work. That’s only worth doing once workspaces can move (brief 1.5).</p></div>
+  </div>
+</section>
+
+<section class="d" id="d7">
+  <h3><span class="k">7</span>Settling in-between states when a pool says hello</h3>
+  <p class="q">This one is technical and changes nothing on screen, but you should know the plan.</p>
+  <ul class="plain">
+    <li><b>Starting or resuming</b>, but the pool isn’t running it: <i>done in PR #8.</i> the server sends the create or resume again, with a fresh thread token (the old one stops working). Because a repeated create makes one container, sending it again is safe. <i>Alternative:</i> mark it failed and let the next message try. That leaves the interrupted turn ended, so I don’t recommend it.</li>
+    <li><b>Deleting:</b> <i>done in PR #10.</i> The server sends the delete again (deleting a volume that’s already gone reports “deleted”). A reply that was waiting on it goes in once it’s settled.</li>
+    <li><b>Suspending:</b> already sent again today.</li>
+  </ul>
+</section>
+
+<section class="d" id="d8">
+  <h3><span class="k">8</span>A resume that finds its workspace gone <a href="pool-offline.html?step=6&v=gone">see step 6, second view</a></h3>
+  <p class="q">For example, pool-01 comes back after its machine was reinstalled. Today the pool quietly starts afresh while the card claims the harness session is kept.</p>
+  <div class="opts">
+    <div class="opt rec"><b>Start afresh and say so</b><p>The pool reports that the volume was gone; the card says “Its workspace was gone from pool-01, so it made a new copy…”. The turn goes on in the fresh sandbox.</p><p class="cost">Cost: an optional field in the pool’s report (the reason it already carries), so older pools still work.</p></div>
+    <div class="opt"><b>Treat it as lost</b><p>Stop and show the “can’t come back” card with Start afresh, so a person decides. One more click, for a case where there’s nothing else to choose.</p></div>
+  </div>
+</section>
+
+<section class="d" id="d9">
+  <h3><span class="k">9</span>Words <span class="k" style="font-family:var(--sans)">(settled in AGENTS.md; two are new)</span></h3>
+  <p class="q">The prototype uses the words settled on 3 December: <b>pool</b> (with its kind, here podman), <b>sandbox</b>, <b>workspace</b> (a sandbox’s volume), <b>team agent</b>, <b>harness session</b>, <b>runner</b> only for the process. A pool is <b>online</b> or <b>offline</b>, as Where agents run already says. New, and to be added to the Sandboxing context:</p>
+  <ul class="plain">
+    <li>Two sandbox states: <code>offline</code> (its pool has been gone longer than the grace period; its workspace is still there) and <code>lost</code> (it can’t come back: its pool was removed). On screen: “pool-01 is offline · waiting for it” and “can’t come back”.</li>
+    <li>Thread pill: <b>waiting for pool-01</b> (like “waiting for Alex”) and <b>sandbox lost</b>. The action is <b>Start afresh</b>.</li>
+  </ul>
+</section>
+
+<h2>Not in this brief</h2>
+<ul class="plain">
+  <li>Moving a thread’s workspace to another pool (brief 1.5), protocol versions and features (1.2), placement rules (1.7).</li>
+  <li>Push notifications to phones (stage 3).</li>
+</ul>
+
+<h2>How it’ll be checked</h2>
+<ul class="plain">
+  <li>Server tests, one for each failing case above, written before the fix: an offline pool marks its sandboxes <code>offline</code> after the grace period and not before; a reply waits and goes in when the pool is back; a restart mid-start ends running; a restart mid-delete ends deleted or kept; a resume goes to its volume’s pool; removing a pool makes its sandboxes <code>lost</code>; no pool online gives the admins’ notice.</li>
+  <li>Runner tests: the same create twice gives one container; deleting a missing volume reports deleted.</li>
+  <li>A live check with a real pool and a real harness: stop pool-01 mid-turn as Rosa watches, reply as Sam, see Alex’s bar, start pool-01, and see the turn and the reply both answered. Screenshots of the real app in the PR, dark and light.</li>
+</ul>
+
+<div class="ask">
+  <h2>What I need from you</h2>
+  <p style="margin:0">Say <b>yes to all the recommendations</b>, or name the ones you’d change (e.g. “3: no bar, 5: give up after 24 h”). Once you’ve answered, I build it as one PR, as the prototype shows, and stop before merging.</p>
+</div>
+</div>
+<script>
+document.querySelectorAll('[data-t]').forEach(b => b.addEventListener('click', () => {
+  document.documentElement.dataset.theme = b.dataset.t;
+  document.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+}));
+</script>
+</body>
+</html>
