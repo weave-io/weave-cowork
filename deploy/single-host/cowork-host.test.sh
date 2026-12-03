@@ -110,6 +110,28 @@ dex_and_a_provider_cant_both_be_chosen() {
     configure --url https://cowork.example.com --dex --oidc-authority https://login.example.com --oidc-client-id lumen-cowork
 }
 
+# A systemctl that writes each call to $HOME/systemctl.log, and says cowork-pool is enabled only when POOL_ENABLED=1.
+record_systemctl() {
+  systemctl() {
+    echo "$*" >> "$HOME/systemctl.log"
+    case "$*" in *is-enabled*cowork-pool*) [ "${POOL_ENABLED:-}" = 1 ];; *) return 0;; esac
+  }
+}
+
+start_brings_back_a_pool_that_was_set_up() {
+  configure --url https://cowork.example.com
+  record_systemctl
+  POOL_ENABLED=1 cmd_start
+  expect_line "$HOME/systemctl.log" "--user start cowork-pool"
+}
+
+start_leaves_alone_a_pool_that_was_never_set_up() {
+  configure --url https://cowork.example.com
+  record_systemctl
+  POOL_ENABLED=0 cmd_start
+  ! grep -xE -- "--user (start|restart) cowork-pool(\.service)?" "$HOME/systemctl.log" || { echo "started the pool"; return 1; }
+}
+
 check "An install with no provider signs people in through Dex" an_install_with_no_provider_signs_people_in_through_dex
 check "An install with a provider signs people in through it" an_install_with_a_provider_signs_people_in_through_it
 check "The provider can come from the environment" the_provider_can_come_from_the_environment
@@ -122,6 +144,8 @@ check "With a provider, person add says to add people there" with_a_provider_per
 check "A provider needs a client id" a_provider_needs_a_client_id
 check "A provider must be https" a_provider_must_be_https
 check "Dex and a provider can't both be chosen" dex_and_a_provider_cant_both_be_chosen
+check "Start brings back a pool that was set up" start_brings_back_a_pool_that_was_set_up
+check "Start leaves alone a pool that was never set up" start_leaves_alone_a_pool_that_was_never_set_up
 
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]
