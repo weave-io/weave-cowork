@@ -680,9 +680,8 @@ public sealed class Sandboxes
                         freed = true; pump = true; unexpected = s.State != "suspending";
                         ctx.Execute("UPDATE thread_tokens SET revoked_at=@now WHERE sandbox_id=@id AND revoked_at IS NULL", new { now = Db.Now(), id });
                         return new[] { new NewEvent(stream, "SandboxSuspended", new { sandboxId = id, agentId = s.AgentId, postId = s.PostId, poolId }, s.AgentId, s.RequestedBy) };
-                    case SandboxStates.Deleted when s.State != "deleted":
-                        freed = s.State != "deleting";
-                        pump = s.State == "deleting";           // a reply that came in while it was deleting starts it afresh
+                    case SandboxStates.Deleted when s.State == "deleting":     // only ever an answer to DeleteSandbox; a second answer to the same ask comes too late
+                        pump = true;                            // a reply that came in while it was deleting starts it afresh
                         ctx.Execute("UPDATE thread_tokens SET revoked_at=@now WHERE sandbox_id=@id AND revoked_at IS NULL", new { now = Db.Now(), id });
                         return new[] { new NewEvent(stream, "SandboxDeleted", new { sandboxId = id, agentId = s.AgentId, postId = s.PostId, poolId, branch = s.Branch, branchDeleted = true }, s.AgentId, s.RequestedBy) };
                     case SandboxStates.Kept when s.State == "deleting":
