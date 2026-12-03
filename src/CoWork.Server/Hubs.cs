@@ -93,7 +93,8 @@ public sealed class AppHub : Hub
 public sealed class RunnerHub : Hub
 {
     private readonly Dispatcher _d;
-    public RunnerHub(Dispatcher d) { _d = d; }
+    private readonly ILogger<RunnerHub> _log;
+    public RunnerHub(Dispatcher d, ILogger<RunnerHub> log) { _d = d; _log = log; }
     private long AgentId => (long)Context.GetHttpContext()!.Items["agentId"]!;
     private long? BoundThread => Context.GetHttpContext()!.Items.TryGetValue("threadId", out var t) ? t as long? : null;
     private long? SandboxId => Context.GetHttpContext()!.Items.TryGetValue("sandboxId", out var s) ? s as long? : null;
@@ -117,11 +118,29 @@ public sealed class RunnerHub : Hub
     }
 
     /// <summary>A sandbox's connection speaks for its own thread only.</summary>
-    private void Check(long threadId)
+    private void Check(long threadId, string what)
     {
-        if (BoundThread is { } t && t != threadId) throw new HubException($"This connection is for thread {t} only.");
+        if (BoundThread is { } t && t != threadId) Refuse(threadId, what, $"This connection is for thread {t} only.");
     }
 
-    public Task Stream(StreamEvent e) { Check(e.ThreadId); return _d.OnStream(AgentId, e); }
-    public Task RequestPermission(PermissionRequestMsg r) { Check(r.ThreadId); return _d.OnPermission(AgentId, r); }
+    /// <summary>A runner speaks for its agent only where the server delivered the agent a message and the turn is open. Anything else is refused:
+    /// nothing is stored, the refusal is logged, and the runner is told why.</summary>
+    private void Refuse(long threadId, string what, string why)
+    {
+        _log.LogWarning("Refused agent {AgentId}'s runner: it tried to {What} in thread {ThreadId}. {Why}", AgentId, what, threadId, why);
+        throw new HubException(why);
+    }
+    private const string NoOpenTurn = "This agent has no open turn in that thread: a runner may only speak in a thread where it was delivered a message, until its turn ends.";
+
+    public async Task Stream(StreamEvent e)
+    {
+        Check(e.ThreadId, $"stream {e.Kind}");
+        if (!await _d.OnStream(AgentId, e)) Refuse(e.ThreadId, $"stream {e.Kind}", NoOpenTurn);
+    }
+
+    public void RequestPermission(PermissionRequestMsg r)
+    {
+        Check(r.ThreadId, "ask for permission");
+        if (!_d.OnPermission(AgentId, r)) Refuse(r.ThreadId, "ask for permission", NoOpenTurn);
+    }
 }
