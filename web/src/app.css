@@ -23,6 +23,7 @@ mark { background: color-mix(in srgb, var(--idle) 28%, transparent); color: inhe
 .status-pill.working { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
 .status-pill.waiting { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 16%, transparent); }
 .status-pill.done { color: var(--complete-text); background: color-mix(in srgb, var(--complete) 14%, transparent); }
+.status-pill.lost { color: var(--error-text); background: color-mix(in srgb, var(--error) 13%, transparent); }
 
 /* Markdown in posts and documents (brief 9): GitHub-flavoured, sized for a conversation. Headings stay modest so a post doesn't shout. */
 :root { --code-key: #c792ea; --code-str: #a5d68a; --code-num: #f2a66c; --code-com: #7c8197; --code-fn: #82aaff; --code-type: #e6c07b; --code-tag: #f07178; }

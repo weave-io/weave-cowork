@@ -1,44 +1,80 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { Check, X, Clock, Circle } from 'lucide-vue-next'
+import { computed, ref } from 'vue'
+import { Check, X, Clock, Circle, TriangleAlert, RotateCw } from 'lucide-vue-next'
 import type { Post, SandboxStep } from '../types'
 import { memberById } from '../store'
+import { post as postApi, ApiError } from '../api'
+import { formatTime } from '@/lib/format'
 import { Spinner } from '@/components/ui/spinner'
+import { Button } from '@/components/ui/button'
 
 // A team agent's sandbox starting for a thread (step 4 of mockups/cowork/projects.html): the pool picked, the sandbox started, the
-// workspace ready, the harness starting. The server writes the rows as the pool reports; the card says when it stopped and why.
+// workspace ready, the harness starting. The server writes the rows as the pool reports; the card says when it stopped and why. Brief 1.1
+// (mockups/cowork/pool-offline.html): a resume waiting for its pool while that pool is offline, the pool back, a sandbox that can't come back
+// (its pool was removed, with Start afresh), and a resume that found its workspace gone.
 const props = defineProps<{ post: Post }>()
 const meta = computed(() => props.post.meta ?? {})
 const steps = computed<SandboxStep[]>(() => meta.value.steps ?? [])
 const asker = computed(() => memberById(meta.value.askedBy ?? 0))
+const handle = computed(() => memberById(meta.value.agentId ?? 0)?.handle ?? 'the agent')
 const parts = (t: string) => t.split('`').map((text, i) => ({ text, code: i % 2 === 1 }))
 const idle = (s: number | undefined) => s == null ? 'a while' : s >= 60 && s % 60 === 0 ? `${s / 60} minute${s === 60 ? '' : 's'}` : `${s} seconds`
+const secs = (s: number) => s >= 60 ? `${Math.round(s / 60)} min` : `${s.toFixed(1)} s`
 const paused = computed(() => meta.value.why === 'paused' ? memberById(meta.value.by ?? 0)?.displayName ?? 'A lead' : null)
+/** waiting for its pool, which is offline (until the pool is back and places it) */
+const offline = computed(() => meta.value.state === 'waiting' && meta.value.offline && !meta.value.offline.backAt)
+const tone = computed(() => meta.value.state === 'lost' ? 'lost' : offline.value || (meta.value.fresh && meta.value.state === 'running') ? 'warn' : '')
 const footer = computed(() => {
-  switch (meta.value.state) {
-    case 'waiting': case 'starting': case 'resuming': return 'The message goes in as soon as the harness is ready. Replies sent now wait in order.'
-    case 'suspending': return paused.value ? `Stopping: ${paused.value} paused the project's agents.` : `Stopping: nothing happened for ${idle(meta.value.idleSeconds)}.`
-    case 'suspended': return paused.value ? `Stopped: ${paused.value} paused the project's agents. Its volume is kept, so it picks up where it left off when they're resumed.`
-      : `Stopped after ${idle(meta.value.idleSeconds)} idle. Its volume is kept, so the next message picks up where it left off.`
+  const m = meta.value, pool = m.offline?.pool ?? m.pool ?? 'its pool'
+  switch (m.state) {
+    case 'waiting':
+      if (offline.value) return `Offline since ${formatTime(m.offline.since)}. The sandbox’s workspace is on ${pool}, so ${handle.value} picks up where it was when ${pool} is back. Replies sent now wait in order.`
+      return 'The message goes in as soon as the harness is ready. Replies sent now wait in order.'
+    case 'starting': case 'resuming': return 'The message goes in as soon as the harness is ready. Replies sent now wait in order.'
+    case 'running':
+      if (m.fresh) return `Started afresh: ${handle.value} can read this thread but won’t remember working on it, and anything it hadn’t pushed is gone.`
+      return m.offline?.backAt ? `${pool} was offline from ${formatTime(m.offline.since)} to ${formatTime(m.offline.backAt)}.` : ''
+    case 'suspending': return paused.value ? `Stopping: ${paused.value} paused the project's agents.` : `Stopping: nothing happened for ${idle(m.idleSeconds)}.`
+    case 'suspended':
+      if (m.why === 'offline') return `Stopped when ${m.pool ?? 'its pool'} went offline. Its workspace is kept, so the next message picks up where it left off.`
+      return paused.value ? `Stopped: ${paused.value} paused the project's agents. Its volume is kept, so it picks up where it left off when they're resumed.`
+        : `Stopped after ${idle(m.idleSeconds)} idle. Its volume is kept, so the next message picks up where it left off.`
     case 'deleted': return 'The thread is done: its sandbox and its volume were deleted.'
-    case 'failed': return meta.value.reason ? `It couldn't start: ${meta.value.reason}` : "It couldn't start."
+    case 'failed': return m.reason ? `It couldn't start: ${m.reason}` : "It couldn't start."
+    case 'lost':
+      if (m.afreshBy) return `${memberById(m.afreshBy)?.displayName ?? 'Someone'} started afresh.`
+      return `Its workspace was on ${pool}: ${m.branch ? `\`${m.branch}\` and ` : ''}${handle.value}’s harness session went with it. Starting afresh makes a new sandbox on another pool; ${handle.value} can read this thread but won’t remember working on it.`
     default: return ''
   }
 })
+const starting = ref(false), error = ref('')
+async function startAfresh() {
+  starting.value = true; error.value = ''
+  try { await postApi(`/sandboxes/${meta.value.sandboxId}/afresh`, {}) }
+  catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' }
+  finally { starting.value = false }
+}
 </script>
 <template>
-  <div class="my-1.5 ml-[44px] max-w-[560px]" data-testid="sandbox-card" :data-state="meta.state" :data-resume="meta.resume ? 'true' : 'false'">
-    <div class="grid grid-cols-[minmax(0,1fr)] gap-[7px] rounded-card border border-border bg-card-bg px-3 py-2.5 text-[13px]" :aria-label="meta.resume ? 'Resuming the sandbox' : 'Starting the sandbox'">
+  <div class="my-1.5 ml-[44px] max-w-[560px] max-sm:ml-0" data-testid="sandbox-card" :data-state="meta.state" :data-resume="meta.resume ? 'true' : 'false'" :data-offline="offline ? 'true' : undefined">
+    <div class="grid grid-cols-[minmax(0,1fr)] gap-[7px] rounded-card border bg-card-bg px-3 py-2.5 text-[13px]"
+      :class="tone === 'lost' ? 'border-error/45' : tone === 'warn' ? 'border-idle/45' : 'border-border'" :aria-label="meta.resume ? 'Resuming the sandbox' : 'Starting the sandbox'">
       <div v-for="s in steps" :key="s.key" class="flex items-center gap-[9px]" :data-step="s.key" :data-step-state="s.state">
         <Check v-if="s.state === 'done'" :size="14" class="shrink-0 text-running-text" aria-label="Done" />
         <Spinner v-else-if="s.state === 'running'" size="xs" class="shrink-0" />
         <Clock v-else-if="s.state === 'waiting'" :size="14" class="pulse shrink-0 text-idle-text" aria-label="Waiting" />
         <X v-else-if="s.state === 'failed'" :size="14" class="shrink-0 text-error-text" aria-label="Failed" />
+        <TriangleAlert v-else-if="s.state === 'warn'" :size="14" class="shrink-0 text-idle-text" aria-label="Note" />
         <Circle v-else :size="12" class="mx-px shrink-0 text-muted/60" aria-hidden="true" />
         <span class="min-w-0" :class="s.state === 'todo' && 'text-muted'"><template v-for="(p, i) in parts(s.text)" :key="i"><code v-if="p.code" class="inline-block max-w-full truncate rounded-[4px] border border-border bg-panel-bg px-1 align-bottom font-mono text-[12px] leading-[18px] whitespace-nowrap" :title="p.text">{{ p.text }}</code><template v-else>{{ p.text }}</template></template></span>
-        <span v-if="s.secs != null && s.state === 'done'" class="ml-auto shrink-0 text-xs text-muted tabular-nums">{{ s.secs.toFixed(1) }} s</span>
+        <span v-if="s.secs != null && (s.state === 'done' || s.state === 'warn')" class="ml-auto shrink-0 text-xs text-muted tabular-nums">{{ secs(s.secs) }}</span>
       </div>
     </div>
-    <p v-if="footer" class="mx-0.5 mt-1.5 mb-0 text-[12.5px] text-muted" :class="meta.state === 'failed' && 'text-error-text'" data-testid="sandbox-footer">{{ footer }}<template v-if="asker"> {{ asker.displayName }}</template></p>
+    <p v-if="footer" class="mx-0.5 mt-1.5 mb-0 text-[12.5px] text-muted" :class="meta.state === 'failed' || (meta.state === 'lost' && !meta.afreshBy) ? 'text-error-text' : tone === 'warn' && meta.state === 'running' && 'text-idle-text'" data-testid="sandbox-footer"><template v-for="(p, i) in parts(footer)" :key="i"><code v-if="p.code" class="rounded-[4px] border border-border bg-panel-bg px-1 font-mono text-[12px]">{{ p.text }}</code><template v-else>{{ p.text }}</template></template><template v-if="asker"> {{ asker.displayName }}</template></p>
+    <div v-if="meta.state === 'lost' && !meta.afreshBy" class="mt-2 flex flex-wrap items-center gap-2">
+      <Button size="sm" data-testid="sandbox-afresh" :disabled="starting" @click="startAfresh"><RotateCw :size="14" aria-hidden="true" />Start afresh</Button>
+      <span class="text-xs text-muted">Anything waiting for {{ handle }} goes to the new sandbox.</span>
+      <span v-if="error" class="text-xs text-error-text" role="alert">{{ error }}</span>
+    </div>
   </div>
 </template>

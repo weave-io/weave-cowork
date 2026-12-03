@@ -9,6 +9,7 @@ import Composer from './Composer.vue'
 import ThreadStatusPill from './ThreadStatusPill.vue'
 import SessionLines from './threads/SessionLines.vue'
 import ThreadConversation from './threads/ThreadConversation.vue'
+import PoolWaitHint from './threads/PoolWaitHint.vue'
 import { threadPath } from '../threads'
 import ThreadTitle from './threads/ThreadTitle.vue'
 import { canvas } from '../artifacts'
@@ -48,6 +49,7 @@ async function send(text: string) {
       <SessionLines :agents="t.agents" :started-by="t.startedBy" />
     </div>
     <ThreadConversation :thread="t" />
+    <PoolWaitHint :agents="t.agents" />
     <Composer placeholder="Reply in thread… use @ to mention an agent" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send" />
   </aside>
 </template>

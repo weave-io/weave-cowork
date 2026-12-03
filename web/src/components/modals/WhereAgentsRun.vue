@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-import { Copy, Check, Plus, Server, Boxes, Hash } from 'lucide-vue-next'
-import { get, post, ApiError } from '../../api'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Copy, Check, Plus, Server, Boxes, Hash, Clock, Trash2 } from 'lucide-vue-next'
+import { get, post, del, ApiError } from '../../api'
+import { confirmAction } from '@/components/ui/confirm'
+import { formatTime } from '@/lib/format'
 import { store, closeModal } from '../../store'
 import AppDialog from '../AppDialog.vue'
 import StatusDot from '../StatusDot.vue'
@@ -15,7 +17,8 @@ import { Spinner } from '@/components/ui/spinner'
 interface Where {
   runners: { agentId: number; handle: string; host: string | null; online: boolean; connected: boolean; owner: string | null }[]
   pools: { id: number; name: string; host: string | null; slots: number; memoryMb: number | null; online: boolean; enrolled: boolean; busy: number; waiting: number
-    sandboxes: { id: number; threadId: number; state: string; agent: string; channel: string | null }[] }[]
+    lastSeen: number | null; offlineSince: number | null
+    sandboxes: { id: number; threadId: number; state: string; agent: string; channel: string | null; title: string | null; startedBy: string | null; waiting: number }[] }[]
 }
 const w = ref<Where | null>(null), error = ref('')
 const adding = ref<{ poolId: number; name: string; command: string } | null>(null), copied = ref(false), busy = ref(false)
@@ -29,6 +32,32 @@ async function addPool() {
   try { adding.value = await post('/pools', {}); await load() } catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' } finally { busy.value = false }
 }
 async function copy() { try { await navigator.clipboard.writeText(adding.value!.command); copied.value = true } catch { /* http */ } }
+// brief 1.1: an offline pool says for how long and what waits for it (their workspaces are there); an admin can remove it for good
+type PoolInfo = Where['pools'][number]
+type SandboxInfo = PoolInfo['sandboxes'][number]
+const now = ref(Date.now())
+const tick = setInterval(() => { now.value = Date.now() }, 30_000)
+onBeforeUnmount(() => clearInterval(tick))
+function offlineFor(p: PoolInfo) {
+  const min = Math.max(1, Math.round((now.value - (p.offlineSince ?? now.value)) / 60_000))
+  return min < 60 ? `offline for ${min} minute${min === 1 ? '' : 's'}` : `offline for ${Math.round(min / 60)} hour${Math.round(min / 60) === 1 ? '' : 's'}`
+}
+const thread = (s: SandboxInfo) => `“${s.title ?? 'a thread'}”`
+function sandboxState(s: SandboxInfo) {
+  if (s.waiting > 0 && ['waiting', 'offline'].includes(s.state)) return `${s.waiting} message${s.waiting === 1 ? '' : 's'} waiting`
+  return ({ suspended: 'stopped, workspace kept', kept: 'stopped, workspace kept', offline: 'stopped, workspace kept', waiting: 'waiting' } as Record<string, string>)[s.state] ?? s.state
+}
+const others = (p: PoolInfo) => w.value?.pools.some(o => o.id !== p.id && o.enrolled && o.online)
+async function remove(p: PoolInfo) {
+  const list = p.sandboxes.map(s => `${thread(s)} in #${s.channel}${s.startedBy ? ` (${s.startedBy}’s)` : ''}`).join('; ')
+  const n = p.sandboxes.length
+  await confirmAction({
+    title: `Remove ${p.name}?`, destructive: true, confirmLabel: `Remove ${p.name}`, busyLabel: 'Removing…', errorMessage: `Couldn't remove ${p.name}.`,
+    body: n === 0 ? 'It can’t connect again. No thread has its workspace there.'
+      : `It can’t connect again, and the sandboxes on it can’t come back. ${n === 1 ? 'One thread has its' : `${n} threads have their`} workspace on ${p.name}; ${n === 1 ? 'its branch and harness session go' : 'their branches and harness sessions go'} with it, including anything not pushed: ${list}. Each thread says so, and anyone in it can start afresh on another pool.`,
+    run: async () => { await del(`/pools/${p.id}`); await load() },
+  })
+}
 const memory = (mb: number | null) => mb == null ? '' : mb >= 1024 && mb % 1024 === 0 ? `${mb / 1024} GB` : `${mb} MB`
 </script>
 <template>
@@ -37,6 +66,7 @@ const memory = (mb: number | null) => mb == null ? '' : mb >= 1024 && mb % 1024 
     <template v-if="w">
       <div class="mb-1 flex items-center gap-2">
         <h3 class="m-0 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">Pools — {{ w.pools.filter(p => p.enrolled).length }}</h3>
+        <span v-if="w.pools.some(p => p.enrolled && p.offlineSince)" class="text-[12.5px] text-muted" data-testid="pools-offline">· {{ w.pools.some(p => p.enrolled && p.online) ? `${w.pools.filter(p => p.enrolled && p.offlineSince).length} offline` : 'none online' }}</span>
         <Button v-if="!adding" size="sm" variant="outline" class="ml-auto" data-testid="add-pool" :disabled="busy" @click="addPool"><Plus :size="14" />Add a pool</Button>
       </div>
       <div v-if="adding && !added" class="mb-3 rounded-card border border-border bg-card-bg p-3" data-testid="pool-code">
@@ -52,14 +82,23 @@ const memory = (mb: number | null) => mb == null ? '' : mb >= 1024 && mb % 1024 
             <Boxes :size="16" class="text-muted" aria-hidden="true" />
             <b class="font-semibold">{{ p.name }}</b>
             <span class="text-xs text-muted">{{ p.host }}</span>
-            <span class="flex items-center gap-1.5 text-xs" :class="p.online ? 'text-running-text' : 'text-muted'" data-testid="pool-state"><StatusDot :state="p.online ? 'online' : 'offline'" />{{ p.online ? 'online' : 'offline' }}</span>
-            <span class="ml-auto text-[12.5px] text-muted" data-testid="pool-slots">{{ p.busy }} of {{ p.slots }} slots busy · {{ memory(p.memoryMb) }} each<template v-if="p.waiting"> · {{ p.waiting }} waiting</template></span>
+            <span class="flex items-center gap-1.5 text-xs" :class="p.online ? 'text-running-text' : p.offlineSince ? 'text-idle-text' : 'text-muted'" data-testid="pool-state"><StatusDot :state="p.online ? 'online' : 'offline'" />{{ p.online ? 'online' : p.offlineSince ? offlineFor(p) : 'offline' }}</span>
+            <span class="ml-auto text-[12.5px] text-muted" data-testid="pool-slots"><template v-if="p.offlineSince && p.lastSeen">last seen {{ formatTime(p.lastSeen) }} · </template>{{ p.offlineSince ? `${p.slots} slots` : `${p.busy} of ${p.slots} slots busy` }} · {{ memory(p.memoryMb) }} each<template v-if="p.waiting && !p.offlineSince"> · {{ p.waiting }} waiting</template></span>
           </div>
-          <ul v-if="p.sandboxes.length" class="m-0 mt-1.5 list-none pl-[26px]">
-            <li v-for="s in p.sandboxes" :key="s.id" class="flex items-center gap-2 text-[12.5px] text-muted" :data-sandbox="s.id">
-              <StatusDot :state="s.state === 'running' ? 'online' : 'waiting'" /><b class="font-medium text-text">@{{ s.agent }}</b> in a thread in <Hash :size="11" class="-mr-1" aria-hidden="true" />{{ s.channel }}<span>· {{ s.state }}</span>
+          <ul v-if="p.sandboxes.length" class="m-0 mt-1.5 grid list-none gap-0.5 pl-[26px]">
+            <li v-for="s in p.sandboxes" :key="s.id" class="flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted" :data-sandbox="s.id">
+              <StatusDot :state="s.state === 'running' ? 'online' : s.waiting > 0 ? 'waiting' : 'offline'" /><b class="font-medium text-text">@{{ s.agent }}</b>
+              <span>in <template v-if="s.title">{{ thread(s) }} in </template><Hash :size="11" class="-mr-0.5 inline" aria-hidden="true" />{{ s.channel }}<template v-if="s.startedBy"> · {{ s.startedBy }}’s</template></span>
+              <span :class="s.waiting > 0 && 'text-idle-text'">· {{ sandboxState(s) }}</span>
             </li>
           </ul>
+          <template v-if="p.offlineSince">
+            <p v-if="p.sandboxes.length" class="mt-2 mb-0 ml-[26px] flex items-start gap-2 rounded-btn bg-idle/10 px-2.5 py-2 text-[12.5px] text-muted" data-testid="pool-why">
+              <Clock :size="13" class="mt-[3px] shrink-0 text-idle-text" aria-hidden="true" />
+              <span>These threads’ workspaces are on {{ p.name }}, so they wait for it and pick up where they were when it’s back. {{ others(p) ? `New threads go to other pools.` : 'New threads wait for any pool.' }}</span>
+            </p>
+            <div class="mt-2 ml-[26px]"><Button size="sm" variant="outline" :data-testid="`remove-pool-${p.name}`" @click="remove(p)"><Trash2 :size="14" aria-hidden="true" />Remove {{ p.name }}…</Button></div>
+          </template>
         </li>
       </ul>
 

@@ -18,6 +18,8 @@ import ChannelEntry from './threads/ChannelEntry.vue'
 
 defineProps<{ channelId: number | null; projectId?: number | null; threadId?: number | null }>()
 const emit = defineEmits<{ go: [id: number]; project: [id: number] }>()
+// admins: a pool has been offline past the grace period (brief 1.1): the server menu and its Where agents run say so
+const poolOffline = computed(() => store.isAdmin && (store.pools?.offline.length ?? 0) > 0)
 // channels outside any project; each project is a group of its own (text first, then voice)
 const text = computed(() => store.channels.filter(c => c.kind !== 'voice' && c.projectId == null))
 const voices = computed(() => store.channels.filter(c => c.kind === 'voice' && c.projectId == null))
@@ -35,7 +37,9 @@ const themeLabel = computed(() => selection.value === 'system' ? 'System' : them
     <DropdownMenu>
       <DropdownMenuTrigger as-child>
         <button type="button" class="mx-1 mt-1 mb-1 flex h-10 items-center justify-between gap-2 rounded-btn border-0 bg-transparent px-2.5 text-left text-[15px] font-semibold text-text transition-colors hover:bg-text/5" data-testid="server-menu">
-          <span class="truncate">{{ store.serverName }}</span><ChevronDown :size="14" class="shrink-0 text-muted" aria-hidden="true" />
+          <span class="truncate">{{ store.serverName }}</span>
+          <span v-if="poolOffline" class="ml-auto size-2 shrink-0 rounded-full bg-idle" role="img" aria-label="A pool is offline" title="A pool is offline" data-testid="server-menu-pool-dot" />
+          <ChevronDown :size="14" class="shrink-0 text-muted" :class="!poolOffline && 'ml-auto'" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" class="w-56">
@@ -43,7 +47,7 @@ const themeLabel = computed(() => selection.value === 'system' ? 'System' : them
         <DropdownMenuItem data-testid="menu-invite-agent" @select="openModal('invite-agent')"><Bot />Invite an agent</DropdownMenuItem>
         <DropdownMenuItem data-testid="menu-people" @select="openModal('people')"><Users />{{ store.isAdmin ? 'People & agents' : 'People' }}</DropdownMenuItem>
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-audit" @select="openModal('audit')"><ScrollText />Audit</DropdownMenuItem>
-        <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-where" @select="openModal('where-agents-run')"><Boxes />Where agents run</DropdownMenuItem>
+        <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-where" @select="openModal('where-agents-run')"><Boxes />Where agents run<span v-if="poolOffline" class="ml-auto size-2 rounded-full bg-idle" aria-label="A pool is offline" data-testid="menu-where-pool-dot" /></DropdownMenuItem>
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-server-settings" @select="openModal('server-settings')"><SlidersHorizontal />Server settings</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

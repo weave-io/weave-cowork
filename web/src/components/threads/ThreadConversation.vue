@@ -5,6 +5,8 @@ import type { ThreadState, ThreadAgent } from '../../types'
 import PostItem from '../PostItem.vue'
 import OutgoingPost from '../OutgoingPost.vue'
 import { outgoingIn } from '../../sending'
+import { poolWaits } from '../../threads'
+import { Clock } from 'lucide-vue-next'
 
 // A thread's conversation: the opening post, every reply, tool rows, asks, cards and the outcome. It follows the end while the reader is
 // there: whether they were is measured before the new rows grow it (a sandbox's card is tall).
@@ -14,6 +16,8 @@ defineExpose({ scroller })
 
 let atEnd = true
 const outgoing = computed(() => outgoingIn(props.thread.root.channelId, props.thread.rootId))
+// a reply still waiting for a team agent whose pool is offline, or whose sandbox can't come back, says so under it
+const waits = computed(() => poolWaits(props.thread.agents).marks)
 const last = () => [props.thread.replies.length, props.thread.replies.at(-1)?.body.length, props.thread.replies.at(-1)?.meta?.state, outgoing.value.map(m => m.state + m.slow).join()]
 watch(last, () => {
   const s = scroller.value
@@ -34,7 +38,10 @@ const replies = () => props.thread.replies.filter(r => r.kind === 'text').length
     <div :class="wide && 'mx-auto max-w-[920px]'">
       <PostItem :post="thread.root" in-thread />
       <div class="mx-2.5 my-2 flex items-center gap-2.5 text-xs text-muted"><span class="h-px flex-1 bg-border" />{{ replies() }} {{ replies() === 1 ? 'reply' : 'replies' }}<span class="h-px flex-1 bg-border" /></div>
-      <PostItem v-for="r in thread.replies" :key="r.id" :post="r" in-thread />
+      <template v-for="r in thread.replies" :key="r.id">
+        <PostItem :post="r" in-thread />
+        <p v-if="waits.get(r.id)" class="-mt-1 mb-1 ml-[56px] flex items-center gap-1.5 text-xs text-idle-text" data-testid="post-waits" :data-post="r.id"><Clock :size="12" aria-hidden="true" />{{ waits.get(r.id) }}</p>
+      </template>
       <OutgoingPost v-for="m in outgoing" :key="m.clientId" :message="m" />
       <template v-for="a in thread.agents" :key="'w' + a.id">
         <div v-if="a.placement !== 'pool' && !isOnline(a) && a.queued > 0" class="mx-2.5 my-1.5 rounded-card border border-dashed border-border px-2.5 py-1.5 text-[12.5px] text-muted" data-testid="waiting-runner">
