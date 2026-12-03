@@ -1,7 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 
-namespace CoWork.Server.Tests.Agents;
+namespace CoWork.Server.Tests.Projects;
 
 /// <summary>
 /// A team agent enabled in a project, like any agent, with its own boundary: a sandbox per thread, the model gateway, and asks that go to
