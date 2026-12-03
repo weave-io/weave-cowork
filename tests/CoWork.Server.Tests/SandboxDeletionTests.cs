@@ -85,6 +85,21 @@ public class SandboxDeletionTests
     }
 
     [Fact]
+    public async Task DeletedReport_WhenTheSandboxIsStartingAgain_LeavesItStarting()
+    {
+        await using var w = await SandboxTests.Setup();
+        var spec = await ADoneThreadWithAStoppedSandbox(w);
+        var delete = await RetentionPassed(w);
+        await w.Rosa.Post(w.Channel, "@researcher one more thing", spec.ThreadId);
+        await w.Pool.Report(delete.SandboxId, SandboxStates.Deleted);
+        await w.Pool.Next<CreateSandbox>();
+
+        await w.Pool.Report(delete.SandboxId, SandboxStates.Deleted);          // the same delete answered twice: a pool that reconnected was asked again
+
+        Assert.Equal("starting", StateOf(w, spec.SandboxId));
+    }
+
+    [Fact]
     public async Task KeptReport_WhenAReplyCameInWhileDeleting_ResumesTheSandbox()
     {
         await using var w = await SandboxTests.Setup();
