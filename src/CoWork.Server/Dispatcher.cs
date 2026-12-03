@@ -312,11 +312,12 @@ public sealed class Dispatcher
     /// <summary>The runner inside a sandbox dropped. Its pool may be going away (the turn then waits for the pool, decision 2 of
     /// mockups/cowork/pool-offline-decisions.html) or its container died (the pool reports it): the turn stays as it is until one of them says
     /// which, or the grace period passes (<see cref="Sandboxes.CheckPools"/>).</summary>
-    public Task SandboxDisconnected(long agentId, long threadId, string conn)
+    public async Task SandboxDisconnected(long agentId, long threadId, string conn)
     {
         var entry = _sandboxConns.Get(agentId, threadId);
-        if (entry is not null && _sandboxConns.Remove(agentId, threadId, conn)) _sandboxConns.Gone(entry.SandboxId, agentId, threadId, Db.Now());
-        return Task.CompletedTask;
+        if (entry is null || !_sandboxConns.Remove(agentId, threadId, conn)) return;
+        _sandboxConns.Gone(entry.SandboxId, agentId, threadId, Db.Now());
+        await BroadcastThread(threadId);          // its harness session's line says it's reconnecting
     }
 
     /// <summary>A sandbox went away while a turn may have been running in it. Paused: the message goes back in line and waits for the resume.

@@ -128,12 +128,12 @@ public static partial class Api
                 var live = pools.Get(p.Id);
                 // an offline pool also lists what waits for it and what's stopped there: their workspaces are on it
                 var states = p.OfflineSince is null ? "('starting','resuming','running','suspending')" : "('starting','resuming','running','suspending','waiting','offline','suspended','kept')";
-                var sandboxes = c.Query(@"SELECT s.id, s.thread_id, s.state, s.agent_id, m.handle, ch.name AS channel, COALESCE(t.title, rp.body) AS title, sm.display_name AS starter
+                var sandboxes = c.Query(@"SELECT s.id, s.thread_id, s.state, s.agent_id, m.handle, ch.name AS channel, sm.display_name AS starter
                         FROM sandboxes s JOIN members m ON m.id=s.agent_id
-                        LEFT JOIN threads t ON t.root_id=s.thread_id LEFT JOIN channels ch ON ch.id=t.channel_id LEFT JOIN posts rp ON rp.id=s.thread_id LEFT JOIN members sm ON sm.id=t.started_by
+                        LEFT JOIN threads t ON t.root_id=s.thread_id LEFT JOIN channels ch ON ch.id=t.channel_id LEFT JOIN members sm ON sm.id=t.started_by
                         WHERE s.pool_id=@id AND s.state IN " + states + " ORDER BY s.id", new { id = p.Id })
                     .Select(s => new { id = (long)s.id, threadId = (long)s.thread_id, state = (string)s.state, agent = (string)s.handle, channel = (string?)s.channel,
-                        title = (string?)s.title, startedBy = (string?)s.starter,
+                        title = ThreadList.TitleFor(c, (long)s.thread_id), startedBy = (string?)s.starter,
                         waiting = c.ExecuteScalar<int>(Deliveries.QueuedIn, new { agentId = (long)s.agent_id, stream = $"thread-{(long)s.thread_id}" }) }).ToList();
                 var waiting = c.ExecuteScalar<int>("SELECT COUNT(*) FROM sandboxes WHERE state='waiting'");
                 return new

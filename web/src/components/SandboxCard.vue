@@ -24,6 +24,8 @@ const paused = computed(() => meta.value.why === 'paused' ? memberById(meta.valu
 /** waiting for its pool, which is offline (until the pool is back and places it) */
 const offline = computed(() => meta.value.state === 'waiting' && meta.value.offline && !meta.value.offline.backAt)
 const tone = computed(() => meta.value.state === 'lost' ? 'lost' : offline.value || (meta.value.fresh && meta.value.state === 'running') ? 'warn' : '')
+const footerTone = computed(() => meta.value.state === 'failed' || (meta.value.state === 'lost' && !meta.value.afreshBy) ? 'text-error-text'
+  : meta.value.fresh && meta.value.state === 'running' ? 'text-idle-text' : 'text-muted')
 const footer = computed(() => {
   const m = meta.value, pool = m.offline?.pool ?? m.pool ?? 'its pool'
   switch (m.state) {
@@ -70,7 +72,7 @@ async function startAfresh() {
         <span v-if="s.secs != null && (s.state === 'done' || s.state === 'warn')" class="ml-auto shrink-0 text-xs text-muted tabular-nums">{{ secs(s.secs) }}</span>
       </div>
     </div>
-    <p v-if="footer" class="mx-0.5 mt-1.5 mb-0 text-[12.5px] text-muted" :class="meta.state === 'failed' || (meta.state === 'lost' && !meta.afreshBy) ? 'text-error-text' : tone === 'warn' && meta.state === 'running' && 'text-idle-text'" data-testid="sandbox-footer"><template v-for="(p, i) in parts(footer)" :key="i"><code v-if="p.code" class="rounded-[4px] border border-border bg-panel-bg px-1 font-mono text-[12px]">{{ p.text }}</code><template v-else>{{ p.text }}</template></template><template v-if="asker"> {{ asker.displayName }}</template></p>
+    <p v-if="footer" class="mx-0.5 mt-1.5 mb-0 text-[12.5px]" :class="footerTone" data-testid="sandbox-footer"><template v-for="(p, i) in parts(footer)" :key="i"><code v-if="p.code" class="rounded-[4px] border border-border bg-panel-bg px-1 font-mono text-[12px]">{{ p.text }}</code><template v-else>{{ p.text }}</template></template><template v-if="asker"> {{ asker.displayName }}</template></p>
     <div v-if="meta.state === 'lost' && !meta.afreshBy" class="mt-2 flex flex-wrap items-center gap-2">
       <Button size="sm" data-testid="sandbox-afresh" :disabled="starting" @click="startAfresh"><RotateCw :size="14" aria-hidden="true" />Start afresh</Button>
       <span class="text-xs text-muted">Anything waiting for {{ handle }} goes to the new sandbox.</span>
