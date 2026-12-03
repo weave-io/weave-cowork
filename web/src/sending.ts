@@ -70,7 +70,8 @@ async function deliver(m: Outgoing, opts: SendOptions): Promise<Post | null> {
     const still = find(m.clientId)      // the server's post may have arrived live while the answer was lost
     if (still) {
       still.state = refused ? 'refused' : 'failed'
-      still.reason = refused ? (e as ApiError).message : e instanceof ApiError && e.status === 401 ? "You've been signed out." : 'Check your connection.'
+      // the server's own words when it answered (a 500, a 503), "Check your connection." when nothing came back
+      still.reason = !(e instanceof ApiError) ? 'Check your connection.' : e.status === 401 ? "You've been signed out." : e.message
     }
     return null
   } finally { clearTimeout(timer) }

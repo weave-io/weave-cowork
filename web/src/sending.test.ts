@@ -40,6 +40,12 @@ describe('sending a message', () => {
     expect(sending.messages[0].state).toBe('failed')
   })
 
+  test('a send the server fails says what the server said, not to check the connection', async () => {
+    await send(5, null, 'Rounding happens per line', { poster: theServerFails })
+
+    expect(sending.messages[0].reason).toBe('Something went wrong (500).')
+  })
+
   test('a send the server refuses keeps the message with the server\'s reason', async () => {
     await send(5, null, 'Rounding happens per line', { poster: theServerRefuses('That\'s too long (8,000 characters at most).') })
 

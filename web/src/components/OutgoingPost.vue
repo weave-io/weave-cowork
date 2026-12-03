@@ -6,10 +6,17 @@ import { renderBody } from '../render'
 import { formatTime } from '@/lib/format'
 import { discard, editAgain, retry, type Outgoing } from '../sending'
 import MemberAvatar from './MemberAvatar.vue'
+import type { Post } from '../types'
 
 // One of this person's messages the server doesn't have yet (sending.ts): drawn like a post (PostItem's text row), dimmed while it is on its
 // way and saying "Sending…" after a second; one that didn't send says why, with "Try again" and "Delete" (or "Edit" when the server refused it).
-const props = defineProps<{ message: Outgoing }>()
+// onSent: the server's post once Try again sends it (a callback, not an event: the message is gone, and this component with it, by then)
+const props = defineProps<{ message: Outgoing; onSent?: (p: Post) => void }>()
+async function tryAgain() {
+  const done = props.onSent
+  const p = await retry(props.message.clientId)
+  if (p) done?.(p)
+}
 const html = computed(() => renderBody(props.message.body, handles.value))
 const time = computed(() => formatTime(props.message.createdAt))
 const failed = computed(() => props.message.state !== 'sending')
@@ -32,7 +39,7 @@ const link = 'cursor-pointer border-0 bg-transparent p-0 text-[12.5px] font-semi
           <template v-if="message.state === 'refused'">Didn't send: {{ message.reason }}</template><template v-else>Didn't send. {{ message.reason }}</template></span>
         <span class="inline-flex gap-2.5 whitespace-nowrap">
           <button v-if="message.state === 'refused'" :class="[link, 'text-accent-text decoration-accent-text/45']" data-testid="outgoing-edit" @click="editAgain(message.clientId)">Edit</button>
-          <button v-else :class="[link, 'text-accent-text decoration-accent-text/45']" data-testid="outgoing-retry" @click="retry(message.clientId)">Try again</button>
+          <button v-else :class="[link, 'text-accent-text decoration-accent-text/45']" data-testid="outgoing-retry" @click="tryAgain">Try again</button>
           <button :class="[link, 'text-muted decoration-muted/45']" data-testid="outgoing-delete" @click="discard(message.clientId)">Delete</button>
         </span>
       </div>
