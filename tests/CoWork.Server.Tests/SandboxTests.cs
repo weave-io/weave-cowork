@@ -16,63 +16,15 @@ namespace CoWork.Server.Tests;
 /// </summary>
 public class SandboxTests
 {
-    public sealed record World(TestApp App, Person Alex, Person Rosa, Person Sam, FakePool Pool, long ResearcherId, long ProjectId, long Channel) : IAsyncDisposable
-    {
-        public async ValueTask DisposeAsync() { await Pool.DisposeAsync(); App.Dispose(); }
-    }
-
-    /// <summary>Alex (admin) connects a pool, makes the researcher template and enables it in Checkout app (a repository workspace) with Rosa and Sam.</summary>
-    public static async Task<World> Setup(int slots = 2, TestApp? existing = null)
-    {
-        var app = existing ?? new TestApp();
-        var alex = await app.Setup(); var rosa = await app.Join(alex, "rosa", "Rosa"); var sam = await app.Join(alex, "sam", "Sam");
-        var pool = await FakePool.Enrol(app, alex, slots);
-        var t = await alex.Http.PostAsJsonAsync("/api/agents", new { handle = "researcher", about = "Reads code and the web", instructions = "Be brief.", harnessCommand = "opencode acp",
-            placement = "pool", image = "cowork-sandbox-opencode:2.4.1", model = "claude-haiku-4.5" });
-        t.EnsureSuccessStatusCode();
-        var researcher = (await t.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("agentId").GetInt64();
-        var p = await alex.Http.PostAsJsonAsync("/api/projects", new { name = "Checkout app", about = "Cart and payment", memberIds = new[] { rosa.Id, sam.Id },
-            workspace = new { kind = "repository", name = "app", url = "/srv/git/checkout-app.git", branch = "main" }, channels = new[] { new { name = "checkout-app", kind = "text" } } });
-        p.EnsureSuccessStatusCode();
-        var project = (await p.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
-        (await alex.Http.PutAsJsonAsync($"/api/projects/{project}/agents/{researcher}", new { takesWorkFrom = "members" })).EnsureSuccessStatusCode();
-        var channel = app.Sql().ExecuteScalar<long>("SELECT id FROM channels WHERE name='checkout-app'");
-        return new World(app, alex, rosa, sam, pool, researcher, project, channel);
-    }
-
-    static async Task<(long Thread, CreateSandbox Create)> Ask(World w, Person who, string text)
-    {
-        var thread = (await who.Post(w.Channel, text)).GetProperty("id").GetInt64();
-        var create = await w.Pool.Next<CreateSandbox>();
-        Assert.Equal(thread, create.Spec.ThreadId);
-        return (thread, create);
-    }
-
-    static async Task<FakeSandbox> Start(World w, SandboxSpec spec)
-    {
-        await w.Pool.Report(spec.SandboxId, SandboxStates.Running);
-        return await FakeSandbox.Connect(w.App, spec);
-    }
-
-    static async Task Until(Func<bool> done, string what, int seconds = 15)
-    {
-        var end = DateTime.UtcNow.AddSeconds(seconds);
-        while (!done()) { if (DateTime.UtcNow > end) throw new Xunit.Sdk.XunitException("timed out waiting for " + what); await Task.Delay(25); }
-    }
-
-    static JsonElement Card(TestApp app, long postId) => JsonDocument.Parse(app.Sql().ExecuteScalar<string>("SELECT meta FROM posts WHERE id=@postId", new { postId })!).RootElement;
-    static string Step(JsonElement card, string key) => card.GetProperty("steps").EnumerateArray().First(s => s.GetProperty("key").GetString() == key).GetProperty("text").GetString()!;
-    static string StepState(JsonElement card, string key) => card.GetProperty("steps").EnumerateArray().First(s => s.GetProperty("key").GetString() == key).GetProperty("state").GetString()!;
-
     [Fact]
     public async Task A_template_mention_starts_a_sandbox_on_a_pool_and_its_runner_answers_for_that_thread()
     {
-        await using var w = await Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         // only an admin makes a template (it spends the server's model access)
         var refused = await w.Rosa.Http.PostAsJsonAsync("/api/agents", new { handle = "sneaky", harnessCommand = "opencode acp", placement = "pool", model = "x" });
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
 
-        var (thread, create) = await Ask(w, w.Rosa, "@researcher what does src/tax.ts do?");
+        var (thread, create) = await w.Ask(w.Rosa, "@researcher what does src/tax.ts do?");
         var s = create.Spec;
         // the command carries the template, the thread's workspace, limits, network rules as data, and a fresh token
         Assert.Equal("cowork-sandbox-opencode:2.4.1", s.Template.Image);
@@ -94,17 +46,17 @@ public class SandboxTests
             Assert.Equal(w.Rosa.Id, c.ExecuteScalar<long>("SELECT on_behalf_of FROM events WHERE type='SandboxRequested'"));       // for whom
         }
         var cardId = w.App.Sql().ExecuteScalar<long>("SELECT id FROM posts WHERE kind='sandbox' AND thread_id=@thread", new { thread });
-        Assert.Equal("pool-01 has room (2 of 2 sandboxes free)", Step(Card(w.App, cardId), "pool"));
+        Assert.Equal("pool-01 has room (2 of 2 sandboxes free)", TeamAgentWorld.Step(w.Card(cardId), "pool"));
 
         // the pool starts it; the runner inside connects with the token and gets the message that waited
-        await using var box = await Start(w, s);
+        await using var box = await w.Start(s);
         var d = await box.NextDelivery();
         Assert.Equal(thread, d.ThreadId);
         Assert.Contains("from=\"@rosa\"", d.Text);
         Assert.StartsWith("cowork/", d.ThreadWorkspace!.Branch);
         await box.Conn.InvokeAsync("Stream", new StreamEvent(thread, StreamKinds.Workspace, "/work/repo", null, d.ThreadWorkspace.Branch, null, "sandbox"));
         await box.Say("It rounds tax to cents."); await box.End();
-        await Until(() => w.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type='TurnEnded'") == 1, "the turn to end");
+        await Wait.Until(() => w.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type='TurnEnded'") == 1, "the turn to end");
         using (var c = w.App.Sql())
         {
             Assert.Equal("pool-01", c.ExecuteScalar<string>("SELECT json_extract(data,'$.host') FROM events WHERE type='TurnStarted'"));
@@ -112,9 +64,9 @@ public class SandboxTests
             Assert.Equal("It rounds tax to cents.", c.ExecuteScalar<string>("SELECT body FROM posts WHERE thread_id=@thread AND kind='text' AND author_id=@a", new { thread, a = w.ResearcherId }));
             Assert.Equal("running", c.ExecuteScalar<string>("SELECT state FROM sandboxes"));
         }
-        var card = Card(w.App, cardId);
-        Assert.Equal(new[] { "done", "done", "done", "done" }, new[] { "pool", "container", "workspace", "harness" }.Select(k => StepState(card, k)));
-        Assert.Equal("Started a sandbox from `cowork-sandbox-opencode:2.4.1`, 1500 MB", Step(card, "container"));
+        var card = w.Card(cardId);
+        Assert.Equal(new[] { "done", "done", "done", "done" }, new[] { "pool", "container", "workspace", "harness" }.Select(k => TeamAgentWorld.StepState(card, k)));
+        Assert.Equal("Started a sandbox from `cowork-sandbox-opencode:2.4.1`, 1500 MB", TeamAgentWorld.Step(card, "container"));
 
         // the thread's header says where it runs
         var t = await w.Rosa.Http.GetFromJsonAsync<JsonElement>($"/api/threads/{thread}");
@@ -127,11 +79,11 @@ public class SandboxTests
     [Fact]
     public async Task A_thread_token_opens_one_door_for_one_thread_and_a_pool_token_another()
     {
-        await using var w = await Setup();
-        var (a, createA) = await Ask(w, w.Rosa, "@researcher look at the cart");
-        var (b, createB) = await Ask(w, w.Sam, "@researcher look at refunds");
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
+        var (a, createA) = await w.Ask(w.Rosa, "@researcher look at the cart");
+        var (b, createB) = await w.Ask(w.Sam, "@researcher look at refunds");
         Assert.NotEqual(createA.Spec.ThreadToken, createB.Spec.ThreadToken);
-        await using var boxA = await Start(w, createA.Spec);
+        await using var boxA = await w.Start(createA.Spec);
         Assert.Equal(a, (await boxA.NextDelivery()).ThreadId);
 
         // it hears only its thread: Sam's message waits for Sam's sandbox
@@ -142,7 +94,7 @@ public class SandboxTests
         await Assert.ThrowsAsync<HubException>(() => boxA.Conn.InvokeAsync("Stream", new StreamEvent(b, StreamKinds.Text, "I'm in Sam's thread")));
         await Assert.ThrowsAsync<HubException>(() => boxA.Conn.InvokeAsync("RequestPermission", new PermissionRequestMsg(b, "r1", "run rm -rf", Array.Empty<PermissionOption>())));
         Assert.Equal(before, w.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE stream_id=@s", new { s = $"thread-{b}" }));
-        await using var boxB = await Start(w, createB.Spec);
+        await using var boxB = await w.Start(createB.Spec);
         Assert.Equal(b, (await boxB.NextDelivery()).ThreadId);
 
         // a thread token isn't a person: no API; and it isn't a pool
@@ -184,15 +136,15 @@ public class SandboxTests
     [Fact]
     public async Task A_full_pool_queues_in_order_and_the_next_starts_when_a_slot_frees()
     {
-        await using var w = await Setup(slots: 1);
-        var (first, create) = await Ask(w, w.Rosa, "@researcher first");
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp(slots: 1);
+        var (first, create) = await w.Ask(w.Rosa, "@researcher first");
         var second = (await w.Sam.Post(w.Channel, "@researcher second")).GetProperty("id").GetInt64();
         var third = (await w.Alex.Post(w.Channel, "@researcher third")).GetProperty("id").GetInt64();
         Assert.False(w.Pool.HasMore);                     // one slot: the others wait
         long CardOf(long t) => w.App.Sql().ExecuteScalar<long>("SELECT post_id FROM sandboxes WHERE thread_id=@t", new { t });
-        Assert.Equal("Waiting for room on pool-01 (1 of 1 busy), 1st in line", Step(Card(w.App, CardOf(second)), "pool"));
-        Assert.Equal("Waiting for room on pool-01 (1 of 1 busy), 2nd in line", Step(Card(w.App, CardOf(third)), "pool"));
-        await using var box = await Start(w, create.Spec);
+        Assert.Equal("Waiting for room on pool-01 (1 of 1 busy), 1st in line", TeamAgentWorld.Step(w.Card(CardOf(second)), "pool"));
+        Assert.Equal("Waiting for room on pool-01 (1 of 1 busy), 2nd in line", TeamAgentWorld.Step(w.Card(CardOf(third)), "pool"));
+        await using var box = await w.Start(create.Spec);
         await box.NextDelivery(); await box.End();
 
         // the first one stops: the oldest waiting one gets the slot, and the last moves up
@@ -201,8 +153,8 @@ public class SandboxTests
         await w.Pool.Report(suspend.SandboxId, SandboxStates.Suspended);
         var next = await w.Pool.Next<CreateSandbox>();
         Assert.Equal(second, next.Spec.ThreadId);
-        Assert.Equal("pool-01 has room (1 of 1 sandboxes free)", Step(Card(w.App, CardOf(second)), "pool"));
-        Assert.Equal("Waiting for room on pool-01 (1 of 1 busy), 1st in line", Step(Card(w.App, CardOf(third)), "pool"));
+        Assert.Equal("pool-01 has room (1 of 1 sandboxes free)", TeamAgentWorld.Step(w.Card(CardOf(second)), "pool"));
+        Assert.Equal("Waiting for room on pool-01 (1 of 1 busy), 1st in line", TeamAgentWorld.Step(w.Card(CardOf(third)), "pool"));
         Assert.False(w.Pool.HasMore);
         Assert.Equal("suspended", w.App.Sql().ExecuteScalar<string>("SELECT state FROM sandboxes WHERE thread_id=@first", new { first }));
     }
@@ -210,11 +162,11 @@ public class SandboxTests
     [Fact]
     public async Task An_idle_sandbox_is_suspended_and_a_reply_resumes_it_on_the_same_volume_with_a_new_token()
     {
-        await using var w = await Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         (await w.Alex.Http.PutAsJsonAsync("/api/settings/sandboxes", new { idleSeconds = 5 })).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Forbidden, (await w.Rosa.Http.PutAsJsonAsync("/api/settings/sandboxes", new { idleSeconds = 5 })).StatusCode);
-        var (thread, create) = await Ask(w, w.Rosa, "@researcher read src/tax.ts");
-        await using (var box = await Start(w, create.Spec)) { await box.NextDelivery(); await box.Say("roundTax rounds to cents."); await box.End(); }
+        var (thread, create) = await w.Ask(w.Rosa, "@researcher read src/tax.ts");
+        await using (var box = await w.Start(create.Spec)) { await box.NextDelivery(); await box.Say("roundTax rounds to cents."); await box.End(); }
 
         // the server's idle clock (5 s here) asks the pool to stop it: no message is queued and no turn is open
         var suspend = await w.Pool.Next<SuspendSandbox>(seconds: 30);
@@ -234,7 +186,7 @@ public class SandboxTests
         Assert.Equal(create.Spec.SandboxId, resume.Spec.SandboxId);
         Assert.NotEqual(create.Spec.ThreadToken, resume.Spec.ThreadToken);
         await Assert.ThrowsAnyAsync<Exception>(() => FakeSandbox.Connect(w.App, create.Spec));          // the old token is dead
-        await using var again = await Start(w, resume.Spec);
+        await using var again = await w.Start(resume.Spec);
         Assert.Contains("what was the function called?", (await again.NextDelivery()).Text);
         using (var c = w.App.Sql())
         {
@@ -242,18 +194,18 @@ public class SandboxTests
             Assert.Equal(new[] { "Starting a sandbox", "Resuming the sandbox" }, c.Query<string>("SELECT body FROM posts WHERE kind='sandbox' ORDER BY id"));
             Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM sandboxes"));
         }
-        var card = Card(w.App, w.App.Sql().ExecuteScalar<long>("SELECT MAX(id) FROM posts WHERE kind='sandbox'"));
+        var card = w.Card(w.App.Sql().ExecuteScalar<long>("SELECT MAX(id) FROM posts WHERE kind='sandbox'"));
         Assert.True(card.GetProperty("resume").GetBoolean());
-        Assert.StartsWith("Resumed the sandbox from `cowork-sandbox-opencode:2.4.1` on its volume", Step(card, "container"));
+        Assert.StartsWith("Resumed the sandbox from `cowork-sandbox-opencode:2.4.1` on its volume", TeamAgentWorld.Step(card, "container"));
     }
 
     [Fact]
     public async Task A_sandbox_that_cant_start_says_why_and_the_next_message_tries_again()
     {
-        await using var w = await Setup();
-        var (thread, create) = await Ask(w, w.Rosa, "@researcher hello");
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
+        var (thread, create) = await w.Ask(w.Rosa, "@researcher hello");
         await w.Pool.Report(create.Spec.SandboxId, SandboxStates.Failed, "podman run failed: no such image");
-        await Until(() => w.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM posts WHERE kind='notice'") == 1, "the notice");
+        await Wait.Until(() => w.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM posts WHERE kind='notice'") == 1, "the notice");
         using (var c = w.App.Sql())
         {
             Assert.Equal("researcher's sandbox couldn't start: podman run failed: no such image", c.ExecuteScalar<string>("SELECT body FROM posts WHERE kind='notice'"));
@@ -269,11 +221,11 @@ public class SandboxTests
     public async Task The_gateway_forwards_with_the_servers_key_streams_back_and_counts_the_call_against_the_thread()
     {
         await using var up = await FakeUpstream.Start();
-        await using var w = await Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         Assert.Equal(HttpStatusCode.Forbidden, (await w.Rosa.Http.PutAsJsonAsync("/api/settings/models", new { kind = "openai-compatible", baseUrl = up.BaseUrl, apiKey = "x" })).StatusCode);
         (await w.Alex.Http.PutAsJsonAsync("/api/settings/models", new { kind = "openai-compatible", baseUrl = up.BaseUrl, apiKey = "sk-server-secret-123" })).EnsureSuccessStatusCode();
-        var (thread, create) = await Ask(w, w.Rosa, "@researcher what does roundTax do?");
-        await using var box = await Start(w, create.Spec);
+        var (thread, create) = await w.Ask(w.Rosa, "@researcher what does roundTax do?");
+        await using var box = await w.Start(create.Spec);
         await box.NextDelivery();
 
         var gw = w.App.CreateClient();
@@ -295,7 +247,7 @@ public class SandboxTests
         Assert.True(JsonDocument.Parse(body).RootElement.GetProperty("stream_options").GetProperty("include_usage").GetBoolean());
         Assert.DoesNotContain(create.Spec.ThreadToken, body);
 
-        await Until(() => w.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type='ModelUsageRecorded'") == 1, "the usage");
+        await Wait.Until(() => w.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type='ModelUsageRecorded'") == 1, "the usage");
         using var c = w.App.Sql();
         var ev = c.QueryFirst<(string Data, string Correlation, long Behalf)>("SELECT data, correlation, on_behalf_of FROM events WHERE type='ModelUsageRecorded'");
         var turn = c.ExecuteScalar<string>("SELECT correlation FROM events WHERE type='TurnStarted'");
@@ -315,9 +267,9 @@ public class SandboxTests
     [Fact]
     public async Task A_templates_ask_goes_to_whoever_started_the_thread_and_a_lead_only_after_the_wait()
     {
-        await using var w = await Setup();
-        var (thread, create) = await Ask(w, w.Rosa, "@researcher run the tests");
-        await using var box = await Start(w, create.Spec);
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
+        var (thread, create) = await w.Ask(w.Rosa, "@researcher run the tests");
+        await using var box = await w.Start(create.Spec);
         await box.NextDelivery();
         await box.Conn.InvokeAsync("RequestPermission", new PermissionRequestMsg(thread, "r1", "run bun test", new[] { new PermissionOption("allow", "Allow once", "allow_once") }));
         long AskCard() => w.App.Sql().ExecuteScalar<long>("SELECT MAX(id) FROM posts WHERE kind='ask'");
@@ -347,7 +299,7 @@ public class SandboxTests
     [Fact]
     public async Task Where_agents_run_lists_runners_and_pools_for_admins_and_a_template_is_enabled_like_any_agent()
     {
-        await using var w = await Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         await using var reviewer = await FakeRunner.Enrol(w.App, w.Alex, "reviewer");
         await reviewer.Connect();
         JsonElement where = default;

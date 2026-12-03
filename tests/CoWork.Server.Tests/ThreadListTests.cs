@@ -16,28 +16,11 @@ public class ThreadListTests
 {
     static async Task<JsonElement> Json(HttpResponseMessage r) { r.EnsureSuccessStatusCode(); return await r.Content.ReadFromJsonAsync<JsonElement>(); }
 
-    static async Task Until(Func<Task<bool>> done, string what, int seconds = 15)
-    {
-        var end = DateTime.UtcNow.AddSeconds(seconds);
-        while (!await done()) { if (DateTime.UtcNow > end) throw new Xunit.Sdk.XunitException("timed out waiting for " + what); await Task.Delay(25); }
-    }
-
     /// <summary>Alex (admin, lead), Rosa and Sam in Checkout app with #checkout-app; Jo outside it; reviewer, Alex's agent, connected, taking work
     /// from the project's members.</summary>
     static async Task<(TestApp app, Person alex, Person rosa, Person sam, Person jo, long project, long ch, FakeRunner reviewer)> World()
     {
-        var app = new TestApp();
-        var alex = await app.Setup(); var rosa = await app.Join(alex, "rosa", "Rosa"); var sam = await app.Join(alex, "sam", "Sam"); var jo = await app.Join(alex, "jo", "Jo");
-        var reviewer = await FakeRunner.Enrol(app, alex, "reviewer");
-        await reviewer.Connect();
-        var project = (await Json(await alex.Http.PostAsJsonAsync("/api/projects", new
-        {
-            name = "Checkout app", about = "Cart, payment and order confirmation", memberIds = new[] { rosa.Id, sam.Id },
-            workspace = new { kind = "repository", url = "/srv/git/checkout-app.git", branch = "main" },
-            channels = new[] { new { name = "checkout-app", kind = "text" } },
-        }))).GetProperty("id").GetInt64();
-        (await alex.Http.PutAsJsonAsync($"/api/projects/{project}/agents/{reviewer.AgentId}", new { takesWorkFrom = "members" })).EnsureSuccessStatusCode();
-        var ch = app.Sql().ExecuteScalar<long>("SELECT id FROM channels WHERE name='checkout-app'");
+        var (app, alex, rosa, sam, jo, project, ch, reviewer) = await ProjectWorld.CheckoutApp(reviewerTakesWorkFrom: "members");
         return (app, alex, rosa, sam, jo, project, ch, reviewer);
     }
 
@@ -125,14 +108,14 @@ public class ThreadListTests
         Assert.Equal(("Rounding to the cent", "renamed"), (Title(await Thread(rosa, ch, other)), (await Thread(rosa, ch, other)).GetProperty("titleFrom").GetString()));
 
         // search finds a thread by its title, and shows it as the title; the audit says who renamed it
-        await Until(async () =>
+        await Wait.Until(async () =>
         {
             var hits = (await Json(await rosa.Http.GetAsync("/api/search?q=cent+out"))).GetProperty("threads").GetProperty("items").EnumerateArray().ToList();
             return hits.Any(h => h.GetProperty("rootId").GetInt64() == root && h.GetProperty("title").GetString() == "Refunds a cent out");
         }, "search to find the thread by its name");
         var byName = (await Json(await rosa.Http.GetAsync("/api/search?q=rounding+cent"))).GetProperty("threads").GetProperty("items").EnumerateArray().ToList();
         Assert.Contains(byName, h => h.GetProperty("rootId").GetInt64() == other && h.GetProperty("title").GetString() == "Rounding to the cent");
-        await Until(async () => (await Json(await alex.Http.GetAsync("/api/audit"))).GetProperty("entries").EnumerateArray()
+        await Wait.Until(async () => (await Json(await alex.Http.GetAsync("/api/audit"))).GetProperty("entries").EnumerateArray()
             .Any(i => i.GetProperty("sentence").GetString() == "Sam renamed a thread in #checkout-app to “Refunds a cent out”."), "the audit line");
     }
 
@@ -150,7 +133,7 @@ public class ThreadListTests
         await sam.Post(ch, "Same question here.", roots[0]);          // reviewer is still on Rosa's question there, so this waits for it
         Assert.Equal(roots[0], (await Listed(rosa, ch))[0].GetProperty("rootId").GetInt64());
         await reviewer.Say(roots[1], "Refunds round per line.");
-        await Until(async () => (await Listed(rosa, ch))[0].GetProperty("rootId").GetInt64() == roots[1], "the answered thread to move up");
+        await Wait.Until(async () => (await Listed(rosa, ch))[0].GetProperty("rootId").GetInt64() == roots[1], "the answered thread to move up");
         var first = (await Listed(rosa, ch))[0];
         Assert.Equal("reviewer", first.GetProperty("agents")[0].GetProperty("handle").GetString());
         Assert.Equal(rosa.Id, first.GetProperty("startedBy").GetInt64());
@@ -159,7 +142,7 @@ public class ThreadListTests
         // done: still listed, for a day
         await Resolve(app, reviewer, roots[1], "Refunds round per line");
         await reviewer.End(roots[1]);
-        await Until(async () => (await Listed(rosa, ch))[0].GetProperty("status").GetProperty("state").GetString() == "done", "the thread to be done");
+        await Wait.Until(async () => (await Listed(rosa, ch))[0].GetProperty("status").GetProperty("state").GetString() == "done", "the thread to be done");
         Assert.Equal("Refunds round per line", Title((await Listed(rosa, ch))[0]));
         // Rosa reads it: done and read, it stays for a day
         (await rosa.Http.PostAsync($"/api/threads/{roots[1]}/read", null)).EnsureSuccessStatusCode();
@@ -183,7 +166,7 @@ public class ThreadListTests
         var root = Id(await rosa.Post(ch, "@reviewer can I push the refund fix?"));
         await reviewer.NextDelivery();
         await reviewer.Say(root, "Looking.");
-        await Until(async () => Unread(await Thread(rosa, ch, root)) == 1, "Rosa's unread reply");
+        await Wait.Until(async () => Unread(await Thread(rosa, ch, root)) == 1, "Rosa's unread reply");
         Assert.Equal(1, Unread(await Thread(sam, ch, root)));
         (await rosa.Http.PostAsync($"/api/threads/{root}/read", null)).EnsureSuccessStatusCode();
         Assert.Equal(0, Unread(await Thread(rosa, ch, root)));
@@ -200,7 +183,7 @@ public class ThreadListTests
         await reviewer.End(root);
         await reviewer.NextDelivery();          // Sam's reply
         await reviewer.Conn!.InvokeAsync("RequestPermission", new PermissionRequestMsg(root, "req-1", "push to cowork/refunds", new[] { new PermissionOption("allow", "Allow once", "allow_once"), new PermissionOption("deny", "Deny", "reject_once") }));
-        await Until(async () => (await Thread(alex, ch, root)).GetProperty("status").GetProperty("state").GetString() == "waiting", "the ask");
+        await Wait.Until(async () => (await Thread(alex, ch, root)).GetProperty("status").GetProperty("state").GetString() == "waiting", "the ask");
         Assert.Equal(new[] { root }, (await Json(await alex.Http.GetAsync($"/api/channels/{ch}/threads?filter=waiting"))).EnumerateArray().Select(t => t.GetProperty("rootId").GetInt64()));
         Assert.Empty((await Json(await rosa.Http.GetAsync($"/api/channels/{ch}/threads?filter=waiting"))).EnumerateArray());
     }
@@ -221,7 +204,7 @@ public class ThreadListTests
         Assert.Equal(HttpStatusCode.NotFound, (await rosa.Http.PostAsync($"/api/threads/{root}/read", null)).StatusCode);
         // added to #leads, Rosa sees its threads; what was said before she joined isn't unread for her
         await reviewer.Say(root, "40k.");
-        await Until(async () => Unread((await Listed(alex, leads))[0]) == 1, "Alex's unread reply");
+        await Wait.Until(async () => Unread((await Listed(alex, leads))[0]) == 1, "Alex's unread reply");
         (await alex.Http.PutAsync($"/api/channels/{leads}/members/{rosa.Id}", null)).EnsureSuccessStatusCode();
         var hers = await Listed(rosa, leads);
         Assert.Single(hers);
@@ -268,7 +251,7 @@ public class ThreadListTests
         var bodies = (await Json(await rosa.Http.GetAsync($"/api/threads/{root}"))).GetProperty("replies").EnumerateArray().Where(r => r.GetProperty("kind").GetString() == "notice").Count();
         Assert.Equal(2, bodies);
         // the audit says what happened
-        await Until(async () => (await Json(await alex.Http.GetAsync("/api/audit"))).GetProperty("entries").EnumerateArray()
+        await Wait.Until(async () => (await Json(await alex.Http.GetAsync("/api/audit"))).GetProperty("entries").EnumerateArray()
             .Any(i => i.GetProperty("sentence").GetString() == "Rosa mentioned researcher (Alex's agent) in #checkout-app. It couldn't take it: it isn't in Checkout app."), "the audit line");
         // a name nobody has, or a person's, is just text
         var plain = await rosa.Post(ch, "thanks @sam and @nobody");
@@ -278,7 +261,7 @@ public class ThreadListTests
     [Fact]
     public async Task A_sandbox_for_a_project_with_no_repository_says_so_in_its_starting_rows()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var p = await Json(await w.Alex.Http.PostAsJsonAsync("/api/projects", new { name = "Research", about = "Questions", memberIds = new[] { w.Rosa.Id }, channels = new[] { new { name = "research", kind = "text" } } }));
         var project = p.GetProperty("id").GetInt64();
         (await w.Alex.Http.PutAsJsonAsync($"/api/projects/{project}/agents/{w.ResearcherId}", new { takesWorkFrom = "members" })).EnsureSuccessStatusCode();
@@ -288,7 +271,7 @@ public class ThreadListTests
         string Step() => w.App.Sql().ExecuteScalar<string>("SELECT json_extract(meta,'$.steps[2].text') FROM posts WHERE thread_id=@root AND kind='sandbox'", new { root })!;
         Assert.Equal("No repository: add one in the project's settings to give researcher something to work on.", Step());
         await w.Pool.Report(create.Spec.SandboxId, SandboxStates.Running);
-        await Until(async () => { await Task.Yield(); return Step().StartsWith("Made an empty workspace."); }, "the started card");
+        await Wait.Until(async () => { await Task.Yield(); return Step().StartsWith("Made an empty workspace."); }, "the started card");
         Assert.Equal("Made an empty workspace. No repository: add one in the project's settings to give researcher something to work on.", Step());
     }
 }

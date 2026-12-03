@@ -61,12 +61,7 @@ public class RoutingTests
 {
     static async Task<(TestApp app, Person alex, Person rosa, long ch, FakeRunner runner)> World(bool connect = true)
     {
-        var app = new TestApp();
-        var alex = await app.Setup(); var rosa = await app.Join(alex, "rosa", "Rosa");
-        var ch = await alex.Channel("checkout-app");
-        var runner = await FakeRunner.Enrol(app, alex, "reviewer");
-        (await alex.Http.PutAsync($"/api/channels/{ch}/members/{runner.AgentId}", null)).EnsureSuccessStatusCode();
-        if (connect) await runner.Connect();
+        var (app, alex, rosa, ch, runner) = await PersonalAgentWorld.ReviewerInCheckoutApp(connect);
         return (app, alex, rosa, ch, runner);
     }
 

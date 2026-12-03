@@ -17,39 +17,6 @@ public class RoundTwoTests
     static IEventStore Store(TestApp app) => (IEventStore)app.Services.GetService(typeof(IEventStore))!;
     static async Task<JsonElement> Get(Person p, string url) => await p.Http.GetFromJsonAsync<JsonElement>(url);
 
-    /// <summary>Every table the projections keep, as text, rows in key order.</summary>
-    public static string Dump(string dbPath)
-    {
-        using var c = new SqliteConnection($"Data Source={dbPath}"); c.Open();
-        var sb = new StringBuilder();
-        foreach (var t in Projections.Tables.OrderBy(t => t, StringComparer.Ordinal))
-        {
-            using var cmd = c.CreateCommand(); cmd.CommandText = $"SELECT * FROM {t} ORDER BY 1, 2";
-            using var r = cmd.ExecuteReader();
-            while (r.Read()) sb.Append(t).Append(": ").AppendLine(string.Join(" | ", Enumerable.Range(0, r.FieldCount).Select(i => r.IsDBNull(i) ? "∅" : r.GetValue(i).ToString())));
-        }
-        return sb.ToString();
-    }
-
-    /// <summary>What the app answers: bootstrap, every visible channel's feed and every thread, for each person.</summary>
-    public static async Task<string> Answers(TestApp app, params Person[] people)
-    {
-        var sb = new StringBuilder();
-        foreach (var p in people)
-        {
-            var boot = await Get(p, "/api/bootstrap");
-            sb.AppendLine(p.Handle + " bootstrap " + boot.GetRawText());
-            foreach (var ch in boot.GetProperty("channels").EnumerateArray().Where(c => c.GetProperty("kind").GetString() == "text"))
-            {
-                var feed = await Get(p, $"/api/channels/{ch.GetProperty("id").GetInt64()}/posts");
-                sb.AppendLine(p.Handle + " feed " + feed.GetRawText());
-                foreach (var post in feed.EnumerateArray().Where(x => x.GetProperty("hasThread").GetBoolean()))
-                    sb.AppendLine(p.Handle + " thread " + (await Get(p, $"/api/threads/{post.GetProperty("id").GetInt64()}")).GetRawText());
-            }
-        }
-        return sb.ToString();
-    }
-
     /// <summary>A server that has had a bit of everything happen to it.</summary>
     static async Task<(TestApp app, Person alex, Person rosa, FakeRunner reviewer, FakeRunner sleeper)> Busy()
     {
@@ -160,7 +127,7 @@ public class RoundTwoTests
         var (app, alex, rosa, reviewer, sleeper) = await Busy();
         using var _a = app; await using var _b = reviewer; await using var _c = sleeper;
         var head = Store(app).Head();
-        var tablesBefore = Dump(app.DbPath); var answersBefore = await Answers(app, alex, rosa);
+        var tablesBefore = ServerSnapshot.Tables(app.DbPath); var answersBefore = await ServerSnapshot.Answers(app, alex, rosa);
         Assert.Contains("channels: ", tablesBefore); Assert.Contains("posts: ", tablesBefore); Assert.Contains("[redacted]", tablesBefore);
         Assert.Contains("projects: ", tablesBefore); Assert.Contains("project_agents: ", tablesBefore); Assert.Contains("workspaces: ", tablesBefore); Assert.Contains("only takes work from Alex", tablesBefore);
         Assert.Contains("What the repository does", tablesBefore); Assert.Contains("reviewer isn't in #leads.", tablesBefore);
@@ -169,8 +136,8 @@ public class RoundTwoTests
         // 1. in place: empty every projection table, replay
         Store(app).RebuildProjections();
         Assert.Equal(head, Store(app).Head());                                         // a rebuild writes no events
-        Assert.Equal(tablesBefore, Dump(app.DbPath));
-        Assert.Equal(answersBefore, await Answers(app, alex, rosa));
+        Assert.Equal(tablesBefore, ServerSnapshot.Tables(app.DbPath));
+        Assert.Equal(answersBefore, await ServerSnapshot.Answers(app, alex, rosa));
 
         // 2. from an empty database: only the events (a new file, migrated, nothing else) replay into the same tables
         var path = Path.Combine(Path.GetTempPath(), $"cowork-replay-{Guid.NewGuid():N}.db");
@@ -184,7 +151,7 @@ public class RoundTwoTests
                 c.Execute("DETACH DATABASE old");
             }
             new SqliteEventStore(fresh, new IInlineProjection[] { new DirectoryProjection(), new ProjectProjection(), new ThreadProjection(), new SandboxProjection(), new ArtifactProjection() }).RebuildProjections();
-            Assert.Equal(tablesBefore, Dump(path));
+            Assert.Equal(tablesBefore, ServerSnapshot.Tables(path));
         }
         finally { foreach (var f in new[] { path, path + "-wal", path + "-shm" }) try { File.Delete(f); } catch { } }
     }

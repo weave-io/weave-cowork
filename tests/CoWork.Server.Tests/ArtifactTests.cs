@@ -16,23 +16,6 @@ namespace CoWork.Server.Tests;
 /// the next version; a reply under the canvas quotes it; redaction removes the bytes and keeps the fact; deleting the channel removes it all.</summary>
 public class ArtifactTests
 {
-    static async Task Until(Func<bool> done, string what, int seconds = 15)
-    {
-        var end = DateTime.UtcNow.AddSeconds(seconds);
-        while (!done()) { if (DateTime.UtcNow > end) throw new Xunit.Sdk.XunitException("timed out waiting for " + what); await Task.Delay(25); }
-    }
-
-    static async Task<(string Text, bool Error)> Tool(TestApp app, string token, string name, object args, long? thread = null)
-    {
-        var http = app.CreateClient();
-        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        if (thread is not null) http.DefaultRequestHeaders.Add("X-Cowork-Thread", thread.ToString());
-        var res = await http.PostAsJsonAsync("/mcp", new { jsonrpc = "2.0", id = 1, method = "tools/call", @params = new { name, arguments = args } });
-        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
-        var body = JsonNode.Parse(await res.Content.ReadAsStringAsync())!;
-        return ((string)body["result"]!["content"]![0]!["text"]!, (bool)body["result"]!["isError"]!);
-    }
-
     /// <summary>What a runner sends for a cowork_show call: the manifest and the files as file0, file1 ….</summary>
     static async Task<HttpResponseMessage> Upload(TestApp app, string token, long thread, string requestId, string path, string entry, params (string Path, byte[] Bytes)[] files)
     {
@@ -68,9 +51,9 @@ public class ArtifactTests
     static string Page(string extra = "") => $"<!doctype html><html><head><title>Tax APIs compared</title><link rel=stylesheet href=style.css></head><body><h1>Tax APIs</h1>{extra}<img src=img/chart.png></body></html>";
 
     /// <summary>researcher shows a page from its sandbox: the tool asks the sandbox's runner, which uploads the page and its folder.</summary>
-    static async Task<(string Text, bool Error)> ShowPage(SandboxTests.World w, FakeSandbox box, string token, string extra = "", string? title = null)
+    static async Task<(string Text, bool Error)> ShowPage(TeamAgentWorld w, FakeSandbox box, string token, string extra = "", string? title = null)
     {
-        var call = Tool(w.App, token, "cowork_show", title is null ? new { path = "reports/tax-apis/index.html" } : new { path = "reports/tax-apis/index.html", title });
+        var call = McpCall.Tool(w.App, token, "cowork_show", title is null ? new { path = "reports/tax-apis/index.html" } : new { path = "reports/tax-apis/index.html", title });
         var ask = await Next(box.Collects);
         Assert.Equal(("reports/tax-apis/index.html", box.Spec.ThreadId), (ask.Path, ask.ThreadId));
         var up = await Upload(w.App, token, box.Spec.ThreadId, ask.RequestId, "reports/tax-apis/index.html", "index.html",
@@ -82,7 +65,7 @@ public class ArtifactTests
     [Fact]
     public async Task A_sandbox_shows_a_page_people_in_the_channel_open_it_at_a_signed_address_and_the_same_path_is_the_next_version()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var thread = (await w.Rosa.Post(w.Channel, "@researcher a report I can share with finance")).GetProperty("id").GetInt64();
         var create = await w.Pool.Next<CreateSandbox>();
         await w.Pool.Report(create.Spec.SandboxId, SandboxStates.Running);
@@ -160,7 +143,7 @@ public class ArtifactTests
 
         // Rosa replies under the canvas: her reply quotes it, and researcher hears which artifact and version, and where it is
         await box.End();
-        await Until(() => w.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type='TurnEnded'") == 1, "the turn");
+        await Wait.Until(() => w.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type='TurnEnded'") == 1, "the turn");
         var reply = await w.Rosa.Http.PostAsJsonAsync($"/api/channels/{w.Channel}/posts", new { body = "add the cost for 50,000 refunds a month", threadId = thread, quote = new { artifactId = artifact, version = 1 } });
         reply.EnsureSuccessStatusCode();
         var replied = await reply.Content.ReadFromJsonAsync<JsonElement>();
@@ -187,7 +170,7 @@ public class ArtifactTests
         Assert.Contains("50,000 refunds", await anon.GetStringAsync(a.GetProperty("versions")[0].GetProperty("url").GetString()));
         Assert.DoesNotContain("50,000 refunds", await anon.GetStringAsync(a.GetProperty("versions")[1].GetProperty("url").GetString()));
         // reading the thread, an agent sees what was shown in it
-        var (read, _) = await Tool(w.App, token, "cowork_read_channel", new { threadId = thread });
+        var (read, _) = await McpCall.Tool(w.App, token, "cowork_read_channel", new { threadId = thread });
         Assert.Contains("researcher: (showed “Tax APIs compared” v1, from reports/tax-apis/index.html; artifact 1)", read);
         Assert.Contains("researcher: (showed “Tax APIs compared” v2, from reports/tax-apis/index.html; artifact 1)", read);
         // the download: a page and its files as a zip
@@ -204,15 +187,15 @@ public class ArtifactTests
         Assert.EndsWith("in #checkout-app, for Rosa.", audit[0]);
 
         // the tables rebuild from the events to the same rows
-        var before = RoundTwoTests.Dump(w.App.DbPath);
+        var before = ServerSnapshot.Tables(w.App.DbPath);
         w.App.Services.GetRequiredService<IEventStore>().RebuildProjections();
-        Assert.Equal(before, RoundTwoTests.Dump(w.App.DbPath));
+        Assert.Equal(before, ServerSnapshot.Tables(w.App.DbPath));
     }
 
     [Fact]
     public async Task A_pinned_agent_shows_from_its_worktree_and_what_cant_be_shown_says_why()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         await using var reviewer = await FakeRunner.Enrol(w.App, w.Alex, "reviewer");
         (await w.Alex.Http.PutAsync($"/api/channels/{w.Channel}/members/{reviewer.AgentId}", null)).EnsureSuccessStatusCode();
         await reviewer.Connect();
@@ -220,13 +203,13 @@ public class ArtifactTests
         await reviewer.NextDelivery();
 
         // the runner can't read it: the agent hears why
-        var call = Tool(w.App, reviewer.Token, "cowork_show", new { path = "data/providers.csv", open = "card" }, thread);
+        var call = McpCall.Tool(w.App, reviewer.Token, "cowork_show", new { path = "data/providers.csv", open = "card" }, thread);
         var ask = await Next(reviewer.Collects);
         (await UploadError(w.App, reviewer.Token, thread, ask.RequestId, "There's no file at data/providers.csv in your workspace. Write it first, then call cowork_show.")).EnsureSuccessStatusCode();
         Assert.Equal(("There's no file at data/providers.csv in your workspace. Write it first, then call cowork_show.", true), await call);
 
         // with its runner's token, for its own thread: a CSV, only the card
-        call = Tool(w.App, reviewer.Token, "cowork_show", new { path = "data/providers.csv", open = "card" }, thread);
+        call = McpCall.Tool(w.App, reviewer.Token, "cowork_show", new { path = "data/providers.csv", open = "card" }, thread);
         ask = await Next(reviewer.Collects);
         // someone else's token, or another request id, can't answer it
         Assert.Equal(HttpStatusCode.Unauthorized, (await Upload(w.App, w.Pool.Token, thread, ask.RequestId, "data/providers.csv", "providers.csv", ("providers.csv", Utf8("a,b")))).StatusCode);
@@ -247,15 +230,15 @@ public class ArtifactTests
         Assert.Equal("text/plain", served.Content.Headers.ContentType!.MediaType);
 
         // an unsafe path, too much, or nothing: refused, and the agent hears why
-        call = Tool(w.App, reviewer.Token, "cowork_show", new { path = "x/index.html" }, thread);
+        call = McpCall.Tool(w.App, reviewer.Token, "cowork_show", new { path = "x/index.html" }, thread);
         ask = await Next(reviewer.Collects);
         Assert.Equal(HttpStatusCode.BadRequest, (await Upload(w.App, reviewer.Token, thread, ask.RequestId, "x/index.html", "index.html", ("index.html", Utf8("hi")), ("../secret", Utf8("no")))).StatusCode);
         Assert.Equal(("The runner's manifest names an unsafe path.", true), await call);
-        call = Tool(w.App, reviewer.Token, "cowork_show", new { path = "big/index.html" }, thread);
+        call = McpCall.Tool(w.App, reviewer.Token, "cowork_show", new { path = "big/index.html" }, thread);
         ask = await Next(reviewer.Collects);
         Assert.Equal(HttpStatusCode.BadRequest, (await Upload(w.App, reviewer.Token, thread, ask.RequestId, "big/index.html", "index.html", ("index.html", Utf8("hi")), ("video.bin", new byte[ArtifactLimits.MaxBytes]))).StatusCode);
         Assert.StartsWith("big/index.html and the files beside it are more than 25 MB", (await call).Text);
-        Assert.Equal(("Give the path of the file to show, in your workspace.", true), await Tool(w.App, reviewer.Token, "cowork_show", new { }, thread));
+        Assert.Equal(("Give the path of the file to show, in your workspace.", true), await McpCall.Tool(w.App, reviewer.Token, "cowork_show", new { }, thread));
         // the refused calls left no bytes behind once anything sweeps
         Assert.Equal(1, w.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM artifact_versions"));
     }
@@ -263,7 +246,7 @@ public class ArtifactTests
     [Fact]
     public async Task Redaction_removes_the_bytes_and_keeps_the_fact_and_deleting_the_channel_removes_the_rest()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var thread = (await w.Rosa.Post(w.Channel, "@researcher a report")).GetProperty("id").GetInt64();
         var create = await w.Pool.Next<CreateSandbox>();
         await w.Pool.Report(create.Spec.SandboxId, SandboxStates.Running);
@@ -307,8 +290,8 @@ public class ArtifactTests
     {
         Environment.SetEnvironmentVariable("COWORK_ARTIFACT_ORIGIN", "https://artifacts.cowork.example");
         Environment.SetEnvironmentVariable("COWORK_APP_ORIGIN", "https://cowork.lumen.example");
-        SandboxTests.World w;
-        try { w = await SandboxTests.Setup(); }
+        TeamAgentWorld w;
+        try { w = await TeamAgentWorld.ResearcherInCheckoutApp(); }
         finally { Environment.SetEnvironmentVariable("COWORK_ARTIFACT_ORIGIN", null); Environment.SetEnvironmentVariable("COWORK_APP_ORIGIN", null); }
         await using var _ = w;
         var thread = (await w.Rosa.Post(w.Channel, "@researcher a report")).GetProperty("id").GetInt64();

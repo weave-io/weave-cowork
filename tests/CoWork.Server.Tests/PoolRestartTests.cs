@@ -12,13 +12,13 @@ namespace CoWork.Server.Tests;
 /// </summary>
 public class PoolRestartTests
 {
-    static async Task<CreateSandbox> Ask(SandboxTests.World w, string text)
+    static async Task<CreateSandbox> Ask(TeamAgentWorld w, string text)
     {
         await w.Rosa.Post(w.Channel, text);
         return await w.Pool.Next<CreateSandbox>();
     }
 
-    static async Task<(long Thread, ResumeSandbox Resume)> AResumingSandbox(SandboxTests.World w)
+    static async Task<(long Thread, ResumeSandbox Resume)> AResumingSandbox(TeamAgentWorld w)
     {
         var create = await Ask(w, "@researcher read src/tax.ts");
         await w.Pool.Report(create.Spec.SandboxId, SandboxStates.Running);
@@ -32,7 +32,7 @@ public class PoolRestartTests
     [Fact]
     public async Task Hello_AfterARestartWhileASandboxWasStarting_AsksThePoolToCreateItAgain()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var create = await Ask(w, "@researcher hello");
 
         await w.Pool.GoOffline();
@@ -44,7 +44,7 @@ public class PoolRestartTests
     [Fact]
     public async Task Hello_AfterARestartWhileASandboxWasStarting_RevokesTheOldThreadTokenForANewOne()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var create = await Ask(w, "@researcher hello");
 
         await w.Pool.GoOffline();
@@ -58,7 +58,7 @@ public class PoolRestartTests
     [Fact]
     public async Task Hello_AfterARestartWhileASandboxWasResuming_AsksThePoolToResumeItAgain()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var (_, resume) = await AResumingSandbox(w);
 
         await w.Pool.GoOffline();
@@ -70,7 +70,7 @@ public class PoolRestartTests
     [Fact]
     public async Task Hello_AfterARestartWhileASandboxWasStarting_TheQueuedMessageReachesTheSandboxStartedAgain()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         await Ask(w, "@researcher read src/tax.ts");
 
         await w.Pool.GoOffline();
@@ -85,7 +85,7 @@ public class PoolRestartTests
     [Fact]
     public async Task Hello_AfterARestartWhileASandboxRunsThere_DoesNotAskForItAgain()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var create = await Ask(w, "@researcher hello");
 
         await w.Pool.GoOffline();

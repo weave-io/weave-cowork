@@ -20,7 +20,7 @@ public class AgentToolTextTests
     [Fact]
     public async Task Reading_a_channel_a_thread_and_searching_answer_in_lines_that_end_in_a_line_feed_only()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         await w.Sam.Post(w.Channel, "Finance wants partial refunds by January.");
         await w.Sam.Post(w.Channel, "Our tax step rounds refunds per line.");
         var thread = (await w.Rosa.Post(w.Channel, "@researcher what does finance want about refunds?")).GetProperty("id").GetInt64();
@@ -30,9 +30,9 @@ public class AgentToolTextTests
         await box.NextDelivery();
         var token = create.Spec.ThreadToken;
 
-        var (channel, _) = await WorkTests.Tool(w.App, token, "cowork_read_channel", new { });
-        var (root, _) = await WorkTests.Tool(w.App, token, "cowork_read_channel", new { threadId = thread });
-        var (found, _) = await WorkTests.Tool(w.App, token, "cowork_search", new { query = "refunds" });
+        var (channel, _) = await McpCall.Tool(w.App, token, "cowork_read_channel", new { });
+        var (root, _) = await McpCall.Tool(w.App, token, "cowork_read_channel", new { threadId = thread });
+        var (found, _) = await McpCall.Tool(w.App, token, "cowork_search", new { query = "refunds" });
 
         Assert.Equal((false, false, false), (channel.Contains('\r'), root.Contains('\r'), found.Contains('\r')));
     }

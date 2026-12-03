@@ -13,7 +13,7 @@ namespace CoWork.Server.Tests;
 /// Pause all agents, and one restart when a sandbox dies mid-turn. A fake pool and sandbox; phase10 runs the real ones.</summary>
 public class LockedTests
 {
-    static async Task<(long Thread, CreateSandbox Create, FakeSandbox Box)> Started(SandboxTests.World w, Person who, string text)
+    static async Task<(long Thread, CreateSandbox Create, FakeSandbox Box)> Started(TeamAgentWorld w, Person who, string text)
     {
         var thread = (await who.Post(w.Channel, text)).GetProperty("id").GetInt64();
         var create = await w.Pool.Next<CreateSandbox>();
@@ -22,18 +22,12 @@ public class LockedTests
         return (thread, create, box);
     }
 
-    static async Task Until(Func<bool> done, string what, int seconds = 15)
-    {
-        var end = DateTime.UtcNow.AddSeconds(seconds);
-        while (!done()) { if (DateTime.UtcNow > end) throw new Xunit.Sdk.XunitException("timed out waiting for " + what); await Task.Delay(25); }
-    }
-
     static int Count(TestApp app, string sql, object? args = null) => app.Sql().ExecuteScalar<int>(sql, args);
 
     [Fact]
     public async Task A_host_off_the_list_is_asked_of_whoever_started_the_thread_and_allowing_it_tells_the_proxy_and_the_agent()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         Assert.Equal(HttpStatusCode.Forbidden, (await w.Rosa.Http.PutAsJsonAsync($"/api/projects/{w.ProjectId}/network", new { hosts = new[] { "example.com" } })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await w.Alex.Http.PutAsJsonAsync($"/api/projects/{w.ProjectId}/network", new { hosts = new[] { "not a host" } })).StatusCode);
         (await w.Alex.Http.PutAsJsonAsync($"/api/projects/{w.ProjectId}/network", new { hosts = new[] { "github.com", "*.npmjs.org", "GitHub.com" } })).EnsureSuccessStatusCode();
@@ -49,7 +43,7 @@ public class LockedTests
         await w.Pool.Refused(create.Spec.SandboxId, "Example.com.");
         await w.Pool.Refused(create.Spec.SandboxId, "example.com");
         await using (var other = await FakePool.Enrol(w.App, w.Alex)) await other.Refused(create.Spec.SandboxId, "evil.example");
-        await Until(() => Count(w.App, "SELECT COUNT(*) FROM events WHERE type='EgressRefused'") == 1, "the ask");
+        await Wait.Until(() => Count(w.App, "SELECT COUNT(*) FROM events WHERE type='EgressRefused'") == 1, "the ask");
         var ask = w.App.Sql().QueryFirst<(long Id, string Meta, string Body)>("SELECT id, meta, body FROM posts WHERE kind='ask'");
         var meta = JsonDocument.Parse(ask.Meta).RootElement;
         Assert.Equal(("reach example.com", "example.com", w.Rosa.Id), (ask.Body, meta.GetProperty("host").GetString(), meta.GetProperty("ownerId").GetInt64()));
@@ -72,7 +66,7 @@ public class LockedTests
 
         // "for this thread" is remembered: the next start of the sandbox has it in its rules
         await w.Pool.Refused(create.Spec.SandboxId, "docs.levy.example");
-        await Until(() => Count(w.App, "SELECT COUNT(*) FROM posts WHERE kind='ask'") == 2, "the second ask");
+        await Wait.Until(() => Count(w.App, "SELECT COUNT(*) FROM posts WHERE kind='ask'") == 2, "the second ask");
         var ask2 = w.App.Sql().ExecuteScalar<long>("SELECT MAX(id) FROM posts WHERE kind='ask'");
         (await w.Rosa.Http.PostAsJsonAsync($"/api/posts/{ask2}/answer", new { optionId = "thread" })).EnsureSuccessStatusCode();
         Assert.False((await w.Pool.Next<AllowEgress>()).Once);
@@ -85,7 +79,7 @@ public class LockedTests
         Assert.DoesNotContain("example.com", resume.Spec.Network.Rules[1].Hosts);           // "once" was once
         // denying: recorded, nothing for the proxy
         await w.Pool.Refused(create.Spec.SandboxId, "tracker.example");
-        await Until(() => Count(w.App, "SELECT COUNT(*) FROM posts WHERE kind='ask'") == 3, "the third ask");
+        await Wait.Until(() => Count(w.App, "SELECT COUNT(*) FROM posts WHERE kind='ask'") == 3, "the third ask");
         var ask3 = w.App.Sql().ExecuteScalar<long>("SELECT MAX(id) FROM posts WHERE kind='ask'");
         (await w.Rosa.Http.PostAsJsonAsync($"/api/posts/{ask3}/answer", new { optionId = "deny" })).EnsureSuccessStatusCode();
         Assert.Equal("denied", JsonDocument.Parse(w.App.Sql().ExecuteScalar<string>("SELECT meta FROM posts WHERE id=@ask3", new { ask3 })!).RootElement.GetProperty("status").GetString());
@@ -96,7 +90,7 @@ public class LockedTests
     public async Task The_gateway_stops_a_thread_at_its_cap_in_tokens_or_dollars_says_why_once_and_a_lead_can_raise_it()
     {
         await using var up = await FakeUpstream.Start();                    // 127 tokens and $0.0012 a call
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         (await w.Alex.Http.PutAsJsonAsync("/api/settings/models", new { kind = "openai-compatible", baseUrl = up.BaseUrl, apiKey = "sk-x" })).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Forbidden, (await w.Rosa.Http.PutAsJsonAsync($"/api/projects/{w.ProjectId}/budget", new { threadTokens = 1 })).StatusCode);
         (await w.Alex.Http.PutAsJsonAsync($"/api/projects/{w.ProjectId}/budget", new { threadTokens = 200, monthTokens = 100_000 })).EnsureSuccessStatusCode();
@@ -107,7 +101,7 @@ public class LockedTests
         async Task<HttpResponseMessage> Call() => await gw.PostAsJsonAsync("/gateway/v1/chat/completions", new { model = "m", stream = true, messages = new[] { new { role = "user", content = "hi" } } });
         async Task Ok() { var r = await Call(); Assert.Equal(HttpStatusCode.OK, r.StatusCode); await r.Content.ReadAsStringAsync(); }
         var usages = 0;
-        async Task Counted() { usages++; await Until(() => Count(w.App, "SELECT COUNT(*) FROM events WHERE type='ModelUsageRecorded'") == usages, "the usage"); }
+        async Task Counted() { usages++; await Wait.Until(() => Count(w.App, "SELECT COUNT(*) FROM events WHERE type='ModelUsageRecorded'") == usages, "the usage"); }
         await Ok(); await Counted();                // 127 of 200
         await Ok(); await Counted();                // 254: at the cap now
         var stopped = await Call();
@@ -120,7 +114,7 @@ public class LockedTests
         // the harness then fails its prompt with the gateway's words: that isn't said a second time
         await box.Conn.InvokeAsync("Stream", new StreamEvent(thread, StreamKinds.Error, "Internal error: Reached this thread's cap of 200 tokens. A lead can raise it."));
         await box.End();
-        await Until(() => Count(w.App, "SELECT COUNT(*) FROM events WHERE type='TurnEnded'") == 1, "the turn's end");
+        await Wait.Until(() => Count(w.App, "SELECT COUNT(*) FROM events WHERE type='TurnEnded'") == 1, "the turn's end");
         Assert.Equal(0, Count(w.App, "SELECT COUNT(*) FROM events WHERE type='TurnFailed'"));
         var notice = w.App.Sql().QueryFirst<(string Body, string Meta, long Author)>("SELECT body, meta, author_id FROM posts WHERE kind='notice'");
         Assert.Equal(("Reached this thread's cap of 200 tokens. A lead can raise it.", w.ResearcherId), (notice.Body, notice.Author));
@@ -151,7 +145,7 @@ public class LockedTests
     [Fact]
     public async Task Pause_all_agents_stops_the_projects_sandboxes_holds_new_messages_and_resume_lets_them_go()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var (thread, create, box) = await Started(w, w.Rosa, "@researcher read the cart");
         await box.NextDelivery();                     // a turn is running when Alex pauses
         Assert.Equal(HttpStatusCode.Forbidden, (await w.Rosa.Http.PostAsync($"/api/projects/{w.ProjectId}/pause", null)).StatusCode);
@@ -184,15 +178,15 @@ public class LockedTests
     [Fact]
     public async Task A_sandbox_that_dies_mid_turn_is_started_again_once_and_the_second_time_the_turn_fails()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var (thread, create, box) = await Started(w, w.Rosa, "@researcher read src/tax.ts");
         await box.NextDelivery();
         await box.Say("Reading…");
         await box.Conn.InvokeAsync("Stream", new StreamEvent(thread, StreamKinds.ToolStart, null, "t1", "read src/tax.ts", "read", "running"));
-        await Until(() => Count(w.App, "SELECT COUNT(*) FROM posts WHERE kind='tool'") == 1, "the tool row");
+        await Wait.Until(() => Count(w.App, "SELECT COUNT(*) FROM posts WHERE kind='tool'") == 1, "the tool row");
         await box.DisposeAsync();                                                      // the container died: its runner's connection is gone
         await w.Pool.Report(create.Spec.SandboxId, SandboxStates.Suspended, "its container stopped");
-        await Until(() => Count(w.App, "SELECT COUNT(*) FROM posts WHERE kind='notice'") == 1, "the notice");
+        await Wait.Until(() => Count(w.App, "SELECT COUNT(*) FROM posts WHERE kind='notice'") == 1, "the notice");
         Assert.Equal("researcher's sandbox stopped unexpectedly. Trying again.", w.App.Sql().ExecuteScalar<string>("SELECT body FROM posts WHERE kind='notice'"));
         Assert.Equal("failed", w.App.Sql().ExecuteScalar<string>("SELECT json_extract(meta,'$.status') FROM posts WHERE kind='tool'"));     // it won't finish now
         var resume = await w.Pool.Next<ResumeSandbox>();                               // the same sandbox, its volume, a new token
@@ -205,7 +199,7 @@ public class LockedTests
         // it dies again: the turn ends
         await box2.DisposeAsync();
         await w.Pool.Report(resume.Spec.SandboxId, SandboxStates.Suspended, "its container stopped");
-        await Until(() => Count(w.App, "SELECT COUNT(*) FROM events WHERE type='TurnFailed'") == 1, "the failure");
+        await Wait.Until(() => Count(w.App, "SELECT COUNT(*) FROM events WHERE type='TurnFailed'") == 1, "the failure");
         Assert.Equal("researcher's sandbox stopped unexpectedly again, so this turn ended.", w.App.Sql().ExecuteScalar<string>("SELECT body FROM posts WHERE kind='notice' ORDER BY id DESC LIMIT 1"));
         Assert.Equal(0, Count(w.App, Deliveries.QueuedIn, new { agentId = w.ResearcherId, stream = $"thread-{thread}" }));
         Assert.Equal(0, Count(w.App, "SELECT COUNT(*) FROM open_turns"));
@@ -214,7 +208,7 @@ public class LockedTests
     [Fact]
     public async Task The_setup_command_goes_with_each_message_to_a_sandbox_and_its_output_is_kept()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         Assert.Equal(HttpStatusCode.Forbidden, (await w.Sam.Http.PutAsJsonAsync($"/api/projects/{w.ProjectId}/setup", new { command = "x" })).StatusCode);
         (await w.Alex.Http.PutAsJsonAsync($"/api/projects/{w.ProjectId}/setup", new { command = "sh scripts/agent-setup.sh" })).EnsureSuccessStatusCode();
         var (thread, _, box) = await Started(w, w.Rosa, "@researcher hello");
@@ -223,7 +217,7 @@ public class LockedTests
         await box.Conn.InvokeAsync("Stream", new StreamEvent(thread, StreamKinds.ToolStart, null, "cowork-setup", "setup: sh scripts/agent-setup.sh", "execute", "running"));
         await box.Conn.InvokeAsync("Stream", new StreamEvent(thread, StreamKinds.ToolEnd, null, "cowork-setup", "setup: sh scripts/agent-setup.sh", null, "completed", 22, "abcd", "installed 3 packages\n"));
         await box.End();
-        await Until(() => Count(w.App, "SELECT COUNT(*) FROM events WHERE type='TurnEnded'") == 1, "the turn");
+        await Wait.Until(() => Count(w.App, "SELECT COUNT(*) FROM events WHERE type='TurnEnded'") == 1, "the turn");
         Assert.Equal("installed 3 packages\n", w.App.Sql().ExecuteScalar<string>("SELECT json_extract(data,'$.output') FROM events WHERE type='ToolCallFinished'"));      // kept, though the template doesn't record tool output
         var settings = await w.Alex.Http.GetFromJsonAsync<JsonElement>($"/api/projects/{w.ProjectId}");
         Assert.Equal("sh scripts/agent-setup.sh", settings.GetProperty("locked").GetProperty("setupCommand").GetString());
