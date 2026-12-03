@@ -35,7 +35,7 @@ public class ProjectFolderTests
     public async Task Delivery_WhenAFolderIsOnTheRunnersMachine_GivesThatFolder()
     {
         await using var w = await SpecsOnBuild02();
-        (await w.Alex.Http.PostAsJsonAsync($"/api/projects/{w.Project}/workspaces", new { kind = "folder", name = "local", path = "/srv/local", host = "testbox" })).EnsureSuccessStatusCode();
+        (await w.Alex.Http.PostAsJsonAsync($"/api/projects/{w.Project}/folders", new { kind = "folder", name = "local", path = "/srv/local", host = "testbox" })).EnsureSuccessStatusCode();
 
         await w.Sam.Post(w.Channel, "@reviewer and now?");
 

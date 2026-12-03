@@ -41,9 +41,9 @@ const ready = computed(() => name.value.trim() && channels.value.length > 0 && (
 async function create() {
   error.value = ''; busy.value = true
   try {
-    const workspace = start.value === 'repository' ? { kind: 'repository', name: 'app', url: url.value, branch: branch.value }
+    const folder = start.value === 'repository' ? { kind: 'repository', name: 'app', url: url.value, branch: branch.value }
       : start.value === 'folder' ? { kind: 'folder', name: path.value.trim().split('/').filter(Boolean).pop() ?? 'folder', path: path.value, host: host.value } : { kind: 'none' }
-    const { id } = await post('/projects', { name: name.value, about: about.value, workspace, memberIds: people.value, channels: channels.value })
+    const { id } = await post('/projects', { name: name.value, about: about.value, folder, memberIds: people.value, channels: channels.value })
     await loadBootstrap(); closeModal(); router.push(`/p/${id}`)
   } catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' } finally { busy.value = false }
 }

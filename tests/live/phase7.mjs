@@ -81,7 +81,7 @@ try {
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
   await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reviews and fixes the checkout app')
   await a.fill('[name=instructions]', 'You are reviewer, a careful engineer on the Lumen Labs checkout app. Answer in at most two short sentences. You cannot run shell commands; to create a file, use your write tool with a path relative to the current folder.')
-  await a.fill('[name=harness]', HARNESS); await a.fill('[name=workspace]', `${SCRATCH.dir}/own-workspace`)
+  await a.fill('[name=harness]', HARNESS); await a.fill('[name=agentFolder]', `${SCRATCH.dir}/own-workspace`)
   await a.click('button:has-text("Create agent")')
   await a.waitForSelector('[data-testid=runner-command]')
   const parts = (await a.textContent('[data-testid=runner-command]')).trim().split(' ')
@@ -187,16 +187,16 @@ try {
   await shots(r, '4-thread-worktree')
 
   // --- 5. the project's settings: workspace (cloned where), people with roles, agents (where, takes work from, asks), the rules ---
-  await a.reload(); await a.waitForSelector('[data-testid=workspace-cloned]')
-  const ws = clean(await a.textContent('[data-testid=workspace]'))
-  expect(ws.includes(BARE) && ws.includes('main') && clean(await a.textContent('[data-testid=workspace-cloned]')) === `cloned on ${HOST}`, 'Workspaces: the repository and branch, cloned on build-01')
+  await a.reload(); await a.waitForSelector('[data-testid=folder-cloned]')
+  const ws = clean(await a.textContent('[data-testid=folder]'))
+  expect(ws.includes(BARE) && ws.includes('main') && clean(await a.textContent('[data-testid=folder-cloned]')) === `cloned on ${HOST}`, 'Workspaces: the repository and branch, cloned on build-01')
   const chips = await a.$$eval('[data-testid=person-chip]', els => els.map(e => `${e.dataset.person}:${e.dataset.role}`))
   expect(chips.join() === 'alex:lead,rosa:member,sam:member', 'People: ' + chips.join(', '))
   const row = clean(await a.textContent('[data-agent-row=reviewer]'))
   expect(row.includes(`on ${HOST}`) && row.includes('Anyone in the project') && row.includes('Alex') && row.includes('unsandboxed'), 'Agents: reviewer runs on build-01, takes work from members, asks Alex, unsandboxed')
   const rules = (await a.$$eval('[data-testid=rule]', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim())))
   expect(rules.some(x => x.includes('A hook refuses pushes to main')) && rules.some(x => x.includes('owner only')), `Rules in force (${rules.length}), e.g. "${rules[0]}"`)
-  await a.evaluate((bare) => { for (const c of document.querySelectorAll('code')) if (c.textContent === bare) c.textContent = '/srv/git/checkout-app.git'; for (const c of document.querySelectorAll('[data-testid=workspace-place] code')) c.textContent = c.textContent.replace(/^.*\/cowork-runner\//, '~/.local/share/cowork-runner/') }, BARE)
+  await a.evaluate((bare) => { for (const c of document.querySelectorAll('code')) if (c.textContent === bare) c.textContent = '/srv/git/checkout-app.git'; for (const c of document.querySelectorAll('[data-testid=folder-place] code')) c.textContent = c.textContent.replace(/^.*\/cowork-runner\//, '~/.local/share/cowork-runner/') }, BARE)
   await shots(a, '5-project-settings')
 
   // --- 6. reviewer takes work from its owner only: Rosa's mention gets a polite reply instead of a turn ---

@@ -59,7 +59,7 @@ try {
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
   await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reviews the checkout app')
   await a.fill('[name=instructions]', 'You are reviewer, a code reviewer for the Lumen Labs checkout app. Answer in at most four short sentences. Only use your read, grep and glob tools, with paths inside the workspace; never run shell commands and never change anything.')
-  await a.fill('[name=harness]', HARNESS); await a.fill('[name=workspace]', REPO)
+  await a.fill('[name=harness]', HARNESS); await a.fill('[name=agentFolder]', REPO)
   await a.click('button:has-text("Create agent")'); await a.waitForSelector('[data-testid=runner-command]')
   await shot(a, 'invite-agent-dark')
   const parts = (await a.textContent('[data-testid=runner-command]')).trim().split(' ')

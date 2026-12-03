@@ -10,12 +10,12 @@ import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
 import { Spinner } from '@/components/ui/spinner'
 
-const handle = ref(''), about = ref(''), instructions = ref(''), harness = ref('opencode acp'), workspace = ref('')
+const handle = ref(''), about = ref(''), instructions = ref(''), harness = ref('opencode acp'), agentFolder = ref('')
 // what kind: a personal agent (its owner's runner on their machine) or a team agent (a sandbox per thread on a pool; admins only, it spends the server's models)
 const placement = ref<'runner' | 'pool'>('runner'), image = ref('cowork-sandbox-opencode:2.4.1'), model = ref('claude-haiku-4.5')
 const error = ref(''), busy = ref(false)
 const created = ref<{ agentId: number; handle: string; code?: string; command?: string; teamAgent?: boolean } | null>(null)
-const ready = computed(() => !!handle.value.trim() && (placement.value === 'pool' ? !!model.value.trim() && !!image.value.trim() : !!workspace.value.trim()))
+const ready = computed(() => !!handle.value.trim() && (placement.value === 'pool' ? !!model.value.trim() && !!image.value.trim() : !!agentFolder.value.trim()))
 const agent = computed(() => store.members.find(m => m.id === created.value?.agentId))
 const online = computed(() => !!agent.value?.online)
 const picked = ref<number[]>([])
@@ -27,7 +27,7 @@ async function create() {
   try {
     created.value = await post('/agents', placement.value === 'pool'
       ? { handle: handle.value, about: about.value, instructions: instructions.value, harnessCommand: harness.value, placement: 'pool', image: image.value, model: model.value }
-      : { handle: handle.value, about: about.value, instructions: instructions.value, harnessCommand: harness.value, workspace: workspace.value })
+      : { handle: handle.value, about: about.value, instructions: instructions.value, harnessCommand: harness.value, agentFolder: agentFolder.value })
     if (created.value?.teamAgent) await loadBootstrap()
   }
   catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' } finally { busy.value = false }
@@ -59,7 +59,7 @@ async function join() {
         <Field name="image" label="Sandbox image" v-model="image" mono hint="What each thread's sandbox starts from: the runner and the harness at a pinned version." />
         <Field name="model" label="Model" v-model="model" mono hint="What it asks for through CoWork's gateway (Server settings → Models)." />
       </template>
-      <Field v-else name="workspace" label="Agent folder" v-model="workspace" mono placeholder="/home/alex/src/checkout-app" hint="Where it works on your machine, for threads outside a project." />
+      <Field v-else name="agentFolder" label="Agent folder" v-model="agentFolder" mono placeholder="/home/alex/src/checkout-app" hint="Where it works on your machine, for threads outside a project." />
       <ErrorNote v-if="error" :message="error" class="mb-3" />
       <div class="flex justify-end"><Button type="submit" data-testid="create-agent" :disabled="busy || !ready"><Spinner v-if="busy" size="sm" />Create agent</Button></div>
     </form>

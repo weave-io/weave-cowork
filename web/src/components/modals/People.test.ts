@@ -11,12 +11,12 @@ let app: App | null = null
 afterEach(() => { app?.unmount(); app = null; store.members = []; document.body.innerHTML = '' })
 
 const alex: Member = { id: 1, kind: 'person', handle: 'alex', displayName: 'Alex', removed: false, role: 'admin', ownerId: null, about: null, online: true,
-  harnessCommand: null, workspace: null, runnerHost: null, connected: false }
+  harnessCommand: null, agentFolder: null, runnerHost: null, connected: false }
 const anAgent = (handle: string, more: Partial<Member>): Member => ({ ...alex, id: handle.length + 10, kind: 'agent', handle, displayName: handle, role: null,
   ownerId: alex.id, online: false, harnessCommand: ['opencode', 'acp'], ...more })
 // what the server sends for each kind (Models.cs, MemberDto): a team agent always counts as connected
 const researcherTeamAgent = () => anAgent('researcher', { placement: 'pool', connected: true, image: 'cowork-sandbox-opencode:2.4.1', model: 'claude-haiku-4.5' })
-const reviewerPersonalAgent = () => anAgent('reviewer', { placement: 'runner', connected: true, workspace: '/home/alex/checkout-app', runnerHost: 'alex-laptop' })
+const reviewerPersonalAgent = () => anAgent('reviewer', { placement: 'runner', connected: true, agentFolder: '/home/alex/checkout-app', runnerHost: 'alex-laptop' })
 
 async function peopleAsAdminWith(agent: Member) {
   Object.assign(store, { meId: alex.id, isAdmin: true, members: [alex, agent] })

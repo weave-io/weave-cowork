@@ -184,7 +184,7 @@ public sealed class FakeRunner : IAsyncDisposable
 
     public static async Task<FakeRunner> Enrol(TestApp app, Person owner, string handle)
     {
-        var r = await owner.Http.PostAsJsonAsync("/api/agents", new { handle, instructions = "Be brief.", harnessCommand = "opencode acp", workspace = "/tmp" });
+        var r = await owner.Http.PostAsJsonAsync("/api/agents", new { handle, instructions = "Be brief.", harnessCommand = "opencode acp", agentFolder = "/tmp" });
         r.EnsureSuccessStatusCode();
         var code = (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
         var f = new FakeRunner(app);

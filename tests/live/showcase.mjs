@@ -222,7 +222,7 @@ try {
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
   await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reads the checkout app and explains it')
   await a.fill('[name=instructions]', REVIEWER)
-  await a.fill('[name=harness]', 'opencode acp'); await a.fill('[name=workspace]', `${SCRATCH.dir}/own-workspace`)
+  await a.fill('[name=harness]', 'opencode acp'); await a.fill('[name=agentFolder]', `${SCRATCH.dir}/own-workspace`)
   await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=runner-command]')
   const parts = clean(await a.textContent('[data-testid=runner-command]')).split(' ')
   runner = spawnLogged(['connect', BASE, '--code', parts[parts.length - 1], '--host', 'build-01'], { ...SCRATCH.env, PATH: `${dirname(OPENCODE)}:${process.env.PATH}` }, 'runner')
@@ -359,7 +359,7 @@ try {
   await a.goto(`${BASE}/p/${checkout}`); await a.waitForSelector('[data-testid=project-budget] [data-testid=budget-used]')
   // the page is taller than the window: scroll it so the workspace stays at the top and the budget's caps show at the bottom
   const settingsScroll = async () => a.evaluate(() => {
-    const ws = document.querySelector('[data-testid=workspaces]'), budget = document.querySelector('[data-testid=project-budget]')
+    const ws = document.querySelector('[data-testid=folders]'), budget = document.querySelector('[data-testid=project-budget]')
     let el = ws.parentElement; while (el && !(el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement
     if (!el) return
     const box = el.getBoundingClientRect(), top = ws.getBoundingClientRect().top - box.top - 12, need = budget.getBoundingClientRect().bottom - box.bottom + 12

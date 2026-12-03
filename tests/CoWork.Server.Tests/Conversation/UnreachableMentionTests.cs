@@ -127,7 +127,7 @@ public class UnreachableMentionTests
     {
         await using var x = await ResearcherOutsideCheckoutApp();
         var general = General(x.W.App);
-        var scribe = (await Json(await x.W.Alex.Http.PostAsJsonAsync("/api/agents", new { handle = "scribe", instructions = "Take notes.", harnessCommand = "opencode acp", workspace = "/tmp" }))).GetProperty("agentId").GetInt64();
+        var scribe = (await Json(await x.W.Alex.Http.PostAsJsonAsync("/api/agents", new { handle = "scribe", instructions = "Take notes.", harnessCommand = "opencode acp", agentFolder = "/tmp" }))).GetProperty("agentId").GetInt64();
         (await x.W.Alex.Http.PutAsync($"/api/channels/{general}/members/{scribe}", null)).EnsureSuccessStatusCode();
 
         var root = Id(await x.W.Rosa.Post(general, "@scribe take notes please"));

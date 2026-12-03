@@ -18,7 +18,7 @@ public class MemberRow
     public string? About { get; set; }
     public string? Instructions { get; set; }
     public string? HarnessCommand { get; set; }
-    public string? Workspace { get; set; }
+    public string? AgentFolder { get; set; }   // agents.workspace (the stored name)
     public string? RunnerHost { get; set; }
     public bool HasToken { get; set; }
     public string Placement { get; set; } = "runner";   // agents: runner (a personal agent: its owner connects a runner) | pool (a team agent: a sandbox per thread)
@@ -61,7 +61,7 @@ public static class Q
 {
     public const string MemberSelect = @"
         SELECT m.id, m.kind, m.handle, m.display_name, m.created_at, m.removed,
-               p.role AS role, a.owner_id, a.about, a.instructions, a.harness_command, a.workspace, a.runner_host,
+               p.role AS role, a.owner_id, a.about, a.instructions, a.harness_command, a.workspace AS agent_folder, a.runner_host,
                (rs.token_hash IS NOT NULL) AS has_token, COALESCE(a.placement,'runner') AS placement, a.image, a.model
         FROM members m LEFT JOIN people p ON p.member_id = m.id LEFT JOIN agents a ON a.member_id = m.id LEFT JOIN runner_secrets rs ON rs.agent_id = m.id";
 
@@ -110,7 +110,7 @@ public static class Q
         role = m.Role, ownerId = m.OwnerId, about = m.About, online,
         harnessCommand = m.HarnessCommand is null ? null : JsonSerializer.Deserialize<string[]>(m.HarnessCommand),
         // a team agent has no machine: one in runner_host came from a runner enrolled for it before that was refused
-        workspace = m.Workspace, runnerHost = m.IsTeamAgent ? null : m.RunnerHost, connected = m.HasToken || m.IsTeamAgent,
+        agentFolder = m.AgentFolder, runnerHost = m.IsTeamAgent ? null : m.RunnerHost, connected = m.HasToken || m.IsTeamAgent,
         placement = m.Kind == "agent" ? m.Placement : null, image = m.Image, model = m.Model,
     };
 

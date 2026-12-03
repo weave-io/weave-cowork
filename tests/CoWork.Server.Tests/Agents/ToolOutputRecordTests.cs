@@ -29,7 +29,7 @@ public class ToolOutputRecordTests
     }
 
     static Task<HttpResponseMessage> AlexSetsReviewerToRecordToolOutput(PersonalAgentWorld w) =>
-        w.Alex.Http.PutAsJsonAsync($"/api/agents/{w.Reviewer.AgentId}", new { displayName = "reviewer", about = "", instructions = "", harnessCommand = "opencode acp", workspace = "/tmp", recordToolOutput = true });
+        w.Alex.Http.PutAsJsonAsync($"/api/agents/{w.Reviewer.AgentId}", new { displayName = "reviewer", about = "", instructions = "", harnessCommand = "opencode acp", agentFolder = "/tmp", recordToolOutput = true });
 
     static async Task<AThread> AThreadWithReviewerRecordingToolOutput()
     {

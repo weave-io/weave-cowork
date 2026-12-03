@@ -17,7 +17,7 @@ import { confirmAction } from '@/components/ui/confirm'
 // where they run, who they take work from and who they ask, and the rules in force. Leads and admins change it.
 interface Settings {
   id: number; name: string; about: string; role: 'lead' | 'member' | null; canEdit: boolean
-  workspaces: { id: number; name: string; kind: string; url: string | null; branch: string | null; path: string | null; host: string | null; addedBy: string; places: { host: string | null; location: string | null; agent: string }[]; cantReach: string[] }[]
+  folders: { id: number; name: string; kind: string; url: string | null; branch: string | null; path: string | null; host: string | null; addedBy: string; places: { host: string | null; location: string | null; agent: string }[]; cantReach: string[] }[]
   people: { id: number; role: 'lead' | 'member' }[]
   agents: { id: number; handle: string; displayName: string; ownerId: number; ownerName: string; runnerHost: string | null; online: boolean; takesWorkFrom: 'owner' | 'members'; sandboxed: boolean; canChange: boolean
     placement?: 'runner' | 'pool'; pools?: string[] | null }[]
@@ -41,7 +41,7 @@ watch(() => [store.projects, store.channels, store.members], load)
 const leadNames = computed(() => (s.value?.people ?? []).filter(p => p.role === 'lead').map(p => memberById(p.id)?.displayName).filter(Boolean).join(' and '))
 const roleLine = computed(() => s.value?.role === 'lead' ? 'you lead it' : s.value?.role === 'member' ? "you're a contributor" : store.isAdmin ? "you're an admin" : '')
 const parts = (t: string) => t.split('`').map((text, i) => ({ text, code: i % 2 === 1 }))
-const hosts = (w: Settings['workspaces'][number]) => [...new Set(w.places.map(p => p.host).filter(Boolean))] as string[]
+const hosts = (w: Settings['folders'][number]) => [...new Set(w.places.map(p => p.host).filter(Boolean))] as string[]
 
 async function guard(fn: () => Promise<unknown>) {
   error.value = ''
@@ -96,17 +96,17 @@ const meter = computed(() => {
   return { label: cap != null ? `${fmt(used)} of ${fmt(cap)}` : `${fmt(used)} this month`, pct: cap ? Math.min(100, used / cap * 100) : 0, usd,
     parts: b.byAgent.map(a => ({ handle: a.handle, text: usd ? `$${(a.cost ?? 0).toFixed(2)}` : `${a.tokens.toLocaleString()} tokens`, pct: cap ? Math.min(100, (usd ? a.cost ?? 0 : a.tokens) / cap * 100) : 0 })) }
 })
-// workspaces
+// repositories and folders
 const adding = ref(false), wsKind = ref<'repository' | 'folder'>('repository'), wsName = ref(''), wsUrl = ref(''), wsBranch = ref('main'), wsPath = ref(''), wsHost = ref('')
-const addWorkspace = () => guard(async () => {
-  await post(`/projects/${props.projectId}/workspaces`, wsKind.value === 'repository'
+const addFolder = () => guard(async () => {
+  await post(`/projects/${props.projectId}/folders`, wsKind.value === 'repository'
     ? { kind: 'repository', name: wsName.value || 'app', url: wsUrl.value, branch: wsBranch.value }
     : { kind: 'folder', name: wsName.value || 'folder', path: wsPath.value, host: wsHost.value })
   adding.value = false; wsName.value = ''; wsUrl.value = ''; wsPath.value = ''; wsHost.value = ''
 })
-async function removeWorkspace(w: Settings['workspaces'][number]) {
+async function removeFolder(w: Settings['folders'][number]) {
   if (!(await confirmAction({ title: `Remove ${w.name}?`, body: 'New threads won’t work on it. Clones and worktrees on machines stay where they are.', confirmLabel: 'Remove', destructive: true }))) return
-  await guard(() => del(`/projects/${props.projectId}/workspaces/${w.id}`))
+  await guard(() => del(`/projects/${props.projectId}/folders/${w.id}`))
 }
 </script>
 <template>
@@ -130,12 +130,12 @@ async function removeWorkspace(w: Settings['workspaces'][number]) {
         <p v-if="s.about" class="m-0 text-[13.5px] text-muted" data-testid="project-about">{{ s.about }}</p>
         <ErrorNote v-if="error" :message="error" />
 
-        <!-- workspaces -->
-        <div class="card" data-testid="workspaces">
+        <!-- repositories and folders -->
+        <div class="card" data-testid="folders">
           <div class="card-head"><h3>Repositories and folders</h3><span class="desc">What agents work on. Each thread gets its own workspace on a branch.</span>
-            <Button v-if="s.canEdit && !adding" variant="outline" size="sm" class="ml-auto" data-testid="add-workspace" @click="adding = true"><Plus :size="14" />Add</Button></div>
-          <p v-if="!s.workspaces.length && !adding" class="row text-[13px] text-muted">No repository or folder: each thread gets an empty workspace on its agent's machine.</p>
-          <div v-for="w in s.workspaces" :key="w.id" class="row flex items-start gap-3" data-testid="workspace" :data-kind="w.kind">
+            <Button v-if="s.canEdit && !adding" variant="outline" size="sm" class="ml-auto" data-testid="add-folder" @click="adding = true"><Plus :size="14" />Add</Button></div>
+          <p v-if="!s.folders.length && !adding" class="row text-[13px] text-muted">No repository or folder: each thread gets an empty workspace on its agent's machine.</p>
+          <div v-for="w in s.folders" :key="w.id" class="row flex items-start gap-3" data-testid="folder" :data-kind="w.kind">
             <span class="icon"><GitBranch v-if="w.kind === 'repository'" :size="15" /><Folder v-else :size="15" /></span>
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-1.5 text-[13.5px]"><b>{{ w.name }}</b>
@@ -144,15 +144,15 @@ async function removeWorkspace(w: Settings['workspaces'][number]) {
               </div>
               <p class="m-0 text-xs text-muted" v-if="w.kind === 'repository'">Repository · agents write to <code class="code">cowork/&lt;thread&gt;</code> branches, never to {{ w.branch }} · added by {{ w.addedBy }}</p>
               <p class="m-0 text-xs text-muted" v-else>Folder on a machine · only agents whose runner is on {{ w.host }} can use it · added by {{ w.addedBy }}</p>
-              <p v-for="(p, i) in w.places" :key="i" class="m-0 truncate text-xs text-muted" data-testid="workspace-place" :title="p.location ?? ''">{{ w.kind === 'repository' ? 'Cloned' : 'Used' }} by {{ p.agent }} on {{ p.host ?? 'its runner' }}: <code class="code">{{ p.location }}</code></p>
+              <p v-for="(p, i) in w.places" :key="i" class="m-0 truncate text-xs text-muted" data-testid="folder-place" :title="p.location ?? ''">{{ w.kind === 'repository' ? 'Cloned' : 'Used' }} by {{ p.agent }} on {{ p.host ?? 'its runner' }}: <code class="code">{{ p.location }}</code></p>
             </div>
             <span class="flex shrink-0 flex-col items-end gap-1">
-              <span class="pill" data-testid="workspace-cloned">{{ hosts(w).length ? `${w.kind === 'repository' ? 'cloned' : 'used'} on ${hosts(w).join(', ')}` : w.kind === 'repository' ? 'not cloned yet' : 'not used yet' }}</span>
-              <span v-if="w.cantReach.length" class="pill warn" data-testid="workspace-cant-reach">{{ w.cantReach.length }} agent{{ w.cantReach.length === 1 ? '' : 's' }} can't reach it</span>
+              <span class="pill" data-testid="folder-cloned">{{ hosts(w).length ? `${w.kind === 'repository' ? 'cloned' : 'used'} on ${hosts(w).join(', ')}` : w.kind === 'repository' ? 'not cloned yet' : 'not used yet' }}</span>
+              <span v-if="w.cantReach.length" class="pill warn" data-testid="folder-cant-reach">{{ w.cantReach.length }} agent{{ w.cantReach.length === 1 ? '' : 's' }} can't reach it</span>
             </span>
-            <Button v-if="s.canEdit" variant="toolbar-icon-danger" size="toolbar" :aria-label="`Remove ${w.name}`" @click="removeWorkspace(w)"><X :size="14" /></Button>
+            <Button v-if="s.canEdit" variant="toolbar-icon-danger" size="toolbar" :aria-label="`Remove ${w.name}`" @click="removeFolder(w)"><X :size="14" /></Button>
           </div>
-          <form v-if="adding" class="row flex flex-col gap-2" data-testid="workspace-form" @submit.prevent="addWorkspace">
+          <form v-if="adding" class="row flex flex-col gap-2" data-testid="folder-form" @submit.prevent="addFolder">
             <div class="flex gap-1.5">
               <Button type="button" size="sm" :variant="wsKind === 'repository' ? 'secondary' : 'ghost'" @click="wsKind = 'repository'"><GitBranch :size="14" />Repository</Button>
               <Button type="button" size="sm" :variant="wsKind === 'folder' ? 'secondary' : 'ghost'" @click="wsKind = 'folder'"><Folder :size="14" />Folder</Button>

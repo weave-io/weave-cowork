@@ -107,6 +107,6 @@ public class RunnerWorkspaceTests
         await TheRunnerReportsItsWorktree(w, thread, d);
 
         var settings = await w.Alex.Http.GetFromJsonAsync<JsonElement>($"/api/projects/{w.Project}");
-        Assert.Equal("testbox", settings.GetProperty("workspaces")[0].GetProperty("places")[0].GetProperty("host").GetString());
+        Assert.Equal("testbox", settings.GetProperty("folders")[0].GetProperty("places")[0].GetProperty("host").GetString());
     }
 }
