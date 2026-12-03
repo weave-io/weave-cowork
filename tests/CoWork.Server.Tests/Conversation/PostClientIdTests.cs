@@ -106,6 +106,18 @@ public class PostClientIdTests
     }
 
     [Fact]
+    public async Task Post_SentAgainAfterItWasDeleted_IsRefusedAsGone()
+    {
+        using var w = await CheckoutAppWithAlexAndRosa();
+        var first = await IdOf(await Send(w.Rosa, w.Channel, "Rounding happens per line, not on the total.", "c-gone"));
+        (await w.Alex.Http.DeleteAsync($"/api/posts/{first}")).EnsureSuccessStatusCode();
+
+        var again = await Send(w.Rosa, w.Channel, "Rounding happens per line, not on the total.", "c-gone");
+
+        Assert.Equal(HttpStatusCode.Gone, again.StatusCode);
+    }
+
+    [Fact]
     public async Task Post_WithAClientIdLongerThan64Characters_IsRefused()
     {
         using var w = await CheckoutAppWithAlexAndRosa();

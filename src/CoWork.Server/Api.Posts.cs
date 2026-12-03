@@ -43,6 +43,8 @@ public static partial class Api
             // the same client id for another channel or thread: a broken client, not a repeated send
             if (postId is null) return Err(409, "That message was already sent somewhere else.");
             using var c2 = db.Open();
+            // sent again after someone deleted it: it isn't posted again, and the browser says why
+            if (Q.Post(c2, postId.Value) is null) return Err(410, "That message was deleted.");
             return Results.Ok(Q.FullPostDto(c2, postId.Value));
         });
 
