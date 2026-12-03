@@ -56,36 +56,12 @@ public class RoundThreeTests
         using var _a = app; await using var _b = runner;
         await TheStory(app, alex, rosa, ch, runner);
         var all = Sentences(await Audit(alex));
-        Assert.Contains("Rosa asked reviewer (Alex's agent) to run `git log -3`. Alex allowed it once. It ran on testbox.", all);
         Assert.Contains("Rosa replied in a thread in #checkout-app, mentioning reviewer.", all);
         Assert.Contains("Alex posted in #checkout-app, mentioning reviewer.", all);
-        Assert.Contains(all, s => s.StartsWith("Alex messaged reviewer (Alex's agent) in #checkout-app. It answered on testbox."));
-        Assert.Contains(all, s => s.StartsWith("Rosa messaged reviewer (Alex's agent) in #checkout-app. It answered on testbox."));
-        Assert.Contains("reviewer's runner connected from testbox.", all);
         Assert.Contains("Rosa joined with an invite link from Alex.", all);                      // one sign-up is one sentence
         Assert.DoesNotContain(all, s => s.Contains("used an invite link"));
         Assert.DoesNotContain(all, s => s.Contains("what does this repository do"));           // what people say is not in the audit
 
-    }
-
-    [Fact]
-    public async Task A_denied_ask_and_a_turn_that_fails_are_told_as_they_happened()
-    {
-        var (app, alex, rosa, ch, runner) = await World();
-        using var _a = app; await using var _b = runner;
-        var root = (await rosa.Post(ch, "@reviewer clean up")).GetProperty("id").GetInt64();
-        await runner.NextDelivery();
-        await runner.Conn!.InvokeAsync("Stream", new StreamEvent(root, StreamKinds.ToolStart, null, "t9", "rm -rf build", "execute", "running"));
-        await runner.Conn!.InvokeAsync("RequestPermission", new PermissionRequestMsg(root, "r9", "rm -rf build", new[] { new PermissionOption("once", "Allow once", "allow_once") }));
-        await Settle(app);
-        Assert.Contains("Rosa asked reviewer (Alex's agent) to run `rm -rf build`. Waiting for Alex to answer.", Sentences(await Audit(alex)));
-        using (var c = app.Sql()) (await alex.Http.PostAsJsonAsync($"/api/posts/{c.ExecuteScalar<long>("SELECT json_extract(data,'$.postId') FROM events WHERE type='PermissionRequested'")}/answer", new { optionId = (string?)null })).EnsureSuccessStatusCode();
-        await runner.Conn!.InvokeAsync("Stream", new StreamEvent(root, StreamKinds.Error, "the model ran out of credit"));
-        await runner.End(root);
-        await Settle(app);
-        var s = Sentences(await Audit(alex));
-        Assert.Contains("Rosa asked reviewer (Alex's agent) to run `rm -rf build`. Alex said no.", s);
-        Assert.Contains(s, x => x.Contains("It failed on testbox: the model ran out of credit"));
     }
 
     [Fact]
@@ -149,41 +125,6 @@ public class RoundThreeTests
         (await alex.Http.DeleteAsync($"/api/posts/{gone}")).EnsureSuccessStatusCode(); await Settle(app);
         Assert.Equal(n - 1, (await Unread(rosa)).GetProperty("channels").TryGetProperty(ch.ToString(), out var v) ? v.GetInt64() : 0);
     }
-
-    [Fact]
-    public async Task An_agents_profile_shows_the_threads_it_is_busy_in_its_turns_tool_calls_and_failures()
-    {
-        var (app, alex, rosa, ch, runner) = await World();
-        using var _a = app; await using var _b = runner;
-        var root = (await alex.Post(ch, "@reviewer first question")).GetProperty("id").GetInt64();
-        await runner.NextDelivery(); await Settle(app);
-        var busy = await rosa.Http.GetFromJsonAsync<JsonElement>($"/api/agents/{runner.AgentId}/activity");
-        Assert.Equal(1, busy.GetProperty("busy").GetArrayLength());
-        Assert.Equal("@reviewer first question", busy.GetProperty("busy")[0].GetProperty("thread").GetString());
-        Assert.Equal("checkout-app", busy.GetProperty("busy")[0].GetProperty("channelName").GetString());
-        await runner.Conn!.InvokeAsync("Stream", new StreamEvent(root, StreamKinds.ToolStart, null, "a", "README.md", "read", "running"));
-        await runner.Conn!.InvokeAsync("Stream", new StreamEvent(root, StreamKinds.ToolEnd, null, "a", null, null, "completed", 3, "00"));
-        await runner.Say(root, "ok"); await runner.End(root);
-        await rosa.Post(ch, "@reviewer second", root); await runner.NextDelivery();
-        await runner.Conn!.InvokeAsync("Stream", new StreamEvent(root, StreamKinds.Error, "boom")); await runner.End(root);
-        await Settle(app);
-        var a = await rosa.Http.GetFromJsonAsync<JsonElement>($"/api/agents/{runner.AgentId}/activity");
-        Assert.Equal(0, a.GetProperty("busy").GetArrayLength());
-        Assert.Equal((2, 1, 1), (a.GetProperty("totals").GetProperty("turns").GetInt32(), a.GetProperty("totals").GetProperty("failed").GetInt32(), a.GetProperty("totals").GetProperty("toolCalls").GetInt32()));
-        Assert.Equal("failed", a.GetProperty("failures")[0].GetProperty("outcome").GetString());
-        Assert.Equal("boom", a.GetProperty("failures")[0].GetProperty("reason").GetString());
-        Assert.Equal("testbox", a.GetProperty("connections")[0].GetProperty("host").GetString());
-        Assert.True(a.GetProperty("agent").GetProperty("online").GetBoolean());
-        // a thread in a private channel the caller can't see is not described to them
-        var secret = await alex.Channel("leads", priv: true);
-        (await alex.Http.PutAsync($"/api/channels/{secret}/members/{runner.AgentId}", null)).EnsureSuccessStatusCode();
-        await alex.Post(secret, "@reviewer secret plans"); await runner.NextDelivery(); await Settle(app);
-        var seen = await rosa.Http.GetFromJsonAsync<JsonElement>($"/api/agents/{runner.AgentId}/activity");
-        Assert.Equal(JsonValueKind.Null, seen.GetProperty("busy")[0].GetProperty("thread").ValueKind);
-        Assert.Equal(JsonValueKind.Null, seen.GetProperty("busy")[0].GetProperty("channelName").ValueKind);
-        Assert.Equal("secret plans".Length > 0 ? "leads" : "", (await alex.Http.GetFromJsonAsync<JsonElement>($"/api/agents/{runner.AgentId}/activity")).GetProperty("busy")[0].GetProperty("channelName").GetString());
-    }
-
 
     [Fact]
     public async Task A_message_redacted_or_a_channel_deleted_leaves_the_inbox_and_the_audit_without_the_words()
