@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { store } from '../store'
-import { post } from '../api'
+import { send as sendMessage } from '../sending'
 import { X, Hash, Maximize2 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import Composer from './Composer.vue'
@@ -27,9 +27,10 @@ watch(() => canvas.request, req => {
   canvas.request = null
   router.push({ path: threadPath(store.feed.channelId, req.threadId), query: { a: String(req.id) } })
 })
+// the reply waits at the end of the thread until the server has it (sending.ts)
 async function send(text: string) {
-  if (!t.value) return
-  await post(`/channels/${store.feed.channelId}/posts`, { body: text, threadId: t.value.rootId })
+  if (!t.value || store.feed.channelId == null) return
+  await sendMessage(store.feed.channelId, t.value.rootId, text)
 }
 </script>
 <template>
@@ -47,6 +48,6 @@ async function send(text: string) {
       <SessionLines :agents="t.agents" :started-by="t.startedBy" />
     </div>
     <ThreadConversation :thread="t" />
-    <Composer placeholder="Reply in thread… use @ to mention an agent" @send="send" />
+    <Composer placeholder="Reply in thread… use @ to mention an agent" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send" />
   </aside>
 </template>

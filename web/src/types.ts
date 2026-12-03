@@ -31,6 +31,8 @@ export interface Post {
   threadTitle?: string | null
   /** the position of the last event that changed this post: of two copies, the higher one is newer */
   position?: number
+  /** the id its author's browser gave it before sending it (sending.ts): the same post however often it was sent */
+  clientId?: string | null
 }
 export interface ThreadStatus { state: 'starting' | 'working' | 'waiting' | 'done'; waitingForId: number | null; waitingFor: string | null; outcome: string | null; outcomePostId: number | null }
 export interface ThreadAgent {

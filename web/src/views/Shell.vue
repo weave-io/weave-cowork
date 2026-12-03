@@ -2,7 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { store, currentChannel, openChannel, openThread, openModal, closeModal, markRead, markThreadRead } from '../store'
-import { post } from '../api'
+import { send as sendMessage, outgoingIn } from '../sending'
+import OutgoingPost from '../components/OutgoingPost.vue'
 import Sidebar from '../components/Sidebar.vue'
 import PostItem from '../components/PostItem.vue'
 import Composer from '../components/Composer.vue'
@@ -105,7 +106,8 @@ watch(() => [searching.value ? null : store.feed.thread?.rootId ?? null, store.f
 watch(() => [searching.value ? null : store.feed.channelId, store.unread.channels[String(store.feed.channelId)] ?? 0] as const, ([id, n]) => { if (id != null && n > 0) markRead(id) }, { immediate: true })
 
 const posts = computed(() => store.feed.posts)
-watch(() => [posts.value.length, store.feed.channelId], async () => {
+const outgoing = computed(() => outgoingIn(store.feed.channelId, null))
+watch(() => [posts.value.length, outgoing.value.length, store.feed.channelId], async () => {
   await nextTick(); if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
 }, { flush: 'post' })
 
@@ -126,10 +128,13 @@ const goProject = (id: number) => { navOpen.value = false; router.push(`/p/${id}
 const openT = (rootId: number) => router.push(`/c/${store.feed.channelId}/t/${rootId}`)
 const closeT = () => router.push(`/c/${store.feed.channelId}`)
 
+// the composer is free at once: the message waits at the end of the channel until the server has it (sending.ts)
 async function send(text: string) {
-  const p = await post(`/channels/${store.feed.channelId}/posts`, { body: text })
-  // a post that mentions an agent starts a thread on it: open it
-  if (p.hasThread) openT(p.id)
+  const ch = store.feed.channelId
+  if (ch == null) return
+  const p = await sendMessage(ch, null, text)
+  // a post that mentions an agent starts a thread on it: open it (if the channel is still the one showing)
+  if (p?.hasThread && store.feed.channelId === ch) openT(p.id)
 }
 </script>
 <template>
@@ -172,10 +177,11 @@ async function send(text: string) {
             </header>
             <VoiceRoom v-if="currentChannel.kind === 'voice'" :channel-id="currentChannel.id" />
             <div v-else ref="scroller" class="thin-scrollbar min-h-0 flex-1 overflow-auto px-1.5 pt-2.5 pb-1.5" data-testid="feed">
-              <EmptyState v-if="!posts.length && !store.loadingFeed" :icon="MessageSquareText" :title="`No posts in #${currentChannel.name} yet`" description="Say something to get it started." class="mt-10" />
+              <EmptyState v-if="!posts.length && !outgoing.length && !store.loadingFeed" :icon="MessageSquareText" :title="`No posts in #${currentChannel.name} yet`" description="Say something to get it started." class="mt-10" />
               <PostItem v-for="p in posts" :key="p.id" :post="p" @open-thread="openT" />
+              <OutgoingPost v-for="m in outgoing" :key="m.clientId" :message="m" />
             </div>
-            <Composer v-if="currentChannel.kind !== 'voice'" :placeholder="`Message #${currentChannel.name}`" @send="send" />
+            <Composer v-if="currentChannel.kind !== 'voice'" :placeholder="`Message #${currentChannel.name}`" :channel-id="currentChannel.id" :thread-id="null" @send="send" />
           </template>
           <EmptyState v-else :icon="Hash" title="Pick a channel" description="Or create one with +." class="flex-1" />
         </main>
