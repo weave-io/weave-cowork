@@ -66,18 +66,42 @@ No functionality is built until the user has seen it and decided.
 
 Bug fixes and refactors that change nothing anyone sees don't need a prototype. They still go through a PR (below).
 
+## Who decides what
+
+The user decides CoWork's functional and architectural direction: what gets built, how it should work for people, and
+the architecture's big choices (they answer the prototypes and the unknowns above). Everything after that is the
+agents' job, without the user: building, checking, opening, watching and merging PRs, and finding and fixing bugs. Don't
+ask the user to review a PR, approve a merge or say "go on" once a direction is decided; ask only when a genuinely new
+functional or architectural question comes up.
+
 ## Pull requests
 
+- **Agents drive every PR from start to merge.** An agent opens it, watches it (`gh pr checks --watch --interval 60`),
+  fixes what fails or conflicts, and **merges it as soon as it's green** with the checks below. Then the next piece of
+  work starts. Nobody waits for a person's review.
 - **One PR, one logical piece of functionality**: a brief's slice, a fix, a refactor. Not a pile of unrelated changes,
   and not half a feature. A refactor that a feature needs goes in its own PR first.
 - **No PR without screenshots** of the real app showing what changed (dark and light where it matters), in the PR
   description and under `docs/screens/<brief>/`. Look at them before posting. A change with nothing to see (a
   refactor, CI, docs) says so and shows the checks instead.
-- **Green before review:** the PR's checks pass (build, `dotnet test`, `bun run test`, the type check) and the live
-  checks for what it touches were run, with the result in the description. Don't open a PR to find out whether CI passes.
+- **Green means:** the PR's CI checks pass (build, `dotnet test`, `bun run test`, the type check, the web build) and the
+  live checks for what it touches were run, with the result in the description. Don't open a PR to find out whether CI
+  passes: run the checks first.
 - **Small commits inside the PR**, each with its tests. Commit messages say what and why. Work on a branch; `main`
   only moves by merged PRs.
 - **The description says** what it does, why, how it was checked, and what's not done.
+
+## Bugs
+
+Every bug, whoever finds or reports it, goes through the same triage, in **its own Fleet session** (start one with
+`fleet_session_start` or Fleet's API; don't fix it inside the work where you found it):
+
+1. **Reproduce it** before changing anything: the steps, the input, what happens and what should happen.
+2. **Find the root cause** in the code, with evidence (a test, a log, a trace), not a guess.
+3. **Write a test that fails** for that reason. No fix lands without one.
+4. **Fix it**, with enough tests around it that it can't come back unnoticed.
+5. **Open a PR, watch it, merge it when it's green**, as for any PR. The description says the cause, the failing test and
+   the fix.
 
 ## Domain language and boundaries (domain-driven design)
 
@@ -137,7 +161,7 @@ about the domain).
   builders named in the domain's language (`AnIdleSandbox()`, `ThreadStartedBy(rosa)`), not a long shared setup.
 - **Test files by bounded context and unit**, not by brief or round.
 - **No wall-clock waits.** Wait on signals (a hub message, a row, a process exit), with a generous timeout.
-- **Every bug fix starts with a test that fails** for the reason the bug happened.
+- **Every bug fix starts with a test that fails** for the reason the bug happened (see Bugs).
 
 ## Rules for building with agents
 
