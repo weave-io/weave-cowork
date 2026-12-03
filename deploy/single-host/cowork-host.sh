@@ -4,6 +4,12 @@
 #
 #   deploy/single-host/cowork-host.sh install --url https://cowork.example.ts.net   # once; the address people open
 #   deploy/single-host/cowork-host.sh person add alex@lumen.example "Alex Morgan"  # a sign-in for each person (prints a password)
+#
+#   Or sign people in through an OpenID Connect provider you already run, instead of Dex (then `person add` is the provider's job):
+#   deploy/single-host/cowork-host.sh install --url https://cowork.example.ts.net --oidc-authority https://login.example.com \
+#     --oidc-client-id cowork --oidc-client-secret …   # or COWORK_HOST_OIDC_AUTHORITY, _CLIENT_ID, _CLIENT_SECRET in the environment
+#   `install --dex` goes back to Dex.
+#
 #   deploy/single-host/cowork-host.sh pool XXXX-XXXX                               # after Where agents run → Add a pool
 #   deploy/single-host/cowork-host.sh copilot-login                                # optional: GitHub Copilot as the model provider (interactive)
 #   LIVEKIT_URL=wss://… LIVEKIT_API_KEY=… LIVEKIT_API_SECRET=… deploy/single-host/cowork-host.sh voice   # optional: voice channels
@@ -11,13 +17,14 @@
 #
 # What it sets up:
 # - Dex (an OpenID Connect provider) with one sign-in per person you add; it listens on 127.0.0.1:5556 under <url>/dex.
+#   Not with --oidc-authority: then the server signs people in through that provider and nothing serves <url>/dex.
 # - The CoWork server on 127.0.0.1:5880, data in ~/.local/share/cowork-host/data, signing people in through Dex.
 # - A pool (rootless podman) that starts a sandbox per thread from cowork-sandbox-opencode:2.4.1, built here.
 # Nothing listens on a public interface. Put HTTPS in front that serves <url>/ from 127.0.0.1:5880 and <url>/dex from
 # 127.0.0.1:5556/dex and sets X-Forwarded-Proto: for example `cowork-host.sh tailscale-serve` on a Tailscale node, or Caddy.
 set -euo pipefail
 
-REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CONF="$HOME/.config/cowork-host"
 DATA="$HOME/.local/share/cowork-host"
 UNITS="$HOME/.config/systemd/user"
@@ -29,6 +36,8 @@ export PATH="$HOME/.dotnet:$HOME/.bun/bin:$HOME/.local/bin:$PATH"
 say() { printf '\n== %s\n' "$*"; }
 die() { echo "$*" >&2; exit 1; }
 need_conf() { [ -f "$CONF/host.env" ] || die "Not installed yet: run $0 install --url https://…"; . "$CONF/host.env"; }
+uses_dex() { [ -z "${OIDC_AUTHORITY:-}" ]; }   # after need_conf: no provider of your own means Dex signs people in
+dex_units() { uses_dex && echo cowork-dex; return 0; }
 
 dex_config() {   # writes Dex's config from host.env and the people file
   need_conf
@@ -54,6 +63,10 @@ dex_config() {   # writes Dex's config from host.env and the people file
 
 write_units() {
   mkdir -p "$UNITS"
+  if ! uses_dex; then
+    systemctl --user disable --now cowork-dex.service >/dev/null 2>&1 || true
+    rm -f "$UNITS/cowork-dex.service"
+  else
   cat > "$UNITS/cowork-dex.service" <<EOF
 [Unit]
 Description=Weave CoWork sign-in (Dex)
@@ -65,6 +78,7 @@ Restart=on-failure
 [Install]
 WantedBy=default.target
 EOF
+  fi
   cat > "$UNITS/cowork-server.service" <<EOF
 [Unit]
 Description=Weave CoWork server
@@ -106,11 +120,62 @@ build() {
   "$REPO/deploy/sandbox/fetch-opencode.sh" "$HOME/.local/bin/opencode"   # the host's own copy, for copilot-login
 }
 
-cmd_install() {
-  local url=""
-  while [ $# -gt 0 ]; do case "$1" in --url) url="${2%/}"; shift 2;; *) die "Unknown option $1";; esac; done
+# Writes host.env and server.env from install's options, keeping what an earlier install chose unless an option changes it.
+configure() {
+  local url="" dex=""
+  local authority="${COWORK_HOST_OIDC_AUTHORITY:-}" client_id="${COWORK_HOST_OIDC_CLIENT_ID:-}" client_secret="${COWORK_HOST_OIDC_CLIENT_SECRET:-}"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --url) url="${2%/}"; shift 2;;
+      --oidc-authority) authority="${2%/}"; shift 2;;
+      --oidc-client-id) client_id="$2"; shift 2;;
+      --oidc-client-secret) client_secret="$2"; shift 2;;
+      --dex) dex=1; shift;;
+      *) die "Unknown option $1";;
+    esac
+  done
   [ -n "$url" ] || [ -f "$CONF/host.env" ] || die "Give the address people will open: $0 install --url https://…"
+  [ -z "$dex" ] || [ -z "$authority" ] || die "Choose one: --dex, or --oidc-authority for a provider of your own."
+  if [ -n "$authority" ]; then
+    [ -n "$client_id" ] || die "Give the client id CoWork has at $authority: --oidc-client-id …"
+    case "$authority" in https://*) ;; *) die "The OIDC authority must be an https:// address: $authority";; esac
+  fi
+  case "$authority$client_id$client_secret" in *[[:space:]\"\'\\]*) die "OIDC settings can't contain spaces, quotes or backslashes.";; esac
   mkdir -p "$CONF" "$DATA/data" "$CONF/runner"; chmod 700 "$CONF"
+
+  local COWORK_URL="" CLIENT_SECRET="" OIDC_AUTHORITY="" OIDC_CLIENT_ID="" OIDC_CLIENT_SECRET=""
+  [ ! -f "$CONF/host.env" ] || . "$CONF/host.env"
+  [ -z "$url" ] || COWORK_URL="$url"
+  [ -n "$CLIENT_SECRET" ] || CLIENT_SECRET="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"   # Dex's client secret
+  if [ -n "$dex" ]; then OIDC_AUTHORITY="" OIDC_CLIENT_ID="" OIDC_CLIENT_SECRET=""
+  elif [ -n "$authority" ]; then OIDC_AUTHORITY="$authority" OIDC_CLIENT_ID="$client_id" OIDC_CLIENT_SECRET="$client_secret"
+  fi
+  (umask 077; printf 'COWORK_URL=%s\nCLIENT_SECRET=%s\nOIDC_AUTHORITY=%s\nOIDC_CLIENT_ID=%s\nOIDC_CLIENT_SECRET=%s\n' \
+    "$COWORK_URL" "$CLIENT_SECRET" "$OIDC_AUTHORITY" "$OIDC_CLIENT_ID" "$OIDC_CLIENT_SECRET" > "$CONF/host.env")
+
+  local voice=""; voice="$(grep -E '^(LIVEKIT_|COWORK_COPILOT_AUTH=)' "$CONF/server.env" 2>/dev/null || true)"   # kept across installs
+  {
+    echo "COWORK_DATA=$DATA/data"
+    echo "ASPNETCORE_URLS=http://127.0.0.1:5880"
+    if [ -n "$OIDC_AUTHORITY" ]; then
+      echo "COWORK_OIDC__AUTHORITY=$OIDC_AUTHORITY"
+      echo "COWORK_OIDC__CLIENTID=$OIDC_CLIENT_ID"
+      echo "COWORK_OIDC__CLIENTSECRET=$OIDC_CLIENT_SECRET"
+    else
+      echo "COWORK_OIDC__AUTHORITY=$COWORK_URL/dex"
+      echo "COWORK_OIDC__CLIENTID=cowork"
+      echo "COWORK_OIDC__CLIENTSECRET=$CLIENT_SECRET"
+    fi
+    echo "DOTNET_ROOT=$HOME/.dotnet"
+    [ -z "$voice" ] || echo "$voice"
+  } > "$CONF/server.env.new"
+  chmod 600 "$CONF/server.env.new"; mv "$CONF/server.env.new" "$CONF/server.env"
+  touch "$CONF/people.tsv"; chmod 600 "$CONF/people.tsv"
+}
+
+cmd_install() {
+  configure "$@"
+  need_conf
 
   say "Packages (sudo): podman, git, curl, python3-bcrypt, unzip; and lingering, so the services run without a login"
   sudo apt-get update -qq
@@ -127,40 +192,31 @@ cmd_install() {
     curl -fsSL https://bun.sh/install | bash >/dev/null
   fi
 
-  if [ ! -f "$CONF/host.env" ]; then
-    printf 'COWORK_URL=%s\nCLIENT_SECRET=%s\n' "$url" "$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')" > "$CONF/host.env"
-  elif [ -n "$url" ]; then
-    sed -i "s|^COWORK_URL=.*|COWORK_URL=$url|" "$CONF/host.env"
-  fi
-  chmod 600 "$CONF/host.env"; . "$CONF/host.env"
-  local voice=""; voice="$(grep -E '^(LIVEKIT_|COWORK_COPILOT_AUTH=)' "$CONF/server.env" 2>/dev/null || true)"   # kept across installs
-  cat > "$CONF/server.env" <<EOF
-COWORK_DATA=$DATA/data
-ASPNETCORE_URLS=http://127.0.0.1:5880
-COWORK_OIDC__AUTHORITY=$COWORK_URL/dex
-COWORK_OIDC__CLIENTID=cowork
-COWORK_OIDC__CLIENTSECRET=$CLIENT_SECRET
-DOTNET_ROOT=$HOME/.dotnet
-EOF
-  [ -z "$voice" ] || echo "$voice" >> "$CONF/server.env"
-  chmod 600 "$CONF/server.env"
-  touch "$CONF/people.tsv"; chmod 600 "$CONF/people.tsv"
-
   build
-  podman pull -q "$DEX_IMAGE" >/dev/null
-  dex_config
+  if uses_dex; then podman pull -q "$DEX_IMAGE" >/dev/null; dex_config; fi
   write_units
-  systemctl --user enable --now cowork-dex.service cowork-server.service >/dev/null
+  systemctl --user enable --now $(dex_units) cowork-server.service >/dev/null
   for _ in $(seq 60); do curl -fs -o /dev/null http://127.0.0.1:5880/api/setup/status && break; sleep 1; done
   curl -fs -o /dev/null http://127.0.0.1:5880/api/setup/status || die "The server didn't start: $0 logs server"
 
   say "Installed. Next:"
+  if uses_dex; then
   cat <<EOF
   1. HTTPS in front, serving $COWORK_URL/ from 127.0.0.1:5880 and $COWORK_URL/dex from 127.0.0.1:5556/dex
      (on a Tailscale node: $0 tailscale-serve).
   2. A sign-in for yourself: $0 person add you@example.com "Your Name"
   3. Open $COWORK_URL and set the server up: the first person to arrive is its admin. Invite the others with links,
      and add each of them here too ($0 person add …).
+EOF
+  else
+  cat <<EOF
+  1. HTTPS in front, serving $COWORK_URL/ from 127.0.0.1:5880 (on a Tailscale node: $0 tailscale-serve).
+  2. At $OIDC_AUTHORITY, the client $OIDC_CLIENT_ID allows the redirect $COWORK_URL/signin-oidc and the scopes openid, profile
+     and email, and each person who will use CoWork has an account there.
+  3. Open $COWORK_URL and set the server up: the first person to arrive is its admin. Invite the others with links.
+EOF
+  fi
+  cat <<EOF
   4. For team templates: server menu → Where agents run → Add a pool, then $0 pool XXXX-XXXX
   5. For the agents' models: $0 copilot-login (GitHub Copilot signed in here), or Server settings → Models with an API key.
 EOF
@@ -170,6 +226,7 @@ cmd_person() {
   [ "${1:-}" = "add" ] || die "Usage: $0 person add <email> [\"Display name\"]"
   local email="${2:?email}" name="${3:-${2%@*}}"
   need_conf
+  uses_dex || die "People sign in through $OIDC_AUTHORITY: give them an account there, then an invite link from CoWork."
   grep -q "^${email}"$'\t' "$CONF/people.tsv" 2>/dev/null && die "$email can already sign in."
   local pw hash id
   pw="$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 16)"
@@ -247,9 +304,14 @@ A tailnet admin turns on MagicDNS, HTTPS Certificates (admin console, DNS) and S
   case " $certs " in *" ${COWORK_URL#https://} "*) ;; *) echo "Note: $COWORK_URL isn't this machine's certificate name ($certs)." >&2;; esac
   timeout 60 sudo tailscale serve --bg --https=443 http://127.0.0.1:5880 \
     || die "tailscale serve didn't finish. If it asked for Serve to be turned on, a tailnet admin does that at the link it printed."
-  timeout 60 sudo tailscale serve --bg --https=443 --set-path=/dex http://127.0.0.1:5556/dex || die "tailscale serve for /dex didn't finish."
+  if uses_dex; then
+    timeout 60 sudo tailscale serve --bg --https=443 --set-path=/dex http://127.0.0.1:5556/dex || die "tailscale serve for /dex didn't finish."
+  fi
   sudo tailscale serve status
 }
+
+# Sourced (as its check does), the script only defines its functions.
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 
 case "${1:-}" in
   install) shift; cmd_install "$@";;
@@ -263,12 +325,12 @@ case "${1:-}" in
   status) systemctl --user --no-pager status cowork-dex cowork-server cowork-pool 2>/dev/null | grep -E '●|Active:' || true;;
   logs) journalctl --user --no-pager -n 80 -u "cowork-${2:-server}";;
   stop) systemctl --user stop cowork-pool cowork-server cowork-dex 2>/dev/null || true;;
-  start) systemctl --user start cowork-dex cowork-server; systemctl --user try-restart cowork-pool 2>/dev/null || true;;
+  start) need_conf; systemctl --user start $(dex_units) cowork-server; systemctl --user try-restart cowork-pool 2>/dev/null || true;;
   uninstall)
     systemctl --user disable --now cowork-pool cowork-server cowork-dex 2>/dev/null || true
     podman ps -aq --filter label=cowork.pool | xargs -r podman rm -f >/dev/null
     podman volume ls -q --filter label=cowork.pool | xargs -r podman volume rm >/dev/null
     rm -f "$UNITS"/cowork-{dex,server,pool}.service; systemctl --user daemon-reload
     echo "Services and sandboxes removed. Data is still in $DATA and settings in $CONF: delete them to start again.";;
-  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
+  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
 esac
