@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace CoWork.Runner.Tests;
+namespace CoWork.Runner.Tests.Sandboxing;
 
 /// <summary>
 /// The pool talking to a stand-in server over the real pool protocol, with a stand-in podman: a script that keeps containers and volumes as files
@@ -22,11 +22,21 @@ public class PoolLinkTests : IAsyncDisposable
     PoolLink? _pool;
 
     [Fact]
+    public async Task Create_ASandbox_ReportsItRunning()
+    {
+        await APoolConnectedToTheServer();
+
+        await Send(new CreateSandbox(ASpec("sb-7", token: "first-token")));
+
+        Assert.Equal(SandboxStates.Running, (await _heard.NextReport()).State);
+    }
+
+    [Fact]
     public async Task Create_SentTwiceForTheSameSandbox_LeavesOneContainerStartedWithTheLatestToken()
     {
         var pool = await APoolConnectedToTheServer();
         await Send(new CreateSandbox(ASpec("sb-7", token: "first-token")));
-        Assert.Equal(SandboxStates.Running, (await _heard.NextReport()).State);
+        await _heard.NextReport();
 
         await Send(new CreateSandbox(ASpec("sb-7", token: "second-token")));
         var second = await _heard.NextReport();
