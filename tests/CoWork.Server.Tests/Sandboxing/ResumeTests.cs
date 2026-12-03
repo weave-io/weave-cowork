@@ -115,14 +115,14 @@ public class ResumeTests
     }
 
     [Fact]
-    public async Task ResumeCard_SaysItResumedFromTheSandboxTemplateOnItsVolume()
+    public async Task ResumeCard_SaysItResumedFromTheSandboxTemplateOnItsWorkspace()
     {
         await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
 
         await using var again = await AResumedSandbox(w);
         await again.NextDelivery();
 
-        Assert.StartsWith("Resumed the sandbox from `cowork-sandbox-opencode:2.4.1` on its volume", TeamAgentWorld.Step(LatestCard(w), "container"));
+        Assert.StartsWith("Resumed the sandbox from `cowork-sandbox-opencode:2.4.1` on its workspace", TeamAgentWorld.Step(LatestCard(w), "container"));
     }
 
     [Fact]

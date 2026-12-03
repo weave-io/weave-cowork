@@ -188,6 +188,8 @@ public class EgressAskTests
             (await Answer(w.Rosa, askId, "thread")).EnsureSuccessStatusCode();
             await w.Pool.Next<AllowEgress>();
             await box.End();
+            await box.NextDelivery();                             // "Try again"
+            await box.End();
         }
         await w.Suspended(spec);
 
