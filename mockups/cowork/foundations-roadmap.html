@@ -124,7 +124,7 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
     <p class="lead">Five stages. Each one rests on the one before it: collaboration features need messages people trust, and those need agents that start, pause and come back reliably wherever they run. Stage 1 is the only one planned in detail; the others get planned when we reach them, with what stage 1 taught us.</p>
     <div class="stages">
       <div class="stage now"><div class="n">1</div><div><b>Agents that run anywhere, reliably</b> <span class="pill info">now</span>
-        <p>Harden the podman pool, publish the provider contract, prove it with a check suite and a second provider (Kubernetes), and let rules choose where a thread runs. Seven briefs, below.</p></div></div>
+        <p>Harden the podman pool, publish the pool contract, prove it with a check suite and a second kind of pool (Kubernetes), and let rules choose where a thread runs. Seven briefs, below.</p></div></div>
       <div class="stage"><div class="n">2</div><div><b>Messages that never get lost</b>
         <p>Client message ids and idempotent posts, a send queue that survives going offline, clear states (Sending…, Waiting to send, Didn't send · Try again), drafts per thread. The lost-message bug itself is fixed sooner, on its own (decision 5).</p></div></div>
       <div class="stage"><div class="n">3</div><div><b>Knowing who's there</b>
@@ -134,12 +134,12 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
       <div class="stage"><div class="n">5</div><div><b>Collaboration</b>
         <p>From the collaboration plan: quote in thread, annotate pages, documents through an MCP gateway, your own harness as you, and scribe's library.</p></div></div>
     </div>
-    <div class="callout"><p><b>Order inside stage 1:</b> hardening first, because every later brief stands on today's pool. Then the contract and its checks, before any new provider, so the second provider is written against something fixed. The first cloud provider (AWS Fargate) comes after the Kubernetes one and needs a test account (decision 4).</p></div>
+    <div class="callout"><p><b>Order inside stage 1:</b> hardening first, because every later brief stands on today's pool. Then the contract and its checks, before any new kind of pool, so the second kind is written against something fixed. The first cloud pool (AWS Fargate) comes after the Kubernetes one and needs a test account (decision 4).</p></div>
   </section>
 
   <!-- ============ TODAY ============ -->
   <section id="today" hidden>
-    <p class="lead">Read from the code on 3 December 2026 (<code>Protocol.cs</code>, <code>Pool.cs</code>, <code>Sandboxes.cs</code>, <code>Dispatcher.cs</code>) and the build log's open items. More is there than missing: the shape is right, but the contract is implicit and only one provider exists.</p>
+    <p class="lead">Read from the code on 3 December 2026 (<code>Protocol.cs</code>, <code>Pool.cs</code>, <code>Sandboxes.cs</code>, <code>Dispatcher.cs</code>) and the build log's open items. More is there than missing: the shape is right, but the contract is implicit and only one pool exists.</p>
     <div class="tablewrap gap"><table>
       <tr><th>Area</th><th>Today</th><th>Brief</th></tr>
       <tr><td>Commands</td><td><span class="pill ok">built</span> Create, resume, suspend, delete, allow a host, in Agent Substrate's shape; the pool says what it runs when it connects and the server reconciles.</td><td>keep</td></tr>
@@ -147,9 +147,9 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
       <tr><td>A pool goes away</td><td><span class="pill bad">gap</span> The server only notes when it was last seen. Its sandboxes still look running, and their threads wait with nothing saying why. Nobody is told when no pool is online.</td><td>1.1</td></tr>
       <tr><td>Stuck states</td><td><span class="pill warn">partial</span> A sandbox whose pool restarts mid-delete stays <code>deleting</code>.</td><td>1.1</td></tr>
       <tr><td>Versions and features</td><td><span class="pill bad">gap</span> No protocol version. A pool says slots and memory, not what a suspend keeps, what isolation it gives or how it keeps workspaces. The contract lives in one C# file.</td><td>1.2</td></tr>
-      <tr><td>One provider, built in</td><td><span class="pill warn">partial</span> The podman calls sit inside the pool's connection code (<code>PoolLink</code>), so a second provider would copy the connection, retries and reconciling.</td><td>1.2</td></tr>
+      <tr><td>One kind of pool, built in</td><td><span class="pill warn">partial</span> The podman calls sit inside the pool's connection code (<code>PoolLink</code>), so a second kind would copy the connection, retries and reconciling.</td><td>1.2</td></tr>
       <tr><td>Images</td><td><span class="pill warn">partial</span> Templates name an image by tag, so a rebuilt tag changes running templates.</td><td>1.2</td></tr>
-      <tr><td>Proof</td><td><span class="pill bad">gap</span> The promises (no network, only two ways out, a workspace that lasts, no keys inside) are checked by live checks of the whole app, not by a check a provider can run against itself.</td><td>1.3</td></tr>
+      <tr><td>Proof</td><td><span class="pill bad">gap</span> The promises (no network, only two ways out, a workspace that lasts, no keys inside) are checked by live checks of the whole app, not by a check a pool can run against itself.</td><td>1.3</td></tr>
       <tr><td>Network</td><td><span class="pill warn">podman only</span> <code>--network none</code> and two unix sockets per sandbox. Clouds don't share unix sockets between tasks. The thread token is opaque, so a shared proxy couldn't check it itself.</td><td>1.4</td></tr>
       <tr><td>Workspaces</td><td><span class="pill warn">podman only</span> A volume on the pool's disk: a thread can never move to another pool, and a pool that's gone takes its threads' work with it.</td><td>1.5</td></tr>
       <tr><td>Placement</td><td><span class="pill warn">partial</span> The pool with the most free slots wins; no matching of templates or projects to pools.</td><td>1.7</td></tr>
@@ -170,21 +170,21 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
         <dt>Checked by</dt><dd>Server and runner tests, and a live check that stops and restarts a real pool mid-turn.</dd>
       </dl></div>
 
-    <div class="brief"><h3><span class="id">1.2</span> The provider contract, v1 <span class="pill quiet">no screen change</span></h3>
+    <div class="brief"><h3><span class="id">1.2</span> The pool contract, v1 <span class="pill quiet">no screen change</span></h3>
       <div class="demo">The podman pool connects as "podman · protocol 1 · shared kernel · suspend keeps the volume · native workspace". A pool from before still connects as protocol 0 and works.</div>
       <dl>
-        <dt>Builds</dt><dd><ul><li>The provider messages move to their own versioned contract, with a JSON schema generated from it and checked in tests, so a provider can be written in any language.</li>
+        <dt>Builds</dt><dd><ul><li>The pool messages move to their own versioned contract, with a JSON schema generated from it and checked in tests, so a pool can be written in any language.</li>
           <li>Hello carries the version and features: what a suspend keeps (volume, root filesystem, memory), isolation (shared kernel, user kernel, VM), workspace (native, object store), warm pool.</li>
-          <li>The pool's code splits into the part every provider needs (connection, retries, reconciling, state reports: the start of the .NET SDK) and the podman part.</li>
+          <li>The pool's code splits into the part every pool needs (connection, retries, reconciling, state reports: the start of the .NET SDK) and the podman part.</li>
           <li>Templates pin their image by digest.</li></ul></dd>
         <dt>Checked by</dt><dd>All existing tests and the sandbox live checks unchanged; a schema test; an old-protocol pool test.</dd>
       </dl></div>
 
     <div class="brief"><h3><span class="id">1.3</span> The check suite <span class="pill quiet">admin text only</span></h3>
-      <div class="demo"><code>cowork-runner provider test</code> against the podman pool: five promises pass and start and resume times print. Started with networking left on by mistake, "only two ways out" fails, and the server won't place threads on that pool.</div>
+      <div class="demo"><code>cowork-runner pool test</code> against the podman pool: five promises pass and start and resume times print. Started with networking left on by mistake, "only two ways out" fails, and the server won't place threads on that pool.</div>
       <dl>
-        <dt>Builds</dt><dd><ul><li>A probe sandbox that tests from inside: it can't see the host or other sandboxes; it reaches the server and the proxy and nothing else; its workspace survives suspend and resume; its limits hold; it holds no keys (no pool token, no provider keys).</li>
-          <li>The server keeps each provider's last result; a failed check stops placement, a warning shows.</li></ul></dd>
+        <dt>Builds</dt><dd><ul><li>A probe sandbox that tests from inside: it can't see the host or other sandboxes; it reaches the server and the proxy and nothing else; its workspace survives suspend and resume; its limits hold; it holds no keys (no pool token, no pool keys).</li>
+          <li>The server keeps each pool's last result; a failed check stops placement, a warning shows.</li></ul></dd>
         <dt>Checked by</dt><dd>Run in the live checks against podman, and against a deliberately broken pool.</dd>
       </dl></div>
 
@@ -201,42 +201,42 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
       <div class="demo">Rosa's thread suspends on pool-01. pool-01 is removed. Her next message resumes it on pool-02 with her branch, files and the harness's session as they were.</div>
       <dl>
         <dt>Builds</dt><dd><ul><li>An object-store workspace: on suspend the runner packs the worktree and the harness's home into an S3-compatible bucket; on resume it unpacks them and the harness loads its session.</li>
-          <li>A provider says which it uses; a thread on a native workspace stays where it is.</li></ul></dd>
+          <li>A pool says which it uses; a thread on a native workspace stays where it is.</li></ul></dd>
         <dt>Checked by</dt><dd>Locally against MinIO in a container; the check suite's "workspace survives" with the object store.</dd>
       </dl></div>
 
-    <div class="brief"><h3><span class="id">1.6</span> A second provider: Kubernetes <span class="pill quiet">no screen change</span></h3>
-      <div class="demo">A thread runs in an agent-sandbox Sandbox on a local kind cluster, with gVisor where the node has it, suspends and resumes, and the check suite passes. The same provider is meant for EKS, GKE and AKS.</div>
+    <div class="brief"><h3><span class="id">1.6</span> A second kind of pool: Kubernetes <span class="pill quiet">no screen change</span></h3>
+      <div class="demo">A thread runs in an agent-sandbox Sandbox on a local kind cluster, with gVisor where the node has it, suspends and resumes, and the check suite passes. The same pool is meant for EKS, GKE and AKS.</div>
       <dl>
-        <dt>Builds</dt><dd><ul><li>A provider process (on the SDK from 1.2) that creates a SandboxClaim per thread, a persistent volume for the workspace and a NetworkPolicy that allows only the proxy and the server.</li>
+        <dt>Builds</dt><dd><ul><li>A pool process (on the SDK from 1.2) that creates a SandboxClaim per thread, a persistent volume for the workspace and a NetworkPolicy that allows only the proxy and the server.</li>
           <li>It's the test of the contract: anything it needed that the contract didn't have goes back into v1 before v1 is called stable.</li></ul></dd>
         <dt>Checked by</dt><dd>The check suite on kind (memory capped), and one live thread end to end.</dd>
       </dl></div>
 
     <div class="brief"><h3><span class="id">1.7</span> Choosing where a thread runs <span class="pill warn">screen change · mockup first</span></h3>
-      <div class="demo">Alex adds a rule: guests' threads need a user kernel or a VM. Sam (a guest) starts a thread; it runs on the Kubernetes provider while Rosa's runs on the pool. "Where agents run" shows both providers, their check results and their start times.</div>
+      <div class="demo">Alex adds a rule: guests' threads need a user kernel or a VM. Sam (a guest) starts a thread; it runs on the Kubernetes pool while Rosa's runs on the pool. "Where agents run" shows both pools, their check results and their start times.</div>
       <dl>
-        <dt>Builds</dt><dd><ul><li>An ordered list of rules (project, template, who started it, required features) giving a provider and fallbacks. A thread stays with its provider unless its workspace can move.</li>
+        <dt>Builds</dt><dd><ul><li>An ordered list of rules (project, template, who started it, required features) giving a pool and fallbacks. A thread stays with its pool unless its workspace can move.</li>
           <li>The admin's "Where agents run", from the prototype's screen, after you've OK'd a mockup of it.</li></ul></dd>
-        <dt>Checked by</dt><dd>Tests for the rules; a live check with two providers and two people.</dd>
+        <dt>Checked by</dt><dd>Tests for the rules; a live check with two pools and two people.</dd>
       </dl></div>
 
-    <div class="callout warn"><p><b>After stage 1, when there's an account to test in:</b> AWS Fargate with EFS or the object-store workspace, then Agent Substrate and the other managed services as customers ask. A Go SDK when the first outside provider wants one.</p></div>
+    <div class="callout warn"><p><b>After stage 1, when there's an account to test in:</b> AWS Fargate with EFS or the object-store workspace, then Agent Substrate and the other managed services as customers ask. A Go SDK when the first outside pool wants one.</p></div>
   </section>
 
   <!-- ============ DECISIONS ============ -->
   <section id="decide" hidden>
     <p class="lead">Decisions 1 to 3 were on the foundations plan and are still open. 4 and 5 are new.</p>
-    <div class="q"><h3>1 · How providers plug in</h3>
+    <div class="q"><h3>1 · How pools plug in</h3>
       <div class="opt best"><b>A</b><div>Separate processes that connect out to CoWork over the published protocol, in any language. Cloud credentials stay with the customer. <span class="rec">recommended</span></div></div>
       <div class="opt"><b>B</b><div>.NET plugins inside the server. Simpler to start, but cloud SDKs and credentials end up in the server.</div></div></div>
     <div class="q"><h3>2 · What CoWork ships and maintains</h3>
-      <div class="opt best"><b>A</b><div>podman, Kubernetes (agent-sandbox) and AWS Fargate built in; Azure and the sandbox services as community providers on the same SDK and checks. <span class="rec">recommended</span></div></div>
-      <div class="opt"><b>B</b><div>A provider per cloud service from the start.</div></div></div>
+      <div class="opt best"><b>A</b><div>podman, Kubernetes (agent-sandbox) and AWS Fargate built in; Azure and the sandbox services as community pools on the same SDK and checks. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>A kind of pool per cloud service from the start.</div></div></div>
     <div class="q"><h3>3 · Workspaces</h3>
-      <div class="opt best"><b>A</b><div>Native volumes where a provider has them; the object store as the portable fallback. <span class="rec">recommended</span></div></div>
+      <div class="opt best"><b>A</b><div>Native volumes where a pool has them; the object store as the portable fallback. <span class="rec">recommended</span></div></div>
       <div class="opt"><b>B</b><div>Object store everywhere: one mechanism, but every resume pays for the copy.</div></div></div>
-    <div class="q"><h3>4 · Where the Kubernetes and cloud providers get tested</h3>
+    <div class="q"><h3>4 · Where the Kubernetes and cloud pools get tested</h3>
       <div class="opt best"><b>A</b><div>Kubernetes on a local kind cluster on this machine, memory capped (it's 14 GB, so not alongside other heavy work). Fargate waits until there's an AWS test account. <span class="rec">recommended</span></div></div>
       <div class="opt"><b>B</b><div>Kubernetes on another machine or a small cloud cluster from the start.</div></div></div>
     <div class="q"><h3>5 · The lost-message bug</h3>

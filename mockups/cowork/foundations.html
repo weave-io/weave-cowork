@@ -396,7 +396,7 @@ section.step[hidden] { display: none; }
 .rule .n { width: 22px; height: 22px; border-radius: 50%; background: var(--hover); display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--muted); }
 .rule .arrow { color: var(--muted); text-align: center; }
 .cond { font-family: var(--mono); font-size: 12px; }
-/* provider picker */
+/* pool picker */
 .pick { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
 .pcard { text-align: left; border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-card); padding: 11px 12px; cursor: pointer; display: grid; gap: 6px; align-content: start; }
 .pcard.wide { grid-column: span 2; }
@@ -547,28 +547,28 @@ section.step[hidden] { display: none; }
   <nav class="rail" data-rail="settings"></nav>
   <aside class="side" data-side="places"></aside>
   <main class="main">
-    <div class="topbar"><h2><i data-i="server"></i>Where agents run</h2><span class="desc">providers start a sandbox for each thread</span><span class="sp"></span><button class="btn sm primary" data-go="add"><i data-i="plus"></i>Add a provider</button></div>
+    <div class="topbar"><h2><i data-i="server"></i>Where agents run</h2><span class="desc">pools start a sandbox for each thread</span><span class="sp"></span><button class="btn sm primary" data-go="add"><i data-i="plus"></i>Add a pool</button></div>
     <div class="page">
-      <div class="sec"><span class="lbl">Providers</span>
+      <div class="sec"><span class="lbl">Pools</span>
         <div class="plist">
           <div class="prow"><span class="plogo lg-pod">POD</span><div><b>office-rack</b><div class="d">Your own machines · rootless podman · built in</div></div><div class="meterline hide-sm"><span>31 of 40 sandboxes</span><div class="mbar"><i style="width:77%"></i></div></div><div class="d hide-sm">resume 3.8 s · 2 machines</div><span class="pill working">healthy</span></div>
-          <div class="prow"><span class="plogo lg-aws">AWS</span><div><b>aws-eu-west</b><div class="d">ECS on Fargate · provider v1.3 · in Lumen's VPC</div></div><div class="meterline hide-sm"><span>18 of 200 sandboxes</span><div class="mbar"><i style="width:9%"></i></div></div><div class="d hide-sm">resume 41 s · workspace on EFS</div><span class="pill working">healthy</span></div>
+          <div class="prow"><span class="plogo lg-aws">AWS</span><div><b>aws-eu-west</b><div class="d">ECS on Fargate · pool v1.3 · in Lumen's VPC</div></div><div class="meterline hide-sm"><span>18 of 200 sandboxes</span><div class="mbar"><i style="width:9%"></i></div></div><div class="d hide-sm">resume 41 s · workspace on EFS</div><span class="pill working">healthy</span></div>
           <div class="prow"><span class="plogo lg-gcp">GKE</span><div><b>gke-sandbox</b><div class="d">Kubernetes agent-sandbox · gVisor · warm pool of 6</div></div><div class="meterline hide-sm"><span>9 of 60 sandboxes</span><div class="mbar"><i style="width:15%"></i></div></div><div class="d hide-sm">resume 3.6 s with memory · pod snapshots</div><span class="pill working">healthy</span></div>
-          <div class="prow"><span class="plogo lg-own">{ }</span><div><b>lumen-vault-runner</b><div class="d">Lumen's own provider · provider protocol v1 · written in Go</div></div><div class="meterline hide-sm"><span>0 of 4 sandboxes</span><div class="mbar"><i style="width:0"></i></div></div><div class="d hide-sm">passed 11 of 12 checks</div><span class="pill waiting">1 warning</span></div>
+          <div class="prow"><span class="plogo lg-own">{ }</span><div><b>lumen-vault-runner</b><div class="d">Lumen's own pool · pool protocol v1 · written in Go</div></div><div class="meterline hide-sm"><span>0 of 4 sandboxes</span><div class="mbar"><i style="width:0"></i></div></div><div class="d hide-sm">passed 11 of 12 checks</div><span class="pill waiting">1 warning</span></div>
         </div>
       </div>
-      <div class="sec"><span class="lbl">Which provider takes a thread</span>
+      <div class="sec"><span class="lbl">Which pool takes a thread</span>
         <div class="rules">
           <div class="rule"><span class="n">1</span><span><span class="cond">thread started by a guest</span></span><span class="arrow"><i data-i="corner"></i></span><span><b>gke-sandbox</b> <span class="muted">· gVisor, its own kernel in user space</span></span></div>
           <div class="rule"><span class="n">2</span><span><span class="cond">project = Payments API</span></span><span class="arrow"><i data-i="corner"></i></span><span><b>lumen-vault-runner</b> <span class="muted">· card data stays in Lumen's network</span></span></div>
           <div class="rule"><span class="n">3</span><span><span class="cond">any thread</span></span><span class="arrow"><i data-i="corner"></i></span><span><b>office-rack</b>, then <b>aws-eu-west</b> when it's full</span></div>
         </div>
-        <p class="muted" style="margin:0;font-size:12.5px">First rule that matches wins. A thread stays with the provider that started it, because its volume lives there.</p>
+        <p class="muted" style="margin:0;font-size:12.5px">First rule that matches wins. A thread stays with the pool that started it, because its volume lives there.</p>
       </div>
-      <div class="sec"><span class="lbl">Every provider promises the same five things</span>
+      <div class="sec"><span class="lbl">Every pool promises the same five things</span>
         <div class="promises">
           <div class="card" style="padding:10px 12px;font-size:13px"><b>Isolation</b><div class="muted">One sandbox per thread; nothing shared between them.</div></div>
-          <div class="card" style="padding:10px 12px;font-size:13px"><b>Only two ways out</b><div class="muted">CoWork's server and the provider's proxy, which applies the project's network list.</div></div>
+          <div class="card" style="padding:10px 12px;font-size:13px"><b>Only two ways out</b><div class="muted">CoWork's server and the pool's proxy, which applies the project's network list.</div></div>
           <div class="card" style="padding:10px 12px;font-size:13px"><b>A workspace that lasts</b><div class="muted">The repository copy and the harness's session survive a suspend.</div></div>
           <div class="card" style="padding:10px 12px;font-size:13px"><b>Limits</b><div class="muted">Memory and CPU as the template asks; an out-of-memory stop is reported.</div></div>
           <div class="card" style="padding:10px 12px;font-size:13px"><b>No keys inside</b><div class="muted">Only the thread's token. Models and connections go through CoWork.</div></div>
@@ -585,7 +585,7 @@ section.step[hidden] { display: none; }
   <nav class="rail" data-rail="settings"></nav>
   <aside class="side" data-side="places"></aside>
   <main class="main">
-    <div class="topbar"><h2><i data-i="plus"></i>Add a provider</h2><span class="desc">where CoWork starts sandboxes for threads</span></div>
+    <div class="topbar"><h2><i data-i="plus"></i>Add a pool</h2><span class="desc">where CoWork starts sandboxes for threads</span></div>
     <div class="page">
       <div class="pick" id="pick">
         <button class="pcard" data-p="pod"><span class="top"><span class="plogo lg-pod">POD</span><b>Your own machines</b></span><span class="d">Rootless podman on any Linux box. The default.</span><span class="tagrow"><span class="tg ok">built in</span><span class="tg">resume ~4 s</span></span></button>
@@ -594,7 +594,7 @@ section.step[hidden] { display: none; }
         <button class="pcard" data-p="gcp"><span class="top"><span class="plogo lg-gcp">GCP</span><b>Google Cloud</b></span><span class="d">GKE Agent Sandbox with pod snapshots, or Agent Substrate.</span><span class="tagrow"><span class="tg ok">built in</span><span class="tg">resumes with memory</span></span></button>
         <button class="pcard" data-p="az"><span class="top"><span class="plogo lg-az">AZ</span><b>Azure</b></span><span class="d">Container Apps sandboxes: a microVM each, suspend in memory or to disk.</span><span class="tagrow"><span class="tg info">community</span><span class="tg">preview</span></span></button>
         <button class="pcard" data-p="e2b"><span class="top"><span class="plogo lg-e2b">SaaS</span><b>Sandbox services</b></span><span class="d">E2B, Daytona, Modal: someone else runs the machines.</span><span class="tagrow"><span class="tg info">community</span><span class="tg">pay per second</span></span></button>
-        <button class="pcard wide" data-p="own"><span class="top"><span class="plogo lg-own">{ }</span><b>Your own provider</b></span><span class="d">Anything that can start a container: implement 5 calls in any language.</span><span class="tagrow"><span class="tg">provider protocol v1</span></span></button>
+        <button class="pcard wide" data-p="own"><span class="top"><span class="plogo lg-own">{ }</span><b>Your own pool</b></span><span class="d">Anything that can start a container: implement 5 calls in any language.</span><span class="tagrow"><span class="tg">pool protocol v1</span></span></button>
       </div>
       <div id="setup"></div>
     </div>
@@ -817,28 +817,28 @@ document.querySelectorAll('[data-side]').forEach(s => {
     <div class="foot"><span class="av sm" style="background:var(--av-rosa)">R</span>Rosa<i data-i="down" class="muted" style="margin-left:auto"></i></div>`;
 });
 
-/* 2 · add a provider */
+/* 2 · add a pool */
 const SETUPS = {
   aws: { name: 'AWS · ECS on Fargate', fields: [['Name', 'aws-eu-west'], ['Service', 'ECS on Fargate (or: EKS · pool on EC2 · AgentCore Runtime)'], ['Region', 'eu-west-1'], ['ECS cluster', 'cowork-sandboxes'], ['Subnets (private, no internet gateway)', 'subnet-0a3f…, subnet-07c1…'], ['Workspace storage', 'EFS · one access point per thread'], ['Most at once', '200']],
     deploy: `<span class="c"># runs in your account; CoWork never holds AWS credentials</span>
-cowork-provider-aws install \\
+cowork-pool-aws install \\
   --enrol 7KQ2-M9XD \\
   --server https://cowork.lumen.example \\
   --stack cowork-sandboxes --region eu-west-1
-<span class="c"># CloudFormation: the provider as an ECS service, an egress proxy,
+<span class="c"># CloudFormation: the pool as an ECS service, an egress proxy,
 # security groups that only allow the server and the proxy, EFS.</span>`,
     note: 'Fargate gives each sandbox its own microVM and nothing to patch. It starts in 20 to 90 seconds, keeps no memory, and its own disks go when a task stops, so workspaces live on EFS. For quick resumes use EKS or a pool on EC2; AgentCore Runtime Instances keeps a disk across stops if you want it managed.' },
   pod: { name: 'Your own machines', fields: [['Name', 'office-rack-2'], ['Most at once', '20'], ['Memory per sandbox', '2.5 GB']], deploy: 'cowork-runner pool XXXX-XXXX --slots 20 --memory 2500M', note: 'What CoWork does today: rootless podman, no network but two sockets, a volume per thread.' },
-  k8s: { name: 'Kubernetes', fields: [['Name', 'k8s-sandboxes'], ['Namespace', 'cowork-sandboxes'], ['Runtime class', 'gvisor'], ['Warm pool', '6 per template']], deploy: 'helm install cowork-provider oci://ghcr.io/weave/cowork-provider-k8s \\\n  --set enrol=7KQ2-M9XD --set server=https://cowork.lumen.example', note: 'Creates agent-sandbox Sandbox and SandboxClaim objects; works on EKS, GKE, AKS or your own cluster.' },
-  gcp: { name: 'Google Cloud', fields: [['Name', 'gke-sandbox'], ['Project', 'lumen-agents'], ['Cluster', 'agents-eu (GKE, Agent Sandbox on)'], ['Runtime', 'gVisor'], ['Snapshots', 'pod snapshots to a Cloud Storage bucket']], deploy: 'helm install cowork-provider oci://ghcr.io/weave/cowork-provider-k8s \\\n  --set flavour=gke-agent-sandbox --set enrol=7KQ2-M9XD', note: 'GKE Agent Sandbox adds pod snapshots: a suspended thread comes back with its memory in a few seconds. Agent Substrate on GKE resumes in under half a second, through its own provider.' },
-  az: { name: 'Azure', fields: [['Name', 'aca-sandboxes'], ['Sandbox group', 'cowork (Container Apps sandboxes)'], ['Suspend', 'to memory, then to disk after 1 h'], ['Egress policy', 'the server and the proxy only']], deploy: 'cowork-provider-azure install --enrol 7KQ2-M9XD …', note: 'Community provider on Container Apps sandboxes (preview): a microVM per sandbox, suspend in memory or to disk, an egress proxy and a .NET SDK. The closest managed match to how CoWork works. Without an egress policy they can reach anything, so the provider always sets one.' },
-  e2b: { name: 'Sandbox services', fields: [['Name', 'e2b-burst'], ['Service', 'E2B'], ['API key', '•••• stored in the provider, not CoWork'], ['Spend cap', '$40 a day']], deploy: 'cowork-provider-e2b run --enrol 7KQ2-M9XD', note: 'Good for overflow. Someone else\'s machines: check where data lives before using it for private repositories. E2B can also be self-hosted; Daytona\'s open-source repository was archived in October 2026.' },
-  own: { name: 'Your own provider', fields: [['Name', 'lumen-vault-runner'], ['Protocol', 'provider protocol v1 (WebSocket + JSON)']], deploy: `<span class="c"># start from the template, implement create, resume, suspend, delete, report</span>
-cowork provider new --lang go lumen-vault-runner
-cowork provider test --enrol 7KQ2-M9XD   <span class="c"># runs the checks below against it</span>`, note: 'A provider is a process that connects out to CoWork, like a pool. It can be written in any language; the .NET and Go SDKs and the check suite come with CoWork.' },
+  k8s: { name: 'Kubernetes', fields: [['Name', 'k8s-sandboxes'], ['Namespace', 'cowork-sandboxes'], ['Runtime class', 'gvisor'], ['Warm pool', '6 per template']], deploy: 'helm install cowork-pool oci://ghcr.io/weave/cowork-pool-k8s \\\n  --set enrol=7KQ2-M9XD --set server=https://cowork.lumen.example', note: 'Creates agent-sandbox Sandbox and SandboxClaim objects; works on EKS, GKE, AKS or your own cluster.' },
+  gcp: { name: 'Google Cloud', fields: [['Name', 'gke-sandbox'], ['Project', 'lumen-agents'], ['Cluster', 'agents-eu (GKE, Agent Sandbox on)'], ['Runtime', 'gVisor'], ['Snapshots', 'pod snapshots to a Cloud Storage bucket']], deploy: 'helm install cowork-pool oci://ghcr.io/weave/cowork-pool-k8s \\\n  --set flavour=gke-agent-sandbox --set enrol=7KQ2-M9XD', note: 'GKE Agent Sandbox adds pod snapshots: a suspended thread comes back with its memory in a few seconds. Agent Substrate on GKE resumes in under half a second, through its own pool.' },
+  az: { name: 'Azure', fields: [['Name', 'aca-sandboxes'], ['Sandbox group', 'cowork (Container Apps sandboxes)'], ['Suspend', 'to memory, then to disk after 1 h'], ['Egress policy', 'the server and the proxy only']], deploy: 'cowork-pool-azure install --enrol 7KQ2-M9XD …', note: 'Community pool on Container Apps sandboxes (preview): a microVM per sandbox, suspend in memory or to disk, an egress proxy and a .NET SDK. The closest managed match to how CoWork works. Without an egress policy they can reach anything, so the pool always sets one.' },
+  e2b: { name: 'Sandbox services', fields: [['Name', 'e2b-burst'], ['Service', 'E2B'], ['API key', '•••• stored in the pool, not CoWork'], ['Spend cap', '$40 a day']], deploy: 'cowork-pool-e2b run --enrol 7KQ2-M9XD', note: 'Good for overflow. Someone else\'s machines: check where data lives before using it for private repositories. E2B can also be self-hosted; Daytona\'s open-source repository was archived in October 2026.' },
+  own: { name: 'Your own pool', fields: [['Name', 'lumen-vault-runner'], ['Protocol', 'pool protocol v1 (WebSocket + JSON)']], deploy: `<span class="c"># start from the template, implement create, resume, suspend, delete, report</span>
+cowork pool new --lang go lumen-vault-runner
+cowork pool test --enrol 7KQ2-M9XD   <span class="c"># runs the checks below against it</span>`, note: 'A pool is a process that connects out to CoWork, like a pool. It can be written in any language; the .NET and Go SDKs and the check suite come with CoWork.' },
 };
 const CHECKS = [
-  ['Connects out and enrols', 'the provider dialled CoWork; nothing listens in your VPC', '0.4 s'],
+  ['Connects out and enrols', 'the pool dialled CoWork; nothing listens in your VPC', '0.4 s'],
   ['Starts a sandbox from the template\'s image', 'cowork/sandbox-opencode:2.4.1 pulled from your registry', '38.2 s'],
   ['The runner inside reaches CoWork with the thread\'s token', 'and only that thread\'s', '0.6 s'],
   ['Can\'t reach the internet directly', 'tried 1.1.1.1:443 and github.com:443: blocked', '3.0 s'],
@@ -864,7 +864,7 @@ function showSetup(p) {
     </div>
     <div class="sec"><span class="lbl" style="display:flex;gap:8px;align-items:center">Check it before threads use it <button class="btn sm primary" id="run-checks" style="margin-left:auto">${icon('refresh')}Run the checks</button></span>
       <div class="checklist" id="checks">${CHECKS.map(([t, sub], i) => `<div class="chk" data-c="${i}"><span class="st wait"></span><div><div>${t}</div><div class="sub">${sub}</div></div><span class="t"></span></div>`).join('')}</div>
-      <div class="muted" style="font-size:12.5px" id="check-sum">The same checks run for every provider, built in or your own. A provider that fails one can't take threads.</div>
+      <div class="muted" style="font-size:12.5px" id="check-sum">The same checks run for every pool, built in or your own. A pool that fails one can't take threads.</div>
     </div></div>`;
   document.getElementById('run-checks').onclick = runChecks;
 }
@@ -976,8 +976,8 @@ renderNet();
 
 /* screens */
 const NOTES_TXT = {
-  places: '<b>Where agents run.</b> Alex runs four providers at once: CoWork\'s own podman pool, ECS on Fargate in Lumen\'s AWS account, a GKE cluster with agent-sandbox, and a provider Lumen wrote in Go. Rules pick a provider per thread. Every provider keeps the same five promises.',
-  add: '<b>Add a provider.</b> Pick where sandboxes should run; AWS is open. The provider runs in your own account and connects out, so CoWork never holds cloud credentials. <b>Press "Run the checks"</b>: the same checks every provider must pass, built in or your own. Try the other cards.',
+  places: '<b>Where agents run.</b> Alex runs four pools at once: CoWork\'s own podman pool, ECS on Fargate in Lumen\'s AWS account, a GKE cluster with agent-sandbox, and a pool Lumen wrote in Go. Rules pick a pool per thread. Every pool keeps the same five promises.',
+  add: '<b>Add a pool.</b> Pick where sandboxes should run; AWS is open. The pool runs in your own account and connects out, so CoWork never holds cloud credentials. <b>Press "Run the checks"</b>: the same checks every pool must pass, built in or your own. Try the other cards.',
   call: '<b>A call in a thread.</b> Sam shares his screen; Rosa has circled the wrong amount. <b>Press "Draw on Sam\'s screen"</b> and draw. <b>Press "Watch reviewer\'s browser"</b>: the agent shares the browser inside its sandbox, on the fix branch. reviewer listens and answers when asked by name. Record asks everyone first.',
   after: '<b>After the call.</b> The call stays in the thread: who was there, how long. scribe posts notes with decisions, to-dos and what was shown on screen, each with a time that opens the recording there. reviewer has already added the order from the call as a test.',
   net: '<b>When the network drops.</b> Switch between Online, Reconnecting, Offline and Back. Messages you send offline wait and go when you\'re back; a failed one says so and offers Try again, and your text is never lost. Coming back shows what you missed. Presence says what people and agents are doing.',
