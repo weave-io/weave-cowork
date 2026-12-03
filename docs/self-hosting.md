@@ -122,11 +122,13 @@ deploy/single-host/cowork-host.sh auto-update       # once, now
 Each run:
 
 1. Fetches `origin/main`. If it's the commit already running, it stops there.
-2. Asks GitHub for that commit's checks: through `gh` when it's signed in, otherwise GitHub's public API, with no
-   token. It updates only when ".NET build and test" and "Web type check, test and build" passed (skipped counts, for
-   docs-only changes). While they run, it waits. When they fail, it says so once in `updates.log` and stays put.
-3. Backs up the database, checks the commit out in the clone, builds it, restarts the server and the pool, and waits up
-   to a minute for `/api/setup/status` to answer.
+2. Picks the newest of main's last five commits, newer than the one running, whose checks passed. Main often moves on
+   before its checks finish, so that may not be main's newest commit. Passed means ".NET build and test" and "Web type
+   check, test and build" passed (skipped counts, for docs-only changes). It asks GitHub through `gh` when it's signed
+   in, otherwise through the public API with no token. It remembers final answers in `checks.cache`, and logs a commit
+   that failed its checks once in `updates.log`. If nothing newer has passed, it waits for the next run.
+3. Backs up the database, checks the chosen commit out in the clone, builds it, restarts the server and the pool, and
+   waits up to a minute for `/api/setup/status` to answer.
 4. If the server isn't healthy by then, it goes back to the build before and the database from before the update, and
    logs `Update failed, still on <commit>`. It doesn't try that commit again; the next commit on main gets a fresh try.
 
