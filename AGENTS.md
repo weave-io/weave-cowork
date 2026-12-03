@@ -124,7 +124,7 @@ before using it.
 | **Conversation** | what people and agents say | member (a person or an agent, nothing else), channel, post, thread, reply, mention, client id (the id a browser gives a message before sending it: the same client id from the same author is the same post) |
 | **Agents** | who an agent is and who answers for it | agent, team agent, personal agent, owner (a personal agent's), who answers, instructions, harness command, agent folder, ask |
 | **Projects** | the work an agent may touch | project, lead, contributor, repository, folder, branch, network list, budget |
-| **Sandboxing** | where a thread's harness runs | pool (its kind: podman, Kubernetes, …), pool protocol, sandbox, sandbox template, thread token, egress proxy |
+| **Sandboxing** | where a thread's harness runs | pool (its kind: podman, Kubernetes, …; online or offline), pool protocol, sandbox (offline, lost), sandbox template, thread token, egress proxy, start afresh |
 | **Runners** | running harness sessions | runner (the process, on a machine or in a sandbox), machine, harness session, workspace (a thread's), adapter (ACP) |
 | **Artifacts** | what agents show | artifact, version, page |
 | **Voice** | talking live | voice channel, call, room |
@@ -142,6 +142,10 @@ before using it.
     **sandbox template**, what a sandbox starts from.
   - **pool** is any sandbox back end, whatever its **kind** (podman, Kubernetes, AWS Fargate, your own), and it speaks
     the **pool protocol**. "Provider" only means the **sign-in provider** or the **model provider**, always qualified.
+  - A pool is **online** or **offline**: offline once it has been gone longer than the grace period (30 s). A sandbox on an
+    offline pool is **offline** (its workspace is still there; the thread shows "waiting for pool-01"); one whose pool was
+    removed is **lost** ("can't come back"), and **Start afresh** makes a new one elsewhere (settled 3 December 2026,
+    `mockups/cowork/pool-offline-decisions.html`).
   - **member** only means a person or an agent. Server roles: admin or none. Project roles: **lead** and
     **contributor**. An agent takes work from "anyone in the project" or only its owner.
   - No **category**: a project groups channels. Say **harness session**, not "session"; the cookie is a **sign-in**.

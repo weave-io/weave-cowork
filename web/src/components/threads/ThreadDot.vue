@@ -18,5 +18,6 @@ const st = computed(() => threadState(props.status, store.meId))
 .working { background: var(--running); }
 .waiting-you, .waiting { background: var(--idle); }
 .done { background: var(--complete); }
+.lost { background: var(--error); }
 .idle { border: 1.5px solid color-mix(in srgb, var(--muted) 70%, transparent); }
 </style>

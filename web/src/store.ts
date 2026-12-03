@@ -2,7 +2,7 @@ import { reactive, computed } from 'vue'
 import * as signalR from '@microsoft/signalr'
 import { get, post, ApiError } from './api'
 import { applyEvent } from './reducer'
-import type { Channel, ChannelThreads, FeedState, Member, Post, Project, ThreadState, ThreadSummary } from './types'
+import type { Channel, ChannelThreads, FeedState, Member, PoolNotice, Post, Project, ThreadState, ThreadSummary } from './types'
 import { loadFolded, patchSummary, toggleFolded } from './threads'
 import { artifactPostArrived } from './artifacts'
 import { clearOutgoing, settle, whenSent } from './sending'
@@ -14,6 +14,8 @@ export const store = reactive({
   auth: { sso: true, passwordAccounts: false },
   meId: 0,
   isAdmin: false,
+  /** admins: pools offline, none online, threads waiting for one (the bar across the app and the dot on Settings) */
+  pools: null as PoolNotice | null,
   members: [] as Member[],
   channels: [] as Channel[],
   projects: [] as Project[],
@@ -106,6 +108,7 @@ export async function loadBootstrap() {
   store.serverName = b.server.name
   store.meId = b.meId
   store.isAdmin = b.isAdmin
+  store.pools = b.pools ?? null
   store.members = b.members
   store.channels = b.channels
   store.projects = b.projects ?? []

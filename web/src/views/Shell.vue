@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import Rail from '../components/shell/Rail.vue'
+import PoolBar from '../components/shell/PoolBar.vue'
 import AppDialog from '../components/AppDialog.vue'
 import SettingsDialog from '../components/modals/SettingsDialog.vue'
 import { isPhone, isWide, navOpen, membersOpen } from '../layout'
@@ -143,7 +144,9 @@ async function send(text: string) {
 </script>
 <template>
   <TooltipProvider :delay-duration="300">
-    <div class="flex h-full bg-main-bg" :class="isPhone ? 'p-0' : 'gap-2 p-2'">
+    <div class="flex h-full flex-col bg-main-bg">
+    <PoolBar />
+    <div class="flex min-h-0 flex-1" :class="isPhone ? 'p-0' : 'gap-2 p-2'">
       <!-- desktop: the rail and the channel list sit on the window; the phone moves them behind the menu button -->
       <template v-if="!isPhone">
         <Rail />
@@ -216,6 +219,7 @@ async function send(text: string) {
       <AddAgentToProject v-if="store.modal?.name === 'add-agent-to-project'" :project-id="store.modal.props.projectId" />
       <WhereAgentsRun v-if="store.modal?.name === 'where-agents-run'" />
       <ServerSettings v-if="store.modal?.name === 'server-settings'" />
+    </div>
     </div>
   </TooltipProvider>
 </template>

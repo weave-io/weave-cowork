@@ -34,7 +34,7 @@ export interface Post {
   /** the id its author's browser gave it before sending it (sending.ts): the same post however often it was sent */
   clientId?: string | null
 }
-export interface ThreadStatus { state: 'starting' | 'working' | 'waiting' | 'done'; waitingForId: number | null; waitingFor: string | null; outcome: string | null; outcomePostId: number | null }
+export interface ThreadStatus { state: 'starting' | 'working' | 'waiting' | 'done' | 'lost'; waitingForId: number | null; waitingFor: string | null; outcome: string | null; outcomePostId: number | null }
 export interface ThreadAgent {
   id: number; handle: string; displayName: string; online: boolean; busy: boolean; queued: number
   harnessCommand: string[]; runnerHost: string | null; ownerId: number
@@ -42,15 +42,19 @@ export interface ThreadAgent {
   workspace?: { place: 'worktree' | 'folder' | 'scratch' | 'agent' | 'sandbox'; branch: string | null; host: string | null; sandboxed: boolean } | null
   placement?: 'runner' | 'pool'
   /** a team agent's sandbox for this thread: its state and its pool */
-  sandbox?: { state: SandboxState; pool: string | null; starts: number } | null
+  sandbox?: { state: SandboxState; pool: string | null; starts: number; poolOfflineSince?: number | null } | null
+  /** the posts (replies) still waiting for this agent in the thread */
+  queuedPosts?: number[]
   /** Pause all agents: who paused this thread's project */
   pausedBy?: string | null
   /** what a team agent's thread has used through the gateway */
   usage?: { calls: number; tokens: number; cost: number | null } | null
 }
-export type SandboxState = 'waiting' | 'starting' | 'resuming' | 'running' | 'suspending' | 'suspended' | 'failed' | 'deleted'
+export type SandboxState = 'waiting' | 'starting' | 'resuming' | 'running' | 'suspending' | 'suspended' | 'failed' | 'deleted' | 'deleting' | 'kept' | 'offline' | 'lost'
 /** One row of a sandbox's starting card, as the server wrote it. Text between backticks is code. */
-export interface SandboxStep { key: 'pool' | 'container' | 'workspace' | 'harness'; state: 'todo' | 'waiting' | 'running' | 'done' | 'failed'; text: string; secs?: number }
+export interface SandboxStep { key: 'pool' | 'container' | 'workspace' | 'harness'; state: 'todo' | 'waiting' | 'running' | 'done' | 'failed' | 'warn'; text: string; secs?: number }
+/** What admins are told about pools (null for everyone else): pools offline past the grace period, whether none is online, threads waiting. */
+export interface PoolNotice { offline: { id: number; name: string; since: number }[]; noneOnline: boolean; since: number | null; waitingThreads: number; waitingFor: string | null }
 export interface ThreadState {
   rootId: number; root: Post; replies: Post[]; agents: ThreadAgent[]; startedBy: number
   /** the thread as the channel list shows it (title, agents, status, last activity); null for a post nobody has replied to yet */

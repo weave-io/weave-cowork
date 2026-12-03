@@ -9,6 +9,7 @@ import { canvas, canvasOpenFor, openInCanvas, threadArtifacts } from '../../arti
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import Composer from '../Composer.vue'
+import PoolWaitHint from './PoolWaitHint.vue'
 import ThreadStatusPill from '../ThreadStatusPill.vue'
 import SessionLines from './SessionLines.vue'
 import ThreadConversation from './ThreadConversation.vue'
@@ -86,7 +87,7 @@ function showAll() {
           <SessionLines :agents="t.agents" :started-by="t.startedBy" />
         </header>
         <ThreadConversation :thread="t" :wide="!open" />
-        <div :class="!isPhone && !open && 'mx-auto w-full max-w-[944px]'"><Composer placeholder="Reply in thread… use @ to mention an agent" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send" /></div>
+        <div :class="!isPhone && !open && 'mx-auto w-full max-w-[944px]'"><PoolWaitHint :agents="t.agents" /><Composer placeholder="Reply in thread… use @ to mention an agent" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send" /></div>
       </template>
       <div v-else class="grid flex-1 place-items-center"><Spinner /></div>
     </main>
