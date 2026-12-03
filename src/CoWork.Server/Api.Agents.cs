@@ -26,6 +26,7 @@ public static partial class Api
     {
         authed.MapPost("/agents", async (AgentBody b, HttpContext ctx, Db db, Realtime rt, IEventStore store) =>
         {
+            if (Renamed(b.Workspace, "workspace", "agentFolder") is { } renamed) return renamed;
             var me = Me(ctx);
             var handle = (b.Handle ?? "").Trim().TrimStart('@').ToLowerInvariant();
             if (!HandleRx.IsMatch(handle)) return Err(400, "Agent names are 2–31 characters: lowercase letters, numbers, - and _.");
@@ -84,6 +85,7 @@ public static partial class Api
         // edit an agent; new threads use the new settings, running sessions keep theirs
         authed.MapPut("/agents/{id:long}", async (long id, AgentEditBody b, HttpContext ctx, Db db, Realtime rt, IEventStore store) =>
         {
+            if (Renamed(b.Workspace, "workspace", "agentFolder") is { } renamed) return renamed;
             var cmd = ParseCommand(b.HarnessCommand ?? "");
             if (cmd.Length == 0) return Err(400, "Add the harness command.");
             var me = Me(ctx);
