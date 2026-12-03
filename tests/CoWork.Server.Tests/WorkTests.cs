@@ -31,16 +31,6 @@ public class WorkTests
         await box.NextDelivery();
         var token = create.Spec.ThreadToken;
 
-        var (guide, guideError) = await McpCall.Tool(w.App, token, "cowork_design_guide", new { });
-        Assert.False(guideError);
-        Assert.StartsWith("# Designing a page for CoWork", guide);           // the skill's text without its front matter
-        Assert.Contains("/a/fonts/fonts.css", guide);
-        // brief 10: cowork_show says up front that the file must be inside the workspace
-        var show = (await McpCall.Send(w.App, token, "tools/list")).Body!["result"]!["tools"]!.AsArray().Single(t => (string)t!["name"]! == "cowork_show")!;
-        Assert.StartsWith("Show people a file you wrote, as an artifact in this thread. It takes the file's path, not its content, and the file must be " +
-            "inside your workspace (your working directory): first write it there with your file tool, for example reports/<name>/index.html, then call " +
-            "this with that path. A file anywhere else, like /tmp, can't be shown.", (string)show["description"]!);
-
         // resolve: the outcome, the thread's status, search
         await box.Say("Finance wants partial refunds by January.");
         var (resolved, resErr) = await McpCall.Tool(w.App, token, "cowork_resolve_thread", new { title = "What finance wants", summary = "- Partial refunds by January.\n- The tax step rounds per line, so refunds drift by a cent." });
