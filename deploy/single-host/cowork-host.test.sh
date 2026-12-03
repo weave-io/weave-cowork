@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks cowork-host.sh's sign-in settings without installing anything: each check sources the script in a scratch HOME,
+# Checks cowork-host.sh without installing anything: each check sources the script in a scratch HOME,
 # with systemctl stubbed out, and looks at the files it writes.  Run: bash deploy/single-host/cowork-host.test.sh
 set -uo pipefail
 
@@ -110,7 +110,8 @@ dex_and_a_provider_cant_both_be_chosen() {
     configure --url https://cowork.example.com --dex --oidc-authority https://login.example.com --oidc-client-id lumen-cowork
 }
 
-# A systemctl that writes each call to $HOME/systemctl.log, and says cowork-pool is enabled only when POOL_ENABLED=1.
+# A systemctl that writes each call to $HOME/systemctl.log, and says cowork-pool is enabled only when POOL_ENABLED=1
+# (every other unit, such as the update timer, is enabled).
 record_systemctl() {
   systemctl() {
     echo "$*" >> "$HOME/systemctl.log"
@@ -132,6 +133,174 @@ start_leaves_alone_a_pool_that_was_never_set_up() {
   ! grep -xE -- "--user (start|restart) cowork-pool(\.service)?" "$HOME/systemctl.log" || { echo "started the pool"; return 1; }
 }
 
+start_brings_back_the_update_timer_when_updates_are_on() {
+  configure --url https://cowork.example.com
+  record_systemctl
+  cmd_start
+  expect_line "$HOME/systemctl.log" "--user start cowork-update.timer"
+}
+
+# ---- updates from main ----
+
+MAIN_PASSED='{"check_runs":[
+  {"name":".NET build and test","status":"completed","conclusion":"success","started_at":"2026-12-03T10:00:00Z"},
+  {"name":"Web type check, test and build","status":"completed","conclusion":"success","started_at":"2026-12-03T10:00:00Z"}]}'
+MAIN_STILL_RUNNING='{"check_runs":[
+  {"name":".NET build and test","status":"in_progress","conclusion":null,"started_at":"2026-12-03T10:00:00Z"},
+  {"name":"Web type check, test and build","status":"completed","conclusion":"success","started_at":"2026-12-03T10:00:00Z"}]}'
+MAIN_NOT_STARTED='{"check_runs":[
+  {"name":"Web type check, test and build","status":"completed","conclusion":"success","started_at":"2026-12-03T10:00:00Z"}]}'
+MAIN_FAILED='{"check_runs":[
+  {"name":".NET build and test","status":"completed","conclusion":"failure","started_at":"2026-12-03T10:00:00Z"},
+  {"name":"Web type check, test and build","status":"completed","conclusion":"success","started_at":"2026-12-03T10:00:00Z"}]}'
+MAIN_DOCS_ONLY='{"check_runs":[
+  {"name":".NET build and test","status":"completed","conclusion":"skipped","started_at":"2026-12-03T10:00:00Z"},
+  {"name":"Web type check, test and build","status":"completed","conclusion":"skipped","started_at":"2026-12-03T10:00:00Z"}]}'
+MAIN_FAILED_THEN_PASSED_ON_A_RERUN='{"check_runs":[
+  {"name":".NET build and test","status":"completed","conclusion":"failure","started_at":"2026-12-03T10:00:00Z"},
+  {"name":".NET build and test","status":"completed","conclusion":"success","started_at":"2026-12-03T10:30:00Z"},
+  {"name":"Web type check, test and build","status":"completed","conclusion":"success","started_at":"2026-12-03T10:00:00Z"}]}'
+
+MAIN_CANCELLED_BY_A_NEWER_PUSH='{"check_runs":[
+  {"name":".NET build and test","status":"completed","conclusion":"cancelled","started_at":"2026-12-03T10:00:00Z"},
+  {"name":"Web type check, test and build","status":"completed","conclusion":"success","started_at":"2026-12-03T10:00:00Z"}]}'
+NO_CHECKS='{"check_runs":[]}'
+
+expect_ci_state() {   # expect_ci_state <check runs JSON> <state>
+  local got; got="$(echo "$1" | ci_state)"
+  [ "$got" = "$2" ] || { echo "expected $2, got $got"; return 1; }
+}
+
+# A host running a build of <commit>, with one post in its database. REPO is a scratch folder, so nothing touches a real clone.
+a_host_on() {
+  REPO="$HOME/repo"; mkdir -p "$REPO" "$DATA/app" "$DATA/runner" "$DATA/data"
+  echo "$1" > "$DATA/app/.cowork-commit"
+  python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("create table posts(text)"); c.execute("insert into posts values (?)", ("before the update",)); c.commit()' "$DATA/data/cowork.db"
+  # Its build of the next commit moves the running one aside, as build does, and writes to the database, as a migration
+  # would. (Defined here, after the script was sourced, so they replace the script's own.)
+  build_commit() {
+    mv "$DATA/app" "$DATA/app.prev"; mv "$DATA/runner" "$DATA/runner.prev"; mkdir -p "$DATA/app" "$DATA/runner"
+    echo "$1" > "$DATA/app/.cowork-commit"
+    python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("insert into posts values (?)", ("written by the new build",)); c.commit()' "$DATA/data/cowork.db"
+  }
+  restart_server() { :; }
+}
+posts() { python3 -c 'import sqlite3, sys; print(" | ".join(r[0] for r in sqlite3.connect(sys.argv[1]).execute("select text from posts")))' "$DATA/data/cowork.db"; }
+
+# Main with four commits, in a scratch repository; GitHub's answers come from files the check writes.
+a_main_of_four_commits() {
+  REPO="$HOME/repo"; git init -q "$REPO"; mkdir -p "$DATA"
+  git -C "$REPO" -c user.name=Rosa -c user.email=rosa@lumen.example commit -q --allow-empty -m "first"
+  git -C "$REPO" -c user.name=Rosa -c user.email=rosa@lumen.example commit -q --allow-empty -m "second"
+  git -C "$REPO" -c user.name=Rosa -c user.email=rosa@lumen.example commit -q --allow-empty -m "third"
+  git -C "$REPO" -c user.name=Rosa -c user.email=rosa@lumen.example commit -q --allow-empty -m "fourth"
+  git -C "$REPO" update-ref refs/remotes/origin/main HEAD
+  check_runs() { cat "$HOME/checks-$1.json"; }
+}
+commit() { git -C "$REPO" rev-parse "HEAD~$1"; }   # 0 is the newest
+checks_of() { echo "$2" > "$HOME/checks-$(commit "$1").json"; }   # checks_of <commit> <check runs JSON>
+
+when_main_s_newest_commit_is_still_being_checked_the_one_before_that_passed_is_picked() {
+  a_main_of_four_commits
+  checks_of 0 "$MAIN_STILL_RUNNING"; checks_of 1 "$MAIN_PASSED"
+  [ "$(pick_target "$(commit 3)")" = "$(commit 1)" ] || { echo "picked $(pick_target "$(commit 3)")"; return 1; }
+}
+
+when_nothing_newer_than_the_running_commit_passed_nothing_is_picked() {
+  a_main_of_four_commits
+  checks_of 0 "$MAIN_STILL_RUNNING"; checks_of 1 "$MAIN_FAILED"; checks_of 2 "$MAIN_PASSED"
+  [ -z "$(pick_target "$(commit 2)" 2>/dev/null)" ] || { echo "picked something"; return 1; }
+}
+
+a_commit_that_failed_to_update_before_is_not_picked_again() {
+  a_main_of_four_commits
+  checks_of 0 "$MAIN_PASSED"; checks_of 1 "$MAIN_PASSED"
+  commit 0 > "$DATA/update-failed"
+  [ "$(pick_target "$(commit 3)")" = "$(commit 1)" ] || { echo "picked $(pick_target "$(commit 3)")"; return 1; }
+}
+
+a_commit_whose_checks_failed_is_logged_once() {
+  a_main_of_four_commits
+  checks_of 0 "$MAIN_FAILED"; checks_of 1 "$MAIN_STILL_RUNNING"
+  pick_target "$(commit 2)" >/dev/null 2>&1
+  pick_target "$(commit 2)" >/dev/null 2>&1
+  [ "$(grep -c "failed its checks" "$DATA/updates.log")" -eq 1 ] || { cat "$DATA/updates.log"; return 1; }
+}
+
+the_checks_of_main_passed_is_green() { expect_ci_state "$MAIN_PASSED" green; }
+a_check_still_running_is_pending() { expect_ci_state "$MAIN_STILL_RUNNING" pending; }
+a_check_not_started_is_pending() { expect_ci_state "$MAIN_NOT_STARTED" pending; }
+a_failed_check_is_failed() { expect_ci_state "$MAIN_FAILED" failed; }
+skipped_checks_of_a_docs_only_change_are_green() { expect_ci_state "$MAIN_DOCS_ONLY" green; }
+a_rerun_that_passed_is_green() { expect_ci_state "$MAIN_FAILED_THEN_PASSED_ON_A_RERUN" green; }
+
+a_check_cancelled_by_a_newer_push_is_cancelled() { expect_ci_state "$MAIN_CANCELLED_BY_A_NEWER_PUSH" cancelled; }
+a_commit_with_no_checks_has_none() { expect_ci_state "$NO_CHECKS" none; }
+
+a_commit_with_no_checks_below_main_s_newest_is_passed_over() {
+  a_main_of_four_commits
+  checks_of 0 "$MAIN_STILL_RUNNING"; checks_of 1 "$NO_CHECKS"; checks_of 2 "$MAIN_PASSED"
+  [ "$(pick_target "$(commit 3)")" = "$(commit 2)" ] || { echo "picked $(pick_target "$(commit 3)")"; return 1; }
+}
+
+main_s_newest_commit_with_no_checks_yet_is_waited_for() {
+  a_main_of_four_commits
+  checks_of 0 "$NO_CHECKS"; checks_of 1 "$MAIN_PASSED"
+  pick_target "$(commit 3)" >/dev/null
+  checks_of 0 "$MAIN_PASSED"
+  [ "$(pick_target "$(commit 3)")" = "$(commit 0)" ] || { echo "picked $(pick_target "$(commit 3)")"; return 1; }
+}
+
+a_commit_cancelled_by_a_newer_push_is_not_logged_as_failed() {
+  a_main_of_four_commits
+  checks_of 0 "$MAIN_CANCELLED_BY_A_NEWER_PUSH"; checks_of 1 "$MAIN_PASSED"
+  pick_target "$(commit 3)" >/dev/null 2>&1
+  [ ! -s "$DATA/updates.log" ] || { cat "$DATA/updates.log"; return 1; }
+}
+
+a_backup_keeps_only_the_newest_ten() {
+  a_host_on aaaaaaa
+  mkdir -p "$DATA/backups"; touch "$DATA/backups/2026120"{1..9}"T000000Z-aaaaaaa.db" "$DATA/backups/2026121"{0..2}"T000000Z-aaaaaaa.db"
+  backup_db 20261213T000000Z-aaaaaaa
+  [ "$(ls "$DATA/backups" | wc -l)" -eq 10 ] || { echo "expected 10 backups:"; ls "$DATA/backups"; return 1; }
+  [ ! -e "$DATA/backups/20261203T000000Z-aaaaaaa.db" ] || { echo "the third oldest backup is still there"; return 1; }
+}
+
+an_update_that_comes_up_healthy_runs_the_new_build() {
+  a_host_on aaaaaaa
+  server_healthy() { return 0; }
+  update_to aaaaaaa bbbbbbb
+  [ "$(built_commit)" = bbbbbbb ] || { echo "running $(built_commit)"; return 1; }
+}
+
+an_update_that_comes_up_healthy_says_so() {
+  a_host_on aaaaaaa
+  server_healthy() { return 0; }
+  update_to aaaaaaa bbbbbbb >/dev/null
+  grep -q "Updated to bbbbbbb" "$DATA/updates.log" || { cat "$DATA/updates.log"; return 1; }
+}
+
+an_update_that_isnt_healthy_goes_back_to_the_previous_build() {
+  a_host_on aaaaaaa
+  server_healthy() { [ "$(built_commit)" = aaaaaaa ]; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  [ "$(built_commit)" = aaaaaaa ] || { echo "running $(built_commit)"; return 1; }
+}
+
+an_update_that_isnt_healthy_goes_back_to_the_previous_database() {
+  a_host_on aaaaaaa
+  server_healthy() { [ "$(built_commit)" = aaaaaaa ]; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  [ "$(posts)" = "before the update" ] || { echo "the database has: $(posts)"; return 1; }
+}
+
+an_update_that_isnt_healthy_says_it_is_still_on_the_previous_commit() {
+  a_host_on aaaaaaa
+  server_healthy() { [ "$(built_commit)" = aaaaaaa ]; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  grep -q "Update failed, still on aaaaaaa" "$DATA/updates.log" || { cat "$DATA/updates.log"; return 1; }
+}
+
 check "An install with no provider signs people in through Dex" an_install_with_no_provider_signs_people_in_through_dex
 check "An install with a provider signs people in through it" an_install_with_a_provider_signs_people_in_through_it
 check "The provider can come from the environment" the_provider_can_come_from_the_environment
@@ -146,6 +315,29 @@ check "A provider must be https" a_provider_must_be_https
 check "Dex and a provider can't both be chosen" dex_and_a_provider_cant_both_be_chosen
 check "Start brings back a pool that was set up" start_brings_back_a_pool_that_was_set_up
 check "Start leaves alone a pool that was never set up" start_leaves_alone_a_pool_that_was_never_set_up
+check "Start brings back the update timer when updates are on" start_brings_back_the_update_timer_when_updates_are_on
+
+check "Main's checks all passed: green" the_checks_of_main_passed_is_green
+check "A check still running: pending" a_check_still_running_is_pending
+check "A check not started yet: pending" a_check_not_started_is_pending
+check "A failed check: failed" a_failed_check_is_failed
+check "Skipped checks of a docs-only change: green" skipped_checks_of_a_docs_only_change_are_green
+check "A rerun that passed: green" a_rerun_that_passed_is_green
+check "When main's newest commit is still being checked, the one before that passed is picked" when_main_s_newest_commit_is_still_being_checked_the_one_before_that_passed_is_picked
+check "When nothing newer than the running commit passed, nothing is picked" when_nothing_newer_than_the_running_commit_passed_nothing_is_picked
+check "A commit that failed to update before isn't picked again" a_commit_that_failed_to_update_before_is_not_picked_again
+check "A commit whose checks failed is logged once" a_commit_whose_checks_failed_is_logged_once
+check "A check cancelled by a newer push: cancelled" a_check_cancelled_by_a_newer_push_is_cancelled
+check "A commit with no checks: none" a_commit_with_no_checks_has_none
+check "A commit with no checks below main's newest is passed over" a_commit_with_no_checks_below_main_s_newest_is_passed_over
+check "Main's newest commit with no checks yet is waited for" main_s_newest_commit_with_no_checks_yet_is_waited_for
+check "A commit cancelled by a newer push isn't logged as failed" a_commit_cancelled_by_a_newer_push_is_not_logged_as_failed
+check "A backup keeps only the newest ten" a_backup_keeps_only_the_newest_ten
+check "An update that comes up healthy runs the new build" an_update_that_comes_up_healthy_runs_the_new_build
+check "An update that comes up healthy says so" an_update_that_comes_up_healthy_says_so
+check "An update that isn't healthy goes back to the previous build" an_update_that_isnt_healthy_goes_back_to_the_previous_build
+check "An update that isn't healthy goes back to the previous database" an_update_that_isnt_healthy_goes_back_to_the_previous_database
+check "An update that isn't healthy says it's still on the previous commit" an_update_that_isnt_healthy_says_it_is_still_on_the_previous_commit
 
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]

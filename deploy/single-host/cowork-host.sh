@@ -13,7 +13,8 @@
 #   deploy/single-host/cowork-host.sh pool XXXX-XXXX                               # after Where agents run → Add a pool
 #   deploy/single-host/cowork-host.sh copilot-login                                # optional: GitHub Copilot as the model provider (interactive)
 #   LIVEKIT_URL=wss://… LIVEKIT_API_KEY=… LIVEKIT_API_SECRET=… deploy/single-host/cowork-host.sh voice   # optional: voice channels
-#   deploy/single-host/cowork-host.sh status | logs [server|dex|pool] | stop | start | uninstall
+#   deploy/single-host/cowork-host.sh auto-update on                             # follow main: update when its checks pass (off: auto-update off)
+#   deploy/single-host/cowork-host.sh status | logs [server|dex|pool|update] | stop | start | uninstall
 #
 # What it sets up:
 # - Dex (an OpenID Connect provider) with one sign-in per person you add; it listens on 127.0.0.1:5556 under <url>/dex.
@@ -24,7 +25,8 @@
 # 127.0.0.1:5556/dex and sets X-Forwarded-Proto: for example `cowork-host.sh tailscale-serve` on a Tailscale node, or Caddy.
 set -euo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+REPO="${COWORK_HOST_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"   # this file, for running a step as a process of its own
 CONF="$HOME/.config/cowork-host"
 DATA="$HOME/.local/share/cowork-host"
 UNITS="$HOME/.config/systemd/user"
@@ -114,7 +116,11 @@ build() {
   dotnet publish "$REPO/src/CoWork.Server/CoWork.Server.csproj" -c Release -o "$DATA/app.new" --nologo -v quiet
   dotnet publish "$REPO/src/CoWork.Runner/CoWork.Runner.csproj" -c Release -r linux-x64 --self-contained true \
     -p:PublishSingleFile=true -o "$DATA/runner.new" --nologo -v quiet
-  rm -rf "$DATA/app" "$DATA/runner"; mv "$DATA/app.new" "$DATA/app"; mv "$DATA/runner.new" "$DATA/runner"
+  rm -rf "$DATA/app.prev" "$DATA/runner.prev"   # the build before this one stays, for auto-update to go back to
+  [ ! -d "$DATA/app" ] || mv "$DATA/app" "$DATA/app.prev"
+  [ ! -d "$DATA/runner" ] || mv "$DATA/runner" "$DATA/runner.prev"
+  mv "$DATA/app.new" "$DATA/app"; mv "$DATA/runner.new" "$DATA/runner"
+  git -C "$REPO" rev-parse HEAD > "$DATA/app/.cowork-commit" 2>/dev/null || true   # which commit this build is
   say "Building the sandbox image (OpenCode 2.4.1 from npm, checked)"
   "$REPO/deploy/sandbox/build.sh"
   "$REPO/deploy/sandbox/fetch-opencode.sh" "$HOME/.local/bin/opencode"   # the host's own copy, for copilot-login
@@ -298,6 +304,7 @@ cmd_start() {
   systemctl --user start $(dex_units) cowork-server
   # The pool comes back if it was set up (`pool` enables it); try-restart would leave a pool that `stop` stopped down.
   if systemctl --user is-enabled -q cowork-pool 2>/dev/null; then systemctl --user start cowork-pool; fi
+  if systemctl --user is-enabled -q cowork-update.timer 2>/dev/null; then systemctl --user start cowork-update.timer; fi
 }
 
 cmd_tailscale_serve() {
@@ -317,11 +324,173 @@ A tailnet admin turns on MagicDNS, HTTPS Certificates (admin console, DNS) and S
   sudo tailscale serve status
 }
 
+# ---- Updates from main: `auto-update` once, or every 5 minutes with `auto-update on` ----
+# When origin/main has moved and GitHub says that commit passed the checks main requires, it backs up the database (the last
+# 10 copies stay), builds that commit and restarts. If the server isn't healthy within a minute, it goes back to the build and
+# the database it had. Each step is a line in the journal (cowork-update) and in updates.log.
+UPDATE_CHECKS=(".NET build and test" "Web type check, test and build")
+
+update_log() { local line; line="$(date -u +%FT%TZ) $*"; echo "$line"; echo "$line" >> "$DATA/updates.log"; }
+built_commit() { cat "$DATA/app/.cowork-commit" 2>/dev/null || true; }
+
+github_repo() {   # owner/name of origin on GitHub
+  local u; u="$(git -C "$REPO" remote get-url origin)"; u="${u%.git}"
+  u="${u#git@github.com:}"; u="${u#ssh://git@github.com/}"; u="${u#https://github.com/}"; echo "$u"
+}
+
+check_runs() {   # GitHub's check runs for a commit: through gh when it's signed in, else the public API (no token)
+  local path="repos/$(github_repo)/commits/$1/check-runs?per_page=100"
+  if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then gh api "$path"
+  else curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/$path"; fi
+}
+
+ci_state() {   # check runs (JSON) on stdin → green, pending, failed, cancelled, or none (no runs of the checks at all)
+  python3 -c '
+import json, sys
+runs = json.load(sys.stdin).get("check_runs") or []
+states = []
+for name in sys.argv[1:]:
+    mine = sorted((r for r in runs if r.get("name") == name), key=lambda r: r.get("started_at") or "")
+    if not mine: states.append("none")
+    elif mine[-1].get("status") != "completed": states.append("pending")
+    elif mine[-1].get("conclusion") in ("success", "skipped", "neutral"): states.append("green")
+    elif mine[-1].get("conclusion") == "cancelled": states.append("cancelled")   # a newer push to main cancelled it
+    else: states.append("failed")
+s = set(states)
+print("failed" if "failed" in s else "pending" if "pending" in s or s == {"none", "green"} else "none" if s == {"none"}
+      else "cancelled" if "cancelled" in s else "green")' "${UPDATE_CHECKS[@]}"
+}
+
+backup_db() {   # an online copy of the database as backups/<name>.db; only the newest 10 stay
+  mkdir -p "$DATA/backups"
+  python3 -c '
+import sqlite3, sys
+src, dst = sqlite3.connect(sys.argv[1]), sqlite3.connect(sys.argv[2])
+src.backup(dst); dst.close(); src.close()' "$DATA/data/cowork.db" "$DATA/backups/$1.db"
+  ls -1 "$DATA/backups"/*.db | sort -r | tail -n +11 | xargs -r rm -f
+}
+
+# Main often moves on before its checks finish, and CI checks only the last commit of each push (a rebase merge pushes
+# several), so the target is the newest of main's recent commits, newer than the one running, whose checks passed.
+# Final answers are remembered, so each run asks GitHub only about commits still being checked.
+UPDATE_LOOKBACK=20
+
+commit_state() {   # commit_state <commit> <main's newest commit> → green, pending, failed, cancelled or unchecked
+  local s; s="$(awk -v c="$1" '$1 == c { print $2 }' "$DATA/checks.cache" 2>/dev/null | tail -1)"
+  if [ -z "$s" ]; then
+    s="$(check_runs "$1" | ci_state)" || return 1
+    if [ "$s" = none ]; then
+      if [ "$1" = "$2" ]; then s=pending; else s=unchecked; fi   # the newest may not have started; the others never will
+    fi
+    if [ "$s" != pending ]; then
+      echo "$1 $s" >> "$DATA/checks.cache"; tail -n 200 "$DATA/checks.cache" > "$DATA/checks.cache.new"; mv "$DATA/checks.cache.new" "$DATA/checks.cache"
+      [ "$s" != failed ] || update_log "main at ${1:0:7} failed its checks; not updating to it" >&2
+    fi
+  fi
+  echo "$s"
+}
+
+pick_target() {   # pick_target <running commit> → prints the commit to update to, or nothing
+  local c newest; newest="$(git -C "$REPO" rev-parse origin/main)"
+  for c in $(git -C "$REPO" rev-list --first-parent --max-count="$UPDATE_LOOKBACK" origin/main); do
+    [ "$c" != "$1" ] || return 0
+    [ "$(cat "$DATA/update-failed" 2>/dev/null)" != "$c" ] || continue   # tried, and went back: not again
+    case "$(commit_state "$c" "$newest")" in green) echo "$c"; return 0;; "") return 0;; esac
+  done
+}
+
+build_commit() { git -C "$REPO" checkout -q --detach "$1" && bash "$SELF" build; }   # a process of its own, so set -e holds
+restart_server() { systemctl --user restart cowork-server.service; systemctl --user try-restart cowork-pool.service 2>/dev/null || true; }
+server_healthy() {
+  for _ in $(seq 60); do curl -fs -o /dev/null http://127.0.0.1:5880/api/setup/status && return 0; sleep 1; done
+  return 1
+}
+
+roll_back() {   # roll_back <commit> <backup>: that commit's build and the database as it was before the update
+  local to="$1" backup="$2"
+  systemctl --user stop cowork-server.service || true
+  if [ "$(built_commit)" != "$to" ] && [ -d "$DATA/app.prev" ]; then
+    rm -rf "$DATA/app" "$DATA/runner"; mv "$DATA/app.prev" "$DATA/app"; mv "$DATA/runner.prev" "$DATA/runner"
+  fi
+  rm -f "$DATA/data/cowork.db-wal" "$DATA/data/cowork.db-shm"
+  cp "$DATA/backups/$backup.db" "$DATA/data/cowork.db"
+  git -C "$REPO" checkout -q --detach "$to" || true
+  restart_server || true
+}
+
+update_to() {   # update_to <from> <to>
+  local from="$1" to="$2" backup
+  backup="$(date -u +%Y%m%dT%H%M%SZ)-${from:0:7}"
+  update_log "Updating from ${from:0:7} to ${to:0:7}"
+  backup_db "$backup"
+  if build_commit "$to" && restart_server && server_healthy; then
+    rm -f "$DATA/update-failed"
+    update_log "Updated to ${to:0:7}"
+    return 0
+  fi
+  roll_back "$from" "$backup"
+  echo "$to" > "$DATA/update-failed"   # not tried again: the next commit on main is
+  if server_healthy; then update_log "Update failed, still on ${from:0:7}"
+  else update_log "Update failed, and ${from:0:7} isn't healthy either: see $0 logs server"; fi
+  return 1
+}
+
+cmd_auto_update() {
+  case "${1:-}" in
+    on) update_timer_on; return;;
+    off) systemctl --user disable --now cowork-update.timer 2>/dev/null || true; echo "Automatic updates are off."; return;;
+    "") ;;
+    *) die "Usage: $0 auto-update [on|off]";;
+  esac
+  need_conf
+  # Updating checks out a new copy of this script: run from a copy of our own, so bash never reads a changed file.
+  if [ -z "${COWORK_HOST_COPY:-}" ]; then
+    cp "${BASH_SOURCE[0]}" "$DATA/cowork-host.running.sh"
+    COWORK_HOST_COPY=1 COWORK_HOST_REPO="$REPO" exec bash "$DATA/cowork-host.running.sh" auto-update
+  fi
+  exec 9>"$DATA/update.lock"; flock -n 9 || { echo "An update is already running."; return 0; }
+  local current target
+  current="$(built_commit)"; [ -n "$current" ] || current="$(git -C "$REPO" rev-parse HEAD)"
+  git -C "$REPO" fetch -q origin main || { update_log "Couldn't fetch main; still on ${current:0:7}"; return 1; }
+  [ "$(git -C "$REPO" rev-parse origin/main)" != "$current" ] || { echo "Up to date at ${current:0:7}."; return 0; }
+  target="$(pick_target "$current")"
+  [ -n "$target" ] || { echo "Nothing on main newer than ${current:0:7} has passed its checks yet."; return 0; }
+  update_to "$current" "$target"
+}
+
+update_timer_on() {
+  need_conf
+  mkdir -p "$UNITS"
+  cat > "$UNITS/cowork-update.service" <<EOF
+[Unit]
+Description=Weave CoWork: update from main when its checks pass
+[Service]
+Type=oneshot
+ExecStart=$REPO/deploy/single-host/cowork-host.sh auto-update
+TimeoutStartSec=45min
+MemoryMax=3500M
+MemorySwapMax=0
+EOF
+  cat > "$UNITS/cowork-update.timer" <<EOF
+[Unit]
+Description=Weave CoWork: look for an update every 5 minutes
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+[Install]
+WantedBy=timers.target
+EOF
+  systemctl --user daemon-reload
+  systemctl --user enable --now cowork-update.timer >/dev/null
+  echo "Automatic updates are on: every 5 minutes. See $0 logs update, or $DATA/updates.log."
+}
+
 # Sourced (as its check does), the script only defines its functions.
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 
 case "${1:-}" in
   install) shift; cmd_install "$@";;
+  build) need_conf; build;;   # used by auto-update
   rebuild) need_conf; build; systemctl --user restart cowork-server.service; systemctl --user try-restart cowork-pool.service;;
   person) shift; cmd_person "$@";;
   pool) shift; cmd_pool "$@";;
@@ -329,15 +498,17 @@ case "${1:-}" in
   copilot-sync) cmd_copilot_sync;;
   voice) cmd_voice;;
   tailscale-serve) cmd_tailscale_serve;;
-  status) systemctl --user --no-pager status cowork-dex cowork-server cowork-pool 2>/dev/null | grep -E '●|Active:' || true;;
+  auto-update) shift; cmd_auto_update "$@";;
+  status) systemctl --user --no-pager status cowork-dex cowork-server cowork-pool 2>/dev/null | grep -E '●|Active:' || true
+    systemctl --user --no-pager list-timers cowork-update.timer 2>/dev/null | grep cowork-update || echo "Automatic updates are off.";;
   logs) journalctl --user --no-pager -n 80 -u "cowork-${2:-server}";;
-  stop) systemctl --user stop cowork-pool cowork-server cowork-dex 2>/dev/null || true;;
+  stop) systemctl --user stop cowork-update.timer cowork-pool cowork-server cowork-dex 2>/dev/null || true;;
   start) cmd_start;;
   uninstall)
-    systemctl --user disable --now cowork-pool cowork-server cowork-dex 2>/dev/null || true
+    systemctl --user disable --now cowork-update.timer cowork-pool cowork-server cowork-dex 2>/dev/null || true
     podman ps -aq --filter label=cowork.pool | xargs -r podman rm -f >/dev/null
     podman volume ls -q --filter label=cowork.pool | xargs -r podman volume rm >/dev/null
-    rm -f "$UNITS"/cowork-{dex,server,pool}.service; systemctl --user daemon-reload
+    rm -f "$UNITS"/cowork-{dex,server,pool,update}.service "$UNITS"/cowork-update.timer; systemctl --user daemon-reload
     echo "Services and sandboxes removed. Data is still in $DATA and settings in $CONF: delete them to start again.";;
-  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
 esac
