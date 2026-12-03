@@ -4,7 +4,7 @@ using CoWork.Contracts;
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace CoWork.Server.Tests;
+namespace CoWork.Server.Tests.Sandboxing;
 
 /// <summary>
 /// A pool process that starts again stops every container the earlier one left and says hello with nothing running. A sandbox the server
@@ -20,13 +20,11 @@ public class PoolRestartTests
 
     static async Task<(long Thread, ResumeSandbox Resume)> AResumingSandbox(TeamAgentWorld w)
     {
-        var create = await Ask(w, "@researcher read src/tax.ts");
-        await w.Pool.Report(create.Spec.SandboxId, SandboxStates.Running);
-        await using (var box = await FakeSandbox.Connect(w.App, create.Spec)) { await box.NextDelivery(); await box.End(); }
-        await w.App.Services.GetRequiredService<Sandboxes>().Suspend(Sandboxes.Parse(create.Spec.SandboxId)!.Value, "idle", 0);
-        await w.Pool.Report((await w.Pool.Next<SuspendSandbox>()).SandboxId, SandboxStates.Suspended);
-        await w.Rosa.Post(w.Channel, "@researcher and src/cart.ts?", create.Spec.ThreadId);
-        return (create.Spec.ThreadId, await w.Pool.Next<ResumeSandbox>());
+        var (thread, spec, box) = await w.ASandboxInATurn(w.Rosa, "@researcher read src/tax.ts");
+        await using (box) await box.End();
+        await w.Suspended(spec);
+        await w.Rosa.Post(w.Channel, "@researcher and src/cart.ts?", thread);
+        return (thread, await w.Pool.Next<ResumeSandbox>());
     }
 
     [Fact]
