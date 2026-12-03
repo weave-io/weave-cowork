@@ -15,17 +15,7 @@ public class ProjectTests
     /// <summary>Alex (admin), Rosa and Sam in "Checkout app" (a repository), Jo outside it; reviewer, Alex's agent, connected on "testbox".</summary>
     static async Task<(TestApp app, Person alex, Person rosa, Person sam, Person jo, long project, long ch, FakeRunner reviewer)> World(object? workspace = null)
     {
-        var app = new TestApp();
-        var alex = await app.Setup(); var rosa = await app.Join(alex, "rosa", "Rosa"); var sam = await app.Join(alex, "sam", "Sam"); var jo = await app.Join(alex, "jo", "Jo");
-        var reviewer = await FakeRunner.Enrol(app, alex, "reviewer");
-        await reviewer.Connect();
-        var project = (await Json(await alex.Http.PostAsJsonAsync("/api/projects", new
-        {
-            name = "Checkout app", about = "Cart, payment and order confirmation", memberIds = new[] { rosa.Id, sam.Id },
-            workspace = workspace ?? new { kind = "repository", url = "/srv/git/checkout-app.git", branch = "main" },
-            channels = new[] { new { name = "checkout-app", kind = "text" }, new { name = "checkout-standup", kind = "voice" } },
-        }))).GetProperty("id").GetInt64();
-        var ch = app.Sql().ExecuteScalar<long>("SELECT id FROM channels WHERE name='checkout-app'");
+        var (app, alex, rosa, sam, jo, project, ch, reviewer) = await ProjectWorld.CheckoutApp(workspace, standup: true);
         return (app, alex, rosa, sam, jo, project, ch, reviewer);
     }
 

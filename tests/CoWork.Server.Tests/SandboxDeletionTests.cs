@@ -13,7 +13,7 @@ namespace CoWork.Server.Tests;
 public class SandboxDeletionTests
 {
     /// <summary>Rosa asks the researcher something, it resolves the thread, and its sandbox is stopped (suspended, volume kept).</summary>
-    static async Task<SandboxSpec> ADoneThreadWithAStoppedSandbox(SandboxTests.World w)
+    static async Task<SandboxSpec> ADoneThreadWithAStoppedSandbox(TeamAgentWorld w)
     {
         var thread = (await w.Rosa.Post(w.Channel, "@researcher look at the cart")).GetProperty("id").GetInt64();
         var create = await w.Pool.Next<CreateSandbox>();
@@ -23,17 +23,17 @@ public class SandboxDeletionTests
             await box.NextDelivery();
             await Resolve(w, create.Spec.ThreadToken, "The cart rounds per line.");
             await box.End();
-            await Until(() => w.App.Sql().ExecuteScalar<long?>("SELECT resolved_at FROM threads WHERE root_id=@thread", new { thread }) is not null
+            await Wait.Until(() => w.App.Sql().ExecuteScalar<long?>("SELECT resolved_at FROM threads WHERE root_id=@thread", new { thread }) is not null
                 && w.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM open_turns WHERE thread_id=@thread", new { thread }) == 0, "done");
         }
         await w.App.Services.GetRequiredService<Sandboxes>().Suspend(Sandboxes.Parse(create.Spec.SandboxId)!.Value, "idle", 0);
         await w.Pool.Report((await w.Pool.Next<SuspendSandbox>()).SandboxId, SandboxStates.Suspended);
-        await Until(() => StateOf(w, create.Spec.SandboxId) == "suspended", "suspended");
+        await Wait.Until(() => StateOf(w, create.Spec.SandboxId) == "suspended", "suspended");
         return create.Spec;
     }
 
     /// <summary>The agent calls cowork_resolve_thread from inside its sandbox.</summary>
-    static async Task Resolve(SandboxTests.World w, string threadToken, string summary)
+    static async Task Resolve(TeamAgentWorld w, string threadToken, string summary)
     {
         var http = w.App.CreateClient();
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", threadToken);
@@ -42,25 +42,19 @@ public class SandboxDeletionTests
     }
 
     /// <summary>The retention time has passed: the server asks the pool to delete the sandbox, which is now `deleting`.</summary>
-    static async Task<DeleteSandbox> RetentionPassed(SandboxTests.World w)
+    static async Task<DeleteSandbox> RetentionPassed(TeamAgentWorld w)
     {
         await w.App.Services.GetRequiredService<Sandboxes>().Retire(retentionSeconds: 0);
         return await w.Pool.Next<DeleteSandbox>();
     }
 
-    static string? StateOf(SandboxTests.World w, string sandboxId) =>
+    static string? StateOf(TeamAgentWorld w, string sandboxId) =>
         w.App.Sql().ExecuteScalar<string>("SELECT state FROM sandboxes WHERE id=@id", new { id = Sandboxes.Parse(sandboxId) });
-
-    static async Task Until(Func<bool> done, string what, int seconds = 15)
-    {
-        var end = DateTime.UtcNow.AddSeconds(seconds);
-        while (!done()) { if (DateTime.UtcNow > end) throw new Xunit.Sdk.XunitException("timed out waiting for " + what); await Task.Delay(25); }
-    }
 
     [Fact]
     public async Task PoolHello_WhenASandboxIsStillDeleting_AsksThePoolToDeleteItAgain()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var spec = await ADoneThreadWithAStoppedSandbox(w);
         await RetentionPassed(w);
 
@@ -74,7 +68,7 @@ public class SandboxDeletionTests
     [Fact]
     public async Task DeletedReport_WhenAReplyCameInWhileDeleting_StartsAFreshSandbox()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var spec = await ADoneThreadWithAStoppedSandbox(w);
         var delete = await RetentionPassed(w);
         await w.Rosa.Post(w.Channel, "@researcher one more thing", spec.ThreadId);
@@ -87,7 +81,7 @@ public class SandboxDeletionTests
     [Fact]
     public async Task DeletedReport_WhenTheSandboxIsStartingAgain_LeavesItStarting()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var spec = await ADoneThreadWithAStoppedSandbox(w);
         var delete = await RetentionPassed(w);
         await w.Rosa.Post(w.Channel, "@researcher one more thing", spec.ThreadId);
@@ -102,7 +96,7 @@ public class SandboxDeletionTests
     [Fact]
     public async Task KeptReport_WhenAReplyCameInWhileDeleting_ResumesTheSandbox()
     {
-        await using var w = await SandboxTests.Setup();
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var spec = await ADoneThreadWithAStoppedSandbox(w);
         var delete = await RetentionPassed(w);
         await w.Rosa.Post(w.Channel, "@researcher one more thing", spec.ThreadId);

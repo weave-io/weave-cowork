@@ -13,12 +13,7 @@ public class RoundThreeTests
 {
     static async Task<(TestApp app, Person alex, Person rosa, long ch, FakeRunner runner)> World()
     {
-        var app = new TestApp();
-        var alex = await app.Setup(); var rosa = await app.Join(alex, "rosa", "Rosa");
-        var ch = await alex.Channel("checkout-app");
-        var runner = await FakeRunner.Enrol(app, alex, "reviewer");
-        (await alex.Http.PutAsync($"/api/channels/{ch}/members/{runner.AgentId}", null)).EnsureSuccessStatusCode();
-        await runner.Connect();
+        var (app, alex, rosa, ch, runner) = await PersonalAgentWorld.ReviewerInCheckoutApp();
         return (app, alex, rosa, ch, runner);
     }
 

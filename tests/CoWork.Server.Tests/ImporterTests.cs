@@ -104,9 +104,9 @@ public class ImporterTests
                 var next = (await (await alex.Http.PostAsJsonAsync($"/api/channels/{ch}/posts", new { body = "after the upgrade" })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
                 Assert.True(next > c.ExecuteScalar<long>("SELECT MAX(id) FROM posts WHERE id<>@next", new { next }));
                 // a rebuild from these events gives the same tables (and it is what the upgrade checked against the old tables)
-                var before = RoundTwoTests.Dump(path);
+                var before = ServerSnapshot.Tables(path);
                 ((IEventStore)app.Services.GetService(typeof(IEventStore))!).RebuildProjections();
-                Assert.Equal(before, RoundTwoTests.Dump(path));
+                Assert.Equal(before, ServerSnapshot.Tables(path));
             }
             // starting again doesn't import again
             int events;

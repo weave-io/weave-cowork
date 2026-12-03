@@ -14,12 +14,7 @@ public class EventTests
 {
     static async Task<(TestApp app, Person alex, Person rosa, long ch, FakeRunner runner)> World()
     {
-        var app = new TestApp();
-        var alex = await app.Setup(); var rosa = await app.Join(alex, "rosa", "Rosa");
-        var ch = await alex.Channel("checkout-app");
-        var runner = await FakeRunner.Enrol(app, alex, "reviewer");
-        (await alex.Http.PutAsync($"/api/channels/{ch}/members/{runner.AgentId}", null)).EnsureSuccessStatusCode();
-        await runner.Connect();
+        var (app, alex, rosa, ch, runner) = await PersonalAgentWorld.ReviewerInCheckoutApp();
         return (app, alex, rosa, ch, runner);
     }
 
@@ -34,14 +29,6 @@ public class EventTests
         return c.Query<Ev>($"SELECT position, stream_id AS StreamId, version, type, data, actor_id AS ActorId, on_behalf_of AS OnBehalfOf, correlation, causation FROM events {where} ORDER BY position").ToList();
     }
     static JsonElement Data(Ev e) => JsonDocument.Parse(e.Data).RootElement;
-
-    /// <summary>Waits for a row to appear (a signal, not a clock).</summary>
-    static async Task<T> Until<T>(Func<T?> probe, int seconds = 15) where T : class
-    {
-        var end = DateTime.UtcNow.AddSeconds(seconds);
-        while (DateTime.UtcNow < end) { if (probe() is { } v) return v; await Task.Delay(50); }
-        throw new TimeoutException("it never happened");
-    }
 
     static IEventStore Store(TestApp app) => (IEventStore)app.Services.GetService(typeof(IEventStore))!;
 
@@ -162,7 +149,7 @@ public class EventTests
             await runner.NextDelivery();
             await runner.Say(root, "one ");                    // stored at once: the post exists for anyone who catches up
             await runner.Say(root, "two ");                    // later: stored by the timer (the turn has not ended)
-            var second = await Until(() => Events(app, "WHERE type='AgentReplied'").Skip(1).FirstOrDefault());
+            var second = await Wait.For(() => Events(app, "WHERE type='AgentReplied'").Skip(1).FirstOrDefault());
             Assert.Equal("two ", Data(second).GetProperty("text").GetString());
             using var c = app.Sql();
             Assert.Equal("one two ", c.ExecuteScalar<string>("SELECT body FROM posts WHERE kind='text' AND thread_id=@root", new { root }));
@@ -282,7 +269,7 @@ public class EventTests
             hub.On<JsonElement>(n, p => { lock (got) got.Add((n, p.GetProperty("at").GetInt64(), n == "thread-updated" ? 0 : p.GetProperty("position").GetInt64())); });
         await hub.StartAsync();
         var root = (await alex.Post(ch, "@reviewer hi")).GetProperty("id").GetInt64();
-        await Until(() => { lock (got) return got.Any(g => g.Name == "thread-updated") ? got : null; });
+        await Wait.For(() => { lock (got) return got.Any(g => g.Name == "thread-updated") ? got : null; });
         lock (got) { Assert.Equal("post-created", got[0].Name); Assert.True(got[0].At > 0 && got[0].Position == got[0].At); }
         await hub.DisposeAsync();
     }
