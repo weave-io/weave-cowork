@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork prototype: a pool goes offline (brief 1.1)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Tokens from web/src/assets/main.css (default dark and light); status pills from web/src/app.css. */
+:root {
+  --rail-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20; --main-bg: #0d0d10;
+  --border: rgba(255,255,255,.075); --text: #e8e8ec; --muted: #8e8e9a; --hover: rgba(255,255,255,.045);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --error: #ef4444; --error-text: #EF5E5F;
+  --queued: #8b5cf6; --queued-text: #9F78F8;
+  --radius-card: 10px; --radius-btn: 8px; --radius-panel: 12px;
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25); --scrim: rgba(0,0,0,.6);
+  --sans: "Inter", system-ui, -apple-system, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  --av-alex: #12876b; --av-rosa: #c2410c; --av-sam: #be185d; --av-researcher: #2563eb;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --rail-bg: #FFFFFF; --panel-bg: #FFFFFF; --card-bg: #FFFFFF; --main-bg: #F3F2EF;
+  --border: rgba(26,25,24,.09); --text: #1A1918; --muted: #67645F; --hover: rgba(26,25,24,.05);
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #9A5304;
+  --complete: #2563eb; --complete-text: #1D4FC4; --error: #dc2626; --error-text: #B92323;
+  --queued: #7c3aed; --queued-text: #6427CF;
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06); --scrim: rgba(26,25,24,.35);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font-family: var(--mono); font-size: 12px; background: var(--panel-bg); border: 1px solid var(--border); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+.muted { color: var(--muted); }
+svg.i { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+[hidden] { display: none !important; }
+
+/* ---- walkthrough bar (not part of the app) ---- */
+.walk { border-bottom: 1px solid var(--border); background: var(--panel-bg); }
+.walk .in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 16px; max-width: 1440px; margin: 0 auto; }
+.walk .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+.walk .brand img { width: 26px; height: auto; }
+.steps { display: flex; flex-wrap: wrap; gap: 2px; }
+.steps button { background: none; border: 0; padding: 6px 10px; border-radius: var(--radius-btn); color: var(--muted); cursor: pointer; font-weight: 500; }
+.steps button b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--hover); font-size: 11px; margin-right: 6px; }
+.steps button:hover { color: var(--text); background: var(--hover); }
+.steps button[aria-current="true"] { color: var(--text); background: var(--accent-dim); }
+.steps button[aria-current="true"] b { background: var(--accent); color: #fff; }
+.walk .right { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 2px; gap: 2px; background: var(--main-bg); flex-wrap: wrap; }
+.seg button { border: 0; background: none; padding: 3px 10px; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.seg button[aria-pressed="true"] { background: var(--card-bg); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+.note { max-width: 1440px; margin: 0 auto; padding: 12px 16px 0; display: flex; gap: 10px 16px; flex-wrap: wrap; align-items: flex-start; }
+.note .txt { flex: 1 1 520px; color: var(--muted); font-size: 13px; }
+.note .txt b { color: var(--text); font-weight: 600; }
+.note .txt a { color: var(--accent-text); }
+.note .var { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted); }
+
+/* ---- the app frame ---- */
+.stage { max-width: 1440px; margin: 0 auto; padding: 10px 16px 28px; }
+.app { position: relative; display: grid; grid-template-columns: 56px 236px minmax(0,1fr) 420px; grid-template-rows: auto minmax(0,1fr); height: 780px;
+  background: var(--rail-bg); border: 1px solid var(--border); border-radius: var(--radius-panel); overflow: hidden; }
+.rail { grid-row: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; }
+.rail img { width: 30px; margin-bottom: 8px; }
+.rail button { position: relative; width: 38px; height: 38px; display: grid; place-items: center; border: 0; background: none; border-radius: var(--radius-btn); color: var(--muted); cursor: pointer; }
+.rail button.on { background: var(--hover); color: var(--text); }
+.rail .grow { flex: 1; }
+.rail .dot { position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--idle); box-shadow: 0 0 0 2px var(--rail-bg); }
+.adminbar { grid-column: 2 / -1; grid-row: 1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; font-size: 13px;
+  background: color-mix(in srgb, var(--idle) 12%, var(--panel-bg)); border-bottom: 1px solid color-mix(in srgb, var(--idle) 35%, var(--border)); }
+.adminbar svg { color: var(--idle-text); }
+.adminbar b { font-weight: 600; }
+.adminbar .sp { margin-left: auto; }
+.side { grid-row: 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 8px; }
+.side .head { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px 12px; font-weight: 600; font-size: 15px; }
+.side .scroll { overflow: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1px; }
+.nav { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 10px; border: 0; background: none; border-radius: var(--radius-btn); color: var(--muted); text-align: left; font-weight: 500; min-width: 0; }
+.nav.on { background: var(--accent-dim); color: var(--text); }
+.nav .tt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tdot { width: 7px; height: 7px; border-radius: 50%; flex: none; margin-left: auto; }
+.tdot.working { background: var(--running); } .tdot.waiting { background: var(--idle); } .tdot.starting { background: var(--queued); }
+.cat { display: flex; align-items: center; justify-content: space-between; padding: 14px 10px 4px; font-size: 11.5px; letter-spacing: .05em; font-weight: 600; color: var(--muted); text-transform: uppercase; }
+.cat .tag { font-size: 10px; letter-spacing: .04em; color: var(--accent-text); background: var(--accent-dim); padding: 0 6px; border-radius: 999px; margin-left: 6px; }
+.side .foot { display: flex; align-items: center; gap: 9px; padding: 10px; border-top: 1px solid var(--border); font-weight: 500; }
+.main { grid-row: 2; background: var(--panel-bg); border-left: 1px solid var(--border); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.panel { grid-row: 2; background: var(--panel-bg); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.topbar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); min-height: 52px; }
+.topbar h2 { font-size: 15px; margin: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.topbar .desc { color: var(--muted); font-size: 13px; border-left: 1px solid var(--border); padding-left: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.topbar .sp { margin-left: auto; }
+.xbtn { border: 0; background: none; color: var(--muted); padding: 2px; display: grid; cursor: pointer; }
+.phonehead { display: none; }
+.body { flex: 1; overflow: auto; padding: 10px 12px; min-height: 0; }
+.composer { margin: 0 12px 12px; border: 1px solid var(--border); border-radius: var(--radius-card); padding: 10px 12px; color: var(--muted); background: var(--card-bg); display: flex; align-items: center; gap: 10px; }
+.composer .send { margin-left: auto; width: 32px; height: 32px; border-radius: var(--radius-btn); background: color-mix(in srgb, var(--accent) 70%, transparent); color: #fff; display: grid; place-items: center; flex: none; }
+.composer.focus { border-color: var(--accent); }
+.hintbar { margin: 0 12px 6px; display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--muted); }
+.hintbar svg { color: var(--idle-text); margin-top: 2px; }
+
+.av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 600; font-size: 13px; flex: none; }
+.av.sm { width: 20px; height: 20px; font-size: 10px; }
+.av.agent { border-radius: 8px; }
+.av.sm.agent { border-radius: 5px; }
+.badge { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 600; letter-spacing: .03em; padding: 0 7px; border-radius: 999px; background: var(--accent-dim); color: var(--accent-text); text-transform: uppercase; }
+.status-pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 18px; white-space: nowrap; }
+.status-pill.starting { color: var(--queued-text); background: color-mix(in srgb, var(--queued) 14%, transparent); }
+.status-pill.working { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
+.status-pill.waiting { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 16%, transparent); }
+.status-pill.done { color: var(--complete-text); background: color-mix(in srgb, var(--complete) 14%, transparent); }
+.status-pill.lost { color: var(--error-text); background: color-mix(in srgb, var(--error) 13%, transparent); }
+.sdot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; }
+.sdot.online, .sdot.working { background: var(--running); } .sdot.waiting { background: var(--idle); } .sdot.offline { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); } .sdot.error { background: var(--error); }
+
+.post { display: flex; gap: 12px; padding: 6px 4px; }
+.post .who { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.post .who b { font-weight: 600; }
+.post .who .t { color: var(--muted); font-size: 12px; }
+.post p { margin: 2px 0 0; }
+.post .c { min-width: 0; flex: 1; }
+.mention { color: var(--accent-text); background: var(--accent-dim); border-radius: 4px; padding: 0 3px; }
+.tchip { margin-top: 8px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--border); border-radius: var(--radius-card); padding: 7px 11px; background: var(--card-bg); font-size: 13px; }
+.tchip .lnk { color: var(--accent-text); font-weight: 500; display: inline-flex; gap: 6px; align-items: center; }
+.tchip code { background: var(--accent-dim); color: var(--accent-text); border: 0; }
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--card-bg); padding: 5px 11px; border-radius: var(--radius-btn); cursor: pointer; font-weight: 500; white-space: nowrap; font-size: 13px; }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.danger { color: var(--error-text); }
+.btn.dangerfill { background: var(--error); border-color: var(--error); color: #fff; }
+.btn.sm { padding: 3px 9px; font-size: 12.5px; }
+.link { color: var(--accent-text); font-weight: 500; background: none; border: 0; padding: 0; cursor: pointer; }
+
+/* thread panel */
+.thead { padding: 10px 14px 8px; border-bottom: 1px solid var(--border); }
+.thead .top { display: flex; align-items: center; gap: 8px; }
+.thead .top h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.thead .top .in { color: var(--muted); font-size: 13px; }
+.sess { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; color: var(--muted); }
+.sess .tag { font-family: var(--mono); font-size: 11.5px; border: 1px solid var(--border); border-radius: 5px; padding: 0 6px; }
+.sess b { color: var(--text); font-weight: 600; }
+.sess .br { font-family: var(--mono); font-size: 11.5px; background: var(--accent-dim); color: var(--accent-text); border-radius: 4px; padding: 0 5px; }
+.sess .st { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; }
+.sess .warn { color: var(--idle-text); }
+.divider { margin: 8px 10px; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+.divider::before, .divider::after { content: ""; height: 1px; flex: 1; background: var(--border); }
+.tool { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 5px 10px; font-family: var(--mono); font-size: 12px; margin: 4px 0 4px 44px; min-width: 0; background: var(--card-bg); }
+.tool .k { color: var(--muted); }
+.tool .d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.tool .ok { color: var(--running-text); } .tool .bad { color: var(--error-text); }
+.tool.stale { opacity: .75; }
+.spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin 1s linear infinite; flex: none; }
+.spin.slow { animation-duration: 2.4s; border-top-color: var(--idle); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.pulse { animation: pulse 1.8s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .spin, .pulse { animation: none; } }
+.notice { margin: 4px 0 4px 44px; font-size: 12.5px; color: var(--muted); font-style: italic; }
+.waitnote { margin: 6px 10px; border: 1px dashed var(--border); border-radius: var(--radius-card); padding: 6px 10px; font-size: 12.5px; color: var(--muted); }
+
+/* the sandbox card (SandboxCard.vue) */
+.sbx { margin: 6px 0 6px 44px; max-width: 560px; }
+.sbx .box { display: grid; gap: 7px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); padding: 10px 12px; font-size: 13px; }
+.sbx.offline .box { border-color: color-mix(in srgb, var(--idle) 45%, var(--border)); }
+.sbx.lost .box { border-color: color-mix(in srgb, var(--error) 45%, var(--border)); }
+.sbx.fresh .box { border-color: color-mix(in srgb, var(--idle) 45%, var(--border)); }
+.sbx .row { display: flex; align-items: center; gap: 9px; }
+.sbx .row .s { width: 14px; display: grid; place-items: center; flex: none; }
+.sbx .row.todo span.t { color: var(--muted); }
+.sbx .row .secs { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+.sbx .ok { color: var(--running-text); } .sbx .wait { color: var(--idle-text); } .sbx .bad { color: var(--error-text); }
+.sbx .todo-dot { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--muted) 60%, transparent); }
+.sbx .foot { margin: 6px 2px 0; font-size: 12.5px; color: var(--muted); }
+.sbx .foot.warn { color: var(--idle-text); } .sbx .foot.bad { color: var(--error-text); }
+.sbx .acts { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.sbx .acts .muted { font-size: 12px; }
+.qmark { margin-top: 3px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--idle-text); }
+.qmark.bad { color: var(--error-text); }
+.qmark .link { font-size: 12px; }
+
+/* dialogs */
+.scrim { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: start center; padding: 40px 16px; overflow: auto; z-index: 5; }
+.dialog { width: min(680px, 100%); background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--menu-shadow); }
+.dialog.narrow { width: min(480px, 100%); }
+.dialog .dh { display: flex; align-items: flex-start; gap: 10px; padding: 16px 20px 12px; border-bottom: 1px solid var(--border); }
+.dialog .dh h3 { margin: 0; font-size: 15px; }
+.dialog .dh p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.dialog .dh .x { margin-left: auto; border: 0; background: none; color: var(--muted); cursor: pointer; display: grid; padding: 2px; }
+.dialog .db { padding: 12px 20px 16px; }
+.dialog .df { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.h { margin: 6px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .05em; color: var(--muted); text-transform: uppercase; }
+.pool { border-bottom: 1px solid var(--border); padding: 10px 0; }
+.pool .l1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.pool .l1 b { font-weight: 600; }
+.pool .l1 .host { font-size: 12px; color: var(--muted); }
+.pool .l1 .state { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.pool .l1 .state.on { color: var(--running-text); } .pool .l1 .state.off { color: var(--idle-text); }
+.pool .l1 .slots { margin-left: auto; font-size: 12.5px; color: var(--muted); }
+.pool ul { margin: 6px 0 0; padding: 0 0 0 26px; list-style: none; display: grid; gap: 3px; }
+.pool li { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+.pool li b { color: var(--text); font-weight: 500; }
+.pool .why { margin: 8px 0 0 26px; display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--muted); border-radius: var(--radius-btn); padding: 8px 10px; background: color-mix(in srgb, var(--idle) 9%, transparent); }
+.pool .why svg { color: var(--idle-text); margin-top: 2px; }
+.pool .acts { margin: 8px 0 0 26px; display: flex; gap: 8px; flex-wrap: wrap; }
+.confirm-list { margin: 8px 0; padding-left: 18px; font-size: 13px; }
+.confirm-list li { margin: 3px 0; }
+
+@media (max-width: 1180px) {
+  .app { grid-template-columns: 56px minmax(0,1fr) 400px; }
+  .side { display: none; }
+}
+/* phone: the app's own layout below 760px — one column, the thread full width (also forced by the Phone toggle) */
+@media (max-width: 760px) { body:not(.desk) .app { grid-template-columns: minmax(0,1fr); height: auto; min-height: 700px; } body:not(.desk) .rail, body:not(.desk) .side { display: none; }
+  body:not(.desk) .app[data-phone="panel"] .main, body:not(.desk) .app[data-phone="main"] .panel { display: none; }
+  body:not(.desk) .adminbar { grid-column: 1; } body:not(.desk) .phonehead { display: flex; } body:not(.desk) .topbar.deskonly, body:not(.desk) .deskonly-top { display: none; }
+  body:not(.desk) .scrim { position: absolute; padding: 0; } body:not(.desk) .dialog { width: 100%; border-radius: 0; min-height: 100%; }
+  body:not(.desk) .walk .right { margin-left: 0; } body:not(.desk) .tool, body:not(.desk) .notice, body:not(.desk) .sbx { margin-left: 0; } }
+body.phone .stage { max-width: 422px; }
+body.phone .app { grid-template-columns: minmax(0,1fr); height: 820px; border-radius: 28px; border-width: 8px; border-color: color-mix(in srgb, var(--text) 18%, transparent); }
+body.phone .rail, body.phone .side { display: none; }
+body.phone .app[data-phone="panel"] .main, body.phone .app[data-phone="main"] .panel { display: none; }
+body.phone .adminbar { grid-column: 1; }
+body.phone .phonehead { display: flex; }
+body.phone .topbar.deskonly, body.phone .deskonly-top { display: none; }
+body.phone .scrim { padding: 0; } body.phone .dialog { width: 100%; border-radius: 0; min-height: 100%; }
+body.phone .tool, body.phone .notice, body.phone .sbx { margin-left: 0; }
+body.phone .main, body.phone .panel { border: 0; }
+.phonehead { align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.phonehead h3 { margin: 0; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+</style>
+</head>
+<body>
+<div class="walk"><div class="in">
+  <span class="brand"><img src="weave_logo.png" alt="">Brief 1.1 · a pool goes offline</span>
+  <nav class="steps" id="steps" aria-label="Steps"></nav>
+  <div class="right">
+    <span class="seg" role="group" aria-label="Theme"><button data-theme-btn="dark" aria-pressed="true">Dark</button><button data-theme-btn="light" aria-pressed="false">Light</button></span>
+    <span class="seg" role="group" aria-label="Size"><button data-size="desk" aria-pressed="true">Desktop</button><button data-size="phone" aria-pressed="false">Phone</button></span>
+  </div>
+</div></div>
+<div class="note"><div class="txt" id="note"></div><div class="var" id="variants"></div></div>
+<div class="stage"><div id="app"></div></div>
+
+<script>
+const ICONS = {
+  hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+  channels: '<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  at: '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.9 7.9"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  volume: '<path d="M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  boxes: '<path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42ZM7 16.5l-4.74-2.85M7 16.5l5-3M7 16.5v5.17M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3ZM17 16.5l-5-3M17 16.5l4.74-2.85M17 16.5v5.17M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8ZM12 8 7.26 5.15M12 8l4.74-2.85M12 13.5V8"/>',
+  server: '<rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/>',
+  alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>',
+  cloudoff: '<path d="m2 2 20 20M5.8 5.8A7 7 0 0 0 7 19h10a5 5 0 0 0 1.4-.2M21.7 16.3A4.5 4.5 0 0 0 17.5 10h-1.3A7 7 0 0 0 9.3 5.2"/>',
+  branch: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7M18 8.5a6 6 0 0 1-6 6H8.5"/>',
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
+  term: '<path d="m4 17 6-6-6-6M12 19h8"/>',
+  up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/>',
+  msg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  trash: '<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>',
+};
+const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+
+/* ---------- the story ---------- */
+const STEPS = [
+  { key: 'working', title: 'Working', who: 'rosa',
+    note: '<b>Rosa’s thread, before anything goes wrong.</b> @researcher (a team agent) is comparing two files in a sandbox on <b>pool-01</b>. This is today’s app, unchanged.' },
+  { key: 'offline', title: 'pool-01 goes offline', who: 'rosa',
+    variants: [['grace', 'First 30 seconds'], ['after', 'After 30 seconds']], def: 'after',
+    note: { grace: '<b>Alex stops pool-01.</b> For a grace period (30 s here, <a href="pool-offline-decisions.html#d1">decision 1</a>) nothing alarming shows: the harness session’s line says it’s reconnecting, the tool keeps its spinner. A pool that restarts or a server that restarts comes back inside it, and nobody sees a thing. <i>Today</i> the thread says “researcher’s sandbox stopped unexpectedly. Trying again.” at once and then waits silently.',
+            after: '<b>Still gone after the grace period.</b> The turn stops and goes back in line (it doesn’t use up its one retry, <a href="pool-offline-decisions.html#d2">decision 2</a>). A card at the bottom says <b>“pool-01 is offline · waiting for it”</b>; the thread’s pill in the channel and the sidebar says <b>waiting for pool-01</b>. The sandbox’s workspace is on pool-01, so the thread waits for that pool and isn’t moved (<a href="pool-offline-decisions.html#d6">decision 6</a>).' } },
+  { key: 'reply', title: 'Sam replies meanwhile', who: 'sam',
+    variants: [['waits', 'It waits (recommended)'], ['fails', 'It fails']], def: 'waits',
+    note: { waits: '<b>Sam replies while pool-01 is offline.</b> The reply is posted for people at once and waits for researcher, marked “waits for pool-01”. Above the composer: what will happen to the next one. When pool-01 is back, replies go in, in order (<a href="pool-offline-decisions.html#d4">decision 4</a>).',
+            fails: '<b>The other way:</b> the reply is posted but doesn’t wait: “Didn’t reach researcher · Try again”. Simpler, but Sam has to come back and resend, and the turn pool-01 interrupted would still be waiting anyway.' } },
+  { key: 'admin', title: 'What Alex sees', who: 'alex',
+    variants: [['none', 'No pool online'], ['one', 'pool-02 still online'], ['remove', 'Remove pool-01…']], def: 'none',
+    note: { none: '<b>Alex is an admin.</b> While no pool is online, admins get a bar across the app (people who aren’t admins never do; they see it in their own threads). It opens Where agents run, which now says how long pool-01 has been offline and which threads wait for it (<a href="pool-offline-decisions.html#d3">decision 3</a>).',
+            one: '<b>With a second pool online</b> there’s no bar: new threads simply go to pool-02. A dot on Settings says a pool is offline; Where agents run shows which threads wait for pool-01 because their workspaces are there.',
+            remove: '<b>If pool-01 is never coming back</b>, Alex removes it. The confirmation lists the threads whose work can’t come back. Nothing gives up by itself (<a href="pool-offline-decisions.html#d5">decision 5</a>).' } },
+  { key: 'back', title: 'pool-01 is back', who: 'rosa',
+    note: '<b>Alex starts pool-01 again.</b> The card turns into the resume card (“pool-01 is back”), the sandbox resumes on its workspace with the harness session, the interrupted turn runs again, then Sam’s reply goes in. The admin bar and the dot go away. This part mostly works today; what’s new is the card saying so.' },
+  { key: 'lost', title: 'Can’t come back', who: 'rosa',
+    variants: [['removed', 'pool-01 was removed'], ['gone', 'Its workspace was gone']], def: 'removed',
+    note: { removed: '<b>Alex removed pool-01.</b> The card says the sandbox can’t come back and what went with it. Sam’s waiting reply is kept; <b>Start afresh</b> (anyone who can post in the thread) starts a new sandbox on another pool and sends the waiting messages to it (<a href="pool-offline-decisions.html#d5">decision 5</a>).',
+            gone: '<b>pool-01 came back, but the workspace (its volume) wasn’t there</b> (the machine was reinstalled). <i>Today</i> the pool quietly starts afresh while the card claims “Its volume still has the branch and the session”. Here the card says it started afresh (<a href="pool-offline-decisions.html#d8">decision 8</a>).' } },
+];
+let step = 1, variant = {}, theme = 'dark', size = 'desk';
+
+/* ---------- small builders ---------- */
+const P = {
+  rosa: { n: 'Rosa', c: '--av-rosa' }, sam: { n: 'Sam', c: '--av-sam' }, alex: { n: 'Alex', c: '--av-alex' },
+  researcher: { n: 'researcher', c: '--av-researcher', agent: true },
+};
+const av = (k, sm) => `<span class="av ${sm ? 'sm' : ''} ${P[k].agent ? 'agent' : ''}" style="background:var(${P[k].c})">${P[k].n[0].toUpperCase()}</span>`;
+const post = (k, t, html, extra = '') => `<div class="post">${av(k)}<div class="c"><div class="who"><b>${P[k].n}</b>${P[k].agent ? '<span class="badge">agent</span>' : ''}<span class="t">${t}</span></div><p>${html}</p>${extra}</div></div>`;
+const tool = (k, d, st) => `<div class="tool ${st === 'stale' ? 'stale' : ''}">${ic(k === 'read' ? 'file' : 'term')}<span class="k">${k}</span><span class="d">${d}</span>${st === 'ok' ? ic('check', 'ok') : st === 'bad' ? ic('x', 'bad') : st === 'stale' ? '<span class="spin slow" aria-label="Running"></span>' : '<span class="spin" aria-label="Running"></span>'}</div>`;
+const notice = t => `<div class="notice">${t}</div>`;
+function card(cls, rows, foot, footCls = '', acts = '') {
+  const s = r => r[0] === 'ok' ? ic('check', 'ok') : r[0] === 'wait' ? ic('clock', 'wait pulse') : r[0] === 'bad' ? ic('x', 'bad') : r[0] === 'warn' ? ic('alert', 'wait') : r[0] === 'run' ? '<span class="spin"></span>' : '<span class="todo-dot"></span>';
+  return `<div class="sbx ${cls}"><div class="box">${rows.map(r => `<div class="row ${r[0] === 'todo' ? 'todo' : ''}"><span class="s">${s(r)}</span><span class="t">${r[1]}</span>${r[2] ? `<span class="secs">${r[2]}</span>` : ''}</div>`).join('')}</div>${foot ? `<p class="foot ${footCls}">${foot}</p>` : ''}${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
+}
+const IMG = '<code>cowork-sandbox-opencode:2.4.1</code>', BR = '<code>cowork/compare-refund-totals-41</code>';
+const startCard = card('', [['ok', 'pool-01 has room (2 of 2 sandboxes free)', '0.1 s'], ['ok', `Started a sandbox from ${IMG}, 1500 MB`, '2.9 s'], ['ok', `Made a copy of <code>checkout-app</code> on ${BR}`, '1.4 s'], ['ok', 'Connected; starting <code>opencode acp</code>', '1.8 s']]);
+
+/* ---------- the thread, per step ---------- */
+function threadState() {
+  const v = variant[step];
+  const k = STEPS[step - 1].key;
+  if (k === 'working') return { pill: ['working', 'working'], dot: ['working', 'working…'], where: 'sandbox on pool-01' };
+  if (k === 'offline' && v === 'grace') return { pill: ['working', 'working'], dot: ['waiting', 'reconnecting to pool-01…'], where: 'sandbox on pool-01', warn: true };
+  if (k === 'offline' || k === 'reply' || k === 'admin') return { pill: ['waiting', 'waiting for pool-01'], dot: ['waiting', 'waiting for pool-01'], where: 'sandbox on pool-01 (offline)', warn: true };
+  if (k === 'back') return { pill: ['working', 'working'], dot: ['working', 'working…'], where: 'sandbox on pool-01' };
+  if (k === 'lost') return v === 'gone' ? { pill: ['working', 'working'], dot: ['working', 'working…'], where: 'sandbox on pool-01' }
+    : { pill: ['lost', 'sandbox lost'], dot: ['error', 'sandbox lost'], where: 'sandbox was on pool-01', warn: true };
+}
+function conversation() {
+  const v = variant[step], k = STEPS[step - 1].key;
+  let h = post('rosa', '2:01 PM', ROSA_ASK) + `<div class="divider">${k === 'working' || k === 'offline' ? 3 : k === 'back' ? 7 : 5} replies</div>` + startCard
+    + post('researcher', '2:01 PM', 'I’ll load both files and compare them row by row, with a one-cent tolerance.')
+    + tool('read', 'exports/march-refunds.csv', 'ok') + tool('read', 'exports/ledger-march.csv', 'ok');
+  if (k === 'working') return h + tool('bash', 'python3 compare.py --tolerance 0.01 · 214 of 388 rows', 'run');
+  if (k === 'offline' && v === 'grace') return h + tool('bash', 'python3 compare.py --tolerance 0.01 · 214 of 388 rows', 'stale');
+  h += tool('bash', 'python3 compare.py --tolerance 0.01', 'bad')
+    + notice('researcher’s turn stopped: pool-01 went offline. It runs again when pool-01 is back.');
+  const offlineCard = card('offline', [['wait', 'pool-01 is offline · waiting for it'], ['todo', 'Resume the sandbox on its workspace'], ['todo', `Pick up its workspace on ${BR}`], ['todo', 'Start <code>opencode acp</code>']],
+    'Offline since 2:02 PM. The sandbox’s workspace is on pool-01, so researcher picks up where it was when pool-01 is back. Replies sent now wait in order.');
+  if (k === 'offline') return h + offlineCard;
+  const samText = 'Also check whether partial refunds round the same way. The two from 14 March look off to me.';
+  if (k === 'reply') return h + offlineCard + (v === 'fails'
+    ? post('sam', '2:04 PM', samText, `<div class="qmark bad">${ic('x')}Didn’t reach researcher: pool-01 is offline · <button class="link">Try again</button></div>`)
+    : post('sam', '2:04 PM', samText, `<div class="qmark">${ic('clock')}Waits for pool-01</div>`));
+  if (k === 'admin') return h + offlineCard + post('sam', '2:04 PM', samText, `<div class="qmark">${ic('clock')}Waits for pool-01</div>`);
+  if (k === 'back') return h + card('', [['ok', 'pool-01 is back (2 of 2 sandboxes free)', '7 min'], ['ok', `Resumed the sandbox from ${IMG} on its workspace, 1500 MB`, '3.6 s'], ['ok', `Its workspace still has ${BR} and the harness session`, '0.2 s'], ['ok', 'Connected; starting <code>opencode acp</code>', '1.7 s']],
+      'pool-01 was offline from 2:02 to 2:09 PM.')
+    + post('sam', '2:04 PM', samText)
+    + notice('researcher picks up the turn pool-01 interrupted.')
+    + post('researcher', '2:09 PM', 'I was cut off mid-comparison; both files are still loaded. Running it again.')
+    + tool('bash', 'python3 compare.py --tolerance 0.01', 'ok')
+    + post('researcher', '2:10 PM', '<b>6 of 388 refunds</b> are off by more than a cent, all orders with three or more lines. The ledger rounds VAT per line; the export rounds the total once.')
+    + post('researcher', '2:10 PM', 'Now Sam’s question about partial refunds.')
+    + tool('bash', 'python3 compare.py --partial-only --since 2026-03-14', 'run');
+  if (k === 'lost' && v === 'removed') return h + card('lost', [['bad', 'pool-01 was removed, so this sandbox can’t come back'], ['todo', 'Resume the sandbox on its workspace'], ['todo', `Pick up its workspace on ${BR}`], ['todo', 'Start <code>opencode acp</code>']],
+      `Its workspace was on pool-01: ${BR} and researcher’s harness session went with it. Starting afresh makes a new sandbox on another pool; researcher can read this thread but won’t remember working on it.`, 'bad',
+      '<button class="btn sm primary">' + ic('refresh') + 'Start afresh</button><span class="muted">Sam’s reply goes to the new sandbox.</span>')
+    + post('sam', '2:04 PM', samText, `<div class="qmark">${ic('clock')}Waits for a new sandbox</div>`);
+  if (k === 'lost' && v === 'gone') return h + card('fresh', [['ok', 'pool-01 is back (2 of 2 sandboxes free)', '7 min'], ['ok', `Started a sandbox from ${IMG}, 1500 MB`, '3.1 s'], ['warn', `Its workspace was gone from pool-01, so it made a new copy of <code>checkout-app</code> on ${BR}`, '1.5 s'], ['ok', 'Connected; starting <code>opencode acp</code>', '1.8 s']],
+      'Started afresh: researcher can read this thread but won’t remember working on it, and anything it hadn’t pushed is gone.', 'warn')
+    + post('sam', '2:04 PM', samText)
+    + notice('researcher starts the turn pool-01 interrupted again, in a new sandbox.')
+    + post('researcher', '2:09 PM', 'This is a fresh sandbox, so I’ve read the thread first. Loading both files again.')
+    + tool('read', 'exports/march-refunds.csv', 'run');
+}
+const ROSA_ASK = '<span class="mention">@researcher</span> Compare the refund totals in <code>exports/march-refunds.csv</code> with the ledger and list every row that’s off by more than a cent.';
+
+function sidebar(me) {
+  const st = threadState();
+  return `<div class="head"><span>Lumen Labs</span>${ic('down', 'muted')}</div><div class="scroll">
+    <div class="nav">${ic('at')}Mentions</div><div class="nav">${ic('search')}Search</div>
+    <div class="cat"><span>Checkout app<span class="tag">project</span></span></div>
+    <div class="nav">${ic('hash')}checkout-app</div>
+    <div class="nav on" style="padding-left:28px"><span class="muted" style="font-family:var(--mono)">└</span><span class="tt">Compare refund totals with the ledger</span><span class="tdot ${st.pill[0] === 'lost' ? 'waiting' : st.pill[0]}"></span></div>
+    <div class="nav">${ic('volume')}checkout-standup</div>
+    <div class="cat"><span>Payments API<span class="tag">project</span></span></div>
+    <div class="nav">${ic('hash')}payments-api</div>
+    ${me === 'alex' ? `<div class="nav" style="padding-left:28px"><span class="muted" style="font-family:var(--mono)">└</span><span class="tt">Retry failed webhooks</span><span class="tdot waiting"></span></div>` : ''}
+    <div class="cat"><span>Channels</span></div><div class="nav">${ic('hash')}general</div></div>
+    <div class="foot">${av(me, true)}${P[me].n}${ic('down', 'muted')}</div>`;
+}
+
+function channel(me) {
+  const st = threadState();
+  return `<div class="topbar deskonly"><h2>${ic('hash', 'muted')}checkout-app</h2><span class="desc">Cart, payment and order confirmation</span></div>
+    <div class="body">
+      ${post('sam', '1:40 PM', 'March refunds are in <code>exports/</code>. Finance says a handful don’t match the ledger.')}
+      ${post('rosa', '2:01 PM', ROSA_ASK, `<div class="tchip"><span class="lnk">${ic('msg')}${STEPS[step - 1].key === 'back' ? 7 : STEPS[step - 1].key === 'working' || STEPS[step - 1].key === 'offline' ? 3 : 5} replies</span><code>@researcher</code><span class="status-pill ${st.pill[0]}">${st.pill[1]}</span></div>`)}
+    </div>
+    <div class="composer">Message #checkout-app<span class="send">${ic('up')}</span></div>`;
+}
+
+function threadPanel(me) {
+  const st = threadState(), k = STEPS[step - 1].key, v = variant[step];
+  const offline = ['offline', 'reply', 'admin'].includes(k) && !(k === 'offline' && v === 'grace');
+  const hint = offline && !(k === 'reply' && v === 'fails')
+    ? `<div class="hintbar">${ic('clock')}<span>pool-01 is offline. What you send waits and goes to researcher, in order, when it’s back.</span></div>`
+    : offline ? `<div class="hintbar">${ic('alert')}<span>pool-01 is offline. researcher can’t get messages until it’s back.</span></div>` : '';
+  return `<div class="phonehead">${ic('menu')}<h3>Compare refund totals with the ledger</h3><span class="status-pill ${st.pill[0]}" style="margin-left:auto">${st.pill[1]}</span></div>
+    <div class="thead">
+      <div class="top deskonly-top"><h3>Thread</h3><span class="in">in # checkout-app</span><span class="status-pill ${st.pill[0]}" style="margin-left:auto">${st.pill[1]}</span><button class="xbtn" aria-label="Close">${ic('x')}</button></div>
+      <div class="sess"><span class="tag">harness session</span><b>@researcher</b>team agent<span class="${st.warn ? 'warn' : ''}">· ${st.where}</span><span>·</span>${ic('branch')}<span class="br">cowork/compare-refund-totals-41</span><span>· started by Rosa</span><span class="st"><span class="sdot ${st.dot[0]} ${st.dot[0] === 'waiting' ? 'pulse' : ''}"></span>${st.dot[1]}</span></div>
+    </div>
+    <div class="body">${conversation()}</div>
+    ${hint}
+    <div class="composer ${k === 'reply' ? 'focus' : ''}">Reply in thread… use @ to mention an agent<span class="send">${ic('up')}</span></div>`;
+}
+
+/* ---------- Alex: the admin bar and Where agents run ---------- */
+function whereDialog(v) {
+  const two = v === 'one';
+  const p01 = `<div class="pool"><div class="l1">${ic('boxes', 'muted')}<b>pool-01</b><span class="host">podman · build-02</span><span class="state off"><span class="sdot offline"></span>offline for 6 minutes</span><span class="slots">last seen 2:02 PM · 2 slots · 1500 MB each</span></div>
+      <ul><li><span class="sdot waiting"></span><b>@researcher</b> in “Compare refund totals with the ledger” in #checkout-app · Rosa’s · <span style="color:var(--idle-text)">a turn and 1 reply waiting</span></li>
+          <li><span class="sdot offline"></span><b>@reviewer</b> in “Retry failed webhooks” in #payments-api · Sam’s · stopped, workspace kept</li></ul>
+      <div class="why">${ic('clock')}<span>These threads’ workspaces are on pool-01, so they wait for it and pick up where they were when it’s back. ${two ? 'New threads go to pool-02.' : 'New threads wait for any pool.'}</span></div>
+      <div class="acts"><button class="btn sm" data-remove>${ic('trash')}Remove pool-01…</button></div></div>`;
+  const p02 = `<div class="pool"><div class="l1">${ic('boxes', 'muted')}<b>pool-02</b><span class="host">podman · build-03</span><span class="state on"><span class="sdot online"></span>online</span><span class="slots">1 of 2 slots busy · 1500 MB each</span></div>
+      <ul><li><span class="sdot online"></span><b>@researcher</b> in “Draft the tax API comparison” in #checkout-app · Sam’s · running</li></ul></div>`;
+  return `<div class="scrim"><div class="dialog" role="dialog" aria-label="Where agents run"><div class="dh"><div><h3>Where agents run</h3><p>Runners on people’s machines for their personal agents, and pools that start a sandbox per thread for team agents.</p></div><button class="x" aria-label="Close">${ic('x')}</button></div>
+    <div class="db"><div style="display:flex;align-items:center;gap:8px"><h4 class="h">Pools — ${two ? 2 : 1}</h4><span class="muted" style="font-size:12.5px">${two ? '· 1 offline' : '· none online'}</span><button class="btn sm" style="margin-left:auto">+ Add a pool</button></div>
+      ${p01}${two ? p02 : ''}
+      <h4 class="h" style="margin-top:16px">Runners — 0</h4><p class="muted" style="font-size:12.5px;margin:4px 0 0">A runner runs a personal agent on its owner’s machine (Invite an agent).</p></div></div></div>`;
+}
+function confirmRemove() {
+  return `<div class="scrim"><div class="dialog narrow" role="alertdialog" aria-label="Remove pool-01"><div class="dh"><div><h3>Remove pool-01?</h3><p>It can’t connect again, and the sandboxes on it can’t come back.</p></div></div>
+    <div class="db" style="font-size:13px"><p style="margin:0">Two threads have their workspace on pool-01. Their branches and harness sessions go with it, including anything the agents didn’t push:</p>
+      <ul class="confirm-list"><li><b>Compare refund totals with the ledger</b> · #checkout-app · Rosa’s · a turn and 1 reply waiting</li><li><b>Retry failed webhooks</b> · #payments-api · Sam’s · stopped</li></ul>
+      <p class="muted" style="margin:0">Each thread says so, and anyone in it can start afresh on another pool.</p></div>
+    <div class="df"><button class="btn" data-cancel>Cancel</button><button class="btn dangerfill">Remove pool-01</button></div></div></div>`;
+}
+
+/* ---------- render ---------- */
+function render() {
+  const s = STEPS[step - 1];
+  if (s.variants && !variant[step]) variant[step] = s.def;
+  const v = variant[step];
+  document.getElementById('steps').innerHTML = STEPS.map((x, i) => `<button aria-current="${i + 1 === step}" data-step="${i + 1}"><b>${i + 1}</b>${x.title}</button>`).join('');
+  document.getElementById('note').innerHTML = typeof s.note === 'string' ? s.note : s.note[v];
+  document.getElementById('variants').innerHTML = s.variants ? `<span>Show:</span><span class="seg" role="group">${s.variants.map(([k, l]) => `<button data-var="${k}" aria-pressed="${k === v}">${l}</button>`).join('')}</span>` : '';
+  const me = s.who === 'sam' ? 'sam' : s.who === 'alex' ? 'alex' : 'rosa';
+  const admin = s.key === 'admin';
+  const bar = admin && v !== 'one' ? `<div class="adminbar">${ic('cloudoff')}<span><b>No pool online</b> since 2:02 PM · 2 threads are waiting for pool-01</span><span class="sp"></span><button class="link">Where agents run</button></div>` : '';
+  const gearDot = admin;
+  document.getElementById('app').innerHTML = `<div class="app" data-phone="${admin ? 'main' : 'panel'}">
+    ${bar}
+    <nav class="rail" aria-label="Lumen Labs"><img src="weave_logo.png" alt="Weave"><button class="${admin ? '' : 'on'}" title="Channels">${ic('channels')}</button><button title="People and agents">${ic('users')}</button><span class="grow"></span><button class="${admin ? 'on' : ''}" title="Settings">${ic('gear')}${gearDot ? '<span class="dot" title="A pool is offline"></span>' : ''}</button></nav>
+    <aside class="side">${sidebar(me)}</aside>
+    <main class="main">${channel(me)}${admin ? (v === 'remove' ? confirmRemove() : whereDialog(v)) : ''}</main>
+    <section class="panel" aria-label="Thread">${threadPanel(me)}</section>
+  </div>`;
+  document.querySelectorAll('.panel .body').forEach(b => { b.scrollTop = b.scrollHeight; });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.step) { step = +b.dataset.step; render(); }
+  else if (b.dataset.var) { variant[step] = b.dataset.var; render(); }
+  else if (b.dataset.themeBtn) { theme = b.dataset.themeBtn; document.documentElement.dataset.theme = theme; document.querySelectorAll('[data-theme-btn]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); }
+  else if (b.dataset.size) { size = b.dataset.size; document.body.classList.toggle('phone', size === 'phone'); document.body.classList.toggle('desk', size === 'desk'); document.querySelectorAll('[data-size]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); }
+  else if ('remove' in b.dataset) { variant[step] = 'remove'; render(); }
+  else if ('cancel' in b.dataset) { variant[step] = 'none'; render(); }
+});
+// a narrow window shows the phone layout by itself; the toggle forces either
+document.body.classList.add('desk');
+if (matchMedia('(max-width: 760px)').matches) document.body.classList.remove('desk');
+const q = new URLSearchParams(location.search);
+if (q.get('step')) step = +q.get('step');
+if (q.get('v')) variant[step] = q.get('v');
+if (q.get('theme')) { theme = q.get('theme'); document.documentElement.dataset.theme = theme; document.querySelectorAll('[data-theme-btn]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.themeBtn === theme))); }
+if (q.get('size') === 'phone') { document.body.classList.add('phone'); document.body.classList.remove('desk'); document.querySelectorAll('[data-size]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.size === 'phone'))); }
+render();
+</script>
+</body>
+</html>
