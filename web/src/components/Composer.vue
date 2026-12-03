@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ArrowUp } from 'lucide-vue-next'
 import { store, channelMembers, currentChannel } from '../store'
 import { Button } from '@/components/ui/button'
 import AgentBadge from './AgentBadge.vue'
+import { sending } from '../sending'
 
-const props = defineProps<{ placeholder: string; busy?: boolean }>()
+// channelId and threadId say which conversation this composer writes to: a message that didn't send comes back here to edit
+const props = defineProps<{ placeholder: string; busy?: boolean; channelId?: number | null; threadId?: number | null }>()
 const emit = defineEmits<{ send: [text: string] }>()
 const text = ref('')
 const el = ref<HTMLTextAreaElement | null>(null)
@@ -17,6 +19,14 @@ const options = computed(() => {
   const q = query.value.toLowerCase()
   return channelMembers(currentChannel.value).filter(m => m.id !== store.meId && m.handle.toLowerCase().startsWith(q)).slice(0, 5)
 })
+
+// "Edit" on a message the server refused: its text comes back to this conversation's composer (what was being typed stays after it)
+watch(() => sending.edit, e => {
+  if (!e || e.channelId !== props.channelId || e.threadId !== (props.threadId ?? null)) return
+  text.value = text.value.trim() ? `${e.body}\n${text.value}` : e.body
+  sending.edit = null
+  requestAnimationFrame(() => { el.value?.focus(); el.value?.setSelectionRange(e.body.length, e.body.length) })
+}, { immediate: true })
 
 function insert(handle: string) {
   const pos = el.value?.selectionStart ?? text.value.length

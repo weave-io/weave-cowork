@@ -6,8 +6,10 @@ import '@fontsource-variable/jetbrains-mono'
 import './assets/main.css'
 import './app.css'
 import { initTheme } from './theme'
+import { guardUnload } from './sending'
 
 initTheme()
+guardUnload()
 const router = createRouter({
   history: createWebHistory(),
   routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],

@@ -12,6 +12,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { KindChip } from '@/components/ui/kind-chip'
 import { confirmAction } from '@/components/ui/confirm'
 import ArtifactView from './ArtifactView.vue'
+import { newClientId } from '../../sending'
 
 // The canvas beside a thread's full view (mockup A): a tab per open artifact, a version picker, full screen, its own page, copy link, download
 // and close; and "Ask … to change this…", which posts the person's reply in the thread quoting the artifact and the version they're looking at.
@@ -51,11 +52,13 @@ async function redact() {
 }
 
 const text = ref(''), sending = ref(false), error = ref('')
+// the same client id on every try until it sends, so a try whose answer was lost doesn't post the reply twice (sending.ts)
+let clientId = newClientId()
 async function ask() {
   const body = text.value.trim()
   if (!body || !a.value || !v.value || sending.value) return
   sending.value = true; error.value = ''
-  try { await post(`/channels/${props.channelId}/posts`, { body, threadId: props.threadId, quote: { artifactId: a.value.id, version: v.value.version } }); text.value = '' }
+  try { await post(`/channels/${props.channelId}/posts`, { body, threadId: props.threadId, quote: { artifactId: a.value.id, version: v.value.version }, clientId }); text.value = ''; clientId = newClientId() }
   catch (e: any) { error.value = e?.message ?? 'Couldn\'t send it. Try again.' }
   finally { sending.value = false }
 }

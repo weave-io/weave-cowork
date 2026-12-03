@@ -5,6 +5,7 @@ import { applyEvent } from './reducer'
 import type { Channel, ChannelThreads, FeedState, Member, Post, Project, ThreadState, ThreadSummary } from './types'
 import { loadFolded, patchSummary, toggleFolded } from './threads'
 import { artifactPostArrived } from './artifacts'
+import { clearOutgoing, settle, whenSent } from './sending'
 
 export const store = reactive({
   phase: 'loading' as 'loading' | 'setup' | 'signin' | 'app',
@@ -35,6 +36,9 @@ export const store = reactive({
   /** channels whose threads are folded away in the list (remembered in this browser) */
   folded: loadFolded() as number[],
 })
+
+// a message the server has confirmed goes into the conversation at once (its live copy may come before or after: it lands once)
+whenSent(p => applyEvent(store.feed, 'post-created', p))
 
 export const foldThreads = (channelId: number) => { store.folded = toggleFolded(store.folded, channelId) }
 
@@ -128,6 +132,7 @@ export async function signOut() {
   store.phase = 'signin'
   store.feed = { channelId: null, posts: [], thread: null }
   store.members = []; store.channels = []; store.projects = []; store.threadList = {}
+  clearOutgoing()
 }
 
 export async function openChannel(id: number | null) {
@@ -170,6 +175,7 @@ const held: Array<[string, any]> = []
 function applyLive(evt: string, p: any) {
   if (catchingUp) { held.push([evt, p]); return }
   if (typeof p?.at === 'number' && p.at > store.position) store.position = p.at
+  if (evt === 'post-created') settle(p)          // one of this browser's outgoing messages, now the server's post
   applyEvent(store.feed, evt, p)
   if (evt === 'thread-updated') threadChanged(p)
   // an artifact's card: a new version reaches whoever shows it, and the canvas opens by itself for whoever started the thread
@@ -185,7 +191,7 @@ export async function catchUp() {
   try {
     const r = await hub.invoke('CatchUp', store.position)
     if (r.truncated) { await reloadFeed(); store.position = r.head; return }     // too far behind (or the server was reset): show it afresh
-    for (const m of r.messages) applyEvent(store.feed, m.name, m.payload)
+    for (const m of r.messages) { if (m.name === 'post-created' || m.name === 'post-upsert') settle(m.payload); applyEvent(store.feed, m.name, m.payload) }
     if (r.messages.some((m: any) => m.name === 'thread-updated')) scheduleThreadList()
     if (r.head > store.position) store.position = r.head
   } finally {

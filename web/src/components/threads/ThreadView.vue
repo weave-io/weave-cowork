@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Hash, Lock, Menu, Layers } from 'lucide-vue-next'
 import { store } from '../../store'
-import { post } from '../../api'
+import { send as sendMessage } from '../../sending'
 import { isPhone, navOpen } from '../../layout'
 import { canvas, canvasOpenFor, openInCanvas, threadArtifacts } from '../../artifacts'
 import { Button } from '@/components/ui/button'
@@ -25,9 +25,10 @@ const route = useRoute(), router = useRouter()
 const t = computed(() => store.feed.thread)
 const channel = computed(() => store.channels.find(c => c.id === store.feed.channelId) ?? null)
 const toPost = () => { if (channel.value && t.value) router.push({ path: `/c/${channel.value.id}`, query: { post: String(t.value.rootId) } }) }
+// the reply waits at the end of the thread until the server has it (sending.ts)
 async function send(text: string) {
-  if (!t.value) return
-  await post(`/channels/${store.feed.channelId}/posts`, { body: text, threadId: t.value.rootId })
+  if (!t.value || store.feed.channelId == null) return
+  await sendMessage(store.feed.channelId, t.value.rootId, text)
 }
 
 // this thread's full view is on screen: the canvas may open here by itself (for whoever started it)
@@ -85,7 +86,7 @@ function showAll() {
           <SessionLines :agents="t.agents" :started-by="t.startedBy" />
         </header>
         <ThreadConversation :thread="t" :wide="!open" />
-        <div :class="!isPhone && !open && 'mx-auto w-full max-w-[944px]'"><Composer placeholder="Reply in thread… use @ to mention an agent" @send="send" /></div>
+        <div :class="!isPhone && !open && 'mx-auto w-full max-w-[944px]'"><Composer placeholder="Reply in thread… use @ to mention an agent" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send" /></div>
       </template>
       <div v-else class="grid flex-1 place-items-center"><Spinner /></div>
     </main>
