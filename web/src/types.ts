@@ -1,7 +1,7 @@
 export interface Member {
   id: number; kind: 'person' | 'agent'; handle: string; displayName: string; removed: boolean
   role: 'admin' | 'member' | null; ownerId: number | null; about: string | null; online: boolean
-  harnessCommand: string[] | null; workspace: string | null; runnerHost: string | null; connected: boolean
+  harnessCommand: string[] | null; agentFolder: string | null; runnerHost: string | null; connected: boolean
   /** agents: 'runner' (a personal agent: its owner's runner on their machine) or 'pool' (a team agent: a sandbox per thread on a pool); stored names */
   placement?: 'runner' | 'pool' | null; image?: string | null; model?: string | null
 }
@@ -10,7 +10,7 @@ export interface Channel {
   /** the project the channel is in, or null outside any project */
   projectId: number | null
 }
-/** A project the person may see: it holds channels and owns its workspaces, people and agents. */
+/** A project the person may see: it holds channels and owns its repositories and folders, people and agents. */
 export interface Project { id: number; name: string; about: string; role: 'lead' | 'member' | null; canEdit: boolean }
 /** An agent's boundary in a project, in sentences the server computed from what it enforces. */
 export interface BoundaryLine { key: string; label: string; text: string }

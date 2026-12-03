@@ -246,7 +246,7 @@ public sealed class Dispatcher
                     var (project, where) = WorkspaceOf(ctx, r.ThreadId, agent, forPool: agent.IsTeamAgent);
                     var setup = agent.IsTeamAgent && project is { } sp ? ctx.Scalar<string?>("SELECT setup_command FROM projects WHERE id=@sp", new { sp }) : null;
                     sends.Add((r, turn, new DeliverMessage(r.Position, r.ThreadId, agentId, agent.Handle, agent.Instructions ?? "",
-                        JsonSerializer.Deserialize<string[]>(agent.HarnessCommand!)!, agent.Workspace ?? "", r.Text, record, project, where, string.IsNullOrWhiteSpace(setup) ? null : setup), to));
+                        JsonSerializer.Deserialize<string[]>(agent.HarnessCommand!)!, agent.AgentFolder ?? "", r.Text, record, project, where, string.IsNullOrWhiteSpace(setup) ? null : setup), to));
                 }
                 return evs;
             });
@@ -277,7 +277,7 @@ public sealed class Dispatcher
         var project = ctx.Scalar<long?>("SELECT project_id FROM channels WHERE id=@ch", new { ch = t.ChannelId });
         if (project is null) return (null, null);
         var slug = t.Slug ?? Projects.Slug(ctx.Scalar<string>("SELECT body FROM posts WHERE id=@threadId", new { threadId }) ?? "", threadId);
-        var ws = Projects.FolderFor(ctx.Query<WorkspaceRow>("SELECT * FROM workspaces WHERE project_id=@project ORDER BY id", new { project }), forPool ? null : agent.RunnerHost);   // a pool's sandboxes reach repositories, not folders on someone's machine
+        var ws = Projects.FolderFor(ctx.Query<ProjectFolderRow>("SELECT * FROM workspaces WHERE project_id=@project ORDER BY id", new { project }), forPool ? null : agent.RunnerHost);   // a pool's sandboxes reach repositories, not folders on someone's machine
         var branch = Projects.Branch(slug);
         return (project, ws is null
             ? new ThreadWorkspace(null, "none", "none", null, null, null, branch)

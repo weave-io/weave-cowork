@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { store, channelMembers } from './store'
 import type { Channel, Member } from './types'
 
-const person = (id: number, handle: string): Member => ({ id, kind: 'person', handle, displayName: handle, removed: false, role: 'member', ownerId: null, about: null, online: false, harnessCommand: null, workspace: null, runnerHost: null, connected: false })
+const person = (id: number, handle: string): Member => ({ id, kind: 'person', handle, displayName: handle, removed: false, role: 'member', ownerId: null, about: null, online: false, harnessCommand: null, agentFolder: null, runnerHost: null, connected: false })
 const agent = (id: number, handle: string): Member => ({ ...person(id, handle), kind: 'agent', role: null, ownerId: 1 })
 const channel = (over: Partial<Channel>): Channel => ({ id: 1, name: 'x', kind: 'text', topic: '', isPrivate: false, creatorId: 1, memberIds: [], canManage: false, projectId: null, ...over })
 

@@ -10,7 +10,7 @@ public class AgentEditingTests
 {
     const string QuotedHarnessCommand = "/usr/bin/opencode acp --flag \"two words\"";
 
-    sealed record AgentEdit(string displayName, string about, string instructions, string harnessCommand, string workspace);
+    sealed record AgentEdit(string displayName, string about, string instructions, string harnessCommand, string agentFolder);
 
     static readonly AgentEdit NewSettings = new("Reviewer", "new about", "new instructions", QuotedHarnessCommand, "/w2");
 
@@ -25,7 +25,7 @@ public class AgentEditingTests
     {
         var app = new TestApp();
         var alex = await app.Setup(); var rosa = await app.Join(alex, "rosa", "Rosa"); var sam = await app.Join(alex, "sam", "Sam");
-        var made = await (await rosa.Http.PostAsJsonAsync("/api/agents", new { handle = "reviewer", about = "a", instructions = "secret plan", harnessCommand = "opencode acp", workspace = "/w" })).Content.ReadFromJsonAsync<JsonElement>();
+        var made = await (await rosa.Http.PostAsJsonAsync("/api/agents", new { handle = "reviewer", about = "a", instructions = "secret plan", harnessCommand = "opencode acp", agentFolder = "/w" })).Content.ReadFromJsonAsync<JsonElement>();
         return new World(app, alex, rosa, sam, made);
     }
 
@@ -64,7 +64,7 @@ public class AgentEditingTests
     {
         using var w = await RosasReviewer();
 
-        var r = await Edit(w.Rosa, w.Reviewer, NewSettings with { workspace = " " });
+        var r = await Edit(w.Rosa, w.Reviewer, NewSettings with { agentFolder = " " });
 
         Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
     }
@@ -98,7 +98,7 @@ public class AgentEditingTests
         (await Edit(w.Alex, w.Reviewer, NewSettings with { about = "by admin" })).EnsureSuccessStatusCode();
 
         var now = await w.Alex.Http.GetFromJsonAsync<JsonElement>($"/api/agents/{w.Reviewer}");
-        Assert.Equal(("by admin", "new instructions", "/w2", "Reviewer"), (now.GetProperty("about").GetString(), now.GetProperty("instructions").GetString(), now.GetProperty("workspace").GetString(), now.GetProperty("displayName").GetString()));
+        Assert.Equal(("by admin", "new instructions", "/w2", "Reviewer"), (now.GetProperty("about").GetString(), now.GetProperty("instructions").GetString(), now.GetProperty("agentFolder").GetString(), now.GetProperty("displayName").GetString()));
     }
 
     [Fact]

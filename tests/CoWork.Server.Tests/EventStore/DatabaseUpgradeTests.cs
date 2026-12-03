@@ -70,8 +70,15 @@ public class DatabaseUpgradeTests
         return (JsonObject)Strip(new JsonObject { ["bootstrap"] = boot, ["feeds"] = feeds, ["threads"] = threads });
     }
 
-    /// <summary>What the round 1 server answered <paramref name="person"/>.</summary>
-    static JsonNode AnsweredBefore(string person) => Strip(JsonNode.Parse(File.ReadAllText(Fixture("legacy-main-round1.expected.json")))![person])!;
+    /// <summary>What the round 1 server answered <paramref name="person"/>, in today's names: a member's <c>workspace</c> is its
+    /// <c>agentFolder</c> since the words were settled (3 December 2026).</summary>
+    static JsonNode AnsweredBefore(string person)
+    {
+        var before = JsonNode.Parse(File.ReadAllText(Fixture("legacy-main-round1.expected.json")))![person]!;
+        foreach (var member in before["bootstrap"]!["members"]!.AsArray().Select(m => m!.AsObject()))
+            if (member.Remove("workspace", out var folder)) member["agentFolder"] = folder;
+        return Strip(before)!;
+    }
 
     [Theory, MemberData(nameof(ThePeople))]
     public async Task Upgrade_OfARoundOneDatabase_AnswersEachPersonExactlyAsBefore(string person)

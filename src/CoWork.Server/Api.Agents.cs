@@ -38,7 +38,7 @@ public static partial class Api
                 using (var c = db.Open()) if (!Access.IsAdmin(c, me)) return Err(403, "Only admins can add a team agent.");
                 if (string.IsNullOrWhiteSpace(b.Model)) return Err(400, "Pick the model it asks the gateway for.");
             }
-            else if (string.IsNullOrWhiteSpace(b.Workspace)) return Err(400, "Add the agent folder it works in.");
+            else if (string.IsNullOrWhiteSpace(b.AgentFolder)) return Err(400, "Add the agent folder it works in.");
             var code = Tokens.NewCode();
             long id = 0; var taken = false;
             store.Append(d =>
@@ -56,7 +56,7 @@ public static partial class Api
                     : (object)new
                     {
                         agentId = id, handle, displayName = string.IsNullOrWhiteSpace(b.DisplayName) ? handle : b.DisplayName.Trim(), ownerId = me,
-                        about = b.About ?? "", instructions = b.Instructions ?? "", harnessCommand = cmd, workspace = b.Workspace!.Trim(), recordToolOutput = false,
+                        about = b.About ?? "", instructions = b.Instructions ?? "", harnessCommand = cmd, workspace = b.AgentFolder!.Trim(), recordToolOutput = false,
                     }, me);
                 if (teamAgent) return new[] { created };          // nobody connects a team agent: a pool starts it when a thread needs it
                 var expires = Db.Now() + 10 * 60_000;
@@ -76,7 +76,7 @@ public static partial class Api
             if (!CanAdminAgent(c, id, Me(ctx))) return Err(403, "Only the agent's owner or an admin can do that.");
             var m = Q.Member(c, id)!;
             return Results.Ok(new { id, handle = m.Handle, displayName = m.DisplayName, about = m.About ?? "", instructions = m.Instructions ?? "",
-                harnessCommand = string.Join(' ', JsonSerializer.Deserialize<string[]>(m.HarnessCommand!)!.Select(a => a.Any(char.IsWhiteSpace) ? $"\"{a}\"" : a)), workspace = m.Workspace,
+                harnessCommand = string.Join(' ', JsonSerializer.Deserialize<string[]>(m.HarnessCommand!)!.Select(a => a.Any(char.IsWhiteSpace) ? $"\"{a}\"" : a)), agentFolder = m.AgentFolder,
                 placement = m.Placement, image = m.Image, model = m.Model,
                 recordToolOutput = c.ExecuteScalar<int>("SELECT record_tool_output FROM agents WHERE member_id=@id", new { id }) == 1 });
         });
@@ -93,11 +93,11 @@ public static partial class Api
                 if (!CanAdminAgent(c, id, me)) return Err(403, "Only the agent's owner or an admin can do that.");
                 teamAgent = Q.Member(c, id)!.IsTeamAgent;
             }
-            if (!teamAgent && string.IsNullOrWhiteSpace(b.Workspace)) return Err(400, "Add the agent folder it works in.");
+            if (!teamAgent && string.IsNullOrWhiteSpace(b.AgentFolder)) return Err(400, "Add the agent folder it works in.");
             store.Append(new[] { new NewEvent($"agent-{id}", "AgentEdited", new
             {
                 agentId = id, displayName = string.IsNullOrWhiteSpace(b.DisplayName) ? null : b.DisplayName.Trim(), about = b.About ?? "", instructions = b.Instructions ?? "",
-                harnessCommand = cmd, workspace = b.Workspace?.Trim(), recordToolOutput = b.RecordToolOutput,
+                harnessCommand = cmd, workspace = b.AgentFolder?.Trim(), recordToolOutput = b.RecordToolOutput,
                 image = teamAgent ? b.Image?.Trim() : null, model = teamAgent ? b.Model?.Trim() : null,
             }, me) });
             await rt.ToAll("bootstrap-changed");

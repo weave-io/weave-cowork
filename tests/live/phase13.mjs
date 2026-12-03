@@ -114,7 +114,7 @@ try {
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
   await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reviews the checkout app')
   await a.fill('[name=instructions]', 'You are reviewer, on the Lumen Labs checkout app. Be brief in chat. When you make a document, write it as a file in your workspace and show it with CoWork\'s cowork_show tool.')
-  await a.fill('[name=harness]', HARNESS); await a.fill('[name=workspace]', `${SCRATCH.dir}/own-workspace`)
+  await a.fill('[name=harness]', HARNESS); await a.fill('[name=agentFolder]', `${SCRATCH.dir}/own-workspace`)
   await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=runner-command]')
   const parts = clean(await a.textContent('[data-testid=runner-command]')).split(' ')
   runner = spawnLogged(['connect', BASE, '--code', parts[parts.length - 1], '--host', 'build-01'], SCRATCH.env, 'runner')

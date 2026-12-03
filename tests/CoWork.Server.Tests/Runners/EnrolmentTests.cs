@@ -12,7 +12,7 @@ public class EnrolmentTests
     /// <summary>Alex makes the personal agent reviewer and gets its enrolment code.</summary>
     static async Task<string> ReviewersCode(Person alex)
     {
-        var r = await alex.Http.PostAsJsonAsync("/api/agents", new { handle = "reviewer", harnessCommand = "opencode acp", workspace = "/tmp" });
+        var r = await alex.Http.PostAsJsonAsync("/api/agents", new { handle = "reviewer", harnessCommand = "opencode acp", agentFolder = "/tmp" });
         return (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
     }
 

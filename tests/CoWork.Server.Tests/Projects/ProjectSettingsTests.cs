@@ -35,7 +35,7 @@ public class ProjectSettingsTests
     {
         await using var w = await CheckoutApp();
 
-        var r = await w.Rosa.Http.PostAsJsonAsync($"/api/projects/{w.Project}/workspaces", new { kind = "folder", path = "/x", host = "h" });
+        var r = await w.Rosa.Http.PostAsJsonAsync($"/api/projects/{w.Project}/folders", new { kind = "folder", path = "/x", host = "h" });
 
         Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
     }
@@ -57,7 +57,7 @@ public class ProjectSettingsTests
 
         var settings = await w.Alex.Http.GetFromJsonAsync<JsonElement>($"/api/projects/{w.Project}");
 
-        Assert.Equal("repository", settings.GetProperty("workspaces")[0].GetProperty("kind").GetString());
+        Assert.Equal("repository", settings.GetProperty("folders")[0].GetProperty("kind").GetString());
     }
 
     [Fact]

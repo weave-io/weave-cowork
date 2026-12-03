@@ -15,7 +15,7 @@ public class RunnerTokenTests
     {
         using var app = new TestApp();
         var alex = await app.Setup();
-        var r = await alex.Http.PostAsJsonAsync("/api/agents", new { handle = "reviewer", harnessCommand = "opencode acp", workspace = "/tmp" });
+        var r = await alex.Http.PostAsJsonAsync("/api/agents", new { handle = "reviewer", harnessCommand = "opencode acp", agentFolder = "/tmp" });
         var code = (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
 
         var enrol = (await (await app.CreateClient().PostAsJsonAsync("/api/runner/enrol", new EnrolRequest(code, "box"))).Content.ReadFromJsonAsync<EnrolResponse>())!;

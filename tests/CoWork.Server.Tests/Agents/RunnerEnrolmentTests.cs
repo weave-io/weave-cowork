@@ -35,7 +35,7 @@ public class RunnerEnrolmentTests
     {
         var app = new TestApp();
         var alex = await app.Setup();
-        var r = await alex.Http.PostAsJsonAsync("/api/agents", new { handle = "reviewer", instructions = "Be brief.", harnessCommand = "opencode acp", workspace = "/tmp" });
+        var r = await alex.Http.PostAsJsonAsync("/api/agents", new { handle = "reviewer", instructions = "Be brief.", harnessCommand = "opencode acp", agentFolder = "/tmp" });
         r.EnsureSuccessStatusCode();
         return new World(app, alex, (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("agentId").GetInt64());
     }

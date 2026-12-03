@@ -8,10 +8,10 @@ namespace CoWork.Server.Tests;
 /// connected from "testbox".</summary>
 public sealed record ProjectWorld(TestApp App, Person Alex, Person Rosa, Person Sam, Person Jo, long Project, long Channel, FakeRunner Reviewer) : IAsyncDisposable
 {
-    /// <param name="workspace">The project's workspace; a repository at /srv/git/checkout-app.git on main unless given.</param>
+    /// <param name="folder">The project's repository or folder; a repository at /srv/git/checkout-app.git on main unless given.</param>
     /// <param name="standup">The project also has the voice channel #checkout-standup.</param>
     /// <param name="reviewerTakesWorkFrom">Enable reviewer in the project, taking work from "members" or "owner"; null leaves it out of the project.</param>
-    public static async Task<ProjectWorld> CheckoutApp(object? workspace = null, bool standup = false, string? reviewerTakesWorkFrom = null)
+    public static async Task<ProjectWorld> CheckoutApp(object? folder = null, bool standup = false, string? reviewerTakesWorkFrom = null)
     {
         var app = new TestApp();
         var alex = await app.Setup(); var rosa = await app.Join(alex, "rosa", "Rosa"); var sam = await app.Join(alex, "sam", "Sam"); var jo = await app.Join(alex, "jo", "Jo");
@@ -23,7 +23,7 @@ public sealed record ProjectWorld(TestApp App, Person Alex, Person Rosa, Person 
         var r = await alex.Http.PostAsJsonAsync("/api/projects", new
         {
             name = "Checkout app", about = "Cart, payment and order confirmation", memberIds = new[] { rosa.Id, sam.Id },
-            workspace = workspace ?? new { kind = "repository", url = "/srv/git/checkout-app.git", branch = "main" },
+            folder = folder ?? new { kind = "repository", url = "/srv/git/checkout-app.git", branch = "main" },
             channels,
         });
         r.EnsureSuccessStatusCode();

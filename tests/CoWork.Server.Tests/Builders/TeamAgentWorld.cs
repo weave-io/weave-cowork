@@ -21,7 +21,7 @@ public sealed record TeamAgentWorld(TestApp App, Person Alex, Person Rosa, Perso
         t.EnsureSuccessStatusCode();
         var researcher = (await t.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("agentId").GetInt64();
         var p = await alex.Http.PostAsJsonAsync("/api/projects", new { name = "Checkout app", about = "Cart and payment", memberIds = new[] { rosa.Id, sam.Id },
-            workspace = new { kind = "repository", name = "app", url = "/srv/git/checkout-app.git", branch = "main" }, channels = new[] { new { name = "checkout-app", kind = "text" } } });
+            folder = new { kind = "repository", name = "app", url = "/srv/git/checkout-app.git", branch = "main" }, channels = new[] { new { name = "checkout-app", kind = "text" } } });
         p.EnsureSuccessStatusCode();
         var project = (await p.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
         (await alex.Http.PutAsJsonAsync($"/api/projects/{project}/agents/{researcher}", new { takesWorkFrom = "members" })).EnsureSuccessStatusCode();

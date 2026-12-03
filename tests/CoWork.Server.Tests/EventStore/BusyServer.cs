@@ -39,7 +39,7 @@ public sealed record BusyServer(TestApp App, Person Alex, Person Rosa, FakeRunne
 
         var reviewer = await FakeRunner.Enrol(app, alex, "reviewer");
         (await alex.Http.PutAsync($"/api/channels/{checkout}/members/{reviewer.AgentId}", null)).EnsureSuccessStatusCode();
-        (await alex.Http.PutAsJsonAsync($"/api/agents/{reviewer.AgentId}", new { displayName = "Reviewer", about = "Reads code", instructions = "Be brief.", harnessCommand = "opencode acp", workspace = "/work/lumen", recordToolOutput = true })).EnsureSuccessStatusCode();
+        (await alex.Http.PutAsJsonAsync($"/api/agents/{reviewer.AgentId}", new { displayName = "Reviewer", about = "Reads code", instructions = "Be brief.", harnessCommand = "opencode acp", agentFolder = "/work/lumen", recordToolOutput = true })).EnsureSuccessStatusCode();
         await reviewer.Connect();
         var sleeper = await FakeRunner.Enrol(app, alex, "sleeper");                 // enrolled, never connects: what is said to it waits
         (await alex.Http.PutAsync($"/api/channels/{checkout}/members/{sleeper.AgentId}", null)).EnsureSuccessStatusCode();
@@ -71,9 +71,9 @@ public sealed record BusyServer(TestApp App, Person Alex, Person Rosa, FakeRunne
 
         // a project with people, a repository, channels of its own, an agent with its grant, and a channel moved in and out
         var proj = (await (await alex.Http.PostAsJsonAsync("/api/projects", new { name = "Checkout app", about = "Cart and payment", memberIds = new[] { rosa.Id },
-            workspace = new { kind = "repository", url = "/srv/git/checkout-app.git", branch = "main" }, channels = new[] { new { name = "checkout-proj", kind = "text" }, new { name = "checkout-standup", kind = "voice" } } }))
+            folder = new { kind = "repository", url = "/srv/git/checkout-app.git", branch = "main" }, channels = new[] { new { name = "checkout-proj", kind = "text" }, new { name = "checkout-standup", kind = "voice" } } }))
             .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
-        (await alex.Http.PostAsJsonAsync($"/api/projects/{proj}/workspaces", new { name = "specs", kind = "folder", path = "/srv/specs", host = "build-02" })).EnsureSuccessStatusCode();
+        (await alex.Http.PostAsJsonAsync($"/api/projects/{proj}/folders", new { name = "specs", kind = "folder", path = "/srv/specs", host = "build-02" })).EnsureSuccessStatusCode();
         (await alex.Http.PatchAsJsonAsync($"/api/projects/{proj}", new { about = "Cart, payment and order confirmation" })).EnsureSuccessStatusCode();
         (await alex.Http.PutAsJsonAsync($"/api/projects/{proj}/agents/{reviewer.AgentId}", new { takesWorkFrom = "members" })).EnsureSuccessStatusCode();
         (await alex.Http.PutAsJsonAsync($"/api/projects/{proj}/agents/{reviewer.AgentId}", new { takesWorkFrom = "owner" })).EnsureSuccessStatusCode();

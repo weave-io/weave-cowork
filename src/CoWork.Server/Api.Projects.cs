@@ -7,7 +7,7 @@ namespace CoWork.Server;
 
 public record ProjectFolderBody(string? Name, string? Kind, string? Url, string? Branch, string? Path, string? Host);
 public record ProjectChannelBody(string? Name, string? Kind);
-public record ProjectBody(string? Name, string? About, ProjectFolderBody? Workspace, long[]? MemberIds, ProjectChannelBody[]? Channels);
+public record ProjectBody(string? Name, string? About, ProjectFolderBody? Folder, long[]? MemberIds, ProjectChannelBody[]? Channels);
 public record ProjectPatchBody(string? Name, string? About);
 public record ProjectMemberBody(string? Role);
 public record ProjectAgentBody(string? TakesWorkFrom);
@@ -25,7 +25,7 @@ public static partial class Api
             if (name.Length is 0 or > 60) return Err(400, "Name the project (up to 60 characters).");
             var about = (b.About ?? "").Trim();
             if (about.Length > 300) return Err(400, "Keep what it's about to 300 characters.");
-            var (ws, wsError) = CheckFolder(b.Workspace);
+            var (ws, wsError) = CheckFolder(b.Folder);
             if (wsError is not null) return Err(400, wsError);
             var channels = (b.Channels ?? Array.Empty<ProjectChannelBody>()).Select(x => (Name: NormaliseChannel(x.Name), Kind: x.Kind ?? "text")).ToList();
             if (channels.Count == 0) channels.Add((NormaliseChannel(name), "text"));
@@ -153,7 +153,7 @@ public static partial class Api
             return Results.Ok(new { ok = true });
         });
 
-        authed.MapPost("/projects/{id:long}/workspaces", async (long id, ProjectFolderBody b, HttpContext ctx, Db db, Realtime rt, IEventStore store) =>
+        authed.MapPost("/projects/{id:long}/folders", async (long id, ProjectFolderBody b, HttpContext ctx, Db db, Realtime rt, IEventStore store) =>
         {
             var me = Me(ctx);
             using (var c = db.Open())
@@ -170,7 +170,7 @@ public static partial class Api
             return Results.Ok(new { id = wid });
         });
 
-        authed.MapDelete("/projects/{id:long}/workspaces/{workspaceId:long}", async (long id, long workspaceId, HttpContext ctx, Db db, Realtime rt, IEventStore store) =>
+        authed.MapDelete("/projects/{id:long}/folders/{folderId:long}", async (long id, long folderId, HttpContext ctx, Db db, Realtime rt, IEventStore store) =>
         {
             var me = Me(ctx);
             string name;
@@ -178,11 +178,11 @@ public static partial class Api
             {
                 if (!Access.CanSeeProject(c, id, me)) return Err(404, "No such project.");
                 if (!Access.CanEditProject(c, id, me)) return Err(403, "Only the project's leads or an admin can remove a repository or folder.");
-                var w = c.QueryFirstOrDefault<WorkspaceRow>("SELECT * FROM workspaces WHERE id=@workspaceId AND project_id=@id", new { workspaceId, id });
+                var w = c.QueryFirstOrDefault<ProjectFolderRow>("SELECT * FROM workspaces WHERE id=@folderId AND project_id=@id", new { folderId, id });
                 if (w is null) return Err(404, "No such repository or folder.");
                 name = w.Name;
             }
-            store.Append(new[] { new NewEvent($"project-{id}", "WorkspaceRemoved", new { projectId = id, workspaceId, name }, me) });
+            store.Append(new[] { new NewEvent($"project-{id}", "WorkspaceRemoved", new { projectId = id, workspaceId = folderId, name }, me) });
             await rt.ToAll("bootstrap-changed");
             return Results.Ok(new { ok = true });
         });
@@ -260,9 +260,9 @@ public static partial class Api
         });
     }
 
-    static object FolderData(long projectId, long workspaceId, ProjectFolderBody w) => new
+    static object FolderData(long projectId, long folderId, ProjectFolderBody w) => new
     {
-        projectId, workspaceId, name = w.Name, kind = w.Kind, url = w.Url, branch = w.Branch, path = w.Path, host = w.Host,
+        projectId, workspaceId = folderId, name = w.Name, kind = w.Kind, url = w.Url, branch = w.Branch, path = w.Path, host = w.Host,
     };
 
     /// <summary>A workspace as given, cleaned up, or why it can't be one. Kind "none" (or no workspace) is no workspace: null and no error.</summary>
@@ -294,7 +294,7 @@ public static partial class Api
     static object Settings(SqliteConnection c, long id, long me, RunnerRegistry runners, PoolRegistry pools)
     {
         var p = Projects.Get(c, id)!;
-        var workspaces = Projects.Folders(c, id);
+        var folders = Projects.Folders(c, id);
         var agents = c.Query<ProjectAgentRow>("SELECT agent_id, takes_work_from FROM project_agents WHERE project_id=@id ORDER BY agent_id", new { id })
             .Select(pa => (Grant: pa, Agent: Q.Member(c, pa.AgentId)!)).Where(x => !x.Agent.Removed).ToList();
         string NameOf(long? m) => m is null ? "someone" : Q.Member(c, m.Value)?.DisplayName ?? "someone";
@@ -302,7 +302,7 @@ public static partial class Api
         {
             id = p.Id, name = p.Name, about = p.About,
             role = Access.ProjectRole(c, id, me), canEdit = Access.CanEditProject(c, id, me),
-            workspaces = workspaces.Select(w => new
+            folders = folders.Select(w => new
             {
                 id = w.Id, name = w.Name, kind = w.Kind, url = w.Url, branch = w.Branch, path = w.Path, host = w.Host, addedBy = NameOf(w.AddedBy),
                 // where it is cloned or used: what the agents' runners reported when they prepared threads in it
@@ -322,13 +322,13 @@ public static partial class Api
             }).ToList(),
             channels = c.Query<ChannelRow>("SELECT * FROM channels WHERE project_id=@id ORDER BY kind='voice', name", new { id }).Where(ch => Access.CanSee(c, ch.Id, me))
                 .Select(ch => new { id = ch.Id, name = ch.Name, kind = ch.Kind, isPrivate = ch.IsPrivate }).ToList(),
-            rules = Rules(workspaces, agents.Any(a => a.Agent.IsTeamAgent)),
+            rules = Rules(folders, agents.Any(a => a.Agent.IsTeamAgent)),
             locked = Locked(c, id),
         };
     }
 
     /// <summary>The rules in force in every project today, said plainly. They're the server's and runner's own behaviour, not settings.</summary>
-    static List<string> Rules(List<WorkspaceRow> ws, bool teamAgents = false)
+    static List<string> Rules(List<ProjectFolderRow> ws, bool teamAgents = false)
     {
         var rules = new List<string>();
         if (teamAgents)
