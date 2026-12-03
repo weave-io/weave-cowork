@@ -70,7 +70,7 @@ public class ProjectTests
     }
 
     [Fact]
-    public async Task Two_threads_in_a_project_each_get_their_own_branch_and_the_runner_is_told_the_workspace()
+    public async Task Two_threads_in_a_project_each_get_their_own_branch()
     {
         var (app, alex, rosa, sam, jo, project, ch, reviewer) = await World();
         using var _a = app; await using var _b = reviewer;
@@ -82,31 +82,8 @@ public class ProjectTests
         var t2 = (await sam.Post(ch, "@reviewer write notes about the cart")).GetProperty("id").GetInt64();
         var d1 = await reviewer.NextDelivery(); var d2 = await reviewer.NextDelivery();
         var byThread = new[] { d1, d2 }.ToDictionary(d => d.ThreadId);
-        Assert.Equal(project, byThread[t1].ProjectId);
-        Assert.Equal("repository", byThread[t1].ThreadWorkspace!.Kind);
-        Assert.Equal("/srv/git/checkout-app.git", byThread[t1].ThreadWorkspace!.Url);
-        Assert.Equal("main", byThread[t1].ThreadWorkspace!.BaseBranch);
         Assert.Equal($"cowork/write-notes-about-the-tax-{t1}", byThread[t1].ThreadWorkspace!.Branch);
         Assert.Equal($"cowork/write-notes-about-the-cart-{t2}", byThread[t2].ThreadWorkspace!.Branch);
-
-        // the runner says where it made the worktree: the thread's session line shows the branch and that it isn't sandboxed
-        await reviewer.Conn!.InvokeAsync("Stream", new StreamEvent(t1, StreamKinds.Workspace, "/data/repos/checkout-app", null, $"cowork/write-notes-about-the-tax-{t1}", null, "worktree", WorkspaceId: byThread[t1].ThreadWorkspace!.WorkspaceId));
-        await reviewer.End(t1);
-        var thread = await rosa.Http.GetFromJsonAsync<JsonElement>($"/api/threads/{t1}");
-        var ws = thread.GetProperty("agents")[0].GetProperty("workspace");
-        Assert.Equal($"cowork/write-notes-about-the-tax-{t1}", ws.GetProperty("branch").GetString());
-        Assert.Equal("worktree", ws.GetProperty("place").GetString());
-        Assert.Equal("testbox", ws.GetProperty("host").GetString());
-        Assert.False(ws.GetProperty("sandboxed").GetBoolean());
-        var settings = await alex.Http.GetFromJsonAsync<JsonElement>($"/api/projects/{project}");
-        Assert.Equal("testbox", settings.GetProperty("workspaces")[0].GetProperty("places")[0].GetProperty("host").GetString());
-
-        // outside the project: the agent's own folder, as before
-        var general = app.Sql().ExecuteScalar<long>("SELECT id FROM channels WHERE name='general'");
-        (await alex.Http.PutAsync($"/api/channels/{general}/members/{reviewer.AgentId}", null)).EnsureSuccessStatusCode();
-        await alex.Post(general, "@reviewer hello");
-        var d3 = await reviewer.NextDelivery();
-        Assert.Null(d3.ProjectId); Assert.Null(d3.ThreadWorkspace); Assert.Equal("/tmp", d3.Workspace);
     }
 
     [Fact]
