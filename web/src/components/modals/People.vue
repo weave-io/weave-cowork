@@ -44,7 +44,7 @@ const canAdminAgent = (ownerId: number | null) => store.isAdmin || ownerId === s
         <span v-if="canAdminAgent(m.ownerId)" class="ml-auto flex gap-1.5">
           <Button size="sm" variant="outline" data-testid="agent-activity" @click="openModal('agent-activity', { id: m.id })">Activity</Button>
           <Button size="sm" variant="outline" data-testid="edit-agent" @click="openModal('edit-agent', { id: m.id })">Edit</Button>
-          <Button v-if="m.connected" size="sm" variant="outline" data-testid="disconnect-agent" @click="run(() => post(`/agents/${m.id}/disconnect`), { title: `Disconnect ${m.displayName}?`, body: 'Its runner’s token stops working.', confirmLabel: 'Disconnect' })">Disconnect</Button>
+          <Button v-if="m.connected && m.placement !== 'pool'" size="sm" variant="outline" data-testid="disconnect-agent" @click="run(() => post(`/agents/${m.id}/disconnect`), { title: `Disconnect ${m.displayName}?`, body: 'Its runner’s token stops working.', confirmLabel: 'Disconnect' })">Disconnect</Button>
           <Button size="sm" variant="outline" class="text-error-text" data-testid="remove-agent" @click="run(() => del(`/agents/${m.id}`), { title: `Remove ${m.displayName}?`, body: 'The agent is removed from the server.', confirmLabel: 'Remove agent' })">Remove</Button>
         </span>
       </li>
