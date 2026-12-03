@@ -16,12 +16,12 @@ public static class ArtifactFiles
 
     public static (Picked? Picked, string? Error) Pick(string workspace, string path)
     {
-        var root = System.IO.Path.GetFullPath(workspace).TrimEnd('/');
+        var root = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(workspace));
         string full;
         try { full = System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(path) ? path : System.IO.Path.Combine(root, path)); }
         catch { return (null, $"{path} isn't a path in your workspace."); }
         if (!Inside(root, full)) return (null, Outside(root, path, full));
-        if (Directory.Exists(full)) return (null, $"{path} is a folder; give the file to show (like {path.TrimEnd('/')}/index.html).");
+        if (Directory.Exists(full)) return (null, $"{path} is a folder; give the file to show (like {path.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar)}/index.html).");
         if (!File.Exists(full)) return (null, $"There's no file at {path} in your workspace. Write it first, then call cowork_show.");
         var realRoot = Real(root);
         if (!Inside(realRoot, Real(full))) return (null, Outside(root, path, full, link: true));
@@ -31,7 +31,7 @@ public static class ArtifactFiles
         var kind = System.IO.Path.GetExtension(full).ToLowerInvariant();
         var page = kind is ".html" or ".htm" or ".md" or ".markdown";
         var files = new List<(string Rel, string Full, long Size)>();
-        if (page && folder.TrimEnd('/') != root)
+        if (page && !Same(folder, root))
         {
             foreach (var f in Walk(folder, realRoot))
             {
@@ -43,7 +43,7 @@ public static class ArtifactFiles
         var total = files.Sum(f => f.Size);
         if (total > ArtifactLimits.MaxBytes)
             return (null, $"{(files.Count > 1 ? $"The folder {System.IO.Path.GetRelativePath(root, folder)} is" : $"{path} is")} {total / 1024d / 1024d:0.0} MB; cowork_show takes at most {ArtifactLimits.MaxBytes / 1024 / 1024} MB.{(files.Count > 1 ? " Put the page in a folder of its own." : "")}");
-        var entry = files.Count > 1 || page && folder.TrimEnd('/') != root ? System.IO.Path.GetRelativePath(folder, full).Replace('\\', '/') : System.IO.Path.GetFileName(full);
+        var entry = files.Count > 1 || page && !Same(folder, root) ? System.IO.Path.GetRelativePath(folder, full).Replace('\\', '/') : System.IO.Path.GetFileName(full);
         return (new Picked(rel, entry, files), null);
     }
 
@@ -56,7 +56,7 @@ public static class ArtifactFiles
         var name = System.IO.Path.GetFileName(full);
         if (string.IsNullOrEmpty(name)) name = "report.html";
         var why = link ? $"{path} points outside your workspace ({root})" : $"{path} isn't in your workspace ({root})";
-        return $"{why}; cowork_show only shows files inside it. Write the file inside your workspace ({root}), for example {root}/reports/{name}, then call cowork_show with that path.";
+        return $"{why}; cowork_show only shows files inside it. Write the file inside your workspace ({root}), for example {System.IO.Path.Combine(root, "reports", name)}, then call cowork_show with that path.";
     }
 
     static IEnumerable<string> Walk(string dir, string realRoot)
@@ -77,7 +77,18 @@ public static class ArtifactFiles
         }
     }
 
-    static bool Inside(string root, string p) => p == root || p.StartsWith(root.TrimEnd('/') + "/", StringComparison.Ordinal);
+    /// <summary>Paths compare as the machine does: case-insensitively on Windows, and with its own separator ('\' there, '/' elsewhere).</summary>
+    static readonly StringComparison PathCase = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    static bool Same(string a, string b) => string.Equals(System.IO.Path.TrimEndingDirectorySeparator(a), System.IO.Path.TrimEndingDirectorySeparator(b), PathCase);
+
+    static bool Inside(string root, string p)
+    {
+        root = System.IO.Path.TrimEndingDirectorySeparator(root);
+        if (Same(root, p)) return true;
+        var prefix = root.EndsWith(System.IO.Path.DirectorySeparatorChar) ? root : root + System.IO.Path.DirectorySeparatorChar;
+        return p.StartsWith(prefix, PathCase);
+    }
 
     /// <summary>The path with every symlink on the way resolved.</summary>
     static string Real(string p)
@@ -85,8 +96,8 @@ public static class ArtifactFiles
         try
         {
             var full = System.IO.Path.GetFullPath(p);
-            var parts = full.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            var cur = "/";
+            var cur = System.IO.Path.GetPathRoot(full)!;
+            var parts = full[cur.Length..].Split([System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
             foreach (var part in parts)
             {
                 var next = System.IO.Path.Combine(cur, part);
