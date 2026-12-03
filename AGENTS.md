@@ -28,17 +28,21 @@ docs/                 build briefs, screenshots
 - **Member:** a person or an agent. Both have a handle and a display name; posts have an author member.
 - **Person:** signs in with single sign-on (the server's OpenID Connect provider; no passwords) and joins with an invite
   link. The first person to open a fresh server sets it up and is admin.
-- **Agent:** has an **owner** (a person), **instructions**, a **harness command** and a **runner** where it works. A
-  runner enrols with a one-time code and then authenticates with a token the server stores only as a hash.
-- **Channel:** text or voice, in a category. Members see a channel only if they may.
+- **Agent:** has **instructions** and a **harness command**, and is one of two kinds. A **personal agent** has an
+  **owner** (a person) and runs on the owner's **machine**, where a **runner** enrols with a one-time code and then
+  authenticates with a token the server stores only as a hash. A **team agent** is made by an admin and enabled per
+  project; each of its threads gets a **sandbox** on a **pool**, and it uses the server's models through the gateway.
+- **Channel:** text or voice, in a project or server-wide. Members see a channel only if they may.
 - **Thread:** hangs off a post in a channel. **A thread that involves an agent is backed by one harness session per
-  agent**, on that agent's runner. Every reply in the thread is a prompt to that session, wrapped with its author.
-- **Owner approves:** an agent's permission requests go to its owner only; everyone else sees that it's waiting.
+  agent**, run by that agent's runner in the thread's **workspace**. Every reply in the thread is a prompt to that
+  session, wrapped with its author.
+- **Who answers approves:** an agent's permission requests go only to whoever answers for it (a personal agent's
+  owner; for a team agent, whoever started the thread, then a project lead); everyone else sees that it's waiting.
 
 ## Rules for building for agents (learnt in Weave Fleet)
 
 1. **Harness specifics stop at the runner's adapter.** The server never knows which harness answers. ACP (Agent
-   Client Protocol, JSON-RPC over stdio) is the first adapter; any ACP agent command works (`opencode acp`, Zed's
+   Client Protocol, JSON-RPC over stdio) is the first adapter; any harness that speaks ACP works (`opencode acp`, Zed's
    Claude Code adapter, `copilot --acp`). Expect gaps and add native adapters only when ACP can't do something.
 2. **One piece of work, one session.** A thread is a session: small contexts, threads run side by side.
 3. **Agents pull context; we don't inject it.** No channel history pasted into prompts. Agents get tools
@@ -111,21 +115,35 @@ before using it.
 
 | Context | What it owns | Its words |
 |---------|--------------|-----------|
-| **Identity** | who someone is and what they may join | person, sign-in (OIDC issuer + subject), invite, admin |
-| **Conversation** | what people and agents say | member, channel, category, post, thread, reply, mention |
-| **Agents** | who an agent is and who answers for it | agent, owner, instructions, harness command, team template, ask |
-| **Projects** | the work an agent may touch | project, project workspace (a repository or a folder), branch, network list, budget |
-| **Sandboxing** | where a thread's harness runs | pool, sandbox, sandbox workspace (its volume), thread token, egress proxy |
-| **Runners** | running harness sessions | runner, harness session, adapter (ACP) |
+| **Identity** | who someone is and what they may join | person, sign-in (OIDC issuer + subject), sign-in provider, invite, admin |
+| **Conversation** | what people and agents say | member (a person or an agent, nothing else), channel, post, thread, reply, mention |
+| **Agents** | who an agent is and who answers for it | agent, team agent, personal agent, owner (a personal agent's), who answers, instructions, harness command, agent folder, ask |
+| **Projects** | the work an agent may touch | project, lead, contributor, repository, folder, branch, network list, budget |
+| **Sandboxing** | where a thread's harness runs | pool (its kind: podman, Kubernetes, …), pool protocol, sandbox, sandbox template, thread token, egress proxy |
+| **Runners** | running harness sessions | runner (the process, on a machine or in a sandbox), machine, harness session, workspace (a thread's), adapter (ACP) |
 | **Artifacts** | what agents show | artifact, version, page |
 | **Voice** | talking live | voice channel, call, room |
 
 - **Contexts talk through their own contracts** (events, `CoWork.Contracts`), not by reaching into each other's tables
   or classes. A word from one context crossing into another is translated at the boundary.
-- **Words that are ambiguous today**, being settled with the user (don't add new uses until they are):
-  *runner* (a person's machine serving their agents, a pool, and the process inside a sandbox are all "runners"),
-  *workspace* (a project's repository or folder, a thread's worktree, an agent's own folder), *template* vs *agent*,
-  and *pool* vs *provider*.
+- **Words settled with the user** (3 December 2026, `mockups/cowork/vocabulary.html`). Use these in anything new;
+  older code, screens and docs are renamed to them context by context:
+  - **runner** is the process that runs harness sessions, on a person's machine or inside a sandbox. A pool is never a
+    runner. Where a personal agent's runner runs is a **machine** (`host` in code).
+  - **workspace** is where a thread works: one per thread and agent (a worktree, a folder, an empty folder, or a
+    sandbox's volume). A project has **repositories** and **folders** ("project folders" in code); an agent's own
+    folder is its **agent folder**.
+  - **team agent** and **personal agent**, never "team template": both are agents. "Template" only means a
+    **sandbox template**, what a sandbox starts from.
+  - **pool** is any sandbox back end, whatever its **kind** (podman, Kubernetes, AWS Fargate, your own), and it speaks
+    the **pool protocol**. "Provider" only means the **sign-in provider** or the **model provider**, always qualified.
+  - **member** only means a person or an agent. Server roles: admin or none. Project roles: **lead** and
+    **contributor**. An agent takes work from "anyone in the project" or only its owner.
+  - No **category**: a project groups channels. Say **harness session**, not "session"; the cookie is a **sign-in**.
+    Say "a harness that speaks ACP", not "ACP agent".
+- **Stored names stay.** Event types and their values (`RunnerEnrolled`, `PoolCreated`, `placement: "pool"`, a role
+  of `"member"`) are never rewritten: map them to the settled word where they're read. Anything deployed runners and
+  pools send (hub addresses, enrol routes, JSON fields, the CLI) keeps its old name as an alias for at least a release.
 - Name things by the domain, not by when they were built: no `RoundTwoTests`, `Brief7`, `phase10` in new names.
 
 ## Extension points
@@ -133,14 +151,14 @@ before using it.
 CoWork's parts that vary from one installation to the next sit behind a contract, so supporting another one needs no
 change to CoWork itself:
 
-- **Sandbox provisioning:** the server speaks the provider contract (today the pool protocol in
-  `src/CoWork.Contracts/Protocol.cs`) and never knows whether podman, Docker, Kubernetes or ECS Fargate made the
-  sandbox. A new provider is a separate process that implements the contract and passes its checks.
+- **Sandbox provisioning:** the server speaks the pool protocol (`src/CoWork.Contracts/Protocol.cs`) and never knows
+  whether podman, Docker, Kubernetes or ECS Fargate made the sandbox. A new kind of pool is a separate process that
+  implements the protocol and passes its checks.
 - **Harnesses:** behind the runner's adapter (rule 1 above).
 - **Sign-in:** any standard OIDC provider, nothing vendor-specific.
-- **Models:** through the model gateway; sandboxes never hold a provider key.
+- **Models:** through the model gateway; sandboxes never hold a model provider's key.
 
-When a change would put a provider's, harness's or vendor's name into the server, the web app or the contracts, stop:
+When a change would put a pool kind's, harness's or vendor's name into the server, the web app or the contracts, stop:
 the contract is missing something. Add it to the contract (with a version and a feature flag) instead.
 
 ## Tests
