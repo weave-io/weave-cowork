@@ -109,7 +109,8 @@ public static class Q
         id = m.Id, kind = m.Kind, handle = m.Handle, displayName = m.DisplayName, removed = m.Removed,
         role = m.Role, ownerId = m.OwnerId, about = m.About, online,
         harnessCommand = m.HarnessCommand is null ? null : JsonSerializer.Deserialize<string[]>(m.HarnessCommand),
-        workspace = m.Workspace, runnerHost = m.RunnerHost, connected = m.HasToken || m.IsTemplate,
+        // a team agent has no machine: one in runner_host came from a runner enrolled for it before that was refused
+        workspace = m.Workspace, runnerHost = m.IsTemplate ? null : m.RunnerHost, connected = m.HasToken || m.IsTemplate,
         placement = m.Kind == "agent" ? m.Placement : null, image = m.Image, model = m.Model,
     };
 
