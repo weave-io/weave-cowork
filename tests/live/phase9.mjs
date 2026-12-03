@@ -5,8 +5,10 @@
 // The demo: Alex adds a pool (pool-01, 2 slots) and sets the models and a short idle time → makes the researcher template and enables it in
 // Checkout app → Rosa and Sam ask researcher at the same moment: two containers; Alex's third thread waits for room on pool-01 and starts
 // when a slot frees → the starting rows, then the answer with a tool row reading src/tax.ts → idle: the container goes, the volume stays →
-// Rosa replies: the same volume, session/load, researcher remembers → inside the container no provider key, no GitHub sign-in, no pool token;
-// the gateway recorded each thread's usage. Starts its own server (default port 5884). Everything it makes in podman carries the pool's
+// a second pool with more room (pool-02) connects → Rosa replies: her sandbox resumes on pool-01, which has its volume, not on pool-02;
+// the same volume, session/load, researcher remembers → inside the container no provider key, no GitHub sign-in, no pool token;
+// the gateway recorded each thread's usage → pool-01 stops; Sam replies: his resume waits for pool-01, saying so, and pool-02 doesn't take
+// it → pool-01 runs again and Sam's sandbox resumes there. Starts its own server (default port 5884). Everything it makes in podman carries the pool's
 // label and is removed by that label at the end.
 //   node tests/live/phase9.mjs          (screenshots go to docs/screens/brief7/)
 import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV } from './lib.mjs'
@@ -48,7 +50,7 @@ git(seed, 'add', '.'); git(seed, 'commit', '-q', '-m', 'Cart and tax')
 const BARE = `${DIR}/git/checkout-app.git`
 git(DIR, 'clone', '-q', '--bare', seed, BARE)
 
-let server = null, pool = null, poolKey = null
+let server = null, pool = null, poolKey = null, pool2 = null, pool2Key = null
 function startServer() {
   // the server reads this machine's Copilot sign-in (read only) for the gateway; HOME is the real one for that
   server = spawn('dotnet', [SERVER], { cwd: `${REPO}/src/CoWork.Server`, env: { ...process.env, ...SSO_ENV, COWORK_DB: DB, ASPNETCORE_URLS: BASE }, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
@@ -56,17 +58,18 @@ function startServer() {
   return until('the server to listen', async () => { try { return (await fetch(BASE + '/api/setup/status')).ok } catch { return false } }, 30000)
 }
 const stopGroup = (p) => new Promise(res => { if (!p || p.exitCode !== null) return res(); p.once('exit', res); try { process.kill(-p.pid, 'SIGTERM') } catch { return res() } setTimeout(res, 8000) })
-// the pool keeps its config and mirrors in this run's folder, and uses this user's podman (its images and settings stay where they are)
-const POOL_ENV = { ...process.env, COWORK_RUNNER_CONFIG: `${DIR}/pool/config`, COWORK_RUNNER_DATA: `${DIR}/pool/data` }
-function startPool(args) {
-  pool = spawn('dotnet', [RUNNER, ...args], { env: POOL_ENV, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
-  pool.log = ''
-  pool.stdout.on('data', d => { pool.log += d; process.stdout.write('  [pool] ' + d) }); pool.stderr.on('data', d => { pool.log += d; process.stdout.write('  [pool!] ' + d) })
+// each pool keeps its config and mirrors in this run's folder, and uses this user's podman (its images and settings stay where they are)
+function startPool(args, dir = 'pool') {
+  const env = { ...process.env, COWORK_RUNNER_CONFIG: `${DIR}/${dir}/config`, COWORK_RUNNER_DATA: `${DIR}/${dir}/data` }
+  const p = spawn('dotnet', [RUNNER, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+  p.log = ''
+  p.stdout.on('data', d => { p.log += d; process.stdout.write(`  [${dir}] ` + d) }); p.stderr.on('data', d => { p.log += d; process.stdout.write(`  [${dir}!] ` + d) })
+  return p
 }
-function cleanupPodman() {
-  if (!poolKey) return
-  for (const id of podman('ps', '-aq', '--filter', `label=cowork.pool=${poolKey}`).split('\n').filter(Boolean)) podman('rm', '-f', id)
-  for (const v of podman('volume', 'ls', '-q', '--filter', `label=cowork.pool=${poolKey}`).split('\n').filter(Boolean)) podman('volume', 'rm', v)
+function cleanupPodman(key) {
+  if (!key) return
+  for (const id of podman('ps', '-aq', '--filter', `label=cowork.pool=${key}`).split('\n').filter(Boolean)) podman('rm', '-f', id)
+  for (const v of podman('volume', 'ls', '-q', '--filter', `label=cowork.pool=${key}`).split('\n').filter(Boolean)) podman('volume', 'rm', v)
 }
 
 const browser = await launch()
@@ -102,7 +105,7 @@ try {
   await a.click('[data-testid=add-pool]')
   const command = clean(await a.textContent('[data-testid=pool-command]'))
   expect(/^cowork-runner pool connect http:\/\/127\.0\.0\.1:\d+ --code [A-Z0-9]{4}-[A-Z0-9]{4} --slots 2 --memory 1500M$/.test(command), 'the dialog gives the command: ' + command.replace(/--code \S+/, '--code …'))
-  startPool([...command.split(' ').slice(1), '--host', 'build-02'])
+  pool = startPool([...command.split(' ').slice(1), '--host', 'build-02'])
   await a.waitForSelector('[data-testid=pool-connected]', { timeout: 30000 })
   expect(clean(await a.textContent('[data-pool=pool-01] [data-testid=pool-state]')) === 'online' && clean(await a.textContent('[data-pool=pool-01] [data-testid=pool-slots]')).startsWith('0 of 2 slots busy · 1500 MB each'),
     'pool-01 shows online with 2 slots (0 of 2 busy, 1500 MB each), on build-02')
@@ -208,6 +211,14 @@ try {
   await r.waitForSelector('[data-testid=thread-panel] [data-testid=sandbox-card][data-state=suspended]')
   expect(clean(await r.textContent('[data-testid=thread-panel] [data-testid=sandbox-footer]')).startsWith(`Stopped after ${IDLE} seconds idle. Its volume is kept`), "Rosa's card: stopped after the idle time, volume kept")
 
+  // --- 6b. a second pool with more room connects: pool-02, 3 slots. Rosa's volume is on pool-01, so her reply must resume it there ---
+  const code2 = (await json(a, '/api/pools', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).body.code
+  pool2 = startPool(['pool', 'connect', BASE, '--code', code2, '--slots', '3', '--memory', '1500M', '--host', 'build-03'], 'pool2')
+  pool2Key = (await until('pool-02 to connect', () => /labels cowork\.pool=(\S+);/.exec(pool2.log), 60000))[1]
+  await until('pool-02 to be online', async () => (await json(a, '/api/where')).body?.pools.some(p => p.name === 'pool-02' && p.online), 30000)
+  const [pool01, pool02] = ['pool-01', 'pool-02'].map(n => sql(`select id from pools where name='${n}'`)[0][0])
+  ok('pool-02 connected with 3 free slots, more room than pool-01')
+
   // Rosa replies: the sandbox resumes on the same volume, the runner calls session/load, and researcher remembers what it read
   const readsBefore = sql(`select count(*) from posts where thread_id=${rosaThread} and kind='tool'`)[0][0]
   await r.fill('[data-testid=thread-panel] [data-testid=composer]', '@researcher Without reading anything again: what was the name of the function you read before? One word.')
@@ -215,6 +226,9 @@ try {
   await until("Rosa's sandbox to resume", () => events('SandboxResumed', rosaThread) >= 1, 90000)
   await until("the resumed sandbox's runner to connect", () => events('SandboxConnected', rosaThread) >= 2, 60000)
   expect(running().includes(rosaBox), 'resumed: a new container on the same volume, with the same name ' + rosaBox.replace(poolKey, '<pool>'))
+  expect(sql(`select pool_id from sandboxes where thread_id=${rosaThread}`)[0][0] === pool01
+    && podman('volume', 'ls', '-q', '--filter', `label=cowork.pool=${pool2Key}`) === '',
+    "the resume went to pool-01, which has Rosa's volume, though pool-02 had more room; pool-02 made no volume")
 
   // --- 7. inside the container: no provider key, no GitHub sign-in, no pool token ---
   const env = podman('exec', rosaBox, 'cat', '/proc/1/environ').split('\0').filter(Boolean)
@@ -252,6 +266,25 @@ try {
     && sql(`select count(*) from events where type='ModelUsageRecorded' and stream_id='thread-${rosaThread}' and on_behalf_of=(select id from members where handle='rosa')`)[0][0] === events('ModelUsageRecorded', rosaThread),
     "Rosa's thread: usage in each of its two turns, on Rosa's behalf")
   expect(!sql("select group_concat(data) from events")[0][0].includes(GITHUB_TOKEN), 'the GitHub token is in no event')
+
+  // --- 9. pool-01 stops. Sam replies: his sandbox's volume is on pool-01, so the resume waits for it and says so; pool-02 doesn't take it ---
+  expect(sandboxOf(samThread)[1] === 'suspended', "Sam's sandbox is stopped, its volume on pool-01")
+  await stopGroup(pool)
+  await until('pool-01 to be offline', async () => (await json(a, '/api/where')).body?.pools.some(p => p.name === 'pool-01' && !p.online), 30000)
+  await s.fill('[data-testid=thread-panel] [data-testid=composer]', '@researcher Without reading anything again: what is the checkout app for? One sentence.')
+  await s.keyboard.press('Enter')
+  await s.waitForSelector('[data-testid=thread-panel] [data-testid=sandbox-card][data-resume=true][data-state=waiting]')
+  const samWaits = clean(await s.textContent('[data-testid=thread-panel] [data-testid=sandbox-card][data-resume=true] [data-step=pool]'))
+  expect(samWaits.startsWith('Waiting for pool-01 to come back online'), "Sam's resume waits for the pool with its volume: " + samWaits)
+  expect(sandboxOf(samThread)[1] === 'waiting' && podman('volume', 'ls', '-q', '--filter', `label=cowork.pool=${pool2Key}`) === '', 'pool-02, online with room, was not given it')
+  await shots(s, '10-resume-waits-for-its-pool')
+
+  // pool-01 runs again: Sam's sandbox resumes there, on its volume, and researcher answers
+  pool = startPool(['pool', 'run'])
+  await until("Sam's sandbox to resume", () => events('SandboxResumed', samThread) >= 1, 90000)
+  expect(sql(`select pool_id from sandboxes where thread_id=${samThread}`)[0][0] === pool01 && running().includes(container(sandboxOf(samThread)[0])), "Sam's sandbox resumed on pool-01 when it came back")
+  await until("Sam's second turn to end", () => events('TurnEnded', samThread) >= 2, LONG)
+  expect(sql(`select count(*) from sandboxes where pool_id=${pool02}`)[0][0] === 0, 'pool-02 was never given a sandbox that had a volume elsewhere')
   console.log('PHASE 9 LIVE CHECK PASSED')
 } catch (e) {
   console.log('FAILED', e.message)
@@ -259,9 +292,9 @@ try {
   if (server?.log) console.log(server.log.split('\n').filter(l => /fail|error|exception|warn/i.test(l)).slice(-20).join('\n'))
   process.exitCode = 1
 } finally {
-  await stopGroup(pool); await stopGroup(server)
+  await stopGroup(pool); await stopGroup(pool2); await stopGroup(server)
   await browser.close()
   // twice: a container start already on its way when the pool stopped can land after the first sweep
-  for (const pass of [1, 2]) { try { cleanupPodman() } catch (e) { console.log('cleanup:', e.message) } if (pass === 1) await new Promise(r => setTimeout(r, 5000)) }
-  if (poolKey) console.log(`removed every container and volume labelled cowork.pool=${poolKey}`)
+  for (const pass of [1, 2]) { try { cleanupPodman(poolKey); cleanupPodman(pool2Key) } catch (e) { console.log('cleanup:', e.message) } if (pass === 1) await new Promise(r => setTimeout(r, 5000)) }
+  if (poolKey) console.log(`removed every container and volume labelled cowork.pool=${[poolKey, pool2Key].filter(Boolean).join(' or ')}`)
 }
