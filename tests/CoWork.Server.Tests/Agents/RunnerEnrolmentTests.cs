@@ -9,7 +9,8 @@ namespace CoWork.Server.Tests.Agents;
 /// <summary>
 /// A runner enrols with a one-time code and then speaks for its agent with a runner token. Only a personal agent has a runner: a team
 /// agent's threads run in sandboxes on a pool, each with its own thread token. So no code is issued for a team agent, no code enrols a
-/// runner for one, and a runner token for a team agent (one issued before this was refused) opens neither the runner hub nor CoWork's tools.
+/// runner for one, and a runner token for a team agent (one issued before this was refused) opens neither the runner hub nor CoWork's tools,
+/// nor does the machine such a runner enrolled from show as the team agent's.
 /// </summary>
 public class RunnerEnrolmentTests
 {
@@ -149,5 +150,17 @@ public class RunnerEnrolmentTests
         var (status, _) = await McpCall.Send(w.App, token, "tools/call", new { name = "cowork_read_channel", arguments = new { } }, thread);
 
         Assert.Equal(HttpStatusCode.Unauthorized, status);
+    }
+
+    [Fact]
+    public async Task Members_ForATeamAgentWhoseRunnerEnrolledEarlier_NameNoMachine()
+    {
+        using var w = await ResearcherTeamAgent();
+        using (var c = w.App.Sql()) c.Execute("UPDATE agents SET runner_host='alex-laptop' WHERE member_id=@id", new { id = w.AgentId });
+
+        var boot = await w.Alex.Http.GetFromJsonAsync<JsonElement>("/api/bootstrap");
+
+        var researcher = boot.GetProperty("members").EnumerateArray().Single(m => m.GetProperty("id").GetInt64() == w.AgentId);
+        Assert.Equal(JsonValueKind.Null, researcher.GetProperty("runnerHost").ValueKind);
     }
 }
