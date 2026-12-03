@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 
-namespace CoWork.Server.Tests.Sandboxing;
+namespace CoWork.Server.Tests.Projects;
 
 /// <summary>A project's network list: the hosts its sandboxes may reach. A lead sets it; each entry must be a host.</summary>
 public class NetworkListTests
