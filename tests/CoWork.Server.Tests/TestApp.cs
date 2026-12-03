@@ -241,7 +241,7 @@ public sealed class FakePool : IAsyncDisposable
         return p;
     }
 
-    private async Task Connect(int slots, long memoryMb)
+    private async Task Connect(int slots, long memoryMb, string[]? running = null)
     {
         Conn = HubFor(_app, "/hubs/pool", Token);
         Conn.On<CreateSandbox>("CreateSandbox", c => Commands.Writer.TryWrite(c));
@@ -250,7 +250,7 @@ public sealed class FakePool : IAsyncDisposable
         Conn.On<DeleteSandbox>("DeleteSandbox", c => Commands.Writer.TryWrite(c));
         Conn.On<AllowEgress>("AllowEgress", c => Commands.Writer.TryWrite(c));
         await Conn.StartAsync();
-        await Conn.InvokeAsync("Hello", new PoolHello(slots, memoryMb, Array.Empty<string>()));
+        await Conn.InvokeAsync("Hello", new PoolHello(slots, memoryMb, running ?? Array.Empty<string>()));
     }
 
     /// <summary>The pool's process stops: its connection closes, and it returns once the server counts the pool as offline.</summary>
@@ -262,8 +262,9 @@ public sealed class FakePool : IAsyncDisposable
         while (pools.IsOnline(PoolId)) { if (DateTime.UtcNow > end) throw new Xunit.Sdk.XunitException($"{Name} still online"); await Task.Delay(25); }
     }
 
-    /// <summary>The pool's process starts again with its token and says hello, running nothing.</summary>
-    public Task ComeBack(int slots = 2, long memoryMb = 1500) => Connect(slots, memoryMb);
+    /// <summary>The pool's process starts again with its token and says hello, running nothing (a fresh process stopped what the last one left)
+    /// unless <paramref name="running"/> says otherwise.</summary>
+    public Task ComeBack(int slots = 2, long memoryMb = 1500, string[]? running = null) => Connect(slots, memoryMb, running);
 
     public static HubConnection HubFor(TestApp app, string path, string token) =>
         new HubConnectionBuilder().WithUrl(new Uri(app.Server.BaseAddress, path), o =>
