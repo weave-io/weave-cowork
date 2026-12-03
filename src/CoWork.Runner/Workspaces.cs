@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using CoWork.Contracts;
@@ -190,7 +191,7 @@ public sealed class Workspaces
     }
 
     /// <summary>What a git command that ran out of time says, e.g. "git fetch took longer than 0.5 minutes."</summary>
-    public static string TookTooLong(string command, TimeSpan timeout) => $"git {command} took longer than {timeout.TotalMinutes:0.#} minutes.";
+    public static string TookTooLong(string command, TimeSpan timeout) => $"git {command} took longer than {timeout.TotalMinutes.ToString("0.#", CultureInfo.InvariantCulture)} minutes.";
 
     private static async Task<(int Code, string Out, string Err)> Run(string? cwd, TimeSpan timeout, string[] args)
     {
