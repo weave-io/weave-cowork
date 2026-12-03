@@ -1,0 +1,64 @@
+using System.Text.Json.Nodes;
+
+namespace CoWork.Server.Tests.Agents;
+
+/// <summary>What CoWork's MCP server tells a harness before any tool is called: who it is, its tools, and instructions that give each call's
+/// shape and its rules (what a harness shows before any tool's description).</summary>
+public class McpHandshakeTests
+{
+    static Task<ResearcherThread> AResearcherThread() => ResearcherThread.StartedBy(w => w.Rosa, "@researcher what does finance want?");
+
+    static async Task<JsonNode> Initialize(ResearcherThread t) =>
+        (await McpCall.Send(t.W.App, t.Token, "initialize", new { protocolVersion = "2025-06-18", capabilities = new { }, clientInfo = new { name = "t", version = "0" } })).Body!["result"]!;
+
+    [Fact]
+    public async Task Initialize_SaysItIsCoworkWithTools()
+    {
+        await using var t = await AResearcherThread();
+
+        var init = await Initialize(t);
+
+        Assert.Equal(("cowork", true), ((string)init["serverInfo"]!["name"]!, init["capabilities"]!["tools"] is not null));
+    }
+
+    [Fact]
+    public async Task Initialize_InstructionsGiveCoworkShowsShape()
+    {
+        await using var t = await AResearcherThread();
+
+        var init = await Initialize(t);
+
+        Assert.Contains("cowork_show({ path, title?, open? })", (string)init["instructions"]!);
+    }
+
+    [Fact]
+    public async Task Initialize_InstructionsSayCoworkShowTakesThePathOfAFileInTheWorkspace()
+    {
+        await using var t = await AResearcherThread();
+
+        var init = await Initialize(t);
+
+        Assert.Contains("cowork_show takes the path of a file, never its content: write the file inside your workspace (your working directory) first", (string)init["instructions"]!);
+    }
+
+    /// <summary>Any agent is sent to the design guide before it writes a page, as a skill or through the tool.</summary>
+    [Fact]
+    public async Task Initialize_InstructionsSendTheAgentToTheDesignGuide()
+    {
+        await using var t = await AResearcherThread();
+
+        var init = await Initialize(t);
+
+        Assert.Contains("the cowork-design skill if you have it, otherwise cowork_design_guide({})", (string)init["instructions"]!);
+    }
+
+    [Fact]
+    public async Task ToolsList_NamesCoworksTools()
+    {
+        await using var t = await AResearcherThread();
+
+        var tools = (await McpCall.Send(t.W.App, t.Token, "tools/list")).Body!["result"]!["tools"]!.AsArray().Select(x => (string)x!["name"]!).ToArray();
+
+        Assert.Equal(new[] { "cowork_read_channel", "cowork_search", "cowork_resolve_thread", "cowork_show", "cowork_design_guide" }, tools);
+    }
+}

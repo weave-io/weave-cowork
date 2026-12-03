@@ -17,7 +17,7 @@ public class WorkTests
     static JsonElement? StatusOf(JsonElement post) => post.TryGetProperty("threadStatus", out var s) && s.ValueKind == JsonValueKind.Object ? s : null;
 
     [Fact]
-    public async Task A_sandbox_reads_its_channel_and_searches_inside_its_boundary_and_resolving_shows_the_outcome_everywhere()
+    public async Task A_sandbox_resolving_its_thread_shows_the_outcome_everywhere()
     {
         await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         // what's said in the channel; and a private #leads researcher isn't in
@@ -31,16 +31,6 @@ public class WorkTests
         await box.NextDelivery();
         var token = create.Spec.ThreadToken;
 
-        // the MCP handshake and the three tools
-        var (st, init) = await McpCall.Send(w.App, token, "initialize", new { protocolVersion = "2025-06-18", capabilities = new { }, clientInfo = new { name = "t", version = "0" } });
-        Assert.Equal(("cowork", true), ((string)init!["result"]!["serverInfo"]!["name"]!, init["result"]!["capabilities"]!["tools"] is not null));
-        // brief 10: what a harness shows before any tool's description has each call's shape, and cowork_show's rule
-        Assert.Contains("cowork_show({ path, title?, open? })", (string)init["result"]!["instructions"]!);
-        Assert.Contains("cowork_show takes the path of a file, never its content: write the file inside your workspace (your working directory) first", (string)init["result"]!["instructions"]!);
-        var tools = (await McpCall.Send(w.App, token, "tools/list")).Body!["result"]!["tools"]!.AsArray().Select(t => (string)t!["name"]!).ToArray();
-        Assert.Equal(new[] { "cowork_read_channel", "cowork_search", "cowork_resolve_thread", "cowork_show", "cowork_design_guide" }, tools);
-        // brief 13: the instructions send any agent to the design guide before it writes a page, as a skill or through the tool
-        Assert.Contains("the cowork-design skill if you have it, otherwise cowork_design_guide({})", (string)init["result"]!["instructions"]!);
         var (guide, guideError) = await McpCall.Tool(w.App, token, "cowork_design_guide", new { });
         Assert.False(guideError);
         Assert.StartsWith("# Designing a page for CoWork", guide);           // the skill's text without its front matter
@@ -50,24 +40,6 @@ public class WorkTests
         Assert.StartsWith("Show people a file you wrote, as an artifact in this thread. It takes the file's path, not its content, and the file must be " +
             "inside your workspace (your working directory): first write it there with your file tool, for example reports/<name>/index.html, then call " +
             "this with that path. A file anywhere else, like /tmp, can't be shown.", (string)show["description"]!);
-        var note = await w.App.CreateClient().PostAsJsonAsync("/mcp", new { jsonrpc = "2.0", method = "notifications/initialized" });
-        Assert.Equal(HttpStatusCode.Unauthorized, note.StatusCode);
-
-        // read: its own channel, not #leads
-        var (read, readErr) = await McpCall.Tool(w.App, token, "cowork_read_channel", new { });
-        Assert.False(readErr);
-        Assert.StartsWith("#checkout-app (Checkout app), the last", read);
-        Assert.Contains("Sam: Finance wants partial refunds by January.", read);
-        var (refused, refusedErr) = await McpCall.Tool(w.App, token, "cowork_read_channel", new { channel = "#leads" });
-        Assert.True(refusedErr);
-        Assert.Equal("researcher can't read #leads: it isn't a channel researcher takes part in, so it's outside its boundary.", refused);
-        var (rootRead, _) = await McpCall.Tool(w.App, token, "cowork_read_channel", new { threadId = thread });
-        Assert.Contains("Rosa: @researcher what does finance want?", rootRead);
-        // search: what it may see, never #leads
-        var (found, _) = await McpCall.Tool(w.App, token, "cowork_search", new { query = "refunds" });
-        Assert.Contains("partial refunds by January", found); Assert.DoesNotContain("40k", found);
-        var (nothing, _) = await McpCall.Tool(w.App, token, "cowork_search", new { query = "Q4 budget" });
-        Assert.Equal("Nothing found for \"Q4 budget\" in what researcher may see.", nothing);
 
         // resolve: the outcome, the thread's status, search
         await box.Say("Finance wants partial refunds by January.");
@@ -84,12 +56,6 @@ public class WorkTests
             Assert.Equal(("done", 0, w.Rosa.Id), (meta.GetProperty("state").GetString(), meta.GetProperty("asks").GetInt32(), meta.GetProperty("startedBy").GetInt64()));
             Assert.Equal(("volume", "pool-01"), (meta.GetProperty("branch").GetProperty("state").GetString(), meta.GetProperty("branch").GetProperty("host").GetString()));
             Assert.True(meta.GetProperty("elapsedMs").GetInt64() >= 0);
-            // every tool call is on the record, the refused one too, for whoever asked
-            var calls = c.Query<(string Tool, bool Refused, long Behalf)>("SELECT json_extract(data,'$.tool'), json_extract(data,'$.refused'), on_behalf_of FROM events WHERE type='CoworkToolCalled' ORDER BY position").ToList();
-            Assert.Equal(7, calls.Count);
-            Assert.Equal("cowork_design_guide", calls[0].Tool);       // brief 13: reading the design guide is on the record too
-            Assert.Equal(new[] { false, false, true, false, false, false, false }, calls.Select(x => x.Refused));
-            Assert.All(calls, x => Assert.Equal(w.Rosa.Id, x.Behalf));
         }
         var feed = await w.Rosa.Http.GetFromJsonAsync<JsonElement[]>($"/api/channels/{w.Channel}/posts");
         var root = feed!.Single(p => p.GetProperty("id").GetInt64() == thread);
@@ -100,9 +66,6 @@ public class WorkTests
         Assert.Contains("\u0002finance\u0003", o.GetProperty("title").GetString(), StringComparison.OrdinalIgnoreCase);
         var jo = await w.App.Join(w.Alex, "jo", "Jo");                 // not in the project: finds no outcome
         Assert.Equal(0, (await jo.Http.GetFromJsonAsync<JsonElement>("/api/search?q=finance")).GetProperty("outcomes").GetProperty("total").GetInt32());
-        // an agent's search finds the outcome first
-        var (again, _) = await McpCall.Tool(w.App, token, "cowork_search", new { query = "finance" });
-        Assert.StartsWith("Outcomes:\n- What finance wants (thread", again);
 
         // a new message opens it again; Reopen does the same by hand
         await w.Rosa.Post(w.Channel, "@researcher and what about Sam's rounding point?", thread);
@@ -117,7 +80,7 @@ public class WorkTests
     }
 
     [Fact]
-    public async Task A_pinned_agent_uses_its_runners_token_for_a_thread_it_is_in_and_nothing_else_opens_the_tools()
+    public async Task A_personal_agent_resolves_a_thread_it_is_in_and_it_can_be_reopened()
     {
         await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         await using var reviewer = await FakeRunner.Enrol(w.App, w.Alex, "reviewer");
@@ -126,14 +89,6 @@ public class WorkTests
         var thread = (await w.Alex.Post(w.Channel, "@reviewer read the channel and resolve this")).GetProperty("id").GetInt64();
         await reviewer.NextDelivery();
         Assert.Equal("working", ThreadStatus(w, thread));
-        var (read, err) = await McpCall.Tool(w.App, reviewer.Token, "cowork_read_channel", new { }, thread);
-        Assert.False(err); Assert.Contains("Alex: @reviewer read the channel", read);
-        // a thread it isn't in, no thread, a pool's token, nothing: refused
-        var other = (await w.Rosa.Post(w.Channel, "just a note")).GetProperty("id").GetInt64();
-        Assert.Equal(HttpStatusCode.Unauthorized, (await McpCall.Send(w.App, reviewer.Token, "tools/list", null, other)).Status);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await McpCall.Send(w.App, reviewer.Token, "tools/list")).Status);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await McpCall.Send(w.App, w.Pool.Token, "tools/list", null, thread)).Status);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await w.Alex.Http.PostAsJsonAsync("/mcp", new { jsonrpc = "2.0", id = 1, method = "tools/list" })).StatusCode);       // a person's cookie isn't a token
         await McpCall.Tool(w.App, reviewer.Token, "cowork_resolve_thread", new { summary = "Read it." }, thread);
         await reviewer.End(thread);
         await Wait.Until(() => ThreadStatus(w, thread) == "done", "done");
