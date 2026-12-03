@@ -31,10 +31,10 @@ public static partial class Api
             if (!HandleRx.IsMatch(handle)) return Err(400, "Agent names are 2–31 characters: lowercase letters, numbers, - and _.");
             var cmd = ParseCommand(string.IsNullOrWhiteSpace(b.HarnessCommand) ? "opencode acp" : b.HarnessCommand);
             if (cmd.Length == 0) return Err(400, "Add the harness command.");
-            var template = b.Placement == "pool";
-            if (template)
+            var teamAgent = b.Placement == "pool";
+            if (teamAgent)
             {
-                // a team template runs on the server's pools and spends the server's model access: an admin makes it
+                // a team agent runs on the server's pools and spends the server's model access: an admin makes it
                 using (var c = db.Open()) if (!Access.IsAdmin(c, me)) return Err(403, "Only admins can add a team agent.");
                 if (string.IsNullOrWhiteSpace(b.Model)) return Err(400, "Pick the model it asks the gateway for.");
             }
@@ -46,7 +46,7 @@ public static partial class Api
                 taken = d.Scalar<int>("SELECT COUNT(*) FROM members WHERE handle=@handle", new { handle }) > 0;
                 if (taken) return Array.Empty<NewEvent>();
                 id = d.NextId("members");
-                var created = new NewEvent($"agent-{id}", "AgentCreated", template
+                var created = new NewEvent($"agent-{id}", "AgentCreated", teamAgent
                     ? new
                     {
                         agentId = id, handle, displayName = string.IsNullOrWhiteSpace(b.DisplayName) ? handle : b.DisplayName.Trim(), ownerId = me,
@@ -58,14 +58,14 @@ public static partial class Api
                         agentId = id, handle, displayName = string.IsNullOrWhiteSpace(b.DisplayName) ? handle : b.DisplayName.Trim(), ownerId = me,
                         about = b.About ?? "", instructions = b.Instructions ?? "", harnessCommand = cmd, workspace = b.Workspace!.Trim(), recordToolOutput = false,
                     }, me);
-                if (template) return new[] { created };          // nobody connects a template: a pool starts it when a thread needs it
+                if (teamAgent) return new[] { created };          // nobody connects a team agent: a pool starts it when a thread needs it
                 var expires = Db.Now() + 10 * 60_000;
                 d.Execute("INSERT OR REPLACE INTO runner_secrets(agent_id, token_hash, code_hash) VALUES (@id, NULL, @h)", new { id, h = Tokens.Hash(code) });
                 return new[] { created, new NewEvent($"agent-{id}", "EnrolmentCodeIssued", new { agentId = id, expiresAt = expires }, me, CausedByIndex: 0) };
             });
             if (taken) return Err(409, "That name is taken.");
             await rt.ToAll("bootstrap-changed");
-            if (template) return Results.Ok(new { agentId = id, handle, template = true });
+            if (teamAgent) return Results.Ok(new { agentId = id, handle, teamAgent = true });
             return Results.Ok(CodeResponse(ctx, id, code, handle));
         });
 
@@ -87,18 +87,18 @@ public static partial class Api
             var cmd = ParseCommand(b.HarnessCommand ?? "");
             if (cmd.Length == 0) return Err(400, "Add the harness command.");
             var me = Me(ctx);
-            bool template;
+            bool teamAgent;
             using (var c = db.Open())
             {
                 if (!CanAdminAgent(c, id, me)) return Err(403, "Only the agent's owner or an admin can do that.");
-                template = Q.Member(c, id)!.IsTemplate;
+                teamAgent = Q.Member(c, id)!.IsTeamAgent;
             }
-            if (!template && string.IsNullOrWhiteSpace(b.Workspace)) return Err(400, "Add the agent folder it works in.");
+            if (!teamAgent && string.IsNullOrWhiteSpace(b.Workspace)) return Err(400, "Add the agent folder it works in.");
             store.Append(new[] { new NewEvent($"agent-{id}", "AgentEdited", new
             {
                 agentId = id, displayName = string.IsNullOrWhiteSpace(b.DisplayName) ? null : b.DisplayName.Trim(), about = b.About ?? "", instructions = b.Instructions ?? "",
                 harnessCommand = cmd, workspace = b.Workspace?.Trim(), recordToolOutput = b.RecordToolOutput,
-                image = template ? b.Image?.Trim() : null, model = template ? b.Model?.Trim() : null,
+                image = teamAgent ? b.Image?.Trim() : null, model = teamAgent ? b.Model?.Trim() : null,
             }, me) });
             await rt.ToAll("bootstrap-changed");
             return Results.Ok(new { ok = true });
@@ -113,7 +113,7 @@ public static partial class Api
             {
                 if (!CanAdminAgent(c, id, me)) return Err(403, "Only the agent's owner or an admin can do that.");
                 var agent = Q.Member(c, id)!;
-                if (agent.IsTemplate) return Err(409, NoRunnerForATeamAgent);
+                if (agent.IsTeamAgent) return Err(409, NoRunnerForATeamAgent);
                 handle = agent.Handle;
             }
             var code = Tokens.NewCode();
@@ -132,7 +132,7 @@ public static partial class Api
             {
                 if (!CanAdminAgent(c, id, me)) return Err(403, "Only the agent's owner or an admin can do that.");
                 // a team agent has no runner of its own: a pool starts a sandbox for each of its threads, with a thread token
-                if (Q.Member(c, id)!.IsTemplate) return Err(409, "A team agent has no runner to disconnect: a pool runs its threads.");
+                if (Q.Member(c, id)!.IsTeamAgent) return Err(409, "A team agent has no runner to disconnect: a pool runs its threads.");
             }
             store.Append(d =>
             {
@@ -207,7 +207,7 @@ public static partial class Api
         var hub = rt.Services.GetRequiredService<IHubContext<RunnerHub>>();
         var store = rt.Services.GetRequiredService<IEventStore>();
         rt.Services.GetRequiredService<Dispatcher>().AbandonAgent(id, "the agent was removed");
-        await rt.Services.GetRequiredService<Sandboxes>().StopAll(id, null, "the agent was removed");       // a template's tokens stop working at once
+        await rt.Services.GetRequiredService<Sandboxes>().StopAll(id, null, "the agent was removed");       // a team agent's tokens stop working at once
         store.Append(d =>
         {
             d.Execute("UPDATE runner_secrets SET token_hash=NULL, code_hash=NULL WHERE agent_id=@id", new { id });

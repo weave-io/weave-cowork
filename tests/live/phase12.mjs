@@ -1,5 +1,5 @@
 // Brief 8: threads you can find. Browsers for Alex (admin, Checkout app's lead) and Rosa (a member), a REAL pool with REAL containers and
-// REAL OpenCode 2.4.1 for the researcher template, model calls through the gateway to this machine's GitHub Copilot sign-in (the user agreed,
+// REAL OpenCode 2.4.1 for the researcher team agent, model calls through the gateway to this machine's GitHub Copilot sign-in (the user agreed,
 // 25 Nov 2026).
 // The demo: Rosa's thread appears under #checkout-app in both lists, live, with its title, researcher's avatar and its status as a dot
 // (starting → working) → Alex has unread replies on its row until he opens it → it opens as a full conversation in the main area (its own
@@ -92,7 +92,7 @@ try {
   await setUp(a)
   await a.waitForSelector('[data-channel=general]')
   await join(r, 'rosa', 'Rosa')
-  // a pool, Copilot, the researcher template
+  // a pool, Copilot, the researcher team agent
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-where]'); await a.click('[data-testid=add-pool]')
   const command = clean(await a.textContent('[data-testid=pool-command]'))
   pool = spawnLogged([...command.split(' ').slice(1), '--host', 'build-02'], { ...process.env, COWORK_RUNNER_CONFIG: `${DIR}/pool/config`, COWORK_RUNNER_DATA: `${DIR}/pool/data` }, 'pool')
@@ -105,7 +105,7 @@ try {
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]'); await a.fill('[name=image]', IMAGE)
   await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Reads the code and the conversation, and finds out')
   await a.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Answer in one short sentence. Use your tools when asked to (read, webfetch, cowork_resolve_thread). Never ask questions back.')
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=template-created]'); await a.keyboard.press('Escape')
+  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
   // Checkout app (a repository), with Rosa and researcher; Billing (nothing yet), with Rosa and without researcher; a private #leads for Alex
   await a.click('[data-testid=new-project]')
   await a.fill('[name=projectName]', 'Checkout app'); await a.fill('[name=about]', 'Cart, payment and order confirmation')
@@ -120,7 +120,7 @@ try {
   const leads = (await api(a, 'POST', '/channels', { name: 'leads', isPrivate: true })).id
   const CH = channel('checkout-app')
   for (const p of [r, a]) { await p.goto(`${BASE}/c/${p === r ? CH : channel('general')}`); await p.waitForSelector('[data-testid=channel-title]') }
-  ok('set up: pool-01, Copilot, researcher (a template) in Checkout app (a repository) with Rosa; Billing with Rosa and without researcher; Alex is in #general')
+  ok('set up: pool-01, Copilot, researcher (a team agent) in Checkout app (a repository) with Rosa; Billing with Rosa and without researcher; Alex is in #general')
 
   // --- 1. Rosa's thread appears under #checkout-app in both lists, live: its title, researcher's avatar, its status as a dot ---
   for (const p of [r, a]) await p.evaluate(() => {          // every state a thread row's dot shows, as it changes

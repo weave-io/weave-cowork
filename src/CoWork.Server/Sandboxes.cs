@@ -80,8 +80,8 @@ public sealed class SandboxProjection : IInlineProjection
                 var ws = e.Str("workspace");
                 var line = x.Scalar<int>("SELECT COUNT(*) FROM sandboxes WHERE state='waiting'");          // this one included: its place in the queue
                 // a resume whose pool is offline waits for that pool, which has its workspace
-                var offline = resume && e.LongOrNull("poolId") is { } pinned
-                    ? x.Query<(string Name, long? Since)>("SELECT name, offline_since FROM pools WHERE id=@pinned", new { pinned }).FirstOrDefault() : default;
+                var offline = resume && e.LongOrNull("poolId") is { } itsPool
+                    ? x.Query<(string Name, long? Since)>("SELECT name, offline_since FROM pools WHERE id=@itsPool", new { itsPool }).FirstOrDefault() : default;
                 var meta = new JsonObject
                 {
                     ["sandboxId"] = id, ["agentId"] = e.Long("agentId"), ["resume"] = resume, ["state"] = "waiting", ["requestedAt"] = e.OccurredAt, ["line"] = line,
@@ -451,7 +451,7 @@ public sealed class SandboxRow
 }
 
 /// <summary>
-/// The scheduler (docs/architecture/provisioning.html, "One request, step by step"). A message for a template with no running sandbox in its
+/// The scheduler (docs/architecture/provisioning.html, "One request, step by step"). A message for a team agent with no running sandbox in its
 /// thread asks for one: <see cref="Ensure"/> records `SandboxRequested` (it waits in line), then <see cref="PlaceWaiting"/> gives the oldest
 /// waiting sandbox a slot on the online pool with the most room (a resume: on the pool that has its volume) (`SandboxPlaced`), mints its thread token and sends the pool
 /// <see cref="CreateSandbox"/> or <see cref="ResumeSandbox"/>. The pool reports back (<see cref="OnReport"/>). The delivery stays queued until the
@@ -646,7 +646,7 @@ public sealed class Sandboxes
         catch (Exception e) { _log.LogWarning(e, "couldn't ask pool {Pool} to delete {Id}", poolId, s.Id); }
     }
 
-    /// <summary>The thread needs the template's sandbox: ask for one (or for the suspended one back) unless it is already on its way.</summary>
+    /// <summary>The thread needs the team agent's sandbox: ask for one (or for the suspended one back) unless it is already on its way.</summary>
     public async Task Ensure(long threadId, long agentId, long? behalf)
     {
         await _lock.WaitAsync();
@@ -686,7 +686,7 @@ public sealed class Sandboxes
         if (ctx.Scalar<int>(@"SELECT COUNT(*) FROM threads t JOIN channels c ON c.id=t.channel_id JOIN projects p ON p.id=c.project_id
             WHERE t.root_id=@threadId AND p.paused_at IS NOT NULL", new { threadId }) > 0) return Array.Empty<NewEvent>();        // its project's agents are paused: the message waits
         var agent = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@agentId", new { agentId }).FirstOrDefault();
-        if (agent is null || agent.Removed || !agent.IsTemplate) return Array.Empty<NewEvent>();
+        if (agent is null || agent.Removed || !agent.IsTeamAgent) return Array.Empty<NewEvent>();
         var channelId = ctx.Scalar<long>("SELECT channel_id FROM threads WHERE root_id=@threadId", new { threadId });
         var (project, where) = Dispatcher.WorkspaceOf(ctx, threadId, agent, forPool: true);
         var id = row?.Id ?? ctx.NextId("sandboxes");
@@ -1071,7 +1071,7 @@ public sealed class Sandboxes
             }).ToList();
     }
 
-    /// <summary>A template left a project or was removed: its tokens stop working and its sandboxes stop.</summary>
+    /// <summary>A team agent left a project or was removed: its tokens stop working and its sandboxes stop.</summary>
     public async Task StopAll(long agentId, long? projectId, string reason)
     {
         List<long> ids;

@@ -1,10 +1,10 @@
 // Brief 7, round 3: threads as work. Browsers for Alex (admin, Checkout app's lead), Rosa and Sam; a REAL pool with REAL containers and REAL
-// OpenCode 2.4.1 (the researcher template), and a REAL runner with --host build-01 serving Alex's pinned reviewer with REAL OpenCode 2.4.1.
+// OpenCode 2.4.1 (the researcher team agent), and a REAL runner with --host build-01 serving Alex's personal agent reviewer with REAL OpenCode 2.4.1.
 // Model calls go to this machine's GitHub Copilot sign-in (the user agreed, 25 Nov 2026): researcher's through the gateway, reviewer's
 // through its runner's own (linked) sign-in. Both get CoWork's tools as an MCP server in session/new.
 // The demo: researcher reads #checkout-app with cowork_read_channel and resolves its thread with cowork_resolve_thread: the post says done,
 // the thread shows the outcome card with time and usage, and search finds the outcome first → asked to read #leads and search for what's
-// only there, it can't: its boundary → reviewer, pinned, uses the same tools with its runner's token → after the retention time a done
+// only there, it can't: its boundary → reviewer, a personal agent, uses the same tools with its runner's token → after the retention time a done
 // thread's volume is deleted (no changes), and one with a changed file is kept.
 // Starts its own server (default port 5884). Everything in podman carries the pool's label and is removed by it at the end.
 //   node tests/live/phase11.mjs          (screenshots go to docs/screens/brief7/)
@@ -27,7 +27,7 @@ const IMAGE = SANDBOX_IMAGE              // never the trial's own tag (see lib.m
 const IDLE = 20, KEEP = 20
 const LONG = 240000
 rmSync(DIR, { recursive: true, force: true }); mkdirSync(`${DIR}/data`, { recursive: true }); mkdirSync(SHOTS, { recursive: true })
-const SCRATCH = freshHarnessHome('p11')            // the pinned runner's own home and OpenCode data, deleted at the end
+const SCRATCH = freshHarnessHome('p11')            // the personal agent's runner's own home and OpenCode data, deleted at the end
 writeFileSync(`${SCRATCH.dir}/config/opencode/opencode.json`, JSON.stringify({ $schema: 'https://opencode.ai/config.json', permission: { edit: 'deny', bash: 'deny' }, ...MODEL }))
 const sql = (q) => JSON.parse(execFileSync('python3', ['-I', '-c', 'import sqlite3,sys,json;c=sqlite3.connect(sys.argv[1]);print(json.dumps(c.execute(sys.argv[2]).fetchall()))', DB, q]).toString())
 const until = async (what, probe, ms = 60000) => { const end = Date.now() + ms; for (;;) { const v = await probe(); if (v) return v; if (Date.now() > end) throw new Error('FAILED: timed out waiting for ' + what); await new Promise(r => setTimeout(r, 250)) } }
@@ -91,7 +91,7 @@ try {
   await setUp(a)
   await a.waitForSelector('[data-channel=general]')
   await join(r, 'rosa', 'Rosa'); await join(s, 'sam', 'Sam')
-  // a pool, Copilot, short idle and retention times, the researcher template
+  // a pool, Copilot, short idle and retention times, the researcher team agent
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-where]'); await a.click('[data-testid=add-pool]')
   const command = clean(await a.textContent('[data-testid=pool-command]'))
   pool = spawnLogged([...command.split(' ').slice(1), '--host', 'build-02'], { ...process.env, COWORK_RUNNER_CONFIG: `${DIR}/pool/config`, COWORK_RUNNER_DATA: `${DIR}/pool/data` }, 'pool')
@@ -106,8 +106,8 @@ try {
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]'); await a.fill('[name=image]', IMAGE)
   await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Reads the code and the conversation, and finds out')
   await a.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Answer in at most two short sentences. Use CoWork\'s tools (cowork_read_channel, cowork_search, cowork_resolve_thread) when asked to.')
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=template-created]'); await a.keyboard.press('Escape')
-  // Alex's own reviewer on his runner on build-01 (pinned)
+  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
+  // Alex's own reviewer on his runner on build-01 (a personal agent)
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
   await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reviews the checkout app')
   await a.fill('[name=instructions]', 'You are reviewer, on the Lumen Labs checkout app. Answer in one short sentence. Use CoWork\'s tools (cowork_read_channel, cowork_resolve_thread) when asked to.')
@@ -132,7 +132,7 @@ try {
   await a.evaluate(async (id) => fetch(`/api/channels/${id}/posts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: 'The Q4 refund budget is 40k, not for sharing yet.' }) }), leads)
   for (const p of [r, s, a]) { await p.goto(`${BASE}/c/${channel()}`); await p.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")') }
   await s.fill('[data-testid=composer]', "Finance wants partial refunds by January. Our tax step rounds per line, which is why we're a cent out."); await s.keyboard.press('Enter')
-  ok('set up: pool-01, Copilot, idle 20 s and retention 20 s, researcher (a template) and reviewer (pinned on build-01) in Checkout app; Sam said what finance wants; #leads is private to Alex')
+  ok('set up: pool-01, Copilot, idle 20 s and retention 20 s, researcher (a team agent) and reviewer (personal, on build-01) in Checkout app; Sam said what finance wants; #leads is private to Alex')
 
   // --- 1. researcher reads the channel with a tool and resolves the thread: done on the post, the outcome in the thread ---
   await r.evaluate(() => {           // every state the post's pill shows, as it changes
@@ -188,14 +188,14 @@ try {
   await r.waitForSelector('[data-testid=thread-panel] [data-testid=outcome-card]')
   ok('opening the outcome opens its thread')
 
-  // --- 4. reviewer, pinned on build-01, uses the same tools with its runner's token ---
+  // --- 4. reviewer, a personal agent on build-01, uses the same tools with its runner's token ---
   await a.goto(`${BASE}/c/${channel()}`); await a.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")')
   await a.fill('[data-testid=composer]', '@reviewer Use cowork_read_channel to read #checkout-app, then call cowork_resolve_thread with a one-line summary of what finance wants.')
   await a.keyboard.press('Enter')
   const alex = await threadOf('@reviewer Use cowork_read_channel')
   await until("reviewer's thread to be resolved", () => events('ThreadResolved', alex) >= 1, LONG)
   const reviewerId = sql("select id from members where handle='reviewer'")[0][0]
-  expect(toolCalls(alex).filter(c => c[2] === reviewerId && c[1] === 0).length >= 2, 'reviewer (pinned) called CoWork\'s tools through its runner\'s token: ' + toolCalls(alex).map(c => c[0]).join(', '))
+  expect(toolCalls(alex).filter(c => c[2] === reviewerId && c[1] === 0).length >= 2, 'reviewer (a personal agent) called CoWork\'s tools through its runner\'s token: ' + toolCalls(alex).map(c => c[0]).join(', '))
   await a.waitForSelector('[data-testid=thread-panel] [data-testid=outcome-card]')
   expect(clean(await a.textContent('[data-testid=thread-panel] [data-testid=outcome-meta]')).includes("Alex's own access") && clean(await a.textContent('[data-testid=thread-panel] [data-testid=outcome-branch]')).includes('build-01'),
     "its outcome: on Alex's own access, its branch in a worktree on build-01")

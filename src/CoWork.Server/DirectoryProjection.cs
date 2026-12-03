@@ -92,7 +92,7 @@ public sealed class DirectoryProjection : IInlineProjection
                 if (e.Data.TryGetProperty("recordToolOutput", out var rec) && rec.ValueKind is JsonValueKind.True or JsonValueKind.False)
                     x.Execute("UPDATE agents SET record_tool_output=@rec WHERE member_id=@id", new { rec = rec.GetBoolean() ? 1 : 0, id });
                 if (!string.IsNullOrWhiteSpace(e.Str("displayName"))) x.Execute("UPDATE members SET display_name=@n WHERE id=@id", new { n = e.Str("displayName"), id });
-                if (e.Str("image") is { } image) x.Execute("UPDATE agents SET image=@image WHERE member_id=@id", new { image, id });       // a template's image and model
+                if (e.Str("image") is { } image) x.Execute("UPDATE agents SET image=@image WHERE member_id=@id", new { image, id });       // a team agent's image and model
                 if (e.Str("model") is { } model) x.Execute("UPDATE agents SET model=@model WHERE member_id=@id", new { model, id });
                 break;
             }

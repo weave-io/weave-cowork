@@ -96,7 +96,7 @@ try {
   await setUp(a)
   await a.waitForSelector('[data-channel=general]')
   await join(r, 'rosa', 'Rosa'); await join(s, 'sam', 'Sam')
-  // round 1's setup, quickly: a pool, Copilot, a minute's idle time, the researcher template in Checkout app
+  // round 1's setup, quickly: a pool, Copilot, a minute's idle time, the researcher team agent in Checkout app
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-where]'); await a.click('[data-testid=add-pool]')
   const command = clean(await a.textContent('[data-testid=pool-command]'))
   startPool([...command.split(' ').slice(1), '--host', 'build-02'])
@@ -108,7 +108,7 @@ try {
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]'); await a.fill('[name=image]', IMAGE)
   await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Reads the code and the web, and compares options')
   await a.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Answer in at most two short sentences. Read files with your read tool. To read a web page, use your webfetch tool. If a page is refused, say so in one sentence and stop; when you are told a host is allowed, fetch it again.')
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=template-created]'); await a.keyboard.press('Escape')
+  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
   await a.click('[data-testid=new-project]')
   await a.fill('[name=projectName]', 'Checkout app'); await a.fill('[name=about]', 'Cart, payment and order confirmation')
   await a.click('[data-testid=start-repository]'); await a.fill('[name=repoUrl]', BARE); await a.fill('[name=branch]', 'main')
@@ -118,7 +118,7 @@ try {
   await a.click('[data-testid=add-agent]'); await a.waitForSelector('[data-testid=boundary] [data-line=stops]'); await a.click('[data-testid=add-agent-confirm]')
   await a.waitForSelector('[data-agent-row=researcher]')
   const projectId = Number(a.url().split('/').pop())
-  ok('round 1 as before: pool-01 online, Copilot through the gateway, the researcher template enabled in Checkout app')
+  ok('round 1 as before: pool-01 online, Copilot through the gateway, the researcher team agent enabled in Checkout app')
 
   // --- 1. the project's network list, setup command and budget, in its settings ---
   for (const h of ['github.com', 'registry.npmjs.org']) { await a.fill('[name=networkHost]', h); await a.click('[data-testid=add-host]'); await a.waitForSelector(`[data-testid=network-list] [data-host="${h}"]`) }

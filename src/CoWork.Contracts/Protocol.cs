@@ -58,7 +58,7 @@ public record PoolEnrolResponse(long PoolId, string Name, string Token, string? 
 /// <summary>Pool → server when it connects: how much room it has and which sandboxes it is running now (by id).</summary>
 public record PoolHello(int Slots, long MemoryMb, string[] Running);
 
-/// <summary>What a sandbox starts from and runs: the template's image and harness, the model it asks the gateway for.</summary>
+/// <summary>What a sandbox starts from and runs: the team agent's image and harness, the model it asks the gateway for.</summary>
 public record SandboxTemplate(string Image, string[] HarnessCommand, string? Model);
 
 /// <summary>The thread's workspace inside the sandbox: a repository is copied from the pool's mirror onto <see cref="Branch"/>.</summary>

@@ -38,11 +38,11 @@ public static class Boundary
             ? $"Only {ownerName}. Anyone else who mentions it gets a short reply: \"{agent.Handle} only takes work from {ownerName}.\""
             : $"Anyone in {project.Name}: {Projects.List(people)}."));
 
-        if (agent.IsTemplate) return Template(c, project, agent, takesWorkFrom, lines, ownerName, idleSeconds);
+        if (agent.IsTeamAgent) return Template(c, project, agent, takesWorkFrom, lines, ownerName, idleSeconds);
 
         // works on
-        var all = Projects.Workspaces(c, project.Id);
-        var chosen = Projects.WorkspaceFor(all, host);
+        var all = Projects.Folders(c, project.Id);
+        var chosen = Projects.FolderFor(all, host);
         var unreachable = all.Where(w => w.Kind == "folder" && !w.ReachableFrom(host)).ToList();
         string works;
         if (chosen is null) works = $"No repository or folder it can use: each thread gets an empty workspace on {machine}.";
@@ -71,13 +71,13 @@ public static class Boundary
         };
     }
 
-    /// <summary>A team template's boundary: a sandbox per thread on a pool, the server's model access through the gateway, whoever started the
+    /// <summary>A team agent's boundary: a sandbox per thread on a pool, the server's model access through the gateway, whoever started the
     /// thread answers its asks. Round 1 doesn't enforce the network list yet, and the sentence says so.</summary>
     static object Template(SqliteConnection c, ProjectRow project, MemberRow agent, string takesWorkFrom, List<Line> lines, string ownerName, int idleSeconds)
     {
         var pools = c.Query<string>("SELECT name FROM pools WHERE removed=0 AND enrolled_at IS NOT NULL ORDER BY id").ToList();
         var where = pools.Count == 0 ? "a pool (none is connected yet)" : Projects.List(pools);
-        var chosen = Projects.WorkspaceFor(Projects.Workspaces(c, project.Id), null);
+        var chosen = Projects.FolderFor(Projects.Folders(c, project.Id), null);
         var leads = c.Query<string>("SELECT m.display_name FROM project_members pm JOIN members m ON m.id=pm.member_id WHERE pm.project_id=@p AND pm.role='lead' AND m.removed=0 ORDER BY m.display_name", new { p = project.Id }).ToList();
         lines.Add(new("worksOn", "Works on", chosen is null
             ? $"An empty workspace in each thread's own sandbox on {where}."

@@ -5,9 +5,9 @@ using Microsoft.Data.Sqlite;
 namespace CoWork.Server;
 
 /// <summary>
-/// A project's budget for its team templates, enforced by the gateway: a month and a thread at most, each in tokens and in dollars. Dollars
+/// A project's budget for its team agents, enforced by the gateway: a month and a thread at most, each in tokens and in dollars. Dollars
 /// count only what the provider reports as cost; a provider that reports none (GitHub Copilot) is held by the token caps. A lead can raise one
-/// thread's cap (it gets the project's per-thread cap again). Pinned agents use their owners' own access and aren't counted.
+/// thread's cap (it gets the project's per-thread cap again). Personal agents use their owners' own access and aren't counted.
 /// </summary>
 public static class Budgets
 {

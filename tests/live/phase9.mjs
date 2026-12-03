@@ -2,7 +2,7 @@
 // (`cowork-runner pool connect`, rootless podman), REAL containers from cowork-sandbox-opencode:2.4.1 (deploy/sandbox/build.sh) and REAL
 // OpenCode 2.4.1 inside them, whose only model provider is the server's gateway, which forwards to this machine's GitHub Copilot sign-in
 // (the user agreed, 25 Nov 2026). The script makes its own small git repository (an invented checkout-app with src/tax.ts).
-// The demo: Alex adds a pool (pool-01, 2 slots) and sets the models and a short idle time → makes the researcher template and enables it in
+// The demo: Alex adds a pool (pool-01, 2 slots) and sets the models and a short idle time → makes the researcher team agent and enables it in
 // Checkout app → Rosa and Sam ask researcher at the same moment: two containers; Alex's third thread waits for room on pool-01 and starts
 // when a slot frees → the starting rows, then the answer with a tool row reading src/tax.ts → idle: the container goes, the volume stays →
 // a second pool with more room (pool-02) connects → Rosa replies: her sandbox resumes on pool-01, which has its volume, not on pool-02;
@@ -135,9 +135,9 @@ try {
     'Runs on: a pool, with the image cowork-sandbox-opencode:2.4.1, opencode acp and claude-haiku-4.5 through the gateway')
   await a.fill('[name=image]', IMAGE)            // the check's own build of the image, never the trial's tag
   await shots(a, '3-new-template')
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=template-created]')
+  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]')
   expect(sql("select placement, image, model from agents a join members m on m.id=a.member_id where m.handle='researcher'")[0].join() === `pool,${IMAGE},claude-haiku-4.5`
-    && sql("select count(*) from runner_secrets rs join members m on m.id=rs.agent_id where m.handle='researcher'")[0][0] === 0, 'researcher is a template: no runner, no enrolment code')
+    && sql("select count(*) from runner_secrets rs join members m on m.id=rs.agent_id where m.handle='researcher'")[0][0] === 0, 'researcher is a team agent: no runner, no enrolment code')
   await a.keyboard.press('Escape')
   await a.click('[data-testid=new-project]')
   await a.fill('[name=projectName]', 'Checkout app'); await a.fill('[name=about]', 'Cart, payment and order confirmation')
@@ -149,7 +149,7 @@ try {
   await a.waitForSelector('[data-testid=boundary] [data-line=stops]')
   const line = Object.fromEntries(await a.$$eval('[data-testid=boundary] [data-line]', els => els.map(e => [e.dataset.line, e.textContent.replace(/\s+/g, ' ').trim()])))
   expect(line.worksOn.includes('pool-01 keeps a mirror') && line.asks.startsWith('Whoever started the thread; Alex') && line.spends.includes('gateway') && line.stops.includes(`after ${IDLE} seconds idle`),
-    "the boundary of a template: pool-01's mirror and a copy per thread, asks whoever started the thread then Alex, the gateway, stops when idle")
+    "the boundary of a team agent: pool-01's mirror and a copy per thread, asks whoever started the thread then Alex, the gateway, stops when idle")
   expect(await a.locator('[data-testid=boundary-note]').count() === 1 && await a.locator('[data-testid=boundary-warning]').count() === 0, 'sandboxed: a note that model keys stay in the gateway, no "unsandboxed" warning')
   await a.evaluate((bare) => { for (const c of document.querySelectorAll('[data-testid=boundary] code')) if (c.textContent === bare) c.textContent = '/srv/git/checkout-app.git' }, BARE)
   await shots(a, '4-add-template')

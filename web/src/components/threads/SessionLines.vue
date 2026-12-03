@@ -39,7 +39,7 @@ function status(a: ThreadAgent) {
   <div v-for="a in agents" :key="a.id" class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted" data-testid="session-line">
     <span class="rounded-[5px] border border-border px-1.5 font-mono text-[11.5px]">session</span>
     <b class="text-text">@{{ a.handle }}</b>
-    <span v-if="a.placement === 'pool'" data-testid="session-template">team agent</span>
+    <span v-if="a.placement === 'pool'" data-testid="session-team-agent">team agent</span>
     <span v-else class="font-mono text-[11.5px]" :title="a.harnessCommand.join(' ')" data-testid="session-command">{{ shortCommand(a.harnessCommand) }}</span>
     <span v-if="a.placement === 'pool' && a.sandbox?.pool" :class="(poolOffline(a) || a.sandbox.state === 'lost') && 'text-idle-text'" data-testid="session-where">· {{ a.sandbox.state === 'lost' ? `sandbox was on ${a.sandbox.pool}` : `sandbox on ${a.sandbox.pool}${poolOffline(a) ? ' (offline)' : ''}` }}</span>
     <span v-if="a.workspace?.branch" class="flex items-center gap-1" data-testid="session-branch">· <GitBranch :size="12" aria-hidden="true" /><code class="font-mono text-[11.5px]">{{ a.workspace.branch }}</code></span>

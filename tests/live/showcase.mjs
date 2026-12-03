@@ -15,9 +15,9 @@
 // Needs, on a Linux machine with rootless podman:
 //   - the server and runner built: `cd web && bun install && bun run build`, then `dotnet build CoWork.slnx`
 //   - the sandbox image: `TAG=cowork-sandbox-opencode:2.4.1 deploy/sandbox/build.sh` (or COWORK_SANDBOX_IMAGE=<your tag>)
-//   - OpenCode 2.4.1 for the pinned agent: OPENCODE_BIN=/path/to/opencode (default: Weave's harness folder, then PATH)
+//   - OpenCode 2.4.1 for the personal agent: OPENCODE_BIN=/path/to/opencode (default: Weave's harness folder, then PATH)
 //   - a model: GitHub Copilot signed in with OpenCode on this machine (the default), or SHOWCASE_MODELS_URL and SHOWCASE_MODELS_KEY for an
-//     OpenAI-compatible provider (then OPENCODE_MODEL picks the pinned agent's model)
+//     OpenAI-compatible provider (then OPENCODE_MODEL picks the personal agent's model)
 //   - Playwright with Chromium (PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs if it isn't installed where node finds it)
 //   - for voice, the LiveKit image docker.io/livekit/livekit-server:v1.13.11 (SHOWCASE_VOICE=0 skips the voice picture)
 //   - sign-in: the live checks' Dex (ghcr.io/dexidp/dex), which tests/live/lib.mjs starts in podman on 127.0.0.1:5556
@@ -52,7 +52,7 @@ const DESKTOP = { viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2 
 const PEOPLE = { alex: 'Alex Morgan', rosa: 'Rosa Delgado', sam: 'Sam Okafor', priya: 'Priya Nair' }
 
 rmSync(DIR, { recursive: true, force: true }); mkdirSync(`${DIR}/data`, { recursive: true }); mkdirSync(OUT, { recursive: true })
-const SCRATCH = freshHarnessHome('showcase')       // the pinned runner's own home and OpenCode data, deleted at the end
+const SCRATCH = freshHarnessHome('showcase')       // the personal agent's runner's own home and OpenCode data, deleted at the end
 writeFileSync(`${SCRATCH.dir}/config/opencode/opencode.json`, JSON.stringify({ $schema: 'https://opencode.ai/config.json', permission: { edit: 'ask', bash: 'deny', webfetch: 'deny' }, ...MODEL }))
 const sql = (q) => JSON.parse(execFileSync('python3', ['-I', '-c', 'import sqlite3,sys,json;c=sqlite3.connect(sys.argv[1]);print(json.dumps(c.execute(sys.argv[2]).fetchall()))', DB, q]).toString())
 const until = async (what, probe, ms = 60000) => { const end = Date.now() + ms; for (;;) { const v = await probe(); if (v) return v; if (Date.now() > end) throw new Error('FAILED: timed out waiting for ' + what); await new Promise(r => setTimeout(r, 250)) } }
@@ -218,7 +218,7 @@ try {
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]'); await a.fill('[name=image]', IMAGE)
   await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Compares options and writes reports')
   await a.fill('[name=instructions]', RESEARCHER)
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=template-created]'); await a.keyboard.press('Escape')
+  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
   await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reads the checkout app and explains it')
   await a.fill('[name=instructions]', REVIEWER)
