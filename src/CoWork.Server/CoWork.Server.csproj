@@ -16,4 +16,5 @@
     <EmbeddedResource Include="PageKit\scheme.js" LogicalName="CoWork.Server.PageKit.scheme.js" />
     <ProjectReference Include="..\CoWork.Contracts\CoWork.Contracts.csproj" />
   </ItemGroup>
+  <Import Project="..\OneNewline.props" />
 </Project>

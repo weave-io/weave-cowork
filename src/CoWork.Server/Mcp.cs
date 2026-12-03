@@ -177,10 +177,10 @@ public sealed class Mcp
             var root = Q.Post(c, threadId);
             if (root is null || root.ThreadId is not null || Visible(c, who.AgentId, root.ChannelId) is not { } tch)
                 return ($"{who.Handle} can't read thread {threadId}: it isn't in a channel {who.Handle} takes part in.", true, new { threadId });
-            sb.AppendLine($"Thread {threadId} in #{tch.Name}, oldest first:");
-            sb.AppendLine($"[{When(root.CreatedAt)}] {Name(root.AuthorId)}: {root.Body}");
+            sb.Line($"Thread {threadId} in #{tch.Name}, oldest first:");
+            sb.Line($"[{When(root.CreatedAt)}] {Name(root.AuthorId)}: {root.Body}");
             foreach (var p in c.Query<PostRow>(Q.PostSelect + " WHERE p.thread_id=@threadId AND p.kind IN ('text','outcome','artifact') ORDER BY p.id", new { threadId }))
-                sb.AppendLine($"[{When(p.CreatedAt)}] {Name(p.AuthorId)}: {p.Kind switch { "outcome" => "(outcome) " + p.Body, "artifact" => Shown(p), _ => p.Body }}");
+                sb.Line($"[{When(p.CreatedAt)}] {Name(p.AuthorId)}: {p.Kind switch { "outcome" => "(outcome) " + p.Body, "artifact" => Shown(p), _ => p.Body }}");
             return (sb.ToString().TrimEnd(), false, new { threadId, channel = tch.Name });
         }
         var asked = ((string?)args["channel"])?.Trim().TrimStart('#').ToLowerInvariant();
@@ -190,12 +190,12 @@ public sealed class Mcp
             return ($"{who.Handle} can't read #{asked}: it isn't a channel {who.Handle} takes part in, so it's outside its boundary.", true, new { channel = asked });
         var posts = c.Query<PostRow>(Q.PostSelect + " WHERE p.channel_id=@channelId AND p.thread_id IS NULL AND p.kind='text' ORDER BY p.id DESC LIMIT @limit", new { channelId, limit }).Reverse().ToList();
         var project = ch.ProjectId is { } pid ? Projects.Get(c, pid)?.Name : null;
-        sb.AppendLine($"#{ch.Name}{(project is null ? "" : $" ({project})")}, the last {posts.Count} messages, oldest first:");
+        sb.Line($"#{ch.Name}{(project is null ? "" : $" ({project})")}, the last {posts.Count} messages, oldest first:");
         foreach (var p in posts)
         {
             sb.Append($"[{When(p.CreatedAt)}] {Name(p.AuthorId)}: {p.Body}");
             if (p.ReplyCount > 0 || p.HasThread) sb.Append($"  (thread {p.Id}, {p.ReplyCount} {(p.ReplyCount == 1 ? "reply" : "replies")}{(ThreadStatus.Of(c, p.Id)?.State is "done" ? ", done" : "")})");
-            sb.AppendLine();
+            sb.Line();
         }
         return (sb.ToString().TrimEnd(), false, new { channel = ch.Name, count = posts.Count });
     }
@@ -219,9 +219,9 @@ public sealed class Mcp
         var sb = new StringBuilder();
         var outcomes = res["outcomes"]!["items"]!.AsArray(); var threads = res["threads"]!["items"]!.AsArray(); var messages = res["messages"]!["items"]!.AsArray();
         if (outcomes.Count + threads.Count + messages.Count == 0) return ($"Nothing found for \"{query}\" in what {who.Handle} may see.", false, new { query, found = 0 });
-        if (outcomes.Count > 0) { sb.AppendLine("Outcomes:"); foreach (var o in outcomes) sb.AppendLine($"- {Clean((string?)o!["title"])} (thread {o["threadId"]} in #{o["channelName"]}): {Clean((string?)o["snippet"])}"); }
-        if (threads.Count > 0) { sb.AppendLine("Threads:"); foreach (var t in threads) sb.AppendLine($"- thread {t!["rootId"]} in #{t["channelName"]}: {Clean((string?)t["title"])}{(t["match"] is JsonObject mm ? " … " + Clean((string?)mm["snippet"]) : "")}"); }
-        if (messages.Count > 0) { sb.AppendLine("Messages:"); foreach (var m in messages) sb.AppendLine($"- #{m!["channelName"]}{(m["threadId"] is JsonValue tv ? $" (thread {tv})" : "")}: {Clean((string?)m["snippet"])}"); }
+        if (outcomes.Count > 0) { sb.Line("Outcomes:"); foreach (var o in outcomes) sb.Line($"- {Clean((string?)o!["title"])} (thread {o["threadId"]} in #{o["channelName"]}): {Clean((string?)o["snippet"])}"); }
+        if (threads.Count > 0) { sb.Line("Threads:"); foreach (var t in threads) sb.Line($"- thread {t!["rootId"]} in #{t["channelName"]}: {Clean((string?)t["title"])}{(t["match"] is JsonObject mm ? " … " + Clean((string?)mm["snippet"]) : "")}"); }
+        if (messages.Count > 0) { sb.Line("Messages:"); foreach (var m in messages) sb.Line($"- #{m!["channelName"]}{(m["threadId"] is JsonValue tv ? $" (thread {tv})" : "")}: {Clean((string?)m["snippet"])}"); }
         var channels = outcomes.Concat(threads).Concat(messages).Select(x => (string?)x!["channelName"]).Distinct().ToArray();
         return (sb.ToString().TrimEnd(), false, new { query, found = outcomes.Count + threads.Count + messages.Count, channels });
     }

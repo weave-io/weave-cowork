@@ -1,0 +1,5 @@
+M:System.Text.StringBuilder.AppendLine;Ends the line in Environment.NewLine ("\r\n" on Windows): text CoWork sends ends lines in "\n". Use TextLines.Line or Append('\n').
+M:System.Text.StringBuilder.AppendLine(System.String);Ends the line in Environment.NewLine ("\r\n" on Windows): text CoWork sends ends lines in "\n". Use TextLines.Line or Append('\n').
+M:System.Text.StringBuilder.AppendLine(System.Text.StringBuilder.AppendInterpolatedStringHandler@);Ends the line in Environment.NewLine ("\r\n" on Windows): text CoWork sends ends lines in "\n". Use TextLines.Line or Append('\n').
+M:System.Text.StringBuilder.AppendLine(System.IFormatProvider,System.Text.StringBuilder.AppendInterpolatedStringHandler@);Ends the line in Environment.NewLine ("\r\n" on Windows): text CoWork sends ends lines in "\n". Use TextLines.Line or Append('\n').
+P:System.Environment.NewLine;"\r\n" on Windows: text CoWork sends ends lines in "\n".

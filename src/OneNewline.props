@@ -1,0 +1,11 @@
+<Project>
+  <!-- Text the server sends to agents and browsers ends its lines in "\n" on every OS. StringBuilder.AppendLine and Environment.NewLine
+       would make that "\r\n" on Windows, so using them fails the build here (BannedSymbols.txt; use TextLines.Line). -->
+  <PropertyGroup>
+    <WarningsAsErrors>$(WarningsAsErrors);RS0030</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="4.14.*" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+  </ItemGroup>
+</Project>
