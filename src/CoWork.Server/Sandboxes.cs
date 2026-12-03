@@ -424,7 +424,7 @@ public sealed class Sandboxes
     }
 
     /// <summary>Done threads whose sandbox has been stopped for the retention time: their volumes go (the branch with them, unless it has
-    /// changes, which keeps the volume). Asked of the pool once; it reports deleted or kept.</summary>
+    /// changes, which keeps the volume). Asked of the pool once (and again when it restarts before answering); it reports deleted or kept.</summary>
     public async Task Retire(int retentionSeconds)
     {
         List<SandboxRow> due;
@@ -433,9 +433,7 @@ public sealed class Sandboxes
                 WHERE s.state='suspended' AND t.resolved_at IS NOT NULL AND t.resolved_at < @cutoff", new { cutoff = Db.Now() - retentionSeconds * 1000L }).ToList();
         foreach (var s in due)
         {
-            if (s.PoolId is not { } poolId || _pools.Get(poolId)?.Connection is not { } conn) continue;        // its pool is away: next time
-            string? baseBranch;
-            using (var c = _db.Open()) baseBranch = c.ExecuteScalar<string?>("SELECT w.branch FROM workspaces w WHERE w.project_id=@p AND w.kind='repository' ORDER BY w.id LIMIT 1", new { p = s.ProjectId });
+            if (s.PoolId is not { } poolId || _pools.Get(poolId) is null) continue;        // its pool is away: next time
             var asked = false;
             await _lock.WaitAsync();
             try
@@ -449,10 +447,18 @@ public sealed class Sandboxes
                 });
             }
             finally { _lock.Release(); }
-            if (asked)
-                try { await _poolHub.Clients.Client(conn).SendAsync("DeleteSandbox", new DeleteSandbox(Name(s.Id), true, s.Image, baseBranch ?? "main")); }
-                catch (Exception e) { _log.LogWarning(e, "couldn't ask pool {Pool} to delete {Id}", poolId, s.Id); }
+            if (asked) await AskToDelete(poolId, s);
         }
+    }
+
+    /// <summary>Asks the pool to delete the sandbox's volume unless its branch has changes against the project's branch.</summary>
+    private async Task AskToDelete(long poolId, SandboxRow s)
+    {
+        if (_pools.Get(poolId)?.Connection is not { } conn) return;
+        string? baseBranch;
+        using (var c = _db.Open()) baseBranch = c.ExecuteScalar<string?>("SELECT w.branch FROM workspaces w WHERE w.project_id=@p AND w.kind='repository' ORDER BY w.id LIMIT 1", new { p = s.ProjectId });
+        try { await _poolHub.Clients.Client(conn).SendAsync("DeleteSandbox", new DeleteSandbox(Name(s.Id), true, s.Image, baseBranch ?? "main")); }
+        catch (Exception e) { _log.LogWarning(e, "couldn't ask pool {Pool} to delete {Id}", poolId, s.Id); }
     }
 
     /// <summary>The thread needs the template's sandbox: ask for one (or for the suspended one back) unless it is already on its way.</summary>
@@ -676,9 +682,11 @@ public sealed class Sandboxes
                         return new[] { new NewEvent(stream, "SandboxSuspended", new { sandboxId = id, agentId = s.AgentId, postId = s.PostId, poolId }, s.AgentId, s.RequestedBy) };
                     case SandboxStates.Deleted when s.State != "deleted":
                         freed = s.State != "deleting";
+                        pump = s.State == "deleting";           // a reply that came in while it was deleting starts it afresh
                         ctx.Execute("UPDATE thread_tokens SET revoked_at=@now WHERE sandbox_id=@id AND revoked_at IS NULL", new { now = Db.Now(), id });
                         return new[] { new NewEvent(stream, "SandboxDeleted", new { sandboxId = id, agentId = s.AgentId, postId = s.PostId, poolId, branch = s.Branch, branchDeleted = true }, s.AgentId, s.RequestedBy) };
                     case SandboxStates.Kept when s.State == "deleting":
+                        pump = true;                            // a reply that came in while it was deleting resumes it
                         return new[] { new NewEvent(stream, "SandboxKept", new { sandboxId = id, agentId = s.AgentId, poolId, branch = s.Branch, reason = r.Reason ?? "it has changes" }, s.AgentId, s.RequestedBy) };
                     case SandboxStates.Failed when s.State is not ("failed" or "deleted"):
                         freed = true;
@@ -780,14 +788,16 @@ public sealed class Sandboxes
     }
 
     /// <summary>A pool connected (or came back): it says what it runs. Anything the server thinks is starting or running there that the pool
-    /// doesn't run any more stopped while nobody watched (its volume is kept); anything it runs that the server doesn't expect is stopped.</summary>
+    /// doesn't run any more stopped while nobody watched (its volume is kept); anything it runs that the server doesn't expect is stopped; and
+    /// anything still deleting there is asked for again, since the pool that was asked may have died before it answered.</summary>
     public async Task OnHello(long poolId, PoolHello h)
     {
         var running = h.Running.Select(Parse).Where(x => x is not null).Select(x => x!.Value).ToHashSet();
         List<SandboxRow> mine;
-        using (var c = _db.Open()) mine = c.Query<SandboxRow>("SELECT * FROM sandboxes WHERE pool_id=@poolId AND state IN ('starting','resuming','running','suspending')", new { poolId }).ToList();
+        using (var c = _db.Open()) mine = c.Query<SandboxRow>("SELECT * FROM sandboxes WHERE pool_id=@poolId AND state IN ('starting','resuming','running','suspending','deleting')", new { poolId }).ToList();
         foreach (var s in mine)
         {
+            if (s.State == "deleting") { await AskToDelete(poolId, s); continue; }
             if (s.State == "suspending" && running.Contains(s.Id))
             { if (_pools.Get(poolId)?.Connection is { } conn) await _poolHub.Clients.Client(conn).SendAsync("SuspendSandbox", new SuspendSandbox(Name(s.Id))); }
             else if (!running.Contains(s.Id) && s.State is "running" or "suspending")
