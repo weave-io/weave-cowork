@@ -112,7 +112,9 @@ public static partial class Api
             using (var c = db.Open())
             {
                 if (!CanAdminAgent(c, id, me)) return Err(403, "Only the agent's owner or an admin can do that.");
-                handle = Q.Member(c, id)!.Handle;
+                var agent = Q.Member(c, id)!;
+                if (agent.IsTemplate) return Err(409, NoRunnerForATeamAgent);
+                handle = agent.Handle;
             }
             var code = Tokens.NewCode();
             store.Append(d =>
@@ -155,27 +157,33 @@ public static partial class Api
         {
             var token = Tokens.NewToken();
             var codeHash = Tokens.Hash((r.Code ?? "").Trim().ToUpperInvariant());
-            string? error = null; long agentId = 0; string handle = "";
+            string? error = null; var status = 400; long agentId = 0; string handle = "";
             store.Append(d =>
             {
-                error = null;
+                error = null; status = 400;
                 // "a code is used once and only before it expires" is decided here, inside the write, so two runners can't both use it
                 var row = d.Query<EnrolRow>(
-                    @"SELECT a.member_id AS id, m.handle, COALESCE(a.code_expires,0) AS exp FROM runner_secrets rs JOIN agents a ON a.member_id=rs.agent_id JOIN members m ON m.id=a.member_id
+                    @"SELECT a.member_id AS id, m.handle, COALESCE(a.code_expires,0) AS exp, COALESCE(a.placement,'runner') AS placement FROM runner_secrets rs
+                      JOIN agents a ON a.member_id=rs.agent_id JOIN members m ON m.id=a.member_id
                       WHERE rs.code_hash=@codeHash AND m.removed=0", new { codeHash }).FirstOrDefault();
                 if (row is null) { error = "That code isn't valid. It may have been used already."; return Array.Empty<NewEvent>(); }
+                // a code issued for a team agent before /code refused one: no runner speaks for a team agent
+                if (row.Placement == "pool") { error = NoRunnerForATeamAgent; status = 409; return Array.Empty<NewEvent>(); }
                 if (row.Exp < Db.Now()) { error = "That code has expired. Ask for a new one."; return Array.Empty<NewEvent>(); }
                 agentId = row.Id; handle = row.Handle;
                 d.Execute("UPDATE runner_secrets SET token_hash=@t, code_hash=NULL WHERE agent_id=@agentId", new { t = Tokens.Hash(token), agentId });
                 return new[] { new NewEvent($"agent-{agentId}", "RunnerEnrolled", new { agentId, host = r.Host }, agentId) };
             });
-            if (error is not null) return Err(400, error);
+            if (error is not null) return Err(status, error);
             await rt.ToAll("bootstrap-changed");
             return Results.Ok(new EnrolResponse(agentId, handle, token));
         });
     }
 
-    sealed class EnrolRow { public long Id { get; set; } public string Handle { get; set; } = ""; public long Exp { get; set; } }
+    sealed class EnrolRow { public long Id { get; set; } public string Handle { get; set; } = ""; public long Exp { get; set; } public string Placement { get; set; } = "runner"; }
+
+    /// <summary>A team agent's threads run in sandboxes on a pool, each with its own thread token: no runner connects to it.</summary>
+    const string NoRunnerForATeamAgent = "A team agent has no runner to connect: a pool runs its threads.";
 
     static object CodeResponse(HttpContext ctx, long id, string code, string? handle = null) =>
         new { agentId = id, handle, code, expiresInMinutes = 10, command = $"cowork-runner connect {ctx.Request.Scheme}://{ctx.Request.Host} --code {code}" };

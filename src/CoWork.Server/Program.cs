@@ -102,8 +102,8 @@ if (migrated.Any(m => m.EndsWith("005_views.sql")) && db.Open().Using(c => c.Exe
 // a turn that started and never ended was cut off by a crash or a restart: the thread says so
 app.Services.GetRequiredService<Dispatcher>().RecoverInterruptedTurns();
 
-// runners, sandboxes and pools authenticate with a token, stored only as a hash. Each kind of token opens one door: a runner's token and a
-// sandbox's thread token the runner hub (the thread token for its own thread only), a pool's token the pool hub. The gateway checks thread
+// runners, sandboxes and pools authenticate with a token, stored only as a hash. Each kind of token opens one door: a personal agent's runner
+// token and a sandbox's thread token the runner hub (the thread token for its own thread only), a pool's token the pool hub. The gateway checks thread
 // tokens itself.
 app.Use(async (ctx, next) =>
 {
@@ -120,7 +120,7 @@ app.Use(async (ctx, next) =>
             var hash = Tokens.Hash(token);
             if (runner)
             {
-                if (c.QueryFirstOrDefault<long?>("SELECT rs.agent_id FROM runner_secrets rs JOIN members m ON m.id=rs.agent_id WHERE rs.token_hash=@hash AND m.removed=0", new { hash }) is { } agentId)
+                if (RunnerTokens.Find(c, hash) is { } agentId)
                 { ctx.Items["agentId"] = agentId; ok = true; }
                 else if (ThreadTokens.Find(c, hash) is { } t)
                 { ctx.Items["agentId"] = t.AgentId; ctx.Items["threadId"] = t.ThreadId; ctx.Items["sandboxId"] = t.SandboxId; ok = true; }

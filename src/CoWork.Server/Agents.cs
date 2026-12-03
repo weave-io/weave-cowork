@@ -5,9 +5,19 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using CoWork.Contracts;
 using Dapper;
+using Microsoft.Data.Sqlite;
 using Microsoft.AspNetCore.SignalR;
 
 namespace CoWork.Server;
+
+public static class RunnerTokens
+{
+    /// <summary>The personal agent a runner token speaks for: its agent not removed, and not a team agent, whose threads run in sandboxes with
+    /// thread tokens (a runner token for one, from before the server refused to enrol a runner for it, opens nothing).</summary>
+    public static long? Find(SqliteConnection c, string hash) =>
+        c.QueryFirstOrDefault<long?>(@"SELECT rs.agent_id FROM runner_secrets rs JOIN members m ON m.id=rs.agent_id JOIN agents a ON a.member_id=rs.agent_id
+            WHERE rs.token_hash=@hash AND m.removed=0 AND a.placement<>'pool'", new { hash });
+}
 
 public static class Tokens
 {
