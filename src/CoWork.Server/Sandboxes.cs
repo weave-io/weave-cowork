@@ -545,11 +545,7 @@ public sealed class Sandboxes
                         .Select(s => (Row: s, Pool: room.FirstOrDefault(c => s.Starts == 0 || s.PoolId is null || c.Id == s.PoolId)))
                         .FirstOrDefault(x => x.Pool is not null);
                     if (w is null || pool is null) return Array.Empty<NewEvent>();
-                    var token = Tokens.NewToken();
-                    // a token for this start only: earlier ones for the sandbox stop working
-                    ctx.Execute("UPDATE thread_tokens SET revoked_at=@now WHERE sandbox_id=@id AND revoked_at IS NULL", new { now = Db.Now(), id = w.Id });
-                    ctx.Execute("INSERT INTO thread_tokens(token_hash, sandbox_id, agent_id, project_id, thread_id, minted_at) VALUES (@h,@id,@a,@p,@t,@now)",
-                        new { h = Tokens.Hash(token), id = w.Id, a = w.AgentId, p = w.ProjectId, t = w.ThreadId, now = Db.Now() });
+                    var token = MintToken(ctx, w);
                     placed = (w, pool.Id, token, w.Starts > 0, pool.MemoryMb);
                     return new[]
                     {
@@ -562,6 +558,40 @@ public sealed class Sandboxes
             if (placed is not { } p) return;
             await Send(p.PoolId, p.Row, p.Token, p.Resume, p.MemoryMb);
         }
+    }
+
+    /// <summary>A token for this start only: earlier ones for the sandbox stop working.</summary>
+    private static string MintToken(IDecisionContext ctx, SandboxRow s)
+    {
+        var token = Tokens.NewToken();
+        ctx.Execute("UPDATE thread_tokens SET revoked_at=@now WHERE sandbox_id=@id AND revoked_at IS NULL", new { now = Db.Now(), id = s.Id });
+        ctx.Execute("INSERT INTO thread_tokens(token_hash, sandbox_id, agent_id, project_id, thread_id, minted_at) VALUES (@h,@id,@a,@p,@t,@now)",
+            new { h = Tokens.Hash(token), id = s.Id, a = s.AgentId, p = s.ProjectId, t = s.ThreadId, now = Db.Now() });
+        return token;
+    }
+
+    /// <summary>The pool was asked to start or resume the sandbox and says it doesn't run it (it restarted and stopped what the earlier process
+    /// had, or the report was lost while it was away): it's asked again, with a new token. The pool names the container after the sandbox and
+    /// replaces any left over, so asking twice makes one container.</summary>
+    private async Task StartAgain(long poolId, long sandboxId)
+    {
+        (SandboxRow Row, string Token)? again = null;
+        await _lock.WaitAsync();
+        try
+        {
+            _store.Append(ctx =>
+            {
+                again = null;
+                var s = ctx.Query<SandboxRow>("SELECT * FROM sandboxes WHERE id=@sandboxId AND pool_id=@poolId", new { sandboxId, poolId }).FirstOrDefault();
+                if (s is null || s.State is not ("starting" or "resuming")) return Array.Empty<NewEvent>();
+                again = (s, MintToken(ctx, s));
+                return Array.Empty<NewEvent>();
+            });
+        }
+        finally { _lock.Release(); }
+        if (again is not { } a) return;
+        _log.LogInformation("pool {Pool} doesn't run sandbox {Id}, which it was asked to {What}: asking again", poolId, sandboxId, a.Row.State == "resuming" ? "resume" : "start");
+        await Send(poolId, a.Row, a.Token, a.Row.State == "resuming", a.Row.MemoryMb ?? _pools.Get(poolId)?.MemoryMb ?? 1500);
     }
 
     private async Task Send(long poolId, SandboxRow s, string token, bool resume, long memoryMb)
@@ -786,9 +816,10 @@ public sealed class Sandboxes
             try { await _poolHub.Clients.Client(conn).SendAsync("SuspendSandbox", new SuspendSandbox(Name(sandboxId))); } catch (Exception e) { _log.LogWarning(e, "couldn't ask pool {Pool} to suspend {Id}", poolId, sandboxId); }
     }
 
-    /// <summary>A pool connected (or came back): it says what it runs. Anything the server thinks is starting or running there that the pool
-    /// doesn't run any more stopped while nobody watched (its volume is kept); anything it runs that the server doesn't expect is stopped; and
-    /// anything still deleting there is asked for again, since the pool that was asked may have died before it answered.</summary>
+    /// <summary>A pool connected (or came back): it says what it runs. Anything the server thinks is running there that the pool doesn't run any
+    /// more stopped while nobody watched (its volume is kept); anything it was asked to start or resume and doesn't run is asked for again;
+    /// anything it runs that the server doesn't expect is stopped; and anything still deleting there is asked for again, since the pool that was
+    /// asked may have died before it answered.</summary>
     public async Task OnHello(long poolId, PoolHello h)
     {
         var running = h.Running.Select(Parse).Where(x => x is not null).Select(x => x!.Value).ToHashSet();
@@ -801,6 +832,8 @@ public sealed class Sandboxes
             { if (_pools.Get(poolId)?.Connection is { } conn) await _poolHub.Clients.Client(conn).SendAsync("SuspendSandbox", new SuspendSandbox(Name(s.Id))); }
             else if (!running.Contains(s.Id) && s.State is "running" or "suspending")
                 await OnReport(poolId, new SandboxStateReport(Name(s.Id), SandboxStates.Suspended, "the pool restarted"));
+            else if (!running.Contains(s.Id) && s.State is "starting" or "resuming")
+                await StartAgain(poolId, s.Id);
         }
         using (var c = _db.Open())
             foreach (var id in running.Where(id => c.ExecuteScalar<string?>("SELECT state FROM sandboxes WHERE id=@id AND pool_id=@poolId", new { id, poolId }) is not ("running" or "starting" or "resuming")))
