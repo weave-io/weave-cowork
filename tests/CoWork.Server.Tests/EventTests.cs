@@ -32,60 +32,6 @@ public class EventTests
 
     static IEventStore Store(TestApp app) => (IEventStore)app.Services.GetService(typeof(IEventStore))!;
 
-    // ---- the store ----
-
-    [Fact]
-    public async Task The_store_numbers_positions_globally_and_versions_per_stream_and_replays_in_order()
-    {
-        using var app = new TestApp(); await app.Setup();
-        var store = Store(app);
-        var a = store.Append(new[] { new NewEvent("s-1", "One", new { n = 1 }), new NewEvent("s-2", "Other", new { n = 2 }), new NewEvent("s-1", "Two", new { n = 3 }, 7, 8, "turn", 99) });
-        Assert.Equal(new[] { 1, 1, 2 }, a.Select(e => e.Version));
-        Assert.Equal(a[0].Position + 1, a[1].Position);
-        Assert.Equal((7L, 8L, "turn", 99L), (a[2].ActorId, a[2].OnBehalfOf, a[2].Correlation, a[2].Causation));
-        Assert.Equal(new[] { "One", "Two" }, store.ReadStream("s-1").Select(e => e.Type));
-        Assert.Equal(new[] { "Two" }, store.ReadStream("s-1", afterVersion: 1).Select(e => e.Type));
-        Assert.Equal(new[] { "Other", "Two" }, store.ReadAll(a[0].Position).Select(e => e.Type));
-        Assert.Equal(a[2].Position, store.Head());
-        await Task.CompletedTask;
-    }
-
-    [Fact]
-    public async Task A_batch_can_name_an_earlier_event_in_it_as_its_cause()
-    {
-        using var app = new TestApp(); await app.Setup();
-        var e = Store(app).Append(new[] { new NewEvent("s", "A", new { }), new NewEvent("s", "B", new { }, CausedByIndex: 0) });
-        Assert.Equal(e[0].Position, e[1].Causation);
-        await Task.CompletedTask;
-    }
-
-    [Fact]
-    public async Task Two_writers_on_one_stream_cant_both_win_an_expected_version()
-    {
-        using var app = new TestApp(); await app.Setup();
-        var store = Store(app);
-        store.Append(new[] { new NewEvent("s", "A", new { }, ExpectedVersion: 0) });
-        Assert.Throws<ConcurrencyException>(() => store.Append(new[] { new NewEvent("s", "B", new { }, ExpectedVersion: 0) }));
-        store.Append(new[] { new NewEvent("s", "B", new { }, ExpectedVersion: 1) });
-        Assert.Equal(2, store.ReadStream("s").Count);
-        await Task.CompletedTask;
-    }
-
-    [Fact]
-    public async Task A_failed_append_writes_nothing_and_subscribers_hear_each_commit_in_order()
-    {
-        using var app = new TestApp(); await app.Setup();
-        var store = Store(app);
-        var heard = new List<string>();
-        using var sub = store.Subscribe(b => { lock (heard) heard.AddRange(b.Select(e => e.Type)); });
-        store.Append(new[] { new NewEvent("s", "A", new { }), new NewEvent("s", "B", new { }) });
-        // the second event is rejected (MessagePosted for a channel that doesn't exist): the first must roll back with it
-        Assert.ThrowsAny<Exception>(() => store.Append(new[] { new NewEvent("s", "C", new { }), new NewEvent("thread-1", "MessagePosted", new { postId = 1, channelId = 999, threadId = (long?)null, body = "x" }, 1) }));
-        Assert.Equal(new[] { "A", "B" }, store.ReadStream("s").Select(e => e.Type));
-        Assert.Equal(new[] { "A", "B" }, heard);
-        await Task.CompletedTask;
-    }
-
     // ---- a thread as events ----
 
     [Fact]

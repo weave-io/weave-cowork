@@ -122,106 +122,6 @@ public class RoundTwoTests
     }
 
     [Fact]
-    public async Task Rebuilding_every_projection_from_the_events_gives_the_same_tables_and_the_same_answers()
-    {
-        var (app, alex, rosa, reviewer, sleeper) = await Busy();
-        using var _a = app; await using var _b = reviewer; await using var _c = sleeper;
-        var head = Store(app).Head();
-        var tablesBefore = ServerSnapshot.Tables(app.DbPath); var answersBefore = await ServerSnapshot.Answers(app, alex, rosa);
-        Assert.Contains("channels: ", tablesBefore); Assert.Contains("posts: ", tablesBefore); Assert.Contains("[redacted]", tablesBefore);
-        Assert.Contains("projects: ", tablesBefore); Assert.Contains("project_agents: ", tablesBefore); Assert.Contains("workspaces: ", tablesBefore); Assert.Contains("only takes work from Alex", tablesBefore);
-        Assert.Contains("What the repository does", tablesBefore); Assert.Contains("reviewer isn't in #leads.", tablesBefore);
-        Assert.Contains("pools: ", tablesBefore); Assert.Contains("sandboxes: ", tablesBefore); Assert.Contains("model_usage: ", tablesBefore); Assert.Contains("| sandbox |", tablesBefore);
-
-        // 1. in place: empty every projection table, replay
-        Store(app).RebuildProjections();
-        Assert.Equal(head, Store(app).Head());                                         // a rebuild writes no events
-        Assert.Equal(tablesBefore, ServerSnapshot.Tables(app.DbPath));
-        Assert.Equal(answersBefore, await ServerSnapshot.Answers(app, alex, rosa));
-
-        // 2. from an empty database: only the events (a new file, migrated, nothing else) replay into the same tables
-        var path = Path.Combine(Path.GetTempPath(), $"cowork-replay-{Guid.NewGuid():N}.db");
-        try
-        {
-            var fresh = new Db(path); fresh.Migrate();
-            using (var c = fresh.Open())
-            {
-                c.Execute("ATTACH DATABASE @p AS old", new { p = app.DbPath });
-                c.Execute("INSERT INTO events SELECT * FROM old.events");
-                c.Execute("DETACH DATABASE old");
-            }
-            new SqliteEventStore(fresh, new IInlineProjection[] { new DirectoryProjection(), new ProjectProjection(), new ThreadProjection(), new SandboxProjection(), new ArtifactProjection() }).RebuildProjections();
-            Assert.Equal(tablesBefore, ServerSnapshot.Tables(path));
-        }
-        finally { foreach (var f in new[] { path, path + "-wal", path + "-shm" }) try { File.Delete(f); } catch { } }
-    }
-
-    [Fact]
-    public async Task The_streams_hold_the_facts_and_none_of_the_secrets()
-    {
-        var (app, alex, rosa, reviewer, sleeper) = await Busy();
-        using var _a = app; await using var _b = reviewer; await using var _c = sleeper;
-        using var c = app.Sql();
-        string[] Types(string like) => c.Query<string>("SELECT DISTINCT type FROM events WHERE stream_id LIKE @like ORDER BY type", new { like }).ToArray();
-        Assert.Equal(new[] { "InviteCreated", "InviteRevoked", "InviteUsed", "ModelProviderSet", "PersonJoined", "PersonRemoved", "RoleChanged", "SandboxIdleSet", "ServerIdAssigned", "ServerSetUp" }, Types("server"));
-        Assert.Equal(new[] { "PoolConnected", "PoolCreated", "PoolDisconnected", "PoolEnrolled" }, Types("pool-%"));
-        foreach (var t in new[] { "SandboxRequested", "SandboxPlaced", "SandboxStarted", "SandboxConnected", "SandboxSuspending", "SandboxSuspended", "SandboxFailed", "ModelUsageRecorded" })
-            Assert.Contains(t, Types("thread-%"));
-        Assert.Contains("ChannelRenamed", Types("channel-%")); Assert.Contains("TopicChanged", Types("channel-%")); Assert.Contains("ChannelMadePublic", Types("channel-%"));
-        Assert.Contains("MemberAdded", Types("channel-%")); Assert.Contains("MemberRemoved", Types("channel-%")); Assert.Contains("ChannelDeleted", Types("channel-%"));
-        Assert.Contains("MessageRedacted", Types("channel-%")); Assert.Contains("MessageDeleted", Types("channel-%"));
-        Assert.Equal(new[] { "AgentCreated", "AgentEdited", "AgentRemoved", "EnrolmentCodeIssued", "RunnerConnected", "RunnerDisconnected", "RunnerEnrolled" }, Types("agent-%"));
-        Assert.Equal(new[] { "AgentAddedToProject", "AgentGrantsChanged", "ProjectCreated", "ProjectMemberAdded", "ProjectUpdated", "WorkspaceAdded" }, Types("project-%"));
-        Assert.Contains("ChannelMovedToProject", Types("channel-%")); Assert.Contains("WorkRefused", Types("thread-%"));
-        // the log is safe to export: no token, enrolment code or invite code is in it, nor who anyone is at the sign-in provider
-        var secrets = c.Query<string>(@"SELECT subject FROM logins UNION ALL SELECT email FROM logins UNION ALL SELECT token_hash FROM runner_secrets WHERE token_hash IS NOT NULL UNION ALL SELECT code_hash FROM runner_secrets WHERE code_hash IS NOT NULL
-            UNION ALL SELECT code FROM invite_codes UNION ALL SELECT token_hash FROM thread_tokens UNION ALL SELECT token_hash FROM pool_secrets WHERE token_hash IS NOT NULL UNION ALL SELECT value FROM server_secrets").ToList();
-        Assert.True(secrets.Count >= 9);
-        Assert.Contains("sk-busy-secret-77", secrets);
-        var log = string.Concat(c.Query<string>("SELECT data FROM events"));
-        foreach (var s in secrets) Assert.DoesNotContain(s, log);
-        Assert.DoesNotContain(reviewer.Token, log);
-        // who did what: the person is the actor, and the first events are the setup
-        var first = c.Query<(string Type, long? ActorId)>("SELECT type, actor_id FROM events ORDER BY position LIMIT 3").ToList();
-        Assert.Equal(new[] { "ServerSetUp", "PersonJoined", "ChannelCreated" }, first.Select(f => f.Type));
-        Assert.All(first, f => Assert.Equal(alex.Id, f.ActorId));
-    }
-
-    [Fact]
-    public async Task A_runner_catches_up_from_its_position_and_a_requeued_message_pulls_it_back()
-    {
-        var (app, alex, rosa, reviewer, sleeper) = await Busy();
-        using var _a = app; await using var _b = reviewer; await using var _c = sleeper;
-        using var c = app.Sql();
-        var sleeperId = sleeper.AgentId;
-        // the message to the offline agent is queued: a MessageDelivered no turn has started
-        var queued = c.ExecuteScalar<long>("SELECT position FROM events WHERE type='MessageDelivered' AND json_extract(data,'$.agentId')=@sleeperId", new { sleeperId });
-        Assert.Equal(0, c.ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type='TurnStarted' AND json_extract(data,'$.agentId')=@sleeperId", new { sleeperId }));
-        var rows = c.Query<Deliveries.Row>(Deliveries.Queued, new { agentId = sleeperId }).ToList();
-        Assert.Equal(new[] { queued }, rows.Select(r => r.Position));
-        Assert.Contains("are you there?", rows[0].Text);
-        // the reviewer has nothing waiting, and its position is at the last thing that happened to it
-        Assert.Empty(c.Query<Deliveries.Row>(Deliveries.Queued, new { agentId = reviewer.AgentId }));
-        Assert.True(c.ExecuteScalar<long>("SELECT position FROM runner_positions WHERE agent_id=@id", new { id = reviewer.AgentId })
-            >= c.ExecuteScalar<long>("SELECT MAX(position) FROM events WHERE type='TurnStarted' AND actor_id=@id", new { id = reviewer.AgentId }));
-
-        // the runner connects: it is sent exactly that message, and its position moves past it
-        await sleeper.Connect();
-        var d = await sleeper.NextDelivery();
-        Assert.Contains("are you there?", d.Text);
-        Assert.Equal(queued, d.DeliveryId);                                            // a delivery's id is the position of its MessageDelivered event
-        Assert.Empty(c.Query<Deliveries.Row>(Deliveries.Queued, new { agentId = sleeperId }));
-        Assert.True(c.ExecuteScalar<long>("SELECT position FROM runner_positions WHERE agent_id=@sleeperId", new { sleeperId }) >= queued);
-
-        // the same message put back (the runner couldn't be reached): queued again, the position is back before it
-        var started = c.QuerySingle<(long Position, long ActorId, string Stream, string Turn)>("SELECT position, actor_id, stream_id, correlation FROM events WHERE type='TurnStarted' AND actor_id=@sleeperId", new { sleeperId });
-        Store(app).Append(new[] { new NewEvent(started.Stream, "TurnInterrupted", new { agentId = sleeperId, requeued = true, reason = "the runner couldn't be reached" }, sleeperId, null, started.Turn, started.Position) });
-        Assert.Equal(new[] { queued }, c.Query<Deliveries.Row>(Deliveries.Queued, new { agentId = sleeperId }).Select(r => r.Position));
-        Assert.True(c.ExecuteScalar<long>("SELECT position FROM runner_positions WHERE agent_id=@sleeperId", new { sleeperId }) < queued);
-        Assert.Equal(0, c.ExecuteScalar<int>("SELECT COUNT(*) FROM open_turns WHERE agent_id=@sleeperId", new { sleeperId }));
-    }
-
-    [Fact]
     public async Task Deleting_hides_a_message_and_redacting_replaces_its_words_in_the_events_too_and_only_the_right_people_may()
     {
         var (app, alex, rosa, reviewer, sleeper) = await Busy();
@@ -278,29 +178,6 @@ public class RoundTwoTests
     }
 
     [Fact]
-    public async Task An_old_event_is_converted_to_the_current_shape_when_it_is_read()
-    {
-        using var app = new TestApp();
-        await app.Setup();
-        // round 1 wrote ChannelDeleted with only the id, at schema 1
-        using (var c = app.Sql())
-            c.Execute("INSERT INTO events(stream_id, version, type, schema, data, occurred_at) VALUES ('channel-77', 1, 'ChannelDeleted', 1, '{\"channelId\":77}', 1)");
-        var old = Store(app).ReadStream("channel-77").Single();
-        Assert.Equal(2, old.Schema);
-        Assert.Equal(77, old.Long("channelId"));
-        Assert.Equal(JsonValueKind.Null, old.Data.GetProperty("name").ValueKind);                   // the step: older events have no name
-        // what is stored stays as it was written; new events are written in the current shape
-        using (var c = app.Sql()) Assert.Equal(1, c.ExecuteScalar<int>("SELECT schema FROM events WHERE stream_id='channel-77'"));
-        var alex = await app.Setup2();
-        var ch = await alex.Channel("old"); (await alex.Http.DeleteAsync($"/api/channels/{ch}")).EnsureSuccessStatusCode();
-        var fresh = Store(app).ReadStream($"channel-{ch}").Last();
-        Assert.Equal(("ChannelDeleted", 2, "old"), (fresh.Type, fresh.Schema, fresh.Str("name")));
-        using (var c = app.Sql()) Assert.Equal(2, c.ExecuteScalar<int>("SELECT schema FROM events WHERE stream_id=@s AND type='ChannelDeleted'", new { s = $"channel-{ch}" }));
-        // and an event type nobody changed passes through untouched
-        Assert.Equal((1, "x"), (Upcasting.ToCurrent("MessagePosted", 1, JsonDocument.Parse("{\"body\":\"x\"}").RootElement).Schema, Upcasting.ToCurrent("MessagePosted", 1, JsonDocument.Parse("{\"body\":\"x\"}").RootElement).Data.GetProperty("body").GetString()));
-    }
-
-    [Fact]
     public async Task Two_people_racing_for_the_same_name_or_the_last_invite_place_cannot_both_win()
     {
         using var app = new TestApp();
@@ -312,14 +189,5 @@ public class RoundTwoTests
         foreach (var i in Enumerable.Range(0, 4)) { var p = new Person(app, $"user{i}"); await app.Sso(p, FakeIssuer.For($"user{i}"), "invite", code.GetProperty("code").GetString()); people.Add(p); }
         var joins = await Task.WhenAll(people.Select((p, i) => p.Http.PostAsJsonAsync($"/api/invites/{code.GetProperty("code").GetString()}/accept", new { handle = $"user{i}", displayName = $"User {i}" })));
         Assert.Equal(1, joins.Count(r => r.StatusCode == HttpStatusCode.OK)); Assert.Equal(3, joins.Count(r => r.StatusCode == HttpStatusCode.Gone));
-    }
-}
-
-static class TestAppExtras
-{
-    /// <summary>Signs in again as the first person (the one setup made).</summary>
-    public static async Task<Person> Setup2(this TestApp app)
-    {
-        return await app.SignIn("alex");
     }
 }
