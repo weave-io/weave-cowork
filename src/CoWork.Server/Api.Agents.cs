@@ -127,7 +127,11 @@ public static partial class Api
         {
             var me = Me(ctx);
             using (var c = db.Open())
+            {
                 if (!CanAdminAgent(c, id, me)) return Err(403, "Only the agent's owner or an admin can do that.");
+                // a team agent has no runner of its own: a pool starts a sandbox for each of its threads, with a thread token
+                if (Q.Member(c, id)!.IsTemplate) return Err(409, "A team agent has no runner to disconnect: a pool runs its threads.");
+            }
             store.Append(d =>
             {
                 d.Execute("UPDATE runner_secrets SET token_hash=NULL WHERE agent_id=@id", new { id });
