@@ -67,7 +67,9 @@ public static class Effects
                     Post(EffectKind.PostCreated, e.Long("postId"), e.Position); Thread(t, e.Position); break;
                 // a sandbox's starting card appears, then its rows change; the session line follows its state
                 case "SandboxRequested":
-                    Post(EffectKind.PostCreated, e.Long("postId"), e.Position); Thread(t, e.Position); break;
+                    Post(EffectKind.PostCreated, e.Long("postId"), e.Position);
+                    if (e.LongOrNull("afreshFrom") is { } lostCard) Post(EffectKind.PostUpdated, lostCard, e.Position);       // the lost card says who started afresh
+                    Thread(t, e.Position); break;
                 case "SandboxPlaced":
                     if (e.LongOrNull("postId") is { } placed) Post(EffectKind.PostUpdated, placed, e.Position);
                     foreach (var w in c.Query<long>("SELECT post_id FROM sandboxes WHERE state='waiting' AND post_id IS NOT NULL")) Post(EffectKind.PostUpdated, w, e.Position);     // the queue moved up
@@ -90,6 +92,14 @@ public static class Effects
                 case "ThreadReopened": case "SandboxKept": case "SandboxDeleteRequested":
                     foreach (var o in c.Query<long>("SELECT id FROM posts WHERE thread_id=@t AND kind='outcome'", new { t })) Post(EffectKind.PostUpdated, o, e.Position);
                     Thread(t, e.Position); break;
+                case "SandboxOffline": Thread(t, e.Position); break;
+                case "SandboxLost":
+                    Post(e.Bool("newCard") ? EffectKind.PostCreated : EffectKind.PostUpdated, e.Long("postId"), e.Position); Thread(t, e.Position); break;
+                case "PoolWentOffline":
+                    // resumes waiting for the pool now say it's offline
+                    foreach (var w in c.Query<(long Post, long Thread)>("SELECT post_id, thread_id FROM sandboxes WHERE pool_id=@p AND state='waiting' AND post_id IS NOT NULL", new { p = e.Long("poolId") }))
+                    { Post(EffectKind.PostUpdated, w.Post, e.Position); Thread(w.Thread, e.Position); }
+                    break;
                 case "SandboxStarted": case "SandboxResumed": case "SandboxConnected": case "SandboxSuspending": case "SandboxSuspended": case "SandboxFailed": case "SandboxDeleted":
                     if (e.LongOrNull("postId") is { } card) Post(EffectKind.PostUpdated, card, e.Position);
                     if (e.Type == "SandboxDeleted") foreach (var o in c.Query<long>("SELECT id FROM posts WHERE thread_id=@t AND kind='outcome'", new { t })) Post(EffectKind.PostUpdated, o, e.Position);
@@ -143,9 +153,10 @@ public sealed class ThreadViews
                     WHERE t.root_id=@rootId AND p.paused_at IS NOT NULL", new { rootId }),
                 usage = a.IsTemplate ? c.QueryFirstOrDefault<ThreadUsage>("SELECT COALESCE(SUM(calls),0) AS Calls, COALESCE(SUM(prompt_tokens+completion_tokens),0) AS Tokens, SUM(cost) AS Cost FROM model_usage WHERE thread_id=@rootId AND agent_id=@id", new { rootId, id = a.Id }) : null,
                 // a template's sandbox for this thread: where it is and what state it's in
-                sandbox = a.IsTemplate ? c.QueryFirstOrDefault<ThreadSandbox>("SELECT s.state, p.name AS pool, s.starts FROM sandboxes s LEFT JOIN pools p ON p.id=s.pool_id WHERE s.thread_id=@rootId AND s.agent_id=@id", new { rootId, id = a.Id }) : null,
+                sandbox = a.IsTemplate ? c.QueryFirstOrDefault<ThreadSandbox>("SELECT s.state, p.name AS pool, s.starts, p.offline_since AS PoolOfflineSince FROM sandboxes s LEFT JOIN pools p ON p.id=s.pool_id WHERE s.thread_id=@rootId AND s.agent_id=@id", new { rootId, id = a.Id }) : null,
                 busy = c.ExecuteScalar<int>("SELECT COUNT(*) FROM open_turns WHERE thread_id=@rootId AND agent_id=@id", new { rootId, id = a.Id }) > 0,
                 queued = c.ExecuteScalar<int>(Deliveries.QueuedIn, new { agentId = a.Id, stream = $"thread-{rootId}" }),
+                queuedPosts = c.Query<long?>(Deliveries.QueuedPostsIn, new { agentId = a.Id, stream = $"thread-{rootId}" }).Where(p => p is not null).ToList(),
                 harnessCommand = JsonSerializer.Deserialize<string[]>(a.HarnessCommand!), runnerHost = a.RunnerHost, ownerId = a.OwnerId,
                 // where this thread's work happens, as the runner reported it (null until its first turn there)
                 workspace = c.QueryFirstOrDefault<ThreadPlace>("SELECT place, branch, host, sandboxed FROM thread_agents WHERE thread_id=@rootId AND agent_id=@id AND place IS NOT NULL", new { rootId, id = a.Id }),
@@ -155,7 +166,7 @@ public sealed class ThreadViews
 
 public sealed class ThreadUsage { public long Calls { get; set; } public long Tokens { get; set; } public double? Cost { get; set; } }
 
-public sealed class ThreadSandbox { public string State { get; set; } = ""; public string? Pool { get; set; } public int Starts { get; set; } }
+public sealed class ThreadSandbox { public string State { get; set; } = ""; public string? Pool { get; set; } public int Starts { get; set; } public long? PoolOfflineSince { get; set; } }
 
 public sealed class ThreadPlace { public string? Place { get; set; } public string? Branch { get; set; } public string? Host { get; set; } public bool Sandboxed { get; set; } }
 

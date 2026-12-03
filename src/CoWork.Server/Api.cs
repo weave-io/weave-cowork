@@ -74,7 +74,8 @@ public static partial class Api
                 .Select(p => new { id = p.Id, name = p.Name, about = p.About, role = Access.ProjectRole(c, p.Id, me), canEdit = Access.CanEditProject(c, p.Id, me) }).ToList();
             var presence = voice.Snapshot().Where(kv => visible.Contains(kv.Key)).ToDictionary(kv => kv.Key.ToString(), kv => kv.Value);
             return Results.Ok(new { position, server = new { name = server }, meId = me, isAdmin, members, channels, projects,
-                voice = new { enabled = vo.Enabled, url = vo.Url }, voicePresence = presence });
+                voice = new { enabled = vo.Enabled, url = vo.Url }, voicePresence = presence,
+                pools = Sandboxes.PoolNotice(c, isAdmin) });          // admins: pools offline, none online, threads waiting (null for everyone else)
         });
 
         // ---- invite links (admin) ----

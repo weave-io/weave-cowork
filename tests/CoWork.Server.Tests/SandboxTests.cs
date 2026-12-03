@@ -196,7 +196,7 @@ public class SandboxTests
         }
         var card = w.Card(w.App.Sql().ExecuteScalar<long>("SELECT MAX(id) FROM posts WHERE kind='sandbox'"));
         Assert.True(card.GetProperty("resume").GetBoolean());
-        Assert.StartsWith("Resumed the sandbox from `cowork-sandbox-opencode:2.4.1` on its volume", TeamAgentWorld.Step(card, "container"));
+        Assert.StartsWith("Resumed the sandbox from `cowork-sandbox-opencode:2.4.1` on its workspace", TeamAgentWorld.Step(card, "container"));
     }
 
     [Fact]

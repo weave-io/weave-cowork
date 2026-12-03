@@ -44,12 +44,22 @@ public sealed class SandboxProjection : IInlineProjection
                     new { host = e.Str("host"), slots = e.Long("slots"), mem = e.LongOrNull("memoryMb"), at = e.OccurredAt, id = e.Long("poolId") });
                 break;
             case "PoolConnected":
-                x.Execute("UPDATE pools SET slots=@slots, memory_mb=COALESCE(@mem, memory_mb), last_seen=@at WHERE id=@id",
+                x.Execute("UPDATE pools SET slots=@slots, memory_mb=COALESCE(@mem, memory_mb), last_seen=@at, offline_since=NULL WHERE id=@id",
                     new { slots = e.Long("slots"), mem = e.LongOrNull("memoryMb"), at = e.OccurredAt, id = e.Long("poolId") });
                 break;
             case "PoolDisconnected":
                 x.Execute("UPDATE pools SET last_seen=@at WHERE id=@id", new { at = e.OccurredAt, id = e.Long("poolId") });
                 break;
+            case "PoolWentOffline":
+            {
+                // gone longer than the grace period: resumes waiting for it say it's offline
+                var poolId = e.Long("poolId");
+                x.Execute("UPDATE pools SET offline_since=@since WHERE id=@poolId", new { since = e.Long("since"), poolId });
+                var name = x.Scalar<string>("SELECT name FROM pools WHERE id=@poolId", new { poolId })!;
+                foreach (var post in x.Query<long>("SELECT post_id FROM sandboxes WHERE pool_id=@poolId AND state='waiting' AND post_id IS NOT NULL", new { poolId }).ToList())
+                    Meta(x, post, e.Position, m => Offline(m, name, e.Long("since")));
+                break;
+            }
             case "PoolRemoved":
                 x.Execute("UPDATE pools SET removed=1, code_expires=NULL WHERE id=@id", new { id = e.Long("poolId") });
                 break;
@@ -69,16 +79,22 @@ public sealed class SandboxProjection : IInlineProjection
                 var harness = e.Str("harness") ?? "the harness";
                 var ws = e.Str("workspace");
                 var line = x.Scalar<int>("SELECT COUNT(*) FROM sandboxes WHERE state='waiting'");          // this one included: its place in the queue
+                // a resume whose pool is offline waits for that pool, which has its workspace
+                var offline = resume && e.LongOrNull("poolId") is { } pinned
+                    ? x.Query<(string Name, long? Since)>("SELECT name, offline_since FROM pools WHERE id=@pinned", new { pinned }).FirstOrDefault() : default;
                 var meta = new JsonObject
                 {
                     ["sandboxId"] = id, ["agentId"] = e.Long("agentId"), ["resume"] = resume, ["state"] = "waiting", ["requestedAt"] = e.OccurredAt, ["line"] = line,
                     ["waiting"] = e.Str("waiting") ?? "Waiting for a pool",
                     ["steps"] = new JsonArray(
                         Step("pool", "waiting", WaitingText(e.Str("waiting"), line)),
-                        Step("container", "todo", resume ? "Resume the sandbox on its volume" : $"Start a sandbox from `{e.Str("image")}`"),
-                        Step("workspace", "todo", resume ? $"Pick up its volume on `{e.Str("branch")}`" : ws is null ? NoRepository(x, e) ?? "Make an empty workspace" : $"Copy `{ws}` onto `{e.Str("branch")}`"),
+                        Step("container", "todo", resume ? "Resume the sandbox on its workspace" : $"Start a sandbox from `{e.Str("image")}`"),
+                        Step("workspace", "todo", resume ? $"Pick up its workspace on `{e.Str("branch")}`" : ws is null ? NoRepository(x, e) ?? "Make an empty workspace" : $"Copy `{ws}` onto `{e.Str("branch")}`"),
                         Step("harness", "todo", $"Start `{harness}`")),
                 };
+                if (offline.Since is { } since) Offline(meta, offline.Name, since);
+                // Start afresh: the lost card says who started it afresh; this card is the new start
+                if (e.LongOrNull("afreshFrom") is { } lostCard) Meta(x, lostCard, e.Position, m => m["afreshBy"] = e.OnBehalfOf);
                 x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position) VALUES (@id,@ch,@t,@a,@body,'sandbox',@meta,@at,@pos)",
                     new { id = e.Long("postId"), ch = e.Long("channelId"), t = ThreadProjection.ThreadOf(e), a = e.Long("agentId"), body = resume ? "Resuming the sandbox" : "Starting a sandbox",
                           meta = meta.ToJsonString(), at = e.OccurredAt, pos = e.Position });
@@ -93,13 +109,15 @@ public sealed class SandboxProjection : IInlineProjection
                 Card(x, e, m =>
                 {
                     m["state"] = resume ? "resuming" : "starting"; m["pool"] = e.Str("poolName"); m["line"] = 0;
-                    SetStep(m, "pool", "done", $"{e.Str("poolName")} has room ({free} of {e.Long("slots")} sandboxes free)", Secs(m, e));
+                    if (m["offline"] is JsonObject o) o["backAt"] = e.OccurredAt;
+                    SetStep(m, "pool", "done", $"{e.Str("poolName")} {(m["offline"] is null ? "has room" : "is back")} ({free} of {e.Long("slots")} sandboxes free)", Secs(m, e));
                     SetStep(m, "container", "running", null, null);
                 });
                 // everyone still waiting moves up one place
                 foreach (var w in x.Query<(long Id, long PostId)>("SELECT id, post_id FROM sandboxes WHERE state='waiting'").ToList())
                     Meta(x, w.PostId, e.Position, m =>
                     {
+                        if (m["offline"] is not null) return;          // waiting for its own pool, not in line
                         var line = Math.Max(1, ((int?)m["line"] ?? 1) - 1);
                         m["line"] = line;
                         SetStep(m, "pool", "waiting", WaitingText((string?)m["waiting"], line), null);
@@ -111,15 +129,18 @@ public sealed class SandboxProjection : IInlineProjection
             {
                 var id = e.Long("sandboxId");
                 x.Execute("UPDATE sandboxes SET state='running', started_at=@at, last_active=@at, starts=starts+1 WHERE id=@id", new { at = e.OccurredAt, id });
-                var resumed = e.Type == "SandboxResumed";
+                var fresh = e.Bool("fresh");                       // a resume that found its workspace gone started afresh
+                var resumed = e.Type == "SandboxResumed" && !fresh;
                 var ws = e.Str("workspace");
                 Card(x, e, m =>
                 {
                     m["state"] = "running";
                     var wsMs = e.LongOrNull("workspaceMs"); var ctMs = e.LongOrNull("containerMs");
-                    SetStep(m, "workspace", "done", resumed ? $"Its volume still has `{e.Str("branch")}` and the session"
+                    if (fresh) m["fresh"] = e.Str("poolName");
+                    SetStep(m, "workspace", fresh ? "warn" : "done", resumed ? $"Its workspace still has `{e.Str("branch")}` and the harness session"
+                        : fresh ? $"Its workspace was gone from {e.Str("poolName")}, so it made {(ws is null ? "a new empty workspace" : $"a new copy of `{ws}`")} on `{e.Str("branch")}`"
                         : ws is null ? (NoRepository(x, e) is { } none ? $"Made an empty workspace. {none}" : "Made an empty workspace on its volume") : $"Made a copy of `{ws}` on `{e.Str("branch")}`", wsMs is { } w ? w / 1000.0 : null);
-                    SetStep(m, "container", "done", resumed ? $"Resumed the sandbox from `{e.Str("image")}` on its volume, {e.LongOrNull("memoryMb")} MB"
+                    SetStep(m, "container", "done", resumed ? $"Resumed the sandbox from `{e.Str("image")}` on its workspace, {e.LongOrNull("memoryMb")} MB"
                         : $"Started a sandbox from `{e.Str("image")}`, {e.LongOrNull("memoryMb")} MB", ctMs is { } c ? c / 1000.0 : null);
                     SetStep(m, "harness", "running", null, null);
                 });
@@ -140,7 +161,7 @@ public sealed class SandboxProjection : IInlineProjection
                 break;
             case "SandboxSuspended":
                 x.Execute("UPDATE sandboxes SET state='suspended' WHERE id=@id", new { id = e.Long("sandboxId") });
-                Card(x, e, m => { m["state"] = "suspended"; m["suspendedAt"] = e.OccurredAt; });
+                Card(x, e, m => { m["state"] = "suspended"; m["suspendedAt"] = e.OccurredAt; if (e.Str("why") is { } why) { m["why"] = why; m["pool"] = e.Str("poolName"); } });
                 break;
             case "SandboxFailed":
                 x.Execute("UPDATE sandboxes SET state='failed', reason=@r WHERE id=@id", new { r = e.Str("reason"), id = e.Long("sandboxId") });
@@ -150,6 +171,32 @@ public sealed class SandboxProjection : IInlineProjection
                     foreach (var s in (JsonArray)m["steps"]!) if ((string?)s!["state"] is "running" or "waiting") s["state"] = "failed";
                 });
                 break;
+            case "SandboxOffline":
+                // its pool is gone longer than the grace period; its workspace is still on that pool
+                x.Execute("UPDATE sandboxes SET state='offline' WHERE id=@id", new { id = e.Long("sandboxId") });
+                break;
+            case "SandboxLost":
+            {
+                // its pool was removed: it can't come back. A card that was waiting for the pool says so; otherwise a card says it in the thread
+                x.Execute("UPDATE sandboxes SET state='lost' WHERE id=@id", new { id = e.Long("sandboxId") });
+                var text = $"{e.Str("poolName")} was removed, so this sandbox can’t come back";
+                void Lost(JsonObject m)
+                {
+                    m["state"] = "lost"; m["pool"] = e.Str("poolName"); m["branch"] = e.Str("branch"); m["lostAt"] = e.OccurredAt;
+                    foreach (var st in (JsonArray)m["steps"]!) st!["state"] = "todo";
+                    SetStep(m, "pool", "failed", text, null);
+                }
+                if (e.Bool("newCard"))
+                {
+                    var meta = new JsonObject { ["sandboxId"] = e.Long("sandboxId"), ["agentId"] = e.Long("agentId"), ["resume"] = true, ["requestedAt"] = e.OccurredAt, ["steps"] = new JsonArray(Step("pool", "failed", text)) };
+                    Lost(meta);
+                    x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position) VALUES (@id,@ch,@t,@a,@body,'sandbox',@meta,@at,@pos)",
+                        new { id = e.Long("postId"), ch = e.Long("channelId"), t = ThreadProjection.ThreadOf(e), a = e.Long("agentId"), body = text, meta = meta.ToJsonString(), at = e.OccurredAt, pos = e.Position });
+                    x.Execute("UPDATE sandboxes SET post_id=@post WHERE id=@id", new { post = e.Long("postId"), id = e.Long("sandboxId") });
+                }
+                else Card(x, e, Lost);
+                break;
+            }
             case "SandboxDeleted":
                 x.Execute("UPDATE sandboxes SET state='deleted' WHERE id=@id", new { id = e.Long("sandboxId") });
                 Card(x, e, m => m["state"] = "deleted");
@@ -300,6 +347,13 @@ public sealed class SandboxProjection : IInlineProjection
             new { id, ch = e.Long("channelId"), t = ThreadProjection.ThreadOf(e), a = author, body = text ?? "", meta = meta?.ToJsonString(), at = e.OccurredAt, pos = e.Position });
     }
 
+    /// <summary>A card waiting for a pool that's offline: it says so, and when the pool went.</summary>
+    static void Offline(JsonObject m, string pool, long since)
+    {
+        m["offline"] = new JsonObject { ["pool"] = pool, ["since"] = since };
+        SetStep(m, "pool", "waiting", $"{pool} is offline · waiting for it", null);
+    }
+
     static string WaitingText(string? waiting, int line) => $"{waiting ?? "Waiting for a pool"}, {Ordinal(line)} in line";
     public static string Ordinal(int n) => n + (n % 100 is 11 or 12 or 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
 
@@ -345,7 +399,15 @@ public sealed class PoolRegistry
 public sealed class SandboxRegistry
 {
     public sealed record Entry(string Connection, long SandboxId, HubCallerContext Context);
+    public sealed record GoneRunner(long SandboxId, long AgentId, long ThreadId, long At);
     private readonly ConcurrentDictionary<(long Agent, long Thread), Entry> _conns = new();
+    private readonly ConcurrentDictionary<long, GoneRunner> _gone = new();
+
+    /// <summary>A sandbox's runner dropped. Why isn't known yet: its pool may be going away (the turn waits for it) or the container died (the
+    /// pool reports it). <see cref="Sandboxes.CheckPools"/> decides if neither has after the grace period.</summary>
+    public void Gone(long sandboxId, long agentId, long threadId, long at) => _gone[sandboxId] = new GoneRunner(sandboxId, agentId, threadId, at);
+    public void Returned(long sandboxId) => _gone.TryRemove(sandboxId, out _);
+    public IReadOnlyList<GoneRunner> GoneBefore(long cutoff) => _gone.Values.Where(g => g.At <= cutoff).ToList();
     public Entry? Get(long agentId, long threadId) => _conns.TryGetValue((agentId, threadId), out var e) ? e : null;
     public string? ConnectionOf(long agentId, long threadId) => Get(agentId, threadId)?.Connection;
     public void Set(long agentId, long threadId, Entry e) => _conns[(agentId, threadId)] = e;
@@ -361,6 +423,13 @@ public sealed class SandboxRegistry
             e.Context.Abort();
         }
     }
+}
+
+/// <summary>Why a sandbox went away with a turn in it, when it wasn't the sandbox's fault: its pool went offline, restarted or was removed. Such
+/// a turn goes back in line without using up its one retry.</summary>
+public sealed record PoolAway(string Pool, string How)
+{
+    public const string Offline = "offline", Restarted = "restarted", Removed = "removed";
 }
 
 /// <summary>A sandbox as the scheduler reads it.</summary>
@@ -406,6 +475,122 @@ public sealed class Sandboxes
 
     public Sandboxes(Db db, IEventStore store, PoolRegistry pools, SandboxRegistry conns, IHubContext<PoolHub> poolHub, IHubContext<RunnerHub> runnerHub, Realtime rt, ILogger<Sandboxes> log)
     { _db = db; _store = store; _pools = pools; _conns = conns; _poolHub = poolHub; _runnerHub = runnerHub; _rt = rt; _log = log; }
+
+    /// <summary>How long a pool may be gone before it counts as offline (decision 1 of mockups/cowork/pool-offline-decisions.html): a pool
+    /// restart or a server restart comes back inside it and nobody sees a thing. COWORK_POOL_GRACE_SECONDS changes it (the live checks).</summary>
+    public static TimeSpan PoolGrace = TimeSpan.FromSeconds(30);
+    /// <summary>The reason OnHello gives for a sandbox the pool no longer runs: the pool's process started again.</summary>
+    public const string PoolRestarted = "the pool restarted";
+    private readonly long _startedAt = Db.Now();           // a pool gone since before the server started counts from then
+
+    /// <summary>
+    /// Every second (<see cref="SandboxReaper"/>; tests pass the time). A pool gone longer than <see cref="PoolGrace"/> goes offline: its
+    /// sandboxes too, their turns go back in line (without using up their retry) and wait for it, as do messages for them; admins hear of it.
+    /// A sandbox's runner gone that long while its pool stays online counts as a sandbox that stopped unexpectedly, as it used to at once.
+    /// </summary>
+    public async Task CheckPools(long now)
+    {
+        var cutoff = now - (long)PoolGrace.TotalMilliseconds;
+        List<(SandboxRow Sandbox, string Pool)> offline = new();
+        var changed = false;
+        await _lock.WaitAsync();
+        try
+        {
+            _store.Append(ctx =>
+            {
+                offline.Clear(); changed = false;
+                var evs = new List<NewEvent>();
+                var gone = ctx.Query<(long Id, string Name, long? LastSeen, long? EnrolledAt)>(
+                    "SELECT id, name, last_seen, enrolled_at FROM pools WHERE removed=0 AND enrolled_at IS NOT NULL AND offline_since IS NULL").Where(p => !_pools.IsOnline(p.Id));
+                foreach (var p in gone)
+                {
+                    var since = Math.Max(p.LastSeen ?? p.EnrolledAt ?? 0, _startedAt);
+                    if (since > cutoff) continue;
+                    changed = true;
+                    evs.Add(new NewEvent($"pool-{p.Id}", "PoolWentOffline", new { poolId = p.Id, since }));
+                    foreach (var sb in ctx.Query<SandboxRow>("SELECT * FROM sandboxes WHERE pool_id=@id AND state IN ('starting','resuming','running','suspending')", new { id = p.Id }))
+                    {
+                        ctx.Execute("UPDATE thread_tokens SET revoked_at=@now WHERE sandbox_id=@sid AND revoked_at IS NULL", new { now = Db.Now(), sid = sb.Id });
+                        evs.Add(new NewEvent($"thread-{sb.ThreadId}", "SandboxOffline", new { sandboxId = sb.Id, agentId = sb.AgentId, poolId = p.Id }, sb.AgentId, sb.RequestedBy));
+                        offline.Add((sb, p.Name));
+                    }
+                }
+                return evs;
+            });
+        }
+        finally { _lock.Release(); }
+        foreach (var (sb, pool) in offline)
+        {
+            _conns.Returned(sb.Id);
+            await _conns.CutOff(sb.Id, _runnerHub);
+            if (Lost is { } lost) await lost(sb.AgentId, sb.ThreadId, new PoolAway(pool, PoolAway.Offline));     // a turn in it goes back in line
+            await ResumeIfQueued(sb.Id);                                                                     // and waits for the pool
+        }
+        if (changed) await _rt.ToAll("bootstrap-changed");
+
+        foreach (var g in _conns.GoneBefore(cutoff))
+        {
+            string? state; long? poolId;
+            using (var c = _db.Open()) (state, poolId) = c.QueryFirstOrDefault<(string?, long?)>("SELECT state, pool_id FROM sandboxes WHERE id=@id", new { id = g.SandboxId });
+            if (state != "running" || poolId is not { } pid || !_pools.IsOnline(pid)) { if (state != "running") _conns.Returned(g.SandboxId); continue; }
+            _conns.Returned(g.SandboxId);
+            if (Lost is { } lost) await lost(g.AgentId, g.ThreadId, null);
+        }
+    }
+
+    /// <summary>An admin removed the pool: its sandboxes can't come back. Each thread says so (the card waiting for the pool, or a new one); a
+    /// turn in flight goes back in line, and what's waiting stays until someone starts afresh.</summary>
+    public async Task OnPoolRemoved(long poolId)
+    {
+        List<SandboxRow> lost = new(); var name = "";
+        await _lock.WaitAsync();
+        try
+        {
+            _store.Append(ctx =>
+            {
+                lost.Clear();
+                name = ctx.Scalar<string>("SELECT name FROM pools WHERE id=@poolId", new { poolId }) ?? "the pool";
+                var evs = new List<NewEvent>();
+                foreach (var sb in ctx.Query<SandboxRow>("SELECT * FROM sandboxes WHERE pool_id=@poolId AND state NOT IN ('deleted','failed','lost')", new { poolId }))
+                {
+                    ctx.Execute("UPDATE thread_tokens SET revoked_at=@now WHERE sandbox_id=@sid AND revoked_at IS NULL", new { now = Db.Now(), sid = sb.Id });
+                    var reuse = sb.State == "waiting" && sb.PostId is not null;
+                    evs.Add(new NewEvent($"thread-{sb.ThreadId}", "SandboxLost", new
+                    {
+                        sandboxId = sb.Id, agentId = sb.AgentId, poolId, poolName = name, branch = sb.Branch, newCard = !reuse,
+                        postId = reuse ? sb.PostId : ctx.NextId("posts"), channelId = ctx.Scalar<long>("SELECT channel_id FROM threads WHERE root_id=@t", new { t = sb.ThreadId }),
+                    }, sb.AgentId, sb.RequestedBy));
+                    lost.Add(sb);
+                }
+                return evs;
+            });
+        }
+        finally { _lock.Release(); }
+        foreach (var sb in lost)
+        {
+            _conns.Returned(sb.Id);
+            await _conns.CutOff(sb.Id, _runnerHub);
+            if (Lost is { } l) await l(sb.AgentId, sb.ThreadId, new PoolAway(name, PoolAway.Removed));
+        }
+    }
+
+    /// <summary>What admins are told about pools (the bar across the app and the dot on Settings): pools offline past the grace period, whether
+    /// none is online, and how many threads wait for an offline pool. Null for everyone else.</summary>
+    public static object? PoolNotice(Microsoft.Data.Sqlite.SqliteConnection c, bool isAdmin)
+    {
+        if (!isAdmin) return null;
+        var enrolled = c.Query<(long Id, string Name, long? OfflineSince)>("SELECT id, name, offline_since FROM pools WHERE removed=0 AND enrolled_at IS NOT NULL ORDER BY id").ToList();
+        var offline = enrolled.Where(p => p.OfflineSince is not null).ToList();
+        var waiting = c.Query<string>(@"SELECT DISTINCT p.name FROM sandboxes s JOIN pools p ON p.id=s.pool_id WHERE s.state='waiting' AND p.offline_since IS NOT NULL AND p.removed=0").ToList();
+        return new
+        {
+            offline = offline.Select(p => new { id = p.Id, name = p.Name, since = p.OfflineSince }),
+            noneOnline = enrolled.Count > 0 && offline.Count == enrolled.Count,
+            since = offline.Count > 0 ? offline.Max(p => p.OfflineSince) : null,
+            waitingThreads = c.ExecuteScalar<int>(@"SELECT COUNT(DISTINCT s.thread_id) FROM sandboxes s JOIN pools p ON p.id=s.pool_id WHERE s.state='waiting' AND p.offline_since IS NOT NULL AND p.removed=0"),
+            waitingFor = waiting.Count == 1 ? waiting[0] : null,
+        };
+    }
 
     public static string Name(long sandboxId) => $"sb-{sandboxId}";
     public static long? Parse(string sandboxId) => sandboxId.StartsWith("sb-") && long.TryParse(sandboxId[3..], out var id) ? id : null;
@@ -465,36 +650,59 @@ public sealed class Sandboxes
     public async Task Ensure(long threadId, long agentId, long? behalf)
     {
         await _lock.WaitAsync();
+        try { _store.Append(ctx => Request(ctx, threadId, agentId, behalf, afresh: false)); }
+        finally { _lock.Release(); }
+        await PlaceWaiting();
+    }
+
+    /// <summary>Start afresh: a sandbox that can't come back (its pool was removed) starts again as a new one, on any pool with room; the messages
+    /// waiting for it go to the new one. False when the sandbox isn't lost.</summary>
+    public async Task<bool> StartAfresh(long sandboxId, long by)
+    {
+        var started = false;
+        await _lock.WaitAsync();
         try
         {
             _store.Append(ctx =>
             {
-                var row = ctx.Query<SandboxRow>("SELECT * FROM sandboxes WHERE thread_id=@threadId AND agent_id=@agentId", new { threadId, agentId }).FirstOrDefault();
-                if (row is not null && row.State is "waiting" or "starting" or "resuming" or "running" or "suspending" or "deleting") return Array.Empty<NewEvent>();
-                if (ctx.Scalar<int>(@"SELECT COUNT(*) FROM threads t JOIN channels c ON c.id=t.channel_id JOIN projects p ON p.id=c.project_id
-                    WHERE t.root_id=@threadId AND p.paused_at IS NOT NULL", new { threadId }) > 0) return Array.Empty<NewEvent>();        // its project's agents are paused: the message waits
-                var agent = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@agentId", new { agentId }).FirstOrDefault();
-                if (agent is null || agent.Removed || !agent.IsTemplate) return Array.Empty<NewEvent>();
-                var channelId = ctx.Scalar<long>("SELECT channel_id FROM threads WHERE root_id=@threadId", new { threadId });
-                var (project, where) = Dispatcher.WorkspaceOf(ctx, threadId, agent, forPool: true);
-                var id = row?.Id ?? ctx.NextId("sandboxes");
-                var resume = row is not null && row.Starts > 0 && row.State != "deleted";            // a deleted volume starts afresh
-                var volumePool = resume ? row!.PoolId : null;
-                var cmd = JsonSerializer.Deserialize<string[]>(agent.HarnessCommand ?? "[]") ?? Array.Empty<string>();
-                return new[]
-                {
-                    new NewEvent($"thread-{threadId}", "SandboxRequested", new
-                    {
-                        sandboxId = id, agentId, projectId = project, channelId, postId = ctx.NextId("posts"), resume, poolId = volumePool,
-                        image = agent.Image ?? DefaultImage, memoryMb = (long?)null, branch = where?.Branch ?? Projects.Branch(Projects.Slug("", threadId)),
-                        harness = string.Join(' ', cmd.Select(a => a.Split('/').Last())), workspace = where is { Kind: "repository" } ? where.Name : null,
-                        waiting = WaitingFor(ctx, volumePool),
-                    }, agentId, behalf),
-                };
+                var s = ctx.Query<SandboxRow>("SELECT * FROM sandboxes WHERE id=@sandboxId", new { sandboxId }).FirstOrDefault();
+                var evs = s is { State: "lost" } ? Request(ctx, s.ThreadId, s.AgentId, by, afresh: true) : Array.Empty<NewEvent>();
+                started = evs.Count > 0;
+                return evs;
             });
         }
         finally { _lock.Release(); }
-        await PlaceWaiting();
+        if (started) await PlaceWaiting();
+        return started;
+    }
+
+    /// <summary>A sandbox for the thread: a new one, or the stopped one back on the pool that has its workspace. Nothing while one is on its way,
+    /// while the project's agents are paused, or while it's lost (until someone starts afresh).</summary>
+    private IReadOnlyList<NewEvent> Request(IDecisionContext ctx, long threadId, long agentId, long? behalf, bool afresh)
+    {
+        var row = ctx.Query<SandboxRow>("SELECT * FROM sandboxes WHERE thread_id=@threadId AND agent_id=@agentId", new { threadId, agentId }).FirstOrDefault();
+        if (row is not null && row.State is "waiting" or "starting" or "resuming" or "running" or "suspending" or "deleting") return Array.Empty<NewEvent>();
+        if (row is { State: "lost" } && !afresh) return Array.Empty<NewEvent>();         // the card asks: Start afresh
+        if (ctx.Scalar<int>(@"SELECT COUNT(*) FROM threads t JOIN channels c ON c.id=t.channel_id JOIN projects p ON p.id=c.project_id
+            WHERE t.root_id=@threadId AND p.paused_at IS NOT NULL", new { threadId }) > 0) return Array.Empty<NewEvent>();        // its project's agents are paused: the message waits
+        var agent = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@agentId", new { agentId }).FirstOrDefault();
+        if (agent is null || agent.Removed || !agent.IsTemplate) return Array.Empty<NewEvent>();
+        var channelId = ctx.Scalar<long>("SELECT channel_id FROM threads WHERE root_id=@threadId", new { threadId });
+        var (project, where) = Dispatcher.WorkspaceOf(ctx, threadId, agent, forPool: true);
+        var id = row?.Id ?? ctx.NextId("sandboxes");
+        var resume = row is not null && row.Starts > 0 && row.State is not ("deleted" or "lost");         // a deleted or lost workspace starts afresh
+        var volumePool = resume ? row!.PoolId : null;
+        var cmd = JsonSerializer.Deserialize<string[]>(agent.HarnessCommand ?? "[]") ?? Array.Empty<string>();
+        return new[]
+        {
+            new NewEvent($"thread-{threadId}", "SandboxRequested", new
+            {
+                sandboxId = id, agentId, projectId = project, channelId, postId = ctx.NextId("posts"), resume, poolId = volumePool,
+                image = agent.Image ?? DefaultImage, memoryMb = (long?)null, branch = where?.Branch ?? Projects.Branch(Projects.Slug("", threadId)),
+                harness = string.Join(' ', cmd.Select(a => a.Split('/').Last())), workspace = where is { Kind: "repository" } ? where.Name : null,
+                waiting = WaitingFor(ctx, volumePool), afreshFrom = afresh ? row?.PostId : null,
+            }, agentId, behalf),
+        };
     }
 
     /// <summary>"Waiting for room on pool-01 (2 of 2 busy)", or why there is no room at all. A resume waits for the pool with its volume.</summary>
@@ -631,7 +839,7 @@ public sealed class Sandboxes
     }
 
     /// <summary>A sandbox stopped while a turn may have been running in it (it died, or was paused): the dispatcher decides what the turn does.</summary>
-    public event Func<long, long, Task>? Lost;
+    public event Func<long, long, PoolAway?, Task>? Lost;
 
     /// <summary>Pool: the sandbox tried a host that isn't on its list. Whoever started the thread is asked (once per host while it's pending).</summary>
     public async Task OnEgressRefused(long poolId, EgressRefusal r)
@@ -683,13 +891,13 @@ public sealed class Sandboxes
     public async Task OnReport(long poolId, SandboxStateReport r)
     {
         if (Parse(r.SandboxId) is not { } id) return;
-        var pump = false; var freed = false; var unexpected = false; var pausedNow = false;
+        var pump = false; var freed = false; var unexpected = false; var pausedNow = false; PoolAway? away = null;
         await _lock.WaitAsync();
         try
         {
             _store.Append(ctx =>
             {
-                pump = false; freed = false; unexpected = false; pausedNow = false;
+                pump = false; freed = false; unexpected = false; pausedNow = false; away = null;
                 var s = ctx.Query<SandboxRow>("SELECT * FROM sandboxes WHERE id=@id", new { id }).FirstOrDefault();
                 if (s is null || s.PoolId != poolId) return Array.Empty<NewEvent>();
                 var stream = $"thread-{s.ThreadId}";
@@ -704,12 +912,18 @@ public sealed class Sandboxes
                         {
                             sandboxId = id, agentId = s.AgentId, postId = s.PostId, poolId, poolName = pool, image = s.Image, memoryMb = s.MemoryMb, branch = s.Branch,
                             workspace = where is { Kind: "repository" } ? where.Name : null, workspaceMs = r.WorkspaceMs, containerMs = r.ContainerMs,
+                            fresh = s.State == "resuming" && r.Reason == SandboxReasons.WorkspaceGone,
                         }, s.AgentId, s.RequestedBy) };
                     }
-                    case SandboxStates.Suspended when s.State is "suspending" or "running" or "starting" or "resuming":
-                        freed = true; pump = true; unexpected = s.State != "suspending";
+                    case SandboxStates.Suspended when s.State is "suspending" or "running" or "starting" or "resuming" or "offline":
+                    {
+                        freed = true; pump = true; unexpected = s.State is not ("suspending" or "offline");      // an offline one's turn already went back in line
+                        var pool = ctx.Scalar<string>("SELECT name FROM pools WHERE id=@poolId", new { poolId })!;
+                        if (r.Reason == PoolRestarted) away = new PoolAway(pool, PoolAway.Restarted);           // its pool went away: the turn doesn't use up its retry
                         ctx.Execute("UPDATE thread_tokens SET revoked_at=@now WHERE sandbox_id=@id AND revoked_at IS NULL", new { now = Db.Now(), id });
-                        return new[] { new NewEvent(stream, "SandboxSuspended", new { sandboxId = id, agentId = s.AgentId, postId = s.PostId, poolId }, s.AgentId, s.RequestedBy) };
+                        return new[] { new NewEvent(stream, "SandboxSuspended", new { sandboxId = id, agentId = s.AgentId, postId = s.PostId, poolId,
+                            why = s.State == "offline" ? "offline" : null, poolName = pool }, s.AgentId, s.RequestedBy) };
+                    }
                     case SandboxStates.Deleted when s.State == "deleting":     // only ever an answer to DeleteSandbox; a second answer to the same ask comes too late
                         pump = true;                            // a reply that came in while it was deleting starts it afresh
                         ctx.Execute("UPDATE thread_tokens SET revoked_at=@now WHERE sandbox_id=@id AND revoked_at IS NULL", new { now = Db.Now(), id });
@@ -717,7 +931,7 @@ public sealed class Sandboxes
                     case SandboxStates.Kept when s.State == "deleting":
                         pump = true;                            // a reply that came in while it was deleting resumes it
                         return new[] { new NewEvent(stream, "SandboxKept", new { sandboxId = id, agentId = s.AgentId, poolId, branch = s.Branch, reason = r.Reason ?? "it has changes" }, s.AgentId, s.RequestedBy) };
-                    case SandboxStates.Failed when s.State is not ("failed" or "deleted"):
+                    case SandboxStates.Failed when s.State is not ("failed" or "deleted" or "lost"):
                         freed = true;
                         return FailEvents(ctx, s, r.Reason ?? "the sandbox didn't start");
                 }
@@ -730,9 +944,9 @@ public sealed class Sandboxes
         {
             SandboxRow? gone;
             using (var c = _db.Open()) gone = c.QueryFirstOrDefault<SandboxRow>("SELECT * FROM sandboxes WHERE id=@id", new { id });
-            if (gone is not null) await lost(gone.AgentId, gone.ThreadId);        // its container died: the turn in it is tried again once
+            if (gone is not null) await lost(gone.AgentId, gone.ThreadId, away);        // its container died (tried again once), or its pool restarted
         }
-        if (freed) { await _conns.CutOff(id, _runnerHub); await PlaceWaiting(); }
+        if (freed) { _conns.Returned(id); await _conns.CutOff(id, _runnerHub); await PlaceWaiting(); }
         if (pump) await ResumeIfQueued(id);
     }
 
@@ -809,7 +1023,7 @@ public sealed class Sandboxes
         {
             SandboxRow? s;
             using (var c = _db.Open()) s = c.QueryFirstOrDefault<SandboxRow>("SELECT * FROM sandboxes WHERE id=@sandboxId", new { sandboxId });
-            if (s is not null) await lost(s.AgentId, s.ThreadId);            // a turn in flight waits for the resume
+            if (s is not null) await lost(s.AgentId, s.ThreadId, null);            // a turn in flight waits for the resume
         }
         await _conns.CutOff(sandboxId, _runnerHub);
         if (_pools.Get(poolId.Value)?.Connection is { } conn)
@@ -824,19 +1038,21 @@ public sealed class Sandboxes
     {
         var running = h.Running.Select(Parse).Where(x => x is not null).Select(x => x!.Value).ToHashSet();
         List<SandboxRow> mine;
-        using (var c = _db.Open()) mine = c.Query<SandboxRow>("SELECT * FROM sandboxes WHERE pool_id=@poolId AND state IN ('starting','resuming','running','suspending','deleting')", new { poolId }).ToList();
+        using (var c = _db.Open()) mine = c.Query<SandboxRow>("SELECT * FROM sandboxes WHERE pool_id=@poolId AND state IN ('starting','resuming','running','suspending','deleting','offline')", new { poolId }).ToList();
         foreach (var s in mine)
         {
             if (s.State == "deleting") { await AskToDelete(poolId, s); continue; }
             if (s.State == "suspending" && running.Contains(s.Id))
             { if (_pools.Get(poolId)?.Connection is { } conn) await _poolHub.Clients.Client(conn).SendAsync("SuspendSandbox", new SuspendSandbox(Name(s.Id))); }
-            else if (!running.Contains(s.Id) && s.State is "running" or "suspending")
-                await OnReport(poolId, new SandboxStateReport(Name(s.Id), SandboxStates.Suspended, "the pool restarted"));
+            else if (!running.Contains(s.Id) && s.State is "running" or "suspending" or "offline")
+                await OnReport(poolId, new SandboxStateReport(Name(s.Id), SandboxStates.Suspended, PoolRestarted));
             else if (!running.Contains(s.Id) && s.State is "starting" or "resuming")
                 await StartAgain(poolId, s.Id);
         }
         using (var c = _db.Open())
-            foreach (var id in running.Where(id => c.ExecuteScalar<string?>("SELECT state FROM sandboxes WHERE id=@id AND pool_id=@poolId", new { id, poolId }) is not ("running" or "starting" or "resuming")))
+            // an offline one it still runs stops too (its turn already went back in line; it resumes from its workspace). One waiting for this
+            // pool is resumed below, and the pool replaces the container it finds
+            foreach (var id in running.Where(id => c.ExecuteScalar<string?>("SELECT state FROM sandboxes WHERE id=@id AND pool_id=@poolId", new { id, poolId }) is not ("running" or "starting" or "resuming" or "waiting")))
                 if (_pools.Get(poolId)?.Connection is { } conn) await _poolHub.Clients.Client(conn).SendAsync("SuspendSandbox", new SuspendSandbox(Name(id)));
         await PlaceWaiting();
     }
@@ -888,6 +1104,7 @@ public sealed class SandboxReaper(Sandboxes sandboxes, ILogger<SandboxReaper> lo
         {
             try
             {
+                await sandboxes.CheckPools(Db.Now());
                 var idle = sandboxes.IdleSeconds();
                 foreach (var id in sandboxes.Idle(idle)) await sandboxes.Suspend(id, "idle", idle);
                 await sandboxes.Retire(sandboxes.RetentionSeconds());

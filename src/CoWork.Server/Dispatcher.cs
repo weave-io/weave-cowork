@@ -303,21 +303,26 @@ public sealed class Dispatcher
             return s is null ? Array.Empty<NewEvent>() : new[] { new NewEvent($"thread-{threadId}", "SandboxConnected", new { sandboxId, agentId, postId = s.PostId }, agentId, s.RequestedBy) };
         });
         FailInFlight(agentId, "the sandbox's runner reconnected during this turn", threadId);
+        _sandboxConns.Returned(sandboxId);
         _sandboxConns.Set(agentId, threadId, new SandboxRegistry.Entry(context.ConnectionId, sandboxId, context));
         await BroadcastThread(threadId);
         await Pump(agentId);
     }
 
-    public async Task SandboxDisconnected(long agentId, long threadId, string conn)
+    /// <summary>The runner inside a sandbox dropped. Its pool may be going away (the turn then waits for the pool, decision 2 of
+    /// mockups/cowork/pool-offline-decisions.html) or its container died (the pool reports it): the turn stays as it is until one of them says
+    /// which, or the grace period passes (<see cref="Sandboxes.CheckPools"/>).</summary>
+    public Task SandboxDisconnected(long agentId, long threadId, string conn)
     {
-        if (!_sandboxConns.Remove(agentId, threadId, conn)) return;
-        await SandboxLost(agentId, threadId);
+        var entry = _sandboxConns.Get(agentId, threadId);
+        if (entry is not null && _sandboxConns.Remove(agentId, threadId, conn)) _sandboxConns.Gone(entry.SandboxId, agentId, threadId, Db.Now());
+        return Task.CompletedTask;
     }
 
     /// <summary>A sandbox went away while a turn may have been running in it. Paused: the message goes back in line and waits for the resume.
     /// Otherwise its container died: the message is tried once more (the sandbox resumes on its volume and the runner loads the session), and
     /// the turn fails the second time (the design's "When things go wrong").</summary>
-    public async Task SandboxLost(long agentId, long threadId)
+    public async Task SandboxLost(long agentId, long threadId, PoolAway? away = null)
     {
         _turns.TryGetValue((threadId, agentId), out var st);
         var requeued = false;
@@ -339,6 +344,19 @@ public sealed class Dispatcher
                 var pausedBy = ctx.Scalar<string?>(@"SELECT m.display_name FROM threads t JOIN channels c ON c.id=t.channel_id JOIN projects p ON p.id=c.project_id JOIN members m ON m.id=p.paused_by
                     WHERE t.root_id=@threadId AND p.paused_at IS NOT NULL", new { threadId });
                 var turn = open.Turn ?? NewTurn();
+                if (away is not null)
+                {
+                    // its pool went away: not the sandbox's fault, so the turn goes back in line without using up its retry
+                    requeued = true;
+                    evs.Add(new NewEvent($"thread-{threadId}", "TurnInterrupted", new { agentId, channelId = open.ChannelId, postId = ctx.NextId("posts"), requeued = true,
+                        reason = away.How switch
+                        {
+                            PoolAway.Restarted => $"{handle}'s turn stopped: {away.Pool} restarted. It runs again now.",
+                            PoolAway.Removed => $"{handle}'s turn stopped: {away.Pool} was removed.",
+                            _ => $"{handle}'s turn stopped: {away.Pool} went offline. It runs again when {away.Pool} is back.",
+                        } }, agentId, open.Behalf, turn, open.Cause));
+                    return evs;
+                }
                 if (pausedBy is not null)
                 {
                     requeued = true;
