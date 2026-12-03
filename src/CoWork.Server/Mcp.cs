@@ -33,14 +33,14 @@ public sealed class Mcp
         app.MapDelete("/mcp", () => Results.Ok());
     }
 
-    /// <summary>Who is calling, for which thread: a thread token, or a runner's token and a thread its agent is in. Null: refused.</summary>
+    /// <summary>Who is calling, for which thread: a thread token, or a personal agent's runner token and a thread its agent is in. Null: refused.</summary>
     public static Caller? Authenticate(SqliteConnection c, string? authorization, string? threadHeader)
     {
         var token = authorization is { } h && h.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? h[7..].Trim() : null;
         if (string.IsNullOrEmpty(token)) return null;
         var hash = Tokens.Hash(token);
         if (ThreadTokens.Find(c, hash) is { } t) return new(t.AgentId, t.ThreadId, Q.Member(c, t.AgentId)!.Handle);
-        var agent = c.QueryFirstOrDefault<long?>("SELECT rs.agent_id FROM runner_secrets rs JOIN members m ON m.id=rs.agent_id WHERE rs.token_hash=@hash AND m.removed=0", new { hash });
+        var agent = RunnerTokens.Find(c, hash);
         if (agent is null || !long.TryParse(threadHeader, out var thread)) return null;
         if (c.ExecuteScalar<int>("SELECT COUNT(*) FROM thread_agents WHERE thread_id=@thread AND agent_id=@agent", new { thread, agent }) == 0) return null;
         return new(agent.Value, thread, Q.Member(c, agent.Value)!.Handle);
