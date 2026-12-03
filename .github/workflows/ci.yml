@@ -67,6 +67,10 @@ jobs:
       - name: Test the runner
         run: dotnet test tests/CoWork.Runner.Tests --configuration Release --no-build
 
+      # The single-host script's settings, checked in a scratch HOME (it installs nothing).
+      - name: Check the single-host script
+        run: bash deploy/single-host/cowork-host.test.sh
+
   web:
     name: Web type check, test and build
     needs: changes
