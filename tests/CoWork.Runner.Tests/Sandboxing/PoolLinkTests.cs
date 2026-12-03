@@ -47,6 +47,30 @@ public class PoolLinkTests : IAsyncDisposable
         Assert.Contains("token=second-token", File.ReadAllLines(container));
     }
 
+    [Fact]
+    public async Task Resume_WhenTheSandboxsWorkspaceIsGone_ReportsRunningSayingItsWorkspaceWasGone()
+    {
+        await APoolConnectedToTheServer();
+
+        await Send("ResumeSandbox", new ResumeSandbox(ASpec("sb-8", token: "a-token")));
+        var report = await _heard.NextReport();
+
+        Assert.Equal((SandboxStates.Running, SandboxReasons.WorkspaceGone), (report.State, report.Reason));
+    }
+
+    [Fact]
+    public async Task Resume_WithTheSandboxsWorkspaceStillThere_ReportsRunningWithNoReason()
+    {
+        await APoolConnectedToTheServer();
+        await Send(new CreateSandbox(ASpec("sb-9", token: "first-token")));
+        await _heard.NextReport();
+
+        await Send("ResumeSandbox", new ResumeSandbox(ASpec("sb-9", token: "second-token")));
+        var report = await _heard.NextReport();
+
+        Assert.Equal((SandboxStates.Running, (string?)null), (report.State, report.Reason));
+    }
+
     sealed class Heard
     {
         public readonly Channel<PoolHello> Hellos = Channel.CreateUnbounded<PoolHello>();
@@ -84,7 +108,8 @@ public class PoolLinkTests : IAsyncDisposable
         return _pool;
     }
 
-    Task Send(CreateSandbox c) => _server!.Services.GetRequiredService<IHubContext<StandInPoolHub>>().Clients.All.SendAsync("CreateSandbox", c);
+    Task Send(CreateSandbox c) => Send("CreateSandbox", c);
+    Task Send(string command, object message) => _server!.Services.GetRequiredService<IHubContext<StandInPoolHub>>().Clients.All.SendAsync(command, message);
 
     static SandboxSpec ASpec(string sandboxId, string token) => new(sandboxId, 42, 7, "researcher", null,
         new SandboxTemplate("cowork-sandbox-opencode:2.4.1", new[] { "opencode", "acp" }, null), new SandboxWorkspace("none", null, null, null, "cowork/thread-42"),
