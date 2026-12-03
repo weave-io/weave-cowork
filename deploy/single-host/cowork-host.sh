@@ -293,6 +293,13 @@ cmd_voice() {   # voice channels through a LiveKit server (LiveKit Cloud, or you
   echo "Voice is on: voice channels use $LIVEKIT_URL. Browsers need the server's HTTPS address to use the microphone."
 }
 
+cmd_start() {
+  need_conf
+  systemctl --user start $(dex_units) cowork-server
+  # The pool comes back if it was set up (`pool` enables it); try-restart would leave a pool that `stop` stopped down.
+  if systemctl --user is-enabled -q cowork-pool 2>/dev/null; then systemctl --user start cowork-pool; fi
+}
+
 cmd_tailscale_serve() {
   need_conf
   command -v tailscale >/dev/null || die "Tailscale isn't installed on this machine."
@@ -325,7 +332,7 @@ case "${1:-}" in
   status) systemctl --user --no-pager status cowork-dex cowork-server cowork-pool 2>/dev/null | grep -E '●|Active:' || true;;
   logs) journalctl --user --no-pager -n 80 -u "cowork-${2:-server}";;
   stop) systemctl --user stop cowork-pool cowork-server cowork-dex 2>/dev/null || true;;
-  start) need_conf; systemctl --user start $(dex_units) cowork-server; systemctl --user try-restart cowork-pool 2>/dev/null || true;;
+  start) cmd_start;;
   uninstall)
     systemctl --user disable --now cowork-pool cowork-server cowork-dex 2>/dev/null || true
     podman ps -aq --filter label=cowork.pool | xargs -r podman rm -f >/dev/null
