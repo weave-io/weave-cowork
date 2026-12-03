@@ -136,7 +136,7 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
   <section id="short">
     <p class="lead">Everything here fits the existing model of members, projects, threads as sessions, and agents that pull their own context. Nothing needs a second model. Three new things carry most of it: <b>a connection</b> (whose access a document is read through), <b>a note</b> (a highlight, comment or quote anchored to an exact piece of text), and <b>the library</b> (what outlives a thread, kept by an agent called scribe).</p>
     <div class="ans"><div class="qq">How do we collaborate on Google Docs, Notion, GitHub issues?</div><div>
-      <p>Paste a link and it unfurls with <b>whose access</b> it's read through. Agents read the live document through CoWork, which forwards to the provider's own MCP server with the connection's token, so the token never enters a sandbox. Agents don't edit outside documents. They suggest, and the connection's owner sends the suggestion.</p>
+      <p>Paste a link and it unfurls with <b>whose access</b> it's read through. Agents read the live document through CoWork, which forwards to the pool's own MCP server with the connection's token, so the token never enters a sandbox. Agents don't edit outside documents. They suggest, and the connection's owner sends the suggestion.</p>
       <a class="go" href="collab.html#links">Prototype: Documents</a> · <a class="go" href="#" data-goto="docs">Details</a></div></div>
     <div class="ans"><div class="qq">Can people highlight, comment and quote what's on the canvas?</div><div>
       <p>Yes, on pages, code and opened documents alike. Select text and choose Highlight, Comment, Quote in thread or Ask the agent. A quote reaches the agent as a <code>&lt;cowork-quote&gt;</code> with its source, version and anchor, and the rest of the page stays out of the prompt. Notes follow their text to the next version, and when one can't be placed it says so.</p>
@@ -148,7 +148,7 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
       <p>Through the MCP server CoWork already has, opened to <b>people's own harnesses</b> with OAuth. Your harness reads your threads, pulls quotes and posts as you, marked "via Claude Code". It can't answer an agent's ask for you. Scripts and shells get a <code>cowork</code> CLI on the same API. Apps (desktop, phone) use the same HTTP and SignalR API as the web app. Each protocol has one job.</p>
       <a class="go" href="collab.html#outside">Prototype: From your harness</a> · <a class="go" href="#" data-goto="protocol">Details</a></div></div>
     <div class="ans"><div class="qq">Does it scale to thousands of threads?</div><div>
-      <p>Threads, yes: they're rows and events. Sandboxes are the cost, and a sandbox only runs while there's work. At 2,000 threads a day the model below gives about 110 sandboxes at the peak hour, around 280 GB of memory, which is three 128 GB machines or a cloud pool. The pool contract stays as it is. What changes is a runtime per pool (gVisor or microVMs where the code isn't trusted), a cloud provider for overflow, a queue that serves a waiting person first, and a shorter idle time.</p>
+      <p>Threads, yes: they're rows and events. Sandboxes are the cost, and a sandbox only runs while there's work. At 2,000 threads a day the model below gives about 110 sandboxes at the peak hour, around 280 GB of memory, which is three 128 GB machines or a cloud pool. The pool contract stays as it is. What changes is a runtime per pool (gVisor or microVMs where the code isn't trusted), a cloud pool for overflow, a queue that serves a waiting person first, and a shorter idle time.</p>
       <a class="go" href="collab.html#scale">Prototype: Thousands of threads</a> · <a class="go" href="#" data-goto="scale">The model</a></div></div>
     <div class="ans"><div class="qq">Is anyone doing this already?</div><div>
       <p>Slack Code (August 2026) is closest: tagging a coding agent opens a "code channel" with plan, diffs and previews. Claude Tag, Devin, Cursor and Codex all run in Slack, each on its vendor's own cloud. None is self-hosted, none runs any harness in your own sandboxes, and none has an owner who approves for each agent. That's CoWork's place.</p>
@@ -200,7 +200,7 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
   <!-- ================= DOCS ================= -->
   <section id="docs" hidden>
     <h2>Documents: a link, a connection, a reader</h2>
-    <p>A pasted link becomes a <b>document</b> object in CoWork: one per URL, with a card in the post and a list of every conversation that mentions it. To read it, CoWork needs a <b>connection</b>, which is someone's access to that provider. Whose access is the most important fact on the card.</p>
+    <p>A pasted link becomes a <b>document</b> object in CoWork: one per URL, with a card in the post and a list of every conversation that mentions it. To read it, CoWork needs a <b>connection</b>, which is someone's access to that pool. Whose access is the most important fact on the card.</p>
     <div class="flow">
       <div class="s"><b>1 · Link</b>Rosa pastes a Google Doc link into a thread.</div><div class="x">→</div>
       <div class="s"><b>2 · Unfurl</b>The server reads its title and metadata with a connection Rosa may use: hers, or the project's.</div><div class="x">→</div>
@@ -215,7 +215,7 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
         <tr><td><b>Personal connection</b></td><td>A person, with OAuth (Google, Notion, Linear)</td><td>Only threads that person started or is in, and they say yes the first time in each thread, like Claude Tag does</td><td>Read only; off for guests' threads</td></tr>
         <tr><td><b>Public link</b></td><td>Nobody</td><td>Through the sandbox's proxy, if the host is on the project's network list</td><td>Title and preview only</td></tr>
       </tbody></table></div>
-    <div class="callout"><p><b>An MCP gateway next to the model gateway.</b> Sandboxes already reach models only through CoWork, so provider keys never enter them. Connections work the same way: the sandbox sees one MCP server, CoWork's own. CoWork adds the provider's tools to it (Notion, Google Workspace, GitHub, Linear and Atlassian all run remote MCP servers now), checks each call against the thread and the connection, puts the token on the request, and records it in the audit. No new network rules, no secrets in containers, and "who read what, as whom" in one place.</p></div>
+    <div class="callout"><p><b>An MCP gateway next to the model gateway.</b> Sandboxes already reach models only through CoWork, so model provider keys never enter them. Connections work the same way: the sandbox sees one MCP server, CoWork's own. CoWork adds the pool's tools to it (Notion, Google Workspace, GitHub, Linear and Atlassian all run remote MCP servers now), checks each call against the thread and the connection, puts the token on the request, and records it in the audit. No new network rules, no secrets in containers, and "who read what, as whom" in one place.</p></div>
     <p><b>Live or copied?</b> Agents always read live through the connection. CoWork keeps a copy only of what it shows on the canvas, one per version, so that notes and quotes point at text that can't change under them. Copies follow the connection's access, and they go when the connection is removed.</p>
 
     <h2>Notes: highlights, comments and quotes</h2>
@@ -282,7 +282,7 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
       <div class="lane"><span class="t">Where agents run</span>
         <div class="box r"><b>Runner or pool</b><span>Connects out; one sandbox per thread.</span></div>
         <div class="box a"><b>Harness in a sandbox</b><span>ACP over stdio to the runner. Sees one MCP server: CoWork's.</span></div>
-        <div class="box e"><b>Providers' MCP servers</b><span>Google Workspace, Notion, GitHub, Linear, Atlassian: reached only by the server.</span></div>
+        <div class="box e"><b>Pools' MCP servers</b><span>Google Workspace, Notion, GitHub, Linear, Atlassian: reached only by the server.</span></div>
       </div>
     </div>
     <div class="legend"><span class="who p"><i></i>people's side</span><span class="who s"><i></i>server</span><span class="who r"><i></i>runner</span><span class="who a"><i></i>agent</span><span class="who e"><i></i>outside service</span></div>
@@ -347,9 +347,9 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
         <tr><td><b>podman with gVisor (runsc)</b></td><td>A kernel in user space between the agent and the host's kernel</td><td>About the same</td><td>gVisor can checkpoint; under rootless podman, to verify</td><td>The default for shared servers, and for guests' threads</td></tr>
         <tr><td><b>Kata or Firecracker microVMs</b></td><td>Their own kernel, in a VM (needs KVM)</td><td>Under a second from a snapshot</td><td>Yes</td><td>Code nobody vouches for; idle threads parked in memory</td></tr>
         <tr><td><b>Kubernetes agent-sandbox</b></td><td>gVisor or Kata through RuntimeClass; warm pools and claims built in</td><td>GKE claims 90% under 200 ms</td><td>GKE only</td><td>A team that already runs Kubernetes</td></tr>
-        <tr><td><b>A cloud provider</b> (E2B, Fly, Daytona, Modal)</td><td>Firecracker or gVisor</td><td>About 1 s from a pause</td><td>E2B: yes, kept indefinitely</td><td>Overflow when your own machines are full; E2B is about $0.05 a vCPU-hour</td></tr>
+        <tr><td><b>A cloud pool</b> (E2B, Fly, Daytona, Modal)</td><td>Firecracker or gVisor</td><td>About 1 s from a pause</td><td>E2B: yes, kept indefinitely</td><td>Overflow when your own machines are full; E2B is about $0.05 a vCPU-hour</td></tr>
       </tbody></table></div>
-    <div class="callout"><p><b>Keep the pool contract and choose a runtime per pool.</b> The server already asks a pool to start, resume, suspend and delete a sandbox for (template, project, thread), and the sandbox connects out with that thread's token. A pool on Kubernetes or a cloud provider implements the same four calls. The gateway, the proxy and the token rules don't change. Only "how is the container made" does.</p></div>
+    <div class="callout"><p><b>Keep the pool contract and choose a runtime per pool.</b> The server already asks a pool to start, resume, suspend and delete a sandbox for (template, project, thread), and the sandbox connects out with that thread's token. A pool on Kubernetes or a cloud pool implements the same four calls. The gateway, the proxy and the token rules don't change. Only "how is the container made" does.</p></div>
 
     <h2>Beyond the sandboxes</h2>
     <div class="grid2">
@@ -369,7 +369,7 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
       </ul></div>
       <div class="card"><h3>What breaks first</h3><ul>
         <li>Resuming depends on <code>session/load</code>. OpenCode supports it; check each harness and fall back to "here's the thread so far" with a pointer to read it.</li>
-        <li>Rate limits at the model provider, well before the machines. The gateway should queue per provider and say so in the thread.</li>
+        <li>Rate limits at the model provider, well before the machines. The gateway should queue per pool and say so in the thread.</li>
       </ul></div>
     </div>
   </section>
@@ -379,8 +379,8 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
     <h2>Decisions</h2>
     <p class="muted">Each has a recommendation. Say which you'd change.</p>
     <div class="q"><h3>1 · How agents read outside documents</h3>
-      <div class="opt best"><b>A</b><div>Live, through connections that CoWork forwards to the provider's MCP server (an MCP gateway). Tokens never enter a sandbox. <span class="rec">recommended</span></div></div>
-      <div class="opt"><b>B</b><div>Put the provider's MCP server in the sandbox with a token. Simpler, but secrets inside and no audit.</div></div>
+      <div class="opt best"><b>A</b><div>Live, through connections that CoWork forwards to the pool's MCP server (an MCP gateway). Tokens never enter a sandbox. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Put the pool's MCP server in the sandbox with a token. Simpler, but secrets inside and no audit.</div></div>
       <div class="opt"><b>C</b><div>CoWork copies documents in and agents read the copy. Stale, and a second copy of everyone's documents.</div></div></div>
     <div class="q"><h3>2 · Whose access</h3>
       <div class="opt best"><b>A</b><div>Project connections by leads; personal connections only in threads their owner is in, after a yes per thread; off for guests. Shown on every card. <span class="rec">recommended</span></div></div>
@@ -399,7 +399,7 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
       <div class="opt best"><b>A</b><div>Open <code>/mcp</code> to people's harnesses with OAuth: they act as you, marked "via …", and never answer asks. A CLI on the same API. Apps keep HTTP and SignalR. <span class="rec">recommended</span></div></div>
       <div class="opt"><b>B</b><div>Also let a person's harness answer asks, with a confirmation in the harness. Faster for one person, and it weakens "a person pressed the button".</div></div></div>
     <div class="q"><h3>7 · Scale</h3>
-      <div class="opt best"><b>A</b><div>Keep the pool contract; add a runtime per pool (gVisor as the shared-server default), a cloud provider pool for overflow, a priority queue with caps, and a 5-minute idle time. Server stays one node. <span class="rec">recommended</span></div></div>
+      <div class="opt best"><b>A</b><div>Keep the pool contract; add a runtime per pool (gVisor as the shared-server default), a cloud pool for overflow, a priority queue with caps, and a 5-minute idle time. Server stays one node. <span class="rec">recommended</span></div></div>
       <div class="opt"><b>B</b><div>Move to Kubernetes agent-sandbox now. Best density and warm pools, but a cluster becomes a requirement for a self-hosted tool.</div></div></div>
 
     <h2>Slices, in the order I'd build them</h2>

@@ -116,13 +116,13 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
 
   <h2>Priority 1 · now, in parallel</h2>
   <div class="grid3">
-    <div class="card hl"><span class="pill ok">done, needs your read</span><h3 style="margin-top:8px">A · The rules in AGENTS.md</h3>
-      <p>Prototype and unknowns before building; one logical PR with screenshots, green first; bounded contexts with their words; extension points (sandbox providers, harnesses, sign-in, models); tests after Osherove. Replaces "commit on main, local-only".</p></div>
-    <div class="card"><span class="pill info">next</span><h3 style="margin-top:8px">B · CI on every PR</h3>
+    <div class="card hl"><span class="pill ok">done · PR #3</span><h3 style="margin-top:8px">A · The rules in AGENTS.md</h3>
+      <p>Prototype and unknowns before building; one logical PR with screenshots, green first; bounded contexts with their words; extension points (sandbox pools, harnesses, sign-in, models); tests after Osherove. Replaces "commit on main, local-only".</p></div>
+    <div class="card"><span class="pill info">PR #4</span><h3 style="margin-top:8px">B · CI on every PR</h3>
       <p>GitHub Actions: build, <code>dotnet test</code>, the web type check, <code>bun run test</code> and the web build, with OpenCode pinned. Then <code>main</code> protected, so it only moves by PRs with green checks.</p>
       <p class="muted">No screen change: a refactor-type PR.</p></div>
-    <div class="card"><span class="pill info">next</span><h3 style="margin-top:8px">C · Settle the ambiguous words</h3>
-      <p>A short page with options for <i>runner</i>, <i>workspace</i>, <i>template</i> vs <i>agent</i>, and <i>pool</i> vs <i>provider</i>, and what each choice renames in code and screens. You choose; AGENTS.md's table is updated.</p></div>
+    <div class="card"><span class="pill ok">done · PR #5</span><h3 style="margin-top:8px">C · Settle the ambiguous words</h3>
+      <p>A short page with options for <i>runner</i>, <i>workspace</i>, <i>template</i> vs <i>agent</i>, and <i>pool</i> vs <i>provider</i>, and what each choice renames in code and screens. Settled: <i>runner</i> runs harness sessions; <i>workspace</i> is a thread's place to work; team and personal agents; <i>pool</i> is any sandbox back end, with a kind.</p></div>
   </div>
 
   <h2>Priority 2 · once CI runs</h2>
@@ -137,7 +137,7 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
 
   <h2>Priority 3 · in order, one brief at a time</h2>
   <ol class="slices">
-    <li><div><b>Sandboxes 1.2 to 1.7</b><p>The provider contract v1, the check suite, network and tokens for clouds, workspaces that can move, the Kubernetes provider, and rules for choosing where a thread runs. Each one gets a prototype and its unknowns first where something changes for people, and decisions where it doesn't.</p></div></li>
+    <li><div><b>Sandboxes 1.2 to 1.7</b><p>The pool contract v1, the check suite, network and tokens for clouds, workspaces that can move, the Kubernetes pool, and rules for choosing where a thread runs. Each one gets a prototype and its unknowns first where something changes for people, and decisions where it doesn't.</p></div></li>
     <li><div><b>Messages that never get lost</b><p>The full send queue, offline and drafts, building on F.</p></div></li>
     <li><div><b>Knowing who's there</b><p>Push notifications, presence and speed budgets.</p></div></li>
     <li><div><b>Calls and screens</b><p>Calls in threads, screen sharing, then agents in calls.</p></div></li>

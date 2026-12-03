@@ -729,7 +729,7 @@ section.step[hidden] { display: none; }
           <p><b>Tallyrate</b> refunds each line on its own and rounds half-even, which matches <code>roundTax</code> since PR #212.</p>
           <p id="an-levy"><mark class="an" data-a="a1">Levy.io recalculates the invoice: the cent drift returns.</mark> Its sandbox showed a one-cent gap on 3 of 20 test orders.</p>
           <p><b>Vatbook</b> has no partial refunds: you refund in full and charge again.</p>
-          <table><thead><tr><th>Provider</th><th>Partial refunds</th><th>Rounding</th><th>50,000 refunds a month</th></tr></thead><tbody>
+          <table><thead><tr><th>Pool</th><th>Partial refunds</th><th>Rounding</th><th>50,000 refunds a month</th></tr></thead><tbody>
             <tr><td>Tallyrate</td><td>per line</td><td>half-even</td><td class="n">€40</td></tr>
             <tr id="an-levyrow"><td>Levy.io</td><td>whole invoice</td><td>half-up</td><td class="n"><mark class="an" data-a="a2">€27.50</mark></td></tr>
             <tr><td>Vatbook</td><td>none</td><td>half-up</td><td class="n">€20 + re-charges</td></tr></tbody></table>
@@ -970,7 +970,7 @@ section.step[hidden] { display: none; }
           <tbody>
             <tr><td><b>pool-01</b><div class="muted" style="font-size:12px">office rack</div></td><td><span class="pill quiet plain">podman · crun</span><div class="rtinfo">shared kernel; for team templates you trust</div></td><td>32 cores · 128 GB</td><td><div class="slots" data-slots="40,31,0"></div><div class="rtinfo">31 of 40 · 2.5 GB each</div></td><td>Checkout app, Payments API</td></tr>
             <tr><td><b>pool-02</b><div class="muted" style="font-size:12px">office rack</div></td><td><span class="pill info plain">podman · gVisor</span><div class="rtinfo">own kernel in user space; default for guests' threads</div></td><td>16 cores · 64 GB</td><td><div class="slots" data-slots="20,10,0"></div><div class="rtinfo">10 of 20</div></td><td>guests, Website</td></tr>
-            <tr><td><b>burst</b><div class="muted" style="font-size:12px">cloud provider</div></td><td><span class="pill" style="color:var(--queued-text);background:color-mix(in srgb,var(--queued) 14%,transparent)">Firecracker microVM</span><div class="rtinfo">own kernel; snapshots memory</div></td><td>provider's</td><td><div class="slots" data-slots="30,0,3"></div><div class="rtinfo">0 of 30 · starting 3</div></td><td>anything, when the rack is full · $0.09/h each</td></tr>
+            <tr><td><b>burst</b><div class="muted" style="font-size:12px">cloud pool</div></td><td><span class="pill" style="color:var(--queued-text);background:color-mix(in srgb,var(--queued) 14%,transparent)">Firecracker microVM</span><div class="rtinfo">own kernel; snapshots memory</div></td><td>pool's</td><td><div class="slots" data-slots="30,0,3"></div><div class="rtinfo">0 of 30 · starting 3</div></td><td>anything, when the rack is full · $0.09/h each</td></tr>
           </tbody></table></div>
       </div>
       <div class="grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:14px">

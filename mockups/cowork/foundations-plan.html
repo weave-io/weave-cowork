@@ -100,7 +100,7 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
   <nav class="tabs" role="tablist">
     <button data-tab="short" aria-selected="true">Short answers</button>
     <button data-tab="contract" aria-selected="false">The sandbox contract</button>
-    <button data-tab="providers" aria-selected="false">Providers by cloud</button>
+    <button data-tab="pools" aria-selected="false">Pools by cloud</button>
     <button data-tab="trust" aria-selected="false">A chat you can trust</button>
     <button data-tab="calls" aria-selected="false">Calls and screens</button>
     <button data-tab="decide" aria-selected="false">Decisions and slices</button>
@@ -108,15 +108,15 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
 
   <!-- ============ SHORT ============ -->
   <section id="short">
-    <p class="lead">CoWork is closer to this than it looks. The pool protocol was written in the shape of Agent Substrate's actor API: create, resume, suspend and delete, with network rules and credential references as data. So a new provider translates those messages; it doesn't need a redesign. What's missing is turning that into a published, versioned contract with providers for each cloud, a check suite that keeps them honest, and rules for choosing between them.</p>
+    <p class="lead">CoWork is closer to this than it looks. The pool protocol was written in the shape of Agent Substrate's actor API: create, resume, suspend and delete, with network rules and credential references as data. So a new pool translates those messages; it doesn't need a redesign. What's missing is turning that into a published, versioned contract with pools for each cloud, a check suite that keeps them honest, and rules for choosing between them.</p>
     <div class="ans"><div class="qq">Can a customer run sandboxes on AWS, GCP or Azure?</div><div>
-      <p>Yes, through <b>providers</b>. A provider is a process the customer runs in their own account. It connects out to CoWork, the way a pool does today, and turns "start a sandbox for this thread" into the cloud's own calls: ECS tasks on Fargate, agent-sandbox objects on GKE or EKS, Container Apps sessions on Azure. CoWork never holds cloud credentials.</p>
-      <a class="go" href="foundations.html#places">Prototype: Where agents run</a> · <a class="go" href="#" data-goto="providers">Providers by cloud</a></div></div>
+      <p>Yes, through <b>pools</b>. A pool is a process the customer runs in their own account. It connects out to CoWork, the way a pool does today, and turns "start a sandbox for this thread" into the cloud's own calls: ECS tasks on Fargate, agent-sandbox objects on GKE or EKS, Container Apps sessions on Azure. CoWork never holds cloud credentials.</p>
+      <a class="go" href="foundations.html#places">Prototype: Where agents run</a> · <a class="go" href="#" data-goto="pools">Pools by cloud</a></div></div>
     <div class="ans"><div class="qq">Can customers extend it themselves?</div><div>
-      <p>Yes, on three levels. Configure a built-in provider. Write their own in any language, against a published protocol, with SDKs for .NET and Go and a template. Or wrap a provider to add their own rules, such as "Payments API only runs in our vault network". Every provider has to pass the same check suite before it can take threads.</p>
-      <a class="go" href="foundations.html#add">Prototype: Add a provider and run the checks</a></div></div>
+      <p>Yes, on three levels. Configure a built-in pool. Write their own in any language, against a published protocol, with SDKs for .NET and Go and a template. Or wrap a pool to add their own rules, such as "Payments API only runs in our vault network". Every pool has to pass the same check suite before it can take threads.</p>
+      <a class="go" href="foundations.html#add">Prototype: Add a pool and run the checks</a></div></div>
     <div class="ans"><div class="qq">Why not just adopt Agent Substrate or agent-sandbox?</div><div>
-      <p>We use them as providers and copy their shape, but we don't make them a requirement. Both need Kubernetes, and a self-hosted tool can't demand a cluster: a team with one Linux box, or one on Fargate, should work too. CoWork's contract sits above them. The Kubernetes provider creates agent-sandbox objects, so it inherits warm pools, gVisor or Kata, and snapshots where the cluster offers them.</p>
+      <p>We use them as pools and copy their shape, but we don't make them a requirement. Both need Kubernetes, and a self-hosted tool can't demand a cluster: a team with one Linux box, or one on Fargate, should work too. CoWork's contract sits above them. The Kubernetes pool creates agent-sandbox objects, so it inherits warm pools, gVisor or Kata, and snapshots where the cluster offers them.</p>
       <a class="go" href="#" data-goto="contract">The contract</a></div></div>
     <div class="ans"><div class="qq">What makes it feel premium?</div><div>
       <p>Nothing you write is ever lost, and the app tells you exactly what state things are in. Today a message that fails to send disappears, because the composer clears before the server answers. The fix is a message id from the client, a send queue that survives going offline, and clear states: sending, waiting to send, didn't send with Try again. Catch-up after a reconnect is already built. Add presence, typing and push notifications, and a speed budget for the things people do most.</p>
@@ -130,13 +130,13 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
   <section id="contract" hidden>
     <h2>Where the contract sits</h2>
     <div class="layers">
-      <div class="layer"><b>CoWork server</b><div class="chips"><span class="chip">threads</span><span class="chip">scheduler and queue</span><span class="chip">rules: which provider</span><span class="chip">thread tokens</span><span class="chip">model and MCP gateways</span></div></div>
-      <div class="layer mid"><b>Provider protocol v1</b><div class="chips"><span class="chip ours">create</span><span class="chip ours">resume</span><span class="chip ours">suspend</span><span class="chip ours">delete</span><span class="chip ours">report state</span><span class="chip ours">network rules</span><span class="chip ours">refusals</span><span class="chip ours">capacity</span></div></div>
-      <div class="layer"><b>Providers</b><div class="chips"><span class="chip">podman pool (built)</span><span class="chip">Kubernetes: agent-sandbox</span><span class="chip">GKE Agent Sandbox / Substrate</span><span class="chip">AWS: ECS on Fargate</span><span class="chip">Azure: Container Apps sandboxes</span><span class="chip">E2B, Daytona, Modal</span><span class="chip">your own</span></div></div>
+      <div class="layer"><b>CoWork server</b><div class="chips"><span class="chip">threads</span><span class="chip">scheduler and queue</span><span class="chip">rules: which pool</span><span class="chip">thread tokens</span><span class="chip">model and MCP gateways</span></div></div>
+      <div class="layer mid"><b>Pool protocol v1</b><div class="chips"><span class="chip ours">create</span><span class="chip ours">resume</span><span class="chip ours">suspend</span><span class="chip ours">delete</span><span class="chip ours">report state</span><span class="chip ours">network rules</span><span class="chip ours">refusals</span><span class="chip ours">capacity</span></div></div>
+      <div class="layer"><b>Pools</b><div class="chips"><span class="chip">podman pool (built)</span><span class="chip">Kubernetes: agent-sandbox</span><span class="chip">GKE Agent Sandbox / Substrate</span><span class="chip">AWS: ECS on Fargate</span><span class="chip">Azure: Container Apps sandboxes</span><span class="chip">E2B, Daytona, Modal</span><span class="chip">your own</span></div></div>
       <div class="layer"><b>Isolation underneath</b><div class="chips"><span class="chip">crun</span><span class="chip">gVisor</span><span class="chip">Kata</span><span class="chip">Firecracker</span><span class="chip">Hyper-V</span></div></div>
       <div class="layer"><b>Inside every sandbox</b><div class="chips"><span class="chip">cowork-runner</span><span class="chip">the harness over ACP</span><span class="chip">the workspace</span><span class="chip">the thread's token, nothing else</span></div></div>
     </div>
-    <p>Everything above the line stays the same whichever provider runs a thread, and so does everything inside the sandbox. Only the middle changes: how a container gets made, kept and reached.</p>
+    <p>Everything above the line stays the same whichever pool runs a thread, and so does everything inside the sandbox. Only the middle changes: how a container gets made, kept and reached.</p>
 
     <h2>Five calls, three reports</h2>
     <div class="verbs">
@@ -151,22 +151,22 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
     </div>
     <p>This is today's pool protocol (<code>src/CoWork.Contracts/Protocol.cs</code>). To make it a contract others build on, it needs six things:</p>
     <div class="grid3">
-      <div class="card"><h3>A version and features</h3><p><code>Hello</code> says which protocol version and features a provider has: what a suspend keeps (<code>volumes</code>, <code>rootfs</code> or <code>memory</code>, in Substrate's terms), <code>warm-pool</code>, <code>gpu</code>, <code>workspace:native</code> or <code>workspace:object-store</code>, the isolation it gives (<code>shared-kernel</code>, <code>user-kernel</code>, <code>vm</code>). Rules and templates can then ask for them: "guests' threads need user-kernel or vm".</p></div>
-      <div class="card"><h3>A spec others can read</h3><p>The messages as a JSON schema over a WebSocket, which is how the pool already talks. Anyone can write a provider in any language. SDKs for .NET and Go do the connection, retries and state bookkeeping, so a provider only writes the cloud calls.</p></div>
-      <div class="card"><h3>A check suite</h3><p><code>cowork provider test</code> starts a probe sandbox and proves the five promises: isolation, only two ways out, a workspace that lasts, limits, no keys inside. It also times create and resume. Built-in providers run it in CI. A provider that fails a check can't take threads, and one that only warns shows it.</p></div>
-      <div class="card"><h3>Safe to retry</h3><p>Create and resume are keyed by the sandbox id: asking twice gets the same sandbox, never two. A provider that restarts says what it runs in <code>Hello</code>, and the server reconciles (built for the pool).</p></div>
-      <div class="card"><h3>Numbers you can see</h3><p>Every provider reports create and resume times, capacity and failures with reasons. "Where agents run" shows them per provider, so a slow or failing provider shows up before people notice it in their threads.</p></div>
-      <div class="card"><h3>Rules to choose</h3><p>An ordered list: conditions on project, template, who started the thread and required features, then a provider with fallbacks. A thread stays on the provider that started it, because its workspace lives there.</p></div>
+      <div class="card"><h3>A version and features</h3><p><code>Hello</code> says which protocol version and features a pool has: what a suspend keeps (<code>volumes</code>, <code>rootfs</code> or <code>memory</code>, in Substrate's terms), <code>warm-pool</code>, <code>gpu</code>, <code>workspace:native</code> or <code>workspace:object-store</code>, the isolation it gives (<code>shared-kernel</code>, <code>user-kernel</code>, <code>vm</code>). Rules and templates can then ask for them: "guests' threads need user-kernel or vm".</p></div>
+      <div class="card"><h3>A spec others can read</h3><p>The messages as a JSON schema over a WebSocket, which is how the pool already talks. Anyone can write a pool in any language. SDKs for .NET and Go do the connection, retries and state bookkeeping, so a pool only writes the cloud calls.</p></div>
+      <div class="card"><h3>A check suite</h3><p><code>cowork pool test</code> starts a probe sandbox and proves the five promises: isolation, only two ways out, a workspace that lasts, limits, no keys inside. It also times create and resume. Built-in pools run it in CI. A pool that fails a check can't take threads, and one that only warns shows it.</p></div>
+      <div class="card"><h3>Safe to retry</h3><p>Create and resume are keyed by the sandbox id: asking twice gets the same sandbox, never two. A pool that restarts says what it runs in <code>Hello</code>, and the server reconciles (built for the pool).</p></div>
+      <div class="card"><h3>Numbers you can see</h3><p>Every pool reports create and resume times, capacity and failures with reasons. "Where agents run" shows them per pool, so a slow or failing pool shows up before people notice it in their threads.</p></div>
+      <div class="card"><h3>Rules to choose</h3><p>An ordered list: conditions on project, template, who started the thread and required features, then a pool with fallbacks. A thread stays on the pool that started it, because its workspace lives there.</p></div>
     </div>
 
     <h2>The two hard parts: network and workspace</h2>
     <div class="grid2">
-      <div class="card"><h3>"Only two ways out", on any cloud</h3><p>Today the pool gives each container <code>--network none</code> and two unix sockets: one to the server, one to its egress proxy. Clouds don't do unix sockets between tasks, so the contract states the <b>result</b> and each provider says how it gets there:</p><ul>
+      <div class="card"><h3>"Only two ways out", on any cloud</h3><p>Today the pool gives each container <code>--network none</code> and two unix sockets: one to the server, one to its egress proxy. Clouds don't do unix sockets between tasks, so the contract states the <b>result</b> and each pool says how it gets there:</p><ul>
         <li><b>Kubernetes:</b> a NetworkPolicy that allows only the proxy and the server.</li>
         <li><b>AWS:</b> private subnets with no internet route, and a security group that allows only the proxy service and the server.</li>
         <li><b>Azure sandboxes:</b> an egress policy that allows only the proxy and the server.</li>
       </ul><p>The check suite tests the result from inside, whatever the mechanism.</p></div>
-      <div class="card"><h3>A workspace that survives</h3><p>Today it's a podman volume on the pool's disk. A provider either keeps workspaces natively (a persistent volume, EFS, an attached disk) or uses a <b>generic object-store workspace</b>. In that case the runner packs the worktree and the harness's home into a bucket on suspend and unpacks them on resume. That's slower, but it works on any cloud with a bucket, and it lets a thread move between providers. Features say which one a provider uses.</p></div>
+      <div class="card"><h3>A workspace that survives</h3><p>Today it's a podman volume on the pool's disk. A pool either keeps workspaces natively (a persistent volume, EFS, an attached disk) or uses a <b>generic object-store workspace</b>. In that case the runner packs the worktree and the harness's home into a bucket on suspend and unpacks them on resume. That's slower, but it works on any cloud with a bucket, and it lets a thread move between pools. Features say which one a pool uses.</p></div>
     </div>
 
     <h2>What we take from prior art</h2>
@@ -175,36 +175,36 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
       <tbody id="prior">
         <tr><td><b>Agent Substrate</b><div class="src">CNCF, 1.0 Nov 2026</div></td><td>A gRPC Control API: CreateActor, ResumeActor, SuspendActor, RevertActor, DeleteActor; ActorTemplate, WorkerPool, EgressPolicy; snapshots at volume, root filesystem or memory level</td><td>The verbs and shapes (our pool protocol already follows them); "suspend fidelity" as a declared feature; templates pinned by image digest</td><td>Making Kubernetes a requirement</td></tr>
         <tr><td><b>kubernetes-sigs/agent-sandbox</b></td><td>Sandbox, SandboxTemplate, SandboxWarmPool, SandboxClaim; SDK create, suspend, resume, terminate</td><td>Claims from a warm pool; idempotent create (a claim name with "adopt existing"), so a retried create never makes two</td><td>Kubernetes objects as our API</td></tr>
-        <tr><td><b>Jenkins, Buildkite, GitHub ARC, Coder provisioners</b></td><td>A worker that connects back and asks for jobs</td><td>Providers connect out to CoWork, so cloud credentials stay with the customer and nothing listens in their network</td><td>CI-specific job models</td></tr>
-        <tr><td><b>Terraform providers (go-plugin)</b></td><td>Plugins as separate processes over versioned gRPC, any language</td><td>A versioned protocol with features; providers released on their own schedule</td><td>Terraform as the way to start a sandbox: too slow per thread</td></tr>
-        <tr><td><b>OpenHands, Rivet Sandbox Agent SDK, LangChain Deep Agents</b></td><td>One interface with many back ends (Docker, Kubernetes, E2B, Daytona, Modal, Vercel)</td><td>Interchangeable providers behind one contract</td><td>In-process plugins. OpenHands also moved its cloud runtimes out of the main repo because it wasn't testing them, which is why we want a check suite</td></tr>
+        <tr><td><b>Jenkins, Buildkite, GitHub ARC, Coder provisioners</b></td><td>A worker that connects back and asks for jobs</td><td>Pools connect out to CoWork, so cloud credentials stay with the customer and nothing listens in their network</td><td>CI-specific job models</td></tr>
+        <tr><td><b>Terraform pools (go-plugin)</b></td><td>Plugins as separate processes over versioned gRPC, any language</td><td>A versioned protocol with features; pools released on their own schedule</td><td>Terraform as the way to start a sandbox: too slow per thread</td></tr>
+        <tr><td><b>OpenHands, Rivet Sandbox Agent SDK, LangChain Deep Agents</b></td><td>One interface with many back ends (Docker, Kubernetes, E2B, Daytona, Modal, Vercel)</td><td>Interchangeable pools behind one contract</td><td>In-process plugins. OpenHands also moved its cloud runtimes out of the main repo because it wasn't testing them, which is why we want a check suite</td></tr>
       </tbody></table></div>
   </section>
 
   <!-- ============ PROVIDERS ============ -->
-  <section id="providers" hidden>
+  <section id="pools" hidden>
     <p class="lead">Which service fits "a sandbox per thread, minutes to hours long, locked-down network, workspace that survives a pause", on each cloud. Built in means CoWork ships it, tests it in CI and keeps it working. Community means it's listed, uses the same SDK and check suite, and someone else maintains it.</p>
     <div class="tablewrap"><table>
       <thead><tr><th>Cloud</th><th>Service</th><th>Isolation</th><th>Start and resume</th><th>Workspace</th><th>Network lock</th><th>Status</th></tr></thead>
       <tbody id="ptable">
         <tr><td><b>Your machines</b></td><td>Rootless podman pool</td><td>Shared kernel; gVisor optional</td><td>1–2 s; resume ~4 s</td><td>Local volume</td><td>No network + two sockets</td><td><span class="pill ok">built</span></td></tr>
         <tr><td><b>Any Kubernetes</b><div class="src">EKS, GKE, AKS, your own</div></td><td>agent-sandbox: a SandboxClaim per thread from a warm pool</td><td>gVisor or Kata, by RuntimeClass</td><td>Seconds from a warm pool</td><td>Persistent volume claim</td><td>NetworkPolicy</td><td><span class="pill info">built in · next</span></td></tr>
-        <tr><td><b>Google Cloud</b></td><td>GKE Agent Sandbox (managed agent-sandbox)</td><td>gVisor, or microVMs</td><td>Pod snapshots bring memory back in 3–5 s</td><td>PVC; snapshots in Cloud Storage</td><td>NetworkPolicy</td><td><span class="pill info">the Kubernetes provider</span></td></tr>
+        <tr><td><b>Google Cloud</b></td><td>GKE Agent Sandbox (managed agent-sandbox)</td><td>gVisor, or microVMs</td><td>Pod snapshots bring memory back in 3–5 s</td><td>PVC; snapshots in Cloud Storage</td><td>NetworkPolicy</td><td><span class="pill info">the Kubernetes pool</span></td></tr>
         <tr><td><b>Google Cloud</b></td><td>Agent Substrate 1.0 (CNCF, Nov 2026; managed on GKE)</td><td>gVisor or Cloud Hypervisor microVMs</td><td>Suspend and resume under 500 ms (Google's figure)</td><td>Snapshots of volumes, root filesystem or memory</td><td>Its own egress policy and gateway</td><td><span class="pill info">built in · later</span></td></tr>
         <tr><td><b>AWS</b></td><td>ECS on Fargate</td><td>A Firecracker microVM per task</td><td>20–90 s; no memory kept</td><td>EFS access point per thread (a Fargate disk is deleted when the task stops)</td><td>Private subnets, security groups</td><td><span class="pill info">built in</span></td></tr>
-        <tr><td><b>AWS</b></td><td>EKS with agent-sandbox</td><td>gVisor (any node); Kata needs metal or nested virtualisation</td><td>As Kubernetes</td><td>EBS or EFS volume</td><td>NetworkPolicy</td><td><span class="pill quiet">the Kubernetes provider</span></td></tr>
+        <tr><td><b>AWS</b></td><td>EKS with agent-sandbox</td><td>gVisor (any node); Kata needs metal or nested virtualisation</td><td>As Kubernetes</td><td>EBS or EFS volume</td><td>NetworkPolicy</td><td><span class="pill quiet">the Kubernetes pool</span></td></tr>
         <tr><td><b>AWS</b></td><td>The podman pool on EC2</td><td>Shared kernel or gVisor; Firecracker on C8i, M8i, R8i (nested virtualisation, Feb 2026)</td><td>As your own machines</td><td>EBS</td><td>As built</td><td><span class="pill ok">built</span></td></tr>
         <tr><td><b>AWS</b></td><td>Bedrock AgentCore Runtime Instances</td><td>EC2 instances in your account</td><td>Sessions up to 14 days; resume by session id</td><td>EBS kept across stops</td><td>VPC</td><td><span class="pill quiet">candidate</span></td></tr>
         <tr><td><b>Azure</b></td><td>Container Apps sandboxes (preview)</td><td>A microVM per sandbox</td><td>Under 1 s; suspend in memory or to disk</td><td>Blob or a data disk</td><td>Egress proxy with host rules and secret injection</td><td><span class="pill quiet">community</span></td></tr>
-        <tr><td><b>Azure</b></td><td>AKS with Kata pod sandboxing</td><td>Kata on Cloud Hypervisor</td><td>As Kubernetes</td><td>Managed disks</td><td>NetworkPolicy</td><td><span class="pill quiet">the Kubernetes provider</span></td></tr>
+        <tr><td><b>Azure</b></td><td>AKS with Kata pod sandboxing</td><td>Kata on Cloud Hypervisor</td><td>As Kubernetes</td><td>Managed disks</td><td>NetworkPolicy</td><td><span class="pill quiet">the Kubernetes pool</span></td></tr>
         <tr><td><b>Any</b></td><td>E2B (also self-hostable), Modal</td><td>Firecracker, gVisor</td><td>~1 s from a pause, with memory</td><td>Theirs</td><td>Their allow lists</td><td><span class="pill quiet">community</span></td></tr>
       </tbody></table></div>
     <h2>What that means</h2>
     <div class="grid2">
-      <div class="card"><h3>One Kubernetes provider covers three clouds</h3><p>agent-sandbox runs on EKS, GKE and AKS alike, so one provider (a SandboxClaim per thread, a PVC for the workspace, a NetworkPolicy) serves all three. On GKE it also gets pod snapshots, so a suspended thread keeps its memory.</p></div>
-      <div class="card"><h3>Fargate works, with two costs</h3><p>It's the right answer for a team that wants no servers and no cluster: each sandbox is its own microVM. But it starts in tens of seconds and a task's disk is deleted when it stops, so workspaces go on EFS (or the object-store workspace) and resumes are slow. Put it behind faster providers in the rules, or use EKS for speed.</p></div>
+      <div class="card"><h3>One Kubernetes pool covers three clouds</h3><p>agent-sandbox runs on EKS, GKE and AKS alike, so one pool (a SandboxClaim per thread, a PVC for the workspace, a NetworkPolicy) serves all three. On GKE it also gets pod snapshots, so a suspended thread keeps its memory.</p></div>
+      <div class="card"><h3>Fargate works, with two costs</h3><p>It's the right answer for a team that wants no servers and no cluster: each sandbox is its own microVM. But it starts in tens of seconds and a task's disk is deleted when it stops, so workspaces go on EFS (or the object-store workspace) and resumes are slow. Put it behind faster pools in the rules, or use EKS for speed.</p></div>
       <div class="card"><h3>The managed services are converging on our model</h3><p>Agent Substrate, Azure's Container Apps sandboxes and AgentCore Runtime Instances all offer a sandbox per session with suspend, resume and an egress proxy outside the sandbox that holds the credentials. That's CoWork's design. Each is a translation of the same five calls when a customer asks for it.</p></div>
-      <div class="card"><h3>Watch these</h3><p>Azure's sandboxes are a preview. Daytona's open-source repository was archived in October 2026, so its self-hosted future is unclear. AWS App Runner closed to new customers in April 2026. Pin provider versions and run the check suite in CI against each cloud we ship.</p></div>
+      <div class="card"><h3>Watch these</h3><p>Azure's sandboxes are a preview. Daytona's open-source repository was archived in October 2026, so its self-hosted future is unclear. AWS App Runner closed to new customers in April 2026. Pin pool versions and run the check suite in CI against each cloud we ship.</p></div>
     </div>
     <p class="src">Sources: opensource.googleblog.com (Substrate 1.0, 5 Nov 2026) · ate.dev/docs/reference/api-guide · github.com/kubernetes-sigs/agent-sandbox · docs.cloud.google.com (GKE Agent Sandbox) · docs.aws.amazon.com (ECS EBS volumes; AgentCore Runtime Instances) · learn.microsoft.com (Container Apps sandboxes; AKS pod sandboxing). Fargate start times and nested virtualisation dates come from third parties.</p>
   </section>
@@ -265,15 +265,15 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
   <!-- ============ DECIDE ============ -->
   <section id="decide" hidden>
     <h2>Decisions</h2>
-    <div class="q"><h3>1 · How providers plug in</h3>
-      <div class="opt best"><b>A</b><div>Out-of-process providers that connect out over a published, versioned protocol (today's pool protocol), in any language, with SDKs and a check suite. <span class="rec">recommended</span></div></div>
+    <div class="q"><h3>1 · How pools plug in</h3>
+      <div class="opt best"><b>A</b><div>Out-of-process pools that connect out over a published, versioned protocol (today's pool protocol), in any language, with SDKs and a check suite. <span class="rec">recommended</span></div></div>
       <div class="opt"><b>B</b><div>.NET plugins loaded into the server. Simpler to start, but cloud SDKs and credentials end up in the server, and only .NET teams can extend it.</div></div>
       <div class="opt"><b>C</b><div>Kubernetes only, through agent-sandbox. Every cloud has managed Kubernetes, but a cluster becomes a requirement.</div></div></div>
-    <div class="q"><h3>2 · Which providers CoWork ships</h3>
-      <div class="opt best"><b>A</b><div>Ship three: podman (built), Kubernetes through agent-sandbox (EKS, GKE with pod snapshots, AKS), and AWS Fargate with EFS for teams without a cluster. Next in line when a customer asks: Agent Substrate, AgentCore Runtime Instances. Azure's Container Apps sandboxes and sandbox services as community providers on the same SDK and checks. <span class="rec">recommended</span></div></div>
-      <div class="opt"><b>B</b><div>A native provider per cloud service from the start. More to maintain before anyone asks.</div></div></div>
-    <div class="q"><h3>3 · Workspaces across providers</h3>
-      <div class="opt best"><b>A</b><div>Native volumes where a provider has them, and the object-store workspace as the portable fallback that every provider can use. <span class="rec">recommended</span></div></div>
+    <div class="q"><h3>2 · Which pools CoWork ships</h3>
+      <div class="opt best"><b>A</b><div>Ship three: podman (built), Kubernetes through agent-sandbox (EKS, GKE with pod snapshots, AKS), and AWS Fargate with EFS for teams without a cluster. Next in line when a customer asks: Agent Substrate, AgentCore Runtime Instances. Azure's Container Apps sandboxes and sandbox services as community pools on the same SDK and checks. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>A native pool per cloud service from the start. More to maintain before anyone asks.</div></div></div>
+    <div class="q"><h3>3 · Workspaces across pools</h3>
+      <div class="opt best"><b>A</b><div>Native volumes where a pool has them, and the object-store workspace as the portable fallback that every pool can use. <span class="rec">recommended</span></div></div>
       <div class="opt"><b>B</b><div>Object store everywhere. One mechanism, but every resume pays for the copy.</div></div></div>
     <div class="q"><h3>4 · Calls</h3>
       <div class="opt best"><b>A</b><div>Calls in any thread on the existing LiveKit; screen share with pointers and drawing; agents listen and answer by name; recording only on request; notes from scribe. <span class="rec">recommended</span></div></div>
@@ -285,8 +285,8 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
     <h2>Slices, in order</h2>
     <ol class="slices">
       <li><div><b>Messages that never get lost</b><p>Rosa sends with the network off; it shows "Waiting to send" and goes when she's back; a server error shows "Didn't send · Try again"; sending twice never posts twice. Client ids, idempotent posts, the send queue, the states.</p></div></li>
-      <li><div><b>The provider protocol v1</b><p>The pool protocol published as a versioned schema with features; the podman pool says what it offers; <code>cowork provider test</code> passes against it in CI.</p></div></li>
-      <li><div><b>The Kubernetes provider</b><p>A thread runs in an agent-sandbox Sandbox with gVisor on a kind cluster, suspends and resumes; the check suite passes. Then rules choose between the pool and the cluster.</p></div></li>
+      <li><div><b>The pool protocol v1</b><p>The pool protocol published as a versioned schema with features; the podman pool says what it offers; <code>cowork pool test</code> passes against it in CI.</p></div></li>
+      <li><div><b>The Kubernetes pool</b><p>A thread runs in an agent-sandbox Sandbox with gVisor on a kind cluster, suspends and resumes; the check suite passes. Then rules choose between the pool and the cluster.</p></div></li>
       <li><div><b>Video and screens in threads</b><p>Sam starts a call in a thread, turns on his camera, shares a window; Rosa points and draws; the call stays in the thread afterwards.</p></div></li>
       <li><div><b>Push and presence</b><p>Alex's phone and desktop get "researcher is waiting for you" while the tab is closed; presence shows in a call, focus and what agents are doing.</p></div></li>
       <li><div><b>AWS Fargate and the object-store workspace</b><p>A thread runs on Fargate in a test account, suspends to a bucket, resumes; the check suite passes; the network check proves it can't reach the internet.</p></div></li>
