@@ -24,13 +24,13 @@ const time = computed(() => formatTime(props.post.createdAt))
 const html = computed(() => renderBody(props.post.body, handles.value))
 const meta = computed(() => props.post.meta ?? {})
 const owner = computed(() => memberById(meta.value.ownerId))
-// who answers: an agent's owner, or for a team template whoever started the thread; the project's leads too, once that person has had their time
+// who answers: an agent's owner, or for a team agent whoever started the thread; the project's leads too, once that person has had their time
 const isOwner = computed(() => meta.value.ownerId === store.meId || ((meta.value.leadIds ?? []).includes(store.meId) && Date.now() >= (meta.value.leadAfter ?? Infinity)))
 const allow = computed(() => (meta.value.options ?? []).filter((o: any) => o.kind?.startsWith('allow')))
 const reject = computed(() => (meta.value.options ?? []).find((o: any) => o.kind?.startsWith('reject')))
 const answer = (optionId: string | null) => postApi(`/posts/${props.post.id}/answer`, { optionId }).catch(() => {})
 const answered = computed(() => (meta.value.options ?? []).find((o: any) => o.id === meta.value.answer)?.name)
-// a lead may answer a template's ask once whoever started the thread has had their time
+// a lead may answer a team agent's ask once whoever started the thread has had their time
 const leadLater = computed(() => (meta.value.leadIds ?? []).length && meta.value.leadAfter && Date.now() < meta.value.leadAfter
   ? `a lead can answer from ${new Date(meta.value.leadAfter).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '')
 // a thread stopped at its budget: the project's leads can raise its cap

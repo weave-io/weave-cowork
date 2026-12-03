@@ -22,7 +22,7 @@ const agents = computed(() => members.value.filter(m => m.kind === 'agent'))
     <div v-for="m in agents" :key="m.id" class="agent-row relative flex items-center gap-2.5 rounded-btn px-2 py-1.5" :data-agent="m.handle">
       <MemberAvatar :member="m" status />
       <span class="min-w-0 flex-1"><span class="flex min-w-0 items-center gap-1.5 text-[13.5px] font-medium"><span class="truncate">{{ m.displayName }}</span> <AgentBadge class="shrink-0" /></span>
-        <span class="block truncate text-[11.5px] text-muted" data-testid="agent-sub">{{ m.online ? 'online' : 'offline' }} · owned by {{ memberById(m.ownerId ?? 0)?.displayName }}</span></span>
+        <span class="block truncate text-[11.5px] text-muted" data-testid="agent-sub">{{ m.online ? 'online' : 'offline' }} · {{ m.placement === 'pool' ? 'team agent' : `owned by ${memberById(m.ownerId ?? 0)?.displayName}` }}</span></span>
       <span class="row-actions flex shrink-0 items-center">
       <Button variant="toolbar-icon" size="toolbar" class="shrink-0" data-testid="agent-activity-row" :aria-label="`${m.displayName}'s activity`" title="Activity" @click="openModal('agent-activity', { id: m.id })"><Activity :size="14" /></Button>
       <Button v-if="store.isAdmin || m.ownerId === store.meId" variant="toolbar-icon" size="toolbar" class="shrink-0" data-testid="edit-agent-row" :aria-label="`Edit ${m.displayName}`" title="Edit" @click="openModal('edit-agent', { id: m.id })"><Pencil :size="14" /></Button>

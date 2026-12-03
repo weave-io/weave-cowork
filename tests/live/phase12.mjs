@@ -159,7 +159,7 @@ try {
   ok('opening it marked its replies read (the count went, and the server says 0)')
   await a.waitForSelector('[data-testid=thread-view] [data-testid=tool-row]', { timeout: 20000 })
   const header = clean(await a.textContent('[data-testid=thread-view] header'))
-  expect(clean(await a.textContent('[data-testid=thread-view] [data-testid=thread-title]')) === title1 && header.includes('in checkout-app') && header.includes('team template') && header.includes('sandbox on pool-01') && header.includes('started by Rosa'),
+  expect(clean(await a.textContent('[data-testid=thread-view] [data-testid=thread-title]')) === title1 && header.includes('in checkout-app') && header.includes('team agent') && header.includes('sandbox on pool-01') && header.includes('started by Rosa'),
     'its header: the title, "in #checkout-app", the session line (' + clean(await a.textContent('[data-testid=thread-view] [data-testid=session-line]')) + ')')
   expect(await a.locator(`[data-testid=thread-view] [data-post="${T1}"]`).count() === 1 && await a.locator('[data-testid=thread-view] [data-testid=tool-row]').count() >= 1 && await a.locator('[data-testid=thread-view] [data-testid=composer]').count() === 1,
     'the opening post, the reply and its tool rows (' + (await a.$$eval('[data-testid=thread-view] [data-testid=tool-row]', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()))).join(' | ') + '), and its own composer')

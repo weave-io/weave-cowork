@@ -28,9 +28,9 @@ const canAdminAgent = (ownerId: number | null) => store.isAdmin || ownerId === s
     <ul class="m-0 mb-5 list-none p-0" data-testid="people-list">
       <li v-for="m in people" :key="m.id" class="flex items-center gap-2.5 border-b border-border py-2" :data-person="m.handle">
         <MemberAvatar :member="m" size="sm" /><span class="font-medium">{{ m.displayName }}</span><span class="text-xs text-muted">@{{ m.handle }}</span>
-        <Badge variant="outline" class="rounded-[5px] border-border px-1.5 py-0 text-[11px] font-normal" :class="m.role === 'admin' && 'border-accent text-accent-text'">{{ m.role }}</Badge>
+        <Badge v-if="m.role === 'admin'" variant="outline" class="rounded-[5px] border-accent px-1.5 py-0 text-[11px] font-normal text-accent-text">admin</Badge>
         <span v-if="store.isAdmin && m.id !== store.meId" class="ml-auto flex gap-1.5">
-          <Button size="sm" variant="outline" data-testid="toggle-admin" @click="run(() => put(`/people/${m.id}/role`, { role: m.role === 'admin' ? 'member' : 'admin' }))">{{ m.role === 'admin' ? 'Make member' : 'Make admin' }}</Button>
+          <Button size="sm" variant="outline" data-testid="toggle-admin" @click="run(() => put(`/people/${m.id}/role`, { role: m.role === 'admin' ? 'member' : 'admin' }))">{{ m.role === 'admin' ? 'Remove admin' : 'Make admin' }}</Button>
           <Button size="sm" variant="outline" class="text-error-text" data-testid="remove-person" @click="run(() => del(`/people/${m.id}`), { title: `Remove ${m.displayName}?`, body: `They leave ${store.serverName}, and their agents go too.`, confirmLabel: 'Remove person' })">Remove</Button>
         </span>
       </li>
@@ -40,7 +40,7 @@ const canAdminAgent = (ownerId: number | null) => store.isAdmin || ownerId === s
     <ul class="m-0 list-none p-0" data-testid="agents-list">
       <li v-for="m in agents" :key="m.id" class="flex items-center gap-2.5 border-b border-border py-2" :data-agent="m.handle">
         <MemberAvatar :member="m" size="sm" status /><span class="font-medium">{{ m.displayName }}</span><AgentBadge />
-        <span class="flex items-center gap-1.5 text-xs text-muted"><StatusDot :state="m.online ? 'online' : 'offline'" />owned by {{ memberById(m.ownerId ?? 0)?.displayName }} · {{ m.online ? 'online' : m.connected ? 'offline' : 'not connected' }}</span>
+        <span class="flex items-center gap-1.5 text-xs text-muted"><StatusDot :state="m.online ? 'online' : 'offline'" />{{ m.placement === 'pool' ? 'team agent' : `owned by ${memberById(m.ownerId ?? 0)?.displayName}` }} · {{ m.online ? 'online' : m.connected ? 'offline' : 'not connected' }}</span>
         <span v-if="canAdminAgent(m.ownerId)" class="ml-auto flex gap-1.5">
           <Button size="sm" variant="outline" data-testid="agent-activity" @click="openModal('agent-activity', { id: m.id })">Activity</Button>
           <Button size="sm" variant="outline" data-testid="edit-agent" @click="openModal('edit-agent', { id: m.id })">Edit</Button>

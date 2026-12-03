@@ -13,7 +13,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { confirmAction } from '@/components/ui/confirm'
 
-// A project's settings: what isn't conversation. Its workspaces (and where agents cloned them), its people with their roles, its agents with
+// A project's settings: what isn't conversation. Its repositories and folders (and where agents cloned them), its people with their roles, its agents with
 // where they run, who they take work from and who they ask, and the rules in force. Leads and admins change it.
 interface Settings {
   id: number; name: string; about: string; role: 'lead' | 'member' | null; canEdit: boolean
@@ -39,7 +39,7 @@ onMounted(load)
 watch(() => [store.projects, store.channels, store.members], load)
 
 const leadNames = computed(() => (s.value?.people ?? []).filter(p => p.role === 'lead').map(p => memberById(p.id)?.displayName).filter(Boolean).join(' and '))
-const roleLine = computed(() => s.value?.role === 'lead' ? 'you lead it' : s.value?.role === 'member' ? "you're a member" : store.isAdmin ? "you're an admin" : '')
+const roleLine = computed(() => s.value?.role === 'lead' ? 'you lead it' : s.value?.role === 'member' ? "you're a contributor" : store.isAdmin ? "you're an admin" : '')
 const parts = (t: string) => t.split('`').map((text, i) => ({ text, code: i % 2 === 1 }))
 const hosts = (w: Settings['workspaces'][number]) => [...new Set(w.places.map(p => p.host).filter(Boolean))] as string[]
 
@@ -105,7 +105,7 @@ const addWorkspace = () => guard(async () => {
   adding.value = false; wsName.value = ''; wsUrl.value = ''; wsPath.value = ''; wsHost.value = ''
 })
 async function removeWorkspace(w: Settings['workspaces'][number]) {
-  if (!(await confirmAction({ title: `Remove ${w.name}?`, body: 'New threads won’t work on it. Clones and worktrees on runners stay where they are.', confirmLabel: 'Remove', destructive: true }))) return
+  if (!(await confirmAction({ title: `Remove ${w.name}?`, body: 'New threads won’t work on it. Clones and worktrees on machines stay where they are.', confirmLabel: 'Remove', destructive: true }))) return
   await guard(() => del(`/projects/${props.projectId}/workspaces/${w.id}`))
 }
 </script>
@@ -132,9 +132,9 @@ async function removeWorkspace(w: Settings['workspaces'][number]) {
 
         <!-- workspaces -->
         <div class="card" data-testid="workspaces">
-          <div class="card-head"><h3>Workspaces</h3><span class="desc">What agents work on. A thread gets its own worktree and branch.</span>
+          <div class="card-head"><h3>Repositories and folders</h3><span class="desc">What agents work on. Each thread gets its own workspace on a branch.</span>
             <Button v-if="s.canEdit && !adding" variant="outline" size="sm" class="ml-auto" data-testid="add-workspace" @click="adding = true"><Plus :size="14" />Add</Button></div>
-          <p v-if="!s.workspaces.length && !adding" class="row text-[13px] text-muted">No workspace: each thread gets an empty folder on its agent's machine.</p>
+          <p v-if="!s.workspaces.length && !adding" class="row text-[13px] text-muted">No repository or folder: each thread gets an empty workspace on its agent's machine.</p>
           <div v-for="w in s.workspaces" :key="w.id" class="row flex items-start gap-3" data-testid="workspace" :data-kind="w.kind">
             <span class="icon"><GitBranch v-if="w.kind === 'repository'" :size="15" /><Folder v-else :size="15" /></span>
             <div class="min-w-0 flex-1">
@@ -162,7 +162,7 @@ async function removeWorkspace(w: Settings['workspaces'][number]) {
               <template v-if="wsKind === 'repository'"><Input v-model="wsUrl" placeholder="git@github.com:lumen/checkout-app.git" aria-label="Repository" class="font-mono text-[12.5px]" /><Input v-model="wsBranch" aria-label="Branch" class="font-mono text-[12.5px]" /></template>
               <template v-else><Input v-model="wsPath" placeholder="/home/alex/shared/specs" aria-label="Folder" class="font-mono text-[12.5px]" /><Input v-model="wsHost" placeholder="build-01" aria-label="On" class="text-sm" /></template>
             </div>
-            <div class="flex justify-end gap-2"><Button type="button" variant="outline" size="sm" @click="adding = false">Cancel</Button><Button type="submit" size="sm">Add workspace</Button></div>
+            <div class="flex justify-end gap-2"><Button type="button" variant="outline" size="sm" @click="adding = false">Cancel</Button><Button type="submit" size="sm">Add</Button></div>
           </form>
         </div>
 
@@ -176,7 +176,7 @@ async function removeWorkspace(w: Settings['workspaces'][number]) {
           </div>
           <div class="row flex flex-wrap gap-1.5">
             <span v-for="p in s.people" :key="p.id" class="flex items-center gap-1.5 rounded-full border border-border py-0.5 pr-2 pl-1 text-[13px]" data-testid="person-chip" :data-person="memberById(p.id)?.handle" :data-role="p.role">
-              <MemberAvatar :member="memberById(p.id)" size="xs" />{{ memberById(p.id)?.displayName }}<span class="text-xs text-muted">{{ p.role }}</span>
+              <MemberAvatar :member="memberById(p.id)" size="xs" />{{ memberById(p.id)?.displayName }}<span class="text-xs text-muted">{{ p.role === 'member' ? 'contributor' : p.role }}</span>
               <button v-if="s.canEdit && p.id !== store.meId" type="button" class="grid size-4 place-items-center rounded-full text-muted hover:bg-text/10" :aria-label="`Remove ${memberById(p.id)?.displayName}`" @click="removePerson(p.id)"><X :size="11" /></button>
             </span>
           </div>
@@ -192,14 +192,14 @@ async function removeWorkspace(w: Settings['workspaces'][number]) {
               <thead><tr class="text-left text-xs text-muted"><th>Agent</th><th>Runs</th><th>Takes work from</th><th>Asks</th><th>Sandbox</th><th /></tr></thead>
               <tbody>
                 <tr v-for="a in s.agents" :key="a.id" :data-agent-row="a.handle">
-                  <td><span class="flex items-center gap-2"><MemberAvatar :member="memberById(a.id)" size="xs" status /><b class="font-medium">{{ a.handle }}</b><span class="text-xs text-muted">{{ a.placement === 'pool' ? 'team template' : `${a.ownerName}'s own` }}</span></span></td>
-                  <td><span class="flex items-center gap-1.5" data-testid="agent-runs"><StatusDot :state="a.online ? 'online' : 'offline'" />{{ a.placement === 'pool' ? `${a.pools?.length ? a.pools.join(', ') : 'a pool'}, a sandbox per thread` : a.runnerHost ? `${a.runnerHost}, pinned` : 'not connected yet' }}</span></td>
+                  <td><span class="flex items-center gap-2"><MemberAvatar :member="memberById(a.id)" size="xs" status /><b class="font-medium">{{ a.handle }}</b><span class="text-xs text-muted">{{ a.placement === 'pool' ? 'team agent' : `${a.ownerName}'s` }}</span></span></td>
+                  <td><span class="flex items-center gap-1.5" data-testid="agent-runs"><StatusDot :state="a.online ? 'online' : 'offline'" />{{ a.placement === 'pool' ? `${a.pools?.length ? a.pools.join(', ') : 'a pool'}, a sandbox per thread` : a.runnerHost ? `on ${a.runnerHost}` : 'not connected yet' }}</span></td>
                   <td>
                     <Select v-if="a.canChange" :model-value="a.takesWorkFrom" @update:model-value="setGrant(a.id, $event)">
                       <SelectTrigger class="h-7 w-auto gap-1 text-[13px]" :aria-label="`${a.handle} takes work from`" :data-testid="`grant-${a.handle}`"><SelectValue /></SelectTrigger>
-                      <SelectContent><SelectItem value="members" data-grant="members">Members</SelectItem><SelectItem value="owner" data-grant="owner">Only {{ a.ownerName }}</SelectItem></SelectContent>
+                      <SelectContent><SelectItem value="members" data-grant="members">Anyone in the project</SelectItem><SelectItem value="owner" data-grant="owner">Only {{ a.ownerName }}</SelectItem></SelectContent>
                     </Select>
-                    <span v-else>{{ a.takesWorkFrom === 'owner' ? `Only ${a.ownerName}` : 'Members' }}</span>
+                    <span v-else>{{ a.takesWorkFrom === 'owner' ? `Only ${a.ownerName}` : 'Anyone in the project' }}</span>
                   </td>
                   <td>{{ a.placement === 'pool' ? `Whoever started the thread, then ${leadNames || 'a lead'}` : a.ownerName }}</td>
                   <td><span class="pill" :class="!a.sandboxed && 'warn'" data-testid="sandbox-pill"><ShieldAlert v-if="!a.sandboxed" :size="11" />{{ a.sandboxed ? 'sandboxed' : 'unsandboxed' }}</span></td>
@@ -212,7 +212,7 @@ async function removeWorkspace(w: Settings['workspaces'][number]) {
 
         <!-- sandboxes: the network list and the setup command -->
         <div class="card" data-testid="project-sandboxes">
-          <div class="card-head"><h3>Sandboxes</h3><span class="desc">For team templates: what a thread's sandbox may reach, and what runs in it first</span></div>
+          <div class="card-head"><h3>Sandboxes</h3><span class="desc">For team agents: what a thread's sandbox may reach, and what runs in it first</span></div>
           <div class="row">
             <div class="mb-1 text-[13px] font-medium">Network for sandboxes</div>
             <p class="m-0 mb-2 text-xs text-muted">A sandbox has no network of its own. It reaches the server and its model gateway, these hosts, and anything someone allows when it asks.</p>
@@ -231,14 +231,14 @@ async function removeWorkspace(w: Settings['workspaces'][number]) {
           </div>
         </div>
 
-        <!-- budget for team templates -->
+        <!-- budget for team agents -->
         <div class="card" data-testid="project-budget">
           <div class="card-head"><h3>Budget</h3><span class="desc">{{ s.locked.budget.month }}</span><span class="ml-auto font-mono text-[13px] tabular-nums" data-testid="budget-used">{{ meter?.label }}</span></div>
           <div class="row">
             <div class="flex h-2.5 overflow-hidden rounded-full bg-text/8" role="img" :aria-label="meter?.label"><i v-for="(p, i) in meter?.parts ?? []" :key="p.handle" class="block h-full" :style="{ width: p.pct + '%', background: ['var(--accent)', 'var(--running)', 'var(--idle)'][i % 3] }" /></div>
             <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
               <span v-for="(p, i) in meter?.parts ?? []" :key="p.handle" class="flex items-center gap-1.5"><i class="inline-block size-2 rounded-full" :style="{ background: ['var(--accent)', 'var(--running)', 'var(--idle)'][i % 3] }" />{{ p.handle }} {{ p.text }}</span>
-              <span>Pinned agents use their owners' own access: not counted.</span>
+              <span>Personal agents use their owners' own access: not counted.</span>
             </div>
             <form class="mt-3 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2" @submit.prevent="saveBudget">
               <label class="text-xs text-muted">A month, tokens<Input v-model="caps.monthTokens" name="monthTokens" :disabled="!s.canEdit" placeholder="no cap" class="mt-1 h-8 font-mono text-[12.5px]" /></label>
@@ -256,7 +256,7 @@ async function removeWorkspace(w: Settings['workspaces'][number]) {
 
         <!-- rules -->
         <div class="card" data-testid="project-rules">
-          <div class="card-head"><h3>Rules</h3><span class="desc">The same on every runner</span></div>
+          <div class="card-head"><h3>Rules</h3><span class="desc">The same wherever its agents run</span></div>
           <ul class="row m-0 flex list-none flex-col gap-1.5 text-[13px]">
             <li v-for="(r, i) in s.rules" :key="i" class="flex gap-2" data-testid="rule"><span class="mt-[7px] size-1.5 shrink-0 rounded-full bg-muted" /><span><template v-for="(p, j) in parts(r)" :key="j"><code v-if="p.code" class="code">{{ p.text }}</code><template v-else>{{ p.text }}</template></template></span></li>
           </ul>

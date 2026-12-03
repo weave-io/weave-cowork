@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorNote } from '@/components/ui/error-note'
 import { Spinner } from '@/components/ui/spinner'
 
-// Where agents run: the runners people connected (one per pinned agent) and the pools that start a sandbox per thread for team templates.
+// Where agents run: the machines people connected for their personal agents (a row per agent's runner) and the pools that start a sandbox per thread for team agents.
 // Admins add a pool here: a one-time code and the command to run on the pool's machine.
 interface Where {
   runners: { agentId: number; handle: string; host: string | null; online: boolean; connected: boolean; owner: string | null }[]
@@ -32,7 +32,7 @@ async function copy() { try { await navigator.clipboard.writeText(adding.value!.
 const memory = (mb: number | null) => mb == null ? '' : mb >= 1024 && mb % 1024 === 0 ? `${mb / 1024} GB` : `${mb} MB`
 </script>
 <template>
-  <AppDialog title="Where agents run" description="Runners people connect for their own agents, and pools that start a sandbox per thread for team templates." wide @close="closeModal">
+  <AppDialog title="Where agents run" description="Machines people connect for their personal agents, and pools that start a sandbox per thread for team agents." wide @close="closeModal">
     <Spinner v-if="!w && !error" />
     <template v-if="w">
       <div class="mb-1 flex items-center gap-2">
@@ -45,7 +45,7 @@ const memory = (mb: number | null) => mb == null ? '' : mb >= 1024 && mb % 1024 
         <p class="mb-0 mt-2 flex items-center gap-2 text-[13px] text-muted"><StatusDot state="waiting" />Waiting for {{ adding.name }} to connect…</p>
       </div>
       <p v-if="added" class="mt-0 mb-3 flex items-center gap-2 text-[13px] font-semibold" data-testid="pool-connected"><StatusDot state="online" />{{ added.name }} is connected with {{ added.slots }} slots</p>
-      <EmptyState v-if="!w.pools.some(p => p.enrolled)" compact bordered title="No pools yet" description="A pool starts a sandbox for each thread of a team template. Add one to use templates." />
+      <EmptyState v-if="!w.pools.some(p => p.enrolled)" compact bordered title="No pools yet" description="A pool starts a sandbox for each thread of a team agent. Add one to use team agents." />
       <ul class="m-0 mb-5 list-none p-0" data-testid="pools">
         <li v-for="p in w.pools.filter(x => x.enrolled)" :key="p.id" class="border-b border-border py-2.5" :data-pool="p.name">
           <div class="flex flex-wrap items-center gap-2.5">
@@ -63,8 +63,8 @@ const memory = (mb: number | null) => mb == null ? '' : mb >= 1024 && mb % 1024 
         </li>
       </ul>
 
-      <h3 class="m-0 mb-1 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">Runners — {{ w.runners.length }}</h3>
-      <EmptyState v-if="!w.runners.length" compact bordered title="No runners" description="A runner is what someone connects for an agent of their own (Invite an agent)." />
+      <h3 class="m-0 mb-1 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">Machines — {{ w.runners.length }}</h3>
+      <EmptyState v-if="!w.runners.length" compact bordered title="No machines" description="Someone connects their machine for a personal agent of their own (Invite an agent)." />
       <ul class="m-0 list-none p-0" data-testid="runners">
         <li v-for="r in w.runners" :key="r.agentId" class="flex items-center gap-2.5 border-b border-border py-2" :data-runner="r.handle">
           <Server :size="15" class="text-muted" aria-hidden="true" />

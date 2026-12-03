@@ -38,17 +38,17 @@ async function save() {
       <Field name="displayName" label="Display name" v-model="displayName" />
       <Field name="about" label="About" v-model="about" />
       <Field name="instructions" label="Instructions" v-model="instructions" textarea />
-      <Field name="harness" label="Harness command" v-model="harness" mono hint="Any ACP agent: opencode acp, copilot --acp, …" />
+      <Field name="harness" label="Harness command" v-model="harness" mono hint="Any harness that speaks ACP: opencode acp, copilot --acp, …" />
       <template v-if="template">
         <Field name="image" label="Sandbox image" v-model="image" mono hint="What each thread's sandbox starts from." />
         <Field name="model" label="Model" v-model="model" mono hint="What it asks CoWork's gateway for." />
       </template>
-      <Field v-else name="workspace" label="Workspace folder" v-model="workspace" mono hint="A folder on the runner's machine." />
+      <Field v-else name="workspace" label="Agent folder" v-model="workspace" mono hint="Where it works on its machine, for threads outside a project." />
       <div class="mb-4 flex items-start gap-3">
         <Switch :model-value="recordOutput" data-testid="record-tool-output" aria-label="Record full tool output" @update:model-value="recordOutput = $event" />
         <div class="text-[13px]">
           <div class="font-medium text-foreground">Record full tool output</div>
-          <div class="text-muted">Off: CoWork keeps what each tool was asked to do, how much it printed and a fingerprint of it. On: it also keeps the text (up to 64 kB per call), which can include secrets from the runner's machine.</div>
+          <div class="text-muted">Off: CoWork keeps what each tool was asked to do, how much it printed and a fingerprint of it. On: it also keeps the text (up to 64 kB per call), which can include secrets from its machine's machine.</div>
         </div>
       </div>
       <ErrorNote v-if="error" :message="error" class="mb-3" />

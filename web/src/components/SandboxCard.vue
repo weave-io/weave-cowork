@@ -5,7 +5,7 @@ import type { Post, SandboxStep } from '../types'
 import { memberById } from '../store'
 import { Spinner } from '@/components/ui/spinner'
 
-// A team template's sandbox starting for a thread (step 4 of mockups/cowork/projects.html): the pool picked, the sandbox started, the
+// A team agent's sandbox starting for a thread (step 4 of mockups/cowork/projects.html): the pool picked, the sandbox started, the
 // workspace ready, the harness starting. The server writes the rows as the pool reports; the card says when it stopped and why.
 const props = defineProps<{ post: Post }>()
 const meta = computed(() => props.post.meta ?? {})

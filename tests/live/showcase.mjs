@@ -3,7 +3,7 @@
 //
 // What it makes: Lumen Labs, set up by Alex Morgan (admin); Rosa Delgado, Sam Okafor and Priya Nair join with invite links. Two projects:
 // Checkout app (a small invented repository with the one-cent VAT bug; #checkout-app, #checkout-alerts and 🔊 checkout-standup) and Research
-// (no repository; #research), and #general outside them. Two agents, both real OpenCode 2.4.1: researcher, a team template that runs in a
+// (no repository; #research), and #general outside them. Two agents, both real OpenCode 2.4.1: researcher, a team agent that runs in a
 // sandbox per thread on a real pool, and reviewer, Alex's own agent on a real runner started with --host build-01. People talk in channels,
 // agents do real work in threads (a report shown on the canvas and changed to v2, code explained with tool rows, a host asked for and allowed
 // once, a thread resolved with an outcome, one left waiting, one photographed while it works), three people meet in a voice room.
@@ -177,7 +177,7 @@ const openTurn = (thread) => sql(`select count(*) from open_turns where thread_i
 const toBottom = (p, where = 'thread-view') => p.evaluate((w) => { for (const el of document.querySelectorAll(`[data-testid=${w}] .thin-scrollbar`)) el.scrollTop = el.scrollHeight }, where)
 const fullView = async (p, channelName, thread) => { await p.goto(`${BASE}/c/${chan(channelName)}/threads/${thread}`); await p.waitForSelector('[data-testid=thread-view]') }
 const quickLook = async (p, channelName, thread) => { await p.goto(`${BASE}/c/${chan(channelName)}/t/${thread}`); await p.waitForSelector('[data-testid=thread-panel]') }
-// a template's own asks (an edit, say) go to whoever started the thread: they allow them, never a host it wants to reach
+// a team agent's own asks (an edit, say) go to whoever started the thread: they allow them, never a host it wants to reach
 async function allowEdits(p) {
   const btn = p.locator('[data-testid=thread-view] [data-testid=ask-card]:not(:has([data-testid=ask-egress])) button[data-answer]')
   const n = await btn.count()
@@ -202,7 +202,7 @@ try {
   await join(r, 'rosa'); await join(s, 'sam'); await join(pr, 'priya')
   ok('Lumen Labs: Alex Morgan set it up; Rosa Delgado, Sam Okafor and Priya Nair joined with invite links')
 
-  // --- where agents run: a pool, the models, then researcher (a template) and reviewer (Alex's own, on build-01) ---
+  // --- where agents run: a pool, the models, then researcher (a team agent) and reviewer (Alex's own, on build-01) ---
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-where]'); await a.click('[data-testid=add-pool]')
   const command = clean(await a.textContent('[data-testid=pool-command]'))
   const poolArgs = command.split(' ').slice(1)
@@ -227,7 +227,7 @@ try {
   const parts = clean(await a.textContent('[data-testid=runner-command]')).split(' ')
   runner = spawnLogged(['connect', BASE, '--code', parts[parts.length - 1], '--host', 'build-01'], { ...SCRATCH.env, PATH: `${dirname(OPENCODE)}:${process.env.PATH}` }, 'runner')
   await a.waitForSelector('[data-testid=agent-connected]', { timeout: 30000 }); await a.click('button:has-text("Skip")')
-  ok('pool-01 on build-02 (4 slots), models through the gateway, researcher (a team template) and reviewer (Alex\'s, on build-01)')
+  ok('pool-01 on build-02 (4 slots), models through the gateway, researcher (a team agent) and reviewer (Alex\'s, on build-01)')
 
   // --- projects: Checkout app from the repository, with its network list, setup and budget; Research with nothing yet ---
   await a.click('[data-testid=new-project]')

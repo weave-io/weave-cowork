@@ -36,7 +36,7 @@ public static class Boundary
             ORDER BY pm.role='lead' DESC, m.display_name", new { p = project.Id }).ToList();
         lines.Add(new("takesWorkFrom", "Takes work from", takesWorkFrom == "owner"
             ? $"Only {ownerName}. Anyone else who mentions it gets a short reply: \"{agent.Handle} only takes work from {ownerName}.\""
-            : $"Members of {project.Name}: {Projects.List(people)}."));
+            : $"Anyone in {project.Name}: {Projects.List(people)}."));
 
         if (agent.IsTemplate) return Template(c, project, agent, takesWorkFrom, lines, ownerName, idleSeconds);
 
@@ -45,7 +45,7 @@ public static class Boundary
         var chosen = Projects.WorkspaceFor(all, host);
         var unreachable = all.Where(w => w.Kind == "folder" && !w.ReachableFrom(host)).ToList();
         string works;
-        if (chosen is null) works = $"No workspace it can use: each thread gets an empty folder on {machine}.";
+        if (chosen is null) works = $"No repository or folder it can use: each thread gets an empty workspace on {machine}.";
         else if (chosen.Kind == "repository")
             works = $"`{chosen.Name}` (`{chosen.Url}`, branch `{chosen.Branch}`), cloned on {machine}, in a worktree per thread on its own `cowork/<thread>` branch. A hook refuses pushes to `{chosen.Branch}`.";
         else works = $"`{chosen.Name}`, the folder `{chosen.Path}` on {chosen.Host}: a worktree per thread on its own `cowork/<thread>` branch if it's a git folder, else the folder itself.";

@@ -35,10 +35,10 @@ public static partial class Api
             if (template)
             {
                 // a team template runs on the server's pools and spends the server's model access: an admin makes it
-                using (var c = db.Open()) if (!Access.IsAdmin(c, me)) return Err(403, "Only admins can make a team template.");
+                using (var c = db.Open()) if (!Access.IsAdmin(c, me)) return Err(403, "Only admins can add a team agent.");
                 if (string.IsNullOrWhiteSpace(b.Model)) return Err(400, "Pick the model it asks the gateway for.");
             }
-            else if (string.IsNullOrWhiteSpace(b.Workspace)) return Err(400, "Add the workspace folder the agent works in.");
+            else if (string.IsNullOrWhiteSpace(b.Workspace)) return Err(400, "Add the agent folder it works in.");
             var code = Tokens.NewCode();
             long id = 0; var taken = false;
             store.Append(d =>
@@ -93,7 +93,7 @@ public static partial class Api
                 if (!CanAdminAgent(c, id, me)) return Err(403, "Only the agent's owner or an admin can do that.");
                 template = Q.Member(c, id)!.IsTemplate;
             }
-            if (!template && string.IsNullOrWhiteSpace(b.Workspace)) return Err(400, "Add the workspace folder the agent works in.");
+            if (!template && string.IsNullOrWhiteSpace(b.Workspace)) return Err(400, "Add the agent folder it works in.");
             store.Append(new[] { new NewEvent($"agent-{id}", "AgentEdited", new
             {
                 agentId = id, displayName = string.IsNullOrWhiteSpace(b.DisplayName) ? null : b.DisplayName.Trim(), about = b.About ?? "", instructions = b.Instructions ?? "",

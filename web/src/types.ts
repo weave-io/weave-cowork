@@ -2,7 +2,7 @@ export interface Member {
   id: number; kind: 'person' | 'agent'; handle: string; displayName: string; removed: boolean
   role: 'admin' | 'member' | null; ownerId: number | null; about: string | null; online: boolean
   harnessCommand: string[] | null; workspace: string | null; runnerHost: string | null; connected: boolean
-  /** agents: 'runner' (its owner connects a runner) or 'pool' (a team template: a sandbox per thread on a pool) */
+  /** agents: 'runner' (a personal agent: its owner's runner on their machine) or 'pool' (a team agent: a sandbox per thread on a pool); stored names */
   placement?: 'runner' | 'pool' | null; image?: string | null; model?: string | null
 }
 export interface Channel {
@@ -18,7 +18,7 @@ export interface Boundary {
   project: { id: number; name: string }
   agent: { id: number; handle: string; displayName: string; about: string; ownerId: number; ownerName: string; runnerHost: string | null; online: boolean; harnessCommand: string[] }
   takesWorkFrom: 'owner' | 'members'; inProject: boolean; sandboxed: boolean; lines: BoundaryLine[]; warning: string
-  /** a team template's boundary: what its sandbox means, said once */
+  /** a team agent's boundary: what its sandbox means, said once */
   note?: string
 }
 export interface Post {
@@ -41,11 +41,11 @@ export interface ThreadAgent {
   /** where the thread's work happens, as the agent's runner reported it */
   workspace?: { place: 'worktree' | 'folder' | 'scratch' | 'agent' | 'sandbox'; branch: string | null; host: string | null; sandboxed: boolean } | null
   placement?: 'runner' | 'pool'
-  /** a team template's sandbox for this thread: its state and its pool */
+  /** a team agent's sandbox for this thread: its state and its pool */
   sandbox?: { state: SandboxState; pool: string | null; starts: number } | null
   /** Pause all agents: who paused this thread's project */
   pausedBy?: string | null
-  /** what a template's thread has used through the gateway */
+  /** what a team agent's thread has used through the gateway */
   usage?: { calls: number; tokens: number; cost: number | null } | null
 }
 export type SandboxState = 'waiting' | 'starting' | 'resuming' | 'running' | 'suspending' | 'suspended' | 'failed' | 'deleted'

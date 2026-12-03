@@ -126,7 +126,7 @@ try {
   await shots(a, '2-server-settings')
   await a.keyboard.press('Escape')
 
-  // --- 3. a team template, researcher, on a pool; Checkout app from the repository with Rosa and Sam; researcher enabled there ---
+  // --- 3. a team agent, researcher, on a pool; Checkout app from the repository with Rosa and Sam; researcher enabled there ---
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
   await a.click('[data-testid=runs-on-pool]')
   await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Reads the code and the web, and compares options')
@@ -192,7 +192,7 @@ try {
   const rosaAnswer = sql(`select group_concat(body, ' ') from posts where thread_id=${rosaThread} and kind='text' and author_id=(select id from members where handle='researcher')`)[0][0] ?? ''
   expect(/roundTax/.test(rosaAnswer), 'researcher answers from the file: ' + rosaAnswer.slice(0, 140))
   const where = clean(await r.textContent('[data-testid=thread-panel] [data-testid=session-line]'))
-  expect(where.includes('team template') && where.includes('sandbox on pool-01') && where.includes('cowork/') && where.includes('started by Rosa'), 'the session line: ' + where.replace(/\s*(idle|working…)$/, ''))
+  expect(where.includes('team agent') && where.includes('sandbox on pool-01') && where.includes('cowork/') && where.includes('started by Rosa'), 'the session line: ' + where.replace(/\s*(idle|working…)$/, ''))
   await r.waitForFunction(() => /idle/.test(document.querySelector('[data-testid=thread-panel] [data-testid=agent-status]')?.textContent ?? ''), null, { timeout: 20000 })
   await shots(r, '7-thread-answer')
   expect(sql(`select count(*) from thread_agents where thread_id=${rosaThread} and place='sandbox' and host='pool-01' and sandboxed=1`)[0][0] === 1, 'the thread\'s workspace: in a sandbox on pool-01')
