@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork ideas: put them in order</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --main-bg: #F3F2EF; --panel-bg: #FFFFFF; --card-bg: #FAF9F7; --border: rgba(26,25,24,.09); --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --ok: #15803d; --ok-bg: rgba(22,163,74,.1); --warn: #a85a05; --warn-bg: rgba(217,119,6,.1); --bad: #B92323; --bad-bg: rgba(220,38,38,.08);
+  --hover: rgba(26,25,24,.05); --r-btn: 8px; --r-card: 10px; --t: 150ms ease-out;
+  --sans: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  --c-person: #D95A3A; --c-agent: #5B6EC7; --c-runner: #0f9b8e; --c-server: #8b5cf6; --c-ext: #a16207;
+  --code-bg: #0b0b0e;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20; --border: rgba(255,255,255,.075); --text: #e8e8ec; --muted: #8e8e9a;
+    --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+    --ok: #22c55e; --ok-bg: rgba(34,197,94,.12); --warn: #f59e0b; --warn-bg: rgba(245,158,11,.12); --bad: #EF5E5F; --bad-bg: rgba(239,68,68,.12); --hover: rgba(255,255,255,.045);
+    --c-person: #DE6E52; --c-agent: #8284F4; --c-runner: #2dd4bf; --c-server: #a78bfa; --c-ext: #eab308; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.6 var(--sans); }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+a { color: var(--accent-text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.page { max-width: 1100px; margin: 0 auto; padding: 28px 16px 80px; }
+.eyebrow { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+h1 { font-size: 27px; font-weight: 600; margin: 4px 0 6px; letter-spacing: -.01em; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0; max-width: 820px; }
+nav.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 22px 0 24px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--main-bg); z-index: 2; }
+nav.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 9px 12px; color: var(--muted); cursor: pointer; font: inherit; font-weight: 500; transition: color var(--t); }
+nav.tabs button:hover { color: var(--text); }
+nav.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+section[hidden] { display: none; }
+h2 { font-size: 19px; font-weight: 600; margin: 30px 0 10px; text-wrap: balance; }
+section > h2:first-child { margin-top: 0; }
+h3 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+p { max-width: 860px; }
+.lead { font-size: 15.5px; max-width: 860px; }
+.muted { color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; }
+.card { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 15px 17px; min-width: 0; }
+.card p { margin: 6px 0; } .card ul { margin: 6px 0 0; padding-left: 18px; } .card li { margin: 3px 0; }
+.card.hl { border-color: var(--accent); }
+.pill { display: inline-block; white-space: nowrap; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); } .pill.warn { background: var(--warn-bg); color: var(--warn); } .pill.bad { background: var(--bad-bg); color: var(--bad); } .pill.info { background: var(--accent-dim); color: var(--accent-text); } .pill.quiet { background: var(--hover); color: var(--muted); }
+.tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--panel-bg); }
+table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--hover); }
+tr:last-child td { border-bottom: 0; }
+.ans { display: grid; grid-template-columns: 230px minmax(0,1fr); gap: 6px 18px; padding: 13px 0; border-top: 1px solid var(--border); }
+.ans:first-of-type { border-top: 0; }
+.ans .qq { font-weight: 600; }
+.ans p { margin: 0 0 4px; }
+.ans .go { font-size: 12.5px; }
+pre { background: var(--code-bg); color: #d6d6de; border-radius: var(--r-btn); padding: 12px 14px; font: 12px/1.55 var(--mono); overflow-x: auto; margin: 8px 0; }
+pre .c { color: #697098; } pre .k { color: #c792ea; } pre .s { color: #c3e88d; } pre .f { color: #82aaff; }
+.q { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 13px 16px; margin: 10px 0; }
+.opt { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 6px; margin: 4px 0; }
+.opt.best b:first-child { color: var(--ok); }
+.rec { color: var(--ok); font-weight: 600; font-size: 12px; white-space: nowrap; }
+.callout { border-left: 3px solid var(--accent); background: var(--accent-dim); padding: 10px 14px; border-radius: 0 var(--r-btn) var(--r-btn) 0; margin: 12px 0; max-width: 880px; }
+.callout p { margin: 3px 0; }
+.callout.warn { border-left-color: var(--warn); background: var(--warn-bg); }
+.src { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.layers { display: grid; gap: 6px; max-width: 900px; }
+.layer { display: grid; grid-template-columns: 170px minmax(0,1fr); gap: 14px; align-items: center; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 10px 14px; }
+.layer b { font-weight: 600; }
+.layer .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px; background: var(--card-bg); white-space: nowrap; }
+.chip.ours { border-color: var(--accent); color: var(--accent-text); }
+.layer.mid { border-color: var(--accent); background: var(--accent-dim); }
+.verbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.verb { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-btn); padding: 8px 11px; font-size: 13px; }
+.verb code { font-size: 12px; }
+.verb div { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+ol.slices { padding-left: 0; list-style: none; counter-reset: s; display: grid; gap: 8px; margin: 10px 0; }
+ol.slices li { counter-increment: s; display: grid; grid-template-columns: 30px minmax(0,1fr); gap: 10px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 11px 14px; }
+ol.slices li::before { content: counter(s); width: 24px; height: 24px; border-radius: 50%; background: var(--accent-dim); color: var(--accent-text); display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
+.gap td:first-child { white-space: nowrap; }
+@media (max-width: 860px) {
+  .grid2, .grid3 { grid-template-columns: minmax(0,1fr); }
+  .ans, .layer { grid-template-columns: minmax(0,1fr); gap: 4px; }
+}
+.stage { display: grid; grid-template-columns: 34px minmax(0,1fr); gap: 12px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 13px 16px; }
+.stage.now { border-color: var(--accent); }
+.stage .n { width: 28px; height: 28px; border-radius: 50%; background: var(--hover); color: var(--muted); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.stage.now .n { background: var(--accent); color: #fff; }
+.stage p { margin: 3px 0 0; color: var(--muted); font-size: 13.5px; }
+.stages { display: grid; gap: 8px; max-width: 900px; }
+.brief { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 15px 18px; margin: 12px 0; max-width: 940px; }
+.brief h3 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 15.5px; }
+.brief h3 .id { font-family: var(--mono); font-size: 12px; color: var(--accent-text); }
+.brief .demo { border-left: 3px solid var(--accent); padding: 2px 0 2px 12px; margin: 8px 0; font-size: 14px; }
+.brief dl { display: grid; grid-template-columns: 120px minmax(0,1fr); gap: 4px 14px; margin: 8px 0 0; font-size: 13.5px; }
+.brief dt { color: var(--muted); font-weight: 600; font-size: 12.5px; padding-top: 1px; }
+.brief dd { margin: 0; }
+.brief dd ul { margin: 0; padding-left: 18px; } .brief dd li { margin: 2px 0; }
+@media (max-width: 860px) { .brief dl { grid-template-columns: minmax(0,1fr); } .brief dt { padding-top: 6px; } }
+</style>
+<style>
+ol.ideas { list-style: none; padding: 0; margin: 16px 0; display: grid; gap: 8px; max-width: 940px; }
+ol.ideas li { display: grid; grid-template-columns: 34px minmax(0,1fr) auto; gap: 12px; align-items: start; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 12px 14px; cursor: grab; transition: border-color var(--t), opacity var(--t); }
+ol.ideas li.dragging { opacity: .45; }
+ol.ideas li.over { border-color: var(--accent); }
+ol.ideas li.moved { border-color: var(--accent); }
+.rank { width: 28px; height: 28px; border-radius: 50%; background: var(--accent-dim); color: var(--accent-text); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.it h3 { margin: 2px 0 4px; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.it p { margin: 0; font-size: 13.5px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.moves { display: flex; flex-direction: column; gap: 4px; }
+.moves button { width: 30px; height: 26px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); border-radius: 6px; cursor: pointer; font: inherit; line-height: 1; }
+.moves button:hover { background: var(--hover); }
+.moves button:disabled { opacity: .35; cursor: default; }
+.bar { position: sticky; bottom: 0; background: var(--main-bg); border-top: 1px solid var(--border); padding: 12px 0; margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; max-width: 940px; }
+.btn { border: 0; border-radius: var(--r-btn); padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+.btn.primary { background: var(--accent); color: #fff; }
+.btn.quiet { background: var(--hover); color: var(--text); }
+.cutline { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; }
+@media (max-width: 860px) { ol.ideas li { grid-template-columns: 28px minmax(0,1fr); } .moves { grid-column: 2; flex-direction: row; } }
+</style></head>
+<body><div class="page">
+  <div class="eyebrow">Weave CoWork · ideas · 3 December 2026</div>
+  <h1>Put the ideas in order</h1>
+  <p class="sub">All 15 ideas in <code>ideas/</code>. Drag them, or use the arrows, so the most important is at the top, then send the order. The starting order is the plan you already agreed (stages 1 to 4), then the rest by what builds on what: tasks, triggers and syncing all need thread states and labels first. <b>Seed</b> means written down and nothing checked yet; <b>prototype</b> means there's a clickable prototype and its unknowns are written up.</p>
+  <ol class="ideas" id="list"></ol>
+  <div class="bar">
+    <button class="btn primary" id="send">Send this order</button>
+    <button class="btn quiet" id="reset">Back to the starting order</button>
+    <span class="muted" id="state"></span>
+  </div>
+</div>
+<script>
+const START = [{"id": "pools-for-every-cloud", "title": "Pools for every cloud", "status": "prototype", "ctx": "Sandboxing", "one": "A team runs its sandboxes wherever it wants (its own machines, any Kubernetes, AWS Fargate, Azure, E2B or Modal) through pools that speak the pool protocol, with SDKs that make a new pool only its cloud calls.", "rel": "", "plan": "Plan: stage 1 \u00b7 brief 1.1 being built", "links": "<a href=\"foundations.html\" target=\"_blank\">prototype (foundations)</a>"}, {"id": "messages-never-lost", "title": "Messages that never get lost", "status": "prototype", "ctx": "Conversation", "one": "Nothing anyone writes is ever lost, and the app always says what state a message is in: sending, waiting to send, or didn&#x27;t send with Try again.", "rel": "CI and deployments that post as themselves, CoWork from your own harness and shell", "plan": "Plan: stage 2 \u00b7 first fix merged (#13)", "links": "<a href=\"foundations.html\" target=\"_blank\">prototype (foundations)</a>"}, {"id": "knowing-whos-there", "title": "Knowing who's there", "status": "prototype", "ctx": "Conversation, Voice", "one": "Push notifications, presence, what agents are doing, typing indicators, and speed budgets with tests that fail when the app gets slower.", "rel": "Thread states and labels you can wait on", "plan": "Plan: stage 3", "links": "<a href=\"foundations.html\" target=\"_blank\">prototype (foundations)</a>"}, {"id": "calls-in-threads", "title": "Calls and screens in any thread", "status": "prototype", "ctx": "Voice, Agents", "one": "A call in any thread, with camera and screen sharing, pointers and drawing; agents that listen and answer by name; an agent that shares the browser in its sandbox; and notes from scribe afterwards.", "rel": "", "plan": "Plan: stage 4", "links": "<a href=\"foundations.html\" target=\"_blank\">prototype (foundations)</a>"}, {"id": "thread-states-and-labels", "title": "Thread states and labels you can wait on", "status": "seed", "ctx": "Conversation", "one": "Every thread shows one clear state, and carries labels (<code>key=value</code>) that people filter by and agents wait on.", "rel": "Threads that sync with GitHub, Slack and Linear, Tasks", "plan": "", "links": ""}, {"id": "tasks", "title": "Tasks: threads that agents take from a queue", "status": "seed", "ctx": "Conversation, Agents, Runners", "one": "A thread can be a task with a state CoWork keeps, so team agents take ready tasks from a project&#x27;s queue, one agent per task, and a task can wait for others to finish.", "rel": "", "plan": "", "links": ""}, {"id": "agents-that-start-themselves", "title": "Agents that start themselves", "status": "seed", "ctx": "Agents, Conversation", "one": "A team agent can start a thread when something matching arrives in a channel, or at a set time, without anyone mentioning it.", "rel": "", "plan": "", "links": ""}, {"id": "your-own-harness", "title": "CoWork from your own harness and shell", "status": "prototype", "ctx": "Identity, Conversation", "one": "People use CoWork from Claude Code, OpenCode, Codex or Pi on their own machine, as themselves, through CoWork&#x27;s MCP server with OAuth, and from scripts through a <code>cowork</code> CLI that can wait for a reply.", "rel": "CoWork's MCP server on the current revision", "plan": "", "links": "<a href=\"collab.html\" target=\"_blank\">prototype (collab)</a>"}, {"id": "mcp-current-revision", "title": "CoWork's MCP server on the current revision", "status": "seed", "ctx": "Runners, Agents", "one": "Move CoWork&#x27;s <code>/mcp</code> to MCP&#x27;s 2026-07-28 revision while keeping the older one working, and show asks and artifact previews inside other hosts through MCP Apps.", "rel": "CoWork from your own harness and shell", "plan": "", "links": ""}, {"id": "quotes-and-notes", "title": "Quotes and notes on the canvas", "status": "prototype", "ctx": "Artifacts, Conversation", "one": "People select text on a page, in code or in an opened document, and highlight it, comment on it, quote it in the thread or ask the agent about it; notes follow their text to the next version.", "rel": "", "plan": "", "links": "<a href=\"collab.html\" target=\"_blank\">prototype (collab)</a>"}, {"id": "documents-and-connections", "title": "Documents through connections", "status": "prototype", "ctx": "Projects, Artifacts, Sandboxing", "one": "A pasted link to a Google Doc, a Notion page or a GitHub issue becomes a document card that says whose access it&#x27;s read through, and agents read it live through CoWork&#x27;s MCP gateway, so no token ever enters a sandbox.", "rel": "", "plan": "", "links": "<a href=\"collab.html\" target=\"_blank\">prototype (collab)</a>"}, {"id": "sync-with-other-tools", "title": "Threads that sync with GitHub, Slack and Linear", "status": "seed", "ctx": "Conversation, Identity", "one": "A channel can be linked to a GitHub repository, a Slack channel or a Linear team, so issues, pull requests and conversations there become CoWork threads, replies reach both sides, and a pull request&#x27;s state shows on its thread as labels agents can wait on.", "rel": "Thread states and labels you can wait on", "plan": "", "links": ""}, {"id": "ci-and-deployments-post", "title": "CI and deployments that post as themselves", "status": "seed", "ctx": "Identity, Conversation", "one": "A CI run, a deployment or any service with its own OIDC token can post in the channels it&#x27;s allowed into, with no secret stored anywhere: CoWork trusts its issuer, and a grant says what it may do where.", "rel": "Agents that start themselves", "plan": "", "links": ""}, {"id": "scribe-and-the-library", "title": "scribe and the library", "status": "prototype", "ctx": "Agents, Artifacts", "one": "A team agent called scribe reads finished threads, notes and quotes across the projects it&#x27;s added to, and keeps a library of topics, decisions and digests, so the next person finds the decision instead of the argument about it.", "rel": "Agents that start themselves", "plan": "", "links": "<a href=\"collab.html\" target=\"_blank\">prototype (collab)</a>"}, {"id": "thousands-of-threads", "title": "Thousands of threads", "status": "prototype", "ctx": "Sandboxing, Runners", "one": "CoWork keeps working at 2,000 threads a day: a person waiting is served first, untrusted code runs in a stronger sandbox, and a cloud pool takes the overflow.", "rel": "", "plan": "", "links": "<a href=\"collab.html\" target=\"_blank\">prototype (collab)</a>"}];
+let items = START.slice();
+const list = document.getElementById('list');
+const moved = new Set();
+function render() {
+  list.innerHTML = '';
+  items.forEach((it, i) => {
+    const li = document.createElement('li'); li.draggable = true; li.dataset.id = it.id;
+    if (moved.has(it.id)) li.classList.add('moved');
+    li.innerHTML = `<div class="rank">${i + 1}</div>
+      <div class="it"><h3>${it.title} <span class="pill ${it.status === 'seed' ? 'quiet' : 'info'}">${it.status}</span>${it.plan ? ` <span class="pill ok">${it.plan}</span>` : ''}</h3>
+      <p>${it.one}</p>
+      <div class="meta"><span>${it.ctx}</span>${it.rel ? `<span>Related: ${it.rel}</span>` : ''}${it.links ? `<span>${it.links}</span>` : ''}<span><code>ideas/${it.id}/</code></span></div></div>
+      <div class="moves"><button aria-label="Move up" ${i === 0 ? 'disabled' : ''} data-move="-1">↑</button><button aria-label="Move down" ${i === items.length - 1 ? 'disabled' : ''} data-move="1">↓</button></div>`;
+    li.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); move(i, i + Number(b.dataset.move)); }));
+    li.addEventListener('dragstart', e => { li.classList.add('dragging'); e.dataTransfer.setData('text/plain', String(i)); });
+    li.addEventListener('dragend', () => li.classList.remove('dragging'));
+    li.addEventListener('dragover', e => { e.preventDefault(); li.classList.add('over'); });
+    li.addEventListener('dragleave', () => li.classList.remove('over'));
+    li.addEventListener('drop', e => { e.preventDefault(); li.classList.remove('over'); move(Number(e.dataTransfer.getData('text/plain')), i); });
+    list.appendChild(li);
+  });
+  document.getElementById('state').textContent = moved.size ? `${moved.size} moved from the starting order` : 'The starting order';
+}
+function move(from, to) {
+  if (to < 0 || to >= items.length || from === to) return;
+  const [it] = items.splice(from, 1); items.splice(to, 0, it); moved.add(it.id); render();
+}
+document.getElementById('reset').addEventListener('click', () => { items = START.slice(); moved.clear(); render(); });
+document.getElementById('send').addEventListener('click', () => {
+  const value = items.map(i => i.id).join(',');
+  const summary = items.map((it, i) => `${i + 1}. ${it.title}`).join('\n');
+  if (window.fleet && fleet.choose) fleet.choose(value, summary);
+  document.getElementById('state').textContent = 'Order ready to send: use the bar below the page.';
+});
+render();
+</script>
+</body></html>
