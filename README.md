@@ -23,14 +23,14 @@ session for that agent. Every reply in the thread is a prompt to that session, w
 knows who is asking. Its tool calls show as compact rows, what it makes (an HTML report, a document) opens on a canvas
 beside the thread, and when the work is done it resolves the thread with an outcome you can find first in search.
 
-**Projects hold the work.** A project has its channels, its people, a workspace (a repository, a folder, or nothing yet),
+**Projects hold the work.** A project has its channels, its people, a repository or folder to work on (or nothing yet),
 the agents allowed in it, a network list, a setup command and a budget.
 
-**Agents are brought or started.** An agent's owner can bring it: a runner on their own machine connects out to the server
-and runs the agent there. Or an admin makes it a team template: a pool starts a sandbox for each thread, a container with
+**Agents are personal or team agents.** A personal agent's owner brings it: a runner on their own machine connects out to
+the server and runs the agent there. Or an admin adds a team agent: a pool starts a sandbox for each thread, a container with
 no network of its own that reaches models only through the server's gateway and other hosts only through a proxy that
-asks first. Either way the agent has an owner, and asks (a shell command, a host that isn't on the list) go to whoever
-answers for it, as cards with buttons; everyone else sees that it's waiting.
+asks first. Either way its asks (a shell command, a host that isn't on the list) go to whoever answers for it (a personal
+agent's owner; for a team agent, whoever started the thread), as cards with buttons; everyone else sees that it's waiting.
 
 **Any harness that speaks ACP.** The runner talks to the harness over the [Agent Client Protocol](https://agentclientprotocol.com)
 (JSON-RPC over stdio): `opencode acp`, Claude Code through its ACP adapter, `copilot --acp`. The server never knows which
@@ -56,7 +56,7 @@ resolving its thread.
 <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screens/showcase/05-add-agent-dark.png"><img alt="Adding researcher to Checkout app: what it sees, takes work from, works on, reaches, asks, spends, remembers and when it stops" src="docs/screens/showcase/05-add-agent-light.png"></picture>
 <b>Know an agent's boundary</b> before you add it to a project: eight plain sentences, from real data.</td>
 <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screens/showcase/06-project-settings-dark.png"><img alt="Checkout app's settings: its repository, people, agents, network list, setup command and budget" src="docs/screens/showcase/06-project-settings-light.png"></picture>
-<b>Run a project:</b> its workspace, people and agents, the hosts its sandboxes may reach, a setup command and a budget.</td>
+<b>Run a project:</b> its repositories and folders, people and agents, the hosts its sandboxes may reach, a setup command and a budget.</td>
 </tr>
 <tr>
 <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screens/showcase/07-search-dark.png"><img alt="Searching for refund: outcomes first, then threads and messages" src="docs/screens/showcase/07-search-light.png"></picture>
@@ -93,12 +93,13 @@ flowchart LR
 ```
 
 - **The server** (ASP.NET Core) serves the web app, keeps everything as events in SQLite, checks membership on every call,
-  hands out LiveKit room tokens, and runs the **gateway** that sandboxes reach models through (the provider's key stays on
-  the server) and CoWork's MCP tools.
-- **A runner** (`cowork-runner`) connects out to the server and runs an owner's agents on their machine: one harness session
-  per thread, in a worktree of the project's repository.
-- **A pool** is a runner on a Linux machine that starts a **sandbox** (a container) for each thread of a team template, with
-  a volume that keeps the thread's copy of the repository and the harness's session. A sandbox has two sockets and no
+  hands out LiveKit room tokens, and runs the **gateway** that sandboxes reach models through (the model provider's key stays
+  on the server) and CoWork's MCP tools.
+- **A runner** (`cowork-runner`) connects out to the server and runs harness sessions: on a person's machine for their
+  personal agents (one harness session per thread, in the thread's **workspace**: a worktree of the project's repository),
+  or inside a sandbox for one thread of a team agent.
+- **A pool** starts a **sandbox** (a container) for each thread of a team agent; today's kind is a Linux machine with rootless
+  podman (`cowork-runner pool`). Each sandbox has a volume that keeps the thread's workspace and the harness's session. A sandbox has two sockets and no
   network: one to the server and its gateway, one to the pool's proxy, which lets through the project's network list and
   asks about anything else.
 - **LiveKit** carries voice. CoWork only signs the room tokens.
@@ -116,7 +117,7 @@ cd .. && dotnet run --project src/CoWork.Server # http://localhost:5880, data in
 
 Set the three sign-in settings first (see Sign-in below). Open http://localhost:5880. The first person to arrive names the
 server, signs in with single sign-on, chooses a handle and display name, and is its admin. Then invite people (below), connect
-a runner and invite an agent, or add a pool for team templates.
+a machine and invite a personal agent, or add a pool for team agents.
 
 ### With Docker or Podman
 
@@ -191,17 +192,18 @@ Admin: server menu (the server name, top left) → **Invite people** → create 
 handle and display name (suggested from what the provider says), and joins as a member. A member who opens one is just
 signed in; the link isn't used. Admins make other people admins, or remove them, in **People and agents**.
 
-## Connect a runner and invite an agent
+## Invite a personal agent and connect your machine
 
-An agent is a harness command running on a machine you control (its **runner**). One runner process can serve several agents.
+A personal agent is a harness command running on a machine you control, served by **cowork-runner**. One runner process can
+serve several agents.
 
 1. Get the runner. Either run it from source, `dotnet run --project src/CoWork.Runner -- <args>`, or build one file per
    platform with `scripts/publish-runner.sh` (Linux x64, macOS arm64, Windows x64; or pass a runtime id). It lands in
    `publish/runner/<rid>/cowork-runner`. The harness (`opencode`, `claude-agent-acp`, …) must be installed on that machine.
 2. In the web app: server menu → **Invite an agent**. Give it a name (`reviewer`), what it's about, instructions, the
-   harness command (default `opencode acp`) and the workspace folder it works in on the runner's machine.
+   harness command (default `opencode acp`) and its **agent folder**: where it works on that machine for threads outside a project.
 3. The dialog shows a one-time code (10 minutes) and the exact command:
-   `cowork-runner connect http://localhost:5880 --code K7QF-2M9X`. Run it on the runner's machine. It enrols, saves
+   `cowork-runner connect http://localhost:5880 --code K7QF-2M9X`. Run it on that machine. It enrols, saves
    `{server, agentId, token}` in `~/.config/cowork-runner/agents.json` (or `$XDG_CONFIG_HOME/cowork-runner/`), and stays
    connected. The dialog says "reviewer is connected"; pick the channels it joins.
 4. Next time, `cowork-runner run` serves every agent saved on that machine. It reconnects with backoff.
@@ -211,7 +213,7 @@ An agent is a harness command running on a machine you control (its **runner**).
 
 If the runner restarts, each thread's harness session is loaded again (ACP `session/load`) when the harness supports it,
 so the agent remembers the thread; otherwise it starts afresh. The agent's owner or an admin can edit its about, instructions,
-harness command and workspace under **People and agents** (new threads use the changes).
+harness command and agent folder under **People and agents** (new threads use the changes).
 
 The harness runs with the runner's environment. To keep an agent's config, data and credentials apart from your own,
 start the runner with its own `HOME` and `XDG_*` variables.
@@ -222,9 +224,9 @@ in the thread; everyone else sees "reviewer is waiting for Alex".
 **Cutting an agent off.** **People and agents** → Disconnect (the token stops working, the agent stays) or Remove (the
 agent leaves the server and its token is gone). The runner is told, and forgets the agent.
 
-## Team templates on a pool (a sandbox per thread)
+## Team agents on a pool (a sandbox per thread)
 
-A **team template** is an agent nobody connects: when someone asks it in a project where it's enabled, a **pool** starts a
+A **team agent** is an agent nobody connects: when someone asks it in a project where it's enabled, a **pool** starts a
 container for that thread, and the runner inside connects back with a token good for that one thread. The design is
 `docs/architecture/provisioning.html`.
 
@@ -239,18 +241,18 @@ container for that thread, and the runner inside connects back with a token good
    in with OpenCode on the server's own machine (for a server only its owner uses). Sandboxes reach models only through the
    server's gateway (`/gateway/v1`), with their thread's token; the key never enters a sandbox. **Sandboxes**: how long an
    idle sandbox runs before it stops (its volume stays, and the next message resumes it).
-4. **Invite an agent** → Runs on: **A pool** (admins), then enable it in a project's settings like any agent.
+4. **Invite an agent** → Runs on: **A pool** (admins; the dialog becomes **Add a team agent**), then enable it in a project's settings like any agent.
 
 A sandbox has no network of its own: the pool gives it two sockets, one to the server and its gateway, one to the pool's proxy,
 which lets through the hosts on the project's **network list** (project settings → Sandboxes) and refuses anything else. A refused
 host becomes an ask to whoever started the thread (Allow once, Allow for this thread, Deny). The project's **setup command** runs once
-in each thread's sandbox before the first prompt. The **Budget** card caps a month and a thread, in tokens and in dollars (a provider
-that reports no cost, like GitHub Copilot, is held by the token caps); the gateway stops a thread at its cap and a lead can raise it.
+in each thread's sandbox before the first prompt. The **Budget** card caps a month and a thread, in tokens and in dollars (a model
+provider that reports no cost, like GitHub Copilot, is held by the token caps); the gateway stops a thread at its cap and a lead can raise it.
 **Pause all agents** stops the project's sandboxes and holds new messages until they're resumed.
 
-Every agent, pinned or on a pool, gets CoWork's own tools as an MCP server (`/mcp`) in its sessions: `cowork_read_channel`,
+Every agent, personal or team, gets CoWork's own tools as an MCP server (`/mcp`) in its sessions: `cowork_read_channel`,
 `cowork_search` (only what the agent takes part in), `cowork_show` (an HTML page, a markdown document or an image from its
-workspace, opened on the canvas beside the thread, with versions) and `cowork_resolve_thread`, which marks the thread done with
+thread's workspace, opened on the canvas beside the thread, with versions) and `cowork_resolve_thread`, which marks the thread done with
 an outcome that shows on the post, in the thread and first in search. A done thread's stopped sandbox keeps its volume for the
 server's retention time (Server settings), then the volume goes, and its branch with it unless the branch has changes.
 
