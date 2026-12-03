@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using CoWork.Contracts;
@@ -42,7 +43,7 @@ public static class ArtifactFiles
         else files.Add((System.IO.Path.GetFileName(full), full, new FileInfo(full).Length));
         var total = files.Sum(f => f.Size);
         if (total > ArtifactLimits.MaxBytes)
-            return (null, $"{(files.Count > 1 ? $"The folder {System.IO.Path.GetRelativePath(root, folder)} is" : $"{path} is")} {total / 1024d / 1024d:0.0} MB; cowork_show takes at most {ArtifactLimits.MaxBytes / 1024 / 1024} MB.{(files.Count > 1 ? " Put the page in a folder of its own." : "")}");
+            return (null, $"{(files.Count > 1 ? $"The folder {System.IO.Path.GetRelativePath(root, folder)} is" : $"{path} is")} {(total / 1024d / 1024d).ToString("0.0", CultureInfo.InvariantCulture)} MB; cowork_show takes at most {ArtifactLimits.MaxBytes / 1024 / 1024} MB.{(files.Count > 1 ? " Put the page in a folder of its own." : "")}");
         var entry = files.Count > 1 || page && !Same(folder, root) ? System.IO.Path.GetRelativePath(folder, full).Replace('\\', '/') : System.IO.Path.GetFileName(full);
         return (new Picked(rel, entry, files), null);
     }
