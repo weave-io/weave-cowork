@@ -1,0 +1,133 @@
+using System.Threading.Channels;
+using CoWork.Contracts;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CoWork.Runner.Tests;
+
+/// <summary>
+/// The pool talking to a stand-in server over the real pool protocol, with a stand-in podman: a script that keeps containers and volumes as files
+/// and, like podman, refuses a second container with a name already in use. Real podman is checked by the live check (phase9).
+/// </summary>
+public class PoolLinkTests : IAsyncDisposable
+{
+    // short: the sandbox's unix sockets live under it, and a socket path has a length limit
+    readonly string _dir = Path.Combine(Path.GetTempPath(), $"cwp-{Guid.NewGuid():N}"[..12]);
+    readonly Heard _heard = new();
+    WebApplication? _server;
+    PoolLink? _pool;
+
+    [Fact]
+    public async Task Create_SentTwiceForTheSameSandbox_LeavesOneContainerStartedWithTheLatestToken()
+    {
+        var pool = await APoolConnectedToTheServer();
+        await Send(new CreateSandbox(ASpec("sb-7", token: "first-token")));
+        Assert.Equal(SandboxStates.Running, (await _heard.NextReport()).State);
+
+        await Send(new CreateSandbox(ASpec("sb-7", token: "second-token")));
+        var second = await _heard.NextReport();
+
+        Assert.Equal(SandboxStates.Running, second.State);
+        var container = Assert.Single(Directory.GetFiles(Path.Combine(_dir, "podman", "containers")));
+        Assert.Equal(PoolLink.ContainerName(pool.Key, "sb-7"), Path.GetFileName(container));
+        Assert.Contains("token=second-token", File.ReadAllLines(container));
+    }
+
+    sealed class Heard
+    {
+        public readonly Channel<PoolHello> Hellos = Channel.CreateUnbounded<PoolHello>();
+        public readonly Channel<SandboxStateReport> Reports = Channel.CreateUnbounded<SandboxStateReport>();
+        public async Task<SandboxStateReport> NextReport()
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            return await Reports.Reader.ReadAsync(cts.Token);
+        }
+    }
+
+    sealed class StandInPoolHub(Heard heard) : Hub
+    {
+        public void Hello(PoolHello h) => heard.Hellos.Writer.TryWrite(h);
+        public void Report(SandboxStateReport r) => heard.Reports.Writer.TryWrite(r);
+        public void EgressRefused(EgressRefusal r) { }
+    }
+
+    async Task<PoolLink> APoolConnectedToTheServer()
+    {
+        Directory.CreateDirectory(_dir);
+        var b = WebApplication.CreateSlimBuilder();
+        b.WebHost.UseUrls("http://127.0.0.1:0");
+        b.Services.AddSignalR();
+        b.Services.AddSingleton(_heard);
+        _server = b.Build();
+        _server.MapHub<StandInPoolHub>("/hubs/pool");
+        await _server.StartAsync();
+        var url = _server.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+
+        _pool = new PoolLink(new SavedPool(url, 1, "pool-01", "pool-token", 2, 1500, "srv12345"), _dir, StandInPodman()) { Log = _ => { } };
+        Assert.True(await _pool.ConnectAsync(CancellationToken.None));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await _heard.Hellos.Reader.ReadAsync(cts.Token);
+        return _pool;
+    }
+
+    Task Send(CreateSandbox c) => _server!.Services.GetRequiredService<IHubContext<StandInPoolHub>>().Clients.All.SendAsync("CreateSandbox", c);
+
+    static SandboxSpec ASpec(string sandboxId, string token) => new(sandboxId, 42, 7, "researcher", null,
+        new SandboxTemplate("cowork-sandbox-opencode:2.4.1", new[] { "opencode", "acp" }, null), new SandboxWorkspace("none", null, null, null, "cowork/thread-42"),
+        new SandboxLimits(1500), new EgressPolicy(new[] { new EgressRule(new[] { "cowork-server", "cowork-gateway" }) }), token);
+
+    /// <summary>Just enough of podman for a pool: ps, inspect, stop, rm, volume exists/create and run. Containers are files under podman/containers.</summary>
+    string StandInPodman()
+    {
+        var state = Path.Combine(_dir, "podman");
+        Directory.CreateDirectory(Path.Combine(state, "containers")); Directory.CreateDirectory(Path.Combine(state, "volumes"));
+        var script = Path.Combine(_dir, "podman.sh");
+        File.WriteAllText(script, $$"""
+            #!/usr/bin/env bash
+            S='{{state}}'
+            label() { sed -n "s/^$2=//p" "$1"; }
+            case "$1" in
+              ps)
+                for f in "$S"/containers/*; do [ -f "$f" ] && grep -qx 'state=running' "$f" && label "$f" sandbox; done; exit 0 ;;
+              container)
+                f="$S/containers/${@: -1}"; [ -f "$f" ] || exit 125; label "$f" pool; exit 0 ;;
+              stop)
+                f="$S/containers/${@: -1}"; [ -f "$f" ] && sed -i 's/^state=.*/state=exited/' "$f"; exit 0 ;;
+              rm)
+                rm -f "$S/containers/${@: -1}"; exit 0 ;;
+              volume)
+                case "$2" in
+                  exists) [ -f "$S/volumes/${@: -1}" ]; exit $? ;;
+                  create) touch "$S/volumes/${@: -1}"; exit 0 ;;
+                esac; exit 125 ;;
+              run)
+                shift; name=""; pool=""; sandbox=""; detached=0
+                while [ $# -gt 0 ]; do
+                  case "$1" in
+                    -d) detached=1 ;;
+                    --name) name="$2"; shift ;;
+                    --label) case "$2" in cowork.pool=*) pool="${2#cowork.pool=}" ;; cowork.sandbox=*) sandbox="${2#cowork.sandbox=}" ;; esac; shift ;;
+                  esac; shift
+                done
+                [ "$detached" = 1 ] || exit 0
+                f="$S/containers/$name"
+                if [ -f "$f" ]; then echo "Error: the container name \"$name\" is already in use" >&2; exit 125; fi
+                printf 'pool=%s\nsandbox=%s\ntoken=%s\nstate=running\n' "$pool" "$sandbox" "$COWORK_THREAD_TOKEN" > "$f"; exit 0 ;;
+            esac
+            echo "stand-in podman: $* isn't supported" >&2; exit 125
+            """);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return script;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_pool is not null) await _pool.DisposeAsync();
+        if (_server is not null) await _server.DisposeAsync();
+        try { Directory.Delete(_dir, recursive: true); } catch { }
+    }
+}
