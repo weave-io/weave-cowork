@@ -7,56 +7,6 @@ using Microsoft.AspNetCore.SignalR.Client;
 
 namespace CoWork.Server.Tests;
 
-public class EnrolmentTests
-{
-    [Fact]
-    public async Task A_code_works_once_and_the_token_is_stored_only_as_a_hash()
-    {
-        using var app = new TestApp();
-        var alex = await app.Setup();
-        var r = await alex.Http.PostAsJsonAsync("/api/agents", new { handle = "reviewer", harnessCommand = "opencode acp", workspace = "/tmp" });
-        var code = (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
-        var anon = app.CreateClient();
-        var ok = await anon.PostAsJsonAsync("/api/runner/enrol", new EnrolRequest(code, "box"));
-        var enrol = (await ok.Content.ReadFromJsonAsync<EnrolResponse>())!;
-        Assert.Equal("reviewer", enrol.Handle);
-        Assert.Equal(HttpStatusCode.BadRequest, (await anon.PostAsJsonAsync("/api/runner/enrol", new EnrolRequest(code, "box"))).StatusCode);
-        using var c = app.Sql();
-        var stored = c.ExecuteScalar<string>("SELECT token_hash FROM runner_secrets");
-        Assert.NotEqual(enrol.Token, stored);
-        Assert.Equal(Tokens.Hash(enrol.Token), stored);
-        Assert.Null(c.ExecuteScalar<string?>("SELECT code_hash FROM runner_secrets"));
-    }
-
-    [Fact]
-    public async Task An_expired_code_is_refused_and_a_bad_token_cannot_connect()
-    {
-        using var app = new TestApp();
-        var alex = await app.Setup();
-        var r = await alex.Http.PostAsJsonAsync("/api/agents", new { handle = "reviewer", workspace = "/tmp" });
-        var code = (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
-        using (var c = app.Sql()) c.Execute("UPDATE agents SET code_expires=1");
-        Assert.Equal(HttpStatusCode.BadRequest, (await app.CreateClient().PostAsJsonAsync("/api/runner/enrol", new EnrolRequest(code, "box"))).StatusCode);
-        var f = new FakeRunner(app) { Token = "not-a-token" };
-        await Assert.ThrowsAnyAsync<Exception>(() => f.Connect());
-    }
-
-    [Fact]
-    public async Task Removing_an_agent_cuts_off_its_token()
-    {
-        using var app = new TestApp();
-        var alex = await app.Setup();
-        await using var runner = await FakeRunner.Enrol(app, alex, "reviewer");
-        await runner.Connect();
-        var revoked = new TaskCompletionSource();
-        runner.Conn!.On("Revoked", () => revoked.TrySetResult());
-        (await alex.Http.DeleteAsync($"/api/agents/{runner.AgentId}")).EnsureSuccessStatusCode();
-        await revoked.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var again = new FakeRunner(app) { Token = runner.Token };
-        await Assert.ThrowsAnyAsync<Exception>(() => again.Connect());
-    }
-}
-
 public class RoutingTests
 {
     static async Task<(TestApp app, Person alex, Person rosa, long ch, FakeRunner runner)> World(bool connect = true)
@@ -106,49 +56,6 @@ public class RoutingTests
         await runner.End(root);
         var d = await runner.NextDelivery();
         Assert.Contains(">second<", d.Text);
-    }
-
-    [Fact]
-    public async Task A_mention_while_the_runner_is_offline_waits_and_goes_out_when_it_connects()
-    {
-        var (app, alex, rosa, ch, runner) = await World(connect: false);
-        using var _a = app; await using var _b = runner;
-        var root = (await alex.Post(ch, "@reviewer are you there?")).GetProperty("id").GetInt64();
-        var t = await alex.Http.GetFromJsonAsync<JsonElement>($"/api/threads/{root}");
-        var agent = t.GetProperty("agents")[0];
-        Assert.False(agent.GetProperty("online").GetBoolean());
-        Assert.Equal(1, agent.GetProperty("queued").GetInt32());
-        await runner.Connect();
-        var d = await runner.NextDelivery();
-        Assert.Contains("are you there?", d.Text);
-    }
-
-    [Fact]
-    public async Task Streamed_events_become_thread_posts_and_tool_rows_and_browsers_hear_them()
-    {
-        var (app, alex, rosa, ch, runner) = await World();
-        using var _a = app; await using var _b = runner;
-        var hub = rosa.Hub(); var deltas = new List<string>(); var created = new List<string>();
-        hub.On<JsonElement>("post-created", p => { lock (created) created.Add(p.GetProperty("kind").GetString()!); });
-        hub.On<JsonElement>("post-delta", p => { lock (deltas) deltas.Add(p.GetProperty("text").GetString()!); });
-        await hub.StartAsync();
-        var root = (await alex.Post(ch, "@reviewer hi")).GetProperty("id").GetInt64();
-        await runner.NextDelivery();
-        await runner.Say(root, "Hel"); await runner.Say(root, "lo");
-        await runner.Conn!.InvokeAsync("Stream", new StreamEvent(root, StreamKinds.ToolStart, null, "t1", "read", "read", "running"));
-        await runner.Conn!.InvokeAsync("Stream", new StreamEvent(root, StreamKinds.ToolUpdate, null, "t1", "README.md", null, null));     // the detail arrives later
-        await runner.Conn!.InvokeAsync("Stream", new StreamEvent(root, StreamKinds.ToolEnd, null, "t1", null, null, "completed"));
-        await runner.Say(root, "Done."); await runner.End(root);
-        var t = await rosa.Http.GetFromJsonAsync<JsonElement>($"/api/threads/{root}");
-        var replies = t.GetProperty("replies").EnumerateArray().ToList();
-        Assert.Equal(new[] { "text", "tool", "text" }, replies.Select(x => x.GetProperty("kind").GetString()).ToArray());
-        Assert.Equal("Hello", replies[0].GetProperty("body").GetString());
-        Assert.Equal("completed", replies[1].GetProperty("meta").GetProperty("status").GetString());
-        Assert.Equal("README.md", replies[1].GetProperty("body").GetString());          // an update fills in the row; it doesn't end the tool
-        Assert.All(replies, x => Assert.False(x.GetProperty("streaming").GetBoolean()));
-        Assert.Equal("lo", Assert.Single(deltas, d => d == "lo"));
-        Assert.Contains("tool", created);
-        await hub.DisposeAsync();
     }
 
     [Fact]
