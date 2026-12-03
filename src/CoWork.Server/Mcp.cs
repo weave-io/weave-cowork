@@ -136,6 +136,7 @@ public sealed class Mcp
             {
                 case "cowork_read_channel": r = Read(who, args); break;
                 case "cowork_search": await _views.CatchUpAsync(); r = SearchFor(who, args); break;
+                case "cowork_resolve_thread" or "cowork_show" when !InOpenTurn(who): r = OutsideATurn(who, name); break;
                 case "cowork_resolve_thread": r = Resolve(who, args); break;
                 case "cowork_show": r = await _artifacts.Show(who, args); break;
                 case "cowork_design_guide": r = (Skills.Design.Body, false, new { skill = Skills.Design.Name }); break;
@@ -158,6 +159,20 @@ public sealed class Mcp
             });
         }
         catch (Exception e) { _log.LogWarning(e, "couldn't record a cowork tool call"); }
+    }
+
+    /// <summary>Whether the agent's turn in the caller's thread is open: the tools that write to the thread (an outcome, an artifact) work only
+    /// then, like everything else a runner sends for its agent (<see cref="RunnerHub"/>).</summary>
+    private bool InOpenTurn(Caller who)
+    {
+        using var c = _db.Open();
+        return c.ExecuteScalar<int>("SELECT COUNT(*) FROM open_turns WHERE thread_id=@t AND agent_id=@a", new { t = who.ThreadId, a = who.AgentId }) > 0;
+    }
+
+    private (string, bool, object) OutsideATurn(Caller who, string tool)
+    {
+        _log.LogWarning("Refused {Tool} for agent {AgentId} in thread {ThreadId}: it has no open turn there", tool, who.AgentId, who.ThreadId);
+        return ($"{tool} works only during {who.Handle}'s turn in thread {who.ThreadId}, and {who.Handle} has no open turn there.", true, new { thread = who.ThreadId, openTurn = false });
     }
 
     /// <summary>The channel, if the agent takes part in it (its boundary: added to it, or in the project it belongs to).</summary>

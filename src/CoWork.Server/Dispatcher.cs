@@ -487,14 +487,16 @@ public sealed class Dispatcher
 
     // ---- runner → server -------------------------------------------------
 
-    private TurnState? GetTurn(long threadId, long agentId)
+    /// <summary>The turn a runner may speak in for its agent: one the server started for a message it delivered to this agent in this thread, and
+    /// that hasn't ended. Null: there is none, so whatever the runner sends for the thread is refused (it may not post, ask or end a turn there).</summary>
+    private TurnState? OpenTurnOf(long threadId, long agentId)
     {
-        if (_turns.TryGetValue((threadId, agentId), out var existing)) return existing;
+        if (_turns.TryGetValue((threadId, agentId), out var existing)) return existing.Closed ? null : existing;
         using var c = _db.Open();
-        var ch = c.QueryFirstOrDefault<long?>("SELECT channel_id FROM threads WHERE root_id=@threadId", new { threadId });
-        if (ch is null) return null;
-        var d = c.QueryFirstOrDefault<InFlight>("SELECT o.thread_id, 0 AS channel_id, o.turn, o.behalf, o.cause FROM open_turns o WHERE o.thread_id=@threadId AND o.agent_id=@agentId", new { threadId, agentId });
-        return _turns.GetOrAdd((threadId, agentId), _ => new TurnState { ThreadId = threadId, AgentId = agentId, ChannelId = ch.Value, Turn = d?.Turn ?? NewTurn(), Behalf = d?.Behalf, StartedAt = d?.Cause });
+        var d = c.QueryFirstOrDefault<InFlight>(@"SELECT o.thread_id, t.channel_id, o.turn, o.behalf, o.cause FROM open_turns o JOIN threads t ON t.root_id=o.thread_id
+            WHERE o.thread_id=@threadId AND o.agent_id=@agentId", new { threadId, agentId });
+        if (d is null) return null;
+        return _turns.GetOrAdd((threadId, agentId), _ => new TurnState { ThreadId = threadId, AgentId = agentId, ChannelId = d.ChannelId, Turn = d.Turn ?? NewTurn(), Behalf = d.Behalf, StartedAt = d.Cause });
     }
 
     private NewEvent Ev(TurnState st, string type, object data) => new($"thread-{st.ThreadId}", type, data, st.AgentId, st.Behalf, st.Turn, st.StartedAt);
@@ -524,10 +526,11 @@ public sealed class Dispatcher
         st.Timer = new Timer(_ => { lock (st.Gate) { st.Timer?.Dispose(); st.Timer = null; FlushLocked(st); } }, null, wait, Timeout.Infinite);
     }
 
-    public async Task OnStream(long agentId, StreamEvent e)
+    /// <summary>What the runner streamed for the agent's open turn in the thread. False: the agent has no open turn there, and nothing is stored.</summary>
+    public async Task<bool> OnStream(long agentId, StreamEvent e)
     {
-        var st = GetTurn(e.ThreadId, agentId);
-        if (st is null) return;
+        var st = OpenTurnOf(e.ThreadId, agentId);
+        if (st is null) return false;
         switch (e.Kind)
         {
             case StreamKinds.Text when !string.IsNullOrEmpty(e.Text):
@@ -627,6 +630,7 @@ public sealed class Dispatcher
                 await Pump(agentId);
                 break;
         }
+        return true;
     }
 
     private bool RecordsOutput(long agentId)
@@ -696,11 +700,12 @@ public sealed class Dispatcher
         foreach (var a in pump) await Pump(a);
     }
 
-    /// <summary>The runner asks permission; only the owner gets buttons (the client decides what to show from ownerId).</summary>
-    public Task OnPermission(long agentId, PermissionRequestMsg r)
+    /// <summary>The runner asks permission during the agent's open turn; only whoever answers gets buttons (the client decides what to show from
+    /// ownerId). False: the agent has no open turn in the thread, and no one is asked.</summary>
+    public bool OnPermission(long agentId, PermissionRequestMsg r)
     {
-        var st = GetTurn(r.ThreadId, agentId);
-        if (st is null) return Task.CompletedTask;
+        var st = OpenTurnOf(r.ThreadId, agentId);
+        if (st is null) return false;
         lock (st.Gate)
             _store.Append(ctx =>
             {
@@ -709,7 +714,7 @@ public sealed class Dispatcher
                 return new[] { Ev(st, "PermissionRequested", new { postId = ctx.NextId("posts"), channelId = st.ChannelId, requestId = r.RequestId, agentId, ownerId = answerer, agentOwnerId = owner,
                     leadIds = leads, leadAfter = leads.Length == 0 ? (long?)null : Db.Now() + LeadAfterMs, title = r.Title, options = r.Options }) };
             });
-        return Task.CompletedTask;
+        return true;
     }
 
     /// <summary>How long the person who started a team agent's thread has to answer before the project's leads may (decision 7).</summary>
