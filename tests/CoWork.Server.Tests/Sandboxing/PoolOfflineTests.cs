@@ -5,7 +5,7 @@ using CoWork.Contracts;
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace CoWork.Server.Tests;
+namespace CoWork.Server.Tests.Sandboxing;
 
 /// <summary>
 /// A pool that goes away (mockups/cowork/pool-offline.html, brief 1.1). For a grace period nothing changes: a pool or server restart comes back
