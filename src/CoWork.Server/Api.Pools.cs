@@ -80,19 +80,35 @@ public static partial class Api
             return Results.Ok(new PoolEnrolResponse(poolId, name, token, serverId));
         });
 
-        authed.MapDelete("/pools/{id:long}", async (long id, HttpContext ctx, Db db, IEventStore store, PoolRegistry pools, IHubContext<PoolHub> hub, Realtime rt) =>
+        authed.MapDelete("/pools/{id:long}", async (long id, HttpContext ctx, Db db, IEventStore store, PoolRegistry pools, IHubContext<PoolHub> hub, Realtime rt, Sandboxes sandboxes) =>
         {
             var me = Me(ctx);
             using (var c = db.Open()) if (!Access.IsAdmin(c, me)) return Err(403, "Only admins can do that.");
+            var removed = false;
             store.Append(d =>
             {
+                removed = false;
                 if (d.Scalar<int>("SELECT COUNT(*) FROM pools WHERE id=@id AND removed=0", new { id }) == 0) return Array.Empty<NewEvent>();
+                removed = true;
                 d.Execute("UPDATE pool_secrets SET token_hash=NULL, code_hash=NULL WHERE pool_id=@id", new { id });
                 return new[] { new NewEvent($"pool-{id}", "PoolRemoved", new { poolId = id }, me) };
             });
             if (pools.Get(id)?.Connection is { } conn) { await hub.Clients.Client(conn).SendAsync("Revoked"); pools.Remove(id, conn); }
+            if (removed) await sandboxes.OnPoolRemoved(id);           // its sandboxes can't come back: each thread says so
             await rt.ToAll("bootstrap-changed");
             return Results.Ok(new { ok = true });
+        });
+
+        // Start afresh: a sandbox whose pool was removed starts as a new one elsewhere (anyone who can see the thread); what waited goes to it
+        authed.MapPost("/sandboxes/{id:long}/afresh", async (long id, HttpContext ctx, Db db, Sandboxes sandboxes) =>
+        {
+            var me = Me(ctx);
+            using (var c = db.Open())
+            {
+                var channel = c.ExecuteScalar<long?>("SELECT t.channel_id FROM sandboxes s JOIN threads t ON t.root_id=s.thread_id WHERE s.id=@id", new { id });
+                if (channel is not { } ch || !Access.CanSee(c, ch, me)) return Err(404, "No such sandbox.");
+            }
+            return await sandboxes.StartAfresh(id, me) ? Results.Ok(new { ok = true }) : Err(409, "That sandbox isn't lost, so there's nothing to start afresh.");
         });
 
         // Where agents run: the runners people connected (one per pinned agent) and the pools, with their slots and sandboxes
@@ -110,15 +126,20 @@ public static partial class Api
             var poolRows = c.Query<PoolRow>("SELECT * FROM pools WHERE removed=0 ORDER BY id").Select(p =>
             {
                 var live = pools.Get(p.Id);
-                var sandboxes = c.Query(@"SELECT s.id, s.thread_id, s.state, m.handle, ch.name AS channel FROM sandboxes s JOIN members m ON m.id=s.agent_id
-                        LEFT JOIN threads t ON t.root_id=s.thread_id LEFT JOIN channels ch ON ch.id=t.channel_id
-                        WHERE s.pool_id=@id AND s.state IN ('starting','resuming','running','suspending') ORDER BY s.id", new { id = p.Id })
-                    .Select(s => new { id = (long)s.id, threadId = (long)s.thread_id, state = (string)s.state, agent = (string)s.handle, channel = (string?)s.channel }).ToList();
+                // an offline pool also lists what waits for it and what's stopped there: their workspaces are on it
+                var states = p.OfflineSince is null ? "('starting','resuming','running','suspending')" : "('starting','resuming','running','suspending','waiting','offline','suspended','kept')";
+                var sandboxes = c.Query(@"SELECT s.id, s.thread_id, s.state, s.agent_id, m.handle, ch.name AS channel, COALESCE(t.title, rp.body) AS title, sm.display_name AS starter
+                        FROM sandboxes s JOIN members m ON m.id=s.agent_id
+                        LEFT JOIN threads t ON t.root_id=s.thread_id LEFT JOIN channels ch ON ch.id=t.channel_id LEFT JOIN posts rp ON rp.id=s.thread_id LEFT JOIN members sm ON sm.id=t.started_by
+                        WHERE s.pool_id=@id AND s.state IN " + states + " ORDER BY s.id", new { id = p.Id })
+                    .Select(s => new { id = (long)s.id, threadId = (long)s.thread_id, state = (string)s.state, agent = (string)s.handle, channel = (string?)s.channel,
+                        title = (string?)s.title, startedBy = (string?)s.starter,
+                        waiting = c.ExecuteScalar<int>(Deliveries.QueuedIn, new { agentId = (long)s.agent_id, stream = $"thread-{(long)s.thread_id}" }) }).ToList();
                 var waiting = c.ExecuteScalar<int>("SELECT COUNT(*) FROM sandboxes WHERE state='waiting'");
                 return new
                 {
                     id = p.Id, name = p.Name, host = p.Host, slots = live?.Slots ?? p.Slots, memoryMb = p.MemoryMb, online = live is not null, enrolled = p.EnrolledAt is not null,
-                    busy = sandboxes.Count, sandboxes, waiting, lastSeen = p.LastSeen,
+                    busy = sandboxes.Count(s => s.state is "starting" or "resuming" or "running" or "suspending"), sandboxes, waiting, lastSeen = p.LastSeen, offlineSince = p.OfflineSince,
                 };
             }).ToList();
             return Results.Ok(new { runners = runnerRows, pools = poolRows });
@@ -186,4 +207,5 @@ public class PoolRow
     public long? MemoryMb { get; set; }
     public long? EnrolledAt { get; set; }
     public long? LastSeen { get; set; }
+    public long? OfflineSince { get; set; }
 }

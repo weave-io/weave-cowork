@@ -19,6 +19,9 @@ public static class Deliveries
     /// <summary>The queued messages for @agentId, oldest first.</summary>
     public const string Queued = "SELECT d.position AS Position, d.stream_id AS StreamId, json_extract(d.data,'$.text') AS Text, d.correlation AS Turn, d.on_behalf_of AS Behalf " + Core + " ORDER BY d.position";
 
+    /// <summary>The posts queued for @agentId in the thread stream @stream (a reply waiting for its sandbox shows that it waits).</summary>
+    public const string QueuedPostsIn = "SELECT json_extract(d.data,'$.postId') " + Core + " AND d.stream_id=@stream ORDER BY d.position";
+
     /// <summary>How many are queued for @agentId in the thread stream @stream.</summary>
     public const string QueuedIn = "SELECT COUNT(*) " + Core + " AND d.stream_id=@stream";
 

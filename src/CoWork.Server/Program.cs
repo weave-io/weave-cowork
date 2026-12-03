@@ -38,6 +38,7 @@ builder.Services.AddSingleton<PoolRegistry>();
 builder.Services.AddSingleton<SandboxRegistry>();
 builder.Services.AddSingleton<Sandboxes>();
 builder.Services.AddHostedService<SandboxReaper>();
+if (int.TryParse(builder.Configuration["COWORK_POOL_GRACE_SECONDS"], out var graceSeconds) && graceSeconds > 0) Sandboxes.PoolGrace = TimeSpan.FromSeconds(graceSeconds);
 builder.Services.AddSingleton<Gateway>();
 builder.Services.AddSingleton<Mcp>();
 // artifacts: the bytes under the data directory (beside the database when only COWORK_DB is given)
