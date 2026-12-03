@@ -12,7 +12,7 @@ import { ErrorNote } from '@/components/ui/error-note'
 import { Spinner } from '@/components/ui/spinner'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
-// A project holds channels and owns what isn't conversation: its people, a workspace for agents to work on, and later its sources and budget.
+// A project holds channels and owns what isn't conversation: its people, a repository or folder for agents to work on, and later its sources and budget.
 const router = useRouter()
 const name = ref(''), about = ref('')
 const start = ref<'repository' | 'folder' | 'none'>('repository')

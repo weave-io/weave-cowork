@@ -140,7 +140,7 @@ public class ProjectTests
         Assert.Equal("Runs unsandboxed on testbox. It can read and change anything the runner's account can there. Threads show this to everyone.", preview.GetProperty("warning").GetString());
         Assert.Equal(new[] { "sees", "takesWorkFrom", "worksOn", "reaches", "asks", "spends", "remembers", "stops" }, preview.GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("key").GetString()));
         Assert.Equal("Checkout app's channels (#checkout-app and 🔊 checkout-standup) and the threads it's in. Not other projects or channels.", Line(preview, "sees"));
-        Assert.Equal("Members of Checkout app: Alex, Rosa and Sam.", Line(preview, "takesWorkFrom"));
+        Assert.Equal("Anyone in Checkout app: Alex, Rosa and Sam.", Line(preview, "takesWorkFrom"));
         Assert.StartsWith("`app` (`/srv/git/checkout-app.git`, branch `main`), cloned on testbox, in a worktree per thread", Line(preview, "worksOn"));
         Assert.Equal("Alex, its owner, whenever the harness asks permission. Everyone else sees that it's waiting for Alex.", Line(preview, "asks"));
         Assert.Contains("A data folder of its own for Checkout app on testbox", Line(preview, "remembers"));

@@ -131,7 +131,7 @@ try {
   expect(lines.map(l => l[0]).join() === 'sees,takesWorkFrom,worksOn,reaches,asks,spends,remembers,stops', 'eight sentences: sees, takes work from, works on, reaches, asks, spends, remembers, stops')
   const line = Object.fromEntries(lines)
   expect(line.sees.startsWith("Checkout app's channels (#checkout-app and 🔊 checkout-standup)"), 'Sees: ' + line.sees)
-  expect(line.takesWorkFrom.startsWith('Members of Checkout app: Alex, Rosa and Sam.'), 'Takes work from: ' + line.takesWorkFrom.slice(0, 60))
+  expect(line.takesWorkFrom.startsWith('Anyone in Checkout app: Alex, Rosa and Sam.'), 'Takes work from: ' + line.takesWorkFrom.slice(0, 60))
   expect(line.worksOn.includes(BARE) && line.worksOn.includes(`cloned on ${HOST}`) && line.worksOn.includes('worktree per thread'), 'Works on: the repository, cloned on build-01, a worktree per thread')
   expect(line.asks.startsWith('Alex, its owner') && line.remembers.includes('for Checkout app on build-01'), 'Asks: Alex. Remembers: a data folder for Checkout app on build-01')
   const warning = clean(await a.textContent('[data-testid=boundary-warning]'))
@@ -140,14 +140,14 @@ try {
   await a.waitForFunction(() => /^Only Alex/.test(document.querySelector('[data-line=takesWorkFrom]')?.textContent?.trim() ?? ''))
   ok('switching "takes work from" to Only Alex rewrites that sentence (from the server)')
   await a.click('[data-testid=grant-members]')
-  await a.waitForFunction(() => /^Members of/.test(document.querySelector('[data-line=takesWorkFrom]')?.textContent?.trim() ?? ''))
+  await a.waitForFunction(() => /^Anyone in/.test(document.querySelector('[data-line=takesWorkFrom]')?.textContent?.trim() ?? ''))
   // the picture: the repository path in the sentence is this run's scratch path, so it is shown as the invented one
   await a.evaluate((bare) => { for (const c of document.querySelectorAll('[data-testid=boundary] code')) if (c.textContent === bare) c.textContent = '/srv/git/checkout-app.git' }, BARE)
   await shots(a, '3-add-agent-boundary')
   await a.click('[data-testid=add-agent-confirm]')
   await a.waitForSelector('[data-agent-row=reviewer]')
-  expect(clean(await a.textContent('[data-agent-row=reviewer]')).includes(`${HOST}, pinned`) && clean(await a.textContent('[data-agent-row=reviewer] [data-testid=sandbox-pill]')) === 'unsandboxed',
-    'reviewer is in the project: runs on build-01, pinned, unsandboxed')
+  expect(clean(await a.textContent('[data-agent-row=reviewer]')).includes(`on ${HOST}`) && clean(await a.textContent('[data-agent-row=reviewer] [data-testid=sandbox-pill]')) === 'unsandboxed',
+    'reviewer is in the project: runs on build-01, unsandboxed')
 
   // --- 4. Rosa and Sam each mention reviewer in #checkout-app at the same moment: two threads side by side, each in its own worktree ---
   for (const p of [r, s]) { await p.click('[data-channel=checkout-app]'); await p.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")') }
@@ -193,7 +193,7 @@ try {
   const chips = await a.$$eval('[data-testid=person-chip]', els => els.map(e => `${e.dataset.person}:${e.dataset.role}`))
   expect(chips.join() === 'alex:lead,rosa:member,sam:member', 'People: ' + chips.join(', '))
   const row = clean(await a.textContent('[data-agent-row=reviewer]'))
-  expect(row.includes(`${HOST}, pinned`) && row.includes('Members') && row.includes('Alex') && row.includes('unsandboxed'), 'Agents: reviewer runs on build-01, takes work from members, asks Alex, unsandboxed')
+  expect(row.includes(`on ${HOST}`) && row.includes('Anyone in the project') && row.includes('Alex') && row.includes('unsandboxed'), 'Agents: reviewer runs on build-01, takes work from members, asks Alex, unsandboxed')
   const rules = (await a.$$eval('[data-testid=rule]', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim())))
   expect(rules.some(x => x.includes('A hook refuses pushes to main')) && rules.some(x => x.includes('owner only')), `Rules in force (${rules.length}), e.g. "${rules[0]}"`)
   await a.evaluate((bare) => { for (const c of document.querySelectorAll('code')) if (c.textContent === bare) c.textContent = '/srv/git/checkout-app.git'; for (const c of document.querySelectorAll('[data-testid=workspace-place] code')) c.textContent = c.textContent.replace(/^.*\/cowork-runner\//, '~/.local/share/cowork-runner/') }, BARE)

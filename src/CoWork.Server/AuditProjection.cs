@@ -215,7 +215,7 @@ public sealed class AuditProjection : IAsyncProjection
                 Add(x, e, "event", $"{Actor(x, e)} added {what} to {Project(x, e.Long("projectId"))} as {e.Str("name")}.");
                 break;
             }
-            case "WorkspaceRemoved": Add(x, e, "event", $"{Actor(x, e)} removed the workspace {e.Str("name") ?? "it had"} from {Project(x, e.Long("projectId"))}."); break;
+            case "WorkspaceRemoved": Add(x, e, "event", $"{Actor(x, e)} removed {e.Str("name") ?? "a repository or folder"} from {Project(x, e.Long("projectId"))}."); break;
             case "AgentAddedToProject": case "AgentGrantsChanged":
             {
                 var ag = e.Long("agentId"); var p = Project(x, e.Long("projectId"));
@@ -280,7 +280,7 @@ public sealed class AuditProjection : IAsyncProjection
                     "worktree" => $"in its own worktree on `{Code(e.Str("branch"))}`",
                     "folder" => $"in the folder `{Code(e.Str("location"))}`",
                     "scratch" => "in an empty folder of its own",
-                    _ => "in its own workspace folder",
+                    _ => "in its agent folder",
                 };
                 Add(x, e, "event", $"{Agent(x, ag)} works on a thread in {Channel(x, channel)} {where}{On(e.Str("host"))}, {(e.Bool("sandboxed") ? "sandboxed" : "unsandboxed")}.", channel, thread, ag);
                 break;

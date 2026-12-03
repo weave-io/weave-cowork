@@ -28,7 +28,7 @@ const tone = (o: string) => o === 'failed' || o === 'interrupted' ? 'text-error-
     <template v-else-if="data">
       <div class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]" data-testid="activity-summary">
         <span class="flex items-center gap-1.5"><StatusDot :state="data.agent.online ? 'online' : 'offline'" /><b class="font-medium">{{ data.agent.online ? 'online' : 'offline' }}</b><AgentBadge /></span>
-        <span class="text-muted">owned by {{ memberById(data.agent.ownerId ?? 0)?.displayName }}<template v-if="data.agent.host"> · runs on {{ data.agent.host }}</template></span>
+        <span class="text-muted">{{ member?.placement === 'pool' ? 'team agent' : `owned by ${memberById(data.agent.ownerId ?? 0)?.displayName}` }}<template v-if="data.agent.host"> · runs on {{ data.agent.host }}</template></span>
         <span class="ml-auto text-muted"><b class="font-medium text-text" data-testid="total-turns">{{ data.totals.turns }}</b> turn{{ data.totals.turns === 1 ? '' : 's' }} · <b class="font-medium text-text">{{ data.totals.toolCalls }}</b> tool call{{ data.totals.toolCalls === 1 ? '' : 's' }} · <b class="font-medium" :class="data.totals.failed ? 'text-error-text' : 'text-text'" data-testid="total-failed">{{ data.totals.failed }}</b> failed</span>
       </div>
 

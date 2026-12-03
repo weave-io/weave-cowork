@@ -5,7 +5,7 @@ import { memberById } from '../../store'
 import type { ThreadAgent } from '../../types'
 import StatusDot from '../StatusDot.vue'
 
-// The session behind a thread, one line per agent: its harness (or team template), where it works, its branch, who started it, what it used,
+// The session behind a thread, one line per agent: its harness (or "team agent"), where it works, its branch, who started it, what it used,
 // and whether it's working. Shared by the thread's quick look and its full view.
 const props = defineProps<{ agents: ThreadAgent[]; startedBy?: number | null }>()
 const starter = computed(() => memberById(props.startedBy ?? 0))
@@ -15,7 +15,7 @@ function shortCommand(cmd: string[]) {
   const [exe = '', ...rest] = cmd
   return [exe.split(/[\\/]/).pop(), ...rest].join(' ')
 }
-// a team template is online in a thread while its sandbox's runner is connected; a pinned agent while its runner is
+// a team agent is online in a thread while its sandbox's runner is connected; a personal agent while its runner is
 const isOnline = (a: ThreadAgent) => a.placement === 'pool' ? a.online : memberById(a.id)?.online ?? a.online
 function dot(a: ThreadAgent) {
   if (a.pausedBy) return 'offline'
@@ -35,7 +35,7 @@ function status(a: ThreadAgent) {
   <div v-for="a in agents" :key="a.id" class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted" data-testid="session-line">
     <span class="rounded-[5px] border border-border px-1.5 font-mono text-[11.5px]">session</span>
     <b class="text-text">@{{ a.handle }}</b>
-    <span v-if="a.placement === 'pool'" data-testid="session-template">team template</span>
+    <span v-if="a.placement === 'pool'" data-testid="session-template">team agent</span>
     <span v-else class="font-mono text-[11.5px]" :title="a.harnessCommand.join(' ')" data-testid="session-command">{{ shortCommand(a.harnessCommand) }}</span>
     <span v-if="a.placement === 'pool' && a.sandbox?.pool" data-testid="session-where">· sandbox on {{ a.sandbox.pool }}</span>
     <span v-if="a.workspace?.branch" class="flex items-center gap-1" data-testid="session-branch">· <GitBranch :size="12" aria-hidden="true" /><code class="font-mono text-[11.5px]">{{ a.workspace.branch }}</code></span>

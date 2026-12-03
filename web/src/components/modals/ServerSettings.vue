@@ -36,7 +36,7 @@ const saveIdle = () => run('sandboxes', () => put('/settings/sandboxes', { idleS
     <template v-if="s">
       <section class="mb-5" data-testid="settings-models">
         <h3 class="m-0 mb-1 text-[14px] font-semibold">Models</h3>
-        <p class="mt-0 text-[13px] text-muted">Sandboxes reach models only through CoWork's gateway, with their thread's token. The gateway forwards to this provider with the server's own credential and counts each thread's use. Subscriptions people hold stay with their own pinned agents.</p>
+        <p class="mt-0 text-[13px] text-muted">Sandboxes reach models only through CoWork's gateway, with their thread's token. The gateway forwards to this provider with the server's own credential and counts each thread's use. Subscriptions people hold stay with their own personal agents.</p>
         <div class="grid gap-2" role="radiogroup" aria-label="Provider">
           <label class="opt" :class="{ on: kind === 'openai-compatible' }"><input v-model="kind" type="radio" value="openai-compatible" class="accent-(--accent)" data-testid="provider-openai" />
             <span><b class="font-medium">An OpenAI-compatible provider</b><span class="block text-[12.5px] text-muted">A base URL and a key: OpenRouter, OpenAI, a model on your own machine.</span></span></label>

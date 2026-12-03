@@ -21,8 +21,8 @@ const grant = ref<'members' | 'owner'>('members')
 const boundary = ref<Boundary | null>(null)
 const error = ref(''), busy = ref(false), loading = ref(true)
 const picked = computed(() => memberById(pickedId.value ?? 0))
-const ownerName = (id: number | null) => id === store.meId ? `${memberById(id)?.displayName}'s own` : `${memberById(id ?? 0)?.displayName ?? 'someone'}'s`
-const kindOf = (m: { placement?: string | null; ownerId: number | null }) => m.placement === 'pool' ? 'team template' : ownerName(m.ownerId)
+const ownerName = (id: number | null) => id === store.meId ? `${memberById(id)?.displayName}'s` : `${memberById(id ?? 0)?.displayName ?? 'someone'}'s`
+const kindOf = (m: { placement?: string | null; ownerId: number | null }) => m.placement === 'pool' ? 'team agent' : ownerName(m.ownerId)
 const shortCommand = (cmd: string[] | null) => { const [exe = '', ...rest] = cmd ?? []; return [exe.split(/[\\/]/).pop(), ...rest].join(' ') }
 
 onMounted(async () => {
@@ -64,7 +64,7 @@ async function add() {
       <AgentBoundary v-if="boundary && boundary.agent.id === pickedId" :boundary="boundary">
         <template #takesWorkFrom>
           <span class="mt-1 flex gap-1" role="radiogroup" aria-label="Takes work from">
-            <Button size="sm" type="button" role="radio" :aria-checked="grant === 'members'" class="h-6 px-2 text-xs" :variant="grant === 'members' ? 'secondary' : 'ghost'" data-testid="grant-members" @click="grant = 'members'">Members</Button>
+            <Button size="sm" type="button" role="radio" :aria-checked="grant === 'members'" class="h-6 px-2 text-xs" :variant="grant === 'members' ? 'secondary' : 'ghost'" data-testid="grant-members" @click="grant = 'members'">Anyone in the project</Button>
             <Button size="sm" type="button" role="radio" :aria-checked="grant === 'owner'" class="h-6 px-2 text-xs" :variant="grant === 'owner' ? 'secondary' : 'ghost'" data-testid="grant-owner" @click="grant = 'owner'">Only {{ boundary.agent.ownerName }}</Button>
           </span>
         </template>

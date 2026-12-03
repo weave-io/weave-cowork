@@ -159,11 +159,11 @@ public static partial class Api
             using (var c = db.Open())
             {
                 if (!Access.CanSeeProject(c, id, me)) return Err(404, "No such project.");
-                if (!Access.CanEditProject(c, id, me)) return Err(403, "Only the project's leads or an admin can add a workspace.");
+                if (!Access.CanEditProject(c, id, me)) return Err(403, "Only the project's leads or an admin can add a repository or folder.");
             }
             var (ws, error) = CheckWorkspace(b);
             if (error is not null) return Err(400, error);
-            if (ws is null) return Err(400, "A workspace is a repository or a folder.");
+            if (ws is null) return Err(400, "Add a repository or a folder.");
             long wid = 0;
             store.Append(d => { wid = d.NextId("workspaces"); return new[] { new NewEvent($"project-{id}", "WorkspaceAdded", WorkspaceData(id, wid, ws), me) }; });
             await rt.ToAll("bootstrap-changed");
@@ -177,9 +177,9 @@ public static partial class Api
             using (var c = db.Open())
             {
                 if (!Access.CanSeeProject(c, id, me)) return Err(404, "No such project.");
-                if (!Access.CanEditProject(c, id, me)) return Err(403, "Only the project's leads or an admin can remove a workspace.");
+                if (!Access.CanEditProject(c, id, me)) return Err(403, "Only the project's leads or an admin can remove a repository or folder.");
                 var w = c.QueryFirstOrDefault<WorkspaceRow>("SELECT * FROM workspaces WHERE id=@workspaceId AND project_id=@id", new { workspaceId, id });
-                if (w is null) return Err(404, "No such workspace.");
+                if (w is null) return Err(404, "No such repository or folder.");
                 name = w.Name;
             }
             store.Append(new[] { new NewEvent($"project-{id}", "WorkspaceRemoved", new { projectId = id, workspaceId, name }, me) });
@@ -270,7 +270,7 @@ public static partial class Api
     {
         if (w is null || (w.Kind ?? "none") == "none") return (null, null);
         var name = string.IsNullOrWhiteSpace(w.Name) ? "app" : w.Name.Trim();
-        if (name.Length > 40) return (null, "Keep the workspace's name short (40 characters at most).");
+        if (name.Length > 40) return (null, "Keep its name short (40 characters at most).");
         switch (w.Kind)
         {
             case "repository":
@@ -286,7 +286,7 @@ public static partial class Api
                 if (host.Length == 0) return (null, "Say which machine the folder is on (the runner's host name).");
                 return (new WorkspaceBody(name, "folder", null, string.IsNullOrWhiteSpace(w.Branch) ? null : w.Branch.Trim(), path, host), null);
             default:
-                return (null, "A workspace is a repository, a folder or none.");
+                return (null, "Choose a repository, a folder or none.");
         }
     }
 
@@ -332,14 +332,14 @@ public static partial class Api
     {
         var rules = new List<string>();
         if (templates)
-            rules.Add("A team template's thread runs in its own sandbox on a pool: a copy of the repository on its own `cowork/<thread>` branch, no model key and no push credential in it, and no network but the server and the project's list. It stops when idle and keeps its volume.");
+            rules.Add("A team agent's thread runs in its own sandbox on a pool: a copy of the repository on its own `cowork/<thread>` branch, no model key and no push credential in it, and no network but the server and the project's list. It stops when idle and keeps its volume.");
         if (ws.Any(w => w.Kind == "repository"))
             rules.Add($"Each thread works in its own worktree on a `cowork/<thread>` branch. A hook refuses pushes to {Projects.List(ws.Where(w => w.Kind == "repository").Select(w => $"`{w.Branch}`").Distinct().ToList())}.");
         if (ws.Any(w => w.Kind == "folder"))
             rules.Add("A folder can only be used by agents whose runner is on its machine. A git folder gets a worktree per thread too; any other folder is shared.");
-        if (ws.Count == 0) rules.Add("No workspace: each thread gets an empty folder on its agent's machine.");
-        rules.Add("An agent's permission requests go to its owner only; everyone else sees that it's waiting.");
-        if (templates) rules.Add("A team template's permission requests go to whoever started the thread, and to a lead if they haven't answered in 30 minutes.");
+        if (ws.Count == 0) rules.Add("No repository or folder: each thread gets an empty workspace on its agent's machine.");
+        rules.Add("A personal agent's permission requests go to its owner only; everyone else sees that it's waiting.");
+        if (templates) rules.Add("A team agent's permission requests go to whoever started the thread, and to a lead if they haven't answered in 30 minutes.");
         rules.Add("An agent only takes work from who its grant says; anyone else gets a short reply in the thread.");
         rules.Add("Agent-to-agent turns stop after 3 without a person.");
         rules.Add("What an agent's harness keeps for this project stays in a data folder for this project.");
