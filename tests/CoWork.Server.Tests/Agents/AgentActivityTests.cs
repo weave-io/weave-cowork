@@ -101,7 +101,7 @@ public class AgentActivityTests
     public async Task Activity_SaysWhichMachineItsRunnerConnectedFrom()
     {
         await using var w = await PersonalAgentWorld.ReviewerInCheckoutApp();
-        await w.App.SettleViews();
+        await w.App.UntilRecorded("RunnerConnected"); await w.App.SettleViews();
 
         var connections = (await Activity(w.Rosa, w)).GetProperty("connections");
 
@@ -112,7 +112,7 @@ public class AgentActivityTests
     public async Task Activity_OfAnAgentWhoseRunnerIsConnected_SaysItIsOnline()
     {
         await using var w = await PersonalAgentWorld.ReviewerInCheckoutApp();
-        await w.App.SettleViews();
+        await w.App.UntilRecorded("RunnerConnected"); await w.App.SettleViews();
 
         var agent = (await Activity(w.Rosa, w)).GetProperty("agent");
 

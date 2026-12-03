@@ -108,7 +108,7 @@ public class AgentAuditTests
     public async Task Audit_OfARunnerConnecting_SaysFromWhichMachine()
     {
         await using var w = await PersonalAgentWorld.ReviewerInCheckoutApp();
-        await w.App.SettleViews();
+        await w.App.UntilRecorded("RunnerConnected"); await w.App.SettleViews();
 
         var sentences = await AuditSentences(w.Alex);
 
