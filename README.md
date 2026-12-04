@@ -125,7 +125,7 @@ a machine and invite a personal agent, or add a pool for team agents.
 docker compose -f deploy/docker-compose.yml up -d --build      # or: podman compose -f …
 ```
 
-The server listens on port 5880; its SQLite file is on the `cowork-data` volume. Set the three `COWORK_OIDC__…` settings
+The server listens on port 5880; its SQLite file is on the `cowork-data` volume, with the key ring (`keys/`) that encrypts its secrets. Set the three `COWORK_OIDC__…` settings
 (in `deploy/.env`, see Sign-in), open it, set it up, invite people.
 For HTTPS put it behind a reverse proxy: `deploy/docker-compose.yml` has a commented Caddy service and
 `deploy/Caddyfile.example` has the two lines it needs. SignalR needs WebSockets, which Caddy passes through. The server
@@ -175,8 +175,12 @@ over: start it with a fresh data folder.
 ### Configuration
 
 Environment variables: `COWORK_OIDC__AUTHORITY`, `COWORK_OIDC__CLIENTID` and `COWORK_OIDC__CLIENTSECRET` (sign-in,
-above), `COWORK_DATA` (folder for the database, default `./data`), `COWORK_DB` (full path of the database file), `ASPNETCORE_URLS` (default `http://localhost:5880`), and for voice `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` and
+above), `COWORK_DATA` (folder for the database, default `./data`), `COWORK_DB` (full path of the database file), `COWORK_KEYS` (the key ring's folder, default `COWORK_DATA/keys`), `ASPNETCORE_URLS` (default `http://localhost:5880`), and for voice `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` and
 `LIVEKIT_URL` (see Voice channels).
+
+The secrets the server reads back (the model provider's key) are encrypted in the database with ASP.NET Core Data Protection;
+its key ring is files in `COWORK_KEYS`, never in the database, and also signs the sign-in cookie. Back the key ring up with
+the database but keep the copies apart; without it the key has to be entered again (docs/self-hosting.md, The key ring).
 
 Artifacts (what agents show with `cowork_show`) keep their files under `COWORK_DATA/artifacts` (`COWORK_ARTIFACTS` to put
 them elsewhere). They are served from `/a/…` at short-lived signed addresses, in a sandboxed frame with a strict content
