@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork: harness sign-in</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --main-bg: #F3F2EF; --panel-bg: #FFFFFF; --card-bg: #FAF9F7; --border: rgba(26,25,24,.09); --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --ok: #15803d; --ok-bg: rgba(22,163,74,.1); --warn: #a85a05; --warn-bg: rgba(217,119,6,.1); --bad: #B92323; --bad-bg: rgba(220,38,38,.08);
+  --hover: rgba(26,25,24,.05); --r-btn: 8px; --r-card: 10px; --t: 150ms ease-out;
+  --sans: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  --c-person: #D95A3A; --c-agent: #5B6EC7; --c-runner: #0f9b8e; --c-server: #8b5cf6; --c-ext: #a16207;
+  --code-bg: #0b0b0e;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20; --border: rgba(255,255,255,.075); --text: #e8e8ec; --muted: #8e8e9a;
+    --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+    --ok: #22c55e; --ok-bg: rgba(34,197,94,.12); --warn: #f59e0b; --warn-bg: rgba(245,158,11,.12); --bad: #EF5E5F; --bad-bg: rgba(239,68,68,.12); --hover: rgba(255,255,255,.045);
+    --c-person: #DE6E52; --c-agent: #8284F4; --c-runner: #2dd4bf; --c-server: #a78bfa; --c-ext: #eab308; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.6 var(--sans); }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+a { color: var(--accent-text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.page { max-width: 1100px; margin: 0 auto; padding: 28px 16px 80px; }
+.eyebrow { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+h1 { font-size: 27px; font-weight: 600; margin: 4px 0 6px; letter-spacing: -.01em; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0; max-width: 820px; }
+nav.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 22px 0 24px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--main-bg); z-index: 2; }
+nav.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 9px 12px; color: var(--muted); cursor: pointer; font: inherit; font-weight: 500; transition: color var(--t); }
+nav.tabs button:hover { color: var(--text); }
+nav.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+section[hidden] { display: none; }
+h2 { font-size: 19px; font-weight: 600; margin: 30px 0 10px; text-wrap: balance; }
+section > h2:first-child { margin-top: 0; }
+h3 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+p { max-width: 860px; }
+.lead { font-size: 15.5px; max-width: 860px; }
+.muted { color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; }
+.card { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 15px 17px; min-width: 0; }
+.card p { margin: 6px 0; } .card ul { margin: 6px 0 0; padding-left: 18px; } .card li { margin: 3px 0; }
+.card.hl { border-color: var(--accent); }
+.pill { display: inline-block; white-space: nowrap; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); } .pill.warn { background: var(--warn-bg); color: var(--warn); } .pill.bad { background: var(--bad-bg); color: var(--bad); } .pill.info { background: var(--accent-dim); color: var(--accent-text); } .pill.quiet { background: var(--hover); color: var(--muted); }
+.tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--panel-bg); }
+table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--hover); }
+tr:last-child td { border-bottom: 0; }
+.ans { display: grid; grid-template-columns: 230px minmax(0,1fr); gap: 6px 18px; padding: 13px 0; border-top: 1px solid var(--border); }
+.ans:first-of-type { border-top: 0; }
+.ans .qq { font-weight: 600; }
+.ans p { margin: 0 0 4px; }
+.ans .go { font-size: 12.5px; }
+pre { background: var(--code-bg); color: #d6d6de; border-radius: var(--r-btn); padding: 12px 14px; font: 12px/1.55 var(--mono); overflow-x: auto; margin: 8px 0; }
+pre .c { color: #697098; } pre .k { color: #c792ea; } pre .s { color: #c3e88d; } pre .f { color: #82aaff; }
+.q { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 13px 16px; margin: 10px 0; }
+.opt { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 6px; margin: 4px 0; }
+.opt.best b:first-child { color: var(--ok); }
+.rec { color: var(--ok); font-weight: 600; font-size: 12px; white-space: nowrap; }
+.callout { border-left: 3px solid var(--accent); background: var(--accent-dim); padding: 10px 14px; border-radius: 0 var(--r-btn) var(--r-btn) 0; margin: 12px 0; max-width: 880px; }
+.callout p { margin: 3px 0; }
+.callout.warn { border-left-color: var(--warn); background: var(--warn-bg); }
+.src { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.layers { display: grid; gap: 6px; max-width: 900px; }
+.layer { display: grid; grid-template-columns: 170px minmax(0,1fr); gap: 14px; align-items: center; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 10px 14px; }
+.layer b { font-weight: 600; }
+.layer .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px; background: var(--card-bg); white-space: nowrap; }
+.chip.ours { border-color: var(--accent); color: var(--accent-text); }
+.layer.mid { border-color: var(--accent); background: var(--accent-dim); }
+.verbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.verb { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-btn); padding: 8px 11px; font-size: 13px; }
+.verb code { font-size: 12px; }
+.verb div { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+ol.slices { padding-left: 0; list-style: none; counter-reset: s; display: grid; gap: 8px; margin: 10px 0; }
+ol.slices li { counter-increment: s; display: grid; grid-template-columns: 30px minmax(0,1fr); gap: 10px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 11px 14px; }
+ol.slices li::before { content: counter(s); width: 24px; height: 24px; border-radius: 50%; background: var(--accent-dim); color: var(--accent-text); display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
+.gap td:first-child { white-space: nowrap; }
+@media (max-width: 860px) {
+  .grid2, .grid3 { grid-template-columns: minmax(0,1fr); }
+  .ans, .layer { grid-template-columns: minmax(0,1fr); gap: 4px; }
+}
+.stage { display: grid; grid-template-columns: 34px minmax(0,1fr); gap: 12px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 13px 16px; }
+.stage.now { border-color: var(--accent); }
+.stage .n { width: 28px; height: 28px; border-radius: 50%; background: var(--hover); color: var(--muted); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.stage.now .n { background: var(--accent); color: #fff; }
+.stage p { margin: 3px 0 0; color: var(--muted); font-size: 13.5px; }
+.stages { display: grid; gap: 8px; max-width: 900px; }
+.brief { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 15px 18px; margin: 12px 0; max-width: 940px; }
+.brief h3 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 15.5px; }
+.brief h3 .id { font-family: var(--mono); font-size: 12px; color: var(--accent-text); }
+.brief .demo { border-left: 3px solid var(--accent); padding: 2px 0 2px 12px; margin: 8px 0; font-size: 14px; }
+.brief dl { display: grid; grid-template-columns: 120px minmax(0,1fr); gap: 4px 14px; margin: 8px 0 0; font-size: 13.5px; }
+.brief dt { color: var(--muted); font-weight: 600; font-size: 12.5px; padding-top: 1px; }
+.brief dd { margin: 0; }
+.brief dd ul { margin: 0; padding-left: 18px; } .brief dd li { margin: 2px 0; }
+@media (max-width: 860px) { .brief dl { grid-template-columns: minmax(0,1fr); } .brief dt { padding-top: 6px; } }
+.who { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.who .card h3 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.yes { color: var(--ok); font-weight: 600; } .no { color: var(--bad); font-weight: 600; } .meh { color: var(--warn); font-weight: 600; }
+.screen { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-card); padding: 12px 14px; font-size: 13px; }
+.screen .ttl { font-weight: 600; margin-bottom: 8px; }
+.field { display: grid; grid-template-columns: 110px minmax(0,1fr); gap: 8px; align-items: center; margin: 5px 0; }
+.field span:first-child { color: var(--muted); font-size: 12.5px; }
+.inp { border: 1px solid var(--border); background: var(--panel-bg); border-radius: 6px; padding: 4px 8px; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.btnx { display: inline-block; background: var(--accent); color: #fff; border-radius: 6px; padding: 4px 10px; font-weight: 600; font-size: 12.5px; }
+.btnq { display: inline-block; background: var(--hover); border-radius: 6px; padding: 4px 10px; font-weight: 600; font-size: 12.5px; }
+.cardmsg { border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 8px; padding: 9px 11px; }
+@media (max-width: 860px) { .who { grid-template-columns: minmax(0,1fr); } .field { grid-template-columns: minmax(0,1fr); } }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="eyebrow">Weave CoWork · idea, being shaped · 4 December 2026</div>
+  <h1>Harness sign-in: keys and subscriptions, safely, for every harness</h1>
+  <p class="sub">CoWork doesn't build harnesses. It runs Claude Code, Codex, OpenCode, Copilot CLI and Gemini CLI, and each signs in its own way. This page shows what's possible, what the vendors allow, and a design that stays simple. The sources are in <code>ideas/harness-sign-in/research.md</code>.</p>
+
+  <nav class="tabs" role="tablist">
+    <button data-tab="short" aria-selected="true">The short answer</button>
+    <button data-tab="harnesses" aria-selected="false">Harnesses</button>
+    <button data-tab="terms" aria-selected="false">What vendors allow</button>
+    <button data-tab="design" aria-selected="false">The design</button>
+    <button data-tab="decide" aria-selected="false">Decisions</button>
+  </nav>
+
+  <section id="short">
+    <p class="lead">Who pays decides where the credential lives. <b>Team agents use the company's credentials, behind CoWork's gateway. Personal agents use their owner's own sign-in, on the owner's machine.</b> Every harness supports both, and every vendor allows both. What no vendor allows is one person's subscription answering for other people, so CoWork shouldn't offer it.</p>
+    <div class="who">
+      <div class="card"><h3>Company key, team agents <span class="pill ok">allowed everywhere</span></h3>
+        <p>An admin adds an API key (Anthropic, OpenAI, OpenRouter, any OpenAI-compatible address; later Bedrock, Vertex and Azure). CoWork's gateway holds it. Each sandbox gets the gateway's address and a token for that thread only, so the key never enters a sandbox. Claude Code, Codex, OpenCode, Copilot CLI and Gemini CLI can all be pointed at a gateway like this. Anthropic and Coder both recommend it.</p></div>
+      <div class="card"><h3>Your own plan, your agent <span class="pill ok">allowed</span></h3>
+        <p>Your personal agent runs on your machine, with the harness signed in to your Claude, ChatGPT or Copilot plan through the vendor's own sign-in. CoWork never sees the sign-in. It only shows you "isn't signed in" when the harness says so through ACP, and the command to fix it.</p></div>
+      <div class="card"><h3>One plan for everyone <span class="pill bad">not allowed</span></h3>
+        <p>A subscription powering a team agent that answers for several people: Anthropic says each end user must use "their own" credentials and forbids intermediating Claude.ai sign-ins. OpenAI and GitHub forbid sharing a login. Proxies that turn a plan into an API get accounts banned. CoWork doesn't offer this.</p></div>
+    </div>
+    <div class="callout warn"><p><b>Two things this rules out:</b> a proxy that turns someone's own plan into an API is fine for <b>their own</b> personal agent, but not as a shared server's model provider for other people. CoWork's current Copilot option has the same limit: it says it's "for a server only its owner uses". Once a second person joins, team agents need an API key.</p></div>
+    <div class="callout"><p><b>Also found:</b> the server keeps its model key as plain text in the database, and the auto-update now keeps 10 backup copies of it. The design encrypts it. That fix shouldn't wait for this idea (decision 5).</p></div>
+  </section>
+
+  <section id="harnesses" hidden>
+    <p class="lead">Each harness: how it signs in, whether it works with no person at a keyboard, and whether CoWork can keep the secret out of the sandbox.</p>
+    <div class="tablewrap"><table>
+      <tr><th>Harness</th><th>Company key behind CoWork's gateway</th><th>Your own plan</th><th>ACP sign-in</th></tr>
+      <tr><td><b>Claude Code</b><br><span class="muted">through Zed's adapter</span></td><td><span class="yes">Yes.</span> <code>ANTHROPIC_BASE_URL</code> + <code>ANTHROPIC_AUTH_TOKEN</code> (the thread token). Needs the gateway to speak Anthropic's API.</td><td><span class="yes">Yes</span>, on your machine: <code>claude /login</code>. A setup-token (a year, model calls only) also works with no keyboard.</td><td>The adapter's methods; check live.</td></tr>
+      <tr><td><b>Codex CLI</b><br><span class="muted">codex-acp</span></td><td><span class="yes">Yes.</span> A custom model provider pointed at the gateway. Needs OpenAI's responses API, or chat.</td><td><span class="yes">Yes</span>, on your machine: <code>codex login</code> with ChatGPT. Its tokens rotate, so one sign-in per machine.</td><td>ChatGPT, API key, gateway</td></tr>
+      <tr><td><b>OpenCode</b></td><td><span class="yes">Yes, built.</span> <code>baseURL</code> + the thread token, as CoWork does today.</td><td><span class="yes">Yes</span>: Copilot (GitHub supports it officially) and ChatGPT plans. A Claude plan only by running Claude Code itself.</td><td><code>opencode-login</code> (terminal)</td></tr>
+      <tr><td><b>Copilot CLI</b></td><td><span class="yes">Yes</span>, with its own key: <code>COPILOT_PROVIDER_BASE_URL</code> / <code>_API_KEY</code>, no GitHub account needed.</td><td><span class="yes">Yes</span>, on your machine: GitHub sign-in or a fine-grained token.</td><td><code>--acp</code>; check live</td></tr>
+      <tr><td><b>Gemini CLI</b></td><td><span class="meh">Probably.</span> <code>GOOGLE_GEMINI_BASE_URL</code>, but ACP mode once ignored it (#16504).</td><td><span class="meh">Paid plans only</span>; unpaid moved to Antigravity CLI.</td><td>yes</td></tr>
+      <tr><td><b>Grok Build (was Cursor CLI), Amp</b></td><td><span class="no">No.</span> They bill through their own services.</td><td>Their own accounts.</td><td>Grok Build: key or cached sign-in</td></tr>
+    </table></div>
+    <p class="muted">ACP can't hand an agent a credential: an "environment variable" sign-in method was dropped in August 2026 because remote clients don't own the agent's process. So CoWork sets credentials up before starting a harness, and uses ACP only to learn "isn't signed in" (<code>auth_required</code>, and <code>auth/status</code> once harnesses support it).</p>
+  </section>
+
+  <section id="terms" hidden>
+    <div class="tablewrap gap"><table>
+      <tr><th>Vendor</th><th>What its terms say</th><th>For CoWork</th></tr>
+      <tr><td>Anthropic</td><td>"Each end user must authenticate with their own Anthropic API key, Claude subscription plan credentials, or 3P inference provider credential." "Developers may not collect, store, or intermediate Claude.ai credentials or session tokens." It doesn't restrict "an API key … for use by the customer's own authorized users", nor "an end user … signing in to the unmodified Claude Code binary with their own Claude subscription, including where a platform hosts Claude Code".</td><td>A company key: yes. Your own plan in your own Claude Code: yes. CoWork storing anyone's Claude sign-in, or one plan for a team agent: no.</td></tr>
+      <tr><td>OpenAI</td><td>"You may not share your account credentials." "The right way to authenticate automation is with an API key." ChatGPT sign-in in CI is only for "trusted private automation", and not "across concurrent jobs or multiple machines". "Sign in with ChatGPT" for other products was in limited preview in late 2026.</td><td>A company key: yes. Your own ChatGPT plan on your own machine: yes. Later, "Sign in with ChatGPT" might allow more.</td></tr>
+      <tr><td>GitHub</td><td>"A single login may not be shared by multiple people." It officially supports Copilot plans in OpenCode.</td><td>Copilot on your own agent: yes. The server's Copilot option, once other people use it: no.</td></tr>
+      <tr><td>Google</td><td>Using Gemini CLI's OAuth from other software "is a violation", enforced since March 2026.</td><td>A key or Vertex only.</td></tr>
+    </table></div>
+    <p class="muted">No source says whether one person's plan may power an agent answering several people. Every no-sharing clause points to no, so the design doesn't offer it.</p>
+  </section>
+
+  <section id="design" hidden>
+    <h2>Three pieces</h2>
+    <ol class="slices">
+      <li><div><b>Model provider credentials, stored safely</b><p>Server settings → Models takes any number of credentials: an Anthropic, OpenAI or OpenRouter key, or any OpenAI-compatible address (later Bedrock, Vertex, Azure). Each is checked when added, encrypted at rest, and never sent back to the browser. Each says which harnesses can use it.</p></div></li>
+      <li><div><b>Harness profiles, and a gateway that speaks each harness's language</b><p>A team agent picks a harness: OpenCode, Claude Code or Codex first. The runner knows each one's profile: its sandbox template (version pinned), how to point it at the gateway, and its sign-in methods. The gateway adds Anthropic's messages API and OpenAI's responses API beside today's chat API. Use is still counted per thread, project and person, and budgets apply. The server only knows a profile's name (rule 1).</p></div></li>
+      <li><div><b>"Isn't signed in", for personal agents</b><p>When a personal agent's harness answers <code>auth_required</code>, or lists sign-in methods but can't start, the runner tells the server. The owner, and only the owner, sees a card with the command to run on that machine and Check again. Nothing secret travels.</p></div></li>
+    </ol>
+    <h2>What people would see</h2>
+    <div class="grid3">
+      <div class="screen"><div class="ttl">Server settings → Models · Add a credential</div>
+        <div class="field"><span>Provider</span><span class="inp">Anthropic</span></div>
+        <div class="field"><span>Key</span><span class="inp">sk-ant-••••••••••••</span></div>
+        <div class="field"><span>Works with</span><span>Claude Code · OpenCode</span></div>
+        <p style="margin:8px 0 6px"><span class="pill ok">Key works · 14 models</span></p>
+        <span class="btnx">Add</span> <span class="btnq">Cancel</span></div>
+      <div class="screen"><div class="ttl">New team agent · reviewer</div>
+        <div class="field"><span>Harness</span><span class="inp">Claude Code 2.1 (pinned)</span></div>
+        <div class="field"><span>Models from</span><span class="inp">Anthropic · Lumen Labs key</span></div>
+        <div class="field"><span>Model</span><span class="inp">claude-sonnet-5-5</span></div>
+        <p class="muted" style="margin:8px 0 0">Each thread's sandbox gets a token for that thread only. The key stays on the server.</p></div>
+      <div class="screen"><div class="ttl">#checkout-app · Rosa's thread</div>
+        <div class="cardmsg"><b>codex-rosa isn't signed in on rosa-mbp.</b><br>Run <code>codex login</code> there, then <span class="btnq">Check again</span><br><span class="muted">Only Rosa sees this. Others see "waiting for Rosa".</span></div></div>
+    </div>
+  </section>
+
+  <section id="decide" hidden>
+    <div class="q"><h3>1 · Subscriptions</h3>
+      <div class="opt best"><b>A</b><div>Only for personal agents, on their owner's machine, through the vendor's own sign-in. Team agents use company credentials. Every vendor's terms allow this, and CoWork never holds a subscription. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Also let a person's own plan run the team-agent threads they start, for vendors that allow it (Copilot now, ChatGPT once "Sign in with ChatGPT" is open). The sign-in would live in a volume of that person's own, inside their sandboxes, used by one thread at a time. That's more to build, and a prompt injection could read the person's sign-in.</div></div>
+      <div class="opt"><b>C</b><div>One shared plan for team agents. Not offered: the terms forbid it.</div></div></div>
+    <div class="q"><h3>2 · Which harnesses team agents get first</h3>
+      <div class="opt best"><b>A</b><div>Claude Code and Codex, beside OpenCode. They're the two people ask for, and both point at a gateway cleanly. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>All five at once, including Copilot CLI and Gemini CLI. More to pin and check live, and Gemini's ACP mode needs checking first.</div></div></div>
+    <div class="q"><h3>3 · Where the gateway's new APIs live</h3>
+      <div class="opt best"><b>A</b><div>In CoWork's own gateway: Anthropic messages and OpenAI responses beside today's chat API. It's one service to host, and counting per thread and the budgets already live there. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>LiteLLM beside CoWork. It speaks every API already, but it's another service (with Postgres for budgets) for every self-hoster, and use is counted twice.</div></div></div>
+    <div class="q"><h3>4 · Model provider credentials in the first version</h3>
+      <div class="opt best"><b>A</b><div>API keys: Anthropic, OpenAI, OpenRouter, and any OpenAI-compatible address. Bedrock, Vertex and Azure when someone needs them. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>The cloud services too, from the start.</div></div></div>
+    <div class="q"><h3>5 · The plain-text model key</h3>
+      <div class="opt best"><b>A</b><div>Treat it as a bug and fix it now, in its own session: encrypt the stored key (ASP.NET Data Protection, its keys outside the database), and say in the runbook that backups hold only encrypted keys. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Fix it as part of this idea.</div></div></div>
+    <div class="q"><h3>6 · The server's Copilot option</h3>
+      <div class="opt best"><b>A</b><div>Keep it for a server only its owner uses, and say so in Server settings once a second person joins: "This uses Alex's own Copilot plan. GitHub's terms don't allow sharing it. Add a key for team agents." <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Remove it.</div></div></div>
+    <div class="q"><h3>7 · Your own Claude Code, now</h3>
+      <div class="opt best"><b>A</b><div>A session sets it up as your personal agent on taron: Claude Code and its ACP adapter in WSL, pointed at your proxy, checked end to end against your CoWork. It's allowed (your plan, your agent), and it can push and open PRs. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>On this machine instead, where your proxy and Claude Code already are. That's quicker, but its builds load andromeda.</div></div></div>
+    <p class="muted">Once you've chosen, the idea gets a clickable prototype of the screens and briefs, as AGENTS.md says.</p>
+  </section>
+</div>
+<script>
+const tabs = document.querySelectorAll('nav.tabs button');
+function show(name) { tabs.forEach(x => x.setAttribute('aria-selected', String(x.dataset.tab === name))); document.querySelectorAll('section').forEach(s => s.hidden = s.id !== name); }
+tabs.forEach(t => t.addEventListener('click', () => { show(t.dataset.tab); window.scrollTo({ top: 0 }); }));
+</script>
+</body>
+</html>
