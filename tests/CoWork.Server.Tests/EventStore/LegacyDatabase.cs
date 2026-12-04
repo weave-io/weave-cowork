@@ -38,5 +38,9 @@ public sealed class LegacyDatabase : IDisposable
         return await app.SignIn(user);
     }
 
-    public void Dispose() { foreach (var f in new[] { Path, Path + "-wal", Path + "-shm" }) try { File.Delete(f); } catch { } }
+    public void Dispose()
+    {
+        foreach (var f in new[] { Path, Path + "-wal", Path + "-shm" }) try { File.Delete(f); } catch { }
+        try { Directory.Delete(System.IO.Path.ChangeExtension(Path, null) + "-keys", recursive: true); } catch { }      // the key ring the server made beside it
+    }
 }

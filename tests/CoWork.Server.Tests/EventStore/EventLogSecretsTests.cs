@@ -10,12 +10,12 @@ namespace CoWork.Server.Tests.EventStore;
 public class EventLogSecretsTests
 {
     /// <summary>Every secret the server keeps beside the log: sign-in subjects and emails, runner token and code hashes, invite codes,
-    /// thread token hashes, pool token hashes and the server's own secrets (the model provider's key among them).</summary>
+    /// thread token hashes, pool token hashes and the server's own secrets as stored (encrypted), and the model provider's key as Alex typed it.</summary>
     static List<string> TheSecretsTheServerKeeps(TestApp app)
     {
         using var c = app.Sql();
-        return c.Query<string>(@"SELECT subject FROM logins UNION ALL SELECT email FROM logins UNION ALL SELECT token_hash FROM runner_secrets WHERE token_hash IS NOT NULL UNION ALL SELECT code_hash FROM runner_secrets WHERE code_hash IS NOT NULL
-            UNION ALL SELECT code FROM invite_codes UNION ALL SELECT token_hash FROM thread_tokens UNION ALL SELECT token_hash FROM pool_secrets WHERE token_hash IS NOT NULL UNION ALL SELECT value FROM server_secrets").ToList();
+        return [ModelProviderKey, .. c.Query<string>(@"SELECT subject FROM logins UNION ALL SELECT email FROM logins UNION ALL SELECT token_hash FROM runner_secrets WHERE token_hash IS NOT NULL UNION ALL SELECT code_hash FROM runner_secrets WHERE code_hash IS NOT NULL
+            UNION ALL SELECT code FROM invite_codes UNION ALL SELECT token_hash FROM thread_tokens UNION ALL SELECT token_hash FROM pool_secrets WHERE token_hash IS NOT NULL UNION ALL SELECT value FROM server_secrets")];
     }
 
     static string TheLog(TestApp app)
