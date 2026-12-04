@@ -120,20 +120,24 @@ public sealed class ArtifactStore
 }
 
 /// <summary>Short-lived signed addresses for one artifact version: <c>/a/{id}-{version}-{expires}-{signature}/{path}</c>. A page's own files are
-/// relative to it, so they're covered by the same token. The key is the server's own (a file in the artifacts folder, never in an event).</summary>
+/// relative to it, so they're covered by the same token. The key is the server's own (a file in the artifacts folder, never in an event), readable
+/// by the server's user only: whoever reads it can sign an address for any artifact.</summary>
 public sealed class ArtifactSigner
 {
     private readonly byte[] _key;
     public static TimeSpan Lifetime = TimeSpan.FromMinutes(30);
-    public ArtifactSigner(ArtifactStore store)
+    public ArtifactSigner(ArtifactStore store, ILogger<ArtifactSigner>? log = null)
     {
         var path = Path.Combine(store.Dir, ".key");
         if (!File.Exists(path))
         {
             var tmp = path + "." + Guid.NewGuid().ToString("N");
-            File.WriteAllBytes(tmp, RandomNumberGenerator.GetBytes(32));
+            OwnerOnly.WriteNew(tmp, RandomNumberGenerator.GetBytes(32));
             try { File.Move(tmp, path); } catch (IOException) { File.Delete(tmp); }      // another start wrote it first
         }
+        else if (!OwnerOnly.Close(path))                                                    // an older build wrote it readable by others
+            log?.LogWarning("The artifact signing key {Path} can be read by other users on this machine, and the server's user can't change that: " +
+                "make the server's user its owner, or `chmod 600` it.", path);
         _key = File.ReadAllBytes(path);
     }
 
