@@ -47,7 +47,8 @@ public sealed class Gateway
     /// <summary>Where GitHub's API is (tests point it elsewhere).</summary>
     public static string GitHubApi = "https://api.github.com";
 
-    public Gateway(Db db, IEventStore store, ILogger<Gateway> log) { _db = db; _store = store; _log = log; }
+    private readonly ServerSecrets _secrets;
+    public Gateway(Db db, IEventStore store, ServerSecrets secrets, ILogger<Gateway> log) { _db = db; _store = store; _secrets = secrets; _log = log; }
 
     public static void Map(WebApplication app)
     {
@@ -98,18 +99,20 @@ public sealed class Gateway
         return Results.Ok(new { @object = "list", data = model is null ? Array.Empty<object>() : new object[] { new { id = model, @object = "model", owned_by = "cowork" } } });
     }
 
-    private sealed record Upstream(string Kind, string BaseUrl, string Key);
+    /// <summary>Where the gateway forwards to. <see cref="KeyUnreadable"/>: the provider's key is saved, but this server's key ring can't decrypt it.</summary>
+    private sealed record Upstream(string Kind, string BaseUrl, string Key, bool KeyUnreadable = false);
 
     private async Task<Upstream?> Resolve(CancellationToken ct)
     {
-        string? kind, baseUrl, key;
+        string? kind, baseUrl;
+        SecretRead key;
         using (var c = _db.Open())
         {
             kind = c.ExecuteScalar<string?>("SELECT value FROM settings WHERE key='model_provider'");
             baseUrl = c.ExecuteScalar<string?>("SELECT value FROM settings WHERE key='model_base_url'");
-            key = c.ExecuteScalar<string?>("SELECT value FROM server_secrets WHERE key='model_api_key'");
+            key = _secrets.Read(c, ServerSecrets.ModelApiKey);
         }
-        if (kind == OpenAiCompatible && !string.IsNullOrWhiteSpace(baseUrl)) return new(kind, baseUrl.TrimEnd('/'), key ?? "");
+        if (kind == OpenAiCompatible && !string.IsNullOrWhiteSpace(baseUrl)) return new(kind, baseUrl.TrimEnd('/'), key.Value ?? "", key.Unreadable);
         if (kind == Copilot && CopilotGitHubToken() is { } gh) return new(kind, await CopilotApi(gh, ct), gh);
         return null;
     }
@@ -156,6 +159,12 @@ public sealed class Gateway
         }
         var up = await Resolve(ct);
         if (up is null) { await Refuse(503, "No model provider is set up on this server. An admin sets one in Server settings → Models.").ExecuteAsync(ctx); return; }
+        if (up.KeyUnreadable)
+        {
+            _log.LogWarning("thread {Thread} asked for a model, but the model provider's key can't be read with this server's key ring", t.ThreadId);
+            await Refuse(503, "The model provider's key can't be read on this server: the key ring it was saved with was lost or replaced. An admin enters the key again in Server settings → Models.").ExecuteAsync(ctx);
+            return;
+        }
 
         var stream = body["stream"] is JsonValue sv && sv.TryGetValue<bool>(out var st) && st;
         if (stream)
