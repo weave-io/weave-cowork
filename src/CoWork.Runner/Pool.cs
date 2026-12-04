@@ -16,15 +16,13 @@ public sealed class PoolConfig
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     public string Path { get; }
     public PoolConfig(RunnerConfig agents) { Path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(agents.Path)!, "pools.json"); }
-    public List<SavedPool> Load() => File.Exists(Path) ? JsonSerializer.Deserialize<List<SavedPool>>(File.ReadAllText(Path), Json) ?? new() : new();
-    public void Save(List<SavedPool> pools)
+    public List<SavedPool> Load()
     {
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-        var tmp = Path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(pools, Json));
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);      // it holds the pool's token
-        File.Move(tmp, Path, overwrite: true);
+        if (!File.Exists(Path)) return new();
+        if (!OwnerOnly.Close(Path)) Console.Error.WriteLine($"{Path} holds pools' tokens and other users can read it: chmod 600 it.");
+        return JsonSerializer.Deserialize<List<SavedPool>>(File.ReadAllText(Path), Json) ?? new();
     }
+    public void Save(List<SavedPool> pools) => OwnerOnly.Replace(Path, JsonSerializer.Serialize(pools, Json));       // it holds the pool's token
     public void Add(SavedPool p) { var all = Load().Where(x => !(x.Server == p.Server && x.PoolId == p.PoolId)).ToList(); all.Add(p); Save(all); }
     public void Remove(SavedPool p) => Save(Load().Where(x => !(x.Server == p.Server && x.PoolId == p.PoolId)).ToList());
 

@@ -30,6 +30,49 @@ public class RunnerConfigTests
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
     }
 
+    [UnixFact, System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void Add_TheFirstAgent_CreatesTheConfigFolderForItsOwnerOnly()
+    {
+        var path = AConfigPath();
+        var cfg = new RunnerConfig(path);
+
+        cfg.Add(TheReviewerWith("tok"));
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(Path.GetDirectoryName(path)!));
+    }
+
+    [UnixFact, System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void Load_AFileAnOlderRunnerLeftReadableByOthers_MakesItReadableByItsOwnerOnly()
+    {
+        var path = AnOlderRunnersConfigReadableByEveryone();
+        var cfg = new RunnerConfig(path);
+
+        cfg.Load();
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+    }
+
+    [UnixFact, System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void Load_AFileAnOlderRunnerLeftReadableByOthers_KeepsItsAgents()
+    {
+        var cfg = new RunnerConfig(AnOlderRunnersConfigReadableByEveryone());
+
+        var agents = cfg.Load();
+
+        Assert.Equal("tok", Assert.Single(agents).Token);
+    }
+
+    /// <summary>agents.json as a runner that wrote it with the default file mode left it: readable by every user on the machine.</summary>
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    static string AnOlderRunnersConfigReadableByEveryone()
+    {
+        var path = AConfigPath();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, """[{ "server": "http://localhost:5880", "agentId": 3, "handle": "reviewer", "token": "tok" }]""");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        return path;
+    }
+
     [Fact]
     public void Remove_TheOnlySavedAgent_LeavesNone()
     {

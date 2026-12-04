@@ -33,17 +33,11 @@ public sealed class RunnerConfig
     public List<SavedAgent> Load()
     {
         if (!File.Exists(Path)) return new();
+        if (!OwnerOnly.Close(Path)) Console.Error.WriteLine($"{Path} holds agents' tokens and other users can read it: chmod 600 it.");
         return JsonSerializer.Deserialize<List<SavedAgent>>(File.ReadAllText(Path), Json) ?? new();
     }
 
-    public void Save(List<SavedAgent> agents)
-    {
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-        var tmp = Path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(agents, Json));
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);   // it holds tokens
-        File.Move(tmp, Path, overwrite: true);
-    }
+    public void Save(List<SavedAgent> agents) => OwnerOnly.Replace(Path, JsonSerializer.Serialize(agents, Json));      // it holds tokens
 
     public void Add(SavedAgent a)
     {
