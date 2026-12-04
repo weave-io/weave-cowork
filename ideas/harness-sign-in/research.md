@@ -100,3 +100,41 @@ then. Anything inferred rather than found is marked *(inferred)*.
   - **Placeholders in a request body** to an allowed host can be used to pull the real secret out.
   - **Inherited environment variables:** anything the agent runs can read them.
   - **Plain-text sign-in files** such as `~/.codex/auth.json`.
+
+## 6. Follow-up (4 December 2026): Copilot seats, personal Claude plans, "who asked pays"
+
+### Copilot Business and Enterprise
+
+- **Terms:** they now fall under GitHub's Generative AI Services Terms; the Copilot product terms were deprecated on 5 March
+  2026. Neither version has a clause on third-party clients or automation. GitHub's terms do say: "a single login may not
+  be shared by multiple people", and a seat is "a license for one user".
+- **The sanctioned ways for an app to use Copilot:**
+  - **The Copilot SDK** (generally available 2 June 2026) embeds Copilot's own agent runtime. Your own OAuth app "make[s]
+    Copilot API requests on behalf of users who authorize your app", with a `gitHubToken` per session for several users on
+    one server ([auth](https://github.com/github/copilot-sdk/blob/main/docs/auth/authenticate.md)).
+  - **Server-to-server** (generally available 3 December 2026): a GitHub App installed in the organization, with
+    "Copilot Requests", gets 1-hour tokens "billed to the organization where the app is installed", with the organization's
+    model policies and budgets ([changelog](https://blog.github.com/changelog/2026-12-03-github-copilot-server-to-server-authentication-is-now-generally-available/)).
+  - Both drive Copilot's own runtime. Calling Copilot's model endpoint directly from another harness is undocumented, and
+    reachable only through reverse-engineered proxies that warn of suspension *(inferred)*.
+- **Billing:** premium requests ended on 1 June 2026, replaced by AI credits. Business gets 1,900 a month per seat and
+  Enterprise 3,900, **pooled across the organization**.
+- **OpenCode:** GitHub officially supports Copilot plans in it, through OpenCode's own OAuth app.
+- **GitHub Models:** retired on 30 July 2026, so it's no longer a route.
+
+### Personal Claude plans
+
+- **Anthropic's rules:** "developers may not collect, store, or intermediate Claude.ai credentials or session tokens."
+  Allowed: "an end user … signing in to the unmodified Claude Code binary with their own Claude subscription, including
+  where a platform hosts Claude Code."
+- **A plan routed by CoWork's gateway** conflicts with that *(inferred)*.
+- **CLIProxyAPI** hardcodes Claude Code's own OAuth client id, so it presents itself as Claude Code. Anthropic bills such
+  traffic as **extra usage** ("Third-party apps now draw from your extra usage, not your plan limits",
+  [#2599](https://github.com/router-for-me/CLIProxyAPI/issues/2599)). Google bans accounts using it; OpenAI calls it
+  unsupported.
+
+### "Who asked pays" elsewhere
+
+- **Coder's AI Gateway:** "a user's own credential takes precedence over the provider's for that user's requests". It
+  covers ChatGPT and Copilot OAuth tokens per user, not Claude.
+- **Copilot's cloud agent:** use is billed to the person who asked, or to the organization.

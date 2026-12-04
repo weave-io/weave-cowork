@@ -120,7 +120,7 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
 </head>
 <body>
 <div class="page">
-  <div class="eyebrow">Weave CoWork · idea, being shaped · 4 December 2026</div>
+  <div class="eyebrow">Weave CoWork · idea, being shaped · 4 December 2026 · revised with Copilot seats</div>
   <h1>Harness sign-in: keys and subscriptions, safely, for every harness</h1>
   <p class="sub">CoWork doesn't build harnesses. It runs Claude Code, Codex, OpenCode, Copilot CLI and Gemini CLI, and each signs in its own way. This page shows what's possible, what the vendors allow, and a design that stays simple. The sources are in <code>ideas/harness-sign-in/research.md</code>.</p>
 
@@ -133,17 +133,18 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
   </nav>
 
   <section id="short">
-    <p class="lead">Who pays decides where the credential lives. <b>Team agents use the company's credentials, behind CoWork's gateway. Personal agents use their owner's own sign-in, on the owner's machine.</b> Every harness supports both, and every vendor allows both. What no vendor allows is one person's subscription answering for other people, so CoWork shouldn't offer it.</p>
+    <p class="lead">Who pays decides where the credential lives, and each person uses only their own subscription. Three routes, all within the vendors' terms. The fourth, one person's plan answering for others, isn't offered.</p>
     <div class="who">
-      <div class="card"><h3>Company key, team agents <span class="pill ok">allowed everywhere</span></h3>
-        <p>An admin adds an API key (Anthropic, OpenAI, OpenRouter, any OpenAI-compatible address; later Bedrock, Vertex and Azure). CoWork's gateway holds it. Each sandbox gets the gateway's address and a token for that thread only, so the key never enters a sandbox. Claude Code, Codex, OpenCode, Copilot CLI and Gemini CLI can all be pointed at a gateway like this. Anthropic and Coder both recommend it.</p></div>
-      <div class="card"><h3>Your own plan, your agent <span class="pill ok">allowed</span></h3>
-        <p>Your personal agent runs on your machine, with the harness signed in to your Claude, ChatGPT or Copilot plan through the vendor's own sign-in. CoWork never sees the sign-in. It only shows you "isn't signed in" when the harness says so through ACP, and the command to fix it.</p></div>
-      <div class="card"><h3>One plan for everyone <span class="pill bad">not allowed</span></h3>
-        <p>A subscription powering a team agent that answers for several people: Anthropic says each end user must use "their own" credentials and forbids intermediating Claude.ai sign-ins. OpenAI and GitHub forbid sharing a login. Proxies that turn a plan into an API get accounts banned. CoWork doesn't offer this.</p></div>
+      <div class="card"><h3>Copilot seats <span class="pill ok">sanctioned by GitHub</span></h3>
+        <p>CoWork becomes a <b>GitHub App</b>. Installed in a company's organization, it gets 1-hour tokens that GitHub bills to the organization, with its model policies and budgets (generally available 3 December 2026). Each person can also authorize it, so turns they ask for count against their own seat. Team agents run <b>Copilot CLI</b>, Copilot's own runtime, as GitHub's Copilot SDK does. Business and Enterprise credits are pooled per organization anyway.</p></div>
+      <div class="card"><h3>Company API keys <span class="pill ok">allowed everywhere</span></h3>
+        <p>An admin adds a key (Anthropic, OpenAI, OpenRouter, any OpenAI-compatible address; later Bedrock, Vertex, Azure). CoWork's gateway holds it, and each sandbox gets a token for its thread only. Claude Code, Codex, OpenCode, Copilot CLI (bring your own key) and Gemini CLI all point at a gateway this way.</p></div>
+      <div class="card"><h3>Your own Claude or ChatGPT plan <span class="pill ok">allowed</span></h3>
+        <p>Only through the vendor's own harness, signed in by you through the vendor's own flow. That's on your machine as a personal agent (works today), or, new, in <b>threads on your own sign-in</b>: a team agent's sandbox running unmodified Claude Code signed in as you, used only by you. Anthropic allows this "including where a platform hosts Claude Code". CoWork never reads or stores the sign-in.</p></div>
     </div>
-    <div class="callout warn"><p><b>Two things this rules out:</b> a proxy that turns someone's own plan into an API is fine for <b>their own</b> personal agent, but not as a shared server's model provider for other people. CoWork's current Copilot option has the same limit: it says it's "for a server only its owner uses". Once a second person joins, team agents need an API key.</p></div>
-    <div class="callout"><p><b>Also found:</b> the server keeps its model key as plain text in the database, and the auto-update now keeps 10 backup copies of it. The design encrypts it. That fix shouldn't wait for this idea (decision 5).</p></div>
+    <div class="callout warn"><p><b>About CLIProxyAPI:</b> it presents itself as Claude Code (it uses Claude Code's own OAuth client id), and Anthropic now bills traffic like it as <b>extra usage, per token, not from your plan's limits</b>. So it doesn't save money compared with an API key, and Google bans accounts that use it. For exercising CoWork on a server nobody else uses, it works today: point the server's models at it, and OpenCode team agents use it. CoWork shouldn't build on it.</p></div>
+    <div class="callout warn"><p><b>CoWork's current Copilot option</b> calls Copilot's model endpoint with OpenCode's sign-in, the way OpenCode does. That's neither the Copilot SDK nor a GitHub App, so it isn't a sanctioned route. The GitHub App route replaces it.</p></div>
+    <div class="callout"><p><b>Already being fixed:</b> the server kept its model key as plain text in the database and its 10 backups. A bug session is encrypting it.</p></div>
   </section>
 
   <section id="harnesses" hidden>
@@ -197,29 +198,26 @@ ol.slices li p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
   </section>
 
   <section id="decide" hidden>
-    <div class="q"><h3>1 · Subscriptions</h3>
-      <div class="opt best"><b>A</b><div>Only for personal agents, on their owner's machine, through the vendor's own sign-in. Team agents use company credentials. Every vendor's terms allow this, and CoWork never holds a subscription. <span class="rec">recommended</span></div></div>
-      <div class="opt"><b>B</b><div>Also let a person's own plan run the team-agent threads they start, for vendors that allow it (Copilot now, ChatGPT once "Sign in with ChatGPT" is open). The sign-in would live in a volume of that person's own, inside their sandboxes, used by one thread at a time. That's more to build, and a prompt injection could read the person's sign-in.</div></div>
-      <div class="opt"><b>C</b><div>One shared plan for team agents. Not offered: the terms forbid it.</div></div></div>
-    <div class="q"><h3>2 · Which harnesses team agents get first</h3>
-      <div class="opt best"><b>A</b><div>Claude Code and Codex, beside OpenCode. They're the two people ask for, and both point at a gateway cleanly. <span class="rec">recommended</span></div></div>
-      <div class="opt"><b>B</b><div>All five at once, including Copilot CLI and Gemini CLI. More to pin and check live, and Gemini's ACP mode needs checking first.</div></div></div>
-    <div class="q"><h3>3 · Where the gateway's new APIs live</h3>
-      <div class="opt best"><b>A</b><div>In CoWork's own gateway: Anthropic messages and OpenAI responses beside today's chat API. It's one service to host, and counting per thread and the budgets already live there. <span class="rec">recommended</span></div></div>
-      <div class="opt"><b>B</b><div>LiteLLM beside CoWork. It speaks every API already, but it's another service (with Postgres for budgets) for every self-hoster, and use is counted twice.</div></div></div>
-    <div class="q"><h3>4 · Model provider credentials in the first version</h3>
-      <div class="opt best"><b>A</b><div>API keys: Anthropic, OpenAI, OpenRouter, and any OpenAI-compatible address. Bedrock, Vertex and Azure when someone needs them. <span class="rec">recommended</span></div></div>
-      <div class="opt"><b>B</b><div>The cloud services too, from the start.</div></div></div>
-    <div class="q"><h3>5 · The plain-text model key</h3>
-      <div class="opt best"><b>A</b><div>Treat it as a bug and fix it now, in its own session: encrypt the stored key (ASP.NET Data Protection, its keys outside the database), and say in the runbook that backups hold only encrypted keys. <span class="rec">recommended</span></div></div>
-      <div class="opt"><b>B</b><div>Fix it as part of this idea.</div></div></div>
-    <div class="q"><h3>6 · The server's Copilot option</h3>
-      <div class="opt best"><b>A</b><div>Keep it for a server only its owner uses, and say so in Server settings once a second person joins: "This uses Alex's own Copilot plan. GitHub's terms don't allow sharing it. Add a key for team agents." <span class="rec">recommended</span></div></div>
-      <div class="opt"><b>B</b><div>Remove it.</div></div></div>
-    <div class="q"><h3>7 · Your own Claude Code, now</h3>
-      <div class="opt best"><b>A</b><div>A session sets it up as your personal agent on taron: Claude Code and its ACP adapter in WSL, pointed at your proxy, checked end to end against your CoWork. It's allowed (your plan, your agent), and it can push and open PRs. <span class="rec">recommended</span></div></div>
-      <div class="opt"><b>B</b><div>On this machine instead, where your proxy and Claude Code already are. That's quicker, but its builds load andromeda.</div></div></div>
-    <p class="muted">Once you've chosen, the idea gets a clickable prototype of the screens and briefs, as AGENTS.md says.</p>
+    <div class="q"><h3>1 · Copilot for team agents</h3>
+      <div class="opt best"><b>A</b><div>CoWork as a GitHub App. An organization install (org-billed, with org budgets) covers team agents for everyone. A person's own authorization (their seat) covers turns they ask for where no organization is installed. Team agents on Copilot run Copilot CLI with a 1-hour token for that thread. The current Copilot option goes once this works. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Per person only: each person authorizes CoWork, and every team agent turn uses the asker's seat. Simpler for individuals, but companies lose the organization's budget view.</div></div></div>
+    <div class="q"><h3>2 · Your own Claude plan in team agents</h3>
+      <div class="opt best"><b>A</b><div>Build <b>threads on your own sign-in</b>. When Rosa starts a thread with a Claude Code team agent and chooses "my Claude plan", CoWork shows her a terminal where Claude Code's own login runs. Her sign-in stays in a volume that only her sandboxes mount, and only Rosa can prompt that thread (others can read it and reply to each other). CoWork never reads the sign-in, and one of her threads runs at a time, so her login isn't refreshed twice at once. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Personal agents only, on your own machine (works today). Team agents use keys or Copilot.</div></div>
+      <div class="opt"><b>C</b><div>The gateway routes your turns to your own proxy (CLIProxyAPI). Not recommended: it's billed as extra usage anyway, the vendors don't support it, and CoWork would be built on it.</div></div></div>
+    <div class="q"><h3>3 · Exercising it on your own server now</h3>
+      <div class="opt best"><b>A</b><div>Yes, while you're the only person there: Server settings → Models → OpenAI-compatible, pointed at your own proxy, so OpenCode team agents work today. Switch it off before anyone else joins, or once 1 or 2 is built. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>No, wait for 1 and 2.</div></div></div>
+    <div class="q"><h3>4 · Which harnesses team agents get first</h3>
+      <div class="opt best"><b>A</b><div>Copilot CLI (for Copilot seats) and Claude Code (for keys and your own plan), beside OpenCode. Codex next. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Claude Code and Codex first, Copilot CLI later.</div></div></div>
+    <div class="q"><h3>5 · Where the gateway's new APIs live</h3>
+      <div class="opt best"><b>A</b><div>In CoWork's own gateway: Anthropic messages and OpenAI responses beside today's chat API. One service, with counting per thread and budgets already there. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>LiteLLM beside CoWork: another service, with Postgres, for every self-hoster.</div></div></div>
+    <div class="q"><h3>6 · Company keys in the first version</h3>
+      <div class="opt best"><b>A</b><div>Introduce them (Anthropic, OpenAI, OpenRouter, any OpenAI-compatible address), tested with a scripted model in CI since you have no key to try them with. Bedrock, Vertex and Azure when someone asks. <span class="rec">recommended</span></div></div>
+      <div class="opt"><b>B</b><div>Leave keys for later; Copilot and your own plan first.</div></div></div>
+    <p class="muted">Once you've chosen, the idea gets a clickable prototype of the screens (Server settings → Models, connecting Copilot, a thread on your own sign-in) and then briefs, as AGENTS.md says.</p>
   </section>
 </div>
 <script>
