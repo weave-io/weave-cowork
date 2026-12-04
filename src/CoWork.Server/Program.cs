@@ -93,6 +93,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 var app = builder.Build();
 // what an older build kept in plain text is encrypted before anything reads it; a secret this key ring can't read is reported, not fatal
 app.Services.GetRequiredService<ServerSecrets>().OnStart(db, keyRing);
+// the artifact signing key is written, or closed to other users if an older build left it open, at start rather than on the first artifact
+app.Services.GetRequiredService<ArtifactSigner>();
 if (!sso.Configured)
     app.Logger.LogWarning("Single sign-on isn't set up, so nobody can sign in: set COWORK_OIDC__AUTHORITY, COWORK_OIDC__CLIENTID and COWORK_OIDC__CLIENTSECRET");
 

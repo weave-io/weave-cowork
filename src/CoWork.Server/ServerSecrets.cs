@@ -48,6 +48,9 @@ public sealed class ServerSecrets(IDataProtectionProvider dataProtection, ILogge
     /// </summary>
     public void OnStart(Db db, string keyRing)
     {
+        foreach (var open in KeyRing.CloseToOthers(keyRing))
+            log.LogWarning("{Path} in the key ring can be opened by other users on this machine, and the server's user can't change that: make the " +
+                "server's user its owner, or `chmod 700` the key ring's folder and `chmod 600` its files.", open);
         using var c = db.Open();
         var plain = c.Query<(string Key, string Value)>("SELECT key, value FROM server_secrets WHERE protected=0").ToList();
         if (plain.Count > 0)
@@ -80,4 +83,9 @@ public static class KeyRing
     public static DirectoryInfo Folder(string path) => OperatingSystem.IsWindows()
         ? Directory.CreateDirectory(path)
         : Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+    /// <summary>Closes a key ring folder, and the key files in it, that others can open (made by hand, a volume, an older build). Returns what
+    /// it couldn't close.</summary>
+    public static IReadOnlyList<string> CloseToOthers(string path) =>
+        !Directory.Exists(path) ? [] : Directory.EnumerateFiles(path).Prepend(path).Where(p => !OwnerOnly.Close(p)).ToList();
 }
