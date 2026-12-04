@@ -24,19 +24,24 @@ public sealed class TestApp : WebApplicationFactory<Program>
     public string DbPath { get; }
     /// <summary>Where this server keeps artifact files (beside its database, so a restart on the same database finds them).</summary>
     public string ArtifactsDir { get; }
+    /// <summary>Where this server keeps its Data Protection key ring (beside its database, like <see cref="ArtifactsDir"/>), unless it was given another.</summary>
+    public string KeyRingDir { get; }
     public const string VoiceKey = "testkey", VoiceSecret = "test-secret-test-secret-test-secret-1234";
     private readonly bool _owns;
     /// <summary>The server's OpenID Connect provider (<see cref="FakeIssuer"/>), unless the app was made without one.</summary>
     public FakeIssuer Issuer { get; } = new();
     /// <param name="existingDb">Start a second server on a database another one left behind (a restart); it isn't deleted on dispose.</param>
     /// <param name="sso">false: a server nobody set a sign-in provider up for.</param>
-    public TestApp(bool voice = false, string? existingDb = null, bool sso = true)
+    /// <param name="keyRing">The key ring folder another server left behind (a restart on a copy of its database).</param>
+    public TestApp(bool voice = false, string? existingDb = null, bool sso = true, string? keyRing = null)
     {
         _owns = existingDb is null;
         DbPath = existingDb ?? Path.Combine(Path.GetTempPath(), $"cowork-test-{Guid.NewGuid():N}.db");
         Environment.SetEnvironmentVariable("COWORK_DB", DbPath);
         ArtifactsDir = Path.Combine(Path.GetDirectoryName(DbPath)!, Path.GetFileNameWithoutExtension(DbPath) + "-artifacts");
         Environment.SetEnvironmentVariable("COWORK_ARTIFACTS", ArtifactsDir);
+        KeyRingDir = keyRing ?? Path.Combine(Path.GetDirectoryName(DbPath)!, Path.GetFileNameWithoutExtension(DbPath) + "-keys");
+        Environment.SetEnvironmentVariable("COWORK_KEYS", KeyRingDir);
         Environment.SetEnvironmentVariable("LIVEKIT_API_KEY", voice ? VoiceKey : null);
         Environment.SetEnvironmentVariable("LIVEKIT_API_SECRET", voice ? VoiceSecret : null);
         Environment.SetEnvironmentVariable("LIVEKIT_URL", voice ? "ws://livekit.test:7880" : null);
@@ -113,11 +118,17 @@ public sealed class TestApp : WebApplicationFactory<Program>
             new { iss = FakeIssuer.Authority, sub = FakeIssuer.For(user).Subject, email = FakeIssuer.For(user).Email, user });
     }
 
+    private bool _keepFiles;
+    /// <summary>The server stops, as a process does, and leaves its database and folders for another one to start on; disposing it later cleans up.</summary>
+    public void Stop() { _keepFiles = true; try { Dispose(); } finally { _keepFiles = false; } }
+
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
+        if (_keepFiles) return;
         if (_owns) foreach (var f in new[] { DbPath, DbPath + "-wal", DbPath + "-shm" }) try { File.Delete(f); } catch { }
         if (_owns) try { Directory.Delete(ArtifactsDir, recursive: true); } catch { }
+        if (_owns) try { Directory.Delete(KeyRingDir, recursive: true); } catch { }
     }
 }
 

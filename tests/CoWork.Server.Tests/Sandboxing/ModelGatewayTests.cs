@@ -190,16 +190,6 @@ public class ModelGatewayTests
     }
 
     [Fact]
-    public async Task ModelSettings_KeepTheProvidersKeyAsAServerSecret()
-    {
-        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
-
-        await using var up = await w.AModelProvider(ServersKey);
-
-        Assert.Equal(ServersKey, w.Scalar<string>("SELECT value FROM server_secrets WHERE key='model_api_key'"));
-    }
-
-    [Fact]
     public async Task ServerSettings_SayThereIsAProviderKeyWithoutShowingIt()
     {
         await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
