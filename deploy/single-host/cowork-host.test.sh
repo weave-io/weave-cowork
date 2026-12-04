@@ -173,8 +173,9 @@ expect_ci_state() {   # expect_ci_state <check runs JSON> <state>
 
 # A host running a build of <commit>, with one post in its database. REPO is a scratch folder, so nothing touches a real clone.
 a_host_on() {
-  REPO="$HOME/repo"; mkdir -p "$REPO" "$DATA/app" "$DATA/runner" "$DATA/data"
+  REPO="$HOME/repo"; mkdir -p "$REPO" "$DATA/app" "$DATA/runner" "$DATA/data/keys"
   echo "$1" > "$DATA/app/.cowork-commit"
+  echo "<key/>" > "$DATA/data/keys/key-1.xml"   # the key ring that encrypts the database's secrets
   python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("create table posts(text)"); c.execute("insert into posts values (?)", ("before the update",)); c.commit()' "$DATA/data/cowork.db"
   # Its build of the next commit moves the running one aside, as build does, and writes to the database, as a migration
   # would. (Defined here, after the script was sourced, so they replace the script's own.)
@@ -182,9 +183,11 @@ a_host_on() {
     mv "$DATA/app" "$DATA/app.prev"; mv "$DATA/runner" "$DATA/runner.prev"; mkdir -p "$DATA/app" "$DATA/runner"
     echo "$1" > "$DATA/app/.cowork-commit"
     python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("insert into posts values (?)", ("written by the new build",)); c.commit()' "$DATA/data/cowork.db"
+    echo "<key/>" > "$DATA/data/keys/key-2.xml"   # and its server may add a key to the key ring
   }
   restart_server() { :; }
 }
+keys() { ls "$DATA/data/keys" | tr '\n' ' '; }
 posts() { python3 -c 'import sqlite3, sys; print(" | ".join(r[0] for r in sqlite3.connect(sys.argv[1]).execute("select text from posts")))' "$DATA/data/cowork.db"; }
 
 # Main with four commits, in a scratch repository; GitHub's answers come from files the check writes.
@@ -301,6 +304,19 @@ an_update_that_isnt_healthy_says_it_is_still_on_the_previous_commit() {
   grep -q "Update failed, still on aaaaaaa" "$DATA/updates.log" || { cat "$DATA/updates.log"; return 1; }
 }
 
+an_update_that_isnt_healthy_keeps_the_key_ring_with_every_key() {
+  a_host_on aaaaaaa
+  server_healthy() { [ "$(built_commit)" = aaaaaaa ]; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  [ "$(keys)" = "key-1.xml key-2.xml " ] || { echo "the key ring has: $(keys)"; return 1; }
+}
+
+a_backup_holds_the_database_and_not_the_key_ring() {
+  a_host_on aaaaaaa
+  backup_db 20261204T000000Z-aaaaaaa
+  [ "$(ls "$DATA/backups")" = "20261204T000000Z-aaaaaaa.db" ] || { echo "backups:"; ls -R "$DATA/backups"; return 1; }
+}
+
 check "An install with no provider signs people in through Dex" an_install_with_no_provider_signs_people_in_through_dex
 check "An install with a provider signs people in through it" an_install_with_a_provider_signs_people_in_through_it
 check "The provider can come from the environment" the_provider_can_come_from_the_environment
@@ -338,6 +354,8 @@ check "An update that comes up healthy says so" an_update_that_comes_up_healthy_
 check "An update that isn't healthy goes back to the previous build" an_update_that_isnt_healthy_goes_back_to_the_previous_build
 check "An update that isn't healthy goes back to the previous database" an_update_that_isnt_healthy_goes_back_to_the_previous_database
 check "An update that isn't healthy says it's still on the previous commit" an_update_that_isnt_healthy_says_it_is_still_on_the_previous_commit
+check "An update that isn't healthy keeps the key ring, with every key" an_update_that_isnt_healthy_keeps_the_key_ring_with_every_key
+check "A backup holds the database and not the key ring" a_backup_holds_the_database_and_not_the_key_ring
 
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]

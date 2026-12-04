@@ -27,7 +27,7 @@ address people open.
 | `~/.config/cowork-host/runner/` | The pool's token |
 | `~/.config/cowork-host/people.tsv`, `dex.yaml` | Dex's sign-ins (only with Dex) |
 | `~/.config/cowork-host/copilot-auth.json` | The model sign-in the gateway uses, after `copilot-login` |
-| `~/.local/share/cowork-host/data/` | **The data**: `cowork.db` (SQLite) and the artifacts' files |
+| `~/.local/share/cowork-host/data/` | **The data**: `cowork.db` (SQLite), the artifacts' files, and `keys/`, the key ring that encrypts the server's secrets (the model provider's key) and signs sign-ins |
 | `~/.local/share/cowork-host/app/`, `runner/` | The running build. `app/.cowork-commit` says which commit it is |
 | `~/.local/share/cowork-host/app.prev/`, `runner.prev/` | The build before, kept for going back |
 | `~/.local/share/cowork-host/backups/` | Database copies made before each update (the newest 10) |
@@ -100,6 +100,28 @@ A full backup also keeps the artifacts' files in `~/.local/share/cowork-host/dat
 `~/.config/cowork-host/` (they hold secrets: keep the copy private). A separate sign-in provider has its own data to
 back up.
 
+### The key ring
+
+The secrets the server has to read back, today the model provider's key, are kept in the database encrypted. The keys
+that decrypt them are files in `~/.local/share/cowork-host/data/keys/` (`COWORK_KEYS` to put them elsewhere), never in
+the database, so a database copy on its own gives no secret away. **Back up the key ring together with the database,
+and store the two copies apart**: whoever has both has the secrets.
+
+```sh
+tar -C ~/.local/share/cowork-host/data -czf ~/cowork-keys-$(date +%F).tgz keys   # keep it private, away from the database copies
+```
+
+The key ring only ever gains keys (a new one every 90 days), so a database copy made at any earlier time still decrypts
+with today's key ring. When you restore it, add its files back into `keys/` and keep any that are there: an older key
+ring can't read secrets saved after it was copied.
+
+If the key ring is lost, the server still starts. Its log says the model provider's key can't be read, Server settings →
+Models says to enter it again, sandboxes' model calls are refused until an admin does, and everyone signs in again.
+
+Database copies made by a build from before 4 December 2026 hold the model provider's key in plain text. The first start
+of a newer build encrypts the key in the database and says so in its log; delete the older copies once the new build runs
+well, or replace the key at the provider.
+
 To restore a database copy:
 
 ```sh
@@ -110,7 +132,8 @@ deploy/single-host/cowork-host.sh start
 ```
 
 A backup's name says when it was made and which commit was running then (`20261203T101500Z-3fb90e5.db`). Restore it
-with the build of that commit, because a newer build may have migrated the database.
+with the build of that commit, because a newer build may have migrated the database. Leave `keys/` as it is: it
+decrypts older copies too.
 
 ## Updates and rolling back
 
@@ -131,6 +154,7 @@ Each run:
    waits up to a minute for `/api/setup/status` to answer.
 4. If the server isn't healthy by then, it goes back to the build before and the database from before the update, and
    logs `Update failed, still on <commit>`. It doesn't try that commit again; the next commit on main gets a fresh try.
+   The key ring stays as it is, and decrypts the database it went back to.
 
 To go back by hand, to any commit:
 
