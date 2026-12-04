@@ -3,6 +3,7 @@ using CoWork.Server;
 using Dapper;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.FileProviders;
 
@@ -41,9 +42,15 @@ builder.Services.AddHostedService<SandboxReaper>();
 if (int.TryParse(builder.Configuration["COWORK_POOL_GRACE_SECONDS"], out var graceSeconds) && graceSeconds > 0) Sandboxes.PoolGrace = TimeSpan.FromSeconds(graceSeconds);
 builder.Services.AddSingleton<Gateway>();
 builder.Services.AddSingleton<Mcp>();
-// artifacts: the bytes under the data directory (beside the database when only COWORK_DB is given)
-builder.Services.AddSingleton(ArtifactOptions.From(builder.Configuration,
-    builder.Configuration["COWORK_DATA"] ?? (builder.Configuration["COWORK_DB"] is not null ? Path.GetDirectoryName(Path.GetFullPath(dbPath))! : dataDir)));
+// files beside the database: under the data directory (beside the database when only COWORK_DB is given)
+var filesDir = builder.Configuration["COWORK_DATA"] ?? (builder.Configuration["COWORK_DB"] is not null ? Path.GetDirectoryName(Path.GetFullPath(dbPath))! : dataDir);
+// the key ring that encrypts the server's secrets and signs the sign-in cookie: files under the data directory, never in the database, so a copy
+// of the database alone gives no secret away. Keys are only ever added, so an older copy of the database put back still decrypts.
+var keyRing = KeyRing.Path(builder.Configuration, filesDir);
+builder.Services.AddDataProtection().SetApplicationName("cowork").PersistKeysToFileSystem(KeyRing.Folder(keyRing));
+builder.Services.AddSingleton<ServerSecrets>();
+// artifacts: the bytes under the data directory
+builder.Services.AddSingleton(ArtifactOptions.From(builder.Configuration, filesDir));
 builder.Services.AddSingleton<ArtifactStore>();
 builder.Services.AddSingleton<ArtifactSigner>();
 builder.Services.AddSingleton<Artifacts>();
@@ -84,6 +91,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     .AddSso(sso);
 
 var app = builder.Build();
+// what an older build kept in plain text is encrypted before anything reads it; a secret this key ring can't read is reported, not fatal
+app.Services.GetRequiredService<ServerSecrets>().OnStart(db, keyRing);
 if (!sso.Configured)
     app.Logger.LogWarning("Single sign-on isn't set up, so nobody can sign in: set COWORK_OIDC__AUTHORITY, COWORK_OIDC__CLIENTID and COWORK_OIDC__CLIENTSECRET");
 

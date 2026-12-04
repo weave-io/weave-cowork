@@ -10,7 +10,7 @@ import { Spinner } from '@/components/ui/spinner'
 
 // Server settings: where CoWork's model gateway sends a sandbox's model calls (the key stays here, never in a sandbox), and how long an idle
 // sandbox keeps running before it stops (its volume is kept).
-interface S { models: { kind: string | null; baseUrl: string; hasKey: boolean; copilotSignedIn: boolean }; sandboxes: { idleSeconds: number; retentionSeconds: number } }
+interface S { models: { kind: string | null; baseUrl: string; hasKey: boolean; keyUnreadable: boolean; copilotSignedIn: boolean }; sandboxes: { idleSeconds: number; retentionSeconds: number } }
 const s = ref<S | null>(null), error = ref(''), saved = ref(''), busy = ref(false)
 const kind = ref<'openai-compatible' | 'github-copilot'>('openai-compatible'), baseUrl = ref(''), apiKey = ref(''), idle = ref('900'), keep = ref('604800')
 onMounted(async () => {
@@ -45,7 +45,8 @@ const saveIdle = () => run('sandboxes', () => put('/settings/sandboxes', { idleS
         </div>
         <div v-if="kind === 'openai-compatible'" class="mt-3">
           <Field name="baseUrl" label="Base URL" v-model="baseUrl" mono placeholder="https://openrouter.ai/api/v1" />
-          <Field name="apiKey" label="API key" v-model="apiKey" type="password" :placeholder="s.models.hasKey ? 'Saved. Type a new one to replace it.' : 'sk-…'" hint="Kept in the server's secrets. It never reaches a sandbox or the event log." />
+          <Field name="apiKey" label="API key" v-model="apiKey" type="password" :placeholder="s.models.hasKey ? 'Saved. Type a new one to replace it.' : 'sk-…'" hint="Kept encrypted in the server's secrets. It never reaches a sandbox or the event log." />
+          <ErrorNote v-if="s.models.keyUnreadable" compact class="-mt-2 mb-2" data-testid="key-unreadable" message="The saved key can't be read: this server's key ring was lost or replaced since it was saved. Enter the key again." />
         </div>
         <div class="mt-3 flex items-center justify-end gap-3">
           <span v-if="saved === 'models'" class="text-[13px] text-running-text" data-testid="models-saved">Saved.</span>

@@ -146,21 +146,22 @@ public static partial class Api
         });
 
         // Server settings: the model provider the gateway forwards to, and how long a sandbox may sit idle
-        authed.MapGet("/settings/server", (HttpContext ctx, Db db) =>
+        authed.MapGet("/settings/server", (HttpContext ctx, Db db, ServerSecrets secrets) =>
         {
             using var c = db.Open();
             if (!Access.IsAdmin(c, Me(ctx))) return Err(403, "Only admins can do that.");
             string? S(string k) => c.ExecuteScalar<string?>("SELECT value FROM settings WHERE key=@k", new { k });
+            var key = secrets.Read(c, ServerSecrets.ModelApiKey);          // whether there is one, never the key itself
             return Results.Ok(new
             {
-                models = new { kind = S("model_provider"), baseUrl = S("model_base_url") ?? "", hasKey = c.ExecuteScalar<int>("SELECT COUNT(*) FROM server_secrets WHERE key='model_api_key'") > 0,
+                models = new { kind = S("model_provider"), baseUrl = S("model_base_url") ?? "", hasKey = key.Value is not null, keyUnreadable = key.Unreadable,
                     copilotSignedIn = Gateway.CopilotGitHubToken() is not null },
                 sandboxes = new { idleSeconds = int.TryParse(S("sandbox_idle_seconds"), out var s) ? s : Sandboxes.DefaultIdleSeconds,
                     retentionSeconds = int.TryParse(S("sandbox_retention_seconds"), out var r) ? r : Sandboxes.DefaultRetentionSeconds },
             });
         });
 
-        authed.MapPut("/settings/models", (ModelsBody b, HttpContext ctx, Db db, IEventStore store) =>
+        authed.MapPut("/settings/models", (ModelsBody b, HttpContext ctx, Db db, IEventStore store, ServerSecrets secrets) =>
         {
             var me = Me(ctx);
             using (var c = db.Open()) if (!Access.IsAdmin(c, me)) return Err(403, "Only admins can do that.");
@@ -169,11 +170,12 @@ public static partial class Api
             var baseUrl = (b.BaseUrl ?? "").Trim().TrimEnd('/');
             if (kind == Gateway.OpenAiCompatible && !Uri.TryCreate(baseUrl, UriKind.Absolute, out _)) return Err(400, "Add the provider's base URL, like https://openrouter.ai/api/v1.");
             if (kind == Gateway.Copilot && Gateway.CopilotGitHubToken() is null) return Err(400, "This machine isn't signed in to GitHub Copilot in OpenCode (opencode auth login).");
+            // the key goes to the server's secrets, encrypted, and never into an event
+            var key = kind == Gateway.OpenAiCompatible && !string.IsNullOrWhiteSpace(b.ApiKey) ? secrets.Protect(ServerSecrets.ModelApiKey, b.ApiKey.Trim()) : null;
             store.Append(d =>
             {
-                // the key goes to the server's secrets, never into an event
-                if (kind == Gateway.OpenAiCompatible && !string.IsNullOrEmpty(b.ApiKey)) d.Execute("INSERT OR REPLACE INTO server_secrets VALUES ('model_api_key', @k)", new { k = b.ApiKey.Trim() });
-                if (kind == Gateway.Copilot) d.Execute("DELETE FROM server_secrets WHERE key='model_api_key'");
+                if (key is not null) ServerSecrets.Write(d, ServerSecrets.ModelApiKey, key);
+                if (kind == Gateway.Copilot) ServerSecrets.Remove(d, ServerSecrets.ModelApiKey);
                 return new[] { new NewEvent("server", "ModelProviderSet", new { kind, baseUrl = kind == Gateway.Copilot ? "" : baseUrl }, me) };
             });
             return Results.Ok(new { ok = true });
