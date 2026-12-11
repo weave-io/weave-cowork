@@ -179,8 +179,8 @@ try {
   await shots(a, '5-alex-remove-pool')
   await a.click('[data-testid=confirm-action]')
   await r.waitForSelector(`${card}[data-state=lost]`, { timeout: 20000 })
-  expect(clean(await r.textContent(`${card}[data-state=lost] [data-step=pool]`)) === 'pool-01 was removed, so this sandbox can’t come back' && clean(await r.textContent(`${panel} [data-testid=thread-status]`)) === 'sandbox lost',
-    'Rosa\'s card: "pool-01 was removed, so this sandbox can’t come back"; her pill: "sandbox lost"')
+  expect(clean(await r.textContent(`${card}[data-state=lost] [data-step=pool]`)) === 'pool-01 was removed, so this sandbox can’t come back' && clean(await r.textContent(`${panel} [data-testid=agent-status]`)) === 'sandbox lost',
+    'Rosa\'s card: "pool-01 was removed, so this sandbox can’t come back"; the session line: "sandbox lost"')
   await a.keyboard.press('Escape')
   const code2 = await a.evaluate(async () => (await (await fetch('/api/pools', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json()).code)
   startPool('pool-02', ['pool', 'connect', BASE, '--code', code2, '--slots', '2', '--memory', '1500M', '--host', 'build-03'])
