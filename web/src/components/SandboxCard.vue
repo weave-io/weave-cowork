@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Check, X, Clock, Circle, TriangleAlert, RotateCw } from 'lucide-vue-next'
+import { Check, X, Clock, Circle, TriangleAlert, RotateCw, ChevronRight } from 'lucide-vue-next'
 import type { Post, SandboxStep } from '../types'
 import { memberById } from '../store'
 import { post as postApi, ApiError } from '../api'
@@ -49,6 +49,11 @@ const footer = computed(() => {
     default: return ''
   }
 })
+// the refresh: a sandbox that started cleanly folds to one line ("Sandbox ready on pool-01 · 1.2 s") that opens to its rows
+const ready = computed(() => meta.value.state === 'running' && !footer.value && steps.value.length > 0 && steps.value.every(s => s.state === 'done'))
+const readyLine = computed(() => `Sandbox ${meta.value.resume ? 'resumed' : 'ready'}${meta.value.pool ? ` on ${meta.value.pool}` : ''}`)
+const readyIn = computed(() => { const t = Math.max(0, ...steps.value.map(s => s.secs ?? 0)); return t ? ` · ${secs(t)}` : '' })
+const open = ref(false)
 const starting = ref(false), error = ref('')
 async function startAfresh() {
   starting.value = true; error.value = ''
@@ -58,8 +63,13 @@ async function startAfresh() {
 }
 </script>
 <template>
-  <div class="my-1.5 ml-[44px] max-w-[560px] max-sm:ml-0" data-testid="sandbox-card" :data-state="meta.state" :data-resume="meta.resume ? 'true' : 'false'" :data-offline="offline ? 'true' : undefined">
-    <div class="grid grid-cols-[minmax(0,1fr)] gap-[7px] rounded-card border bg-card-bg px-3 py-2.5 text-[13px]"
+  <div class="my-1.5 ml-[54px] max-w-[560px] max-sm:ml-0" data-testid="sandbox-card" :data-state="meta.state" :data-resume="meta.resume ? 'true' : 'false'" :data-offline="offline ? 'true' : undefined" :data-folded="ready && !open ? 'true' : undefined">
+    <button v-if="ready" type="button" class="flex max-w-full cursor-pointer items-center gap-1.5 rounded-[6px] border-0 bg-transparent py-0.5 pr-1.5 pl-0 text-left text-[13px] text-muted transition-colors hover:text-text"
+      :aria-expanded="open" data-testid="sandbox-ready" @click="open = !open">
+      <ChevronRight :size="14" class="shrink-0 transition-transform" :class="open && 'rotate-90'" aria-hidden="true" />
+      <Check :size="14" class="shrink-0 text-running-text" aria-hidden="true" /><span class="min-w-0 truncate">{{ readyLine }}{{ readyIn }}</span>
+    </button>
+    <div v-show="!ready || open" class="grid grid-cols-[minmax(0,1fr)] gap-[7px] rounded-card border bg-card-bg px-3 py-2.5 text-[13px]"
       :class="tone === 'lost' ? 'border-error/45' : tone === 'warn' ? 'border-idle/45' : 'border-border'" :aria-label="meta.resume ? 'Resuming the sandbox' : 'Starting the sandbox'">
       <div v-for="s in steps" :key="s.key" class="flex items-center gap-[9px]" :data-step="s.key" :data-step-state="s.state">
         <Check v-if="s.state === 'done'" :size="14" class="shrink-0 text-running-text" aria-label="Done" />

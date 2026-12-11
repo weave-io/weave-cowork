@@ -66,3 +66,12 @@ mark { background: color-mix(in srgb, var(--idle) 28%, transparent); color: inhe
 /* A panel being sized (ui/resize-handle): no text selection and the resize cursor everywhere; iframes don't take the pointer. */
 html.panel-resizing, html.panel-resizing * { user-select: none; cursor: col-resize !important; }
 html.panel-resizing iframe { pointer-events: none; }
+/* the live line's glyph (an agent at work, the refresh's switch 5): four dots that breathe (and stay still under reduced motion) */
+.live-glyph { display: inline-grid; grid-template-columns: 3px 3px; gap: 2px; width: 8px; height: 8px; color: var(--running); flex: none; }
+.live-glyph i { background: currentColor; border-radius: 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .live-glyph i { animation: live-breathe 1.4s ease-in-out infinite; }
+  .live-glyph i:nth-child(2), .live-glyph i:nth-child(3) { animation-delay: .35s; }
+  .live-glyph i:nth-child(4) { animation-delay: .7s; }
+}
+@keyframes live-breathe { 50% { opacity: .25; } }

@@ -42,15 +42,15 @@ const toolIcon = computed(() => toolIcons[meta.value.toolKind] ?? Wrench)
 
 <template>
   <!-- a tool call: one compact row, like Fleet's tool rows -->
-  <details v-if="post.kind === 'tool' && meta.output" class="my-0.5 ml-[44px] max-w-[560px] rounded-card border border-border bg-card-bg text-[12.5px]" data-testid="tool-row" data-setup="true">
-    <summary class="flex cursor-pointer list-none items-center gap-2 px-2.5 py-1">
+  <details v-if="post.kind === 'tool' && meta.output" class="my-0.5 ml-[54px] max-w-[560px] text-[13px] text-muted" data-testid="tool-row" data-setup="true">
+    <summary class="flex cursor-pointer list-none items-center gap-2 py-0.5 transition-colors hover:text-text">
       <Terminal :size="13" class="shrink-0 text-muted" aria-hidden="true" /><span class="font-mono text-[11.5px] text-muted">setup</span>
       <span class="min-w-0 truncate font-mono text-[12px]">{{ post.body.replace(/^setup: /, '') }}</span>
-      <span class="ml-auto flex shrink-0 items-center gap-1 text-[12px]" :class="meta.status === 'failed' ? 'text-error-text' : 'text-running-text'"><Check v-if="meta.status === 'completed'" :size="13" aria-label="Done" /><template v-else><X :size="13" aria-hidden="true" />failed</template></span>
+      <span class="flex shrink-0 items-center gap-1 text-[12px]" :class="meta.status === 'failed' ? 'text-error-text' : 'text-running-text'"><Check v-if="meta.status === 'completed'" :size="13" aria-label="Done" /><template v-else><X :size="13" aria-hidden="true" />failed</template></span>
     </summary>
-    <pre class="m-0 max-h-48 overflow-auto border-t border-border px-2.5 py-1.5 font-mono text-[11.5px] whitespace-pre-wrap text-muted" data-testid="setup-output">{{ meta.output }}</pre>
+    <pre class="m-0 mt-0.5 ml-[6px] max-h-48 overflow-auto border-0 border-l border-border bg-transparent py-0.5 pl-3.5 font-mono text-[11.5px] whitespace-pre-wrap text-muted" data-testid="setup-output">{{ meta.output }}</pre>
   </details>
-  <div v-else-if="post.kind === 'tool'" class="my-0.5 ml-[44px] flex max-w-[560px] items-center gap-2 rounded-card border border-border bg-card-bg px-2.5 py-1 text-[12.5px]" data-testid="tool-row">
+  <div v-else-if="post.kind === 'tool'" class="my-0.5 ml-[54px] flex max-w-[560px] items-center gap-2 rounded-card border border-border bg-card-bg px-2.5 py-1 text-[12.5px]" data-testid="tool-row">
     <component :is="toolIcon" :size="13" class="shrink-0 text-muted" aria-hidden="true" />
     <span v-if="(meta.toolKind || 'tool') !== post.body.toLowerCase()" class="font-mono text-[11.5px] text-muted">{{ !meta.toolKind || meta.toolKind === 'other' ? 'tool' : meta.toolKind }}</span>
     <span class="min-w-0 truncate font-mono text-[12px]">{{ post.body }}</span>
@@ -62,7 +62,7 @@ const toolIcon = computed(() => toolIcons[meta.value.toolKind] ?? Wrench)
   </div>
 
   <!-- the agent asks permission: only its owner can answer -->
-  <div v-else-if="post.kind === 'ask'" class="my-1.5 ml-[44px] max-w-[560px] rounded-card border px-3 py-2 text-[13px]"
+  <div v-else-if="post.kind === 'ask'" class="my-1.5 ml-[54px] max-w-[560px] rounded-card border px-3 py-2 text-[13px]"
     style="border-color: color-mix(in srgb, var(--idle) 45%, var(--border)); background: color-mix(in srgb, var(--idle) 8%, transparent)" data-testid="ask-card">
     <div class="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.05em] text-idle-text uppercase"><ShieldQuestion :size="13" aria-hidden="true" />{{ author?.displayName }} asks</div>
     <div v-if="meta.egress" class="mt-0.5" data-testid="ask-egress"><b>{{ author?.displayName }} wants to reach <code class="rounded-[4px] border border-border bg-card-bg px-1 font-mono text-[12px]">{{ meta.host }}</code></b>
@@ -84,7 +84,7 @@ const toolIcon = computed(() => toolIcons[meta.value.toolKind] ?? Wrench)
 
   <ArtifactCard v-else-if="post.kind === 'artifact'" :post="post" />
 
-  <div v-else-if="post.kind === 'notice'" class="my-1 ml-[44px] text-[12.5px] text-muted italic" data-testid="notice" :data-budget="meta.budget ? meta.scope : undefined">{{ author?.displayName }}: {{ post.body }}
+  <div v-else-if="post.kind === 'notice'" class="my-1 ml-[54px] text-[12.5px] text-muted italic" data-testid="notice" :data-budget="meta.budget ? meta.scope : undefined">{{ author?.displayName }}: {{ post.body }}
     <Button v-if="canRaise" size="sm" variant="outline" class="ml-1.5 h-6 px-2 text-xs not-italic" data-testid="raise-cap" @click="raise">Raise this thread's cap</Button></div>
 
   <div v-else class="group relative grid grid-cols-[32px_minmax(0,1fr)] gap-3 rounded-btn px-2.5 py-1.5 transition-colors hover:bg-text/4" :data-post="post.id">

@@ -160,7 +160,7 @@ try {
   const seen = await r.evaluate(() => window.__states)
   expect(seen.at(-1) === 'done' && seen.includes('working'), `the post's status changed live: ${seen.join(' → ')}`)
   expect(clean(await r.textContent(`[data-post="${rosa}"] [data-testid=thread-outcome]`)) === title, 'the post shows the outcome beside "done": ' + title)
-  await r.waitForSelector('[data-testid=thread-panel] [data-testid=tool-row]:has-text("cowork_read_channel")')
+  await r.waitForSelector('[data-testid=thread-panel] [data-testid=tool-row]:has-text("cowork_read_channel")', { state: 'attached' })
   await idleIn(r); await toBottom(r); await shots(r, '18-outcome')
 
   // --- 2. its boundary: it can't read #leads, and search doesn't find what's only there ---
@@ -172,7 +172,7 @@ try {
   const searched = sql(`select json_extract(data,'$.detail.channels') from events where type='CoworkToolCalled' and stream_id='thread-${sam}' and json_extract(data,'$.tool')='cowork_search'`)[0]?.[0]
   expect(samCalls.some(c => c[0] === 'cowork_read_channel' && c[1] === 1) && searched !== undefined && !JSON.parse(searched ?? '[]').includes('leads'),
     `reading #leads was refused (outside its boundary), and its search found nothing in #leads (results only from: ${JSON.parse(searched ?? '[]').join(', ') || 'nowhere'})`)
-  await s.waitForSelector(`[data-testid=thread-panel] [data-testid=tool-row]:has-text("cowork_search")`)
+  await s.waitForSelector(`[data-testid=thread-panel] [data-testid=tool-row]:has-text("cowork_search")`, { state: 'attached' })
   ok('its tool rows name the MCP calls: ' + (await s.$$eval('[data-testid=thread-panel] [data-testid=tool-row]', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()))).join(' | '))
   expect(!/40k|40,000/.test(answer(sam)) && events('ThreadResolved', sam) === 0, 'nothing from #leads reached it: "' + answer(sam).slice(0, 140) + '"')
   await s.waitForSelector(`[data-post="${sam}"]`)

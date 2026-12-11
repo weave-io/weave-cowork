@@ -40,6 +40,7 @@ function startRunner(args) {
 // what a thread panel shows, in order: posts, tool rows and ask cards
 const view = (p) => p.evaluate(() => [...document.querySelectorAll('[data-testid=thread-panel] [data-post], [data-testid=thread-panel] [data-testid=tool-row], [data-testid=thread-panel] [data-testid=ask-card]')]
   .map(e => (e.getAttribute('data-testid') ?? 'post') + ': ' + e.textContent.replace(/\s+/g, ' ').replace(/\d{1,2}:\d{2}\s?[AP]M/g, '').replace(/Allow once.*$|Deny.*$|[a-z]+ is waiting for [A-Za-z]+$/, '').trim()).slice(1))
+const clean = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
 const idle = (p) => p.waitForFunction(() => /idle/.test(document.querySelector('[data-testid=agent-status]')?.textContent ?? ''), null, { timeout: 40000 })
 
 const browser = await launch()
@@ -156,6 +157,30 @@ try {
   const outs = sql("select data from events where type='ToolCallFinished' order by position desc limit 2").map(x => JSON.parse(x[0]))
   expect(outs.every(d => typeof d.output === 'string' && d.output.length === d.outputBytes) && outs.some(d => d.output.includes('Round tax')), 'with the switch on, the output text is recorded too (up to 64 kB)')
   expect(!sql("select group_concat(meta) from posts where kind='tool'")[0][0].includes('Round tax'), 'the posts the app reads never carry tool output')
+
+  // --- the live line: while the agent's tool calls run, quiet rows under one line saying what it does now; done, they fold to one line ---
+  await a.fill('[data-testid=composer]', '@reviewer SLOW-READS please'); await a.keyboard.press('Enter')
+  const run = '[data-testid=thread-panel] [data-testid=tool-run][data-live=true]'
+  await a.waitForSelector(`${run} [data-testid=live-line]:has-text("Reading src/tax.ts")`, { timeout: 40000 })
+  const rowsLive = await a.$$eval(`${run} [data-testid=tool-row]`, els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()))
+  expect(rowsLive.length === 3 && rowsLive.at(-1).includes('src/tax.ts') && await a.isVisible(`${run} [data-testid=tool-row] >> nth=0`),
+    'while it reads, the rows show (' + rowsLive.join(' | ') + ') under a live line: ' + clean(await a.textContent(`${run} [data-testid=live-line]`)))
+  expect(await a.locator('[data-testid=thread-panel] [data-testid=composer]').getAttribute('placeholder') === 'Queue a reply for when reviewer finishes…', 'the composer says a reply now waits for reviewer\'s turn')
+  await r.evaluate(() => localStorage.setItem('weave:theme', 'light')); await r.goto(a.url())          // Rosa opens the same thread, in the light theme
+  await r.waitForSelector(`${run} [data-testid=live-line]:has-text("Reading src/tax.ts")`)
+  const settle = (p) => p.evaluate(() => Promise.all(document.getAnimations().filter(x => x.effect?.getComputedTiming().iterations !== Infinity).map(x => x.finished.catch(() => {}))))
+  await settle(a); await settle(r); await shot(a, '6-live-line'); await shot(r, '6-live-line-light')
+  writeFileSync(`${GATE}/go-reads`, '')
+  await a.waitForSelector('[data-testid=thread-panel] [data-post]:has-text("the cart rounds the total")'); await idle(a)
+  const folded = '[data-testid=thread-panel] [data-testid=tool-run][data-live=false] >> nth=-1'
+  await a.waitForSelector(`${folded} >> [data-testid=tool-run-summary]`)
+  const said = clean(await a.textContent(`${folded} >> [data-testid=tool-run-summary]`))
+  expect(/^Read 4 files · \d+ s$/.test(said) && !(await a.isVisible(`${folded} >> [data-testid=tool-row] >> nth=0`)) && await a.locator('[data-testid=thread-panel] [data-testid=live-line]').count() === 0,
+    `done, the run folds to one line ("${said}") with its rows tucked away, and no live line is left`)
+  await a.click(`${folded} >> [data-testid=tool-run-summary]`)
+  expect(await a.isVisible(`${folded} >> [data-testid=tool-row] >> nth=3`), 'clicking the line opens the four rows again')
+  await shot(a, '7-folded-open')
+  await a.click(`${folded} >> [data-testid=tool-run-summary]`)
 
   // --- the server restarts in the middle of an answer ---
   await a.fill('[data-testid=composer]', '@reviewer HOLD this one'); await a.keyboard.press('Enter')

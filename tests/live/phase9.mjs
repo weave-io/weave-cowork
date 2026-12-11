@@ -208,7 +208,7 @@ try {
   expect(!running().includes(rosaBox) && podman('volume', 'ls', '-q', '--filter', `label=cowork.pool=${poolKey}`).split('\n').includes(rosaBox),
     "Rosa's container is gone and its volume is kept")
   await until("Alex's turn to end", () => events('TurnEnded', alexThread) >= 1, LONG)
-  await a.waitForSelector('[data-testid=thread-panel] [data-testid=sandbox-card] [data-step=pool][data-step-state=done]')
+  await a.waitForSelector('[data-testid=thread-panel] [data-testid=sandbox-card] [data-step=pool][data-step-state=done]', { state: 'attached' })      // a ready sandbox folds to one line
   ok("Alex's third thread got its answer once a slot freed")
   await r.waitForSelector('[data-testid=thread-panel] [data-testid=sandbox-card][data-state=suspended]')
   expect(clean(await r.textContent('[data-testid=thread-panel] [data-testid=sandbox-footer]')).startsWith(`Stopped after ${IDLE} seconds idle. Its volume is kept`), "Rosa's card: stopped after the idle time, volume kept")
