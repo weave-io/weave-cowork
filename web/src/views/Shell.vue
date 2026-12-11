@@ -146,11 +146,12 @@ async function send(text: string) {
   <TooltipProvider :delay-duration="300">
     <div class="flex h-full flex-col bg-main-bg">
     <PoolBar />
-    <div class="flex min-h-0 flex-1" :class="isPhone ? 'p-0' : 'gap-2 p-2'">
-      <!-- desktop: the rail and the channel list sit on the window; the phone moves them behind the menu button -->
+    <div class="flex min-h-0 flex-1">
+      <!-- desktop: the rail and the channel list sit on the window, the page beside them is set apart by its tone and one line (no card);
+           the phone moves them behind the menu button -->
       <template v-if="!isPhone">
         <Rail />
-        <div class="flex w-[244px] min-w-0 shrink-0 flex-col"><Sidebar :channel-id="searching ? null : store.feed.channelId" :project-id="projectPage" :thread-id="view === 'full' || view === 'panel' ? ids.thread : null" @go="goChannel" @project="goProject" /></div>
+        <div class="flex w-[244px] min-w-0 shrink-0 flex-col pt-1.5 pb-1 pr-1.5"><Sidebar :channel-id="searching ? null : store.feed.channelId" :project-id="projectPage" :thread-id="view === 'full' || view === 'panel' ? ids.thread : null" @go="goChannel" @project="goProject" /></div>
       </template>
       <template v-else-if="navOpen">
         <div class="fixed inset-0 z-40 bg-black/60" @click="navOpen = false" />
@@ -159,7 +160,7 @@ async function send(text: string) {
         </div>
       </template>
 
-      <div ref="area" class="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-panel-bg" :class="isPhone ? '' : 'rounded-panel border border-border shadow-(--sheet-shadow)'"
+      <div ref="area" class="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-panel-bg" :class="!isPhone && 'border-l border-border'"
         :style="{ '--thread-panel-w': `${panelWidth.width.value}px`, '--members-w': `${membersWidth.width.value}px` }">
         <SearchView v-if="searching" />
         <ProjectSettings v-else-if="projectPage != null" :key="projectPage" :project-id="projectPage" class="min-h-0 min-w-0 flex-1" />
@@ -169,16 +170,16 @@ async function send(text: string) {
         <ThreadView v-else-if="view === 'full' && currentChannel" />
         <main v-else class="flex min-h-0 min-w-0 flex-1 flex-col" :class="isPhone && view === 'panel' && store.feed.thread && 'hidden'">
           <template v-if="currentChannel">
-            <header class="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-border px-3 sm:px-4">
+            <header class="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-3 sm:px-4">
               <Button v-if="isPhone" variant="toolbar-icon" size="toolbar-lg" aria-label="Open menu" data-testid="phone-menu" @click="navOpen = true"><Menu :size="18" /></Button>
-              <h2 class="m-0 flex items-center gap-1.5 text-[15px] font-semibold whitespace-nowrap" data-testid="channel-title">
+              <h2 class="m-0 flex items-center gap-1.5 text-[14px] font-medium whitespace-nowrap" data-testid="channel-title">
                 <Volume2 v-if="currentChannel.kind === 'voice'" :size="16" class="text-muted" aria-hidden="true" /><Lock v-else-if="currentChannel.isPrivate" :size="15" class="text-muted" aria-hidden="true" /><Hash v-else :size="16" class="text-muted" aria-hidden="true" />
                 <span>{{ currentChannel.name }}</span>
               </h2>
-              <span v-if="currentChannel.topic && !isPhone" class="truncate border-l border-border pl-2.5 text-[13px] text-muted" data-testid="channel-topic">{{ currentChannel.topic }}</span>
-              <span class="ml-auto flex gap-1.5">
-                <Button v-if="currentChannel.kind !== 'voice'" variant="outline" size="sm" class="h-8 gap-1.5" data-testid="channel-threads" aria-label="Threads" title="All threads in this channel" @click="router.push(threadsPath(currentChannel.id))"><MessagesSquare :size="14" /><span class="max-sm:hidden">Threads</span></Button>
-                <Button v-if="currentChannel.canManage" variant="outline" size="sm" class="h-8 gap-1.5" data-testid="channel-settings" aria-label="Channel settings" @click="openModal('channel-settings', { id: currentChannel.id })"><SettingsIcon :size="14" /><span class="max-sm:hidden">Settings</span></Button>
+              <span v-if="currentChannel.topic && !isPhone" class="truncate text-[13px] text-muted" data-testid="channel-topic">{{ currentChannel.topic }}</span>
+              <span class="ml-auto flex gap-0.5">
+                <Button v-if="currentChannel.kind !== 'voice'" variant="toolbar-icon" size="sm" class="h-7 gap-1.5 px-2 text-[13px] font-normal" data-testid="channel-threads" aria-label="Threads" title="All threads in this channel" @click="router.push(threadsPath(currentChannel.id))"><MessagesSquare :size="14" /><span class="max-sm:hidden">Threads</span></Button>
+                <Button v-if="currentChannel.canManage" variant="toolbar-icon" size="sm" class="h-7 gap-1.5 px-2 text-[13px] font-normal" data-testid="channel-settings" aria-label="Channel settings" @click="openModal('channel-settings', { id: currentChannel.id })"><SettingsIcon :size="14" /><span class="max-sm:hidden">Settings</span></Button>
                 <Button v-if="isPhone" variant="toolbar-icon" size="toolbar-lg" aria-label="Show members" data-testid="phone-members" @click="membersOpen = true"><Users :size="18" /></Button>
               </span>
             </header>

@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { Pencil, Check, X } from 'lucide-vue-next'
+import { Check, X } from 'lucide-vue-next'
 import { put, ApiError } from '../../api'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import type { ThreadState } from '../../types'
 
-// A thread's title as the heading of its full view and its quick look, edited in place: click it (or the pencil), Enter saves, Esc cancels.
+// A thread's title as the heading of its full view and its quick look, edited in place: click it (or Rename in the header's ⋯), Enter saves,
+// Esc cancels.
 // A thread always has a title, so an empty one is refused. Anyone who may post in the thread may rename it (ThreadRenamed).
-const props = defineProps<{ thread: ThreadState; size?: 'lg' | 'md' }>()
+const props = defineProps<{ thread: ThreadState }>()
 const title = computed(() => props.thread.summary?.title ?? 'Thread')
 const editing = ref(false), draft = ref(''), saving = ref(false), error = ref('')
 const input = ref<HTMLInputElement | null>(null)
@@ -19,6 +20,7 @@ function edit() {
   draft.value = title.value; error.value = ''; editing.value = true
   nextTick(() => { input.value?.focus(); input.value?.select() })
 }
+defineExpose({ edit })
 function cancel() { editing.value = false; error.value = '' }
 async function save() {
   const next = draft.value.replace(/\s+/g, ' ').trim()
@@ -38,19 +40,18 @@ function key(e: KeyboardEvent) {
 }
 </script>
 <template>
-  <div class="min-w-0 flex-1" data-testid="thread-title-box">
+  <div class="relative min-w-0" :class="editing && 'flex-1'" data-testid="thread-title-box">
     <div v-if="editing" class="flex min-w-0 items-center gap-1.5">
       <input ref="input" v-model="draft" name="threadTitle" maxlength="120" aria-label="Thread title" :aria-invalid="!!error"
-        class="h-8 min-w-0 flex-1 rounded-btn border border-accent bg-main-bg px-2 font-semibold text-text outline-none focus:ring-2 focus:ring-accent/25"
-        :class="size === 'lg' ? 'text-[18px]' : 'text-[15px]'" @keydown="key" />
-      <Button size="sm" class="h-8" :disabled="saving || !draft.trim()" data-testid="save-title" @click="save"><Spinner v-if="saving" size="xs" /><Check v-else :size="14" />Save</Button>
+        class="h-7 min-w-0 flex-1 rounded-btn border border-accent bg-main-bg px-2 text-[14px] font-medium text-text outline-none focus:ring-2 focus:ring-accent/25"
+        @keydown="key" />
+      <Button size="sm" class="h-7" :disabled="saving || !draft.trim()" data-testid="save-title" @click="save"><Spinner v-if="saving" size="xs" /><Check v-else :size="14" />Save</Button>
       <Button variant="toolbar-icon" size="toolbar" aria-label="Cancel" data-testid="cancel-title" @click="cancel"><X :size="16" /></Button>
     </div>
-    <div v-else class="group flex min-w-0 items-center gap-1">
-      <h2 class="m-0 min-w-0 truncate font-semibold" :class="[size === 'lg' ? 'text-[19px] leading-7' : 'text-[16px] leading-6', can && 'cursor-text rounded-[5px] px-1 -mx-1 hover:bg-text/5']"
+    <div v-else class="flex min-w-0 items-center">
+      <h2 class="m-0 min-w-0 truncate text-[14px] leading-6 font-medium" :class="can && 'cursor-text rounded-[5px] px-1 -mx-1 hover:bg-text/5'"
         :title="can ? `${title} (click to rename)` : title" data-testid="thread-title" @click="edit">{{ title }}</h2>
-      <Button v-if="can" variant="toolbar-icon" size="toolbar" class="size-6 shrink-0" aria-label="Rename thread" title="Rename" data-testid="rename-thread" @click="edit"><Pencil :size="13" /></Button>
     </div>
-    <p v-if="error" class="m-0 mt-1 text-[12.5px] text-error-text" role="alert" data-testid="title-error">{{ error }}</p>
+    <p v-if="error" class="absolute m-0 mt-1 rounded-btn bg-panel-bg px-1 text-[12.5px] text-error-text" role="alert" data-testid="title-error">{{ error }}</p>
   </div>
 </template>

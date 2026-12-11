@@ -59,5 +59,6 @@ function send() {
         class="max-h-40 min-h-[24px] flex-1 resize-none border-0 bg-transparent py-0.5 text-sm text-text outline-none placeholder:text-muted" style="field-sizing: content" @keydown="onKey" />
       <Button size="icon-sm" class="size-8 rounded-btn" :disabled="!text.trim()" aria-label="Send" @click="send"><ArrowUp :size="16" /></Button>
     </div>
+    <slot name="under" />
   </div>
 </template>

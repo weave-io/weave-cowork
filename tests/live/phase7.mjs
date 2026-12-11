@@ -183,7 +183,8 @@ try {
     expect(readlinkSync(`${harnessData}/auth.json`) === `${SCRATCH.dir}/data/opencode/auth.json` && !existsSync(`${SCRATCH.dir}/data/opencode/opencode.db`),
       "the runner's sign-in is linked into the project's data folder (the harness signed in and answered), and nothing else of the project's went to the runner's own folder")
   const sessionLine = clean(await r.textContent('[data-testid=session-line]'))
-  expect(sessionLine.includes(places.find(p => p[5] === rosaId)[2]) && sessionLine.includes(`unsandboxed on ${HOST}`), 'the thread\'s session line names its branch and says "unsandboxed on build-01": ' + sessionLine)
+  const branchTip = await r.getAttribute('[data-testid=session-branch]', 'title')
+  expect(branchTip.includes(places.find(p => p[5] === rosaId)[2]) && sessionLine.includes(`unsandboxed on ${HOST}`), 'the header\'s branch button names its branch (' + branchTip + ') and the session line says "unsandboxed on build-01": ' + sessionLine)
   await shots(r, '4-thread-worktree')
 
   // --- 5. the project's settings: workspace (cloned where), people with roles, agents (where, takes work from, asks), the rules ---

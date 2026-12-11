@@ -1,6 +1,6 @@
 // Journey steps 7-10 with a REAL runner and a REAL harness (OpenCode 2 under a scratch HOME).
 //   BASE=http://127.0.0.1:5882 DB=~/.cache/cowork-scratch/p2/cowork.db node tests/live/phase2.mjs
-import { launch, person, BASE, SHOTS, expect, ok, freshHarnessHome, setUp, ssoJoin } from './lib.mjs'
+import { launch, person, BASE, SHOTS, expect, ok, freshHarnessHome, setUp, ssoJoin, threadMenuText } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
@@ -78,7 +78,9 @@ try {
   await a.waitForSelector('[data-testid=thread-panel]')
   ok('posting a mention opens a thread on that post')
   const sess = await a.textContent('[data-testid=session-line]')
-  expect(sess.includes('@reviewer') && sess.includes('opencode acp') && !sess.includes('/.opencode/bin/') && sess.includes('started by Alex'), 'session line: agent, short harness command, who started it: ' + sess.replace(/\s+/g, ' ').trim())
+  expect(sess.includes('@reviewer') && sess.includes('opencode acp') && !sess.includes('/.opencode/bin/'), 'session line under the composer: agent, short harness command: ' + sess.replace(/\s+/g, ' ').trim())
+  const menu2 = await threadMenuText(a, '[data-testid=thread-panel]')
+  expect(menu2.includes('Started by Alex'), "who started it is in the thread's ⋯ menu: " + menu2)
   expect((await a.getAttribute('[data-testid=session-command]', 'title')).includes('/opencode'), 'the full harness command is in the tooltip')
   await a.waitForSelector('[data-testid=thread-panel] [data-post]:has-text("reviewer")', { timeout: LONG })
   await a.waitForFunction(() => /idle/.test(document.querySelector('[data-testid=agent-status]')?.textContent ?? ''), null, { timeout: LONG })
