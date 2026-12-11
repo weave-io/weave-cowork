@@ -13,7 +13,8 @@ const open = ref(false)
 const icons: Record<string, Component> = { read: FileText, edit: Pencil, search: Search, execute: Terminal, fetch: Globe, delete: Trash2, think: Brain }
 const icon = (p: Post) => icons[p.meta?.toolKind] ?? Wrench
 const label = (p: Post) => !p.meta?.toolKind || p.meta.toolKind === 'other' ? 'tool' : p.meta.toolKind
-// rows already there when the run is drawn came from history: only the ones that arrive afterwards pulse
+// rows already there when the run is drawn came from history: only the ones that arrive afterwards pulse, and only while it's live (a
+// folded run opened later doesn't replay it)
 const seen = new Set(props.posts.map(p => p.id))
 const arrived = (p: Post) => !seen.has(p.id)
 
@@ -39,13 +40,13 @@ const failed = computed(() => props.posts.some(p => p.meta?.status === 'failed')
       <span class="min-w-0 truncate" :class="failed && 'text-error-text'">{{ done }}</span>
     </button>
     <div v-show="live || open" class="mt-0.5 mb-1 ml-[6px] border-l border-border pl-3.5">
-      <div v-for="p in posts" :key="p.id" class="tool-row flex items-center gap-2 rounded-[6px] px-1.5 -mx-1.5 leading-6" :class="arrived(p) && 'arrive'"
+      <div v-for="p in posts" :key="p.id" class="tool-row flex items-center gap-2 rounded-[6px] px-1.5 -mx-1.5 leading-6" :class="live && arrived(p) && 'arrive'"
         data-testid="tool-row" :data-status="p.meta?.status">
         <component :is="icon(p)" :size="13" class="shrink-0" aria-hidden="true" />
         <span v-if="label(p) !== p.body.toLowerCase()" class="text-[12.5px] text-text/70">{{ label(p) }}</span>
         <span class="min-w-0 truncate font-mono text-[12px]">{{ p.body }}</span>
-        <span v-if="p.meta?.status === 'failed'" class="ml-auto flex shrink-0 items-center gap-1 text-[12px] text-error-text"><X :size="13" aria-hidden="true" />failed</span>
-        <span v-else-if="live && isRunning(p)" class="ml-auto size-1.5 shrink-0 rounded-full bg-running pulse" aria-label="Running" />
+        <span v-if="p.meta?.status === 'failed'" class="ml-0.5 flex shrink-0 items-center gap-1 text-[12px] text-error-text"><X :size="13" aria-hidden="true" />failed</span>
+        <span v-else-if="live && isRunning(p)" class="ml-0.5 size-1.5 shrink-0 rounded-full bg-running pulse" aria-label="Running" />
       </div>
     </div>
     <div v-if="live" class="flex items-center gap-2 py-0.5" data-testid="live-line">
