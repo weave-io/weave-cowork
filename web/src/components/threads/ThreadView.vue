@@ -16,6 +16,7 @@ import ThreadTitle from './ThreadTitle.vue'
 import ThreadMenu from './ThreadMenu.vue'
 import { replyPlaceholder } from './session'
 import WorkspaceButton from './WorkspaceButton.vue'
+import MembersButton from '../shell/MembersButton.vue'
 import ArtifactCanvas from '../artifacts/ArtifactCanvas.vue'
 import { ResizeHandle } from '@/components/ui/resize-handle'
 import { CANVAS, useElementWidth, usePanelWidth } from '../../panels'
@@ -85,6 +86,7 @@ function showAll() {
           <span class="ml-auto flex min-w-0 shrink items-center gap-0.5">
             <WorkspaceButton :agents="t.agents" :compact="isPhone" />
             <ThreadMenu v-if="channel" :thread="t" :channel-id="channel.id" @rename="titleRef?.edit()" />
+            <MembersButton v-if="!isPhone && !open" />
           </span>
         </header>
         <ThreadConversation :thread="t" :wide="!open" />

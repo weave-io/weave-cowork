@@ -259,6 +259,14 @@ try {
   // the member list alone (no quick look) keeps its own width
   await r.goto(`${BASE}/c/${channel()}`); await r.waitForSelector('[data-testid=member-list]')
   expect(near(await width(r, '[data-testid=member-list]'), M1, 1) && await r.locator('[role=separator]').count() === 1, `the member list beside the channel alone is still ${Math.round(M1)} px, with its handle`)
+  // the header's members button hides the list (and its handle), remembered across a reload, and shows it again at its own width
+  await r.click('[data-testid=members-toggle]'); await r.waitForSelector('[data-testid=member-list]', { state: 'detached' })
+  expect(await r.locator('[role=separator]').count() === 0 && await r.getAttribute('[data-testid=members-toggle]', 'aria-label') === 'Show members', 'the members button hides the member list and its handle')
+  await shots(r, '05b-members-hidden')
+  await r.reload(); await r.waitForSelector('[data-testid=members-toggle][aria-pressed=false]')
+  expect(await r.locator('[data-testid=member-list]').count() === 0, 'reloaded, it stays hidden (remembered in this browser)')
+  await r.click('[data-testid=members-toggle]'); await r.waitForSelector('[data-testid=member-list]')
+  expect(near(await width(r, '[data-testid=member-list]'), M1, 1), `shown again, it keeps its ${Math.round(M1)} px`)
 
   // --- 6. a phone: the canvas is full screen, no handle ---
   const Ph = await person(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
