@@ -10,7 +10,7 @@
 // the phone: threads in the drawer, a thread fills the screen. A private channel's threads are only in its members' lists.
 // Starts its own server (default port 5885). Everything in podman carries the pool's label and is removed by it at the end.
 //   node tests/live/phase12.mjs          (screenshots go to docs/screens/brief8/)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, ssoSignIn, SSO_ENV } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, ssoSignIn, SSO_ENV, threadMenuText } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -158,16 +158,17 @@ try {
   await until("Alex's unread to clear", async () => await a.locator(`${row(T1)} [data-testid=thread-unread]`).count() === 0 && await unreadOf(a, CH, T1) === 0, 15000)
   ok('opening it marked its replies read (the count went, and the server says 0)')
   await a.waitForSelector('[data-testid=thread-view] [data-testid=tool-row]', { timeout: 20000 })
-  const header = clean(await a.textContent('[data-testid=thread-view] header'))
-  expect(clean(await a.textContent('[data-testid=thread-view] [data-testid=thread-title]')) === title1 && header.includes('in checkout-app') && header.includes('team agent') && header.includes('sandbox on pool-01') && header.includes('started by Rosa'),
-    'its header: the title, "in #checkout-app", the session line (' + clean(await a.textContent('[data-testid=thread-view] [data-testid=session-line]')) + ')')
+  const crumb = clean(await a.textContent('[data-testid=thread-view] [data-testid=thread-channel-link]')), line12 = clean(await a.textContent('[data-testid=thread-view] [data-testid=session-line]'))
+  const menu12 = await threadMenuText(a, '[data-testid=thread-view]')
+  expect(clean(await a.textContent('[data-testid=thread-view] [data-testid=thread-title]')) === title1 && crumb === 'checkout-app' && line12.includes('team agent') && line12.includes('sandbox on pool-01') && menu12.includes('Started by Rosa'),
+    'its one-line header: "#checkout-app ›" and the title; the session line under the composer (' + line12 + '); who started it in ⋯ (' + menu12 + ')')
   expect(await a.locator(`[data-testid=thread-view] [data-post="${T1}"]`).count() === 1 && await a.locator('[data-testid=thread-view] [data-testid=tool-row]').count() >= 1 && await a.locator('[data-testid=thread-view] [data-testid=composer]').count() === 1,
     'the opening post, the reply and its tool rows (' + (await a.$$eval('[data-testid=thread-view] [data-testid=tool-row]', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()))).join(' | ') + '), and its own composer')
   await a.reload(); await a.waitForSelector('[data-testid=thread-view] [data-testid=thread-title]')
   expect(clean(await a.textContent('[data-testid=thread-view] [data-testid=thread-title]')) === title1, 'reloaded, the URL opens the same full view')
   await a.click('[data-testid=thread-channel-link]')
   await a.waitForSelector(`[data-testid=feed] [data-post="${T1}"][data-focused=true]`)
-  ok('"in #checkout-app" goes back to the post in the channel, lit for a moment')
+  ok('"#checkout-app ›" goes back to the post in the channel, lit for a moment')
 
   // --- 2. resolved: its title is the outcome's; Rosa renames it from the full view and Alex's list follows ---
   await r.click('[data-testid=open-full-view]')
@@ -192,7 +193,7 @@ try {
   await r.fill('[data-testid=thread-view] [name=threadTitle]', 'Never mind'); await r.keyboard.press('Escape')
   await r.waitForSelector('[data-testid=thread-view] [data-testid=thread-title]')
   expect(await titleIn(r, '[data-testid=thread-view]') === outcome && events('ThreadRenamed', T1) === 0, 'clicking the heading edits the title in place; Esc cancels and nothing is saved')
-  await r.click('[data-testid=thread-view] [data-testid=rename-thread]')
+  await r.click('[data-testid=thread-view] [data-testid=thread-more]'); await r.click('[data-testid=rename-thread]')
   await r.fill('[data-testid=thread-view] [name=threadTitle]', '   '); await r.keyboard.press('Enter')
   await r.waitForSelector('[data-testid=title-error]')
   expect(clean(await r.textContent('[data-testid=title-error]')) === 'A thread needs a title.' && await r.locator('[data-testid=thread-view] [name=threadTitle]').count() === 1 && events('ThreadRenamed', T1) === 0,

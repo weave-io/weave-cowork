@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { store } from '../store'
 import { send as sendMessage } from '../sending'
-import { X, Hash, Maximize2 } from 'lucide-vue-next'
+import { X, Maximize2 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import Composer from './Composer.vue'
 import ThreadStatusPill from './ThreadStatusPill.vue'
@@ -12,13 +12,15 @@ import ThreadConversation from './threads/ThreadConversation.vue'
 import PoolWaitHint from './threads/PoolWaitHint.vue'
 import { threadPath } from '../threads'
 import ThreadTitle from './threads/ThreadTitle.vue'
+import ThreadMenu from './threads/ThreadMenu.vue'
+import WorkspaceButton from './threads/WorkspaceButton.vue'
 import { canvas } from '../artifacts'
 
 // A thread's quick look beside the channel (from a post's "N replies"); "Open full view" gives it the main area.
 const emit = defineEmits<{ close: [] }>()
 const router = useRouter()
 const t = computed(() => store.feed.thread)
-const channelName = computed(() => store.channels.find(c => c.id === store.feed.channelId)?.name)
+const titleRef = ref<InstanceType<typeof ThreadTitle> | null>(null)
 const full = () => { if (t.value && store.feed.channelId != null) router.push(threadPath(store.feed.channelId, t.value.rootId)) }
 // the canvas opens by itself for whoever started the thread: from the quick look, that means the full view, with the artifact in the canvas
 watch(() => t.value?.rootId ?? null, id => { canvas.panel = id }, { immediate: true })
@@ -36,20 +38,18 @@ async function send(text: string) {
 </script>
 <template>
   <aside v-if="t" class="flex min-h-0 min-w-0 flex-col bg-panel-bg" aria-label="Thread" data-testid="thread-panel">
-    <div class="border-b border-border px-3.5 py-2.5">
-      <div class="flex items-center gap-2">
-        <ThreadTitle :thread="t" />
-        <ThreadStatusPill :status="t.root.threadStatus" class="shrink-0" />
-        <span class="flex shrink-0 items-center gap-0.5">
-          <Button variant="toolbar-icon" size="toolbar" aria-label="Open full view" title="Open full view" data-testid="open-full-view" @click="full"><Maximize2 :size="14" /></Button>
-          <Button variant="toolbar-icon" size="toolbar" aria-label="Close thread" @click="emit('close')"><X :size="16" /></Button>
-        </span>
-      </div>
-      <div class="mt-0.5 flex items-center gap-0.5 text-[12.5px] text-muted">Thread in <Hash :size="12" aria-hidden="true" class="ml-0.5" />{{ channelName }}</div>
-      <SessionLines :agents="t.agents" :started-by="t.startedBy" />
+    <div class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3.5">
+      <ThreadTitle ref="titleRef" :thread="t" />
+      <ThreadStatusPill :status="t.root.threadStatus" class="shrink-0" />
+      <span class="ml-auto flex shrink-0 items-center gap-0.5">
+        <WorkspaceButton :agents="t.agents" compact />
+        <ThreadMenu v-if="store.feed.channelId != null" :thread="t" :channel-id="store.feed.channelId" @rename="titleRef?.edit()" />
+        <Button variant="toolbar-icon" size="toolbar" aria-label="Open full view" title="Open full view" data-testid="open-full-view" @click="full"><Maximize2 :size="14" /></Button>
+        <Button variant="toolbar-icon" size="toolbar" aria-label="Close thread" @click="emit('close')"><X :size="16" /></Button>
+      </span>
     </div>
     <ThreadConversation :thread="t" />
     <PoolWaitHint :agents="t.agents" />
-    <Composer placeholder="Reply in thread… use @ to mention an agent" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send" />
+    <Composer placeholder="Reply in thread… use @ to mention an agent" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" /></template></Composer>
   </aside>
 </template>

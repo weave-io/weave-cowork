@@ -112,6 +112,14 @@ export async function ssoJoin(page, handle, name) {
   await page.waitForSelector('[data-testid=finish-form]')
   await page.fill('[name=handle]', handle); await page.fill('[name=displayName]', name); await page.click('button[type=submit]')
 }
+/** What a thread's ⋯ menu says about it ("Started by Rosa Delgado", "Used 8,768 tokens"), read by opening the menu in `scope` and closing it. */
+export async function threadMenuText(page, scope) {
+  await page.click(`${scope} [data-testid=thread-more]`)
+  await page.waitForSelector('[role=menu]')
+  const text = (await page.textContent('[role=menu]')).replace(/\s+/g, ' ').trim()
+  await page.keyboard.press('Escape'); await page.waitForSelector('[role=menu]', { state: 'detached' })
+  return text
+}
 /** On the sign-in screen: a member signs in with single sign-on. */
 export async function ssoSignIn(page, handle) {
   await page.click('[data-testid=sso-continue]')

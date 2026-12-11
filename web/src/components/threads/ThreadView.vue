@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Hash, Lock, Menu, Layers } from 'lucide-vue-next'
+import { Hash, Lock, Menu, Layers, ChevronRight } from 'lucide-vue-next'
 import { store } from '../../store'
 import { send as sendMessage } from '../../sending'
 import { isPhone, navOpen } from '../../layout'
@@ -14,13 +14,15 @@ import ThreadStatusPill from '../ThreadStatusPill.vue'
 import SessionLines from './SessionLines.vue'
 import ThreadConversation from './ThreadConversation.vue'
 import ThreadTitle from './ThreadTitle.vue'
+import ThreadMenu from './ThreadMenu.vue'
+import WorkspaceButton from './WorkspaceButton.vue'
 import ArtifactCanvas from '../artifacts/ArtifactCanvas.vue'
 import { ResizeHandle } from '@/components/ui/resize-handle'
 import { CANVAS, useElementWidth, usePanelWidth } from '../../panels'
 
-// A thread as a full conversation in the main area (its URL is its own, so it can be shared and reloaded): its title as the heading (edited in
-// place), its status, the channel it hangs off (a link back to the post), the session line, every reply, tool row, ask and the outcome, and its
-// own composer. Brief 9: the canvas sits beside it (mockup A), with the thread's artifacts in tabs; ?a=<id>&v=<n> opens one, so a link can be
+// A thread as a full conversation in the main area (its URL is its own, so it can be shared and reloaded): one header line with the channel it
+// hangs off (a link back to the post), its title (edited in place), its status, its workspace's branch and ⋯; every reply, tool row, ask and
+// the outcome; and its own composer with the session line under it. Brief 9: the canvas sits beside it (mockup A), with the thread's artifacts in tabs; ?a=<id>&v=<n> opens one, so a link can be
 // copied and a reload keeps it open. Full screen gives the canvas the whole area; on a phone the canvas fills the screen.
 const route = useRoute(), router = useRouter()
 const t = computed(() => store.feed.thread)
@@ -57,6 +59,7 @@ const wrap = ref<HTMLElement | null>(null)
 const room = useElementWidth(wrap)
 const canvasWidth = usePanelWidth(CANVAS, () => room.value, r => Math.min(860, Math.max(420, r * 0.48)))
 
+const titleRef = ref<InstanceType<typeof ThreadTitle> | null>(null)
 const shown = computed(() => t.value ? threadArtifacts(t.value.replies) : [])
 // "2 artifacts": every artifact the thread shows, in tabs, the first one in front
 function showAll() {
@@ -70,24 +73,23 @@ function showAll() {
   <div ref="wrap" class="flex min-h-0 min-w-0 flex-1" data-testid="thread-view-wrap" :style="{ '--canvas-w': `${canvasWidth.width.value}px` }">
     <main v-show="!(open && (canvas.full || isPhone))" class="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="thread-view">
       <template v-if="t">
-        <header class="shrink-0 border-b border-border px-3 py-2.5 sm:px-4">
-          <div class="flex min-h-9 items-center gap-2">
-            <Button v-if="isPhone" variant="toolbar-icon" size="toolbar-lg" aria-label="Open menu" data-testid="phone-menu" @click="navOpen = true"><Menu :size="18" /></Button>
-            <ThreadTitle :thread="t" size="lg" />
-            <ThreadStatusPill :status="t.root.threadStatus" class="shrink-0" />
-            <button v-if="shown.length" type="button" class="flex shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-accent-dim px-2 py-px text-[12px] font-medium text-accent-text hover:brightness-110" data-testid="thread-artifacts" @click="showAll">
-              <Layers :size="12" aria-hidden="true" />{{ shown.length === 1 ? '1 artifact' : `${shown.length} artifacts` }}</button>
-            <button v-if="channel && !isPhone" type="button" class="ml-2 flex shrink-0 cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 text-[13px] text-muted hover:text-accent-text hover:underline" data-testid="thread-channel-link" @click="toPost">
-              in <Lock v-if="channel.isPrivate" :size="12" class="ml-0.5" aria-hidden="true" /><Hash v-else :size="12" class="ml-0.5" aria-hidden="true" />{{ channel.name }}
-            </button>
-          </div>
-          <button v-if="channel && isPhone" type="button" class="mt-0.5 flex cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 text-[12.5px] text-muted" data-testid="thread-channel-link" @click="toPost">
-            in <Hash :size="11" class="ml-0.5" aria-hidden="true" />{{ channel.name }}
+        <header class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3 sm:px-4">
+          <Button v-if="isPhone" variant="toolbar-icon" size="toolbar-lg" aria-label="Open menu" data-testid="phone-menu" @click="navOpen = true"><Menu :size="18" /></Button>
+          <button v-if="channel && !isPhone" type="button" class="flex shrink-0 cursor-pointer items-center gap-0.5 rounded-[5px] border-0 bg-transparent p-0 text-[13px] text-muted hover:text-text"
+            title="Back to the post in the channel" data-testid="thread-channel-link" @click="toPost">
+            <Lock v-if="channel.isPrivate" :size="13" aria-hidden="true" /><Hash v-else :size="13" aria-hidden="true" />{{ channel.name }}<ChevronRight :size="14" class="opacity-60" aria-hidden="true" />
           </button>
-          <SessionLines :agents="t.agents" :started-by="t.startedBy" />
+          <ThreadTitle ref="titleRef" :thread="t" />
+          <ThreadStatusPill :status="t.root.threadStatus" class="shrink-0" />
+          <button v-if="shown.length" type="button" class="flex shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-accent-dim px-2 py-px text-[12px] font-medium text-accent-text hover:brightness-110" data-testid="thread-artifacts" @click="showAll">
+            <Layers :size="12" aria-hidden="true" />{{ shown.length }}<span class="max-sm:hidden">&nbsp;{{ shown.length === 1 ? 'artifact' : 'artifacts' }}</span></button>
+          <span class="ml-auto flex min-w-0 shrink items-center gap-0.5">
+            <WorkspaceButton :agents="t.agents" :compact="isPhone" />
+            <ThreadMenu v-if="channel" :thread="t" :channel-id="channel.id" @rename="titleRef?.edit()" />
+          </span>
         </header>
         <ThreadConversation :thread="t" :wide="!open" />
-        <div :class="!isPhone && !open && 'mx-auto w-full max-w-[944px]'"><PoolWaitHint :agents="t.agents" /><Composer placeholder="Reply in thread… use @ to mention an agent" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send" /></div>
+        <div :class="!isPhone && !open && 'mx-auto w-full max-w-[944px]'"><PoolWaitHint :agents="t.agents" /><Composer placeholder="Reply in thread… use @ to mention an agent" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" /></template></Composer></div>
       </template>
       <div v-else class="grid flex-1 place-items-center"><Spinner /></div>
     </main>

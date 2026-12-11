@@ -11,7 +11,7 @@
 // it → pool-01 runs again and Sam's sandbox resumes there. Starts its own server (default port 5884). Everything it makes in podman carries the pool's
 // label and is removed by that label at the end.
 //   node tests/live/phase9.mjs          (screenshots go to docs/screens/brief7/)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, threadMenuText } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
@@ -192,7 +192,9 @@ try {
   const rosaAnswer = sql(`select group_concat(body, ' ') from posts where thread_id=${rosaThread} and kind='text' and author_id=(select id from members where handle='researcher')`)[0][0] ?? ''
   expect(/roundTax/.test(rosaAnswer), 'researcher answers from the file: ' + rosaAnswer.slice(0, 140))
   const where = clean(await r.textContent('[data-testid=thread-panel] [data-testid=session-line]'))
-  expect(where.includes('team agent') && where.includes('sandbox on pool-01') && where.includes('cowork/') && where.includes('started by Rosa'), 'the session line: ' + where.replace(/\s*(idle|working…)$/, ''))
+  const branch9 = await r.getAttribute('[data-testid=thread-panel] [data-testid=session-branch]', 'title'), menu9 = await threadMenuText(r, '[data-testid=thread-panel]')
+  expect(where.includes('team agent') && where.includes('sandbox on pool-01') && branch9.includes('cowork/') && menu9.includes('Started by Rosa'),
+    'the session line (' + where.replace(/\s*(idle|working…)$/, '') + '), the branch button (' + branch9 + ') and the ⋯ menu (' + menu9 + ')')
   await r.waitForFunction(() => /idle/.test(document.querySelector('[data-testid=thread-panel] [data-testid=agent-status]')?.textContent ?? ''), null, { timeout: 20000 })
   await shots(r, '7-thread-answer')
   expect(sql(`select count(*) from thread_agents where thread_id=${rosaThread} and place='sandbox' and host='pool-01' and sandboxed=1`)[0][0] === 1, 'the thread\'s workspace: in a sandbox on pool-01')
