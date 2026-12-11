@@ -15,6 +15,7 @@ import SessionLines from './SessionLines.vue'
 import ThreadConversation from './ThreadConversation.vue'
 import ThreadTitle from './ThreadTitle.vue'
 import ThreadMenu from './ThreadMenu.vue'
+import { replyPlaceholder } from './session'
 import WorkspaceButton from './WorkspaceButton.vue'
 import ArtifactCanvas from '../artifacts/ArtifactCanvas.vue'
 import { ResizeHandle } from '@/components/ui/resize-handle'
@@ -89,7 +90,7 @@ function showAll() {
           </span>
         </header>
         <ThreadConversation :thread="t" :wide="!open" />
-        <div :class="!isPhone && !open && 'mx-auto w-full max-w-[944px]'"><PoolWaitHint :agents="t.agents" /><Composer placeholder="Reply in thread… use @ to mention an agent" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" /></template></Composer></div>
+        <div :class="!isPhone && !open && 'mx-auto w-full max-w-[944px]'"><PoolWaitHint :agents="t.agents" /><Composer :placeholder="replyPlaceholder(t.agents)" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" /></template></Composer></div>
       </template>
       <div v-else class="grid flex-1 place-items-center"><Spinner /></div>
     </main>

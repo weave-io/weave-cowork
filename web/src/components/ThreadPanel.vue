@@ -13,6 +13,7 @@ import PoolWaitHint from './threads/PoolWaitHint.vue'
 import { threadPath } from '../threads'
 import ThreadTitle from './threads/ThreadTitle.vue'
 import ThreadMenu from './threads/ThreadMenu.vue'
+import { replyPlaceholder } from './threads/session'
 import WorkspaceButton from './threads/WorkspaceButton.vue'
 import { canvas } from '../artifacts'
 
@@ -50,6 +51,6 @@ async function send(text: string) {
     </div>
     <ThreadConversation :thread="t" />
     <PoolWaitHint :agents="t.agents" />
-    <Composer placeholder="Reply in thread… use @ to mention an agent" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" /></template></Composer>
+    <Composer :placeholder="replyPlaceholder(t.agents)" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" /></template></Composer>
   </aside>
 </template>

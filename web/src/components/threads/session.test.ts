@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shortCommand, usage, where, whereWarns } from './session'
+import { replyPlaceholder, shortCommand, usage, where, whereWarns } from './session'
 import type { ThreadAgent } from '../../types'
 
 const anAgent = (over: Partial<ThreadAgent> = {}): ThreadAgent => ({
@@ -54,5 +54,17 @@ describe('usage', () => {
   })
   it('says nothing when nothing was used', () => {
     expect(usage([anAgent()])).toBe('')
+  })
+})
+
+describe('replyPlaceholder', () => {
+  it('invites a reply while no agent is working', () => {
+    expect(replyPlaceholder([anAgent()])).toBe('Reply in thread…')
+  })
+  it('says the reply waits for the working agent\'s turn to end', () => {
+    expect(replyPlaceholder([anAgent({ busy: true })])).toBe('Queue a reply for when researcher finishes…')
+  })
+  it('says the reply waits for every working agent', () => {
+    expect(replyPlaceholder([anAgent({ busy: true }), anAgent({ id: 10, handle: 'reviewer', busy: true })])).toBe('Queue a reply for when they finish…')
   })
 })
