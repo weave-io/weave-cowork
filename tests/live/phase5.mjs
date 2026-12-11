@@ -168,7 +168,8 @@ try {
   expect(await a.locator('[data-testid=thread-panel] [data-testid=composer]').getAttribute('placeholder') === 'Queue a reply for when reviewer finishes…', 'the composer says a reply now waits for reviewer\'s turn')
   await r.evaluate(() => localStorage.setItem('weave:theme', 'light')); await r.goto(a.url())          // Rosa opens the same thread, in the light theme
   await r.waitForSelector(`${run} [data-testid=live-line]:has-text("Reading src/tax.ts")`)
-  await shot(a, '6-live-line'); await shot(r, '6-live-line-light')
+  const settle = (p) => p.evaluate(() => Promise.all(document.getAnimations().filter(x => x.effect?.getComputedTiming().iterations !== Infinity).map(x => x.finished.catch(() => {}))))
+  await settle(a); await settle(r); await shot(a, '6-live-line'); await shot(r, '6-live-line-light')
   writeFileSync(`${GATE}/go-reads`, '')
   await a.waitForSelector('[data-testid=thread-panel] [data-post]:has-text("the cart rounds the total")'); await idle(a)
   const folded = '[data-testid=thread-panel] [data-testid=tool-run][data-live=false] >> nth=-1'
