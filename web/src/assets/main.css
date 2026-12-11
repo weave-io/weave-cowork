@@ -16,6 +16,8 @@
   --main-bg: #0d0d10;
   /* Translucent so a border reads the same on every surface it crosses. */
   --border: rgba(255, 255, 255, 0.075);
+  /* What you type into or press (the composer): a border that reads at rest without the accent. */
+  --border-strong: rgba(255, 255, 255, 0.14);
   --text: #e8e8ec;
   --muted: #8e8e9a;
   /* How much of --text a quiet session's row keeps: a day without activity, then three. The deeper one is the
@@ -64,6 +66,7 @@
   --radius-card: 10px;
   --radius-btn: 8px;
   --radius-panel: 12px;
+  --radius-composer: 14px;
   --transition: 150ms ease-out;
   --transition-pulse: 2s;
   /* Lift for the conversation sheet; dark themes rely on the surface step instead. */
@@ -113,6 +116,7 @@
   --card-bg: #ffffff;
   --main-bg: #F3F2EF;
   --border: rgba(26, 25, 24, 0.09);
+  --border-strong: rgba(26, 25, 24, 0.2);
   --sheet-shadow: 0 1px 2px rgba(26, 25, 24, 0.04), 0 12px 32px -18px rgba(26, 25, 24, 0.18);
   --menu-shadow: 0 16px 40px -12px rgba(26, 25, 24, 0.22), 0 2px 6px rgba(26, 25, 24, 0.06);
   --text: #1A1918;
@@ -152,6 +156,7 @@
   --card-bg: #1E293B;
   --main-bg: #0F172A;
   --border: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.16);
   --text: #F8FAFC;
   --muted: #94A3B8;
   --row-dim-1: 65%;
@@ -190,6 +195,7 @@
   --card-bg: #0A0A0A;
   --main-bg: #000000;
   --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
   --text: #FAFAFA;
   --muted: #A1A1AA;
   --row-dim-1: 62%;
@@ -228,6 +234,7 @@
   --card-bg: #3B4252;
   --main-bg: #2E3440;
   --border: rgba(216, 222, 233, 0.12);
+  --border-strong: rgba(216, 222, 233, 0.22);
   --text: #ECEFF4;
   --muted: #D8DEE9;
   --row-dim-1: 79%;
@@ -266,6 +273,7 @@
   --card-bg: #343746;
   --main-bg: #282A36;
   --border: rgba(248, 248, 242, 0.1);
+  --border-strong: rgba(248, 248, 242, 0.18);
   --text: #F8F8F2;
   --muted: #BFBFBF;
   --row-dim-1: 71%;
@@ -303,6 +311,7 @@
   --card-bg: #073642;
   --main-bg: #002B36;
   --border: rgba(253, 246, 227, 0.1);
+  --border-strong: rgba(253, 246, 227, 0.18);
   --text: #FDF6E3;
   /* Solarized's #839496 lifted to 4.5:1 on its surfaces and the tints muted words sit on (--accent-dim, 3–6% --text). */
   --muted: #9EABAD;
@@ -342,6 +351,7 @@
   --card-bg: #EEE8D5;
   --main-bg: #FDF6E3;
   --border: #D6CDB7;
+  --border-strong: #B9AE93;
   --menu-shadow: 0 16px 40px -12px rgba(7, 54, 66, 0.25), 0 2px 6px rgba(7, 54, 66, 0.08);
   --text: #073642;
   /* Solarized's #657B83 lifted to 4.5:1 on its surfaces and the tints muted words sit on (--accent-dim, 3–6% --text). */
@@ -382,6 +392,7 @@
   --card-bg: #3E3D32;
   --main-bg: #272822;
   --border: rgba(248, 248, 242, 0.1);
+  --border-strong: rgba(248, 248, 242, 0.18);
   --text: #F8F8F2;
   --muted: #C6C6BC;
   --row-dim-1: 73%;
@@ -420,6 +431,7 @@
   --card-bg: #161B22;
   --main-bg: #0D1117;
   --border: rgba(240, 246, 252, 0.1);
+  --border-strong: rgba(240, 246, 252, 0.18);
   --text: #E6EDF3;
   --muted: #8E97A1;
   --row-dim-1: 66%;
@@ -463,6 +475,7 @@
   --color-card-bg: var(--card-bg);
   --color-main-bg: var(--main-bg);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-text: var(--text);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
@@ -498,6 +511,7 @@
   --radius-card: var(--radius-card);
   --radius-btn: var(--radius-btn);
   --radius-panel: var(--radius-panel);
+  --radius-composer: var(--radius-composer);
 }
 
 @layer base {

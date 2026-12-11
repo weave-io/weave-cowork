@@ -189,7 +189,9 @@ async function send(text: string) {
               <PostItem v-for="p in posts" :key="p.id" :post="p" @open-thread="openT" />
               <OutgoingPost v-for="m in outgoing" :key="m.clientId" :message="m" :on-sent="opened" />
             </div>
-            <Composer v-if="currentChannel.kind !== 'voice'" :placeholder="`Message #${currentChannel.name}`" :channel-id="currentChannel.id" :thread-id="null" @send="send" />
+            <Composer v-if="currentChannel.kind !== 'voice'" :placeholder="`Message #${currentChannel.name}`" :channel-id="currentChannel.id" :thread-id="null" @send="send">
+              <template #under><p class="m-0 px-2 pt-1.5 text-[12.5px] text-muted" data-testid="composer-hint">Mention an agent with @ to start a thread with it</p></template>
+            </Composer>
           </template>
           <EmptyState v-else :icon="Hash" title="Pick a channel" description="Or create one with +." class="flex-1" />
         </main>

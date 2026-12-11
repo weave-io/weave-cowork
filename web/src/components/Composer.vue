@@ -54,10 +54,11 @@ function send() {
         <b>@{{ m.handle }}</b><span class="text-muted">{{ m.displayName }}</span><AgentBadge v-if="m.kind === 'agent'" class="ml-auto" />
       </li>
     </ul>
-    <div class="flex items-end gap-2 rounded-card border border-border bg-card-bg py-2 pr-2 pl-3.5 transition-colors focus-within:border-accent">
+    <!-- the refresh's slim composer: a 44px pill that grows as you type, a neutral border tinted only while you type in it, a round send -->
+    <div class="flex min-h-11 items-end gap-2 rounded-composer border border-border-strong bg-card-bg py-[7px] pr-2 pl-4 transition-colors focus-within:border-accent/60" data-testid="composer-box">
       <textarea ref="el" v-model="text" rows="1" :placeholder="placeholder" aria-label="Message" data-testid="composer"
-        class="max-h-40 min-h-[24px] flex-1 resize-none border-0 bg-transparent py-0.5 text-sm text-text outline-none placeholder:text-muted" style="field-sizing: content" @keydown="onKey" />
-      <Button size="icon-sm" class="size-8 rounded-btn" :disabled="!text.trim()" aria-label="Send" @click="send"><ArrowUp :size="16" /></Button>
+        class="max-h-40 min-h-[24px] flex-1 resize-none border-0 bg-transparent py-[3px] text-sm text-text outline-none placeholder:text-muted" style="field-sizing: content" @keydown="onKey" />
+      <Button size="icon-sm" class="size-7 rounded-full" :disabled="!text.trim()" aria-label="Send" @click="send"><ArrowUp :size="15" /></Button>
     </div>
     <slot name="under" />
   </div>

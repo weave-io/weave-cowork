@@ -53,3 +53,10 @@ export function usage(agents: ThreadAgent[]): string {
   const cost = costs.length ? costs.reduce((n, a) => n + a.usage!.cost!, 0) : null
   return `${tokens.toLocaleString()} tokens${cost != null ? ` · $${cost.toFixed(2)}` : ''}`
 }
+
+/** The thread composer's placeholder: a reply sent while an agent works waits for that turn to end (Deliveries), so it says so. */
+export function replyPlaceholder(agents: ThreadAgent[]): string {
+  const working = agents.filter(a => a.busy && !a.pausedBy)
+  if (!working.length) return 'Reply in thread…'
+  return working.length === 1 ? `Queue a reply for when ${working[0].handle} finishes…` : 'Queue a reply for when they finish…'
+}
