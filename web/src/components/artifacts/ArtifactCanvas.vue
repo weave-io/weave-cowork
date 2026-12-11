@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { X, Maximize2, Minimize2, Link2, Download, Check, ExternalLink, ChevronLeft, Trash2 } from 'lucide-vue-next'
+import { X, Maximize2, Minimize2, Link2, Download, Check, ExternalLink, ChevronLeft, Trash2, ArrowUp } from 'lucide-vue-next'
 import { memberById } from '@/store'
 import { post } from '@/api'
 import { isPhone } from '@/layout'
 import { artifactById, canvas, canvasLink, closeCanvas, closeTab, loadArtifact, pickVersion, shownVersion } from '@/artifacts'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { KindChip } from '@/components/ui/kind-chip'
 import { confirmAction } from '@/components/ui/confirm'
@@ -99,11 +98,12 @@ watch(() => canvas.active, id => { if (id != null) void loadArtifact(id) }, { im
       </div>
       <div class="artifact-stage-bg min-h-0 flex-1 p-3"><ArtifactView :artifact="a" :version="v" /></div>
       <form class="grid shrink-0 gap-1.5 border-t border-border px-3 py-2.5" @submit.prevent="ask">
-        <div class="flex gap-2">
-          <Input v-model="text" class="h-9 flex-1" :placeholder="`Ask ${agent} to change this…`" :aria-label="`Ask ${agent} to change this`" data-testid="canvas-ask" />
-          <Button type="submit" size="sm" class="h-9" :disabled="!text.trim() || sending" data-testid="canvas-send">Send</Button>
+        <!-- the refresh's slim composer, like the thread's: a pill with a neutral border, the accent only while typing, a round send -->
+        <div class="flex min-h-11 items-center gap-2 rounded-composer border border-border-strong bg-card-bg py-[7px] pr-2 pl-4 transition-colors focus-within:border-accent/60">
+          <input v-model="text" class="min-w-0 flex-1 border-0 bg-transparent text-sm text-text outline-none placeholder:text-muted" :placeholder="`Ask ${agent} to change this…`" :aria-label="`Ask ${agent} to change this`" data-testid="canvas-ask" />
+          <Button type="submit" size="icon-sm" class="size-7 rounded-full" :disabled="!text.trim() || sending" aria-label="Send" data-testid="canvas-send"><ArrowUp :size="15" /></Button>
         </div>
-        <div class="text-[12px] text-muted" :class="error && 'text-error-text'">{{ error || `Goes into the thread as your reply, quoting “${v.title}” v${v.version}.` }}</div>
+        <div class="px-2 text-[12px] text-muted" :class="error && 'text-error-text'">{{ error || `Goes into the thread as your reply, quoting “${v.title}” v${v.version}.` }}</div>
       </form>
     </template>
     <div v-else class="grid flex-1 place-items-center"><Spinner /></div>
