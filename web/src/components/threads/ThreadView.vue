@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import Composer from '../Composer.vue'
 import PoolWaitHint from './PoolWaitHint.vue'
-import ThreadStatusPill from '../ThreadStatusPill.vue'
 import SessionLines from './SessionLines.vue'
 import ThreadConversation from './ThreadConversation.vue'
 import ThreadTitle from './ThreadTitle.vue'
@@ -81,7 +80,6 @@ function showAll() {
             <Lock v-if="channel.isPrivate" :size="13" aria-hidden="true" /><Hash v-else :size="13" aria-hidden="true" />{{ channel.name }}<ChevronRight :size="14" class="opacity-60" aria-hidden="true" />
           </button>
           <ThreadTitle ref="titleRef" :thread="t" />
-          <ThreadStatusPill :status="t.root.threadStatus" class="shrink-0" />
           <button v-if="shown.length" type="button" class="flex shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-accent-dim px-2 py-px text-[12px] font-medium text-accent-text hover:brightness-110" data-testid="thread-artifacts" @click="showAll">
             <Layers :size="12" aria-hidden="true" />{{ shown.length }}<span class="max-sm:hidden">&nbsp;{{ shown.length === 1 ? 'artifact' : 'artifacts' }}</span></button>
           <span class="ml-auto flex min-w-0 shrink items-center gap-0.5">

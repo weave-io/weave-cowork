@@ -16,6 +16,7 @@ import OutcomeCard from './OutcomeCard.vue'
 import ArtifactCard from './artifacts/ArtifactCard.vue'
 import QuoteLine from './artifacts/QuoteLine.vue'
 import ThreadStatusPill from './ThreadStatusPill.vue'
+import ThreadDot from './threads/ThreadDot.vue'
 
 const props = defineProps<{ post: Post; inThread?: boolean }>()
 const emit = defineEmits<{ 'open-thread': [id: number] }>()
@@ -97,16 +98,17 @@ const toolIcon = computed(() => toolIcons[meta.value.toolKind] ?? Wrench)
       </div>
       <QuoteLine v-if="meta.quote" :post="post" />
       <div class="body" :class="{ streaming: post.streaming }" v-html="html" />
+      <!-- the refresh: a post's thread is one quiet line (its status in the same slot as in the channel list), tinted on hover -->
       <button v-if="!inThread && (post.hasThread || post.replyCount > 0)"
-        class="mt-1.5 flex w-full max-w-[560px] cursor-pointer items-center gap-2 rounded-card border border-border bg-card-bg px-3 py-2 text-left transition-colors hover:border-accent" data-testid="thread-card"
+        class="-ml-1.5 mt-1 flex max-w-full cursor-pointer items-center gap-1.5 rounded-[6px] border-0 bg-transparent py-0.5 pr-2 pl-1 text-left text-[13px] text-muted transition-colors hover:bg-text/5" data-testid="thread-card"
         @click="emit('open-thread', post.id)">
-        <MessageSquare :size="14" class="shrink-0 text-accent-text" aria-hidden="true" />
+        <ThreadDot :status="post.threadStatus" />
         <!-- the thread's title; when it is the outcome's, it is also the outcome beside "done" -->
-        <span v-if="post.threadTitle" class="min-w-0 truncate text-[13px] font-semibold text-text" :data-card-title="post.threadTitle"
+        <span v-if="post.threadTitle" class="min-w-0 truncate font-medium text-text" :data-card-title="post.threadTitle"
           :data-testid="post.threadStatus?.state === 'done' && post.threadStatus.outcome === post.threadTitle ? 'thread-outcome' : 'thread-card-title'">{{ post.threadTitle }}</span>
-        <span class="shrink-0 text-[13px] font-semibold whitespace-nowrap text-accent-text">{{ post.replyCount === 1 ? '1 reply' : `${post.replyCount} replies` }}</span>
-        <span v-for="h in post.threadAgents ?? []" :key="h" class="shrink-0 rounded-[5px] bg-accent-dim px-1.5 font-mono text-[11.5px] text-accent-text">@{{ h }}</span>
-        <ThreadStatusPill :status="post.threadStatus" class="shrink-0" />
+        <span class="shrink-0 whitespace-nowrap text-accent-text">· {{ post.replyCount === 1 ? '1 reply' : `${post.replyCount} replies` }}</span>
+        <span v-if="post.threadAgents?.length" class="shrink-0 truncate whitespace-nowrap max-sm:hidden">· {{ post.threadAgents.map(h => '@' + h).join(', ') }}</span>
+        <ThreadStatusPill :status="post.threadStatus" plain class="shrink-0" />
       </button>
       <Button v-if="!inThread && !post.hasThread && post.replyCount === 0" variant="outline" size="sm" class="absolute top-1 right-2 hidden h-7 gap-1 px-2 text-[12px] group-hover:inline-flex focus-visible:inline-flex" @click="emit('open-thread', post.id)"><MessageSquare :size="12" aria-hidden="true" />Reply in thread</Button>
     </div>

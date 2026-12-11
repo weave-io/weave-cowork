@@ -132,7 +132,8 @@ public static partial class Api
         });
     }
 
-    /// <summary>Unread messages per channel the person may see, and how many mentions they haven't seen.</summary>
+    /// <summary>Unread messages per channel the person may see, and the mentions of them they haven't seen: all together, and per channel
+    /// (the channel list shows a number only where someone mentioned you).</summary>
     public static object UnreadFor(Microsoft.Data.Sqlite.SqliteConnection c, long me)
     {
         var visible = Access.VisibleChannelIds(c, me);
@@ -141,8 +142,8 @@ public static partial class Api
             .Where(r => visible.Contains(r.ChannelId)).ToDictionary(r => r.ChannelId.ToString(), r => r.N);
         var mentions = c.Query<(long ChannelId, long N)>($@"SELECT X.channel_id, COUNT(*) FROM unread_mentions X
             WHERE X.person_id=@me AND X.position > {UnreadProjection.Effective} GROUP BY X.channel_id", new { me })
-            .Where(r => visible.Contains(r.ChannelId)).Sum(r => r.N);
-        return new { channels = counts, mentions };
+            .Where(r => visible.Contains(r.ChannelId)).ToDictionary(r => r.ChannelId.ToString(), r => r.N);
+        return new { channels = counts, mentions = mentions.Values.Sum(), mentionsIn = mentions };
     }
 
     sealed class AuditRow { public long Id { get; set; } public string Kind { get; set; } = ""; public long OccurredAt { get; set; } public string Sentence { get; set; } = ""; public long? ChannelId { get; set; } public long? ThreadId { get; set; } }

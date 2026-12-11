@@ -2,16 +2,16 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ChevronDown, ChevronRight, Hash, Lock } from 'lucide-vue-next'
-import { store, memberById, foldThreads } from '../../store'
+import { store, foldThreads } from '../../store'
 import { navOpen } from '../../layout'
 import { threadPath, threadsPath, threadState } from '../../threads'
 import type { Channel, ThreadSummary } from '../../types'
-import MemberAvatar from '../MemberAvatar.vue'
 import ThreadDot from './ThreadDot.vue'
 
-// A text channel in the list, with its threads under it (brief 8): the most recently active first, each with its title, the agent in it and
-// its status as a dot (and in words on hover), unread replies in bold with a count. At most five, then "All threads". The chevron folds
-// them away, remembered per channel.
+// A text channel in the list, with its threads under it (brief 8), in the refresh's session list B: a channel with something unread is in
+// full colour with a blue dot, and shows a number only where someone mentioned you. Its threads, the most recently active first: the status
+// in a fixed slot (ThreadDot), the title, and who's in it and how many replies are unread on hover. At most five, then "All threads". The
+// chevron folds them away, remembered per channel.
 const props = defineProps<{ channel: Channel; active: boolean; activeThread: number | null }>()
 const emit = defineEmits<{ go: [id: number] }>()
 const router = useRouter()
@@ -20,9 +20,9 @@ const threads = computed(() => entry.value?.threads ?? [])
 const folded = computed(() => store.folded.includes(props.channel.id))
 const hidden = computed(() => (entry.value?.total ?? 0) - threads.value.length)
 const unread = computed(() => store.unread.channels[String(props.channel.id)] ?? 0)
-const who = (t: ThreadSummary) => memberById(t.agents[0]?.id ?? t.startedBy)
+const mentions = computed(() => store.unread.mentionsIn?.[String(props.channel.id)] ?? 0)
 const go = (path: string) => { navOpen.value = false; router.push(path) }
-const hover = (t: ThreadSummary) => `${t.title} · ${threadState(t.status, store.meId).label}${t.agents.length ? ` · ${t.agents.map(a => '@' + a.handle).join(', ')}` : ''}`
+const hover = (t: ThreadSummary) => `${t.title} · ${threadState(t.status, store.meId).label}${t.agents.length ? ` · ${t.agents.map(a => '@' + a.handle).join(', ')}` : ''}${t.unread > 0 ? ` · ${t.unread} unread` : ''}`
 </script>
 <template>
   <div class="relative">
@@ -30,7 +30,8 @@ const hover = (t: ThreadSummary) => `${t.title} · ${threadState(t.status, store
       :aria-current="active ? 'true' : undefined" @click="emit('go', channel.id)">
       <Lock v-if="channel.isPrivate" :size="14" class="shrink-0" aria-label="Private" /><Hash v-else :size="14" class="shrink-0" aria-hidden="true" />
       <span class="truncate">{{ channel.name }}</span>
-      <span v-if="unread > 0" class="count" data-testid="unread-badge" :aria-label="`${unread} unread`">{{ unread > 99 ? '99+' : unread }}</span>
+      <span v-if="mentions > 0" class="count" data-testid="mention-badge" :aria-label="`${mentions} ${mentions === 1 ? 'mention' : 'mentions'} of you`">{{ mentions > 99 ? '99+' : mentions }}</span>
+      <span v-else-if="unread > 0" class="unread-dot" role="img" data-testid="unread-badge" :data-count="unread" :aria-label="`${unread} unread`" />
     </button>
     <button v-if="entry?.total" type="button" class="fold" :aria-expanded="!folded" :aria-label="`${folded ? 'Show' : 'Hide'} threads in ${channel.name}`" :title="folded ? 'Show threads' : 'Hide threads'"
       :data-fold="channel.name" @click="foldThreads(channel.id)">
@@ -42,10 +43,9 @@ const hover = (t: ThreadSummary) => `${t.title} · ${threadState(t.status, store
     <li v-for="(t, i) in threads" :key="t.rootId" class="branch" :class="{ last: i === threads.length - 1 }">
       <button type="button" class="thr" :class="{ active: activeThread === t.rootId, unread: t.unread > 0 }" :title="hover(t)" :data-thread="t.rootId" :data-thread-title="t.title"
         :aria-current="activeThread === t.rootId ? 'page' : undefined" data-testid="thread-row" @click="go(threadPath(channel.id, t.rootId))">
-        <MemberAvatar :member="who(t)" size="xs" class="-mx-0.5 scale-[.75]" />
+        <ThreadDot :status="t.status" :unread="t.unread" />
         <span class="min-w-0 flex-1 truncate" data-testid="thread-row-title">{{ t.title }}</span>
-        <span v-if="t.unread > 0" class="tcount" data-testid="thread-unread" :aria-label="`${t.unread} unread`">{{ t.unread > 99 ? '99+' : t.unread }}</span>
-        <ThreadDot :status="t.status" />
+        <span v-if="t.unread > 0" class="sr-only" data-testid="thread-unread" :data-count="t.unread">{{ t.unread }} unread</span>
       </button>
     </li>
     <li>
@@ -56,26 +56,29 @@ const hover = (t: ThreadSummary) => `${t.title} · ${threadState(t.status, store
   </ul>
 </template>
 <style scoped>
-.chan { width: 100%; min-width: 0; min-height: 32px; display: flex; align-items: center; gap: 9px; padding: 0 10px; margin: 1px 0; border: 0; border-radius: var(--radius-btn); background: transparent; color: color-mix(in srgb, var(--text) 86%, transparent); text-align: left; cursor: pointer; font-size: 13.5px; transition: background var(--transition), color var(--transition); }
+/* session list B: one weight, quiet until something is unread; the open row is a neutral tint */
+.chan { width: 100%; min-width: 0; min-height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px; margin: 1px 0; border: 0; border-radius: var(--radius-btn); background: transparent; color: var(--muted); text-align: left; cursor: pointer; font-size: 13px; line-height: 20px; transition: background var(--transition), color var(--transition); }
 .chan:hover { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
-.chan.active { background: var(--accent-dim); color: var(--text); font-weight: 600; }
+.chan.active { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); font-weight: 500; }
 .chan svg { color: var(--muted); }
-.chan.unread { color: var(--text); font-weight: 600; }
-.chan.active svg { color: var(--accent-text); }
+.chan.unread { color: var(--text); font-weight: 500; }
 .chan.has-fold { padding-right: 32px; }
-.count { margin-left: auto; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--accent); color: var(--accent-foreground, #fff); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
-.fold { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.count { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--accent-foreground, #fff); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
+.unread-dot { margin-left: auto; width: 7px; height: 7px; flex: none; border-radius: 999px; background: var(--complete); }
+.has-fold .count, .has-fold .unread-dot { margin-right: 2px; }
+.fold { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity var(--transition); }
+.relative:hover .fold, .fold:focus-visible, .fold[aria-expanded=false] { opacity: 1; }
 .fold:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
 /* a thread's row starts where the channel's name does; its └ comes down from the channel's # (centred 17px in) */
 .branch { position: relative; }
-.branch::before { content: ""; position: absolute; left: 17px; top: -3px; height: calc(50% + 3px); width: 9px; border-left: 1.5px solid var(--thread-line); border-bottom: 1.5px solid var(--thread-line); border-bottom-left-radius: 7px; pointer-events: none; }
-.branch:not(.last)::after { content: ""; position: absolute; left: 17px; top: calc(50% - 8px); bottom: 0; border-left: 1.5px solid var(--thread-line); pointer-events: none; }
-ul { --thread-line: color-mix(in srgb, var(--muted) 42%, transparent); }
-.thr { width: calc(100% - 30px); min-width: 0; min-height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px; margin: 0 0 0 30px; border: 0; border-radius: var(--radius-btn); background: transparent; color: var(--muted); text-align: left; cursor: pointer; font-size: 13px; transition: background var(--transition), color var(--transition); }
+.branch::before { content: ""; position: absolute; left: 17px; top: -3px; height: calc(50% + 3px); width: 9px; border-left: 1px solid var(--thread-line); border-bottom: 1px solid var(--thread-line); border-bottom-left-radius: 7px; pointer-events: none; }
+.branch:not(.last)::after { content: ""; position: absolute; left: 17px; top: calc(50% - 8px); bottom: 0; border-left: 1px solid var(--thread-line); pointer-events: none; }
+ul { --thread-line: color-mix(in srgb, var(--muted) 35%, transparent); }
+.thr { width: calc(100% - 30px); min-width: 0; min-height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 4px; margin: 0 0 0 30px; border: 0; border-radius: var(--radius-btn); background: transparent; color: var(--muted); text-align: left; cursor: pointer; font-size: 13px; line-height: 20px; transition: background var(--transition), color var(--transition); }
 .thr:hover { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
-.thr.active { background: var(--accent-dim); color: var(--text); font-weight: 600; }
-.thr.unread { color: var(--text); font-weight: 600; }
-.thr.more { min-height: 24px; font-size: 12px; color: var(--accent-text); }
-.tcount { min-width: 16px; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--accent); color: var(--accent-foreground, #fff); font-size: 10.5px; font-weight: 600; line-height: 16px; text-align: center; }
-@media (max-width: 767px) { .thr { min-height: 34px; } .chan { min-height: 38px; } }
+.thr.active { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); font-weight: 500; }
+.thr.unread { color: var(--text); }
+.thr.more { min-height: 24px; padding-left: 8px; font-size: 12px; color: var(--muted); }
+.thr.more:hover { color: var(--text); }
+@media (max-width: 767px) { .thr { min-height: 34px; } .chan { min-height: 38px; } .fold { opacity: 1; } }
 </style>
