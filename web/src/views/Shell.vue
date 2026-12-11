@@ -22,7 +22,8 @@ import Rail from '../components/shell/Rail.vue'
 import PoolBar from '../components/shell/PoolBar.vue'
 import AppDialog from '../components/AppDialog.vue'
 import SettingsDialog from '../components/modals/SettingsDialog.vue'
-import { isPhone, isWide, navOpen, membersOpen } from '../layout'
+import { isPhone, isWide, navOpen, membersOpen, membersHidden } from '../layout'
+import MembersButton from '../components/shell/MembersButton.vue'
 import CreateChannel from '../components/modals/CreateChannel.vue'
 import ChannelSettings from '../components/modals/ChannelSettings.vue'
 import InvitePeople from '../components/modals/InvitePeople.vue'
@@ -122,7 +123,7 @@ watch(searching, async s => { if (!s) { await nextTick(); if (scroller.value) sc
 const area = ref<HTMLElement | null>(null)
 const areaWidth = useElementWidth(area)
 const panelShown = computed(() => view.value === 'panel' && !!store.feed.thread)
-const membersShown = computed(() => !isPhone.value && (!panelShown.value || isWide.value) && !(view.value === 'full' && canvasOpenFor(ids.value.thread)))
+const membersShown = computed(() => !isPhone.value && !membersHidden.value && (!panelShown.value || isWide.value) && !(view.value === 'full' && canvasOpenFor(ids.value.thread)))
 const membersWidth = usePanelWidth(MEMBERS, () => areaWidth.value - (panelShown.value ? THREAD_PANEL.min : 0), () => panelShown.value ? 220 : 244)
 const panelWidth = usePanelWidth(THREAD_PANEL, () => areaWidth.value - (membersShown.value ? membersWidth.width.value : 0), () => 400)
 
@@ -181,6 +182,7 @@ async function send(text: string) {
                 <Button v-if="currentChannel.kind !== 'voice'" variant="toolbar-icon" size="sm" class="h-7 gap-1.5 px-2 text-[13px] font-normal" data-testid="channel-threads" aria-label="Threads" title="All threads in this channel" @click="router.push(threadsPath(currentChannel.id))"><MessagesSquare :size="14" /><span class="max-sm:hidden">Threads</span></Button>
                 <Button v-if="currentChannel.canManage" variant="toolbar-icon" size="sm" class="h-7 gap-1.5 px-2 text-[13px] font-normal" data-testid="channel-settings" aria-label="Channel settings" @click="openModal('channel-settings', { id: currentChannel.id })"><SettingsIcon :size="14" /><span class="max-sm:hidden">Settings</span></Button>
                 <Button v-if="isPhone" variant="toolbar-icon" size="toolbar-lg" aria-label="Show members" data-testid="phone-members" @click="membersOpen = true"><Users :size="18" /></Button>
+                <MembersButton v-else />
               </span>
             </header>
             <VoiceRoom v-if="currentChannel.kind === 'voice'" :channel-id="currentChannel.id" />
