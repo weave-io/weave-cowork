@@ -46,7 +46,7 @@ const toolIcon = computed(() => toolIcons[meta.value.toolKind] ?? Wrench)
     <summary class="flex cursor-pointer list-none items-center gap-2 py-0.5 transition-colors hover:text-text">
       <Terminal :size="13" class="shrink-0 text-muted" aria-hidden="true" /><span class="font-mono text-[11.5px] text-muted">setup</span>
       <span class="min-w-0 truncate font-mono text-[12px]">{{ post.body.replace(/^setup: /, '') }}</span>
-      <span class="ml-auto flex shrink-0 items-center gap-1 text-[12px]" :class="meta.status === 'failed' ? 'text-error-text' : 'text-running-text'"><Check v-if="meta.status === 'completed'" :size="13" aria-label="Done" /><template v-else><X :size="13" aria-hidden="true" />failed</template></span>
+      <span class="flex shrink-0 items-center gap-1 text-[12px]" :class="meta.status === 'failed' ? 'text-error-text' : 'text-running-text'"><Check v-if="meta.status === 'completed'" :size="13" aria-label="Done" /><template v-else><X :size="13" aria-hidden="true" />failed</template></span>
     </summary>
     <pre class="m-0 mt-0.5 ml-[6px] max-h-48 overflow-auto border-0 border-l border-border bg-transparent py-0.5 pl-3.5 font-mono text-[11.5px] whitespace-pre-wrap text-muted" data-testid="setup-output">{{ meta.output }}</pre>
   </details>
