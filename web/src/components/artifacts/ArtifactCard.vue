@@ -34,7 +34,7 @@ function open() {
 }
 </script>
 <template>
-  <div class="my-1.5 ml-[44px] grid max-w-[560px] cursor-pointer grid-cols-[74px_minmax(0,1fr)_auto] items-center gap-3 rounded-card border bg-card-bg px-2.5 py-2 transition-colors"
+  <div class="my-1.5 ml-[54px] grid max-w-[560px] cursor-pointer grid-cols-[74px_minmax(0,1fr)_auto] items-center gap-3 rounded-card border bg-card-bg px-2.5 py-2 transition-colors"
     :class="on ? 'border-accent shadow-[0_0_0_1px_var(--accent)]' : 'border-border hover:border-[color-mix(in_srgb,var(--accent)_55%,var(--border))]'"
     role="button" tabindex="0" :aria-label="`Open ${post.body}`" data-testid="artifact-card" :data-artifact="id" :data-version="latest.version"
     @click="open" @keydown.enter.prevent="open" @keydown.space.prevent="open">

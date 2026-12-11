@@ -157,7 +157,7 @@ try {
     `Alex clicked it: the thread fills the main area (no feed beside it) at /c/${CH}/threads/${T1}`)
   await until("Alex's unread to clear", async () => await a.locator(`${row(T1)} [data-testid=thread-unread]`).count() === 0 && await unreadOf(a, CH, T1) === 0, 15000)
   ok('opening it marked its replies read (the count went, and the server says 0)')
-  await a.waitForSelector('[data-testid=thread-view] [data-testid=tool-row]', { timeout: 20000 })
+  await a.waitForSelector('[data-testid=thread-view] [data-testid=tool-row]', { timeout: 20000, state: 'attached' })      // a finished run folds its rows
   const crumb = clean(await a.textContent('[data-testid=thread-view] [data-testid=thread-channel-link]')), line12 = clean(await a.textContent('[data-testid=thread-view] [data-testid=session-line]'))
   const menu12 = await threadMenuText(a, '[data-testid=thread-view]')
   expect(clean(await a.textContent('[data-testid=thread-view] [data-testid=thread-title]')) === title1 && crumb === 'checkout-app' && line12.includes('team agent') && line12.includes('sandbox on pool-01') && menu12.includes('Started by Rosa'),

@@ -7,6 +7,8 @@ import OutgoingPost from '../OutgoingPost.vue'
 import { outgoingIn } from '../../sending'
 import { poolWaits } from '../../threads'
 import { Clock } from 'lucide-vue-next'
+import ToolRun from './ToolRun.vue'
+import { segments } from './turn'
 
 // A thread's conversation: the opening post, every reply, tool rows, asks, cards and the outcome. It follows the end while the reader is
 // there: whether they were is measured before the new rows grow it (a sandbox's card is tall).
@@ -32,16 +34,37 @@ watch(() => props.thread.rootId, async () => { await nextTick(); if (scroller.va
 
 const isOnline = (a: ThreadAgent) => a.placement === 'pool' ? a.online : memberById(a.id)?.online ?? a.online
 const replies = () => props.thread.replies.filter(r => r.kind === 'text').length
+// the live line: an agent's tool calls in a row are one run; it's live while a call in it runs, or while it's the end of the thread and its
+// agent's turn goes on. A finished run folds to one line, timed to what came after it.
+const parts = computed(() => segments(props.thread.replies))
+const busy = (id: number) => props.thread.agents.some(a => a.id === id && a.busy && !a.pausedBy)
+const live = (i: number) => {
+  const s = parts.value[i]
+  return s.kind === 'tools' && (s.posts.some(p => p.meta?.status !== 'completed' && p.meta?.status !== 'failed') || (i === parts.value.length - 1 && busy(s.agentId)))
+}
+const until = (i: number) => { const next = parts.value[i + 1]; return next ? (next.kind === 'post' ? next.post : next.posts[0]).createdAt : null }
+// an agent whose turn goes on with nothing running and nothing being written yet: a live line of its own says it's thinking
+const thinking = computed(() => {
+  const end = parts.value.at(-1)
+  return props.thread.agents.filter(a => a.busy && !a.pausedBy && isOnline(a)
+    && !(end?.kind === 'tools' && end.agentId === a.id) && !(end?.kind === 'post' && end.post.authorId === a.id && end.post.streaming))
+})
 </script>
 <template>
   <div ref="scroller" class="thin-scrollbar min-h-0 flex-1 overflow-auto px-1.5 py-2.5">
     <div :class="wide && 'mx-auto max-w-[920px]'">
       <PostItem :post="thread.root" in-thread />
       <div class="mx-2.5 my-2 flex items-center gap-2.5 text-xs text-muted"><span class="h-px flex-1 bg-border" />{{ replies() }} {{ replies() === 1 ? 'reply' : 'replies' }}<span class="h-px flex-1 bg-border" /></div>
-      <template v-for="r in thread.replies" :key="r.id">
-        <PostItem :post="r" in-thread />
-        <p v-if="waits.get(r.id)" class="-mt-1 mb-1 ml-[56px] flex items-center gap-1.5 text-xs text-idle-text" data-testid="post-waits" :data-post="r.id"><Clock :size="12" aria-hidden="true" />{{ waits.get(r.id) }}</p>
+      <template v-for="(seg, i) in parts" :key="seg.kind === 'tools' ? 'run' + seg.posts[0].id : seg.post.id">
+        <ToolRun v-if="seg.kind === 'tools'" :posts="seg.posts" :live="live(i)" :until="live(i) ? null : until(i) ?? seg.posts.at(-1)!.createdAt" />
+        <template v-else>
+          <PostItem :post="seg.post" in-thread />
+          <p v-if="waits.get(seg.post.id)" class="-mt-1 mb-1 ml-[56px] flex items-center gap-1.5 text-xs text-idle-text" data-testid="post-waits" :data-post="seg.post.id"><Clock :size="12" aria-hidden="true" />{{ waits.get(seg.post.id) }}</p>
+        </template>
       </template>
+      <div v-for="a in thinking" :key="'t' + a.id" class="my-0.5 ml-[54px] flex items-center gap-2 py-0.5 text-[13px] text-muted" data-testid="live-line">
+        <span class="live-glyph" aria-hidden="true"><i /><i /><i /><i /></span>{{ thread.agents.length > 1 ? `${a.handle} is thinking` : 'Thinking' }}
+      </div>
       <OutgoingPost v-for="m in outgoing" :key="m.clientId" :message="m" />
       <template v-for="a in thread.agents" :key="'w' + a.id">
         <div v-if="a.placement !== 'pool' && !isOnline(a) && a.queued > 0" class="mx-2.5 my-1.5 rounded-card border border-dashed border-border px-2.5 py-1.5 text-[12.5px] text-muted" data-testid="waiting-runner">
