@@ -145,9 +145,9 @@ try {
   await shots(r, '1-list-and-panel')
 
   // --- 5. unread replies: bold with a count on Alex's row (he hasn't opened it); Rosa had it open, so hers are read ---
-  await until("Alex's unread count", async () => Number(clean(await a.textContent(`${row(T1)} [data-testid=thread-unread]`).catch(() => '0'))) >= 1, 20000)
+  await until("Alex's unread count", async () => Number(await a.getAttribute(`${row(T1)} [data-testid=thread-unread]`, 'data-count').catch(() => '0')) >= 1, 20000)
   expect(await a.locator(`${row(T1)}.unread`).count() === 1 && await r.locator(`${row(T1)} [data-testid=thread-unread]`).count() === 0 && await unreadOf(r, CH, T1) === 0,
-    `Alex's row is bold with ${clean(await a.textContent(`${row(T1)} [data-testid=thread-unread]`))} unread; Rosa had the thread open, so none are unread for her`)
+    `Alex's row is in full colour with ${await a.getAttribute(`${row(T1)} [data-testid=thread-unread]`, 'data-count')} unread; Rosa had the thread open, so none are unread for her`)
   await shots(a, '5-unread')
 
   // --- 3. a thread in the list opens as a full conversation in the main area, with its own URL ---

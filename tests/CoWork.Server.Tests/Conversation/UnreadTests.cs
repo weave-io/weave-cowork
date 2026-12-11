@@ -15,6 +15,7 @@ public class UnreadTests
     static async Task<long> UnreadIn(Person p, long channel) => (await UnreadChannels(p)).GetProperty(channel.ToString()).GetInt64();
     static async Task<bool> HasUnreadIn(Person p, long channel) => (await UnreadChannels(p)).TryGetProperty(channel.ToString(), out _);
     static Task<HttpResponseMessage> Read(Person p, long channel) => p.Http.PostAsync($"/api/channels/{channel}/read", null);
+    static async Task<JsonElement> MentionsIn(Person p) => (await p.Http.GetFromJsonAsync<JsonElement>("/api/unread")).GetProperty("mentionsIn");
 
     /// <summary>Alex says good morning, then the reviewer story: Alex mentions reviewer, it answers (mentioning Rosa), Rosa replies, it asks,
     /// Alex allows, it answers again.</summary>
@@ -147,5 +148,27 @@ public class UnreadTests
         await w.App.SettleViews();
 
         Assert.Equal(1, await UnreadIn(w.Rosa, w.Channel));
+    }
+
+    [Fact]
+    public async Task Unread_CountsAPersonsMentionsPerChannel()
+    {
+        await using var w = await PersonalAgentWorld.ReviewerInCheckoutApp();
+
+        await w.Alex.Post(w.Channel, "@rosa lunch?");
+        await w.App.SettleViews();
+
+        Assert.Equal(1, (await MentionsIn(w.Rosa)).GetProperty(w.Channel.ToString()).GetInt64());
+    }
+
+    [Fact]
+    public async Task ReadChannel_TakesItsMentionsOutOfTheCounts()
+    {
+        await using var w = await PersonalAgentWorld.ReviewerInCheckoutApp();
+        await w.Alex.Post(w.Channel, "@rosa lunch?"); await w.App.SettleViews();
+
+        (await Read(w.Rosa, w.Channel)).EnsureSuccessStatusCode();
+
+        Assert.False((await MentionsIn(w.Rosa)).TryGetProperty(w.Channel.ToString(), out _));
     }
 }

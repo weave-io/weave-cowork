@@ -6,7 +6,6 @@ import { send as sendMessage } from '../sending'
 import { X, Maximize2 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import Composer from './Composer.vue'
-import ThreadStatusPill from './ThreadStatusPill.vue'
 import SessionLines from './threads/SessionLines.vue'
 import ThreadConversation from './threads/ThreadConversation.vue'
 import PoolWaitHint from './threads/PoolWaitHint.vue'
@@ -41,7 +40,6 @@ async function send(text: string) {
   <aside v-if="t" class="flex min-h-0 min-w-0 flex-col bg-panel-bg" aria-label="Thread" data-testid="thread-panel">
     <div class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3.5">
       <ThreadTitle ref="titleRef" :thread="t" />
-      <ThreadStatusPill :status="t.root.threadStatus" class="shrink-0" />
       <span class="ml-auto flex shrink-0 items-center gap-0.5">
         <WorkspaceButton :agents="t.agents" compact />
         <ThreadMenu v-if="store.feed.channelId != null" :thread="t" :channel-id="store.feed.channelId" @rename="titleRef?.edit()" />

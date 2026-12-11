@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, AtSign, ScrollText, Search, Settings2, FolderPlus, Boxes, SlidersHorizontal } from 'lucide-vue-next'
+import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, AtSign, ScrollText, Search, Settings2, FolderPlus, Folder, Boxes, SlidersHorizontal } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { searchShortcut } from '../search'
 import { navOpen } from '../layout'
@@ -62,10 +62,11 @@ const themeLabel = computed(() => selection.value === 'system' ? 'System' : them
         <kbd class="ml-auto font-sans text-[11px] text-muted">{{ searchShortcut }}</kbd>
       </button>
       <section v-for="g in groups" :key="g.project.id" :data-project="g.project.name" class="pt-3">
-        <div class="group flex items-center gap-1.5 px-2.5 pb-1">
-          <span class="truncate text-[11px] font-semibold tracking-[0.05em] text-muted uppercase" data-testid="project-name">{{ g.project.name }}</span>
-          <span class="rounded-[4px] bg-accent-dim px-1 text-[9.5px] font-semibold tracking-[0.06em] text-accent-text uppercase">project</span>
-          <span class="ml-auto flex">
+        <!-- session list B: a project is a quiet label with a folder; its actions show on hover and keyboard focus -->
+        <div class="group flex items-center gap-1.5 px-2.5 pb-1 text-muted">
+          <Folder :size="14" class="shrink-0" aria-hidden="true" />
+          <span class="truncate text-[12.5px] font-medium" data-testid="project-name">{{ g.project.name }}</span>
+          <span class="ml-auto flex opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-100" :class="projectId === g.project.id && 'opacity-100'">
             <Button variant="toolbar-icon" size="toolbar" class="size-6" :class="projectId === g.project.id && 'text-accent-text'" :aria-label="`${g.project.name} settings`" title="Project settings" data-testid="project-settings" @click="emit('project', g.project.id)"><Settings2 :size="14" /></Button>
             <Button variant="toolbar-icon" size="toolbar" class="size-6" :aria-label="`Create a channel in ${g.project.name}`" title="Create a channel" @click="openModal('create-channel', { projectId: g.project.id })"><Plus :size="14" /></Button>
           </span>
@@ -86,12 +87,12 @@ const themeLabel = computed(() => selection.value === 'system' ? 'System' : them
       </section>
 
       <div class="flex items-center justify-between px-2.5 pt-3 pb-1">
-        <span class="text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">Channels</span>
+        <span class="text-[12.5px] font-medium text-muted">Channels</span>
         <Button variant="toolbar-icon" size="toolbar" class="size-6" aria-label="Create channel" data-testid="create-channel" @click="openModal('create-channel')"><Plus :size="14" /></Button>
       </div>
       <ChannelEntry v-for="c in text" :key="c.id" :channel="c" :active="c.id === channelId" :active-thread="c.id === channelId ? threadId ?? null : null" @go="emit('go', $event)" />
 
-      <div v-if="voices.length" class="px-2.5 pt-4 pb-1"><span class="text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">Voice channels</span></div>
+      <div v-if="voices.length" class="px-2.5 pt-4 pb-1"><span class="text-[12.5px] font-medium text-muted">Voice channels</span></div>
       <template v-for="c in voices" :key="c.id">
         <button type="button" class="chan" :class="{ active: c.id === channelId }" :data-channel="c.name" :data-kind="c.kind" :aria-current="c.id === channelId ? 'true' : undefined" @click="emit('go', c.id)">
           <Volume2 :size="14" class="shrink-0" aria-hidden="true" /><span class="truncate">{{ c.name }}</span>
@@ -140,12 +141,13 @@ const themeLabel = computed(() => selection.value === 'system' ? 'System' : them
   </nav>
 </template>
 <style scoped>
-.chan { width: 100%; min-width: 0; min-height: 32px; display: flex; align-items: center; gap: 9px; padding: 0 10px; margin: 1px 0; border: 0; border-radius: var(--radius-btn); background: transparent; color: color-mix(in srgb, var(--text) 86%, transparent); text-align: left; cursor: pointer; font-size: 13.5px; transition: background var(--transition), color var(--transition); }
+/* session list B: one weight, quiet until something needs you; the open row is a neutral tint */
+.chan { width: 100%; min-width: 0; min-height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px; margin: 1px 0; border: 0; border-radius: var(--radius-btn); background: transparent; color: var(--muted); text-align: left; cursor: pointer; font-size: 13px; line-height: 20px; transition: background var(--transition), color var(--transition); }
 .chan:hover { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
-.chan.active { background: var(--accent-dim); color: var(--text); font-weight: 600; }
+.chan.active { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); font-weight: 500; }
 .chan svg { color: var(--muted); }
-.chan.unread { color: var(--text); font-weight: 600; }
-.count { margin-left: auto; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--accent); color: var(--accent-foreground, #fff); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
-.chan.active svg { color: var(--accent-text); }
+.chan.unread { color: var(--text); font-weight: 500; }
+.count { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--accent-foreground, #fff); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
 .chan.text-accent-text, .chan.text-accent-text svg { color: var(--accent-text); }
+@media (max-width: 767px) { .chan { min-height: 38px; } }
 </style>

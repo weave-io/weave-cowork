@@ -122,13 +122,13 @@ try {
   // inside the grace period: nothing alarming; the harness session's line says it's reconnecting
   await r.waitForSelector(`${panel} [data-testid=agent-status]:has-text("reconnecting to pool-01")`, { timeout: 10000 })
   expect(Date.now() - stoppedAt < GRACE * 1000 && sql(`select count(*) from posts where thread_id=${thread} and kind='notice'`)[0][0] === 0
-    && clean(await r.textContent(`${panel} [data-testid=thread-status]`)) === 'working',
-    'inside the grace period: "reconnecting to pool-01…", still working, no notice')
+    && await r.locator(`[data-testid=thread-row][data-thread="${thread}"] [data-testid=thread-dot][data-state=working]`).count() === 1,
+    'inside the grace period: "reconnecting to pool-01…", its row in the channel list still working, no notice')
 
   // after it: the turn goes back in line, the card waits for pool-01, the pill says so
   await r.waitForSelector(`${card}[data-offline=true]`, { timeout: (GRACE + 20) * 1000 })
   expect(clean(await r.textContent(`${card}[data-offline=true] [data-step=pool]`)) === 'pool-01 is offline · waiting for it', 'Rosa\'s card: "pool-01 is offline · waiting for it"')
-  expect(clean(await r.textContent(`${panel} [data-testid=thread-status]`)) === 'waiting for pool-01', 'her thread\'s pill: "waiting for pool-01"')
+  expect(clean(await r.textContent(`${panel} [data-testid=agent-status]`)) === 'waiting for pool-01', 'the session line under her composer: "waiting for pool-01"')
   expect(clean(await r.textContent(`${panel} [data-testid=notice]`)).includes("researcher's turn stopped: pool-01 went offline. It runs again when pool-01 is back."), 'the notice: the turn stopped and runs again when pool-01 is back')
   expect(sql("select state from sandboxes")[0][0] === 'waiting' && sql('select offline_since from pools')[0][0] != null, 'the server: pool-01 offline, the sandbox waiting for it')
   await toBottom(r); await shots(r, '1-rosa-waiting-for-pool')
@@ -179,8 +179,8 @@ try {
   await shots(a, '5-alex-remove-pool')
   await a.click('[data-testid=confirm-action]')
   await r.waitForSelector(`${card}[data-state=lost]`, { timeout: 20000 })
-  expect(clean(await r.textContent(`${card}[data-state=lost] [data-step=pool]`)) === 'pool-01 was removed, so this sandbox can’t come back' && clean(await r.textContent(`${panel} [data-testid=thread-status]`)) === 'sandbox lost',
-    'Rosa\'s card: "pool-01 was removed, so this sandbox can’t come back"; her pill: "sandbox lost"')
+  expect(clean(await r.textContent(`${card}[data-state=lost] [data-step=pool]`)) === 'pool-01 was removed, so this sandbox can’t come back' && clean(await r.textContent(`${panel} [data-testid=agent-status]`)) === 'sandbox lost',
+    'Rosa\'s card: "pool-01 was removed, so this sandbox can’t come back"; the session line: "sandbox lost"')
   await a.keyboard.press('Escape')
   const code2 = await a.evaluate(async () => (await (await fetch('/api/pools', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json()).code)
   startPool('pool-02', ['pool', 'connect', BASE, '--code', code2, '--slots', '2', '--memory', '1500M', '--host', 'build-03'])

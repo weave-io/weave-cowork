@@ -28,7 +28,7 @@ export const store = reactive({
   position: 0,
   modal: null as null | { name: string; props?: any },
   /** unread messages per channel and mentions not yet seen: from the server's `unread` projection */
-  unread: { channels: {} as Record<string, number>, mentions: 0 },
+  unread: { channels: {} as Record<string, number>, mentions: 0, mentionsIn: {} as Record<string, number> },
   /** counts up when the server says a projection moved, so an open screen asks again */
   viewsVersion: 0,
   /** the channel list's threads, per channel: the most recently active ones that belong there and how many the channel has (brief 8) */
