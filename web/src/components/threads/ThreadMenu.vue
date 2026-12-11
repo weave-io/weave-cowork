@@ -29,8 +29,8 @@ function closed(e: Event) { if (renaming) { e.preventDefault(); renaming = false
       <DropdownMenuItem data-testid="copy-thread-link" @select="copyLink"><Link />Copy link to thread</DropdownMenuItem>
       <template v-if="starter || used">
         <DropdownMenuSeparator />
-        <DropdownMenuLabel v-if="starter" class="font-normal text-muted" data-testid="thread-started-by">Started by {{ starter.displayName }}</DropdownMenuLabel>
-        <DropdownMenuLabel v-if="used" class="font-normal text-muted" data-testid="thread-usage">Used {{ used }}</DropdownMenuLabel>
+        <DropdownMenuLabel v-if="starter" class="text-[12.5px] font-normal tracking-normal normal-case text-muted" data-testid="thread-started-by">Started by {{ starter.displayName }}</DropdownMenuLabel>
+        <DropdownMenuLabel v-if="used" class="text-[12.5px] font-normal tracking-normal normal-case text-muted" data-testid="thread-usage">Used {{ used }}</DropdownMenuLabel>
       </template>
     </DropdownMenuContent>
   </DropdownMenu>

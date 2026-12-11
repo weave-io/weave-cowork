@@ -29,7 +29,7 @@ const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => 
     <DropdownMenuContent align="end" class="w-72">
       <template v-for="(a, i) in withBranch" :key="a.id">
         <DropdownMenuSeparator v-if="i > 0" />
-        <DropdownMenuLabel class="font-normal text-muted" data-testid="workspace-where">@{{ a.handle }}<template v-if="where(a)"> · {{ where(a) }}</template></DropdownMenuLabel>
+        <DropdownMenuLabel class="text-[12.5px] font-normal tracking-normal normal-case text-muted" data-testid="workspace-where">@{{ a.handle }}<template v-if="where(a)"> · {{ where(a) }}</template></DropdownMenuLabel>
         <DropdownMenuItem data-testid="copy-branch" @select="copy(a.workspace!.branch!)"><Copy /><span class="truncate font-mono text-[12px]">{{ a.workspace!.branch }}</span></DropdownMenuItem>
       </template>
     </DropdownMenuContent>
