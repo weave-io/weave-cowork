@@ -13,13 +13,23 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
     private readonly HubConnection _hub;
     private readonly Dictionary<string, TaskCompletionSource<string?>> _asks = new();
     private readonly HttpClient _http;
+    private readonly LocalMcp? _relay;
     public event Action? Revoked;
     public Action<string> Log = Console.WriteLine;
 
     public ServerLink(SavedAgent agent, string host, Func<HttpMessageHandler>? handler = null, SessionStore? sessions = null, string? agentRoot = null, string? sandboxWorkspace = null)
     {
         _agent = agent; _host = host;
-        _adapter = new AcpAdapter(this, sessions, agentRoot, sandboxWorkspace) { Log = m => Log($"[{agent.Handle}] {m}"), Mcp = new McpEndpoint(agent.Server.TrimEnd('/') + "/mcp", agent.Token) };
+        var mcp = agent.Server.TrimEnd('/') + "/mcp";
+        // a sandbox's token is its thread token, for that thread only; a personal agent's is the runner's own, which the harness never gets: it
+        // reaches CoWork's tools through a relay on this machine, with a credential for its thread (LocalMcp)
+        if (sandboxWorkspace is null) _relay = LocalMcp.Start(mcp, agent.Token, handler?.Invoke());
+        _adapter = new AcpAdapter(this, sessions, agentRoot, sandboxWorkspace)
+        {
+            Log = m => Log($"[{agent.Handle}] {m}"),
+            Mcp = _relay is { } r ? new McpEndpoint(r.Url, r.CredentialFor, r.Revoke) : new McpEndpoint(mcp, agent.Token),
+        };
+        if (_relay is not null) _relay.Log = m => Log($"[{agent.Handle}] {m}");
         _hub = new HubConnectionBuilder()
             .WithUrl(agent.Server.TrimEnd('/') + "/hubs/runner", o =>
             {
@@ -63,6 +73,9 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
         return true;
     }
 
+    /// <summary>The adapter that runs this agent's harness sessions (for tests).</summary>
+    internal AcpAdapter Adapter => _adapter;
+
     public Task Stream(StreamEvent e) => _hub.InvokeAsync("Stream", e);
 
     private async Task Collect(CollectArtifact r)
@@ -86,6 +99,7 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
     {
         await _adapter.DisposeAsync();
         await _hub.DisposeAsync();
+        if (_relay is not null) await _relay.DisposeAsync();
         _http.Dispose();
     }
 

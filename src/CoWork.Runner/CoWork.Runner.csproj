@@ -12,5 +12,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.*" />
     <ProjectReference Include="..\CoWork.Contracts\CoWork.Contracts.csproj" />
+    <InternalsVisibleTo Include="CoWork.Runner.Tests" />
   </ItemGroup>
 </Project>
