@@ -31,6 +31,9 @@ const route = useRoute(), router = useRouter()
 const searching = computed(() => route.path === '/search')
 function openSearch() { navOpen.value = false; if (!searching.value) router.push('/search') }
 const themeLabel = computed(() => selection.value === 'system' ? 'System' : themes.find(t => t.id === selection.value)?.label)
+// the inbox: unread mentions, and requests (something only this person can do so an agent can take work it couldn't)
+const inbox = computed(() => store.unread.mentions + (store.unread.requests ?? 0))
+const inboxLabel = computed(() => [store.unread.mentions ? `${store.unread.mentions} unread mentions` : '', store.unread.requests ? `${store.unread.requests} waiting for you` : ''].filter(Boolean).join(', '))
 </script>
 <template>
   <nav class="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Channels">
@@ -53,9 +56,9 @@ const themeLabel = computed(() => selection.value === 'system' ? 'System' : them
     </DropdownMenu>
 
     <div class="thin-scrollbar min-h-0 flex-1 overflow-auto px-1 pb-2">
-      <button type="button" class="chan mt-1" :class="{ unread: store.unread.mentions > 0 }" data-testid="mentions" @click="openModal('mentions')">
+      <button type="button" class="chan mt-1" :class="{ unread: inbox > 0 }" data-testid="mentions" @click="openModal('mentions')">
         <AtSign :size="14" class="shrink-0" aria-hidden="true" /><span class="truncate">Mentions</span>
-        <span v-if="store.unread.mentions > 0" class="count" data-testid="mentions-badge" :aria-label="`${store.unread.mentions} unread mentions`">{{ store.unread.mentions }}</span>
+        <span v-if="inbox > 0" class="count" data-testid="mentions-badge" :aria-label="inboxLabel">{{ inbox }}</span>
       </button>
       <button type="button" class="chan" :class="{ active: searching }" :aria-current="searching ? 'page' : undefined" data-testid="search-nav" @click="openSearch">
         <Search :size="14" class="shrink-0" aria-hidden="true" /><span class="truncate">Search</span>

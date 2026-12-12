@@ -17,6 +17,7 @@ import ArtifactCard from './artifacts/ArtifactCard.vue'
 import QuoteLine from './artifacts/QuoteLine.vue'
 import ThreadStatusPill from './ThreadStatusPill.vue'
 import ThreadDot from './threads/ThreadDot.vue'
+import PrivateLine from './PrivateLine.vue'
 
 const props = defineProps<{ post: Post; inThread?: boolean }>()
 const emit = defineEmits<{ 'open-thread': [id: number] }>()
@@ -39,6 +40,8 @@ const canRaise = computed(() => !!meta.value.budget && meta.value.scope === 'thr
 const raise = () => postApi(`/threads/${props.post.threadId}/budget/raise`, {}).catch(() => {})
 const toolIcons: Record<string, Component> = { read: FileText, edit: Pencil, search: Search, execute: Terminal, fetch: Globe, delete: Trash2, think: Brain }
 const toolIcon = computed(() => toolIcons[meta.value.toolKind] ?? Wrench)
+// an agent this person mentioned here didn't take it: the line only they see, under the post
+const lines = computed(() => store.privateLines.filter(l => l.postId === props.post.id))
 </script>
 
 <template>
@@ -113,4 +116,5 @@ const toolIcon = computed(() => toolIcons[meta.value.toolKind] ?? Wrench)
       <Button v-if="!inThread && !post.hasThread && post.replyCount === 0" variant="outline" size="sm" class="absolute top-1 right-2 hidden h-7 gap-1 px-2 text-[12px] group-hover:inline-flex focus-visible:inline-flex" @click="emit('open-thread', post.id)"><MessageSquare :size="12" aria-hidden="true" />Reply in thread</Button>
     </div>
   </div>
+  <PrivateLine v-for="l in lines" :key="l.id" :line="l" />
 </template>
