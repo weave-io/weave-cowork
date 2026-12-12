@@ -1,0 +1,57 @@
+// Agents: who an agent is and who answers for it.
+// "Who answers" is an Agents word, but today it is decided in Conversation's Dispatcher (Asks).
+
+model {
+  extend cowork {
+    agents = context 'Agents' {
+      description 'who an agent is and who answers for it'
+
+      agentList = part 'Agents' {
+        description 'personal and team agents: instructions, harness command, agent folder (Api.Agents.cs, stored by DirectoryProjection)'
+        addAgent = part 'Add an agent' {
+          description 'POST /api/agents; a team agent: admins only, with a model'
+        }
+        settings = part 'Agent settings' {
+          description 'GET/PUT /api/agents/{id}: its owner or an admin'
+        }
+        removeAgent = part 'Remove an agent' {
+          description 'RemoveAgent(): turns end, sandboxes stop, the runner is cut off'
+        }
+      }
+      boundary = part "Agent's boundary" {
+        description 'what an agent sees, reaches and spends in a project, in sentences, for people (Boundary.cs)'
+        personalBoundary = part 'Personal agent' {
+          description 'For(): its machine, its folders, its owner answers'
+        }
+        teamBoundary = part 'Team agent' {
+          description 'Template(): pools, network list, budget'
+        }
+      }
+      activity = part 'Activity' {
+        description 'turns, tool calls, failures, connections; async projection (ActivityProjection.cs)'
+      }
+    }
+  }
+
+  cowork.web.adminScreens -[contract]-> cowork.agents.agentList 'adds, changes, removes agents' {
+    technology 'HTTP /api/agents, /api/agents/{id}'
+    description 'AgentCreated, AgentEdited, AgentRemoved.'
+  }
+  cowork.web.adminScreens -[contract]-> cowork.agents.activity 'what an agent did' {
+    technology 'HTTP GET /api/agents/{id}/activity'
+  }
+  cowork.web.projectScreens -[contract]-> cowork.agents.boundary "an agent's boundary, in sentences" {
+    technology 'HTTP GET /api/projects/{id}/agents/{agentId}/boundary'
+  }
+
+  cowork.agents.agentList -> cowork.events 'AgentCreated, AgentEdited, AgentRemoved'
+  cowork.agents.agentList -> cowork.identity.access 'its owner or an admin?'
+  cowork.agents.agentList.removeAgent -> cowork.conversation.dispatcher.recovery 'AbandonAgent()'
+  cowork.agents.agentList.removeAgent -> cowork.sandboxing.sandboxes 'StopAll()'
+  cowork.identity.people -> cowork.agents.agentList.removeAgent 'their agents go with them'
+  cowork.events.inlineProjections -> cowork.agents.agentList 'agent streams'
+  cowork.events.asyncProjections -> cowork.agents.activity 'turns and connections'
+  cowork.conversation.dispatcher.onPost -> cowork.agents.agentList 'which agents are mentioned or in the thread'
+  cowork.agents.boundary -> cowork.projects.projectList "the project's channels, people, folders, grant"
+  cowork.agents.boundary -> cowork.projects.budgets 'what it may spend'
+}

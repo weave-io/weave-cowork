@@ -1,0 +1,81 @@
+// Projects: the work an agent may touch.
+// The project role is stored as "member" and read as contributor (AGENTS.md, stored names stay).
+
+model {
+  extend cowork {
+    projects = context 'Projects' {
+      description 'the work an agent may touch'
+
+      projectList = part 'Projects' {
+        description 'Api.Projects.cs, ProjectProjection.cs (inline)'
+        createProject = part 'Create a project' {
+          description 'POST /api/projects: its lead, people, a folder, its channels'
+        }
+        roles = part 'Leads and contributors' {
+          description 'members of a project; at least one lead'
+        }
+        folders = part 'Repositories and folders' {
+          description 'what a thread may work in; FolderFor()'
+        }
+        grants = part 'Project agents' {
+          description 'agents enabled in the project, and who they take work from: the owner or the members'
+        }
+        channelMove = part 'Channel into a project' {
+          description 'PUT /api/channels/{id}/project'
+        }
+        settingsPage = part 'Settings page' {
+          description 'GET /api/projects/{id}: the rules, in one answer'
+        }
+      }
+      budgets = part 'Budgets' {
+        description 'per month and per thread, tokens and dollars (Budgets.cs, Api.Locked.cs)'
+        caps = part 'Caps' {
+          description 'PUT /api/projects/{id}/budget: BudgetSet'
+        }
+        check = part 'Check' {
+          description 'Budgets.Check(): the first cap reached'
+        }
+        raise = part 'Raise a thread cap' {
+          description 'POST /api/threads/{id}/budget/raise'
+        }
+      }
+      networkList = part 'Network list' {
+        description 'hosts a sandbox may reach (Api.Locked.cs)'
+      }
+      setupCommand = part 'Setup command' {
+        description "run once per thread before the harness starts (Api.Locked.cs)"
+      }
+      pause = part 'Pause agents' {
+        description "stop a project's agents and resume them (Api.Locked.cs)"
+      }
+    }
+  }
+
+  cowork.web.projectScreens -[contract]-> cowork.projects.projectList 'projects, leads, contributors, folders, agents' {
+    technology 'HTTP /api/projects/**, PUT /api/channels/{id}/project'
+    description 'ProjectCreated and friends, WorkspaceAdded, WorkspaceRemoved, AgentAddedToProject, AgentGrantsChanged, ChannelMovedToProject.'
+  }
+  cowork.web.projectScreens -[contract]-> cowork.projects.budgets.caps 'the budget' {
+    technology 'HTTP PUT /api/projects/{id}/budget'
+  }
+  cowork.web.conversationScreens -[contract]-> cowork.projects.budgets.raise "raises a thread's cap" {
+    technology 'HTTP POST /api/threads/{id}/budget/raise'
+  }
+  cowork.web.projectScreens -[contract]-> cowork.projects.networkList 'the network list' {
+    technology 'HTTP PUT /api/projects/{id}/network'
+    description 'ProjectNetworkChanged.'
+  }
+  cowork.web.projectScreens -[contract]-> cowork.projects.setupCommand 'the setup command' {
+    technology 'HTTP PUT /api/projects/{id}/setup'
+  }
+  cowork.web.projectScreens -[contract]-> cowork.projects.pause 'pause, resume' {
+    technology 'HTTP POST /api/projects/{id}/pause, /resume'
+  }
+
+  cowork.projects -> cowork.identity.access 'a lead or an admin?'
+  cowork.projects -> cowork.events 'project-{id} events'
+  cowork.events.inlineProjections -> cowork.projects.projectList 'project streams'
+  cowork.projects.projectList.grants -> cowork.sandboxing.sandboxes 'StopAll() when an agent leaves'
+  cowork.projects.pause -> cowork.sandboxing.sandboxes 'PauseProject()'
+  cowork.projects.pause -> cowork.conversation.dispatcher.pump 'resume: Pump()'
+}

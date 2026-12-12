@@ -1,0 +1,49 @@
+// Where it runs. The relationships come from the model; this only places the parts.
+
+deployment {
+  browser browser 'Browser' {
+    instanceOf cowork.web
+  }
+
+  server coworkServer 'CoWork server (deploy/Dockerfile)' {
+    instanceOf cowork.identity
+    instanceOf cowork.conversation
+    instanceOf cowork.agents
+    instanceOf cowork.projects
+    instanceOf cowork.artifacts
+    instanceOf cowork.voice
+    instanceOf cowork.tools
+    instanceOf cowork.events
+    instanceOf cowork.sandboxing.sandboxes
+    instanceOf cowork.sandboxing.pools
+    instanceOf cowork.sandboxing.gateway
+    instanceOf cowork.runners.runnerHub
+    instanceOf cowork.runners.enrolment
+  }
+
+  host pool01 'Pool host · pool-01 (rootless podman)' {
+    instanceOf cowork.sandboxing.poolProcess
+    instanceOf cowork.sandboxing.egress
+    sandbox threadSandbox 'Sandbox · thread 482 (--network none, volume /work)' {
+      instanceOf cowork.runners.runner.serverLink
+      instanceOf cowork.runners.runner.loopback
+      instanceOf cowork.runners.runner.sessions
+      instanceOf cowork.runners.runner.artifactFiles
+      instanceOf cowork.runners.adapter
+      instanceOf cowork.runners.workspaces
+      instanceOf harness
+    }
+  }
+
+  machine alexMachine "Alex's machine (a personal agent)" {
+    instanceOf cowork.runners.runner.serverLink
+    instanceOf cowork.runners.runner.runnerConfig
+    instanceOf cowork.runners.runner.relay
+    instanceOf cowork.runners.runner.mcpBridge
+    instanceOf cowork.runners.runner.sessions
+    instanceOf cowork.runners.runner.artifactFiles
+    instanceOf cowork.runners.adapter
+    instanceOf cowork.runners.workspaces
+    instanceOf harness
+  }
+}

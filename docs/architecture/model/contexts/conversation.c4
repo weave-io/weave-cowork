@@ -1,0 +1,178 @@
+// Conversation: what people and agents say.
+
+model {
+  extend cowork {
+    conversation = context 'Conversation' {
+      description 'what people and agents say'
+
+      posts = part 'Channels and posts' {
+        description 'HTTP /api; every route checks Access'
+        channelsApi = part 'Channels API' {
+          description 'Api.Channels.cs: create, change, delete channels and their members'
+        }
+        postsApi = part 'Posts API' {
+          description 'Api.Posts.cs: posts, a thread, delete, redact, answer an ask; the same client id from the same author is the same post'
+        }
+        threadsApi = part 'Threads API' {
+          description 'Api.Threads.cs: thread list, title, read; reopen is in Api.Locked.cs'
+        }
+      }
+
+      dispatcher = part 'Dispatcher' {
+        description 'decides what happens when someone posts or a runner reports, inside the append (Dispatcher.cs)'
+        onPost = part 'A person posts' {
+          description 'Post(): the post, who joins and each delivery in one append; a mention that can’t reach an agent says why'
+        }
+        grant = part 'Who it takes work from' {
+          description "Refusal(): the agent's owner only, or the project's members"
+        }
+        wrap = part "Say who's speaking" {
+          description 'Wrap(): <cowork-message from=… >, with the artifact for a reply written under the canvas; stored with the delivery'
+        }
+        pump = part 'Turn pump' {
+          description "Pump(): the oldest queued message per idle thread, unless the project is paused; TurnStarted, then Deliver"
+        }
+        route = part 'Where it goes' {
+          description "ConnectionFor(): a team agent's sandbox for that thread, else the agent's runner"
+        }
+        stream = part 'What the runner reports' {
+          description 'OnStream(): text (live deltas, stored every 5 s), tool calls, errors, end of turn; refused without an open turn'
+        }
+        loopLimit = part 'Agent loop limit' {
+          description 'RouteAgentMentions() at the end of a turn: under 3 agent turns in a row, reset when a person posts'
+        }
+        asks = part 'Asks' {
+          description "OnPermission(), Answer(), Answerers(): who answers is decided here (owner; for a team agent, who started the thread, then a lead after 30 min); network asks too"
+        }
+        connections = part 'Runner and sandbox connections' {
+          description 'connected, dropped, lost: a turn in flight fails, is retried once, or waits for its pool'
+        }
+        recovery = part 'Interrupted turns' {
+          description 'RecoverInterruptedTurns() at start-up; AbandonAgent() when an agent is removed'
+        }
+      }
+
+      deliveries = part 'Deliveries' {
+        description "what an agent's runner still has to be given: a query on the log (Deliveries.cs); also redaction"
+      }
+
+      threads = part 'Threads' {
+        description 'replies, turns, status, outcomes'
+        threadProjection = part 'Thread projection' {
+          description 'inline: posts, threads, thread agents, open turns, runner positions (ThreadProjection.cs)'
+        }
+        threadList = part 'Thread list' {
+          description 'titles, the sidebar, All threads, unread replies (ThreadList.cs)'
+        }
+        threadStatus = part 'Thread status' {
+          description 'waiting, working, starting, done, lost (ThreadStatus.cs)'
+        }
+      }
+
+      search = part 'Search' {
+        description 'what a person or an agent may find'
+        searchQuery = part 'Search query' {
+          description 'outcomes first, then threads and messages; Access.SeesChannel or AgentSees (Search.cs)'
+        }
+        searchIndex = part 'Search index' {
+          description 'async projection, full-text (SearchProjection.cs)'
+        }
+      }
+
+      live = part 'Live updates' {
+        description '/hubs/app: a connection hears a channel only if its person may see it'
+        appHub = part 'App hub' {
+          description 'CatchUp, Subscribe, JoinVoice, LeaveVoice (Hubs.cs AppHub)'
+        }
+        realtime = part 'Who may hear' {
+          description "groups 'all' and 'ch:{id}' from Access.VisibleChannelIds (Realtime.cs)"
+        }
+        liveQueue = part 'One ordered line' {
+          description 'committed batches and text deltas, in order (Live.cs LiveQueue)'
+        }
+        publisher = part 'Live publisher' {
+          description 'turns events into post-created, thread-updated … (Live.cs LivePublisher, ThreadViews)'
+        }
+      }
+
+      unread = part 'Unread and mentions' {
+        description 'async projection; /api/unread, /api/mentions, read markers (UnreadProjection.cs)'
+      }
+    }
+  }
+
+  // From the browser
+  cowork.web.conversationScreens -[contract]-> cowork.conversation.posts.postsApi 'posts and reads' {
+    technology 'HTTP /api/channels/{id}/posts, /api/threads/{rootId}, /api/posts/{id}'
+    description 'POST {body, threadId, clientId, quote}. The same client id from the same author is the same post.'
+  }
+  cowork.web.conversationScreens -[contract]-> cowork.conversation.posts.channelsApi 'channels' {
+    technology 'HTTP /api/channels'
+  }
+  cowork.web.conversationScreens -[contract]-> cowork.conversation.posts.threadsApi 'thread list, title, reopen' {
+    technology 'HTTP /api/thread-list, /api/channels/{id}/threads, /api/threads/{id}/title, /api/threads/{id}/reopen'
+  }
+  cowork.web.conversationScreens -[contract]-> cowork.conversation.dispatcher.asks 'answers an ask' {
+    technology 'HTTP POST /api/posts/{id}/answer'
+  }
+  cowork.web.searchScreen -[contract]-> cowork.conversation.search.searchQuery 'searches' {
+    technology 'HTTP GET /api/search'
+  }
+  cowork.web.frame -[contract]-> cowork.conversation.unread 'unread and mentions' {
+    technology 'HTTP /api/unread, /api/mentions, POST /api/channels/{id}/read, /api/threads/{id}/read'
+  }
+  cowork.web.frame -[contract]-> cowork.conversation.live.appHub 'live updates' {
+    technology 'SignalR /hubs/app'
+    description '''
+      Browser to server: CatchUp(position), Subscribe(channel), JoinVoice, LeaveVoice.
+      Server to browser: post-created, post-updated, post-deleted, post-delta, thread-updated, voice-presence, views-changed, bootstrap-changed.
+    '''
+  }
+
+  // Inside Conversation
+  cowork.conversation.posts.postsApi -> cowork.conversation.dispatcher.onPost 'Post()'
+  cowork.conversation.posts.postsApi -> cowork.conversation.dispatcher.asks 'Answer()'
+  cowork.conversation.posts -> cowork.identity.access 'may this person see or change it?'
+  cowork.conversation.posts.channelsApi -> cowork.events 'ChannelCreated, MemberAdded …'
+  cowork.conversation.posts.channelsApi -> cowork.conversation.live.realtime 'who may hear changed'
+  cowork.conversation.posts.threadsApi -> cowork.conversation.threads.threadList 'lists'
+  cowork.conversation.posts.threadsApi -> cowork.events 'ThreadRenamed, ThreadRead, ThreadReopened'
+
+  cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.grant 'may they give it work?'
+  cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.wrap 'wraps each delivery'
+  cowork.conversation.dispatcher.onPost -> cowork.events 'MessagePosted, ThreadStarted, AgentJoinedThread, MessageDelivered'
+  cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.pump 'then pumps'
+  cowork.conversation.dispatcher.pump -> cowork.conversation.deliveries 'the next queued message'
+  cowork.conversation.dispatcher.pump -> cowork.conversation.dispatcher.route 'which connection?'
+  cowork.conversation.dispatcher.pump -> cowork.events 'TurnStarted'
+  cowork.conversation.dispatcher.stream -> cowork.events 'AgentReplied, tool calls, TurnEnded'
+  cowork.conversation.dispatcher.stream -> cowork.conversation.live.liveQueue 'text deltas'
+  cowork.conversation.dispatcher.stream -> cowork.conversation.dispatcher.loopLimit 'at the end of a turn'
+  cowork.conversation.dispatcher.loopLimit -> cowork.conversation.dispatcher.grant 'for whom it acts'
+  cowork.conversation.dispatcher.loopLimit -> cowork.conversation.dispatcher.wrap 'wraps'
+  cowork.conversation.dispatcher.loopLimit -> cowork.conversation.dispatcher.pump 'starts the next turn, under 3'
+  cowork.conversation.dispatcher.asks -> cowork.events 'PermissionRequested, granted, denied, EgressAllowed'
+  cowork.conversation.dispatcher.connections -> cowork.conversation.dispatcher.pump 'send what is queued'
+  cowork.conversation.dispatcher.connections -> cowork.events 'RunnerConnected, TurnFailed, TurnInterrupted'
+  cowork.conversation.dispatcher.connections -> cowork.conversation.live.realtime 'thread-updated, outside the ordered line'
+  cowork.conversation.dispatcher.recovery -> cowork.events 'TurnInterrupted'
+
+  cowork.conversation.deliveries -> cowork.events 'queries the log'
+  cowork.events.inlineProjections -> cowork.conversation.threads.threadProjection 'thread and channel streams'
+  cowork.events.asyncProjections -> cowork.conversation.search.searchIndex 'after commit'
+  cowork.events.asyncProjections -> cowork.conversation.unread 'after commit'
+  cowork.events -> cowork.conversation.live.liveQueue 'each commit'
+  cowork.conversation.live.liveQueue -> cowork.conversation.live.publisher 'in order'
+  cowork.conversation.live.publisher -> cowork.conversation.live.realtime "to 'ch:{id}'"
+  cowork.conversation.live.appHub -> cowork.conversation.live.realtime 'groups'
+  cowork.conversation.live.appHub -> cowork.identity.access 'may this person see it?'
+  cowork.conversation.live.realtime -> cowork.identity.access 'VisibleChannelIds'
+  cowork.conversation.search.searchQuery -> cowork.conversation.search.searchIndex 'full-text'
+  cowork.conversation.search.searchQuery -> cowork.identity.access 'SeesChannel'
+  cowork.conversation.threads.threadList -> cowork.conversation.unread 'unread replies'
+
+  // CoWork tools into Conversation
+  cowork.tools.readChannel -> cowork.conversation.threads.threadProjection 'reads posts'
+  cowork.tools.searchTool -> cowork.conversation.search.searchQuery 'Search.Run()'
+  cowork.tools.resolve -> cowork.events 'ThreadResolved'
+}

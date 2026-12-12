@@ -1,0 +1,147 @@
+// Sandboxing: where a team agent's thread runs.
+
+model {
+  extend cowork {
+    sandboxing = context 'Sandboxing' {
+      description "where a team agent's thread runs"
+
+      sandboxes = part 'Sandboxes' {
+        description 'one per thread and team agent (Sandboxes.cs)'
+        scheduler = part 'Scheduler' {
+          description 'Ensure(), PlaceWaiting(): oldest first, on the pool with most room; a resume waits for its volume'
+        }
+        threadTokens = part 'Thread tokens' {
+          description 'minted for each start, stored as a hash, revoked on suspend; good for one thread only'
+        }
+        lifecycle = part 'Suspend and retire' {
+          description 'idle: suspend, volume kept; done: delete unless its branch changed (SandboxReaper)'
+        }
+        offline = part 'Offline and lost' {
+          description 'pool gone 30 s: offline; pool removed: lost; Start afresh makes a new one'
+        }
+        networkAsks = part 'Network asks' {
+          description 'the egress policy from the network list; a refused host becomes an ask'
+        }
+        cards = part 'Sandbox cards' {
+          description 'inline projection: sandboxes, model usage (SandboxProjection)'
+        }
+      }
+
+      pools = part 'Pools' {
+        description 'enrolled with a one-time code; online, or offline after 30 s'
+        poolAdmin = part 'Pool admin' {
+          description 'add, enrol, remove, /api/where, idle time and retention (Api.Pools.cs)'
+        }
+        poolHub = part 'Pool hub' {
+          description '/hubs/pool with a pool token (PoolHub, PoolRegistry in Sandboxes.cs)'
+        }
+      }
+
+      gateway = part 'Model gateway' {
+        description "the server's models for sandboxes, OpenAI-compatible (Gateway.cs)"
+        tokenCheck = part 'Thread token check' {
+          description 'Caller(): which sandbox, agent, project and thread'
+        }
+        budgetCheck = part 'Budget check' {
+          description 'refuses with 402 budget_exceeded'
+        }
+        upstream = part 'Model provider call' {
+          description 'Resolve(): the provider and its key; streamed back'
+        }
+        usage = part 'Usage record' {
+          description 'ModelUsageRecorded, BudgetReached'
+        }
+        secrets = store 'Server secrets' {
+          description 'the model provider key, under a key ring in the data folder (ServerSecrets.cs)'
+        }
+      }
+
+      poolProcess = part 'Pool process' {
+        description 'cowork-runner pool run: the podman kind of pool (Runner/Pool.cs)'
+        poolLink = part 'Pool link' {
+          description 'Hello on connect, Report, Watch for containers that exit'
+        }
+        startSandbox = part 'Create and resume' {
+          description 'a volume, the repository copied onto the thread branch, podman run --network none'
+        }
+        stopSandbox = part 'Suspend and delete' {
+          description 'the container goes; the volume is kept, or deleted unless changed'
+        }
+        mirrors = store 'Repository mirrors' {
+          description 'one per repository, fetched before each new thread'
+        }
+      }
+
+      egress = part 'Egress proxy' {
+        description "a sandbox's only ways out: one per sandbox, inside the pool process (Runner/Egress.cs)"
+        serverSock = part 'server.sock' {
+          description 'a pipe to the server: hub, /mcp, /gateway, uploads'
+        }
+        proxySock = part 'proxy.sock' {
+          description 'CONNECT and http://, listed hosts only; otherwise 403 and a report'
+        }
+      }
+    }
+  }
+
+  // From the browser
+  cowork.web.adminScreens -[contract]-> cowork.sandboxing.pools.poolAdmin 'pools, where agents run' {
+    technology 'HTTP /api/pools, /api/pools/{id}/code, /api/where, PUT /api/settings/sandboxes'
+  }
+  cowork.web.adminScreens -[contract]-> cowork.sandboxing.gateway 'the model provider' {
+    technology 'HTTP /api/settings/server, /api/settings/models'
+  }
+  cowork.web.conversationScreens -[contract]-> cowork.sandboxing.sandboxes.offline 'start afresh' {
+    technology 'HTTP POST /api/sandboxes/{id}/afresh'
+  }
+
+  // The pool protocol
+  cowork.sandboxing.poolProcess.poolLink -[contract]-> cowork.sandboxing.pools.poolHub 'pool protocol' {
+    technology 'SignalR /hubs/pool; POST /api/pools/enrol; CoWork.Contracts'
+    description '''
+      Enrol: PoolEnrolRequest, PoolEnrolResponse (pool id, name, token, server id).
+      Server to pool: CreateSandbox, ResumeSandbox (a SandboxSpec: template, workspace, limits, egress policy, thread token), SuspendSandbox, DeleteSandbox, AllowEgress, Revoked.
+      Pool to server: Hello (PoolHello), Report (SandboxStateReport), EgressRefused. The pool connects out; nothing connects in.
+    '''
+    link https://github.com/weave-io/weave-cowork/blob/main/src/CoWork.Contracts/Protocol.cs 'Protocol.cs'
+  }
+  cowork.sandboxing.pools.poolHub -> cowork.sandboxing.sandboxes 'Hello, Report, EgressRefused'
+  cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.pools.poolHub 'Create, Resume'
+  cowork.sandboxing.sandboxes.lifecycle -> cowork.sandboxing.pools.poolHub 'Suspend, Delete'
+  cowork.sandboxing.sandboxes.networkAsks -> cowork.sandboxing.pools.poolHub 'AllowEgress'
+  cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.sandboxes.threadTokens 'a token for this start'
+  cowork.sandboxing.sandboxes.lifecycle -> cowork.sandboxing.sandboxes.threadTokens 'revokes'
+  cowork.sandboxing.sandboxes.offline -> cowork.sandboxing.pools 'which pools are online'
+  cowork.sandboxing.sandboxes -> cowork.events 'sandbox and pool events, EgressRefused'
+  cowork.events.inlineProjections -> cowork.sandboxing.sandboxes.cards 'sandbox events, model usage'
+
+  // Between Sandboxing and Conversation
+  cowork.conversation.dispatcher.pump -> cowork.sandboxing.sandboxes.scheduler 'no sandbox connected: Ensure()'
+  cowork.conversation.dispatcher.route -> cowork.sandboxing.sandboxes 'which sandbox is connected (SandboxRegistry)'
+  cowork.sandboxing.sandboxes.offline -> cowork.conversation.dispatcher.connections 'Lost: the turn waits or retries'
+  cowork.sandboxing.sandboxes.networkAsks -> cowork.conversation.dispatcher.asks 'a refused host: ask whoever answers'
+  cowork.conversation.dispatcher.asks -> cowork.sandboxing.sandboxes.networkAsks 'AllowEgress(): once or for the thread'
+  cowork.sandboxing.sandboxes.networkAsks -> cowork.projects.networkList 'the egress policy'
+
+  // The pool process and the sandbox's ways out
+  cowork.sandboxing.poolProcess.poolLink -> cowork.sandboxing.poolProcess.startSandbox 'CreateSandbox, ResumeSandbox'
+  cowork.sandboxing.poolProcess.poolLink -> cowork.sandboxing.poolProcess.stopSandbox 'SuspendSandbox, DeleteSandbox'
+  cowork.sandboxing.poolProcess.startSandbox -> cowork.sandboxing.poolProcess.mirrors 'copies onto the thread branch'
+  cowork.sandboxing.poolProcess.mirrors -> repoHost 'clone --mirror, fetch'
+  cowork.sandboxing.poolProcess.startSandbox -> cowork.sandboxing.egress 'one per sandbox, at /run/cowork'
+  cowork.sandboxing.egress.serverSock -> cowork.sandboxing.gateway '/gateway/v1'
+  cowork.sandboxing.egress.serverSock -> cowork.tools '/mcp'
+  cowork.sandboxing.egress.proxySock -> repoHost 'listed hosts only'
+  cowork.sandboxing.egress.proxySock -> cowork.sandboxing.poolProcess.poolLink 'a refused host'
+
+  // The gateway
+  cowork.sandboxing.gateway.tokenCheck -> cowork.sandboxing.sandboxes.threadTokens 'is this token live?'
+  cowork.sandboxing.gateway.tokenCheck -> cowork.sandboxing.gateway.budgetCheck 'then'
+  cowork.sandboxing.gateway.budgetCheck -> cowork.projects.budgets.check 'Budgets.Check()'
+  cowork.sandboxing.gateway.budgetCheck -> cowork.sandboxing.gateway.upstream 'under budget'
+  cowork.sandboxing.gateway.upstream -> cowork.sandboxing.gateway.secrets 'the key'
+  cowork.sandboxing.gateway.upstream -> modelProvider 'chat/completions, with the key'
+  cowork.sandboxing.gateway.upstream -> cowork.sandboxing.gateway.usage 'tokens and cost'
+  cowork.sandboxing.gateway.usage -> cowork.events 'ModelUsageRecorded, BudgetReached'
+  cowork.sandboxing.gateway -> cowork.agents.agentList "the agent's model"
+}

@@ -1,0 +1,38 @@
+// Shortcuts across contexts, as the code is on 12 December 2026: one context reads or writes another's tables or
+// calls its classes directly, instead of going through a contract. AGENTS.md says contexts talk through contracts.
+// Each line is a known gap: fix it, or agree it, and then remove the line in the same pull request.
+
+model {
+  // Conversation reaching into Projects and Agents
+  cowork.conversation.dispatcher.grant -[crossing]-> cowork.projects.projectList.grants 'reads project_agents, project_members'
+  cowork.conversation.dispatcher.pump -[crossing]-> cowork.projects.projectList.folders 'reads workspaces, setup_command, paused_at'
+  cowork.conversation.dispatcher.asks -[crossing]-> cowork.projects.projectList.roles 'Answerers() reads project_members for the leads'
+  cowork.conversation.posts -[crossing]-> cowork.projects.projectList 'the channel_audience view joins project_members, project_agents'
+  cowork.conversation.threads.threadStatus -[crossing]-> cowork.sandboxing.sandboxes 'reads sandboxes, pools'
+
+  // Identity holding other contexts' rules and rows
+  cowork.identity.access.projectRoles -[crossing]-> cowork.projects.projectList.roles 'reads project_members'
+  cowork.identity.directory -[crossing]-> cowork.conversation.threads.threadProjection 'deletes threads, posts and open turns when a channel goes'
+
+  // Projects writing Conversation's events
+  cowork.projects.projectList.createProject -[crossing]-> cowork.conversation.posts.channelsApi "appends ChannelCreated, MemberAdded for the project's channels"
+
+  // Agents
+  cowork.agents.boundary -[crossing]-> cowork.sandboxing.pools 'reads pools'
+  cowork.agents.boundary -[crossing]-> cowork.projects.networkList 'reads project_network'
+
+  // Sandboxing reaching into Conversation and Projects
+  cowork.sandboxing.sandboxes -[crossing]-> cowork.conversation.dispatcher 'calls Dispatcher.WorkspaceOf(), Answerers()'
+  cowork.sandboxing.sandboxes -[crossing]-> cowork.projects.projectList.folders 'reads workspaces, setup_command, paused_at'
+  cowork.sandboxing.sandboxes.cards -[crossing]-> cowork.conversation.threads.threadProjection 'SandboxProjection writes threads, posts for ThreadResolved, ThreadReopened'
+  cowork.sandboxing.sandboxes.cards -[crossing]-> cowork.projects.budgets 'SandboxProjection writes project_network, budgets, the setup command and pause'
+  cowork.sandboxing.gateway -[crossing]-> cowork.projects.projectList.roles 'reads project_members for the leads'
+  cowork.projects.budgets.check -[crossing]-> cowork.sandboxing.sandboxes.cards 'reads model_usage, project_usage'
+
+  // Artifacts
+  cowork.artifacts.artifactList -[crossing]-> cowork.conversation.threads.threadProjection 'ArtifactProjection inserts posts'
+  cowork.artifacts.show -[crossing]-> cowork.agents.agentList "reads agents.owner_id, placement"
+
+  // CoWork tools
+  cowork.tools.channelCheck -[crossing]-> cowork.projects.projectList 'the channel_audience view'
+}

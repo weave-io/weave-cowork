@@ -1,0 +1,104 @@
+// Identity: who someone is and what they may join.
+
+model {
+  extend cowork {
+    identity = context 'Identity' {
+      description 'who someone is and what they may join'
+
+      signIn = part 'Sign-in' {
+        description 'standard OIDC; a person is issuer + subject, never an email (Sso.cs, Api.Auth.cs)'
+        oidc = part 'Single sign-on' {
+          description 'Sso.AddSso: code + PKCE, callback /signin-oidc'
+        }
+        pending = part 'Pending sign-in' {
+          description 'a 15-minute cookie until the person is a member (Api.Auth.cs Pending())'
+        }
+        whoThisIs = part 'Who this is' {
+          description 'MemberFor(): the person for an issuer + subject'
+        }
+        cookie = part 'Sign-in cookie' {
+          description 'HttpOnly, SameSite=Lax, 30 days sliding; an inactive person is signed out on the next request (Program.cs)'
+        }
+      }
+      setup = part 'Server set-up' {
+        description 'POST /api/setup: the first person is admin; also creates #general (Api.Auth.cs)'
+      }
+      invites = part 'Invites' {
+        description 'invite links, the only way in (Api.cs, Api.Auth.cs)'
+        inviteLinks = part 'Invite links' {
+          description 'admins create, list and revoke; the code is kept out of the events'
+        }
+        checkInvite = part 'Check an invite' {
+          description 'CheckInvite(): revoked, expired, used up'
+        }
+        join = part 'Join with an invite' {
+          description 'POST /api/invites/{code}/accept: PersonJoined, InviteUsed'
+        }
+      }
+      people = part 'People' {
+        description "admin or none; removing a person removes their agents (Api.People.cs)"
+      }
+      access = part 'Access' {
+        description 'the one place that says who may see and change what (Access.cs)'
+        roles = part 'Admin and active person' {
+          description 'IsAdmin, IsActivePerson'
+        }
+        seesChannel = part 'Who sees a channel' {
+          description 'SeesChannel, CanSee, VisibleChannelIds'
+        }
+        manages = part 'Who manages a channel' {
+          description 'CanManage: its creator, an admin, a lead'
+        }
+        projectRoles = part 'Project roles' {
+          description 'ProjectRole, IsLead, CanSeeProject, CanEditProject'
+        }
+      }
+      directory = part 'Directory' {
+        description 'inline projection: the server, people, members, agents, invites, channels (DirectoryProjection.cs)'
+      }
+    }
+  }
+
+  // From the browser
+  cowork.web.signInScreens -[contract]-> cowork.identity.signIn 'signs in' {
+    technology 'page loads /auth/sso, /signin-oidc, /auth/sso/done; cookie "cowork"'
+    description 'A pending cookie between the steps, then the sign-in cookie.'
+  }
+  cowork.web.signInScreens -> signInProvider 'signs in at the provider (a redirect)'
+  cowork.web.signInScreens -[contract]-> cowork.identity.setup 'sets up the server' {
+    technology 'HTTP /api/setup/status, /api/setup'
+    description 'ServerSetUp, PersonJoined (admin), ChannelCreated #general.'
+  }
+  cowork.web.signInScreens -[contract]-> cowork.identity.invites.join 'joins with an invite' {
+    technology 'HTTP /api/invites/{code}, /api/invites/{code}/accept, /api/auth/pending'
+  }
+  cowork.web.adminScreens -[contract]-> cowork.identity.invites.inviteLinks 'invite links' {
+    technology 'HTTP /api/invites'
+    description 'InviteCreated, InviteRevoked.'
+  }
+  cowork.web.adminScreens -[contract]-> cowork.identity.people 'roles, removing people' {
+    technology 'HTTP PUT /api/people/{id}/role, DELETE /api/people/{id}'
+    description 'RoleChanged, PersonRemoved.'
+  }
+  cowork.web.frame -[contract]-> cowork.identity.directory 'who and what it may see' {
+    technology 'HTTP GET /api/bootstrap'
+    description 'Members, visible channels, projects, voice settings, the pool notice, and the event position to catch up from.'
+  }
+
+  // Inside Identity
+  cowork.identity.signIn.oidc -[contract]-> signInProvider 'OpenID Connect' {
+    technology 'OIDC code + PKCE, /signin-oidc'
+    description 'Issuer + subject; no tokens kept.'
+  }
+  cowork.identity.signIn.oidc -> cowork.identity.signIn.pending 'not a member yet'
+  cowork.identity.signIn.oidc -> cowork.identity.signIn.whoThisIs 'issuer + subject'
+  cowork.identity.signIn.whoThisIs -> cowork.identity.signIn.cookie 'a member: signed in'
+  cowork.identity.signIn.whoThisIs -> cowork.identity.directory 'logins'
+  cowork.identity.invites.join -> cowork.identity.invites.checkInvite 'still valid?'
+  cowork.identity.invites.join -> cowork.identity.signIn.pending 'who is joining'
+  cowork.identity.setup -> cowork.events 'ServerSetUp, PersonJoined, ChannelCreated'
+  cowork.identity.invites -> cowork.events 'InviteCreated, InviteRevoked, PersonJoined, InviteUsed'
+  cowork.identity.people -> cowork.events 'RoleChanged, PersonRemoved'
+  cowork.events.inlineProjections -> cowork.identity.directory 'server, person, channel, agent streams'
+  cowork.identity.access -> cowork.identity.directory 'people, roles, channels'
+}
