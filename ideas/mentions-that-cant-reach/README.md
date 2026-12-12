@@ -1,6 +1,6 @@
 # A mention that can't reach the agent: tell only who asked, and ask whoever can fix it
 
-**Status:** agreed · **Contexts:** Conversation, Agents, Projects · **Updated:** 2026-12-12
+**Status:** built · **Contexts:** Conversation, Agents, Projects · **Updated:** 2026-12-12
 
 **In one line:** when Rosa mentions an agent that won't or can't take the work, only Rosa is told why, and whoever can
 fix it gets a request with one button in their inbox.
@@ -100,3 +100,4 @@ The user answered the prototype's unknowns, each with the recommendation:
 
 - 2026-12-12 · prototype · written down from the user's two decisions; prototype and unknowns put to the user.
 - 2026-12-12 · agreed · the user answered every unknown with the recommendation; being built.
+- 2026-12-13 · built · [#63](https://github.com/weave-io/weave-cowork/pull/63): private lines, requests in Mentions, no thread for a mention no agent took; live-checked with OpenCode.
