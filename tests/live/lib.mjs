@@ -65,6 +65,8 @@ const DEX_IMAGE = 'ghcr.io/dexidp/dex:v2.44.0'
 const DEX_PEOPLE = ['alex', 'rosa', 'sam', 'jo', 'lee', 'priya']
 const dexUp = async () => { try { return (await fetch(`${DEX_ISSUER}/.well-known/openid-configuration`)).ok } catch { return false } }
 export async function ensureDex() {
+  // DEX_EXTERNAL=1: a provider someone else started answers at DEX_ISSUER with Dex's sign-in form (a machine without podman), used as it is
+  if (process.env.DEX_EXTERNAL) { if (await dexUp()) return; throw new Error(`DEX_EXTERNAL is set but nothing answers at ${DEX_ISSUER}`) }
   const dir = `${homedir()}/.cache/cowork-tmp/dex`
   mkdirSync(dir, { recursive: true })
   const redirects = []
