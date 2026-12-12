@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pluggable canvas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --main-bg: #F3F2EF; --panel-bg: #FFFFFF; --card-bg: #FFFFFF;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2); --text: #1A1918; --muted: #67645F; --hover: rgba(26,25,24,.045);
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #9A5304; --complete: #2563eb; --complete-text: #1d4ed8;
+  --queued: #7c3aed; --queued-text: #6d28d9;
+  --sans: "Inter", system-ui, -apple-system, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20;
+    --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14); --text: #e8e8ec; --muted: #8e8e9a; --hover: rgba(255,255,255,.045);
+    --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+    --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b; --complete: #3b82f6; --complete-text: #60a5fa;
+    --queued: #8b5cf6; --queued-text: #a78bfa;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14.5px/1.6 var(--sans); }
+main { max-width: 1040px; margin: 0 auto; padding: 28px 16px 80px; display: grid; gap: 44px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0; letter-spacing: -.01em; text-wrap: balance; }
+h2 { font-size: 19px; margin: 0; text-wrap: balance; display: flex; gap: 10px; align-items: baseline; }
+h2 .n { font: 500 12px var(--mono); color: var(--accent-text); }
+h3 { font-size: 15px; margin: 0; }
+p { margin: 0; max-width: 72ch; }
+section { display: grid; gap: 14px; }
+.lede { color: var(--muted); font-size: 15.5px; max-width: 70ch; }
+.meta { font-size: 12.5px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.pill { font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--accent-dim); color: var(--accent-text); }
+.pill.idle { background: color-mix(in srgb, var(--idle) 16%, transparent); color: var(--idle-text); }
+.pill.ok { background: color-mix(in srgb, var(--running) 14%, transparent); color: var(--running-text); }
+.pill.q { background: color-mix(in srgb, var(--queued) 15%, transparent); color: var(--queued-text); }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--hover); border: 1px solid var(--border); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { margin: 0; font: 12.5px/1.55 var(--mono); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
+pre .c { color: var(--muted); }
+pre .k { color: var(--accent-text); }
+ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; max-width: 76ch; }
+.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.card { background: var(--panel-bg); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.card ul { font-size: 13.5px; }
+.card .src { font: 11.5px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.tbl { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-bg); }
+table { border-collapse: collapse; width: 100%; min-width: 760px; font-size: 13px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+th { font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
+td:first-child { font-weight: 600; white-space: nowrap; }
+td.us { background: var(--accent-dim); }
+.tiers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.tier { border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 10px; background: var(--panel-bg); padding: 14px 16px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.tier.frame { border-top-color: var(--running); }
+.tier.service { border-top-color: var(--queued); }
+.tier .who { font-size: 12px; color: var(--muted); }
+.tier ul { font-size: 13.5px; }
+.spine { border: 1px dashed var(--border-strong); border-radius: 10px; padding: 12px 16px; font-size: 13.5px; display: grid; gap: 4px; }
+.spine b { color: var(--accent-text); }
+.box-list { display: grid; gap: 10px; }
+.kind { display: grid; grid-template-columns: 170px minmax(0,1fr) 110px; gap: 14px; align-items: baseline; padding: 10px 14px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 10px; }
+.kind b { font-size: 14px; }
+.kind span { font-size: 13.5px; }
+.kind .pill { justify-self: end; }
+.steps { counter-reset: s; display: grid; gap: 10px; }
+.step { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; }
+.step::before { counter-increment: s; content: counter(s); width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-dim); color: var(--accent-text); font: 600 12.5px var(--sans); }
+.step p { font-size: 13.5px; color: var(--muted); }
+.q { background: var(--panel-bg); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: grid; gap: 10px; }
+.q h3 { display: flex; gap: 8px; align-items: baseline; }
+.q h3 .n { font: 500 12px var(--mono); color: var(--accent-text); }
+.opts { display: grid; gap: 6px; }
+.opt { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 8px; font-size: 13.5px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); }
+.opt.rec { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: var(--accent-dim); }
+.opt .l { font: 600 12px var(--mono); color: var(--muted); padding-top: 2px; }
+.opt.rec .l { color: var(--accent-text); }
+.opt em { font-style: normal; color: var(--muted); }
+.two { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
+.note { font-size: 13px; color: var(--muted); }
+.diagram { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-bg); padding: 8px; }
+.diagram svg { display: block; width: 100%; min-width: 860px; height: auto; font-family: var(--sans); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+.sw { width: 14px; height: 10px; border-radius: 3px; border: 1.5px solid; display: inline-block; }
+.sw.cw { border-color: var(--accent); background: var(--accent-dim); }
+.sw.frame { border-color: var(--running); background: color-mix(in srgb, var(--running) 12%, transparent); }
+.sw.service { border-color: var(--queued); background: color-mix(in srgb, var(--queued) 13%, transparent); }
+.sw.agent { border-color: var(--idle); background: color-mix(in srgb, var(--idle) 13%, transparent); }
+.sw.ext { border-color: var(--muted); border-style: dashed; }
+.note-list { font-size: 13.5px; }
+/* diagram parts */
+.z rect { fill: none; stroke: var(--border-strong); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.z text { fill: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.b rect { stroke-width: 1.4; }
+.b .t { fill: var(--text); font-size: 12.5px; font-weight: 600; }
+.b .s { fill: var(--muted); font-size: 10.5px; }
+.b.cw rect { fill: var(--accent-dim); stroke: var(--accent); }
+.b.frame rect { fill: color-mix(in srgb, var(--running) 11%, var(--panel-bg)); stroke: var(--running); }
+.b.service rect { fill: color-mix(in srgb, var(--queued) 12%, var(--panel-bg)); stroke: var(--queued); }
+.b.agent rect { fill: color-mix(in srgb, var(--idle) 12%, var(--panel-bg)); stroke: var(--idle); }
+.b.ext rect { fill: var(--panel-bg); stroke: var(--muted); stroke-dasharray: 4 3; }
+.b.plain rect { fill: var(--card-bg); stroke: var(--border-strong); }
+.e path { fill: none; stroke-width: 1.5; }
+.e text { font-size: 10.5px; fill: var(--muted); }
+.e.cw path { stroke: var(--accent); } .e.frame path { stroke: var(--running); } .e.service path { stroke: var(--queued); }
+.e.agent path { stroke: var(--idle); } .e.ext path { stroke: var(--muted); stroke-dasharray: 4 3; } .e.plain path { stroke: var(--muted); }
+.e.reply path { stroke-dasharray: 5 4; }
+.ll line { stroke: var(--border-strong); stroke-dasharray: 3 4; }
+.msg text { font-size: 11.5px; fill: var(--text); }
+.msg text.m { font-family: var(--mono); font-size: 10.5px; }
+.step-n { fill: var(--muted); font-size: 10.5px; font-weight: 600; }
+.sn rect { fill: var(--hover); stroke: var(--border); }
+.sn text { fill: var(--muted); font-size: 10.5px; font-style: italic; }
+@media (max-width: 820px) {
+  .cols, .tiers, .two { grid-template-columns: minmax(0, 1fr); }
+  .kind { grid-template-columns: minmax(0,1fr); gap: 4px; }
+  .kind .pill { justify-self: start; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<header style="display:grid; gap:10px">
+  <div class="meta"><span class="pill ok">Decided: all six recommendations</span><span>12 December 2026</span><span>Contexts: Artifacts, Agents, Runners</span></div>
+  <h1>Pluggable canvas</h1>
+  <p class="lede">A design for a canvas in CoWork that takes any kind of view. Built-in kinds and outside kinds go through one contract. It's drawn from how Weave Fleet and the GitHub Copilot app do it, and from what CoWork's canvas already is.</p>
+</header>
+
+<section>
+  <h2><span class="n">01</span>What we looked at</h2>
+  <div class="cols">
+    <div class="card">
+      <h3>Weave Fleet</h3>
+      <div class="src">client/src/lib/canvas-registry.ts · Application/Canvases</div>
+      <ul>
+        <li>The client has a real registry: <code>canvasTypes</code> on a general contribution point (id, label, icon, component).</li>
+        <li>The server knows two kinds, <code>browser</code> and <code>page</code>, as hard-coded switches. Adding a stored kind touches about 8 places.</li>
+        <li>Pages: an HTML file copied and served on an opaque origin, with theme variables and a small postMessage bridge (<code>fleet.choose</code>).</li>
+        <li>Mods extend Fleet but can't add a canvas kind. Mod panes are one generic <code>mod</code> kind and aren't kept.</li>
+        <li>Agents get a tool per kind (<code>fleet_page_show</code>, <code>fleet_browser_*</code>) and generic list, read and focus tools.</li>
+        <li>The phone keeps a separate sheet per kind.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>GitHub Copilot app</h3>
+      <div class="src">copilot-sdk/canvas.d.ts · app-extensions/ · builtin_canvases.rs</div>
+      <ul>
+        <li>A canvas is a <b>declaration</b>: id, a description the agent reads, an input schema and actions with schemas.</li>
+        <li>A canvas opens by <b>kind and input</b>, with a separate instance id. Only <code>{kind, instance, input, title}</code> is stored, and reopening calls <code>open()</code> again.</li>
+        <li>An extension is its own process. It serves its view on loopback under a strict CSP. The view gets <b>no privileged bridge</b>, and credentials stay in the process.</li>
+        <li>Built-ins (browser, editor, terminal, Office) are declared on the <b>same contract</b> and drawn natively.</li>
+        <li>Agents get three generic tools: <code>list_canvas_capabilities</code>, <code>open_canvas</code> and <code>invoke_canvas_action</code>.</li>
+        <li>When a provider dies, its panel stays and says it's reconnecting (<code>stale</code>).</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>CoWork today</h3>
+      <div class="src">Artifacts.cs · components/artifacts/ArtifactView.vue</div>
+      <ul>
+        <li>The canvas only shows <b>artifacts</b>: versioned files an agent publishes with <code>cowork_show</code>.</li>
+        <li>The kind comes from the file extension (<code>ArtifactKinds.Kind</code>), and the view comes from a <code>v-if</code> chain: page, PDF, image, document, table.</li>
+        <li>Strong page sandbox: a separate artifact origin, <code>sandbox="allow-scripts"</code>, <code>connect-src 'none'</code> and signed addresses.</li>
+        <li>Shared per thread: everyone who sees the thread sees the artifact. Open tabs are per person.</li>
+        <li>Agents run on runners on people's machines or in sandboxes, never on the server, so CoWork can't simply frame a loopback server the way Copilot does.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">02</span>Side by side</h2>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th>Weave Fleet</th><th>Copilot app</th><th>Proposed for CoWork</th></tr></thead>
+    <tbody>
+      <tr><td>What a kind is</td><td>A Vue component in the client registry, plus server switches for stored kinds</td><td>A <code>CanvasDeclaration</code> (schema, actions, description), built-in or extension</td><td class="us">A <b>declaration</b> (<code>canvas.json</code>) with three ways to draw it: built-in, frame or service</td></tr>
+      <tr><td>Who can add one</td><td>Nobody outside Fleet (only <code>"core"</code> contributes)</td><td>Project, user and session extensions; plugins; the agent can scaffold one</td><td class="us">An admin installs a <b>canvas package</b> on the server and enables it per project (decision 1)</td></tr>
+      <tr><td>Where its view runs</td><td>Page: opaque-origin iframe. Browser: proxied, same-origin</td><td>The extension's own loopback server, framed in a native webview</td><td class="us">The artifact origin, sandboxed, with no network. A service's view is relayed through the server</td></tr>
+      <tr><td>Where its code runs</td><td>In the Fleet server</td><td>A Node process per extension</td><td class="us">Frame kinds: none. Service kinds: a separate process that connects out, like a pool</td></tr>
+      <tr><td>State and restore</td><td>Row per canvas with whole state on each event. Page state only in client memory</td><td><code>recorded</code> event stores kind and input. <code>open()</code> is called again on resume</td><td class="us">Events on the thread's stream. Kind, key, input and <b>state</b> are kept and versioned</td></tr>
+      <tr><td>Who sees it</td><td>One session, one user</td><td>One session, one user</td><td class="us">Everyone who sees the thread. Which tabs are open stays per person</td></tr>
+      <tr><td>Agent tools</td><td>One per kind, plus list, read and focus</td><td>List kinds, open, invoke action</td><td class="us">List kinds, open, read, write state, act. <code>cowork_show</code> stays as a shortcut</td></tr>
+      <tr><td>Phone</td><td>Separate sheets per kind</td><td>Desktop only</td><td class="us">The same canvas host, full screen (already how CoWork works)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2><span class="n">03</span>The design in one picture</h2>
+  <p>Every kind, built in or not, is a <b>declaration</b>. The server and the web app hold one registry of declarations. What varies is <b>how a kind is drawn</b> and <b>where its logic runs</b>, and there are three ways:</p>
+  <div class="tiers">
+    <div class="tier">
+      <h3>Built-in</h3>
+      <div class="who">Ships with CoWork · a Vue view and server code</div>
+      <ul>
+        <li>For things that need CoWork's own data or plumbing: artifacts, workspace changes and previews.</li>
+        <li>Drawn natively, in CoWork's look.</li>
+        <li>Implements the same server interface as the others, <code>ICanvasKind</code>.</li>
+      </ul>
+    </div>
+    <div class="tier frame">
+      <h3>Frame</h3>
+      <div class="who">A canvas package · static HTML and JS, no server code</div>
+      <ul>
+        <li>For views that run on their own state: boards, plans, charts, diagrams and viewers for file types.</li>
+        <li>Served from the artifact origin in <code>sandbox="allow-scripts"</code> with <code>connect-src 'none'</code>, so it can't reach anything.</li>
+        <li>Talks only through the canvas SDK. Its <b>state is its API</b>, checked against its schema.</li>
+      </ul>
+    </div>
+    <div class="tier service">
+      <h3>Service</h3>
+      <div class="who">A canvas package and its own process</div>
+      <ul>
+        <li>For views of outside systems that need credentials: a pull request on another forge, a tracker or a dashboard.</li>
+        <li>Connects out to CoWork with the <b>canvas protocol</b>, the way a pool does. It handles <code>open</code>, its actions and <code>close</code>, and keeps its own tokens.</li>
+        <li>Its view is a frame like any other, filled by state that the service pushes.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="spine">
+    <div><b>The same for every kind:</b> a declaration, one row and event stream per canvas in a thread, a version on every change, one set of agent tools, one canvas host in the web app (tabs, versions, full screen, phone and the "Ask … to change this" box), theme tokens and the who-answers rule for actions that ask.</div>
+  </div>
+</section>
+
+<section id="architecture">
+  <h2><span class="n">04</span>Architecture</h2>
+  <p>Where each part runs, what it may reach, and how the parts talk. A dashed edge is a boundary: another origin, another process or another machine. Nothing crosses one except along the arrows.</p>
+  <div class="diagram"><svg id="arch" role="img" aria-labelledby="arch-t"><title id="arch-t">The canvas architecture: the browser, the CoWork server, a canvas service, an outside system and a runner with its harness</title></svg></div>
+  <div class="legend">
+    <span><i class="sw cw"></i>CoWork's own code</span>
+    <span><i class="sw frame"></i>A frame kind: a package's static files</span>
+    <span><i class="sw service"></i>A service kind: a package's own process</span>
+    <span><i class="sw agent"></i>Where agents run (exists today)</span>
+    <span><i class="sw ext"></i>Outside CoWork</span>
+  </div>
+  <div class="two">
+    <ul class="note-list">
+      <li><b>Everything goes in through one edge</b>: the API, the hubs and <code>/mcp</code>. Every call there checks membership and takes the author from the caller. The one new route is <code>/hubs/canvas</code>.</li>
+      <li><b>The registry is the only place that knows kinds.</b> The API, the hubs and the MCP tools all go through <code>ICanvasKind</code>, so a new kind touches nothing else.</li>
+      <li><b>The thread stream is the truth.</b> The <code>canvases</code> table is a projection of it, like posts and artifacts.</li>
+    </ul>
+    <ul class="note-list">
+      <li><b>A frame reaches nothing.</b> It runs on the artifact origin with <code>connect-src 'none'</code>, so the only way out is postMessage to the canvas host, which acts with the person's own sign-in.</li>
+      <li><b>A service connects out</b>, like a runner or a pool. It needs no open port, and its tokens for the outside system never reach CoWork, the frame or the agent.</li>
+      <li><b>Built-ins that need a workspace</b> (Changes, Preview) ask the thread's runner over the runner hub. The harness only ever sees the MCP tools.</li>
+    </ul>
+  </div>
+
+  <h3 style="margin-top:10px">A frame kind: researcher opens a plan, Rosa ticks a step</h3>
+  <div class="diagram"><svg id="seq-frame" role="img" aria-labelledby="seq-frame-t"><title id="seq-frame-t">Sequence: an agent opens a plan canvas, a person ticks a step, and the agent reads it</title></svg></div>
+
+  <h3 style="margin-top:10px">A service kind: researcher merges a pull request on another forge</h3>
+  <div class="diagram"><svg id="seq-service" role="img" aria-labelledby="seq-service-t"><title id="seq-service-t">Sequence: an agent invokes an action that asks, the person who answers allows it, and the canvas service carries it out</title></svg></div>
+</section>
+
+<section>
+  <h2><span class="n">05</span>The declaration</h2>
+  <p>One file says what a kind is, for the web app, the server and the agent. Built-ins have the same declaration, in code.</p>
+<pre><span class="c">// canvas.json in a canvas package: a board, drawn as a frame</span>
+{
+  <span class="k">"id"</span>: "board",
+  <span class="k">"version"</span>: "1.2.0",
+  <span class="k">"engines"</span>: { "cowork-canvas": "^1" },
+  <span class="k">"title"</span>: "Board",
+  <span class="k">"icon"</span>: "./icon.svg",
+  <span class="k">"description"</span>: "Cards in columns. Open one to plan work with people; write its state to add or move cards.",
+  <span class="k">"input"</span>:  { "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] },
+  <span class="k">"key"</span>:    "/name",                     <span class="c">// same key in the same thread = the same canvas (it focuses, not duplicates)</span>
+  <span class="k">"state"</span>:  { "$ref": "./state.schema.json", "maxBytes": 262144 },
+  <span class="k">"view"</span>:   { "frame": "./index.html" },   <span class="c">// or { "service": true } for a service kind</span>
+  <span class="k">"actions"</span>: [                            <span class="c">// service and built-in kinds only: frame kinds change state instead</span>
+    { "name": "merge", "description": "Merge the pull request.", "input": { … }, "asks": true }
+  ],
+  <span class="k">"fileTypes"</span>: ["text/vnd.mermaid"],        <span class="c">// optional: becomes the viewer for artifacts of this type</span>
+  <span class="k">"reads"</span>:  ["artifacts"]                  <span class="c">// what the SDK may hand it from the thread; nothing by default</span>
+}</pre>
+  <ul>
+    <li><b><code>description</code></b> is written for the agent. It's what <code>cowork_canvas_kinds</code> returns.</li>
+    <li><b><code>key</code></b> gives a canvas its identity from its input, the way Copilot keys state by a domain id and not the panel. Opening a board named "Q1 launch" twice in a thread gives one board.</li>
+    <li><b><code>asks: true</code></b> means an agent's call becomes an <b>ask</b> card for whoever answers for the agent (rule 5). Anyone else sees "waiting for Alex".</li>
+    <li><b><code>fileTypes</code></b> is the second extension point: <b>viewers</b>. Today's artifact views (page, document, image, table, PDF) become built-in viewers. A package can add one for <code>.mmd</code>, <code>.ipynb</code> or <code>.drawio</code>.</li>
+    <li>Manifests can't grant authority. The admin enables a package per project, and a service's credentials belong to the service.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">06</span>A canvas in a thread</h2>
+  <div class="two">
+    <div style="display:grid; gap:10px; min-width:0">
+      <p>A canvas belongs to a <b>thread</b> and is kept as events on the thread's stream, like artifacts and posts. A projection makes the <code>canvases</code> table.</p>
+<pre><span class="c">// events (stored names never change once shipped)</span>
+CanvasOpened        { canvasId, kind, package, key, input, title, by }
+CanvasStateChanged  { canvasId, version, patch, by, onBehalfOf }
+CanvasActed         { canvasId, action, input, by, outcome }
+CanvasClosed        { canvasId, by }
+
+<span class="c">// table</span>
+canvases(id, thread_id, kind, package, key, title,
+         input, state, version, status, opened_by, …)</pre>
+    </div>
+    <div style="display:grid; gap:10px; min-width:0">
+      <ul>
+        <li><b>Shared.</b> Everyone who sees the thread sees the same canvas and state. Which tabs are open and which is in front stay per person, as now.</li>
+        <li><b>Versioned.</b> Every change is a JSON Patch with the version it expects. A stale write gets a conflict, and nothing is overwritten silently. The version picker that artifacts have works for any kind.</li>
+        <li><b>Restored from state.</b> Unlike Copilot, the state lives in CoWork, so a reload, another device or a teammate opening the thread later sees it exactly.</li>
+        <li><b>Artifacts become a kind.</b> <code>cowork_show</code> opens an <code>artifact</code> canvas with input <code>{artifactId}</code>. Artifact tables, signed addresses and redaction stay as they are.</li>
+        <li><b>Offline or lost.</b> If a service goes away, its canvas stays mounted with "waiting for board-service", the same words as an offline pool.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">07</span>The contracts</h2>
+  <h3>On the server: one interface, three implementations</h3>
+<pre><span class="c">// CoWork.Server · Artifacts context (canvases sit with artifacts: "what agents show")</span>
+<span class="k">public interface</span> ICanvasKind
+{
+    CanvasDeclaration Declaration { get; }
+    Task&lt;CanvasOpened&gt;  Open(CanvasOpen ctx);                       <span class="c">// validates input, returns the first state</span>
+    Task&lt;CanvasOutcome&gt; Act(CanvasAction ctx);                     <span class="c">// built-in and service kinds</span>
+    Task&lt;string&gt;        Read(CanvasRead ctx);                       <span class="c">// what the agent reads: text, not pixels</span>
+}
+<span class="c">// ArtifactCanvas, ChangesCanvas … : ICanvasKind      built-in, in-process
+// FrameCanvas(manifest)          : ICanvasKind      generic: validates state patches against the schema
+// ServiceCanvas(manifest, link)  : ICanvasKind      generic: forwards over the canvas protocol</span></pre>
+  <div class="two">
+    <div style="display:grid; gap:10px; min-width:0">
+      <h3>In the frame: the canvas SDK</h3>
+<pre><span class="c">// served with the package; postMessage to the canvas host only</span>
+const canvas = await cowork.connect()
+<span class="c">// → { input, state, version, me, theme, can }</span>
+canvas.onState((state, version, by) =&gt; draw(state))
+await canvas.write(patch, { ifVersion })   <span class="c">// a person's edit</span>
+canvas.reply('Move "Tax rounding" to done?')  <span class="c">// into the composer;</span>
+                                            <span class="c">// the person sends it</span>
+canvas.attention('2 cards need you')        <span class="c">// a dot on the tab</span>
+await canvas.read('artifact', id)           <span class="c">// only what "reads" allows</span></pre>
+    </div>
+    <div style="display:grid; gap:10px; min-width:0">
+      <h3>For a service: the canvas protocol</h3>
+<pre><span class="c">// CoWork.Contracts · a hub the service connects out to,
+// with a token stored hashed, like a runner or a pool</span>
+service → server   Declare(manifests)
+server  → service  Open{ canvasId, input, by }  → { state }
+server  → service  Act{ canvasId, action, input, by } → outcome
+service → server   PushState{ canvasId, patch, ifVersion }
+server  → service  Close{ canvasId }
+<span class="c">// The view is still a frame: its files are relayed through the
+// server to the artifact origin. Tokens never leave the service.</span></pre>
+    </div>
+  </div>
+  <p class="note">The SDK mirrors what Fleet's pages already do: theme variables passed before the first paint, and a page that only <i>proposes</i> while the person sends. It adds Copilot's rule that a view gets no privileged bridge. The SDK can only reach its own canvas.</p>
+</section>
+
+<section>
+  <h2><span class="n">08</span>What agents get</h2>
+  <p>Generic tools, as in Copilot, so a new kind needs no new tool. Agents pull the list when they need it (rule 3). Kinds are never pasted into prompts.</p>
+<pre>cowork_canvas_kinds  ()                              <span class="c">→ the kinds enabled in this thread's project: description, input, actions</span>
+cowork_canvas_open   ({ kind, input, title? })       <span class="c">→ canvasId; opens beside the thread for whoever started it, if they're looking</span>
+cowork_canvas_read   ({ canvasId })                  <span class="c">→ the kind's text reading, version, and what people changed since the agent last read</span>
+cowork_canvas_write  ({ canvasId, patch, ifVersion }) <span class="c">→ frame kinds: a JSON Patch checked against the state schema</span>
+cowork_canvas_act    ({ canvasId, action, input })   <span class="c">→ built-in and service kinds; an action with asks: true waits for an ask</span>
+cowork_show          ({ path, title?, open? })       <span class="c">→ unchanged: opens an artifact canvas</span></pre>
+  <ul>
+    <li>When a person changes a canvas, nothing is prompted. The change is recorded, and the agent sees it the next time it reads. Only <code>canvas.reply</code> puts words in front of the agent, and only after the person sends them.</li>
+    <li>Whatever the agent reads from a canvas comes back marked as content from the canvas, so it isn't taken as instructions.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">09</span>Out of the box</h2>
+  <p>What CoWork could ship. The ones marked "package" are written as frame packages on purpose: they prove the contract the way an outsider would use it.</p>
+  <div class="box-list">
+    <div class="kind"><b>Artifact</b><span>Versioned files from <code>cowork_show</code>, with today's viewers for page, document, image, table and PDF moved behind <code>fileTypes</code>.</span><span class="pill ok">exists · moves</span></div>
+    <div class="kind"><b>Changes</b><span>A thread workspace's diff against its branch base, from the runner. Notes on lines (the "quotes and notes" idea) attach here.</span><span class="pill">built-in</span></div>
+    <div class="kind"><b>Preview</b><span>Fleet's browser canvas, but for a dev server in the thread's workspace, relayed through the runner's connection. Agents read, click and screenshot it.</span><span class="pill">built-in</span></div>
+    <div class="kind"><b>Plan</b><span>A checklist that the agent and people both tick. Small and shared, and it exercises state, versions and conflicts.</span><span class="pill q">package</span></div>
+    <div class="kind"><b>Diagram</b><span>A Mermaid viewer: an artifact viewer through <code>fileTypes</code>, and a kind of its own for a live diagram.</span><span class="pill q">package</span></div>
+    <div class="kind"><b>Document</b><span>A live outside document through a connection (the "documents through connections" idea). The first service kind.</span><span class="pill idle">later · service</span></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">10</span>How it would be built</h2>
+  <p>Thin slices, each with something to show. Slice 1 is a refactor with nothing to see, so it needs no mockup. Slices 2 onwards get a mockup first.</p>
+  <div class="steps">
+    <div class="step"><div><h3>Registries in place of the switches</h3><p>A <code>canvasKinds</code> and <code>viewers</code> registry in the web app, and <code>ICanvasKind</code> on the server. Artifacts move behind it, with the same screens and tests. Fleet's lesson is to replace every kind switch now, before there are eight of them.</p></div></div>
+    <div class="step"><div><h3>Canvases as thread state</h3><p>The events, the table and the agent tools. Artifact canvases are stored. <code>cowork_show</code> stays the same for agents.</p></div></div>
+    <div class="step"><div><h3>Frame packages and the SDK</h3><p>The package format, installed by an admin and enabled per project. Plan and Diagram ship as packages. Demo: researcher opens a plan, Rosa ticks a step, and researcher's next read sees it.</p></div></div>
+    <div class="step"><div><h3>Changes and Preview</h3><p>Built-ins that need the runner: diffs, and a dev server relayed from a workspace.</p></div></div>
+    <div class="step"><div><h3>The canvas protocol</h3><p>Service kinds, after the "documents through connections" decisions, which this would carry.</p></div></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">11</span>Decisions (all taken as recommended)</h2>
+  <div class="q">
+    <h3><span class="n">1</span>Who may add a canvas kind?</h3>
+    <div class="opts">
+      <div class="opt rec"><span class="l">A</span><div><b>An admin installs a package; a project lead enables it for a project.</b> <em>The same as team agents. One place to audit. Chosen.</em></div></div>
+      <div class="opt"><span class="l">B</span><div><b>Leads can install packages for their own project too.</b> <em>Faster for teams, but packages spread without an admin seeing them.</em></div></div>
+      <div class="opt"><span class="l">C</span><div><b>Agents can publish new kinds, as Copilot's scaffolding allows.</b> <em>Agents can already show any page as an artifact, so this adds little and opens a lot.</em></div></div>
+    </div>
+  </div>
+  <div class="q">
+    <h3><span class="n">2</span>Where may outside code run?</h3>
+    <div class="opts">
+      <div class="opt rec"><span class="l">A</span><div><b>Frame packages first; service kinds once documents through connections is decided.</b> <em>Frames run in CoWork's existing sandbox with no network. Services need a protocol, a token and an admin. Chosen.</em></div></div>
+      <div class="opt"><span class="l">B</span><div><b>Both from the start.</b> <em>A protocol, service tokens and their admin screens up front, while the first real service is still the undecided documents idea.</em></div></div>
+      <div class="opt"><span class="l">C</span><div><b>Frames only, for good.</b> <em>Simplest, but no canvas can ever show an outside system live.</em></div></div>
+    </div>
+  </div>
+  <div class="q">
+    <h3><span class="n">3</span>Is a canvas shared by the thread or kept per person?</h3>
+    <div class="opts">
+      <div class="opt rec"><span class="l">A</span><div><b>Shared by everyone who sees the thread; tabs per person.</b> <em>As artifacts are today, and the point of CoWork. Chosen.</em></div></div>
+      <div class="opt"><span class="l">B</span><div><b>Per person, as in Fleet and Copilot.</b> <em>No conflicts to handle, but Rosa and Sam can't look at the same board.</em></div></div>
+    </div>
+  </div>
+  <div class="q">
+    <h3><span class="n">4</span>When a person changes a canvas, does the agent hear about it?</h3>
+    <div class="opts">
+      <div class="opt rec"><span class="l">A</span><div><b>It's recorded; the agent sees it when it next reads.</b> <em>Only a sent reply prompts the agent. This keeps rule 3 ("agents pull") and adds no turns. Chosen.</em></div></div>
+      <div class="opt"><span class="l">B</span><div><b>Every change prompts the agent.</b> <em>Livelier, but a board drag becomes a turn, which costs models and adds noise.</em></div></div>
+    </div>
+  </div>
+  <div class="q">
+    <h3><span class="n">5</span>Which built-ins come first after artifacts?</h3>
+    <div class="opts">
+      <div class="opt rec"><span class="l">A</span><div><b>Plan and Diagram as packages, then Changes.</b> <em>They prove the outside contract first, and they're small. Chosen.</em></div></div>
+      <div class="opt"><span class="l">B</span><div><b>Preview first, the browser canvas Fleet has.</b> <em>The most useful for coding threads, but the largest piece of work: a relay from a runner's workspace through the server.</em></div></div>
+      <div class="opt"><span class="l">C</span><div><b>Changes first.</b> <em>Ties into the "quotes and notes" idea, and needs the runner to send diffs.</em></div></div>
+    </div>
+  </div>
+  <div class="q">
+    <h3><span class="n">6</span>New words</h3>
+    <p style="font-size:13.5px">These go in AGENTS.md under the <b>Artifacts</b> context once agreed:</p>
+    <ul style="font-size:13.5px">
+      <li><b>canvas</b>: something shown beside a thread, of one kind, with state and versions.</li>
+      <li><b>canvas kind</b>: what a declaration describes (artifact, plan, preview …).</li>
+      <li><b>canvas package</b>: an installable folder holding declarations and their files.</li>
+      <li><b>viewer</b>: how one file type shows in an artifact canvas.</li>
+      <li><b>canvas service</b>: a package's process. Not "provider", which is kept for the sign-in provider and the model provider.</li>
+      <li><b>action</b>: a named, schema-checked thing a built-in or service kind does. An action with <code>asks</code> becomes an ask.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">12</span>Left out on purpose</h2>
+  <ul>
+    <li>Copilot's generations and incarnations, contract tiers and polling loops. A version number with <code>ifVersion</code> covers what CoWork needs.</li>
+    <li>Fleet's leftover ops and revisions machinery and per-kind fields on the canvas object: state is parsed by its kind, and nothing else.</li>
+    <li>Mods. Fleet-style mods that change how CoWork draws things are a separate idea and aren't needed for canvases.</li>
+    <li>Native controls that a canvas declares (Copilot's companion controls). Actions as header buttons can come later if a kind needs them.</li>
+  </ul>
+</section>
+
+</main>
+<script>
+// The diagrams are drawn from the data below: boxes, zones and edges for the architecture, lanes and steps for the sequences.
+const NS = 'http://www.w3.org/2000/svg'
+function el(parent, tag, attrs = {}, text) {
+  const n = document.createElementNS(NS, tag)
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v)
+  if (text != null) n.textContent = text
+  parent.appendChild(n); return n
+}
+function markers(svg) {
+  const defs = el(svg, 'defs')
+  for (const [id, color] of [['cw', 'accent'], ['frame', 'running'], ['service', 'queued'], ['agent', 'idle'], ['ext', 'muted'], ['plain', 'muted']]) {
+    const m = el(defs, 'marker', { id: `${svg.id}-${id}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' })
+    el(m, 'path', { d: 'M0,0 L10,5 L0,10 z', style: `fill: var(--${color})` })
+  }
+}
+function box(svg, b) {
+  const g = el(svg, 'g', { class: `b ${b.cls}` })
+  el(g, 'rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: 8 })
+  const lines = b.sub ?? []
+  const top = b.top ? b.y + 19 : b.y + b.h / 2 - (lines.length * 13) / 2 + 4
+  el(g, 'text', { x: b.x + 10, y: top, class: 't', style: b.small ? 'font-size:11.5px' : '' }, b.title)
+  lines.forEach((l, i) => el(g, 'text', { x: b.x + 10, y: top + 14 + i * 13, class: 's' }, l))
+}
+function zone(svg, z) {
+  const g = el(svg, 'g', { class: 'z' })
+  el(g, 'rect', { x: z.x, y: z.y, width: z.w, height: z.h, rx: 12 })
+  el(g, 'text', { x: z.x + 12, y: z.y + 17 }, z.label)
+}
+function edge(svg, e) {
+  const g = el(svg, 'g', { class: `e ${e.cls}${e.reply ? ' reply' : ''}` })
+  const m = `url(#${svg.id}-${e.cls})`
+  el(g, 'path', { d: 'M' + e.pts.map(p => p.join(',')).join(' L'), 'marker-end': m, ...(e.both ? { 'marker-start': m } : {}) })
+  for (const l of e.labels ?? []) {
+    const t = el(g, 'text', { x: l[0], y: l[1], 'text-anchor': l[3] ?? 'start' }, l[2])
+    if (l[4]) t.setAttribute('transform', `rotate(${l[4]} ${l[0]} ${l[1]})`)
+  }
+}
+
+// ── the architecture ──
+const arch = document.getElementById('arch')
+arch.setAttribute('viewBox', '0 0 1130 580'); markers(arch)
+;[
+  { x: 20, y: 20, w: 265, h: 470, label: "Rosa's browser" },
+  { x: 35, y: 44, w: 235, h: 218, label: 'CoWork web app · app origin' },
+  { x: 35, y: 330, w: 235, h: 150, label: 'Sandboxed frame · artifact origin' },
+  { x: 360, y: 20, w: 360, h: 486, label: 'CoWork server' },
+  { x: 800, y: 20, w: 320, h: 180, label: 'Canvas service · its own process' },
+  { x: 800, y: 330, w: 320, h: 230, label: "Alex's machine, or a sandbox" },
+].forEach(z => zone(arch, z))
+;[
+  { cls: 'cw', x: 50, y: 70, w: 205, h: 52, title: 'Canvas host', sub: ['tabs · versions · ask box · phone'] },
+  { cls: 'cw', x: 82, y: 136, w: 173, h: 44, title: 'Kind + viewer registry', sub: ['one list of declarations'] },
+  { cls: 'cw', x: 82, y: 192, w: 173, h: 56, title: 'Native views', sub: ['artifact viewers,', 'Changes, Preview'] },
+  { cls: 'frame', x: 50, y: 358, w: 205, h: 46, title: 'Package view', sub: ["the package's index.html"] },
+  { cls: 'frame', x: 50, y: 414, w: 205, h: 52, title: 'Canvas SDK', sub: ['connect · onState · write · reply'] },
+  { cls: 'cw', x: 375, y: 56, w: 330, h: 72, title: 'Canvas API · hubs · MCP', sub: ['/api · /hubs/app · /hubs/runner', '/hubs/canvas (new) · /mcp'] },
+  { cls: 'plain', x: 375, y: 152, w: 330, h: 150, title: 'Canvas registry · ICanvasKind', top: true },
+  { cls: 'frame', x: 387, y: 178, w: 98, h: 112, title: 'FrameCanvas', small: true, sub: ['checks a state', 'patch against', 'its schema'] },
+  { cls: 'cw', x: 491, y: 178, w: 98, h: 112, title: 'Built-in kinds', small: true, sub: ['Artifact,', 'Changes,', 'Preview'] },
+  { cls: 'service', x: 595, y: 178, w: 98, h: 112, title: 'ServiceCanvas', small: true, sub: ['forwards to', 'its service'] },
+  { cls: 'plain', x: 375, y: 330, w: 160, h: 60, title: 'Thread stream', sub: ['SQLite events;', 'canvases table'] },
+  { cls: 'cw', x: 545, y: 330, w: 160, h: 60, title: 'Canvas packages', sub: ['an admin installs;', 'a lead enables'] },
+  { cls: 'cw', x: 375, y: 420, w: 330, h: 60, title: 'Artifact origin', sub: ['/a/… or its own host · signed addresses', "CSP sandbox · connect-src 'none'"] },
+  { cls: 'service', x: 820, y: 56, w: 280, h: 56, title: 'Canvas service', sub: ['open · act · close · pushes state'] },
+  { cls: 'service', x: 820, y: 126, w: 280, h: 50, title: 'Its own credentials', sub: ['never reach CoWork, the frame or the agent'] },
+  { cls: 'ext', x: 820, y: 232, w: 280, h: 52, title: 'Outside system', sub: ['a forge, a tracker, a document app'] },
+  { cls: 'agent', x: 820, y: 360, w: 280, h: 50, title: 'cowork-runner', sub: ['connects out · runs harness sessions'] },
+  { cls: 'agent', x: 820, y: 424, w: 280, h: 52, title: 'Harness (the agent)', sub: ['Claude Code, OpenCode … speaks ACP'] },
+  { cls: 'agent', x: 820, y: 490, w: 280, h: 50, title: 'Workspace', sub: ["the thread's files · dev server for Preview"] },
+].forEach(b => box(arch, b))
+;[
+  { cls: 'cw', both: true, pts: [[255, 96], [375, 96]], labels: [[315, 88, 'HTTPS · SignalR', 'middle']] },
+  { cls: 'frame', both: true, pts: [[62, 122], [62, 330]], labels: [[72, 300, 'postMessage only']] },
+  { cls: 'frame', pts: [[375, 450], [270, 450]], labels: [[322, 442, 'serves its files', 'middle']] },
+  { cls: 'cw', pts: [[540, 128], [540, 152]] },
+  { cls: 'plain', pts: [[455, 302], [455, 330]], labels: [[462, 320, 'events']] },
+  { cls: 'cw', pts: [[625, 330], [625, 302]], labels: [[632, 320, 'declarations']] },
+  { cls: 'cw', pts: [[625, 390], [625, 420]], labels: [[632, 409, 'package files']] },
+  { cls: 'service', both: true, pts: [[705, 72], [820, 72]], labels: [[762, 64, '/hubs/canvas', 'middle'], [762, 88, 'connects out', 'middle']] },
+  { cls: 'ext', pts: [[960, 176], [960, 232]], labels: [[968, 208, 'its own tokens']] },
+  { cls: 'agent', both: true, pts: [[705, 100], [775, 100], [775, 385], [820, 385]], labels: [[790, 250, 'runner hub: diffs, preview relay', 'middle', 90]] },
+  { cls: 'agent', pts: [[820, 450], [745, 450], [745, 116], [705, 116]], labels: [[737, 290, 'MCP: cowork_canvas_* tools', 'middle', -90]] },
+  { cls: 'agent', both: true, pts: [[960, 410], [960, 424]], labels: [[968, 420, 'ACP']] },
+  { cls: 'agent', pts: [[960, 476], [960, 490]] },
+].forEach(e => edge(arch, e))
+
+// ── sequences ──
+function sequence(svg, lanes, steps) {
+  markers(svg)
+  const W = 1000, x0 = 95, gap = (W - 2 * x0) / (lanes.length - 1)
+  const X = Object.fromEntries(lanes.map((l, i) => [l.id, x0 + i * gap]))
+  let y = 84, n = 0
+  const rows = []
+  for (const s of steps) { rows.push({ s, y }); y += s.note ? 34 : s.code ? 50 : 38 }
+  const H = y + 10
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+  for (const l of lanes) {
+    el(el(svg, 'g', { class: 'll' }), 'line', { x1: X[l.id], y1: 58, x2: X[l.id], y2: H - 6 })
+    box(svg, { cls: l.cls, x: X[l.id] - 82, y: 8, w: 164, h: 48, title: l.label, sub: [l.sub] })
+  }
+  for (const { s, y } of rows) {
+    if (s.note) {
+      const xs = s.over.map(id => X[id]), c = (Math.min(...xs) + Math.max(...xs)) / 2
+      const half = Math.max((Math.max(...xs) - Math.min(...xs)) / 2 + 80, s.note.length * 2.9 + 14), a = c - half, b = c + half
+      const g = el(svg, 'g', { class: 'sn' })
+      el(g, 'rect', { x: a, y: y - 6, width: b - a, height: 24, rx: 6 })
+      el(g, 'text', { x: (a + b) / 2, y: y + 10, 'text-anchor': 'middle' }, s.note)
+      continue
+    }
+    n++
+    const x1 = X[s.from], x2 = X[s.to], dir = Math.sign(x2 - x1), mid = (x1 + x2) / 2, ly = y + 14
+    edge(svg, { cls: s.cls ?? 'plain', reply: s.reply, pts: [[x1 + dir * 3, ly], [x2 - dir * 4, ly]] })
+    const g = el(svg, 'g', { class: 'msg' })
+    el(g, 'text', { x: mid, y: ly - 6, 'text-anchor': 'middle' }, s.text)
+    el(svg, 'text', { x: Math.min(x1, x2) - 9, y: ly + 4, class: 'step-n', 'text-anchor': 'end' }, String(n))
+    // a long call is centred on its arrow but kept inside the drawing
+    if (s.code) { const half = s.code.length * 3.2; el(g, 'text', { x: Math.min(Math.max(mid, half + 6), W - half - 6), y: ly + 16, 'text-anchor': 'middle', class: 'm' }, s.code) }
+  }
+}
+
+sequence(document.getElementById('seq-frame'), [
+  { id: 'agent', label: 'researcher', sub: 'a harness, via /mcp', cls: 'agent' },
+  { id: 'server', label: 'CoWork server', sub: 'registry · FrameCanvas', cls: 'cw' },
+  { id: 'stream', label: 'Thread stream', sub: 'SQLite events', cls: 'plain' },
+  { id: 'host', label: "Rosa's canvas host", sub: 'the web app', cls: 'cw' },
+  { id: 'frame', label: 'Plan frame', sub: 'artifact origin', cls: 'frame' },
+], [
+  { from: 'agent', to: 'server', cls: 'agent', text: 'open a plan', code: 'cowork_canvas_open({ kind: "plan", input: { name: "Q1 launch" } })' },
+  { from: 'server', to: 'stream', text: 'CanvasOpened · v1' },
+  { from: 'server', to: 'agent', cls: 'agent', reply: true, text: 'canvasId cv_12 · v1' },
+  { from: 'server', to: 'host', cls: 'cw', text: 'canvas opened (SignalR): it opens for Rosa, who started the thread' },
+  { from: 'host', to: 'frame', cls: 'frame', text: 'connect: input, state v1, theme' },
+  { note: 'Rosa ticks “Tax rounding”', over: ['frame'] },
+  { from: 'frame', to: 'host', cls: 'frame', text: 'write', code: 'canvas.write(patch, { ifVersion: 1 })' },
+  { from: 'host', to: 'server', cls: 'cw', text: 'PATCH the state, ifVersion 1, signed in as Rosa' },
+  { from: 'server', to: 'stream', text: 'CanvasStateChanged · v2 · by Rosa' },
+  { from: 'server', to: 'host', cls: 'cw', reply: true, text: 'state v2, to everyone who sees the thread' },
+  { note: 'nothing prompts the agent: the change waits for its next read', over: ['agent', 'server'] },
+  { from: 'agent', to: 'server', cls: 'agent', text: 'read it', code: 'cowork_canvas_read({ canvasId: "cv_12" })' },
+  { from: 'server', to: 'agent', cls: 'agent', reply: true, text: 'v2 · Rosa ticked “Tax rounding” since your last read' },
+])
+
+sequence(document.getElementById('seq-service'), [
+  { id: 'agent', label: 'researcher', sub: 'a harness, via /mcp', cls: 'agent' },
+  { id: 'server', label: 'CoWork server', sub: 'registry · ServiceCanvas', cls: 'cw' },
+  { id: 'alex', label: 'Alex', sub: 'answers for researcher', cls: 'cw' },
+  { id: 'svc', label: 'Canvas service', sub: 'via /hubs/canvas', cls: 'service' },
+  { id: 'out', label: 'Outside forge', sub: 'outside CoWork', cls: 'ext' },
+], [
+  { from: 'agent', to: 'server', cls: 'agent', text: 'merge the pull request', code: 'cowork_canvas_act({ canvasId: "cv_31", action: "merge" })' },
+  { note: 'merge is declared with asks: true', over: ['server'] },
+  { from: 'server', to: 'alex', cls: 'cw', text: 'ask card: “Merge pull request 42?”' },
+  { note: 'Rosa and Sam see “waiting for Alex”', over: ['alex'] },
+  { from: 'alex', to: 'server', cls: 'cw', text: 'Allow' },
+  { from: 'server', to: 'svc', cls: 'service', text: 'Act', code: 'Act{ merge, by: researcher, for: Alex }' },
+  { from: 'svc', to: 'out', cls: 'ext', text: 'merge, with its own token' },
+  { from: 'out', to: 'svc', cls: 'ext', reply: true, text: 'merged' },
+  { from: 'svc', to: 'server', cls: 'service', text: 'outcome and new state', code: 'PushState{ patch, ifVersion: 3 }' },
+  { note: 'records CanvasActed and CanvasStateChanged (v4) on the thread stream', over: ['server', 'alex'] },
+  { from: 'server', to: 'agent', cls: 'agent', reply: true, text: 'merged · v4' },
+])
+</script>
+</body>
+</html>
