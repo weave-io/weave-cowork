@@ -232,7 +232,7 @@ td.us { background: var(--accent-dim); }
 
 <section id="architecture">
   <h2><span class="n">04</span>Architecture</h2>
-  <p>Where each part runs, what it may reach, and how the parts talk. A dashed edge is a boundary: another origin, another process or another machine. Nothing crosses one except along the arrows.</p>
+  <p>The same design is in CoWork's architecture model as the planned change <code>pluggableCanvas</code> (<code>docs/architecture/model/proposals/pluggable-canvas.c4</code>), with these flows as dynamic views. Where each part runs, what it may reach, and how the parts talk. A dashed edge is a boundary: another origin, another process or another machine. Nothing crosses one except along the arrows.</p>
   <div class="diagram"><svg id="arch" role="img" aria-labelledby="arch-t"><title id="arch-t">The canvas architecture: the browser, the CoWork server, a canvas service, an outside system and a runner with its harness</title></svg></div>
   <div class="legend">
     <span><i class="sw cw"></i>CoWork's own code</span>
@@ -250,7 +250,7 @@ td.us { background: var(--accent-dim); }
     <ul class="note-list">
       <li><b>A frame reaches nothing.</b> It runs on the artifact origin with <code>connect-src 'none'</code>, so the only way out is postMessage to the canvas host, which acts with the person's own sign-in.</li>
       <li><b>A service connects out</b>, like a runner or a pool. It needs no open port, and its tokens for the outside system never reach CoWork, the frame or the agent.</li>
-      <li><b>Built-ins that need a workspace</b> (Changes, Preview) ask the thread's runner over the runner hub. The harness only ever sees the MCP tools.</li>
+      <li><b>Built-ins that need a workspace</b> (Changes, Preview) ask the thread's runner over the runner hub. The harness only ever sees the MCP tools, which it reaches through its runner: a personal agent's local relay, or a sandbox's loopback to <code>server.sock</code>.</li>
     </ul>
   </div>
 
@@ -548,7 +548,7 @@ arch.setAttribute('viewBox', '0 0 1130 580'); markers(arch)
   { cls: 'service', both: true, pts: [[705, 72], [820, 72]], labels: [[762, 64, '/hubs/canvas', 'middle'], [762, 88, 'connects out', 'middle']] },
   { cls: 'ext', pts: [[960, 176], [960, 232]], labels: [[968, 208, 'its own tokens']] },
   { cls: 'agent', both: true, pts: [[705, 100], [775, 100], [775, 385], [820, 385]], labels: [[790, 250, 'runner hub: diffs, preview relay', 'middle', 90]] },
-  { cls: 'agent', pts: [[820, 450], [745, 450], [745, 116], [705, 116]], labels: [[737, 290, 'MCP: cowork_canvas_* tools', 'middle', -90]] },
+  { cls: 'agent', pts: [[820, 450], [745, 450], [745, 116], [705, 116]], labels: [[737, 290, 'MCP through the runner: cowork_canvas_*', 'middle', -90]] },
   { cls: 'agent', both: true, pts: [[960, 410], [960, 424]], labels: [[968, 420, 'ACP']] },
   { cls: 'agent', pts: [[960, 476], [960, 490]] },
 ].forEach(e => edge(arch, e))
@@ -588,7 +588,7 @@ function sequence(svg, lanes, steps) {
 }
 
 sequence(document.getElementById('seq-frame'), [
-  { id: 'agent', label: 'researcher', sub: 'a harness, via /mcp', cls: 'agent' },
+  { id: 'agent', label: 'researcher', sub: 'MCP through its runner', cls: 'agent' },
   { id: 'server', label: 'CoWork server', sub: 'registry · FrameCanvas', cls: 'cw' },
   { id: 'stream', label: 'Thread stream', sub: 'SQLite events', cls: 'plain' },
   { id: 'host', label: "Rosa's canvas host", sub: 'the web app', cls: 'cw' },
@@ -610,7 +610,7 @@ sequence(document.getElementById('seq-frame'), [
 ])
 
 sequence(document.getElementById('seq-service'), [
-  { id: 'agent', label: 'researcher', sub: 'a harness, via /mcp', cls: 'agent' },
+  { id: 'agent', label: 'researcher', sub: 'MCP through its runner', cls: 'agent' },
   { id: 'server', label: 'CoWork server', sub: 'registry · ServiceCanvas', cls: 'cw' },
   { id: 'alex', label: 'Alex', sub: 'answers for researcher', cls: 'cw' },
   { id: 'svc', label: 'Canvas service', sub: 'via /hubs/canvas', cls: 'service' },
