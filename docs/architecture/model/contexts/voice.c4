@@ -1,4 +1,5 @@
-// Voice: talking live. The server never calls the media server: it signs join tokens, and browsers connect directly.
+// Voice: talking live. The server never calls the media server: they share its key, the server signs join tokens with
+// it, and browsers connect to the media server directly with those tokens.
 
 model {
   extend cowork {
@@ -8,7 +9,7 @@ model {
       calls = part 'Calls' {
         description "a voice channel's call; its room is channel-{id} (Voice.cs, Api.Voice.cs)"
         joinTokens = part 'Join tokens' {
-          description 'signed by the server with the media server’s key, 1 hour'
+          description "one room, one member, 1 hour; signed with the media server's key (LiveKitToken in Voice.cs, Api.Voice.cs)"
         }
         presence = part "Who's in a call" {
           description 'kept in memory (VoicePresence)'
@@ -24,5 +25,14 @@ model {
     technology 'WebRTC, livekit-client'
   }
   cowork.web.voiceRoom -> cowork.conversation.live.appHub 'JoinVoice, LeaveVoice'
+  cowork.voice.calls.joinTokens -> cowork.identity.access 'may this person see the voice channel? (Access.CanSee)'
+  cowork.voice.calls.joinTokens -[contract]-> mediaServer 'tokens it accepts' {
+    technology 'JWT, HS256, signed with the media server API key and secret (LIVEKIT_API_KEY, LIVEKIT_API_SECRET)'
+    description '''
+      No network call: the two share the key, and the media server checks the signature.
+      A token grants one room (channel-{id}) to one member (identity: the member id) for 1 hour: join, publish, subscribe.
+      The server also tells the browser where the media server is (LIVEKIT_URL).
+    '''
+  }
   cowork.conversation.live.appHub -> cowork.voice.calls.presence 'joined, left'
 }
