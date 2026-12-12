@@ -126,7 +126,7 @@ before using it.
 | **Projects** | the work an agent may touch | project, lead, contributor, repository, folder, branch, network list, budget |
 | **Sandboxing** | where a thread's harness runs | pool (its kind: podman, Kubernetes, …; online or offline), pool protocol, sandbox (offline, lost), sandbox template, thread token, egress proxy, start afresh |
 | **Runners** | running harness sessions | runner (the process, on a machine or in a sandbox), machine, harness session, workspace (a thread's), adapter (ACP) |
-| **Artifacts** | what agents show | artifact, version, page |
+| **Artifacts** | what agents show | artifact, version, page, canvas, canvas kind, canvas package, viewer, canvas service, action |
 | **Voice** | talking live | voice channel, call, room |
 
 - **Contexts talk through their own contracts** (events, `CoWork.Contracts`), not by reaching into each other's tables
@@ -150,6 +150,12 @@ before using it.
     **contributor**. An agent takes work from "anyone in the project" or only its owner.
   - No **category**: a project groups channels. Say **harness session**, not "session"; the cookie is a **sign-in**.
     Say "a harness that speaks ACP", not "ACP agent".
+  - **Canvas words** (settled 12 December 2026, `mockups/cowork/canvas-plan.html`): a **canvas** is something shown
+    beside a thread, of one **canvas kind**, with state and versions, shared by everyone who sees the thread. A
+    **canvas package** is an installable folder of kind declarations and their files (an admin installs it, a lead
+    enables it per project). A **viewer** is how one file type shows in an artifact canvas. A **canvas service** is a
+    package's own process, which connects out like a pool; never "canvas provider". An **action** is a named,
+    schema-checked thing a built-in or service kind does; one declared with `asks` becomes an ask.
 - **Stored names stay.** Event types and their values (`RunnerEnrolled`, `PoolCreated`, `placement: "pool"`, a role
   of `"member"`) are never rewritten: map them to the settled word where they're read. Anything deployed runners and
   pools send (hub addresses, enrol routes, JSON fields, the CLI) keeps its old name as an alias for at least a release.
