@@ -1,0 +1,364 @@
+# CoWork's design system
+
+How CoWork looks, written down after the refresh (#49–#55, December 2026), which brought Weave Fleet's Copilot-app look
+to CoWork: a flat page, one-line headers, a slim composer, the live line, session list B and a member list you can hide.
+Read this before changing a screen, and change it in the same PR when you change a token or a shared part.
+
+- **Where it lives:** the tokens in [`web/src/assets/main.css`](../web/src/assets/main.css) (CoWork's copy of Fleet's),
+  CoWork's own rules in [`web/src/app.css`](../web/src/app.css), the themes in [`web/src/theme.ts`](../web/src/theme.ts),
+  the shared parts in [`web/src/components/ui/`](../web/src/components/ui/).
+- **What it was agreed from:** the refresh's mockup, [`mockups/cowork/refresh/index.html`](../mockups/cowork/refresh/index.html),
+  and the screenshots under `docs/screens/refresh-*/` (before and after, dark and light).
+- **Not this:** [`cowork-design`](../src/CoWork.Contracts/Skills/cowork-design/SKILL.md) is the guide for the pages
+  *agents* make and show in the canvas. Those pick their own look; the app itself follows this document.
+
+## The idea in one paragraph
+
+CoWork is a quiet room where the conversation is the thing you look at. Surfaces differ by tone and one hairline, never
+by boxes inside boxes. Text is one family at a few sizes, mostly 13–14px. Colour is kept for what means something: the
+accent for what you can act on and what's yours, the status colours for work (working, waiting, done, lost). Everything
+else is `--text` or `--muted`. Something only becomes a card when it changes what you can do (an ask, an outcome, a
+sandbox that can't come back). Motion says "alive" and nothing more, and stops under reduced motion.
+
+## Colour
+
+### Surfaces
+
+Three surfaces, from the window out:
+
+| Token | Dark | Light | Used for |
+|---|---|---|---|
+| `--main-bg` (and `--rail-bg`) | `#0d0d10` | `#F3F2EF` | The window: the rail and the channel list sit straight on it. |
+| `--panel-bg` | `#141418` | `#FFFFFF` | The page: channel, thread, search, project settings, member list, dialogs. |
+| `--card-bg` | `#1b1b20` | `#FFFFFF` | Raised things on the page: the composer, menus, tooltips, cards, inputs. |
+
+The page is set apart from the sidebar by its tone and a single `border-l border-border`: no gutter, no rounded card
+around it (the refresh's "flat page"). In light themes the step from `--main-bg` to white does the work; in dark ones it's
+the step from `#0d0d10` to `#141418`.
+
+### Lines
+
+| Token | Dark | Light | Used for |
+|---|---|---|---|
+| `--border` | `rgba(255,255,255,.075)` | `rgba(26,25,24,.09)` | Every hairline: headers, panels, cards. Translucent, so it reads the same on every surface. Set on `*` in the base layer. |
+| `--border-strong` | `rgba(255,255,255,.14)` | `rgba(26,25,24,.2)` | What you type into or press: the composer's resting border. |
+| `--color-input` (Tailwind `border-input`) | 18% of `--text` | 18% of `--text` | Field borders and the switch's off track. |
+
+### Text
+
+| Token | Dark | Light | Used for |
+|---|---|---|---|
+| `--text` | `#e8e8ec` | `#1A1918` | Names, titles, message bodies, anything you read first. |
+| `--muted` | `#8e8e9a` | `#67645F` | Times, handles, labels, meta lines, icons at rest, read channels. |
+
+Both reach 4.5:1 on every surface in every theme.
+
+### Accent
+
+| Token | Dark | Light | Used for |
+|---|---|---|---|
+| `--accent` / `--primary` | `#6365f1` | `#5B6EC7` | Fills, borders, icons, the focus ring, the primary button. |
+| `--accent-text` | `#8284F4` | `#4D5EA9` | Accent *words*: links, mentions, "3 replies", "Invite an agent", "New project". |
+| `--accent-dim` | 15% accent | 12% accent | Tints: mentions, the Agent badge, kind chips, inline `code`, a post opened from search. |
+| `--primary-foreground` | `#ffffff` | `#ffffff` | Words and icons on a solid accent fill. |
+
+### Status
+
+Each status has a colour for dots, glyphs, rings and tints (3:1) and a `-text` twin for words (4.5:1, on every surface
+and on its own tint). **Words always use the `-text` token**; the plain one is for shapes.
+
+| Meaning in CoWork | Colour | Words | Dark / light |
+|---|---|---|---|
+| Working, online, done a step (✓) | `--running` | `--running-text` | `#22c55e` / `#16A149` |
+| Waiting for someone, a pool offline, asks | `--idle` | `--idle-text` | `#f59e0b` / `#D27306` |
+| Done, unread replies (blue dot) | `--complete` | `--complete-text` | `#3b82f6` / `#2563eb` |
+| Starting | `--queued` | `--queued-text` | `#8b5cf6` / `#7c3aed` |
+| Failed, lost, errors | `--error` | `--error-text` | `#ef4444` / `#dc2626` |
+| Destructive buttons and menu rows | `--destructive` | `--error-text` | `#dc2626` |
+
+Tints of a status colour are made with `color-mix(in srgb, var(--running) 14%, transparent)` (13–20% depending on the
+hue; see `.status-pill`). `--coral` / `--coral-text` and the `--pr-*`, `--check-*`, `--diff-*` and `--row-*` tokens come
+with Fleet's file; CoWork doesn't use them yet.
+
+### Neutral tints for interaction
+
+Hover, open and selected states are a little `--text` over whatever is underneath, so they work on every surface and in
+every theme. In Tailwind: `bg-text/5`.
+
+| State | Tint | Where |
+|---|---|---|
+| A post under the pointer | `text/4` | `PostItem` |
+| A row under the pointer | `text/5` | sidebar rows, the thread line under a post, the server and user menus |
+| A toolbar button under the pointer, or its menu open | `text/6` | header buttons, the panel button, ⋯ |
+| A highlighted menu row | `text/7` | every menu and the @-mention list |
+| The open row | `text/8` | the channel or thread you're in |
+| The active rail button | `text/9` | the server button on the rail |
+
+### Avatars
+
+A member's colour is picked by their id from eight fills in [`avatarColors.ts`](../web/src/avatarColors.ts)
+(`#4F46E5 #0F766E #C2410C #BE185D #1D4ED8 #7E22CE #4D7C0F #B91C1C`). The fill is the same in every theme and each one
+holds white initials at 4.5:1. **A person is a circle, an agent a rounded square**, so you can tell them apart without
+colour. An agent's avatar can carry an 11px status dot (`--running` online, 60% `--muted` offline) ringed in
+`--panel-bg`.
+
+### Code
+
+Syntax colours are `--code-key`, `--code-str`, `--code-num`, `--code-com`, `--code-fn`, `--code-type`, `--code-tag`
+in `app.css`, with a darker set for the two light themes.
+
+## Themes
+
+Ten themes, the same ids and names as Fleet's, plus **System** (follows the operating system, resolves to Default dark or
+Light). The choice is kept per browser under `weave:theme`.
+
+| Theme | Scheme | | Theme | Scheme |
+|---|---|---|---|---|
+| Default dark (`dark`) | dark | | Dracula | dark |
+| Light | light | | Solarized Dark | dark |
+| Weave Classic | dark | | Solarized Light | light |
+| Black (OLED) | dark | | Monokai | dark |
+| Nord | dark | | GitHub Dark | dark |
+
+- A theme is a block of the same variables under `:root[data-theme="…"]`; `theme.ts` sets `data-theme` and
+  `color-scheme` on `<html>`.
+- Tailwind's `dark:` follows the theme, not the OS: every theme counts as dark except `light` and `solarized-light`.
+  A new light theme goes in that `@custom-variant dark` list in `main.css`.
+- **Never write a colour in a component.** Use a token (`var(--…)` or its Tailwind name), so all ten themes keep working.
+  The exceptions are avatar fills and agents' own pages in the canvas.
+- [`theme-contrast.test.ts`](../web/src/theme-contrast.test.ts) checks every text token on every surface at 4.5:1 in
+  every theme, and the avatar fills against white. A new text or surface token belongs in that test.
+
+## Type
+
+- **Inter Variable** for everything, **JetBrains Mono Variable** for code, branches, commands, file paths and tool calls
+  (`font-mono`). Both are bundled (`@fontsource-variable/*`); nothing loads from the internet.
+- The base is **14px, line-height 1.5**. Text sizes are set in pixels, on a short scale:
+
+| Size | Weight | Used for |
+|---|---|---|
+| 24 / 19 / 16px | 650 | Headings in a markdown document in the canvas (`.doc`, 14.5px body, 1.6 line-height) |
+| 17 / 16 / 14.5px | 650 | Headings inside a post (`.body`): modest, so a post doesn't shout |
+| 16px | 600 | Dialog titles, empty-state titles |
+| 15px | 600 | The server's name at the top of the channel list |
+| 14px | 500 | Header titles (`#checkout-app`, a thread's title); message bodies at 400 |
+| 13.5px | 600 | A post's author |
+| 13px | 400–500 | The workhorse: sidebar rows, menu rows, the thread line, tool rows, card text, member names |
+| 12.5px | 400–500 | Secondary lines: section labels ("Channels", "People — 4"), the line under the composer, meta |
+| 12px | 400 | Times, handles, mono inside rows, tooltips (`text-xs`) |
+| 11–11.5px | 500–600 | Status pills, menu labels, key chips |
+| 10–10.5px | 600–700 | The `AGENT` badge and artifact kind chips (uppercase, letter-spaced) |
+
+- **Weights:** 400 to read, 500 to mark (the open row, an unread channel, titles), 600 for names and dialog titles, 700
+  only in tiny uppercase chips. No bold paragraphs.
+- **Uppercase** only for tiny chips (`AGENT`, `HTML`, `MD`), menu group labels and an ask card's "Researcher asks".
+  Section labels in lists are sentence case since the refresh.
+- Figures that tick (seconds on the live line) use `tabular-nums`.
+
+## Shape, space and size
+
+### Radii
+
+| Token | Value | Tailwind | Used for |
+|---|---|---|---|
+| `--radius-btn` | 8px | `rounded-btn` | Buttons, rows, inputs, tooltips, an agent's avatar |
+| `--radius-card` | 10px | `rounded-card` | Cards, menus, the @-mention list, the voice bar |
+| `--radius-panel` | 12px | `rounded-panel` | Dialogs |
+| `--radius-composer` | 14px | `rounded-composer` | The composer |
+| — | 999px | `rounded-full` | Status pills, the send button, the artifacts chip, a person's avatar, dots |
+
+Small inline things (the thread line, tool rows, the agent badge, `code`) use 4–6px.
+
+### The shell
+
+```
+┌──────┬────────────────┬──────────────────────────────────────────┬─────────────┐
+│ rail │ channel list   │ header (48px, one line, border-b)        │ member list │
+│ 48px │ 244px          ├──────────────────────────────────────────┤ 244px       │
+│      │ on --main-bg   │ feed or thread on --panel-bg             │ 180–420px,  │
+│      │                │                                          │ resizable,  │
+│      │                │ composer (44px pill)                     │ hideable    │
+│      │                │ quiet line under it                      │             │
+└──────┴────────────────┴──────────────────────────────────────────┴─────────────┘
+```
+
+| Part | Size |
+|---|---|
+| Rail | 48px wide; 40px buttons, 18px icons; the logo at 32px |
+| Channel list | 244px; rows at least 32px high (38px on a phone), 10px side padding |
+| Headers | 48px (`h-12`), one line, `px-3 sm:px-4`, `border-b` |
+| A thread's quick look beside the channel | 400px by default, at least 320px |
+| Member list | 244px (220px beside a quick look), 180–420px |
+| Canvas beside a thread | 48% of the room, 420–860px, at least 320px |
+| Whatever is beside a panel | never narrower than 360px |
+| A post | `grid-cols-[32px_1fr]`, 12px gap, `px-2.5 py-1.5`; cards and tool rows inside it indent 54px to line up with its text, up to 560px wide |
+
+Panels you can resize have a handle on their left edge (`ui/resize-handle`): drag, or arrows (16px, Shift for 64px),
+Home and End. Their widths are kept per browser under `cowork:panel:<key>` ([`panels.ts`](../web/src/panels.ts)).
+
+### Breakpoints
+
+- **Phone, below 768px** ([`layout.ts`](../web/src/layout.ts)): the rail and channel list move behind the menu button,
+  the member list behind the people button, both as sheets over a 60% black scrim. A quick look and the canvas fill the
+  screen. Headers drop their button labels (`max-sm:hidden`), keeping icons.
+- **Wide, 1280px and up:** the member list stays beside an open quick look.
+- Below 360px the root font drops to 12px.
+
+### Spacing
+
+Tailwind's 4px scale, used tightly: 2–8px inside rows, 12–16px around blocks, 24px (`p-6`) only in dialogs and empty
+states. Lists breathe through row height, not gaps between rows (1px margin between sidebar rows).
+
+## Elevation and motion
+
+- **Elevation:** nothing on the page has a shadow. Menus, tooltips, dialogs and the @-mention list use `--menu-shadow`,
+  because they open over panels of the same colour. Light themes may give a sheet `--sheet-shadow`.
+- **`--transition: 150ms ease-out`** for hover colours and backgrounds. Menus open in 120ms (fade and 97% zoom),
+  dialogs in 200ms.
+- **Alive, not busy:**
+  - `.pulse` (1.6s, to 35% opacity) on working dots, "running…" and "waiting for Alex".
+  - `.live-glyph`: four dots that breathe in turn (1.4s), the sign of an agent at work, in the live line and a thread's
+    status slot (`--running`, `--queued` while starting).
+  - A tool row that arrives pulses once (`text/7` fading over 900ms); the live line's ticker rolls up (220ms).
+  - A post opened from search is lit with `--accent-dim` for a moment.
+  - Streaming text ends in `▍` in `--accent-text`.
+- **Reduced motion** turns every animation off; the spinner fades instead of turning.
+
+## Focus and accessibility
+
+- Keyboard focus is a **2px `--focus-ring` outline, 2px outside** (`*:focus-visible` in `main.css`); it replaces the
+  ui components' own rings and never moves layout. Inside a scroller a row may draw it inside (`outline-offset: -2px`).
+- Text fields show focus as an **accent border** instead (they match `:focus-visible` on a click too). The composer
+  tints its border to 60% accent while you type in it.
+- Menu rows show focus with the same `text/7` tint as hover.
+- Every icon-only button has an `aria-label` and a tooltip or `title`; decorative icons are `aria-hidden`.
+- A status shown only as a shape (a thread's slot, a pool's dot) carries its words in `aria-label` and `title`.
+- Contrast: words 4.5:1, shapes 3:1, checked by `theme-contrast.test.ts`.
+
+## Icons
+
+[Lucide](https://lucide.dev) (`lucide-vue-next`), stroke icons, in `--muted` at rest and `--text` on hover.
+
+| Size | Where |
+|---|---|
+| 18px | The rail, the phone's menu and people buttons |
+| 16px | Header titles (`#`, lock, speaker), the panel button, dialog close |
+| 14px | Sidebar rows, header buttons, menu rows (`size-3.5`), toolbar buttons |
+| 12–13px | Tool rows, inside small buttons and cards, the channel link in a thread's header |
+
+## Shared parts
+
+Use these before writing a new one; they live in `web/src/components/ui/` (shadcn-vue on Reka UI, restyled to the
+tokens) and `web/src/components/`.
+
+| Part | What it is |
+|---|---|
+| `Button` | Variants: `default` (accent fill, the one main action), `outline` (secondary actions in cards and dialogs), `ghost`, `secondary`, `destructive`, `link`, and three of Fleet's: `toolbar-icon` (quiet header and row buttons), `toolbar-icon-danger`, `filter` (a toggle in a filter row). Sizes `sm` 32px, `default` 36px, `lg` 40px, `icon*`, `toolbar` 28px, `toolbar-lg` 32px. |
+| Menus (`dropdown-menu`) | One look for every menu, in `menu-classes.ts`: `--card-bg`, `rounded-card`, 5px padding, 13px rows at least 30px high, `text/7` highlight, red only for a destructive row, uppercase 11px group labels. |
+| `Tooltip` | `--card-bg`, 12px, `rounded-btn`, `--menu-shadow`; the shell waits 300ms before showing one. |
+| `AppDialog` (on `ui/dialog`) | Every dialog: a title row with `border-b`, a scrolling body (`px-5 py-4`), an optional footer with `border-t`. `max-w-md`, or `max-w-2xl` when `wide`. |
+| `Input`, `Select`, `Textarea`, `Switch` | Fields on `--card-bg` with `border-input` and `rounded-btn`: 36px high (a textarea from 64px). |
+| `EmptyState` | The one empty state: optional icon (28px, 20px `compact`), a title, one line, an optional action. Words: "No … yet" for a list that fills over time, "No … found" for a search. |
+| `ErrorNote` | The one inline error: `--error-text` on a 10% `--error` tint with a 30% border, an optional reason, "Try again" when the caller can retry. `compact` for a line under a field. |
+| `Spinner` | Four sizes: xs 12, sm 14, md 16, lg 20. |
+| `confirmAction()` / `ConfirmHost` | The one "are you sure?" before something that can't be taken back, on the shared alert dialog. Never `window.confirm`. |
+| `KindChip` | An artifact's kind: 10.5px bold uppercase on `--accent-dim`. |
+| `RelativeTime`, `ResizeHandle` | Times that keep themselves current; a panel's resize grip. |
+| `MemberAvatar` | Sizes xs 20, sm 26, md 32, lg 56; initials at 40% of the size. |
+| `AgentBadge` | The `AGENT` chip after an agent's name. |
+| `StatusDot` | An 8px dot: online, working (pulses), waiting (amber, pulses), offline. |
+| `ThreadStatusPill` | A thread's state as a pill (All threads, search) or as plain coloured words (a post's thread line). |
+| `ThreadDot` | A thread's state in a fixed 16px slot (below). |
+
+## Patterns from the refresh
+
+### One-line headers
+
+Every page header is one 48px line with a hairline under it: what you're looking at on the left (`#checkout-app`, or
+`#checkout-app ›` and the thread's title), quiet `toolbar-icon` buttons on the right, ending with the panel button.
+Details that used to be a second line moved to where they're used: a thread's branch behind a branch button, starter and
+usage in its ⋯ menu, its agent and sandbox under the composer.
+
+### The channel list (session list B)
+
+- One weight. Read channels are `--muted`; unread ones are `--text` at 500. The open row is `text/8` and `--text`.
+- A project is a quiet 12.5px label with a folder icon; its actions (settings, new channel) show on hover and keyboard
+  focus (always on a phone).
+- A number appears only for mentions (accent fill, 18px round).
+- A thread's row has a **16px status slot on the left** (`ThreadDot`); only what needs you is marked:
+
+| State | In the slot |
+|---|---|
+| Working | the live glyph, `--running` |
+| Starting | the live glyph, `--queued` |
+| Waiting for you | an amber `?` in a 20% `--idle` circle |
+| Waiting for someone else or a pool | an 8px amber ring |
+| Sandbox lost | a red `!` in an 18% `--error` circle |
+| Done or idle, with unread replies | a 7px `--complete` dot |
+| Done or idle, all read | nothing |
+
+The agent, counts and the state's words go in the tooltip and the `aria-label`.
+
+### Posts
+
+Every post keeps its avatar, name, `AGENT` badge for agents and time, because a channel has several people and agents
+(the Copilot app's right-hand bubbles are for one person talking to one agent). A post's thread is **one quiet line**
+under it: the status slot, the thread's title in `--text`, "· 3 replies" in `--accent-text`, the agents, and the state
+as plain coloured words. Without a thread, "Reply in thread" shows on hover.
+
+### The composer
+
+A pill at least 44px high (`rounded-composer`, `--card-bg`, `border-border-strong`) that grows with what you type up to
+160px, with a 28px round accent send button that's disabled while the box is empty. Its border tints to 60% accent only
+while you're typing in it. Under it, one quiet 12.5px line: in a channel, "Mention an agent with @ to start a thread
+with it"; in a thread, one line per agent (`SessionLines`): its handle, "team agent" or its harness command, where it runs, the tokens used and whether it's working. While the
+agent works, the placeholder becomes "Queue a reply for when researcher finishes…". The @-mention list opens above it
+in the menu look.
+
+### An agent at work: the live line
+
+Tool calls are quiet 13px rows (icon, kind, the call in mono) on a hairline to the left, not cards. While the agent
+works they sit under **the live line**: the live glyph, a ticker saying what it's doing now ("Reading src/refunds.ts")
+and the seconds so far. When the turn ends they fold into one line ("Read 5 files · 14 s") that opens again with a
+chevron. A sandbox's start-up folds the same way ("Sandbox ready on pool-01 · 1.2 s"). A failed call says "failed" in
+`--error-text`.
+
+### Cards: only when you can act
+
+A card (`rounded-card`, `--card-bg` or a status tint, a status-tinted border) is for something that changes what you can
+do, and nothing else:
+
+| Card | Look |
+|---|---|
+| An ask | 8% `--idle` tint, 45% `--idle` border, an uppercase "Researcher asks" label in `--idle-text`, `default` and `outline` buttons for whoever answers; everyone else sees "Researcher is waiting for Sam", pulsing. |
+| An outcome | `--card-bg`, 40% `--complete` border, a "done" pill, the title, the summary, the branch in mono, the meta in 12px `--muted`, "Reopen". |
+| A sandbox waiting for its pool, or lost | `SandboxCard`: what happened and what you can do ("Start afresh"). |
+| An error | `ErrorNote`. |
+
+### Bars
+
+Something an admin must know about everywhere (no pool online) is a bar across the top of the window, not a card:
+13px on a 12% `--idle` tint with a 35% `--idle` line under it, an icon in `--idle-text`, and the way to fix it as an
+accent link on the right (`PoolBar`).
+
+### The member list
+
+Flat on `--panel-bg` beside the page, with sentence-case labels ("People — 4", "Agents — 2") and 26px avatars. An
+agent's Activity and Edit buttons show over the end of its row on hover (in the row on touch screens). The header's
+panel button hides and shows it, kept per browser under `weave:members-hidden`.
+
+## Words on screens
+
+- Sentence case everywhere: "Invite an agent", "Where agents run", not "Invite An Agent".
+- "…" not "...". "Try again" not "Retry". "Couldn't load …" for a failure.
+- Use the settled domain words (`AGENTS.md`): team agent, personal agent, pool, sandbox, workspace, harness session.
+- Say what's happening in plain words: "waiting for Sam", "sandbox lost", "pool-01 has room (1 of 4 free)".
+- Invented data only in screenshots and fixtures: Alex, Rosa, Sam, Lumen Labs, #checkout-app.
+
+## Changing the design system
+
+- A token comes from Fleet first where Fleet has one (the refresh added `--border-strong` that way). A new token gets a
+  value in **every** theme block and, if it's text or a surface, a place in `theme-contrast.test.ts`.
+- A new shared part goes in `web/src/components/ui/` with a comment saying what it's for and when to use it.
+- A change to how CoWork looks starts as a mockup the user agrees to (`AGENTS.md`, "Before building anything"), and
+  this document changes in the same PR as the code.
