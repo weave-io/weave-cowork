@@ -199,7 +199,9 @@ about the domain).
 - **Invented data only** in fixtures, seeds, screenshots and docs: Alex, Rosa, Sam, "Lumen Labs", #checkout-app.
   Never real people, companies or projects.
 - **Design rules from day one:** theme tokens as CSS variables (dark and light), shared components in
-  `web/src/components/ui/`, sentence case, "…" not "...", "Try again" not "Retry". Match the mockup's look.
+  `web/src/components/ui/`, sentence case, "…" not "...", "Try again" not "Retry". Match the mockup's look. The design
+  system (tokens, themes, type, sizes, shared parts, the refresh's patterns) is written down in `docs/design-system.md`:
+  follow it, and update it in the same PR when you change a token or a shared part.
 - **Security basics:** no passwords (standard OIDC, nothing vendor-specific; a person is the provider's issuer + subject,
   never the email), tokens stored hashed, cookies HttpOnly + SameSite=Lax, every API and hub method checks membership,
   authors come from the caller and never from the body.
