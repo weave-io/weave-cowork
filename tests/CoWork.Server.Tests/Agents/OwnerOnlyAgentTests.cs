@@ -5,18 +5,16 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace CoWork.Server.Tests.Agents;
 
-/// <summary>A personal agent in a project that takes work from its owner only: anyone else who mentions it gets a short reply from it and the
-/// refusal is on the record; its owner is heard.</summary>
+/// <summary>A personal agent in a project that takes work from its owner only: anyone else who mentions it is told why in a private line, and
+/// the refusal is on the record; its owner is heard.</summary>
 public class OwnerOnlyAgentTests
 {
     /// <summary>Checkout app with reviewer, Alex's personal agent, taking work from Alex only.</summary>
     static Task<ProjectWorld> ReviewerTakingWorkFromAlexOnly() => ProjectWorld.CheckoutApp(standup: true, reviewerTakesWorkFrom: "owner");
 
-    static Task<JsonElement> Thread(ProjectWorld w, long thread) => w.Rosa.Http.GetFromJsonAsync<JsonElement>($"/api/threads/{thread}");
-
     static async Task<long> RosaAsksForAFix(ProjectWorld w) => (await w.Rosa.Post(w.Channel, "@reviewer please fix the rounding")).GetProperty("id").GetInt64();
 
-    /// <summary>Rosa's mention is refused, then Alex asks the same in her thread and reviewer's turn ends.</summary>
+    /// <summary>Rosa's mention is refused, then Alex asks the same in Rosa's thread and reviewer's turn ends.</summary>
     static async Task<long> AlexIsHeardInRosasThread(ProjectWorld w)
     {
         var thread = await RosaAsksForAFix(w);
@@ -29,25 +27,24 @@ public class OwnerOnlyAgentTests
     static int Count(ProjectWorld w, string type) => w.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type=@type", new { type });
 
     [Fact]
-    public async Task Mention_ByAContributor_IsAnsweredByTheAgentWithANoticeOfWhoItTakesWorkFrom()
+    public async Task Mention_ByAContributor_TellsThemInAPrivateLineWhoTheAgentTakesWorkFrom()
     {
         await using var w = await ReviewerTakingWorkFromAlexOnly();
 
-        var thread = await RosaAsksForAFix(w);
+        await RosaAsksForAFix(w);
 
-        var reply = (await Thread(w, thread)).GetProperty("replies")[0];
-        Assert.Equal(("notice", "reviewer only takes work from Alex.", w.Reviewer.AgentId),
-            (reply.GetProperty("kind").GetString(), reply.GetProperty("body").GetString(), reply.GetProperty("authorId").GetInt64()));
+        var lines = await w.Rosa.Http.GetFromJsonAsync<JsonElement>($"/api/channels/{w.Channel}/private-lines");
+        Assert.Equal("reviewer didn't take this: in Checkout app it only takes work from Alex.", lines[0].GetProperty("says").GetString());
     }
 
     [Fact]
-    public async Task Mention_ByAContributor_DoesNotBringTheAgentIntoTheThread()
+    public async Task Mention_ByAContributor_DoesNotBringTheAgentIntoAThread()
     {
         await using var w = await ReviewerTakingWorkFromAlexOnly();
 
-        var thread = await RosaAsksForAFix(w);
+        await RosaAsksForAFix(w);
 
-        Assert.Empty((await Thread(w, thread)).GetProperty("agents").EnumerateArray());
+        Assert.Equal(0, w.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM thread_agents"));
     }
 
     [Fact]

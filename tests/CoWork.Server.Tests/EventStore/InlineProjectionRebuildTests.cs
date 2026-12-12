@@ -39,8 +39,8 @@ public class InlineProjectionRebuildTests
         var tables = ServerSnapshot.Tables(w.App.DbPath);
 
         Assert.Contains("channels: ", tables); Assert.Contains("posts: ", tables); Assert.Contains("[redacted]", tables);
-        Assert.Contains("projects: ", tables); Assert.Contains("project_agents: ", tables); Assert.Contains("workspaces: ", tables); Assert.Contains("only takes work from Alex", tables);
-        Assert.Contains("What the repository does", tables); Assert.Contains("reviewer isn't in #leads.", tables);
+        Assert.Contains("projects: ", tables); Assert.Contains("project_agents: ", tables); Assert.Contains("workspaces: ", tables);
+        Assert.Contains("What the repository does", tables);
         Assert.Contains("pools: ", tables); Assert.Contains("sandboxes: ", tables); Assert.Contains("model_usage: ", tables); Assert.Contains("| sandbox |", tables);
     }
 

@@ -22,6 +22,7 @@ public sealed class ThreadProjection : IInlineProjection
                 var meta = e.Data.TryGetProperty("quote", out var q) && q.ValueKind == JsonValueKind.Object ? new JsonObject { ["quote"] = JsonNode.Parse(q.GetRawText()) }.ToJsonString() : null;
                 x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position, client_id) VALUES (@id,@ch,@t,@by,@body,'text',@meta,@at,@pos,@client)",
                     new { id = e.Long("postId"), ch = e.Long("channelId"), t = thread, by = e.ActorId, body = e.Str("body"), meta, at = e.OccurredAt, pos = e.Position, client = e.Str("clientId") });
+                if (thread is not null) Restore(x, thread.Value);
                 if (thread is not null) x.Execute("UPDATE threads SET agent_chain=@chain WHERE root_id=@thread", new { thread, chain = e.LongOrNull("agentChain") ?? 0 });      // a person spoke: the agent-to-agent count starts again (an imported thread says where it stood)
                 break;
             }
@@ -30,10 +31,12 @@ public sealed class ThreadProjection : IInlineProjection
                     new { r = e.Long("rootId"), ch = e.Long("channelId"), by = e.Long("startedBy"), chain = e.LongOrNull("agentChain") ?? 0, slug = e.Str("slug"), at = e.OccurredAt, pos = e.Position });      // agentChain: only an imported thread starts with a count
                 break;
             case "ThreadRenamed":
+                Restore(x, ThreadOf(e));
                 // whoever may post in the thread may name it; from then on its name is that, whatever it is resolved with
                 x.Execute("UPDATE threads SET title=@title, titled_at=@at WHERE root_id=@t", new { title = e.Str("title"), at = e.OccurredAt, t = ThreadOf(e) });
                 break;
             case "AgentJoinedThread":
+                Restore(x, ThreadOf(e));
                 x.Execute("INSERT OR IGNORE INTO thread_agents(thread_id, agent_id) VALUES (@t,@a)", new { t = ThreadOf(e), a = e.Long("agentId") });
                 break;
             case "ThreadWorkspaceReady":
@@ -43,11 +46,18 @@ public sealed class ThreadProjection : IInlineProjection
                 break;
             case "WorkRefused":
             case "MentionUnreachable":
-                // the agent's grant doesn't let this person give it work, or the mention can't reach it (it isn't in the channel's project or the
-                // channel, or has no runner): a short reply in the thread instead of a turn
-                x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, created_at, position) VALUES (@id,@ch,@t,@a,@body,'notice',@at,@pos)",
-                    new { id = e.Long("postId"), ch = e.Long("channelId"), t = ThreadOf(e), a = e.Long("agentId"), body = e.Str("reply"), at = e.OccurredAt, pos = e.Position });
+            {
+                // the agent's grant doesn't let this person give it work, or the mention can't reach it: only whoever asked is told, in a private
+                // line (RefusalProjection), so nothing is written in the channel (decided 12 December 2026). Before that, a mention nobody took
+                // opened a thread just for the notice: a thread that holds nothing, with no agent in it, was only that, and goes (an agent joining
+                // it or a reply in it later brings it back, see Restore).
+                var t = ThreadOf(e);
+                if (t != 0 && e.Long("askedIn") == t
+                    && x.Scalar<int>("SELECT COUNT(*) FROM thread_agents WHERE thread_id=@t", new { t }) == 0
+                    && x.Scalar<int>("SELECT COUNT(*) FROM posts WHERE thread_id=@t", new { t }) == 0)
+                    x.Execute("DELETE FROM threads WHERE root_id=@t", new { t });
                 break;
+            }
             case "MessageDelivered":
                 // queued work is this event itself: it stays queued until a turn starts for it (see Deliveries)
                 if (e.Bool("chained")) x.Execute("UPDATE threads SET agent_chain=agent_chain+1 WHERE root_id=@t", new { t = ThreadOf(e) });
@@ -159,11 +169,20 @@ public sealed class ThreadProjection : IInlineProjection
             case "MessagePosted": return e.LongOrNull("threadId");
             case "AgentReplied": return e.Long("segment") == 0 ? ThreadOf(e) : null;
             case "TurnInterrupted": return e.LongOrNull("postId") is null ? null : ThreadOf(e);
-            case "WorkRefused": case "MentionUnreachable": case "ToolCallStarted": case "PermissionRequested": case "TurnFailed": case "ThreadResolved": case "ThreadReopened":
+            case "ToolCallStarted": case "PermissionRequested": case "TurnFailed": case "ThreadResolved": case "ThreadReopened":
             case "SandboxRequested": case "EgressRefused": case "BudgetReached": case "ThreadBudgetRaised": case "ArtifactPublished":
                 return ThreadOf(e) is var t and > 0 ? t : null;
             default: return null;
         }
+    }
+
+    /// <summary>A thread an old refusal opened and that went with it (see WorkRefused) comes back once someone uses it: as its ThreadStarted made it.</summary>
+    private static void Restore(ProjectionContext x, long t)
+    {
+        if (t == 0 || x.Scalar<int>("SELECT COUNT(*) FROM threads WHERE root_id=@t", new { t }) > 0) return;
+        x.Execute(@"INSERT OR IGNORE INTO threads(root_id, channel_id, started_by, agent_chain, slug, last_at, last_position)
+            SELECT json_extract(data,'$.rootId'), json_extract(data,'$.channelId'), json_extract(data,'$.startedBy'), COALESCE(json_extract(data,'$.agentChain'), 0), json_extract(data,'$.slug'), occurred_at, position
+            FROM events WHERE stream_id=@s AND type='ThreadStarted' ORDER BY position LIMIT 1", new { s = $"thread-{t}" });
     }
 
     private static void Meta(ProjectionContext x, long postId, long position, Action<JsonObject> change)

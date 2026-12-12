@@ -72,6 +72,57 @@ public static partial class Api
             }));
         });
 
+        // ---- a mention that didn't reach its agent: a private line for whoever asked, a request for whoever can fix it ----
+        authed.MapGet("/channels/{id:long}/private-lines", async (long id, HttpContext ctx, Db db, ProjectionRunner runner) =>
+        {
+            var me = Me(ctx);
+            await runner.CatchUpAsync();          // read your own writes: the line is there when the post is
+            using var c = db.Open();
+            if (!Access.CanSee(c, id, me)) return Err(404, "No such channel.");
+            return Results.Ok(Refusals.LinesFor(c, me, id).Select(r => new
+            {
+                id = r.Position, postId = r.PostId, agentId = r.AgentId, reason = r.Reason,
+                says = Refusals.Says(c, r), asked = Refusals.Asked(c, r), @fixed = r.FixedAt is null ? null : Refusals.Fixed(c, r), fixedAt = r.FixedAt,
+            }));
+        });
+        authed.MapPost("/private-lines/{id:long}/close", async (long id, HttpContext ctx, Db db, IEventStore store, ProjectionRunner runner) =>
+        {
+            var me = Me(ctx);
+            using (var c = db.Open())
+                if (c.ExecuteScalar<int>("SELECT COUNT(*) FROM refusals WHERE position=@id AND asker_id=@me", new { id, me }) == 0) return Err(404, "No such line.");
+            store.Append(new[] { new NewEvent($"person-{me}", "PrivateLineClosed", new { lineId = id }, me) });
+            await runner.CatchUpAsync();
+            return Results.Ok(new { ok = true });
+        });
+        authed.MapGet("/requests", async (HttpContext ctx, Db db, ProjectionRunner runner) =>
+        {
+            var me = Me(ctx);
+            await runner.CatchUpAsync();
+            using var c = db.Open();
+            return Results.Ok(Refusals.RequestsFor(c, me).Select(r =>
+            {
+                var post = c.QueryFirst<(string Body, long? ThreadId)>("SELECT body, thread_id FROM posts WHERE id=@id", new { id = r.PostId });
+                var sees = Access.CanSee(c, r.ChannelId, me);         // a fixer who can't see the channel isn't shown the post, or the channel's name
+                return new
+                {
+                    id = r.Position, reason = r.Reason, agentId = r.AgentId, askerId = r.AskerId, postId = sees ? r.PostId : (long?)null, threadId = sees ? post.ThreadId : null,
+                    channelId = sees ? r.ChannelId : (long?)null, channelName = sees ? Q.Channel(c, r.ChannelId)?.Name : null, projectId = r.ProjectId,
+                    projectName = r.ProjectId is null ? null : c.ExecuteScalar<string?>("SELECT name FROM projects WHERE id=@p", new { p = r.ProjectId }),
+                    excerpt = !sees ? null : post.Body.Length > 160 ? post.Body[..160] + "…" : post.Body, says = Refusals.Says(c, r), at = r.OccurredAt,
+                };
+            }));
+        });
+        authed.MapPost("/requests/{id:long}/dismiss", async (long id, HttpContext ctx, Db db, IEventStore store, ProjectionRunner runner) =>
+        {
+            var me = Me(ctx);
+            await runner.CatchUpAsync();
+            using (var c = db.Open())
+                if (!Refusals.RequestsFor(c, me).Any(r => r.Position == id)) return Err(404, "No such request.");
+            store.Append(new[] { new NewEvent($"person-{me}", "RequestDismissed", new { requestId = id }, me) });
+            await runner.CatchUpAsync();
+            return Results.Ok(new { ok = true });
+        });
+
         // a person has read a channel: up to its latest message. Read markers only move forward, and an event is written only when something is new.
         authed.MapPost("/channels/{id:long}/read", async (long id, HttpContext ctx, Db db, IEventStore store, ProjectionRunner runner) =>
         {
@@ -143,7 +194,7 @@ public static partial class Api
         var mentions = c.Query<(long ChannelId, long N)>($@"SELECT X.channel_id, COUNT(*) FROM unread_mentions X
             WHERE X.person_id=@me AND X.position > {UnreadProjection.Effective} GROUP BY X.channel_id", new { me })
             .Where(r => visible.Contains(r.ChannelId)).ToDictionary(r => r.ChannelId.ToString(), r => r.N);
-        return new { channels = counts, mentions = mentions.Values.Sum(), mentionsIn = mentions };
+        return new { channels = counts, mentions = mentions.Values.Sum(), mentionsIn = mentions, requests = Refusals.RequestsFor(c, me).Count };
     }
 
     sealed class AuditRow { public long Id { get; set; } public string Kind { get; set; } = ""; public long OccurredAt { get; set; } public string Sentence { get; set; } = ""; public long? ChannelId { get; set; } public long? ThreadId { get; set; } }

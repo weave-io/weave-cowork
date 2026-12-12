@@ -82,6 +82,7 @@ public sealed class Dispatcher
         return ctx.Scalar<int>("SELECT COUNT(*) FROM project_members WHERE project_id=@project AND member_id=@personId", new { project, personId }) > 0 ? null : "members";
     }
 
+    /// <summary>The short reply the event keeps (its stored shape). Nobody reads it in a channel any more: whoever asked sees a private line (Refusals).</summary>
     private static string RefusalReply(IDecisionContext ctx, ChannelRow channel, MemberRow agent, long? personId)
     {
         var owner = ctx.Scalar<string>("SELECT display_name FROM members WHERE id=@o", new { o = agent.OwnerId }) ?? "its owner";
@@ -156,7 +157,9 @@ public sealed class Dispatcher
                     evs.Add(new NewEvent($"channel-{channelId}", "MessagePosted", posted, authorId));
                     if (mentioned.Count == 0 && refused.Count == 0 && unreachable.Count == 0) return evs;
                     root = postId; causeIdx = 0;
-                    evs.Add(new NewEvent($"thread-{root}", "ThreadStarted", new { rootId = root, channelId, startedBy = authorId, slug = Projects.Slug(body, root) }, null, authorId, CausedByIndex: 0));
+                    // no agent took it (each was refused or couldn't be reached): no thread opens; only whoever asked is told, in a private line
+                    // (decided 12 December 2026). The refusals are still recorded on the post's thread stream, as before.
+                    if (mentioned.Count > 0) evs.Add(new NewEvent($"thread-{root}", "ThreadStarted", new { rootId = root, channelId, startedBy = authorId, slug = Projects.Slug(body, root) }, null, authorId, CausedByIndex: 0));
                 }
                 else
                 {
@@ -169,19 +172,6 @@ public sealed class Dispatcher
                     causeIdx = evs.Count;
                     evs.Add(new NewEvent($"thread-{root}", "MessagePosted", posted, authorId));
                 }
-
-                foreach (var (a, reason, reply) in unreachable)
-                    evs.Add(new NewEvent($"thread-{root}", "MentionUnreachable", new
-                    {
-                        agentId = a.Id, ownerId = a.OwnerId, channelId, projectId = channel.ProjectId, postId = ctx.NextId("posts"), askedIn = postId, reason, reply,
-                    }, a.Id, authorId, CausedByIndex: causeIdx));
-
-                foreach (var a in refused)
-                    evs.Add(new NewEvent($"thread-{root}", "WorkRefused", new
-                    {
-                        agentId = a.Id, ownerId = a.OwnerId, channelId, projectId = channel.ProjectId, postId = ctx.NextId("posts"), askedIn = postId,
-                        grant = Refusal(ctx, channel, a, authorId), reply = RefusalReply(ctx, channel, a, authorId),
-                    }, a.Id, authorId, CausedByIndex: causeIdx));
 
                 var targets = new Dictionary<long, MemberRow>();
                 if (threadId is not null)
@@ -203,6 +193,20 @@ public sealed class Dispatcher
                     }, null, authorId, turn, CausedByIndex: causeIdx));
                     toPump.Add(a.Id);
                 }
+
+                // after the agents that took it have joined, so a thread they opened is seen to have them
+                foreach (var (a, reason, reply) in unreachable)
+                    evs.Add(new NewEvent($"thread-{root}", "MentionUnreachable", new
+                    {
+                        agentId = a.Id, ownerId = a.OwnerId, channelId, projectId = channel.ProjectId, postId = ctx.NextId("posts"), askedIn = postId, reason, reply,
+                    }, a.Id, authorId, CausedByIndex: causeIdx));
+
+                foreach (var a in refused)
+                    evs.Add(new NewEvent($"thread-{root}", "WorkRefused", new
+                    {
+                        agentId = a.Id, ownerId = a.OwnerId, channelId, projectId = channel.ProjectId, postId = ctx.NextId("posts"), askedIn = postId,
+                        grant = Refusal(ctx, channel, a, authorId), reply = RefusalReply(ctx, channel, a, authorId),
+                    }, a.Id, authorId, CausedByIndex: causeIdx));
                 return evs;
             });
         }

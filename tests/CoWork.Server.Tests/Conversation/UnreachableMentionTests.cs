@@ -5,8 +5,9 @@ using static CoWork.Server.Tests.Conversation.ThreadQueries;
 
 namespace CoWork.Server.Tests.Conversation;
 
-/// <summary>A mention that can't reach its agent (not in the channel's project, not in the channel, no runner yet) says so, as a notice in a
-/// new thread or in the thread it was made in, and the audit says what happened. A name nobody has, or a person's, is just text.</summary>
+/// <summary>A mention that can't reach its agent (not in the channel's project, not in the channel, no runner yet) is told only to whoever made
+/// it, in a private line under their post (no thread opens for it), and the audit says what happened. A name nobody has, or a person's, is just
+/// text.</summary>
 public class UnreachableMentionTests
 {
     sealed record World(ProjectWorld W, FakeRunner Researcher) : IAsyncDisposable
@@ -25,48 +26,48 @@ public class UnreachableMentionTests
     }
 
     static long General(TestApp app) => app.Sql().ExecuteScalar<long>("SELECT id FROM channels WHERE name='general'");
-    static async Task<JsonElement[]> Replies(Person who, long root) => (await Json(await who.Http.GetAsync($"/api/threads/{root}"))).GetProperty("replies").EnumerateArray().ToArray();
+    static async Task<JsonElement[]> Lines(Person who, long channel) => (await Json(await who.Http.GetAsync($"/api/channels/{channel}/private-lines"))).EnumerateArray().ToArray();
 
     [Fact]
-    public async Task Mention_OfAnAgentNotInTheChannelsProject_StartsAThread()
+    public async Task Mention_OfAnAgentNotInTheChannelsProject_OpensNoThread()
     {
         await using var x = await ResearcherOutsideCheckoutApp();
 
         var post = await x.W.Rosa.Post(x.W.Channel, "@researcher can you look at the refunds?");
 
-        Assert.True(post.GetProperty("hasThread").GetBoolean());
+        Assert.False(post.GetProperty("hasThread").GetBoolean());
     }
 
     [Fact]
-    public async Task Mention_OfAnAgentNotInTheChannelsProject_SaysSoInANoticeInTheThread()
+    public async Task Mention_OfAnAgentNotInTheChannelsProject_SaysSoInWhoeverAskedsPrivateLine()
     {
         await using var x = await ResearcherOutsideCheckoutApp();
 
-        var root = Id(await x.W.Rosa.Post(x.W.Channel, "@researcher can you look at the refunds?"));
+        await x.W.Rosa.Post(x.W.Channel, "@researcher can you look at the refunds?");
 
-        var notice = (await Replies(x.W.Rosa, root))[0];
-        Assert.Equal(("notice", "researcher isn't in Checkout app. A lead can add it in the project's settings."), (notice.GetProperty("kind").GetString(), notice.GetProperty("body").GetString()));
+        var line = Assert.Single(await Lines(x.W.Rosa, x.W.Channel));
+        Assert.Equal(("researcher isn't in Checkout app, so it didn't see this.", "Alex has been asked to add it."), (line.GetProperty("says").GetString(), line.GetProperty("asked").GetString()));
     }
 
     [Fact]
-    public async Task Mention_OfAnAgentNotInTheChannelsProject_PostsTheNoticeAsTheAgent()
+    public async Task Mention_OfAnAgentNotInTheChannelsProject_PostsNothingAsTheAgent()
     {
         await using var x = await ResearcherOutsideCheckoutApp();
 
-        var root = Id(await x.W.Rosa.Post(x.W.Channel, "@researcher can you look at the refunds?"));
+        await x.W.Rosa.Post(x.W.Channel, "@researcher can you look at the refunds?");
 
-        Assert.Equal(x.Researcher.AgentId, (await Replies(x.W.Rosa, root))[0].GetProperty("authorId").GetInt64());
+        Assert.Equal(0, x.W.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM posts WHERE author_id=@a", new { a = x.Researcher.AgentId }));
     }
 
     [Fact]
-    public async Task Mention_OfAnAgentNotInTheChannelsProject_RecordsThatTheThreadStartedAndTheMentionCouldNotReachIt()
+    public async Task Mention_OfAnAgentNotInTheChannelsProject_RecordsOnlyThatTheMentionCouldNotReachIt()
     {
         await using var x = await ResearcherOutsideCheckoutApp();
 
         var root = Id(await x.W.Rosa.Post(x.W.Channel, "@researcher can you look at the refunds?"));
 
         using var c = x.W.App.Sql();
-        Assert.Equal(new[] { "ThreadStarted", "MentionUnreachable" }, c.Query<string>("SELECT type FROM events WHERE stream_id=@s ORDER BY position", new { s = $"thread-{root}" }));
+        Assert.Equal(new[] { "MentionUnreachable" }, c.Query<string>("SELECT type FROM events WHERE stream_id=@s ORDER BY position", new { s = $"thread-{root}" }));
     }
 
     [Fact]
@@ -116,10 +117,10 @@ public class UnreachableMentionTests
     {
         await using var x = await ResearcherOutsideCheckoutApp();
 
-        var root = Id(await x.W.Rosa.Post(General(x.W.App), "@reviewer and @researcher, a question"));
+        await x.W.Rosa.Post(General(x.W.App), "@reviewer and @researcher, a question");
 
-        Assert.Equal(new[] { "researcher isn't in #general. Whoever manages #general can add it in the channel's settings.", "reviewer isn't in #general. Whoever manages #general can add it in the channel's settings." },
-            (await Replies(x.W.Rosa, root)).Select(r => r.GetProperty("body").GetString()).Order());
+        Assert.Equal(new[] { "researcher isn't in #general, so it didn't see this.", "reviewer isn't in #general, so it didn't see this." },
+            (await Lines(x.W.Rosa, General(x.W.App))).Select(r => r.GetProperty("says").GetString()).Order());
     }
 
     [Fact]
@@ -130,21 +131,22 @@ public class UnreachableMentionTests
         var scribe = (await Json(await x.W.Alex.Http.PostAsJsonAsync("/api/agents", new { handle = "scribe", instructions = "Take notes.", harnessCommand = "opencode acp", agentFolder = "/tmp" }))).GetProperty("agentId").GetInt64();
         (await x.W.Alex.Http.PutAsync($"/api/channels/{general}/members/{scribe}", null)).EnsureSuccessStatusCode();
 
-        var root = Id(await x.W.Rosa.Post(general, "@scribe take notes please"));
+        await x.W.Rosa.Post(general, "@scribe take notes please");
 
-        Assert.Equal("scribe has no runner yet, so it can't take work. Alex can connect one.", (await Replies(x.W.Rosa, root))[0].GetProperty("body").GetString());
+        var line = Assert.Single(await Lines(x.W.Rosa, general));
+        Assert.Equal(("scribe has no runner yet, so it can't take work.", "Alex can connect one."), (line.GetProperty("says").GetString(), line.GetProperty("asked").GetString()));
     }
 
     [Fact]
-    public async Task Mention_InAThread_OfAnAgentThatCannotTakeIt_SaysSoInThatThread()
+    public async Task Mention_InAThread_OfAnAgentThatCannotTakeIt_SaysSoUnderThatReply()
     {
         await using var x = await ResearcherOutsideCheckoutApp();
         var root = Id(await x.W.Rosa.Post(x.W.Channel, "@researcher can you look at the refunds?"));
 
-        await x.W.Rosa.Post(x.W.Channel, "@researcher please, and @reviewer too", root);
+        var reply = Id(await x.W.Rosa.Post(x.W.Channel, "@researcher please, and @reviewer too", root));
 
         await x.W.Reviewer.NextDelivery();
-        Assert.Equal(2, (await Replies(x.W.Rosa, root)).Count(r => r.GetProperty("kind").GetString() == "notice"));
+        Assert.Equal(new[] { root, reply }, (await Lines(x.W.Rosa, x.W.Channel)).Select(l => l.GetProperty("postId").GetInt64()));
     }
 
     [Fact]
