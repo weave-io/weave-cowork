@@ -5,8 +5,15 @@ using CoWork.Contracts;
 namespace CoWork.Runner.Acp;
 
 /// <summary>Where the adapter sends what the agent does: the runner's server connection, or a test's recorder.</summary>
-/// <summary>CoWork's own tools for agents: an MCP server on the CoWork server, reached with this runner's token (a sandbox's: its thread token).</summary>
-public sealed record McpEndpoint(string Url, string Token);
+/// <summary>CoWork's own tools for agents: an MCP server on the CoWork server, reached with a sandbox's thread token, or through the runner's <see cref="LocalMcp"/> for a personal agent.</summary>
+/// <param name="CredentialFor">What the harness session for a thread authenticates with: a sandbox's thread token, or a personal agent's
+/// credential for <see cref="LocalMcp"/> (never the runner's own token).</param>
+/// <param name="Revoke">Called when a thread's harness session is gone, so its credential stops working.</param>
+public sealed record McpEndpoint(string Url, Func<long, string> CredentialFor, Action<long>? Revoke = null)
+{
+    /// <summary>One token for every thread (a sandbox's thread token).</summary>
+    public McpEndpoint(string url, string token) : this(url, _ => token) { }
+}
 
 public interface IRunnerSink
 {
@@ -147,7 +154,7 @@ public sealed class AcpAdapter : IAsyncDisposable
             if (_procs.TryGetValue(key, out var running) && running.IsRunning) return running;
             // a new process knows none of the old sessions
             foreach (var (thread, k) in _procOf.ToList())
-                if (k == key && _sessions.TryRemove(thread, out var sid)) { _threads.TryRemove(sid, out _); _procOf.TryRemove(thread, out _); }
+                if (k == key && _sessions.TryRemove(thread, out var sid)) { _threads.TryRemove(sid, out _); _procOf.TryRemove(thread, out _); Mcp?.Revoke?.Invoke(thread); }
             string cwd; Dictionary<string, string>? env = null;
             if (_sandbox) cwd = _places.Fixed!;
             else if (m.ProjectId is { } project)
@@ -210,13 +217,13 @@ public sealed class AcpAdapter : IAsyncDisposable
             return new JsonArray(new JsonObject
             {
                 ["type"] = "http", ["name"] = "cowork", ["url"] = mcp.Url,
-                ["headers"] = new JsonArray(new JsonObject { ["name"] = "Authorization", ["value"] = "Bearer " + mcp.Token }, new JsonObject { ["name"] = "X-Cowork-Thread", ["value"] = threadId.ToString() }),
+                ["headers"] = new JsonArray(new JsonObject { ["name"] = "Authorization", ["value"] = "Bearer " + mcp.CredentialFor(threadId) }, new JsonObject { ["name"] = "X-Cowork-Thread", ["value"] = threadId.ToString() }),
             });
         var (command, args) = McpBridge.Command(mcp.Url);
         return new JsonArray(new JsonObject
         {
             ["name"] = "cowork", ["command"] = command, ["args"] = new JsonArray(args.Select(a => (JsonNode)a).ToArray()),
-            ["env"] = new JsonArray(new JsonObject { ["name"] = "COWORK_MCP_TOKEN", ["value"] = mcp.Token }, new JsonObject { ["name"] = "COWORK_MCP_THREAD", ["value"] = threadId.ToString() }),
+            ["env"] = new JsonArray(new JsonObject { ["name"] = "COWORK_MCP_TOKEN", ["value"] = mcp.CredentialFor(threadId) }, new JsonObject { ["name"] = "COWORK_MCP_THREAD", ["value"] = threadId.ToString() }),
         });
     }
 
