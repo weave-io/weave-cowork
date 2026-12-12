@@ -6,6 +6,7 @@ import type { Channel, ChannelThreads, FeedState, Member, PoolNotice, Post, Proj
 import { loadFolded, patchSummary, toggleFolded } from './threads'
 import { artifactPostArrived } from './artifacts'
 import { clearOutgoing, settle, whenSent } from './sending'
+import type { PrivateLine } from './refusals'
 
 export const store = reactive({
   phase: 'loading' as 'loading' | 'setup' | 'signin' | 'app',
@@ -28,7 +29,9 @@ export const store = reactive({
   position: 0,
   modal: null as null | { name: string; props?: any },
   /** unread messages per channel and mentions not yet seen: from the server's `unread` projection */
-  unread: { channels: {} as Record<string, number>, mentions: 0, mentionsIn: {} as Record<string, number> },
+  unread: { channels: {} as Record<string, number>, mentions: 0, mentionsIn: {} as Record<string, number>, requests: 0 },
+  /** the open channel's private lines: under this person's own posts, where an agent they mentioned didn't take it (refusals.ts) */
+  privateLines: [] as PrivateLine[],
   /** counts up when the server says a projection moved, so an open screen asks again */
   viewsVersion: 0,
   /** the channel list's threads, per channel: the most recently active ones that belong there and how many the channel has (brief 8) */
@@ -141,13 +144,22 @@ export async function signOut() {
 export async function openChannel(id: number | null) {
   if (id === store.feed.channelId) return
   store.feed = { channelId: id, posts: [], thread: null }
+  store.privateLines = []
   if (id == null) return
+  loadPrivateLines()
   store.loadingFeed = true
   try {
     const posts: Post[] = await get(`/channels/${id}/posts`)
     if (store.feed.channelId === id) store.feed.posts = posts
     hub?.invoke('Subscribe', id).catch(() => {})
   } finally { store.loadingFeed = false }
+}
+
+/** The private lines under this person's posts in the open channel. Asked for again whenever the server's views move. */
+export async function loadPrivateLines() {
+  const id = store.feed.channelId
+  if (id == null) return
+  try { const lines: PrivateLine[] = await get(`/channels/${id}/private-lines`); if (store.feed.channelId === id) store.privateLines = lines } catch { /* signed out, or the channel went */ }
 }
 
 export async function openThread(rootId: number | null) {
@@ -215,7 +227,7 @@ function startHub() {
     store.viewsVersion++
     scheduleThreadList()             // unread replies in threads moved
     if (unreadTimer) return
-    unreadTimer = setTimeout(() => { unreadTimer = null; loadUnread() }, 120)
+    unreadTimer = setTimeout(() => { unreadTimer = null; loadUnread(); loadPrivateLines() }, 120)
   })
   hub.on('bootstrap-changed', () => {
     if (pending) return

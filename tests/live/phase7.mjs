@@ -4,7 +4,7 @@
 // The demo: New project → its channels group in the channel list (Rosa sees it, Jo doesn't) → Alex adds reviewer and reads its boundary
 // ("Runs unsandboxed on build-01") → Rosa and Sam mention reviewer at once: two threads side by side, each in its own git worktree on its own
 // cowork/<slug> branch, a file written in one isn't in the other → the settings show the workspace, people, agents and rules → reviewer set to
-// take work from Alex only: Rosa gets "reviewer only takes work from Alex." instead of a turn. Starts its own server (default port 5883).
+// take work from Alex only: only Rosa is told why, in a private line, instead of a turn. Starts its own server (default port 5883).
 //   node tests/live/phase7.mjs          (screenshots go to docs/screens/brief5/)
 import { launch, person, expect, ok, freshHarnessHome, MODEL, setUp, ssoJoin, SSO_ENV } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
@@ -200,14 +200,14 @@ try {
   await a.evaluate((bare) => { for (const c of document.querySelectorAll('code')) if (c.textContent === bare) c.textContent = '/srv/git/checkout-app.git'; for (const c of document.querySelectorAll('[data-testid=folder-place] code')) c.textContent = c.textContent.replace(/^.*\/cowork-runner\//, '~/.local/share/cowork-runner/') }, BARE)
   await shots(a, '5-project-settings')
 
-  // --- 6. reviewer takes work from its owner only: Rosa's mention gets a polite reply instead of a turn ---
+  // --- 6. reviewer takes work from its owner only: only Rosa is told why, in a private line, instead of a turn ---
   await a.click('[data-testid=grant-reviewer]'); await a.click('[role=option][data-grant=owner]')
   await until('the grant to change', () => sql(`select takes_work_from from project_agents where agent_id=(select id from members where handle='reviewer')`)[0][0] === 'owner')
   const turnsBefore = sql("select count(*) from events where type='TurnStarted'")[0][0]
   await r.keyboard.press('Escape'); await r.click('[aria-label="Close thread"]').catch(() => {})
   await r.fill('[data-testid=composer]', '@reviewer what does src/tax.ts do?'); await r.keyboard.press('Enter')
-  await r.waitForSelector('[data-testid=thread-panel] [data-testid=notice]:has-text("reviewer only takes work from Alex.")')
-  ok('Rosa\'s mention gets "reviewer only takes work from Alex." in the thread')
+  await r.waitForSelector('[data-testid=private-line-says]:has-text("in Checkout app it only takes work from Alex.")')
+  ok('Rosa\'s mention gets a private line: "reviewer didn\'t take this: in Checkout app it only takes work from Alex."')
   await r.waitForTimeout(1500)
   expect(sql("select count(*) from events where type='TurnStarted'")[0][0] === turnsBefore && sql("select count(*) from events where type='WorkRefused'")[0][0] === 1, 'no turn started for it; one WorkRefused event says why')
   const audit = await until('the audit to say why', async () => (await json(a, '/api/audit?limit=200')).body?.entries.map(e => e.sentence).find(x => x.includes("didn't take it")), 20000)

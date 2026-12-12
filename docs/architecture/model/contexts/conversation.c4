@@ -21,7 +21,7 @@ model {
       dispatcher = part 'Dispatcher' {
         description 'decides what happens when someone posts or a runner reports, inside the append (Dispatcher.cs)'
         onPost = part 'A person posts' {
-          description 'Post(): the post, who joins and each delivery in one append; a mention that can’t reach an agent says why'
+          description 'Post(): the post, who joins and each delivery in one append; a mention no agent takes opens no thread and is recorded for whoever asked (WorkRefused, MentionUnreachable)'
         }
         grant = part 'Who it takes work from' {
           description "Refusal(): the agent's owner only, or the project's members"
@@ -98,6 +98,10 @@ model {
       unread = part 'Unread and mentions' {
         description 'async projection; /api/unread, /api/mentions, read markers (UnreadProjection.cs)'
       }
+
+      refusals = part 'Private lines and requests' {
+        description 'async projection of WorkRefused and MentionUnreachable (RefusalProjection.cs): a private line for whoever asked, a request for whoever may fix it, read from who may do the fix now (Refusals.cs)'
+      }
     }
   }
 
@@ -121,6 +125,16 @@ model {
   cowork.web.frame -[contract]-> cowork.conversation.unread 'unread and mentions' {
     technology 'HTTP /api/unread, /api/mentions, POST /api/channels/{id}/read, /api/threads/{id}/read'
   }
+  cowork.web.frame -[contract]-> cowork.conversation.refusals 'private lines and requests' {
+    technology 'HTTP GET /api/channels/{id}/private-lines, POST /api/private-lines/{id}/close, GET /api/requests, POST /api/requests/{id}/dismiss; /api/unread counts requests'
+    description 'A line: why, who has been asked, what changed once fixed. A request: who asked which agent and why. Its button runs the settings screens own command (Projects: the grant, a contributor, an agent; Conversation: a channel member).'
+  }
+  cowork.web.frame -[contract]-> cowork.projects.projectList 'a request: widen a grant, add a contributor or an agent' {
+    technology 'HTTP PUT /api/projects/{id}/agents/{agentId}, PUT /api/projects/{id}/members/{memberId}'
+  }
+  cowork.web.frame -[contract]-> cowork.conversation.posts.channelsApi 'a request: add an agent to a channel' {
+    technology 'HTTP PUT /api/channels/{id}/members/{memberId}'
+  }
   cowork.web.frame -[contract]-> cowork.conversation.live.appHub 'live updates' {
     technology 'SignalR /hubs/app'
     description '''
@@ -140,7 +154,7 @@ model {
 
   cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.grant 'may they give it work?'
   cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.wrap 'wraps each delivery'
-  cowork.conversation.dispatcher.onPost -> cowork.events 'MessagePosted, ThreadStarted, AgentJoinedThread, MessageDelivered'
+  cowork.conversation.dispatcher.onPost -> cowork.events 'MessagePosted, ThreadStarted, AgentJoinedThread, MessageDelivered, WorkRefused, MentionUnreachable'
   cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.pump 'then pumps'
   cowork.conversation.dispatcher.pump -> cowork.conversation.deliveries 'the next queued message'
   cowork.conversation.dispatcher.pump -> cowork.conversation.dispatcher.route 'which connection?'
@@ -161,6 +175,8 @@ model {
   cowork.events.inlineProjections -> cowork.conversation.threads.threadProjection 'thread and channel streams'
   cowork.events.asyncProjections -> cowork.conversation.search.searchIndex 'after commit'
   cowork.events.asyncProjections -> cowork.conversation.unread 'after commit'
+  cowork.events.asyncProjections -> cowork.conversation.refusals 'after commit'
+  cowork.conversation.refusals -> cowork.identity.access 'who may fix it: owner, lead, admin, who manages the channel'
   cowork.events -> cowork.conversation.live.liveQueue 'each commit'
   cowork.conversation.live.liveQueue -> cowork.conversation.live.publisher 'in order'
   cowork.conversation.live.publisher -> cowork.conversation.live.realtime "to 'ch:{id}'"

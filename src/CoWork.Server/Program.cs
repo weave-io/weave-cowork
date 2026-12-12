@@ -29,6 +29,7 @@ builder.Services.AddSingleton<IAsyncProjection, AuditProjection>();          // 
 builder.Services.AddSingleton<IAsyncProjection, UnreadProjection>();
 builder.Services.AddSingleton<IAsyncProjection, ActivityProjection>();
 builder.Services.AddSingleton<IAsyncProjection, SearchProjection>();
+builder.Services.AddSingleton<IAsyncProjection, RefusalProjection>();
 builder.Services.AddSingleton<ProjectionRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ProjectionRunner>());
 builder.Services.AddSingleton<LiveQueue>();
@@ -109,6 +110,10 @@ LegacyImporter.Run(db, app.Services.GetRequiredService<IEventStore>(), m => app.
 // a server that had people before the unread view existed: everything written so far counts as read, once
 if (migrated.Any(m => m.EndsWith("005_views.sql")) && db.Open().Using(c => c.ExecuteScalar<int>("SELECT COUNT(*) FROM people") > 0))
     app.Services.GetRequiredService<IEventStore>().Append(new[] { new NewEvent("server", "UnreadBaselineSet", new { }) });
+
+// a server that had mentions refused before requests existed: those stay private lines and make no requests, once
+if (migrated.Any(m => m.EndsWith("020_mentions_that_cant_reach.sql")) && db.Open().Using(c => c.ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type IN ('WorkRefused', 'MentionUnreachable')") > 0))
+    app.Services.GetRequiredService<IEventStore>().Append(new[] { new NewEvent("server", "RequestsBaselineSet", new { }) });
 
 // a turn that started and never ended was cut off by a crash or a restart: the thread says so
 app.Services.GetRequiredService<Dispatcher>().RecoverInterruptedTurns();

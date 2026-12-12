@@ -48,7 +48,6 @@ public static class Effects
                 case "ThreadStarted": Thread(e.Long("rootId"), e.Position); break;
                 case "MessageDelivered": case "TurnStarted": case "TurnEnded": case "ThreadWorkspaceReady": Thread(t, e.Position); break;
                 case "ThreadRenamed": Thread(t, e.Position); break;
-                case "WorkRefused": case "MentionUnreachable": Post(EffectKind.PostCreated, e.Long("postId"), e.Position); Thread(t, e.Position); break;
                 case "ToolCallStarted": case "PermissionRequested":
                     Post(EffectKind.PostCreated, e.Long("postId"), e.Position); Thread(t, e.Position); break;
                 case "MessageDeleted":

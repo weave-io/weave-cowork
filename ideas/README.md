@@ -26,6 +26,7 @@ stages are in `mockups/cowork/foundations-roadmap.html`, and agreed work becomes
 | [Calls and screens in any thread](calls-in-threads/README.md) | prototype | Voice, Agents | The foundations plan (stage 4) |
 | [Pools for every cloud](pools-for-every-cloud/README.md) | prototype | Sandboxing | The foundations plan |
 | [Harness sign-in: subscriptions and keys, safely](harness-sign-in/README.md) | shaping | Agents, Sandboxing, Runners | The user, 4 Dec 2026 |
+| [A mention that can't reach the agent](mentions-that-cant-reach/README.md) | built | Conversation, Agents, Projects | The user, 12 Dec 2026 |
 
 Research behind several ideas is in [`sources/`](sources/).
 

@@ -239,6 +239,22 @@ views {
     cowork.runners.runnerHub -> cowork.conversation.dispatcher.asks 'only Alex gets the buttons'
   }
 
+  dynamic view mentionNobodyTakes {
+    title 'A mention the agent can’t take'
+    description "Rosa mentions Alex's agent, which takes work from Alex only. Only Rosa is told; Alex gets a request."
+    person -> cowork.web.conversationScreens 'Rosa mentions @researcher'
+    cowork.web.conversationScreens -> cowork.conversation.posts.postsApi 'POST /api/channels/{id}/posts'
+    cowork.conversation.posts.postsApi -> cowork.conversation.dispatcher.onPost 'Post()'
+    cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.grant 'does it take work from Rosa? no'
+    cowork.conversation.dispatcher.onPost -> cowork.events 'MessagePosted, WorkRefused: no thread'
+    cowork.events.asyncProjections -> cowork.conversation.refusals 'a refusal, for Rosa'
+    cowork.web.frame -> cowork.conversation.refusals "Rosa's private line; Alex's request"
+    cowork.conversation.refusals -> cowork.identity.access 'Alex owns researcher: Alex may widen its grant'
+    cowork.web.frame -> cowork.projects.projectList 'Alex presses it: PUT /api/projects/{id}/agents/{agentId}'
+    cowork.projects.projectList -> cowork.events 'AgentGrantsChanged'
+    cowork.events.asyncProjections -> cowork.conversation.refusals "fixed: Rosa's line says so, Alex's request goes"
+  }
+
   dynamic view joinCall {
     title 'Joining a call'
     description 'Rosa joins the #standup voice channel.'
