@@ -1,0 +1,28 @@
+// Voice: talking live. The server never calls the media server: it signs join tokens, and browsers connect directly.
+
+model {
+  extend cowork {
+    voice = context 'Voice' {
+      description 'talking live'
+
+      calls = part 'Calls' {
+        description "a voice channel's call; its room is channel-{id} (Voice.cs, Api.Voice.cs)"
+        joinTokens = part 'Join tokens' {
+          description 'signed by the server with the media server’s key, 1 hour'
+        }
+        presence = part "Who's in a call" {
+          description 'kept in memory (VoicePresence)'
+        }
+      }
+    }
+  }
+
+  cowork.web.voiceRoom -[contract]-> cowork.voice.calls.joinTokens 'a join token' {
+    technology 'HTTP POST /api/channels/{id}/voice/token'
+  }
+  cowork.web.voiceRoom -[contract]-> mediaServer 'talks' {
+    technology 'WebRTC, livekit-client'
+  }
+  cowork.web.voiceRoom -> cowork.conversation.live.appHub 'JoinVoice, LeaveVoice'
+  cowork.conversation.live.appHub -> cowork.voice.calls.presence 'joined, left'
+}

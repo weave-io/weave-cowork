@@ -1,0 +1,52 @@
+// Artifacts: what agents show. The canvas that shows them is in the web app (cowork.web.canvas).
+
+model {
+  extend cowork {
+    artifacts = context 'Artifacts' {
+      description 'what agents show'
+
+      show = part 'Show' {
+        description 'Show(), Upload(), Publish(): the same path in a thread is the next version (Artifacts.cs)'
+      }
+      artifactList = part 'Artifacts and versions' {
+        description 'inline projection; describe, redact; /api/artifacts/{id} (Artifacts.cs)'
+      }
+      files = store 'Artifact files' {
+        description 'content-addressed, swept after deletes (ArtifactStore)'
+      }
+      origin = part 'Artifact origin' {
+        description 'serves pages on their own origin, or under /a/ (Serve(), Harden() in Artifacts.cs)'
+        signer = part 'Signed addresses' {
+          description 'ArtifactSigner: /a/{id}-{version}-{expiry}-{hmac}/, 30 minutes'
+        }
+        hardening = part 'Page sandbox' {
+          description 'CSP sandbox allow-scripts, connect-src none'
+        }
+        pageKit = part 'Page kit' {
+          description 'the font kit at /a/fonts/ and the light/dark script (PageKit.cs)'
+        }
+      }
+    }
+  }
+
+  cowork.web.canvas -[contract]-> cowork.artifacts.artifactList 'versions, signed addresses, text, download, redact' {
+    technology 'HTTP /api/artifacts/{id}, /api/artifacts/{id}/versions/{v}/raw, /download, /redact'
+  }
+  cowork.web.canvas -[contract]-> cowork.artifacts.origin 'shows a page, sandboxed' {
+    technology 'iframe sandbox="allow-scripts", GET /a/{signed}/{path}'
+    description 'Signed for 30 minutes and asked for again every 20; light or dark passed in #scheme=.'
+  }
+  cowork.web.canvas -> cowork.conversation.posts.postsApi 'asks the agent to change it, quoting the version'
+
+  cowork.tools.showTool -> cowork.artifacts.show 'Show()'
+  cowork.artifacts.show -> cowork.runners.runnerHub 'CollectArtifact'
+  cowork.runners.runner.artifactFiles -[contract]-> cowork.artifacts.show 'uploads the file' {
+    technology 'HTTP POST /api/runner/artifacts/{requestId}'
+  }
+  cowork.artifacts.show -> cowork.artifacts.files 'Save()'
+  cowork.artifacts.show -> cowork.events 'ArtifactPublished'
+  cowork.events.inlineProjections -> cowork.artifacts.artifactList 'artifact events'
+  cowork.artifacts.artifactList -> cowork.artifacts.origin.signer 'signs addresses'
+  cowork.artifacts.origin -> cowork.artifacts.files 'reads'
+  cowork.artifacts.origin.signer -> cowork.artifacts.origin.hardening 'a valid address'
+}

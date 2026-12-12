@@ -1,0 +1,256 @@
+// The views. A view "of" an element opens when you drill into that element (hover it, then "Navigate to view").
+
+views {
+  view index {
+    title 'CoWork: the context map'
+    description 'The eight bounded contexts and what passes between them. The web app talks to every context: drill into it, or open Contracts. Drill into any context.'
+    include person, harness, cowork.web, cowork.tools
+    include cowork.identity, cowork.conversation, cowork.agents, cowork.projects, cowork.sandboxing, cowork.runners, cowork.artifacts, cowork.voice
+    include signInProvider, modelProvider, mediaServer, repoHost
+    exclude * -> * where kind is crossing
+    exclude cowork.web -> *
+    include person -> cowork.web, cowork.web -> cowork.conversation
+    autoLayout TopBottom 90 70
+  }
+
+  view contracts {
+    title 'Contracts'
+    description 'Only the agreed contracts: routes, hub methods, protocol records. Each side can change freely as long as its contract holds.'
+    include cowork.web, harness, cowork.tools, cowork.identity, cowork.conversation, cowork.agents, cowork.projects,
+      cowork.sandboxing, cowork.runners, cowork.artifacts, cowork.voice, signInProvider, mediaServer
+    exclude * -> * where kind is not contract
+  }
+
+  view crossings {
+    title 'Shortcuts across contexts'
+    description "Where one context reads or writes another's tables, or calls its classes, instead of a contract. Each is a known gap."
+    include cowork.identity, cowork.conversation, cowork.agents, cowork.projects, cowork.sandboxing, cowork.artifacts, cowork.tools
+    exclude * -> * where kind is not crossing
+  }
+
+  deployment view whereItRuns {
+    title 'Where it runs'
+    description 'The same parts on the machines and processes they run in: the server, a pool host with a sandbox, and a person’s machine.'
+    include browser.**, coworkServer, pool01.**, alexMachine.**
+    autoLayout LeftRight 80 60
+  }
+
+  // The web app and the parts outside the contexts
+  view web of cowork.web {
+    title 'Web app'
+    include *
+  }
+  view tools of cowork.tools {
+    title 'CoWork tools'
+    description 'What a harness may ask CoWork for, how each call is checked, and which context answers.'
+    include *
+  }
+  view events of cowork.events {
+    title 'Event store'
+    include *
+  }
+
+  // Identity
+  view identity of cowork.identity {
+    title 'Identity'
+    include *
+  }
+  view signIn of cowork.identity.signIn {
+    title 'Sign-in'
+    include *
+  }
+  view invites of cowork.identity.invites {
+    title 'Invites'
+    include *
+  }
+  view access of cowork.identity.access {
+    title 'Access'
+    include *
+  }
+
+  // Conversation
+  view conversation of cowork.conversation {
+    title 'Conversation'
+    include *
+  }
+  view posts of cowork.conversation.posts {
+    title 'Channels and posts'
+    include *
+  }
+  view dispatcher of cowork.conversation.dispatcher {
+    title 'Dispatcher'
+    description 'What happens when someone posts or a runner reports. One turn at a time per thread and agent.'
+    include *
+  }
+  view threads of cowork.conversation.threads {
+    title 'Threads'
+    include *
+  }
+  view search of cowork.conversation.search {
+    title 'Search'
+    include *
+  }
+  view live of cowork.conversation.live {
+    title 'Live updates'
+    include *
+  }
+
+  // Agents
+  view agents of cowork.agents {
+    title 'Agents'
+    include *
+  }
+  view agentList of cowork.agents.agentList {
+    title 'Agents: add, change, remove'
+    include *
+  }
+  view boundary of cowork.agents.boundary {
+    title "Agent's boundary"
+    include *
+  }
+
+  // Projects
+  view projects of cowork.projects {
+    title 'Projects'
+    include *
+  }
+  view projectList of cowork.projects.projectList {
+    title 'Projects: people, folders, agents'
+    include *
+  }
+  view budgets of cowork.projects.budgets {
+    title 'Budgets'
+    include *
+  }
+
+  // Sandboxing
+  view sandboxing of cowork.sandboxing {
+    title 'Sandboxing'
+    include *
+  }
+  view sandboxes of cowork.sandboxing.sandboxes {
+    title 'Sandboxes'
+    include *
+  }
+  view pools of cowork.sandboxing.pools {
+    title 'Pools'
+    include *
+  }
+  view gateway of cowork.sandboxing.gateway {
+    title 'Model gateway'
+    include *
+  }
+  view poolProcess of cowork.sandboxing.poolProcess {
+    title 'Pool process'
+    include *
+  }
+  view egress of cowork.sandboxing.egress {
+    title 'Egress proxy'
+    include *
+  }
+
+  // Runners
+  view runners of cowork.runners {
+    title 'Runners'
+    include *
+  }
+  view runner of cowork.runners.runner {
+    title 'Runner'
+    include *
+  }
+  view adapter of cowork.runners.adapter {
+    title 'ACP adapter'
+    include *
+  }
+  view enrolment of cowork.runners.enrolment {
+    title 'Runner enrolment'
+    include *
+  }
+
+  // Artifacts and Voice
+  view artifacts of cowork.artifacts {
+    title 'Artifacts'
+    include *
+  }
+  view origin of cowork.artifacts.origin {
+    title 'Artifact origin'
+    include *
+  }
+  view voice of cowork.voice {
+    title 'Voice'
+    include *
+  }
+  view calls of cowork.voice.calls {
+    title 'Calls'
+    include *
+  }
+
+  // Flows
+  dynamic view replyTeamAgent {
+    title 'A reply to a team agent'
+    description 'Rosa replies in a thread whose agent runs in a sandbox.'
+    person -> cowork.web.conversationScreens 'Rosa replies in the thread'
+    cowork.web.conversationScreens -> cowork.conversation.posts.postsApi 'POST /api/channels/{id}/posts'
+    cowork.conversation.posts.postsApi -> cowork.conversation.dispatcher.onPost 'Post()'
+    cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.wrap '<cowork-message from="@rosa" …>'
+    cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.pump 'then pumps'
+    cowork.conversation.dispatcher.pump -> cowork.sandboxing.sandboxes.scheduler 'no sandbox yet: Ensure()'
+    cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.pools.poolHub 'CreateSandbox'
+    cowork.sandboxing.pools.poolHub -> cowork.sandboxing.poolProcess.poolLink 'over the pool protocol'
+    cowork.sandboxing.poolProcess.poolLink -> cowork.sandboxing.poolProcess.startSandbox 'volume, copy onto the branch, podman run'
+    cowork.sandboxing.poolProcess.startSandbox -> cowork.runners.runner 'cowork-runner sandbox, with the thread token'
+    cowork.runners.runner -> cowork.runners.runnerHub 'connects through server.sock'
+    cowork.runners.runnerHub -> cowork.conversation.dispatcher.connections 'sandbox connected'
+    cowork.conversation.dispatcher.connections -> cowork.conversation.dispatcher.pump 'send what is queued'
+    cowork.conversation.dispatcher.pump -> cowork.runners.runnerHub 'Deliver'
+    cowork.runners.runnerHub -> cowork.runners.runner 'DeliverMessage'
+    cowork.runners.runner -> cowork.runners.adapter 'a prompt'
+    cowork.runners.adapter -> harness 'session/prompt'
+    harness -> cowork.sandboxing.gateway.tokenCheck 'a model call, thread token only'
+    cowork.sandboxing.gateway.tokenCheck -> cowork.sandboxing.gateway.budgetCheck 'under budget?'
+    cowork.sandboxing.gateway.budgetCheck -> cowork.sandboxing.gateway.upstream 'yes'
+    cowork.sandboxing.gateway.upstream -> modelProvider 'with the provider key'
+    harness -> cowork.runners.adapter 'session/update'
+    cowork.runners.adapter -> cowork.runners.runner 'text, tool calls'
+    cowork.runners.runner -> cowork.runners.runnerHub 'Stream'
+    cowork.runners.runnerHub -> cowork.conversation.dispatcher.stream 'stored, and shown live'
+  }
+
+  dynamic view replyPersonalAgent {
+    title 'A reply to a personal agent'
+    description "Rosa mentions Alex's personal agent; it runs on Alex's machine."
+    person -> cowork.web.conversationScreens 'Rosa mentions @researcher'
+    cowork.web.conversationScreens -> cowork.conversation.posts.postsApi 'POST /api/channels/{id}/posts'
+    cowork.conversation.posts.postsApi -> cowork.conversation.dispatcher.onPost 'Post()'
+    cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.grant 'does it take work from Rosa?'
+    cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.pump 'then pumps'
+    cowork.conversation.dispatcher.pump -> cowork.conversation.dispatcher.route "Alex's runner is connected"
+    cowork.conversation.dispatcher.pump -> cowork.runners.runnerHub 'Deliver'
+    cowork.runners.runnerHub -> cowork.runners.runner 'DeliverMessage'
+    cowork.runners.runner -> cowork.runners.adapter 'a prompt'
+    cowork.runners.adapter -> cowork.runners.workspaces 'a worktree on cowork/<slug>'
+    cowork.runners.adapter -> harness 'session/prompt'
+    harness -> modelProvider "Alex's own sign-in"
+    harness -> cowork.runners.runner.relay 'cowork_read_channel'
+    cowork.runners.runner.relay -> cowork.tools.caller 'runner token + X-Cowork-Thread'
+    harness -> cowork.runners.adapter 'session/request_permission'
+    cowork.runners.adapter -> cowork.runners.runner 'an ask'
+    cowork.runners.runner -> cowork.runners.runnerHub 'RequestPermission'
+    cowork.runners.runnerHub -> cowork.conversation.dispatcher.asks 'only Alex gets the buttons'
+  }
+
+  dynamic view showArtifact {
+    title 'An agent shows a page'
+    harness -> cowork.tools.caller 'cowork_show { path: reports/plan/index.html }'
+    cowork.tools.caller -> cowork.tools.showTool 'in an open turn'
+    cowork.tools.showTool -> cowork.artifacts.show 'Show()'
+    cowork.artifacts.show -> cowork.runners.runnerHub 'CollectArtifact'
+    cowork.runners.runnerHub -> cowork.runners.runner.artifactFiles 'read it from the workspace'
+    cowork.runners.runner.artifactFiles -> cowork.artifacts.show 'POST /api/runner/artifacts/{requestId}'
+    cowork.artifacts.show -> cowork.artifacts.files 'Save()'
+    cowork.artifacts.show -> cowork.events 'ArtifactPublished'
+    cowork.events -> cowork.conversation.live.liveQueue 'post-created'
+    cowork.conversation.live.liveQueue -> cowork.web.canvas 'opens for whoever started the thread'
+    cowork.web.canvas -> cowork.artifacts.origin 'iframe, signed address'
+  }
+}

@@ -1,0 +1,66 @@
+// The kinds of things in CoWork's architecture model. See README.md in this folder.
+
+specification {
+  element actor {
+    notation 'A person'
+    style { shape person; color amber }
+  }
+  element system {
+    style { color slate }
+  }
+  element context {
+    notation 'Bounded context (AGENTS.md, "Domain language and boundaries")'
+    style { color indigo }
+  }
+  element part {
+    notation 'Part of a context, or of a part'
+    style { color blue }
+  }
+  element store {
+    notation 'Where data is kept'
+    style { shape storage; color slate }
+  }
+  element harness {
+    notation 'A harness that speaks ACP'
+    style { color amber }
+  }
+  element external {
+    notation 'Outside service'
+    style { color gray; border dashed }
+  }
+
+  relationship contract {
+    notation 'Contract: a route, hub method, protocol record or event the two sides agree on'
+    color indigo
+    line solid
+  }
+  relationship crossing {
+    notation "Shortcut: reaches into another context's tables or classes instead of a contract"
+    color red
+    line dotted
+  }
+
+  deploymentNode browser {
+    notation 'Browser'
+    style { color sky }
+  }
+  deploymentNode server {
+    notation 'The CoWork server'
+    style { color indigo }
+  }
+  deploymentNode host {
+    notation 'A pool host'
+    style { color green }
+  }
+  deploymentNode sandbox {
+    notation 'A sandbox: no network, one per thread and team agent'
+    style { color amber }
+  }
+  deploymentNode machine {
+    notation "A person's machine"
+    style { color amber }
+  }
+
+  tag proposed
+  color violet #7c3aed
+}

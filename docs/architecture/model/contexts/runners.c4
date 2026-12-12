@@ -1,0 +1,146 @@
+// Runners: running harness sessions, on a person's machine or inside a sandbox.
+
+model {
+  extend cowork {
+    runners = context 'Runners' {
+      description 'running harness sessions'
+
+      runner = part 'Runner' {
+        description 'cowork-runner: connect and run on a machine, sandbox inside a sandbox, pool for a pool (Runner/Program.cs)'
+        serverLink = part 'Server link' {
+          description 'one connection per agent to /hubs/runner (ServerLink.cs)'
+        }
+        runnerConfig = store 'Runner config' {
+          description 'agents.json and pools.json, readable by its owner only (RunnerConfig.cs, OwnerOnly.cs)'
+        }
+        sessions = store 'Session store' {
+          description 'which harness session is which thread, for session/load after a restart (SessionStore.cs)'
+        }
+        artifactFiles = part 'Artifact files' {
+          description 'reads a file from the workspace and uploads it (ArtifactFiles.cs)'
+        }
+        relay = part 'Local tools relay' {
+          description "personal agents: 127.0.0.1 /mcp with a credential for one thread; adds the runner token (Acp/LocalMcp.cs)"
+        }
+        mcpBridge = part 'MCP stdio bridge' {
+          description 'cowork-runner mcp, for a harness without MCP over HTTP (Acp/McpBridge.cs)'
+        }
+        loopback = part 'Loopback forwarder' {
+          description 'inside a sandbox: 127.0.0.1:3129 to server.sock, 3128 to proxy.sock (Egress.cs)'
+        }
+      }
+
+      adapter = part 'ACP adapter' {
+        description 'harness specifics stop here: a harness process per agent and project, a harness session per thread (Acp/AcpAdapter.cs)'
+        harnessProcess = part 'Harness process' {
+          description 'in its own process group, killed by its own group (AcpAgentProcess.cs)'
+        }
+        acpClient = part 'ACP client' {
+          description 'JSON-RPC over stdio (AcpClient.cs)'
+        }
+        harnessHome = part 'Harness home' {
+          description "a scratch home per project; a personal agent's owner sign-in is linked in (HarnessHome.cs)"
+        }
+        skills = part 'Skills' {
+          description 'in a sandbox: the cowork-design SKILL.md (HarnessSkills.cs)'
+        }
+        gatewayConfig = part 'Gateway config' {
+          description 'in a sandbox: the gateway as the model provider; written for OpenCode only (GatewayConfig.cs)'
+        }
+        setup = part 'Setup command' {
+          description "in a sandbox: the project's setup command, once per thread"
+        }
+      }
+
+      workspaces = part 'Workspaces' {
+        description "a thread's worktree on cowork/<slug>, a folder, an empty folder or the agent folder; in a sandbox, its volume (Workspaces.cs)"
+      }
+
+      runnerHub = part 'Runner hub' {
+        description '/hubs/runner on the server, with the runner and sandbox connection registries (Hubs.cs, Agents.cs)'
+      }
+
+      enrolment = part 'Runner enrolment' {
+        description "a personal agent's runner: a one-time code, then a token stored only as a hash (Api.Agents.cs, Agents.cs)"
+        enrolCode = part 'Enrolment code' {
+          description 'POST /api/agents/{id}/code: 10 minutes, used once'
+        }
+        enrol = part 'Enrol' {
+          description 'POST /api/runner/enrol: the code for a token; RunnerEnrolled'
+        }
+        runnerTokens = part 'Runner tokens' {
+          description 'RunnerTokens.Find(): never for a team agent'
+        }
+        disconnect = part 'Disconnect' {
+          description 'POST /api/agents/{id}/disconnect: TokenRevoked, then Revoked to the runner'
+        }
+      }
+    }
+  }
+
+  // Enrolment
+  cowork.web.adminScreens -[contract]-> cowork.runners.enrolment 'one-time codes, disconnect' {
+    technology 'HTTP POST /api/agents/{id}/code, /api/agents/{id}/disconnect'
+  }
+  cowork.runners.runner -[contract]-> cowork.runners.enrolment.enrol 'enrols' {
+    technology 'HTTP POST /api/runner/enrol; CoWork.Contracts EnrolRequest, EnrolResponse'
+    description 'A one-time code for a token.'
+  }
+  cowork.runners.enrolment -> cowork.events 'EnrolmentCodeIssued, RunnerEnrolled, TokenRevoked'
+  cowork.runners.enrolment.disconnect -> cowork.runners.runnerHub 'Revoked'
+  cowork.runners.runnerHub -> cowork.runners.enrolment.runnerTokens 'which agent is this token?'
+  cowork.runners.runnerHub -> cowork.sandboxing.sandboxes.threadTokens 'or a thread token, for its own thread'
+
+  // The runner link
+  cowork.runners.runner.serverLink -[contract]-> cowork.runners.runnerHub 'runner link' {
+    technology 'SignalR /hubs/runner (a runner token, or a thread token); CoWork.Contracts'
+    description '''
+      Server to runner: Deliver (DeliverMessage), PermissionAnswer (PermissionAnswerMsg), CollectArtifact, Revoked.
+      Runner to server: Stream (StreamEvent), RequestPermission (PermissionRequestMsg). Uploads: POST /api/runner/artifacts/{requestId}.
+      A personal agent's runner connects directly; a sandbox's runner connects through server.sock.
+    '''
+    link https://github.com/weave-io/weave-cowork/blob/main/src/CoWork.Contracts/Protocol.cs 'Protocol.cs'
+  }
+  cowork.conversation.dispatcher.pump -> cowork.runners.runnerHub 'Deliver'
+  cowork.conversation.dispatcher.asks -> cowork.runners.runnerHub 'PermissionAnswer'
+  cowork.runners.runnerHub -> cowork.conversation.dispatcher.stream 'Stream'
+  cowork.runners.runnerHub -> cowork.conversation.dispatcher.asks 'RequestPermission'
+  cowork.runners.runnerHub -> cowork.conversation.dispatcher.connections 'connected, dropped'
+  cowork.conversation.dispatcher.route -> cowork.runners.runnerHub 'which runner is connected (RunnerRegistry)'
+  cowork.sandboxing.sandboxes.lifecycle -> cowork.runners.runnerHub "cuts a suspended sandbox's connection"
+  cowork.sandboxing.poolProcess.startSandbox -> cowork.runners.runner 'podman run cowork-runner sandbox; thread token in its environment'
+  cowork.sandboxing.poolProcess.startSandbox -> cowork.runners.workspaces "the sandbox's volume"
+
+  // Inside the runner
+  cowork.runners.runner.serverLink -> cowork.runners.adapter 'a prompt per message'
+  cowork.runners.runner.serverLink -> cowork.runners.runner.runnerConfig 'its token'
+  cowork.runners.runner.serverLink -> cowork.runners.runner.artifactFiles 'CollectArtifact'
+  cowork.runners.adapter -> cowork.runners.workspaces "prepares the thread's workspace"
+  cowork.runners.adapter -> cowork.runners.runner.sessions 'a harness session per thread'
+  cowork.runners.adapter.acpClient -> cowork.runners.adapter.harnessProcess 'stdio'
+  cowork.runners.adapter.harnessProcess -> cowork.runners.adapter.harnessHome 'HOME, XDG_*'
+  cowork.runners.workspaces -> repoHost 'clone, fetch (on a machine)'
+  cowork.runners.runner.loopback -> cowork.sandboxing.egress.serverSock 'unix socket'
+  cowork.runners.runner.loopback -> cowork.sandboxing.egress.proxySock 'unix socket'
+  cowork.runners.runner.relay -> cowork.tools 'runner token + X-Cowork-Thread'
+  cowork.runners.runner.mcpBridge -> cowork.tools 'runner token + X-Cowork-Thread'
+
+  // The harness
+  cowork.runners.adapter -[contract]-> harness 'ACP' {
+    technology 'JSON-RPC over stdio'
+    description 'initialize, session/new and session/load (cwd, CoWork tools as an MCP server), session/prompt; from the harness: session/update, session/request_permission.'
+    link https://agentclientprotocol.com 'Agent Client Protocol'
+  }
+  harness -[contract]-> cowork.tools.caller 'CoWork tools' {
+    technology 'MCP over HTTP, POST /mcp: initialize, tools/list, tools/call'
+    description "A sandbox's harness: its thread token, through 127.0.0.1:3129 and server.sock. A personal agent's harness: the local tools relay, with a credential for its own thread, or the stdio bridge."
+  }
+  harness -[contract]-> cowork.sandboxing.gateway.tokenCheck 'model calls (sandboxes only)' {
+    technology 'OpenAI chat completions: /gateway/v1/chat/completions, /gateway/v1/models'
+    description 'The thread token as the key, through 127.0.0.1:3129. 401, 402 budget_exceeded, 503 no provider.'
+  }
+  harness -> modelProvider "personal agent: its owner's own sign-in; not counted in a budget"
+  harness -> cowork.runners.runner.relay 'personal agent: CoWork tools'
+  harness -> cowork.runners.runner.loopback 'sandbox: the server and listed hosts'
+  harness -> cowork.runners.workspaces 'works in'
+}

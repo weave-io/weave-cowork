@@ -1,0 +1,36 @@
+// Decided 12 December 2026 (mockups/cowork/canvas-plan.html), not built yet. A diff changes nothing until it is applied:
+// apply it in the pull request that builds it.
+
+diff pluggableCanvas 'Pluggable canvas' {
+  description '''
+    Every canvas kind is a declaration; built-in, frame and service kinds sit behind one server interface.
+    A canvas belongs to its thread and is shared by everyone who sees the thread.
+  '''
+  add {
+    extend cowork.artifacts {
+      canvasRegistry = part 'Canvas registry' {
+        #proposed
+        description 'ICanvasKind: built-in, frame and service kinds'
+      }
+      canvasPackages = part 'Canvas packages' {
+        #proposed
+        description 'installed by an admin, enabled per project by a lead'
+      }
+      canvasHub = part 'Canvas hub' {
+        #proposed
+        description '/hubs/canvas: canvas state and versions, shared by the thread'
+      }
+    }
+    canvasService = external 'Canvas service' {
+      #proposed
+      description "a package's own process; connects out like a pool"
+    }
+    cowork.tools -> cowork.artifacts.canvasRegistry 'cowork_canvas_kinds, _open, _read, _write, _act'
+    cowork.artifacts.canvasRegistry -> cowork.artifacts.canvasPackages 'kinds and their schemas'
+    cowork.web.canvas -> cowork.artifacts.canvasHub 'canvas state, live'
+    cowork.artifacts.canvasHub -> cowork.events 'canvas events on the thread'
+    canvasService -[contract]-> cowork.artifacts.canvasRegistry 'canvas protocol' {
+      technology 'connects out, like the pool protocol'
+    }
+  }
+}

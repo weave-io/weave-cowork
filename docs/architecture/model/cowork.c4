@@ -1,0 +1,121 @@
+// Weave CoWork as built (main at 1959cb1, 12 December 2026): the system, who uses it, what it talks to,
+// and the parts that belong to no single context. The contexts are in contexts/*.c4.
+// Every description names the code it comes from, so a reader can check it.
+
+model {
+  person = actor 'Person' {
+    description 'Rosa, Alex, Sam: sign in, post, answer asks'
+  }
+  harness = harness 'Harness' {
+    description 'OpenCode, Claude Code, Codex …: the agent itself, run by a runner over ACP'
+  }
+
+  signInProvider = external 'Sign-in provider' {
+    description 'any OpenID Connect issuer'
+  }
+  modelProvider = external 'Model provider' {
+    description 'the server key behind the gateway; or a person’s own sign-in, for a personal agent'
+  }
+  mediaServer = external 'Media server' {
+    description 'LiveKit today: browsers connect to it directly'
+  }
+  repoHost = external 'Repository host' {
+    description 'GitHub and the like: clone and fetch'
+  }
+
+  cowork = system 'Weave CoWork' {
+    web = part 'Web app' {
+      description 'Vue 3 + Vite, built into the server’s wwwroot; one catch-all route (web/src/main.ts)'
+      frame = part 'Frame and sidebar' {
+        description 'App.vue, views/Shell.vue, Sidebar.vue, MemberList.vue; store.ts holds the bootstrap and the hub connection'
+      }
+      signInScreens = part 'Sign-in screens' {
+        description 'set up the server, sign in, join with an invite (views/AuthCard.vue)'
+      }
+      conversationScreens = part 'Conversation screens' {
+        description 'PostItem, Composer, ThreadPanel, components/threads/*; sending.ts, reducer.ts'
+      }
+      searchScreen = part 'Search' {
+        description 'views/SearchView.vue, search.ts, modals/Mentions.vue'
+      }
+      projectScreens = part 'Project settings' {
+        description 'views/ProjectSettings.vue, modals/NewProject.vue, modals/AddAgentToProject.vue'
+      }
+      adminScreens = part 'Admin screens' {
+        description 'components/modals/*: people, invites, agents, pools, where agents run, server settings, audit'
+      }
+      canvas = part 'Canvas' {
+        description 'shown beside a thread; artifacts only, today; opens for whoever started the thread (artifacts.ts, components/artifacts/*)'
+      }
+      voiceRoom = part 'Voice room' {
+        description 'voice.ts, VoiceRoom.vue; loads livekit-client when someone joins'
+      }
+    }
+
+    tools = part 'CoWork tools' {
+      description 'what a harness may ask CoWork for: MCP over HTTP at POST /mcp (Mcp.cs)'
+      caller = part 'Caller check' {
+        description 'Authenticate(): a thread token, or a runner token plus X-Cowork-Thread'
+      }
+      openTurn = part 'Open-turn check' {
+        description 'InOpenTurn(): resolve and show only during a turn'
+      }
+      channelCheck = part 'Channel check' {
+        description 'Visible(), Search.AgentSees: only channels the agent takes part in (channel_audience)'
+      }
+      readChannel = part 'cowork_read_channel' {
+        description 'Read(): a channel or a thread, oldest first'
+      }
+      searchTool = part 'cowork_search' {
+        description 'catches up, then Search.Run(): outcomes first'
+      }
+      resolve = part 'cowork_resolve_thread' {
+        description "Resolve(): this thread's outcome, the only thing the tools write"
+      }
+      showTool = part 'cowork_show' {
+        description 'Artifacts.Show(): a file from the workspace'
+      }
+      designGuide = part 'cowork_design_guide' {
+        description 'the design guide (Skills.Design, CoWork.Contracts)'
+      }
+      record = part 'Call record' {
+        description 'every call, refused ones too: CoworkToolCalled; nothing projects it yet'
+      }
+    }
+
+    events = store 'Event store' {
+      description 'one events table: global position, version per stream (thread-, channel-, person-, agent-, project-, pool-{id}, server); decisions run inside the append (Events.cs)'
+      inlineProjections = part 'Inline projections' {
+        description 'in the same transaction: Directory, Project, Thread, Sandbox, Artifact (Program.cs)'
+      }
+      asyncProjections = part 'Async projections' {
+        description 'after commit, with checkpoints and rebuild: Audit, Unread, Activity, Search (AsyncProjections.cs)'
+      }
+      upcasting = part 'Upcasting' {
+        description 'old event shapes read as new ones (Upcasting.cs)'
+      }
+      importer = part 'Legacy importer' {
+        description 'turns a pre-event server’s tables into events, once (Importer.cs)'
+      }
+    }
+  }
+
+  // People and the browser
+  person -> cowork.web 'reads, posts, answers asks'
+
+  // CoWork tools: how a call is checked, and what each tool reaches
+  cowork.tools.caller -> cowork.tools.openTurn 'then'
+  cowork.tools.openTurn -> cowork.tools.channelCheck 'then'
+  cowork.tools.channelCheck -> cowork.tools.readChannel 'allowed'
+  cowork.tools.channelCheck -> cowork.tools.searchTool 'allowed'
+  cowork.tools.openTurn -> cowork.tools.resolve 'in a turn'
+  cowork.tools.openTurn -> cowork.tools.showTool 'in a turn'
+  cowork.tools.caller -> cowork.tools.designGuide 'anyone with a token'
+  cowork.tools.caller -> cowork.tools.record 'every call'
+  cowork.tools.record -> cowork.events 'CoworkToolCalled'
+
+  // The event store
+  cowork.events.importer -> cowork.events.inlineProjections 'synthetic events, once, then projected'
+  cowork.events.upcasting -> cowork.events.inlineProjections 'every event read'
+  cowork.events.upcasting -> cowork.events.asyncProjections 'every event read'
+}
