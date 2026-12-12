@@ -1,6 +1,6 @@
 # A mention that can't reach the agent: tell only who asked, and ask whoever can fix it
 
-**Status:** prototype · **Contexts:** Conversation, Agents, Projects · **Updated:** 2026-12-12
+**Status:** agreed · **Contexts:** Conversation, Agents, Projects · **Updated:** 2026-12-12
 
 **In one line:** when Rosa mentions an agent that won't or can't take the work, only Rosa is told why, and whoever can
 fix it gets a request with one button in their inbox.
@@ -69,31 +69,25 @@ The prototype is [`mockups/cowork/mentions-that-cant-reach.html`](../../mockups/
 
 ## New words
 
+Settled on 12 December 2026:
+
 - **request**: something only a person can do, shown in their inbox with one button, that would let an agent take work
   it couldn't. Not "ask": an ask is an agent's permission request in a thread.
 - **private line**: what only the asker sees under their post when an agent didn't take it.
 
-## Unknowns
+## Decided (12 December 2026)
 
-1. **Does a thread still open on Rosa's post when no agent took the work?**
-   - *No thread* (recommended): the post stays a plain post; nothing to open, nothing empty in the thread list. Costs a
-     change in `Dispatcher.Post` (no `ThreadStarted` when every mentioned agent was refused or unreachable).
-   - *A thread opens, empty to everyone but Rosa*: no change to posting, but an empty thread in everyone's list.
-2. **Refusals already stored as channel notices** (stored events never change; this is how they are read):
-   - *Read them the new way* (recommended): on the next rebuild they become private lines for whoever asked, and the
-     old notices leave the channel. Requests are made only for new ones, so nobody gets a pile of old to-dos.
-   - *Leave the old notices as they are*: the projection keeps writing notices for events before a cut-off position.
-3. **Does Rosa's private line say who to ask?**
-   - *Yes, by name, and that they've been asked* (recommended, shown in the prototype).
-   - *Only why*, without naming anyone.
-4. **No runner:** *no request; the owner sees "no runner" on the agent* (recommended, as agreed), or a request to the
-   owner too.
-5. **Who gets "add the agent to the project"?** Today only a lead who owns the agent, or an admin, may add it.
-   - *Its owner if they lead the project, and admins* (recommended): the button only goes to people who may press it.
-   - *Every lead*, with the rule changed so any lead may add any agent that takes work from "anyone".
-6. **After the fix, does Rosa have to ask again?**
-   - *Rosa is told and asks again* (recommended): nothing is sent to an agent that its fixer didn't see.
-   - *An "Ask again" on the line sends the original post*: one click, but more to build.
+The user answered the prototype's unknowns, each with the recommendation:
+
+1. **No thread** opens on a post when no mentioned agent took the work.
+2. **Refusals already stored are read the new way:** after the rebuild they are private lines for whoever asked and
+   leave everyone else's view. Requests are made only for new ones.
+3. **Rosa's private line says who can fix it, by name**, and that they've been asked.
+4. **No runner: no request.** Rosa's line says the owner can connect one; the owner sees "no runner" on the agent.
+5. **"Add the agent to the project" goes to its owner if they lead the project, and to admins**: only people who may
+   press the button. Who may add an agent to a project doesn't change.
+6. **Rosa asks again** after the fix; nothing is sent to the agent on its own.
+7. **request** and **private line** are settled words (Conversation), added to AGENTS.md.
 
 ## Where it came from
 
@@ -105,3 +99,4 @@ The prototype is [`mockups/cowork/mentions-that-cant-reach.html`](../../mockups/
 ## History
 
 - 2026-12-12 · prototype · written down from the user's two decisions; prototype and unknowns put to the user.
+- 2026-12-12 · agreed · the user answered every unknown with the recommendation; being built.
