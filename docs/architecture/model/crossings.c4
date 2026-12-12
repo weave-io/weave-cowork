@@ -7,6 +7,7 @@ model {
   cowork.conversation.dispatcher.grant -[crossing]-> cowork.projects.projectList.grants 'reads project_agents, project_members'
   cowork.conversation.dispatcher.pump -[crossing]-> cowork.projects.projectList.folders 'reads workspaces, setup_command, paused_at'
   cowork.conversation.dispatcher.asks -[crossing]-> cowork.projects.projectList.roles 'Answerers() reads project_members for the leads'
+  cowork.conversation.refusals -[crossing]-> cowork.projects.projectList.roles 'Refusals reads project_members for the leads it names, projects for their names'
   cowork.conversation.posts -[crossing]-> cowork.projects.projectList 'the channel_audience view joins project_members, project_agents'
   cowork.conversation.threads.threadStatus -[crossing]-> cowork.sandboxing.sandboxes 'reads sandboxes, pools'
 

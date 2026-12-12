@@ -333,7 +333,15 @@ do, and nothing else:
 | An ask | 8% `--idle` tint, 45% `--idle` border, an uppercase "Researcher asks" label in `--idle-text`, `default` and `outline` buttons for whoever answers; everyone else sees "Researcher is waiting for Sam", pulsing. |
 | An outcome | `--card-bg`, 40% `--complete` border, a "done" pill, the title, the summary, the branch in mono, the meta in 12px `--muted`, "Reopen". |
 | A sandbox waiting for its pool, or lost | `SandboxCard`: what happened and what you can do ("Start afresh"). |
+| A request | `RequestCard`, in the Mentions dialog under "Needs you": 6% `--idle` tint, 40% `--idle` border; who asked which agent, their post as a quote, why in 12.5px `--muted`, one `default` button that does the fix and `ghost` "Not now" and "Open the post". Done, it turns into a plain card with a `--running-text` "Done". |
 | An error | `ErrorNote`. |
+
+### A private line
+
+What only one person sees under their own post (`PrivateLine`): where an agent they mentioned didn't take it. Not a card
+and not a post by the agent: a 12.5px `--muted` line on an 8% `--idle` tint (9% `--running` once fixed), under the
+post's text at its indent, with an uppercase 11px "Only you can see this", the reason in `--text`, who has been asked in
+`--muted`, and a close button. Everyone else sees nothing.
 
 ### Bars
 
@@ -343,7 +351,8 @@ accent link on the right (`PoolBar`).
 
 ### The member list
 
-Flat on `--panel-bg` beside the page, with sentence-case labels ("People — 4", "Agents — 2") and 26px avatars. An
+Flat on `--panel-bg` beside the page, with sentence-case labels ("People — 4", "Agents — 2") and 26px avatars. A
+personal agent with no runner says "no runner yet", in `--idle-text` with "connect one" for its owner. An
 agent's Activity and Edit buttons show over the end of its row on hover (in the row on touch screens). The header's
 panel button hides and shows it, kept per browser under `weave:members-hidden`.
 

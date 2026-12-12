@@ -89,7 +89,7 @@ model {
         description 'in the same transaction: Directory, Project, Thread, Sandbox, Artifact (Program.cs)'
       }
       asyncProjections = part 'Async projections' {
-        description 'after commit, with checkpoints and rebuild: Audit, Unread, Activity, Search (AsyncProjections.cs)'
+        description 'after commit, with checkpoints and rebuild: Audit, Unread, Activity, Search, Refusals (AsyncProjections.cs)'
       }
       upcasting = part 'Upcasting' {
         description 'old event shapes read as new ones (Upcasting.cs)'
