@@ -17,7 +17,7 @@ model {
     description 'the server key behind the gateway; or a person’s own sign-in, for a personal agent'
   }
   mediaServer = external 'Media server' {
-    description 'LiveKit today: browsers connect to it directly'
+    description 'LiveKit today: browsers connect to it directly; it trusts tokens signed with its key'
   }
   repoHost = external 'Repository host' {
     description 'GitHub and the like: clone and fetch'

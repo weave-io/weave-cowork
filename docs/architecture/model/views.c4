@@ -239,6 +239,20 @@ views {
     cowork.runners.runnerHub -> cowork.conversation.dispatcher.asks 'only Alex gets the buttons'
   }
 
+  dynamic view joinCall {
+    title 'Joining a call'
+    description 'Rosa joins the #standup voice channel.'
+    person -> cowork.web.voiceRoom 'Rosa clicks Join on #standup'
+    cowork.web.voiceRoom -> cowork.voice.calls.joinTokens 'POST /api/channels/{id}/voice/token'
+    cowork.voice.calls.joinTokens -> cowork.identity.access 'may Rosa see #standup?'
+    cowork.voice.calls.joinTokens -> cowork.web.voiceRoom 'a token for room channel-{id}, and where the media server is'
+    cowork.web.voiceRoom -> mediaServer 'connects with the token (WebRTC)'
+    mediaServer -> cowork.web.voiceRoom 'checks the signature; Rosa is in the room'
+    cowork.web.voiceRoom -> cowork.conversation.live.appHub 'JoinVoice'
+    cowork.conversation.live.appHub -> cowork.voice.calls.presence "Rosa is in #standup's call"
+    cowork.voice.calls.presence -> cowork.conversation.live.appHub 'voice-presence, to everyone who sees the channel'
+  }
+
   dynamic view showArtifact {
     title 'An agent shows a page'
     harness -> cowork.tools.caller 'cowork_show { path: reports/plan/index.html }'
