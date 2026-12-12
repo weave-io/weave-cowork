@@ -1,8 +1,9 @@
 # Weave CoWork: agent instructions
 
 Weave CoWork is a self-hosted Discord for people and agents: text and voice channels, people who sign in, agents with
-their own identities on any harness, and threads that are harness sessions. The design is in `mockups/cowork/`
-(`index.html` is the click-through, `plan.html` the architecture). Read both before changing behaviour.
+their own identities on any harness, and threads that are harness sessions. The architecture as built is the model in
+`docs/architecture/model/` (its README says how to look at it): start every design conversation from it. The screens
+are in `mockups/cowork/` (`index.html` is the click-through). Read both before changing behaviour.
 
 ## Toolchain
 
@@ -21,6 +22,7 @@ web/                  Vue 3 + Vite + TypeScript + Tailwind; built into the serve
 tests/                xUnit projects; web tests with vitest
 deploy/               Dockerfile, docker-compose.yml, examples
 docs/                 build briefs, screenshots
+docs/architecture/model/  the architecture model (LikeC4): contexts, parts, contracts, where it runs, flows, proposals
 ideas/                ideas not yet decided, one folder each (ideas/README.md)
 mockups/cowork/       prototypes and plan pages
 ```
@@ -66,7 +68,8 @@ the user wants one built, it goes through the steps below. Only the user agrees 
 
 1. **A clickable mockup and prototype** in `mockups/cowork/`, in the app's own look, that walks through the change as a
    person would use it. Show it beside the chat (a page tab) and check it yourself first (Playwright, desktop and phone,
-   dark and light).
+   dark and light). A change to the architecture is also drawn as a planned change in the architecture model (below),
+   with its main flows, and talked through on the model's views.
 2. **Every unknown put to the user** with the options, what each costs and a recommendation: open design choices,
    vocabulary, what changes for existing data, harness or provider limits nobody has tested yet. Find the facts in
    the code and by trying things; leave only the decisions.
@@ -160,6 +163,24 @@ before using it.
   of `"member"`) are never rewritten: map them to the settled word where they're read. Anything deployed runners and
   pools send (hub addresses, enrol routes, JSON fields, the CLI) keeps its old name as an alias for at least a release.
 - Name things by the domain, not by when they were built: no `RoundTwoTests`, `Brief7`, `phase10` in new names.
+
+## The architecture model
+
+`docs/architecture/model/` is CoWork's architecture in one model (LikeC4), organised by the bounded contexts above. It
+is the reference for every design conversation: you drill from the context map into a context, then into its parts,
+and each part names the code it comes from. Its README says how to look at it and how to change it.
+
+- **It describes what is built.** A pull request that changes the architecture (a part, a route or hub method, a
+  contract, a part moving between contexts) changes the model in the same pull request, and `likec4 validate` runs in
+  CI.
+- **Designs start as planned changes:** a `diff` in `docs/architecture/model/proposals/`, which changes nothing until
+  it is applied. Talk it through on the views it changes, with its flows. Apply it in the pull request that builds it.
+- **Contracts are marked** (`-[contract]->`, with the route, hub method or record), so each side can change on its own
+  while its contract holds.
+- **Shortcuts are recorded** in `crossings.c4`: where a context reads or writes another's tables or calls its classes
+  instead of a contract. Fixing one, or agreeing to keep it, removes its line.
+- **Pinpointed questions get a view:** "show me CoWork tools" means opening that view (`build-page.sh` makes a page
+  for a page tab), not describing it in prose.
 
 ## Extension points
 
