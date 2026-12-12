@@ -40,6 +40,21 @@ jobs:
               - '!**/*.md'
               - '!mockups/**'
 
+  # The architecture model (docs/architecture/model) must always parse and resolve, on docs-only pull requests too.
+  architecture:
+    name: Architecture model
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.3'
+
+      - name: Validate
+        run: bunx likec4@1.61.1 validate docs/architecture/model
+
   dotnet:
     name: .NET build and test
     needs: changes
