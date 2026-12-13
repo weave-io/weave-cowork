@@ -14,6 +14,7 @@ import AgentBadge from './AgentBadge.vue'
 import SandboxCard from './SandboxCard.vue'
 import OutcomeCard from './OutcomeCard.vue'
 import ArtifactCard from './artifacts/ArtifactCard.vue'
+import CanvasCard from './canvas/CanvasCard.vue'
 import QuoteLine from './artifacts/QuoteLine.vue'
 import ThreadStatusPill from './ThreadStatusPill.vue'
 import ThreadDot from './threads/ThreadDot.vue'
@@ -87,6 +88,7 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
   <OutcomeCard v-else-if="post.kind === 'outcome'" :post="post" />
 
   <ArtifactCard v-else-if="post.kind === 'artifact'" :post="post" />
+  <CanvasCard v-else-if="post.kind === 'canvas'" :post="post" />
 
   <div v-else-if="post.kind === 'notice'" class="my-1 ml-[54px] text-[12.5px] text-muted italic" data-testid="notice" :data-budget="meta.budget ? meta.scope : undefined">{{ author?.displayName }}: {{ post.body }}
     <Button v-if="canRaise" size="sm" variant="outline" class="ml-1.5 h-6 px-2 text-xs not-italic" data-testid="raise-cap" @click="raise">Raise this thread's cap</Button></div>

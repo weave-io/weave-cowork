@@ -5,6 +5,7 @@ import { applyEvent } from './reducer'
 import type { Channel, ChannelThreads, FeedState, Member, PoolNotice, Post, Project, ThreadState, ThreadSummary } from './types'
 import { loadFolded, patchSummary, toggleFolded } from './threads'
 import { artifactPostArrived } from './artifacts'
+import { canvasArrived, loadCanvasKinds, type CanvasUpdate } from './canvases'
 import { clearOutgoing, settle, whenSent } from './sending'
 import type { PrivateLine } from './refusals'
 
@@ -193,10 +194,10 @@ function applyLive(evt: string, p: any) {
   if (evt === 'post-created') settle(p)          // one of this browser's outgoing messages, now the server's post
   applyEvent(store.feed, evt, p)
   if (evt === 'thread-updated') threadChanged(p)
-  // an artifact's card: a new version reaches whoever shows it, and the canvas opens by itself for whoever started the thread
-  const open = store.feed.thread
-  if ((evt === 'post-created' || evt === 'post-updated') && p?.kind === 'artifact')
-    artifactPostArrived(p as Post, evt === 'post-created', store.meId, open && open.rootId === p.threadId ? open.startedBy : null)
+  // an artifact's card: a new version reaches whoever shows it
+  if ((evt === 'post-created' || evt === 'post-updated') && p?.kind === 'artifact') artifactPostArrived(p as Post)
+  // a canvas in a thread changed: whoever shows it gets it again, and one new for whoever started the thread opens by itself for them
+  if (evt === 'canvas-updated') canvasArrived(p as CanvasUpdate, store.meId)
 }
 
 /** After a reconnect: ask for everything after the last position seen, and apply it as if it had arrived live. */
@@ -206,7 +207,11 @@ export async function catchUp() {
   try {
     const r = await hub.invoke('CatchUp', store.position)
     if (r.truncated) { await reloadFeed(); store.position = r.head; return }     // too far behind (or the server was reset): show it afresh
-    for (const m of r.messages) { if (m.name === 'post-created' || m.name === 'post-upsert') settle(m.payload); applyEvent(store.feed, m.name, m.payload) }
+    for (const m of r.messages) {
+      if (m.name === 'canvas-updated') { canvasArrived(m.payload as CanvasUpdate, store.meId); continue }      // never new any more: nothing opens by itself
+      if (m.name === 'post-created' || m.name === 'post-upsert') settle(m.payload)
+      applyEvent(store.feed, m.name, m.payload)
+    }
     if (r.messages.some((m: any) => m.name === 'thread-updated')) scheduleThreadList()
     if (r.head > store.position) store.position = r.head
   } finally {
@@ -220,7 +225,8 @@ function startHub() {
   // never gives up: a laptop that sleeps for an hour should come back to a live page
   hub = new signalR.HubConnectionBuilder().withUrl('/hubs/app')
     .withAutomaticReconnect({ nextRetryDelayInMilliseconds: c => [0, 1000, 3000, 5000][c.previousRetryCount] ?? 10000 }).build()
-  for (const evt of ['post-created', 'post-updated', 'post-deleted', 'post-delta', 'thread-updated'])
+  void loadCanvasKinds()             // the canvas kinds this server has: frame kinds are declared from them
+  for (const evt of ['post-created', 'post-updated', 'post-deleted', 'post-delta', 'thread-updated', 'canvas-updated'])
     hub.on(evt, (p: any) => applyLive(evt, p))
   hub.on('voice-presence', (p: { channelId: number; memberIds: number[] }) => { store.voicePresence = { ...store.voicePresence, [p.channelId]: p.memberIds } })
   hub.on('views-changed', () => {

@@ -28,7 +28,7 @@ onBeforeUnmount(() => { canvas.panel = null })
 watch(() => canvas.request, req => {
   if (!req || store.feed.channelId == null || req.threadId !== t.value?.rootId) return
   canvas.request = null
-  router.push({ path: threadPath(store.feed.channelId, req.threadId), query: { a: String(req.id) } })
+  router.push({ path: threadPath(store.feed.channelId, req.threadId), query: req.kind === 'artifact' ? { a: String(req.id) } : { canvas: String(req.id) } })
 })
 // the reply waits at the end of the thread until the server has it (sending.ts)
 async function send(text: string) {

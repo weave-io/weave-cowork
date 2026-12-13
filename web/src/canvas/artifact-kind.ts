@@ -52,6 +52,6 @@ export const artifactKind: CanvasKindDeclaration = {
 
   /** the latest version that wasn't redacted means "follow the latest" */
   pickVersion(tab, version) {
-    pickVersion(tab.id, version === artifactById(tab.id)?.versions.find(x => !x.redacted)?.version ? null : version)
+    pickVersion(tab.id, version === artifactById(tab.id)?.versions.find(x => !x.redacted)?.version ? null : version, 'artifact')
   },
 }

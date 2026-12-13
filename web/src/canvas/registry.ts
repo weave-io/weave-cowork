@@ -1,6 +1,7 @@
-// The canvas registries (docs/architecture/model/proposals/pluggable-canvas.c4, slice 1): which canvas kind draws a tab, and which viewer
-// shows which file type in an artifact canvas. Both are declarations, so a kind or a viewer is added by declaring it, never by another
-// branch in a switch. Built-in ones are declared in ./builtins.ts; canvas packages' kinds come in slice 3. Pure of the browser, so testable.
+// The canvas registries (docs/architecture/model/cowork.c4, web.canvas): which canvas kind draws a tab, and which viewer shows which file type
+// in an artifact canvas. Both are declarations, so a kind or a viewer is added by declaring it, never by another branch in a switch. Built-in
+// ones are declared in ./builtins.ts; frame kinds from the server's declarations (GET /api/canvas-kinds) by ./frame-kind.ts. Pure of the
+// browser, so testable.
 import type { Component } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 
@@ -38,15 +39,16 @@ export interface CanvasView {
   versions: { version: number; label: string }[]
   body: Component
   props: Record<string, unknown>
-  /** "Copy link" and "Open full view" */
+  /** "Copy link", and "Open full view" (null: the kind has no page of its own) */
   link: string
-  page: RouteLocationRaw
+  page: RouteLocationRaw | null
   actions: CanvasAction[]
   /** what a reply from the ask box quotes */
   quote: Record<string, unknown>
 }
 
-/** A canvas kind as the web app draws it. Slice 1: built-in kinds (native views); frame and service kinds come in slices 3 and 5. */
+/** A canvas kind as the web app draws it: built-in kinds (native views, declared in ./builtins.ts), and frame kinds (a package's page in the
+ *  artifact sandbox, declared from the server's declarations by ./frame-kind.ts); service kinds come in slice 5. */
 export interface CanvasKindDeclaration {
   id: string
   label: string
@@ -74,6 +76,9 @@ export function viewerFor(id: string | null | undefined): ViewerDeclaration {
   if (!v) throw new Error(`No viewer for ${id}, and no "${FALLBACK_VIEWER}" viewer declared`)
   return v
 }
+
+/** The kind, or undefined while its declaration hasn't arrived from the server. */
+export const findCanvasKind = (id: string): CanvasKindDeclaration | undefined => kinds.get(id)
 
 export function canvasKind(id: string): CanvasKindDeclaration {
   const k = kinds.get(id)

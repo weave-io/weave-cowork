@@ -1,0 +1,72 @@
+// Canvases other than artifacts (pluggable canvas, slice 2): a canvas of a kind beside a thread, with state and versions, shared by everyone
+// who sees the thread (GET /api/canvases/{id}); the kinds this server has (GET /api/canvas-kinds), declared in the kind registry; and what the
+// live line says when a canvas in a thread changes (canvas-updated), including when one is new for whoever started the thread, whose canvas
+// opens it by itself. Pure of the browser except fetch (through api.ts), so the rules are testable.
+import { reactive } from 'vue'
+import { get } from './api'
+import { canvas, openInCanvas, tabKey } from './artifacts'
+import { declareCanvasKind } from './canvas/registry'
+import { frameKind, type ServerCanvasKind } from './canvas/frame-kind'
+import { loadArtifact } from './artifacts'
+
+export interface CanvasVersion { version: number; change: 'opened' | 'changed' | 'closed'; by: number; behalf: number | null; at: number }
+export interface CanvasData {
+  id: number; kind: string; threadId: number; channelId: number; title: string; key: string | null
+  input: unknown; state: unknown; version: number; latest: number; status: 'open' | 'closed'
+  openedBy: number; behalf: number | null; by: number; at: number; versions: CanvasVersion[]
+  can: { write: boolean }
+  /** a frame kind's page, at a signed address on the artifact origin (30 minutes) */
+  frame: string | null
+  postId: number | null
+}
+/** One canvas in a thread, as the live line tells it (Canvases in a thread). `fresh` with `opensFor`: this change made it new for whoever started the thread. */
+export interface CanvasUpdate {
+  kind: string; id: number; threadId: number; channelId: number; title: string; version: number; status: string; by: number | null
+  opensFor: number | null; fresh: boolean; at: number
+}
+
+// ---- what the browser knows: each canvas's latest version, and older versions asked for (a frame's address lasts 30 minutes: asked for again after 20) ----
+const REFRESH_MS = 20 * 60 * 1000
+export const canvases = reactive({ byKey: {} as Record<string, { data: CanvasData | null; at: number }> })
+const inflight = new Map<string, Promise<CanvasData | null>>()
+const keyOf = (id: number, version: number | null) => `${id}@${version ?? 'latest'}`
+
+export function loadCanvas(id: number, version: number | null = null, force = false): Promise<CanvasData | null> {
+  const key = keyOf(id, version), have = canvases.byKey[key]
+  if (!force && have && Date.now() - have.at < REFRESH_MS) return Promise.resolve(have.data)
+  const running = inflight.get(key)
+  if (running && !force) return running
+  const p = get<CanvasData>(`/canvases/${id}${version != null ? `?version=${version}` : ''}`)
+    .then(c => { canvases.byKey[key] = { data: c, at: Date.now() }; return c })
+    .catch(() => { canvases.byKey[key] = { data: null, at: Date.now() }; return null })
+    .finally(() => { if (inflight.get(key) === p) inflight.delete(key) })
+  inflight.set(key, p)
+  return p
+}
+/** The canvas at the version a tab shows: the one picked, or the latest. */
+export const canvasData = (id: number, version: number | null = null) => canvases.byKey[keyOf(id, version)]?.data ?? null
+
+// ---- the kinds: the server's declarations, each frame kind declared in the kind registry ----
+export async function loadCanvasKinds(): Promise<ServerCanvasKind[]> {
+  try {
+    const kinds = await get<ServerCanvasKind[]>('/canvas-kinds')
+    for (const k of kinds) if (k.drawn === 'frame') declareCanvasKind(frameKind(k))
+    return kinds
+  } catch { return [] }
+}
+
+/** A canvas in a thread changed (the live line's canvas-updated). Whoever shows it gets it again, and one that's new for whoever started the
+ *  thread opens by itself for them: in the full view, if they're looking at it; from the quick look, by moving them to the full view. Returns
+ *  whether it opened (or asked to). */
+export function canvasArrived(u: CanvasUpdate, meId: number | null): boolean {
+  if (u.kind === 'artifact') { if (canvas.tabs.some(t => t.kind === 'artifact' && t.id === u.id)) void loadArtifact(u.id, true) }
+  else if (canvases.byKey[keyOf(u.id, null)] || canvas.tabs.some(t => tabKey(t) === tabKey(u))) void loadCanvas(u.id, null, true)
+  if (!u.fresh || u.opensFor == null || u.opensFor !== meId) return false
+  if (canvas.host === u.threadId) { openInCanvas(u.threadId, u.id, null, u.kind); return true }
+  if (canvas.host == null && canvas.panel === u.threadId) { canvas.request = { threadId: u.threadId, kind: u.kind, id: u.id }; return true }
+  return false
+}
+
+/** A link to a canvas in its thread (it opens the canvas there), for "Copy link". An artifact's is ?a= (canvasLink in artifacts.ts). */
+export const canvasThreadLink = (origin: string, channelId: number, rootId: number, id: number, version?: number | null) =>
+  `${origin}/c/${channelId}/threads/${rootId}?canvas=${id}${version != null ? `&v=${version}` : ''}`

@@ -1,115 +1,44 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { artifactPostArrived, canvas, canvasLink, closeCanvas, closeTab, formatSize, jsonTable, openInCanvas, parseCsv, shouldAutoOpen, shownVersion, threadArtifacts, withScheme } from './artifacts'
+import { canvas, canvasLink, closeCanvas, closeTab, formatSize, jsonTable, openInCanvas, parseCsv, shownVersion, threadCanvases, withScheme } from './artifacts'
 import type { Post } from './types'
 
-// Rosa (member 3) started thread 1; Alex is member 4. Artifact 7's card is post 9.
-const ROSA = 3, ALEX = 4, THREAD = 1
+// Artifact 7's card is post 9, in thread 1.
 const card = (o: Partial<Post> & { open?: string } = {}): Post => ({
   id: 9, channelId: 2, threadId: 1, authorId: 5, body: 'Tax APIs compared', kind: 'artifact', streaming: false, createdAt: 0, replyCount: 0, hasThread: false,
   meta: { artifactId: 7, version: 1, open: o.open ?? 'canvas', latest: { version: 1 } }, ...o,
 } as Post)
 const aTextPost = (): Post => ({ ...card(), kind: 'text' })
-const lookingAtTheFullView = () => { canvas.host = THREAD }
-const lookingAtTheQuickLook = () => { canvas.panel = THREAD }
+const aPlansCard = (canvasId: number): Post => ({ ...card(), id: 20 + canvasId, kind: 'canvas', body: 'Q1 launch', meta: { canvasId, kind: 'plan', version: 1 } })
 
 beforeEach(() => { closeCanvas(); canvas.threadId = null; canvas.host = null; canvas.panel = null; canvas.request = null })
-
-describe('shouldAutoOpen', () => {
-  it('opens a canvas card for whoever started the thread while they look at its full view', () => {
-    expect(shouldAutoOpen(card(), ROSA, THREAD, ROSA)).toBe(true)
-  })
-
-  it.each([
-    ['someone who didn\'t start the thread: they see the card', card(), ALEX, THREAD],
-    ['the starter when they aren\'t looking at the full view', card(), ROSA, null],
-    ['the starter when they look at another thread', card(), ROSA, 2],
-    ['a card that opens as a card', card({ open: 'card' }), ROSA, THREAD],
-    ['a post that isn\'t an artifact', aTextPost(), ROSA, THREAD],
-  ])('does not open for %s', (_who, post, me, looking) => {
-    expect(shouldAutoOpen(post, me, looking, ROSA)).toBe(false)
-  })
-})
-
-describe('artifactPostArrived, in the full view', () => {
-  beforeEach(lookingAtTheFullView)
-
-  it('opens nothing for a card that isn\'t new', () => {
-    expect(artifactPostArrived(card(), false, ROSA, ROSA)).toBe(false)
-  })
-
-  it('opens nothing for someone who didn\'t start the thread', () => {
-    expect(artifactPostArrived(card(), true, ALEX, ROSA)).toBe(false)
-  })
-
-  it('opens no tab for a card that isn\'t new or isn\'t the person\'s', () => {
-    artifactPostArrived(card(), false, ROSA, ROSA); artifactPostArrived(card(), true, ALEX, ROSA)
-
-    expect(canvas.tabs).toEqual([])
-  })
-
-  it('opens a new card for the starter', () => {
-    expect(artifactPostArrived(card(), true, ROSA, ROSA)).toBe(true)
-  })
-
-  it('opens a tab for the new card at the latest version', () => {
-    artifactPostArrived(card(), true, ROSA, ROSA)
-
-    expect(canvas.tabs).toEqual([{ kind: 'artifact', id: 7, version: null }])
-  })
-
-  it('makes the new card\'s tab the active one in its thread', () => {
-    artifactPostArrived(card(), true, ROSA, ROSA)
-
-    expect([canvas.threadId, canvas.active]).toEqual([1, 7])
-  })
-})
-
-describe('artifactPostArrived, in the quick look', () => {
-  beforeEach(lookingAtTheQuickLook)
-
-  it('takes nobody but the starter anywhere', () => {
-    expect(artifactPostArrived(card(), true, ALEX, ROSA)).toBe(false)
-    expect(canvas.request).toBeNull()
-  })
-
-  it('opens a new card for the starter', () => {
-    expect(artifactPostArrived(card(), true, ROSA, ROSA)).toBe(true)
-  })
-
-  it('takes the starter to the full view with the canvas', () => {
-    artifactPostArrived(card(), true, ROSA, ROSA)
-
-    expect(canvas.request).toEqual({ threadId: 1, id: 7 })
-  })
-
-  it('opens no tab in the quick look itself', () => {
-    artifactPostArrived(card(), true, ROSA, ROSA)
-
-    expect(canvas.tabs).toEqual([])
-  })
-})
 
 describe('canvas tabs', () => {
   const sevenThenEightThenSevenAgain = () => { openInCanvas(1, 7); openInCanvas(1, 8, 2); openInCanvas(1, 7, 1) }
 
-  it('keeps one tab per artifact, at the version picked', () => {
+  it('keeps one tab per canvas, at the version picked', () => {
     sevenThenEightThenSevenAgain()
 
     expect(canvas.tabs).toEqual([{ kind: 'artifact', id: 7, version: 1 }, { kind: 'artifact', id: 8, version: 2 }])
   })
 
-  it('makes an artifact opened again the active tab', () => {
+  it('makes a canvas opened again the active tab, by its kind and id', () => {
     sevenThenEightThenSevenAgain()
 
-    expect(canvas.active).toBe(7)
+    expect(canvas.active).toBe('artifact:7')
+  })
+
+  it('keeps an artifact and a plan with the same id as two tabs', () => {
+    openInCanvas(1, 7); openInCanvas(1, 7, null, 'plan')
+
+    expect([canvas.tabs.map(t => `${t.kind}:${t.id}`), canvas.active]).toEqual([['artifact:7', 'plan:7'], 'plan:7'])
   })
 
   it('moves to the next tab when the active one closes', () => {
     sevenThenEightThenSevenAgain()
 
-    closeTab(7)
+    closeTab('artifact:7')
 
-    expect(canvas.active).toBe(8)
+    expect(canvas.active).toBe('artifact:8')
   })
 
   it('starts afresh for another thread', () => {
@@ -123,7 +52,7 @@ describe('canvas tabs', () => {
   it('has no tab and none active once the last tab closes', () => {
     openInCanvas(4, 9)
 
-    closeTab(9)
+    closeTab('artifact:9')
 
     expect([canvas.tabs.length, canvas.active]).toEqual([0, null])
   })
@@ -158,11 +87,11 @@ describe('formatSize', () => {
   })
 })
 
-describe('threadArtifacts', () => {
-  it('lists each artifact in a thread once, leaving out other posts', () => {
-    const posts = [card(), { ...card(), id: 10 }, { ...card(), id: 11, meta: { artifactId: 8 } }, aTextPost()]
+describe('threadCanvases', () => {
+  it('lists each canvas in a thread once, by kind, leaving out other posts', () => {
+    const posts = [card(), { ...card(), id: 10 }, aPlansCard(7), { ...card(), id: 11, meta: { artifactId: 8 } }, aTextPost()]
 
-    expect(threadArtifacts(posts)).toEqual([7, 8])
+    expect(threadCanvases(posts)).toEqual([{ kind: 'artifact', id: 7 }, { kind: 'plan', id: 7 }, { kind: 'artifact', id: 8 }])
   })
 })
 

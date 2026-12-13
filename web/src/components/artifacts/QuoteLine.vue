@@ -6,15 +6,18 @@ import type { Post } from '@/types'
 import { canvas, openInCanvas } from '@/artifacts'
 import { threadPath } from '@/threads'
 
-// A reply written under the canvas quotes the artifact and the version its author was looking at; clicking it shows that version.
+// A reply written under the canvas quotes what its author was looking at (an artifact, or another canvas) and its version; clicking it shows
+// that version.
 const props = defineProps<{ post: Post }>()
 const router = useRouter()
 const q = computed(() => props.post.meta?.quote ?? {})
 function open() {
   const root = props.post.threadId
   if (root == null) return
-  if (canvas.host === root) openInCanvas(root, Number(q.value.artifactId), Number(q.value.version))
-  else router.push({ path: threadPath(props.post.channelId, root), query: { a: String(q.value.artifactId), v: String(q.value.version) } })
+  const kind = q.value.canvasId != null ? String(q.value.kind) : 'artifact'
+  const id = Number(q.value.canvasId ?? q.value.artifactId)
+  if (canvas.host === root) openInCanvas(root, id, Number(q.value.version), kind)
+  else router.push({ path: threadPath(props.post.channelId, root), query: { [kind === 'artifact' ? 'a' : 'canvas']: String(id), v: String(q.value.version) } })
 }
 </script>
 <template>
