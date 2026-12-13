@@ -8,9 +8,10 @@ using Microsoft.AspNetCore.SignalR.Client;
 
 namespace CoWork.Runner;
 
-public record SavedPool(string Server, long PoolId, string Name, string Token, int Slots, long MemoryMb, string? ServerId = null);
+/// <param name="Runtime">The runtime its sandboxes run on, as the admin chose it when enrolling it (<c>--runtime</c>); null is gVisor.</param>
+public record SavedPool(string Server, long PoolId, string Name, string Token, int Slots, long MemoryMb, string? ServerId = null, string? Runtime = null);
 
-/// <summary>The pools this machine serves: {server, poolId, token, slots, memory} in ~/.config/cowork-runner/pools.json (0600).</summary>
+/// <summary>The pools this machine serves: {server, poolId, token, slots, memory, runtime} in ~/.config/cowork-runner/pools.json (0600).</summary>
 public sealed class PoolConfig
 {
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -43,6 +44,9 @@ public sealed class PoolConfig
 /// connects out through the pool, which adds the thread's token (the sandbox never holds it). Everything it makes carries its labels (`cowork.pool`, `cowork.sandbox`, `cowork.thread`), and it
 /// only ever removes what carries them.
 ///
+/// The runtime: gVisor's runsc unless the admin chose another (<see cref="SandboxRuntime"/>), for the sandbox and for the short-lived
+/// containers that prepare and look at its volume. A gVisor sandbox runs in a systemd user scope that holds its limits.
+///
 /// The network: a sandbox runs with `--network none`. Its only ways out are two unix sockets of its own <see cref="EgressProxy"/>, mounted at
 /// /run/cowork: one to the server (hub, tools and gateway; the pool adds the thread token), one to an HTTP proxy that applies the project's network list. The runner inside offers
 /// them on loopback ports (<see cref="LoopbackForwarder"/>).
@@ -54,6 +58,9 @@ public sealed class PoolLink : IAsyncDisposable
     private readonly string _key;                 // <server id>-p<pool id>: names and labels are unique per server and pool
     private readonly string _root;
     private readonly string _podman;
+    private readonly string _systemdRun;
+    private readonly SandboxRuntime _runtime;
+    private const int PidsLimit = 512;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new();
     private readonly ConcurrentDictionary<string, byte> _started = new();       // sandboxes this process started and hasn't stopped
     private readonly ConcurrentDictionary<string, EgressProxy> _proxies = new();  // each running sandbox's way out
@@ -61,9 +68,9 @@ public sealed class PoolLink : IAsyncDisposable
     public event Action? Revoked;
     public Action<string> Log = Console.WriteLine;
 
-    public PoolLink(SavedPool pool, string dataRoot, string podman = "podman")
+    public PoolLink(SavedPool pool, string dataRoot, SandboxRuntime runtime, string podman = "podman", string systemdRun = "systemd-run")
     {
-        _pool = pool; _podman = podman;
+        _pool = pool; _podman = podman; _runtime = runtime; _systemdRun = systemdRun;
         _key = $"{(string.IsNullOrEmpty(pool.ServerId) ? Hash8(pool.Server.TrimEnd('/')) : Safe(pool.ServerId)[..Math.Min(8, pool.ServerId.Length)])}-p{pool.PoolId}";
         _root = Path.Combine(dataRoot, "pools", _key);
         _hub = new HubConnectionBuilder()
@@ -95,7 +102,7 @@ public sealed class PoolLink : IAsyncDisposable
             try
             {
                 await _hub.StartAsync(ct);
-                Log($"[{_pool.Name}] connected to {_pool.Server}: {_pool.Slots} slots, {_pool.MemoryMb} MB each; labels cowork.pool={_key}; data in {_root}");
+                Log($"[{_pool.Name}] connected to {_pool.Server}: {_pool.Slots} slots, {_pool.MemoryMb} MB each, {Isolation}; labels cowork.pool={_key}; data in {_root}");
                 await Hello();
                 _ = Task.Run(() => Watch(_stop.Token));
                 return true;
@@ -124,8 +131,10 @@ public sealed class PoolLink : IAsyncDisposable
         }
         var running = await Running();
         foreach (var id in running) _started.TryAdd(id, 0);
-        await _hub.InvokeAsync("Hello", new PoolHello(_pool.Slots, _pool.MemoryMb, running.ToArray()));
+        await _hub.InvokeAsync("Hello", new PoolHello(_pool.Slots, _pool.MemoryMb, running.ToArray(), _runtime.Name));
     }
+
+    private string Isolation => _runtime.IsGVisor ? "under gVisor (runsc)" : $"on {_runtime.Name}, the machine's shared kernel";
 
     private Task Report(SandboxStateReport r) => _hub.InvokeAsync("Report", r);
 
@@ -192,8 +201,9 @@ public sealed class PoolLink : IAsyncDisposable
             // no network at all: the sandbox's ways out are the two sockets of its own proxy (the server, and the project's list)
             var proxy = await OpenWay(s);
             var args = new List<string> { "run", "-d", "--name", name };
+            args.AddRange(_runtime.SandboxArgs());
             args.AddRange(labels);
-            args.AddRange(new[] { "--memory", $"{s.Limits.MemoryMb}m", "--memory-swap", $"{s.Limits.MemoryMb}m", "--pids-limit", "512" });
+            args.AddRange(new[] { "--memory", $"{s.Limits.MemoryMb}m", "--memory-swap", $"{s.Limits.MemoryMb}m", "--pids-limit", PidsLimit.ToString() });
             if (s.Limits.Cpus is { } cpus) args.AddRange(new[] { "--cpus", cpus.ToString(System.Globalization.CultureInfo.InvariantCulture) });
             args.AddRange(new[] { "--network", "none", "-v", $"{name}:/work", "-v", $"{proxy.Folder}:/run/cowork:ro" });
             // what the runner inside needs: where the server is (its loopback port onto server.sock), who it is, and the proxy for everything
@@ -205,9 +215,10 @@ public sealed class PoolLink : IAsyncDisposable
                          ("HTTP_PROXY", Proxy), ("HTTPS_PROXY", Proxy), ("http_proxy", Proxy), ("https_proxy", Proxy), ("NO_PROXY", "127.0.0.1,localhost"), ("no_proxy", "127.0.0.1,localhost") })
                 args.AddRange(new[] { "-e", $"{k}={v}" });
             args.Add(s.Template.Image);
-            await Must(_podman, TimeSpan.FromMinutes(10), args.ToArray());
+            // gVisor: the scope holds the limits (runsc can't make cgroups under rootless podman); podman's own flags only record them
+            await Must(_podman, TimeSpan.FromMinutes(10), args.ToArray(), scope: _runtime.Scope(s.Limits, PidsLimit, name, _systemdRun));
             _started[s.SandboxId] = 0;
-            Log($"[{_pool.Name}] {s.SandboxId}: {(resume ? "resumed" : "started")} {name} from {s.Template.Image}, {s.Limits.MemoryMb} MB, no network; it may reach {string.Join(", ", Hosts(s).DefaultIfEmpty("only the server"))}");
+            Log($"[{_pool.Name}] {s.SandboxId}: {(resume ? "resumed" : "started")} {name} from {s.Template.Image} {Isolation}, {s.Limits.MemoryMb} MB, no network; it may reach {string.Join(", ", Hosts(s).DefaultIfEmpty("only the server"))}");
             // a resume that found no volume started afresh: the server tells the thread, instead of claiming its workspace was kept
             await Report(new SandboxStateReport(s.SandboxId, SandboxStates.Running, resume && fresh ? SandboxReasons.WorkspaceGone : null, workspaceMs, t1.ElapsedMilliseconds));
         }
@@ -231,6 +242,7 @@ public sealed class PoolLink : IAsyncDisposable
     private async Task Prepare(SandboxSpec s, string volume, string[] labels)
     {
         var args = new List<string> { "run", "--rm" };
+        args.AddRange(_runtime.PodmanArgs());          // it runs git on the repository's files: as isolated as the sandbox
         args.AddRange(labels);
         args.AddRange(new[] { "--network", "none", "--entrypoint", "/bin/sh", "-v", $"{volume}:/work" });
         string script;
@@ -333,8 +345,9 @@ public sealed class PoolLink : IAsyncDisposable
             c=$(git rev-list --count "origin/$BASE..HEAD" 2>/dev/null || echo 0)
             echo "$d $c $(git rev-parse --abbrev-ref HEAD)"
             """;
-        var (code, o, err) = await Run(_podman, null, TimeSpan.FromMinutes(2), "run", "--rm", "--label", $"cowork.pool={_key}", "--network", "none", "--entrypoint", "/bin/sh",
-            "-v", $"{volume}:/work", "-e", $"BASE={baseBranch}", image, "-c", Script);
+        // the agent wrote this volume (its .git/config too): git runs on it as isolated as the sandbox was
+        var (code, o, err) = await Run(_podman, null, TimeSpan.FromMinutes(2), new[] { "run", "--rm" }.Concat(_runtime.PodmanArgs()).Concat(new[] {
+            "--label", $"cowork.pool={_key}", "--network", "none", "--entrypoint", "/bin/sh", "-v", $"{volume}:/work", "-e", $"BASE={baseBranch}", image, "-c", Script }).ToArray());
         if (code != 0) return $"couldn't look at its branch ({err.Trim()}), so its volume is kept";
         var parts = o.Trim().Split(' ');
         var dirty = int.TryParse(parts.ElementAtOrDefault(0), out var x) ? x : 0; var commits = int.TryParse(parts.ElementAtOrDefault(1), out var y) ? y : 0;
@@ -406,9 +419,12 @@ public sealed class PoolLink : IAsyncDisposable
 
     private static async Task<bool> Ok(string exe, params string[] args) => (await Run(exe, null, TimeSpan.FromSeconds(30), args)).Code == 0;
     private static Task Must(string exe, TimeSpan timeout, params string[] args) => Must(exe, timeout, args, null);
-    private static async Task Must(string exe, TimeSpan timeout, string[] args, Dictionary<string, string>? env)
+    /// <param name="scope">A command the call runs under (a gVisor sandbox's systemd scope), or none.</param>
+    private static async Task Must(string exe, TimeSpan timeout, string[] args, Dictionary<string, string>? env = null, string[]? scope = null)
     {
-        var (code, _, err) = await Run(exe, env, timeout, args);
+        var (code, _, err) = scope is { Length: > 0 }
+            ? await Run(scope[0], env, timeout, scope.Skip(1).Append(exe).Concat(args).ToArray())
+            : await Run(exe, env, timeout, args);
         if (code != 0) throw new InvalidOperationException($"{exe} {args[0]} failed: {err.Trim()}");
     }
 
