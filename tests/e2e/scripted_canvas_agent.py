@@ -74,11 +74,7 @@ class Turn:
 # ---- slice 1: what exists today, an artifact canvas from cowork_show ----
 
 PAGE = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Tax APIs compared</title><link rel="stylesheet" href="style.css">
-<style>
-:root { color-scheme: light dark; --bg: #fbfaf7; --text: #1d1c1a; --muted: #6b6760; --rule: #e4e1da; }
-@media (prefers-color-scheme: dark) { :root { --bg: #17171b; --text: #ecebe7; --muted: #a29e96; --rule: #2e2e35; } }
-</style></head>
+<html lang="en"><head><meta charset="utf-8"><title>Tax APIs compared</title><link rel="stylesheet" href="style.css"></head>
 <body><main>
 <h1 data-testid="report-title">Tax APIs compared</h1>
 <p class="lede">Three tax APIs for EU refunds, for Lumen Labs finance. Figures are invented for this check.</p>
@@ -87,9 +83,10 @@ PAGE = """<!doctype html>
 <tbody><tr><td>Tallyrate</td><td>Yes</td><td>€1.20</td></tr><tr><td>Levy.io</td><td>No</td><td>€0.80</td></tr><tr><td>Vatbook</td><td>Yes</td><td>€1.50</td></tr></tbody></table>
 </main></body></html>
 """
-# The colours are in the page's own <style>: CoWork's theme script can't yet switch the dark rules of a linked stylesheet in the sandboxed
-# frame (a bug, being fixed in its own session, 13 December 2026). The layout is here, so the check still proves a page brings its own files.
-STYLE = """body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, sans-serif; }
+# The page's colours and its dark rules are in its linked stylesheet, so the check proves CoWork's theme reaches a page's own files (#73).
+STYLE = """:root { color-scheme: light dark; --bg: #fbfaf7; --text: #1d1c1a; --muted: #6b6760; --rule: #e4e1da; }
+@media (prefers-color-scheme: dark) { :root { --bg: #17171b; --text: #ecebe7; --muted: #a29e96; --rule: #2e2e35; } }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, sans-serif; }
 main { max-width: 640px; margin: 0 auto; padding: 32px 24px; }
 h1 { font-size: 26px; margin: 0 0 6px; } .lede { color: var(--muted); margin: 0 0 20px; }
 img { display: block; margin: 0 0 20px; max-width: 100%; }
