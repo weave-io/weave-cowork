@@ -1,7 +1,18 @@
 #!/usr/bin/env python3
 # A tiny fake ACP agent for automated tests only (the demo uses a real harness).
 # prompt text containing PERMISSION makes it ask for permission and report the outcome; ECHO makes it echo the prompt.
-import json, sys
+# SERVE:<file> starts a program that listens on a port, in a session of its own (as OpenCode runs a dev server), and writes
+# "<pid> <port>" of it to <file>; QUIT makes the harness exit by itself in the middle of the turn, as a crash would.
+import json, subprocess, sys, time
+
+PROGRAM = r"""
+import os, socket, sys
+s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen()
+with open(sys.argv[1] + ".tmp", "w") as f: f.write(f"{os.getpid()} {s.getsockname()[1]}")
+os.rename(sys.argv[1] + ".tmp", sys.argv[1])
+while True:
+    c, _ = s.accept(); c.close()
+"""
 
 def send(o): sys.stdout.write(json.dumps(o) + "\n"); sys.stdout.flush()
 n = 0
@@ -34,6 +45,12 @@ for line in sys.stdin:
         sid = m["params"]["sessionId"]; text = m["params"]["prompt"][0]["text"]
         upd = lambda u: send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
         import os
+        if "QUIT" in text: os._exit(1)
+        if "SERVE:" in text:
+            ready = text.split("SERVE:")[1].split()[0]
+            subprocess.Popen([sys.executable, "-I", "-c", PROGRAM, ready], start_new_session=True,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            while not os.path.exists(ready): time.sleep(0.01)
         if "WRITE:" in text:                   # WRITE:<name> writes a file in the session's folder
             name = text.split("WRITE:")[1].split()[0]
             open(os.path.join(cwds[sid], name), "w").write("written in " + sid + "\n")
