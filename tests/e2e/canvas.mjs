@@ -14,7 +14,7 @@
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas.mjs
 //   PORT (default 5888), SHOTS_DIR (default docs/screens/canvas/), COWORK_CONFIGURATION (default Debug); build web/ and the server and runner first.
 import { launch, person, expect, ok, setUp, ssoJoin } from '../live/lib.mjs'
-import { scratch, REPO } from './scratch.mjs'
+import { scratch, REPO, toFullView } from './scratch.mjs'
 import { mkdirSync } from 'node:fs'
 
 const cw = scratch('canvas', 5888)
@@ -99,8 +99,7 @@ try {
   await r.click('[data-channel=checkout-app]')
   await r.fill('[data-testid=composer]', '@researcher Compare three tax APIs for EU refunds, as a report I can share with finance (canvas:show-page)')
   await r.keyboard.press('Enter')
-  await r.waitForSelector('[data-testid=thread-panel]'); await r.click('[data-testid=open-full-view]')
-  await r.waitForSelector(threadView)
+  await toFullView(r)      // or the report, opening by itself for her, takes her there first
   const [, channel, thread] = /\/c\/(\d+)\/threads\/(\d+)/.exec(new URL(r.url()).pathname)
   await s.goto(`${BASE}/c/${channel}/threads/${thread}`); await s.waitForSelector(threadView)
   ok(`Rosa and Sam are looking at the thread's full view (/c/${channel}/threads/${thread})`)

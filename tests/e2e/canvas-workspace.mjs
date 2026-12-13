@@ -14,7 +14,7 @@
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas-workspace.mjs
 //   PORT (default 5886), SHOTS_DIR (default docs/screens/canvas/), COWORK_CONFIGURATION (default Debug); build web/ and the server first.
 import { launch, person, expect, ok, setUp, ssoJoin } from '../live/lib.mjs'
-import { scratch, REPO } from './scratch.mjs'
+import { scratch, REPO, toFullView } from './scratch.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
@@ -104,10 +104,7 @@ try {
   await r.click('[data-channel=checkout-app]')
   await r.fill('[data-testid=composer]', '@researcher Tax APIs: wire Levy in behind a flag (canvas:open-changes)')
   await r.keyboard.press('Enter')
-  // the quick look opens; Rosa goes to the full view (or Changes, opening for her, already took her there)
-  await r.waitForSelector(`[data-testid=thread-panel], ${threadView}`)
-  if (!(await r.$(threadView))) await r.click('[data-testid=open-full-view]', { timeout: 10000 }).catch(() => {})
-  await r.waitForSelector(threadView)
+  await toFullView(r)      // or Changes, opening by itself for her, takes her there first
   const [, channel, thread] = /\/c\/(\d+)\/threads\/(\d+)/.exec(new URL(r.url()).pathname)
   await s.goto(`${BASE}/c/${channel}/threads/${thread}`); await s.waitForSelector(threadView)
   await answered(r, 'Changes is beside the thread')

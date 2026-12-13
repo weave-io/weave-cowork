@@ -11,7 +11,7 @@
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas-packages.mjs
 //   PORT (default 5887), SHOTS_DIR (default docs/screens/canvas/), COWORK_CONFIGURATION (default Debug); build web/ and the server first.
 import { launch, person, expect, ok, setUp, ssoJoin } from '../live/lib.mjs'
-import { scratch, REPO } from './scratch.mjs'
+import { scratch, REPO, toFullView } from './scratch.mjs'
 import { mkdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
@@ -148,7 +148,7 @@ try {
   await r.click('[data-channel=checkout-app]')
   await r.fill('[data-testid=composer]', '@researcher Keep a board for the launch, so Sam and I can move things along (canvas:open-board)')
   await r.keyboard.press('Enter')
-  await r.waitForSelector('[data-testid=thread-panel]'); await r.click('[data-testid=open-full-view]'); await r.waitForSelector(threadView)
+  await toFullView(r)      // or the board, opening by itself for her, takes her there first
   const [, channel, thread] = /\/c\/(\d+)\/threads\/(\d+)/.exec(new URL(r.url()).pathname)
   await s.goto(`${BASE}/c/${channel}/threads/${thread}`); await s.waitForSelector(threadView)
   await answered(r, 'The board Launch board is beside the thread')
