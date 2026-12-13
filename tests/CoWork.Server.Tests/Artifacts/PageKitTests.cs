@@ -41,6 +41,32 @@ public class PageKitTests
         Assert.Equal(latin1[..4], page[..4]);
     }
 
+    /// <summary>A page's frame has an opaque origin, so its own style sheets are cross-origin to it; loaded with CORS, the scheme script can read
+    /// their prefers-color-scheme rules.</summary>
+    [Theory]
+    [InlineData("<link rel=stylesheet href=style.css>", "<link crossorigin=\"anonymous\" rel=stylesheet href=style.css>")]
+    [InlineData("<LINK href='a.css' REL=\"Stylesheet\"/>", "<LINK crossorigin=\"anonymous\" href='a.css' REL=\"Stylesheet\"/>")]
+    [InlineData("<link\n  rel=\"alternate stylesheet\" href=b.css>", "<link crossorigin=\"anonymous\"\n  rel=\"alternate stylesheet\" href=b.css>")]
+    public void WithScheme_LoadsThePagesStyleSheetsWithCors(string link, string loaded)
+    {
+        var page = WithScheme($"<head>{link}</head><body></body>");
+
+        Assert.StartsWith($"<head>{loaded}</head>", page);
+    }
+
+    [Theory]
+    [InlineData("<link rel=stylesheet crossorigin=use-credentials href=style.css>")]
+    [InlineData("<link rel=stylesheet crossorigin href=style.css>")]
+    [InlineData("<link rel=icon href=icon.png>")]
+    [InlineData("<link rel=preload href=style.css as=style>")]
+    [InlineData("<linker rel=stylesheet>")]
+    public void WithScheme_LeavesOtherLinksAsTheyAre(string link)
+    {
+        var page = WithScheme($"<head>{link}</head><body></body>");
+
+        Assert.StartsWith($"<head>{link}</head>", page);
+    }
+
     [Fact]
     public void SchemeScript_IsAscii()
     {
