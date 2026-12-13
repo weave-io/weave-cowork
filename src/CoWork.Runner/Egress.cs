@@ -8,7 +8,8 @@ namespace CoWork.Runner;
 /// A sandbox's only ways out (docs/architecture/provisioning.html, "the egress proxy"). The sandbox runs with no network at all; the pool gives
 /// it a folder with two unix sockets:
 /// <list type="bullet">
-/// <item><c>server.sock</c>: a plain pipe to the CoWork server (its hub and its model gateway are always allowed);</item>
+/// <item><c>server.sock</c>: the CoWork server (its hub, its tools and its model gateway are always allowed), through a <see cref="ServerForwarder"/>
+/// that adds the sandbox's thread token to every request, so the sandbox never holds it;</item>
 /// <item><c>proxy.sock</c>: an HTTP proxy (CONNECT for https, absolute URLs for http) that lets through only the hosts on the sandbox's list,
 /// refuses anything else with 403 and reports the refusal, and opens a host once or for the rest of the thread when someone allows it.</item>
 /// </list>
@@ -17,7 +18,8 @@ namespace CoWork.Runner;
 public sealed class EgressProxy : IAsyncDisposable
 {
     private readonly string _dir;
-    private readonly string _serverHost; private readonly int _serverPort;
+    private readonly string _server; private readonly string _threadToken;
+    private ServerForwarder? _toServer;
     private readonly Func<string, int, Task> _refused;
     private readonly HashSet<string> _hosts = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, int> _once = new(StringComparer.OrdinalIgnoreCase);
@@ -29,20 +31,22 @@ public sealed class EgressProxy : IAsyncDisposable
     /// <param name="dir">The folder mounted into the sandbox (made here, 0755; the sockets are 0666 so the sandbox's user can connect).</param>
     /// <param name="hosts">Hosts it may reach: exact names, or <c>*.example.com</c> for any name under it.</param>
     /// <param name="refused">Called (at most once a minute per host) when a host is refused.</param>
-    public EgressProxy(string dir, string serverHost, int serverPort, IEnumerable<string> hosts, Func<string, int, Task> refused)
+    /// <param name="server">The CoWork server's URL, as the pool reaches it (http or https).</param>
+    /// <param name="threadToken">The sandbox's thread token: added to every request through server.sock, and never given to the sandbox.</param>
+    public EgressProxy(string dir, string server, string threadToken, IEnumerable<string> hosts, Func<string, int, Task> refused)
     {
-        _dir = dir; _serverHost = serverHost; _serverPort = serverPort; _refused = refused;
+        _dir = dir; _server = server; _threadToken = threadToken; _refused = refused;
         lock (_hosts) foreach (var h in hosts) _hosts.Add(h.Trim().TrimEnd('.'));
     }
 
     public string Folder => _dir;
     public const string ServerSocket = "server.sock", ProxySocket = "proxy.sock";
 
-    public void Start()
+    public async Task Start()
     {
         Directory.CreateDirectory(_dir);
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(_dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-        Listen(Path.Combine(_dir, ServerSocket), ToServer);
+        _toServer = await ServerForwarder.Start(Path.Combine(_dir, ServerSocket), _server, _threadToken, Log);
         Listen(Path.Combine(_dir, ProxySocket), Proxy);
     }
 
@@ -87,13 +91,6 @@ public sealed class EgressProxy : IAsyncDisposable
                 _ = Task.Run(async () => { try { await handle(c); } catch { } finally { c.Dispose(); } });
             }
         });
-    }
-
-    private async Task ToServer(Socket c)
-    {
-        using var up = new TcpClient();
-        await up.ConnectAsync(_serverHost, _serverPort, _stop.Token);
-        await Pipe(new NetworkStream(c, false), up.GetStream(), ReadOnlyMemory<byte>.Empty);
     }
 
     private async Task Proxy(Socket c)
@@ -190,12 +187,12 @@ public sealed class EgressProxy : IAsyncDisposable
         await Task.WhenAny(t1, t2);
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _stop.Cancel();
         lock (_listeners) foreach (var s in _listeners) s.Dispose();
+        if (_toServer is not null) await _toServer.DisposeAsync();
         try { foreach (var f in new[] { ServerSocket, ProxySocket }) File.Delete(Path.Combine(_dir, f)); } catch { }
-        return ValueTask.CompletedTask;
     }
 }
 

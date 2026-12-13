@@ -75,7 +75,7 @@ model {
       egress = part 'Egress proxy' {
         description "a sandbox's only ways out: one per sandbox, inside the pool process (Runner/Egress.cs)"
         serverSock = part 'server.sock' {
-          description 'a pipe to the server: hub, /mcp, /gateway, uploads'
+          description "HTTP to the server at its own URL (http or https): hub, /mcp, /gateway, uploads, each with the sandbox's thread token added on the pool host, so nothing inside holds it (Runner/ServerForwarder.cs)"
         }
         proxySock = part 'proxy.sock' {
           description 'CONNECT and http://, listed hosts only; otherwise 403 and a report'
@@ -129,6 +129,8 @@ model {
   cowork.sandboxing.poolProcess.startSandbox -> cowork.sandboxing.poolProcess.mirrors 'copies onto the thread branch'
   cowork.sandboxing.poolProcess.mirrors -> repoHost 'clone --mirror, fetch'
   cowork.sandboxing.poolProcess.startSandbox -> cowork.sandboxing.egress 'one per sandbox, at /run/cowork'
+  cowork.sandboxing.poolProcess.startSandbox -> cowork.sandboxing.egress.serverSock "the sandbox's thread token, kept on the pool host"
+  cowork.sandboxing.egress.serverSock -> cowork.runners.runnerHub '/hubs/runner, the thread token added'
   cowork.sandboxing.egress.serverSock -> cowork.sandboxing.gateway '/gateway/v1'
   cowork.sandboxing.egress.serverSock -> cowork.tools '/mcp'
   cowork.sandboxing.egress.proxySock -> repoHost 'listed hosts only'

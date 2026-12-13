@@ -3,7 +3,7 @@ using CoWork.Runner.Acp;
 
 namespace CoWork.Runner.Tests.Sandboxing;
 
-/// <summary>In a sandbox, OpenCode gets the model gateway as its only model provider, and the thread token by name, not by value.</summary>
+/// <summary>In a sandbox, OpenCode gets the model gateway as its only model provider, and no thread token: the pool host adds it.</summary>
 public class GatewayConfigTests : IDisposable
 {
     readonly string _home = Path.Combine(Path.GetTempPath(), $"cowork-sb-{Guid.NewGuid():N}");
@@ -40,9 +40,9 @@ public class GatewayConfigTests : IDisposable
     }
 
     [Fact]
-    public void WriteOpenCode_NamesTheThreadTokenInsteadOfHoldingIt()
+    public void WriteOpenCode_GivesTheKeyThePoolReplacesInsteadOfTheThreadToken()
     {
-        Assert.Equal("{env:COWORK_THREAD_TOKEN}", TheGatewayProvider().GetProperty("options").GetProperty("apiKey").GetString());
+        Assert.Equal(ServerForwarder.SandboxCredential, TheGatewayProvider().GetProperty("options").GetProperty("apiKey").GetString());
     }
 
     [Fact]

@@ -97,7 +97,7 @@ model {
     description '''
       Server to runner: Deliver (DeliverMessage), PermissionAnswer (PermissionAnswerMsg), CollectArtifact, Revoked.
       Runner to server: Stream (StreamEvent), RequestPermission (PermissionRequestMsg). Uploads: POST /api/runner/artifacts/{requestId}.
-      A personal agent's runner connects directly; a sandbox's runner connects through server.sock.
+      A personal agent's runner connects directly; a sandbox's runner connects through server.sock, which adds its thread token.
     '''
     link https://github.com/weave-io/weave-cowork/blob/main/src/CoWork.Contracts/Protocol.cs 'Protocol.cs'
   }
@@ -108,7 +108,7 @@ model {
   cowork.runners.runnerHub -> cowork.conversation.dispatcher.connections 'connected, dropped'
   cowork.conversation.dispatcher.route -> cowork.runners.runnerHub 'which runner is connected (RunnerRegistry)'
   cowork.sandboxing.sandboxes.lifecycle -> cowork.runners.runnerHub "cuts a suspended sandbox's connection"
-  cowork.sandboxing.poolProcess.startSandbox -> cowork.runners.runner 'podman run cowork-runner sandbox; thread token in its environment'
+  cowork.sandboxing.poolProcess.startSandbox -> cowork.runners.runner 'podman run cowork-runner sandbox; no secret inside'
   cowork.sandboxing.poolProcess.startSandbox -> cowork.runners.workspaces "the sandbox's volume"
 
   // Inside the runner
@@ -133,11 +133,11 @@ model {
   }
   harness -[contract]-> cowork.tools.caller 'CoWork tools' {
     technology 'MCP over HTTP, POST /mcp: initialize, tools/list, tools/call'
-    description "A sandbox's harness: its thread token, through 127.0.0.1:3129 and server.sock. A personal agent's harness: the local tools relay, with a credential for its own thread, or the stdio bridge."
+    description "A sandbox's harness: through 127.0.0.1:3129 and server.sock, which adds the thread token on the pool host. A personal agent's harness: the local tools relay, with a credential for its own thread, or the stdio bridge."
   }
   harness -[contract]-> cowork.sandboxing.gateway.tokenCheck 'model calls (sandboxes only)' {
     technology 'OpenAI chat completions: /gateway/v1/chat/completions, /gateway/v1/models'
-    description 'The thread token as the key, through 127.0.0.1:3129. 401, 402 budget_exceeded, 503 no provider.'
+    description 'The thread token as the key, added by server.sock on the pool host (the harness is given a placeholder), through 127.0.0.1:3129. 401, 402 budget_exceeded, 503 no provider.'
   }
   harness -> modelProvider "personal agent: its owner's own sign-in; not counted in a budget"
   harness -> cowork.runners.runner.relay 'personal agent: CoWork tools'

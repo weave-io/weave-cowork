@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using CoWork.Contracts;
+using CoWork.Runner.Tests.Support;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -32,7 +33,18 @@ public class PoolLinkTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Create_SentTwiceForTheSameSandbox_LeavesOneContainerStartedWithTheLatestToken()
+    public async Task Create_ASandbox_StartsItsContainerWithoutTheThreadToken()
+    {
+        var pool = await APoolConnectedToTheServer();
+
+        await Send(new CreateSandbox(ASpec("sb-7", token: "first-token")));
+        await _heard.NextReport();
+
+        Assert.DoesNotContain("first-token", File.ReadAllText(Path.Combine(_dir, "podman", "containers", PoolLink.ContainerName(pool.Key, "sb-7"))));
+    }
+
+    [Fact]
+    public async Task Create_SentTwiceForTheSameSandbox_LeavesOneContainer()
     {
         var pool = await APoolConnectedToTheServer();
         await Send(new CreateSandbox(ASpec("sb-7", token: "first-token")));
@@ -44,7 +56,21 @@ public class PoolLinkTests : IAsyncDisposable
         Assert.Equal(SandboxStates.Running, second.State);
         var container = Assert.Single(Directory.GetFiles(Path.Combine(_dir, "podman", "containers")));
         Assert.Equal(PoolLink.ContainerName(pool.Key, "sb-7"), Path.GetFileName(container));
-        Assert.Contains("token=second-token", File.ReadAllLines(container));
+    }
+
+    [Fact]
+    public async Task Create_SentTwiceForTheSameSandbox_AddsTheLatestTokenToWhatTheSandboxSendsTheServer()
+    {
+        var pool = await APoolConnectedToTheServer();
+        await Send(new CreateSandbox(ASpec("sb-7", token: "first-token")));
+        await _heard.NextReport();
+        await Send(new CreateSandbox(ASpec("sb-7", token: "second-token")));
+        await _heard.NextReport();
+        using var sandbox = InsideTheSandbox.AClient(TheServerSocketOf(pool, "sb-7"));
+
+        var token = await sandbox.GetStringAsync("/who");
+
+        Assert.Equal("Bearer second-token", token);
     }
 
     [Fact]
@@ -98,6 +124,7 @@ public class PoolLinkTests : IAsyncDisposable
         b.Services.AddSingleton(_heard);
         _server = b.Build();
         _server.MapHub<StandInPoolHub>("/hubs/pool");
+        _server.MapGet("/who", (Microsoft.AspNetCore.Http.HttpContext ctx) => ctx.Request.Headers.Authorization.ToString());
         await _server.StartAsync();
         var url = _server.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
 
@@ -107,6 +134,8 @@ public class PoolLinkTests : IAsyncDisposable
         await _heard.Hellos.Reader.ReadAsync(cts.Token);
         return _pool;
     }
+
+    string TheServerSocketOf(PoolLink pool, string sandboxId) => Path.Combine(_dir, "pools", pool.Key, "sockets", sandboxId, EgressProxy.ServerSocket);
 
     Task Send(CreateSandbox c) => Send("CreateSandbox", c);
     Task Send(string command, object message) => _server!.Services.GetRequiredService<IHubContext<StandInPoolHub>>().Clients.All.SendAsync(command, message);
@@ -140,7 +169,7 @@ public class PoolLinkTests : IAsyncDisposable
                   create) touch "$S/volumes/${@: -1}"; exit 0 ;;
                 esac; exit 125 ;;
               run)
-                shift; name=""; pool=""; sandbox=""; detached=0
+                shift; all="$*"; name=""; pool=""; sandbox=""; detached=0
                 while [ $# -gt 0 ]; do
                   case "$1" in
                     -d) detached=1 ;;
@@ -151,7 +180,7 @@ public class PoolLinkTests : IAsyncDisposable
                 [ "$detached" = 1 ] || exit 0
                 f="$S/containers/$name"
                 if [ -f "$f" ]; then echo "Error: the container name \"$name\" is already in use" >&2; exit 125; fi
-                printf 'pool=%s\nsandbox=%s\ntoken=%s\nstate=running\n' "$pool" "$sandbox" "$COWORK_THREAD_TOKEN" > "$f"; exit 0 ;;
+                printf 'pool=%s\nsandbox=%s\nargs=%s\nenv=%s\nstate=running\n' "$pool" "$sandbox" "$all" "$(env)" > "$f"; exit 0 ;;
             esac
             echo "stand-in podman: $* isn't supported" >&2; exit 125
             """);
