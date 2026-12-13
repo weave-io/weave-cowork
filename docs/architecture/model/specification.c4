@@ -63,4 +63,16 @@ specification {
 
   tag proposed
   color violet #7c3aed
+
+  // The event model's kinds (AGENTS.md, "Designing with an event model"), on parts. Events aren't parts: they are the
+  // labels of relationships into cowork.events, named exactly. "view" is a LikeC4 keyword, so a view is #projection.
+  tag command {
+    color sky
+  }
+  tag projection {
+    color green
+  }
+  tag automation {
+    color violet
+  }
 }
