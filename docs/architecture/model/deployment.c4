@@ -14,6 +14,7 @@ deployment {
     instanceOf cowork.voice
     instanceOf cowork.tools
     instanceOf cowork.events
+    instanceOf cowork.connections
     instanceOf cowork.sandboxing.sandboxes
     instanceOf cowork.sandboxing.pools
     instanceOf cowork.sandboxing.gateway

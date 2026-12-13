@@ -20,7 +20,7 @@ The views worth knowing:
 
 | View | What it shows |
 |------|---------------|
-| CoWork: the context map | the eight contexts, the web app, CoWork tools, the harness and the outside services |
+| CoWork: the context map | the nine contexts, the web app, CoWork tools, the harness and the outside services |
 | One per context, and per part with parts | what it's made of, and what reaches it from outside |
 | Contracts | only the agreed contracts: routes, hub methods, protocol records |
 | Shortcuts across contexts | where a context reads or writes another's tables or calls its classes (red, dotted) |

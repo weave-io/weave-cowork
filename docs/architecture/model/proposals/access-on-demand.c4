@@ -5,7 +5,8 @@
 // (PermissionRequested, PermissionGranted, WorkspaceAdded) never change.
 // Built so far, and so no longer in the diff: decision 8, the pool host adds the thread token (server.sock in
 // contexts/sandboxing.c4; nothing in the sandbox holds a secret); decision 9, the podman pool runs sandboxes under gVisor
-// by default (the pool process in contexts/sandboxing.c4, the pool host in deployment.c4).
+// by default (the pool process in contexts/sandboxing.c4, the pool host in deployment.c4); and the Connections context with the company's
+// connections, the connection kinds' interface with GitHub's app, and the Connections screen (contexts/connections.c4).
 
 diff accessOnDemand 'Access on demand: a task asks for what it needs' {
   description '''
@@ -31,32 +32,14 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
   }
 
   add {
-    extend cowork {
-      connections = context 'Connections' {
+    extend cowork.connections.connectionList.kinds {
+      mcpKind = part 'MCP kind' {
         #proposed
-        description 'what CoWork may act on outside, for whom, and how long: connections, access per task, and the gateways that enforce it'
+        description 'one kind for every tool with a hosted MCP server and OAuth, by configuration: Linear with CoWork’s app acting as itself, Notion with a workspace owner’s MCP token, HubSpot'
+      }
+    }
 
-        connectionList = part 'Connections' {
-          #proposed
-          description "the company's account in an outside service, added once by an admin and connected as the company (an app install or a company token); agents act through it as CoWork"
-          connect = part 'Connect, Disconnect' {
-            #proposed #command
-            description 'admins only: ConnectionAdded, ConnectionRemoved in connection-{id}: who, which kind; never the secret'
-          }
-          kinds = part 'Connection kinds' {
-            #proposed
-            description 'one interface, so no vendor in the server: a git host kind (GitHub first, CoWork’s app on an organisation) and an MCP kind (Linear with CoWork’s app acting as itself, Notion with a workspace owner’s MCP token, HubSpot) by configuration'
-          }
-          reach = part 'What connections reach' {
-            #proposed #projection
-            description 'each live connection, and how to ask its kind what it reaches'
-          }
-          secrets = store 'Connection secrets' {
-            #proposed
-            description "the app key and OAuth tokens, encrypted under the server's key ring like the model provider key"
-          }
-        }
-
+    extend cowork.connections {
         access = part 'Access' {
           #proposed
           description 'one task may use one resource at one level (read or write) through one connection, until the task ends; its events in access-{thread}-{agent}'
@@ -120,7 +103,6 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
             description 'OutsideToolCalled: agent, on whose behalf, task, tool; no secrets'
           }
         }
-      }
     }
 
     extend cowork.tools {
@@ -134,31 +116,12 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
       }
     }
 
-    extend cowork.web {
-      connectionsScreen = part 'Connections screen' {
-        #proposed
-        description "an admin connects the company's GitHub, Linear, Notion …; a lead picks what a project gets in its settings"
-      }
-    }
-
     outsideTools = external 'Outside tools' {
       #proposed
       description 'Linear, Notion, HubSpot …: each runs a hosted MCP server with OAuth'
     }
 
-    // Connecting
-    cowork.web.connectionsScreen -[contract]-> cowork.connections.connectionList.connect 'Connect, Disconnect (proposed)' {
-      technology 'HTTP GET /api/connections/{kind}/authorize, GET /api/connections/callback, DELETE /api/connections/{id}'
-      description "Admins only. The browser does the app install or the OAuth; the server keeps the tokens."
-    }
-    cowork.connections.connectionList.connect -> cowork.connections.connectionList.kinds 'authorize, exchange the code'
-    cowork.connections.connectionList.connect -> cowork.connections.connectionList.secrets 'tokens, encrypted'
-    cowork.connections.connectionList.connect -> cowork.events 'ConnectionAdded, ConnectionRemoved'
-    cowork.events.inlineProjections -> cowork.connections.connectionList.reach 'ConnectionAdded, ConnectionRemoved'
-    cowork.connections.connectionList.kinds -[contract]-> repoHost 'a repository host kind (proposed)' {
-      technology 'GitHub first: app installation, POST /app/installations/{id}/access_tokens with repositories and permissions'
-      description 'Other hosts (GitLab, Azure DevOps) are other kinds behind the same interface.'
-    }
+    // Connecting an outside tool
     cowork.connections.connectionList.kinds -[contract]-> outsideTools 'MCP with OAuth (proposed)' {
       technology 'OAuth 2.1 code + PKCE, refresh, resource indicators (RFC 8707); MCP over HTTP'
     }

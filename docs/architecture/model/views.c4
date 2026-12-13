@@ -3,9 +3,9 @@
 views {
   view index {
     title 'CoWork: the context map'
-    description 'The eight bounded contexts and what passes between them. The web app talks to every context: drill into it, or open Contracts. Drill into any context.'
+    description 'The nine bounded contexts and what passes between them. The web app talks to every context: drill into it, or open Contracts. Drill into any context.'
     include person, harness, cowork.web, cowork.tools
-    include cowork.identity, cowork.conversation, cowork.agents, cowork.projects, cowork.sandboxing, cowork.runners, cowork.artifacts, cowork.voice
+    include cowork.identity, cowork.conversation, cowork.agents, cowork.projects, cowork.sandboxing, cowork.runners, cowork.artifacts, cowork.voice, cowork.connections
     include signInProvider, modelProvider, mediaServer, repoHost
     exclude * -> * where kind is crossing
     exclude cowork.web -> *
@@ -17,7 +17,7 @@ views {
     title 'Contracts'
     description 'Only the agreed contracts: routes, hub methods, protocol records. Each side can change freely as long as its contract holds.'
     include cowork.web, harness, cowork.tools, cowork.identity, cowork.conversation, cowork.agents, cowork.projects,
-      cowork.sandboxing, cowork.runners, cowork.artifacts, cowork.voice, signInProvider, mediaServer
+      cowork.sandboxing, cowork.runners, cowork.artifacts, cowork.voice, cowork.connections, signInProvider, mediaServer, repoHost
     exclude * -> * where kind is not contract
   }
 
@@ -124,6 +124,16 @@ views {
   }
 
   // Sandboxing
+  // Connections
+  view connections of cowork.connections {
+    title 'Connections'
+    include *
+  }
+  view connectionList of cowork.connections.connectionList {
+    title 'Connections: the company’s accounts'
+    include *
+  }
+
   view sandboxing of cowork.sandboxing {
     title 'Sandboxing'
     include *

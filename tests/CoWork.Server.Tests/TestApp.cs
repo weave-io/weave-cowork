@@ -33,8 +33,10 @@ public sealed class TestApp : WebApplicationFactory<Program>
     /// <param name="existingDb">Start a second server on a database another one left behind (a restart); it isn't deleted on dispose.</param>
     /// <param name="sso">false: a server nobody set a sign-in provider up for.</param>
     /// <param name="keyRing">The key ring folder another server left behind (a restart on a copy of its database).</param>
-    public TestApp(bool voice = false, string? existingDb = null, bool sso = true, string? keyRing = null)
+    /// <param name="settings">More configuration, as environment variables (COWORK_GITHUB__APIURL …), for this server only.</param>
+    public TestApp(bool voice = false, string? existingDb = null, bool sso = true, string? keyRing = null, IReadOnlyDictionary<string, string>? settings = null)
     {
+        foreach (var (k, v) in settings ?? new Dictionary<string, string>()) Environment.SetEnvironmentVariable(k, v);
         _owns = existingDb is null;
         DbPath = existingDb ?? Path.Combine(Path.GetTempPath(), $"cowork-test-{Guid.NewGuid():N}.db");
         Environment.SetEnvironmentVariable("COWORK_DB", DbPath);
@@ -51,6 +53,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
         _ = Server;
         foreach (var k in new[] { "COWORK_OIDC__AUTHORITY", "COWORK_OIDC__CLIENTID", "COWORK_OIDC__CLIENTSECRET" }) Environment.SetEnvironmentVariable(k, null);
         Environment.SetEnvironmentVariable("LIVEKIT_API_KEY", null); Environment.SetEnvironmentVariable("LIVEKIT_API_SECRET", null); Environment.SetEnvironmentVariable("LIVEKIT_URL", null);
+        foreach (var k in (settings ?? new Dictionary<string, string>()).Keys) Environment.SetEnvironmentVariable(k, null);
     }
 
     public SqliteConnection Sql() { var c = new SqliteConnection($"Data Source={DbPath}"); c.Open(); return c; }

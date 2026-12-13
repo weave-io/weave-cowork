@@ -70,7 +70,8 @@ public sealed class ServerSecrets(IDataProtectionProvider dataProtection, ILogge
         foreach (var key in c.Query<string>("SELECT key FROM server_secrets"))
             if (Read(c, key).Unreadable)
                 log.LogError("A server secret can't be read with the key ring in {KeyRing}: the key ring it was saved with was lost or replaced. " +
-                    "Put that key ring back from a backup, or enter the secret again: {Secret}.", keyRing, WhereToEnterIt.GetValueOrDefault(key, key));
+                    "Put that key ring back from a backup, or enter the secret again: {Secret}.", keyRing,
+                    WhereToEnterIt.GetValueOrDefault(key, key.StartsWith("connection_kind_") ? $"the private key of {key[16..]}'s app, in Connections" : key));
     }
 }
 
