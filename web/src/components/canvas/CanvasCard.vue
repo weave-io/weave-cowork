@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { FileDiff, ListChecks, PanelsTopLeft } from 'lucide-vue-next'
+import { FileDiff, Globe, ListChecks, PanelsTopLeft } from 'lucide-vue-next'
 import { findCanvasKind } from '@/canvas'
 import type { Post } from '@/types'
 import { canvas, isActive, openInCanvas } from '@/artifacts'
@@ -17,8 +17,8 @@ const router = useRouter()
 const m = computed(() => props.post.meta ?? {})
 const id = computed(() => Number(m.value.canvasId))
 const kind = computed(() => String(m.value.kind ?? 'canvas'))
-const icon = computed(() => kind.value === 'plan' ? ListChecks : kind.value === 'changes' ? FileDiff : PanelsTopLeft)
-// a live kind (Changes) has no versions: it says live in their place
+const icon = computed(() => kind.value === 'plan' ? ListChecks : kind.value === 'changes' ? FileDiff : kind.value === 'preview' ? Globe : PanelsTopLeft)
+// a live kind (Changes, Preview) has no versions: it says live in their place
 const live = computed(() => findCanvasKind(kind.value)?.live === true)
 const on = computed(() => canvas.threadId === props.post.threadId && isActive(kind.value, id.value))
 const when = computed(() => m.value.at ? new Date(m.value.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '')
