@@ -80,10 +80,11 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
     <template v-if="view">
       <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-[12.5px] text-muted">
         <b class="min-w-0 truncate text-[13.5px] font-semibold text-text" data-testid="canvas-title">{{ view.title }}</b>
-        <select v-model.number="picked" class="h-7 rounded-[7px] border border-border bg-main-bg px-2 text-[12px] text-text" aria-label="Version" data-testid="canvas-version">
+        <span v-if="view.live" class="inline-flex items-center gap-[5px] rounded-full bg-running/14 px-2 text-[12px] leading-5 whitespace-nowrap text-running-text" data-testid="canvas-live"><span class="live-glyph" aria-hidden="true"><i /><i /><i /><i /></span>live</span>
+        <select v-else v-model.number="picked" class="h-7 rounded-[7px] border border-border bg-main-bg px-2 text-[12px] text-text" aria-label="Version" data-testid="canvas-version">
           <option v-for="x in view.versions" :key="x.version" :value="x.version">{{ x.label }}</option>
         </select>
-        <span class="whitespace-nowrap">by {{ view.by }}</span>
+        <span class="whitespace-nowrap" data-testid="canvas-byline">{{ view.byline ?? `by ${view.by}` }}</span>
         <span class="ml-auto flex items-center gap-1">
           <Button v-if="!isPhone" variant="outline" size="toolbar" :aria-label="canvas.full ? 'Leave full screen' : 'Full screen'" :title="canvas.full ? 'Leave full screen' : 'Full screen'" data-testid="canvas-full" @click="canvas.full = !canvas.full">
             <Minimize2 v-if="canvas.full" :size="14" /><Maximize2 v-else :size="14" /></Button>
@@ -104,7 +105,7 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
           <input ref="ask$" v-model="text" class="min-w-0 flex-1 border-0 bg-transparent text-sm text-text outline-none placeholder:text-muted" :placeholder="`Ask ${view.agent} to change this…`" :aria-label="`Ask ${view.agent} to change this`" data-testid="canvas-ask" />
           <Button type="submit" size="icon-sm" class="size-7 rounded-full" :disabled="!text.trim() || sending" aria-label="Send" data-testid="canvas-send"><ArrowUp :size="15" /></Button>
         </div>
-        <div class="px-2 text-[12px] text-muted" :class="error && 'text-error-text'">{{ error || `Goes into the thread as your reply, quoting “${view.title}” v${view.version}.` }}</div>
+        <div class="px-2 text-[12px] text-muted" :class="error && 'text-error-text'">{{ error || `Goes into the thread as your reply, quoting “${view.title}” ${view.live ? 'as it is now' : `v${view.version}`}.` }}</div>
       </form>
     </template>
     <div v-else class="grid flex-1 place-items-center"><Spinner /></div>
