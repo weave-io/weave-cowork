@@ -31,6 +31,12 @@ public sealed class FakeGitHub : IAsyncDisposable
     /// <summary>Every installation token handed out: the token, the repositories and the permissions it was narrowed to.</summary>
     public readonly ConcurrentQueue<(string Token, string[]? Repositories, JsonObject Permissions)> Minted = new();
 
+    /// <summary>Every git request that reached it: method, path, Authorization, body.</summary>
+    public readonly ConcurrentQueue<(string Method, string Path, string Authorization, byte[] Body)> Git = new();
+
+    static byte[] Pkt(string line) => Pkt(Encoding.UTF8.GetBytes(line));
+    static byte[] Pkt(byte[] payload) => Encoding.ASCII.GetBytes((payload.Length + 4).ToString("x4")).Concat(payload).ToArray();
+
     FakeGitHub(WebApplication app) { _app = app; }
 
     public static async Task<FakeGitHub> Start()
@@ -60,6 +66,31 @@ public sealed class FakeGitHub : IAsyncDisposable
             var bearer = ctx.Request.Headers.Authorization.ToString().Replace("Bearer ", "");
             if (!me.Minted.Any(m => m.Token == bearer)) return Results.Json(new { message = "Bad credentials" }, statusCode: 401);
             return Results.Json(new { total_count = Repositories.Length, repositories = Repositories.Select(r => new { name = r, full_name = $"{Organisation}/{r}", @private = true, default_branch = "main" }) });
+        });
+        // git smart HTTP for lumen-labs' repositories: it remembers what came (and with which credential) and answers as GitHub would
+        app.Map("/{owner}/{repo}/{**rest}", async (string owner, string repo, string rest, HttpContext ctx) =>
+        {
+            using var ms = new MemoryStream();
+            await ctx.Request.Body.CopyToAsync(ms);
+            me.Git.Enqueue((ctx.Request.Method, $"/{owner}/{repo}/{rest}{ctx.Request.QueryString}", ctx.Request.Headers.Authorization.ToString(), ms.ToArray()));
+            if (rest == "info/refs")
+            {
+                var service = ctx.Request.Query["service"].ToString();
+                ctx.Response.ContentType = $"application/x-{service}-advertisement";
+                await ctx.Response.Body.WriteAsync(Pkt($"# service={service}\n").Concat("0000"u8.ToArray()).Concat(Pkt($"{new string('a', 40)} refs/heads/main\0report-status side-band-64k\n")).Concat("0000"u8.ToArray()).ToArray());
+                return;
+            }
+            if (rest == "git-receive-pack")
+            {
+                // report-status in side band 1: every update it was sent is "ok"
+                var refs = Encoding.UTF8.GetString(ms.ToArray()).Split('\n').Select(l => l.Length > 4 ? l[4..].Split('\0')[0].Split(' ') : []).Where(p => p.Length == 3).Select(p => p[2]);
+                var report = Pkt("unpack ok\n").Concat(refs.SelectMany(r => Pkt($"ok {r}\n"))).Concat("0000"u8.ToArray()).ToArray();
+                ctx.Response.ContentType = "application/x-git-receive-pack-result";
+                await ctx.Response.Body.WriteAsync(Pkt(new byte[] { 1 }.Concat(report).ToArray()).Concat("0000"u8.ToArray()).ToArray());
+                return;
+            }
+            ctx.Response.ContentType = "application/x-git-upload-pack-result";
+            await ctx.Response.Body.WriteAsync("0008NAK\n"u8.ToArray());
         });
         await app.StartAsync();
         me.Url = app.Urls.First();

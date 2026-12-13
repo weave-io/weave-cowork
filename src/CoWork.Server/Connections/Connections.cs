@@ -124,8 +124,28 @@ public static class Connections
             return Back("connected=" + Uri.EscapeDataString(k.Name));
         });
 
+        // Add a repository, in a project's settings: what the company's connections reach, for its leads to pick from (a query: no events)
+        app.MapGet("/api/projects/{id:long}/repositories/available", async (long id, HttpContext ctx, Db db, ConnectionKinds kinds, ConnectionReach reach) =>
+        {
+            var me = Me(ctx);
+            using var c = db.Open();
+            if (!Access.CanSeeProject(c, id, me)) return Err(404, "No such project.");
+            if (!Access.CanEditProject(c, id, me)) return Err(403, "Only the project's leads or an admin can add a repository.");
+            var have = c.Query<string>("SELECT resource FROM standing_access WHERE project_id=@id", new { id }).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var list = new List<object>(); var errors = new List<string>();
+            foreach (var con in ConnectionKinds.Live(c))
+            {
+                if (kinds.Find(con.Kind) is not { GitHost: not null } kind) continue;
+                var (resources, error) = await reach.Get(c, kind, con, ctx.RequestAborted);
+                if (resources is null) { errors.Add($"{kind.Name} · {con.Account}: {error}"); continue; }
+                list.AddRange(resources.Select(r => new { resource = r.Id, name = r.Name, url = $"https://{kind.GitHost}/{r.Id}", defaultBranch = r.DefaultBranch ?? "main", isPrivate = r.Private,
+                    connection = $"{kind.Name} · {con.Account}", inProject = have.Contains(r.Id) }));
+            }
+            return Results.Ok(new { repositories = list, errors });
+        }).RequireAuthorization();
+
         // Disconnect: agents can't use it any more; access through it ends (Access ends)
-        api.MapDelete("/{id:long}", (long id, HttpContext ctx, Db db, IEventStore store, ConnectionReach reach) =>
+        api.MapDelete("/{id:long}", (long id, HttpContext ctx, Db db, IEventStore store, ConnectionReach reach, CredentialBroker broker) =>
         {
             var me = Me(ctx);
             using (var c = db.Open()) if (!Access.IsAdmin(c, me)) return Err(403, "Only admins can do that.");
@@ -135,7 +155,7 @@ public static class Connections
                 found = d.Scalar<int>("SELECT COUNT(*) FROM connections WHERE id=@id AND removed_at IS NULL", new { id }) > 0;
                 return found ? new[] { new NewEvent($"connection-{id}", "ConnectionRemoved", new { connectionId = id }, me) } : Array.Empty<NewEvent>();
             });
-            reach.Forget(id);
+            reach.Forget(id); broker.Forget(id);
             return found ? Results.Ok(new { ok = true }) : Err(404, "No such connection.");
         });
     }

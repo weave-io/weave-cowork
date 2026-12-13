@@ -472,10 +472,11 @@ public sealed class Sandboxes
     private readonly IHubContext<RunnerHub> _runnerHub;
     private readonly Realtime _rt;
     private readonly ILogger<Sandboxes> _log;
+    private readonly ConnectionKinds _kinds;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
-    public Sandboxes(Db db, IEventStore store, PoolRegistry pools, SandboxRegistry conns, IHubContext<PoolHub> poolHub, IHubContext<RunnerHub> runnerHub, Realtime rt, ILogger<Sandboxes> log)
-    { _db = db; _store = store; _pools = pools; _conns = conns; _poolHub = poolHub; _runnerHub = runnerHub; _rt = rt; _log = log; }
+    public Sandboxes(Db db, IEventStore store, PoolRegistry pools, SandboxRegistry conns, IHubContext<PoolHub> poolHub, IHubContext<RunnerHub> runnerHub, Realtime rt, ConnectionKinds kinds, ILogger<Sandboxes> log)
+    { _db = db; _store = store; _pools = pools; _conns = conns; _poolHub = poolHub; _runnerHub = runnerHub; _rt = rt; _kinds = kinds; _log = log; }
 
     /// <summary>How long a pool may be gone before it counts as offline (decision 1 of mockups/cowork/pool-offline-decisions.html): a pool
     /// restart or a server restart comes back inside it and nobody sees a thing. COWORK_POOL_GRACE_SECONDS changes it (the live checks).</summary>
@@ -817,7 +818,9 @@ public sealed class Sandboxes
                 where is { Kind: "repository" } ? new SandboxWorkspace("repository", where.Name, where.Url, where.BaseBranch, where.Branch) : new SandboxWorkspace("none", null, null, null, where?.Branch ?? s.Branch ?? "cowork/thread"),
                 new SandboxLimits(memoryMb),
                 Network(c, project, s.ThreadId, s.AgentId),
-                token);
+                token,
+                // Connections: the repository hosts the company's connections serve; git to them goes through the git proxy
+                ConnectionKinds.Live(c).Select(k => _kinds.Find(k.Kind)?.GitHost).OfType<string>().Distinct().ToArray());
         }
         var conn = _pools.Get(poolId)?.Connection;
         try

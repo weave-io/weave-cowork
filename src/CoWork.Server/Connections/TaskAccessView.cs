@@ -8,7 +8,7 @@ namespace CoWork.Server;
 /// ended), why, who decided and when, and through which connection.</summary>
 public static class TaskAccessView
 {
-    public sealed record Item(string Resource, string Level, string State, string? Because, string? Scope, string? Why, string? By, long? At, string? Through, string? WaitingFor, string? EndedBecause = null);
+    public sealed record Item(string Resource, string Level, string State, string? Because, string? Scope, string? Why, string? By, long? At, string? Through, string? WaitingFor, string? EndedBecause = null, IReadOnlyList<string>? Pushed = null);
 
     public static List<Item> Of(SqliteConnection c, long thread, long agent, ConnectionKinds kinds)
     {
@@ -35,6 +35,12 @@ public static class TaskAccessView
             if (through is null) continue;          // no connection reaches it: nothing to show as reachable
             items.Add(new Item(resource, "write", "standing", "standing", null, null, null, null, Through(through), null));
         }
-        return items;
+        // the branches it pushed to each, and for whom (BranchPushed)
+        var pushes = c.Query<(string Resource, string Branch, string Commit, long? AskedBy)>("SELECT resource, branch, commit_id, asked_by FROM task_pushes WHERE thread_id=@thread AND agent_id=@agent ORDER BY position",
+            new { thread, agent }).ToList();
+        return items.Select(i => pushes.Any(p => string.Equals(p.Resource, i.Resource, StringComparison.OrdinalIgnoreCase))
+            ? i with { Pushed = pushes.Where(p => string.Equals(p.Resource, i.Resource, StringComparison.OrdinalIgnoreCase)).GroupBy(p => p.Branch).Select(g => g.Last())
+                .Select(p => $"pushed {p.Branch} at {p.Commit[..Math.Min(7, p.Commit.Length)]}{(Name(p.AskedBy) is { } who ? $", asked by {who}" : "")}").ToList() }
+            : i).ToList();
     }
 }

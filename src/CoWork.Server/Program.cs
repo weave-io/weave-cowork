@@ -88,6 +88,8 @@ builder.Services.AddSingleton<IConnectionKind, GitHubConnections>();
 builder.Services.AddSingleton<ConnectionKinds>();
 builder.Services.AddSingleton<ConnectionReach>();
 builder.Services.AddSingleton<TaskAccess>();
+builder.Services.AddSingleton<CredentialBroker>();
+builder.Services.AddSingleton<GitProxy>();
 builder.Services.AddSingleton<AccessTools>();
 builder.Services.AddHostedService<AccessAutomations>();
 var sso = SsoOptions.From(builder.Configuration);
@@ -217,10 +219,11 @@ CanvasFrames.Map(app);
 CanvasPackagesApi.Map(app);
 ProjectCanvases.Map(app);
 Connections.Map(app);
+GitProxy.Map(app);
 Api.Map(app);
 app.MapFallback(async ctx =>
 {
-    if (ctx.Request.Path.StartsWithSegments("/api") || ctx.Request.Path.StartsWithSegments("/hubs") || ctx.Request.Path.StartsWithSegments("/gateway")) { ctx.Response.StatusCode = 404; return; }
+    if (ctx.Request.Path.StartsWithSegments("/api") || ctx.Request.Path.StartsWithSegments("/hubs") || ctx.Request.Path.StartsWithSegments("/gateway") || ctx.Request.Path.StartsWithSegments("/git")) { ctx.Response.StatusCode = 404; return; }
     var index = Path.Combine(wwwroot, "index.html");
     if (!File.Exists(index)) { ctx.Response.StatusCode = 404; await ctx.Response.WriteAsync("The web app isn't built. Run `bun run build` in web/."); return; }
     ctx.Response.ContentType = "text/html";
