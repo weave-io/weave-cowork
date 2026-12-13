@@ -56,6 +56,8 @@ export function scratch(name, port) {
       }
       this.runner = start('runner', [RUNNER, 'connect', BASE, '--code', code, ...(host ? ['--host', host] : [])], env)
     },
+    /** Stops the runner (SIGTERM to its group, as a person's Ctrl+C), so the server sees it leave. */
+    async stopRunner() { await stopGroup(this.runner) },
     /** A query against the scratch server's database (python3's sqlite3; no sqlite3 CLI needed). */
     sql(q) { return JSON.parse(execFileSync('python3', ['-I', '-c', 'import sqlite3,sys,json;c=sqlite3.connect(sys.argv[1]);print(json.dumps(c.execute(sys.argv[2]).fetchall()))', DB, q]).toString()) },
     tail(p, n = 20) { return (p?.log ?? '').split('\n').slice(-n).join('\n') },
