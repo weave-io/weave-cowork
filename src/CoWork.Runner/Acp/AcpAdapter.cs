@@ -74,6 +74,13 @@ public sealed class AcpAdapter : IAsyncDisposable
     /// <summary>The folder a thread works in (a sandbox's one workspace), or null if this runner has no session for it.</summary>
     public string? WorkspaceOf(long threadId) => _workspaces.GetValueOrDefault(threadId) ?? _places.Fixed;
 
+    /// <summary>The process id of the harness that runs the thread's session, if it's running (Preview relays what it started).</summary>
+    public int? HarnessProcessOf(long threadId)
+    {
+        if (!_procOf.TryGetValue(threadId, out var key)) return null;
+        lock (_procs) return _procs.TryGetValue(key, out var p) && p.IsRunning ? p.ProcessId : null;
+    }
+
     /// <summary>The thread's workspace for the Workspace view: the one its session works in, else where a delivery would find it (after a
     /// restart), without making it.</summary>
     public async Task<string?> FindWorkspace(ReadWorkspaceChanges r) =>
@@ -175,7 +182,7 @@ public sealed class AcpAdapter : IAsyncDisposable
             var init = await p.Client.Request("initialize", new JsonObject { ["protocolVersion"] = 1, ["clientCapabilities"] = new JsonObject(), ["clientInfo"] = new JsonObject { ["name"] = "cowork-runner", ["version"] = "0.1" } });
             _canLoad[key] = (bool?)init?["agentCapabilities"]?["loadSession"] == true;
             _mcpHttp[key] = (bool?)init?["agentCapabilities"]?["mcpCapabilities"]?["http"] == true;
-            _procs[key] = p;
+            lock (_procs) _procs[key] = p;
             return p;
         }
         finally { _spawn.Release(); }

@@ -130,9 +130,15 @@ public static class ArtifactLimits
 /// needs updating. <see cref="Version"/> goes up when a request or an answer changes in a way an older side can't read.</summary>
 public static class WorkspaceView
 {
-    public const int Version = 1;
+    /// <summary>1: ReadWorkspaceChanges (Changes). 2: OpenPreviewTunnel (Preview).</summary>
+    public const int Version = 2;
     /// <summary>Server → runner: <see cref="ReadWorkspaceChanges"/>, answered with <see cref="WorkspaceChanges"/>.</summary>
     public const string ReadChanges = "ReadWorkspaceChanges";
+    /// <summary>Server → runner: <see cref="Contracts.OpenPreviewTunnel"/>, answered with <see cref="PreviewTunnelOpened"/>; then the runner opens
+    /// the tunnel's WebSocket at <see cref="TunnelRoute"/>{TunnelId}.</summary>
+    public const string OpenPreviewTunnel = "OpenPreviewTunnel";
+    /// <summary>Where a runner opens a preview tunnel's WebSocket, with its token (a sandbox's through server.sock) and <c>X-Cowork-Thread</c>.</summary>
+    public const string TunnelRoute = "/api/runner/tunnels/";
 
     /// <summary>At most this many changed files are listed; the rest are counted in <see cref="WorkspaceChanges.MoreFiles"/>.</summary>
     public const int MaxFiles = 300;
@@ -156,3 +162,13 @@ public record WorkspaceChanges(
 /// <summary>One changed file: <see cref="Status"/> is added, modified, deleted or renamed (from <see cref="OldPath"/>). <see cref="Patch"/> is its
 /// unified hunks (from the first <c>@@</c>), null for a binary file or one past the answer's size limit; <see cref="PatchCut"/> says it was cut.</summary>
 public record WorkspaceFileChange(string Path, string Status, int Added, int Removed, string? OldPath = null, bool Binary = false, string? Patch = null, bool PatchCut = false);
+
+/// <summary>Server → runner: open one TCP connection to a dev server on loopback <see cref="Port"/> in the thread's workspace, and carry it over
+/// a WebSocket to the server (<see cref="WorkspaceView.TunnelRoute"/>{<see cref="TunnelId"/>}): one tunnel per connection, for the Preview
+/// canvas. In a sandbox any loopback port is the thread's own; on a person's machine the runner relays a port only if the program listening on
+/// it was started in the workspace (its working directory is inside it) or by the thread's harness. The workspace is found as for
+/// <see cref="ReadWorkspaceChanges"/>.</summary>
+public record OpenPreviewTunnel(string TunnelId, long ThreadId, int Port, long? ProjectId = null, ThreadWorkspace? ThreadWorkspace = null, string? AgentFolder = null, int Version = WorkspaceView.Version);
+
+/// <summary>Runner → server: the connection to the dev server is open and its WebSocket follows; or why not, in words people read.</summary>
+public record PreviewTunnelOpened(bool Ok, string? Problem = null);

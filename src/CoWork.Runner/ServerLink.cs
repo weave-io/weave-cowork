@@ -14,12 +14,14 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
     private readonly Dictionary<string, TaskCompletionSource<string?>> _asks = new();
     private readonly HttpClient _http;
     private readonly LocalMcp? _relay;
+    private readonly Func<HttpMessageHandler>? _handler;
+    private readonly bool _sandbox;
     public event Action? Revoked;
     public Action<string> Log = Console.WriteLine;
 
     public ServerLink(SavedAgent agent, string host, Func<HttpMessageHandler>? handler = null, SessionStore? sessions = null, string? agentRoot = null, string? sandboxWorkspace = null)
     {
-        _agent = agent; _host = host;
+        _agent = agent; _host = host; _handler = handler; _sandbox = sandboxWorkspace is not null;
         var mcp = agent.Server.TrimEnd('/') + "/mcp";
         // a sandbox's token is its thread token, for that thread only; a personal agent's is the runner's own, which the harness never gets: it
         // reaches CoWork's tools through a relay on this machine, with a credential for its thread (LocalMcp)
@@ -52,6 +54,8 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
         _hub.On<CollectArtifact>("CollectArtifact", r => { _ = Task.Run(() => Collect(r)); });
         // the Workspace view: the server asks for the thread's changes against its branch base (the Changes canvas) and waits for the answer
         _hub.On<ReadWorkspaceChanges, WorkspaceChanges>(WorkspaceView.ReadChanges, ReadChanges);
+        // and a tunnel to a dev server in the thread's workspace (the Preview canvas), one per connection
+        _hub.On<OpenPreviewTunnel, PreviewTunnelOpened>(WorkspaceView.OpenPreviewTunnel, OpenTunnel);
         _hub.Reconnecting += e => { Log($"[{agent.Handle}] connection lost, reconnecting…"); return Task.CompletedTask; };
         _hub.Reconnected += _ => { Log($"[{agent.Handle}] reconnected"); return Task.CompletedTask; };
     }
@@ -97,6 +101,18 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
             Log($"[{_agent.Handle}] thread {r.ThreadId}: couldn't read the workspace's changes: {e.Message}");
             return new WorkspaceChanges(null, null, [], 0, 0, 0, $"The runner couldn't read the workspace's changes: {e.Message}");
         }
+    }
+
+    private async Task<PreviewTunnelOpened> OpenTunnel(OpenPreviewTunnel r)
+    {
+        try
+        {
+            var ws = await _adapter.FindWorkspace(new ReadWorkspaceChanges(r.ThreadId, r.ProjectId, r.ThreadWorkspace, r.AgentFolder, null));
+            var opened = await PreviewTunnel.Open(r, _agent.Server, _agent.Token, ws, _adapter.HarnessProcessOf(r.ThreadId), _sandbox, _handler, m => Log($"[{_agent.Handle}] {m}"));
+            if (!opened.Ok) Log($"[{_agent.Handle}] thread {r.ThreadId}: no preview of localhost:{r.Port}: {opened.Problem}");
+            return opened;
+        }
+        catch (Exception e) { return new PreviewTunnelOpened(false, $"The runner couldn't reach localhost:{r.Port}: {e.Message}"); }
     }
 
     public async Task<string?> AskPermission(PermissionRequestMsg r)
