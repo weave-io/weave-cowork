@@ -26,6 +26,16 @@ public sealed class Db
         return c;
     }
 
+    /// <summary>Runs <paramref name="read"/> on one snapshot of the database, so a view built from several queries never mixes what was there
+    /// before a commit with what came after it. On its own, each query reads the latest commit. Inside a transaction already, it reads that one's.</summary>
+    public static T Snapshot<T>(SqliteConnection c, Func<T> read)
+    {
+        if (SQLitePCL.raw.sqlite3_get_autocommit(c.Handle) == 0) return read();
+        c.Execute("BEGIN DEFERRED");          // (one word would be taken for a stored procedure)
+        try { return read(); }
+        finally { if (SQLitePCL.raw.sqlite3_get_autocommit(c.Handle) == 0) c.Execute("COMMIT TRANSACTION"); }      // it only read: nothing to keep or undo
+    }
+
     /// <summary>Applies numbered .sql migrations (embedded resources) that haven't run yet.</summary>
     public IReadOnlyList<string> Migrate()
     {
