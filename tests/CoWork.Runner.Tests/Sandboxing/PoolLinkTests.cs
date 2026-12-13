@@ -12,7 +12,8 @@ namespace CoWork.Runner.Tests.Sandboxing;
 
 /// <summary>
 /// The pool talking to a stand-in server over the real pool protocol, with a stand-in podman: a script that keeps containers and volumes as files
-/// and, like podman, refuses a second container with a name already in use. Real podman is checked by the live check (phase9).
+/// and, like podman, refuses a second container with a name already in use, and a stand-in systemd-run that writes down the scope it was asked
+/// for and runs the command in it. Real podman, gVisor and systemd are checked by the live check (phase9).
 /// </summary>
 public class PoolLinkTests : IAsyncDisposable
 {
@@ -21,6 +22,13 @@ public class PoolLinkTests : IAsyncDisposable
     readonly Heard _heard = new();
     WebApplication? _server;
     PoolLink? _pool;
+    PoolHello? _hello;
+
+    string Runsc => Path.Combine(_dir, "bin", "runsc");
+    SandboxRuntime GVisor() => new("runsc", Runsc, true);
+    static SandboxRuntime Crun() => new("crun", "crun", false);
+    string ContainerArgsOf(PoolLink pool, string sandboxId) => File.ReadAllLines(Path.Combine(_dir, "podman", "containers", PoolLink.ContainerName(pool.Key, sandboxId))).Single(l => l.StartsWith("args="));
+    string ScopesAskedFor() => File.Exists(Path.Combine(_dir, "scopes.log")) ? File.ReadAllText(Path.Combine(_dir, "scopes.log")) : "";
 
     [Fact]
     public async Task Create_ASandbox_ReportsItRunning()
@@ -97,6 +105,68 @@ public class PoolLinkTests : IAsyncDisposable
         Assert.Equal((SandboxStates.Running, (string?)null), (report.State, report.Reason));
     }
 
+    // ---- the runtime (access on demand, decision 9) ----
+
+    [Fact]
+    public async Task Hello_FromAPoolUnderGVisor_TellsTheServerItsRuntimeIsRunsc()
+    {
+        await APoolConnectedToTheServer(GVisor());
+
+        Assert.Equal("runsc", _hello!.Runtime);
+    }
+
+    [Fact]
+    public async Task Hello_FromAPoolOnCrun_TellsTheServerItsRuntimeIsCrun()
+    {
+        await APoolConnectedToTheServer(Crun());
+
+        Assert.Equal("crun", _hello!.Runtime);
+    }
+
+    [Fact]
+    public async Task Create_UnderGVisor_StartsTheContainerOnRunsc()
+    {
+        var pool = await APoolConnectedToTheServer(GVisor());
+
+        await Send(new CreateSandbox(ASpec("sb-7", token: "a-token")));
+        await _heard.NextReport();
+
+        Assert.Contains($"--runtime {Runsc} --runtime-flag ignore-cgroups --runtime-flag network=none --runtime-flag host-uds=open --cgroups=no-conmon", ContainerArgsOf(pool, "sb-7"));
+    }
+
+    [Fact]
+    public async Task Create_UnderGVisor_StartsTheContainerInAScopeHoldingTheSandboxsMemory()
+    {
+        await APoolConnectedToTheServer(GVisor());
+
+        await Send(new CreateSandbox(ASpec("sb-7", token: "a-token")));
+        await _heard.NextReport();
+
+        Assert.Contains("-p MemoryMax=1500M -p MemorySwapMax=0", ScopesAskedFor());
+    }
+
+    [Fact]
+    public async Task Create_OnCrun_StartsTheContainerOnCrun()
+    {
+        var pool = await APoolConnectedToTheServer(Crun());
+
+        await Send(new CreateSandbox(ASpec("sb-7", token: "a-token")));
+        await _heard.NextReport();
+
+        Assert.Contains($"args=-d --name {PoolLink.ContainerName(pool.Key, "sb-7")} --runtime crun --label", ContainerArgsOf(pool, "sb-7"));
+    }
+
+    [Fact]
+    public async Task Create_OnCrun_AsksForNoScopeBecauseCrunHoldsTheLimitsItself()
+    {
+        await APoolConnectedToTheServer(Crun());
+
+        await Send(new CreateSandbox(ASpec("sb-7", token: "a-token")));
+        await _heard.NextReport();
+
+        Assert.Equal("", ScopesAskedFor());
+    }
+
     sealed class Heard
     {
         public readonly Channel<PoolHello> Hellos = Channel.CreateUnbounded<PoolHello>();
@@ -115,7 +185,8 @@ public class PoolLinkTests : IAsyncDisposable
         public void EgressRefused(EgressRefusal r) { }
     }
 
-    async Task<PoolLink> APoolConnectedToTheServer()
+    /// <summary>pool-01 connected to the stand-in server, its sandboxes on <paramref name="runtime"/> (gVisor, the default, unless a test says).</summary>
+    async Task<PoolLink> APoolConnectedToTheServer(SandboxRuntime? runtime = null)
     {
         Directory.CreateDirectory(_dir);
         var b = WebApplication.CreateSlimBuilder();
@@ -128,10 +199,10 @@ public class PoolLinkTests : IAsyncDisposable
         await _server.StartAsync();
         var url = _server.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
 
-        _pool = new PoolLink(new SavedPool(url, 1, "pool-01", "pool-token", 2, 1500, "srv12345"), _dir, StandInPodman()) { Log = _ => { } };
+        _pool = new PoolLink(new SavedPool(url, 1, "pool-01", "pool-token", 2, 1500, "srv12345"), _dir, runtime ?? GVisor(), StandInPodman(), StandInSystemdRun()) { Log = _ => { } };
         Assert.True(await _pool.ConnectAsync(CancellationToken.None));
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await _heard.Hellos.Reader.ReadAsync(cts.Token);
+        _hello = await _heard.Hellos.Reader.ReadAsync(cts.Token);
         return _pool;
     }
 
@@ -183,6 +254,22 @@ public class PoolLinkTests : IAsyncDisposable
                 printf 'pool=%s\nsandbox=%s\nargs=%s\nenv=%s\nstate=running\n' "$pool" "$sandbox" "$all" "$(env)" > "$f"; exit 0 ;;
             esac
             echo "stand-in podman: $* isn't supported" >&2; exit 125
+            """);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return script;
+    }
+
+    /// <summary>systemd-run as the pool uses it: writes the scope's arguments to scopes.log, then runs the command after `--`.</summary>
+    string StandInSystemdRun()
+    {
+        var script = Path.Combine(_dir, "systemd-run.sh");
+        File.WriteAllText(script, $$"""
+            #!/usr/bin/env bash
+            scope=()
+            while [ $# -gt 0 ] && [ "$1" != "--" ]; do scope+=("$1"); shift; done
+            shift
+            echo "${scope[*]}" >> '{{Path.Combine(_dir, "scopes.log")}}'
+            exec "$@"
             """);
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return script;

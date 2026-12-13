@@ -57,12 +57,12 @@ model {
       }
 
       poolProcess = part 'Pool process' {
-        description 'cowork-runner pool run: the podman kind of pool (Runner/Pool.cs)'
+        description 'cowork-runner pool run: the podman kind of pool (Runner/Pool.cs); its sandboxes run under gVisor (runsc) unless its admin chose another runtime with --runtime (Runner/SandboxRuntime.cs)'
         poolLink = part 'Pool link' {
-          description 'Hello on connect, Report, Watch for containers that exit'
+          description 'Hello on connect (with the runtime it uses), Report, Watch for containers that exit'
         }
         startSandbox = part 'Create and resume' {
-          description 'a volume, the repository copied onto the thread branch, podman run --network none'
+          description 'a volume, the repository copied onto the thread branch (under the same runtime), podman run --network none under gVisor, in a systemd user scope that holds its limits'
         }
         stopSandbox = part 'Suspend and delete' {
           description 'the container goes; the volume is kept, or deleted unless changed'
@@ -101,7 +101,7 @@ model {
     description '''
       Enrol: PoolEnrolRequest, PoolEnrolResponse (pool id, name, token, server id).
       Server to pool: CreateSandbox, ResumeSandbox (a SandboxSpec: template, workspace, limits, egress policy, thread token), SuspendSandbox, DeleteSandbox, AllowEgress, Revoked.
-      Pool to server: Hello (PoolHello), Report (SandboxStateReport), EgressRefused. The pool connects out; nothing connects in.
+      Pool to server: Hello (PoolHello: slots, memory, what it runs, and the runtime its sandboxes run on, runsc or crun; optional, so older pools and servers keep working), Report (SandboxStateReport), EgressRefused. The pool connects out; nothing connects in.
     '''
     link https://github.com/weave-io/weave-cowork/blob/main/src/CoWork.Contracts/Protocol.cs 'Protocol.cs'
   }

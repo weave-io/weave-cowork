@@ -5,8 +5,8 @@ using CoWork.Runner;
 // cowork-runner: connects agents' harnesses to a Weave CoWork server.
 //   cowork-runner connect <server> --code XXXX-XXXX   enrol this machine for an agent, then keep serving
 //   cowork-runner run                                 serve every agent saved on this machine
-//   cowork-runner pool connect <server> --code …      enrol this machine as a pool (sandboxes per thread, rootless podman), then serve
-//   cowork-runner pool run                            serve the pools saved on this machine
+//   cowork-runner pool connect <server> --code …      enrol this machine as a pool (sandboxes per thread, rootless podman under gVisor), then serve
+//   cowork-runner pool run [--runtime runsc|crun|…]   serve the pools saved on this machine
 //   cowork-runner sandbox                             inside a sandbox: serve one thread through the pool, which adds its thread token
 return await Cli.Main(args);
 
@@ -42,20 +42,28 @@ static class Cli
         if (cmd == "pool") return await PoolMode(config, args.Skip(1).ToArray(), host);
         if (cmd == "sandbox") return await SandboxMode();
         if (cmd == "mcp" && args.Length > 1) return await CoWork.Runner.Acp.McpBridge.Run(args[1], Console.In, Console.Out);
-        Console.Error.WriteLine("cowork-runner connect <server> --code XXXX-XXXX\ncowork-runner run\ncowork-runner pool connect <server> --code XXXX-XXXX --slots 2 --memory 1500M\ncowork-runner pool run");
+        Console.Error.WriteLine($"cowork-runner connect <server> --code XXXX-XXXX\ncowork-runner run\n{PoolUsage}");
         return cmd is null or "--help" or "-h" ? 0 : 2;
     }
 
-    /// <summary>`pool connect`: enrol this machine as a pool with a one-time code, save it, then serve. `pool run`: serve the pools saved here.</summary>
+    const string PoolUsage = "cowork-runner pool connect <server> --code XXXX-XXXX --slots 2 --memory 1500M [--runtime runsc|crun|<path>] [--enrol-only]\n"
+        + "cowork-runner pool run [--runtime runsc|crun|<path>]\n"
+        + "  --runtime: the OCI runtime sandboxes run on. runsc (gVisor) unless you choose; crun shares the machine's kernel.";
+
+    /// <summary>`pool connect`: enrol this machine as a pool with a one-time code, save it, then serve. `pool run`: serve the pools saved here.
+    /// `--runtime` chooses the runtime its sandboxes run on (saved with the pool at enrolment; for `pool run`, for this run only). gVisor is the
+    /// default, and a machine that can't run it is refused before the pool enrols or connects: it never falls back to the shared kernel.</summary>
     static async Task<int> PoolMode(RunnerConfig agents, string[] args, string host)
     {
         var pools = new PoolConfig(agents);
         var sub = args.FirstOrDefault();
+        var chosen = Opt(args, "--runtime");
         if (sub == "connect")
         {
-            var server = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--"));
+            var server = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--") && a != chosen);
             var code = Opt(args, "--code");
-            if (server is null || code is null) { Console.Error.WriteLine("Usage: cowork-runner pool connect <server> --code XXXX-XXXX --slots 2 --memory 1500M [--enrol-only]"); return 2; }
+            if (server is null || code is null) { Console.Error.WriteLine("Usage: " + PoolUsage); return 2; }
+            if (await RuntimeFor(chosen) is null) return 1;                // before the one-time code is used up
             server = server.TrimEnd('/');
             var slots = int.TryParse(Opt(args, "--slots"), out var sl) && sl > 0 ? sl : 2;
             var memory = PoolConfig.MemoryMb(Opt(args, "--memory") ?? "1500M");
@@ -71,21 +79,40 @@ static class Cli
                 return 1;
             }
             var pr = (await res.Content.ReadFromJsonAsync<PoolEnrolResponse>())!;
-            pools.Add(new SavedPool(server, pr.PoolId, pr.Name, pr.Token, slots, memory.Value, pr.ServerId));
+            pools.Add(new SavedPool(server, pr.PoolId, pr.Name, pr.Token, slots, memory.Value, pr.ServerId, string.IsNullOrWhiteSpace(chosen) ? null : chosen.Trim()));
             // --enrol-only: save the pool and stop, so a service manager can run `cowork-runner pool run` from then on
             if (args.Contains("--enrol-only")) { Console.WriteLine($"Enrolled {pr.Name}: {slots} slots, {memory} MB each. Saved to {pools.Path}. Start it with: cowork-runner pool run"); return 0; }
             Console.WriteLine($"Enrolled {pr.Name}: {slots} slots, {memory} MB each. Saved to {pools.Path}. Staying connected; press Ctrl+C to stop (later: cowork-runner pool run).");
-            return await ServePools(pools);
+            return await ServePools(pools, null);
         }
-        if (sub == "run") return await ServePools(pools);
-        Console.Error.WriteLine("cowork-runner pool connect <server> --code XXXX-XXXX --slots 2 --memory 1500M\ncowork-runner pool run");
+        if (sub == "run") return await ServePools(pools, chosen);
+        Console.Error.WriteLine(PoolUsage);
         return 2;
     }
 
-    static async Task<int> ServePools(PoolConfig config)
+    /// <summary>The runtime chosen (or gVisor), if this machine can run sandboxes on it; else null, having said what's missing and how to fix it.</summary>
+    static async Task<SandboxRuntime?> RuntimeFor(string? chosen)
+    {
+        try
+        {
+            var runtime = SandboxRuntime.Choose(chosen, SandboxRuntime.Folders());
+            if (await runtime.Problem() is { } problem) { Console.Error.WriteLine(problem); return null; }
+            return runtime;
+        }
+        catch (SandboxRuntimeMissing e) { Console.Error.WriteLine(e.Message); return null; }
+    }
+
+    static async Task<int> ServePools(PoolConfig config, string? chosen)
     {
         var saved = config.Load();
         if (saved.Count == 0) { Console.Error.WriteLine("No pools saved here yet. Use: cowork-runner pool connect <server> --code XXXX-XXXX"); return 1; }
+        // every pool's runtime first: a pool that can't run its sandboxes as chosen takes no work at all
+        var runtimes = new Dictionary<SavedPool, SandboxRuntime>();
+        foreach (var p in saved)
+        {
+            if (await RuntimeFor(chosen ?? p.Runtime) is not { } runtime) { Console.Error.WriteLine($"[{p.Name}] not started: its sandboxes can't run here as chosen."); return 1; }
+            runtimes[p] = runtime;
+        }
         using var stop = new CancellationTokenSource();
         void Stop() { try { stop.Cancel(); } catch (ObjectDisposedException) { } }
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; Stop(); };
@@ -94,7 +121,7 @@ static class Cli
         var links = new List<PoolLink>();
         foreach (var p in saved)
         {
-            var link = new PoolLink(p, RunnerConfig.DataRoot());
+            var link = new PoolLink(p, RunnerConfig.DataRoot(), runtimes[p]);
             var pool = p;
             link.Revoked += () => { Console.WriteLine($"[{pool.Name}] the server removed this pool; forgetting it."); config.Remove(pool); _ = link.DisposeAsync(); };
             links.Add(link);

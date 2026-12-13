@@ -21,10 +21,12 @@ deployment {
     instanceOf cowork.runners.enrolment
   }
 
-  host pool01 'Pool host · pool-01 (rootless podman)' {
+  host pool01 'Pool host · pool-01 (rootless podman, gVisor)' {
+    description 'runsc installed for the pool user (deploy/sandbox/fetch-gvisor.sh); each sandbox in a systemd user scope that holds its limits'
     instanceOf cowork.sandboxing.poolProcess
     instanceOf cowork.sandboxing.egress
-    sandbox threadSandbox 'Sandbox · thread 482 (--network none, volume /work)' {
+    sandbox threadSandbox 'Sandbox · thread 482 (under gVisor, --network none, volume /work)' {
+      description "gVisor's kernel in user space between the agent and the pool host's; a loopback only, the two sockets at /run/cowork (host-uds=open)"
       instanceOf cowork.runners.runner.serverLink
       instanceOf cowork.runners.runner.loopback
       instanceOf cowork.runners.runner.sessions

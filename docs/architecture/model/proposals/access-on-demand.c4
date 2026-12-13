@@ -4,7 +4,8 @@
 // The context's name and words are settled (AGENTS.md, Connections). Event names below are proposed; stored names
 // (PermissionRequested, PermissionGranted, WorkspaceAdded) never change.
 // Built so far, and so no longer in the diff: decision 8, the pool host adds the thread token (server.sock in
-// contexts/sandboxing.c4; nothing in the sandbox holds a secret).
+// contexts/sandboxing.c4; nothing in the sandbox holds a secret); decision 9, the podman pool runs sandboxes under gVisor
+// by default (the pool process in contexts/sandboxing.c4, the pool host in deployment.c4).
 
 diff accessOnDemand 'Access on demand: a task asks for what it needs' {
   description '''
@@ -21,6 +22,7 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
     cowork_find_resources and cowork_request_access; 6 the git proxy on the server, the pool's mirror a cache later;
     7 connection kinds built in behind one interface (a git host kind, GitHub first; one MCP-with-OAuth kind);
     8 the pool host adds the thread token; 9 the podman pool defaults to gVisor; 10 git on demand first, then Linear.
+    Built already: 8 and 9.
   '''
 
   remove {
