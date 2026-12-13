@@ -5,8 +5,10 @@
 import { reactive } from 'vue'
 import { get } from './api'
 import { canvas, openInCanvas, tabKey } from './artifacts'
-import { declareCanvasKind } from './canvas/registry'
+import { declareCanvasKind, declareViewer, packageViewerId } from './canvas/registry'
 import { frameKind, type ServerCanvasKind } from './canvas/frame-kind'
+import { Shapes } from 'lucide-vue-next'
+import PackageViewer from './components/canvas/viewers/PackageViewer.vue'
 import { loadArtifact } from './artifacts'
 
 export interface CanvasVersion { version: number; change: 'opened' | 'changed' | 'closed'; by: number; behalf: number | null; at: number }
@@ -51,6 +53,9 @@ export async function loadCanvasKinds(): Promise<ServerCanvasKind[]> {
   try {
     const kinds = await get<ServerCanvasKind[]>('/canvas-kinds')
     for (const k of kinds) if (k.drawn === 'frame') declareCanvasKind(frameKind(k))
+    // a package's fileTypes: it's the viewer for those files, drawn in its own frame, handed the file's text (where it's on, the artifact says)
+    for (const k of kinds) for (const v of k.viewers ?? []) if (k.drawn === 'frame' && k.package?.reads?.includes('artifacts'))
+      declareViewer({ id: packageViewerId(k.id), chip: v.extensions[0]?.replace(/^\./, '') ?? k.id, words: v.words, icon: Shapes, thumbnail: 'icon', source: 'text', component: PackageViewer })
     return kinds
   } catch { return [] }
 }

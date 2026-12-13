@@ -6,7 +6,7 @@ import { memberById } from '@/store'
 import { post } from '@/api'
 import { confirmAction } from '@/components/ui/confirm/confirm-action'
 import ArtifactView from '@/components/artifacts/ArtifactView.vue'
-import { viewerFor, type CanvasAction, type CanvasKindDeclaration } from './registry'
+import { viewerOf, type CanvasAction, type CanvasKindDeclaration } from './registry'
 
 const at = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
@@ -17,7 +17,7 @@ export const artifactKind: CanvasKindDeclaration = {
 
   tab(tab) {
     const a = artifactById(tab.id)
-    return { title: a?.title ?? '…', chip: viewerFor(a?.kind ?? 'file').chip }
+    return { title: a?.title ?? '…', chip: viewerOf(a?.kind ?? 'file', a?.viewer).chip }
   },
 
   view(tab, place) {

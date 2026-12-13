@@ -77,6 +77,12 @@ export function viewerFor(id: string | null | undefined): ViewerDeclaration {
   return v
 }
 
+/** A canvas package's viewer is declared under this id (from its kind's declaration), and an artifact names the package that draws it. */
+export const packageViewerId = (kind: string) => `package:${kind}`
+/** The viewer an artifact is drawn by: the canvas package the server names for its file type, else the one for its stored kind. */
+export const viewerOf = (kind: string | null | undefined, packageViewer?: { kind: string } | null): ViewerDeclaration =>
+  packageViewer && viewers.has(packageViewerId(packageViewer.kind)) ? viewers.get(packageViewerId(packageViewer.kind))! : viewerFor(kind)
+
 /** The kind, or undefined while its declaration hasn't arrived from the server. */
 export const findCanvasKind = (id: string): CanvasKindDeclaration | undefined => kinds.get(id)
 

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { FileQuestion } from 'lucide-vue-next'
 import type { Artifact, ArtifactVersion } from '@/artifacts'
-import { FALLBACK_VIEWER, viewerFor } from '@/canvas/registry'
+import { FALLBACK_VIEWER, viewerFor, viewerOf } from '@/canvas/registry'
 import { Spinner } from '@/components/ui/spinner'
 import { EmptyState } from '@/components/ui/empty-state'
 
@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 // table, a PDF in the browser's viewer, else the download). This fetches the text a viewer draws from, and says when a version was redacted,
 // is loading or couldn't be loaded; the viewer draws the rest.
 const props = defineProps<{ artifact: Artifact; version: ArtifactVersion }>()
-const declared = computed(() => viewerFor(props.version.kind))
+const declared = computed(() => viewerOf(props.version.kind, props.artifact.viewer))
 // a viewer that draws from the file's address shows the download when there's no address
 const viewer = computed(() => declared.value.source === 'url' && !props.version.url ? viewerFor(FALLBACK_VIEWER) : declared.value)
 const text = ref<string | null>(null), failed = ref(false), loading = ref(false)

@@ -12,7 +12,9 @@ import type { CanvasKindDeclaration } from './registry'
 export interface ServerCanvasKind {
   id: string; label: string; description: string; drawn: 'built-in' | 'frame' | 'service'
   inputSchema: unknown; stateSchema: unknown; key: string | null; maxStateBytes: number | null
-  package: { id: string; version: string; shipsWithCoWork: boolean } | null
+  package: { id: string; version: string; shipsWithCoWork: boolean; reads?: string[]; removed?: boolean } | null
+  /** the file types it's the viewer for (canvas.json's fileTypes) */
+  viewers?: { id: string; words: string; extensions: string[] }[]
 }
 
 const firstName = (id: number | null | undefined) => {
