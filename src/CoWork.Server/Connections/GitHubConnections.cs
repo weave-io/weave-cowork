@@ -29,7 +29,10 @@ public sealed record GitHubOptions(string ApiUrl, string WebUrl)
 public sealed class GitHubConnections(GitHubOptions options, IHttpClientFactory? http = null) : IConnectionKind
 {
     const string AppId = "appId", AppName = "appName";
-    readonly HttpClient _http = http?.CreateClient("github") ?? new HttpClient();
+    // a client from the factory per request, as the factory means it to be used: one kept in this singleton would hold the factory's handler,
+    // and with it the server's services, for the handler's lifetime, and would never see DNS changes
+    readonly HttpClient? _own = http is null ? new HttpClient() : null;
+    HttpClient Http => _own ?? http!.CreateClient("github");
 
     public string Id => "github";
     public string Name => "GitHub";
@@ -131,7 +134,7 @@ public sealed class GitHubConnections(GitHubOptions options, IHttpClientFactory?
         req.Headers.TryAddWithoutValidation("User-Agent", "cowork-connections/0.1");
         if (body is not null) req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
         HttpResponseMessage res;
-        try { res = await _http.SendAsync(req, ct); }
+        try { res = await Http.SendAsync(req, ct); }
         catch (HttpRequestException e) { throw new ConnectionException($"GitHub couldn't be reached ({e.Message})."); }
         using (res)
         {
