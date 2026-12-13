@@ -4,7 +4,8 @@ each prompt names a scenario as `canvas:<name>`, and the scenario writes files i
 through the MCP server the runner passes in session/new `mcpServers` (the runner's local relay, Acp/LocalMcp.cs, which forwards to /mcp).
 
 A scenario is a function decorated with @scenario("<name>") that gets a Turn: turn.say(text), turn.write(path, text), turn.tool(name, args)
-(an MCP tools/call, shown in the thread as a tool row; returns (text, is_error)). To cover a new CoWork tool, add a scenario here and a step in
+(an MCP tools/call, shown in the thread as a tool row; returns (text, is_error)), turn.prompt (what it was asked) and turn.memory (a dict the
+session keeps between turns, as a model keeps its context). To cover a new CoWork tool, add a scenario here and a step in
 canvas.mjs that asks for it. Standard library only (CI runs it with the image's python3)."""
 import json, os, re, sys, urllib.request
 
@@ -42,8 +43,9 @@ class Mcp:
 
 
 class Turn:
-    def __init__(self, sid, cwd, mcp):
-        self.sid, self.cwd, self.mcp, self.calls = sid, cwd, mcp, 0
+    def __init__(self, sid, cwd, mcp, prompt="", memory=None):
+        self.sid, self.cwd, self.mcp, self.calls, self.prompt = sid, cwd, mcp, 0, prompt
+        self.memory = memory if memory is not None else {}       # what the session remembers between turns, like a model's context
 
     def update(self, u): send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": self.sid, "update": u}})
     def say(self, text): self.update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}})
@@ -124,6 +126,36 @@ def show_table(turn):
     turn.show("data/refunds.csv", "Refunds this week", "This week's refunds are beside the thread.")
 
 
+# ---- slice 2: a plan, a canvas of a frame kind, through cowork_canvas_kinds, _open and _read ----
+
+Q1_LAUNCH = {"steps": [
+    {"text": "Compare three tax APIs", "owner": "researcher", "done": True},
+    {"text": "Tax rounding", "owner": "rosa", "done": False},
+    {"text": "Wire Levy into src/tax.ts behind a flag", "owner": "researcher", "done": False},
+    {"text": "Tell support what changes on receipts", "owner": "sam", "done": False},
+]}
+
+@scenario("open-plan")
+def open_plan(turn):
+    """Looks up the kinds, opens the plan "Q1 launch" with four steps, and reads it once, so its next read says what changed since."""
+    kinds, error = turn.tool("cowork_canvas_kinds", {})
+    if error or "\nplan:" not in kinds: turn.say(f"I can't open a plan in this thread: {kinds}"); return
+    text, error = turn.tool("cowork_canvas_open", {"kind": "plan", "input": {"name": "Q1 launch"}, "state": Q1_LAUNCH})
+    if error: turn.say(f"I couldn't open the plan: {text}"); return
+    canvas = int(re.search(r"canvas (\d+)", text)[1]); turn.memory["plan"] = canvas
+    turn.tool("cowork_canvas_read", {"canvasId": canvas})
+    turn.say(f"The plan Q1 launch is beside the thread (canvas {canvas}): {len(Q1_LAUNCH['steps'])} steps, one of them done. Tick them as you go.")
+
+@scenario("read-plan")
+def read_plan(turn):
+    """Reads the plan again and says what people changed since its last read, in CoWork's own words."""
+    canvas = turn.memory.get("plan") or int((re.search(r"canvas (\d+)", turn.prompt) or [None, 1])[1])
+    text, error = turn.tool("cowork_canvas_read", {"canvasId": canvas})
+    if error: turn.say(f"I couldn't read the plan: {text}"); return
+    changes = re.findall(r"^- (version \d+, by [^:]+: .+)$", text, re.M)
+    turn.say("Since I last read the plan: " + "; ".join(changes) + "." if changes else "Nobody changed the plan since I last read it.")
+
+
 # ---- the ACP side ----
 
 def main():
@@ -137,12 +169,12 @@ def main():
         elif method == "session/new":
             n += 1; sid = f"scripted-canvas-{os.getpid()}-{n}"
             cowork = next((s for s in params.get("mcpServers", []) if s.get("name") == "cowork" and s.get("url")), None)
-            sessions[sid] = (params.get("cwd") or os.getcwd(), Mcp(cowork) if cowork else None)
+            sessions[sid] = (params.get("cwd") or os.getcwd(), Mcp(cowork) if cowork else None, {})
             send({"jsonrpc": "2.0", "id": m["id"], "result": {"sessionId": sid}})
         elif method == "session/prompt":
-            sid = params["sessionId"]; cwd, mcp = sessions[sid]
+            sid = params["sessionId"]; cwd, mcp, memory = sessions[sid]
             text = "".join(p.get("text", "") for p in params.get("prompt", []) if p.get("type") == "text")
-            turn = Turn(sid, cwd, mcp)
+            turn = Turn(sid, cwd, mcp, text, memory)
             name = (re.search(r"canvas:([a-z0-9-]+)", text) or [None, None])[1]
             if name in SCENARIOS: SCENARIOS[name](turn)
             else: turn.say(f"No such scenario: {name}. I know " + ", ".join(sorted(SCENARIOS)) + ".")
