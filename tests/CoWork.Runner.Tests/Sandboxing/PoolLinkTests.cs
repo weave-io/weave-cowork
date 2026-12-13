@@ -167,6 +167,62 @@ public class PoolLinkTests : IAsyncDisposable
         Assert.Equal("", ScopesAskedFor());
     }
 
+    // ---- which containers are sandboxes ----
+
+    [Fact]
+    public async Task Hello_WhileASandboxsSetupContainerIsStillCopyingItsRepository_DoesNotNameThatSandboxRunning()
+    {
+        ASetupContainerRunning("eager_turing", sandboxId: "sb-7");
+
+        await APoolConnectedToTheServer();
+
+        Assert.Empty(_hello!.Running);
+    }
+
+    [Fact]
+    public async Task Connect_WithASetupContainerLeftRunningByAnEarlierPoolProcess_StopsIt()
+    {
+        ASetupContainerRunning("eager_turing", sandboxId: "sb-7");
+
+        await APoolConnectedToTheServer();
+
+        Assert.False(IsRunning("eager_turing"));
+    }
+
+    [Fact]
+    public async Task Connect_WithASandboxContainerLeftRunningByAnEarlierPoolProcess_RemovesIt()
+    {
+        ASandboxContainerRunning("sb-7");
+
+        await APoolConnectedToTheServer();
+
+        Assert.False(File.Exists(Path.Combine(_dir, "podman", "containers", PoolLink.ContainerName(PoolKey, "sb-7"))));
+    }
+
+    [Fact]
+    public async Task Connect_WithAnotherPoolsSetupContainerRunning_LeavesItAlone()
+    {
+        ASetupContainerRunning("quirky_hopper", sandboxId: "sb-7", pool: "srv99999-p4");
+
+        await APoolConnectedToTheServer();
+
+        Assert.True(IsRunning("quirky_hopper"));
+    }
+
+    /// <summary>pool-01's key on the stand-in server (its server id and pool id).</summary>
+    const string PoolKey = "srv12345-p1";
+
+    /// <summary>A short-lived container of a pool's (podman named it) copying a repository into a sandbox's volume: it carries the sandbox's labels.</summary>
+    void ASetupContainerRunning(string name, string sandboxId, string pool = PoolKey) => AContainerRunning(name, pool, sandboxId);
+    void ASandboxContainerRunning(string sandboxId) => AContainerRunning(PoolLink.ContainerName(PoolKey, sandboxId), PoolKey, sandboxId);
+    void AContainerRunning(string name, string pool, string sandboxId)
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "podman", "containers"));
+        File.WriteAllText(Path.Combine(_dir, "podman", "containers", name), $"pool={pool}\nsandbox={sandboxId}\nargs=\nstate=running\n");
+    }
+    bool IsRunning(string name) => File.Exists(Path.Combine(_dir, "podman", "containers", name))
+        && File.ReadAllLines(Path.Combine(_dir, "podman", "containers", name)).Contains("state=running");
+
     sealed class Heard
     {
         public readonly Channel<PoolHello> Hellos = Channel.CreateUnbounded<PoolHello>();
@@ -215,7 +271,7 @@ public class PoolLinkTests : IAsyncDisposable
         new SandboxTemplate("cowork-sandbox-opencode:2.4.1", new[] { "opencode", "acp" }, null), new SandboxWorkspace("none", null, null, null, "cowork/thread-42"),
         new SandboxLimits(1500), new EgressPolicy(new[] { new EgressRule(new[] { "cowork-server", "cowork-gateway" }) }), token);
 
-    /// <summary>Just enough of podman for a pool: ps, inspect, stop, rm, volume exists/create and run. Containers are files under podman/containers.</summary>
+    /// <summary>Just enough of podman for a pool: ps (by the pool's label: each running container's name and `cowork.sandbox` label), inspect, stop, rm, volume exists/create and run. Containers are files under podman/containers.</summary>
     string StandInPodman()
     {
         var state = Path.Combine(_dir, "podman");
@@ -227,7 +283,12 @@ public class PoolLinkTests : IAsyncDisposable
             label() { sed -n "s/^$2=//p" "$1"; }
             case "$1" in
               ps)
-                for f in "$S"/containers/*; do [ -f "$f" ] && grep -qx 'state=running' "$f" && label "$f" sandbox; done; exit 0 ;;
+                want=""; names=0
+                for a in "$@"; do case "$a" in label=cowork.pool=*) want="${a#label=cowork.pool=}" ;; *.Names*) names=1 ;; esac; done
+                for f in "$S"/containers/*; do
+                  [ -f "$f" ] && grep -qx 'state=running' "$f" && { [ -z "$want" ] || [ "$(label "$f" pool)" = "$want" ]; } || continue
+                  if [ "$names" = 1 ]; then echo "$(basename "$f") $(label "$f" sandbox)"; else label "$f" sandbox; fi
+                done; exit 0 ;;
               container)
                 f="$S/containers/${@: -1}"; [ -f "$f" ] || exit 125; label "$f" pool; exit 0 ;;
               stop)
