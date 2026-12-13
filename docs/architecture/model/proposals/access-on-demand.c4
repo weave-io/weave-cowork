@@ -12,8 +12,10 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
     check the task's access and add a short-lived credential on the way out. No secret enters the sandbox; the thread
     token is added on the pool host. Access ends with the task.
     Decided on 13 December 2026: 1 a context of its own, Connections; 2 the project's own resources without asking,
-    anything else asks; 3 until the task ends, or for the project when a lead says so; 4 act as the connection, a
-    person's own account only through their own connection; 5 plain git and MCP through the gateways, plus
+    anything else asks; 3 until the task ends, or for the project when a lead says so; 4 act as the company: every
+    connection is the company's, added by an admin and connected as the company (an app or a company token); projects
+    pick resources from them and have no accounts of their own; people's own accounts are not in the first version;
+    CoWork records who asked, and commits and comments name them; 5 plain git and MCP through the gateways, plus
     cowork_find_resources and cowork_request_access; 6 the git proxy on the server, the pool's mirror a cache later;
     7 connection kinds built in behind one interface (a git host kind, GitHub first; one MCP-with-OAuth kind);
     8 the pool host adds the thread token; 9 the podman pool defaults to gVisor; 10 git on demand first, then Linear.
@@ -34,18 +36,18 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
 
         connectionList = part 'Connections' {
           #proposed
-          description "CoWork's link to an account outside: the server's (an admin), a project's (a lead) or a person's own"
+          description "the company's account in an outside service, added once by an admin and connected as the company (an app install or a company token); agents act through it as CoWork"
           connect = part 'Connect, Disconnect' {
             #proposed #command
-            description 'ConnectionAdded, ConnectionRemoved in connection-{id}: who, which kind, whose; never the secret'
+            description 'admins only: ConnectionAdded, ConnectionRemoved in connection-{id}: who, which kind; never the secret'
           }
           kinds = part 'Connection kinds' {
             #proposed
-            description 'one interface, so no vendor in the server: a git host kind (GitHub first, an app of CoWork’s) and an MCP-with-OAuth kind (Linear, Notion, HubSpot by configuration)'
+            description 'one interface, so no vendor in the server: a git host kind (GitHub first, CoWork’s app on an organisation) and an MCP kind (Linear with CoWork’s app acting as itself, Notion with a workspace owner’s MCP token, HubSpot) by configuration'
           }
           reach = part 'What connections reach' {
             #proposed #projection
-            description 'each live connection, whose it is, and how to ask its kind what it reaches'
+            description 'each live connection, and how to ask its kind what it reaches'
           }
           secrets = store 'Connection secrets' {
             #proposed
@@ -70,7 +72,7 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
           }
           standing = part 'Standing access' {
             #proposed #projection
-            description "the project's own resources, granted without asking: built from Projects' WorkspaceAdded, WorkspaceRemoved and its connections"
+            description "the resources a lead picked for the project from the company's connections, granted without asking: built from Projects' WorkspaceAdded, WorkspaceRemoved and the tools a lead added"
           }
           perTask = part 'Access per task' {
             #proposed #projection
@@ -82,7 +84,7 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
           }
           accessAsks = part 'Access asks' {
             #proposed #automation
-            description 'for each request that needs an answer: Ask whoever answers for the agent (the connection’s owner, when it is a person’s own)'
+            description 'for each request that needs an answer: Ask whoever answers for the agent'
           }
           accessDecisions = part 'Access decisions' {
             #proposed #automation
@@ -133,7 +135,7 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
     extend cowork.web {
       connectionsScreen = part 'Connections screen' {
         #proposed
-        description "connect GitHub, Linear, Notion …: your own, a project's (a lead), the server's (an admin)"
+        description "an admin connects the company's GitHub, Linear, Notion …; a lead picks what a project gets in its settings"
       }
     }
 
@@ -152,7 +154,7 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
     // Connecting
     cowork.web.connectionsScreen -[contract]-> cowork.connections.connectionList.connect 'Connect, Disconnect (proposed)' {
       technology 'HTTP GET /api/connections/{kind}/authorize, GET /api/connections/callback, DELETE /api/connections/{id}'
-      description "The browser does the OAuth or the app install; the server keeps the tokens. Whose connection it is comes from the caller's role, never the body."
+      description "Admins only. The browser does the app install or the OAuth; the server keeps the tokens."
     }
     cowork.connections.connectionList.connect -> cowork.connections.connectionList.kinds 'authorize, exchange the code'
     cowork.connections.connectionList.connect -> cowork.connections.connectionList.secrets 'tokens, encrypted'
@@ -240,7 +242,7 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
       description 'Rosa asks @builder to fix LUM-142 from Linear. builder reads the issue, finds the work is in lumen-labs/checkout-app, asks for it, and pushes a branch.'
       harness -> cowork.connections.toolGateway 'tools/call linear_get_issue LUM-142'
       cowork.connections.toolGateway -> cowork.connections.access.perTask "Linear's Checkout team: standing access, read"
-      cowork.connections.toolGateway -> outsideTools 'read the issue, as the project'
+      cowork.connections.toolGateway -> outsideTools 'read the issue, as CoWork'
       harness -> cowork.tools.findResources '"checkout-app"'
       cowork.tools.findResources -> cowork.connections.connectionList.kinds 'Lumen Labs on GitHub reaches lumen-labs/checkout-app'
       harness -> cowork.tools.requestAccessTool 'checkout-app, write, "the fix for LUM-142"'
@@ -264,13 +266,14 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
 
     dynamic view connectTool {
       title 'Connecting an outside tool (proposed)'
-      description "Alex, a lead of Checkout app, connects the project's Linear; Rosa connects her own."
-      person -> cowork.web.connectionsScreen 'Alex connects Linear for Checkout app'
+      description "Alex, an admin, connects Lumen Labs' Linear; then, as a lead of Checkout app, gives the project its Checkout team."
+      person -> cowork.web.connectionsScreen "Alex connects Lumen Labs' Linear"
       cowork.web.connectionsScreen -> cowork.connections.connectionList.connect 'GET /api/connections/linear/authorize'
       cowork.connections.connectionList.connect -> cowork.connections.connectionList.kinds 'MCP with OAuth: authorize'
-      cowork.connections.connectionList.kinds -> outsideTools 'OAuth in his browser, code + PKCE'
+      cowork.connections.connectionList.kinds -> outsideTools "installs CoWork's app in the workspace; it acts as itself"
       cowork.connections.connectionList.connect -> cowork.connections.connectionList.secrets 'tokens, encrypted'
-      cowork.connections.connectionList.connect -> cowork.events "ConnectionAdded: Checkout app's, Linear"
+      cowork.connections.connectionList.connect -> cowork.events "ConnectionAdded: Lumen Labs' Linear"
+      person -> cowork.web.projectScreens 'Alex gives Checkout app the Checkout team, read'
       cowork.events.inlineProjections -> cowork.connections.access.standing "Linear's Checkout team, read, for the project's agents"
     }
 
