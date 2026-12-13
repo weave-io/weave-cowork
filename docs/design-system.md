@@ -262,7 +262,7 @@ tokens) and `web/src/components/`.
 | `ErrorNote` | The one inline error: `--error-text` on a 10% `--error` tint with a 30% border, an optional reason, "Try again" when the caller can retry. `compact` for a line under a field. |
 | `Spinner` | Four sizes: xs 12, sm 14, md 16, lg 20. |
 | `confirmAction()` / `ConfirmHost` | The one "are you sure?" before something that can't be taken back, on the shared alert dialog. Never `window.confirm`. |
-| `KindChip` | An artifact's kind: 10.5px bold uppercase on `--accent-dim`. |
+| `KindChip` | What a canvas is: 10.5px bold uppercase on `--accent-dim`. `kind` is an artifact's kind (its viewer's chip, from `@/canvas`); `label` is the chip itself, for other canvas kinds. |
 | `RelativeTime`, `ResizeHandle` | Times that keep themselves current; a panel's resize grip. |
 | `MemberAvatar` | Sizes xs 20, sm 26, md 32, lg 56; initials at 40% of the size. |
 | `AgentBadge` | The `AGENT` chip after an agent's name. |

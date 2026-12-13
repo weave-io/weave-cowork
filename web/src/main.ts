@@ -6,6 +6,7 @@ import '@fontsource-variable/jetbrains-mono'
 import './assets/main.css'
 import './app.css'
 import { initTheme } from './theme'
+import './canvas'          // the canvas kinds and viewers, declared before anything draws a canvas
 import { guardUnload } from './sending'
 
 initTheme()

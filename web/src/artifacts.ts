@@ -3,6 +3,7 @@
 import { reactive } from 'vue'
 import { get } from './api'
 import type { Post } from './types'
+import type { CanvasTab } from './canvas/registry'
 
 export interface ArtifactFile { path: string; size: number; type: string }
 export interface ArtifactVersion {
@@ -17,14 +18,10 @@ export interface Artifact {
 }
 export type ArtifactKind = 'html' | 'markdown' | 'image' | 'svg' | 'csv' | 'json' | 'pdf' | 'file'
 
-/** The chip on a card and a tab. */
-export const kindLabel = (k: string) => ({ html: 'html', markdown: 'md', image: 'image', svg: 'svg', csv: 'csv', json: 'json', pdf: 'pdf' } as Record<string, string>)[k] ?? 'file'
-/** What it is, in words, on a card ("report · v2 · 41 KB"). */
+// An artifact's chip and words come from the viewer declared for its kind (@/canvas).
 /** A page's address with the app's light or dark in its fragment (brief 13). The fragment never reaches the server; the script CoWork adds to
  * each page reads it and switches the page's own prefers-color-scheme rules, so changing the theme changes the page without a reload. */
 export const withScheme = (url: string, scheme: 'dark' | 'light') => `${url.split('#')[0]}#scheme=${scheme}`
-
-export const kindWords = (k: string) => ({ html: 'page', markdown: 'document', image: 'image', svg: 'image', csv: 'table', json: 'data', pdf: 'PDF' } as Record<string, string>)[k] ?? 'file'
 
 export function formatSize(b: number): string {
   if (b < 1024) return `${b} B`
@@ -52,7 +49,8 @@ export function loadArtifact(id: number, force = false): Promise<Artifact | null
 export const artifactById = (id: number | null | undefined) => (id == null ? null : artifacts.byId[id]?.data ?? null)
 
 // ---- the canvas: tabs for one thread, each following the latest version unless a version was picked ----
-export interface CanvasTab { id: number; version: number | null }
+// A tab names its canvas kind (@/canvas); in slice 1 every tab is an artifact, and a tab is found by its artifact's id.
+export type { CanvasTab }
 export const canvas = reactive({
   threadId: null as number | null,
   tabs: [] as CanvasTab[],
@@ -72,7 +70,7 @@ export function openInCanvas(threadId: number, id: number, version: number | nul
   if (canvas.threadId !== threadId) { canvas.threadId = threadId; canvas.tabs = []; canvas.full = false }
   const tab = canvas.tabs.find(t => t.id === id)
   if (tab) tab.version = version
-  else canvas.tabs.push({ id, version })
+  else canvas.tabs.push({ kind: 'artifact', id, version })
   canvas.active = id
   void loadArtifact(id)
 }

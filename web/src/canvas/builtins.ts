@@ -1,0 +1,23 @@
+// The built-in viewers and canvas kinds, declared once. Slice 1: the artifact canvas and its viewers (the server's ArtifactCanvas declares the
+// same viewer ids and which file extensions each takes).
+import { Braces, File, FileText, FileType, Image as ImageIcon, Table2 } from 'lucide-vue-next'
+import { declareCanvasKind, declareViewer } from './registry'
+import { artifactKind } from './artifact-kind'
+import PageViewer from '@/components/canvas/viewers/PageViewer.vue'
+import PdfViewer from '@/components/canvas/viewers/PdfViewer.vue'
+import ImageViewer from '@/components/canvas/viewers/ImageViewer.vue'
+import DocumentViewer from '@/components/canvas/viewers/DocumentViewer.vue'
+import TableViewer from '@/components/canvas/viewers/TableViewer.vue'
+import DataViewer from '@/components/canvas/viewers/DataViewer.vue'
+import FileViewer from '@/components/canvas/viewers/FileViewer.vue'
+
+declareViewer({ id: 'html', chip: 'html', words: 'page', icon: File, thumbnail: 'page', source: 'url', component: PageViewer })
+declareViewer({ id: 'markdown', chip: 'md', words: 'document', icon: FileText, thumbnail: 'icon', source: 'text', component: DocumentViewer })
+declareViewer({ id: 'image', chip: 'image', words: 'image', icon: ImageIcon, thumbnail: 'image', source: 'url', component: ImageViewer })
+declareViewer({ id: 'svg', chip: 'svg', words: 'image', icon: ImageIcon, thumbnail: 'image', source: 'url', component: ImageViewer })
+declareViewer({ id: 'csv', chip: 'csv', words: 'table', icon: Table2, thumbnail: 'icon', source: 'text', component: TableViewer })
+declareViewer({ id: 'json', chip: 'json', words: 'data', icon: Braces, thumbnail: 'icon', source: 'text', component: DataViewer })
+declareViewer({ id: 'pdf', chip: 'pdf', words: 'PDF', icon: FileType, thumbnail: 'icon', source: 'url', component: PdfViewer })
+declareViewer({ id: 'file', chip: 'file', words: 'file', icon: File, thumbnail: 'icon', source: 'none', component: FileViewer })
+
+declareCanvasKind(artifactKind)

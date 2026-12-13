@@ -17,7 +17,7 @@ import ThreadMenu from './ThreadMenu.vue'
 import { replyPlaceholder } from './session'
 import WorkspaceButton from './WorkspaceButton.vue'
 import MembersButton from '../shell/MembersButton.vue'
-import ArtifactCanvas from '../artifacts/ArtifactCanvas.vue'
+import CanvasHost from '../canvas/CanvasHost.vue'
 import { ResizeHandle } from '@/components/ui/resize-handle'
 import { CANVAS, useElementWidth, usePanelWidth } from '../../panels'
 
@@ -95,7 +95,7 @@ function showAll() {
       <div v-else class="grid flex-1 place-items-center"><Spinner /></div>
     </main>
     <ResizeHandle v-if="open && t && channel && !isPhone && !canvas.full" :panel="canvasWidth" />
-    <ArtifactCanvas v-if="open && t && channel" :channel-id="channel.id" :thread-id="t.rootId"
+    <CanvasHost v-if="open && t && channel" :channel-id="channel.id" :thread-id="t.rootId"
       class="border-border" :class="isPhone ? 'fixed inset-0 z-40 w-full' : canvas.full ? 'min-w-0 flex-1' : 'w-(--canvas-w) shrink-0 border-l'" />
   </div>
 </template>
