@@ -337,6 +337,7 @@ do, and nothing else:
 | An error | `ErrorNote`. |
 | A canvas | `ArtifactCard` and `CanvasCard`: `--card-bg`, a thumbnail or the kind's icon, the title, a `KindChip` and what it is in 12px `--muted` ("plan · v2 · updated 10:04"), and an `outline` "Open". The open one has an accent border. A live kind (Changes) says "live" for its version ("changes · live · opened 10:04"). |
 | A live canvas | Changes, in the canvas host: a "live" pill (the live glyph and "live" in `--running-text` on 14% `--running`) where other kinds have the version picker, and "from researcher's workspace" for who made it. Its diff uses `--diff-add`/`--diff-del` at 13% for added and removed lines, `--diff-add-text`/`--diff-del-text` for the +/− counts, and 8% `--accent` for a hunk header. While its runner is away, a "Waiting for researcher's runner" band (10% `--idle`, an `--idle` ring) sits over the last changes, dimmed. |
+| A preview | Preview, in the canvas host: the same "live" pill and byline; an address bar (a `toolbar-icon` reload, then a pill on `--main-bg` with a globe, the address in mono and "· from researcher's workspace" in `--muted`) over the page in a white frame. The page draws itself, so it keeps its own look. The waiting band is Changes'. |
 
 ### A frame kind's page
 

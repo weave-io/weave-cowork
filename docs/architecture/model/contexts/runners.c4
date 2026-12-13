@@ -30,6 +30,9 @@ model {
         }
         workspaceView = part 'Workspace view' {
           description 'what the server may ask about a thread’s workspace, for the canvas kinds that show it. Changes: the workspace against its branch base (commits, edits, new files; not what .gitignore ignores), through a copy of the index so the workspace is untouched, with size limits; it finds the workspace again after a restart without making one (WorkspaceChangesReader.cs, Workspaces.Find)'
+          previewRelay = part 'Preview relay' {
+            description 'Preview: one TCP connection to a dev server on loopback, carried over a WebSocket to the server, bytes as they are. On a person’s machine only a port whose program was started in the workspace or by the thread’s harness (/proc, or lsof on macOS); in a sandbox any port, through server.sock, never an open port (PreviewTunnel.cs)'
+          }
         }
       }
 
@@ -61,6 +64,10 @@ model {
 
       runnerHub = part 'Runner hub' {
         description '/hubs/runner on the server, with the runner and sandbox connection registries (Hubs.cs, Agents.cs)'
+      }
+
+      previewTunnels = part 'Preview tunnels' {
+        description 'the server’s end of a preview tunnel: asks the runner serving the agent in the thread to open one (OpenPreviewTunnel), then takes its WebSocket at /api/runner/tunnels/{id}, once, with the runner’s token for that thread; a stream to the dev server (PreviewTunnels.cs)'
       }
 
       workspaceViews = part 'Workspace views' {
@@ -103,8 +110,9 @@ model {
     technology 'SignalR /hubs/runner (a runner token, or a thread token); CoWork.Contracts'
     description '''
       Server to runner: Deliver (DeliverMessage), PermissionAnswer (PermissionAnswerMsg), CollectArtifact, Revoked; and, answered by the runner
-      (a client result), the Workspace view, version 1: ReadWorkspaceChanges → WorkspaceChanges. A runner from before has no handler, and the
-      server says it needs updating.
+      (a client result), the Workspace view: ReadWorkspaceChanges → WorkspaceChanges (version 1), OpenPreviewTunnel → PreviewTunnelOpened
+      (version 2), then the tunnel's WebSocket at /api/runner/tunnels/{id}. A runner from before has no handler, and the server says it needs
+      updating.
       Runner to server: Stream (StreamEvent), RequestPermission (PermissionRequestMsg). Uploads: POST /api/runner/artifacts/{requestId}.
       A personal agent's runner connects directly; a sandbox's runner connects through server.sock, which adds its thread token.
     '''
@@ -127,6 +135,14 @@ model {
   cowork.runners.runner.serverLink -> cowork.runners.runner.workspaceView 'ReadWorkspaceChanges'
   cowork.runners.runner.workspaceView -> cowork.runners.workspaces "finds the thread's workspace; git diff against the merge base"
   cowork.runners.workspaceViews -> cowork.runners.runnerHub 'ReadWorkspaceChanges, to the runner serving the agent in the thread'
+  cowork.runners.previewTunnels -> cowork.runners.runnerHub 'OpenPreviewTunnel, to the runner serving the agent in the thread'
+  cowork.runners.previewTunnels -> cowork.runners.workspaceViews 'which runner, where the workspace is'
+  cowork.runners.runner.serverLink -> cowork.runners.runner.workspaceView.previewRelay 'OpenPreviewTunnel'
+  cowork.runners.runner.workspaceView.previewRelay -> cowork.runners.workspaces 'a dev server on loopback, started there or by the harness'
+  cowork.runners.runner.workspaceView.previewRelay -[contract]-> cowork.runners.previewTunnels 'preview tunnel' {
+    technology 'WebSocket /api/runner/tunnels/{id}: a runner token and X-Cowork-Thread, or a thread token added by server.sock'
+    description 'One per TCP connection to the dev server, bytes as they are both ways; the id was asked for by the server and is used once.'
+  }
   cowork.runners.adapter -> cowork.runners.workspaces "prepares the thread's workspace"
   cowork.runners.adapter -> cowork.runners.runner.sessions 'a harness session per thread'
   cowork.runners.adapter.acpClient -> cowork.runners.adapter.harnessProcess 'stdio'

@@ -9,6 +9,16 @@ artifacts.cowork.example {
 	reverse_proxy cowork:5880
 }
 
+# Optional: previews (the Preview canvas), each on a host of its own under a wildcard (set
+# COWORK_PREVIEW_ORIGIN=https://*.cowork-preview.example on the server). A wildcard certificate needs Caddy's DNS challenge
+# for your DNS provider (a Caddy build with its module); the same server answers and relays each preview. Uncomment it:
+# *.cowork-preview.example {
+# 	tls {
+# 		dns <your-dns-provider> <its credentials>
+# 	}
+# 	reverse_proxy cowork:5880
+# }
+
 # Voice: LiveKit's signalling WebSocket can sit behind the proxy too (set LIVEKIT_URL=wss://livekit.example.com).
 # Media does not go through it: 7881/tcp and 7882/udp must be open on the machine itself.
 livekit.example.com {
