@@ -91,7 +91,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # the server's tests alone take 15 to 19 minutes on a hosted runner (1,362 of them, a server each): 20 cut the runner's tests off
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
 
