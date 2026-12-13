@@ -61,13 +61,19 @@ public sealed class Dispatcher
 
     public static IEnumerable<string> Mentions(string body) => MentionRx.Matches(body).Select(m => m.Groups[1].Value.ToLowerInvariant()).Distinct();
 
-    /// <summary>A reply about an artifact: the artifact, the version the person was looking at, and the path it came from in the agent's workspace.</summary>
-    public sealed record Quote(long ArtifactId, int Version, string Title, string Path);
+    /// <summary>A reply about what the canvas shows: an artifact (the version the person was looking at, and the path it came from in the agent's
+    /// workspace), or another canvas (its id, its kind and the version they were looking at).</summary>
+    public sealed record Quote(long? ArtifactId, int Version, string Title, string? Path, long? CanvasId = null, string? Kind = null);
 
     /// <summary>AGENTS.md rule 4: say who's speaking (and, for a reply written under the canvas, what about).</summary>
     public static string Wrap(string handle, string name, bool owner, string channel, long threadId, string text, Quote? quote = null) =>
         $"<cowork-message from=\"@{Esc(handle)}\" name=\"{Esc(name)}\" owner=\"{(owner ? "true" : "false")}\" channel=\"#{Esc(channel)}\" thread=\"{threadId}\"" +
-        (quote is null ? "" : $" artifact=\"{Esc(quote.Title)}\" version=\"{quote.Version}\" path=\"{Esc(quote.Path)}\" about=\"a reply about the artifact you showed from {Esc(quote.Path)}; if you change it, call cowork_show with that path again so people see the new version\"") +
+        (quote switch
+        {
+            null => "",
+            { CanvasId: { } canvas } => $" canvas=\"{canvas}\" kind=\"{Esc(quote.Kind ?? "")}\" title=\"{Esc(quote.Title)}\" version=\"{quote.Version}\" about=\"a reply about the {Esc(quote.Kind ?? "canvas")} beside the thread, as it was at version {quote.Version}; read it with cowork_canvas_read and change it with cowork_canvas_write\"",
+            _ => $" artifact=\"{Esc(quote.Title)}\" version=\"{quote.Version}\" path=\"{Esc(quote.Path ?? "")}\" about=\"a reply about the artifact you showed from {Esc(quote.Path ?? "")}; if you change it, call cowork_show with that path again so people see the new version\"",
+        }) +
         $">{text.Replace("</cowork-message", "&lt;/cowork-message")}</cowork-message>";
     private static string Esc(string s) => s.Replace("&", "&amp;").Replace("\"", "&quot;").Replace("<", "&lt;");
 
@@ -140,7 +146,9 @@ public sealed class Dispatcher
                     AND m.id IN (SELECT member_id FROM channel_audience WHERE channel_id=@channelId)", new { channelId })
                     .Where(a => a.Id != author.Id && mentions.Contains(a.Handle.ToLowerInvariant())).ToList();
                 object posted = quote is null ? new { postId, channelId, threadId, body = body, mentions, clientId }
-                    : new { postId, channelId, threadId, body = body, mentions, clientId, quote = new { artifactId = quote.ArtifactId, version = quote.Version, title = quote.Title, path = quote.Path } };
+                    : quote.CanvasId is { } canvasId
+                        ? new { postId, channelId, threadId, body = body, mentions, clientId, quote = (object)new { canvasId, kind = quote.Kind, version = quote.Version, title = quote.Title } }
+                        : new { postId, channelId, threadId, body = body, mentions, clientId, quote = (object)new { artifactId = quote.ArtifactId, version = quote.Version, title = quote.Title, path = quote.Path } };
                 // the agent's grant in the channel's project says who may give it work; a mention from anyone else gets a short reply instead
                 var refused = mentioned.Where(a => Refusal(ctx, channel, a, authorId) is not null).ToList();
                 mentioned = mentioned.Except(refused).ToList();

@@ -49,6 +49,14 @@ public static class Effects
                     break;
                 case "ArtifactPublished": case "ArtifactRedacted": Canvas(ArtifactCanvas.Id, e.Long("artifactId"), e.Position); break;
             }
+            // a canvas's card in its thread: it appears, then shows each new version
+            switch (e.Type)
+            {
+                case "CanvasOpened" when e.LongOrNull("postId") is { } card: Post(EffectKind.PostCreated, card, e.Position); Thread(e.Long("threadId"), e.Position); break;
+                case "CanvasStateChanged": case "CanvasClosed":
+                    if (c.ExecuteScalar<long?>("SELECT post_id FROM canvases WHERE id=@id", new { id = e.Long("canvasId") }) is { } changed) Post(EffectKind.PostUpdated, changed, e.Position);
+                    break;
+            }
             switch (e.Type)
             {
                 case "MessagePosted":

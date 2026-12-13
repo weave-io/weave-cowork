@@ -27,6 +27,7 @@ public sealed class CanvasRow
     public string Kind { get; set; } = ""; public string? Key { get; set; } public string Title { get; set; } = "";
     public string Input { get; set; } = "{}"; public string? State { get; set; } public int Version { get; set; } public string Status { get; set; } = "open";
     public long OpenedBy { get; set; } public long? Behalf { get; set; } public long ChangedBy { get; set; } public long CreatedAt { get; set; } public long UpdatedAt { get; set; }
+    public long? PostId { get; set; }
 }
 
 /// <summary>One version of a canvas: what changed (it opened with a state, a patch changed it, it closed), by whom, when.</summary>
@@ -77,11 +78,12 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry, CanvasK
             var first = state?.DeepClone() ?? k.Declaration.InitialState?.DeepClone();
             CheckState(k, first);
             var id = ctx.NextId("canvases");
+            var postId = ctx.NextId("posts");          // its card in the thread (Conversation's thread view builds it from CanvasOpened)
             var named = Title(title) ?? key ?? k.Declaration.Label;
             result = new(id, kind, named, 1, Existing: false);
             return [new NewEvent(Stream(id), "CanvasOpened", new
             {
-                canvasId = id, threadId, channelId = place.Channel, projectId = place.Project, kind, key, title = named,
+                canvasId = id, threadId, channelId = place.Channel, projectId = place.Project, kind, key, title = named, postId,
                 input = input?.DeepClone() ?? new JsonObject(), state = first,
             }, by.MemberId, by.OnBehalfOf, by.Correlation, ExpectedVersion: 0)];
         });
@@ -162,9 +164,10 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry, CanvasK
         return state;
     }
 
-    /// <summary>A patch, in words for an agent: one line per operation ("replace /steps/2/done: true").</summary>
+    /// <summary>A patch, in words for an agent: one line per operation that changed something ("replace /steps/2/done: true"); a test changes
+    /// nothing, so it's left out.</summary>
     public static IEnumerable<string> Describe(JsonNode? patch) =>
-        (patch as JsonArray ?? []).OfType<JsonObject>().Select(op =>
+        (patch as JsonArray ?? []).OfType<JsonObject>().Where(op => (string?)op["op"] != "test").Select(op =>
         {
             var name = (string?)op["op"]; var path = (string?)op["path"];
             var value = op.ContainsKey("value") ? Short(op["value"]?.ToJsonString() ?? "null") : null;
