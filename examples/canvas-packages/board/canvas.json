@@ -1,0 +1,26 @@
+{
+  "id": "board",
+  "version": "0.3.0",
+  "engines": { "cowork-canvas": "^1" },
+  "title": "Board",
+  "publisher": "Lumen Labs",
+  "summary": "Cards in columns, shared by the thread",
+  "icon": "./icon.svg",
+  "description": "A board of cards in columns (To do, Doing, Done unless you give others), shown beside the thread and shared by everyone in it. Open one with its name (the same name in a thread is the same board) and give its cards as the state, each with an id, its text, its column's id and who has it. People move cards in the canvas; nothing tells you when they do, so read the board with cowork_canvas_read before you rely on it, and it says what changed since you last read it. Change it with cowork_canvas_write, a JSON Patch against the version you read, e.g. [{\"op\":\"replace\",\"path\":\"/cards/2/column\",\"value\":\"done\"}] to move the third card to Done, or [{\"op\":\"add\",\"path\":\"/cards/-\",\"value\":{\"id\":\"c7\",\"text\":\"Tell support\",\"column\":\"todo\",\"owner\":\"sam\"}}] to add one.",
+  "input": {
+    "type": "object",
+    "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 120, "description": "The board's name, like Launch board." } },
+    "required": ["name"],
+    "additionalProperties": false
+  },
+  "key": "/name",
+  "state": {
+    "$ref": "./state.schema.json",
+    "maxBytes": 131072,
+    "initial": {
+      "columns": [{ "id": "todo", "name": "To do" }, { "id": "doing", "name": "Doing" }, { "id": "done", "name": "Done" }],
+      "cards": []
+    }
+  },
+  "view": { "frame": "./index.html" }
+}
