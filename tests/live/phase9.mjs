@@ -1,6 +1,6 @@
 // Brief 7, round 1: a sandbox per thread. Browsers for Alex (admin, Checkout app's lead), Rosa and Sam; a REAL pool on this machine
-// (`cowork-runner pool connect`, rootless podman), REAL containers from cowork-sandbox-opencode:2.4.1 (deploy/sandbox/build.sh) and REAL
-// OpenCode 2.4.1 inside them, whose only model provider is the server's gateway, which forwards to this machine's GitHub Copilot sign-in
+// (`cowork-runner pool connect`, rootless podman), REAL containers from cowork-sandbox-opencode:2.4.1 (deploy/sandbox/build.sh) under gVisor
+// (runsc, the pool's default runtime: install it with deploy/sandbox/fetch-gvisor.sh) and REAL OpenCode 2.4.1 inside them, whose only model provider is the server's gateway, which forwards to this machine's GitHub Copilot sign-in
 // (the user agreed, 25 Nov 2026). The script makes its own small git repository (an invented checkout-app with src/tax.ts).
 // The demo: Alex adds a pool (pool-01, 2 slots) and sets the models and a short idle time → makes the researcher team agent and enables it in
 // Checkout app → Rosa and Sam ask researcher at the same moment: two containers; Alex's third thread waits for room on pool-01 and starts
@@ -91,7 +91,9 @@ async function join(p, handle, name) {
 }
 const sandboxOf = (thread) => sql(`select id, state from sandboxes where thread_id=${thread}`)[0]
 const container = (id) => `cowork-${poolKey}-sb-${id}`
-const running = () => podman('ps', '--filter', `label=cowork.pool=${poolKey}`, '--format', '{{.Names}}').split('\n').filter(Boolean)
+// sandboxes' containers only: the short-lived one that copies the repository into a volume carries the pool's label too (under gVisor it
+// runs long enough to be seen)
+const running = () => podman('ps', '--filter', `label=cowork.pool=${poolKey}`, '--format', '{{.Names}}').split('\n').filter(n => n.startsWith(`cowork-${poolKey}-sb-`))
 const events = (type, thread) => sql(`select count(*) from events where type='${type}'${thread ? ` and stream_id='thread-${thread}'` : ''}`)[0][0]
 
 try {
@@ -115,6 +117,9 @@ try {
   const serverId = sql("select value from settings where key='server_id'")[0][0]
   expect(poolKey === `${serverId.slice(0, 8)}-p1`, `the pool labels what it makes cowork.pool=${poolKey} (the server's id and the pool's)`)
   const poolToken = JSON.parse(readFileSync(`${DIR}/pool/config/pools.json`, 'utf8'))[0].token
+  expect(/under gVisor \(runsc\)/.test(pool.log), 'the pool runs its sandboxes under gVisor (runsc), its default runtime, and says so')
+  await until("the server to record pool-01's runtime", () => sql("select runtime from pools where name='pool-01'")[0][0] === 'runsc', 10000)
+  ok("pool-01's hello said its runtime and the server recorded it: runsc")
   expect(sql('select count(*) from pool_secrets where token_hash is not null')[0][0] === 1 && !sql("select group_concat(data) from events")[0][0].includes(poolToken), 'the pool token is stored as a hash only; no event holds it')
   await shots(a, '1-where-agents-run')
   await a.keyboard.press('Escape')
@@ -183,10 +188,21 @@ try {
   expect(running().sort().join() === [container(sandboxOf(rosaThread)[0]), container(sandboxOf(samThread)[0])].sort().join(), 'two containers run side by side, one per thread: ' + running().join(', '))
   const limits = podman('inspect', '--format', '{{.HostConfig.Memory}} {{index .Config.Labels "cowork.thread"}}', container(sandboxOf(rosaThread)[0]))
   expect(limits === `${1500 * 1024 * 1024} ${rosaThread}`, "Rosa's container has the 1500 MB limit and carries her thread's label")
+  // under gVisor (access on demand, decision 9): podman ran it on runsc, its kernel is gVisor's, and a systemd user scope holds its memory
+  const rosaContainer = container(sandboxOf(rosaThread)[0])
+  const runtime = podman('inspect', '--format', '{{.OCIRuntime}}', rosaContainer)
+  expect(/\/runsc$/.test(runtime), `Rosa's container runs on gVisor: podman inspect says its OCI runtime is ${runtime.replace(HOME, '~')}`)
+  const dmesg = podman('exec', rosaContainer, 'dmesg')
+  expect(/Starting gVisor/.test(dmesg), `inside it the kernel is gVisor's: dmesg says "${dmesg.split('\n')[0].trim()}"`)
+  const conmon = podman('inspect', '--format', '{{.State.ConmonPid}}', rosaContainer)
+  const scope = readFileSync(`/proc/${conmon}/cgroup`, 'utf8').trim().split('/').pop()
+  const held = execFileSync('systemctl', ['--user', 'show', scope, '-p', 'MemoryMax', '-p', 'MemorySwapMax', '--value']).toString().trim().split('\n')
+  expect(scope.endsWith('.scope') && held.join() === `${1500 * 1024 * 1024},0`, `its 1500 MB (and no swap) is held by its systemd scope, ${scope}, since runsc makes no cgroups under rootless podman`)
 
   // the starting rows, then the answer streams with tool rows; it read src/tax.ts from the project's repository
   await until("Rosa's and Sam's turns to end", () => events('TurnEnded', rosaThread) >= 1 && events('TurnEnded', samThread) >= 1, LONG)
   const steps = await r.$$eval('[data-testid=thread-panel] [data-testid=sandbox-card] [data-step]', els => els.map(e => [e.dataset.step, e.dataset.stepState, e.textContent.replace(/\s+/g, ' ').trim()]))
+  console.log('  starting rows, as timed under gVisor: ' + steps.map(x => x[2]).join(' · '))
   expect(steps.map(x => x[0]).join() === 'pool,container,workspace,harness' && steps.every(x => x[1] === 'done'), "Rosa's starting rows are all done: " + steps.map(x => x[2].replace(/ \d+\.\d s$/, '')).join(' · '))
   expect(steps[0][2].startsWith('pool-01 has room') && steps[1][2].startsWith(`Started a sandbox from ${IMAGE}, 1500 MB`) && /^Made a copy of app on cowork\//.test(steps[2][2]), 'pool picked, sandbox started from the image, a copy of the repository on the thread\'s branch')
   await r.waitForFunction(() => [...document.querySelectorAll('[data-testid=thread-panel] [data-testid=tool-row]')].some(t => /src\/tax\.ts/.test(t.textContent)), null, { timeout: 30000 })
