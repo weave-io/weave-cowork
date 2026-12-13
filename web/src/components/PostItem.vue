@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Check, X, FileText, Pencil, Search, Terminal, Wrench, Globe, Trash2, Brain, MessageSquare, ShieldQuestion } from 'lucide-vue-next'
+import { Check, X, FileText, Pencil, Search, Terminal, Wrench, Globe, Trash2, Brain, MessageSquare, ShieldQuestion, Link2 } from 'lucide-vue-next'
 import type { Component } from 'vue'
 import type { Post } from '../types'
 import { memberById, handles, store } from '../store'
@@ -19,6 +19,7 @@ import QuoteLine from './artifacts/QuoteLine.vue'
 import ThreadStatusPill from './ThreadStatusPill.vue'
 import ThreadDot from './threads/ThreadDot.vue'
 import PrivateLine from './PrivateLine.vue'
+import { accessAskAnswered, accessAskWhy, accessItems, accessLine } from './threads/access'
 
 const props = defineProps<{ post: Post; inThread?: boolean }>()
 const emit = defineEmits<{ 'open-thread': [id: number] }>()
@@ -41,6 +42,24 @@ const canRaise = computed(() => !!meta.value.budget && meta.value.scope === 'thr
 const raise = () => postApi(`/threads/${props.post.threadId}/budget/raise`, {}).catch(() => {})
 const toolIcons: Record<string, Component> = { read: FileText, edit: Pencil, search: Search, execute: Terminal, fetch: Globe, delete: Trash2, think: Brain }
 const toolIcon = computed(() => toolIcons[meta.value.toolKind] ?? Wrench)
+// Connections: an agent asks for access to a repository (the Ask contract). Whoever answers allows it for this task or denies it; a lead may also
+// allow it for the project. Everyone else sees whom it waits for, and a lead when they may answer.
+const access = computed(() => props.post.kind === 'ask' && meta.value.about === 'access')
+const leadsOnly = computed(() => meta.value.leadsOnly as string | null)
+const isProjectLead = computed(() => (meta.value.projectLeadIds ?? []).includes(store.meId))
+const accessButtons = computed(() => (meta.value.options ?? []).filter((o: any) => o.id !== leadsOnly.value || isProjectLead.value))
+const answeredBy = computed(() => memberById(meta.value.answeredBy ?? meta.value.ownerId)?.displayName ?? owner.value?.displayName ?? 'Someone')
+const accessLater = computed(() => {
+  if (!(meta.value.leadIds ?? []).includes(store.meId) || !meta.value.leadAfter || Date.now() >= meta.value.leadAfter) return ''
+  return `you can answer from ${formatTime(meta.value.leadAfter)}${isProjectLead.value ? ', and allow it for the project' : ''}`
+})
+// a tool row that ran git against a repository this task may reach: what lets it (the access it used, and how long it lasts)
+const via = computed(() => {
+  if (props.post.kind !== 'tool' || !/\bgit\s+(clone|fetch|pull|push|ls-remote)\b/.test(props.post.body)) return null
+  const items = accessItems(store.feed.thread?.agents ?? []).filter(i => i.state === 'granted' || i.state === 'standing' || i.state === 'ended')
+  const hit = items.find(i => props.post.body.toLowerCase().includes(i.resource.toLowerCase())) ?? (items.length === 1 ? items[0] : null)
+  return hit ? accessLine(hit).split(' · ')[0] : null
+})
 // an agent this person mentioned here didn't take it: the line only they see, under the post
 const lines = computed(() => store.privateLines.filter(l => l.postId === props.post.id))
 </script>
@@ -59,11 +78,27 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
     <component :is="toolIcon" :size="13" class="shrink-0 text-muted" aria-hidden="true" />
     <span v-if="(meta.toolKind || 'tool') !== post.body.toLowerCase()" class="font-mono text-[11.5px] text-muted">{{ !meta.toolKind || meta.toolKind === 'other' ? 'tool' : meta.toolKind }}</span>
     <span class="min-w-0 truncate font-mono text-[12px]">{{ post.body }}</span>
-    <span class="ml-auto flex shrink-0 items-center gap-1 text-[12px]" :class="meta.status === 'failed' ? 'text-error-text' : meta.status === 'completed' ? 'text-running-text' : 'text-muted'">
+    <span v-if="via" class="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-[7px] text-[11.5px] leading-[18px] whitespace-nowrap text-muted max-sm:hidden" data-testid="tool-via"><Link2 :size="11" aria-hidden="true" />{{ via }}</span>
+    <span class="flex shrink-0 items-center gap-1 text-[12px]" :class="[!via && 'ml-auto', meta.status === 'failed' ? 'text-error-text' : meta.status === 'completed' ? 'text-running-text' : 'text-muted']">
       <Check v-if="meta.status === 'completed'" :size="13" aria-label="Done" />
       <template v-else-if="meta.status === 'failed'"><X :size="13" aria-hidden="true" />failed</template>
       <template v-else><Spinner size="xs" />running…</template>
     </span>
+  </div>
+
+  <!-- Connections: the agent asks for access to a repository; only whoever answers for it can allow it (a lead also for the project) -->
+  <div v-else-if="access" class="my-1.5 ml-[54px] max-w-[560px] rounded-card border px-3 py-2 text-[13px]"
+    style="border-color: color-mix(in srgb, var(--idle) 45%, var(--border)); background: color-mix(in srgb, var(--idle) 8%, transparent)" data-testid="access-ask" :data-status="meta.status">
+    <div class="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.05em] text-idle-text uppercase"><ShieldQuestion :size="13" aria-hidden="true" />{{ author?.displayName }} asks for access</div>
+    <div class="mt-0.5"><b data-testid="access-ask-title">{{ post.body }}</b></div>
+    <div class="text-[12.5px] text-muted" data-testid="access-ask-why">{{ accessAskWhy(meta) }}</div>
+    <div v-if="meta.status === 'pending'" class="mt-2 flex flex-wrap items-center gap-2">
+      <template v-if="isOwner">
+        <Button v-for="o in accessButtons" :key="o.id" size="sm" :variant="o.id === 'task' ? 'default' : 'outline'" :data-answer="o.id" @click="answer(o.id)">{{ o.name }}</Button>
+      </template>
+      <span v-else class="text-[12.5px] text-muted"><span class="pulse" data-testid="ask-waiting">{{ author?.displayName }} is waiting for {{ owner?.displayName }}</span><template v-if="accessLater"> · {{ accessLater }}</template></span>
+    </div>
+    <div v-else class="mt-1 text-[12.5px] text-muted" data-testid="access-ask-answered">{{ accessAskAnswered(meta, answeredBy, author?.displayName ?? 'the agent') }}</div>
   </div>
 
   <!-- the agent asks permission: only its owner can answer -->
@@ -90,6 +125,7 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
   <ArtifactCard v-else-if="post.kind === 'artifact'" :post="post" />
   <CanvasCard v-else-if="post.kind === 'canvas'" :post="post" />
 
+  <div v-else-if="post.kind === 'notice' && meta.accessEnded" class="my-1.5 ml-[54px] flex items-center gap-1.5 text-[12.5px] text-running-text" data-testid="access-ended"><Check :size="13" aria-hidden="true" />{{ post.body }}</div>
   <div v-else-if="post.kind === 'notice'" class="my-1 ml-[54px] text-[12.5px] text-muted italic" data-testid="notice" :data-budget="meta.budget ? meta.scope : undefined">{{ author?.displayName }}: {{ post.body }}
     <Button v-if="canRaise" size="sm" variant="outline" class="ml-1.5 h-6 px-2 text-xs not-italic" data-testid="raise-cap" @click="raise">Raise this thread's cap</Button></div>
 

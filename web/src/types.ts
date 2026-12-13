@@ -49,6 +49,18 @@ export interface ThreadAgent {
   pausedBy?: string | null
   /** what a team agent's thread has used through the gateway */
   usage?: { calls: number; tokens: number; cost: number | null } | null
+  /** what a team agent may reach in this task (Connections): its access, and the project's standing access */
+  access?: AccessItem[] | null
+}
+/** One resource a task may reach, or asked for: a repository, at read or write, and why. */
+export interface AccessItem {
+  resource: string; level: 'read' | 'write'
+  state: 'standing' | 'granted' | 'asking' | 'refused' | 'ended'
+  /** granted: standing or asked; refused: denied, unreachable or ended */
+  because: string | null; scope: 'task' | 'project' | null; why: string | null
+  /** who decided, and when; whom it waits for; which connection ("Lumen Labs' GitHub") */
+  by: string | null; at: number | null; waitingFor: string | null; through: string | null
+  endedBecause?: 'resolved' | 'disconnected' | null
 }
 export type SandboxState = 'waiting' | 'starting' | 'resuming' | 'running' | 'suspending' | 'suspended' | 'failed' | 'deleted' | 'deleting' | 'kept' | 'offline' | 'lost'
 /** One row of a sandbox's starting card, as the server wrote it. Text between backticks is code. */

@@ -17,6 +17,7 @@ import ThreadTitle from './ThreadTitle.vue'
 import ThreadMenu from './ThreadMenu.vue'
 import { replyPlaceholder } from './session'
 import WorkspaceButton from './WorkspaceButton.vue'
+import AccessChip from './AccessChip.vue'
 import MembersButton from '../shell/MembersButton.vue'
 import CanvasHost from '../canvas/CanvasHost.vue'
 import { ResizeHandle } from '@/components/ui/resize-handle'
@@ -91,6 +92,7 @@ function showAll() {
             <Lock v-if="channel.isPrivate" :size="13" aria-hidden="true" /><Hash v-else :size="13" aria-hidden="true" />{{ channel.name }}<ChevronRight :size="14" class="opacity-60" aria-hidden="true" />
           </button>
           <ThreadTitle ref="titleRef" :thread="t" />
+          <AccessChip :agents="t.agents" />
           <button v-if="shown.length" type="button" class="flex shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-accent-dim px-2 py-px text-[12px] font-medium text-accent-text hover:brightness-110" title="Canvases in this thread" data-testid="thread-canvases" @click="showAll">
             <Layers :size="12" aria-hidden="true" />{{ shown.length }}<span class="max-sm:hidden">&nbsp;{{ shown.length === 1 ? 'canvas' : 'canvases' }}</span></button>
           <span class="ml-auto flex min-w-0 shrink items-center gap-0.5">
