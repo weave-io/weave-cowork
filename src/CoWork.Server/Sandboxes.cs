@@ -44,8 +44,9 @@ public sealed class SandboxProjection : IInlineProjection
                     new { host = e.Str("host"), slots = e.Long("slots"), mem = e.LongOrNull("memoryMb"), at = e.OccurredAt, id = e.Long("poolId") });
                 break;
             case "PoolConnected":
-                x.Execute("UPDATE pools SET slots=@slots, memory_mb=COALESCE(@mem, memory_mb), last_seen=@at, offline_since=NULL WHERE id=@id",
-                    new { slots = e.Long("slots"), mem = e.LongOrNull("memoryMb"), at = e.OccurredAt, id = e.Long("poolId") });
+                // the runtime is what this connection said: a pool from before says none, and then it isn't known
+                x.Execute("UPDATE pools SET slots=@slots, memory_mb=COALESCE(@mem, memory_mb), runtime=@runtime, last_seen=@at, offline_since=NULL WHERE id=@id",
+                    new { slots = e.Long("slots"), mem = e.LongOrNull("memoryMb"), runtime = e.Str("runtime"), at = e.OccurredAt, id = e.Long("poolId") });
                 break;
             case "PoolDisconnected":
                 x.Execute("UPDATE pools SET last_seen=@at WHERE id=@id", new { at = e.OccurredAt, id = e.Long("poolId") });
@@ -1128,7 +1129,8 @@ public sealed class PoolHub : Hub
     public async Task Hello(PoolHello h)
     {
         var slots = Math.Clamp(h.Slots, 0, 64);
-        _store.Append(new[] { new NewEvent($"pool-{PoolId}", "PoolConnected", new { poolId = PoolId, slots, memoryMb = h.MemoryMb > 0 ? h.MemoryMb : (long?)null }) });
+        var runtime = h.Runtime?.Trim() is { Length: > 0 } r ? r[..Math.Min(r.Length, 64)] : null;      // runsc, crun…; none from an older pool
+        _store.Append(new[] { new NewEvent($"pool-{PoolId}", "PoolConnected", new { poolId = PoolId, slots, memoryMb = h.MemoryMb > 0 ? h.MemoryMb : (long?)null, runtime }) });
         _pools.Set(PoolId, new PoolRegistry.Entry(Context.ConnectionId, slots, h.MemoryMb));
         await _rt.ToAll("bootstrap-changed");
         await _sandboxes.OnHello(PoolId, h);
