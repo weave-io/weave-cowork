@@ -3,6 +3,7 @@ using System.Text.Json;
 using CoWork.Contracts;
 using Dapper;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CoWork.Server.Tests.Runners;
 
@@ -43,12 +44,25 @@ public class RunnerTokenTests
         var alex = await app.Setup();
         await using var runner = await FakeRunner.Enrol(app, alex, "reviewer");
         await runner.Connect();
-        var revoked = new TaskCompletionSource();
-        runner.Conn!.On("Revoked", () => revoked.TrySetResult());
 
         (await alex.Http.DeleteAsync($"/api/agents/{runner.AgentId}")).EnsureSuccessStatusCode();
 
-        await revoked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await runner.Revoked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    /// <summary>A runner's connection is let in (its token checked) before the server records it as the agent's runner. A removal that lands in
+    /// between finds no runner to tell, so the server tells it itself once it has recorded it.</summary>
+    [Fact]
+    public async Task RemoveAgent_WhileItsRunnerIsStillConnecting_TellsTheRunnerItIsRevoked()
+    {
+        using var app = new TestApp();
+        var alex = await app.Setup();
+        await using var runner = await FakeRunner.Enrol(app, alex, "reviewer");
+        using var removal = RemoveTheAgentAsItsRunnerConnects(app, runner.AgentId, alex.Id);
+
+        await runner.Connect();
+
+        await runner.Revoked.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -61,5 +75,18 @@ public class RunnerTokenTests
         var again = new FakeRunner(app) { Token = runner.Token };
 
         await Assert.ThrowsAnyAsync<Exception>(() => again.Connect());
+    }
+
+    /// <summary>Removes the agent, as its owner would, at the moment the server stores that its runner connected: after the runner was let in
+    /// and before the server records the connection as the agent's runner. The store tells subscribers on the writer's own thread, so the
+    /// runner's connection waits until the removal is done.</summary>
+    static IDisposable RemoveTheAgentAsItsRunnerConnects(TestApp app, long agentId, long ownerId)
+    {
+        var removed = 0;
+        return app.Services.GetRequiredService<IEventStore>().Subscribe(events =>
+        {
+            if (!events.Any(e => e.Type == "RunnerConnected") || Interlocked.Exchange(ref removed, 1) == 1) return;
+            Api.RemoveAgent(agentId, ownerId, app.Services.GetRequiredService<Db>(), app.Services.GetRequiredService<Realtime>()).GetAwaiter().GetResult();
+        });
     }
 }

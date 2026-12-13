@@ -141,7 +141,7 @@ app.Use(async (ctx, next) =>
             if (runner)
             {
                 if (RunnerTokens.Find(c, hash) is { } agentId)
-                { ctx.Items["agentId"] = agentId; ok = true; }
+                { ctx.Items["agentId"] = agentId; ctx.Items["runnerTokenHash"] = hash; ok = true; }
                 else if (ThreadTokens.Find(c, hash) is { } t)
                 { ctx.Items["agentId"] = t.AgentId; ctx.Items["threadId"] = t.ThreadId; ctx.Items["sandboxId"] = t.SandboxId; ok = true; }
             }
