@@ -24,15 +24,22 @@ export async function lumenLabsWorld({ dir, port, shots, instructions, repo = pr
   const podman = (...a) => execFileSync('podman', a, { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim()
   const image = process.env.COWORK_SANDBOX_IMAGE || SANDBOX_IMAGE
 
-  // the stand-in GitHub: lumen-labs with checkout-app (the refunds bug), payments-api and design-notes
-  const github = await startGitHubStandIn({ dir: `${dir}/github`, setupUrl: `${BASE}/api/connections/callback` })
-  seedRepository(`${dir}/github`, 'checkout-app', { 'README.md': '# checkout-app\n\nCart, payment and refunds for the Lumen Labs web shop.\n', 'src/refunds.ts': REFUNDS_TS })
-  seedRepository(`${dir}/github`, 'payments-api', { 'README.md': '# payments-api\n' })
-  seedRepository(`${dir}/github`, 'design-notes', { 'README.md': '# design-notes\n' })
+  // the stand-in GitHub: lumen-labs with checkout-app (the refunds bug), payments-api and design-notes. GITHUB=real: the real GitHub, with the
+  // test organisation and app the user made (docs/connections-github.md), and no stand-in
+  const real = process.env.GITHUB === 'real'
+  const github = real
+    ? { url: 'https://github.com', log: null, close: async () => {} }
+    : await startGitHubStandIn({ dir: `${dir}/github`, setupUrl: `${BASE}/api/connections/callback` })
+  if (!real) {
+    seedRepository(`${dir}/github`, 'checkout-app', { 'README.md': '# checkout-app\n\nCart, payment and refunds for the Lumen Labs web shop.\n', 'src/refunds.ts': REFUNDS_TS })
+    seedRepository(`${dir}/github`, 'payments-api', { 'README.md': '# payments-api\n' })
+    seedRepository(`${dir}/github`, 'design-notes', { 'README.md': '# design-notes\n' })
+  }
+  const org = real ? process.env.GITHUB_ORG : 'lumen-labs'
 
   const server = spawn('dotnet', [`${repo}/src/CoWork.Server/bin/${config}/net10.0/CoWork.Server.dll`], {
     cwd: `${repo}/src/CoWork.Server`, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, ...SSO_ENV, COWORK_DB: DB, ASPNETCORE_URLS: BASE, COWORK_GITHUB__APIURL: github.url, COWORK_GITHUB__WEBURL: github.url },
+    env: { ...process.env, ...SSO_ENV, COWORK_DB: DB, ASPNETCORE_URLS: BASE, ...(real ? {} : { COWORK_GITHUB__APIURL: github.url, COWORK_GITHUB__WEBURL: github.url }) },
   })
   server.log = ''; server.stdout.on('data', d => server.log += d); server.stderr.on('data', d => server.log += d)
   let pool = null
@@ -70,9 +77,17 @@ export async function lumenLabsWorld({ dir, port, shots, instructions, repo = pr
       const { code } = await api(a, 'POST', '/invites', {})
       await pg.goto(`${BASE}/invite/${code}`); await ssoJoin(pg, handle, name); await pg.waitForSelector('[data-channel=general]')
     }
-    // the company's GitHub: CoWork's app set up and installed on lumen-labs through the stand-in's install page
-    await api(a, 'PUT', '/connections/kinds/github', { settings: { appId: '4242', appName: 'cowork-lumen' }, secret: readFileSync(`${dir}/github/app.pem`, 'utf8') })
-    await a.goto(`${BASE}/api/connections/github/authorize`); await a.click('#install')
+    // the company's GitHub: CoWork's app set up and installed on lumen-labs through the stand-in's install page. On the real GitHub the app is
+    // already installed (GITHUB_INSTALLATION_ID): CoWork's connect callback is given that installation, and checks it with GitHub.
+    if (real) {
+      await api(a, 'PUT', '/connections/kinds/github', { settings: { appId: process.env.GITHUB_APP_ID, appName: process.env.GITHUB_APP_NAME }, secret: readFileSync(process.env.GITHUB_APP_KEY, 'utf8') })
+      const to = await a.request.get(`${BASE}/api/connections/github/authorize`, { maxRedirects: 0 })
+      const state = new URL(to.headers().location).searchParams.get('state')
+      await a.goto(`${BASE}/api/connections/callback?installation_id=${process.env.GITHUB_INSTALLATION_ID}&setup_action=install&state=${encodeURIComponent(state)}`)
+    } else {
+      await api(a, 'PUT', '/connections/kinds/github', { settings: { appId: '4242', appName: 'cowork-lumen' }, secret: readFileSync(`${dir}/github/app.pem`, 'utf8') })
+      await a.goto(`${BASE}/api/connections/github/authorize`); await a.click('#install')
+    }
     await a.waitForSelector('[data-testid=connection-added]'); await a.keyboard.press('Escape')
     // a pool under gVisor, Copilot through the gateway, builder the team agent
     const { command } = await api(a, 'POST', '/pools', {})
@@ -85,6 +100,6 @@ export async function lumenLabsWorld({ dir, port, shots, instructions, repo = pr
     await api(a, 'PUT', `/projects/${project.id}/agents/${agentId}`, { takesWorkFrom: 'members' })
     const channelId = sql("select id from channels where name='checkout-app'")[0][0]
     ok('Alex connected lumen-labs on GitHub (the stand-in); a pool under gVisor; builder (a team agent) in Checkout app, which has no repository')
-    return { BASE, sql, until, a, r, s, A, R, S, browser, api, snap, github, server, pool: () => pool, channelId, projectId: project.id, agentId, cleanup }
+    return { BASE, sql, until, a, r, s, A, R, S, browser, api, snap, github, real, org, podman, server, pool: () => pool, channelId, projectId: project.id, agentId, cleanup }
   } catch (e) { console.error(server.log.slice(-3000)); await cleanup(); throw e }
 }

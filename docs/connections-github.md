@@ -15,6 +15,17 @@ GitHub account; nothing here is done by an agent.
    **Free** plan.
 2. Name it something invented and clearly a test, for example `lumen-labs-cowork-test`. It's yours alone.
 3. In it, make a **private** repository named `checkout-app`, with a README, so it has a `main` branch.
+4. Add the file the check's agent fixes, `src/refunds.ts`, on `main`:
+
+   ```ts
+   // A refund rounds the total once, not each line.
+   export function refundTotal(lines: number[]): number {
+     return Math.round(lines.reduce((a, b) => a + b, 0) * 100) / 100
+   }
+   ```
+
+5. Add a second repository, `design-notes` (a README is enough): the check adds it to the project from the
+   company's connection.
 
 ## 2. The GitHub App
 
@@ -45,7 +56,7 @@ Nowhere in configuration: an admin enters them in CoWork, once.
 2. Sign in as the admin, open the server menu → **Connections → Connect a service → GitHub**.
 3. Enter the **App ID**, the **App name** (as in github.com/apps/`<name>`) and paste the whole **private key** file,
    from `-----BEGIN` to `-----END`. Press **Save and install on GitHub**.
-4. On GitHub, pick the test organisation, choose **Only select repositories → checkout-app**, and press **Install**.
+4. On GitHub, pick the test organisation, choose **Only select repositories → checkout-app and design-notes**, and press **Install**.
    GitHub sends you back to CoWork, which says **GitHub is connected** and how many repositories it reaches.
 
 The private key is encrypted in the server's secrets (like the model provider's key) and is never in an event or a
@@ -54,19 +65,30 @@ sandbox. Back up the key ring with the database, kept apart from it (docs/self-h
 ## 4. Running the real check
 
 The end-to-end check of git on demand, `tests/live/git-on-demand.mjs`, runs against the stand-in by default. Against
-the real GitHub it fills the dialog from these variables and uses your organisation and repository instead of the
-stand-in's:
+the real GitHub it sets the app up from these variables and connects the installation you made in step 3. GitHub's
+install page needs you signed in, so the check gives CoWork's connect callback that installation, and CoWork checks
+it with GitHub, as it would after the install page. It then uses your organisation and repository instead of the
+stand-in's.
+
+- `GITHUB_INSTALLATION_ID` is in the address of the installation's page: the organisation's **Settings → GitHub Apps →
+  Configure** opens github.com/organizations/`<org>`/settings/installations/`<id>`.
+- The check needs what every live check needs (AGENTS.md, the dev machine): Dex for sign-in, rootless podman with
+  gVisor, a sandbox image with this checkout's runner (`TAG=cowork-sandbox-opencode:aod CTX=$HOME/.cache/cowork-aod-sandbox-build
+  deploy/sandbox/build.sh`, then `COWORK_SANDBOX_IMAGE=cowork-sandbox-opencode:aod`), and the GitHub Copilot sign-in
+  for the model.
 
 ```sh
 GITHUB=real \
 GITHUB_APP_ID=123456 GITHUB_APP_NAME=cowork-lumen-test GITHUB_APP_KEY=$HOME/secrets/cowork-lumen-test.pem \
-GITHUB_ORG=lumen-labs-cowork-test GITHUB_REPO=checkout-app \
+GITHUB_INSTALLATION_ID=7654321 GITHUB_ORG=lumen-labs-cowork-test GITHUB_REPO=checkout-app \
+COWORK_SANDBOX_IMAGE=cowork-sandbox-opencode:aod \
 PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/git-on-demand.mjs
 ```
 
-Before running it, set the app's Setup URL to the address the check's server uses (it prints it; port 5886 unless
-`PORT` is set). Afterwards, look at the repository on GitHub: the branch `cowork/<thread>` is there, pushed by the app
-(`<app name>[bot]`), and its commit names the person who asked as co-author.
+The server listens on port 5885 unless `PORT` says otherwise. Afterwards, look at the repository on GitHub. The branch
+`cowork/<thread>` is there, pushed by the app (`<app name>[bot]`), and its commit names the person who asked as
+co-author. Their address in that line is made from their CoWork handle (`rosa@users.cowork.invalid`), never their
+sign-in's email, so GitHub shows the name without linking an account.
 
 ## 5. Cleaning up
 
