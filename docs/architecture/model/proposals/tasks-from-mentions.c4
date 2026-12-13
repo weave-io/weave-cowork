@@ -1,7 +1,7 @@
 // Agreed with the user on 13 December 2026, not built yet. A diff changes nothing until it is applied.
 // It resolves the four tensions in "a person mentions an agent", drawn as an event model (AGENTS.md, "Designing with an
 // event model"): each context decides only what it knows, and a state machine in Agents follows each task.
-// Event names below are proposed; stored names (MessageDelivered, WorkRefused, MentionUnreachable) never change and are
+// Its board is docs/architecture/event-model/mention-becomes-a-task.html. Event names below are proposed; stored names (MessageDelivered, WorkRefused, MentionUnreachable) never change and are
 // read as the new ones.
 
 diff tasksFromMentions 'Tasks: each context decides what it knows' {
@@ -35,12 +35,12 @@ diff tasksFromMentions 'Tasks: each context decides what it knows' {
   add {
     extend cowork.conversation {
       mentionPolicy = part 'Mention policy' {
-        #proposed
-        description 'automation: a post or an agent’s reply mentions an agent. In the channel: Give work. Not in the channel: MentionUnreachable. A reply in a thread with tasks: Take reply, for each task'
+        #proposed #automation
+        description 'a post or an agent’s reply mentions an agent. In the channel: Give work. Not in the channel: MentionUnreachable. A reply in a thread with tasks: Take reply, for each task'
       }
       threadCommands = part 'Open thread, Add to thread' {
-        #proposed
-        description 'commands a task sends: ThreadStarted (post 42 now has a thread) and AgentJoinedThread (researcher takes part), two facts in thread-{root}'
+        #proposed #command
+        description 'what a task sends: ThreadStarted (post 42 now has a thread) and AgentJoinedThread (researcher takes part), two facts in thread-{root}'
       }
     }
 
@@ -49,25 +49,25 @@ diff tasksFromMentions 'Tasks: each context decides what it knows' {
         #proposed
         description "one agent's work in one thread, from the mention until the thread is resolved; its events in task-{thread}-{agent}"
         giveWork = part 'Give work' {
-          #proposed
-          description 'command: may this agent take work from this person, here? TaskAccepted, or WorkRefused with why: the grant, not in the project, no runner'
+          #proposed #command
+          description 'may this agent take work from this person, here? TaskAccepted, or WorkRefused with why: the grant, not in the project, no runner'
         }
         takeReply = part 'Take reply' {
-          #proposed
-          description 'command, at reply time: TaskTookReply (points at the post, no copy of its text), or ReplyNotTaken: the grant, or 3 agent turns without a person'
+          #proposed #command
+          description 'at reply time: TaskTookReply (points at the post, no copy of its text), or ReplyNotTaken: the grant, or 3 agent turns without a person'
         }
         taskProcess = part 'Task state machine' {
-          #proposed
-          description 'automation over Task states: an accepted task asks Conversation to open the thread or add the agent; an ask or the end of a turn moves it on'
+          #proposed #automation
+          description 'works through Task states: an accepted task asks Conversation to open the thread or add the agent; an ask or the end of a turn moves it on'
         }
         taskStates = part 'Task states' {
-          #proposed
-          description 'view: offered, accepted, refused, working, waiting on an ask, done. What private lines, requests and "researcher is working" read'
+          #proposed #projection
+          description 'offered, accepted, refused, working, waiting on an ask, done. What private lines, requests and "researcher is working" read'
         }
       }
       grantsView = part 'Who it takes work from' {
-        #proposed
-        description "view, built from Projects' and Runners' events: AgentAddedToProject, AgentGrantsChanged, ProjectMemberAdded and Removed, RunnerEnrolled, TokenRevoked"
+        #proposed #projection
+        description "built from Projects' and Runners' events: AgentAddedToProject, AgentGrantsChanged, ProjectMemberAdded and Removed, RunnerEnrolled, TokenRevoked"
       }
     }
 
@@ -76,12 +76,12 @@ diff tasksFromMentions 'Tasks: each context decides what it knows' {
         #proposed
         description "today's Pump() and Deliveries.cs, moved out of Conversation"
         promptsToSend = part 'Prompts to send' {
-          #proposed
-          description 'view: replies a task took that no turn has started for yet, per agent and thread'
+          #proposed #projection
+          description 'replies a task took that no turn has started for yet, per agent and thread'
         }
         sendPrompt = part 'Send prompt' {
-          #proposed
-          description "automation: when the runner or sandbox is connected and the agent is idle in that thread, wrap the reply with who's speaking and send it; TurnStarted holds the exact prompt"
+          #proposed #automation
+          description "when the runner or sandbox is connected and the agent is idle in that thread, wrap the reply with who's speaking and send it; TurnStarted holds the exact prompt"
         }
       }
     }
