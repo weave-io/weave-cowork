@@ -55,6 +55,10 @@ builder.Services.AddSingleton(ArtifactOptions.From(builder.Configuration, filesD
 builder.Services.AddSingleton<ArtifactStore>();
 builder.Services.AddSingleton<ArtifactSigner>();
 builder.Services.AddSingleton<Artifacts>();
+// the canvas registry: every canvas kind behind ICanvasKind (slice 1: the built-in Artifact kind), and the Canvas kinds view
+builder.Services.AddSingleton<ICanvasKind, ArtifactCanvas>();
+builder.Services.AddSingleton<CanvasRegistry>();
+builder.Services.AddSingleton<CanvasKinds>();
 builder.Services.AddSingleton<Dispatcher>();
 var sso = SsoOptions.From(builder.Configuration);
 builder.Services.AddSingleton(sso);

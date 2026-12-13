@@ -45,7 +45,16 @@ model {
         description 'components/modals/*: people, invites, agents, pools, where agents run, server settings, audit'
       }
       canvas = part 'Canvas' {
-        description 'shown beside a thread; artifacts only, today; opens for whoever started the thread (artifacts.ts, components/artifacts/*)'
+        description 'shown beside a thread; artifacts only, today; opens for whoever started the thread (artifacts.ts, canvas/*, components/canvas/*, components/artifacts/*)'
+        canvasHost = part 'Canvas host' {
+          description 'one host for every kind: tabs, versions, full screen, phone, the ask box; the tab’s canvas kind gives its title, chip, body, own buttons and what a reply quotes (components/canvas/CanvasHost.vue)'
+        }
+        kindRegistry = part 'Kind and viewer registry' {
+          description 'canvas kinds and viewers by declaration: which kind draws a tab, which viewer shows which file type, its chip and words (canvas/registry.ts, canvas/builtins.ts, canvas/artifact-kind.ts)'
+        }
+        nativeViews = part 'Native views' {
+          description 'built-in kinds drawn in CoWork’s look: the artifact viewers for a page, document, image, table, data, PDF, else the download (components/canvas/viewers/*, components/artifacts/ArtifactView.vue)'
+        }
       }
       voiceRoom = part 'Voice room' {
         description 'voice.ts, VoiceRoom.vue; loads livekit-client when someone joins'

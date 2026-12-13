@@ -54,7 +54,7 @@ describe('artifactPostArrived, in the full view', () => {
   it('opens a tab for the new card at the latest version', () => {
     artifactPostArrived(card(), true, ROSA, ROSA)
 
-    expect(canvas.tabs).toEqual([{ id: 7, version: null }])
+    expect(canvas.tabs).toEqual([{ kind: 'artifact', id: 7, version: null }])
   })
 
   it('makes the new card\'s tab the active one in its thread', () => {
@@ -95,7 +95,7 @@ describe('canvas tabs', () => {
   it('keeps one tab per artifact, at the version picked', () => {
     sevenThenEightThenSevenAgain()
 
-    expect(canvas.tabs).toEqual([{ id: 7, version: 1 }, { id: 8, version: 2 }])
+    expect(canvas.tabs).toEqual([{ kind: 'artifact', id: 7, version: 1 }, { kind: 'artifact', id: 8, version: 2 }])
   })
 
   it('makes an artifact opened again the active tab', () => {
@@ -117,7 +117,7 @@ describe('canvas tabs', () => {
 
     openInCanvas(4, 9)
 
-    expect(canvas.tabs).toEqual([{ id: 9, version: null }])
+    expect(canvas.tabs).toEqual([{ kind: 'artifact', id: 9, version: null }])
   })
 
   it('has no tab and none active once the last tab closes', () => {
@@ -134,11 +134,11 @@ describe('shownVersion', () => {
   const anArtifactWhoseLatestIsRedacted = () => ({ versions: [v(3, true), v(2), v(1)] } as any)
 
   it('follows the latest version that isn\'t redacted', () => {
-    expect(shownVersion(anArtifactWhoseLatestIsRedacted(), { id: 1, version: null })?.version).toBe(2)
+    expect(shownVersion(anArtifactWhoseLatestIsRedacted(), { kind: 'artifact', id: 1, version: null })?.version).toBe(2)
   })
 
   it('shows the version picked', () => {
-    expect(shownVersion(anArtifactWhoseLatestIsRedacted(), { id: 1, version: 1 })?.version).toBe(1)
+    expect(shownVersion(anArtifactWhoseLatestIsRedacted(), { kind: 'artifact', id: 1, version: 1 })?.version).toBe(1)
   })
 })
 

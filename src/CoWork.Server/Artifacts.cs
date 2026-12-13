@@ -27,17 +27,9 @@ public sealed record ArtifactOptions(string Dir, string? Origin, string? AppOrig
 /// <summary>What kind of thing a file is, as the canvas shows it, and the type it is served with.</summary>
 public static class ArtifactKinds
 {
-    public static string Kind(string path) => Path.GetExtension(path).ToLowerInvariant() switch
-    {
-        ".html" or ".htm" => "html",
-        ".md" or ".markdown" => "markdown",
-        ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".avif" => "image",
-        ".svg" => "svg",
-        ".csv" => "csv",
-        ".json" => "json",
-        ".pdf" => "pdf",
-        _ => "file",
-    };
+    /// <summary>The viewer a file gets in the artifact canvas (<see cref="ArtifactCanvas.Viewers"/>): html, markdown, image, svg, csv, json,
+    /// pdf, else file. Stored in ArtifactPublished as the artifact's <c>kind</c>.</summary>
+    public static string Kind(string path) => ArtifactCanvas.ViewerFor(path).Id;
 
     public static string ContentType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
