@@ -3,6 +3,11 @@
 // command, a view (#projection) or an automation, and every event is named on a relationship into cowork.events.
 // Its boards are docs/architecture/event-model/canvas-frame-kind.html and canvas-service-action.html.
 // Event names below are proposed. Stored names (ArtifactPublished, PermissionRequested, CoworkToolCalled) never change.
+// Build decisions, 13 December 2026 (mockups/cowork/canvas-kinds.html): build all five slices, one PR and one Fleet
+// session each. Built in: Artifact, Changes, Preview, and Plan and Diagram as packages that ship with CoWork. Custom
+// demos, installed by an admin: Board (a frame package, examples/) and Forge (a canvas service against a stub forge,
+// slice 5). A canvas service enrols with a one-time code, like a pool. End-to-end: the scripted ACP agent calls the real
+// cowork_canvas_* tools, Playwright drives two signed-in people and writes the PR screenshots, and CI runs it with Dex.
 // A diff changes nothing until it is applied: each pull request that builds a slice applies its part.
 // Slices: 1 registries in place of the kind switches (artifacts behind them); 2 canvases with their own streams and the
 // cowork_canvas_* tools; 3 frame packages and the canvas SDK; 4 Changes and Preview (the runner's workspace view);

@@ -464,7 +464,18 @@ cowork_show          ({ path, title?, open? })       <span class="c">→ unchang
 </section>
 
 <section>
-  <h2><span class="n">12</span>Left out on purpose</h2>
+  <h2><span class="n">12</span>Build decisions (13 December 2026)</h2>
+  <ul>
+    <li><b>Build all five slices</b>, one pull request and one Fleet session each, each merged when green before the next starts. The screens are in <code>mockups/cowork/canvas-kinds.html</code>.</li>
+    <li><b>Built in:</b> Artifact, Changes and Preview, and Plan and Diagram as packages that ship with CoWork.</li>
+    <li><b>Custom demos</b>, installed by an admin: <b>Board</b>, a frame package from <code>examples/</code>, and <b>Forge</b>, a canvas service against a stub forge, which proves an action that asks (slice 5).</li>
+    <li><b>A canvas service enrols with a one-time code</b>, like a pool, then uses a token stored only as a hash.</li>
+    <li><b>End to end:</b> the scripted ACP agent calls the real <code>cowork_canvas_*</code> tools through its runner, Playwright drives two signed-in people and writes each PR's screenshots, dark and light, and a CI job runs it with Dex. A real harness is live-checked once per slice.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">13</span>Left out on purpose</h2>
   <ul>
     <li>Copilot's generations and incarnations, contract tiers and polling loops. A version number with <code>ifVersion</code> covers what CoWork needs.</li>
     <li>Fleet's leftover ops and revisions machinery and per-kind fields on the canvas object: state is parsed by its kind, and nothing else.</li>
