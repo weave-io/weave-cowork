@@ -153,6 +153,13 @@ public sealed class ThreadProjection : IInlineProjection
                 if (e.Data.TryGetProperty("leadIds", out var leads) && leads.ValueKind == System.Text.Json.JsonValueKind.Array && leads.GetArrayLength() > 0)
                 { meta["leadIds"] = JsonNode.Parse(leads.GetRawText()); meta["leadAfter"] = e.LongOrNull("leadAfter"); }
                 if (e.LongOrNull("agentOwnerId") is { } agentOwner) meta["agentOwnerId"] = agentOwner;
+                // an ask another context opened (the Ask contract): what it's about, why, what the card shows, and who alone may choose an option
+                if (e.Str("about") is { } about)
+                {
+                    meta["about"] = about; meta["why"] = e.Str("why"); meta["leadsOnly"] = e.Str("leadsOnly");
+                    foreach (var k in new[] { "projectLeadIds", "details" })
+                        if (e.Data.TryGetProperty(k, out var v) && v.ValueKind != System.Text.Json.JsonValueKind.Null) meta[k] = JsonNode.Parse(v.GetRawText());
+                }
                 x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position) VALUES (@id,@ch,@t,@a,@title,'ask',@meta,@at,@pos)",
                     new { id = e.Long("postId"), ch = e.Long("channelId"), t = ThreadOf(e), a = e.Long("agentId"), title = e.Str("title"), meta = meta.ToJsonString(), at = e.OccurredAt, pos = e.Position });
                 break;
@@ -165,10 +172,15 @@ public sealed class ThreadProjection : IInlineProjection
                 Redaction.RewriteEvents(x, e.Long("postId"));
                 break;
             case "PermissionGranted":
-                Meta(x, e.Long("postId"), e.Position, m => { m["status"] = "answered"; m["answer"] = e.Str("optionId"); });
+                Meta(x, e.Long("postId"), e.Position, m => { m["status"] = "answered"; m["answer"] = e.Str("optionId"); m["answeredBy"] = e.ActorId; m["answeredAt"] = e.OccurredAt; });
                 break;
             case "PermissionDenied":
-                Meta(x, e.Long("postId"), e.Position, m => { m["status"] = "denied"; m["answer"] = null; });
+                Meta(x, e.Long("postId"), e.Position, m => { m["status"] = "denied"; m["answer"] = null; m["answeredBy"] = e.ActorId; m["answeredAt"] = e.OccurredAt; });
+                break;
+            // Connections: a task's access ended with it; the thread says so, once, in a line (its card comes from AccessEnded's post id)
+            case "AccessEnded" when e.LongOrNull("postId") is { } ended:
+                x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position) VALUES (@id,@ch,@t,@a,@body,'notice',@meta,@at,@pos)",
+                    new { id = ended, ch = e.Long("channelId"), t = e.Long("threadId"), a = e.Long("agentId"), body = e.Str("text"), meta = new JsonObject { ["accessEnded"] = true }.ToJsonString(), at = e.OccurredAt, pos = e.Position });
                 break;
         }
         if (Activity(e) is { } active)
