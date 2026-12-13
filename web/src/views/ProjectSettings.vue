@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { GitBranch, Folder, Plus, Settings2, Hash, Volume2, Lock, X, Menu, ShieldAlert, Pause, Play } from 'lucide-vue-next'
+import { GitBranch, Folder, Plus, Settings2, Hash, Volume2, Lock, X, Menu, ShieldAlert, Pause, Play, FileText } from 'lucide-vue-next'
 import { get, post, put, del, ApiError } from '../api'
 import { store, memberById, openModal } from '../store'
 import { isPhone, navOpen } from '../layout'
@@ -12,6 +12,8 @@ import { ErrorNote } from '@/components/ui/error-note'
 import { Spinner } from '@/components/ui/spinner'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { confirmAction } from '@/components/ui/confirm'
+import { Switch } from '@/components/ui/switch'
+import CanvasKindIcon from '../components/canvas/CanvasKindIcon.vue'
 
 // A project's settings: what isn't conversation. Its repositories and folders (and where agents cloned them), its people with their roles, its agents with
 // where they run, who they take work from and who they ask, and the rules in force. Leads and admins change it.
@@ -96,6 +98,26 @@ const meter = computed(() => {
   return { label: cap != null ? `${fmt(used)} of ${fmt(cap)}` : `${fmt(used)} this month`, pct: cap ? Math.min(100, used / cap * 100) : 0, usd,
     parts: b.byAgent.map(a => ({ handle: a.handle, text: usd ? `$${(a.cost ?? 0).toFixed(2)}` : `${a.tokens.toLocaleString()} tokens`, pct: cap ? Math.min(100, (usd ? a.cost ?? 0 : a.tokens) / cap * 100) : 0 })) }
 })
+// canvases (mockups/cowork/canvas-kinds.html, step 2): the kinds CoWork draws itself, always on, and each canvas package's kind, which a lead turns
+// on or off for the project (Enable canvas package). Agents here see the kinds that are on through cowork_canvas_kinds.
+interface ProjectCanvases {
+  canChange: boolean
+  builtIn: { id: string; label: string; summary: string; viewers: string[] }[]
+  packages: { id: string; kind: string; label: string; summary: string | null; version: string; publisher: string | null; icon: string | null; shipsWithCoWork: boolean; reads: string[]; enabled: boolean }[]
+}
+const cv = ref<ProjectCanvases | null>(null), savedKind = ref<string | null>(null)
+async function loadCanvases() { try { cv.value = await get(`/projects/${props.projectId}/canvases`) } catch { /* the page says why when the project can't load */ } }
+onMounted(loadCanvases)
+watch(() => [store.canvasKindsVersion, props.projectId], loadCanvases)
+const chips = (viewers: string[]) => viewers.includes('html') ? 'html · md · …' : viewers.join(' · ')
+const from = (p: ProjectCanvases['packages'][number]) =>
+  `${p.label} ${p.version} · ${p.shipsWithCoWork ? 'ships with CoWork' : `custom${p.publisher ? `, ${p.publisher}` : ''}`} · reads ${p.reads.length ? p.reads.join(', ') : 'nothing'}`
+async function choose(p: ProjectCanvases['packages'][number], on: boolean) {
+  error.value = ''; savedKind.value = null
+  const was = p.enabled; p.enabled = on
+  try { await put(`/projects/${props.projectId}/canvas-packages/${p.id}`, { enabled: on }); savedKind.value = p.id }
+  catch (e) { p.enabled = was; error.value = e instanceof ApiError ? e.message : 'Try again.' }
+}
 // repositories and folders
 const adding = ref(false), wsKind = ref<'repository' | 'folder'>('repository'), wsName = ref(''), wsUrl = ref(''), wsBranch = ref('main'), wsPath = ref(''), wsHost = ref('')
 const addFolder = () => guard(async () => {
@@ -164,6 +186,30 @@ async function removeFolder(w: Settings['folders'][number]) {
             </div>
             <div class="flex justify-end gap-2"><Button type="button" variant="outline" size="sm" @click="adding = false">Cancel</Button><Button type="submit" size="sm">Add</Button></div>
           </form>
+        </div>
+
+        <!-- canvases -->
+        <div v-if="cv" class="card" data-testid="project-canvases">
+          <div class="card-head flex-wrap"><h3>Canvases</h3><span class="desc max-sm:order-last max-sm:basis-full">What agents can open beside a thread in this project</span>
+            <span v-if="!cv.canChange" class="pill ml-auto" data-testid="canvases-lead-only">Only a lead can change these</span></div>
+          <div v-for="k in cv.builtIn" :key="k.id" class="row flex items-start gap-3" :data-canvas-kind="k.id">
+            <span class="icon"><FileText :size="16" aria-hidden="true" /></span>
+            <div class="min-w-0 flex-1"><div class="flex flex-wrap items-center gap-2 text-[13.5px]"><b class="font-semibold">{{ k.label }}</b><span class="kind-chip">{{ chips(k.viewers) }}</span></div>
+              <div class="text-[12.5px] text-muted">{{ k.summary }}</div></div>
+            <span class="pill">Built in</span>
+          </div>
+          <div v-for="p in cv.packages" :key="p.id" class="row flex items-start gap-3" :data-canvas-kind="p.kind">
+            <span class="icon"><CanvasKindIcon :icon="p.icon" /></span>
+            <div class="min-w-0 flex-1"><div class="flex flex-wrap items-center gap-2 text-[13.5px]"><b class="font-semibold">{{ p.label }}</b><span class="kind-chip">{{ p.kind }}</span><span v-if="!p.shipsWithCoWork" class="pill acc">Custom</span></div>
+              <div v-if="p.summary" class="text-[12.5px] text-muted">{{ p.summary }}</div>
+              <div class="text-[12.5px] text-muted">{{ from(p) }}</div></div>
+            <div class="flex items-center gap-2 self-center">
+              <span v-if="savedKind === p.id" class="text-[12.5px] text-running-text" data-testid="canvas-saved">Saved.</span>
+              <Switch :model-value="p.enabled" :disabled="!cv.canChange" :aria-label="`${p.label} in ${s.name}`" :title="cv.canChange ? undefined : 'Only a lead can change this'"
+                :data-testid="`canvas-switch-${p.id}`" @update:model-value="choose(p, $event === true)" />
+            </div>
+          </div>
+          <div class="row text-[12.5px] text-muted">Agents here see the kinds that are on through <span class="font-mono">cowork_canvas_kinds</span>. An admin installs packages in Canvas packages.</div>
         </div>
 
         <!-- people -->
@@ -284,6 +330,7 @@ async function removeFolder(w: Settings['folders'][number]) {
 .icon { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--border); border-radius: var(--radius-btn); color: var(--muted); flex-shrink: 0; }
 .code { font-family: var(--font-mono-stack); font-size: 12px; padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--card-bg); }
 .pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500; color: var(--muted); background: color-mix(in srgb, var(--text) 6%, transparent); white-space: nowrap; }
+.pill.acc { color: var(--accent-text); background: var(--accent-dim); }
 .pill.warn { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 14%, transparent); }
 table th { padding: 8px 14px; font-weight: 500; border-bottom: 1px solid var(--border); }
 table td { padding: 8px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }

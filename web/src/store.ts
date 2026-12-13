@@ -35,6 +35,8 @@ export const store = reactive({
   privateLines: [] as PrivateLine[],
   /** counts up when the server says a projection moved, so an open screen asks again */
   viewsVersion: 0,
+  /** goes up when an admin installs or removes a canvas package, or a lead turns one on or off (canvas-kinds-changed) */
+  canvasKindsVersion: 0,
   /** the channel list's threads, per channel: the most recently active ones that belong there and how many the channel has (brief 8) */
   threadList: {} as Record<number, { total: number; threads: ThreadSummary[] }>,
   /** counts up whenever any thread changes, so All threads asks again */
@@ -235,6 +237,7 @@ function startHub() {
     if (unreadTimer) return
     unreadTimer = setTimeout(() => { unreadTimer = null; loadUnread(); loadPrivateLines() }, 120)
   })
+  hub.on('canvas-kinds-changed', () => { store.canvasKindsVersion++; void loadCanvasKinds() })
   hub.on('bootstrap-changed', () => {
     if (pending) return
     pending = setTimeout(async () => { pending = null; try { await loadBootstrap(); scheduleThreadList() } catch { /* signed out */ } }, 120)

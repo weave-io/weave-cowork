@@ -39,6 +39,7 @@ import NewProject from '../components/modals/NewProject.vue'
 import AddAgentToProject from '../components/modals/AddAgentToProject.vue'
 import ProjectSettings from './ProjectSettings.vue'
 import WhereAgentsRun from '../components/modals/WhereAgentsRun.vue'
+import CanvasPackages from '../components/modals/CanvasPackages.vue'
 import ServerSettings from '../components/modals/ServerSettings.vue'
 import ArtifactPage from '../components/artifacts/ArtifactPage.vue'
 import { canvasOpenFor } from '../artifacts'
@@ -223,6 +224,7 @@ async function send(text: string) {
       <AppDialog v-if="store.modal?.name === 'new-project'" title="New project" wide @close="closeModal"><NewProject /></AppDialog>
       <AddAgentToProject v-if="store.modal?.name === 'add-agent-to-project'" :project-id="store.modal.props.projectId" />
       <WhereAgentsRun v-if="store.modal?.name === 'where-agents-run'" />
+      <CanvasPackages v-if="store.modal?.name === 'canvas-packages'" />
       <ServerSettings v-if="store.modal?.name === 'server-settings'" />
     </div>
     </div>
