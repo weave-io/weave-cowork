@@ -14,6 +14,7 @@ import ThreadTitle from './threads/ThreadTitle.vue'
 import ThreadMenu from './threads/ThreadMenu.vue'
 import { replyPlaceholder } from './threads/session'
 import WorkspaceButton from './threads/WorkspaceButton.vue'
+import AccessChip from './threads/AccessChip.vue'
 import { canvas } from '../artifacts'
 
 // A thread's quick look beside the channel (from a post's "N replies"); "Open full view" gives it the main area.
@@ -40,6 +41,7 @@ async function send(text: string) {
   <aside v-if="t" class="flex min-h-0 min-w-0 flex-col bg-panel-bg" aria-label="Thread" data-testid="thread-panel">
     <div class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3.5">
       <ThreadTitle ref="titleRef" :thread="t" />
+      <AccessChip :agents="t.agents" />
       <span class="ml-auto flex shrink-0 items-center gap-0.5">
         <WorkspaceButton :agents="t.agents" compact />
         <ThreadMenu v-if="store.feed.channelId != null" :thread="t" :channel-id="store.feed.channelId" @rename="titleRef?.edit()" />

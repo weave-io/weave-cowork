@@ -41,6 +41,10 @@ model {
   cowork.runners.workspaceViews -[crossing]-> cowork.conversation.dispatcher.pump "calls Dispatcher.WorkspaceOf(): where the thread works, as a delivery says"
   cowork.runners.workspaceViews -[crossing]-> cowork.sandboxing.sandboxes "reads sandboxes, pools: who a team agent's workspace canvas waits for"
 
+  // Connections reading Conversation's tables
+  cowork.connections.access.requestAccess -[crossing]-> cowork.conversation.threads.threadProjection "reads threads, channels, open_turns: a task's project, branch, turn, and whether it's resolved"
+  cowork.connections.access.perTask -[crossing]-> cowork.conversation.threads.threadProjection "TaskAccessView reads posts: whom an ask waits for"
+
   // CoWork tools
   cowork.tools.channelCheck -[crossing]-> cowork.projects.projectList 'the channel_audience view'
 }

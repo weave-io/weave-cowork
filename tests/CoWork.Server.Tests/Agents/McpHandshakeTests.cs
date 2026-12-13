@@ -72,6 +72,6 @@ public class McpHandshakeTests
         var tools = (await McpCall.Send(t.W.App, t.Token, "tools/list")).Body!["result"]!["tools"]!.AsArray().Select(x => (string)x!["name"]!).ToArray();
 
         Assert.Equal(new[] { "cowork_read_channel", "cowork_search", "cowork_resolve_thread", "cowork_show", "cowork_design_guide",
-            "cowork_canvas_kinds", "cowork_canvas_open", "cowork_canvas_read", "cowork_canvas_write" }, tools);
+            "cowork_canvas_kinds", "cowork_canvas_open", "cowork_canvas_read", "cowork_canvas_write", "cowork_find_resources", "cowork_request_access" }, tools);
     }
 }

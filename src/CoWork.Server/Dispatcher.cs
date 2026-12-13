@@ -759,10 +759,10 @@ public sealed class Dispatcher
     /// <summary>The owner's answer to an ask card. Returns false if the caller may not answer.</summary>
     public async Task<(bool ok, string? error)> Answer(long postId, long callerId, string? optionId)
     {
-        string? error = null; string requestId = ""; long agentId = 0; string? egress = null, scope = null; long? sandboxId = null;
+        string? error = null; string requestId = ""; long agentId = 0; string? egress = null, scope = null, about = null; long? sandboxId = null;
         _store.Append(ctx =>
         {
-            error = null; egress = null; scope = null; sandboxId = null;
+            error = null; egress = null; scope = null; sandboxId = null; about = null;
             var p = ctx.Query<PostRow>("SELECT * FROM posts WHERE id=@postId", new { postId }).FirstOrDefault();
             if (p is null || p.Kind != "ask" || p.Meta is null) { error = "not found"; return Array.Empty<NewEvent>(); }
             var meta = System.Text.Json.Nodes.JsonNode.Parse(p.Meta)!.AsObject();
@@ -794,9 +794,22 @@ public sealed class Dispatcher
             }
             var req = ctx.Query<(long Position, string? Correlation, long? Behalf)>(
                 "SELECT position, correlation, on_behalf_of FROM events WHERE stream_id=@s AND type='PermissionRequested' AND json_extract(data,'$.postId')=@postId", new { s = $"thread-{p.ThreadId}", postId }).FirstOrDefault();
+            if ((string?)meta["about"] is { } asker)
+            {
+                // an ask another context opened (the Ask contract): its answer goes back to that context through these events, not to a runner.
+                // An option for leads only (Allow for the project) is a lead's to choose; a reject option is a denial.
+                about = asker;
+                var chosen = (meta["options"] as JsonArray)?.FirstOrDefault(o => (string?)o?["id"] == optionId);
+                if (optionId is not null && chosen is null) { error = "no such option"; return Array.Empty<NewEvent>(); }
+                if (optionId is not null && optionId == (string?)meta["leadsOnly"] && !(meta["projectLeadIds"] is JsonArray pl && pl.Any(l => (long?)l == callerId)))
+                { error = "forbidden"; return Array.Empty<NewEvent>(); }
+                if (((string?)chosen?["kind"])?.StartsWith("reject") == true)
+                    return new[] { new NewEvent($"thread-{p.ThreadId}", "PermissionDenied", new { postId, requestId, agentId, optionId = (string?)null }, callerId, req.Behalf, req.Correlation, req.Position == 0 ? null : req.Position) };
+            }
             return new[] { new NewEvent($"thread-{p.ThreadId}", optionId is null ? "PermissionDenied" : "PermissionGranted", new { postId, requestId, agentId, optionId }, callerId, req.Behalf, req.Correlation, req.Position == 0 ? null : req.Position) };
         });
         if (error is not null) return (false, error);
+        if (about is not null) return (true, null);
         if (egress is not null)
         {
             if (scope is not null && sandboxId is { } sb) { await _sandboxes.AllowEgress(sb, egress, scope == "once"); await Pump(agentId); }

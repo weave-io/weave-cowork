@@ -111,15 +111,21 @@ model {
       canvasWriteTool = part 'cowork_canvas_write' {
         description '{ canvasId, patch, ifVersion }: sends Change canvas state, in this thread'
       }
+      findResources = part 'cowork_find_resources' {
+        description "what the company's connections reach, and whether this task may use each, is waiting, or would ask (Connections/AccessTools.cs)"
+      }
+      requestAccessTool = part 'cowork_request_access' {
+        description '{ resource, level, why }: sends Request access for this task'
+      }
       record = part 'Call record' {
         description 'every call, refused ones too: CoworkToolCalled; What each agent last read projects the canvas reads'
       }
     }
 
     events = store 'Event store' {
-      description 'one events table: global position, version per stream (thread-, channel-, person-, agent-, project-, pool-, canvas-, connection-{id}, connection-kind-{kind}, server); decisions run inside the append (Events.cs)'
+      description 'one events table: global position, version per stream (thread-, channel-, person-, agent-, project-, pool-, canvas-, connection-{id}, connection-kind-{kind}, access-{thread}-{agent}, server); decisions run inside the append (Events.cs)'
       inlineProjections = part 'Inline projections' {
-        description 'in the same transaction: Directory, Project, Thread, Sandbox, Artifact, Canvas, Connection (Program.cs)'
+        description 'in the same transaction: Directory, Project, Thread, Sandbox, Artifact, Canvas, Connection, Access (Program.cs)'
       }
       asyncProjections = part 'Async projections' {
         description 'after commit, with checkpoints and rebuild: Audit, Unread, Activity, Search, Refusals, Canvas reads (AsyncProjections.cs)'
@@ -148,6 +154,8 @@ model {
   cowork.tools.channelCheck -> cowork.tools.canvasReadTool 'the canvas’s channel'
   cowork.tools.caller -> cowork.tools.canvasKindsTool 'anyone with a token'
   cowork.tools.caller -> cowork.tools.designGuide 'anyone with a token'
+  cowork.tools.caller -> cowork.tools.findResources 'a team agent’s thread'
+  cowork.tools.caller -> cowork.tools.requestAccessTool 'a team agent’s thread'
   cowork.tools.caller -> cowork.tools.record 'every call'
   cowork.tools.record -> cowork.events 'CoworkToolCalled'
 
