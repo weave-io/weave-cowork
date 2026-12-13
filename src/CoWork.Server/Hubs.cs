@@ -31,9 +31,9 @@ public sealed class AppHub : Hub
         using var c = _db.Open();
         var seen = new Dictionary<long, bool>();
         bool Can(long ch) => seen.TryGetValue(ch, out var v) ? v : seen[ch] = Access.CanSee(c, ch, me);     // checked for every channel an event belongs to
-        var posts = new Dictionary<long, Effect>(); var threads = new Dictionary<long, Effect>();
+        var posts = new Dictionary<long, Effect>(); var threads = new Dictionary<long, Effect>(); var canvases = new Dictionary<long, Effect>();
         foreach (var ef in Effects.From(c, events).Where(e => Can(e.ChannelId)))
-            (ef.Kind == EffectKind.ThreadUpdated ? threads : posts)[ef.Id] = ef;
+            (ef.Kind switch { EffectKind.ThreadUpdated => threads, EffectKind.CanvasUpdated => canvases, _ => posts })[ef.Id] = ef;
         var views = _rt.Services.GetRequiredService<ThreadViews>();
         // posts oldest first (the order they were created in), then the thread headers
         var messages = posts.Values.OrderBy(e => e.Id)
@@ -42,6 +42,8 @@ public sealed class AppHub : Hub
             .Where(m => m.payload is not null).Select(m => (object)m)
             .Concat(threads.Values.OrderBy(e => e.Position).Select(e => (name: "thread-updated", payload: views.ThreadUpdated(c, e.Id, e.Position))).Where(m => m.payload is not null)
                 .Select(m => (object)new { m.name, payload = m.payload! }))
+            // then the canvases in threads that changed, as they are now (none is new any more: a canvas opens by itself only live)
+            .Concat(canvases.Values.OrderBy(e => e.Position).Select(e => ThreadCanvases.Payload(c, e.Id, e.Position, live: false)).Where(p => p is not null).Select(p => (object)new { name = "canvas-updated", payload = p! }))
             .ToList();
         return new { head = events.Count == 0 ? head : events[^1].Position, truncated = false, messages };
     }

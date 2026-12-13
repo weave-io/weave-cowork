@@ -1,0 +1,118 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace CoWork.Server;
+
+/// <summary>
+/// The canvas views, inline (in the transaction that appended the event, so a command reads its own writes and a person's tick is on everyone's
+/// screen at once): Canvas state (<c>canvases</c>, and who changed what in <c>canvas_versions</c>) from a canvas's own stream, and Canvases in a
+/// thread (<c>thread_canvases</c>) from it and from Artifacts' own events, ArtifactPublished and ArtifactRedacted, so an artifact is a canvas
+/// without a second set of events. A canvas opened by an agent, and an artifact shown with open "canvas", is new for whoever started the
+/// thread: <c>opens</c> and <c>fresh_at</c> say so, and the canvas host opens it.
+/// </summary>
+public sealed class CanvasProjection : IInlineProjection
+{
+    public void Apply(ProjectionContext x, StoredEvent e)
+    {
+        switch (e.Type)
+        {
+            case "CanvasOpened":
+            {
+                var id = e.Long("canvasId"); var t = e.Long("threadId"); var ch = e.Long("channelId");
+                var state = Raw(e, "state"); var title = e.Str("title") ?? "";
+                x.Execute(@"INSERT INTO canvases(id, thread_id, channel_id, project_id, kind, key, title, input, state, version, status, opened_by, behalf, changed_by, created_at, updated_at)
+                    VALUES (@id,@t,@ch,@pj,@kind,@key,@title,@input,@state,@v,'open',@by,@behalf,@by,@at,@at)",
+                    new { id, t, ch, pj = e.LongOrNull("projectId"), kind = e.Str("kind"), key = e.Str("key"), title, input = Raw(e, "input") ?? "{}", state, v = e.Version, by = e.ActorId, behalf = e.OnBehalfOf, at = e.OccurredAt });
+                Version(x, e, id, "opened", state);
+                x.Execute(@"INSERT INTO thread_canvases(thread_id, channel_id, kind, canvas_id, title, version, status, by_id, opens, fresh_at, created_at, updated_at, position)
+                    VALUES (@t,@ch,@kind,@id,@title,@v,'open',@by,1,@pos,@at,@at,@pos)",
+                    new { t, ch, kind = e.Str("kind"), id, title, v = e.Version, by = e.ActorId, pos = e.Position, at = e.OccurredAt });
+                break;
+            }
+            case "CanvasStateChanged":
+            {
+                var id = e.Long("canvasId");
+                var old = x.Scalar<string?>("SELECT state FROM canvases WHERE id=@id", new { id });
+                var patch = e.Data.GetProperty("patch").GetRawText();
+                var next = JsonPatch.Apply(old is null ? null : JsonNode.Parse(old), JsonNode.Parse(patch));
+                x.Execute("UPDATE canvases SET state=@state, version=@v, changed_by=@by, updated_at=@at WHERE id=@id",
+                    new { id, state = next?.ToJsonString(), v = e.Version, by = e.ActorId, at = e.OccurredAt });
+                Version(x, e, id, "changed", patch);
+                Listed(x, e, id, "UPDATE thread_canvases SET version=@v, by_id=@by, updated_at=@at, position=@pos WHERE kind<>'artifact' AND canvas_id=@id");
+                break;
+            }
+            case "CanvasClosed":
+            {
+                var id = e.Long("canvasId");
+                x.Execute("UPDATE canvases SET status='closed', version=@v, changed_by=@by, updated_at=@at WHERE id=@id", new { id, v = e.Version, by = e.ActorId, at = e.OccurredAt });
+                Version(x, e, id, "closed", null);
+                Listed(x, e, id, "UPDATE thread_canvases SET status='closed', version=@v, by_id=@by, updated_at=@at, position=@pos WHERE kind<>'artifact' AND canvas_id=@id");
+                break;
+            }
+            case "ArtifactPublished":
+            {
+                var id = e.Long("artifactId"); var opens = e.Str("open") == "canvas" ? 1 : 0;
+                x.Execute(@"INSERT INTO thread_canvases(thread_id, channel_id, kind, canvas_id, title, version, status, by_id, opens, fresh_at, created_at, updated_at, position)
+                    VALUES (@t,@ch,'artifact',@id,@title,@v,'shown',@by,@opens,@fresh,@at,@at,@pos)
+                    ON CONFLICT(kind, canvas_id) DO UPDATE SET title=excluded.title, version=excluded.version, status='shown', by_id=excluded.by_id, opens=excluded.opens,
+                      fresh_at=COALESCE(excluded.fresh_at, thread_canvases.fresh_at), updated_at=excluded.updated_at, position=excluded.position",
+                    new { t = ThreadProjection.ThreadOf(e), ch = e.Long("channelId"), id, title = e.Str("title") ?? "", v = e.Long("version"), by = e.ActorId, opens,
+                        fresh = opens == 1 ? e.Position : (long?)null, at = e.OccurredAt, pos = e.Position });
+                break;
+            }
+            case "ArtifactRedacted":
+            {
+                // every version redacted: the artifact stays in the thread's canvases, as redacted
+                var id = e.Long("artifactId");
+                var left = x.Scalar<int>("SELECT COUNT(*) FROM artifact_versions WHERE artifact_id=@id AND redacted=0", new { id });
+                x.Execute("UPDATE thread_canvases SET status=@status, updated_at=@at, position=@pos WHERE kind='artifact' AND canvas_id=@id",
+                    new { id, status = left == 0 ? "redacted" : "shown", at = e.OccurredAt, pos = e.Position });
+                break;
+            }
+            case "ChannelDeleted":
+            {
+                var ch = e.Long("channelId");
+                x.Execute("DELETE FROM canvas_versions WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
+                x.Execute("DELETE FROM canvases WHERE channel_id=@ch", new { ch });
+                x.Execute("DELETE FROM thread_canvases WHERE channel_id=@ch", new { ch });
+                break;
+            }
+        }
+    }
+
+    static string? Raw(StoredEvent e, string name) =>
+        e.Data.TryGetProperty(name, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? v.GetRawText() : null;
+
+    static void Version(ProjectionContext x, StoredEvent e, long id, string change, string? body) =>
+        x.Execute("INSERT INTO canvas_versions(canvas_id, version, change, body, by_id, behalf, at) VALUES (@id,@v,@change,@body,@by,@behalf,@at)",
+            new { id, v = e.Version, change, body, by = e.ActorId ?? 0, behalf = e.OnBehalfOf, at = e.OccurredAt });
+
+    static void Listed(ProjectionContext x, StoredEvent e, long id, string sql) =>
+        x.Execute(sql, new { id, v = e.Version, by = e.ActorId, at = e.OccurredAt, pos = e.Position });
+}
+
+/// <summary>
+/// What each agent last read: from <c>CoworkToolCalled</c> for <c>cowork_canvas_read</c> (the canvas and the version it read), so reading a
+/// canvas records nothing new and cowork_canvas_read can say what changed since. After the commit, from a checkpoint; the tool catches it up first.
+/// </summary>
+public sealed class CanvasReadProjection : IAsyncProjection
+{
+    public const string Tool = "cowork_canvas_read";
+    public string Name => "canvas-reads";
+    public string Title => "What each agent last read";
+    public string[] Tables => ["canvas_reads"];
+
+    public void Apply(ProjectionContext x, StoredEvent e)
+    {
+        if (e.Type != "CoworkToolCalled" || e.Str("tool") != Tool || e.Bool("refused")) return;
+        if (!e.Data.TryGetProperty("detail", out var d) || d.ValueKind != JsonValueKind.Object) return;
+        if (!d.TryGetProperty("canvasId", out var id) || !d.TryGetProperty("version", out var v) || !d.TryGetProperty("kind", out var kind)) return;
+        x.Execute(@"INSERT INTO canvas_reads(agent_id, kind, canvas_id, version, at) VALUES (@a,@kind,@id,@v,@at)
+            ON CONFLICT(agent_id, kind, canvas_id) DO UPDATE SET version=excluded.version, at=excluded.at",
+            new { a = e.Long("agentId"), kind = kind.GetString(), id = id.GetInt64(), v = v.GetInt32(), at = e.OccurredAt });
+    }
+
+    /// <summary>The version an agent last read of a canvas, or null if it never has.</summary>
+    public static int? LastRead(Microsoft.Data.Sqlite.SqliteConnection c, long agentId, string kind, long canvasId) =>
+        Dapper.SqlMapper.ExecuteScalar<int?>(c, "SELECT version FROM canvas_reads WHERE agent_id=@agentId AND kind=@kind AND canvas_id=@canvasId", new { agentId, kind, canvasId });
+}

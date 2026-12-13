@@ -22,7 +22,8 @@ public sealed class Mcp
     private readonly ProjectionRunner _views;
     private readonly ILogger<Mcp> _log;
     private readonly Artifacts _artifacts;
-    public Mcp(Db db, IEventStore store, ProjectionRunner views, Artifacts artifacts, ILogger<Mcp> log) { _db = db; _store = store; _views = views; _artifacts = artifacts; _log = log; }
+    private readonly CanvasTools _canvas;
+    public Mcp(Db db, IEventStore store, ProjectionRunner views, Artifacts artifacts, CanvasTools canvas, ILogger<Mcp> log) { _db = db; _store = store; _views = views; _artifacts = artifacts; _canvas = canvas; _log = log; }
 
     public sealed record Caller(long AgentId, long ThreadId, string Handle);
 
@@ -105,9 +106,11 @@ public sealed class Mcp
         "a file, never its content: write the file inside your workspace (your working directory) first, for example reports/<name>/index.html, then " +
         "call cowork_show with that path. A file outside the workspace, like one in /tmp, can't be shown. Before you write a page to show, read CoWork's " +
         "design guide: the cowork-design skill if you have it, otherwise cowork_design_guide({}). Pages can't load anything from the internet; fonts come " +
-        "from /a/fonts/fonts.css.";
+        "from /a/fonts/fonts.css. Canvases beside the thread that you and people share, like a plan to tick: cowork_canvas_kinds({}) lists the kinds you " +
+        "may open here; cowork_canvas_open({ kind, input, title?, state? }) opens one; cowork_canvas_read({ canvasId }) reads one, with what people " +
+        "changed since you last read it; cowork_canvas_write({ canvasId, patch, ifVersion }) changes its state with a JSON Patch.";
 
-    static JsonArray Tools() => new(
+    static JsonArray Tools() => new([
         Tool("cowork_read_channel", "Read the latest messages of a channel you take part in (by default this thread's channel), oldest first, with who wrote each and which have threads. Give threadId to read one thread instead.",
             new JsonObject { ["channel"] = Prop("string", "The channel's name, like #checkout-app. Default: this thread's channel."), ["limit"] = Prop("integer", "How many messages, 1 to 100 (default 30)."),
                 ["threadId"] = Prop("integer", "Read this thread (its opening post and replies) instead.") }),
@@ -117,7 +120,8 @@ public sealed class Mcp
             new JsonObject { ["summary"] = Prop("string", "What was found or done, in a few sentences or bullet lines."), ["title"] = Prop("string", "A short title for the outcome (default: the summary's first line).") }, "summary"),
         Artifacts.ToolDefinition(),
         Tool("cowork_design_guide", "How to design a page you show with cowork_show so it looks chosen for its subject: how much design it needs, palette, type from " +
-            "CoWork's font kit, layout, light and dark themes, phone width and copy. Read it before you write a page's HTML or CSS.", new JsonObject()));
+            "CoWork's font kit, layout, light and dark themes, phone width and copy. Read it before you write a page's HTML or CSS.", new JsonObject()),
+        .. CanvasTools.Definitions()]);
 
     static JsonObject Tool(string name, string description, JsonObject props, params string[] required) => new()
     {
@@ -136,10 +140,14 @@ public sealed class Mcp
             {
                 case "cowork_read_channel": r = Read(who, args); break;
                 case "cowork_search": await _views.CatchUpAsync(); r = SearchFor(who, args); break;
-                case "cowork_resolve_thread" or "cowork_show" when !InOpenTurn(who): r = OutsideATurn(who, name); break;
+                case "cowork_resolve_thread" or "cowork_show" or CanvasTools.OpenTool or CanvasTools.WriteTool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
                 case "cowork_resolve_thread": r = Resolve(who, args); break;
                 case "cowork_show": r = await _artifacts.Show(who, args); break;
                 case "cowork_design_guide": r = (Skills.Design.Body, false, new { skill = Skills.Design.Name }); break;
+                case CanvasTools.KindsTool: r = _canvas.ListKinds(who); break;
+                case CanvasTools.OpenTool: r = _canvas.Open(who, args); break;
+                case CanvasTools.ReadTool: await _views.CatchUpAsync(); r = _canvas.Read(who, args); break;
+                case CanvasTools.WriteTool: r = _canvas.Write(who, args); break;
                 default: return ($"There's no tool called {name}.", true);
             }
         }

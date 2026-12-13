@@ -22,9 +22,10 @@ public sealed class LiveQueue
     public void Delta(long channelId, object payload) => _ch.Writer.TryWrite(new LiveDelta(channelId, payload));
 }
 
-public enum EffectKind { PostCreated, PostUpdated, ThreadUpdated, PostDeleted }
+public enum EffectKind { PostCreated, PostUpdated, ThreadUpdated, PostDeleted, CanvasUpdated }
 
-/// <summary>What a screen has to change because of an event: a post appears, a post changes, a thread's header changes.</summary>
+/// <summary>What a screen has to change because of an event: a post appears, a post changes, a thread's header changes, a canvas in a thread
+/// changes (its <see cref="Id"/> is its row in Canvases in a thread).</summary>
 public sealed record Effect(long ChannelId, EffectKind Kind, long Id, long Position);
 
 public static class Effects
@@ -36,9 +37,18 @@ public static class Effects
         long? ChannelOfPost(long p) => c.ExecuteScalar<long?>("SELECT channel_id FROM posts WHERE id=@p AND deleted=0", new { p });
         void Post(EffectKind kind, long id, long pos) { if (ChannelOfPost(id) is { } ch) list.Add(new Effect(ch, kind, id, pos)); }
         void Thread(long root, long pos) { if (root != 0 && ChannelOfThread(root) is { } ch) list.Add(new Effect(ch, EffectKind.ThreadUpdated, root, pos)); }
+        void Canvas(string kind, long id, long pos) { if (ThreadCanvases.RowOf(c, kind, id) is { } row && c.ExecuteScalar<long?>("SELECT channel_id FROM thread_canvases WHERE id=@row", new { row }) is { } ch) list.Add(new Effect(ch, EffectKind.CanvasUpdated, row, pos)); }
         foreach (var e in events)
         {
             var t = ThreadProjection.ThreadOf(e);
+            // a canvas in a thread: opened, changed, closed; an artifact (a canvas kind built from Artifacts' own events) shown or redacted
+            switch (e.Type)
+            {
+                case "CanvasOpened": case "CanvasStateChanged": case "CanvasClosed":
+                    if (c.ExecuteScalar<string?>("SELECT kind FROM canvases WHERE id=@id", new { id = e.Long("canvasId") }) is { } kind) Canvas(kind, e.Long("canvasId"), e.Position);
+                    break;
+                case "ArtifactPublished": case "ArtifactRedacted": Canvas(ArtifactCanvas.Id, e.Long("artifactId"), e.Position); break;
+            }
             switch (e.Type)
             {
                 case "MessagePosted":
@@ -201,6 +211,7 @@ public sealed class LivePublisher : BackgroundService
                             if (_views.ThreadUpdated(c, ef.Id, ef.Position) is { } p) sends.Add((ef.ChannelId, "thread-updated", p));
                         }
                         else if (ef.Kind == EffectKind.PostDeleted) sends.Add((ef.ChannelId, "post-deleted", new { id = ef.Id, channelId = ef.ChannelId, at = ef.Position }));
+                        else if (ef.Kind == EffectKind.CanvasUpdated) { if (ThreadCanvases.Payload(c, ef.Id, ef.Position) is { } canvas) sends.Add((ef.ChannelId, "canvas-updated", canvas)); }
                         else if (ThreadViews.PostPayload(c, ef.Id, ef.Position) is { } payload) sends.Add((ef.ChannelId, ef.Kind == EffectKind.PostCreated ? "post-created" : "post-updated", payload));
                     }
                 }

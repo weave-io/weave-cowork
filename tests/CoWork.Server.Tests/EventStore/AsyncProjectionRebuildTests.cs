@@ -13,13 +13,19 @@ namespace CoWork.Server.Tests.EventStore;
 /// </summary>
 public class AsyncProjectionRebuildTests
 {
-    public static TheoryData<string> EveryView => new() { "audit", "unread", "agent-activity", "search" };
+    public static TheoryData<string> EveryView => new() { "audit", "unread", "agent-activity", "search", "canvas-reads" };
 
-    /// <summary>The reviewer story, then Rosa reads #checkout-app and Alex mentions her once more: every view has rows.</summary>
+    /// <summary>The reviewer story, the reviewer opening a plan and reading it, then Rosa reads #checkout-app and Alex mentions her once more:
+    /// every view has rows.</summary>
     static async Task<PersonalAgentWorld> AStoryForEveryView()
     {
         var w = await PersonalAgentWorld.ReviewerInCheckoutApp();
         await w.TheReviewerStory();
+        var release = (await w.Alex.Post(w.Channel, "@reviewer keep a plan for the release")).GetProperty("id").GetInt64();
+        await w.Reviewer.NextDelivery();
+        await McpCall.Tool(w.App, w.Reviewer.Token, "cowork_canvas_open", new { kind = "plan", input = new { name = "Release" } }, release);
+        await McpCall.Tool(w.App, w.Reviewer.Token, "cowork_canvas_read", new { canvasId = 1 }, release);
+        await w.Reviewer.End(release);
         await w.Rosa.Http.PostAsync($"/api/channels/{w.Channel}/read", null);
         await w.Alex.Post(w.Channel, "@rosa one more");
         await w.App.SettleViews();
@@ -53,7 +59,7 @@ public class AsyncProjectionRebuildTests
 
         var status = await w.Alex.Http.GetFromJsonAsync<JsonElement>("/api/admin/projections");
 
-        Assert.Equal(new[] { "agent-activity", "audit", "refusals", "search", "unread" }, status.EnumerateArray().Select(s => s.GetProperty("name").GetString()!).OrderBy(x => x));
+        Assert.Equal(new[] { "agent-activity", "audit", "canvas-reads", "refusals", "search", "unread" }, status.EnumerateArray().Select(s => s.GetProperty("name").GetString()!).OrderBy(x => x));
     }
 
     [Fact]
