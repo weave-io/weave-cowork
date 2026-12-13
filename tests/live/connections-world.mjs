@@ -1,0 +1,90 @@
+// What the access-on-demand live checks start from (access-asks.mjs, git-on-demand.mjs): a real server, the GitHub stand-in
+// (github-standin.mjs) with lumen-labs' repositories, Dex for sign-in, a real pool (`cowork-runner pool`, rootless podman under gVisor) and the
+// sandbox image with real OpenCode 2.4.1 (its model through the gateway: GitHub Copilot signed in on this machine). Alex (admin, lead of
+// Checkout app), Rosa and Sam (contributors) in three browsers. Alex connects lumen-labs on GitHub through the stand-in, and makes builder,
+// a team agent, in Checkout app, a project with no repository: its threads start with an empty workspace.
+//
+// The image: SANDBOX_IMAGE (lib.mjs) unless COWORK_SANDBOX_IMAGE says otherwise; build one with this checkout's runner:
+//   TAG=cowork-sandbox-opencode:aod CTX=$HOME/.cache/cowork-aod-sandbox-build deploy/sandbox/build.sh
+import { launch, person, ok, setUp, ssoJoin, SSO_ENV, SANDBOX_IMAGE } from './lib.mjs'
+import { startGitHubStandIn, seedRepository } from './github-standin.mjs'
+import { spawn, execFileSync } from 'node:child_process'
+import { rmSync, mkdirSync, readFileSync } from 'node:fs'
+
+export const REFUNDS_TS = '// A refund rounds the total once, not each line.\nexport function refundTotal(lines: number[]): number {\n  return Math.round(lines.reduce((a, b) => a + b, 0) * 100) / 100\n}\n'
+
+export async function lumenLabsWorld({ dir, port, shots, instructions, repo = process.env.REPO ?? new URL('../../', import.meta.url).pathname.replace(/\/$/, '') }) {
+  const BASE = `http://127.0.0.1:${port}`
+  const DB = `${dir}/data/cowork.db`
+  const config = process.env.CONFIGURATION ?? 'Release'
+  rmSync(dir, { recursive: true, force: true }); mkdirSync(`${dir}/data`, { recursive: true }); mkdirSync(shots, { recursive: true })
+  const sql = (q) => JSON.parse(execFileSync('python3', ['-I', '-c', 'import sqlite3,sys,json;c=sqlite3.connect(sys.argv[1]);print(json.dumps(c.execute(sys.argv[2]).fetchall()))', DB, q]).toString())
+  const until = async (what, probe, ms = 60000) => { const end = Date.now() + ms; for (;;) { const v = await probe(); if (v) return v; if (Date.now() > end) throw new Error('FAILED: timed out waiting for ' + what); await new Promise(r => setTimeout(r, 250)) } }
+  const stopGroup = (p) => new Promise(res => { if (!p || p.exitCode !== null) return res(); p.once('exit', res); try { process.kill(-p.pid, 'SIGTERM') } catch { return res() } setTimeout(res, 8000) })
+  const podman = (...a) => execFileSync('podman', a, { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim()
+  const image = process.env.COWORK_SANDBOX_IMAGE || SANDBOX_IMAGE
+
+  // the stand-in GitHub: lumen-labs with checkout-app (the refunds bug), payments-api and design-notes
+  const github = await startGitHubStandIn({ dir: `${dir}/github`, setupUrl: `${BASE}/api/connections/callback` })
+  seedRepository(`${dir}/github`, 'checkout-app', { 'README.md': '# checkout-app\n\nCart, payment and refunds for the Lumen Labs web shop.\n', 'src/refunds.ts': REFUNDS_TS })
+  seedRepository(`${dir}/github`, 'payments-api', { 'README.md': '# payments-api\n' })
+  seedRepository(`${dir}/github`, 'design-notes', { 'README.md': '# design-notes\n' })
+
+  const server = spawn('dotnet', [`${repo}/src/CoWork.Server/bin/${config}/net10.0/CoWork.Server.dll`], {
+    cwd: `${repo}/src/CoWork.Server`, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, ...SSO_ENV, COWORK_DB: DB, ASPNETCORE_URLS: BASE, COWORK_GITHUB__APIURL: github.url, COWORK_GITHUB__WEBURL: github.url },
+  })
+  server.log = ''; server.stdout.on('data', d => server.log += d); server.stderr.on('data', d => server.log += d)
+  let pool = null
+  const startPool = (args) => {
+    const p = spawn('dotnet', [`${repo}/src/CoWork.Runner/bin/${config}/net10.0/cowork-runner.dll`, ...args], { env: { ...process.env, COWORK_RUNNER_CONFIG: `${dir}/pool/config`, COWORK_RUNNER_DATA: `${dir}/pool/data` }, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+    p.log = ''; p.stdout.on('data', d => { p.log += d; process.stdout.write('  [pool] ' + d) }); p.stderr.on('data', d => { p.log += d; process.stdout.write('  [pool!] ' + d) })
+    return p
+  }
+
+  const browser = await launch()
+  const A = await person(browser), R = await person(browser), S = await person(browser)
+  const a = A.page, r = R.page, s = S.page
+  const api = (page, method, path, body) => page.evaluate(async ([m, p, b]) => {
+    const res = await fetch('/api' + p, { method: m, headers: { 'Content-Type': 'application/json' }, body: b === undefined ? undefined : JSON.stringify(b) })
+    const text = await res.text(); if (!res.ok) throw new Error(`${m} ${p}: ${res.status} ${text}`); return text ? JSON.parse(text) : null
+  }, [method, path, body])
+  const snap = async (p, name) => {
+    for (const theme of ['dark', 'light']) { await p.evaluate(t => { localStorage.setItem('weave:theme', t); document.documentElement.dataset.theme = t; document.documentElement.style.colorScheme = t }, theme); await p.waitForTimeout(400); await p.screenshot({ path: `${shots}${name}-${theme}.png` }) }
+  }
+  const cleanup = async () => {
+    await stopGroup(pool); await stopGroup(server); await browser.close(); await github.close()
+    const key = pool && /labels cowork\.pool=(\S+);/.exec(pool.log)?.[1]
+    if (key) {
+      await new Promise(r => setTimeout(r, 3000))
+      for (const id of podman('ps', '-aq', '--filter', `label=cowork.pool=${key}`).split('\n').filter(Boolean)) podman('rm', '-f', id)
+      for (const v of podman('volume', 'ls', '-q', '--filter', `label=cowork.pool=${key}`).split('\n').filter(Boolean)) podman('volume', 'rm', v)
+      console.log(`removed every container and volume labelled cowork.pool=${key}`)
+    }
+  }
+
+  try {
+    await until('the server to listen', async () => { try { return (await fetch(BASE + '/api/setup/status')).ok } catch { return false } }, 30000)
+    await a.goto(BASE); await setUp(a)
+    for (const [pg, handle, name] of [[r, 'rosa', 'Rosa'], [s, 'sam', 'Sam']]) {
+      const { code } = await api(a, 'POST', '/invites', {})
+      await pg.goto(`${BASE}/invite/${code}`); await ssoJoin(pg, handle, name); await pg.waitForSelector('[data-channel=general]')
+    }
+    // the company's GitHub: CoWork's app set up and installed on lumen-labs through the stand-in's install page
+    await api(a, 'PUT', '/connections/kinds/github', { settings: { appId: '4242', appName: 'cowork-lumen' }, secret: readFileSync(`${dir}/github/app.pem`, 'utf8') })
+    await a.goto(`${BASE}/api/connections/github/authorize`); await a.click('#install')
+    await a.waitForSelector('[data-testid=connection-added]'); await a.keyboard.press('Escape')
+    // a pool under gVisor, Copilot through the gateway, builder the team agent
+    const { command } = await api(a, 'POST', '/pools', {})
+    pool = startPool([...command.split(' ').slice(1), '--host', 'build-02'])
+    await until('the pool to connect', () => /labels cowork\.pool=(\S+);/.test(pool.log), 60000)
+    await api(a, 'PUT', '/settings/models', { kind: 'github-copilot' })
+    const { agentId } = await api(a, 'POST', '/agents', { handle: 'builder', about: 'Fixes things in the code', instructions, harnessCommand: 'opencode acp', placement: 'pool', image, model: 'claude-haiku-4.5' })
+    const rosaId = sql("select id from members where handle='rosa'")[0][0], samId = sql("select id from members where handle='sam'")[0][0]
+    const project = await api(a, 'POST', '/projects', { name: 'Checkout app', about: 'Cart, payment and refunds', memberIds: [rosaId, samId], folder: { kind: 'none' }, channels: [{ name: 'checkout-app', kind: 'text' }] })
+    await api(a, 'PUT', `/projects/${project.id}/agents/${agentId}`, { takesWorkFrom: 'members' })
+    const channelId = sql("select id from channels where name='checkout-app'")[0][0]
+    ok('Alex connected lumen-labs on GitHub (the stand-in); a pool under gVisor; builder (a team agent) in Checkout app, which has no repository')
+    return { BASE, sql, until, a, r, s, A, R, S, browser, api, snap, github, server, pool: () => pool, channelId, projectId: project.id, agentId, cleanup }
+  } catch (e) { console.error(server.log.slice(-3000)); await cleanup(); throw e }
+}
