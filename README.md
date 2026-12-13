@@ -99,7 +99,7 @@ flowchart LR
   personal agents (one harness session per thread, in the thread's **workspace**: a worktree of the project's repository),
   or inside a sandbox for one thread of a team agent.
 - **A pool** starts a **sandbox** (a container) for each thread of a team agent; today's kind is a Linux machine with rootless
-  podman (`cowork-runner pool`). Each sandbox has a volume that keeps the thread's workspace and the harness's session. A sandbox has two sockets and no
+  podman (`cowork-runner pool`), which runs its sandboxes under gVisor (`runsc`) unless its admin chooses another runtime. Each sandbox has a volume that keeps the thread's workspace and the harness's session. A sandbox has two sockets and no
   network: one to the server and its gateway, one to the pool's proxy, which lets through the project's network list and
   asks about anything else.
 - **LiveKit** carries voice. CoWork only signs the room tokens.
@@ -236,6 +236,9 @@ container for that thread, and the runner inside connects back with a token good
 
 1. Build the sandbox image on the pool's machine (Linux, rootless podman): `deploy/sandbox/build.sh` makes
    `cowork-sandbox-opencode:2.4.1` (Debian, the runner, OpenCode 2.4.1 at a pinned SHA-256, git, ripgrep, a non-root user).
+   Install gVisor for the pool's user, without root: `deploy/sandbox/fetch-gvisor.sh` puts `runsc` (a pinned release,
+   checked against its SHA-512) in `~/.local/bin`. The pool runs sandboxes under it and won't start without it, unless you
+   choose another runtime with `--runtime crun` (`docs/self-hosting.md`, "Sandboxes run under gVisor").
 2. Server menu → **Where agents run** → **Add a pool**, then run the command it shows on that machine:
    `cowork-runner pool connect <server> --code … --slots 2 --memory 1500M`. Later, `cowork-runner pool run`. The pool keeps
    its token in `~/.config/cowork-runner/pools.json` (or `$COWORK_RUNNER_CONFIG`), one mirror per repository under its data
@@ -335,7 +338,7 @@ TAG=cowork-sandbox-opencode:2.4.1 deploy/sandbox/build.sh
 COWORK_SANDBOX_IMAGE=cowork-sandbox-opencode:2.4.1 node tests/live/showcase.mjs
 ```
 
-It needs rootless podman, Playwright with Chromium (`PLAYWRIGHT_MODULE` if node can't find it), OpenCode 2.4.1
+It needs rootless podman with gVisor (`deploy/sandbox/fetch-gvisor.sh`), Playwright with Chromium (`PLAYWRIGHT_MODULE` if node can't find it), OpenCode 2.4.1
 (`OPENCODE_BIN`), a model (GitHub Copilot signed in with OpenCode, or `SHOWCASE_MODELS_URL` and `SHOWCASE_MODELS_KEY` for an
 OpenAI-compatible provider), for the voice picture the LiveKit image (`SHOWCASE_VOICE=0` skips it), and for sign-in the live
 checks' Dex (started in podman by `tests/live/lib.mjs`). With

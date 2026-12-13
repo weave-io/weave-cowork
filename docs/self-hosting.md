@@ -15,7 +15,7 @@ address people open.
 | Service | What it is | Listens on |
 |---------|------------|------------|
 | `cowork-server` | The CoWork server and the web app | `127.0.0.1:5880` |
-| `cowork-pool` | The pool: starts a sandbox (rootless podman) for each team agent's thread | Nothing: it connects out to the server |
+| `cowork-pool` | The pool: starts a sandbox (rootless podman, under gVisor) for each team agent's thread | Nothing: it connects out to the server |
 | `cowork-dex` | Dex, the default sign-in provider. Not there when you gave `install` an `--oidc-authority` | `127.0.0.1:5556`, served under `<url>/dex` |
 | `cowork-update.timer` | Runs `cowork-host.sh auto-update` every 5 minutes, after `auto-update on` | Nothing |
 
@@ -29,6 +29,7 @@ address people open.
 | `~/.config/cowork-host/copilot-auth.json` | The model sign-in the gateway uses, after `copilot-login` |
 | `~/.local/share/cowork-host/data/` | **The data**: `cowork.db` (SQLite), the artifacts' files, and `keys/`, the key ring that encrypts the server's secrets (the model provider's key) and signs sign-ins |
 | `~/.local/share/cowork-host/app/`, `runner/` | The running build. `app/.cowork-commit` says which commit it is |
+| `~/.local/bin/runsc`, `~/.local/share/gvisor/` | gVisor, which the pool runs sandboxes under (see below) |
 | `~/.local/share/cowork-host/app.prev/`, `runner.prev/` | The build before, kept for going back |
 | `~/.local/share/cowork-host/backups/` | Database copies made before each update (the newest 10) |
 | `~/.local/share/cowork-host/updates.log` | One line for each update, failed update and failed check |
@@ -37,6 +38,41 @@ address people open.
 ```sh
 deploy/single-host/cowork-host.sh status     # the services, and when the next update check is
 ```
+
+### Sandboxes run under gVisor
+
+The pool runs each sandbox under [gVisor](https://gvisor.dev) (`runsc`), a kernel in user space between the agent
+and the machine's kernel, instead of sharing the machine's kernel the way plain rootless containers do. Agents read
+repositories and web pages nobody vouched for, so this is the default. `install` and every update install it for the
+service's user without root: `deploy/sandbox/fetch-gvisor.sh` downloads a pinned gVisor release from gVisor's own
+bucket, checks it against the SHA-512 pinned in the script, unpacks it into `~/.local/share/gvisor/<release>/` and links
+`runsc` into `~/.local/bin`. On a pool machine set up some other way, run that script (or install gVisor as
+[gVisor's guide](https://gvisor.dev/docs/user_guide/install/) says); the pool looks for `runsc` on its `PATH`, in
+`~/.local/bin`, `/usr/local/bin` and `/usr/bin`.
+
+How a sandbox runs under it, and why:
+
+- `runsc` can't make cgroups under rootless podman, so it runs with `--ignore-cgroups` and the pool starts each sandbox
+  in a **systemd user scope** that holds its limits: memory, no swap, tasks, CPU. Look at one with
+  `systemctl --user status` (they're described as "Weave CoWork sandbox …"). The pool's user needs a systemd user
+  session, which lingering gives it.
+- `--network=none` gives the sandbox a loopback only (the runner inside offers the pool's two sockets on it), and
+  `--host-uds=open` lets it connect to those two sockets, mounted at `/run/cowork`; nothing else of the machine's is
+  mounted.
+- The short-lived containers that copy the repository into a thread's volume, and that look at the volume before it's
+  deleted, run under gVisor too: both run git on files an agent could have written.
+
+**If `runsc` is missing, the pool doesn't start**, rather than quietly sharing the machine's kernel: `cowork-runner pool
+run` (and `pool connect`, before it uses the code) says what's missing and how to install it, and exits.
+`deploy/single-host/cowork-host.sh logs pool` shows it. To run sandboxes on the shared kernel on purpose, choose the
+runtime: `cowork-runner pool connect … --runtime crun` saves the choice with the pool, and `cowork-runner pool run
+--runtime crun` chooses it for one run. `--runtime` also takes a path to an OCI runtime. When the pool connects it tells
+the server which runtime it uses, and the server keeps it with the pool.
+
+Starting under gVisor costs little: in the live check (`tests/live/phase9.mjs`) a sandbox's container started in
+0.3 to 0.9 s, a small repository's copy into a new volume took 1.6 to 2.6 s (with the pool's first mirror), and the
+runner inside connected about a second later. gVisor handles every system call itself, so, as its own documentation
+says, work heavy on system calls and files (big builds, large checkouts) runs slower than on the shared kernel.
 
 ### On Windows, in WSL2
 

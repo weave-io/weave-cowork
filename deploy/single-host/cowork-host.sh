@@ -20,7 +20,8 @@
 # - Dex (an OpenID Connect provider) with one sign-in per person you add; it listens on 127.0.0.1:5556 under <url>/dex.
 #   Not with --oidc-authority: then the server signs people in through that provider and nothing serves <url>/dex.
 # - The CoWork server on 127.0.0.1:5880, data in ~/.local/share/cowork-host/data, signing people in through Dex.
-# - A pool (rootless podman) that starts a sandbox per thread from cowork-sandbox-opencode:2.4.1, built here.
+# - A pool (rootless podman) that starts a sandbox per thread from cowork-sandbox-opencode:2.4.1, built here, under gVisor: runsc
+#   is installed for this user into ~/.local/bin (deploy/sandbox/fetch-gvisor.sh, a pinned release checked against its SHA-512).
 # Nothing listens on a public interface. Put HTTPS in front that serves <url>/ from 127.0.0.1:5880 and <url>/dex from
 # 127.0.0.1:5556/dex and sets X-Forwarded-Proto: for example `cowork-host.sh tailscale-serve` on a Tailscale node, or Caddy.
 set -euo pipefail
@@ -124,6 +125,8 @@ build() {
   say "Building the sandbox image (OpenCode 2.4.1 from npm, checked)"
   "$REPO/deploy/sandbox/build.sh"
   "$REPO/deploy/sandbox/fetch-opencode.sh" "$HOME/.local/bin/opencode"   # the host's own copy, for copilot-login
+  say "Installing gVisor (runsc), which the pool runs sandboxes under"
+  "$REPO/deploy/sandbox/fetch-gvisor.sh" "$HOME/.local/bin"
 }
 
 # Writes host.env and server.env from install's options, keeping what an earlier install chose unless an option changes it.
