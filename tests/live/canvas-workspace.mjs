@@ -3,13 +3,15 @@
 // Alex (an admin) makes Checkout app with a repository (a scratch checkout-app) → asks researcher, his personal agent, in #checkout-app to add
 // a flag and use it in src/tax.ts, then show its changes beside the thread → it edits its worktree and opens Changes (cowork_canvas_kinds,
 // cowork_canvas_open), which opens by itself beside Alex's thread with the files it changed → Alex asks what its branch changes → it reads
-// Changes (cowork_canvas_read) and says so in the thread.
+// Changes (cowork_canvas_read) and says so in the thread → Alex asks to see a page running: it writes one, starts python3's http.server in the
+// background in its worktree and opens Preview, which shows the page beside the thread → it reads Preview and says the page is up.
 // What the model writes varies, so the check looks at the events and at what Changes shows, and prints the agent's answers for a person to read.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 PORT=5884 node tests/live/canvas-workspace.mjs
 //   (build web/, the server and the runner first; SHOTS_DIR for the screenshots, default ~/.cache/cowork-tmp/canvas-workspace-shots/)
 import { homedir } from 'node:os'
 import { mkdirSync, symlinkSync, existsSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import net from 'node:net'
 import { launch, person, expect, ok, setUp, MODEL } from './lib.mjs'
 import { scratch } from '../e2e/scratch.mjs'
 
@@ -21,9 +23,10 @@ const HARNESS = `${homedir()}/.weave/harnesses/opencode2/.opencode/bin/opencode 
 const SIGN_IN = `${homedir()}/.local/share/opencode/auth.json`
 const clean = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
 
-// OpenCode's own config and sign-in in the runner's scratch XDG folders (scratch.mjs): edits allowed, no shell, no web; the model from lib.mjs
+// OpenCode's own config and sign-in in the runner's scratch XDG folders (scratch.mjs): edits and the shell allowed (it starts a dev server in its
+// scratch worktree), no web; the model from lib.mjs
 mkdirSync(`${cw.DIR}/config/opencode`, { recursive: true })
-writeFileSync(`${cw.DIR}/config/opencode/opencode.json`, JSON.stringify({ $schema: 'https://opencode.ai/config.json', permission: { edit: 'allow', bash: 'deny', webfetch: 'deny' }, ...MODEL }))
+writeFileSync(`${cw.DIR}/config/opencode/opencode.json`, JSON.stringify({ $schema: 'https://opencode.ai/config.json', permission: { edit: 'allow', bash: 'allow', webfetch: 'deny' }, ...MODEL }))
 if (MODEL.model?.startsWith('github-copilot/') && existsSync(SIGN_IN)) { mkdirSync(`${cw.DIR}/xdg-data/opencode`, { recursive: true }); symlinkSync(SIGN_IN, `${cw.DIR}/xdg-data/opencode/auth.json`) }
 // an invented checkout-app: what researcher's worktree starts from
 const SEED = `${cw.DIR}/seed`, BARE = `${cw.DIR}/checkout-app.git`
@@ -46,7 +49,7 @@ const api = (method, path, body) => a.evaluate(async ([method, path, body]) => {
   return { status: res.status, body: await res.json().catch(() => null) }
 }, [method, path, body])
 
-let passed = false
+let passed = false, devPort = null
 try {
   await cw.startServer()
   await a.goto(BASE)
@@ -97,6 +100,28 @@ try {
   ok(`researcher's answer: "${answer}"`)
   expect(/flags\.ts/.test(answer) && /tax\.ts/.test(answer), 'its answer names the files its branch changes')
   await a.screenshot({ path: `${SHOTS}read.png` })
+  // --- Alex asks to see the page running: the model starts a static server in its worktree and opens Preview ---
+  const port = await new Promise(res => { const srv = net.createServer().listen(0, '127.0.0.1', () => { const p = srv.address().port; srv.close(() => res(p)) }) })
+  devPort = port
+  const turns = turnsEnded()
+  await a.fill(`${threadView} [data-testid=composer]`, `Write shop/index.html, a small checkout page titled "Lumen shop" with a desk lamp for $48. Then serve it in the background from your workspace with exactly this command: nohup python3 -m http.server ${port} --bind 127.0.0.1 --directory shop > /dev/null 2>&1 & and once it's running, open a preview of it beside this thread with CoWork's canvas tools.`)
+  await a.keyboard.press('Enter')
+  await until('researcher\'s third turn to end', () => turnsEnded() >= turns + 1)
+  const pv = events('CanvasOpened').map(([, , d]) => JSON.parse(d)).find(d => d.kind === 'preview')
+  expect(pv && pv.input.port === port, `it opened Preview of its server: ${pv ? `canvas-${pv.canvasId} "${pv.title}"` : 'nothing'}`)
+  const frame = await (await a.waitForSelector(`[data-testid=canvas][data-canvas="${pv.canvasId}"] [data-testid=preview-frame]`, { timeout: 30000 })).contentFrame()
+  await frame.waitForFunction(() => document.title === 'Lumen shop', null, { timeout: 30000 })
+  expect(/\.localhost$/.test(new URL(frame.url()).hostname), `the page runs in the preview, relayed from its workspace, on a host of its own: "${await frame.title()}" at ${new URL(frame.url()).hostname.replace(/-[0-9a-f]{24}\./, '-…​.')}`)
+  ok(`it said: "${await lastAnswer()}"`)
+  await a.screenshot({ path: `${SHOTS}preview.png` })
+  const previewReads = toolCalls('cowork_canvas_read').length
+  await a.fill(`${threadView} [data-testid=composer]`, 'Read your preview canvas and tell me whether the page is up, with its status code and title.')
+  await a.keyboard.press('Enter')
+  await until('researcher\'s fourth turn to end', () => turnsEnded() >= turns + 2)
+  expect(toolCalls('cowork_canvas_read').slice(previewReads).some(([refused]) => !refused), 'the model read the preview')
+  const up = await lastAnswer()
+  ok(`researcher's answer: "${up}"`)
+  expect(/200/.test(up) && /Lumen shop/i.test(up), 'its answer has the status and the page\'s title')
   passed = true
   console.log('CANVAS WORKSPACE LIVE CHECK PASSED')
 } catch (e) {
@@ -107,5 +132,7 @@ try {
 } finally {
   await browser.close().catch(() => {})
   await cw.stop()
+  // the model's dev server outlives the harness (nohup): stop it by its port, never by name
+  if (devPort) try { const pid = /pid=(\d+)/.exec(execFileSync('ss', ['-ltnpH', `sport = :${devPort}`]).toString())?.[1]; if (pid) process.kill(Number(pid), 'SIGTERM') } catch { }
   if (!passed) process.exitCode = 1
 }

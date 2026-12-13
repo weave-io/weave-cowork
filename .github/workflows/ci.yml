@@ -61,6 +61,7 @@ jobs:
               - 'src/CoWork.Server/Live.cs'
               - 'src/CoWork.Server/PageKit/**'
               - 'src/CoWork.Server/WorkspaceViews.cs'
+              - 'src/CoWork.Server/PreviewTunnels.cs'
               - 'src/CoWork.Server/Hubs.cs'
               - 'web/src/workspace-canvases*'
               - 'web/src/canvases*'
