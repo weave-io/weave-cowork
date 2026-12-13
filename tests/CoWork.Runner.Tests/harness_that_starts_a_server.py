@@ -6,6 +6,8 @@
 #              inherits   it shares the harness's stdout and stderr (what subprocess.Popen does by default)
 #              detached   its stdio goes to /dev/null
 #              stubborn   like detached, and it ignores SIGTERM
+#              own-session  like detached, in a session (and process group) of its own, as OpenCode starts its shell commands
+#              double-fork  like own-session, started the way a daemon starts itself: fork, setsid, fork again, and the middle one exits
 #   argv[3]  "exits" (the harness exits when its input ends, as most do) or "stays" (it ignores that and keeps running)
 import os, subprocess, sys
 
@@ -23,7 +25,19 @@ while True:
 """
 
 quiet = {} if how == "inherits" else {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
-subprocess.Popen([sys.executable, "-I", "-c", PROGRAM, ready, how], **quiet)
+argv = [sys.executable, "-I", "-c", PROGRAM, ready, how]
+if how == "double-fork":
+    middle = os.fork()
+    if middle == 0:
+        os.setsid()
+        if os.fork() == 0:
+            null = os.open(os.devnull, os.O_RDWR)
+            for fd in (0, 1, 2): os.dup2(null, fd)
+            os.execv(sys.executable, argv)
+        os._exit(0)
+    os.waitpid(middle, 0)
+else:
+    subprocess.Popen(argv, start_new_session=how == "own-session", **quiet)
 
 for _ in sys.stdin: pass
 if on_eof == "stays":
