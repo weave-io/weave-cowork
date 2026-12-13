@@ -33,6 +33,19 @@ public sealed record PreviewOptions(string? Scheme, string? Suffix, int? Port)
         ? $"{Scheme}://{label}{Suffix}{(Port is { } p ? $":{p}" : "")}"
         : $"{app.Scheme}://{label}.localhost{(app.Host.Port is { } port ? $":{port}" : "")}";
 
+    /// <summary>Whether a preview can be shown to someone who reached the app at <paramref name="app"/>: with a wildcard origin set, always;
+    /// without one, only on this machine (localhost, a *.localhost name, a loopback address), since *.localhost resolves to the browser's own
+    /// machine.</summary>
+    public bool Reachable(HttpRequest app)
+    {
+        if (Configured) return true;
+        var host = app.Host.Host.ToLowerInvariant();
+        return host == "localhost" || host.EndsWith(".localhost", StringComparison.Ordinal)
+            || (System.Net.IPAddress.TryParse(host.Trim('[', ']'), out var ip) && System.Net.IPAddress.IsLoopback(ip));
+    }
+
+    public const string NeedsOrigin = "Preview needs a host name for previews on this server: an admin sets COWORK_PREVIEW_ORIGIN, a wildcard like https://*.cowork-preview.example (the README says how).";
+
     /// <summary>The label of a request to a preview host, or null for anything else (the app, the artifacts).</summary>
     public string? LabelOf(HttpRequest r)
     {
@@ -98,6 +111,7 @@ public sealed class Previews
     /// <summary>The preview as <paramref name="member"/> sees it now: its address, and what the dev server answers at its path.</summary>
     public async Task<PreviewAnswer> Look(Target t, long member, HttpRequest app)
     {
+        if (!_opts.Reachable(app)) return new(null, null, null, null, null, PreviewOptions.NeedsOrigin);
         var label = _signer.PreviewLabel(t.CanvasId, member);
         var address = _opts.AddressFor(label, app) + t.Path;
         var expires = _signer.VerifyPreview(label)!.Value.Expires;

@@ -116,6 +116,19 @@ public class PreviewCanvasTests
     }
 
     [Fact]
+    public async Task Preview_OnAServerReachedByNameWithoutAPreviewOrigin_SaysItNeedsOne()
+    {
+        await using var p = await PreviewThread.ReviewerServesTheShop();
+        await p.OpenPreview();
+        using var req = new HttpRequestMessage(HttpMethod.Get, "/api/canvases/1/preview");
+        req.Headers.Host = "cowork.example";
+
+        var body = await (await p.W.Alex.Http.SendAsync(req)).Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal((PreviewOptions.NeedsOrigin, JsonValueKind.Null), (body.GetProperty("problem").GetString(), body.GetProperty("address").ValueKind));
+    }
+
+    [Fact]
     public async Task Preview_WhenTheRunnerRefusesThePort_SaysWhy()
     {
         await using var p = await PreviewThread.ReviewerServesTheShop();
@@ -204,6 +217,17 @@ public class PreviewAddressTests
         ctx.Request.Host = new("p12-3-abc-def.cowork-preview.example");
 
         Assert.Equal("p12-3-abc-def", o.LabelOf(ctx.Request));
+    }
+
+    [Fact]
+    public void Reachable_WithoutAPreviewOrigin_IsOnlyOnThisMachine()
+    {
+        var o = new PreviewOptions(null, null, null);
+        var ctx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+
+        var reachable = new[] { "localhost", "127.0.0.1", "cowork.example" }.Select(h => { ctx.Request.Host = new(h, 5880); return o.Reachable(ctx.Request); });
+
+        Assert.Equal([true, true, false], reachable);
     }
 
     [Fact]
