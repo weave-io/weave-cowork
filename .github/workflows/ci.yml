@@ -1,7 +1,7 @@
 name: CI
 
-# Every pull request to main and every push to main. The live checks in tests/live/ (podman, Dex, LiveKit, a real
-# harness and model) stay out of CI for now.
+# Every pull request to main and every push to main. The live checks in tests/live/ (podman, LiveKit, a real harness
+# and model) stay out of CI for now; the end-to-end checks in tests/e2e/ (Dex, a real runner, a scripted harness) run here.
 on:
   pull_request:
     branches: [main]
@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      canvas: ${{ steps.canvas.outputs.canvas }}
     steps:
       - uses: actions/checkout@v7
       - id: filter
@@ -39,6 +40,25 @@ jobs:
               - '**'
               - '!**/*.md'
               - '!mockups/**'
+      # What the canvas end to end check covers: a pull request touching any of these runs it (any one file is enough).
+      - id: canvas
+        uses: dorny/paths-filter@v4
+        with:
+          filters: |
+            canvas:
+              - 'web/src/artifacts*'
+              - 'web/src/canvas/**'
+              - 'web/src/components/artifacts/**'
+              - 'web/src/components/ui/kind-chip/**'
+              - 'src/CoWork.Server/Artifacts.cs'
+              - 'src/CoWork.Server/Canvas/**'
+              - 'src/CoWork.Server/Mcp.cs'
+              - 'src/CoWork.Server/PageKit/**'
+              - 'src/CoWork.Runner/**'
+              - 'src/CoWork.Contracts/**'
+              - 'tests/e2e/**'
+              - 'tests/live/lib.mjs'
+              - '.github/workflows/ci.yml'
 
   # The architecture model (docs/architecture/model) must always parse and resolve, on docs-only pull requests too.
   architecture:
@@ -114,3 +134,69 @@ jobs:
       # `bun run build` is the type check again and then vite; the type check just ran, so only vite here.
       - name: Build
         run: bun x vite build
+
+  # The canvas, end to end (tests/e2e/canvas.mjs): the server and a real runner built here, the web app built into the
+  # server, Dex as the sign-in provider (in docker, with the config tests/live/lib.mjs writes), two people in Chromium,
+  # and a scripted harness (tests/e2e/scripted_canvas_agent.py) that calls CoWork's tools for real. No model, no podman.
+  # Its screenshots are uploaded with the server's and runner's logs, so a canvas pull request can use them.
+  canvas:
+    name: Canvas end to end
+    needs: changes
+    if: needs.changes.outputs.canvas == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COWORK_CONFIGURATION: Release
+      DEX_RUNTIME: docker
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.3'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
+      - name: Pull Dex
+        run: docker pull ghcr.io/dexidp/dex:v2.44.0
+
+      - name: Build the server and the runner
+        run: |
+          dotnet build src/CoWork.Server --configuration Release
+          dotnet build src/CoWork.Runner --configuration Release
+
+      - name: Build the web app into the server
+        working-directory: web
+        run: |
+          bun install --frozen-lockfile
+          bun x vite build
+
+      # Playwright outside the repository (the repository has no root package), with Chromium and what it needs
+      - name: Install Playwright and Chromium
+        run: |
+          mkdir -p "$RUNNER_TEMP/playwright" && cd "$RUNNER_TEMP/playwright"
+          bun add playwright@1.64.1
+          bun x playwright install --with-deps chromium
+
+      - name: Canvas end to end
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/playwright/node_modules/playwright/index.mjs
+          SHOTS_DIR: ${{ runner.temp }}/canvas-shots/
+        run: node tests/e2e/canvas.mjs
+
+      - name: Keep the screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: canvas-end-to-end
+          path: |
+            ${{ runner.temp }}/canvas-shots/
+            ~/.cache/cowork-e2e-canvas-*/*.log
+          if-no-files-found: ignore
+          retention-days: 14
