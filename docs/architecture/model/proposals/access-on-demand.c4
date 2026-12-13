@@ -3,6 +3,8 @@
 // It builds on tasksFromMentions (a task is one agent's work in one thread): access belongs to a task.
 // The context's name and words are settled (AGENTS.md, Connections). Event names below are proposed; stored names
 // (PermissionRequested, PermissionGranted, WorkspaceAdded) never change.
+// Built so far, and so no longer in the diff: decision 8, the pool host adds the thread token (server.sock in
+// contexts/sandboxing.c4; nothing in the sandbox holds a secret).
 
 diff accessOnDemand 'Access on demand: a task asks for what it needs' {
   description '''
@@ -24,8 +26,6 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
   remove {
     // the mirror stops relying on the pool user's own git login
     cowork.sandboxing.poolProcess.mirrors -> repoHost 'clone --mirror, fetch'
-    // no token inside the sandbox
-    cowork.sandboxing.poolProcess.startSandbox -> cowork.runners.runner 'podman run cowork-runner sandbox; thread token in its environment'
   }
 
   add {
@@ -139,13 +139,6 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
       }
     }
 
-    extend cowork.sandboxing.egress {
-      hostToken = part 'Thread token on the host side' {
-        #proposed
-        description "server.sock adds the sandbox's thread token to what it forwards; nothing inside the sandbox holds it"
-      }
-    }
-
     outsideTools = external 'Outside tools' {
       #proposed
       description 'Linear, Notion, HubSpot …: each runs a hosted MCP server with OAuth'
@@ -228,10 +221,7 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
     cowork.connections.broker -> cowork.connections.connectionList.kinds 'mint for one resource and level'
     cowork.connections.broker -> cowork.connections.connectionList.secrets 'the key or refresh token'
 
-    // The sandbox holds no secret
-    cowork.sandboxing.poolProcess.startSandbox -> cowork.runners.runner 'podman run cowork-runner sandbox; no secret inside'
-    cowork.sandboxing.poolProcess.startSandbox -> cowork.sandboxing.egress.hostToken "the sandbox's thread token, kept on the host"
-    cowork.sandboxing.egress.hostToken -> cowork.sandboxing.egress.serverSock 'added to each request and the hub connection'
+    // The sandbox starts clean
     cowork.sandboxing.sandboxes.scheduler -> cowork.connections.access.standing 'what the workspace starts with, if anything'
     cowork.sandboxing.poolProcess.mirrors -> cowork.connections.gitProxy 'a cache: fetched through the git proxy'
   }
@@ -287,7 +277,7 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
       cowork.sandboxing.poolProcess.poolLink -> cowork.sandboxing.poolProcess.startSandbox 'create'
       cowork.sandboxing.poolProcess.startSandbox -> cowork.sandboxing.poolProcess.mirrors 'copy onto cowork/482'
       cowork.sandboxing.poolProcess.mirrors -> cowork.connections.gitProxy 'fetch, through the git proxy'
-      cowork.sandboxing.poolProcess.startSandbox -> cowork.sandboxing.egress.hostToken 'the thread token stays here'
+      cowork.sandboxing.poolProcess.startSandbox -> cowork.sandboxing.egress.serverSock 'the thread token stays here'
       cowork.sandboxing.poolProcess.startSandbox -> cowork.runners.runner.serverLink 'podman run --network none; no secret inside'
       cowork.runners.runner.serverLink -> cowork.runners.runner.loopback 'connect'
       cowork.runners.runner.loopback -> cowork.sandboxing.egress.serverSock 'unix socket'
