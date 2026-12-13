@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 
 namespace CoWork.Server;
 
+public record StartThreadsBody(bool StartsThreads);
 public record ProjectFolderBody(string? Name, string? Kind, string? Url, string? Branch, string? Path, string? Host);
 public record ProjectChannelBody(string? Name, string? Kind);
 public record ProjectBody(string? Name, string? About, ProjectFolderBody? Folder, long[]? MemberIds, ProjectChannelBody[]? Channels)
@@ -75,12 +76,28 @@ public static partial class Api
         });
 
         // the settings page: workspace, people with roles, agents with where they run and their grants, the rules in force
-        authed.MapGet("/projects/{id:long}", (long id, HttpContext ctx, Db db, RunnerRegistry runners, PoolRegistry pools) =>
+        authed.MapGet("/projects/{id:long}", (long id, HttpContext ctx, Db db, RunnerRegistry runners, PoolRegistry pools, ConnectionKinds kinds) =>
         {
             var me = Me(ctx);
             using var c = db.Open();
             if (!Access.CanSeeProject(c, id, me)) return Err(404, "No such project.");
-            return Results.Ok(Settings(c, id, me, runners, pools));
+            return Results.Ok(Settings(c, id, me, runners, pools, kinds));
+        });
+
+        // "Start threads with it": a repository's threads start with it (today's behaviour), or with an empty workspace (the agent clones it
+        // through the git proxy when it needs it)
+        authed.MapPut("/projects/{id:long}/folders/{folderId:long}/start", async (long id, long folderId, StartThreadsBody b, HttpContext ctx, Db db, Realtime rt, IEventStore store) =>
+        {
+            var me = Me(ctx);
+            using (var c = db.Open())
+            {
+                if (!Access.CanSeeProject(c, id, me)) return Err(404, "No such project.");
+                if (!Access.CanEditProject(c, id, me)) return Err(403, "Only the project's leads or an admin can change that.");
+                if (c.ExecuteScalar<string?>("SELECT kind FROM workspaces WHERE id=@folderId AND project_id=@id", new { folderId, id }) != "repository") return Err(404, "No such repository.");
+            }
+            store.Append(new[] { new NewEvent($"project-{id}", "RepositoryStartChanged", new { projectId = id, workspaceId = folderId, startsThreads = b.StartsThreads }, me) });
+            await rt.ToAll("bootstrap-changed");
+            return Results.Ok(new { ok = true });
         });
 
         authed.MapPatch("/projects/{id:long}", async (long id, ProjectPatchBody b, HttpContext ctx, Db db, Realtime rt, IEventStore store) =>
@@ -296,7 +313,7 @@ public static partial class Api
     }
 
     /// <summary>What the project's settings page shows.</summary>
-    static object Settings(SqliteConnection c, long id, long me, RunnerRegistry runners, PoolRegistry pools)
+    static object Settings(SqliteConnection c, long id, long me, RunnerRegistry runners, PoolRegistry pools, ConnectionKinds kinds)
     {
         var p = Projects.Get(c, id)!;
         var folders = Projects.Folders(c, id);
@@ -309,7 +326,9 @@ public static partial class Api
             role = Access.ProjectRole(c, id, me), canEdit = Access.CanEditProject(c, id, me),
             folders = folders.Select(w => new
             {
-                id = w.Id, name = w.Name, kind = w.Kind, url = w.Url, branch = w.Branch, path = w.Path, host = w.Host, addedBy = NameOf(w.AddedBy),
+                id = w.Id, name = w.Name, kind = w.Kind, url = w.Url, branch = w.Branch, path = w.Path, host = w.Host, addedBy = NameOf(w.AddedBy), startsThreads = w.StartsThreads,
+                // a repository a connection's host serves: its owner/name and the connection's kind (standing access, through the git proxy)
+                resource = GitAddress.Parse(w.Url) is { } address && kinds.ForGitHost(address.Host) is { } kind ? new { id = address.Path, kind = kind.Name } : null,
                 // where it is cloned or used: what the agents' runners reported when they prepared threads in it
                 places = c.Query<(string? Host, string? Location, string? Handle)>(@"SELECT DISTINCT ta.host, ta.location, m.handle FROM thread_agents ta JOIN members m ON m.id=ta.agent_id
                     WHERE ta.workspace_id=@w ORDER BY ta.host, m.handle", new { w = w.Id }).Select(x => new { host = x.Host, location = x.Location, agent = x.Handle }).ToList(),
@@ -328,6 +347,8 @@ public static partial class Api
             channels = c.Query<ChannelRow>("SELECT * FROM channels WHERE project_id=@id ORDER BY kind='voice', name", new { id }).Where(ch => Access.CanSee(c, ch.Id, me))
                 .Select(ch => new { id = ch.Id, name = ch.Name, kind = ch.Kind, isPrivate = ch.IsPrivate }).ToList(),
             rules = Rules(folders, agents.Any(a => a.Agent.IsTeamAgent)),
+            // the repository hosts the company's connections serve: sandboxes reach them through the git proxy, not the network list
+            gitHosts = ConnectionKinds.Live(c).Select(k => kinds.Find(k.Kind)?.GitHost).OfType<string>().Distinct().ToList(),
             locked = Locked(c, id),
         };
     }
