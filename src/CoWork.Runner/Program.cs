@@ -149,6 +149,8 @@ static class Cli
         // brief 13: CoWork's skills where the harness looks for them (this home is the thread's, so writing here touches nobody's own harness)
         try { Console.WriteLine($"[{handle}] skills: {string.Join(", ", CoWork.Runner.Acp.HarnessSkills.Install(home))}"); }
         catch (Exception e) { Console.WriteLine($"[{handle}] couldn't install CoWork's skills ({e.Message}); the agent still has cowork_design_guide"); }
+        // Connections: plain git to the company's repository hosts goes through CoWork's git proxy (the sandbox holds no credential)
+        if (Env("COWORK_GIT_HOSTS") is { Length: > 0 } gitHosts) Console.WriteLine($"[{handle}] {await GitThroughCoWork.Apply(server, gitHosts, handle)}");
         using var stop = new CancellationTokenSource();
         void Stop() { try { stop.Cancel(); } catch (ObjectDisposedException) { } }
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Stop();

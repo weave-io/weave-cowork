@@ -241,6 +241,8 @@ public sealed class PoolLink : IAsyncDisposable
                          ("COWORK_THREAD", s.ThreadId.ToString()), ("COWORK_MODEL", s.Template.Model ?? ""), ("COWORK_WORKSPACE", "/work/repo"),
                          ("HTTP_PROXY", Proxy), ("HTTPS_PROXY", Proxy), ("http_proxy", Proxy), ("https_proxy", Proxy), ("NO_PROXY", "127.0.0.1,localhost"), ("no_proxy", "127.0.0.1,localhost") })
                 args.AddRange(new[] { "-e", $"{k}={v}" });
+            // the repository hosts the company's connections serve: the runner inside points git at CoWork's git proxy for them
+            if (s.GitHosts is { Length: > 0 } gitHosts) args.AddRange(new[] { "-e", $"COWORK_GIT_HOSTS={string.Join(',', gitHosts)}" });
             args.Add(s.Template.Image);
             // gVisor: the scope holds the limits (runsc can't make cgroups under rootless podman); podman's own flags only record them
             await Must(_podman, TimeSpan.FromMinutes(10), args.ToArray(), scope: _runtime.Scope(s.Limits, PidsLimit, name, _systemdRun));
