@@ -105,7 +105,8 @@ public sealed class RunnerHub : Hub
         else
         {
             var host = Context.GetHttpContext()!.Request.Headers["X-Cowork-Host"].ToString();
-            await _d.RunnerConnected(AgentId, Context.ConnectionId, string.IsNullOrWhiteSpace(host) ? null : host);
+            var tokenHash = (string)Context.GetHttpContext()!.Items["runnerTokenHash"]!;
+            await _d.RunnerConnected(AgentId, Context.ConnectionId, string.IsNullOrWhiteSpace(host) ? null : host, tokenHash);
         }
         await base.OnConnectedAsync();
     }

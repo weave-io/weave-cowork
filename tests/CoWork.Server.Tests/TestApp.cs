@@ -190,6 +190,8 @@ public sealed class FakeRunner : IAsyncDisposable
     public readonly System.Threading.Channels.Channel<DeliverMessage> Delivered = System.Threading.Channels.Channel.CreateUnbounded<DeliverMessage>();
     public readonly System.Threading.Channels.Channel<PermissionAnswerMsg> Answers = System.Threading.Channels.Channel.CreateUnbounded<PermissionAnswerMsg>();
     public readonly System.Threading.Channels.Channel<CollectArtifact> Collects = System.Threading.Channels.Channel.CreateUnbounded<CollectArtifact>();
+    /// <summary>The server told this runner its token no longer works (listened for from before it connects: the server may say so while it does).</summary>
+    public readonly TaskCompletionSource Revoked = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TestApp _app;
     public FakeRunner(TestApp app) { _app = app; }
 
@@ -217,6 +219,7 @@ public sealed class FakeRunner : IAsyncDisposable
         Conn.On<DeliverMessage>("Deliver", m => Delivered.Writer.TryWrite(m));
         Conn.On<PermissionAnswerMsg>("PermissionAnswer", m => Answers.Writer.TryWrite(m));
         Conn.On<CollectArtifact>("CollectArtifact", m => Collects.Writer.TryWrite(m));
+        Conn.On("Revoked", () => Revoked.TrySetResult());
         await Conn.StartAsync();
     }
 

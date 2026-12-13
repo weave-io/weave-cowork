@@ -288,14 +288,28 @@ public sealed class Dispatcher
             : new ThreadWorkspace(ws.Id, ws.Name, ws.Kind, ws.Url, ws.Branch, ws.Path, branch));
     }
 
-    public async Task RunnerConnected(long agentId, string conn, string? host)
+    public async Task RunnerConnected(long agentId, string conn, string? host, string tokenHash)
     {
         _store.Append(new[] { new NewEvent($"agent-{agentId}", "RunnerConnected", new { agentId, host }, agentId) });
         FailInFlight(agentId, "the runner went offline during this turn");     // a turn in flight when the last runner died can't be resumed
         _runners.Set(agentId, conn);                                           // only now can a delivery be sent: it can't be mistaken for one of the old turns
+        // The token was checked when the connection was let in, and the runner already counts as connected (SignalR finishes the handshake before
+        // the hub hears of it). A removal or a disconnect in between found no connection to cut off; now that one would, check the token again and
+        // cut the runner off here if it no longer opens the door.
+        if (!StillOpens(agentId, tokenHash))
+        {
+            if (_runners.Remove(agentId, conn)) await _runnerHub.Clients.Client(conn).SendAsync("Revoked");
+            return;
+        }
         await _rt.ToAll("bootstrap-changed");
         await BroadcastAgentThreads(agentId);
         await Pump(agentId);
+    }
+
+    bool StillOpens(long agentId, string tokenHash)
+    {
+        using var c = _db.Open();
+        return RunnerTokens.Find(c, tokenHash) == agentId;
     }
 
     /// <summary>The runner inside a sandbox connected with its thread token: the thread's queued message can go.</summary>
