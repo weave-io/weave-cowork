@@ -34,8 +34,12 @@ model {
   cowork.artifacts.artifactList -[crossing]-> cowork.conversation.threads.threadProjection 'ArtifactProjection inserts posts'
   cowork.artifacts.show -[crossing]-> cowork.agents.agentList "reads agents.owner_id, placement"
   cowork.artifacts.canvases.threadCanvases -[crossing]-> cowork.conversation.threads.threadProjection 'reads threads.started_by: who a new canvas opens for'
-  cowork.artifacts.canvases.openCanvas -[crossing]-> cowork.conversation.threads.threadProjection "reads threads, channels: the thread's channel and project"
+  cowork.artifacts.canvases.openCanvas -[crossing]-> cowork.conversation.threads.threadProjection "reads threads, channels: the thread's channel and project; for a workspace kind, thread_agents: is the agent working in the thread, and its branch"
   cowork.projects.projectList.enablePackage -[crossing]-> cowork.artifacts.canvasKinds 'calls CanvasPackages.Find(), CanvasKinds.Enabled() and the CanvasRegistry: is the package installed, is it on here now (ProjectCanvases.cs)'
+
+  // Runners reaching into Conversation and Sandboxing (the Workspace view's server side)
+  cowork.runners.workspaceViews -[crossing]-> cowork.conversation.dispatcher.pump "calls Dispatcher.WorkspaceOf(): where the thread works, as a delivery says"
+  cowork.runners.workspaceViews -[crossing]-> cowork.sandboxing.sandboxes "reads sandboxes, pools: who a team agent's workspace canvas waits for"
 
   // CoWork tools
   cowork.tools.channelCheck -[crossing]-> cowork.projects.projectList 'the channel_audience view'
