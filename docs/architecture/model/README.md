@@ -54,6 +54,9 @@ The views worth knowing:
 1. Start a planned change in `proposals/<name>.c4`: `diff <id> '<title>' { add { … } remove { … } views { … } }`.
    It changes nothing in the model until it's applied. Pick it in the box at the top right of any view to see
    **As-is**, **Changes** or **To-be**; added parts show in green.
-2. Talk about it on the views it changes (`bunx likec4@1.61.1 diff list docs/architecture/model` lists them).
+2. Talk about it on the views it changes (`bunx likec4@1.61.1 diff list docs/architecture/model` lists them). Draw
+   its flows as an event model (AGENTS.md, "Designing with an event model"): each step is a command, an event, a view
+   or an automation, and is named as one. Running a step inline is an optimisation, noted beside the flow, not a
+   different flow.
 3. When it's built, apply it in the pull request that builds it:
    `bunx likec4@1.61.1 diff apply <id> docs/architecture/model`, and check the result against the code.

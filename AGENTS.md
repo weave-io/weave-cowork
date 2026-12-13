@@ -182,6 +182,33 @@ and each part names the code it comes from. Its README says how to look at it an
 - **Pinpointed questions get a view:** "show me CoWork tools" means opening that view (`build-page.sh` makes a page
   for a page tab), not describing it in prose.
 
+## Designing with an event model
+
+CoWork is event-sourced, and every design is talked about and drawn as an event model (settled with the user,
+13 December 2026). It has four kinds of thing, and nothing else:
+
+- **Command:** what someone or something asks for. A decision checks it against the current state and produces events,
+  or refuses. Only a command produces events.
+- **Event:** a fact, named in the past tense, in the stream of the one thing it's about (`thread-42`, `channel-3`).
+- **View:** a projection of events. Screens read views. A view never produces an event.
+- **Automation:** reads a view (its to-do list) and produces commands. A rule of the form "whenever …, then …" is an
+  automation. What an outside system says (a runner, GitHub, an email) comes in as a command in CoWork's words.
+
+So every arrow in a design is one of four: a screen sends a command, which produces events; events build a view that a
+screen reads; events build a view that an automation works through, producing commands; an outside system's message
+becomes a command. Ask of any design which command made each event, which view each automation reads, and which events
+build that view.
+
+- **Running things inline is an optimisation, not part of the model.** A command may produce several events, and an
+  automation may run in the same transaction as the event it reacts to (and then so must the projection its view
+  reads). Choose it per automation when a latency budget needs it: your own post on screen within 100 ms, an agent
+  visibly working within 1 s. It never changes how a design is described or drawn.
+- **Notifications are views.** Telling someone something is a view they read, with any fix as an ordinary command. Only
+  telling someone outside CoWork (an email, a push) is worth recording as an event.
+- **CoWork as built doesn't follow this everywhere yet.** For example, `Dispatcher.Post` decides the thread, who joins
+  and the prompt inside the post's own decision, and `MessageDelivered` is a work item more than a fact. Draw what's
+  built as it is, and mark such places as hot spots.
+
 ## Extension points
 
 CoWork's parts that vary from one installation to the next sit behind a contract, so supporting another one needs no
