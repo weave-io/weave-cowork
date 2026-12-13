@@ -245,7 +245,7 @@ td.us { background: var(--accent-dim); }
     <ul class="note-list">
       <li><b>Everything goes in through one edge</b>: the API, the hubs and <code>/mcp</code>. Every call there checks membership and takes the author from the caller. The one new route is <code>/hubs/canvas</code>.</li>
       <li><b>The registry is the only place that knows kinds.</b> The API, the hubs and the MCP tools all go through <code>ICanvasKind</code>, so a new kind touches nothing else.</li>
-      <li><b>The thread stream is the truth.</b> The <code>canvases</code> table is a projection of it, like posts and artifacts.</li>
+      <li><b>The events are the truth.</b> Each canvas has its own stream, <code>canvas-{id}</code>; the canvas views are projections of it, like posts and artifacts.</li>
     </ul>
     <ul class="note-list">
       <li><b>A frame reaches nothing.</b> It runs on the artifact origin with <code>connect-src 'none'</code>, so the only way out is postMessage to the canvas host, which acts with the person's own sign-in.</li>
@@ -295,23 +295,31 @@ td.us { background: var(--accent-dim); }
   <h2><span class="n">06</span>A canvas in a thread</h2>
   <div class="two">
     <div style="display:grid; gap:10px; min-width:0">
-      <p>A canvas belongs to a <b>thread</b> and is kept as events on the thread's stream, like artifacts and posts. A projection makes the <code>canvases</code> table.</p>
-<pre><span class="c">// events (stored names never change once shipped)</span>
-CanvasOpened        { canvasId, kind, package, key, input, title, by }
-CanvasStateChanged  { canvasId, version, patch, by, onBehalfOf }
-CanvasActed         { canvasId, action, input, by, outcome }
-CanvasClosed        { canvasId, by }
+      <p>Refreshed on 13 December as an event model (AGENTS.md, "Designing with an event model"). A canvas belongs to a <b>thread</b>, and its facts are in its own stream, <code>canvas-{id}</code>, because a canvas is one thing with its own versions. The boards are <code>docs/architecture/event-model/canvas-frame-kind.html</code> and <code>canvas-service-action.html</code>.</p>
+<pre><span class="c">// commands → events (names proposed; stored names never change)</span>
+Open canvas            → CanvasOpened               canvas-{id}
+Change canvas state    → CanvasStateChanged         ExpectedVersion
+Request action         → CanvasActionRequested
+Start action           → CanvasActionStarted
+Record action outcome  → CanvasActed | CanvasActionFailed
+Close canvas           → CanvasClosed
+Install canvas package → CanvasPackageInstalled     canvas-package-{id}
+Enable canvas package  → CanvasPackageEnabled       project-{id}
 
-<span class="c">// table</span>
-canvases(id, thread_id, kind, package, key, title,
-         input, state, version, status, opened_by, …)</pre>
+<span class="c">// views                       // automations</span>
+Canvas state                   Run action  (reads Actions to run:
+Canvases in a thread                        raise an ask, or Start action)
+Actions to run                 Canvas service grace
+Canvas kinds
+What each agent last read  <span class="c">(from CoworkToolCalled)</span></pre>
     </div>
     <div style="display:grid; gap:10px; min-width:0">
       <ul>
         <li><b>Shared.</b> Everyone who sees the thread sees the same canvas and state. Which tabs are open and which is in front stay per person, as now.</li>
-        <li><b>Versioned.</b> Every change is a JSON Patch with the version it expects. A stale write gets a conflict, and nothing is overwritten silently. The version picker that artifacts have works for any kind.</li>
+        <li><b>Versioned.</b> Every change is a JSON Patch with the version it expects, which is the stream's version; the append checks it. A stale write is refused, and nothing is overwritten silently. The version picker that artifacts have works for any kind.</li>
         <li><b>Restored from state.</b> Unlike Copilot, the state lives in CoWork, so a reload, another device or a teammate opening the thread later sees it exactly.</li>
-        <li><b>Artifacts become a kind.</b> <code>cowork_show</code> opens an <code>artifact</code> canvas with input <code>{artifactId}</code>. Artifact tables, signed addresses and redaction stay as they are.</li>
+        <li><b>Artifacts become a kind,</b> built from Artifacts' own events (<code>ArtifactPublished</code>, <code>ArtifactRedacted</code>), with no second set of canvas events. Artifact tables, signed addresses and redaction stay as they are.</li>
+        <li><b>Shown to whoever started the thread</b> by a view, <b>Canvases in a thread</b>, not by a decision in the web app.</li>
         <li><b>Offline or lost.</b> If a service goes away, its canvas stays mounted with "waiting for board-service", the same words as an offline pool.</li>
       </ul>
     </div>
@@ -527,7 +535,7 @@ arch.setAttribute('viewBox', '0 0 1130 580'); markers(arch)
   { cls: 'frame', x: 387, y: 178, w: 98, h: 112, title: 'FrameCanvas', small: true, sub: ['checks a state', 'patch against', 'its schema'] },
   { cls: 'cw', x: 491, y: 178, w: 98, h: 112, title: 'Built-in kinds', small: true, sub: ['Artifact,', 'Changes,', 'Preview'] },
   { cls: 'service', x: 595, y: 178, w: 98, h: 112, title: 'ServiceCanvas', small: true, sub: ['forwards to', 'its service'] },
-  { cls: 'plain', x: 375, y: 330, w: 160, h: 60, title: 'Thread stream', sub: ['SQLite events;', 'canvases table'] },
+  { cls: 'plain', x: 375, y: 330, w: 160, h: 60, title: 'Event store', sub: ['canvas-{id} streams;', 'the views'] },
   { cls: 'cw', x: 545, y: 330, w: 160, h: 60, title: 'Canvas packages', sub: ['an admin installs;', 'a lead enables'] },
   { cls: 'cw', x: 375, y: 420, w: 330, h: 60, title: 'Artifact origin', sub: ['/a/… or its own host · signed addresses', "CSP sandbox · connect-src 'none'"] },
   { cls: 'service', x: 820, y: 56, w: 280, h: 56, title: 'Canvas service', sub: ['open · act · close · pushes state'] },
@@ -590,7 +598,7 @@ function sequence(svg, lanes, steps) {
 sequence(document.getElementById('seq-frame'), [
   { id: 'agent', label: 'researcher', sub: 'MCP through its runner', cls: 'agent' },
   { id: 'server', label: 'CoWork server', sub: 'registry · FrameCanvas', cls: 'cw' },
-  { id: 'stream', label: 'Thread stream', sub: 'SQLite events', cls: 'plain' },
+  { id: 'stream', label: 'Event store', sub: 'stream canvas-12', cls: 'plain' },
   { id: 'host', label: "Rosa's canvas host", sub: 'the web app', cls: 'cw' },
   { id: 'frame', label: 'Plan frame', sub: 'artifact origin', cls: 'frame' },
 ], [
