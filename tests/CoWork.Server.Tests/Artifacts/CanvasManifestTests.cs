@@ -19,18 +19,64 @@ public class CanvasManifestTests
          "state":{"$ref":"./state.schema.json","maxBytes":4096,"initial":{"cards":[]}},"view":{"frame":"./index.html"}{{{change}}}}
         """)!;
 
-    [Fact]
-    public void ShippedWithCoWork_HasPlan()
-    {
-        var plan = Assert.Single(CanvasPackages.ShippedWithCoWork().All);
+    static CanvasPackage Shipped(string id) => CanvasPackages.ShippedWithCoWork().All.Single(p => p.Ref.Id == id);
 
-        Assert.Equal(("plan", "1.0.0", true), (plan.Ref.Id, plan.Ref.Version, plan.Ref.ShipsWithCoWork));
+    [Fact]
+    public void ShippedWithCoWork_IsDiagramAndPlan()
+    {
+        Assert.Equal(["diagram", "plan"], CanvasPackages.ShippedWithCoWork().All.Select(p => p.Ref.Id));
+    }
+
+    [Fact]
+    public void ShippedWithCoWork_PlanIsVersionOneAndShipsWithCoWork()
+    {
+        var plan = Shipped("plan");
+
+        Assert.Equal(("1.0.0", true), (plan.Ref.Version, plan.Ref.ShipsWithCoWork));
+    }
+
+    [Fact]
+    public void ShippedWithCoWork_DiagramIsTheViewerForMmdFiles()
+    {
+        var viewer = Assert.Single(Shipped("diagram").Kind.Viewers);
+
+        Assert.Equal(("diagram", ".mmd"), (viewer.Id, Assert.Single(viewer.Extensions)));
+    }
+
+    [Fact]
+    public void ShippedWithCoWork_DiagramReadsArtifacts()
+    {
+        Assert.Equal(["artifacts"], Shipped("diagram").Ref.Reading);
+    }
+
+    [Fact]
+    public void Read_FileTypesWithoutReadingArtifacts_IsRefused()
+    {
+        var e = Assert.Throws<CanvasManifestException>(() => CanvasManifest.Read(ABoard(""","fileTypes":[".kanban"]"""), AFrameAndItsSchema, shipsWithCoWork: false));
+
+        Assert.Equal(["a package with \"fileTypes\" is handed the artifacts it shows: say \"reads\": [\"artifacts\"]"], e.Problems);
+    }
+
+    [Fact]
+    public void Read_FileTypesCoWorkShowsItself_AreRefused()
+    {
+        var e = Assert.Throws<CanvasManifestException>(() => CanvasManifest.Read(ABoard(""","fileTypes":[".md"],"reads":["artifacts"]"""), AFrameAndItsSchema, shipsWithCoWork: false));
+
+        Assert.Equal(["\"fileTypes\": CoWork shows .md files itself"], e.Problems);
+    }
+
+    [Fact]
+    public void Read_FileTypes_MakeItTheViewerForThoseExtensions()
+    {
+        var board = CanvasManifest.Read(ABoard(""","fileTypes":[".KANBAN"],"reads":["artifacts"]"""), AFrameAndItsSchema, shipsWithCoWork: false);
+
+        Assert.Equal([".kanban"], Assert.Single(board.Kind.Viewers).Extensions);
     }
 
     [Fact]
     public void ShippedWithCoWork_PlanIsAFrameKindKeyedByItsName()
     {
-        var plan = CanvasPackages.ShippedWithCoWork().All[0].Kind;
+        var plan = Shipped("plan").Kind;
 
         Assert.Equal(("Plan", "frame", "/name", "index.html"), (plan.Label, plan.Drawn, plan.Key, plan.Frame));
     }
@@ -38,7 +84,7 @@ public class CanvasManifestTests
     [Fact]
     public void ShippedWithCoWork_PlanStartsWithNoSteps()
     {
-        Assert.Equal("""{"steps":[]}""", CanvasPackages.ShippedWithCoWork().All[0].Kind.InitialState!.ToJsonString());
+        Assert.Equal("""{"steps":[]}""", Shipped("plan").Kind.InitialState!.ToJsonString());
     }
 
     [Fact]

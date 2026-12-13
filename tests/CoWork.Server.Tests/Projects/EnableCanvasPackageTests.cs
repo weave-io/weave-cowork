@@ -136,7 +136,7 @@ public class EnableCanvasPackageTests
 
         var canvases = await w.Sam.Http.GetFromJsonAsync<JsonElement>($"/api/projects/{w.ProjectId}/canvases");
 
-        Assert.Equal([("plan", true), ("board", false)], canvases.GetProperty("packages").EnumerateArray()
+        Assert.Equal([("diagram", true), ("plan", true), ("board", false)], canvases.GetProperty("packages").EnumerateArray()
             .Select(p => (p.GetProperty("id").GetString(), p.GetProperty("enabled").GetBoolean())));
     }
 }

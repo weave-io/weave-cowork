@@ -68,6 +68,7 @@ builder.Services.AddSingleton<CanvasKinds>();
 builder.Services.AddSingleton<Canvases>();
 builder.Services.AddSingleton<CanvasTools>();
 builder.Services.AddSingleton<CanvasFrames>();
+builder.Services.AddSingleton<PackageViewers>();
 builder.Services.AddSingleton<Dispatcher>();
 var sso = SsoOptions.From(builder.Configuration);
 builder.Services.AddSingleton(sso);

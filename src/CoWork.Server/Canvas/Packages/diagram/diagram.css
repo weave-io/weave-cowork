@@ -1,0 +1,34 @@
+/* Diagram: a flowchart beside the thread. CoWork's theme comes in as CSS variables (the canvas SDK sets them before the first paint); these are
+   the defaults, dark and light, for a page opened on its own. */
+:root {
+  color-scheme: dark;
+  --card-bg: #1b1b20; --text: #e8e8ec; --muted: #8e8e9a; --border: rgba(255, 255, 255, 0.075); --border-strong: rgba(255, 255, 255, 0.14);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99, 101, 241, 0.16); --error-text: #EF5E5F; --radius-card: 10px;
+  --font-sans-stack: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --card-bg: #ffffff; --text: #1A1918; --muted: #6b6760; --border: rgba(0, 0, 0, 0.09); --border-strong: rgba(0, 0, 0, 0.18);
+  --accent: #5B6EC7; --accent-text: #4a5cb5; --accent-dim: rgba(91, 110, 199, 0.12); --error-text: #c0392b;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--card-bg); color: var(--text); font: 14px/1.45 var(--font-sans-stack); -webkit-font-smoothing: antialiased; }
+main { padding: 14px 12px; }
+.sheet { overflow: auto; display: flex; justify-content: center; }
+.sheet.wide { justify-content: flex-start; }
+.sheet svg { flex: none; }
+.n rect, .n path, .n circle { fill: var(--card-bg); stroke: var(--border-strong); stroke-width: 1.4; }
+.n.decision path { fill: var(--accent-dim); stroke: color-mix(in srgb, var(--accent) 55%, var(--border-strong)); }
+.n text, .el text { fill: var(--text); font-size: 13px; text-anchor: middle; dominant-baseline: central; }
+.e { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.e.dotted { stroke-dasharray: 4 4; }
+.e.thick { stroke-width: 3; }
+marker path { fill: var(--muted); }
+.el rect { fill: var(--card-bg); stroke: var(--border); }
+.el text { font-size: 12px; fill: var(--muted); }
+.src { margin: 10px 2px 0; font-size: 12px; color: var(--muted); text-align: center; }
+.mono { font-family: ui-monospace, "JetBrains Mono", Menlo, monospace; font-size: 11.5px; color: var(--text); }
+.empty { color: var(--muted); font-size: 13px; text-align: center; margin: 24px 0; }
+.err { display: grid; gap: 2px; padding: 10px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--error-text) 40%, transparent); font-size: 13px; }
+.err b { color: var(--error-text); font-weight: 600; }
+pre { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font: 12px/1.6 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }

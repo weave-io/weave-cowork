@@ -1,0 +1,29 @@
+{
+  "id": "diagram",
+  "version": "1.0.0",
+  "engines": { "cowork-canvas": "^1" },
+  "title": "Diagram",
+  "summary": "A live diagram, and the viewer for .mmd artifacts",
+  "icon": "./icon.svg",
+  "description": "A flowchart beside the thread, drawn from Mermaid-style text and shared by everyone in it. Open one with its name (the same name in a thread is the same diagram) and give its text as the state's source, e.g. { \"source\": \"flowchart TD\\n  cart[Cart] --> addr[Shipping address] --> tax{Tax quote}\\n  tax -->|ok| pay(Payment)\\n  tax -.->|retry| addr\" }. It draws flowchart TD, TB, BT, LR and RL (graph too); nodes as id[box], id(rounded), id([stadium]), id{decision}, id((circle)); edges -->, ---, -.->, ==>, with labels as -->|text| or -- text -->; and %% comments. Other Mermaid diagrams aren't drawn. Change it with cowork_canvas_write, e.g. [{\"op\":\"replace\",\"path\":\"/source\",\"value\":\"…\"}], against the version you last read. A .mmd file you show with cowork_show is drawn the same way.",
+  "input": {
+    "type": "object",
+    "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 120, "description": "The diagram's name, like Checkout flow." } },
+    "required": ["name"],
+    "additionalProperties": false
+  },
+  "key": "/name",
+  "state": {
+    "schema": {
+      "type": "object",
+      "properties": { "source": { "type": "string", "maxLength": 20000, "description": "The flowchart, as Mermaid-style text." } },
+      "required": ["source"],
+      "additionalProperties": false
+    },
+    "maxBytes": 32768,
+    "initial": { "source": "flowchart TD\n" }
+  },
+  "view": { "frame": "./index.html" },
+  "fileTypes": [".mmd"],
+  "reads": ["artifacts"]
+}

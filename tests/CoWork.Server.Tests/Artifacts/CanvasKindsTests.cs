@@ -68,11 +68,11 @@ public class CanvasKindsTests
     }
 
     [Fact]
-    public async Task TheServer_KnowsTheArtifactKindAndPlan()
+    public async Task TheServer_KnowsTheArtifactKindDiagramAndPlan()
     {
         await using var app = new TestApp();
 
-        Assert.Equal(["artifact", "plan"], app.Services.GetRequiredService<CanvasKinds>().For(NoChoices).Select(d => d.Id));
+        Assert.Equal(["artifact", "diagram", "plan"], app.Services.GetRequiredService<CanvasKinds>().For(NoChoices).Select(d => d.Id));
     }
 
     [Fact]
