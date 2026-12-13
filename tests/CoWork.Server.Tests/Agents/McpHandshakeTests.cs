@@ -52,6 +52,18 @@ public class McpHandshakeTests
         Assert.Contains("the cowork-design skill if you have it, otherwise cowork_design_guide({})", (string)init["instructions"]!);
     }
 
+    /// <summary>Live check, 13 December 2026: OpenCode went straight to cowork_canvas_open from these instructions and guessed a plan's steps
+    /// wrong once; cowork_canvas_kinds has their shape, so the instructions send it there first.</summary>
+    [Fact]
+    public async Task Initialize_InstructionsSendTheAgentToTheCanvasKindsFirst()
+    {
+        await using var t = await AResearcherThread();
+
+        var init = await Initialize(t);
+
+        Assert.Contains("first call cowork_canvas_kinds({}), which says which kinds you may open here and the input and state each takes", (string)init["instructions"]!);
+    }
+
     [Fact]
     public async Task ToolsList_NamesCoworksTools()
     {

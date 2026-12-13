@@ -106,8 +106,8 @@ public sealed class Mcp
         "a file, never its content: write the file inside your workspace (your working directory) first, for example reports/<name>/index.html, then " +
         "call cowork_show with that path. A file outside the workspace, like one in /tmp, can't be shown. Before you write a page to show, read CoWork's " +
         "design guide: the cowork-design skill if you have it, otherwise cowork_design_guide({}). Pages can't load anything from the internet; fonts come " +
-        "from /a/fonts/fonts.css. Canvases beside the thread that you and people share, like a plan to tick: cowork_canvas_kinds({}) lists the kinds you " +
-        "may open here; cowork_canvas_open({ kind, input, title?, state? }) opens one; cowork_canvas_read({ canvasId }) reads one, with what people " +
+        "from /a/fonts/fonts.css. Canvases beside the thread that you and people share, like a plan to tick: first call cowork_canvas_kinds({}), which " +
+        "says which kinds you may open here and the input and state each takes; cowork_canvas_open({ kind, input, title?, state? }) opens one; cowork_canvas_read({ canvasId }) reads one, with what people " +
         "changed since you last read it; cowork_canvas_write({ canvasId, patch, ifVersion }) changes its state with a JSON Patch.";
 
     static JsonArray Tools() => new([
