@@ -33,6 +33,8 @@ model {
   // Artifacts
   cowork.artifacts.artifactList -[crossing]-> cowork.conversation.threads.threadProjection 'ArtifactProjection inserts posts'
   cowork.artifacts.show -[crossing]-> cowork.agents.agentList "reads agents.owner_id, placement"
+  cowork.artifacts.canvases.threadCanvases -[crossing]-> cowork.conversation.threads.threadProjection 'reads threads.started_by: who a new canvas opens for'
+  cowork.artifacts.canvases.openCanvas -[crossing]-> cowork.conversation.threads.threadProjection "reads threads, channels: the thread's channel and project"
 
   // CoWork tools
   cowork.tools.channelCheck -[crossing]-> cowork.projects.projectList 'the channel_audience view'
