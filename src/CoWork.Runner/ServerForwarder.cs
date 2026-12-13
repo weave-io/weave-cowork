@@ -50,7 +50,8 @@ public sealed class ServerForwarder : IAsyncDisposable
         app.Run(async ctx =>
         {
             var error = await forwarder.SendAsync(ctx, destination, upstream, ForwarderRequestConfig.Empty, transformer);
-            if (error != ForwarderError.None)
+            // only the server being out of reach is worth a line: the sandbox hanging up (a suspend, a harness cancelling a call) is not
+            if (error is ForwarderError.Request or ForwarderError.RequestTimedOut or ForwarderError.ResponseHeaders && !ctx.RequestAborted.IsCancellationRequested)
                 log?.Invoke($"couldn't reach the server for {ctx.Request.Method} {ctx.Request.Path}: {ctx.Features.Get<IForwarderErrorFeature>()?.Exception?.Message ?? error.ToString()}");
         });
         await app.StartAsync();

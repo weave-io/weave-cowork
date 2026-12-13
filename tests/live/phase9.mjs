@@ -6,7 +6,8 @@
 // Checkout app → Rosa and Sam ask researcher at the same moment: two containers; Alex's third thread waits for room on pool-01 and starts
 // when a slot frees → the starting rows, then the answer with a tool row reading src/tax.ts → idle: the container goes, the volume stays →
 // a second pool with more room (pool-02) connects → Rosa replies: her sandbox resumes on pool-01, which has its volume, not on pool-02;
-// the same volume, session/load, researcher remembers → inside the container no provider key, no GitHub sign-in, no pool token;
+// the same volume, session/load, researcher remembers → inside the container no provider key, no GitHub sign-in, no pool token and no
+// thread token (the pool host adds it on the way out);
 // the gateway recorded each thread's usage → pool-01 stops; Sam replies: his resume waits for pool-01, saying so, and pool-02 doesn't take
 // it → pool-01 runs again and Sam's sandbox resumes there. Starts its own server (default port 5884). Everything it makes in podman carries the pool's
 // label and is removed by that label at the end.
@@ -15,6 +16,7 @@ import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, thr
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 
 const HOME = homedir()
 const PORT = process.env.PORT ?? '5884'
@@ -232,11 +234,17 @@ try {
     && podman('volume', 'ls', '-q', '--filter', `label=cowork.pool=${pool2Key}`) === '',
     "the resume went to pool-01, which has Rosa's volume, though pool-02 had more room; pool-02 made no volume")
 
-  // --- 7. inside the container: no provider key, no GitHub sign-in, no pool token ---
+  // --- 7. inside the container: no provider key, no GitHub sign-in, no pool token, no thread token ---
   const env = podman('exec', rosaBox, 'cat', '/proc/1/environ').split('\0').filter(Boolean)
   const names = env.map(e => e.split('=')[0]).sort()
-  expect(names.includes('COWORK_THREAD_TOKEN') && !names.some(n => /GITHUB|COPILOT|OPENROUTER|OPENAI|ANTHROPIC|API_KEY|POOL/i.test(n)), 'its environment names only CoWork\'s settings and the thread token: ' + names.filter(n => n.startsWith('COWORK')).join(', '))
+  expect(!names.some(n => /TOKEN|GITHUB|COPILOT|OPENROUTER|OPENAI|ANTHROPIC|API_KEY|POOL/i.test(n)), 'its environment names only CoWork\'s settings, no token: ' + names.filter(n => n.startsWith('COWORK')).join(', '))
   expect(!env.some(e => e.includes(GITHUB_TOKEN) || e.includes(poolToken)), 'no GitHub token and no pool token in its environment')
+  // the server keeps only each thread token's hash: any 64-hex string inside whose hash is one of this thread's tokens would be one
+  const threadTokenHashes = new Set(sql(`select token_hash from thread_tokens where thread_id=${rosaThread}`).map(t => t[0]))
+  const holdsAThreadToken = (buf) => [...new Set(Buffer.from(buf).toString('latin1').match(/[0-9a-f]{64}/g) ?? [])].some(t => threadTokenHashes.has(createHash('sha256').update(t).digest('hex')))
+  const processes = podman('exec', rosaBox, 'sh', '-c', 'ls -d /proc/[0-9]* | wc -l')
+  const environs = execFileSync('podman', ['exec', rosaBox, 'sh', '-c', 'cat /proc/[0-9]*/environ /proc/[0-9]*/cmdline 2>/dev/null; true'], { maxBuffer: 64 * 1024 * 1024 })
+  expect(threadTokenHashes.size >= 2 && !holdsAThreadToken(environs), `no thread token in the environment or command line of any of its ${processes} processes (the runner, OpenCode, its tools)`)
   const authFiles = podman('exec', rosaBox, 'sh', '-c', 'find / -xdev \\( -name auth.json -o -name pools.json -o -name agents.json \\) 2>/dev/null; find /work -name auth.json 2>/dev/null; true')
   expect(authFiles === '', 'no sign-in file (auth.json), no pool or runner config anywhere in the container or its volume')
   const volTar = execFileSync('podman', ['volume', 'export', rosaBox], { maxBuffer: 512 * 1024 * 1024 })
@@ -245,9 +253,9 @@ try {
   const thread = sql(`select token_hash from thread_tokens where thread_id=${rosaThread} and revoked_at is null`)
   expect(!volTar.includes(GITHUB_TOKEN) && !volTar.includes(poolToken) && !changed.includes(GITHUB_TOKEN) && !changed.includes(poolToken),
     `neither the GitHub token nor the pool token is in its volume (${(volTar.length / 1048576).toFixed(1)} MB read) or in the ${diff.length} files it changed outside it`)
-  const tok = env.find(e => e.startsWith('COWORK_THREAD_TOKEN=')).split('=')[1]
+  expect(!holdsAThreadToken(volTar) && !holdsAThreadToken(changed), 'no thread token in its volume (OpenCode\'s config, data and harness sessions) or in the files it changed outside it')
   const cfg = podman('exec', rosaBox, 'cat', '/work/home/.config/opencode/opencode.json')
-  expect(!cfg.includes(tok) && cfg.includes('{env:COWORK_THREAD_TOKEN}') && cfg.includes('/gateway/v1') && thread.length === 1, "OpenCode's config names the gateway and takes the token from the environment by name; the file doesn't hold it")
+  expect(!holdsAThreadToken(cfg) && cfg.includes('"apiKey": "added-by-the-pool"') && cfg.includes('/gateway/v1') && thread.length === 1, "OpenCode's config names the gateway with a key the pool host replaces; it holds no thread token")
   const pt = await fetch(`${BASE}/gateway/v1/models`, { headers: { Authorization: `Bearer ${poolToken}` } })
   expect(pt.status === 401, "the pool's token doesn't open the gateway (401)")
 
