@@ -44,11 +44,15 @@ public sealed record ConnectionsWorld(TestApp App, FakeGitHub GitHub, Person Ale
     }
 
     /// <summary>Alex sets GitHub up and connects lumen-labs: the company's GitHub.</summary>
-    public async Task<long> LumenLabsOnGitHub()
+    public Task<long> LumenLabsOnGitHub() => LumenLabsOnGitHub(App, GitHub, Alex);
+
+    /// <summary>On any server pointed at <paramref name="gitHub"/>: <paramref name="admin"/> sets GitHub up and connects lumen-labs.</summary>
+    public static async Task<long> LumenLabsOnGitHub(TestApp app, FakeGitHub gitHub, Person admin)
     {
-        (await SetUpGitHub()).EnsureSuccessStatusCode();
-        await BackFromGitHub(await Authorize());
-        return App.Sql().ExecuteScalar<long>("SELECT id FROM connections WHERE removed_at IS NULL");
+        var w = new ConnectionsWorld(app, gitHub, admin, admin);
+        (await w.SetUpGitHub()).EnsureSuccessStatusCode();
+        await w.BackFromGitHub(await w.Authorize());
+        return app.Sql().ExecuteScalar<long>("SELECT id FROM connections WHERE removed_at IS NULL");
     }
 
     /// <summary>The Connections dialog as Alex sees it.</summary>

@@ -23,7 +23,9 @@ public sealed class Mcp
     private readonly ILogger<Mcp> _log;
     private readonly Artifacts _artifacts;
     private readonly CanvasTools _canvas;
-    public Mcp(Db db, IEventStore store, ProjectionRunner views, Artifacts artifacts, CanvasTools canvas, ILogger<Mcp> log) { _db = db; _store = store; _views = views; _artifacts = artifacts; _canvas = canvas; _log = log; }
+    private readonly AccessTools _access;
+    public Mcp(Db db, IEventStore store, ProjectionRunner views, Artifacts artifacts, CanvasTools canvas, AccessTools access, ILogger<Mcp> log)
+    { _db = db; _store = store; _views = views; _artifacts = artifacts; _canvas = canvas; _access = access; _log = log; }
 
     public sealed record Caller(long AgentId, long ThreadId, string Handle);
 
@@ -108,7 +110,12 @@ public sealed class Mcp
         "design guide: the cowork-design skill if you have it, otherwise cowork_design_guide({}). Pages can't load anything from the internet; fonts come " +
         "from /a/fonts/fonts.css. Canvases beside the thread that you and people share, like a plan to tick: first call cowork_canvas_kinds({}), which " +
         "says which kinds you may open here and the input and state each takes; cowork_canvas_open({ kind, input, title?, state? }) opens one; cowork_canvas_read({ canvasId }) reads one, with what people " +
-        "changed since you last read it; cowork_canvas_write({ canvasId, patch, ifVersion }) changes its state with a JSON Patch.";
+        "changed since you last read it; cowork_canvas_write({ canvasId, patch, ifVersion }) changes its state with a JSON Patch. " +
+        "Repositories: use plain git with the repository's https address (`git clone https://<host>/<owner>/<repo>`); you hold no credential and need none, CoWork adds one for what " +
+        "this task may use. The project's own repositories need no asking; cowork_find_resources({ query? }) lists what the company's connections " +
+        "reach, and cowork_request_access({ resource, level, why }) asks for one (read to clone, write to push). A clone or push without access asks " +
+        "by itself and fails until someone allows it: then end your turn, and you get a message when they answer. Push only to your thread's branch " +
+        "(cowork/<thread>), and name the person who asked as co-author in each commit (a Co-authored-by line).";
 
     static JsonArray Tools() => new([
         Tool("cowork_read_channel", "Read the latest messages of a channel you take part in (by default this thread's channel), oldest first, with who wrote each and which have threads. Give threadId to read one thread instead.",
@@ -121,7 +128,7 @@ public sealed class Mcp
         Artifacts.ToolDefinition(),
         Tool("cowork_design_guide", "How to design a page you show with cowork_show so it looks chosen for its subject: how much design it needs, palette, type from " +
             "CoWork's font kit, layout, light and dark themes, phone width and copy. Read it before you write a page's HTML or CSS.", new JsonObject()),
-        .. CanvasTools.Definitions()]);
+        .. CanvasTools.Definitions(), .. AccessTools.Definitions()]);
 
     static JsonObject Tool(string name, string description, JsonObject props, params string[] required) => new()
     {
@@ -148,6 +155,8 @@ public sealed class Mcp
                 case CanvasTools.OpenTool: r = _canvas.Open(who, args); break;
                 case CanvasTools.ReadTool: await _views.CatchUpAsync(); r = await _canvas.Read(who, args); break;
                 case CanvasTools.WriteTool: r = _canvas.Write(who, args); break;
+                case AccessTools.FindTool: r = await _access.Find(who, args); break;
+                case AccessTools.RequestTool: r = await _access.Request(who, args); break;
                 default: return ($"There's no tool called {name}.", true);
             }
         }

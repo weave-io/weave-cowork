@@ -9,7 +9,7 @@ public static class Projections
         "canvas_versions", "canvases", "thread_canvases", "canvas_package_files", "canvas_packages", "project_canvas_packages", "artifact_files", "artifact_versions", "artifacts", "open_turns", "runner_positions", "thread_agents", "threads", "posts", "channel_members", "channels",
         "invites", "agents", "people", "members", "settings", "projects", "project_members", "project_agents", "workspaces",
         "pools", "sandboxes", "model_usage", "project_network", "thread_egress", "budgets", "thread_budgets", "project_usage",
-        "connections", "connection_kinds",
+        "connections", "connection_kinds", "task_access", "standing_access",
     };
 
     public static void Clear(ProjectionContext x)

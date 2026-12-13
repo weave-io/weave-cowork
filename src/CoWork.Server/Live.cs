@@ -110,6 +110,12 @@ public static class Effects
                     foreach (var o in c.Query<long>("SELECT id FROM posts WHERE thread_id=@t AND kind='outcome'", new { t })) Post(EffectKind.PostUpdated, o, e.Position);
                     Thread(t, e.Position); break;
                 case "SandboxOffline": Thread(t, e.Position); break;
+                // Connections: what a task may reach changed (the thread's header shows it); access ending says so in the thread
+                case "AccessRequested": case "AccessGranted": case "AccessRefused": case "BranchPushed":
+                    Thread(e.Long("threadId"), e.Position); break;
+                case "AccessEnded":
+                    if (e.LongOrNull("postId") is { } ended) Post(EffectKind.PostCreated, ended, e.Position);
+                    Thread(e.Long("threadId"), e.Position); break;
                 case "SandboxLost":
                     Post(e.Bool("newCard") ? EffectKind.PostCreated : EffectKind.PostUpdated, e.Long("postId"), e.Position); Thread(t, e.Position); break;
                 case "PoolWentOffline":
@@ -138,7 +144,8 @@ public sealed class ThreadViews
     private readonly Db _db;
     private readonly RunnerRegistry _runners;
     private readonly SandboxRegistry _sandboxes;
-    public ThreadViews(Db db, RunnerRegistry runners, SandboxRegistry sandboxes) { _db = db; _runners = runners; _sandboxes = sandboxes; }
+    private readonly ConnectionKinds _kinds;
+    public ThreadViews(Db db, RunnerRegistry runners, SandboxRegistry sandboxes, ConnectionKinds kinds) { _db = db; _runners = runners; _sandboxes = sandboxes; _kinds = kinds; }
 
     /// <summary>The post as the app shows it, or null if it is gone (deleted since).</summary>
     public static JsonObject? PostPayload(SqliteConnection c, long id, long? at) => Db.Snapshot(c, () =>
@@ -180,6 +187,8 @@ public sealed class ThreadViews
                 queued = c.ExecuteScalar<int>(Deliveries.QueuedIn, new { agentId = a.Id, stream = $"thread-{rootId}" }),
                 queuedPosts = c.Query<long?>(Deliveries.QueuedPostsIn, new { agentId = a.Id, stream = $"thread-{rootId}" }).Where(p => p is not null).ToList(),
                 harnessCommand = JsonSerializer.Deserialize<string[]>(a.HarnessCommand!), runnerHost = a.RunnerHost, ownerId = a.OwnerId,
+                // what a team agent may reach in this task, and why (Connections): its access, and the project's standing access not used yet
+                access = a.IsTeamAgent ? TaskAccessView.Of(c, rootId, a.Id, _kinds) : null,
                 // where this thread's work happens, as the runner reported it (null until its first turn there)
                 workspace = c.QueryFirstOrDefault<ThreadPlace>("SELECT place, branch, host, sandboxed FROM thread_agents WHERE thread_id=@rootId AND agent_id=@id AND place IS NOT NULL", new { rootId, id = a.Id }),
             }).ToList();

@@ -67,6 +67,12 @@ public static class Projects
 
     public static string Branch(string slug) => "cowork/" + slug;
 
+    /// <summary>Projects' command Add a repository, as its event (WorkspaceAdded, the stored name): Connections sends it when a lead allows a
+    /// repository "for the project", which makes it the project's standing access.</summary>
+    public static NewEvent RepositoryAdded(IDecisionContext ctx, long projectId, string name, string url, string? branch, long? by) =>
+        new($"project-{projectId}", "WorkspaceAdded",
+            new { projectId, workspaceId = ctx.NextId("workspaces"), name, kind = "repository", url, branch = branch ?? "main", path = (string?)null, host = (string?)null }, by);
+
     /// <summary>"Alex", "Alex and Rosa", "Alex, Rosa and Sam".</summary>
     public static string List(IReadOnlyList<string> names) => names.Count switch
     {
