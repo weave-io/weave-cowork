@@ -61,6 +61,8 @@ export interface AccessItem {
   /** who decided, and when; whom it waits for; which connection ("Lumen Labs' GitHub") */
   by: string | null; at: number | null; waitingFor: string | null; through: string | null
   endedBecause?: 'resolved' | 'disconnected' | null
+  /** the branches it pushed through the git proxy, and for whom: "pushed cowork/482 at a1b2c3d, asked by Rosa" */
+  pushed?: string[] | null
 }
 export type SandboxState = 'waiting' | 'starting' | 'resuming' | 'running' | 'suspending' | 'suspended' | 'failed' | 'deleted' | 'deleting' | 'kept' | 'offline' | 'lost'
 /** One row of a sandbox's starting card, as the server wrote it. Text between backticks is code. */

@@ -19,7 +19,10 @@ import CanvasKindIcon from '../components/canvas/CanvasKindIcon.vue'
 // where they run, who they take work from and who they ask, and the rules in force. Leads and admins change it.
 interface Settings {
   id: number; name: string; about: string; role: 'lead' | 'member' | null; canEdit: boolean
-  folders: { id: number; name: string; kind: string; url: string | null; branch: string | null; path: string | null; host: string | null; addedBy: string; places: { host: string | null; location: string | null; agent: string }[]; cantReach: string[] }[]
+  folders: { id: number; name: string; kind: string; url: string | null; branch: string | null; path: string | null; host: string | null; addedBy: string; places: { host: string | null; location: string | null; agent: string }[]; cantReach: string[]
+    startsThreads: boolean; resource: { id: string; kind: string } | null }[]
+  /** the repository hosts the company's connections serve (Connections): sandboxes reach them through CoWork, not the network list */
+  gitHosts?: string[]
   people: { id: number; role: 'lead' | 'member' }[]
   agents: { id: number; handle: string; displayName: string; ownerId: number; ownerName: string; runnerHost: string | null; online: boolean; takesWorkFrom: 'owner' | 'members'; sandboxed: boolean; canChange: boolean
     placement?: 'runner' | 'pool'; pools?: string[] | null }[]
@@ -42,8 +45,8 @@ watch(() => [store.projects, store.channels, store.members], load)
 
 const leadNames = computed(() => (s.value?.people ?? []).filter(p => p.role === 'lead').map(p => memberById(p.id)?.displayName).filter(Boolean).join(' and '))
 const roleLine = computed(() => s.value?.role === 'lead' ? 'you lead it' : s.value?.role === 'member' ? "you're a contributor" : store.isAdmin ? "you're an admin" : '')
-const parts = (t: string) => t.split('`').map((text, i) => ({ text, code: i % 2 === 1 }))
 const hosts = (w: Settings['folders'][number]) => [...new Set(w.places.map(p => p.host).filter(Boolean))] as string[]
+const parts = (t: string) => t.split('`').map((text, i) => ({ text, code: i % 2 === 1 }))
 
 async function guard(fn: () => Promise<unknown>) {
   error.value = ''
@@ -129,6 +132,27 @@ const addFolder = () => guard(async () => {
     : { kind: 'folder', name: wsName.value || 'folder', path: wsPath.value, host: wsHost.value })
   adding.value = false; wsName.value = ''; wsUrl.value = ''; wsPath.value = ''; wsHost.value = ''
 })
+// standing access (Connections): "Add a repository" picks from what the company's connections reach; "Start threads with it" says whether a
+// thread's workspace starts with the repository or empty (the agent clones it through CoWork when it needs it)
+interface Available { repositories: { resource: string; name: string; url: string; defaultBranch: string; isPrivate: boolean; connection: string; inProject: boolean }[]; errors: string[] }
+const picking = ref(false), available = ref<Available | null>(null), savedStart = ref<number | null>(null)
+const company = computed(() => store.serverName || 'The company')
+const possessive = computed(() => company.value.endsWith('s') ? `${company.value}'` : `${company.value}'s`)
+async function addRepository() {
+  if (!s.value?.gitHosts?.length) { adding.value = true; return }
+  picking.value = true; available.value = null
+  try { available.value = await get(`/projects/${props.projectId}/repositories/available`) } catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.'; picking.value = false }
+}
+const pick = (r: Available['repositories'][number]) => guard(async () => {
+  await post(`/projects/${props.projectId}/folders`, { kind: 'repository', name: r.name, url: r.url, branch: r.defaultBranch })
+  picking.value = false
+})
+async function setStart(w: Settings['folders'][number], on: boolean) {
+  error.value = ''; savedStart.value = null
+  const was = w.startsThreads; w.startsThreads = on
+  try { await put(`/projects/${props.projectId}/folders/${w.id}/start`, { startsThreads: on }); savedStart.value = w.id }
+  catch (e) { w.startsThreads = was; error.value = e instanceof ApiError ? e.message : 'Try again.' }
+}
 async function removeFolder(w: Settings['folders'][number]) {
   if (!(await confirmAction({ title: `Remove ${w.name}?`, body: 'New threads won’t work on it. Clones and worktrees on machines stay where they are.', confirmLabel: 'Remove', destructive: true }))) return
   await guard(() => del(`/projects/${props.projectId}/folders/${w.id}`))
@@ -155,27 +179,51 @@ async function removeFolder(w: Settings['folders'][number]) {
         <p v-if="s.about" class="m-0 text-[13.5px] text-muted" data-testid="project-about">{{ s.about }}</p>
         <ErrorNote v-if="error" :message="error" />
 
-        <!-- repositories and folders -->
+        <!-- repositories (standing access) and folders -->
         <div class="card" data-testid="folders">
-          <div class="card-head"><h3>Repositories and folders</h3><span class="desc">What agents work on. Each thread gets its own workspace on a branch.</span>
-            <Button v-if="s.canEdit && !adding" variant="outline" size="sm" class="ml-auto" data-testid="add-folder" @click="adding = true"><Plus :size="14" />Add</Button></div>
-          <p v-if="!s.folders.length && !adding" class="row text-[13px] text-muted">No repository or folder: each thread gets an empty workspace on its agent's machine.</p>
-          <div v-for="w in s.folders" :key="w.id" class="row flex items-start gap-3" data-testid="folder" :data-kind="w.kind">
+          <div class="card-head"><h3>Repositories</h3><span class="desc">{{ s.gitHosts?.length ? 'Standing access: agents here use these without asking' : 'What agents work on. Each thread gets its own workspace on a branch.' }}</span>
+            <Button v-if="s.canEdit && !adding && !picking" variant="outline" size="sm" class="ml-auto" data-testid="add-folder" @click="addRepository"><Plus :size="14" />Add a repository</Button>
+            <span v-else-if="!s.canEdit" class="pill ml-auto">Only a lead can change these</span></div>
+          <p v-if="!s.folders.length && !adding && !picking" class="row text-[13px] text-muted">No repository: each thread starts with an empty workspace.</p>
+          <div v-for="w in s.folders" :key="w.id" class="row flex items-start gap-3" data-testid="folder" :data-kind="w.kind" :data-repository="w.resource?.id">
             <span class="icon"><GitBranch v-if="w.kind === 'repository'" :size="15" /><Folder v-else :size="15" /></span>
             <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-1.5 text-[13.5px]"><b>{{ w.name }}</b>
-                <template v-if="w.kind === 'repository'"><code class="code">{{ w.url }}</code>·<code class="code">{{ w.branch }}</code></template>
-                <template v-else><code class="code">{{ w.path }}</code> on {{ w.host }}</template>
+              <div class="flex flex-wrap items-center gap-1.5 text-[13.5px]">
+                <template v-if="w.resource"><b>{{ w.resource.id }}</b><code class="code">{{ w.branch }}</code></template>
+                <template v-else><b>{{ w.name }}</b>
+                  <template v-if="w.kind === 'repository'"><code class="code">{{ w.url }}</code>·<code class="code">{{ w.branch }}</code></template>
+                  <template v-else><code class="code">{{ w.path }}</code> on {{ w.host }}</template></template>
               </div>
-              <p class="m-0 text-xs text-muted" v-if="w.kind === 'repository'">Repository · agents write to <code class="code">cowork/&lt;thread&gt;</code> branches, never to {{ w.branch }} · added by {{ w.addedBy }}</p>
+              <p class="m-0 text-xs text-muted" v-if="w.resource">{{ possessive }} {{ w.resource.kind }} · agents push to <code class="code">cowork/&lt;thread&gt;</code> branches only · added by {{ w.addedBy }}</p>
+              <p class="m-0 text-xs text-muted" v-else-if="w.kind === 'repository'">Repository · agents write to <code class="code">cowork/&lt;thread&gt;</code> branches, never to {{ w.branch }} · added by {{ w.addedBy }}</p>
               <p class="m-0 text-xs text-muted" v-else>Folder on a machine · only agents whose runner is on {{ w.host }} can use it · added by {{ w.addedBy }}</p>
               <p v-for="(p, i) in w.places" :key="i" class="m-0 truncate text-xs text-muted" data-testid="folder-place" :title="p.location ?? ''">{{ w.kind === 'repository' ? 'Cloned' : 'Used' }} by {{ p.agent }} on {{ p.host ?? 'its runner' }}: <code class="code">{{ p.location }}</code></p>
             </div>
-            <span class="flex shrink-0 flex-col items-end gap-1">
-              <span class="pill" data-testid="folder-cloned">{{ hosts(w).length ? `${w.kind === 'repository' ? 'cloned' : 'used'} on ${hosts(w).join(', ')}` : w.kind === 'repository' ? 'not cloned yet' : 'not used yet' }}</span>
-              <span v-if="w.cantReach.length" class="pill warn" data-testid="folder-cant-reach">{{ w.cantReach.length }} agent{{ w.cantReach.length === 1 ? '' : 's' }} can't reach it</span>
+            <span v-if="!w.resource" class="pill shrink-0" data-testid="folder-cloned">{{ hosts(w).length ? `${w.kind === 'repository' ? 'cloned' : 'used'} on ${hosts(w).join(', ')}` : w.kind === 'repository' ? 'not cloned yet' : 'not used yet' }}</span>
+            <span v-if="w.kind === 'repository'" class="flex shrink-0 items-center gap-2 self-center">
+              <span v-if="savedStart === w.id" class="text-[12.5px] text-running-text" data-testid="start-saved">Saved.</span>
+              <span class="text-[12.5px] text-muted max-sm:hidden">Start threads with it</span>
+              <Switch :model-value="w.startsThreads" :disabled="!s.canEdit" :aria-label="`Start threads with ${w.resource?.id ?? w.name}`" :title="s.canEdit ? undefined : 'Only a lead can change this'"
+                data-testid="starts-threads" @update:model-value="(v: boolean) => setStart(w, v)" />
             </span>
-            <Button v-if="s.canEdit" variant="toolbar-icon-danger" size="toolbar" :aria-label="`Remove ${w.name}`" @click="removeFolder(w)"><X :size="14" /></Button>
+            <span v-else-if="w.cantReach.length" class="pill warn shrink-0" data-testid="folder-cant-reach">{{ w.cantReach.length }} agent{{ w.cantReach.length === 1 ? '' : 's' }} can't reach it</span>
+            <Button v-if="s.canEdit" variant="toolbar-icon-danger" size="toolbar" :aria-label="`Remove ${w.resource?.id ?? w.name}`" @click="removeFolder(w)"><X :size="14" /></Button>
+          </div>
+          <div v-if="picking" class="row" data-testid="repository-picker">
+            <div class="mb-1.5 flex items-center gap-2 text-[13px] font-medium">From {{ possessive }} connections
+              <Button variant="ghost" size="sm" class="ml-auto" @click="picking = false">Cancel</Button></div>
+            <Spinner v-if="!available" />
+            <template v-else>
+              <p v-if="!available.repositories.length" class="m-0 text-[13px] text-muted">The company's connections reach no repositories yet.</p>
+              <div v-for="r in available.repositories" :key="r.resource" class="flex items-center gap-2 border-t border-border py-1.5 text-[13px]" :data-available="r.resource">
+                <GitBranch :size="14" class="shrink-0 text-muted" aria-hidden="true" /><b class="min-w-0 truncate font-medium">{{ r.resource }}</b>
+                <span class="truncate text-xs text-muted">{{ r.connection }}{{ r.isPrivate ? ' · private' : '' }}</span>
+                <span v-if="r.inProject" class="pill ml-auto">In the project</span>
+                <Button v-else size="sm" variant="outline" class="ml-auto h-7" :data-testid="`pick-${r.name}`" @click="pick(r)"><Plus :size="13" />Add</Button>
+              </div>
+              <p v-for="e in available.errors" :key="e" class="m-0 mt-1 text-xs text-error-text">{{ e }}</p>
+              <button type="button" class="mt-2 cursor-pointer border-0 bg-transparent p-0 text-[12.5px] text-accent-text hover:underline" data-testid="add-by-address" @click="picking = false; adding = true">Add one by its address, or a folder on a machine</button>
+            </template>
           </div>
           <form v-if="adding" class="row flex flex-col gap-2" data-testid="folder-form" @submit.prevent="addFolder">
             <div class="flex gap-1.5">
@@ -189,6 +237,7 @@ async function removeFolder(w: Settings['folders'][number]) {
             </div>
             <div class="flex justify-end gap-2"><Button type="button" variant="outline" size="sm" @click="adding = false">Cancel</Button><Button type="submit" size="sm">Add</Button></div>
           </form>
+          <div v-if="s.gitHosts?.length" class="row text-xs text-muted" data-testid="standing-foot">Any other repository the company's connections reach, an agent asks for when it needs it. A lead answering can add it here.</div>
         </div>
 
         <!-- canvases -->
@@ -271,6 +320,7 @@ async function removeFolder(w: Settings['folders'][number]) {
               <span class="inline-flex items-center gap-1 rounded-[5px] border border-dashed border-border px-1.5 font-mono text-[12px] text-muted">server, model gateway</span>
               <form v-if="s.canEdit" class="flex items-center gap-1" @submit.prevent="addHost"><Input v-model="newHost" name="networkHost" placeholder="registry.npmjs.org" class="h-7 w-48 font-mono text-[12px]" /><Button size="sm" variant="outline" type="submit" data-testid="add-host"><Plus :size="13" />Add</Button></form>
             </div>
+            <p v-if="s.gitHosts?.length" class="m-0 mt-2 text-xs text-muted" data-testid="network-git-note">{{ s.gitHosts.join(', ') }} {{ s.gitHosts.length === 1 ? "isn't" : "aren't" }} needed here: repositories go through CoWork, with access per repository.</p>
           </div>
           <div class="row border-t border-border">
             <div class="mb-1 text-[13px] font-medium">Setup command</div>
