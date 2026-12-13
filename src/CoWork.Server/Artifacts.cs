@@ -150,6 +150,25 @@ public sealed class ArtifactSigner
         return (id, v);
     }
 
+    /// <summary>A short-lived signed address for a canvas package's files: <c>/a/canvas/{package}~{version}~{expires}~{signature}/{path}</c>.
+    /// A frame kind's page and its own files are relative to it, so they're covered by the same token.</summary>
+    public string PackageToken(string package, string version, DateTimeOffset? now = null)
+    {
+        var exp = (now ?? DateTimeOffset.UtcNow).Add(Lifetime).ToUnixTimeSeconds();
+        var body = $"canvas~{package}~{version}~{exp}";
+        return $"{package}~{version}~{exp}~{Sig(body)}";
+    }
+
+    public (string Package, string Version)? VerifyPackage(string token, DateTimeOffset? now = null)
+    {
+        var parts = token.Split('~');
+        if (parts.Length != 4 || !long.TryParse(parts[2], out var exp)) return null;
+        var expected = Sig($"canvas~{parts[0]}~{parts[1]}~{parts[2]}");
+        if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.ASCII.GetBytes(parts[3]))) return null;
+        if ((now ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds() > exp) return null;
+        return (parts[0], parts[1]);
+    }
+
     private string Sig(string body) => Convert.ToBase64String(HMACSHA256.HashData(_key, Encoding.ASCII.GetBytes(body)))[..32].Replace('+', '_').Replace('/', '_');
 }
 
@@ -410,7 +429,7 @@ public sealed class Artifacts
 
     /// <summary>Security headers for anything an artifact holds. The page runs with an opaque origin (CSP sandbox, and the app's frame is sandboxed
     /// too), so it has no cookies and no storage of CoWork's; it may load only its own files and may not connect anywhere.</summary>
-    private void Harden(HttpResponse r, string type)
+    public void Harden(HttpResponse r, string type)
     {
         var frameAncestors = _opts.Origin is null ? "'self'" : _opts.AppOrigin ?? "*";
         var svg = type.StartsWith("image/svg", StringComparison.Ordinal);
@@ -459,7 +478,7 @@ public sealed class Artifacts
         return Results.Bytes(bytes, type);
     }
 
-    static bool SameHost(HttpRequest r, string origin) => Uri.TryCreate(origin, UriKind.Absolute, out var u) && string.Equals(r.Host.Host, u.Host, StringComparison.OrdinalIgnoreCase) && (u.IsDefaultPort || r.Host.Port == u.Port);
+    internal static bool SameHost(HttpRequest r, string origin) => Uri.TryCreate(origin, UriKind.Absolute, out var u) && string.Equals(r.Host.Host, u.Host, StringComparison.OrdinalIgnoreCase) && (u.IsDefaultPort || r.Host.Port == u.Port);
 
     /// <summary>A file's bytes for the app itself (a CSV or JSON table, a markdown document): never rendered at the app's origin.</summary>
     private IResult Raw(long id, int version, string? path, long me, HttpContext ctx)
