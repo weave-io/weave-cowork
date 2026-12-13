@@ -447,9 +447,10 @@ public sealed class Artifacts
         // a markdown, CSV or JSON file is data here (the app shows it); only pages and their own files render
         var type = file.Type.StartsWith("text/markdown") || file.Type.StartsWith("text/csv") ? "text/plain; charset=utf-8" : file.Type;
         Harden(ctx.Response, type);
-        // brief 13: a page follows the theme chosen in CoWork (the script reads the canvas's #scheme=); fonts load in the opaque-origin frame
+        // brief 13: a page follows the theme chosen in CoWork (the script reads the canvas's #scheme=); fonts load in the opaque-origin frame.
+        // Its style sheets are cross-origin to that frame too: PageKit loads them with CORS so the script can read their rules.
         if (type.StartsWith("text/html", StringComparison.Ordinal)) return Results.Bytes(PageKit.WithScheme(File.ReadAllBytes(_blobs.PathOf(file.Sha256))), type);
-        if (type.StartsWith("font/", StringComparison.Ordinal)) ctx.Response.Headers.AccessControlAllowOrigin = "*";
+        if (type.StartsWith("font/", StringComparison.Ordinal) || type.StartsWith("text/css", StringComparison.Ordinal)) ctx.Response.Headers.AccessControlAllowOrigin = "*";
         return Results.File(_blobs.PathOf(file.Sha256), type);
     }
 

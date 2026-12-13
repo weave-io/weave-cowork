@@ -116,6 +116,42 @@ public class ArtifactAddressTests
         Assert.Equal(("text/css", "h1{color:teal}"), (css.Content.Headers.ContentType!.MediaType, await css.Content.ReadAsStringAsync()));
     }
 
+    /// <summary>The page's frame has an opaque origin, so its own style sheets are cross-origin to it: the scheme script can read their rules only
+    /// when they're loaded with CORS.</summary>
+    [Fact]
+    public async Task Address_OfAStyleSheetBesideThePage_IsServedToAnyOrigin()
+    {
+        var (t, url) = await AShownPagesAddress();
+        await using var _ = t;
+
+        var css = await AFrame(t).GetAsync(await BaseOf(t) + "style.css");
+
+        Assert.Equal("*", css.Headers.GetValues("Access-Control-Allow-Origin").Single());
+    }
+
+    [Fact]
+    public async Task Address_OfAPage_LoadsItsStyleSheetsWithCors()
+    {
+        var (t, url) = await AShownPagesAddress();
+        await using var _ = t;
+
+        var served = await AFrame(t).GetStringAsync(url);
+
+        Assert.Contains("<link crossorigin=\"anonymous\" rel=stylesheet href=style.css>", served);
+    }
+
+    /// <summary>Only style sheets are served to any origin: the page's other files stay as they were.</summary>
+    [Fact]
+    public async Task Address_OfAnImageBesideThePage_IsNotServedToOtherOrigins()
+    {
+        var (t, url) = await AShownPagesAddress();
+        await using var _ = t;
+
+        var png = await AFrame(t).GetAsync(await BaseOf(t) + "img/chart.png");
+
+        Assert.False(png.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
     [Fact]
     public async Task Address_OfAnImageBesideThePage_ServesIt()
     {

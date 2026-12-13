@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace CoWork.Server;
 
@@ -35,12 +36,36 @@ public static class PageKit
     }
 
     /// <summary>The page with the scheme script just before its last <c>&lt;/body&gt;</c>, or at its end. A classic script there runs after the
-    /// style sheets above it have loaded. Bytes, not text, so a page in another encoding isn't re-encoded (the script is ASCII).</summary>
+    /// style sheets above it have loaded. Bytes, not text, so a page in another encoding isn't re-encoded (the script is ASCII).
+    /// The page's frame has an opaque origin, so its own style sheets are cross-origin to it and their rules can't be read; each
+    /// <c>&lt;link rel=stylesheet&gt;</c> without a <c>crossorigin</c> of its own is loaded with CORS instead (the server serves them to any origin).</summary>
     public static byte[] WithScheme(byte[] html)
     {
+        html = WithCorsStyleSheets(html);
         var at = LastIndexOfAscii(html, "</body");
         if (at < 0) return [.. html, .. Tag];
         return [.. html.AsSpan(0, at), .. Tag, .. html.AsSpan(at)];
+    }
+
+    static readonly Regex LinkTag = new(@"<link(?=[\s/>])[^>]*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static readonly Regex Rel = new(@"(?<=[\s/])rel\s*=\s*(?:""([^""]*)""|'([^']*)'|([^\s>]+))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static readonly Regex CrossOrigin = new(@"(?<=[\s/])crossorigin(?=[\s=/>])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>Latin-1 maps each byte to one character and back, so the page's bytes come through as they were.</summary>
+    static byte[] WithCorsStyleSheets(byte[] html)
+    {
+        var text = Encoding.Latin1.GetString(html);
+        var changed = false;
+        var next = LinkTag.Replace(text, m =>
+        {
+            var rel = Rel.Match(m.Value);
+            var tokens = rel.Success ? (rel.Groups[1].Success ? rel.Groups[1] : rel.Groups[2].Success ? rel.Groups[2] : rel.Groups[3]).Value : "";
+            var isStyleSheet = tokens.Split((char[])[' ', '\t', '\n', '\r', '\f'], StringSplitOptions.RemoveEmptyEntries).Contains("stylesheet", StringComparer.OrdinalIgnoreCase);
+            if (!isStyleSheet || CrossOrigin.IsMatch(m.Value)) return m.Value;
+            changed = true;
+            return m.Value[..5] + " crossorigin=\"anonymous\"" + m.Value[5..];
+        });
+        return changed ? Encoding.Latin1.GetBytes(next) : html;
     }
 
     static int LastIndexOfAscii(byte[] hay, string needle)
