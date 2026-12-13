@@ -9,6 +9,8 @@
 // slice 5). A canvas service enrols with a one-time code, like a pool. End-to-end: the scripted ACP agent calls the real
 // cowork_canvas_* tools, Playwright drives two signed-in people and writes the PR screenshots, and CI runs it with Dex.
 // A diff changes nothing until it is applied: each pull request that builds a slice applies its part.
+// Slice 1 is applied (13 December 2026): the canvas host, the kind and viewer registry and the native views in the web app, and the canvas
+// registry with the built-in Artifact kind and the Canvas kinds view in Artifacts, are in cowork.c4 and contexts/artifacts.c4 now.
 // Slices: 1 registries in place of the kind switches (artifacts behind them); 2 canvases with their own streams and the
 // cowork_canvas_* tools; 3 frame packages and the canvas SDK; 4 Changes and Preview (the runner's workspace view);
 // 5 the canvas protocol and service kinds.
@@ -35,21 +37,7 @@ diff pluggableCanvas 'Pluggable canvas' {
     is an optimisation, not a different flow.
   '''
   add {
-    // ── The browser: screens ──
-    extend cowork.web.canvas {
-      canvasHost = part 'Canvas host' {
-        #proposed
-        description 'one host for every kind: tabs, versions, full screen, phone, the ask box; reads Canvases in a thread and Canvas state, sends commands with the person’s own sign-in (slice 1)'
-      }
-      kindRegistry = part 'Kind and viewer registry' {
-        #proposed
-        description 'reads Canvas kinds; which viewer shows which file type; replaces the kind switches in ArtifactView.vue (slice 1)'
-      }
-      nativeViews = part 'Native views' {
-        #proposed
-        description 'built-in kinds drawn in CoWork’s look: the artifact viewers (page, document, image, table, PDF), Changes, Preview'
-      }
-    }
+    // ── The browser: screens (the canvas host, the kind and viewer registry and the native views are built: slice 1) ──
     extend cowork.web {
       packageFrame = part 'Package frame' {
         #proposed
@@ -67,23 +55,6 @@ diff pluggableCanvas 'Pluggable canvas' {
 
     // ── Artifacts: canvases ──
     extend cowork.artifacts {
-      canvasRegistry = part 'Canvas registry' {
-        #proposed
-        description 'ICanvasKind: Declaration, CheckInput(), CheckState(), Act(), Read(). What the commands ask about a kind; holds no state (slice 1)'
-        builtinKinds = part 'Built-in kinds' {
-          #proposed
-          description 'in-process: Artifact (slice 1), Changes and Preview (slice 4)'
-        }
-        frameKinds = part 'Frame kinds' {
-          #proposed
-          description 'FrameCanvas(manifest): checks input and state against the kind’s schemas; no package code runs on the server (slice 3)'
-        }
-        serviceKinds = part 'Service kinds' {
-          #proposed
-          description 'ServiceCanvas(manifest): checks against the schemas; Act() goes to the canvas service (slice 5)'
-        }
-      }
-
       canvases = part 'Canvases' {
         #proposed
         description 'one stream per canvas, canvas-{id}; the commands that decide on it and the views built from it (slice 2)'
@@ -133,10 +104,6 @@ diff pluggableCanvas 'Pluggable canvas' {
         }
       }
 
-      canvasKinds = part 'Canvas kinds' {
-        #proposed #projection
-        description 'per project: built-in kinds, and the packages installed and enabled there, with their declarations; a service kind is offline while its service is (slice 1, packages from slice 3)'
-      }
       canvasApi = part 'Canvas API' {
         #proposed
         description 'routes to the commands and views, after checking the person sees the thread: GET /api/canvas-kinds, GET /api/threads/{id}/canvases, PATCH /api/canvases/{id}/state, POST /api/canvases/{id}/actions/{name}, DELETE /api/canvases/{id} (slice 2)'
@@ -162,6 +129,17 @@ diff pluggableCanvas 'Pluggable canvas' {
           #proposed #automation
           description 'like a pool’s: gone longer than 30 s, it is offline, and so are its kinds'
         }
+      }
+    }
+    // the canvas registry and its built-in Artifact kind are built (slice 1); Changes and Preview join the built-in kinds in slice 4
+    extend cowork.artifacts.canvasRegistry {
+      frameKinds = part 'Frame kinds' {
+        #proposed
+        description 'FrameCanvas(manifest): checks input and state against the kind’s schemas; no package code runs on the server (slice 3)'
+      }
+      serviceKinds = part 'Service kinds' {
+        #proposed
+        description 'ServiceCanvas(manifest): checks against the schemas; Act() goes to the canvas service (slice 5)'
       }
     }
     extend cowork.artifacts.origin {
@@ -223,8 +201,6 @@ diff pluggableCanvas 'Pluggable canvas' {
 
     // Screens send commands and read views
     person -> cowork.web.packageFrame.packageView 'works in a frame kind’s view'
-    cowork.web.canvas.canvasHost -> cowork.web.canvas.kindRegistry 'which kind, which viewer'
-    cowork.web.canvas.kindRegistry -> cowork.web.canvas.nativeViews 'built-in kinds'
     cowork.web.packageFrame.packageView -> cowork.web.packageFrame.canvasSdk 'reads and writes the state'
     cowork.web.packageFrame.canvasSdk -[contract]-> cowork.web.canvas.canvasHost 'canvas SDK' {
       technology 'postMessage, from its own frame only'

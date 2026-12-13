@@ -1,4 +1,4 @@
-// Artifacts: what agents show. The canvas that shows them is in the web app (cowork.web.canvas).
+// Artifacts: what agents show, and the canvas kinds that show it. The canvas host is in the web app (cowork.web.canvas).
 
 model {
   extend cowork {
@@ -10,6 +10,16 @@ model {
       }
       artifactList = part 'Artifacts and versions' {
         description 'inline projection; describe, redact; /api/artifacts/{id} (Artifacts.cs)'
+      }
+      canvasRegistry = part 'Canvas registry' {
+        description 'ICanvasKind: Declaration, CheckInput(), CheckState(), Act(), Read(). What the commands ask about a kind; holds no state (Canvas/CanvasKind.cs: CanvasRegistry)'
+        builtinKinds = part 'Built-in kinds' {
+          description 'in-process: Artifact, with its viewers by file extension; no state, no actions (Canvas/ArtifactCanvas.cs)'
+        }
+      }
+      canvasKinds = part 'Canvas kinds' {
+        #projection
+        description 'per project: the built-in kinds, with their declarations (CanvasKinds in Canvas/CanvasKind.cs); canvas packages enabled per project come later'
       }
       files = store 'Artifact files' {
         description 'content-addressed, swept after deletes (ArtifactStore)'
@@ -37,6 +47,8 @@ model {
     description 'Signed for 30 minutes and asked for again every 20; light or dark passed in #scheme=.'
   }
   cowork.web.canvas -> cowork.conversation.posts.postsApi 'asks the agent to change it, quoting the version'
+  cowork.web.canvas.canvasHost -> cowork.web.canvas.kindRegistry 'which kind, which viewer'
+  cowork.web.canvas.kindRegistry -> cowork.web.canvas.nativeViews 'built-in kinds'
 
   cowork.tools.showTool -> cowork.artifacts.show 'Show()'
   cowork.artifacts.show -> cowork.runners.runnerHub 'CollectArtifact'
@@ -44,6 +56,8 @@ model {
     technology 'HTTP POST /api/runner/artifacts/{requestId}'
   }
   cowork.artifacts.show -> cowork.artifacts.files 'Save()'
+  cowork.artifacts.show -> cowork.artifacts.canvasRegistry.builtinKinds 'the file’s viewer: the artifact’s kind'
+  cowork.artifacts.canvasKinds -> cowork.artifacts.canvasRegistry 'the built-in kinds'
   cowork.artifacts.show -> cowork.events 'ArtifactPublished'
   cowork.events.inlineProjections -> cowork.artifacts.artifactList 'artifact events'
   cowork.artifacts.artifactList -> cowork.artifacts.origin.signer 'signs addresses'
