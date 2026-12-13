@@ -172,10 +172,10 @@ public sealed class ThreadProjection : IInlineProjection
                 Redaction.RewriteEvents(x, e.Long("postId"));
                 break;
             case "PermissionGranted":
-                Meta(x, e.Long("postId"), e.Position, m => { m["status"] = "answered"; m["answer"] = e.Str("optionId"); m["answeredBy"] = e.ActorId; m["answeredAt"] = e.OccurredAt; });
+                Meta(x, e.Long("postId"), e.Position, m => { m["status"] = "answered"; m["answer"] = e.Str("optionId"); Answered(m, e); });
                 break;
             case "PermissionDenied":
-                Meta(x, e.Long("postId"), e.Position, m => { m["status"] = "denied"; m["answer"] = null; m["answeredBy"] = e.ActorId; m["answeredAt"] = e.OccurredAt; });
+                Meta(x, e.Long("postId"), e.Position, m => { m["status"] = "denied"; m["answer"] = null; Answered(m, e); });
                 break;
             // Connections: a task's access ended with it; the thread says so, once, in a line (its card comes from AccessEnded's post id)
             case "AccessEnded" when e.LongOrNull("postId") is { } ended:
@@ -211,6 +211,13 @@ public sealed class ThreadProjection : IInlineProjection
         x.Execute(@"INSERT OR IGNORE INTO threads(root_id, channel_id, started_by, agent_chain, slug, last_at, last_position)
             SELECT json_extract(data,'$.rootId'), json_extract(data,'$.channelId'), json_extract(data,'$.startedBy'), COALESCE(json_extract(data,'$.agentChain'), 0), json_extract(data,'$.slug'), occurred_at, position
             FROM events WHERE stream_id=@s AND type='ThreadStarted' ORDER BY position LIMIT 1", new { s = $"thread-{t}" });
+    }
+
+    /// <summary>An ask another context opened (the Ask contract) says who answered it and when; an agent's own asks keep the shape they had.</summary>
+    static void Answered(JsonObject m, StoredEvent e)
+    {
+        if (m["about"] is null) return;
+        m["answeredBy"] = e.ActorId; m["answeredAt"] = e.OccurredAt;
     }
 
     /// <summary>A canvas's card in its thread, if it has one.</summary>
