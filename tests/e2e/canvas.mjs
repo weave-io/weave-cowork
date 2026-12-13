@@ -5,7 +5,9 @@
 // and looks at the thread's full view; Sam looks at it too → researcher writes a page with its CSS and an SVG chart and calls cowork_show: the
 // canvas opens by itself for Rosa, who started the thread, with the page, its stylesheet and its image; Sam gets the card, and opening it shows
 // him the same artifact → researcher shows a markdown document and a CSV table in the same thread: each opens in its own tab for Rosa and is
-// drawn by its own viewer → screenshots of each, dark and light, for Rosa and for Sam.
+// drawn by its own viewer → researcher opens a plan, "Q1 launch" (cowork_canvas_kinds, cowork_canvas_open, a first cowork_canvas_read); Rosa
+// ticks a step and Sam reads it ticked; researcher's next cowork_canvas_read says what Rosa changed since → screenshots of each, dark and
+// light, for Rosa and for Sam.
 // A later slice adds a scenario to scripted_canvas_agent.py and a step here that asks for it ("canvas:<scenario>").
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas.mjs
 //   PORT (default 5888), SHOTS_DIR (default docs/screens/canvas/), COWORK_CONFIGURATION (default Debug); build web/ and the server and runner first.
@@ -119,6 +121,19 @@ try {
   const words = await cardOf(s, 'Refunds this week').locator('[data-testid=artifact-meta]').textContent()
   expect(/^table · v1/.test(clean(words)), `Sam's card for the CSV file says what it is in words: ${clean(words)}`)
 
+  // --- a plan: researcher opens "Q1 launch" beside the thread; Rosa ticks a step and Sam reads it; researcher's next read says what she changed ---
+  await r.fill(`${threadView} [data-testid=composer]`, 'Keep a plan for the Q1 launch so Sam and I can tick things off (canvas:open-plan)'); await r.keyboard.press('Enter')
+  await answered(r, 'The plan Q1 launch is beside the thread')
+  const [[planStream, planVersion, plan]] = cw.sql(`select stream_id, version, json_extract(data,'$.canvasId') from events where type='CanvasOpened'`)
+  expect(planStream === `canvas-${plan}` && planVersion === 1, `cowork_canvas_kinds and cowork_canvas_open through the runner's MCP relay: CanvasOpened, version 1 of its own stream, ${planStream}`)
+  const tick = await r.evaluate(async id => (await fetch(`/api/canvases/${id}/state`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ifVersion: 1, patch: [{ op: 'replace', path: '/steps/1/done', value: true }] }) })).status, plan)
+  const samReads = await s.evaluate(async id => (await fetch(`/api/canvases/${id}`)).json(), plan)
+  expect(tick === 200 && samReads.version === 2 && samReads.state.steps[1].done === true, `Rosa ticks "${samReads.state.steps[1].text}" (version 2), and Sam reads it ticked`)
+  await r.fill(`${threadView} [data-testid=composer]`, 'What changed in the plan since you last looked? (canvas:read-plan)'); await r.keyboard.press('Enter')
+  const told = clean(await (await answered(r, 'Since I last read the plan')).textContent())
+  expect(/version 2, by Rosa: replace \/steps\/1\/done: true/.test(told), `researcher's next cowork_canvas_read says what Rosa changed since its last read: "${told}"`)
+
   // --- screenshots: each kind in Rosa's canvas, and Sam's, dark and light ---
   for (const theme of ['dark', 'light']) {
     await inTheme(r, theme)
@@ -130,6 +145,11 @@ try {
     }
     await inTheme(s, theme); await canvasFor(s, page.artifactId); await canvasPage(s, theme)
     await shot(s, `sam-page-${theme}`)
+    await r.click('[data-testid=canvas-close]')
+    const planTools = r.locator(`${threadView} :text("Used 3 tools")`)
+    await planTools.click()          // the plan's tool rows, open: cowork_canvas_kinds, cowork_canvas_open, cowork_canvas_read (a reload closes them)
+    await r.locator(`${threadView} [data-post]:has-text("Since I last read the plan")`).scrollIntoViewIfNeeded()
+    await shot(r, `rosa-plan-read-${theme}`)
   }
   ok(`screenshots of the page, the document and the table, dark and light, in ${SHOTS.replace(REPO + '/', '')}`)
   passed = true

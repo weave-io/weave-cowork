@@ -16,10 +16,45 @@ model {
         builtinKinds = part 'Built-in kinds' {
           description 'in-process: Artifact, with its viewers by file extension; no state, no actions (Canvas/ArtifactCanvas.cs)'
         }
+        frameKinds = part 'Frame kinds' {
+          description 'FrameCanvas(manifest): checks input and state against the kind’s JSON schemas (CanvasSchema, a checked subset); no package code runs on the server. From the canvas packages that ship with CoWork: Plan (Canvas/FrameCanvas.cs, Canvas/Packages/)'
+        }
       }
       canvasKinds = part 'Canvas kinds' {
         #projection
-        description 'per project: the built-in kinds, with their declarations (CanvasKinds in Canvas/CanvasKind.cs); canvas packages enabled per project come later'
+        description 'per project: the built-in kinds and the kinds of enabled canvas packages, with their declarations; until packages are enabled per project, those that ship with CoWork are enabled everywhere (CanvasKinds in Canvas/CanvasKind.cs)'
+      }
+
+      canvases = part 'Canvases' {
+        description 'one stream per canvas, canvas-{id}, whose version is the canvas’s version; the commands that decide on it and the views built from it (Canvas/Canvases.cs, CanvasProjection.cs)'
+        openCanvas = part 'Open canvas' {
+          #command
+          description 'kind enabled in the thread’s project? input valid? The same key in a thread is the same canvas: no second CanvasOpened. An artifact opens with cowork_show instead'
+        }
+        changeState = part 'Change canvas state' {
+          #command
+          description 'a JSON Patch with the version it expects (ExpectedVersion on canvas-{id}); the result must match the state schema and size. A stale one is refused (409), nothing recorded. By a person or an agent'
+        }
+        closeCanvas = part 'Close canvas' {
+          #command
+          description 'whoever may see the thread; the canvas stays readable in its versions'
+        }
+        canvasState = part 'Canvas state' {
+          #projection
+          description 'per canvas: kind, key, input, title, state, version, status; who changed what in each version (canvases, canvas_versions)'
+        }
+        threadCanvases = part 'Canvases in a thread' {
+          #projection
+          description 'the thread’s canvases, artifacts included (from ArtifactPublished, ArtifactRedacted), and which open by themselves for whoever started the thread (thread_canvases)'
+        }
+        agentReads = part 'What each agent last read' {
+          #projection
+          description 'built from CoworkToolCalled for cowork_canvas_read: what cowork_canvas_read reports as changed since (CanvasReadProjection, canvas_reads)'
+        }
+      }
+
+      canvasApi = part 'Canvas API' {
+        description 'routes to the commands and views, after checking the person sees the thread: GET /api/canvas-kinds, GET /api/threads/{id}/canvases, GET /api/canvases/{id}, PATCH /api/canvases/{id}/state, DELETE /api/canvases/{id} (Canvas/CanvasApi.cs)'
       }
       files = store 'Artifact files' {
         description 'content-addressed, swept after deletes (ArtifactStore)'
@@ -57,7 +92,30 @@ model {
   }
   cowork.artifacts.show -> cowork.artifacts.files 'Save()'
   cowork.artifacts.show -> cowork.artifacts.canvasRegistry.builtinKinds 'the file’s viewer: the artifact’s kind'
-  cowork.artifacts.canvasKinds -> cowork.artifacts.canvasRegistry 'the built-in kinds'
+  cowork.artifacts.canvasKinds -> cowork.artifacts.canvasRegistry 'the built-in kinds, and the frame kinds'
+
+  // Canvases: commands produce events, events build views, the API and the tools read them
+  cowork.artifacts.canvasApi -> cowork.artifacts.canvases.changeState 'Change canvas state, as the person'
+  cowork.artifacts.canvasApi -> cowork.artifacts.canvases.closeCanvas 'Close canvas'
+  cowork.artifacts.canvasApi -> cowork.artifacts.canvases.threadCanvases 'reads'
+  cowork.artifacts.canvasApi -> cowork.artifacts.canvases.canvasState 'reads'
+  cowork.artifacts.canvasApi -> cowork.artifacts.canvasKinds 'reads'
+  cowork.artifacts.canvases.openCanvas -> cowork.artifacts.canvasRegistry 'is the input valid?'
+  cowork.artifacts.canvases.openCanvas -> cowork.artifacts.canvasKinds 'enabled in this project?'
+  cowork.artifacts.canvases.openCanvas -> cowork.events 'CanvasOpened, in canvas-{id}'
+  cowork.artifacts.canvases.changeState -> cowork.artifacts.canvasRegistry 'does the result match the state schema?'
+  cowork.artifacts.canvases.changeState -> cowork.events 'CanvasStateChanged, ExpectedVersion on canvas-{id}'
+  cowork.artifacts.canvases.closeCanvas -> cowork.events 'CanvasClosed'
+  cowork.events.inlineProjections -> cowork.artifacts.canvases.canvasState 'CanvasOpened, CanvasStateChanged, CanvasClosed'
+  cowork.events.inlineProjections -> cowork.artifacts.canvases.threadCanvases 'CanvasOpened, CanvasStateChanged, CanvasClosed, ArtifactPublished, ArtifactRedacted'
+  cowork.events.asyncProjections -> cowork.artifacts.canvases.agentReads 'CoworkToolCalled for cowork_canvas_read'
+  cowork.conversation.live.publisher -> cowork.artifacts.canvases.threadCanvases "canvas-updated: a canvas in a thread changed, or is new for whoever started it"
+
+  cowork.tools.canvasKindsTool -> cowork.artifacts.canvasKinds 'reads'
+  cowork.tools.canvasOpenTool -> cowork.artifacts.canvases.openCanvas 'Open canvas'
+  cowork.tools.canvasReadTool -> cowork.artifacts.canvases.canvasState 'reads'
+  cowork.tools.canvasReadTool -> cowork.artifacts.canvases.agentReads 'reads'
+  cowork.tools.canvasWriteTool -> cowork.artifacts.canvases.changeState 'Change canvas state'
   cowork.artifacts.show -> cowork.events 'ArtifactPublished'
   cowork.events.inlineProjections -> cowork.artifacts.artifactList 'artifact events'
   cowork.artifacts.artifactList -> cowork.artifacts.origin.signer 'signs addresses'

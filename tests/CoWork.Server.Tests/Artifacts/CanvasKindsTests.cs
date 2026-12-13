@@ -1,13 +1,15 @@
+using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CoWork.Server.Tests.Artifacts;
 
-/// <summary>The canvas registry finds a kind by its id, and the Canvas kinds view lists what a project's threads may open: in slice 1, the
-/// built-in kinds, the same for every project.</summary>
+/// <summary>The canvas registry finds a kind by its id, and the Canvas kinds view lists what a project's threads may open: the built-in kinds,
+/// and the kinds of the canvas packages that ship with CoWork, which every project has until packages are enabled per project.</summary>
 public class CanvasKindsTests
 {
-    /// <summary>A kind a canvas package would bring (slice 3), drawn in a frame: it must not show up as a built-in.</summary>
+    /// <summary>A kind from a canvas package an admin would install (slice 3), drawn in a frame: no project has it until it's enabled.</summary>
     sealed class APlanFrameKind : ICanvasKind
     {
         public CanvasKindDeclaration Declaration { get; } = new("plan", "Plan", "Steps to tick", "frame", new JsonObject(), new JsonObject(), [], []);
@@ -34,11 +36,19 @@ public class CanvasKindsTests
     }
 
     [Fact]
-    public void For_AnyProject_IsTheBuiltInKinds()
+    public void For_AnyProject_LeavesOutAPackageNobodyEnabled()
     {
         var kinds = new CanvasKinds(ARegistryOf(new ArtifactCanvas(), new APlanFrameKind()));
 
         Assert.Equal(["artifact"], kinds.For(projectId: 7).Select(d => d.Id));
+    }
+
+    [Fact]
+    public void For_AnyProject_HasThePackagesThatShipWithCoWork()
+    {
+        var kinds = new CanvasKinds(new CanvasRegistry([new ArtifactCanvas()], CanvasPackages.ShippedWithCoWork()));
+
+        Assert.Equal(["artifact", "plan"], kinds.For(projectId: 7).Select(d => d.Id));
     }
 
     [Fact]
@@ -50,10 +60,33 @@ public class CanvasKindsTests
     }
 
     [Fact]
-    public async Task TheServer_KnowsTheArtifactKind()
+    public async Task TheServer_KnowsTheArtifactKindAndPlan()
     {
         await using var app = new TestApp();
 
-        Assert.Equal(["artifact"], app.Services.GetRequiredService<CanvasKinds>().For(null).Select(d => d.Id));
+        Assert.Equal(["artifact", "plan"], app.Services.GetRequiredService<CanvasKinds>().For(null).Select(d => d.Id));
+    }
+
+    [Fact]
+    public async Task CanvasKindsRoute_ForAProject_GivesPlansSchemas()
+    {
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
+
+        var kinds = await w.Rosa.Http.GetFromJsonAsync<JsonElement>($"/api/canvas-kinds?projectId={w.ProjectId}");
+
+        var plan = kinds.EnumerateArray().Single(k => k.GetProperty("id").GetString() == "plan");
+        Assert.Equal(("frame", "name", "steps"), (plan.GetProperty("drawn").GetString(), plan.GetProperty("inputSchema").GetProperty("required")[0].GetString(),
+            plan.GetProperty("stateSchema").GetProperty("required")[0].GetString()));
+    }
+
+    [Fact]
+    public async Task CanvasKindsRoute_ForAProjectThePersonIsntIn_IsNotFound()
+    {
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
+        var lee = await w.App.Join(w.Alex, "lee", "Lee");
+
+        var res = await lee.Http.GetAsync($"/api/canvas-kinds?projectId={w.ProjectId}");
+
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, res.StatusCode);
     }
 }

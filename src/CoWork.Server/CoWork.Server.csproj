@@ -14,6 +14,10 @@
     <!-- brief 13: the font kit and the scheme script every shown page gets (PageKit.cs); the fonts' licences sit beside them -->
     <EmbeddedResource Include="PageKit\fonts\*.woff2;PageKit\fonts\fonts.css" LogicalName="CoWork.Server.PageKit.fonts.%(Filename)%(Extension)" />
     <EmbeddedResource Include="PageKit\scheme.js" LogicalName="CoWork.Server.PageKit.scheme.js" />
+    <!-- the canvas packages that ship with CoWork (Plan), each a folder with its canvas.json (Canvas/FrameCanvas.cs, CanvasPackages) -->
+    <EmbeddedResource Include="Canvas\Packages\**\*" LogicalName="CoWork.Server.CanvasPackages/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Remove="Canvas\Packages\**" />
+    <None Remove="Canvas\Packages\**" />
     <ProjectReference Include="..\CoWork.Contracts\CoWork.Contracts.csproj" />
   </ItemGroup>
   <Import Project="..\OneNewline.props" />

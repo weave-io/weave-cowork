@@ -11,9 +11,12 @@
 // A diff changes nothing until it is applied: each pull request that builds a slice applies its part.
 // Slice 1 is applied (13 December 2026): the canvas host, the kind and viewer registry and the native views in the web app, and the canvas
 // registry with the built-in Artifact kind and the Canvas kinds view in Artifacts, are in cowork.c4 and contexts/artifacts.c4 now.
-// Slices: 1 registries in place of the kind switches (artifacts behind them); 2 canvases with their own streams and the
-// cowork_canvas_* tools; 3 frame packages and the canvas SDK; 4 Changes and Preview (the runner's workspace view);
-// 5 the canvas protocol and service kinds.
+// Slice 2's server side is applied (13 December 2026): canvases on their own streams (Open canvas, Change canvas state, Close canvas, Canvas
+// state, Canvases in a thread, What each agent last read), the canvas API, frame kinds with Plan shipping with CoWork, and the four
+// cowork_canvas_* tools. Its frame (the package frame, the canvas SDK, the package files) follows in the next pull request.
+// Slices: 1 registries in place of the kind switches (artifacts behind them); 2 canvases with their own streams, the cowork_canvas_* tools,
+// frame kinds, the canvas SDK and Plan (moved here from 3 on 13 December 2026, so slice 2 has a real demo); 3 installing and enabling
+// canvas packages, Diagram, and the custom Board; 4 Changes and Preview (the runner's workspace view); 5 the canvas protocol and service kinds.
 
 diff pluggableCanvas 'Pluggable canvas' {
   description '''
@@ -41,7 +44,7 @@ diff pluggableCanvas 'Pluggable canvas' {
     extend cowork.web {
       packageFrame = part 'Package frame' {
         #proposed
-        description 'a frame kind’s view: runs in the browser on the artifact origin, iframe sandbox="allow-scripts", connect-src none; reaches nothing but the canvas host (slice 3)'
+        description 'a frame kind’s view: runs in the browser on the artifact origin, iframe sandbox="allow-scripts", connect-src none; reaches nothing but the canvas host (slice 2)'
         packageView = part 'Package view' {
           #proposed
           description 'the package’s own index.html and scripts; draws from the canvas state'
@@ -53,62 +56,31 @@ diff pluggableCanvas 'Pluggable canvas' {
       }
     }
 
-    // ── Artifacts: canvases ──
+    // ── Artifacts: canvases (built in slice 2: open, change, close, the canvas views and the canvas API; actions come in slice 5) ──
+    extend cowork.artifacts.canvases {
+      requestAction = part 'Request action' {
+        #proposed #command
+        description 'built-in and service kinds: is the action declared, is its input valid? Records the request, nothing more'
+      }
+      startAction = part 'Start action' {
+        #proposed #command
+        description 'sends an allowed action to its kind, once: in-process, or Act to the canvas service'
+      }
+      recordOutcome = part 'Record action outcome' {
+        #proposed #command
+        description 'what the kind or the canvas service answered: CanvasActed or CanvasActionFailed'
+      }
+      actionsToRun = part 'Actions to run' {
+        #proposed #projection
+        description 'requested, not finished: needs an ask, allowed, sent, or waiting for its canvas service'
+      }
+      runAction = part 'Run action' {
+        #proposed #automation
+        description 'works through Actions to run: an action declared with asks raises an ask; an allowed one gets Start action'
+      }
+    }
+
     extend cowork.artifacts {
-      canvases = part 'Canvases' {
-        #proposed
-        description 'one stream per canvas, canvas-{id}; the commands that decide on it and the views built from it (slice 2)'
-        openCanvas = part 'Open canvas' {
-          #proposed #command
-          description 'kind enabled in the thread’s project? input valid? The same key in a thread is the same canvas: no second CanvasOpened'
-        }
-        changeState = part 'Change canvas state' {
-          #proposed #command
-          description 'a JSON Patch with the version it expects (ExpectedVersion on canvas-{id}); the result must match the state schema and size. By a person, an agent or a canvas service'
-        }
-        requestAction = part 'Request action' {
-          #proposed #command
-          description 'built-in and service kinds: is the action declared, is its input valid? Records the request, nothing more'
-        }
-        startAction = part 'Start action' {
-          #proposed #command
-          description 'sends an allowed action to its kind, once: in-process, or Act to the canvas service'
-        }
-        recordOutcome = part 'Record action outcome' {
-          #proposed #command
-          description 'what the kind or the canvas service answered: CanvasActed or CanvasActionFailed'
-        }
-        closeCanvas = part 'Close canvas' {
-          #proposed #command
-          description 'whoever may see the thread; the canvas stays readable in its versions'
-        }
-        canvasState = part 'Canvas state' {
-          #proposed #projection
-          description 'per canvas: kind, input, title, state, version, status, who changed what in each version'
-        }
-        threadCanvases = part 'Canvases in a thread' {
-          #proposed #projection
-          description 'the thread’s canvases, artifacts included (from ArtifactPublished), and which are new for whoever started the thread: the canvas host opens those'
-        }
-        actionsToRun = part 'Actions to run' {
-          #proposed #projection
-          description 'requested, not finished: needs an ask, allowed, sent, or waiting for its canvas service'
-        }
-        runAction = part 'Run action' {
-          #proposed #automation
-          description 'works through Actions to run: an action declared with asks raises an ask; an allowed one gets Start action'
-        }
-        agentReads = part 'What each agent last read' {
-          #proposed #projection
-          description 'built from CoworkToolCalled for cowork_canvas_read: what cowork_canvas_read reports as changed since'
-        }
-      }
-
-      canvasApi = part 'Canvas API' {
-        #proposed
-        description 'routes to the commands and views, after checking the person sees the thread: GET /api/canvas-kinds, GET /api/threads/{id}/canvases, PATCH /api/canvases/{id}/state, POST /api/canvases/{id}/actions/{name}, DELETE /api/canvases/{id} (slice 2)'
-      }
-
       canvasPackages = part 'Canvas packages' {
         #proposed
         description 'canvas.json declarations and their files, in canvas-package-{id} (slice 3)'
@@ -131,12 +103,8 @@ diff pluggableCanvas 'Pluggable canvas' {
         }
       }
     }
-    // the canvas registry and its built-in Artifact kind are built (slice 1); Changes and Preview join the built-in kinds in slice 4
+    // the canvas registry, its built-in Artifact kind (slice 1) and frame kinds (slice 2) are built; Changes and Preview join the built-in kinds in slice 4
     extend cowork.artifacts.canvasRegistry {
-      frameKinds = part 'Frame kinds' {
-        #proposed
-        description 'FrameCanvas(manifest): checks input and state against the kind’s schemas; no package code runs on the server (slice 3)'
-      }
       serviceKinds = part 'Service kinds' {
         #proposed
         description 'ServiceCanvas(manifest): checks against the schemas; Act() goes to the canvas service (slice 5)'
@@ -145,7 +113,7 @@ diff pluggableCanvas 'Pluggable canvas' {
     extend cowork.artifacts.origin {
       packageFiles = part 'Package files' {
         #proposed
-        description 'serves a frame kind’s files and the canvas SDK at signed addresses, in the same page sandbox (slice 3)'
+        description 'serves a frame kind’s files and the canvas SDK at signed addresses, in the same page sandbox (slice 2)'
       }
     }
 
@@ -157,24 +125,8 @@ diff pluggableCanvas 'Pluggable canvas' {
       }
     }
 
-    // ── CoWork tools: the same five for every kind ──
+    // ── CoWork tools: the same five for every kind (cowork_canvas_kinds, _open, _read and _write are built: slice 2) ──
     extend cowork.tools {
-      canvasKindsTool = part 'cowork_canvas_kinds' {
-        #proposed
-        description 'reads Canvas kinds for this thread’s project: description, input schema, actions (slice 2)'
-      }
-      canvasOpenTool = part 'cowork_canvas_open' {
-        #proposed
-        description '{ kind, input, title? }: sends Open canvas (slice 2)'
-      }
-      canvasReadTool = part 'cowork_canvas_read' {
-        #proposed
-        description '{ canvasId }: reads Canvas state and What each agent last read; the kind’s text reading, its version, what changed since (slice 2)'
-      }
-      canvasWriteTool = part 'cowork_canvas_write' {
-        #proposed
-        description '{ canvasId, patch, ifVersion }: sends Change canvas state, frame kinds (slice 3)'
-      }
       canvasActTool = part 'cowork_canvas_act' {
         #proposed
         description '{ canvasId, action, input }: sends Request action, then waits on Canvas state for the outcome (slice 5)'
@@ -217,26 +169,15 @@ diff pluggableCanvas 'Pluggable canvas' {
     cowork.web.canvas.kindRegistry -[contract]-> cowork.artifacts.canvasApi 'kinds enabled here' {
       technology 'HTTP GET /api/canvas-kinds'
     }
-    cowork.artifacts.canvasApi -> cowork.artifacts.canvases.changeState 'Change canvas state'
     cowork.artifacts.canvasApi -> cowork.artifacts.canvases.requestAction 'Request action'
-    cowork.artifacts.canvasApi -> cowork.artifacts.canvases.closeCanvas 'Close canvas'
-    cowork.artifacts.canvasApi -> cowork.artifacts.canvases.threadCanvases 'reads'
-    cowork.artifacts.canvasApi -> cowork.artifacts.canvases.canvasState 'reads'
-    cowork.artifacts.canvasApi -> cowork.artifacts.canvasKinds 'reads'
     cowork.conversation.live.liveQueue -> cowork.web.canvas.canvasHost 'canvas events, as they commit'
     cowork.web.adminScreens -> cowork.artifacts.canvasPackages.installPackage 'Install canvas package'
     cowork.web.projectScreens -> cowork.projects.projectList.enablePackage 'Enable canvas package'
 
     // Commands produce events
-    cowork.artifacts.canvases.openCanvas -> cowork.artifacts.canvasRegistry 'is the input valid?'
-    cowork.artifacts.canvases.openCanvas -> cowork.artifacts.canvasKinds 'enabled in this project?'
-    cowork.artifacts.canvases.openCanvas -> cowork.events 'CanvasOpened, in canvas-{id}'
-    cowork.artifacts.canvases.changeState -> cowork.artifacts.canvasRegistry 'does the result match the state schema?'
-    cowork.artifacts.canvases.changeState -> cowork.events 'CanvasStateChanged, ExpectedVersion on canvas-{id}'
     cowork.artifacts.canvases.requestAction -> cowork.artifacts.canvasRegistry 'is the action declared, its input valid?'
     cowork.artifacts.canvases.requestAction -> cowork.events 'CanvasActionRequested'
     cowork.artifacts.canvases.recordOutcome -> cowork.events 'CanvasActed, CanvasActionFailed'
-    cowork.artifacts.canvases.closeCanvas -> cowork.events 'CanvasClosed'
     cowork.artifacts.canvasPackages.installPackage -> cowork.artifacts.files 'stores its files, content-addressed'
     cowork.artifacts.canvasPackages.installPackage -> cowork.events 'CanvasPackageInstalled, CanvasPackageRemoved, in canvas-package-{id}'
     cowork.projects.projectList.enablePackage -> cowork.events 'CanvasPackageEnabled, CanvasPackageDisabled, in project-{id}'
@@ -244,11 +185,9 @@ diff pluggableCanvas 'Pluggable canvas' {
     cowork.artifacts.canvasHub.serviceGrace -> cowork.events 'CanvasServiceWentOffline'
 
     // Events build views
-    cowork.events.inlineProjections -> cowork.artifacts.canvases.canvasState 'CanvasOpened, CanvasStateChanged, CanvasActed, CanvasClosed'
-    cowork.events.inlineProjections -> cowork.artifacts.canvases.threadCanvases 'CanvasOpened, CanvasClosed, ArtifactPublished, ArtifactRedacted'
+    cowork.events.inlineProjections -> cowork.artifacts.canvases.canvasState 'CanvasActed'
     cowork.events.inlineProjections -> cowork.artifacts.canvases.actionsToRun 'CanvasActionRequested, PermissionGranted, PermissionDenied, CanvasActionStarted, CanvasActed, CanvasActionFailed, CanvasServiceConnected, CanvasServiceWentOffline'
     cowork.events.inlineProjections -> cowork.artifacts.canvasKinds 'CanvasPackageInstalled, CanvasPackageRemoved, CanvasPackageEnabled, CanvasPackageDisabled, CanvasServiceConnected, CanvasServiceWentOffline'
-    cowork.events.asyncProjections -> cowork.artifacts.canvases.agentReads 'CoworkToolCalled for cowork_canvas_read'
     cowork.artifacts.canvasPackages -> cowork.artifacts.origin.packageFiles 'a frame kind’s files'
 
     // Automations work through views and send commands
@@ -268,18 +207,8 @@ diff pluggableCanvas 'Pluggable canvas' {
     cowork.artifacts.canvasRegistry.builtinKinds -> cowork.artifacts.artifactList 'Artifact: its versions and signed addresses'
 
     // CoWork tools: commands and views for agents
-    cowork.tools.caller -> cowork.tools.canvasKindsTool 'anyone with a token'
-    cowork.tools.openTurn -> cowork.tools.canvasOpenTool 'in a turn'
-    cowork.tools.openTurn -> cowork.tools.canvasWriteTool 'in a turn'
     cowork.tools.openTurn -> cowork.tools.canvasActTool 'in a turn'
-    cowork.tools.channelCheck -> cowork.tools.canvasReadTool 'the thread is visible'
-    cowork.tools.canvasKindsTool -> cowork.artifacts.canvasKinds 'reads'
-    cowork.tools.canvasOpenTool -> cowork.artifacts.canvases.openCanvas 'Open canvas'
-    cowork.tools.canvasReadTool -> cowork.artifacts.canvases.canvasState 'reads'
-    cowork.tools.canvasReadTool -> cowork.artifacts.canvases.agentReads 'reads'
-    cowork.tools.canvasWriteTool -> cowork.artifacts.canvases.changeState 'Change canvas state'
     cowork.tools.canvasActTool -> cowork.artifacts.canvases.requestAction 'Request action'
-    cowork.tools.showTool -> cowork.artifacts.show 'Show(): ArtifactPublished, which is an artifact canvas'
 
     // An outside system's messages become commands
     canvasService -[contract]-> cowork.artifacts.canvasHub 'canvas protocol' {

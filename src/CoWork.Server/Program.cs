@@ -24,12 +24,14 @@ builder.Services.AddSingleton<IInlineProjection, ProjectProjection>();
 builder.Services.AddSingleton<IInlineProjection, ThreadProjection>();
 builder.Services.AddSingleton<IInlineProjection, SandboxProjection>();
 builder.Services.AddSingleton<IInlineProjection, ArtifactProjection>();
+builder.Services.AddSingleton<IInlineProjection, CanvasProjection>();
 builder.Services.AddSingleton<IEventStore, SqliteEventStore>();
 builder.Services.AddSingleton<IAsyncProjection, AuditProjection>();          // async projections: after the commit, from a checkpoint, rebuildable from zero
 builder.Services.AddSingleton<IAsyncProjection, UnreadProjection>();
 builder.Services.AddSingleton<IAsyncProjection, ActivityProjection>();
 builder.Services.AddSingleton<IAsyncProjection, SearchProjection>();
 builder.Services.AddSingleton<IAsyncProjection, RefusalProjection>();
+builder.Services.AddSingleton<IAsyncProjection, CanvasReadProjection>();
 builder.Services.AddSingleton<ProjectionRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ProjectionRunner>());
 builder.Services.AddSingleton<LiveQueue>();
@@ -55,10 +57,14 @@ builder.Services.AddSingleton(ArtifactOptions.From(builder.Configuration, filesD
 builder.Services.AddSingleton<ArtifactStore>();
 builder.Services.AddSingleton<ArtifactSigner>();
 builder.Services.AddSingleton<Artifacts>();
-// the canvas registry: every canvas kind behind ICanvasKind (slice 1: the built-in Artifact kind), and the Canvas kinds view
+// the canvas registry: every canvas kind behind ICanvasKind (the built-in Artifact kind, and the frame kinds of the canvas packages that ship
+// with CoWork), the Canvas kinds view, and the commands on a canvas
 builder.Services.AddSingleton<ICanvasKind, ArtifactCanvas>();
-builder.Services.AddSingleton<CanvasRegistry>();
+builder.Services.AddSingleton(CanvasPackages.ShippedWithCoWork());
+builder.Services.AddSingleton(sp => new CanvasRegistry(sp.GetServices<ICanvasKind>(), sp.GetRequiredService<CanvasPackages>()));
 builder.Services.AddSingleton<CanvasKinds>();
+builder.Services.AddSingleton<Canvases>();
+builder.Services.AddSingleton<CanvasTools>();
 builder.Services.AddSingleton<Dispatcher>();
 var sso = SsoOptions.From(builder.Configuration);
 builder.Services.AddSingleton(sso);
@@ -170,6 +176,7 @@ app.MapHub<PoolHub>("/hubs/pool");
 Gateway.Map(app);
 Mcp.Map(app);
 Artifacts.Map(app);
+CanvasApi.Map(app);
 Api.Map(app);
 app.MapFallback(async ctx =>
 {

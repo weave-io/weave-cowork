@@ -87,18 +87,30 @@ model {
       designGuide = part 'cowork_design_guide' {
         description 'the design guide (Skills.Design, CoWork.Contracts)'
       }
+      canvasKindsTool = part 'cowork_canvas_kinds' {
+        description 'reads Canvas kinds for this thread’s project: description, input and state schemas (Canvas/CanvasTools.cs)'
+      }
+      canvasOpenTool = part 'cowork_canvas_open' {
+        description '{ kind, input, title?, state? }: sends Open canvas, in this thread'
+      }
+      canvasReadTool = part 'cowork_canvas_read' {
+        description '{ canvasId }: reads Canvas state and What each agent last read; the kind’s reading, marked as canvas content, and what changed since'
+      }
+      canvasWriteTool = part 'cowork_canvas_write' {
+        description '{ canvasId, patch, ifVersion }: sends Change canvas state, in this thread'
+      }
       record = part 'Call record' {
-        description 'every call, refused ones too: CoworkToolCalled; nothing projects it yet'
+        description 'every call, refused ones too: CoworkToolCalled; What each agent last read projects the canvas reads'
       }
     }
 
     events = store 'Event store' {
-      description 'one events table: global position, version per stream (thread-, channel-, person-, agent-, project-, pool-{id}, server); decisions run inside the append (Events.cs)'
+      description 'one events table: global position, version per stream (thread-, channel-, person-, agent-, project-, pool-, canvas-{id}, server); decisions run inside the append (Events.cs)'
       inlineProjections = part 'Inline projections' {
-        description 'in the same transaction: Directory, Project, Thread, Sandbox, Artifact (Program.cs)'
+        description 'in the same transaction: Directory, Project, Thread, Sandbox, Artifact, Canvas (Program.cs)'
       }
       asyncProjections = part 'Async projections' {
-        description 'after commit, with checkpoints and rebuild: Audit, Unread, Activity, Search, Refusals (AsyncProjections.cs)'
+        description 'after commit, with checkpoints and rebuild: Audit, Unread, Activity, Search, Refusals, Canvas reads (AsyncProjections.cs)'
       }
       upcasting = part 'Upcasting' {
         description 'old event shapes read as new ones (Upcasting.cs)'
@@ -119,6 +131,10 @@ model {
   cowork.tools.channelCheck -> cowork.tools.searchTool 'allowed'
   cowork.tools.openTurn -> cowork.tools.resolve 'in a turn'
   cowork.tools.openTurn -> cowork.tools.showTool 'in a turn'
+  cowork.tools.openTurn -> cowork.tools.canvasOpenTool 'in a turn'
+  cowork.tools.openTurn -> cowork.tools.canvasWriteTool 'in a turn'
+  cowork.tools.channelCheck -> cowork.tools.canvasReadTool 'the canvas’s channel'
+  cowork.tools.caller -> cowork.tools.canvasKindsTool 'anyone with a token'
   cowork.tools.caller -> cowork.tools.designGuide 'anyone with a token'
   cowork.tools.caller -> cowork.tools.record 'every call'
   cowork.tools.record -> cowork.events 'CoworkToolCalled'

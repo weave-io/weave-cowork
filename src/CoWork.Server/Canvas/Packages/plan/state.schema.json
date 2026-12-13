@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A plan's state",
+  "type": "object",
+  "properties": {
+    "steps": {
+      "type": "array",
+      "maxItems": 100,
+      "description": "The steps, in order.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": { "type": "string", "minLength": 1, "maxLength": 300, "description": "What the step is." },
+          "owner": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$", "description": "The handle of the person or agent who does it, without the @." },
+          "done": { "type": "boolean", "description": "Whether it's ticked." }
+        },
+        "required": ["text", "done"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["steps"],
+  "additionalProperties": false
+}
