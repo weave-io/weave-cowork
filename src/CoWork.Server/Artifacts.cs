@@ -197,9 +197,12 @@ public sealed class Artifacts
 
     private sealed record Pending(Mcp.Caller Who, string Path, string? Title, string Open, TaskCompletionSource<(string Text, bool Error, object Detail)> Done);
 
+    private readonly PackageViewers? _viewers;
+
     public Artifacts(Db db, IEventStore store, ArtifactStore blobs, ArtifactSigner signer, ArtifactOptions opts, RunnerRegistry runners, SandboxRegistry sandboxes,
-        IHubContext<RunnerHub> hub, ILogger<Artifacts> log)
+        IHubContext<RunnerHub> hub, ILogger<Artifacts> log, PackageViewers? viewers = null)
     {
+        _viewers = viewers;
         _db = db; _store = store; _blobs = blobs; _signer = signer; _opts = opts; _runners = runners; _sandboxes = sandboxes; _hub = hub; _log = log;
         // a deleted channel or a redaction leaves bytes nobody names: they go at once (the fact stays in the events)
         store.Subscribe(batch =>
@@ -388,7 +391,7 @@ public sealed class Artifacts
 
     // ---- reading ----
 
-    public sealed class ArtifactRow { public long Id { get; set; } public long ThreadId { get; set; } public long ChannelId { get; set; } public long AgentId { get; set; } public string Path { get; set; } = ""; public string Title { get; set; } = ""; public string Kind { get; set; } = ""; public int Version { get; set; } public long CreatedAt { get; set; } }
+    public sealed class ArtifactRow { public long Id { get; set; } public long ThreadId { get; set; } public long ChannelId { get; set; } public long? ProjectId { get; set; } public long AgentId { get; set; } public string Path { get; set; } = ""; public string Title { get; set; } = ""; public string Kind { get; set; } = ""; public int Version { get; set; } public long CreatedAt { get; set; } }
     public sealed class VersionRow { public int Version { get; set; } public string Title { get; set; } = ""; public string Kind { get; set; } = ""; public string Entry { get; set; } = ""; public long Size { get; set; } public int Files { get; set; } public long PublishedBy { get; set; } public long? Behalf { get; set; } public long? PostId { get; set; } public long CreatedAt { get; set; } public bool Redacted { get; set; } }
     public sealed class FileRow { public string Path { get; set; } = ""; public string Sha256 { get; set; } = ""; public long Size { get; set; } public string Type { get; set; } = ""; }
 
@@ -425,6 +428,8 @@ public sealed class Artifacts
         {
             id = a.Id, threadId = a.ThreadId, channelId = a.ChannelId, agentId = a.AgentId, path = a.Path, title = a.Title, kind = a.Kind, version = a.Version, createdAt = a.CreatedAt,
             canRedact = owner == me || Access.IsAdmin(c, me), versions,
+            // a canvas package that's the viewer for its file type, if one is on in its project: it draws the file in its own frame
+            viewer = _viewers?.For(c, a.ProjectId, a.Path),
         };
     }
 

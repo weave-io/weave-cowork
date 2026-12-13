@@ -25,7 +25,9 @@ public sealed class CanvasFrames(CanvasPackages packages, ArtifactSigner signer,
         app.MapGet("/a/canvas/{token}/{**path}", (string token, string? path, HttpContext ctx, CanvasFrames f) => f.Serve(token, path, ctx));
 
     /// <summary>The signed address of a frame kind's page, or null for a kind that isn't drawn in a frame.</summary>
-    public string? Address(CanvasKindDeclaration kind) =>
+    public string? Address(CanvasKindDeclaration kind) => Address(kind, signer, opts);
+
+    public static string? Address(CanvasKindDeclaration kind, ArtifactSigner signer, ArtifactOptions opts) =>
         kind.Package is { } p && kind.Frame is { } frame
             ? $"{opts.Origin ?? ""}/a/canvas/{signer.PackageToken(p.Id, p.Version)}/{string.Join('/', frame.Split('/').Select(Uri.EscapeDataString))}"
             : null;

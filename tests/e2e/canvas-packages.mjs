@@ -1,7 +1,7 @@
 // Canvas packages, end to end: three people signed in through Dex. Run on the dev machine and in CI (.github/workflows/ci.yml, "Canvas end to
 // end"); the screenshots of the Canvas packages dialog and of project settings' Canvases come from this run.
 // The demo: Sam sets the server up (an admin); Alex and Rosa join; Checkout app has Alex as a lead and Rosa as a contributor → Sam opens Canvas
-// packages (Plan ships with CoWork), chooses the Board example's .zip (examples/canvas-packages/board) and sees what its canvas.json declares
+// packages (Diagram and Plan ship with CoWork), chooses the Board example's .zip (examples/canvas-packages/board) and sees what its canvas.json declares
 // before installing it, then installs it (CanvasPackageInstalled) → Alex turns Board on in Checkout app's Canvases (CanvasPackageEnabled), and
 // Checkout app's Canvas kinds have it → Rosa sees the same Canvases, read-only: only a lead can change them → screenshots, dark and light,
 // and on a phone.
@@ -74,7 +74,7 @@ try {
     await inTheme(s, theme, '[data-channel=general]')
     await openPackages()
     const rows = await s.$$eval('[data-testid=canvas-packages] [data-package]', ls => ls.map(l => l.getAttribute('data-package')))
-    expect(JSON.stringify(rows) === '["plan"]', `Sam's Canvas packages (${theme}): Plan, which ships with CoWork; nothing installed yet`)
+    expect(JSON.stringify(rows) === '["diagram","plan"]', `Sam's Canvas packages (${theme}): Diagram and Plan, which ship with CoWork; nothing installed yet`)
     await shot(s, `packages-${theme}`)
     await chooseBoard()
     const declares = clean(await s.innerText('[data-testid=package-declares]'))

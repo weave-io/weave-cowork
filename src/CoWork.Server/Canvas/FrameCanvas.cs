@@ -138,9 +138,24 @@ public static class CanvasManifest
                 if (Readable.Contains(r)) reads.Add(r); else problems.Add($"\"reads\" can name {string.Join(", ", Readable)}, not {r}");
         }
 
+        // fileTypes: the file extensions it's the viewer for in an artifact canvas; it's handed the file it shows, so it reads artifacts
+        var extensions = new List<string>();
+        if (m?["fileTypes"] is JsonNode fn)
+        {
+            if (fn is not JsonArray fa || fa.Any(x => x is not JsonValue xv || !xv.TryGetValue<string>(out _))) problems.Add("\"fileTypes\" is a list of file extensions, like [\".mmd\"]");
+            else foreach (var t in fa.Select(x => ((string)x!).ToLowerInvariant()).Distinct())
+            {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(t, @"^\.[a-z0-9]{1,12}$")) problems.Add($"\"fileTypes\": {t} isn't a file extension, like .mmd");
+                else if (ArtifactCanvas.ViewerFor("x" + t) != ArtifactCanvas.File) problems.Add($"\"fileTypes\": CoWork shows {t} files itself");
+                else extensions.Add(t);
+            }
+            if (extensions.Count > 0 && !reads.Contains("artifacts")) problems.Add("a package with \"fileTypes\" is handed the artifacts it shows: say \"reads\": [\"artifacts\"]");
+        }
+
         if (problems.Count > 0) throw new CanvasManifestException(id ?? "(no id)", problems);
         var package = new CanvasPackageRef(id!, version, shipsWithCoWork, publisher, reads);
-        var kind = new CanvasKindDeclaration(id!, title!, description!, CanvasKindDeclaration.FrameDrawn, input!, state, [], [],
+        IReadOnlyList<ViewerDeclaration> viewers = extensions.Count > 0 ? [new ViewerDeclaration(id!, title!.ToLowerInvariant(), extensions)] : [];
+        var kind = new CanvasKindDeclaration(id!, title!, description!, CanvasKindDeclaration.FrameDrawn, input!, state, [], viewers,
             key, initial, maxBytes, package, frame, summary, icon);
         return new CanvasPackage(package, kind, files.ToFrozenDictionary(StringComparer.Ordinal));
     }

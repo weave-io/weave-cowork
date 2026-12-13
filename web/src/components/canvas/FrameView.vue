@@ -2,10 +2,10 @@
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { patch as patchApi, ApiError } from '@/api'
 import { memberById, store } from '@/store'
-import { resolved, scheme } from '@/theme'
+import { resolved } from '@/theme'
 import { loadCanvas, type CanvasData } from '@/canvases'
 import { pickVersion } from '@/artifacts'
-import { CANVAS_HOST } from './bridge'
+import { CANVAS_HOST, encodeTheme as encode, frameTheme as theme } from './bridge'
 
 // A frame kind's view: the package's page in a frame with sandbox="allow-scripts" (no allow-same-origin), from a signed address on the artifact
 // origin served with a CSP sandbox and connect-src 'none', so it reaches nothing but this host. This is the host's end of the canvas SDK: it
@@ -17,14 +17,6 @@ const host = inject(CANVAS_HOST, null)
 const frame = ref<HTMLIFrameElement | null>(null)
 const MAX_PATCH = 256 * 1024
 
-// what CoWork's theme is, as CSS variables for the frame: the surfaces, words, lines, the accent and the status colours, and the type
-const THEME_VARS = ['--main-bg', '--panel-bg', '--card-bg', '--border', '--border-strong', '--text', '--muted', '--accent', '--accent-text', '--accent-dim',
-  '--running', '--running-text', '--idle', '--idle-text', '--error', '--error-text', '--radius-card', '--radius-btn', '--font-sans-stack']
-function theme() {
-  const css = getComputedStyle(document.documentElement)
-  return { scheme: scheme.value, vars: Object.fromEntries(THEME_VARS.map(v => [v, css.getPropertyValue(v).trim()]).filter(([, x]) => x)) }
-}
-const encode = (o: unknown) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 // the address is fixed for the frame's life: a new signed address (every 20 minutes) or a new state doesn't reload the page
 const src = ref(props.canvas.frame ? `${props.canvas.frame}#theme=${encode(theme())}` : null)
 

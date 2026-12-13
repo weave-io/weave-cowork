@@ -3,7 +3,7 @@ import { computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Post } from '@/types'
 import { artifactById, canvas, formatSize, isActive, loadArtifact, openInCanvas, withScheme } from '@/artifacts'
-import { viewerFor } from '@/canvas'
+import { viewerOf } from '@/canvas'
 import { scheme } from '@/theme'
 import { threadPath } from '@/threads'
 import { Button } from '@/components/ui/button'
@@ -22,7 +22,7 @@ const redacted = computed(() => (latest.value.redacted ?? []).includes(latest.va
 const on = computed(() => canvas.threadId === props.post.threadId && isActive('artifact', id.value))
 const when = computed(() => latest.value.at ? new Date(latest.value.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '')
 // its viewer (@/canvas) says what it is in words, and whether its thumbnail is the page, the image or an icon
-const viewer = computed(() => viewerFor(latest.value.kind))
+const viewer = computed(() => viewerOf(latest.value.kind, a.value?.viewer))
 onMounted(() => { void loadArtifact(id.value) })
 watch(() => latest.value.version, () => { void loadArtifact(id.value) })
 
@@ -46,7 +46,7 @@ function open() {
     <div class="min-w-0">
       <b class="block truncate text-[13.5px] font-semibold" data-testid="artifact-title">{{ latest.title ?? post.body }}</b>
       <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
-        <KindChip :kind="latest.kind" />
+        <KindChip :label="viewer.chip" />
         <span data-testid="artifact-meta">{{ viewer.words }} · v{{ latest.version }}<template v-if="redacted"> · redacted</template><template v-else> · {{ formatSize(latest.size ?? 0) }}</template><template v-if="when"> · {{ latest.version > 1 ? 'updated' : 'shown' }} {{ when }}</template></span>
       </div>
     </div>

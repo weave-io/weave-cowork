@@ -153,6 +153,36 @@ def read_plan(turn):
     turn.say("Since I last read the plan: " + "; ".join(changes) + "." if changes else "Nobody changed the plan since I last read it.")
 
 
+
+# ---- slice 3: Diagram, as its own kind and as the viewer for a .mmd artifact ----
+
+CHECKOUT_FLOW = """flowchart TD
+  cart[Cart] --> addr[Shipping address] --> tax[Tax quote]
+  tax -. quote .-> levy([Levy API])
+  tax --> pay(Payment) --> paid{Paid?}
+  paid -->|yes| receipt[Receipt]
+  paid -->|no| err[Show the error] --> pay
+"""
+
+@scenario("show-diagram-file")
+def show_diagram_file(turn):
+    """Writes the checkout flow as a .mmd file and shows it: Diagram, which ships with CoWork, is its viewer."""
+    turn.write("docs/checkout-flow.mmd", CHECKOUT_FLOW)
+    turn.show("docs/checkout-flow.mmd", "Checkout flow", "The checkout flow is beside the thread, as a diagram.")
+
+@scenario("open-diagram")
+def open_diagram(turn):
+    """Opens a Diagram, "Refund flow", drawn from its state's source, then adds a step to it."""
+    text, error = turn.tool("cowork_canvas_open", {"kind": "diagram", "input": {"name": "Refund flow"},
+        "state": {"source": "flowchart LR\n  ask[Refund asked] --> check{Within 30 days?}\n  check -->|yes| refund(Refund)\n  check -->|no| support[Support decides]\n"}})
+    if error: turn.say(f"I couldn't open the diagram: {text}"); return
+    canvas = int(re.search(r"canvas (\d+)", text)[1]); turn.memory["diagram"] = canvas
+    text, error = turn.tool("cowork_canvas_write", {"canvasId": canvas, "ifVersion": 1, "patch": [{"op": "replace", "path": "/source",
+        "value": "flowchart LR\n  ask[Refund asked] --> check{Within 30 days?}\n  check -->|yes| refund(Refund) --> mail([Receipt by email])\n  check -->|no| support[Support decides]\n"}]})
+    if error: turn.say(f"I couldn't change the diagram: {text}"); return
+    turn.say(f"The diagram Refund flow is beside the thread (canvas {canvas}), with the receipt step added.")
+
+
 # ---- the ACP side ----
 
 def main():

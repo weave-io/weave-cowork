@@ -15,6 +15,8 @@ export interface ArtifactVersion {
 export interface Artifact {
   id: number; threadId: number; channelId: number; agentId: number; path: string; title: string; kind: ArtifactKind; version: number; createdAt: number
   canRedact: boolean; versions: ArtifactVersion[]
+  /** a canvas package that draws this file type (its fileTypes), on in the artifact's project; its page's signed address */
+  viewer?: { kind: string; label: string; frame: string | null } | null
 }
 export type ArtifactKind = 'html' | 'markdown' | 'image' | 'svg' | 'csv' | 'json' | 'pdf' | 'file'
 

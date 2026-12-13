@@ -3,11 +3,15 @@
 // it posts messages to its parent, and only its parent's answers are read. The host acts with the person's own sign-in and checks every
 // message (that it comes from this frame, what it asks for); CoWork checks every change against the kind's state schema.
 //
-//   const canvas = await cowork.connect()     // { input, state, version, me, theme, can, canvas }
+//   const canvas = await cowork.connect()     // { input, state, version, me, theme, can, canvas, artifact }
 //   canvas.onState((state, version, by) => draw(state))
 //   await canvas.write(patch, { ifVersion })  // a JSON Patch; rejects with { stale: true, version, state } if someone changed it since
 //   canvas.reply('Move "Tax rounding" to done?')   // into the ask box under the canvas; the person sends it
 //   canvas.attention('2 steps need you')      // a dot on the canvas's tab; attention(null) clears it
+//
+// A package that declares fileTypes is also the viewer for artifacts of those types: then connect() gives no canvas but `artifact`, the file
+// it shows ({ id, title, path, version, text }), handed over by the host because the package says it reads artifacts; another version is a
+// new page. A canvas's connect() has `artifact: null`.
 //
 // Light or dark and CoWork's theme colours arrive before the first paint, in the address's fragment (#theme=…), as CSS variables on :root
 // (--text, --muted, --card-bg, --border, --accent, --running …) with data-theme="dark" or "light"; a change of theme arrives as a message.
@@ -64,7 +68,7 @@
       return connecting ??= ask('connect', {}).then(c => {
         applyTheme(c.theme)
         current = {
-          input: c.input, state: c.state, version: c.version, me: c.me, theme: c.theme, can: c.can, canvas: c.canvas,
+          input: c.input, state: c.state, version: c.version, me: c.me, theme: c.theme, can: c.can, canvas: c.canvas, artifact: c.artifact ?? null,
           onState(f) { if (typeof f === 'function') listeners.push(f) },
           write(patch, opts) { return ask('write', { patch, ifVersion: opts && Number.isInteger(opts.ifVersion) ? opts.ifVersion : current.version }) },
           reply(text) { send('reply', { text: String(text ?? '').slice(0, 4000) }) },
