@@ -60,6 +60,14 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
         var k = registry.Find(kind) ?? throw new CanvasRefusedException(400, $"There's no canvas kind called \"{kind}\". cowork_canvas_kinds lists the kinds this thread may open.");
         if (k is ArtifactCanvas) throw new CanvasRefusedException(400, "An artifact isn't opened as a canvas: write the file in your workspace and show it with cowork_show.");
         if (k.CheckInput(input) is { Ok: false } badInput) throw new CanvasRefusedException(400, badInput.Why!);
+        // a workspace kind shows the opener's own workspace: the agent goes into its input, and so into its key
+        var workspace = k as IWorkspaceCanvasKind;
+        if (workspace is not null)
+        {
+            var stamped = input?.DeepClone() as JsonObject ?? new JsonObject();
+            stamped[IWorkspaceCanvasKind.AgentField] = by.MemberId;
+            input = stamped;
+        }
         var key = k.Declaration.KeyOf(input);
         CanvasOpenResult? result = null;
         store.Append(ctx =>
@@ -69,6 +77,13 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
             if (place.Channel == 0) throw new CanvasRefusedException(404, "No such thread.");
             if (!CanvasKinds.Enabled(k.Declaration, CanvasKinds.Choices(ctx, place.Project)))
                 throw new CanvasRefusedException(400, $"{k.Declaration.Label} isn't enabled in this thread's project. cowork_canvas_kinds lists the kinds it may open.");
+            string? branch = null;
+            if (workspace is not null)
+            {
+                var works = ctx.Query<(long Agent, string? Branch)>("SELECT agent_id, branch FROM thread_agents WHERE thread_id=@threadId AND agent_id=@a", new { threadId, a = by.MemberId });
+                if (works.Count == 0) throw new CanvasRefusedException(400, $"Only an agent working in this thread opens {k.Declaration.Label}: it shows that agent's own workspace.");
+                branch = works[0].Branch;
+            }
             if (key is not null && ctx.Query<CanvasRow>("SELECT * FROM canvases WHERE thread_id=@threadId AND kind=@kind AND key=@key AND status='open' ORDER BY id LIMIT 1",
                     new { threadId, kind, key }).FirstOrDefault() is { } same)
             {
@@ -79,7 +94,7 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
             CheckState(k, first);
             var id = ctx.NextId("canvases");
             var postId = ctx.NextId("posts");          // its card in the thread (Conversation's thread view builds it from CanvasOpened)
-            var named = Title(title) ?? key ?? k.Declaration.Label;
+            var named = Title(title) ?? (workspace is not null ? Title(workspace.TitleFor(input!, branch)) : key) ?? k.Declaration.Label;
             result = new(id, kind, named, 1, Existing: false);
             return [new NewEvent(Stream(id), "CanvasOpened", new
             {

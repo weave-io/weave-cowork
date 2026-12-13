@@ -61,6 +61,10 @@ builder.Services.AddSingleton<Artifacts>();
 // the canvas registry: every canvas kind behind ICanvasKind (the built-in Artifact kind, and the frame kinds of the canvas packages that ship
 // with CoWork), the Canvas kinds view, and the commands on a canvas
 builder.Services.AddSingleton<ICanvasKind, ArtifactCanvas>();
+// slice 4: the built-in kinds that show an agent's workspace, from its runner (the Workspace view)
+builder.Services.AddSingleton<WorkspaceViews>();
+builder.Services.AddSingleton<WorkspaceCanvasesLive>();
+builder.Services.AddSingleton<ICanvasKind, ChangesCanvas>();
 builder.Services.AddSingleton(sp => new CanvasPackages(CanvasPackages.ReadShipped(), sp.GetRequiredService<Db>(), sp.GetRequiredService<ArtifactStore>(), sp.GetRequiredService<IEventStore>()));
 builder.Services.AddSingleton<CanvasPackageCommands>();
 builder.Services.AddSingleton(sp => new CanvasRegistry(sp.GetServices<ICanvasKind>(), sp.GetRequiredService<CanvasPackages>()));
@@ -110,6 +114,7 @@ var app = builder.Build();
 app.Services.GetRequiredService<ServerSecrets>().OnStart(db, keyRing);
 // the artifact signing key is written, or closed to other users if an older build left it open, at start rather than on the first artifact
 app.Services.GetRequiredService<ArtifactSigner>();
+app.Services.GetRequiredService<WorkspaceCanvasesLive>();      // keeps workspace canvases live: it listens to the event store from the start
 if (!sso.Configured)
     app.Logger.LogWarning("Single sign-on isn't set up, so nobody can sign in: set COWORK_OIDC__AUTHORITY, COWORK_OIDC__CLIENTID and COWORK_OIDC__CLIENTSECRET");
 

@@ -108,15 +108,20 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
         catch (CanvasRefusedException e) { return (e.Message, true, new { canvasId = id, kind = row.Kind, version = e.Version }); }
     }
 
-    public (string, bool, object) Read(Mcp.Caller who, JsonObject args)
+    public async Task<(string, bool, object)> Read(Mcp.Caller who, JsonObject args)
     {
         using var c = db.Open();
-        return Read(c, who, args);
+        // a live kind (Changes) reads out what its runner says now, asked before the snapshot: the rest is read from one snapshot as for any kind
+        string? live = null;
+        if ((string?)args["kind"] != ArtifactCanvas.Id && (long?)args["canvasId"] is { } id && Canvases.Find(c, id) is { } row
+            && Sees(c, who.AgentId, row.ChannelId) && registry.Find(row.Kind) is ILiveCanvasKind kind)
+            live = await kind.ReadLive(row);
+        return Read(c, who, args, live);
     }
 
     /// <summary>cowork_canvas_read on a connection the caller opened, from one snapshot: the version it says, the state it shows and the changes it
     /// lists since the agent last read are all from before a change that commits meanwhile, or all from after it.</summary>
-    public (string, bool, object) Read(SqliteConnection c, Mcp.Caller who, JsonObject args) => Db.Snapshot<(string, bool, object)>(c, () =>
+    public (string, bool, object) Read(SqliteConnection c, Mcp.Caller who, JsonObject args, string? live = null) => Db.Snapshot<(string, bool, object)>(c, () =>
     {
         if ((long?)args["canvasId"] is not { } id) return ("Say which canvas: canvasId.", true, new { });
         if ((string?)args["kind"] == ArtifactCanvas.Id) return ReadArtifact(c, who, id);
@@ -144,7 +149,7 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
                 });
             if (since.Count > 20) sb.Append($"(and {since.Count - 20} earlier versions)\n");
         }
-        var reading = kind?.Read(new CanvasReading(row.Title, JsonNode.Parse(row.Input), row.State is null ? null : JsonNode.Parse(row.State), row.Version))
+        var reading = live ?? kind?.Read(new CanvasReading(row.Title, JsonNode.Parse(row.Input), row.State is null ? null : JsonNode.Parse(row.State), row.Version))
             ?? $"state: {row.State ?? "null"}";
         sb.Append($"<canvas-content canvas=\"{id}\" kind=\"{row.Kind}\" version=\"{row.Version}\">\n{reading}\n</canvas-content>\n{ContentNote}");
         return (sb.ToString(), false, new { canvasId = id, kind = row.Kind, version = row.Version, since = last });
