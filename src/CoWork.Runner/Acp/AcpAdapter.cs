@@ -31,6 +31,7 @@ public sealed class AcpAdapter : IAsyncDisposable
     private readonly IRunnerSink _sink;
     private readonly SemaphoreSlim _spawn = new(1, 1);
     private readonly Dictionary<string, AcpAgentProcess> _procs = new();           // "agent" or "project-<id>" → its harness process
+    private readonly ConcurrentDictionary<string, Task> _stopping = new();          // key → the stop of its harness that exited by itself (written under _spawn)
     private readonly ConcurrentDictionary<long, string> _procOf = new();            // thread → the key of the process its session is in
     private readonly Workspaces _places;
     private readonly ConcurrentDictionary<long, string> _sessions = new();           // thread → ACP session id
@@ -158,34 +159,61 @@ public sealed class AcpAdapter : IAsyncDisposable
         Log?.Invoke($"thread {m.ThreadId}: setup '{m.SetupCommand}' exited {code}");
     }
 
+    /// <summary>The harness process for <paramref name="key"/>, started if there is none. One that exited by itself (a crash, or it quit) is
+    /// stopped first, as the runner stops any harness: what it started (a dev server) ends before a new one starts, so it neither outlives
+    /// the runner nor holds a port the new harness's program wants. That happens outside <see cref="_spawn"/>, which other agents' and
+    /// projects' harnesses wait on; threads that find the same exited harness wait for the same stop.</summary>
     private async Task<AcpAgentProcess> EnsureProcess(string key, DeliverMessage m)
     {
-        await _spawn.WaitAsync();
-        try
+        while (true)
         {
-            if (_procs.TryGetValue(key, out var running) && running.IsRunning) return running;
-            // a new process knows none of the old sessions
-            foreach (var (thread, k) in _procOf.ToList())
-                if (k == key && _sessions.TryRemove(thread, out var sid)) { _threads.TryRemove(sid, out _); _procOf.TryRemove(thread, out _); Mcp?.Revoke?.Invoke(thread); }
-            string cwd; Dictionary<string, string>? env = null;
-            if (_sandbox) cwd = _places.Fixed!;
-            else if (m.ProjectId is { } project)
+            Task stopping;
+            await _spawn.WaitAsync();
+            try
             {
-                cwd = _places.ProjectFolder(project);
-                env = HarnessHome.For(_places.Root, project, l => Log?.Invoke(l));
+                if (_procs.TryGetValue(key, out var known))
+                {
+                    if (known.IsRunning) return known;
+                    lock (_procs) _procs.Remove(key);
+                    Log?.Invoke($"the harness (pid {known.ProcessId}) exited by itself; stopping what it started");
+                    _stopping[key] = stopping = Task.Run(() => Stop(known));
+                }
+                else if (_stopping.TryGetValue(key, out var pending) && !pending.IsCompleted) stopping = pending;
+                else { _stopping.TryRemove(key, out _); return await StartProcess(key, m); }
             }
-            else { cwd = m.Workspace; Directory.CreateDirectory(cwd); }
-            var p = AcpAgentProcess.Start(m.HarnessCommand, cwd, env);
-            Log?.Invoke($"started {string.Join(' ', m.HarnessCommand)} (pid {p.ProcessId}){(env is null ? "" : $" for project {m.ProjectId}, its data in {env["XDG_DATA_HOME"]}")}");
-            p.Client.OnNotification = OnNotification;
-            p.Client.OnRequest = OnRequest;
-            var init = await p.Client.Request("initialize", new JsonObject { ["protocolVersion"] = 1, ["clientCapabilities"] = new JsonObject(), ["clientInfo"] = new JsonObject { ["name"] = "cowork-runner", ["version"] = "0.1" } });
-            _canLoad[key] = (bool?)init?["agentCapabilities"]?["loadSession"] == true;
-            _mcpHttp[key] = (bool?)init?["agentCapabilities"]?["mcpCapabilities"]?["http"] == true;
-            lock (_procs) _procs[key] = p;
-            return p;
+            finally { _spawn.Release(); }
+            await stopping;
         }
-        finally { _spawn.Release(); }
+    }
+
+    private async Task Stop(AcpAgentProcess p)
+    {
+        try { await p.DisposeAsync(); }
+        catch (Exception e) { Log?.Invoke($"couldn't stop the harness (pid {p.ProcessId}): {e.Message}"); }
+    }
+
+    private async Task<AcpAgentProcess> StartProcess(string key, DeliverMessage m)
+    {
+        // a new process knows none of the old sessions
+        foreach (var (thread, k) in _procOf.ToList())
+            if (k == key && _sessions.TryRemove(thread, out var sid)) { _threads.TryRemove(sid, out _); _procOf.TryRemove(thread, out _); Mcp?.Revoke?.Invoke(thread); }
+        string cwd; Dictionary<string, string>? env = null;
+        if (_sandbox) cwd = _places.Fixed!;
+        else if (m.ProjectId is { } project)
+        {
+            cwd = _places.ProjectFolder(project);
+            env = HarnessHome.For(_places.Root, project, l => Log?.Invoke(l));
+        }
+        else { cwd = m.Workspace; Directory.CreateDirectory(cwd); }
+        var p = AcpAgentProcess.Start(m.HarnessCommand, cwd, env);
+        Log?.Invoke($"started {string.Join(' ', m.HarnessCommand)} (pid {p.ProcessId}){(env is null ? "" : $" for project {m.ProjectId}, its data in {env["XDG_DATA_HOME"]}")}");
+        p.Client.OnNotification = OnNotification;
+        p.Client.OnRequest = OnRequest;
+        var init = await p.Client.Request("initialize", new JsonObject { ["protocolVersion"] = 1, ["clientCapabilities"] = new JsonObject(), ["clientInfo"] = new JsonObject { ["name"] = "cowork-runner", ["version"] = "0.1" } });
+        _canLoad[key] = (bool?)init?["agentCapabilities"]?["loadSession"] == true;
+        _mcpHttp[key] = (bool?)init?["agentCapabilities"]?["mcpCapabilities"]?["http"] == true;
+        lock (_procs) _procs[key] = p;
+        return p;
     }
 
     /// <summary>The thread's ACP session: the one in memory, else the one saved before a restart (session/load, when the harness
@@ -386,5 +414,10 @@ public sealed class AcpAdapter : IAsyncDisposable
     }
     private static JsonNode Cancelled() => new JsonObject { ["outcome"] = new JsonObject { ["outcome"] = "cancelled" } };
 
-    public async ValueTask DisposeAsync() { _outbox.Writer.TryComplete(); foreach (var p in _procs.Values.ToList()) await p.DisposeAsync(); }
+    public async ValueTask DisposeAsync()
+    {
+        _outbox.Writer.TryComplete();
+        await Task.WhenAll(_stopping.Values);           // a harness that exited by itself, still being stopped
+        foreach (var p in _procs.Values.ToList()) await p.DisposeAsync();
+    }
 }
