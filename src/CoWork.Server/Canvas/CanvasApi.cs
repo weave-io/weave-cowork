@@ -33,23 +33,7 @@ public static class CanvasApi
         api.MapGet("/canvases/{id:long}", (long id, int? version, HttpContext ctx, Db db, CanvasRegistry registry, CanvasFrames frames) =>
         {
             using var c = db.Open();
-            var me = AppHub.MemberId(ctx.User);
-            var row = Visible(c, id, me);
-            if (row is null) return Err(404, "No such canvas.");
-            var versions = Canvases.Versions(c, id);
-            var shown = version is { } v && v >= 1 && v <= row.Version ? v : row.Version;
-            var at = versions.LastOrDefault(x => x.Version <= shown);
-            var kind = registry.Find(row.Kind);
-            return Results.Ok(new
-            {
-                id = row.Id, kind = row.Kind, threadId = row.ThreadId, channelId = row.ChannelId, title = row.Title, key = row.Key,
-                input = JsonNode.Parse(row.Input), state = shown == row.Version ? (row.State is null ? null : JsonNode.Parse(row.State)) : Canvases.StateAt(versions, shown),
-                version = shown, latest = row.Version, status = row.Status, openedBy = row.OpenedBy, behalf = row.Behalf, by = at?.ById ?? row.ChangedBy, at = at?.At ?? row.UpdatedAt,
-                versions = versions.Select(x => new { version = x.Version, change = x.Change, by = x.ById, behalf = x.Behalf, at = x.At }).Reverse(),
-                can = new { write = row.Status == "open" && shown == row.Version && kind?.Declaration.StateSchema is not null },
-                // a frame kind's page, at a signed address on the artifact origin (30 minutes; asked for again before then)
-                frame = kind is null ? null : frames.Address(kind.Declaration), postId = row.PostId,
-            });
+            return View(c, id, AppHub.MemberId(ctx.User), version, registry, frames) is { } view ? Results.Ok(view) : Err(404, "No such canvas.");
         });
         api.MapPatch("/canvases/{id:long}/state", (long id, CanvasPatchBody b, HttpContext ctx, Db db, Canvases canvases) =>
         {
@@ -65,6 +49,29 @@ public static class CanvasApi
             return Refusable(() => { canvases.Close(id, new CanvasActor(me)); return Results.Ok(new { ok = true }); });
         });
     }
+
+    /// <summary>Canvas state as the app reads it, for <paramref name="me"/>: the canvas at <paramref name="version"/> (default: its latest) and its
+    /// versions, or null when there's no such canvas or this person doesn't see its thread. Read from one snapshot, so a change that commits
+    /// meanwhile is on all of it or none of it (never a version the canvas says it doesn't have yet).</summary>
+    public static object? View(SqliteConnection c, long id, long me, int? version, CanvasRegistry registry, CanvasFrames frames) => Db.Snapshot(c, () =>
+    {
+        var row = Visible(c, id, me);
+        if (row is null) return null;
+        var versions = Canvases.Versions(c, id);
+        var shown = version is { } v && v >= 1 && v <= row.Version ? v : row.Version;
+        var at = versions.LastOrDefault(x => x.Version <= shown);
+        var kind = registry.Find(row.Kind);
+        return new
+        {
+            id = row.Id, kind = row.Kind, threadId = row.ThreadId, channelId = row.ChannelId, title = row.Title, key = row.Key,
+            input = JsonNode.Parse(row.Input), state = shown == row.Version ? (row.State is null ? null : JsonNode.Parse(row.State)) : Canvases.StateAt(versions, shown),
+            version = shown, latest = row.Version, status = row.Status, openedBy = row.OpenedBy, behalf = row.Behalf, by = at?.ById ?? row.ChangedBy, at = at?.At ?? row.UpdatedAt,
+            versions = versions.Select(x => new { version = x.Version, change = x.Change, by = x.ById, behalf = x.Behalf, at = x.At }).Reverse(),
+            can = new { write = row.Status == "open" && shown == row.Version && kind?.Declaration.StateSchema is not null },
+            // a frame kind's page, at a signed address on the artifact origin (30 minutes; asked for again before then)
+            frame = kind is null ? null : frames.Address(kind.Declaration), postId = row.PostId,
+        };
+    });
 
     static IResult Err(int status, string error, int? version = null) => Results.Json(new { error, version }, statusCode: status);
 

@@ -1,5 +1,8 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using SQLitePCL;
 
 namespace CoWork.Server.Tests.Artifacts;
 
@@ -42,6 +45,25 @@ static class PlanThread
 
     public static async Task<JsonElement> Canvas(Person who, long canvas = Q1Launch, int? version = null) =>
         await who.Http.GetFromJsonAsync<JsonElement>($"/api/canvases/{canvas}{(version is null ? "" : $"?version={version}")}");
+
+    /// <summary>A connection to <paramref name="t"/>'s database on which, the first time something reads the plan's versions, Sam's tick of
+    /// <paramref name="step"/> against <paramref name="ifVersion"/> commits first on the server's own connection: after the plan itself was read
+    /// and before its versions are.</summary>
+    public static SqliteConnection AConnectionOnWhichSamTicksBeforeTheVersionsAreRead(ResearcherThread t, int step, int ifVersion)
+    {
+        var canvases = t.W.App.Services.GetRequiredService<Canvases>();
+        var tick = JsonSerializer.SerializeToNode(new[] { new { op = "replace", path = $"/steps/{step}/done", value = true } });
+        var c = new SqliteConnection($"Data Source={t.W.App.DbPath};Pooling=False");          // not pooled: the hook goes away with it
+        c.Open();
+        var ticked = false;
+        raw.sqlite3_trace(c.Handle, (_, sql) =>
+        {
+            if (ticked || !sql.Contains("FROM canvas_versions")) return;
+            ticked = true;
+            canvases.ChangeState(Q1Launch, new CanvasActor(t.W.Sam.Id), tick, ifVersion);
+        }, null);
+        return c;
+    }
 
     public static bool Done(JsonElement canvas, int step) => canvas.GetProperty("state").GetProperty("steps")[step].GetProperty("done").GetBoolean();
 }

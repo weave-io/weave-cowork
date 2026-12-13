@@ -111,8 +111,15 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
 
     public (string, bool, object) Read(Mcp.Caller who, JsonObject args)
     {
-        if ((long?)args["canvasId"] is not { } id) return ("Say which canvas: canvasId.", true, new { });
         using var c = db.Open();
+        return Read(c, who, args);
+    }
+
+    /// <summary>cowork_canvas_read on a connection the caller opened, from one snapshot: the version it says, the state it shows and the changes it
+    /// lists since the agent last read are all from before a change that commits meanwhile, or all from after it.</summary>
+    public (string, bool, object) Read(SqliteConnection c, Mcp.Caller who, JsonObject args) => Db.Snapshot<(string, bool, object)>(c, () =>
+    {
+        if ((long?)args["canvasId"] is not { } id) return ("Say which canvas: canvasId.", true, new { });
         if ((string?)args["kind"] == ArtifactCanvas.Id) return ReadArtifact(c, who, id);
         var row = Canvases.Find(c, id);
         if (row is null || !Sees(c, who.AgentId, row.ChannelId)) return ($"There's no canvas {id} in a channel {who.Handle} takes part in.", true, new { canvasId = id });
@@ -142,7 +149,7 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
             ?? $"state: {row.State ?? "null"}";
         sb.Append($"<canvas-content canvas=\"{id}\" kind=\"{row.Kind}\" version=\"{row.Version}\">\n{reading}\n</canvas-content>\n{ContentNote}");
         return (sb.ToString(), false, new { canvasId = id, kind = row.Kind, version = row.Version, since = last });
-    }
+    });
 
     (string, bool, object) ReadArtifact(SqliteConnection c, Mcp.Caller who, long id)
     {
