@@ -40,7 +40,8 @@ public sealed class ArtifactCanvas : ICanvasKind
             ["properties"] = new JsonObject { ["path"] = new JsonObject { ["type"] = "string", ["description"] = "The file's path in the workspace." } },
             ["required"] = new JsonArray("path"),
         },
-        StateSchema: null, Actions: [], Viewers: [.. Viewers, File]);
+        StateSchema: null, Actions: [], Viewers: [.. Viewers, File],
+        Summary: "Files agents show: pages, documents, images, tables, PDFs");
 
     public CanvasCheck CheckInput(JsonNode? input) =>
         input is JsonObject o && o["path"] is JsonValue v && v.TryGetValue<string>(out var path) && ArtifactKinds.SafePath(path)

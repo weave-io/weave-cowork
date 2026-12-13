@@ -27,7 +27,19 @@ public sealed class FrameCanvas(CanvasKindDeclaration declaration) : ICanvasKind
 }
 
 /// <summary>One canvas package: its <c>canvas.json</c> read into a kind's declaration, and its files by path.</summary>
-public sealed record CanvasPackage(CanvasPackageRef Ref, CanvasKindDeclaration Kind, FrozenDictionary<string, byte[]> Files);
+public sealed record CanvasPackage(CanvasPackageRef Ref, CanvasKindDeclaration Kind, FrozenDictionary<string, byte[]> Files)
+{
+    /// <summary>The same package, removed by an admin: its kind is off everywhere, and its canvases still draw, read-only.</summary>
+    public CanvasPackage AsRemoved()
+    {
+        var r = Ref with { Removed = true };
+        return this with { Ref = r, Kind = Kind with { Package = r } };
+    }
+
+    /// <summary>Its icon as a data address (an SVG in an img can't run scripts), or null when it has none.</summary>
+    public string? IconData =>
+        Kind.Icon is { } path && Files.TryGetValue(path, out var svg) ? "data:image/svg+xml;base64," + Convert.ToBase64String(svg) : null;
+}
 
 /// <summary>A <c>canvas.json</c> CoWork can't take, with every reason.</summary>
 public sealed class CanvasManifestException(string package, IReadOnlyList<string> problems)
@@ -38,15 +50,21 @@ public sealed class CanvasManifestException(string package, IReadOnlyList<string
 
 /// <summary>
 /// Reads a canvas package's <c>canvas.json</c> (mockups/cowork/canvas-plan.html, section 05): one kind, with its id, version, title, a
-/// description written for agents, its input schema and key, its state schema (inline or a file in the package, with its size limit and the
-/// state it starts with) and its view. Everything is checked when it's read, so a kind in the registry is a kind CoWork can check.
+/// description written for agents (and an optional one-line summary for people, a publisher and an SVG icon), its input schema and key, its
+/// state schema (inline or a file in the package, with its size limit and the state it starts with), its view, and what it reads from the
+/// thread. Everything is checked when it's read, so a kind in the registry is a kind CoWork can check.
 /// </summary>
 public static class CanvasManifest
 {
+    /// <summary>What a package may say it reads from the thread.</summary>
+    public static readonly IReadOnlyList<string> Readable = ["artifacts"];
+    public const int MostIconBytes = 16 * 1024;
+
     public static CanvasPackage Read(JsonNode? manifest, IReadOnlyDictionary<string, byte[]> files, bool shipsWithCoWork)
     {
         var problems = new List<string>();
         var m = manifest as JsonObject;
+        if (manifest is not null && m is null) problems.Add("canvas.json is a JSON object");
         string? Str(string key) => m?[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Trim().Length > 0 ? s.Trim() : null;
         var id = Str("id");
         if (id is null || !System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-z][a-z0-9-]{1,39}$")) problems.Add("\"id\" is a short name in lower case, like plan");
@@ -54,8 +72,13 @@ public static class CanvasManifest
         if (!System.Text.RegularExpressions.Regex.IsMatch(version, @"^\d+\.\d+\.\d+$")) problems.Add("\"version\" is like 1.0.0");
         var title = Str("title");
         if (title is null) problems.Add("\"title\" names the kind for people, like Plan");
+        else if (title.Length > 40) problems.Add("\"title\" is at most 40 characters");
         var description = Str("description");
         if (description is null) problems.Add("\"description\" says what the kind is for, for agents");
+        var summary = Str("summary");
+        if (summary is { Length: > 120 }) problems.Add("\"summary\" is one line for people, at most 120 characters");
+        var publisher = Str("publisher");
+        if (publisher is { Length: > 60 }) problems.Add("\"publisher\" is at most 60 characters");
 
         JsonNode? FileOrInline(JsonNode? node, string what)
         {
@@ -99,30 +122,110 @@ public static class CanvasManifest
         else problems.Add("\"view\" says how it's drawn: { \"frame\": \"./index.html\" }");
         if (m?["actions"] is JsonArray { Count: > 0 }) problems.Add("a frame kind has no actions: it changes its state instead");
 
+        string? icon = null;
+        if (Str("icon") is { } ip)
+        {
+            if (!ip.StartsWith("./") || !ip.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) || !files.TryGetValue(ip[2..], out var svg)) problems.Add($"\"icon\" names an SVG in the package, like ./icon.svg");
+            else if (svg.Length > MostIconBytes) problems.Add($"\"icon\" is at most {MostIconBytes / 1024} KB");
+            else icon = ip[2..];
+        }
+
+        var reads = new List<string>();
+        if (m?["reads"] is JsonNode rn)
+        {
+            if (rn is not JsonArray ra || ra.Any(x => x is not JsonValue xv || !xv.TryGetValue<string>(out _))) problems.Add("\"reads\" is a list, like [\"artifacts\"]");
+            else foreach (var r in ra.Select(x => (string)x!).Distinct())
+                if (Readable.Contains(r)) reads.Add(r); else problems.Add($"\"reads\" can name {string.Join(", ", Readable)}, not {r}");
+        }
+
         if (problems.Count > 0) throw new CanvasManifestException(id ?? "(no id)", problems);
-        var package = new CanvasPackageRef(id!, version, shipsWithCoWork);
+        var package = new CanvasPackageRef(id!, version, shipsWithCoWork, publisher, reads);
         var kind = new CanvasKindDeclaration(id!, title!, description!, CanvasKindDeclaration.FrameDrawn, input!, state, [], [],
-            key, initial, maxBytes, package, frame);
+            key, initial, maxBytes, package, frame, summary, icon);
         return new CanvasPackage(package, kind, files.ToFrozenDictionary(StringComparer.Ordinal));
     }
 }
 
 /// <summary>
-/// The canvas packages this server has. Slice 2: the ones that ship with CoWork (Plan), embedded in the server from
-/// <c>Canvas/Packages/&lt;id&gt;/</c>; installing and removing packages is slice 3. Their kinds join the canvas registry as frame kinds.
+/// The canvas packages this server has, and their kinds as frame kinds in the canvas registry: the ones that ship with CoWork (Plan, Diagram),
+/// embedded in the server from <c>Canvas/Packages/&lt;id&gt;/</c>, and the ones an admin installed. Installed packages are the Canvas packages
+/// view (<c>canvas_packages</c>, <c>canvas_package_files</c>, built from CanvasPackageInstalled and CanvasPackageRemoved), their files in the
+/// artifact store by their SHA-256; this keeps them read and checked in memory, and reads the view again after each commit that changes it
+/// (in the write lock, so the next command already sees it). A removed package stays here, so its canvases still draw, read-only.
 /// </summary>
-public sealed class CanvasPackages
+public sealed class CanvasPackages : IDisposable
 {
     const string Prefix = "CoWork.Server.CanvasPackages/";
-    public IReadOnlyList<CanvasPackage> All { get; }
-    public IEnumerable<ICanvasKind> Kinds => All.Select(p => new FrameCanvas(p.Kind));
+    static readonly string[] Changes = ["CanvasPackageInstalled", "CanvasPackageRemoved"];
+    private readonly Db? _db;
+    private readonly ArtifactStore? _files;
+    private readonly IDisposable? _sub;
+    private volatile IReadOnlyList<CanvasPackage> _installed = [];
+    private volatile IReadOnlyDictionary<string, ICanvasKind> _kinds = new Dictionary<string, ICanvasKind>();
+    private readonly Dictionary<string, CanvasPackage> _read = new(StringComparer.Ordinal);    // each install read once, by its id and position
 
-    public CanvasPackages(IEnumerable<CanvasPackage> packages) => All = packages.ToList();
+    /// <summary>The packages that ship with CoWork, always installed.</summary>
+    public IReadOnlyList<CanvasPackage> Shipped { get; }
+    /// <summary>Every package: the ones that ship with CoWork, then the installed ones (removed ones too).</summary>
+    public IReadOnlyList<CanvasPackage> All => [.. Shipped, .. _installed];
+    public IEnumerable<ICanvasKind> Kinds => _kinds.Values;
+
+    public CanvasPackages(IEnumerable<CanvasPackage> shipped) { Shipped = shipped.ToList(); Rebuild(); }
+
+    public CanvasPackages(IEnumerable<CanvasPackage> shipped, Db db, ArtifactStore files, IEventStore store) : this(shipped)
+    {
+        _db = db; _files = files;
+        Reload();
+        _sub = store.Subscribe(events => { if (events.Any(e => Changes.Contains(e.Type))) Reload(); });
+    }
 
     public CanvasPackage? Find(string id) => All.FirstOrDefault(p => p.Ref.Id == id);
+    public ICanvasKind? KindOf(string id) => _kinds.GetValueOrDefault(id);
+    public bool ShipsWithCoWork(string id) => Shipped.Any(p => p.Ref.Id == id);
+
+    sealed class Row
+    {
+        public string Id { get; set; } = ""; public string Manifest { get; set; } = ""; public string Status { get; set; } = ""; public long Position { get; set; }
+    }
+    sealed class FileRow { public string PackageId { get; set; } = ""; public string Path { get; set; } = ""; public string Sha256 { get; set; } = ""; }
+
+    /// <summary>Reads the Canvas packages view again.</summary>
+    public void Reload()
+    {
+        if (_db is null || _files is null) return;
+        lock (_read)
+        {
+            using var c = _db.Open();
+            var (rows, files) = Db.Snapshot(c, () => (
+                Dapper.SqlMapper.Query<Row>(c, "SELECT id AS Id, manifest AS Manifest, status AS Status, position AS Position FROM canvas_packages ORDER BY id").ToList(),
+                Dapper.SqlMapper.Query<FileRow>(c, "SELECT package_id AS PackageId, path AS Path, sha256 AS Sha256 FROM canvas_package_files").ToLookup(f => f.PackageId)));
+            var list = new List<CanvasPackage>();
+            foreach (var r in rows)
+            {
+                var key = $"{r.Id}@{r.Position}";
+                if (!_read.TryGetValue(key, out var p))
+                {
+                    try
+                    {
+                        var bytes = files[r.Id].ToDictionary(f => f.Path, f => File.ReadAllBytes(_files.PathOf(f.Sha256)), StringComparer.Ordinal);
+                        p = CanvasManifest.Read(JsonNode.Parse(r.Manifest), bytes, shipsWithCoWork: false);
+                    }
+                    catch (Exception e) when (e is IOException or CanvasManifestException or System.Text.Json.JsonException) { continue; }  // its files are gone: it can't draw
+                    _read[key] = p;
+                }
+                list.Add(r.Status == "removed" ? p.AsRemoved() : p);
+            }
+            _installed = list;
+            Rebuild();
+        }
+    }
+
+    void Rebuild() => _kinds = All.GroupBy(p => p.Ref.Id).ToDictionary(g => g.Key, g => (ICanvasKind)new FrameCanvas(g.First().Kind));
+
+    public void Dispose() => _sub?.Dispose();
 
     /// <summary>The packages that ship with CoWork, read and checked from the server's own files.</summary>
-    public static CanvasPackages ShippedWithCoWork()
+    public static IReadOnlyList<CanvasPackage> ReadShipped()
     {
         var asm = typeof(CanvasPackages).Assembly;
         var byPackage = new Dictionary<string, Dictionary<string, byte[]>>(StringComparer.Ordinal);
@@ -134,7 +237,10 @@ public sealed class CanvasPackages
             using var s = asm.GetManifestResourceStream(name)!; using var ms = new MemoryStream(); s.CopyTo(ms);
             (byPackage.TryGetValue(rest[..slash], out var files) ? files : byPackage[rest[..slash]] = new(StringComparer.Ordinal))[rest[(slash + 1)..]] = ms.ToArray();
         }
-        return new(byPackage.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p =>
-            CanvasManifest.Read(p.Value.TryGetValue("canvas.json", out var json) ? JsonNode.Parse(Encoding.UTF8.GetString(json)) : null, p.Value, shipsWithCoWork: true)));
+        return byPackage.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p =>
+            CanvasManifest.Read(p.Value.TryGetValue("canvas.json", out var json) ? JsonNode.Parse(Encoding.UTF8.GetString(json)) : null, p.Value, shipsWithCoWork: true)).ToList();
     }
+
+    /// <summary>Only the packages that ship with CoWork (for tests and tools that have no database).</summary>
+    public static CanvasPackages ShippedWithCoWork() => new(ReadShipped());
 }

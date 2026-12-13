@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "engines": { "cowork-canvas": "^1" },
   "title": "Plan",
+  "summary": "A checklist agents and people tick together",
+  "icon": "./icon.svg",
   "description": "A checklist that you and the people in this thread tick together, shown beside the thread. Open one with its name (the same name in a thread is the same plan) and give its steps as the state, each with who does it. People tick steps in the canvas; nothing tells you when they do, so read the plan with cowork_canvas_read before you rely on it, and it says what changed since you last read it. Change it with cowork_canvas_write, a JSON Patch against the version you read, e.g. [{\"op\":\"replace\",\"path\":\"/steps/2/done\",\"value\":true}] to tick the third step, or [{\"op\":\"add\",\"path\":\"/steps/-\",\"value\":{\"text\":\"Tell support\",\"owner\":\"sam\",\"done\":false}}] to add one.",
   "input": {
     "type": "object",

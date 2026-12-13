@@ -25,6 +25,7 @@ builder.Services.AddSingleton<IInlineProjection, ThreadProjection>();
 builder.Services.AddSingleton<IInlineProjection, SandboxProjection>();
 builder.Services.AddSingleton<IInlineProjection, ArtifactProjection>();
 builder.Services.AddSingleton<IInlineProjection, CanvasProjection>();
+builder.Services.AddSingleton<IInlineProjection, CanvasPackageProjection>();
 builder.Services.AddSingleton<IEventStore, SqliteEventStore>();
 builder.Services.AddSingleton<IAsyncProjection, AuditProjection>();          // async projections: after the commit, from a checkpoint, rebuildable from zero
 builder.Services.AddSingleton<IAsyncProjection, UnreadProjection>();
@@ -60,7 +61,8 @@ builder.Services.AddSingleton<Artifacts>();
 // the canvas registry: every canvas kind behind ICanvasKind (the built-in Artifact kind, and the frame kinds of the canvas packages that ship
 // with CoWork), the Canvas kinds view, and the commands on a canvas
 builder.Services.AddSingleton<ICanvasKind, ArtifactCanvas>();
-builder.Services.AddSingleton(CanvasPackages.ShippedWithCoWork());
+builder.Services.AddSingleton(sp => new CanvasPackages(CanvasPackages.ReadShipped(), sp.GetRequiredService<Db>(), sp.GetRequiredService<ArtifactStore>(), sp.GetRequiredService<IEventStore>()));
+builder.Services.AddSingleton<CanvasPackageCommands>();
 builder.Services.AddSingleton(sp => new CanvasRegistry(sp.GetServices<ICanvasKind>(), sp.GetRequiredService<CanvasPackages>()));
 builder.Services.AddSingleton<CanvasKinds>();
 builder.Services.AddSingleton<Canvases>();
@@ -179,6 +181,8 @@ Mcp.Map(app);
 Artifacts.Map(app);
 CanvasApi.Map(app);
 CanvasFrames.Map(app);
+CanvasPackagesApi.Map(app);
+ProjectCanvases.Map(app);
 Api.Map(app);
 app.MapFallback(async ctx =>
 {

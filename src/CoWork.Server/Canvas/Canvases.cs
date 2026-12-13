@@ -49,7 +49,7 @@ public sealed class CanvasVersionRow
 /// </list>
 /// Who may send them (sees the thread, is in a turn) is checked by the API and the tools before they're sent.
 /// </summary>
-public sealed class Canvases(IEventStore store, CanvasRegistry registry, CanvasKinds kinds)
+public sealed class Canvases(IEventStore store, CanvasRegistry registry)
 {
     public const int MaxTitle = 120;
 
@@ -67,7 +67,7 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry, CanvasK
             var place = ctx.Query<(long Channel, long? Project)>("SELECT t.channel_id, ch.project_id FROM threads t JOIN channels ch ON ch.id=t.channel_id WHERE t.root_id=@threadId",
                 new { threadId }).FirstOrDefault();
             if (place.Channel == 0) throw new CanvasRefusedException(404, "No such thread.");
-            if (!kinds.Enabled(place.Project, k.Declaration))
+            if (!CanvasKinds.Enabled(k.Declaration, CanvasKinds.Choices(ctx, place.Project)))
                 throw new CanvasRefusedException(400, $"{k.Declaration.Label} isn't enabled in this thread's project. cowork_canvas_kinds lists the kinds it may open.");
             if (key is not null && ctx.Query<CanvasRow>("SELECT * FROM canvases WHERE thread_id=@threadId AND kind=@kind AND key=@key AND status='open' ORDER BY id LIMIT 1",
                     new { threadId, kind, key }).FirstOrDefault() is { } same)
@@ -102,6 +102,8 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry, CanvasK
                     ?? throw new CanvasRefusedException(404, $"There's no canvas {canvasId}.");
                 if (row.Status != "open") throw new CanvasRefusedException(400, $"\"{row.Title}\" is closed, so it can't change.", row.Version);
                 var k = registry.Find(row.Kind) ?? throw new CanvasRefusedException(400, $"\"{row.Title}\" is a {row.Kind}, a kind this server no longer has.", row.Version);
+                if (k.Declaration.Package is { Removed: true })
+                    throw new CanvasRefusedException(400, $"{k.Declaration.Label} was removed from this server, so \"{row.Title}\" is read-only now.", row.Version);
                 if (k.Declaration.StateSchema is null) throw new CanvasRefusedException(400, $"A {k.Declaration.Label.ToLowerInvariant()} has no state to change.", row.Version);
                 if (row.Version != ifVersion)
                     throw new CanvasRefusedException(409, $"\"{row.Title}\" is at version {row.Version} now, not {ifVersion}: someone changed it since. Read it again and make the change against version {row.Version}.", row.Version);
