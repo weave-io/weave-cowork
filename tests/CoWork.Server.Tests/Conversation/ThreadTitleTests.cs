@@ -3,6 +3,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Dapper;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using SQLitePCL;
 using static CoWork.Server.Tests.Conversation.ThreadQueries;
 
 namespace CoWork.Server.Tests.Conversation;
@@ -135,6 +138,33 @@ public class ThreadTitleTests
 
         var live = await heard.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(("Refunds a cent out", "Refunds a cent out"), (live.GetProperty("thread").GetProperty("title").GetString(), live.GetProperty("post").GetProperty("threadTitle").GetString()));
+    }
+
+    /// <summary>A thread's header (the post with its "N replies" chip, and the thread) is read in several queries. A rename that commits while
+    /// it is being read shows on all of it or on none of it, never on the thread but not its post.</summary>
+    [Fact]
+    public async Task ThreadHeader_WhenARenameCommitsWhileItIsRead_ShowsOneTitleOnThePostAndTheThread()
+    {
+        await using var w = await CheckoutApp();
+        var root = await Ask(w, w.Rosa, RosasQuestion);
+        using var c = AConnectionThatRenamesTheThreadBetweenItsTitleReads(w, root, "Refunds a cent out");
+
+        var header = JsonSerializer.SerializeToElement(w.App.Services.GetRequiredService<ThreadViews>().ThreadUpdated(c, root, null), JsonSerializerOptions.Web);
+
+        Assert.Equal(header.GetProperty("thread").GetProperty("title").GetString(), header.GetProperty("post").GetProperty("threadTitle").GetString());
+    }
+
+    /// <summary>A connection to <paramref name="w"/>'s database on which, the second time something reads the thread's title, Sam's rename to
+    /// <paramref name="title"/> commits first on the server's own connection: after the post's title was read and before the thread's is.</summary>
+    static SqliteConnection AConnectionThatRenamesTheThreadBetweenItsTitleReads(ProjectWorld w, long root, string title)
+    {
+        var store = w.App.Services.GetRequiredService<IEventStore>();
+        var rename = new NewEvent($"thread-{root}", "ThreadRenamed", new { threadId = root, channelId = w.Channel, title }, w.Sam.Id);
+        var c = new SqliteConnection($"Data Source={w.App.DbPath};Pooling=False");          // not pooled: the hook goes away with it
+        c.Open();
+        var titleReads = 0;
+        raw.sqlite3_trace(c.Handle, (_, sql) => { if (sql.Contains("FROM threads t JOIN posts p") && ++titleReads == 2) store.Append(new[] { rename }); }, null);
+        return c;
     }
 
     [Fact]

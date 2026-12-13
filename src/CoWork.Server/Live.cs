@@ -123,26 +123,31 @@ public sealed class ThreadViews
     public ThreadViews(Db db, RunnerRegistry runners, SandboxRegistry sandboxes) { _db = db; _runners = runners; _sandboxes = sandboxes; }
 
     /// <summary>The post as the app shows it, or null if it is gone (deleted since).</summary>
-    public static JsonObject? PostPayload(SqliteConnection c, long id, long? at)
+    public static JsonObject? PostPayload(SqliteConnection c, long id, long? at) => Db.Snapshot(c, () =>
     {
         if (Q.Post(c, id) is null) return null;
         var node = JsonSerializer.SerializeToNode(Q.FullPostDto(c, id))!.AsObject();
         node["at"] = at;
         return node;
-    }
+    });
 
-    public object? ThreadUpdated(SqliteConnection c, long rootId, long? at)
+    /// <summary>A thread's header, read from one snapshot: the post's title and the thread's are the same title even if a rename commits meanwhile.</summary>
+    public object? ThreadUpdated(SqliteConnection c, long rootId, long? at) => Db.Snapshot(c, () =>
     {
         var p = Q.Post(c, rootId);
         if (p is null) return null;
         // `thread`: the thread as the channel list shows it (title, agents, status, last activity), so the list and the full view follow it live
-        return new { rootId, channelId = p.ChannelId, post = Q.FullPostDto(c, rootId), agents = ThreadAgentStatus(rootId), thread = ThreadList.Of(c, rootId), at };
-    }
+        return (object)new { rootId, channelId = p.ChannelId, post = Q.FullPostDto(c, rootId), agents = ThreadAgentStatus(c, rootId), thread = ThreadList.Of(c, rootId), at };
+    });
 
     public List<object> ThreadAgentStatus(long rootId)
     {
         using var c = _db.Open();
-        return c.Query<MemberRow>(Q.MemberSelect + " JOIN thread_agents ta ON ta.agent_id=m.id AND ta.thread_id=@rootId WHERE m.removed=0", new { rootId })
+        return ThreadAgentStatus(c, rootId);
+    }
+
+    List<object> ThreadAgentStatus(SqliteConnection c, long rootId) =>
+        c.Query<MemberRow>(Q.MemberSelect + " JOIN thread_agents ta ON ta.agent_id=m.id AND ta.thread_id=@rootId WHERE m.removed=0", new { rootId })
             .Select(a => (object)new
             {
                 id = a.Id, handle = a.Handle, displayName = a.DisplayName, online = a.IsTeamAgent ? _sandboxes.ConnectionOf(a.Id, rootId) is not null : _runners.IsOnline(a.Id),
@@ -160,7 +165,6 @@ public sealed class ThreadViews
                 // where this thread's work happens, as the runner reported it (null until its first turn there)
                 workspace = c.QueryFirstOrDefault<ThreadPlace>("SELECT place, branch, host, sandboxed FROM thread_agents WHERE thread_id=@rootId AND agent_id=@id AND place IS NOT NULL", new { rootId, id = a.Id }),
             }).ToList();
-    }
 }
 
 public sealed class ThreadUsage { public long Calls { get; set; } public long Tokens { get; set; } public double? Cost { get; set; } }
