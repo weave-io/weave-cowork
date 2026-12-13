@@ -50,7 +50,7 @@ model {
           description 'one host for every kind: tabs (kind + id), versions, full screen, phone, the ask box, ?a= and ?canvas= links; the tab’s canvas kind gives its title, chip, body, own buttons and what a reply quotes. Its end of the canvas SDK: FrameView answers only its own frame (components/canvas/CanvasHost.vue, FrameView.vue)'
         }
         kindRegistry = part 'Kind and viewer registry' {
-          description 'canvas kinds and viewers by declaration: which kind draws a tab, which viewer shows which file type, its chip and words; frame kinds from the server’s declarations (canvas/registry.ts, canvas/builtins.ts, canvas/artifact-kind.ts, canvas/frame-kind.ts)'
+          description 'canvas kinds and viewers by declaration: which kind draws a tab, which viewer shows which file type, its chip and words; frame kinds and package viewers (a package’s fileTypes) from the server’s declarations (canvas/registry.ts, canvas/builtins.ts, canvas/artifact-kind.ts, canvas/frame-kind.ts, canvases.ts)'
         }
         nativeViews = part 'Native views' {
           description 'built-in kinds drawn in CoWork’s look: the artifact viewers for a page, document, image, table, data, PDF, else the download (components/canvas/viewers/*, components/artifacts/ArtifactView.vue)'
@@ -59,7 +59,7 @@ model {
       packageFrame = part 'Package frame' {
         description 'a frame kind’s view: runs in the browser on the artifact origin, iframe sandbox="allow-scripts", connect-src none; reaches nothing but the canvas host'
         packageView = part 'Package view' {
-          description 'the package’s own page and scripts, drawn from the canvas state: Plan’s checklist (Canvas/Packages/plan/index.html, plan.js)'
+          description 'the package’s own page and scripts, drawn from the canvas state, or from the file it shows as a viewer: Plan’s checklist, Diagram’s flowcharts (Canvas/Packages/*); the host’s end for a viewer is components/canvas/viewers/PackageViewer.vue'
         }
         canvasSdk = part 'Canvas SDK' {
           description 'inline at the top of every frame kind’s page: connect, onState, write, reply, attention; the theme before the first paint (Canvas/Sdk/cowork-canvas.js)'

@@ -16,6 +16,9 @@
 // tools, the package frame with the canvas SDK, and the package files. Packages that ship with CoWork are enabled everywhere until slice 3.
 // Slice 3, part 1 is applied (13 December 2026): Canvas packages with Install canvas package and its API, Enable canvas package in Projects,
 // and the Canvas kinds view built from their events (contexts/artifacts.c4, contexts/projects.c4), with the flow canvasPackageFlow (views.c4).
+// Slice 3, part 2 is applied (13 December 2026): Diagram ships with CoWork, and Package viewers (a package's fileTypes). The SDK has no read():
+// the host hands a viewer the file it shows at connect, which needs the package to say it reads artifacts; a later kind that needs other
+// artifacts from the thread can add read() then.
 // Slices: 1 registries in place of the kind switches (artifacts behind them); 2 canvases with their own streams, the cowork_canvas_* tools,
 // frame kinds, the canvas SDK and Plan (moved here from 3 on 13 December 2026, so slice 2 has a real demo); 3 installing and enabling
 // canvas packages, Diagram, and the custom Board; 4 Changes and Preview (the runner's workspace view); 5 the canvas protocol and service kinds.
@@ -117,10 +120,6 @@ diff pluggableCanvas 'Pluggable canvas' {
     }
 
     // Screens send commands and read views
-    cowork.web.packageFrame.canvasSdk -[contract]-> cowork.web.canvas.canvasHost 'canvas SDK: read' {
-      technology 'postMessage, from its own frame only'
-      description 'read(artifact): what the thread shows, only if the kind declares "reads" (slice 3)'
-    }
     cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'actions' {
       technology 'HTTP POST /api/canvases/{id}/actions/{name}'
     }

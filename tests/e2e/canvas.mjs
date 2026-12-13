@@ -8,7 +8,8 @@
 // drawn by its own viewer → researcher opens a plan, "Q1 launch" (cowork_canvas_kinds, cowork_canvas_open, a first cowork_canvas_read): it
 // opens by itself for Rosa, drawn by Plan's own page in the sandboxed frame through the canvas SDK; Sam opens its card; Rosa ticks a step in
 // the frame and Sam sees it at once; researcher's next cowork_canvas_read says what Rosa changed since → screenshots of each, dark and light,
-// for Rosa and for Sam, and the plan on a phone.
+// for Rosa and for Sam, and the plan on a phone → researcher shows the checkout flow as a .mmd file, drawn by Diagram (it ships with
+// CoWork) as its viewer, and keeps a Diagram of the refund flow, which it changes with cowork_canvas_write.
 // A later slice adds a scenario to scripted_canvas_agent.py and a step here that asks for it ("canvas:<scenario>").
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas.mjs
 //   PORT (default 5888), SHOTS_DIR (default docs/screens/canvas/), COWORK_CONFIGURATION (default Debug); build web/ and the server and runner first.
@@ -49,6 +50,15 @@ async function planFrame(p, theme = 'dark') {
   await f.waitForFunction(bg => getComputedStyle(document.body).backgroundColor === bg, PLAN_BACKGROUND[theme])
   return f
 }
+/** A diagram drawn by Diagram's page, in a canvas's frame (its own kind) or an artifact's (the .mmd viewer), once it follows CoWork's theme. */
+async function diagramFrame(p, sel, theme = 'dark') {
+  const f = await (await p.waitForSelector(sel)).contentFrame()
+  await f.waitForSelector('[data-testid=diagram] svg')
+  await f.waitForFunction(bg => getComputedStyle(document.body).backgroundColor === bg, PLAN_BACKGROUND[theme])
+  return f
+}
+let diagram = null
+const diagramCard = (p) => p.locator(`${threadView} [data-testid=canvas-card][data-canvas="${diagram}"]`)
 const PHONE = { width: 390, height: 844 }, DESKTOP = { width: 1440, height: 860 }
 /** researcher's turn for `prompt` ended: its last words are in the thread. */
 const answered = (p, words) => p.waitForSelector(`${threadView} [data-post]:has-text("${words}")`, { timeout: 60000 })
@@ -162,6 +172,26 @@ try {
   const told = clean(await (await answered(r, 'Since I last read the plan')).textContent())
   expect(/version 2, by Rosa: replace \/steps\/1\/done: true/.test(told), `researcher's next cowork_canvas_read says what Rosa changed since its last read: "${told}"`)
 
+  // --- Diagram (ships with CoWork): a .mmd file researcher shows is drawn by Diagram's page as its viewer; then a diagram of its own ---
+  await r.fill(`${threadView} [data-testid=composer]`, 'Can you draw the checkout flow? (canvas:show-diagram-file)'); await r.keyboard.press('Enter')
+  await answered(r, 'The checkout flow is beside the thread')
+  const flow = published(thread)[3]
+  expect(flow?.path === 'docs/checkout-flow.mmd' && flow.kind === 'file', `cowork_show: ArtifactPublished for ${flow?.path}, stored as a ${flow?.kind} (its kind never changes)`)
+  const rd = await diagramFrame(r, '[data-testid=canvas] [data-testid=package-viewer-frame]')
+  const drawn = await rd.$eval('[data-testid=diagram]', d => [d.dataset.nodes, d.dataset.edges, d.querySelector('svg').getAttribute('aria-label')])
+  expect(drawn[0] === '8' && drawn[1] === '8' && clean(await rd.textContent('[data-testid=diagram-source]')) === 'from checkout-flow.mmd · drawn by the Diagram package',
+    `the .mmd file opens for Rosa drawn by Diagram's page, handed the file's text by the canvas host: ${drawn[0]} nodes, ${drawn[1]} edges (${drawn[2]})`)
+  const flowCard = cardOf(s, 'Checkout flow'); await flowCard.waitFor()
+  expect(clean(await flowCard.locator('[data-testid=kind-chip]').textContent()) === 'mmd' && clean(await flowCard.locator('[data-testid=artifact-meta]').textContent()).startsWith('diagram · v1'),
+    `Sam's card says what it is: mmd, ${clean(await flowCard.locator('[data-testid=artifact-meta]').textContent())}`)
+  await r.fill(`${threadView} [data-testid=composer]`, 'And keep a diagram of the refund flow (canvas:open-diagram)'); await r.keyboard.press('Enter')
+  await answered(r, 'The diagram Refund flow is beside the thread')
+  ;[[diagram]] = cw.sql(`select json_extract(data,'$.canvasId') from events where type='CanvasOpened' and json_extract(data,'$.kind')='diagram'`)
+  const rdk = await diagramFrame(r, `[data-testid=canvas][data-canvas="${diagram}"] [data-testid=canvas-frame]`)
+  await rdk.waitForSelector('[data-testid=diagram][data-nodes="5"]')
+  const v = cw.sql(`select max(version) from events where stream_id='canvas-${diagram}'`)[0][0]
+  expect(v === 2, `researcher opens a Diagram, "Refund flow", and adds a step with cowork_canvas_write: Rosa's frame draws version ${v}, with 5 nodes`)
+
   // --- screenshots: each kind in Rosa's canvas, and Sam's, dark and light ---
   for (const theme of ['dark', 'light']) {
     await inTheme(r, theme)
@@ -173,6 +203,10 @@ try {
     }
     await planCard(r).locator('[data-testid=canvas-card-open]').click(); await planFrame(r, theme)
     await shot(r, `rosa-plan-${theme}`)
+    await cardOf(r, 'Checkout flow').locator('[data-testid=artifact-open]').click(); await diagramFrame(r, '[data-testid=canvas] [data-testid=package-viewer-frame]', theme)
+    await shot(r, `rosa-diagram-file-${theme}`)
+    await diagramCard(r).locator('[data-testid=canvas-card-open]').click(); await diagramFrame(r, `[data-testid=canvas][data-canvas="${diagram}"] [data-testid=canvas-frame]`, theme)
+    await shot(r, `rosa-diagram-${theme}`)
     await inTheme(s, theme)
     await cardOf(s, 'Tax APIs compared').locator('[data-testid=artifact-open]').click(); await canvasFor(s, page.artifactId); await canvasPage(s, theme)
     await shot(s, `sam-page-${theme}`)
