@@ -1,8 +1,8 @@
-// Proposed, not decided (13 December 2026). Replaces the sandbox credentials proposal of 12 December. A diff changes
-// nothing until it is applied. Its board is docs/architecture/event-model/access-on-demand.html.
+// Decided with the user on 13 December 2026 (all ten recommendations), not built yet. A diff changes nothing until it
+// is applied: apply it in the pull request that builds it. Its board is docs/architecture/event-model/access-on-demand.html.
 // It builds on tasksFromMentions (a task is one agent's work in one thread): access belongs to a task.
-// Not settled yet, and asked on the board: the context's name (Connections) and its words (connection, connection kind,
-// resource, access, standing access, credential broker, git proxy, tool gateway). Event names below are proposed.
+// The context's name and words are settled (AGENTS.md, Connections). Event names below are proposed; stored names
+// (PermissionRequested, PermissionGranted, WorkspaceAdded) never change.
 
 diff accessOnDemand 'Access on demand: a task asks for what it needs' {
   description '''
@@ -10,7 +10,13 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
     team, a Notion page) when it finds it needs it; the project's own resources are granted at once, anything else is
     an ask to whoever answers for the agent. The agent then uses plain git and MCP: the git proxy and the tool gateway
     check the task's access and add a short-lived credential on the way out. No secret enters the sandbox; the thread
-    token is added on the pool host. Access ends with the task. The open decisions are on the board.
+    token is added on the pool host. Access ends with the task.
+    Decided on 13 December 2026: 1 a context of its own, Connections; 2 the project's own resources without asking,
+    anything else asks; 3 until the task ends, or for the project when a lead says so; 4 act as the connection, a
+    person's own account only through their own connection; 5 plain git and MCP through the gateways, plus
+    cowork_find_resources and cowork_request_access; 6 the git proxy on the server, the pool's mirror a cache later;
+    7 connection kinds built in behind one interface (a git host kind, GitHub first; one MCP-with-OAuth kind);
+    8 the pool host adds the thread token; 9 the podman pool defaults to gVisor; 10 git on demand first, then Linear.
   '''
 
   remove {

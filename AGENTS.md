@@ -128,6 +128,7 @@ before using it.
 | **Agents** | who an agent is and who answers for it | agent, team agent, personal agent, owner (a personal agent's), who answers, instructions, harness command, agent folder, ask, task |
 | **Projects** | the work an agent may touch | project, lead, contributor, repository, folder, branch, network list, budget |
 | **Sandboxing** | where a thread's harness runs | pool (its kind: podman, Kubernetes, …; online or offline), pool protocol, sandbox (offline, lost), sandbox template, thread token, egress proxy, start afresh |
+| **Connections** | what CoWork may act on outside, for whom, and for how long | connection, connection kind, resource, access, standing access, credential broker, git proxy, tool gateway |
 | **Runners** | running harness sessions | runner (the process, on a machine or in a sandbox), machine, harness session, workspace (a thread's), adapter (ACP) |
 | **Artifacts** | what agents show | artifact, version, page, canvas, canvas kind, canvas package, viewer, canvas service, action |
 | **Voice** | talking live | voice channel, call, room |
@@ -164,6 +165,14 @@ before using it.
     (offered, accepted, refused, working, waiting on an ask, done). Not a harness session (the running side, Runners)
     and not a thread (Conversation's). A refused mention is a task that never started. The verbs stay "give work" and
     "takes work from".
+  - **Connections words** (settled 13 December 2026, `docs/architecture/event-model/access-on-demand.html`): a
+    **connection** is CoWork's link to an account outside (the server's, added by an admin; a project's, by a lead; or a
+    person's own), of one **connection kind** (a git host kind, GitHub first; one MCP-with-OAuth kind for Linear, Notion,
+    HubSpot). A **resource** is one thing a connection reaches: a repository, a Linear team, a Notion page. **Access** is
+    one task's permission to use one resource, read or write, through one connection, until the task ends; **standing
+    access** is what a project's agents get without asking (its own resources). The **credential broker** hands out
+    short-lived credentials, never the secret; the **git proxy** and the **tool gateway** check a task's access and add
+    them on the way out. A sandbox never holds a repository or tool credential.
 - **Stored names stay.** Event types and their values (`RunnerEnrolled`, `PoolCreated`, `placement: "pool"`, a role
   of `"member"`) are never rewritten: map them to the settled word where they're read. Anything deployed runners and
   pools send (hub addresses, enrol routes, JSON fields, the CLI) keeps its old name as an alias for at least a release.
@@ -228,6 +237,8 @@ change to CoWork itself:
 - **Harnesses:** behind the runner's adapter (rule 1 above).
 - **Sign-in:** any standard OIDC provider, nothing vendor-specific.
 - **Models:** through the model gateway; sandboxes never hold a model provider's key.
+- **Outside services:** through connection kinds behind one interface (a git host kind, an MCP-with-OAuth kind); no
+  vendor's name in the server, and no credential in a sandbox.
 
 When a change would put a pool kind's, harness's or vendor's name into the server, the web app or the contracts, stop:
 the contract is missing something. Add it to the contract (with a version and a feature flag) instead.
