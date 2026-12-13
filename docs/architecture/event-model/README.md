@@ -9,6 +9,7 @@ and automations a flow has. The diff shows which parts and contracts change. Eac
 | [mention-becomes-a-task.html](mention-becomes-a-task.html) | Rosa mentions @researcher, to its first prompt and her reading the answer | `tasksFromMentions` | agreed 13 December 2026, not built |
 | [canvas-frame-kind.html](canvas-frame-kind.html) | A lead enables Plan, researcher opens a plan, Rosa ticks a step, researcher reads it | `pluggableCanvas` | decided 12 December 2026, refreshed 13 December 2026, not built |
 | [canvas-service-action.html](canvas-service-action.html) | researcher merges a pull request through a canvas service, after Alex allows it | `pluggableCanvas` | decided 12 December 2026, refreshed 13 December 2026, not built |
+| [access-on-demand.html](access-on-demand.html) | builder needs a repository it doesn't have: it asks, Rosa allows it, it clones and pushes, and the access ends with the task | `accessOnDemand` | proposed 13 December 2026, decisions open |
 
 ## How a board is laid out
 
