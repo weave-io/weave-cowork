@@ -1,6 +1,7 @@
 // Connections: what CoWork may act on outside, for whom, and for how long (AGENTS.md, the Connections words; decided 13 December 2026,
 // docs/architecture/event-model/access-on-demand.html). Built so far: the company's connections, each of one connection kind behind one
-// interface (GitHub's app first), and access per task with its asks. The gateways are still the planned change proposals/access-on-demand.c4.
+// interface (GitHub's app first), access per task with its asks, the credential broker and the git proxy. The tool gateway and outside tools
+// are still the planned change proposals/access-on-demand.c4.
 
 model {
   extend cowork {
@@ -49,7 +50,7 @@ model {
         }
         perTask = part 'Access per task' {
           #projection
-          description 'granted, asking, refused, ended, per task and resource: task_access (AccessProjection, inline); the thread’s header shows it (TaskAccessView)'
+          description 'granted, asking, refused, ended, per task and resource, and the branches it pushed: task_access, task_pushes (AccessProjection, inline); what the git proxy checks and the thread’s header shows (TaskAccessView)'
         }
         waiting = part 'Access waiting for an answer' {
           #projection
@@ -66,6 +67,18 @@ model {
         accessEnds = part 'Access ends' {
           #automation
           description 'a task over or a connection removed: End access for what it covered (AccessAutomations)'
+        }
+      }
+
+      broker = part 'Credential broker' {
+        description "a short-lived credential for one resource and level, from the connection's kind (GitHub: an installation token narrowed to the repository and contents read or write, an hour); never the secret; used again until five minutes before it ends (CredentialBroker.cs)"
+      }
+
+      gitProxy = part 'Git proxy' {
+        description 'git smart HTTP for the repositories of any git host kind at /git/{host}/{owner}/{repo}, through server.sock: fetch with read, push with write, only to refs/heads/cowork/<thread>, no deletes, no tags; a miss is Request access, answered 403 with whom CoWork asked; never a 401 (GitProxy.cs)'
+        recordPush = part 'Record push' {
+          #command
+          description 'BranchPushed: repository, branch, commit, task, and whom the agent worked for'
         }
       }
     }
@@ -122,4 +135,28 @@ model {
   cowork.connections.access.accessEnds -> cowork.connections.access.endAccess 'End access'
   cowork.connections.access.endAccess -> cowork.events 'AccessEnded'
   cowork.web.conversationScreens -> cowork.connections.access.perTask 'the access chip: what an agent may reach in this task (thread-updated)'
+
+  // git, on demand
+  harness -[contract]-> cowork.connections.gitProxy 'git' {
+    technology 'git smart HTTP: 127.0.0.1:3129/git/{host}/{path}; the runner sets url.insteadOf, so https://github.com/… goes there'
+    description 'The harness runs plain git clone, fetch and push, and holds no repository credential.'
+  }
+  cowork.runners.runner.gitThroughCoWork -> cowork.runners.runner.loopback 'git to 127.0.0.1:3129/git'
+  cowork.sandboxing.egress.serverSock -> cowork.connections.gitProxy 'git, with the thread token added'
+  cowork.connections.gitProxy -> cowork.sandboxing.sandboxes.threadTokens 'which task?'
+  cowork.connections.gitProxy -> cowork.connections.access.perTask 'may it fetch, or push?'
+  cowork.connections.gitProxy -[contract]-> cowork.connections.access.requestAccess 'no access yet: Request access' {
+    technology 'command RequestAccess(thread, agent, resource, level, why, cause git), CoWork.Contracts/Commands.cs'
+  }
+  cowork.connections.gitProxy -> cowork.connections.broker 'a token for this repository and level'
+  cowork.connections.gitProxy -[contract]-> repoHost 'fetch, push, with the short-lived token' {
+    technology 'git smart HTTP, basic auth x-access-token:<installation token>'
+  }
+  cowork.connections.gitProxy.recordPush -> cowork.events 'BranchPushed'
+  cowork.events.inlineProjections -> cowork.connections.access.perTask 'BranchPushed'
+  cowork.connections.broker -> cowork.connections.connectionList.kinds 'mint for one resource and level'
+  cowork.sandboxing.sandboxes.scheduler -> cowork.connections.connectionList.reach "the repository hosts the company's connections serve (SandboxSpec.GitHosts)"
+  cowork.web.projectScreens -[contract]-> cowork.connections.connectionList.reach 'Add a repository: what the company’s connections reach' {
+    technology 'HTTP GET /api/projects/{id}/repositories/available'
+  }
 }

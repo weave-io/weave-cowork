@@ -28,6 +28,9 @@ model {
         loopback = part 'Loopback forwarder' {
           description 'inside a sandbox: 127.0.0.1:3129 to server.sock, 3128 to proxy.sock (Egress.cs)'
         }
+        gitThroughCoWork = part 'Git through CoWork' {
+          description "inside a sandbox: git's url.<127.0.0.1:3129/git/{host}/>.insteadOf https://{host}/ for each repository host the company's connections serve (COWORK_GIT_HOSTS, from SandboxSpec.GitHosts), and the agent as committer (GitThroughCoWork.cs)"
+        }
         workspaceView = part 'Workspace view' {
           description 'what the server may ask about a thread’s workspace, for the canvas kinds that show it. Changes: the workspace against its branch base (commits, edits, new files; not what .gitignore ignores), through a copy of the index so the workspace is untouched, with size limits; it finds the workspace again after a restart without making one (WorkspaceChangesReader.cs, Workspaces.Find)'
           previewRelay = part 'Preview relay' {

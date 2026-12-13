@@ -15,7 +15,11 @@ model {
           description 'members of a project; at least one lead'
         }
         folders = part 'Repositories and folders' {
-          description 'what a thread may work in; FolderFor()'
+          description "what a thread may work in; FolderFor(). A repository's Start threads with it (RepositoryStartChanged): off, a thread starts with an empty workspace"
+        }
+        startThreads = part 'Start threads with it' {
+          #command
+          description 'PUT /api/projects/{id}/folders/{folderId}/start: RepositoryStartChanged, leads and admins'
         }
         grants = part 'Project agents' {
           description 'agents enabled in the project, and who they take work from: the owner or the members'

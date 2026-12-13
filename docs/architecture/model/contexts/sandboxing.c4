@@ -100,7 +100,7 @@ model {
     technology 'SignalR /hubs/pool; POST /api/pools/enrol; CoWork.Contracts'
     description '''
       Enrol: PoolEnrolRequest, PoolEnrolResponse (pool id, name, token, server id).
-      Server to pool: CreateSandbox, ResumeSandbox (a SandboxSpec: template, workspace, limits, egress policy, thread token), SuspendSandbox, DeleteSandbox, AllowEgress, Revoked.
+      Server to pool: CreateSandbox, ResumeSandbox (a SandboxSpec: template, workspace, limits, egress policy, thread token, the repository hosts git goes to through the git proxy), SuspendSandbox, DeleteSandbox, AllowEgress, Revoked.
       Pool to server: Hello (PoolHello: slots, memory, what it runs, and the runtime its sandboxes run on, runsc or crun; optional, so older pools and servers keep working), Report (SandboxStateReport), EgressRefused. The pool connects out; nothing connects in.
     '''
     link https://github.com/weave-io/weave-cowork/blob/main/src/CoWork.Contracts/Protocol.cs 'Protocol.cs'

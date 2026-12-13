@@ -44,6 +44,9 @@ model {
   // Connections reading Conversation's tables
   cowork.connections.access.requestAccess -[crossing]-> cowork.conversation.threads.threadProjection "reads threads, channels, open_turns: a task's project, branch, turn, and whether it's resolved"
   cowork.connections.access.perTask -[crossing]-> cowork.conversation.threads.threadProjection "TaskAccessView reads posts: whom an ask waits for"
+  cowork.connections.gitProxy -[crossing]-> cowork.conversation.threads.threadProjection "reads threads.slug: the thread's branch, the only one a push may update"
+  cowork.sandboxing.sandboxes.scheduler -[crossing]-> cowork.connections.connectionList.reach "reads connections: the repository hosts a sandbox's git goes to through the git proxy"
+  cowork.projects.projectList.settingsPage -[crossing]-> cowork.connections.connectionList.reach "reads connections: which repositories are on a connection's host, and the network list's note"
 
   // CoWork tools
   cowork.tools.channelCheck -[crossing]-> cowork.projects.projectList 'the channel_audience view'
