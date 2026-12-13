@@ -5,9 +5,10 @@
 // and looks at the thread's full view; Sam looks at it too → researcher writes a page with its CSS and an SVG chart and calls cowork_show: the
 // canvas opens by itself for Rosa, who started the thread, with the page, its stylesheet and its image; Sam gets the card, and opening it shows
 // him the same artifact → researcher shows a markdown document and a CSV table in the same thread: each opens in its own tab for Rosa and is
-// drawn by its own viewer → researcher opens a plan, "Q1 launch" (cowork_canvas_kinds, cowork_canvas_open, a first cowork_canvas_read); Rosa
-// ticks a step and Sam reads it ticked; researcher's next cowork_canvas_read says what Rosa changed since → screenshots of each, dark and
-// light, for Rosa and for Sam.
+// drawn by its own viewer → researcher opens a plan, "Q1 launch" (cowork_canvas_kinds, cowork_canvas_open, a first cowork_canvas_read): it
+// opens by itself for Rosa, drawn by Plan's own page in the sandboxed frame through the canvas SDK; Sam opens its card; Rosa ticks a step in
+// the frame and Sam sees it at once; researcher's next cowork_canvas_read says what Rosa changed since → screenshots of each, dark and light,
+// for Rosa and for Sam, and the plan on a phone.
 // A later slice adds a scenario to scripted_canvas_agent.py and a step here that asks for it ("canvas:<scenario>").
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas.mjs
 //   PORT (default 5888), SHOTS_DIR (default docs/screens/canvas/), COWORK_CONFIGURATION (default Debug); build web/ and the server and runner first.
@@ -38,6 +39,17 @@ async function canvasPage(p, theme = 'dark') {
   await f.waitForFunction(bg => getComputedStyle(document.body).backgroundColor === bg, PAGE_BACKGROUND[theme])
   return f
 }
+/** The plan's card in the thread, and its page in the canvas's frame once it's drawn and follows CoWork's theme (the canvas SDK's colours). */
+let plan = null
+const planCard = (p) => p.locator(`${threadView} [data-testid=canvas-card][data-canvas="${plan}"]`)
+const PLAN_BACKGROUND = { dark: 'rgb(27, 27, 32)', light: 'rgb(255, 255, 255)' }
+async function planFrame(p, theme = 'dark') {
+  const f = await (await p.waitForSelector(`[data-testid=canvas][data-canvas="${plan}"] [data-testid=canvas-frame]`)).contentFrame()
+  await f.waitForSelector('[data-testid=plan-step]')
+  await f.waitForFunction(bg => getComputedStyle(document.body).backgroundColor === bg, PLAN_BACKGROUND[theme])
+  return f
+}
+const PHONE = { width: 390, height: 844 }, DESKTOP = { width: 1440, height: 860 }
 /** researcher's turn for `prompt` ended: its last words are in the thread. */
 const answered = (p, words) => p.waitForSelector(`${threadView} [data-post]:has-text("${words}")`, { timeout: 60000 })
 const published = (thread) => cw.sql(`select data from events where type='ArtifactPublished' and stream_id='thread-${thread}' order by position`).map(([d]) => JSON.parse(d))
@@ -121,15 +133,31 @@ try {
   const words = await cardOf(s, 'Refunds this week').locator('[data-testid=artifact-meta]').textContent()
   expect(/^table · v1/.test(clean(words)), `Sam's card for the CSV file says what it is in words: ${clean(words)}`)
 
-  // --- a plan: researcher opens "Q1 launch" beside the thread; Rosa ticks a step and Sam reads it; researcher's next read says what she changed ---
+  // --- a plan: researcher opens "Q1 launch" beside the thread, and it opens by itself for Rosa; Sam opens its card; Rosa ticks a step in the
+  //     plan's own page and Sam sees it at once; researcher's next read says what she changed ---
   await r.fill(`${threadView} [data-testid=composer]`, 'Keep a plan for the Q1 launch so Sam and I can tick things off (canvas:open-plan)'); await r.keyboard.press('Enter')
   await answered(r, 'The plan Q1 launch is beside the thread')
-  const [[planStream, planVersion, plan]] = cw.sql(`select stream_id, version, json_extract(data,'$.canvasId') from events where type='CanvasOpened'`)
+  const [[planStream, planVersion, planId]] = cw.sql(`select stream_id, version, json_extract(data,'$.canvasId') from events where type='CanvasOpened'`)
+  plan = planId
   expect(planStream === `canvas-${plan}` && planVersion === 1, `cowork_canvas_kinds and cowork_canvas_open through the runner's MCP relay: CanvasOpened, version 1 of its own stream, ${planStream}`)
-  const tick = await r.evaluate(async id => (await fetch(`/api/canvases/${id}/state`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ifVersion: 1, patch: [{ op: 'replace', path: '/steps/1/done', value: true }] }) })).status, plan)
-  const samReads = await s.evaluate(async id => (await fetch(`/api/canvases/${id}`)).json(), plan)
-  expect(tick === 200 && samReads.version === 2 && samReads.state.steps[1].done === true, `Rosa ticks "${samReads.state.steps[1].text}" (version 2), and Sam reads it ticked`)
+  const rp = await planFrame(r)
+  const rosaSees = await rp.$$eval('[data-testid=plan-step]', ss => ss.map(x => [x.querySelector('.st').textContent, x.getAttribute('aria-checked')]))
+  expect(rosaSees.length === 4 && rosaSees[0][1] === 'true' && clean(await rp.textContent('[data-testid=plan-progress]')).startsWith('1 of 4 done'),
+    `the plan opened by itself for Rosa, who started the thread, drawn by Plan's own page in the frame: ${rosaSees.map(([t, c]) => `${c === 'true' ? '☑' : '☐'} ${t}`).join('; ')}`)
+  const planTab = await r.$eval(`[data-testid=canvas-tab][data-canvas="${plan}"]`, t => [t.getAttribute('data-kind'), t.querySelector('[data-testid=kind-chip]').textContent.trim()])
+  expect(planTab[0] === 'plan' && planTab[1] === 'plan' && new URL(r.url()).searchParams.get('canvas') === String(plan),
+    `its tab is a plan, beside the artifacts' tabs, and the address says ?canvas=${plan}`)
+  await planCard(s).waitFor()
+  expect(clean(await planCard(s).locator('[data-testid=canvas-card-meta]').textContent()).startsWith('plan · v1'), `Sam gets the plan's card in the thread: ${clean(await planCard(s).locator('[data-testid=canvas-card-meta]').textContent())}`)
+  await planCard(s).locator('[data-testid=canvas-card-open]').click()
+  const sp = await planFrame(s)
+  await rp.click('[data-testid=plan-step]:nth-child(2)')
+  await rp.waitForSelector('[data-testid=plan-step]:nth-child(2)[aria-checked=true]')
+  await sp.waitForSelector('[data-testid=plan-step]:nth-child(2)[aria-checked=true]')
+  const ticked = cw.sql(`select version, actor_id = (select id from members where handle='rosa') from events where type='CanvasStateChanged'`)
+  expect(ticked.length === 1 && ticked[0][0] === 2 && ticked[0][1] === 1 && clean(await sp.textContent('[data-testid=plan-progress]')).startsWith('2 of 4 done')
+    && await s.getAttribute('[data-testid=canvas]', 'data-version') === '2',
+    'Rosa ticks "Tax rounding" in the plan (CanvasStateChanged, version 2, as Rosa), and Sam sees it ticked at once, at version 2')
   await r.fill(`${threadView} [data-testid=composer]`, 'What changed in the plan since you last looked? (canvas:read-plan)'); await r.keyboard.press('Enter')
   const told = clean(await (await answered(r, 'Since I last read the plan')).textContent())
   expect(/version 2, by Rosa: replace \/steps\/1\/done: true/.test(told), `researcher's next cowork_canvas_read says what Rosa changed since its last read: "${told}"`)
@@ -143,11 +171,26 @@ try {
       if (name === 'page') await canvasPage(r, theme)
       await shot(r, `rosa-${name}-${theme}`)
     }
-    await inTheme(s, theme); await canvasFor(s, page.artifactId); await canvasPage(s, theme)
+    await planCard(r).locator('[data-testid=canvas-card-open]').click(); await planFrame(r, theme)
+    await shot(r, `rosa-plan-${theme}`)
+    await inTheme(s, theme)
+    await cardOf(s, 'Tax APIs compared').locator('[data-testid=artifact-open]').click(); await canvasFor(s, page.artifactId); await canvasPage(s, theme)
     await shot(s, `sam-page-${theme}`)
+    await planCard(s).locator('[data-testid=canvas-card-open]').click(); await planFrame(s, theme)
+    await shot(s, `sam-plan-${theme}`)
+    // on a phone the canvas fills the screen, with a back button
+    await s.setViewportSize(PHONE); await s.waitForSelector('[data-testid=canvas-back]'); await planFrame(s, theme)
+    await shot(s, `sam-plan-phone-${theme}`)
+    await s.setViewportSize(DESKTOP)
     await r.click('[data-testid=canvas-close]')
-    const planTools = r.locator(`${threadView} :text("Used 3 tools")`)
-    await planTools.click()          // the plan's tool rows, open: cowork_canvas_kinds, cowork_canvas_open, cowork_canvas_read (a reload closes them)
+    // the tool rows around the plan's card, open (a reload closes them): cowork_canvas_kinds before the card, cowork_canvas_open and _read after it
+    await r.evaluate(() => {
+      const card = document.querySelector('[data-testid=thread-view] [data-testid=canvas-card]')
+      const runs = [...document.querySelectorAll('[data-testid=thread-view] [data-testid=tool-run-summary]')]
+      const before = runs.filter(x => x.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1)
+      const after = runs.find(x => card.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING)
+      for (const x of [before, after]) x?.click()
+    })
     await r.locator(`${threadView} [data-post]:has-text("Since I last read the plan")`).scrollIntoViewIfNeeded()
     await shot(r, `rosa-plan-read-${theme}`)
   }

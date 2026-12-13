@@ -1,7 +1,8 @@
 // Live check: a plan canvas with a REAL harness. A scratch server, a real runner and OpenCode 2.4.1 (with the person's own Copilot sign-in when
 // it's there, tests/live/lib.mjs), and a model that has to find and use CoWork's canvas tools on its own: Rosa asks researcher, her personal
-// agent, to keep a plan for the Q1 launch → it opens one (cowork_canvas_kinds, cowork_canvas_open) → Rosa ticks "Tax rounding" → Rosa asks what
-// changed → it reads the plan again (cowork_canvas_read), which says Rosa ticked it since its last read, and says so in the thread.
+// agent, to keep a plan for the Q1 launch → it opens one (cowork_canvas_kinds, cowork_canvas_open), which opens by itself beside Rosa's thread →
+// Rosa ticks "Tax rounding" in the plan's frame → Rosa asks what changed → it reads the plan again (cowork_canvas_read), which says Rosa ticked
+// it since its last read, and says so in the thread.
 // What the model writes varies, so the check looks at the events and the plan, and prints the agent's answers for a person to read.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 PORT=5885 node tests/live/canvas-plan.mjs
 //   (build web/, the server and the runner first; SHOTS_DIR for the screenshots, default ~/.cache/cowork-tmp/canvas-plan-shots/)
@@ -67,12 +68,15 @@ try {
   ok(`it read the plan ${reads.length} time(s) in its first turn; it said: "${await lastAnswer()}"`)
   await r.screenshot({ path: `${SHOTS}opened.png` })
 
-  // --- Rosa ticks Tax rounding; the model reads the plan and says what changed ---
-  const current = await r.evaluate(async id => (await fetch(`/api/canvases/${id}`)).json(), plan.canvasId)
-  const i = current.state.steps.findIndex(s => /rounding/i.test(s.text))
-  const tick = await r.evaluate(async ([id, at, v]) => (await fetch(`/api/canvases/${id}/state`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ifVersion: v, patch: [{ op: 'replace', path: `/steps/${at}/done`, value: true }] }) })).status, [plan.canvasId, i, current.version])
-  expect(tick === 200, `Rosa ticks "${current.state.steps[i]?.text}" (version ${current.version + 1})`)
+  // --- the plan opened by itself for Rosa, drawn by Plan's page in the frame; she ticks Tax rounding there; the model reads it and says what changed ---
+  const frame = await (await r.waitForSelector(`[data-testid=canvas][data-canvas="${plan.canvasId}"] [data-testid=canvas-frame]`, { timeout: 20000 })).contentFrame()
+  await frame.waitForSelector('[data-testid=plan-step]')
+  const rounding = frame.locator('[data-testid=plan-step]', { hasText: /rounding/i }).first()
+  await rounding.click()
+  await frame.locator('[data-testid=plan-step][aria-checked=true]', { hasText: /rounding/i }).first().waitFor()
+  const ticked = events('CanvasStateChanged')
+  expect(ticked.length === 1, `Rosa ticks "${clean(await rounding.textContent())}" in the plan's frame (CanvasStateChanged, version ${ticked[0]?.[1]})`)
+  await r.screenshot({ path: `${SHOTS}ticked.png` })
   await r.fill(`${threadView} [data-testid=composer]`, 'I just ticked something in the plan. Read it and tell me what changed since you last read it.')
   await r.keyboard.press('Enter')
   await until('researcher\'s second turn to end', () => turnsEnded() >= 2)

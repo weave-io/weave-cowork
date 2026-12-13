@@ -11,9 +11,9 @@
 // A diff changes nothing until it is applied: each pull request that builds a slice applies its part.
 // Slice 1 is applied (13 December 2026): the canvas host, the kind and viewer registry and the native views in the web app, and the canvas
 // registry with the built-in Artifact kind and the Canvas kinds view in Artifacts, are in cowork.c4 and contexts/artifacts.c4 now.
-// Slice 2's server side is applied (13 December 2026): canvases on their own streams (Open canvas, Change canvas state, Close canvas, Canvas
-// state, Canvases in a thread, What each agent last read), the canvas API, frame kinds with Plan shipping with CoWork, and the four
-// cowork_canvas_* tools. Its frame (the package frame, the canvas SDK, the package files) follows in the next pull request.
+// Slice 2 is applied (13 December 2026): canvases on their own streams (Open canvas, Change canvas state, Close canvas, Canvas state,
+// Canvases in a thread, What each agent last read), the canvas API, frame kinds with Plan shipping with CoWork, the four cowork_canvas_*
+// tools, the package frame with the canvas SDK, and the package files. Packages that ship with CoWork are enabled everywhere until slice 3.
 // Slices: 1 registries in place of the kind switches (artifacts behind them); 2 canvases with their own streams, the cowork_canvas_* tools,
 // frame kinds, the canvas SDK and Plan (moved here from 3 on 13 December 2026, so slice 2 has a real demo); 3 installing and enabling
 // canvas packages, Diagram, and the custom Board; 4 Changes and Preview (the runner's workspace view); 5 the canvas protocol and service kinds.
@@ -40,21 +40,7 @@ diff pluggableCanvas 'Pluggable canvas' {
     is an optimisation, not a different flow.
   '''
   add {
-    // ── The browser: screens (the canvas host, the kind and viewer registry and the native views are built: slice 1) ──
-    extend cowork.web {
-      packageFrame = part 'Package frame' {
-        #proposed
-        description 'a frame kind’s view: runs in the browser on the artifact origin, iframe sandbox="allow-scripts", connect-src none; reaches nothing but the canvas host (slice 2)'
-        packageView = part 'Package view' {
-          #proposed
-          description 'the package’s own index.html and scripts; draws from the canvas state'
-        }
-        canvasSdk = part 'Canvas SDK' {
-          #proposed
-          description 'served with every frame kind: connect, onState, write, reply, attention, read'
-        }
-      }
-    }
+    // ── The browser: the canvas host, the kind and viewer registry, the native views (slice 1) and the package frame with the canvas SDK (slice 2) are built ──
 
     // ── Artifacts: canvases (built in slice 2: open, change, close, the canvas views and the canvas API; actions come in slice 5) ──
     extend cowork.artifacts.canvases {
@@ -110,12 +96,6 @@ diff pluggableCanvas 'Pluggable canvas' {
         description 'ServiceCanvas(manifest): checks against the schemas; Act() goes to the canvas service (slice 5)'
       }
     }
-    extend cowork.artifacts.origin {
-      packageFiles = part 'Package files' {
-        #proposed
-        description 'serves a frame kind’s files and the canvas SDK at signed addresses, in the same page sandbox (slice 2)'
-      }
-    }
 
     // ── Projects: which packages a project has ──
     extend cowork.projects.projectList {
@@ -152,25 +132,14 @@ diff pluggableCanvas 'Pluggable canvas' {
     }
 
     // Screens send commands and read views
-    person -> cowork.web.packageFrame.packageView 'works in a frame kind’s view'
-    cowork.web.packageFrame.packageView -> cowork.web.packageFrame.canvasSdk 'reads and writes the state'
-    cowork.web.packageFrame.canvasSdk -[contract]-> cowork.web.canvas.canvasHost 'canvas SDK' {
+    cowork.web.packageFrame.canvasSdk -[contract]-> cowork.web.canvas.canvasHost 'canvas SDK: read' {
       technology 'postMessage, from its own frame only'
-      description 'connect → { input, state, version, me, theme, can }; onState; write(patch, { ifVersion }); reply(text) into the composer, which the person sends; attention(label); read(artifact) only if the kind declares it'
+      description 'read(artifact): what the thread shows, only if the kind declares "reads" (slice 3)'
     }
-    cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.origin.packageFiles 'shows a frame kind, sandboxed' {
-      technology 'iframe sandbox="allow-scripts", GET /a/{signed}/{path}'
-      description 'Theme variables passed before the first paint, as pages get today.'
-    }
-    cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'canvases, state, actions' {
-      technology 'HTTP GET /api/threads/{id}/canvases, PATCH /api/canvases/{id}/state, POST /api/canvases/{id}/actions/{name}, DELETE /api/canvases/{id}'
-      description 'A state change carries the version it expects; a stale one gets 409 and nothing is overwritten.'
-    }
-    cowork.web.canvas.kindRegistry -[contract]-> cowork.artifacts.canvasApi 'kinds enabled here' {
-      technology 'HTTP GET /api/canvas-kinds'
+    cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'actions' {
+      technology 'HTTP POST /api/canvases/{id}/actions/{name}'
     }
     cowork.artifacts.canvasApi -> cowork.artifacts.canvases.requestAction 'Request action'
-    cowork.conversation.live.liveQueue -> cowork.web.canvas.canvasHost 'canvas events, as they commit'
     cowork.web.adminScreens -> cowork.artifacts.canvasPackages.installPackage 'Install canvas package'
     cowork.web.projectScreens -> cowork.projects.projectList.enablePackage 'Enable canvas package'
 

@@ -33,7 +33,7 @@ model {
         description 'set up the server, sign in, join with an invite (views/AuthCard.vue)'
       }
       conversationScreens = part 'Conversation screens' {
-        description 'PostItem, Composer, ThreadPanel, components/threads/*; sending.ts, reducer.ts'
+        description 'PostItem, Composer, ThreadPanel, components/threads/*, a canvas’s card (components/canvas/CanvasCard.vue); sending.ts, reducer.ts'
       }
       searchScreen = part 'Search' {
         description 'views/SearchView.vue, search.ts, modals/Mentions.vue'
@@ -45,15 +45,24 @@ model {
         description 'components/modals/*: people, invites, agents, pools, where agents run, server settings, audit'
       }
       canvas = part 'Canvas' {
-        description 'shown beside a thread; artifacts only, today; opens for whoever started the thread (artifacts.ts, canvas/*, components/canvas/*, components/artifacts/*)'
+        description 'shown beside a thread, of any canvas kind; a canvas new for whoever started the thread opens for them, from canvas-updated (artifacts.ts, canvases.ts, canvas/*, components/canvas/*, components/artifacts/*)'
         canvasHost = part 'Canvas host' {
-          description 'one host for every kind: tabs, versions, full screen, phone, the ask box; the tab’s canvas kind gives its title, chip, body, own buttons and what a reply quotes (components/canvas/CanvasHost.vue)'
+          description 'one host for every kind: tabs (kind + id), versions, full screen, phone, the ask box, ?a= and ?canvas= links; the tab’s canvas kind gives its title, chip, body, own buttons and what a reply quotes. Its end of the canvas SDK: FrameView answers only its own frame (components/canvas/CanvasHost.vue, FrameView.vue)'
         }
         kindRegistry = part 'Kind and viewer registry' {
-          description 'canvas kinds and viewers by declaration: which kind draws a tab, which viewer shows which file type, its chip and words (canvas/registry.ts, canvas/builtins.ts, canvas/artifact-kind.ts)'
+          description 'canvas kinds and viewers by declaration: which kind draws a tab, which viewer shows which file type, its chip and words; frame kinds from the server’s declarations (canvas/registry.ts, canvas/builtins.ts, canvas/artifact-kind.ts, canvas/frame-kind.ts)'
         }
         nativeViews = part 'Native views' {
           description 'built-in kinds drawn in CoWork’s look: the artifact viewers for a page, document, image, table, data, PDF, else the download (components/canvas/viewers/*, components/artifacts/ArtifactView.vue)'
+        }
+      }
+      packageFrame = part 'Package frame' {
+        description 'a frame kind’s view: runs in the browser on the artifact origin, iframe sandbox="allow-scripts", connect-src none; reaches nothing but the canvas host'
+        packageView = part 'Package view' {
+          description 'the package’s own page and scripts, drawn from the canvas state: Plan’s checklist (Canvas/Packages/plan/index.html, plan.js)'
+        }
+        canvasSdk = part 'Canvas SDK' {
+          description 'inline at the top of every frame kind’s page: connect, onState, write, reply, attention; the theme before the first paint (Canvas/Sdk/cowork-canvas.js)'
         }
       }
       voiceRoom = part 'Voice room' {

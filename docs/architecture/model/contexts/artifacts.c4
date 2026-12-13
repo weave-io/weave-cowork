@@ -70,6 +70,9 @@ model {
         pageKit = part 'Page kit' {
           description 'the font kit at /a/fonts/ and the light/dark script (PageKit.cs)'
         }
+        packageFiles = part 'Package files' {
+          description 'a frame kind’s page and files at signed addresses, /a/canvas/{package}~{version}~{expiry}~{hmac}/, in the same page sandbox, with the canvas SDK in the page (Canvas/CanvasFrames.cs)'
+        }
       }
     }
   }
@@ -84,6 +87,29 @@ model {
   cowork.web.canvas -> cowork.conversation.posts.postsApi 'asks the agent to change it, quoting the version'
   cowork.web.canvas.canvasHost -> cowork.web.canvas.kindRegistry 'which kind, which viewer'
   cowork.web.canvas.kindRegistry -> cowork.web.canvas.nativeViews 'built-in kinds'
+  cowork.web.canvas.kindRegistry -> cowork.web.packageFrame 'frame kinds'
+
+  // A frame kind: the package's page in the sandbox, the canvas SDK to the host, the host to the canvas API as the person
+  person -> cowork.web.packageFrame.packageView 'works in a frame kind’s view'
+  cowork.web.packageFrame.packageView -> cowork.web.packageFrame.canvasSdk 'reads and writes the state'
+  cowork.web.packageFrame.canvasSdk -[contract]-> cowork.web.canvas.canvasHost 'canvas SDK' {
+    technology 'postMessage, from its own frame only'
+    description 'connect → { input, state, version, me, theme, can, canvas }; onState; write(patch, { ifVersion }), a stale one rejected with the canvas as it is; reply(text) into the ask box, which the person sends; attention(label)'
+  }
+  cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.origin.packageFiles 'shows a frame kind, sandboxed' {
+    technology 'iframe sandbox="allow-scripts", GET /a/canvas/{signed}/{path}'
+    description 'Signed for 30 minutes; theme colours in #theme= before the first paint, then as a message.'
+  }
+  cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'canvases, state' {
+    technology 'HTTP GET /api/threads/{id}/canvases, GET /api/canvases/{id}, PATCH /api/canvases/{id}/state, DELETE /api/canvases/{id}'
+    description 'A state change carries the version it expects; a stale one gets 409 and nothing is overwritten.'
+  }
+  cowork.web.canvas.kindRegistry -[contract]-> cowork.artifacts.canvasApi 'the kinds this server has' {
+    technology 'HTTP GET /api/canvas-kinds'
+  }
+  cowork.conversation.live.realtime -> cowork.web.canvas.canvasHost 'canvas-updated: a new version for everyone who sees the thread; a canvas new for whoever started it opens for them'
+  cowork.artifacts.canvasRegistry.frameKinds -> cowork.artifacts.origin.packageFiles 'a frame kind’s files, from the packages that ship with CoWork'
+  cowork.events.inlineProjections -> cowork.conversation.threads.threadProjection 'CanvasOpened, CanvasStateChanged, CanvasClosed: a canvas’s card in its thread'
 
   cowork.tools.showTool -> cowork.artifacts.show 'Show()'
   cowork.artifacts.show -> cowork.runners.runnerHub 'CollectArtifact'
