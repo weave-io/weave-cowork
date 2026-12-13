@@ -1,0 +1,309 @@
+// Proposed, not decided (13 December 2026). Replaces the sandbox credentials proposal of 12 December. A diff changes
+// nothing until it is applied. Its board is docs/architecture/event-model/access-on-demand.html.
+// It builds on tasksFromMentions (a task is one agent's work in one thread): access belongs to a task.
+// Not settled yet, and asked on the board: the context's name (Connections) and its words (connection, connection kind,
+// resource, access, standing access, credential broker, git proxy, tool gateway). Event names below are proposed.
+
+diff accessOnDemand 'Access on demand: a task asks for what it needs' {
+  description '''
+    A sandbox no longer starts bound to one repository. A task asks for access to a resource (a repository, a Linear
+    team, a Notion page) when it finds it needs it; the project's own resources are granted at once, anything else is
+    an ask to whoever answers for the agent. The agent then uses plain git and MCP: the git proxy and the tool gateway
+    check the task's access and add a short-lived credential on the way out. No secret enters the sandbox; the thread
+    token is added on the pool host. Access ends with the task. The open decisions are on the board.
+  '''
+
+  remove {
+    // the mirror stops relying on the pool user's own git login
+    cowork.sandboxing.poolProcess.mirrors -> repoHost 'clone --mirror, fetch'
+    // no token inside the sandbox
+    cowork.sandboxing.poolProcess.startSandbox -> cowork.runners.runner 'podman run cowork-runner sandbox; thread token in its environment'
+  }
+
+  add {
+    extend cowork {
+      connections = context 'Connections' {
+        #proposed
+        description 'what CoWork may act on outside, for whom, and how long: connections, access per task, and the gateways that enforce it'
+
+        connectionList = part 'Connections' {
+          #proposed
+          description "CoWork's link to an account outside: the server's (an admin), a project's (a lead) or a person's own"
+          connect = part 'Connect, Disconnect' {
+            #proposed #command
+            description 'ConnectionAdded, ConnectionRemoved in connection-{id}: who, which kind, whose; never the secret'
+          }
+          kinds = part 'Connection kinds' {
+            #proposed
+            description 'one interface, so no vendor in the server: a git host kind (GitHub first, an app of CoWork’s) and an MCP-with-OAuth kind (Linear, Notion, HubSpot by configuration)'
+          }
+          reach = part 'What connections reach' {
+            #proposed #projection
+            description 'each live connection, whose it is, and how to ask its kind what it reaches'
+          }
+          secrets = store 'Connection secrets' {
+            #proposed
+            description "the app key and OAuth tokens, encrypted under the server's key ring like the model provider key"
+          }
+        }
+
+        access = part 'Access' {
+          #proposed
+          description 'one task may use one resource at one level (read or write) through one connection, until the task ends; its events in access-{thread}-{agent}'
+          requestAccess = part 'Request access' {
+            #proposed #command
+            description "AccessRequested. Standing access: AccessGranted at once. No connection reaches it: AccessRefused, and a lead is asked to connect one"
+          }
+          decideAccess = part 'Decide access' {
+            #proposed #command
+            description 'from the answer to its ask: AccessGranted (until the task ends) or AccessRefused'
+          }
+          endAccess = part 'End access' {
+            #proposed #command
+            description 'AccessEnded: the task is done, the thread resolved, or the connection removed'
+          }
+          standing = part 'Standing access' {
+            #proposed #projection
+            description "the project's own resources, granted without asking: built from Projects' WorkspaceAdded, WorkspaceRemoved and its connections"
+          }
+          perTask = part 'Access per task' {
+            #proposed #projection
+            description 'granted, waiting, refused, ended, per task and resource; what the gateways check and the thread shows'
+          }
+          waiting = part 'Access waiting for an answer' {
+            #proposed #projection
+            description 'requests that need an ask, and the answers to them'
+          }
+          accessAsks = part 'Access asks' {
+            #proposed #automation
+            description 'for each request that needs an answer: Ask whoever answers for the agent (the connection’s owner, when it is a person’s own)'
+          }
+          accessDecisions = part 'Access decisions' {
+            #proposed #automation
+            description 'an answered access ask: Decide access'
+          }
+          accessEnds = part 'Access ends' {
+            #proposed #automation
+            description 'a task done, a thread resolved or a connection removed: End access for what it covered'
+          }
+        }
+
+        broker = part 'Credential broker' {
+          #proposed
+          description "a short-lived credential for one resource and level, from the connection's kind (a repository host's one-hour token, a refreshed OAuth token); never the secret itself"
+        }
+
+        gitProxy = part 'Git proxy' {
+          #proposed
+          description 'git smart HTTP for any repository host, through server.sock: fetch with read access, push with write access to the task’s branch only; a miss is Request access'
+          recordPush = part 'Record push' {
+            #proposed #command
+            description 'BranchPushed: repository, branch, commit, task'
+          }
+        }
+
+        toolGateway = part 'Tool gateway' {
+          #proposed
+          description "outside tools as MCP servers, one per connection, in front of the tool's own hosted server; a miss is Request access"
+          recordCall = part 'Record tool call' {
+            #proposed #command
+            description 'OutsideToolCalled: agent, on whose behalf, task, tool; no secrets'
+          }
+        }
+      }
+    }
+
+    extend cowork.tools {
+      findResources = part 'cowork_find_resources' {
+        #proposed
+        description "asks the connections this task may use what they reach: repositories, teams, pages"
+      }
+      requestAccessTool = part 'cowork_request_access' {
+        #proposed
+        description 'resource, level, why: Request access for this task'
+      }
+    }
+
+    extend cowork.web {
+      connectionsScreen = part 'Connections screen' {
+        #proposed
+        description "connect GitHub, Linear, Notion …: your own, a project's (a lead), the server's (an admin)"
+      }
+    }
+
+    extend cowork.sandboxing.egress {
+      hostToken = part 'Thread token on the host side' {
+        #proposed
+        description "server.sock adds the sandbox's thread token to what it forwards; nothing inside the sandbox holds it"
+      }
+    }
+
+    outsideTools = external 'Outside tools' {
+      #proposed
+      description 'Linear, Notion, HubSpot …: each runs a hosted MCP server with OAuth'
+    }
+
+    // Connecting
+    cowork.web.connectionsScreen -[contract]-> cowork.connections.connectionList.connect 'Connect, Disconnect (proposed)' {
+      technology 'HTTP GET /api/connections/{kind}/authorize, GET /api/connections/callback, DELETE /api/connections/{id}'
+      description "The browser does the OAuth or the app install; the server keeps the tokens. Whose connection it is comes from the caller's role, never the body."
+    }
+    cowork.connections.connectionList.connect -> cowork.connections.connectionList.kinds 'authorize, exchange the code'
+    cowork.connections.connectionList.connect -> cowork.connections.connectionList.secrets 'tokens, encrypted'
+    cowork.connections.connectionList.connect -> cowork.events 'ConnectionAdded, ConnectionRemoved'
+    cowork.events.inlineProjections -> cowork.connections.connectionList.reach 'ConnectionAdded, ConnectionRemoved'
+    cowork.connections.connectionList.kinds -[contract]-> repoHost 'a repository host kind (proposed)' {
+      technology 'GitHub first: app installation, POST /app/installations/{id}/access_tokens with repositories and permissions'
+      description 'Other hosts (GitLab, Azure DevOps) are other kinds behind the same interface.'
+    }
+    cowork.connections.connectionList.kinds -[contract]-> outsideTools 'MCP with OAuth (proposed)' {
+      technology 'OAuth 2.1 code + PKCE, refresh, resource indicators (RFC 8707); MCP over HTTP'
+    }
+
+    // Finding and asking
+    cowork.tools.findResources -> cowork.connections.connectionList.reach 'which connections may this task use?'
+    cowork.tools.findResources -> cowork.connections.connectionList.kinds 'what do they reach? (a query, no events)'
+    cowork.tools.requestAccessTool -[contract]-> cowork.connections.access.requestAccess 'Request access (proposed)' {
+      technology 'command RequestAccess(task, resource, level, why, cause), CoWork.Contracts'
+      description 'From an agent’s tool call, or from a gateway when a task reaches for something it has no access to.'
+    }
+    cowork.connections.access.requestAccess -> cowork.connections.access.standing "the project's own?"
+    cowork.connections.access.requestAccess -> cowork.connections.connectionList.reach 'does a connection reach it?'
+    cowork.connections.access.requestAccess -> cowork.events 'AccessRequested, AccessGranted, AccessRefused'
+    cowork.events.inlineProjections -> cowork.connections.access.standing "Projects' WorkspaceAdded, WorkspaceRemoved; ConnectionAdded"
+    cowork.events.inlineProjections -> cowork.connections.access.perTask 'AccessRequested, AccessGranted, AccessRefused, AccessEnded'
+    cowork.events.inlineProjections -> cowork.connections.access.waiting 'AccessRequested, PermissionRequested, PermissionGranted, PermissionDenied'
+
+    // The ask
+    cowork.connections.access.accessAsks -> cowork.connections.access.waiting 'requests with no ask yet'
+    cowork.connections.access.accessAsks -[contract]-> cowork.conversation.dispatcher.asks 'Ask (proposed)' {
+      technology 'command Ask(thread, who answers, question, options, cause), CoWork.Contracts'
+      description 'The asks that exist today, opened by another context: answered by PermissionGranted or PermissionDenied.'
+    }
+    cowork.connections.access.accessDecisions -> cowork.connections.access.waiting 'answered, not decided'
+    cowork.connections.access.accessDecisions -> cowork.connections.access.decideAccess 'Decide access'
+    cowork.connections.access.decideAccess -> cowork.events 'AccessGranted, AccessRefused'
+
+    // The end
+    cowork.events.inlineProjections -> cowork.connections.access.perTask 'ThreadResolved, ConnectionRemoved'
+    cowork.connections.access.accessEnds -> cowork.connections.access.perTask 'granted, and its task is over'
+    cowork.connections.access.accessEnds -> cowork.connections.access.endAccess 'End access'
+    cowork.connections.access.endAccess -> cowork.events 'AccessEnded'
+
+    // Git, on demand
+    harness -[contract]-> cowork.connections.gitProxy 'git (proposed)' {
+      technology 'git smart HTTP: 127.0.0.1:3129/git/{host}/{path}; the runner sets url.insteadOf, so https://github.com/… goes there'
+      description 'The harness runs plain git clone, fetch and push, and holds no repository credential.'
+    }
+    cowork.sandboxing.egress.serverSock -> cowork.connections.gitProxy 'git'
+    cowork.connections.gitProxy -> cowork.sandboxing.sandboxes.threadTokens 'which task?'
+    cowork.connections.gitProxy -> cowork.connections.access.perTask 'may it fetch, or push to this branch?'
+    cowork.connections.gitProxy -> cowork.connections.access.requestAccess 'no access yet: Request access'
+    cowork.connections.gitProxy -> cowork.connections.broker 'a token for this repository and level'
+    cowork.connections.gitProxy -> repoHost 'fetch, push, with the short-lived token'
+    cowork.connections.gitProxy.recordPush -> cowork.events 'BranchPushed'
+
+    // Outside tools, on demand
+    harness -[contract]-> cowork.connections.toolGateway 'outside tools (proposed)' {
+      technology 'MCP over HTTP: POST /connections/{connection}/mcp, through 127.0.0.1:3129; listed in ACP session/new beside CoWork tools'
+    }
+    cowork.sandboxing.egress.serverSock -> cowork.connections.toolGateway 'outside tool calls'
+    cowork.connections.toolGateway -> cowork.connections.access.perTask 'may it read, or write?'
+    cowork.connections.toolGateway -> cowork.connections.access.requestAccess 'no access yet: Request access'
+    cowork.connections.toolGateway -> cowork.connections.broker 'a token for this connection'
+    cowork.connections.toolGateway -[contract]-> outsideTools 'MCP (proposed)' {
+      technology "MCP over HTTP to the tool's hosted server, with the short-lived token"
+    }
+    cowork.connections.toolGateway.recordCall -> cowork.events 'OutsideToolCalled'
+
+    // The broker
+    cowork.connections.broker -> cowork.connections.connectionList.kinds 'mint for one resource and level'
+    cowork.connections.broker -> cowork.connections.connectionList.secrets 'the key or refresh token'
+
+    // The sandbox holds no secret
+    cowork.sandboxing.poolProcess.startSandbox -> cowork.runners.runner 'podman run cowork-runner sandbox; no secret inside'
+    cowork.sandboxing.poolProcess.startSandbox -> cowork.sandboxing.egress.hostToken "the sandbox's thread token, kept on the host"
+    cowork.sandboxing.egress.hostToken -> cowork.sandboxing.egress.serverSock 'added to each request and the hub connection'
+    cowork.sandboxing.sandboxes.scheduler -> cowork.connections.access.standing 'what the workspace starts with, if anything'
+    cowork.sandboxing.poolProcess.mirrors -> cowork.connections.gitProxy 'a cache: fetched through the git proxy'
+  }
+
+  views {
+    dynamic view repositoryOnDemand {
+      title 'A task needs a repository it doesn’t have (proposed)'
+      description 'Rosa asks @builder to fix LUM-142 from Linear. builder reads the issue, finds the work is in lumen-labs/checkout-app, asks for it, and pushes a branch.'
+      harness -> cowork.connections.toolGateway 'tools/call linear_get_issue LUM-142'
+      cowork.connections.toolGateway -> cowork.connections.access.perTask "Linear's Checkout team: standing access, read"
+      cowork.connections.toolGateway -> outsideTools 'read the issue, as the project'
+      harness -> cowork.tools.findResources '"checkout-app"'
+      cowork.tools.findResources -> cowork.connections.connectionList.kinds 'Lumen Labs on GitHub reaches lumen-labs/checkout-app'
+      harness -> cowork.tools.requestAccessTool 'checkout-app, write, "the fix for LUM-142"'
+      cowork.tools.requestAccessTool -> cowork.connections.access.requestAccess 'Request access'
+      cowork.connections.access.requestAccess -> cowork.connections.access.standing 'not the project’s own'
+      cowork.connections.access.requestAccess -> cowork.events 'AccessRequested: needs an answer'
+      cowork.connections.access.accessAsks -> cowork.conversation.dispatcher.asks 'Ask Rosa: "builder wants to push to checkout-app"'
+      person -> cowork.web.conversationScreens 'Rosa allows it, for this task'
+      cowork.web.conversationScreens -> cowork.conversation.dispatcher.asks 'answer'
+      cowork.conversation.dispatcher.asks -> cowork.events 'PermissionGranted'
+      cowork.connections.access.accessDecisions -> cowork.connections.access.decideAccess 'Decide access'
+      cowork.connections.access.decideAccess -> cowork.events 'AccessGranted: write, until the task ends'
+      harness -> cowork.connections.gitProxy 'git clone https://github.com/lumen-labs/checkout-app'
+      cowork.connections.gitProxy -> cowork.connections.access.perTask 'write, granted'
+      cowork.connections.gitProxy -> cowork.connections.broker 'a one-hour token for checkout-app'
+      cowork.connections.gitProxy -> repoHost 'fetch, then push cowork/482'
+      cowork.connections.gitProxy.recordPush -> cowork.events 'BranchPushed'
+      cowork.connections.access.accessEnds -> cowork.connections.access.endAccess 'thread 482 resolved'
+      cowork.connections.access.endAccess -> cowork.events 'AccessEnded'
+    }
+
+    dynamic view connectTool {
+      title 'Connecting an outside tool (proposed)'
+      description "Alex, a lead of Checkout app, connects the project's Linear; Rosa connects her own."
+      person -> cowork.web.connectionsScreen 'Alex connects Linear for Checkout app'
+      cowork.web.connectionsScreen -> cowork.connections.connectionList.connect 'GET /api/connections/linear/authorize'
+      cowork.connections.connectionList.connect -> cowork.connections.connectionList.kinds 'MCP with OAuth: authorize'
+      cowork.connections.connectionList.kinds -> outsideTools 'OAuth in his browser, code + PKCE'
+      cowork.connections.connectionList.connect -> cowork.connections.connectionList.secrets 'tokens, encrypted'
+      cowork.connections.connectionList.connect -> cowork.events "ConnectionAdded: Checkout app's, Linear"
+      cowork.events.inlineProjections -> cowork.connections.access.standing "Linear's Checkout team, read, for the project's agents"
+    }
+
+    dynamic view sandboxStartsClean {
+      title 'A sandbox starts with no secret inside (proposed)'
+      description 'The workspace starts empty, or with the project’s own repository fetched with a short-lived token; the thread token stays on the pool host.'
+      cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.sandboxes.threadTokens 'a token for this start'
+      cowork.sandboxing.sandboxes.scheduler -> cowork.connections.access.standing 'start with checkout-app? (if the project says so)'
+      cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.pools.poolHub 'CreateSandbox'
+      cowork.sandboxing.pools.poolHub -> cowork.sandboxing.poolProcess.poolLink 'over the pool protocol'
+      cowork.sandboxing.poolProcess.poolLink -> cowork.sandboxing.poolProcess.startSandbox 'create'
+      cowork.sandboxing.poolProcess.startSandbox -> cowork.sandboxing.poolProcess.mirrors 'copy onto cowork/482'
+      cowork.sandboxing.poolProcess.mirrors -> cowork.connections.gitProxy 'fetch, through the git proxy'
+      cowork.sandboxing.poolProcess.startSandbox -> cowork.sandboxing.egress.hostToken 'the thread token stays here'
+      cowork.sandboxing.poolProcess.startSandbox -> cowork.runners.runner.serverLink 'podman run --network none; no secret inside'
+      cowork.runners.runner.serverLink -> cowork.runners.runner.loopback 'connect'
+      cowork.runners.runner.loopback -> cowork.sandboxing.egress.serverSock 'unix socket'
+      cowork.sandboxing.egress.serverSock -> cowork.runners.runnerHub 'the hub connection, token added on the host'
+    }
+  }
+}
+
+views {
+  view connectionsParts {
+    title 'Connections: who decides what (proposed)'
+    description 'The context this proposal adds, and what it talks to. Pick the diff and To-be to see it.'
+    include
+      cowork.connections.connectionList.*,
+      cowork.connections.access.*,
+      cowork.connections.broker,
+      cowork.connections.gitProxy,
+      cowork.connections.toolGateway,
+      cowork.tools.findResources,
+      cowork.tools.requestAccessTool,
+      cowork.web.connectionsScreen,
+      cowork.conversation.dispatcher.asks,
+      cowork.sandboxing.egress.serverSock,
+      harness,
+      repoHost,
+      outsideTools
+  }
+}
