@@ -203,7 +203,7 @@ function applyLive(evt: string, p: any) {
   if (evt === 'canvas-updated') canvasArrived(p as CanvasUpdate, store.meId)
 }
 
-/** After a reconnect: ask for everything after the last position seen, and apply it as if it had arrived live. */
+/** Once the hub connects, and again after each reconnect: ask for everything after the last position seen, and apply it as if it had arrived live. */
 export async function catchUp() {
   if (!hub || catchingUp) return
   catchingUp = true
@@ -255,7 +255,9 @@ function startHub() {
   })
   hub.onreconnecting(() => { store.live = false })
   hub.onclose(() => { store.live = false })
-  hub.start().then(() => { store.live = true; loadUnread() }).catch(() => { store.live = false })
+  // what the page read first (the bootstrap, then a channel's posts or a thread) came before this connection heard any channel: whatever
+  // happened in between reaches it only by asking, from the bootstrap's position, as after a reconnect
+  hub.start().then(() => { store.live = true; loadUnread(); catchUp().catch(() => reloadFeed().catch(() => {})) }).catch(() => { store.live = false })
 }
 
 /** Who is in a channel: a public channel outside any project includes every person plus the agents added; one inside a project, the project's

@@ -15,6 +15,15 @@ export const until = async (what, probe, ms = 60000) => {
   const end = Date.now() + ms
   for (;;) { const v = await probe(); if (v) return v; if (Date.now() > end) throw new Error('FAILED: timed out waiting for ' + what); await new Promise(r => setTimeout(r, 100)) }
 }
+/** Someone who just started a thread goes from its quick look to its full view. A canvas that opens by itself for them can take them there
+ *  first (it moves them from the quick look), hiding the quick look's button: so whichever comes first, the full view or a click on the button,
+ *  and then the full view. A click that's left waiting on the hidden button gives up by itself. */
+export async function toFullView(page) {
+  const threadView = '[data-testid=thread-view]'
+  await page.waitForSelector(`[data-testid=thread-panel], ${threadView}`)
+  await Promise.race([page.waitForSelector(threadView), page.click('[data-testid=thread-panel] [data-testid=open-full-view]', { timeout: 10000 }).catch(() => {})])
+  await page.waitForSelector(threadView)
+}
 const stopGroup = (p) => new Promise(res => { if (!p || p.exitCode !== null) return res(); p.once('exit', res); try { process.kill(-p.pid, 'SIGTERM') } catch { return res() } setTimeout(res, 8000) })
 
 /** A scratch CoWork named `name`, on PORT (default `port`): its folder is ~/.cache/cowork-e2e-<name>-<port>, made fresh, so two checks on two
