@@ -127,7 +127,11 @@ public sealed class PoolLink : IAsyncDisposable
         if (!_swept)
         {
             _swept = true;
-            foreach (var id in await Running()) { Log($"[{_pool.Name}] {id} was left running by an earlier pool process; stopping it (volume kept)"); await RemoveContainer(id); }
+            var left = await Containers();
+            foreach (var id in left.Sandboxes) { Log($"[{_pool.Name}] {id} was left running by an earlier pool process; stopping it (volume kept)"); await RemoveContainer(id); }
+            // a setup or inspection container it left (copying a repository into a volume, or looking at one) stops too: the sandbox it was for
+            // starts again from the server's ask, and makes its own
+            foreach (var name in left.Others) { Log($"[{_pool.Name}] {name}, a setup container left running by an earlier pool process, is stopped"); await StopOther(name); }
         }
         var running = await Running();
         foreach (var id in running) _started.TryAdd(id, 0);
@@ -141,11 +145,34 @@ public sealed class PoolLink : IAsyncDisposable
     public static string ContainerName(string key, string sandboxId) => $"cowork-{key}-{sandboxId}";
     private string Name(string sandboxId) => ContainerName(_key, sandboxId);
 
-    /// <summary>The sandboxes (by id) whose containers carry this pool's label and are running.</summary>
-    private async Task<List<string>> Running()
+    /// <summary>The sandboxes (by id) whose own containers are running. The short-lived containers that prepare or look at a sandbox's volume
+    /// carry its labels too, but they aren't the sandbox: only the container named for it counts.</summary>
+    private async Task<List<string>> Running() => (await Containers()).Sandboxes;
+
+    /// <summary>This pool's running containers: its sandboxes' own (by sandbox id), and the others (by name): setup and inspection containers.
+    /// A container is a sandbox's when its name is <see cref="ContainerName"/> of its `cowork.sandbox` label; that holds for every container a pool
+    /// has ever started, so containers made before this distinction are read the same way.</summary>
+    private async Task<(List<string> Sandboxes, List<string> Others)> Containers()
     {
-        var (code, o, _) = await Run(_podman, null, TimeSpan.FromSeconds(30), "ps", "--filter", $"label=cowork.pool={_key}", "--format", "{{index .Labels \"cowork.sandbox\"}}");
-        return code == 0 ? o.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList() : new();
+        var (code, o, _) = await Run(_podman, null, TimeSpan.FromSeconds(30), "ps", "--filter", $"label=cowork.pool={_key}", "--format", "{{.Names}} {{index .Labels \"cowork.sandbox\"}}");
+        var sandboxes = new List<string>(); var others = new List<string>();
+        if (code != 0) return (sandboxes, others);
+        foreach (var line in o.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = line.Split(' ', 2, StringSplitOptions.TrimEntries);
+            var (name, sandboxId) = (parts[0], parts.ElementAtOrDefault(1) ?? "");
+            if (sandboxId != "" && name == Name(sandboxId)) { if (!sandboxes.Contains(sandboxId)) sandboxes.Add(sandboxId); }
+            else others.Add(name);
+        }
+        return (sandboxes, others);
+    }
+
+    /// <summary>Stops a setup or inspection container (they run with --rm, so stopping removes it), checking first that it carries this pool's label.</summary>
+    private async Task StopOther(string name)
+    {
+        if (await LabelOf("container", name) != _key) return;
+        await Run(_podman, null, TimeSpan.FromSeconds(40), "stop", "-t", "10", name);
+        await Run(_podman, null, TimeSpan.FromSeconds(40), "rm", "-f", "--ignore", name);
     }
 
     /// <summary>A container that stopped by itself (the runner in it ended, or it ran out of memory) frees its slot: the pool says it's suspended
