@@ -166,13 +166,16 @@ before using it.
     and not a thread (Conversation's). A refused mention is a task that never started. The verbs stay "give work" and
     "takes work from".
   - **Connections words** (settled 13 December 2026, `docs/architecture/event-model/access-on-demand.html`): a
-    **connection** is CoWork's link to an account outside (the server's, added by an admin; a project's, by a lead; or a
-    person's own), of one **connection kind** (a git host kind, GitHub first; one MCP-with-OAuth kind for Linear, Notion,
-    HubSpot). A **resource** is one thing a connection reaches: a repository, a Linear team, a Notion page. **Access** is
-    one task's permission to use one resource, read or write, through one connection, until the task ends; **standing
-    access** is what a project's agents get without asking (its own resources). The **credential broker** hands out
-    short-lived credentials, never the secret; the **git proxy** and the **tool gateway** check a task's access and add
-    them on the way out. A sandbox never holds a repository or tool credential.
+    **connection** is the company's account in an outside service, added once by an admin and connected as the company
+    (an app install or a company token), never through one person's login; agents act through it as CoWork. It is of
+    one **connection kind** (a git host kind, GitHub first; one MCP kind for Linear, Notion, HubSpot). A **resource** is
+    one thing a connection reaches: a repository, a Linear team, a Notion teamspace. A project has no accounts of its
+    own: a lead picks which resources it gets, its **standing access**, which its agents use without asking. **Access**
+    is one task's permission to use one resource, read or write, through one connection, until the task ends. The
+    **credential broker** hands out short-lived credentials, never the secret; the **git proxy** and the **tool
+    gateway** check a task's access and add them on the way out. A sandbox never holds a repository or tool credential.
+    In outside tools CoWork is the author; CoWork records who asked, and commits and comments name them. People's own
+    accounts are not in the first version (decided 13 December 2026).
 - **Stored names stay.** Event types and their values (`RunnerEnrolled`, `PoolCreated`, `placement: "pool"`, a role
   of `"member"`) are never rewritten: map them to the settled word where they're read. Anything deployed runners and
   pools send (hub addresses, enrol routes, JSON fields, the CLI) keeps its old name as an alias for at least a release.

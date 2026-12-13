@@ -97,9 +97,9 @@
   <span class="eyebrow">How it works</span>
   <h2>The idea in five lines</h2>
   <ul>
-    <li><b>A connection</b> is CoWork's link to an account outside: the server's GitHub organisation (an admin installs CoWork's app), the project's Linear (a lead), or Rosa's own Notion. The secret stays on the server.</li>
+    <li><b>A connection</b> is the company's account in an outside service: Lumen Labs' GitHub (an admin installs CoWork's app), Lumen Labs' Linear (CoWork's app, acting as itself), Lumen Labs' Notion (a workspace owner's token). An admin adds it once; agents act through it as CoWork, and nothing breaks when someone leaves. The secret stays on the server.</li>
     <li><b>Access</b> is one task's permission to use one <b>resource</b> (a repository, a Linear team, a Notion page) at one level, read or write, through one connection, until the task ends. It is asked for when the task needs it, not decided when the sandbox starts.</li>
-    <li><b>Standing access</b> is what a project's agents get without asking: the project's own repositories and connected tools. Everything else is an ask to whoever answers for the agent.</li>
+    <li><b>Standing access</b> is what a project's agents get without asking: the repositories, Linear teams and Notion teamspaces a lead picked for it from the company's connections. A project has no accounts of its own. Everything else is an ask to whoever answers for the agent.</li>
     <li><b>The agent uses ordinary tools.</b> Plain <code>git clone https://github.com/…</code> and MCP tool calls go through the git proxy and the tool gateway, which check the task's access and add a short-lived credential on the way out. A miss becomes a request, the same way a refused host becomes a network ask today.</li>
     <li><b>The sandbox holds no secret.</b> The pool host adds the thread token as requests leave through <code>server.sock</code>.</li>
   </ul>
@@ -118,7 +118,7 @@
   <h3>Tensions it still has</h3>
   <ul>
     <li><b>Who answers is decided in Conversation.</b> Access asks go through an <b>Ask</b> command, but <code>Dispatcher.Answerers()</code> still decides who answers, a rule that belongs to Agents. The tasks design moves asks closer; this one only uses the contract.</li>
-    <li><b>Whose connection a request uses</b> is a choice when two reach the same resource (the server's GitHub app and Rosa's own GitHub). Decision 4.</li>
+    <li><b>Who asked, in outside tools.</b> Linear, GitHub and Notion show CoWork as the author. CoWork's own record names the person and the agent, and commits and comments say who asked; a tool's own "Rosa (via CoWork)" (Linear has one, through its GraphQL API) is not used in the first version.</li>
   </ul>
 </section>
 
@@ -151,7 +151,7 @@
 
     <div class="q"><h3><span class="n">4</span>Who CoWork acts as</h3>
       <div class="opts">
-        <div class="opt rec"><span class="l">A</span><div>As the connection: the server's or project's app for a shared connection (commits by the app, the asker as co-author); a person's own account only through their own connection, and then they answer the ask. A shared connection wins when both reach a resource. <em>Recommended.</em></div></div>
+        <div class="opt rec"><span class="l">A</span><div>As the company. Every connection is the company's, added by an admin and connected as the company; projects pick from them and have no accounts of their own; people's own accounts are not in the first version. CoWork records who asked, and commits and comments name them. <em>Chosen; amended the same day, when the user said most companies will connect company accounts, not individual ones.</em></div></div>
         <div class="opt"><span class="l">B</span><div>Always as the person who asked. <em>Everyone connects everything; pull requests are theirs.</em></div></div>
         <div class="opt"><span class="l">C</span><div>Always as the app. <em>No personal connections at all.</em></div></div>
       </div></div>
@@ -228,14 +228,14 @@
 
     ['x1', 'ext', 1, row.top, "builder's harness", 'tools/call linear_get_issue LUM-142, via the tool gateway'],
     ['v1', 'view', 1, row.mid, 'Access per task', "Linear's Checkout team: standing, read"],
-    ['c2', 'command', 2, row.mid, 'Record tool call', 'linear_get_issue, as the project'],
+    ['c2', 'command', 2, row.mid, 'Record tool call', 'linear_get_issue, as CoWork'],
     ['e2', 'event', 2, row.cx1, 'OutsideToolCalled', 'access-482-builder'],
 
     ['x3', 'ext', 3, row.top, "builder's harness", 'cowork_find_resources "checkout-app"'],
     ['v3', 'view', 3, row.mid, 'What connections reach', 'Lumen Labs on GitHub: lumen-labs/checkout-app'],
 
     ['x4', 'ext', 4, row.top, "builder's harness", 'cowork_request_access checkout-app, write, "fix LUM-142"'],
-    ['v4', 'view', 4, row.mid, 'Standing access', "Checkout app's own: its Linear team"],
+    ['v4', 'view', 4, row.mid, 'Standing access', "what a lead picked: Linear's Checkout team"],
     ['c5', 'command', 5, row.mid, 'Request access', 'task 482-builder, checkout-app, write'],
     ['e5', 'event', 5, row.cx1, 'AccessRequested', "not the project's own: needs an answer"],
     ['e5b', 'event', 5, row.cx2, 'AccessGranted · AccessRefused', 'standing: at once · or nothing reaches it', W, 80, true],
