@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
 using static CoWork.Server.Tests.Artifacts.PlanThread;
 
 namespace CoWork.Server.Tests.Artifacts;
@@ -93,5 +95,19 @@ public class CanvasReadToolTests
         var (text, _) = await McpCall.Tool(t.W.App, t.Token, "cowork_canvas_read", new { canvasId = 1, kind = "artifact" });
 
         Assert.StartsWith("<canvas-content canvas=\"1\" kind=\"artifact\" version=\"1\">\n\"Tax APIs compared\", a page (reports/tax-apis/index.html), version 1.\n</canvas-content>", text);
+    }
+
+    [Fact]
+    public async Task Read_WhenATickCommitsWhileItIsRead_ListsTheChangesUpToTheVersionItShows()
+    {
+        await using var t = await AQ1LaunchPlanInRosasThread();
+        await Read(t);
+        (await Tick(t.W.Rosa, step: 1, ifVersion: 1)).EnsureSuccessStatusCode();
+        await t.W.App.Services.GetRequiredService<ProjectionRunner>().CatchUpAsync();
+        using var c = AConnectionOnWhichSamTicksBeforeTheVersionsAreRead(t, step: 2, ifVersion: 2);
+
+        var (text, _, _) = t.W.App.Services.GetRequiredService<CanvasTools>().Read(c, new Mcp.Caller(t.W.ResearcherId, t.Thread, "researcher"), new JsonObject { ["canvasId"] = Q1Launch });
+
+        Assert.Contains("Since you last read it (version 1):\n- version 2, by Rosa: replace /steps/1/done: true\n<canvas-content canvas=\"1\" kind=\"plan\" version=\"2\">", text);
     }
 }
