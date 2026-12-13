@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""A scripted harness for the canvas end-to-end checks (tests/e2e/canvas.mjs). It speaks ACP over stdio like a real harness, with no model:
+each prompt names a scenario as `canvas:<name>`, and the scenario writes files in the thread's workspace and calls CoWork's tools for real,
+through the MCP server the runner passes in session/new `mcpServers` (the runner's local relay, Acp/LocalMcp.cs, which forwards to /mcp).
+
+A scenario is a function decorated with @scenario("<name>") that gets a Turn: turn.say(text), turn.write(path, text), turn.tool(name, args)
+(an MCP tools/call, shown in the thread as a tool row; returns (text, is_error)). To cover a new CoWork tool, add a scenario here and a step in
+canvas.mjs that asks for it. Standard library only (CI runs it with the image's python3)."""
+import json, os, re, sys, urllib.request
+
+SCENARIOS = {}
+def scenario(name):
+    def register(f): SCENARIOS[name] = f; return f
+    return register
+
+def send(o): sys.stdout.write(json.dumps(o) + "\n"); sys.stdout.flush()
+
+
+class Mcp:
+    """CoWork's tools over MCP's Streamable HTTP (JSON answers), with the URL and headers the runner gave this session."""
+    def __init__(self, server):
+        self.url = server["url"]; self.headers = {h["name"]: h["value"] for h in server.get("headers", [])}; self.next = 0; self.ready = False
+
+    def call(self, method, params=None, notify=False):
+        body = {"jsonrpc": "2.0", "method": method, **({"params": params} if params is not None else {})}
+        if not notify: self.next += 1; body["id"] = self.next
+        req = urllib.request.Request(self.url, data=json.dumps(body).encode(), method="POST",
+                                     headers={**self.headers, "Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
+        with urllib.request.urlopen(req, timeout=180) as r:
+            raw = r.read().decode()
+        if notify or not raw: return None
+        answer = json.loads(raw)
+        if "error" in answer: raise RuntimeError(f"{method}: {answer['error'].get('message')}")
+        return answer["result"]
+
+    def tool(self, name, args):
+        if not self.ready:
+            self.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "scripted-canvas-agent", "version": "1"}})
+            self.call("notifications/initialized", notify=True); self.ready = True
+        result = self.call("tools/call", {"name": name, "arguments": args})
+        return "".join(c.get("text", "") for c in result.get("content", [])), bool(result.get("isError"))
+
+
+class Turn:
+    def __init__(self, sid, cwd, mcp):
+        self.sid, self.cwd, self.mcp, self.calls = sid, cwd, mcp, 0
+
+    def update(self, u): send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": self.sid, "update": u}})
+    def say(self, text): self.update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}})
+
+    def write(self, path, text):
+        full = os.path.join(self.cwd, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as f: f.write(text)
+
+    def tool(self, name, args):
+        self.calls += 1; tid = f"canvas-{self.calls}"
+        self.update({"sessionUpdate": "tool_call", "toolCallId": tid, "title": name, "kind": "other", "status": "pending", "locations": [], "rawInput": {}})
+        self.update({"sessionUpdate": "tool_call_update", "toolCallId": tid, "status": "in_progress", "kind": "other", "title": name, "rawInput": args})
+        if self.mcp is None: text, error = "This session has no CoWork tools (the runner passed no MCP server).", True
+        else:
+            try: text, error = self.mcp.tool(name, args)
+            except Exception as e: text, error = f"{name} failed: {e}", True
+        self.update({"sessionUpdate": "tool_call_update", "toolCallId": tid, "status": "failed" if error else "completed",
+                     "content": [{"type": "content", "content": {"type": "text", "text": text}}]})
+        return text, error
+
+    def show(self, path, title, done):
+        """cowork_show, then say how it went: `done` when it worked, CoWork's own words when it didn't."""
+        text, error = self.tool("cowork_show", {"path": path, "title": title})
+        self.say(f"I couldn't show it: {text}" if error else done)
+
+
+# ---- slice 1: what exists today, an artifact canvas from cowork_show ----
+
+PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Tax APIs compared</title><link rel="stylesheet" href="style.css">
+<style>
+:root { color-scheme: light dark; --bg: #fbfaf7; --text: #1d1c1a; --muted: #6b6760; --rule: #e4e1da; }
+@media (prefers-color-scheme: dark) { :root { --bg: #17171b; --text: #ecebe7; --muted: #a29e96; --rule: #2e2e35; } }
+</style></head>
+<body><main>
+<h1 data-testid="report-title">Tax APIs compared</h1>
+<p class="lede">Three tax APIs for EU refunds, for Lumen Labs finance. Figures are invented for this check.</p>
+<img src="chart.svg" alt="Cost per 1,000 calls" width="420" height="150">
+<table><thead><tr><th>Provider</th><th>Partial refunds</th><th>Cost per 1,000 calls</th></tr></thead>
+<tbody><tr><td>Tallyrate</td><td>Yes</td><td>€1.20</td></tr><tr><td>Levy.io</td><td>No</td><td>€0.80</td></tr><tr><td>Vatbook</td><td>Yes</td><td>€1.50</td></tr></tbody></table>
+</main></body></html>
+"""
+# The colours are in the page's own <style>: CoWork's theme script can't yet switch the dark rules of a linked stylesheet in the sandboxed
+# frame (a bug, being fixed in its own session, 13 December 2026). The layout is here, so the check still proves a page brings its own files.
+STYLE = """body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 32px 24px; }
+h1 { font-size: 26px; margin: 0 0 6px; } .lede { color: var(--muted); margin: 0 0 20px; }
+img { display: block; margin: 0 0 20px; max-width: 100%; }
+table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
+th { color: var(--muted); font-weight: 600; font-size: 13px; }
+"""
+CHART = """<svg xmlns="http://www.w3.org/2000/svg" width="420" height="150" viewBox="0 0 420 150" font-family="system-ui, sans-serif" font-size="13">
+<rect x="0" y="0" width="420" height="150" fill="none"/>
+<g fill="#3f6fb5"><rect x="110" y="16" width="192" height="28" rx="3"/><rect x="110" y="60" width="128" height="28" rx="3"/><rect x="110" y="104" width="240" height="28" rx="3"/></g>
+<g fill="#6b6760"><text x="0" y="35">Tallyrate</text><text x="0" y="79">Levy.io</text><text x="0" y="123">Vatbook</text>
+<text x="310" y="35">€1.20</text><text x="246" y="79">€0.80</text><text x="358" y="123">€1.50</text></g>
+</svg>
+"""
+
+@scenario("show-page")
+def show_page(turn):
+    turn.say("Writing the report as a page. ")
+    turn.write("reports/tax-apis/index.html", PAGE); turn.write("reports/tax-apis/style.css", STYLE); turn.write("reports/tax-apis/chart.svg", CHART)
+    turn.show("reports/tax-apis/index.html", "Tax APIs compared", "The report is beside the thread: three providers, with the cost of each.")
+
+@scenario("show-document")
+def show_document(turn):
+    turn.write("reviews/tax/review.md", "# Review of src/tax.ts\n\nRounding happens per line, so a partial refund can be a cent out.\n\n"
+               "- `roundTax` rounds each line to the cent.\n- The cart rounds the total again.\n\n"
+               "| Case | Lines | Off by |\n|------|-------|--------|\n| Full refund | 3 | €0.00 |\n| Partial refund | 2 of 3 | €0.01 |\n")
+    turn.show("reviews/tax/review.md", "Review of src/tax.ts", "The review is beside the thread.")
+
+@scenario("show-table")
+def show_table(turn):
+    turn.write("data/refunds.csv", "order,customer,amount,tax\nLL-1042,Rosa Delgado,€48.00,€8.33\nLL-1043,Sam Okafor,€12.50,€2.17\n"
+               "LL-1047,\"Lumen Labs, Inc.\",€230.00,€39.92\n")
+    turn.show("data/refunds.csv", "Refunds this week", "This week's refunds are beside the thread.")
+
+
+# ---- the ACP side ----
+
+def main():
+    sessions = {}; n = 0
+    for line in sys.stdin:
+        m = json.loads(line)
+        if "method" not in m: continue                     # an answer to a request of ours; this agent asks nothing
+        method, params = m["method"], m.get("params") or {}
+        if method == "initialize":
+            send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": False, "mcpCapabilities": {"http": True}}}})
+        elif method == "session/new":
+            n += 1; sid = f"scripted-canvas-{os.getpid()}-{n}"
+            cowork = next((s for s in params.get("mcpServers", []) if s.get("name") == "cowork" and s.get("url")), None)
+            sessions[sid] = (params.get("cwd") or os.getcwd(), Mcp(cowork) if cowork else None)
+            send({"jsonrpc": "2.0", "id": m["id"], "result": {"sessionId": sid}})
+        elif method == "session/prompt":
+            sid = params["sessionId"]; cwd, mcp = sessions[sid]
+            text = "".join(p.get("text", "") for p in params.get("prompt", []) if p.get("type") == "text")
+            turn = Turn(sid, cwd, mcp)
+            name = (re.search(r"canvas:([a-z0-9-]+)", text) or [None, None])[1]
+            if name in SCENARIOS: SCENARIOS[name](turn)
+            else: turn.say(f"No such scenario: {name}. I know " + ", ".join(sorted(SCENARIOS)) + ".")
+            send({"jsonrpc": "2.0", "id": m["id"], "result": {"stopReason": "end_turn"}})
+        elif method == "session/cancel": pass
+        elif "id" in m:
+            send({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32601, "message": f"Method not found: {method}"}})
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,64 @@
+// A scratch CoWork for the end-to-end checks: its own server (on PORT, with its own folder and database), a real runner, and waits on
+// signals (a row, a process exit, an answer), never on the clock. Shared by every check in tests/e2e/.
+import { spawn, execFileSync } from 'node:child_process'
+import { homedir } from 'node:os'
+import { rmSync, mkdirSync, writeFileSync, createWriteStream } from 'node:fs'
+import { SSO_ENV } from '../live/lib.mjs'
+
+export const REPO = new URL('../../', import.meta.url).pathname.replace(/\/$/, '')
+/** Which build to run: COWORK_CONFIGURATION=Release in CI, Debug (`dotnet build`'s default) on the dev machine. */
+const CONFIGURATION = process.env.COWORK_CONFIGURATION ?? 'Debug'
+const SERVER = `${REPO}/src/CoWork.Server/bin/${CONFIGURATION}/net10.0/CoWork.Server.dll`
+const RUNNER = `${REPO}/src/CoWork.Runner/bin/${CONFIGURATION}/net10.0/cowork-runner.dll`
+
+export const until = async (what, probe, ms = 60000) => {
+  const end = Date.now() + ms
+  for (;;) { const v = await probe(); if (v) return v; if (Date.now() > end) throw new Error('FAILED: timed out waiting for ' + what); await new Promise(r => setTimeout(r, 100)) }
+}
+const stopGroup = (p) => new Promise(res => { if (!p || p.exitCode !== null) return res(); p.once('exit', res); try { process.kill(-p.pid, 'SIGTERM') } catch { return res() } setTimeout(res, 8000) })
+
+/** A scratch CoWork named `name`, on PORT (default `port`): its folder is ~/.cache/cowork-e2e-<name>-<port>, made fresh, so two checks on two
+ *  ports don't share anything. The server's and the runner's output go to log files there (never to a pipe that could close early). */
+export function scratch(name, port) {
+  const PORT = process.env.PORT ?? String(port)
+  const BASE = `http://127.0.0.1:${PORT}`
+  const DIR = `${homedir()}/.cache/cowork-e2e-${name}-${PORT}`
+  const DB = `${DIR}/data/cowork.db`
+  rmSync(DIR, { recursive: true, force: true })
+  for (const d of ['data', 'home', 'config', 'xdg-data', 'state', 'cache']) mkdirSync(`${DIR}/${d}`, { recursive: true })
+  const procs = []
+
+  function start(label, args, env) {
+    const log = createWriteStream(`${DIR}/${label}.log`)
+    const p = spawn('dotnet', args, { env, stdio: ['ignore', 'pipe', 'pipe'], detached: true, cwd: label === 'server' ? `${REPO}/src/CoWork.Server` : DIR })
+    p.log = ''
+    for (const s of [p.stdout, p.stderr]) s.on('data', d => { p.log += d; log.write(d) })
+    procs.push(p)
+    return p
+  }
+
+  return {
+    BASE, DIR, DB,
+    /** The server, signed in through the live checks' Dex (SSO_ENV); resolves once it answers. */
+    async startServer() {
+      if (execFileSync('ss', ['-ltnH', `sport = :${PORT}`]).toString().trim()) throw new Error(`FAILED: something already listens on port ${PORT}; pass PORT=<a free one in 5880–5889>`)
+      this.server = start('server', [SERVER], { ...process.env, ...SSO_ENV, COWORK_DB: DB, ASPNETCORE_URLS: BASE })
+      await until('the server to listen', async () => { try { return (await fetch(BASE + '/api/setup/status')).ok } catch { return false } }, 60000)
+    },
+    /** A real runner for a personal agent, enrolled with the one-time code, in a scratch HOME and XDG folders under DIR. `harness: [name, script]`
+     *  puts a scripted harness (a python3 script in this repository) on its PATH as `name`; `host` names its machine. */
+    startRunner(code, { harness, host } = {}) {
+      const env = { ...process.env, HOME: `${DIR}/home`, XDG_CONFIG_HOME: `${DIR}/config`, XDG_DATA_HOME: `${DIR}/xdg-data`, XDG_STATE_HOME: `${DIR}/state`, XDG_CACHE_HOME: `${DIR}/cache` }
+      if (harness) {
+        mkdirSync(`${DIR}/bin`, { recursive: true })
+        writeFileSync(`${DIR}/bin/${harness[0]}`, `#!/bin/sh\nexec python3 '${REPO}/${harness[1]}' "$@"\n`, { mode: 0o755 })
+        env.PATH = `${DIR}/bin:${process.env.PATH}`
+      }
+      this.runner = start('runner', [RUNNER, 'connect', BASE, '--code', code, ...(host ? ['--host', host] : [])], env)
+    },
+    /** A query against the scratch server's database (python3's sqlite3; no sqlite3 CLI needed). */
+    sql(q) { return JSON.parse(execFileSync('python3', ['-I', '-c', 'import sqlite3,sys,json;c=sqlite3.connect(sys.argv[1]);print(json.dumps(c.execute(sys.argv[2]).fetchall()))', DB, q]).toString()) },
+    tail(p, n = 20) { return (p?.log ?? '').split('\n').slice(-n).join('\n') },
+    async stop() { for (const p of procs.reverse()) await stopGroup(p) },
+  }
+}

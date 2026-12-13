@@ -1,0 +1,37 @@
+# End-to-end checks
+
+These checks run the real thing, on the dev machine and in CI: a scratch server, people signed in through Dex, a real
+runner, and a **scripted harness** in place of a model. The harness speaks ACP like any other and calls CoWork's tools
+for real, through the MCP server the runner gives it. Each check waits on signals (a row, a selector, an answer) and
+never on the clock.
+
+| File | What it is |
+|------|------------|
+| `canvas.mjs` | the canvas: Rosa starts a thread, Sam watches; an agent shows a page, a document and a table. It writes screenshots, dark and light, to `docs/screens/canvas/` |
+| `scripted_canvas_agent.py` | the scripted harness: each prompt names a scenario as `canvas:<name>` |
+| `scratch.mjs` | a scratch server and runner on `PORT`, in `~/.cache/cowork-e2e-<name>-<port>`, with logs there |
+
+## Run it
+
+```sh
+(cd web && bun install && bun run build)          # the server serves the built web app
+dotnet build src/CoWork.Server && dotnet build src/CoWork.Runner
+PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas.mjs
+```
+
+`PORT` (default 5888), `SHOTS_DIR` (default `docs/screens/canvas/`) and `COWORK_CONFIGURATION` (default `Debug`; CI
+uses `Release`) change where it runs and what it writes. Dex starts in podman as for the live checks
+(`tests/live/lib.mjs`); `DEX_RUNTIME=docker` uses docker instead, as CI does.
+
+In CI the job **Canvas end to end** runs it on any pull request that touches the canvas, and uploads the screenshots and
+the server's and runner's logs as the `canvas-end-to-end` artifact.
+
+## Add a scenario
+
+A later slice that gives agents a new canvas tool (`cowork_canvas_open`, `…_read`, `…_write`, `…_act`) adds:
+
+1. a scenario in `scripted_canvas_agent.py`: a function decorated with `@scenario("<name>")` that gets a `Turn`, and
+   uses `turn.write(path, text)`, `turn.tool(name, args)` (returns the tool's text and whether it failed) and
+   `turn.say(text)`;
+2. a step in `canvas.mjs` that asks for it in a reply (`… (canvas:<name>)`), waits for the agent's last words, checks
+   what Rosa and Sam see, and takes its screenshots with the others.
