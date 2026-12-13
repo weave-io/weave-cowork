@@ -7,8 +7,8 @@ never on the clock.
 
 | File | What it is |
 |------|------------|
-| `canvas.mjs` | the canvas: Rosa starts a thread, Sam watches; an agent shows a page, a document and a table. It writes screenshots, dark and light, to `docs/screens/canvas/` |
-| `scripted_canvas_agent.py` | the scripted harness: each prompt names a scenario as `canvas:<name>` |
+| `canvas.mjs` | the canvas: Rosa starts a thread, Sam watches; an agent shows a page, a document and a table, then opens a plan, which Rosa ticks and the agent reads again. It writes screenshots, dark and light, to `docs/screens/canvas/` |
+| `scripted_canvas_agent.py` | the scripted harness: each prompt names a scenario as `canvas:<name>` (`show-page`, `show-document`, `show-table`, `open-plan`, `read-plan`) |
 | `scratch.mjs` | a scratch server and runner on `PORT`, in `~/.cache/cowork-e2e-<name>-<port>`, with logs there |
 
 ## Run it
@@ -26,12 +26,15 @@ uses `Release`) change where it runs and what it writes. Dex starts in podman as
 In CI the job **Canvas end to end** runs it on any pull request that touches the canvas, and uploads the screenshots and
 the server's and runner's logs as the `canvas-end-to-end` artifact.
 
+`tests/live/canvas-plan.mjs` is its live counterpart with a real harness and model (OpenCode, with the Copilot sign-in when it's there):
+the model has to find the canvas tools itself, so it checks the events and the plan, and prints what the agent said.
+
 ## Add a scenario
 
-A later slice that gives agents a new canvas tool (`cowork_canvas_open`, `…_read`, `…_write`, `…_act`) adds:
+A later slice that gives agents a new canvas tool (`cowork_canvas_act`) or a new kind adds:
 
 1. a scenario in `scripted_canvas_agent.py`: a function decorated with `@scenario("<name>")` that gets a `Turn`, and
-   uses `turn.write(path, text)`, `turn.tool(name, args)` (returns the tool's text and whether it failed) and
-   `turn.say(text)`;
+   uses `turn.write(path, text)`, `turn.tool(name, args)` (returns the tool's text and whether it failed), `turn.say(text)`,
+   `turn.prompt` and `turn.memory` (kept between the session's turns, as a model keeps its context);
 2. a step in `canvas.mjs` that asks for it in a reply (`… (canvas:<name>)`), waits for the agent's last words, checks
    what Rosa and Sam see, and takes its screenshots with the others.
