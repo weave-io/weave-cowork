@@ -1,0 +1,38 @@
+# Event model boards
+
+One page per flow, drawn as an event model (AGENTS.md, "Designing with an event model"). Each board goes with a planned
+change in the architecture model (`docs/architecture/model/proposals/`). The board shows which commands, events, views
+and automations a flow has. The diff shows which parts and contracts change. Each names the other.
+
+| Board | Flow | Planned change | State |
+|-------|------|----------------|-------|
+| [mention-becomes-a-task.html](mention-becomes-a-task.html) | Rosa mentions @researcher, to its first prompt and her reading the answer | `tasksFromMentions` | agreed 13 December 2026, not built |
+
+## How a board is laid out
+
+- **Time runs left to right**, in numbered slices: one step a person would recognise each ("Rosa posts", "The thread
+  opens").
+- **Lanes, top to bottom:** screens and automations; commands and views; then the events, one lane per bounded context
+  (Conversation, Agents, Runners, …), so you can see which context records each fact.
+- **Stickies, in event storming's colours:** a screen is white, an automation lilac (with ⚙), an outside system sand,
+  a command blue, a view green and an event orange. A tension is pink.
+- **Every arrow is one of the four patterns:** a screen to a command to events; events to a view to a screen; events
+  to a view to an automation to a command; an outside system to a command. The other answers a command can give
+  (WorkRefused beside TaskAccepted) are dashed boxes under it.
+- **Under the board:** the tensions it resolves or still has, in CoWork's words with the code they come from, and
+  notes on what runs inline. Invented people and data only (Rosa, Alex, researcher, #checkout-app).
+
+## Making one
+
+Copy `mention-becomes-a-task.html`. The board is drawn by the script at the bottom of the page from three lists:
+
+- `lanes`: the label and height of each lane;
+- `S`: the stickies: `[id, kind, column, row, title, detail]`, where kind is `ui`, `auto`, `ext`, `command`, `view`,
+  `event` or `hot` (a tension). An optional width, height and `true` for a dashed alternative follow;
+- `A`: the arrows: `[from, to]`, with `true` for a dashed one.
+
+Change the text under the board, check the page at desktop and phone width in light and dark (Playwright), and add it
+to the table above.
+
+When the design is built, its pull request changes the board's eyebrow and the table to "built" and keeps the page as
+the record of why.
