@@ -22,6 +22,9 @@
 // Slice 3 is done (13 December 2026): the custom Board (examples/canvas-packages/board) is installed and used end to end
 // (tests/e2e/canvas-packages.mjs) and with a real harness (tests/live/canvas-board.mjs); it needed nothing in the model. What's left here is
 // slices 4 (Changes and Preview: the Workspace view) and 5 (actions, the canvas hub, service kinds).
+// Slice 4, part 1 is applied (13 December 2026): the runner's Workspace view (ReadWorkspaceChanges, a client result on the runner hub, version 1),
+// Workspace views on the server, the built-in Changes kind (live: no state and no versions past the first) and Workspace canvases live
+// (contexts/runners.c4, contexts/artifacts.c4). What's left of slice 4 here is Preview: the relay to a dev server in the workspace.
 // Slices: 1 registries in place of the kind switches (artifacts behind them); 2 canvases with their own streams, the cowork_canvas_* tools,
 // frame kinds, the canvas SDK and Plan (moved here from 3 on 13 December 2026, so slice 2 has a real demo); 3 installing and enabling
 // canvas packages, Diagram, and the custom Board; 4 Changes and Preview (the runner's workspace view); 5 the canvas protocol and service kinds.
@@ -104,11 +107,11 @@ diff pluggableCanvas 'Pluggable canvas' {
       }
     }
 
-    // ── Runners: what built-ins need from a workspace ──
-    extend cowork.runners.runner {
-      workspaceView = part 'Workspace view' {
+    // ── Runners: what Preview needs from a workspace (the Workspace view, with Changes, is built) ──
+    extend cowork.runners.runner.workspaceView {
+      previewRelay = part 'Preview relay' {
         #proposed
-        description 'for Changes and Preview: a workspace’s diff against its branch base, and a relay to a dev server running in it (slice 4)'
+        description 'for Preview: a relay to a dev server running on loopback in the workspace (slice 4, part 2)'
       }
     }
 
@@ -152,8 +155,8 @@ diff pluggableCanvas 'Pluggable canvas' {
     cowork.artifacts.canvases.startAction -> cowork.artifacts.canvasHub 'Act, to the canvas service'
     cowork.artifacts.canvasRegistry.builtinKinds -> cowork.artifacts.canvases.recordOutcome 'a built-in kind’s outcome'
     cowork.artifacts.canvasHub.serviceGrace -> cowork.artifacts.canvasKinds 'services gone longer than 30 s'
-    cowork.artifacts.canvasRegistry.builtinKinds -> cowork.runners.runnerHub 'Changes, Preview: ask the thread’s runner'
-    cowork.runners.runnerHub -> cowork.runners.runner.workspaceView 'a diff; a dev server relay'
+    cowork.artifacts.canvasRegistry.builtinKinds -> cowork.runners.runnerHub 'Preview: ask the thread’s runner'
+    cowork.runners.runnerHub -> cowork.runners.runner.workspaceView.previewRelay 'a dev server relay'
     cowork.artifacts.canvasRegistry.builtinKinds -> cowork.artifacts.artifactList 'Artifact: its versions and signed addresses'
 
     // CoWork tools: commands and views for agents
@@ -249,7 +252,7 @@ views {
     include cowork.artifacts.canvasApi, cowork.artifacts.canvasRegistry, cowork.artifacts.canvasRegistry.*, cowork.artifacts.canvases,
       cowork.artifacts.canvasKinds, cowork.artifacts.canvasPackages, cowork.artifacts.canvasHub, cowork.artifacts.origin, cowork.artifacts.artifactList
     include cowork.events, cowork.conversation.live, cowork.conversation.dispatcher.asks, cowork.projects.projectList.enablePackage
-    include cowork.runners.runnerHub, cowork.runners.runner.workspaceView
+    include cowork.runners.runnerHub, cowork.runners.runner.workspaceView, cowork.runners.runner.workspaceView.previewRelay, cowork.runners.workspaceViews
     include canvasService, canvasOutside
     autoLayout LeftRight 90 60
   }

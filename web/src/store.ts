@@ -6,6 +6,7 @@ import type { Channel, ChannelThreads, FeedState, Member, PoolNotice, Post, Proj
 import { loadFolded, patchSummary, toggleFolded } from './threads'
 import { artifactPostArrived } from './artifacts'
 import { canvasArrived, loadCanvasKinds, type CanvasUpdate } from './canvases'
+import { workspaceTouched } from './workspace-canvases'
 import { clearOutgoing, settle, whenSent } from './sending'
 import type { PrivateLine } from './refusals'
 
@@ -237,6 +238,7 @@ function startHub() {
     if (unreadTimer) return
     unreadTimer = setTimeout(() => { unreadTimer = null; loadUnread(); loadPrivateLines() }, 120)
   })
+  hub.on('canvas-live', (p: { id: number }) => workspaceTouched(p))       // an agent worked in a thread: its workspace canvases ask again
   hub.on('canvas-kinds-changed', () => { store.canvasKindsVersion++; void loadCanvasKinds() })
   hub.on('bootstrap-changed', () => {
     if (pending) return

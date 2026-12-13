@@ -37,6 +37,15 @@ public static class CanvasApi
             using var c = db.Open();
             return View(c, id, AppHub.MemberId(ctx.User), version, registry, frames) is { } view ? Results.Ok(view) : Err(404, "No such canvas.");
         });
+        // a Changes canvas's body: live from the agent's runner (the Workspace view), not from its state
+        api.MapGet("/canvases/{id:long}/changes", async (long id, HttpContext ctx, Db db, WorkspaceViews views) =>
+        {
+            CanvasRow? row;
+            using (var c = db.Open()) row = Visible(c, id, AppHub.MemberId(ctx.User));
+            if (row is null || row.Kind != ChangesCanvas.Id) return Err(404, "No such canvas.");
+            var a = await views.Changes(row.ThreadId, row.OpenedBy);
+            return Results.Ok(new { canvasId = id, changes = a.Changes, at = a.At, waitingFor = a.WaitingFor, problem = a.Problem });
+        });
         api.MapPatch("/canvases/{id:long}/state", (long id, CanvasPatchBody b, HttpContext ctx, Db db, Canvases canvases) =>
         {
             var me = AppHub.MemberId(ctx.User);

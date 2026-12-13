@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-import { GitBranch, Folder, Plus, Settings2, Hash, Volume2, Lock, X, Menu, ShieldAlert, Pause, Play, FileText } from 'lucide-vue-next'
+import { computed, onMounted, ref, watch, type Component } from 'vue'
+import { GitBranch, Folder, Plus, Settings2, Hash, Volume2, Lock, X, Menu, ShieldAlert, Pause, Play, FileText, FileDiff } from 'lucide-vue-next'
 import { get, post, put, del, ApiError } from '../api'
 import { store, memberById, openModal } from '../store'
 import { isPhone, navOpen } from '../layout'
@@ -110,6 +110,9 @@ async function loadCanvases() { try { cv.value = await get(`/projects/${props.pr
 onMounted(loadCanvases)
 watch(() => [store.canvasKindsVersion, props.projectId], loadCanvases)
 const chips = (viewers: string[]) => viewers.includes('html') ? 'html · md · …' : viewers.join(' · ')
+// a built-in kind's icon and chip: the artifact's are its viewers; Changes (and later Preview) are kinds of their own
+const BUILT_IN_ICONS: Record<string, Component> = { changes: FileDiff }
+const builtInChip = (k: { id: string; viewers: string[] }) => k.viewers.length ? chips(k.viewers) : k.id
 const from = (p: ProjectCanvases['packages'][number]) =>
   `${p.label} ${p.version} · ${p.shipsWithCoWork ? 'ships with CoWork' : `custom${p.publisher ? `, ${p.publisher}` : ''}`} · reads ${p.reads.length ? p.reads.join(', ') : 'nothing'}`
 async function choose(p: ProjectCanvases['packages'][number], on: boolean) {
@@ -193,8 +196,8 @@ async function removeFolder(w: Settings['folders'][number]) {
           <div class="card-head flex-wrap"><h3>Canvases</h3><span class="desc max-sm:order-last max-sm:basis-full">What agents can open beside a thread in this project</span>
             <span v-if="!cv.canChange" class="pill ml-auto" data-testid="canvases-lead-only">Only a lead can change these</span></div>
           <div v-for="k in cv.builtIn" :key="k.id" class="row flex items-start gap-3" :data-canvas-kind="k.id">
-            <span class="icon"><FileText :size="16" aria-hidden="true" /></span>
-            <div class="min-w-0 flex-1"><div class="flex flex-wrap items-center gap-2 text-[13.5px]"><b class="font-semibold">{{ k.label }}</b><span class="kind-chip">{{ chips(k.viewers) }}</span></div>
+            <span class="icon"><component :is="BUILT_IN_ICONS[k.id] ?? FileText" :size="16" aria-hidden="true" /></span>
+            <div class="min-w-0 flex-1"><div class="flex flex-wrap items-center gap-2 text-[13.5px]"><b class="font-semibold">{{ k.label }}</b><span class="kind-chip">{{ builtInChip(k) }}</span></div>
               <div class="text-[12.5px] text-muted">{{ k.summary }}</div></div>
             <span class="pill">Built in</span>
           </div>

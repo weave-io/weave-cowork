@@ -190,6 +190,8 @@ public sealed class FakeRunner : IAsyncDisposable
     public readonly System.Threading.Channels.Channel<DeliverMessage> Delivered = System.Threading.Channels.Channel.CreateUnbounded<DeliverMessage>();
     public readonly System.Threading.Channels.Channel<PermissionAnswerMsg> Answers = System.Threading.Channels.Channel.CreateUnbounded<PermissionAnswerMsg>();
     public readonly System.Threading.Channels.Channel<CollectArtifact> Collects = System.Threading.Channels.Channel.CreateUnbounded<CollectArtifact>();
+    /// <summary>How it answers the Workspace view (the thread's changes), and what it was asked.</summary>
+    public readonly FakeWorkspace Workspace = new();
     /// <summary>The server told this runner its token no longer works (listened for from before it connects: the server may say so while it does).</summary>
     public readonly TaskCompletionSource Revoked = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TestApp _app;
@@ -219,6 +221,7 @@ public sealed class FakeRunner : IAsyncDisposable
         Conn.On<DeliverMessage>("Deliver", m => Delivered.Writer.TryWrite(m));
         Conn.On<PermissionAnswerMsg>("PermissionAnswer", m => Answers.Writer.TryWrite(m));
         Conn.On<CollectArtifact>("CollectArtifact", m => Collects.Writer.TryWrite(m));
+        Workspace.Answer(Conn);
         Conn.On("Revoked", () => Revoked.TrySetResult());
         await Conn.StartAsync();
     }
@@ -230,7 +233,31 @@ public sealed class FakeRunner : IAsyncDisposable
     }
     public Task Say(long thread, string text) => Conn!.InvokeAsync("Stream", new StreamEvent(thread, StreamKinds.Text, text));
     public Task End(long thread) => Conn!.InvokeAsync("Stream", new StreamEvent(thread, StreamKinds.TurnEnded));
+    /// <summary>The runner made the thread's worktree on <paramref name="branch"/> (ThreadWorkspaceReady).</summary>
+    public Task WorkspaceReady(long thread, string branch) => Conn!.InvokeAsync("Stream", new StreamEvent(thread, StreamKinds.Workspace, "/work/app", null, branch, null, "worktree"));
+    /// <summary>A tool call that started and finished (ToolCallStarted, ToolCallFinished): the agent worked in the thread.</summary>
+    public async Task UsedATool(long thread, string toolId = "edit-1")
+    {
+        await Conn!.InvokeAsync("Stream", new StreamEvent(thread, StreamKinds.ToolStart, ToolId: toolId, Title: "Edit src/tax.ts", ToolKind: "edit"));
+        await Conn!.InvokeAsync("Stream", new StreamEvent(thread, StreamKinds.ToolEnd, ToolId: toolId, Status: "completed"));
+    }
     public async ValueTask DisposeAsync() { if (Conn is not null) await Conn.DisposeAsync(); }
+}
+
+/// <summary>A pretend runner's side of the Workspace view: the changes it answers with (null: it can't answer, like a runner from before), and the
+/// questions it was asked.</summary>
+public sealed class FakeWorkspace
+{
+    public Func<ReadWorkspaceChanges, WorkspaceChanges>? Changes = _ => new WorkspaceChanges("cowork/tax-apis", "main", [], 0, 0);
+    public readonly System.Threading.Channels.Channel<ReadWorkspaceChanges> Asked = System.Threading.Channels.Channel.CreateUnbounded<ReadWorkspaceChanges>();
+    public int Times;
+
+    public void Answer(HubConnection conn) => conn.On<ReadWorkspaceChanges, WorkspaceChanges>(WorkspaceView.ReadChanges, r =>
+    {
+        Interlocked.Increment(ref Times);
+        Asked.Writer.TryWrite(r);
+        return (Changes ?? throw new InvalidOperationException("This runner can't read workspaces."))(r);
+    });
 }
 
 /// <summary>A pretend pool: enrols with a code, connects to /hubs/pool, records the sandbox commands it is sent and reports state.</summary>
@@ -311,6 +338,7 @@ public sealed class FakeSandbox : IAsyncDisposable
     public readonly System.Threading.Channels.Channel<CollectArtifact> Collects = System.Threading.Channels.Channel.CreateUnbounded<CollectArtifact>();
     public readonly TaskCompletionSource Revoked = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public readonly TaskCompletionSource Closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public readonly FakeWorkspace Workspace = new();
 
     public static async Task<FakeSandbox> Connect(TestApp app, SandboxSpec spec)
     {
@@ -319,6 +347,7 @@ public sealed class FakeSandbox : IAsyncDisposable
         s.Conn.On<PermissionAnswerMsg>("PermissionAnswer", m => s.Answers.Writer.TryWrite(m));
         s.Conn.On("Revoked", () => s.Revoked.TrySetResult());
         s.Conn.On<CollectArtifact>("CollectArtifact", m => s.Collects.Writer.TryWrite(m));
+        s.Workspace.Answer(s.Conn);
         s.Conn.Closed += _ => { s.Closed.TrySetResult(); return Task.CompletedTask; };
         await s.Conn.StartAsync();
         return s;

@@ -67,6 +67,16 @@ class Turn:
                      "content": [{"type": "content", "content": {"type": "text", "text": text}}]})
         return text, error
 
+    def edit(self, path, text):
+        """Writes a file as a harness's edit tool does: a tool row in the thread around the write (ToolCallStarted, ToolCallFinished)."""
+        self.calls += 1; tid = f"edit-{self.calls}"
+        self.update({"sessionUpdate": "tool_call", "toolCallId": tid, "title": f"Edit {path}", "kind": "edit", "status": "pending", "locations": [{"path": path}], "rawInput": {}})
+        self.write(path, text)
+        self.update({"sessionUpdate": "tool_call_update", "toolCallId": tid, "status": "completed", "kind": "edit", "title": f"Edit {path}"})
+
+    def read(self, path):
+        with open(os.path.join(self.cwd, path), encoding="utf-8") as f: return f.read()
+
     def show(self, path, title, done):
         """cowork_show, then say how it went: `done` when it worked, CoWork's own words when it didn't."""
         text, error = self.tool("cowork_show", {"path": path, "title": title})
@@ -217,6 +227,52 @@ def read_board(turn):
     if error: turn.say(f"I couldn't read the board: {text}"); return
     changes = re.findall(r"^- (version \d+, by [^:]+: .+)$", text, re.M)
     turn.say("Since I last read the board: " + "; ".join(changes) + "." if changes else "Nobody moved anything on the board since I last read it.")
+
+
+# ---- slice 4: Changes, the workspace's diff against its branch base, live from the runner ----
+# The workspace is a worktree of the e2e's checkout-app repository (canvas-workspace.mjs), with src/tax.ts and test/tax.test.ts on main.
+
+LEVY = """import type { Cart, Address } from '../types'
+
+export interface LevyQuote { amount: number; rate: number; region: string }
+
+export async function levyQuote(cart: Cart, to: Address): Promise<LevyQuote> {
+  const lines = cart.lines.map(l => ({ sku: l.sku, net: l.net }))
+  const res = await fetch(`${LEVY_URL}/quote`, { method: 'POST', body: JSON.stringify({ lines, to }) })
+  if (!res.ok) throw new TaxQuoteError('Levy', res.status)
+  return res.json()
+}
+"""
+
+@scenario("open-changes")
+def open_changes(turn):
+    """Adds the Levy adapter, uses it in src/tax.ts behind a flag, and opens Changes beside the thread."""
+    turn.edit("src/tax/levy.ts", LEVY)
+    tax = turn.read("src/tax.ts")
+    turn.edit("src/tax.ts", "import { levyQuote } from './tax/levy'\nimport { flags } from './flags'\n" + tax.replace(
+        "  return round(cart.subtotal * rateFor(to.country))\n",
+        "  if (flags.levyTax) return round((await levyQuote(cart, to)).amount)\n  return round(cart.subtotal * rateFor(to.country))\n"))
+    text, error = turn.tool("cowork_canvas_open", {"kind": "changes", "input": {}})
+    if error: turn.say(f"I couldn't open Changes: {text}"); return
+    canvas = int(re.search(r"canvas (\d+)", text)[1]); turn.memory["changes"] = canvas
+    turn.say(f"Levy is wired into src/tax.ts behind the levyTax flag. Changes is beside the thread (canvas {canvas}), and it follows my workspace.")
+
+@scenario("edit-tests")
+def edit_tests(turn):
+    """Changes the tax test to turn the flag on: Changes shows it once the edit is done."""
+    test = turn.read("test/tax.test.ts")
+    turn.edit("test/tax.test.ts", test.replace("    const tax = await taxFor(aCart(3), anAddress('DE'))\n",
+        "    flags.levyTax = true\n    const tax = await taxFor(aCart(3), anAddress('DE'))\n"))
+    turn.say("The tax test turns the levyTax flag on now.")
+
+@scenario("read-changes")
+def read_changes(turn):
+    """Reads Changes and says its summary line, in CoWork's own words."""
+    canvas = turn.memory.get("changes") or int((re.search(r"canvas (\d+)", turn.prompt) or [None, 1])[1])
+    text, error = turn.tool("cowork_canvas_read", {"canvasId": canvas})
+    if error: turn.say(f"I couldn't read Changes: {text}"); return
+    summary = re.search(r"^(\S+ against .+? changed, .+?) \(", text, re.M)
+    turn.say(f"Changes says: {summary[1]}." if summary else f"Changes says: {text}")
 
 
 # ---- the ACP side ----

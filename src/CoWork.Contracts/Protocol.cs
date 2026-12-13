@@ -122,3 +122,37 @@ public static class ArtifactLimits
     public const long MaxBytes = 25L * 1024 * 1024;
     public const int MaxFiles = 500;
 }
+
+// ---- the workspace view (pluggable canvas, slice 4) ---------------------------------------------------------------------
+/// <summary>What the server may ask a thread's runner about the thread's workspace, for the built-in canvas kinds Changes and Preview. Each is
+/// a hub invocation that the runner answers (SignalR client results), on the runner hub it is already connected to: a personal agent's runner
+/// for its worktree, a sandbox's runner for its volume. A runner from before has no handler, so the server's call fails and it says the runner
+/// needs updating. <see cref="Version"/> goes up when a request or an answer changes in a way an older side can't read.</summary>
+public static class WorkspaceView
+{
+    public const int Version = 1;
+    /// <summary>Server → runner: <see cref="ReadWorkspaceChanges"/>, answered with <see cref="WorkspaceChanges"/>.</summary>
+    public const string ReadChanges = "ReadWorkspaceChanges";
+
+    /// <summary>At most this many changed files are listed; the rest are counted in <see cref="WorkspaceChanges.MoreFiles"/>.</summary>
+    public const int MaxFiles = 300;
+    /// <summary>One file's hunks are cut at this size (the file says so).</summary>
+    public const int MaxPatchBytes = 64 * 1024;
+    /// <summary>All the hunks of one answer together: files past it are listed with their counts and no hunks.</summary>
+    public const int MaxTotalPatchBytes = 512 * 1024;
+}
+
+/// <summary>Server → runner: the thread's workspace's changes against its branch base. The runner finds the workspace it prepared for the
+/// thread; after a restart it finds it again from <see cref="ThreadWorkspace"/> (and <see cref="ProjectId"/>, <see cref="AgentFolder"/>) the way
+/// a delivery does, without making one. <see cref="BaseBranch"/> is the project's branch the thread's branch started from.</summary>
+public record ReadWorkspaceChanges(long ThreadId, long? ProjectId, ThreadWorkspace? ThreadWorkspace, string? AgentFolder, string? BaseBranch, int Version = WorkspaceView.Version);
+
+/// <summary>Runner → server: what changed in the workspace since its branch left its base: commits on the branch, edits not committed yet and
+/// new files (what .gitignore ignores is left out). <see cref="Problem"/>, when set, says why there's nothing to compare (not a git
+/// repository, no workspace yet), in words people read.</summary>
+public record WorkspaceChanges(
+    string? Branch, string? Base, WorkspaceFileChange[] Files, int Added, int Removed, int MoreFiles = 0, string? Problem = null);
+
+/// <summary>One changed file: <see cref="Status"/> is added, modified, deleted or renamed (from <see cref="OldPath"/>). <see cref="Patch"/> is its
+/// unified hunks (from the first <c>@@</c>), null for a binary file or one past the answer's size limit; <see cref="PatchCut"/> says it was cut.</summary>
+public record WorkspaceFileChange(string Path, string Status, int Added, int Removed, string? OldPath = null, bool Binary = false, string? Patch = null, bool PatchCut = false);

@@ -9,7 +9,8 @@ never on the clock.
 |------|------------|
 | `canvas.mjs` | the canvas: Rosa starts a thread, Sam watches; an agent shows a page, a document and a table, then opens a plan, which Rosa ticks and the agent reads again, then shows a `.mmd` file (drawn by Diagram as its viewer) and opens a Diagram of its own. It writes screenshots, dark and light, to `docs/screens/canvas/` |
 | `canvas-packages.mjs` | canvas packages: Sam (an admin) installs the Board example (`examples/canvas-packages/board`) through Canvas packages, after seeing what its canvas.json declares; Alex, a lead, turns it on for Checkout app; Rosa, a contributor, can't. Then researcher (Alex's personal agent) opens a board in Rosa's thread, Rosa moves a card in its frame, Sam sees it, and researcher reads what moved. Screenshots, dark and light, to `docs/screens/canvas/` |
-| `scripted_canvas_agent.py` | the scripted harness: each prompt names a scenario as `canvas:<name>` (`show-page`, `show-document`, `show-table`, `open-plan`, `read-plan`, `show-diagram-file`, `open-diagram`, `open-board`, `read-board`) |
+| `canvas-workspace.mjs` | the workspace canvases: Checkout app has a repository (a scratch checkout-app), and researcher (Alex's personal agent) edits its worktree in Rosa's thread and opens Changes, which opens by itself for Rosa; Sam opens its card. A later edit shows for both without a reload; researcher reads Changes; then its runner stops and Changes says it's waiting for researcher's runner. Screenshots, dark and light and on a phone, to `docs/screens/canvas/` (`PORT` 5886) |
+| `scripted_canvas_agent.py` | the scripted harness: each prompt names a scenario as `canvas:<name>` (`show-page`, `show-document`, `show-table`, `open-plan`, `read-plan`, `show-diagram-file`, `open-diagram`, `open-board`, `read-board`, `open-changes`, `edit-tests`, `read-changes`); `turn.edit(path, text)` writes a file as an edit tool does, with a tool row |
 | `scratch.mjs` | a scratch server and runner on `PORT`, in `~/.cache/cowork-e2e-<name>-<port>`, with logs there |
 
 ## Run it
@@ -19,6 +20,7 @@ never on the clock.
 dotnet build src/CoWork.Server && dotnet build src/CoWork.Runner
 PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas.mjs
 PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas-packages.mjs   # PORT defaults to 5887
+PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas-workspace.mjs   # PORT defaults to 5886
 ```
 
 `PORT` (default 5888), `SHOTS_DIR` (default `docs/screens/canvas/`) and `COWORK_CONFIGURATION` (default `Debug`; CI

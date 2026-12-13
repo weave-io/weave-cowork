@@ -335,7 +335,8 @@ do, and nothing else:
 | A sandbox waiting for its pool, or lost | `SandboxCard`: what happened and what you can do ("Start afresh"). |
 | A request | `RequestCard`, in the Mentions dialog under "Needs you": 6% `--idle` tint, 40% `--idle` border; who asked which agent, their post as a quote, why in 12.5px `--muted`, one `default` button that does the fix and `ghost` "Not now" and "Open the post". Done, it turns into a plain card with a `--running-text` "Done". |
 | An error | `ErrorNote`. |
-| A canvas | `ArtifactCard` and `CanvasCard`: `--card-bg`, a thumbnail or the kind's icon, the title, a `KindChip` and what it is in 12px `--muted` ("plan · v2 · updated 10:04"), and an `outline` "Open". The open one has an accent border. |
+| A canvas | `ArtifactCard` and `CanvasCard`: `--card-bg`, a thumbnail or the kind's icon, the title, a `KindChip` and what it is in 12px `--muted` ("plan · v2 · updated 10:04"), and an `outline` "Open". The open one has an accent border. A live kind (Changes) says "live" for its version ("changes · live · opened 10:04"). |
+| A live canvas | Changes, in the canvas host: a "live" pill (the live glyph and "live" in `--running-text` on 14% `--running`) where other kinds have the version picker, and "from researcher's workspace" for who made it. Its diff uses `--diff-add`/`--diff-del` at 13% for added and removed lines, `--diff-add-text`/`--diff-del-text` for the +/− counts, and 8% `--accent` for a hunk header. While its runner is away, a "Waiting for researcher's runner" band (10% `--idle`, an `--idle` ring) sits over the last changes, dimmed. |
 
 ### A frame kind's page
 

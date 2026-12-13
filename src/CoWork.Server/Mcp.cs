@@ -146,7 +146,7 @@ public sealed class Mcp
                 case "cowork_design_guide": r = (Skills.Design.Body, false, new { skill = Skills.Design.Name }); break;
                 case CanvasTools.KindsTool: r = _canvas.ListKinds(who); break;
                 case CanvasTools.OpenTool: r = _canvas.Open(who, args); break;
-                case CanvasTools.ReadTool: await _views.CatchUpAsync(); r = _canvas.Read(who, args); break;
+                case CanvasTools.ReadTool: await _views.CatchUpAsync(); r = await _canvas.Read(who, args); break;
                 case CanvasTools.WriteTool: r = _canvas.Write(who, args); break;
                 default: return ($"There's no tool called {name}.", true);
             }

@@ -45,6 +45,10 @@ export interface CanvasView {
   actions: CanvasAction[]
   /** what a reply from the ask box quotes */
   quote: Record<string, unknown>
+  /** a live kind (Changes, Preview): no versions to pick, "live" in their place */
+  live?: boolean
+  /** who made it, in place of "by …" ("from researcher's workspace") */
+  byline?: string
 }
 
 /** A canvas kind as the web app draws it: built-in kinds (native views, declared in ./builtins.ts), and frame kinds (a package's page in the
@@ -53,6 +57,8 @@ export interface CanvasKindDeclaration {
   id: string
   label: string
   drawn: 'built-in' | 'frame' | 'service'
+  /** its body is live (Changes): no versions, "live" on its card and in the canvas */
+  live?: boolean
   /** a tab's title and chip */
   tab(tab: CanvasTab): { title: string; chip: string }
   /** the toolbar and body for a tab; null while it loads */

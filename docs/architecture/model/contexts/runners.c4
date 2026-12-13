@@ -28,6 +28,9 @@ model {
         loopback = part 'Loopback forwarder' {
           description 'inside a sandbox: 127.0.0.1:3129 to server.sock, 3128 to proxy.sock (Egress.cs)'
         }
+        workspaceView = part 'Workspace view' {
+          description 'what the server may ask about a thread’s workspace, for the canvas kinds that show it. Changes: the workspace against its branch base (commits, edits, new files; not what .gitignore ignores), through a copy of the index so the workspace is untouched, with size limits; it finds the workspace again after a restart without making one (WorkspaceChangesReader.cs, Workspaces.Find)'
+        }
       }
 
       adapter = part 'ACP adapter' {
@@ -58,6 +61,10 @@ model {
 
       runnerHub = part 'Runner hub' {
         description '/hubs/runner on the server, with the runner and sandbox connection registries (Hubs.cs, Agents.cs)'
+      }
+
+      workspaceViews = part 'Workspace views' {
+        description 'the server’s side of the Workspace view: asks the runner serving an agent in a thread (its own, or its sandbox’s) and keeps the last answer in memory, shared by everyone looking and shown while the runner is away, with who it’s waiting for. Nothing is recorded (WorkspaceViews.cs)'
       }
 
       enrolment = part 'Runner enrolment' {
@@ -95,7 +102,9 @@ model {
   cowork.runners.runner.serverLink -[contract]-> cowork.runners.runnerHub 'runner link' {
     technology 'SignalR /hubs/runner (a runner token, or a thread token); CoWork.Contracts'
     description '''
-      Server to runner: Deliver (DeliverMessage), PermissionAnswer (PermissionAnswerMsg), CollectArtifact, Revoked.
+      Server to runner: Deliver (DeliverMessage), PermissionAnswer (PermissionAnswerMsg), CollectArtifact, Revoked; and, answered by the runner
+      (a client result), the Workspace view, version 1: ReadWorkspaceChanges → WorkspaceChanges. A runner from before has no handler, and the
+      server says it needs updating.
       Runner to server: Stream (StreamEvent), RequestPermission (PermissionRequestMsg). Uploads: POST /api/runner/artifacts/{requestId}.
       A personal agent's runner connects directly; a sandbox's runner connects through server.sock, which adds its thread token.
     '''
@@ -115,6 +124,9 @@ model {
   cowork.runners.runner.serverLink -> cowork.runners.adapter 'a prompt per message'
   cowork.runners.runner.serverLink -> cowork.runners.runner.runnerConfig 'its token'
   cowork.runners.runner.serverLink -> cowork.runners.runner.artifactFiles 'CollectArtifact'
+  cowork.runners.runner.serverLink -> cowork.runners.runner.workspaceView 'ReadWorkspaceChanges'
+  cowork.runners.runner.workspaceView -> cowork.runners.workspaces "finds the thread's workspace; git diff against the merge base"
+  cowork.runners.workspaceViews -> cowork.runners.runnerHub 'ReadWorkspaceChanges, to the runner serving the agent in the thread'
   cowork.runners.adapter -> cowork.runners.workspaces "prepares the thread's workspace"
   cowork.runners.adapter -> cowork.runners.runner.sessions 'a harness session per thread'
   cowork.runners.adapter.acpClient -> cowork.runners.adapter.harnessProcess 'stdio'
