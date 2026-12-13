@@ -1,0 +1,53 @@
+// Connections: what CoWork may act on outside, for whom, and for how long (AGENTS.md, the Connections words; decided 13 December 2026,
+// docs/architecture/event-model/access-on-demand.html). Built so far: the company's connections, each of one connection kind behind one
+// interface (GitHub's app first). Access per task and the gateways are still the planned change proposals/access-on-demand.c4.
+
+model {
+  extend cowork {
+    connections = context 'Connections' {
+      description 'what CoWork may act on outside, for whom, and how long: the company’s connections, each of one connection kind (Connections/*)'
+
+      connectionList = part 'Connections' {
+        description "the company's account in an outside service, added once by an admin and connected as the company (an app install); agents act through it as CoWork. Its events in connection-{id}"
+        setUpKind = part 'Set a kind up' {
+          #command
+          description 'admins only, once per kind: its app’s settings in ConnectionKindSetUp (connection-kind-{kind}); its private key into Connection secrets, never into an event (Connections.cs)'
+        }
+        connect = part 'Connect, Disconnect' {
+          #command
+          description 'admins only: the browser goes to the kind’s connect page and comes back to the connect callback with a state only this server can make; ConnectionAdded, ConnectionRemoved in connection-{id}: who, which kind, which account; never the secret (Connections.cs)'
+        }
+        kinds = part 'Connection kinds' {
+          description 'one interface, IConnectionKind, so no vendor in the server: a git host kind, GitHub first (CoWork’s app on an organisation, GitHubConnections.cs), its API and web addresses from configuration (COWORK_GITHUB__APIURL, __WEBURL)'
+        }
+        reach = part 'What connections reach' {
+          #projection
+          description 'Connections (connections, connection_kinds; ConnectionProjection, inline): each live connection; what its kind says it reaches, asked and kept a minute (ConnectionReach)'
+        }
+        secrets = store 'Connection secrets' {
+          description "a kind's private key, in server_secrets, encrypted under the server's key ring like the model provider's key (ServerSecrets.cs)"
+        }
+      }
+    }
+  }
+
+  cowork.web.connectionsScreen -[contract]-> cowork.connections.connectionList.connect 'Connect, Disconnect' {
+    technology 'HTTP GET /api/connections, GET /api/connections/{kind}/authorize, GET /api/connections/callback, DELETE /api/connections/{id}'
+    description 'Admins only. The browser does the app install; the server keeps what it needs and records ConnectionAdded.'
+  }
+  cowork.web.connectionsScreen -[contract]-> cowork.connections.connectionList.setUpKind 'Set a kind up' {
+    technology 'HTTP PUT /api/connections/kinds/{kind}'
+    description 'Admins only: the app’s id, name and private key.'
+  }
+  cowork.connections.connectionList.setUpKind -> cowork.connections.connectionList.secrets 'the private key, encrypted'
+  cowork.connections.connectionList.setUpKind -> cowork.events 'ConnectionKindSetUp'
+  cowork.connections.connectionList.connect -> cowork.connections.connectionList.kinds 'the connect page; which account the callback names'
+  cowork.connections.connectionList.connect -> cowork.events 'ConnectionAdded, ConnectionRemoved'
+  cowork.events.inlineProjections -> cowork.connections.connectionList.reach 'ConnectionKindSetUp, ConnectionAdded, ConnectionRemoved'
+  cowork.connections.connectionList.reach -> cowork.connections.connectionList.kinds 'what does it reach? (a query, no events)'
+  cowork.connections.connectionList.kinds -> cowork.connections.connectionList.secrets 'the app’s key, to sign its token'
+  cowork.connections.connectionList.kinds -[contract]-> repoHost 'a repository host kind' {
+    technology 'GitHub: GET /app/installations/{id}, POST /app/installations/{id}/access_tokens, GET /installation/repositories, with a token signed by the app’s key'
+    description 'Other hosts (GitLab, Azure DevOps) are other kinds behind the same interface.'
+  }
+}

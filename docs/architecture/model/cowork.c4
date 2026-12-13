@@ -44,6 +44,9 @@ model {
       adminScreens = part 'Admin screens' {
         description 'components/modals/*: people, invites, agents, pools, where agents run, canvas packages, server settings, audit'
       }
+      connectionsScreen = part 'Connections screen' {
+        description "admins: the company's connections, Connect a service, a kind's app set up once (components/modals/Connections.vue, from the server menu)"
+      }
       canvas = part 'Canvas' {
         description 'shown beside a thread, of any canvas kind; a canvas new for whoever started the thread opens for them, from canvas-updated (artifacts.ts, canvases.ts, canvas/*, components/canvas/*, components/artifacts/*)'
         canvasHost = part 'Canvas host' {
@@ -114,9 +117,9 @@ model {
     }
 
     events = store 'Event store' {
-      description 'one events table: global position, version per stream (thread-, channel-, person-, agent-, project-, pool-, canvas-{id}, server); decisions run inside the append (Events.cs)'
+      description 'one events table: global position, version per stream (thread-, channel-, person-, agent-, project-, pool-, canvas-, connection-{id}, connection-kind-{kind}, server); decisions run inside the append (Events.cs)'
       inlineProjections = part 'Inline projections' {
-        description 'in the same transaction: Directory, Project, Thread, Sandbox, Artifact, Canvas (Program.cs)'
+        description 'in the same transaction: Directory, Project, Thread, Sandbox, Artifact, Canvas, Connection (Program.cs)'
       }
       asyncProjections = part 'Async projections' {
         description 'after commit, with checkpoints and rebuild: Audit, Unread, Activity, Search, Refusals, Canvas reads (AsyncProjections.cs)'
