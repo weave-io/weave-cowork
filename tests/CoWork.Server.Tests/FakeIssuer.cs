@@ -22,7 +22,8 @@ public sealed class FakeIssuer : HttpMessageHandler
     public static Identity For(string handle, string? name = null) =>
         new($"sub-{handle}", $"{handle}@lumen.test", name ?? char.ToUpperInvariant(handle[0]) + handle[1..], handle);
 
-    readonly RsaSecurityKey _key = new(RSA.Create(2048)) { KeyId = "test-key" };
+    // one signing key for every provider in the test run: making an RSA key takes a tenth of a second or more, and each test starts a server
+    static readonly RsaSecurityKey _key = new(RSA.Create(2048)) { KeyId = "test-key" };
     readonly ConcurrentDictionary<string, (Identity Who, string Nonce, string Challenge, string RedirectUri)> _codes = new();
     readonly ConcurrentDictionary<string, Identity> _access = new();
     public int TokenRequests;

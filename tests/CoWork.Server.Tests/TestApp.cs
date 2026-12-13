@@ -39,6 +39,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
         foreach (var (k, v) in settings ?? new Dictionary<string, string>()) Environment.SetEnvironmentVariable(k, v);
         _owns = existingDb is null;
         DbPath = existingDb ?? Path.Combine(Path.GetTempPath(), $"cowork-test-{Guid.NewGuid():N}.db");
+        if (existingDb is null) File.Copy(MigratedDb.Value, DbPath);
         Environment.SetEnvironmentVariable("COWORK_DB", DbPath);
         ArtifactsDir = Path.Combine(Path.GetDirectoryName(DbPath)!, Path.GetFileNameWithoutExtension(DbPath) + "-artifacts");
         Environment.SetEnvironmentVariable("COWORK_ARTIFACTS", ArtifactsDir);
@@ -55,6 +56,18 @@ public sealed class TestApp : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("LIVEKIT_API_KEY", null); Environment.SetEnvironmentVariable("LIVEKIT_API_SECRET", null); Environment.SetEnvironmentVariable("LIVEKIT_URL", null);
         foreach (var k in (settings ?? new Dictionary<string, string>()).Keys) Environment.SetEnvironmentVariable(k, null);
     }
+
+    /// <summary>A database with every migration applied, made once per test run: a new server starts on a copy of it, where the server's own
+    /// migrations then find nothing left to do, instead of applying each migration (a commit to disk each) for every test.</summary>
+    static readonly Lazy<string> MigratedDb = new(() =>
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cowork-test-migrated-{Environment.ProcessId}-{Guid.NewGuid():N}.db");
+        new Db(path).Migrate();
+        SqliteConnection.ClearAllPools();
+        using (var c = new SqliteConnection($"Data Source={path};Pooling=False")) { c.Open(); c.Execute("PRAGMA wal_checkpoint(TRUNCATE)"); }
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { foreach (var f in new[] { path, path + "-wal", path + "-shm" }) try { File.Delete(f); } catch { } };
+        return path;
+    });
 
     public SqliteConnection Sql() { var c = new SqliteConnection($"Data Source={DbPath}"); c.Open(); return c; }
 
