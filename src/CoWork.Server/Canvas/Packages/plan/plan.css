@@ -1,0 +1,35 @@
+/* Plan: a checklist people and agents tick together. CoWork's theme comes in as CSS variables (the canvas SDK sets them before the first
+   paint); these are the defaults, dark and light, for a page opened on its own. */
+:root {
+  color-scheme: dark;
+  --card-bg: #1b1b20; --text: #e8e8ec; --muted: #8e8e9a; --border: rgba(255, 255, 255, 0.075); --border-strong: rgba(255, 255, 255, 0.14);
+  --accent: #6365f1; --accent-text: #8284F4; --running: #22c55e; --error-text: #EF5E5F; --radius-card: 10px;
+  --font-sans-stack: "Inter Variable", "Inter", system-ui, -apple-system, sans-serif;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --card-bg: #ffffff; --text: #1A1918; --muted: #6b6760; --border: rgba(0, 0, 0, 0.09); --border-strong: rgba(0, 0, 0, 0.18);
+  --accent: #5B6EC7; --accent-text: #4a5cb5; --running: #15803d; --error-text: #c0392b;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--card-bg); color: var(--text); font: 14px/1.45 var(--font-sans-stack); -webkit-font-smoothing: antialiased; }
+.plan { padding: 12px 10px 16px; max-width: 720px; }
+h1 { margin: 6px 8px 2px; font-size: 15px; font-weight: 600; letter-spacing: -0.005em; }
+.sub { margin: 0 8px 10px; font-size: 12.5px; color: var(--muted); }
+ol { list-style: none; margin: 0; padding: 0; }
+.step { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; cursor: pointer; outline: none; }
+.step:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.step:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.step.ro { cursor: default; }
+.step.ro:hover { background: none; }
+.box { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--border-strong); display: grid; place-items: center; flex: none; color: #fff; }
+.box svg { width: 12px; height: 12px; }
+.done .box { background: var(--running); border-color: var(--running); }
+.st { flex: 1; min-width: 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.done .st { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.who { width: 20px; height: 20px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 10.5px; font-weight: 600; color: #fff; background: var(--who, var(--muted)); }
+.empty { margin: 4px 8px; color: var(--muted); font-size: 13px; }
+.hint { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); margin: 10px 8px 4px; }
+.hint svg { width: 13px; height: 13px; flex: none; }
+.note { margin: 8px 8px 0; font-size: 12.5px; color: var(--error-text); }
+@media (max-width: 480px) { .plan { padding: 8px 4px 12px; } .step { padding: 10px 8px; } }

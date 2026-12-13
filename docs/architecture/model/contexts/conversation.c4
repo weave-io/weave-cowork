@@ -27,7 +27,7 @@ model {
           description "Refusal(): the agent's owner only, or the project's members"
         }
         wrap = part "Say who's speaking" {
-          description 'Wrap(): <cowork-message from=… >, with the artifact for a reply written under the canvas; stored with the delivery'
+          description 'Wrap(): <cowork-message from=… >, with the artifact or canvas for a reply written under the canvas; stored with the delivery'
         }
         pump = part 'Turn pump' {
           description "Pump(): the oldest queued message per idle thread, unless the project is paused; TurnStarted, then Deliver"

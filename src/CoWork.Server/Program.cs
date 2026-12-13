@@ -65,6 +65,7 @@ builder.Services.AddSingleton(sp => new CanvasRegistry(sp.GetServices<ICanvasKin
 builder.Services.AddSingleton<CanvasKinds>();
 builder.Services.AddSingleton<Canvases>();
 builder.Services.AddSingleton<CanvasTools>();
+builder.Services.AddSingleton<CanvasFrames>();
 builder.Services.AddSingleton<Dispatcher>();
 var sso = SsoOptions.From(builder.Configuration);
 builder.Services.AddSingleton(sso);
@@ -177,6 +178,7 @@ Gateway.Map(app);
 Mcp.Map(app);
 Artifacts.Map(app);
 CanvasApi.Map(app);
+CanvasFrames.Map(app);
 Api.Map(app);
 app.MapFallback(async ctx =>
 {

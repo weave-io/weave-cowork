@@ -26,6 +26,21 @@ public sealed class ThreadProjection : IInlineProjection
                 if (thread is not null) x.Execute("UPDATE threads SET agent_chain=@chain WHERE root_id=@thread", new { thread, chain = e.LongOrNull("agentChain") ?? 0 });      // a person spoke: the agent-to-agent count starts again (an imported thread says where it stood)
                 break;
             }
+            // a canvas's card in its thread, from Artifacts' CanvasOpened (with the post id Open canvas gave it); its version follows the canvas
+            case "CanvasOpened" when e.LongOrNull("postId") is { } card:
+            {
+                var t = e.Long("threadId");
+                Restore(x, t);
+                var meta = new JsonObject { ["canvasId"] = e.Long("canvasId"), ["kind"] = e.Str("kind"), ["version"] = e.Version, ["status"] = "open", ["by"] = e.ActorId, ["at"] = e.OccurredAt };
+                x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position) VALUES (@card,@ch,@t,@a,@title,'canvas',@meta,@at,@pos)",
+                    new { card, ch = e.Long("channelId"), t, a = e.ActorId, title = e.Str("title") ?? "", meta = meta.ToJsonString(), at = e.OccurredAt, pos = e.Position });
+                break;
+            }
+            case "CanvasStateChanged":
+            case "CanvasClosed":
+                if (CardOf(x, e.Long("canvasId")) is { } changed)
+                    Meta(x, changed, e.Position, m => { m["version"] = e.Version; m["by"] = e.ActorId; m["at"] = e.OccurredAt; if (e.Type == "CanvasClosed") m["status"] = "closed"; });
+                break;
             case "ThreadStarted":
                 x.Execute("INSERT OR IGNORE INTO threads(root_id, channel_id, started_by, agent_chain, slug, last_at, last_position) VALUES (@r,@ch,@by,@chain,@slug,@at,@pos)",
                     new { r = e.Long("rootId"), ch = e.Long("channelId"), by = e.Long("startedBy"), chain = e.LongOrNull("agentChain") ?? 0, slug = e.Str("slug"), at = e.OccurredAt, pos = e.Position });      // agentChain: only an imported thread starts with a count
@@ -172,6 +187,7 @@ public sealed class ThreadProjection : IInlineProjection
             case "ToolCallStarted": case "PermissionRequested": case "TurnFailed": case "ThreadResolved": case "ThreadReopened":
             case "SandboxRequested": case "EgressRefused": case "BudgetReached": case "ThreadBudgetRaised": case "ArtifactPublished":
                 return ThreadOf(e) is var t and > 0 ? t : null;
+            case "CanvasOpened": return e.LongOrNull("postId") is null ? null : e.Long("threadId");
             default: return null;
         }
     }
@@ -184,6 +200,10 @@ public sealed class ThreadProjection : IInlineProjection
             SELECT json_extract(data,'$.rootId'), json_extract(data,'$.channelId'), json_extract(data,'$.startedBy'), COALESCE(json_extract(data,'$.agentChain'), 0), json_extract(data,'$.slug'), occurred_at, position
             FROM events WHERE stream_id=@s AND type='ThreadStarted' ORDER BY position LIMIT 1", new { s = $"thread-{t}" });
     }
+
+    /// <summary>A canvas's card in its thread, if it has one.</summary>
+    public static long? CardOf(ProjectionContext x, long canvasId) =>
+        x.Scalar<long?>("SELECT id FROM posts WHERE kind='canvas' AND json_extract(meta,'$.canvasId')=@canvasId", new { canvasId });
 
     private static void Meta(ProjectionContext x, long postId, long position, Action<JsonObject> change)
     {

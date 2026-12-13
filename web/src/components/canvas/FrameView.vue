@@ -1,0 +1,91 @@
+<script setup lang="ts">
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { patch as patchApi, ApiError } from '@/api'
+import { memberById, store } from '@/store'
+import { resolved, scheme } from '@/theme'
+import { loadCanvas, type CanvasData } from '@/canvases'
+import { pickVersion } from '@/artifacts'
+import { CANVAS_HOST } from './bridge'
+
+// A frame kind's view: the package's page in a frame with sandbox="allow-scripts" (no allow-same-origin), from a signed address on the artifact
+// origin served with a CSP sandbox and connect-src 'none', so it reaches nothing but this host. This is the host's end of the canvas SDK: it
+// answers only messages from its own frame, checks each (its type, the patch's shape and size), and acts with the person's own sign-in:
+// connect, write (PATCH /api/canvases/{id}/state against the version the frame read), reply (into the ask box below; the person sends it)
+// and attention (a dot on the tab). Theme colours go in the address's fragment before the first paint, and as a message when they change.
+const props = defineProps<{ canvas: CanvasData; label: string }>()
+const host = inject(CANVAS_HOST, null)
+const frame = ref<HTMLIFrameElement | null>(null)
+const MAX_PATCH = 256 * 1024
+
+// what CoWork's theme is, as CSS variables for the frame: the surfaces, words, lines, the accent and the status colours, and the type
+const THEME_VARS = ['--main-bg', '--panel-bg', '--card-bg', '--border', '--border-strong', '--text', '--muted', '--accent', '--accent-text', '--accent-dim',
+  '--running', '--running-text', '--idle', '--idle-text', '--error', '--error-text', '--radius-card', '--radius-btn', '--font-sans-stack']
+function theme() {
+  const css = getComputedStyle(document.documentElement)
+  return { scheme: scheme.value, vars: Object.fromEntries(THEME_VARS.map(v => [v, css.getPropertyValue(v).trim()]).filter(([, x]) => x)) }
+}
+const encode = (o: unknown) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+// the address is fixed for the frame's life: a new signed address (every 20 minutes) or a new state doesn't reload the page
+const src = ref(props.canvas.frame ? `${props.canvas.frame}#theme=${encode(theme())}` : null)
+
+const me = computed(() => { const m = store.meId != null ? memberById(store.meId) : null; return m ? { id: m.id, handle: m.handle, name: m.displayName } : null })
+const opener = computed(() => { const m = memberById(props.canvas.openedBy); return m ? { id: m.id, handle: m.handle, name: m.displayName, agent: m.kind === 'agent' } : null })
+const old = computed(() => props.canvas.version < props.canvas.latest)
+
+// what goes to the frame is plain JSON (the canvas's state and input are reactive here, and a proxy can't be cloned into another window)
+function post(msg: Record<string, unknown>) { frame.value?.contentWindow?.postMessage(JSON.parse(JSON.stringify({ cowork: 'canvas', v: 1, ...msg })), '*') }
+const answer = (id: unknown, ok: boolean, rest: Record<string, unknown>) => post({ type: 'result', id, ok, ...rest })
+
+async function write(id: unknown, patch: unknown, ifVersion: unknown) {
+  const c = props.canvas
+  if (!c.can.write) return answer(id, false, { error: old.value ? `You're looking at v${c.version}, which is read-only.` : `This ${props.label.toLowerCase()} can't be changed.` })
+  if (!Array.isArray(patch) || !Number.isInteger(ifVersion) || JSON.stringify(patch).length > MAX_PATCH) return answer(id, false, { error: 'A change is a JSON Patch with the version it\'s against.' })
+  try {
+    const r = await patchApi<{ version: number }>(`/canvases/${c.id}/state`, { patch, ifVersion })
+    answer(id, true, { value: { version: r.version } })
+    void loadCanvas(c.id, null, true)
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409) {
+      const now = await loadCanvas(c.id, null, true)
+      return answer(id, false, { stale: true, error: e.message, version: now?.version, state: now?.state })
+    }
+    answer(id, false, { error: e instanceof Error ? e.message : 'Couldn\'t change it. Try again.' })
+  }
+}
+
+function onMessage(e: MessageEvent) {
+  if (!frame.value || e.source !== frame.value.contentWindow) return          // only this frame's own messages
+  const m = e.data
+  if (!m || typeof m !== 'object' || m.cowork !== 'canvas' || m.v !== 1) return
+  const c = props.canvas
+  switch (m.type) {
+    case 'connect':
+      return answer(m.id, true, { value: {
+        input: c.input, state: c.state, version: c.version, me: me.value, theme: theme(), can: c.can,
+        canvas: { id: c.id, kind: c.kind, title: c.title, openedBy: opener.value },
+      } })
+    case 'write': return void write(m.id, m.patch, m.ifVersion)
+    case 'reply': if (typeof m.text === 'string' && m.text.trim()) host?.reply(m.text.slice(0, 4000)); return
+    case 'attention': host?.attention(m.label == null ? null : String(m.label).slice(0, 80)); return
+  }
+}
+onMounted(() => window.addEventListener('message', onMessage))
+onBeforeUnmount(() => window.removeEventListener('message', onMessage))
+
+// a new version (anyone's change, live) or another version picked: the frame draws it
+watch(() => [props.canvas.version, props.canvas.state, props.canvas.can.write] as const, () => {
+  post({ type: 'state', state: props.canvas.state, version: props.canvas.version, by: props.canvas.by, can: props.canvas.can })
+})
+watch(resolved, () => post({ type: 'theme', theme: theme() }), { flush: 'post' })
+</script>
+<template>
+  <div class="flex h-full min-h-[440px] flex-col gap-2" data-testid="frame-view" :data-kind="canvas.kind" :data-version="canvas.version">
+    <div v-if="old" class="flex flex-wrap items-center gap-2 rounded-[8px] bg-accent-dim px-2.5 py-1.5 text-[12.5px]" data-testid="canvas-old-version">
+      You're looking at v{{ canvas.version }}, read-only.
+      <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-medium text-accent-text" data-testid="canvas-back-to-latest" @click="pickVersion(canvas.id, null, canvas.kind)">Back to v{{ canvas.latest }}</button>
+    </div>
+    <iframe v-if="src" ref="frame" :src="src" sandbox="allow-scripts" referrerpolicy="no-referrer" :title="canvas.title"
+      class="block min-h-0 w-full flex-1 rounded-card border border-border bg-card-bg" data-testid="canvas-frame" />
+    <div v-else class="grid flex-1 place-items-center text-[13px] text-muted">This {{ label.toLowerCase() }} has no view.</div>
+  </div>
+</template>

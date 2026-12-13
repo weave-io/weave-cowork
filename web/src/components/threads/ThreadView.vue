@@ -5,7 +5,8 @@ import { Hash, Lock, Menu, Layers, ChevronRight } from 'lucide-vue-next'
 import { store } from '../../store'
 import { send as sendMessage } from '../../sending'
 import { isPhone, navOpen } from '../../layout'
-import { canvas, canvasOpenFor, openInCanvas, threadArtifacts } from '../../artifacts'
+import { activeTab, canvas, canvasOpenFor, openInCanvas, tabKey, threadCanvases } from '../../artifacts'
+import { loadCanvas } from '../../canvases'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import Composer from '../Composer.vue'
@@ -23,8 +24,9 @@ import { CANVAS, useElementWidth, usePanelWidth } from '../../panels'
 
 // A thread as a full conversation in the main area (its URL is its own, so it can be shared and reloaded): one header line with the channel it
 // hangs off (a link back to the post), its title (edited in place), its status, its workspace's branch and ⋯; every reply, tool row, ask and
-// the outcome; and its own composer with the session line under it. Brief 9: the canvas sits beside it (mockup A), with the thread's artifacts in tabs; ?a=<id>&v=<n> opens one, so a link can be
-// copied and a reload keeps it open. Full screen gives the canvas the whole area; on a phone the canvas fills the screen.
+// the outcome; and its own composer with the session line under it. Brief 9: the canvas sits beside it (mockup A), with the thread's canvases in
+// tabs; ?a=<id>&v=<n> opens an artifact and ?canvas=<id>&v=<n> any other canvas, so a link can be copied and a reload keeps it open. Full screen
+// gives the canvas the whole area; on a phone the canvas fills the screen.
 const route = useRoute(), router = useRouter()
 const t = computed(() => store.feed.thread)
 const channel = computed(() => store.channels.find(c => c.id === store.feed.channelId) ?? null)
@@ -39,20 +41,28 @@ async function send(text: string) {
 watch(() => t.value?.rootId ?? null, id => { canvas.host = id }, { immediate: true })
 onBeforeUnmount(() => { canvas.host = null })
 
-// the URL says which artifact is open (a copied link, a reload); the canvas keeps the URL in step
-watch(() => [t.value?.rootId, route.query.a, route.query.v] as const, ([root, a, v]) => {
-  if (root == null || typeof a !== 'string' || !Number(a)) return
-  const tab = canvas.threadId === root ? canvas.tabs.find(x => x.id === Number(a)) : undefined
+// the URL says which canvas is open (a copied link, a reload): ?a= an artifact, ?canvas= any other canvas (its kind comes with it); the canvas
+// keeps the URL in step
+function openFromUrl(root: number, kind: string, id: number, version: number | null) {
+  const tab = canvas.threadId === root ? canvas.tabs.find(x => x.kind === kind && x.id === id) : undefined
+  if (!tab || tab.version !== version || canvas.active !== tabKey({ kind, id })) openInCanvas(root, id, version, kind)
+}
+watch(() => [t.value?.rootId, route.query.a, route.query.canvas, route.query.v] as const, async ([root, a, other, v]) => {
+  if (root == null) return
   const version = typeof v === 'string' && Number(v) ? Number(v) : null
-  if (!tab || tab.version !== version || canvas.active !== Number(a)) openInCanvas(root, Number(a), version)
+  if (typeof a === 'string' && Number(a)) openFromUrl(root, 'artifact', Number(a), version)
+  else if (typeof other === 'string' && Number(other)) {
+    const c = await loadCanvas(Number(other), version)
+    if (c && c.threadId === root && t.value?.rootId === root) openFromUrl(root, c.kind, c.id, version)
+  }
 }, { immediate: true })
 const open = computed(() => canvasOpenFor(t.value?.rootId))
-watch(() => [open.value, canvas.active, canvas.tabs.find(x => x.id === canvas.active)?.version ?? null] as const, ([isOpen, a, v]) => {
+watch(() => [open.value, canvas.active, activeTab()?.version ?? null] as const, ([isOpen, key, v]) => {
   if (!t.value) return
-  const want: Record<string, string> = isOpen && a != null ? { a: String(a), ...(v != null ? { v: String(v) } : {}) } : {}
-  const { a: _a, v: _v, ...rest } = route.query
-  if (String(route.query.a ?? '') !== String(want.a ?? '') || String(route.query.v ?? '') !== String(want.v ?? ''))
-    router.replace({ query: { ...rest, ...want } })
+  const active = isOpen && key ? activeTab() : undefined
+  const want: Record<string, string> = !active ? {} : { [active.kind === 'artifact' ? 'a' : 'canvas']: String(active.id), ...(v != null ? { v: String(v) } : {}) }
+  const { a: _a, canvas: _c, v: _v, ...rest } = route.query
+  if (['a', 'canvas', 'v'].some(k => String(route.query[k] ?? '') !== String(want[k] ?? ''))) router.replace({ query: { ...rest, ...want } })
 })
 
 // brief 10: the canvas's width, dragged on its left edge and remembered (48% of the area by default, 420 to 860 px)
@@ -61,13 +71,13 @@ const room = useElementWidth(wrap)
 const canvasWidth = usePanelWidth(CANVAS, () => room.value, r => Math.min(860, Math.max(420, r * 0.48)))
 
 const titleRef = ref<InstanceType<typeof ThreadTitle> | null>(null)
-const shown = computed(() => t.value ? threadArtifacts(t.value.replies) : [])
-// "2 artifacts": every artifact the thread shows, in tabs, the first one in front
+const shown = computed(() => t.value ? threadCanvases(t.value.replies) : [])
+// "3 canvases": every canvas the thread shows, in tabs, the first one in front
 function showAll() {
   const root = t.value?.rootId
   if (root == null || !shown.value.length) return
-  for (const id of shown.value) if (!(canvas.threadId === root && canvas.tabs.some(x => x.id === id))) openInCanvas(root, id)
-  canvas.active = shown.value[0]
+  for (const c of shown.value) if (!(canvas.threadId === root && canvas.tabs.some(x => x.kind === c.kind && x.id === c.id))) openInCanvas(root, c.id, null, c.kind)
+  canvas.active = tabKey(shown.value[0])
 }
 </script>
 <template>
@@ -81,8 +91,8 @@ function showAll() {
             <Lock v-if="channel.isPrivate" :size="13" aria-hidden="true" /><Hash v-else :size="13" aria-hidden="true" />{{ channel.name }}<ChevronRight :size="14" class="opacity-60" aria-hidden="true" />
           </button>
           <ThreadTitle ref="titleRef" :thread="t" />
-          <button v-if="shown.length" type="button" class="flex shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-accent-dim px-2 py-px text-[12px] font-medium text-accent-text hover:brightness-110" data-testid="thread-artifacts" @click="showAll">
-            <Layers :size="12" aria-hidden="true" />{{ shown.length }}<span class="max-sm:hidden">&nbsp;{{ shown.length === 1 ? 'artifact' : 'artifacts' }}</span></button>
+          <button v-if="shown.length" type="button" class="flex shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-accent-dim px-2 py-px text-[12px] font-medium text-accent-text hover:brightness-110" title="Canvases in this thread" data-testid="thread-canvases" @click="showAll">
+            <Layers :size="12" aria-hidden="true" />{{ shown.length }}<span class="max-sm:hidden">&nbsp;{{ shown.length === 1 ? 'canvas' : 'canvases' }}</span></button>
           <span class="ml-auto flex min-w-0 shrink items-center gap-0.5">
             <WorkspaceButton :agents="t.agents" :compact="isPhone" />
             <ThreadMenu v-if="channel" :thread="t" :channel-id="channel.id" @rename="titleRef?.edit()" />

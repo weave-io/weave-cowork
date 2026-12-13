@@ -16,6 +16,7 @@
     <EmbeddedResource Include="PageKit\scheme.js" LogicalName="CoWork.Server.PageKit.scheme.js" />
     <!-- the canvas packages that ship with CoWork (Plan), each a folder with its canvas.json (Canvas/FrameCanvas.cs, CanvasPackages) -->
     <EmbeddedResource Include="Canvas\Packages\**\*" LogicalName="CoWork.Server.CanvasPackages/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Canvas\Sdk\cowork-canvas.js" LogicalName="CoWork.Server.CanvasSdk.cowork-canvas.js" />
     <Content Remove="Canvas\Packages\**" />
     <None Remove="Canvas\Packages\**" />
     <ProjectReference Include="..\CoWork.Contracts\CoWork.Contracts.csproj" />

@@ -49,42 +49,46 @@ export function loadArtifact(id: number, force = false): Promise<Artifact | null
 export const artifactById = (id: number | null | undefined) => (id == null ? null : artifacts.byId[id]?.data ?? null)
 
 // ---- the canvas: tabs for one thread, each following the latest version unless a version was picked ----
-// A tab names its canvas kind (@/canvas); in slice 1 every tab is an artifact, and a tab is found by its artifact's id.
+// A tab names its canvas kind (@/canvas) and its canvas: its identity is kind + id (an artifact's id is the artifact's; any other kind's is the
+// canvas's), so an artifact and a plan with the same number are two tabs. canvas.active is the active tab's key (tabKey).
 export type { CanvasTab }
+export const tabKey = (t: { kind: string; id: number }) => `${t.kind}:${t.id}`
 export const canvas = reactive({
   threadId: null as number | null,
   tabs: [] as CanvasTab[],
-  active: null as number | null,
+  active: null as string | null,
   full: false,
   /** the thread whose full view is on screen (where the canvas can open by itself) */
   host: null as number | null,
   /** the thread whose quick look is on screen: the canvas opening by itself moves it to the full view */
   panel: null as number | null,
-  /** an artifact the quick look should open in the full view (it navigates; the full view opens the canvas from the URL) */
-  request: null as { threadId: number; id: number } | null,
+  /** a canvas the quick look should open in the full view (it navigates; the full view opens the canvas from the URL) */
+  request: null as { threadId: number; kind: string; id: number } | null,
 })
 
 export const canvasOpenFor = (threadId: number | null | undefined) => threadId != null && canvas.threadId === threadId && canvas.tabs.length > 0
+export const activeTab = () => canvas.tabs.find(t => tabKey(t) === canvas.active)
+export const isActive = (kind: string, id: number) => canvas.active === tabKey({ kind, id }) && canvas.tabs.length > 0
 
-export function openInCanvas(threadId: number, id: number, version: number | null = null) {
+export function openInCanvas(threadId: number, id: number, version: number | null = null, kind = 'artifact') {
   if (canvas.threadId !== threadId) { canvas.threadId = threadId; canvas.tabs = []; canvas.full = false }
-  const tab = canvas.tabs.find(t => t.id === id)
+  const tab = canvas.tabs.find(t => t.kind === kind && t.id === id)
   if (tab) tab.version = version
-  else canvas.tabs.push({ kind: 'artifact', id, version })
-  canvas.active = id
-  void loadArtifact(id)
+  else canvas.tabs.push({ kind, id, version })
+  canvas.active = tabKey({ kind, id })
+  if (kind === 'artifact') void loadArtifact(id)
 }
 
-export function pickVersion(id: number, version: number | null) {
-  const tab = canvas.tabs.find(t => t.id === id)
+export function pickVersion(id: number, version: number | null, kind = 'artifact') {
+  const tab = canvas.tabs.find(t => t.kind === kind && t.id === id)
   if (tab) tab.version = version
 }
 
-export function closeTab(id: number) {
-  const i = canvas.tabs.findIndex(t => t.id === id)
+export function closeTab(key: string) {
+  const i = canvas.tabs.findIndex(t => tabKey(t) === key)
   if (i === -1) return
   canvas.tabs.splice(i, 1)
-  if (canvas.active === id) canvas.active = canvas.tabs[Math.min(i, canvas.tabs.length - 1)]?.id ?? null
+  if (canvas.active === key) { const next = canvas.tabs[Math.min(i, canvas.tabs.length - 1)]; canvas.active = next ? tabKey(next) : null }
   if (!canvas.tabs.length) closeCanvas()
 }
 
@@ -97,31 +101,27 @@ export function shownVersion(a: Artifact | null, tab: CanvasTab | undefined): Ar
   return a.versions.find(v => !v.redacted) ?? a.versions[0] ?? null
 }
 
-/** The canvas opens by itself only for whoever started the thread, only if they are looking at its full view, and only for a card the agent
- *  published with open "canvas" (decided 25 November 2026: everyone else sees the card). */
-export function shouldAutoOpen(p: Post, meId: number, host: number | null, startedBy: number | null): boolean {
-  return p.kind === 'artifact' && p.meta?.open === 'canvas' && p.threadId != null && host === p.threadId && startedBy === meId
-}
-
-/** A card arrived or changed live: the artifact is asked for again if anyone shows it (a new version), and the canvas may open by itself. */
-export function artifactPostArrived(p: Post, created: boolean, meId: number, startedBy: number | null): boolean {
-  if (p.kind !== 'artifact' || p.meta?.artifactId == null) return false
+/** A card arrived or changed live: the artifact is asked for again if anyone shows it (a new version). Whether the canvas opens by itself is
+ *  the Canvases in a thread view's to say (canvasArrived in @/canvases), not the card's. */
+export function artifactPostArrived(p: Post) {
+  if (p.kind !== 'artifact' || p.meta?.artifactId == null) return
   const id = Number(p.meta.artifactId)
-  if (artifacts.byId[id] || canvas.tabs.some(t => t.id === id)) void loadArtifact(id, true)
-  if (created && shouldAutoOpen(p, meId, canvas.host, startedBy)) { openInCanvas(p.threadId!, id); return true }
-  if (created && canvas.host == null && shouldAutoOpen(p, meId, canvas.panel, startedBy)) { canvas.request = { threadId: p.threadId!, id }; return true }
-  return false
+  if (artifacts.byId[id] || canvas.tabs.some(t => t.kind === 'artifact' && t.id === id)) void loadArtifact(id, true)
 }
 
 /** A link to the artifact in its thread (it opens the canvas there), for "Copy link". */
 export const canvasLink = (origin: string, channelId: number, rootId: number, id: number, version?: number | null) =>
   `${origin}/c/${channelId}/threads/${rootId}?a=${id}${version != null ? `&v=${version}` : ''}`
 
-/** The artifacts a thread's replies show, in the order they first appeared. */
-export function threadArtifacts(replies: Post[]): number[] {
-  const ids: number[] = []
-  for (const r of replies) if (r.kind === 'artifact' && r.meta?.artifactId != null && !ids.includes(Number(r.meta.artifactId))) ids.push(Number(r.meta.artifactId))
-  return ids
+/** The canvases a thread's replies show (artifact cards and other canvases' cards), in the order they first appeared. */
+export function threadCanvases(replies: Post[]): { kind: string; id: number }[] {
+  const found: { kind: string; id: number }[] = []
+  for (const r of replies) {
+    const c = r.kind === 'artifact' && r.meta?.artifactId != null ? { kind: 'artifact', id: Number(r.meta.artifactId) }
+      : r.kind === 'canvas' && r.meta?.canvasId != null ? { kind: String(r.meta.kind), id: Number(r.meta.canvasId) } : null
+    if (c && !found.some(f => f.kind === c.kind && f.id === c.id)) found.push(c)
+  }
+  return found
 }
 
 /** RFC 4180 CSV: quoted fields, doubled quotes, newlines inside quotes. At most `max` rows. */

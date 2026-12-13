@@ -2,7 +2,7 @@
 import { computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Post } from '@/types'
-import { artifactById, canvas, formatSize, loadArtifact, openInCanvas, withScheme } from '@/artifacts'
+import { artifactById, canvas, formatSize, isActive, loadArtifact, openInCanvas, withScheme } from '@/artifacts'
 import { viewerFor } from '@/canvas'
 import { scheme } from '@/theme'
 import { threadPath } from '@/threads'
@@ -19,7 +19,7 @@ const id = computed(() => Number(m.value.artifactId))
 const a = computed(() => artifactById(id.value))
 const thumb = computed(() => a.value?.versions.find(v => v.version === latest.value.version) ?? null)
 const redacted = computed(() => (latest.value.redacted ?? []).includes(latest.value.version))
-const on = computed(() => canvas.threadId === props.post.threadId && canvas.active === id.value && canvas.tabs.length > 0)
+const on = computed(() => canvas.threadId === props.post.threadId && isActive('artifact', id.value))
 const when = computed(() => latest.value.at ? new Date(latest.value.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '')
 // its viewer (@/canvas) says what it is in words, and whether its thumbnail is the page, the image or an icon
 const viewer = computed(() => viewerFor(latest.value.kind))

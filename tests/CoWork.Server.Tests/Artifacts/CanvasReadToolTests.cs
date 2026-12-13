@@ -29,6 +29,18 @@ public class CanvasReadToolTests
     }
 
     [Fact]
+    public async Task Read_AfterATickThatTestedTheStepFirst_SaysOnlyWhatChanged()
+    {
+        await using var t = await AQ1LaunchPlanInRosasThread();
+        await Read(t);
+        (await Patch(t.W.Rosa, new object[] { new { op = "test", path = "/steps/1/text", value = "Tax rounding" }, new { op = "replace", path = "/steps/1/done", value = true } }, ifVersion: 1)).EnsureSuccessStatusCode();
+
+        var (text, _) = await Read(t);
+
+        Assert.Contains("- version 2, by Rosa: replace /steps/1/done: true\n", text);
+    }
+
+    [Fact]
     public async Task Read_TwiceWithNothingBetween_SaysNothingChanged()
     {
         await using var t = await AQ1LaunchPlanInRosasThread();

@@ -202,8 +202,8 @@ public sealed class Mcp
                 return ($"{who.Handle} can't read thread {threadId}: it isn't in a channel {who.Handle} takes part in.", true, new { threadId });
             sb.Line($"Thread {threadId} in #{tch.Name}, oldest first:");
             sb.Line($"[{When(root.CreatedAt)}] {Name(root.AuthorId)}: {root.Body}");
-            foreach (var p in c.Query<PostRow>(Q.PostSelect + " WHERE p.thread_id=@threadId AND p.kind IN ('text','outcome','artifact') ORDER BY p.id", new { threadId }))
-                sb.Line($"[{When(p.CreatedAt)}] {Name(p.AuthorId)}: {p.Kind switch { "outcome" => "(outcome) " + p.Body, "artifact" => Shown(p), _ => p.Body }}");
+            foreach (var p in c.Query<PostRow>(Q.PostSelect + " WHERE p.thread_id=@threadId AND p.kind IN ('text','outcome','artifact','canvas') ORDER BY p.id", new { threadId }))
+                sb.Line($"[{When(p.CreatedAt)}] {Name(p.AuthorId)}: {p.Kind switch { "outcome" => "(outcome) " + p.Body, "artifact" => Shown(p), "canvas" => Opened(p), _ => p.Body }}");
             return (sb.ToString().TrimEnd(), false, new { threadId, channel = tch.Name });
         }
         var asked = ((string?)args["channel"])?.Trim().TrimStart('#').ToLowerInvariant();
@@ -228,6 +228,13 @@ public sealed class Mcp
     {
         var m = JsonNode.Parse(p.Meta ?? "{}");
         return $"(showed “{p.Body}” v{(int?)m?["version"] ?? 1}, from {(string?)m?["path"]}; artifact {(long?)m?["artifactId"]})";
+    }
+
+    /// <summary>A canvas's card, as a line of the thread: which canvas, of which kind, at which version.</summary>
+    static string Opened(PostRow p)
+    {
+        var m = JsonNode.Parse(p.Meta ?? "{}");
+        return $"(opened {(string?)m?["kind"]} “{p.Body}”, canvas {(long?)m?["canvasId"]}, now at version {(int?)m?["version"] ?? 1}; read it with cowork_canvas_read)";
     }
 
     private (string, bool, object) SearchFor(Caller who, JsonObject args)

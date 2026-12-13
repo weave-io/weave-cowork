@@ -30,7 +30,7 @@ public static class CanvasApi
             if (channel is null || !Access.CanSee(c, channel.Value, AppHub.MemberId(ctx.User))) return Err(404, "No such thread.");
             return Results.Ok(ThreadCanvases.Of(c, id));
         });
-        api.MapGet("/canvases/{id:long}", (long id, int? version, HttpContext ctx, Db db, CanvasRegistry registry) =>
+        api.MapGet("/canvases/{id:long}", (long id, int? version, HttpContext ctx, Db db, CanvasRegistry registry, CanvasFrames frames) =>
         {
             using var c = db.Open();
             var me = AppHub.MemberId(ctx.User);
@@ -47,6 +47,8 @@ public static class CanvasApi
                 version = shown, latest = row.Version, status = row.Status, openedBy = row.OpenedBy, behalf = row.Behalf, by = at?.ById ?? row.ChangedBy, at = at?.At ?? row.UpdatedAt,
                 versions = versions.Select(x => new { version = x.Version, change = x.Change, by = x.ById, behalf = x.Behalf, at = x.At }).Reverse(),
                 can = new { write = row.Status == "open" && shown == row.Version && kind?.Declaration.StateSchema is not null },
+                // a frame kind's page, at a signed address on the artifact origin (30 minutes; asked for again before then)
+                frame = kind is null ? null : frames.Address(kind.Declaration), postId = row.PostId,
             });
         });
         api.MapPatch("/canvases/{id:long}/state", (long id, CanvasPatchBody b, HttpContext ctx, Db db, Canvases canvases) =>

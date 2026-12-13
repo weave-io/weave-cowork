@@ -1,31 +1,35 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { X, Maximize2, Minimize2, Link2, Check, ExternalLink, ChevronLeft, ArrowUp } from 'lucide-vue-next'
 import { post } from '@/api'
 import { isPhone } from '@/layout'
-import { canvas, closeCanvas, closeTab } from '@/artifacts'
-import { canvasKind, type CanvasTab } from '@/canvas'
+import { activeTab, canvas, closeCanvas, closeTab, tabKey } from '@/artifacts'
+import { findCanvasKind, type CanvasTab } from '@/canvas'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { KindChip } from '@/components/ui/kind-chip'
 import { newClientId } from '../../sending'
+import { CANVAS_HOST } from './bridge'
 
-// The canvas host beside a thread's full view (mockup A), one for every canvas kind: a tab per open canvas, its version picker, full screen,
-// its own page, copy link, close; and "Ask … to change this…", which posts the person's reply in the thread quoting what they're looking at.
-// The tab's canvas kind (@/canvas) gives its title, chip, body, its own buttons (an artifact's Download and Redact) and what a reply quotes.
-// On a phone it fills the screen, with a back button.
+// The canvas host beside a thread's full view (mockup A), one for every canvas kind: a tab per open canvas (its identity is kind + id), its
+// version picker, full screen, its own page, copy link, close; and "Ask … to change this…", which posts the person's reply in the thread
+// quoting what they're looking at. The tab's canvas kind (@/canvas) gives its title, chip, body, its own buttons (an artifact's Download and
+// Redact) and what a reply quotes; a frame kind's view may put words in the ask box and mark its tab (./bridge). On a phone it fills the
+// screen, with a back button.
 const props = defineProps<{ channelId: number; threadId: number }>()
 const router = useRouter()
-const kindOf = (t: CanvasTab) => canvasKind(t.kind)
-const tab = computed(() => canvas.tabs.find(t => t.id === canvas.active))
-const view = computed(() => tab.value ? kindOf(tab.value).view(tab.value, { channelId: props.channelId, threadId: props.threadId, origin: location.origin }) : null)
+// a kind whose declaration hasn't arrived from the server yet draws nothing until it has
+const kindOf = (t: CanvasTab) => findCanvasKind(t.kind)
+const tabName = (t: CanvasTab) => kindOf(t)?.tab(t) ?? { title: '…', chip: t.kind }
+const tab = computed(() => activeTab())
+const view = computed(() => tab.value ? kindOf(tab.value)?.view(tab.value, { channelId: props.channelId, threadId: props.threadId, origin: location.origin }) ?? null : null)
 const picked = computed({
   get: () => view.value?.version ?? 0,
-  set: (n: number) => { if (tab.value) kindOf(tab.value).pickVersion(tab.value, n) },
+  set: (n: number) => { if (tab.value) kindOf(tab.value)?.pickVersion(tab.value, n) },
 })
-// what a tab shows may need asking for again while the canvas is open (an artifact's signed address lasts 30 minutes)
-const refresh = setInterval(() => { for (const t of canvas.tabs) kindOf(t).load(t) }, 60_000)
+// what a tab shows may need asking for again while the canvas is open (an artifact's or a frame's signed address lasts 30 minutes)
+const refresh = setInterval(() => { for (const t of canvas.tabs) kindOf(t)?.load(t) }, 60_000)
 onBeforeUnmount(() => clearInterval(refresh))
 
 const copied = ref(false)
@@ -34,9 +38,15 @@ async function copy() {
   try { await navigator.clipboard.writeText(view.value.link) } catch { /* no clipboard: the link is still shown in the title */ }
   copied.value = true; setTimeout(() => { copied.value = false }, 1600)
 }
-const page = () => { if (view.value) router.push(view.value.page) }
+const page = () => { if (view.value?.page) router.push(view.value.page) }
 
-const text = ref(''), sending = ref(false), error = ref('')
+const text = ref(''), sending = ref(false), error = ref(''), ask$ = ref<HTMLInputElement | null>(null)
+// a frame's reply(text) goes into the ask box for the person to send; its attention(label) puts a dot on its tab until it clears it
+const attention = reactive<Record<string, string>>({})
+provide(CANVAS_HOST, {
+  reply(words) { text.value = words; void nextTick(() => ask$.value?.focus()) },
+  attention(label) { const key = canvas.active; if (!key) return; if (label) attention[key] = label; else delete attention[key] },
+})
 // the same client id on every try until it sends, so a try whose answer was lost doesn't post the reply twice (sending.ts)
 let clientId = newClientId()
 async function ask() {
@@ -50,18 +60,21 @@ async function ask() {
 function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && canvas.full) canvas.full = false }
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
-watch(tab, t => { if (t) kindOf(t).load(t) }, { immediate: true })
+watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
 </script>
 <template>
-  <aside class="flex min-h-0 min-w-0 flex-col bg-panel-bg" aria-label="Canvas" data-testid="canvas" :data-artifact="canvas.active" :data-version="view?.version">
+  <aside class="flex min-h-0 min-w-0 flex-col bg-panel-bg" aria-label="Canvas" data-testid="canvas" :data-kind="tab?.kind"
+    :data-artifact="tab?.kind === 'artifact' ? tab.id : undefined" :data-canvas="tab && tab.kind !== 'artifact' ? tab.id : undefined" :data-version="view?.version">
     <div class="thin-scrollbar flex shrink-0 items-end gap-0.5 overflow-x-auto border-b border-border px-2.5 pt-2" role="tablist">
       <Button v-if="isPhone" variant="toolbar-icon" size="toolbar" class="mb-1 mr-1" aria-label="Back to the thread" data-testid="canvas-back" @click="closeCanvas"><ChevronLeft :size="18" /></Button>
-      <div v-for="t in canvas.tabs" :key="`${t.kind}-${t.id}`" role="tab" :aria-selected="t.id === canvas.active" tabindex="0" data-testid="canvas-tab" :data-artifact="t.id"
+      <div v-for="t in canvas.tabs" :key="tabKey(t)" role="tab" :aria-selected="tabKey(t) === canvas.active" tabindex="0" data-testid="canvas-tab" :data-kind="t.kind"
+        :data-artifact="t.kind === 'artifact' ? t.id : undefined" :data-canvas="t.kind !== 'artifact' ? t.id : undefined" :title="attention[tabKey(t)]"
         class="-mb-px flex max-w-[240px] cursor-pointer items-center gap-1.5 rounded-t-[8px] border border-b-0 px-2.5 py-1.5 text-[12.5px] whitespace-nowrap"
-        :class="t.id === canvas.active ? 'border-border bg-card-bg text-text' : 'border-transparent text-muted hover:text-text'"
-        @click="canvas.active = t.id" @keydown.enter="canvas.active = t.id">
-        <KindChip :label="kindOf(t).tab(t).chip" /><span class="min-w-0 truncate">{{ kindOf(t).tab(t).title }}</span>
-        <button type="button" class="ml-0.5 grid size-4 cursor-pointer place-items-center rounded-[4px] border-0 bg-transparent p-0 text-muted opacity-70 hover:bg-text/8 hover:opacity-100" :aria-label="`Close ${kindOf(t).tab(t).title}`" data-testid="canvas-tab-close" @click.stop="closeTab(t.id)"><X :size="12" /></button>
+        :class="tabKey(t) === canvas.active ? 'border-border bg-card-bg text-text' : 'border-transparent text-muted hover:text-text'"
+        @click="canvas.active = tabKey(t)" @keydown.enter="canvas.active = tabKey(t)">
+        <KindChip :label="tabName(t).chip" /><span class="min-w-0 truncate">{{ tabName(t).title }}</span>
+        <span v-if="attention[tabKey(t)]" class="size-1.5 shrink-0 rounded-full bg-accent" :aria-label="attention[tabKey(t)]" data-testid="canvas-tab-attention" />
+        <button type="button" class="ml-0.5 grid size-4 cursor-pointer place-items-center rounded-[4px] border-0 bg-transparent p-0 text-muted opacity-70 hover:bg-text/8 hover:opacity-100" :aria-label="`Close ${tabName(t).title}`" data-testid="canvas-tab-close" @click.stop="closeTab(tabKey(t))"><X :size="12" /></button>
       </div>
     </div>
     <template v-if="view">
@@ -74,7 +87,7 @@ watch(tab, t => { if (t) kindOf(t).load(t) }, { immediate: true })
         <span class="ml-auto flex items-center gap-1">
           <Button v-if="!isPhone" variant="outline" size="toolbar" :aria-label="canvas.full ? 'Leave full screen' : 'Full screen'" :title="canvas.full ? 'Leave full screen' : 'Full screen'" data-testid="canvas-full" @click="canvas.full = !canvas.full">
             <Minimize2 v-if="canvas.full" :size="14" /><Maximize2 v-else :size="14" /></Button>
-          <Button variant="outline" size="toolbar" aria-label="Open full view" title="Open full view: the artifact on its own page" data-testid="canvas-page" @click="page"><ExternalLink :size="14" /></Button>
+          <Button v-if="view.page" variant="outline" size="toolbar" aria-label="Open full view" title="Open full view: the artifact on its own page" data-testid="canvas-page" @click="page"><ExternalLink :size="14" /></Button>
           <Button variant="outline" size="toolbar" :aria-label="copied ? 'Link copied' : 'Copy link'" :title="copied ? 'Link copied' : 'Copy link'" data-testid="canvas-copy" :data-copied="copied || undefined" @click="copy">
             <Check v-if="copied" :size="14" class="text-running-text" /><Link2 v-else :size="14" /></Button>
           <template v-for="act in view.actions" :key="act.testid">
@@ -84,11 +97,11 @@ watch(tab, t => { if (t) kindOf(t).load(t) }, { immediate: true })
           <Button variant="outline" size="toolbar" aria-label="Close the canvas" title="Close" data-testid="canvas-close" @click="closeCanvas"><X :size="14" /></Button>
         </span>
       </div>
-      <div class="artifact-stage-bg min-h-0 flex-1 p-3"><component :is="view.body" v-bind="view.props" /></div>
+      <div class="artifact-stage-bg min-h-0 flex-1 p-3"><component :is="view.body" :key="canvas.active ?? ''" v-bind="view.props" /></div>
       <form class="grid shrink-0 gap-1.5 border-t border-border px-3 py-2.5" @submit.prevent="ask">
         <!-- the refresh's slim composer, like the thread's: a pill with a neutral border, the accent only while typing, a round send -->
         <div class="flex min-h-11 items-center gap-2 rounded-composer border border-border-strong bg-card-bg py-[7px] pr-2 pl-4 transition-colors focus-within:border-accent/60">
-          <input v-model="text" class="min-w-0 flex-1 border-0 bg-transparent text-sm text-text outline-none placeholder:text-muted" :placeholder="`Ask ${view.agent} to change this…`" :aria-label="`Ask ${view.agent} to change this`" data-testid="canvas-ask" />
+          <input ref="ask$" v-model="text" class="min-w-0 flex-1 border-0 bg-transparent text-sm text-text outline-none placeholder:text-muted" :placeholder="`Ask ${view.agent} to change this…`" :aria-label="`Ask ${view.agent} to change this`" data-testid="canvas-ask" />
           <Button type="submit" size="icon-sm" class="size-7 rounded-full" :disabled="!text.trim() || sending" aria-label="Send" data-testid="canvas-send"><ArrowUp :size="15" /></Button>
         </div>
         <div class="px-2 text-[12px] text-muted" :class="error && 'text-error-text'">{{ error || `Goes into the thread as your reply, quoting “${view.title}” v${view.version}.` }}</div>

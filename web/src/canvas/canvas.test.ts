@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { artifacts } from '@/artifacts'
 import type { Artifact, ArtifactVersion } from '@/artifacts'
 import { canvasKind, declaredCanvasKinds, declaredViewers, viewerFor, type CanvasTab } from '@/canvas'
+import { frameKind, type ServerCanvasKind } from '@/canvas/frame-kind'
+import { canvases, type CanvasData } from '@/canvases'
+import { store } from '@/store'
+import type { Member } from '@/types'
 
 // The canvas registries with the built-in declarations: which viewer shows an artifact's kind, and the artifact canvas kind the host asks.
 // Artifact 7 is "Tax APIs compared", shown in thread 1 of channel 2.
@@ -92,5 +96,49 @@ describe('the artifact kind', () => {
   it('offers nothing to download or redact for a redacted version', () => {
     shown(anArtifact({ canRedact: true, versions: [aVersion(2, { redacted: true, url: null }), aVersion(1)] }))
     expect(kind().view(tabOf(7, 2), IN_THE_THREAD)!.actions).toEqual([])
+  })
+})
+
+describe('a frame kind', () => {
+  // Plan, as the server declares it; canvas 12, "Q1 launch", opened by researcher (member 5) and ticked by Rosa (member 3) in version 2
+  const PLAN: ServerCanvasKind = { id: 'plan', label: 'Plan', description: 'A checklist', drawn: 'frame', inputSchema: {}, stateSchema: {}, key: '/name', maxStateBytes: 65536,
+    package: { id: 'plan', version: '1.0.0', shipsWithCoWork: true } }
+  const aPlan = (o: Partial<CanvasData> = {}): CanvasData => ({
+    id: 12, kind: 'plan', threadId: 1, channelId: 2, title: 'Q1 launch', key: 'Q1 launch', input: { name: 'Q1 launch' }, state: { steps: [] }, version: 2, latest: 2,
+    status: 'open', openedBy: 5, behalf: 3, by: 3, at: 0, can: { write: true }, frame: '/a/canvas/plan~1.0.0~9~sig/index.html', postId: 30,
+    versions: [{ version: 2, change: 'changed', by: 3, behalf: null, at: 0 }, { version: 1, change: 'opened', by: 5, behalf: 3, at: 0 }], ...o,
+  })
+  const loaded = (c: CanvasData, version: number | null = null) => { canvases.byKey[`${c.id}@${version ?? 'latest'}`] = { data: c, at: Date.now() } }
+  const planTab = (version: number | null = null): CanvasTab => ({ kind: 'plan', id: 12, version })
+  beforeEach(() => {
+    for (const k of Object.keys(canvases.byKey)) delete canvases.byKey[k]
+    store.members = [
+      { id: 3, kind: 'person', handle: 'rosa', displayName: 'Rosa Delgado' }, { id: 5, kind: 'agent', handle: 'researcher', displayName: 'researcher' },
+    ] as Member[]
+  })
+  const kind = () => frameKind(PLAN)
+
+  it('names a tab by the canvas\'s title and its kind', () => {
+    loaded(aPlan())
+    expect(kind().tab(planTab())).toEqual({ title: 'Q1 launch', chip: 'plan' })
+  })
+
+  it('asks the agent that opened it to change it, and quotes the canvas and the version shown', () => {
+    loaded(aPlan())
+    expect(kind().view(planTab(), IN_THE_THREAD)).toMatchObject({ agent: 'researcher', by: 'Rosa', version: 2, quote: { canvasId: 12, version: 2 } })
+  })
+
+  it('lists every version for the picker, saying who made it', () => {
+    loaded(aPlan())
+    expect(kind().view(planTab(), IN_THE_THREAD)!.versions.map(v => v.label)).toEqual(['v2 · by Rosa', 'v1 · by researcher'])
+  })
+
+  it('links to the canvas in its thread, with no page of its own', () => {
+    loaded(aPlan({ version: 1 }), 1)
+    expect(kind().view(planTab(1), IN_THE_THREAD)).toMatchObject({ link: 'https://cowork.lumen.example/c/2/threads/1?canvas=12&v=1', page: null })
+  })
+
+  it('has no view while the canvas loads', () => {
+    expect(kind().view(planTab(), IN_THE_THREAD)).toBeNull()
   })
 })

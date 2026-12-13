@@ -335,6 +335,16 @@ do, and nothing else:
 | A sandbox waiting for its pool, or lost | `SandboxCard`: what happened and what you can do ("Start afresh"). |
 | A request | `RequestCard`, in the Mentions dialog under "Needs you": 6% `--idle` tint, 40% `--idle` border; who asked which agent, their post as a quote, why in 12.5px `--muted`, one `default` button that does the fix and `ghost` "Not now" and "Open the post". Done, it turns into a plain card with a `--running-text` "Done". |
 | An error | `ErrorNote`. |
+| A canvas | `ArtifactCard` and `CanvasCard`: `--card-bg`, a thumbnail or the kind's icon, the title, a `KindChip` and what it is in 12px `--muted` ("plan · v2 · updated 10:04"), and an `outline` "Open". The open one has an accent border. |
+
+### A frame kind's page
+
+A canvas package's own page (Plan) runs in a sandboxed frame, but should look like part of CoWork. The canvas SDK puts
+CoWork's theme on the page's `:root` before its first paint, as the same variables (`--card-bg`, `--text`, `--muted`,
+`--border`, `--border-strong`, `--accent`, `--accent-text`, `--running`, `--error-text`, `--radius-card`,
+`--font-sans-stack`, …) with `data-theme="dark"` or `"light"`, and again when the theme changes. A package's CSS uses
+them, with its own fallbacks for a page opened on its own; the frame sits on `--card-bg` with a hairline and
+`rounded-card`. The frame can't load the app's own fonts, so `--font-sans-stack` falls back to the system's sans.
 
 ### A private line
 

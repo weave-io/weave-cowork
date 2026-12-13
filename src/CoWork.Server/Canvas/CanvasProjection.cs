@@ -20,9 +20,9 @@ public sealed class CanvasProjection : IInlineProjection
             {
                 var id = e.Long("canvasId"); var t = e.Long("threadId"); var ch = e.Long("channelId");
                 var state = Raw(e, "state"); var title = e.Str("title") ?? "";
-                x.Execute(@"INSERT INTO canvases(id, thread_id, channel_id, project_id, kind, key, title, input, state, version, status, opened_by, behalf, changed_by, created_at, updated_at)
-                    VALUES (@id,@t,@ch,@pj,@kind,@key,@title,@input,@state,@v,'open',@by,@behalf,@by,@at,@at)",
-                    new { id, t, ch, pj = e.LongOrNull("projectId"), kind = e.Str("kind"), key = e.Str("key"), title, input = Raw(e, "input") ?? "{}", state, v = e.Version, by = e.ActorId, behalf = e.OnBehalfOf, at = e.OccurredAt });
+                x.Execute(@"INSERT INTO canvases(id, thread_id, channel_id, project_id, kind, key, title, input, state, version, status, opened_by, behalf, changed_by, created_at, updated_at, post_id)
+                    VALUES (@id,@t,@ch,@pj,@kind,@key,@title,@input,@state,@v,'open',@by,@behalf,@by,@at,@at,@post)",
+                    new { id, t, ch, pj = e.LongOrNull("projectId"), kind = e.Str("kind"), key = e.Str("key"), title, input = Raw(e, "input") ?? "{}", state, v = e.Version, by = e.ActorId, behalf = e.OnBehalfOf, at = e.OccurredAt, post = e.LongOrNull("postId") });
                 Version(x, e, id, "opened", state);
                 x.Execute(@"INSERT INTO thread_canvases(thread_id, channel_id, kind, canvas_id, title, version, status, by_id, opens, fresh_at, created_at, updated_at, position)
                     VALUES (@t,@ch,@kind,@id,@title,@v,'open',@by,1,@pos,@at,@at,@pos)",

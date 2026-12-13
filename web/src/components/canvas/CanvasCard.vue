@@ -1,0 +1,46 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { ListChecks, PanelsTopLeft } from 'lucide-vue-next'
+import type { Post } from '@/types'
+import { canvas, isActive, openInCanvas } from '@/artifacts'
+import { threadPath } from '@/threads'
+import { Button } from '@/components/ui/button'
+import { KindChip } from '@/components/ui/kind-chip'
+
+// A canvas's card in the thread (mockups/cowork/canvas-kinds.html): its kind's icon, its title, its kind and version, and Open. Conversation's
+// thread view builds it from CanvasOpened and keeps its version in step. In the full view, Open shows it in the canvas beside the thread; from
+// the quick look it opens the full view with the canvas.
+const props = defineProps<{ post: Post }>()
+const router = useRouter()
+const m = computed(() => props.post.meta ?? {})
+const id = computed(() => Number(m.value.canvasId))
+const kind = computed(() => String(m.value.kind ?? 'canvas'))
+const icon = computed(() => kind.value === 'plan' ? ListChecks : PanelsTopLeft)
+const on = computed(() => canvas.threadId === props.post.threadId && isActive(kind.value, id.value))
+const when = computed(() => m.value.at ? new Date(m.value.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '')
+
+function open() {
+  const root = props.post.threadId!
+  if (canvas.host === root) openInCanvas(root, id.value, null, kind.value)
+  else router.push({ path: threadPath(props.post.channelId, root), query: { canvas: String(id.value) } })
+}
+</script>
+<template>
+  <div class="my-1.5 ml-[54px] grid max-w-[560px] cursor-pointer grid-cols-[60px_minmax(0,1fr)_auto] items-center gap-3 rounded-card border bg-card-bg px-2.5 py-2 transition-colors"
+    :class="on ? 'border-accent shadow-[0_0_0_1px_var(--accent)]' : 'border-border hover:border-[color-mix(in_srgb,var(--accent)_55%,var(--border))]'"
+    role="button" tabindex="0" :aria-label="`Open ${post.body}`" data-testid="canvas-card" :data-kind="kind" :data-canvas="id" :data-version="m.version"
+    @click="open" @keydown.enter.prevent="open" @keydown.space.prevent="open">
+    <div class="grid h-[42px] w-[60px] place-items-center rounded-[6px] border border-border bg-[color-mix(in_srgb,var(--text)_6%,var(--card-bg))] text-muted" aria-hidden="true">
+      <component :is="icon" :size="18" />
+    </div>
+    <div class="min-w-0">
+      <b class="block truncate text-[13.5px] font-semibold" data-testid="canvas-card-title">{{ post.body }}</b>
+      <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
+        <KindChip :label="kind" />
+        <span data-testid="canvas-card-meta">{{ kind }} · v{{ m.version ?? 1 }}<template v-if="m.status === 'closed'"> · closed</template><template v-else-if="when"> · {{ (m.version ?? 1) > 1 ? 'updated' : 'opened' }} {{ when }}</template></span>
+      </div>
+    </div>
+    <Button variant="outline" size="sm" class="h-7 px-2.5 text-[12.5px]" tabindex="-1" data-testid="canvas-card-open" @click.stop="open">Open</Button>
+  </div>
+</template>

@@ -32,10 +32,15 @@ public static partial class Api
                     var root = Q.Post(c, b.ThreadId.Value);
                     if (root is null || root.ChannelId != id || root.ThreadId is not null) return Err(400, "That thread doesn't exist.");
                 }
-                if (b.Quote is { } q)
+                if (b.Quote is { CanvasId: { } canvasId } cq)
                 {
-                    if (b.ThreadId is null || Artifacts.Quotable(c, b.ThreadId.Value, q.ArtifactId, q.Version) is not { } a) return Err(400, "That artifact isn't in this thread.");
-                    quote = new Dispatcher.Quote(q.ArtifactId, q.Version, a.Title, a.Path);
+                    if (b.ThreadId is null || Canvases.Find(c, canvasId) is not { } cv || cv.ThreadId != b.ThreadId || cq.Version < 1 || cq.Version > cv.Version) return Err(400, "That canvas isn't in this thread.");
+                    quote = new Dispatcher.Quote(null, cq.Version, cv.Title, null, canvasId, cv.Kind);
+                }
+                else if (b.Quote is { ArtifactId: { } artifactId } q)
+                {
+                    if (b.ThreadId is null || Artifacts.Quotable(c, b.ThreadId.Value, artifactId, q.Version) is not { } a) return Err(400, "That artifact isn't in this thread.");
+                    quote = new Dispatcher.Quote(artifactId, q.Version, a.Title, a.Path);
                 }
             }
             var clientId = string.IsNullOrWhiteSpace(b.ClientId) ? null : b.ClientId;
