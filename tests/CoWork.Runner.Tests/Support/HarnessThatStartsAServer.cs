@@ -28,6 +28,15 @@ public sealed class HarnessThatStartsAServer : IDisposable
     /// <summary>A harness whose program ignores SIGTERM.</summary>
     public static Task<HarnessThatStartsAServer> WithAProgramThatIgnoresSigterm() => Start("stubborn", "exits");
 
+    /// <summary>A harness that starts its program in a session of its own (setsid), as OpenCode starts each shell command, and
+    /// exits when its input ends: the program leaves the harness's process group and outlives its parent.</summary>
+    public static Task<HarnessThatStartsAServer> ThatExitsOnEndOfInput_WithAProgramInItsOwnSession() => Start("own-session", "exits");
+    /// <summary>A harness that starts its program in a session of its own and keeps running after its input ends.</summary>
+    public static Task<HarnessThatStartsAServer> ThatIgnoresEndOfInput_WithAProgramInItsOwnSession() => Start("own-session", "stays");
+
+    /// <summary>A harness that starts its program the way a daemon starts itself (fork, setsid, fork again), and exits when its input ends.</summary>
+    public static Task<HarnessThatStartsAServer> ThatExitsOnEndOfInput_WithADaemonisedProgram() => Start("double-fork", "exits");
+
     static async Task<HarnessThatStartsAServer> Start(string how, string onEndOfInput)
     {
         var h = new HarnessThatStartsAServer();

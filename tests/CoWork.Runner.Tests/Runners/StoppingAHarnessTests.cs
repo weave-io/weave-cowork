@@ -57,4 +57,47 @@ public class StoppingAHarnessTests
 
         Assert.True(await harness.ProgramEnds());
     }
+
+    [LinuxFact]
+    public async Task Dispose_WhenTheProgramIsInASessionOfItsOwn_EndsIt()
+    {
+        using var harness = await ThatExitsOnEndOfInput_WithAProgramInItsOwnSession();
+
+        await harness.Process.DisposeAsync();
+
+        Assert.True(await harness.ProgramEnds());
+        Assert.False(harness.SomethingListensOnTheProgramsPort());
+    }
+
+    [LinuxFact]
+    public async Task Dispose_WhenTheHarnessIgnoresEndOfInput_EndsTheProgramInASessionOfItsOwn()
+    {
+        using var harness = await ThatIgnoresEndOfInput_WithAProgramInItsOwnSession();
+
+        await harness.Process.DisposeAsync();
+
+        Assert.True(await harness.ProgramEnds());
+    }
+
+    [LinuxFact]
+    public async Task Dispose_WhenTheProgramDaemonisedItself_EndsIt()
+    {
+        using var harness = await ThatExitsOnEndOfInput_WithADaemonisedProgram();
+
+        await harness.Process.DisposeAsync();
+
+        Assert.True(await harness.ProgramEnds());
+    }
+
+    [LinuxFact]
+    public async Task Dispose_LeavesAProgramTheHarnessDidNotStartRunning()
+    {
+        using var bystander = Bystander.Start();
+        using var harness = await ThatExitsOnEndOfInput_WithAProgramInItsOwnSession();
+
+        await harness.Process.DisposeAsync();
+
+        Assert.True(await harness.ProgramEnds());
+        Assert.True(bystander.IsRunning);
+    }
 }

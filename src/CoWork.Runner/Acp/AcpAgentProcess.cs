@@ -4,14 +4,16 @@ using System.Text;
 
 namespace CoWork.Runner.Acp;
 
-/// <summary>A harness running as a child process in its own process group, with an <see cref="AcpClient"/> on its stdio.
-/// We only ever signal our own child's group (by pid), never by name.</summary>
+/// <summary>A harness running as a child process in its own process group, with an <see cref="AcpClient"/> on its stdio, and a
+/// <see cref="HarnessMark"/> in its environment that everything it starts inherits. We only ever signal our own child's group (by pid) and
+/// the processes that carry this harness's mark, never by name.</summary>
 public sealed class AcpAgentProcess : IAsyncDisposable
 {
     [DllImport("libc", SetLastError = true)] private static extern int kill(int pid, int sig);
 
     private readonly Process _process;
     private readonly bool _ownGroup;
+    private readonly HarnessMark _mark;
     private readonly StringBuilder _stderr = new();
     public AcpClient Client { get; }
     public bool IsRunning => !_process.HasExited;
@@ -19,7 +21,7 @@ public sealed class AcpAgentProcess : IAsyncDisposable
 
     public string Stderr { get { lock (_stderr) return _stderr.ToString().Trim(); } }
 
-    private AcpAgentProcess(Process p, bool ownGroup, AcpClient client) { _process = p; _ownGroup = ownGroup; Client = client; }
+    private AcpAgentProcess(Process p, bool ownGroup, HarnessMark mark, AcpClient client) { _process = p; _ownGroup = ownGroup; _mark = mark; Client = client; }
 
     public static AcpAgentProcess Start(string[] command, string workingDirectory, IReadOnlyDictionary<string, string>? env = null)
     {
@@ -35,9 +37,11 @@ public sealed class AcpAgentProcess : IAsyncDisposable
         };
         foreach (var a in args.Skip(1)) psi.ArgumentList.Add(a);
         if (env is not null) foreach (var (k, v) in env) psi.Environment[k] = v;
+        var mark = new HarnessMark();
+        psi.Environment[HarnessMark.Variable] = mark.Value;
         var p = Process.Start(psi) ?? throw new InvalidOperationException("Couldn't start " + command[0]);
         var client = new AcpClient(p.StandardOutput, p.StandardInput);
-        var agent = new AcpAgentProcess(p, useSetsid, client);
+        var agent = new AcpAgentProcess(p, useSetsid, mark, client);
         p.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is null) return;
@@ -49,35 +53,40 @@ public sealed class AcpAgentProcess : IAsyncDisposable
         return agent;
     }
 
-    /// <summary>How long a harness, and then its process group, gets to end on its own before it is made to.</summary>
+    /// <summary>How long a harness, and then everything it started, gets to end on its own before it is made to.</summary>
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(2);
     private const int SIGTERM = 15, SIGKILL = 9;
 
     /// <summary>Stops the harness and everything it started. Most harnesses exit when their input ends, but the programs they
-    /// started (a dev server, a watcher) don't: they stay in the harness's process group after it has gone. That group is ours
-    /// whether its leader has exited or not (Linux never hands out a pid while a group still uses it as its id), so it always
-    /// gets SIGTERM, then SIGKILL for whatever is still there after the grace period. Without setsid, the harness's process tree
+    /// started (a dev server, a watcher) don't. Some stay in the harness's process group after it has gone: that group is ours
+    /// whether its leader has exited or not (Linux never hands out a pid while a group still uses it as its id). Others left it
+    /// (OpenCode starts each shell command in a session of its own; setsid, a double fork) but still carry the harness's mark. Both
+    /// get SIGTERM, then SIGKILL for whatever is still there after the grace period. Without setsid, the harness's process tree
     /// is killed if the harness hasn't exited by then.</summary>
     public async ValueTask DisposeAsync()
     {
         try { _process.StandardInput.Close(); } catch { }
         await Until(() => _process.HasExited, Grace);
-        if (_ownGroup) await EndTheGroup();
-        else if (!_process.HasExited)
+        if (!_ownGroup && !_process.HasExited)
         {
             try { _process.Kill(entireProcessTree: true); } catch { }
             await Until(() => _process.HasExited, Grace);
         }
+        await EndEverythingItStarted();
         await Client.DisposeAsync();
     }
 
-    private async Task EndTheGroup()
+    private async Task EndEverythingItStarted()
     {
         var group = -_process.Id;
-        if (kill(group, SIGTERM) != 0) return;                       // nothing left in the group
-        if (await Until(() => kill(group, 0) != 0, Grace)) return;
-        kill(group, SIGKILL);
-        await Until(() => kill(group, 0) != 0, Grace);
+        bool GroupIsGone() => !_ownGroup || kill(group, 0) != 0;
+        bool AllGone() => GroupIsGone() && _mark.Carriers().Count == 0;
+        int Signal(int signal) => (_ownGroup && kill(group, signal) == 0 ? 1 : 0) + _mark.Signal(signal);
+
+        if (Signal(SIGTERM) == 0) return;                            // nothing left
+        if (await Until(AllGone, Grace)) return;
+        // SIGKILL until all are gone: a program that forked while it was being ended has a child that wasn't signalled yet
+        await Until(() => Signal(SIGKILL) == 0, Grace);
     }
 
     /// <summary>Waits until <paramref name="done"/>, checking every 25 ms; false if it still isn't after <paramref name="limit"/>.
