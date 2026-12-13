@@ -39,7 +39,7 @@ model {
       adapter = part 'ACP adapter' {
         description 'harness specifics stop here: a harness process per agent and project, a harness session per thread (Acp/AcpAdapter.cs)'
         harnessProcess = part 'Harness process' {
-          description 'in its own process group, killed by its own group (AcpAgentProcess.cs)'
+          description 'in its own process group, with a mark in its environment that everything it starts inherits; stopping it ends its group and every process of the runner’s user that carries the mark, never by name (AcpAgentProcess.cs, HarnessMark.cs)'
         }
         acpClient = part 'ACP client' {
           description 'JSON-RPC over stdio (AcpClient.cs)'
