@@ -61,6 +61,38 @@ public sealed class Workspaces
         }
     }
 
+    /// <summary>Where <see cref="Prepare"/> made (or would make) a thread's place, if it's there: for reading it (the Workspace view) after a
+    /// restart, when no delivery has said where it is. Makes nothing.</summary>
+    public async Task<string?> Find(long? projectId, ThreadWorkspace? w, string? agentFolder)
+    {
+        if (Fixed is { } fixedPlace) return Directory.Exists(fixedPlace) ? fixedPlace : null;
+        string? place;
+        if (w is null) place = string.IsNullOrEmpty(agentFolder) ? null : Path.GetFullPath(agentFolder);
+        else
+        {
+            var slug = Slug(w.Branch);
+            switch (w.Kind)
+            {
+                case "repository":
+                    place = w.Url is null ? null : Path.Combine(_root, "worktrees", $"{Safe(w.Name)}-{Hash8(w.Url)}", slug);
+                    break;
+                case "folder":
+                    if (w.Path is null || !Directory.Exists(w.Path)) return null;
+                    var path = Path.GetFullPath(w.Path);
+                    var top = (await TryGit(path, "rev-parse", "--show-toplevel"))?.Trim();
+                    if (string.IsNullOrEmpty(top)) { place = path; break; }
+                    var rel = Path.GetRelativePath(top, path);
+                    var wt = Path.Combine(_root, "worktrees", $"folder-{Safe(w.Name)}-{Hash8(top)}", slug);
+                    place = rel == "." ? wt : Path.Combine(wt, rel);
+                    break;
+                default:
+                    place = Path.Combine(_root, "projects", (projectId ?? 0).ToString(), "threads", slug);
+                    break;
+            }
+        }
+        return place is not null && Directory.Exists(place) ? place : null;
+    }
+
     /// <summary>The folder a harness process for this project starts in (sessions each have their own cwd).</summary>
     public string ProjectFolder(long projectId)
     {

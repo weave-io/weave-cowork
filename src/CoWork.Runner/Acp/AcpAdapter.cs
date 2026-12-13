@@ -73,6 +73,11 @@ public sealed class AcpAdapter : IAsyncDisposable
 
     /// <summary>The folder a thread works in (a sandbox's one workspace), or null if this runner has no session for it.</summary>
     public string? WorkspaceOf(long threadId) => _workspaces.GetValueOrDefault(threadId) ?? _places.Fixed;
+
+    /// <summary>The thread's workspace for the Workspace view: the one its session works in, else where a delivery would find it (after a
+    /// restart), without making it.</summary>
+    public async Task<string?> FindWorkspace(ReadWorkspaceChanges r) =>
+        _workspaces.GetValueOrDefault(r.ThreadId) ?? await _places.Find(r.ProjectId, r.ThreadWorkspace, r.AgentFolder);
     /// <summary>Completes once everything emitted so far has gone to the server (so an ask never overtakes the tool calls before it).</summary>
     private Task Sent() { var t = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); _outbox.Writer.TryWrite((null, t)); return t.Task; }
 

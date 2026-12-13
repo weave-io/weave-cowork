@@ -50,6 +50,8 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
         _http = new HttpClient(handler?.Invoke() ?? new SocketsHttpHandler()) { Timeout = TimeSpan.FromMinutes(5) };
         // cowork_show: read the file (and a page's folder) in the thread's workspace and upload it with this runner's token
         _hub.On<CollectArtifact>("CollectArtifact", r => { _ = Task.Run(() => Collect(r)); });
+        // the Workspace view: the server asks for the thread's changes against its branch base (the Changes canvas) and waits for the answer
+        _hub.On<ReadWorkspaceChanges, WorkspaceChanges>(WorkspaceView.ReadChanges, ReadChanges);
         _hub.Reconnecting += e => { Log($"[{agent.Handle}] connection lost, reconnecting…"); return Task.CompletedTask; };
         _hub.Reconnected += _ => { Log($"[{agent.Handle}] reconnected"); return Task.CompletedTask; };
     }
@@ -85,6 +87,16 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
         Log($"[{_agent.Handle}] thread {r.ThreadId}: cowork_show {r.Path}: {(picked is null ? error : $"{picked.Files.Count} file(s), {picked.Files.Sum(f => f.Size)} bytes")}");
         try { await ArtifactFiles.Upload(_http, _agent.Server, _agent.Token, r.ThreadId, r.RequestId, picked, error); }
         catch (Exception e) { Log($"[{_agent.Handle}] thread {r.ThreadId}: couldn't upload {r.Path}: {e.Message}"); }
+    }
+
+    private async Task<WorkspaceChanges> ReadChanges(ReadWorkspaceChanges r)
+    {
+        try { return await WorkspaceChangesReader.Read(await _adapter.FindWorkspace(r), r.BaseBranch); }
+        catch (Exception e)
+        {
+            Log($"[{_agent.Handle}] thread {r.ThreadId}: couldn't read the workspace's changes: {e.Message}");
+            return new WorkspaceChanges(null, null, [], 0, 0, 0, $"The runner couldn't read the workspace's changes: {e.Message}");
+        }
     }
 
     public async Task<string?> AskPermission(PermissionRequestMsg r)
