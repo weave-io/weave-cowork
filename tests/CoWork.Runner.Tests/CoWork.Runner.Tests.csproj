@@ -13,6 +13,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
     <ProjectReference Include="..\..\src\CoWork.Runner\CoWork.Runner.csproj" />
     <Content Include="fake_acp_agent.py" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="harness_that_starts_a_server.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="oc2-mcp-tool-calls.jsonl" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup><Using Include="Xunit" /></ItemGroup>

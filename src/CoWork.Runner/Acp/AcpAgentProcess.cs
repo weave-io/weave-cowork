@@ -49,21 +49,47 @@ public sealed class AcpAgentProcess : IAsyncDisposable
         return agent;
     }
 
+    /// <summary>How long a harness, and then its process group, gets to end on its own before it is made to.</summary>
+    private static readonly TimeSpan Grace = TimeSpan.FromSeconds(2);
+    private const int SIGTERM = 15, SIGKILL = 9;
+
+    /// <summary>Stops the harness and everything it started. Most harnesses exit when their input ends, but the programs they
+    /// started (a dev server, a watcher) don't: they stay in the harness's process group after it has gone. That group is ours
+    /// whether its leader has exited or not (Linux never hands out a pid while a group still uses it as its id), so it always
+    /// gets SIGTERM, then SIGKILL for whatever is still there after the grace period. Without setsid, the harness's process tree
+    /// is killed if the harness hasn't exited by then.</summary>
     public async ValueTask DisposeAsync()
     {
         try { _process.StandardInput.Close(); } catch { }
-        try { await _process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2)); }
-        catch (TimeoutException) { Kill(); }
+        await Until(() => _process.HasExited, Grace);
+        if (_ownGroup) await EndTheGroup();
+        else if (!_process.HasExited)
+        {
+            try { _process.Kill(entireProcessTree: true); } catch { }
+            await Until(() => _process.HasExited, Grace);
+        }
         await Client.DisposeAsync();
     }
 
-    public void Kill()
+    private async Task EndTheGroup()
     {
-        try
+        var group = -_process.Id;
+        if (kill(group, SIGTERM) != 0) return;                       // nothing left in the group
+        if (await Until(() => kill(group, 0) != 0, Grace)) return;
+        kill(group, SIGKILL);
+        await Until(() => kill(group, 0) != 0, Grace);
+    }
+
+    /// <summary>Waits until <paramref name="done"/>, checking every 25 ms; false if it still isn't after <paramref name="limit"/>.
+    /// (Process.WaitForExitAsync isn't enough: it also waits for stderr to close, which a program the harness started may keep open.)</summary>
+    private static async Task<bool> Until(Func<bool> done, TimeSpan limit)
+    {
+        var until = DateTime.UtcNow + limit;
+        while (!done())
         {
-            if (_process.HasExited) return;
-            if (_ownGroup) kill(-_process.Id, 15); else _process.Kill(entireProcessTree: true);
+            if (DateTime.UtcNow >= until) return false;
+            await Task.Delay(25);
         }
-        catch { }
+        return true;
     }
 }
