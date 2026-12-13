@@ -17,12 +17,23 @@ model {
           description 'in-process: Artifact, with its viewers by file extension; no state, no actions (Canvas/ArtifactCanvas.cs)'
         }
         frameKinds = part 'Frame kinds' {
-          description 'FrameCanvas(manifest): checks input and state against the kind’s JSON schemas (CanvasSchema, a checked subset); no package code runs on the server. From the canvas packages that ship with CoWork: Plan (Canvas/FrameCanvas.cs, Canvas/Packages/)'
+          description 'FrameCanvas(manifest): checks input and state against the kind’s JSON schemas (CanvasSchema, a checked subset); no package code runs on the server. From the canvas packages: Plan ships with CoWork; others an admin installs (Canvas/FrameCanvas.cs, Canvas/Packages/)'
         }
       }
       canvasKinds = part 'Canvas kinds' {
         #projection
-        description 'per project: the built-in kinds and the kinds of enabled canvas packages, with their declarations; until packages are enabled per project, those that ship with CoWork are enabled everywhere (CanvasKinds in Canvas/CanvasKind.cs)'
+        description 'per project: the built-in kinds, the packages that ship with CoWork unless a lead turned them off, and installed packages a lead turned on; a removed package is off everywhere (CanvasKinds in Canvas/CanvasKind.cs, project_canvas_packages)'
+      }
+
+      canvasPackages = part 'Canvas packages' {
+        description 'canvas.json declarations and their files: those that ship with CoWork (Plan), and those an admin installed, in canvas-package-{id}; read and checked in memory after each change (CanvasPackages in Canvas/FrameCanvas.cs, canvas_packages, CanvasPackageProjection.cs)'
+        installPackage = part 'Install canvas package' {
+          #command
+          description 'an admin: the .zip’s canvas.json is valid, its id isn’t CoWork’s own or installed already, its files are stored; or Remove canvas package, after which its canvases are read-only (Canvas/CanvasPackageCommands.cs)'
+        }
+        packagesApi = part 'Canvas packages API' {
+          description 'an admin’s: GET /api/canvas-packages, POST /api/canvas-packages/check (what a .zip declares, nothing recorded), POST /api/canvas-packages, DELETE /api/canvas-packages/{id}; then canvas-kinds-changed to every browser (Canvas/CanvasPackagesApi.cs)'
+        }
       }
 
       canvases = part 'Canvases' {
@@ -54,7 +65,7 @@ model {
       }
 
       canvasApi = part 'Canvas API' {
-        description 'routes to the commands and views, after checking the person sees the thread: GET /api/canvas-kinds, GET /api/threads/{id}/canvases, GET /api/canvases/{id}, PATCH /api/canvases/{id}/state, DELETE /api/canvases/{id} (Canvas/CanvasApi.cs)'
+        description 'routes to the commands and views, after checking the person sees the thread: GET /api/canvas-kinds (all, or a project’s), GET /api/threads/{id}/canvases, GET /api/canvases/{id}, PATCH /api/canvases/{id}/state, DELETE /api/canvases/{id} (Canvas/CanvasApi.cs)'
       }
       files = store 'Artifact files' {
         description 'content-addressed, swept after deletes (ArtifactStore)'
@@ -108,7 +119,7 @@ model {
     technology 'HTTP GET /api/canvas-kinds'
   }
   cowork.conversation.live.realtime -> cowork.web.canvas.canvasHost 'canvas-updated: a new version for everyone who sees the thread; a canvas new for whoever started it opens for them'
-  cowork.artifacts.canvasRegistry.frameKinds -> cowork.artifacts.origin.packageFiles 'a frame kind’s files, from the packages that ship with CoWork'
+  cowork.artifacts.canvasRegistry.frameKinds -> cowork.artifacts.origin.packageFiles 'a frame kind’s files'
   cowork.events.inlineProjections -> cowork.conversation.threads.threadProjection 'CanvasOpened, CanvasStateChanged, CanvasClosed: a canvas’s card in its thread'
 
   cowork.tools.showTool -> cowork.artifacts.show 'Show()'
@@ -119,6 +130,20 @@ model {
   cowork.artifacts.show -> cowork.artifacts.files 'Save()'
   cowork.artifacts.show -> cowork.artifacts.canvasRegistry.builtinKinds 'the file’s viewer: the artifact’s kind'
   cowork.artifacts.canvasKinds -> cowork.artifacts.canvasRegistry 'the built-in kinds, and the frame kinds'
+
+  // Canvas packages: an admin installs or removes one; a lead turns it on or off for a project (Projects); the Canvas kinds view reads both
+  cowork.web.adminScreens -[contract]-> cowork.artifacts.canvasPackages.packagesApi 'canvas packages' {
+    technology 'HTTP GET /api/canvas-packages, POST /api/canvas-packages/check, POST /api/canvas-packages (a .zip as a form’s file), DELETE /api/canvas-packages/{id}'
+    description 'Admins only. A refused package says each problem with its canvas.json.'
+  }
+  cowork.artifacts.canvasPackages.packagesApi -> cowork.artifacts.canvasPackages.installPackage 'Install canvas package, Remove canvas package'
+  cowork.artifacts.canvasPackages.installPackage -> cowork.artifacts.files 'stores its files, content-addressed'
+  cowork.artifacts.canvasPackages.installPackage -> cowork.events 'CanvasPackageInstalled, CanvasPackageRemoved, in canvas-package-{id}'
+  cowork.events.inlineProjections -> cowork.artifacts.canvasPackages 'CanvasPackageInstalled, CanvasPackageRemoved'
+  cowork.events.inlineProjections -> cowork.artifacts.canvasKinds 'CanvasPackageEnabled, CanvasPackageDisabled: each project’s choices'
+  cowork.artifacts.canvasKinds -> cowork.artifacts.canvasPackages 'the packages, and whether each is removed'
+  cowork.artifacts.canvasPackages -> cowork.artifacts.origin.packageFiles 'a frame kind’s files, a removed package’s too'
+  cowork.artifacts.canvasRegistry.frameKinds -> cowork.artifacts.canvasPackages 'one per package'
 
   // Canvases: commands produce events, events build views, the API and the tools read them
   cowork.artifacts.canvasApi -> cowork.artifacts.canvases.changeState 'Change canvas state, as the person'

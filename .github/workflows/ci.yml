@@ -53,6 +53,10 @@ jobs:
               - 'web/src/components/ui/kind-chip/**'
               - 'src/CoWork.Server/Artifacts.cs'
               - 'src/CoWork.Server/Canvas/**'
+              - 'src/CoWork.Server/ProjectCanvases.cs'
+              - 'web/src/views/ProjectSettings.vue'
+              - 'web/src/components/modals/CanvasPackages.vue'
+              - 'examples/canvas-packages/**'
               - 'src/CoWork.Server/Mcp.cs'
               - 'src/CoWork.Server/Live.cs'
               - 'src/CoWork.Server/PageKit/**'
@@ -137,7 +141,7 @@ jobs:
       - name: Build
         run: bun x vite build
 
-  # The canvas, end to end (tests/e2e/canvas.mjs): the server and a real runner built here, the web app built into the
+  # The canvas, end to end (tests/e2e/canvas.mjs, then canvas-packages.mjs): the server and a real runner built here, the web app built into the
   # server, Dex as the sign-in provider (in docker, with the config tests/live/lib.mjs writes), two people in Chromium,
   # and a scripted harness (tests/e2e/scripted_canvas_agent.py) that calls CoWork's tools for real. No model, no podman.
   # Its screenshots are uploaded with the server's and runner's logs, so a canvas pull request can use them.
@@ -191,6 +195,12 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/playwright/node_modules/playwright/index.mjs
           SHOTS_DIR: ${{ runner.temp }}/canvas-shots/
         run: node tests/e2e/canvas.mjs
+
+      - name: Canvas packages end to end
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/playwright/node_modules/playwright/index.mjs
+          SHOTS_DIR: ${{ runner.temp }}/canvas-shots/
+        run: node tests/e2e/canvas-packages.mjs
 
       - name: Keep the screenshots and logs
         if: always()

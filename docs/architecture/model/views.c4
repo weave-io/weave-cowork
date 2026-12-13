@@ -269,6 +269,24 @@ views {
     cowork.voice.calls.presence -> cowork.conversation.live.appHub 'voice-presence, to everyone who sees the channel'
   }
 
+  dynamic view canvasPackageFlow {
+    title 'An admin installs a canvas package; a lead turns it on'
+    description 'Sam, an admin, installs Board 0.3.0 from a .zip; Alex, a lead of Checkout app, turns it on there. Rosa, a contributor, sees the switch but can’t change it. Install canvas package and Enable canvas package run inline with their views.'
+    person -> cowork.web.adminScreens 'Sam chooses board-0.3.0.zip in Canvas packages'
+    cowork.web.adminScreens -> cowork.artifacts.canvasPackages.packagesApi 'POST /api/canvas-packages/check: what canvas.json declares, nothing recorded'
+    person -> cowork.web.adminScreens 'Sam presses Install'
+    cowork.web.adminScreens -> cowork.artifacts.canvasPackages.packagesApi 'POST /api/canvas-packages, as an admin'
+    cowork.artifacts.canvasPackages.packagesApi -> cowork.artifacts.canvasPackages.installPackage 'command: Install canvas package'
+    cowork.artifacts.canvasPackages.installPackage -> cowork.artifacts.files 'its files, by their SHA-256'
+    cowork.artifacts.canvasPackages.installPackage -> cowork.events 'event: CanvasPackageInstalled, canvas-package-board'
+    cowork.events.inlineProjections -> cowork.artifacts.canvasPackages 'view: Board 0.3.0, installed by Sam'
+    person -> cowork.web.projectScreens 'Alex turns Board on in Checkout app’s Canvases'
+    cowork.web.projectScreens -> cowork.projects.projectList.enablePackage 'command: Enable canvas package, as a lead'
+    cowork.projects.projectList.enablePackage -> cowork.events 'event: CanvasPackageEnabled, project-7'
+    cowork.events.inlineProjections -> cowork.artifacts.canvasKinds 'view: Board in Checkout app'
+    cowork.tools.canvasKindsTool -> cowork.artifacts.canvasKinds 'what researcher sees the next time it asks'
+  }
+
   dynamic view showArtifact {
     title 'An agent shows a page'
     harness -> cowork.tools.caller 'cowork_show { path: reports/plan/index.html }'
