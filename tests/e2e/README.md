@@ -7,9 +7,9 @@ never on the clock.
 
 | File | What it is |
 |------|------------|
-| `canvas.mjs` | the canvas: Rosa starts a thread, Sam watches; an agent shows a page, a document and a table, then opens a plan, which Rosa ticks and the agent reads again. It writes screenshots, dark and light, to `docs/screens/canvas/` |
-| `canvas-packages.mjs` | canvas packages: Sam (an admin) installs the Board example (`examples/canvas-packages/board`) through Canvas packages, after seeing what its canvas.json declares; Alex, a lead, turns it on for Checkout app; Rosa, a contributor, can't. Screenshots, dark and light, to `docs/screens/canvas/` |
-| `scripted_canvas_agent.py` | the scripted harness: each prompt names a scenario as `canvas:<name>` (`show-page`, `show-document`, `show-table`, `open-plan`, `read-plan`) |
+| `canvas.mjs` | the canvas: Rosa starts a thread, Sam watches; an agent shows a page, a document and a table, then opens a plan, which Rosa ticks and the agent reads again, then shows a `.mmd` file (drawn by Diagram as its viewer) and opens a Diagram of its own. It writes screenshots, dark and light, to `docs/screens/canvas/` |
+| `canvas-packages.mjs` | canvas packages: Sam (an admin) installs the Board example (`examples/canvas-packages/board`) through Canvas packages, after seeing what its canvas.json declares; Alex, a lead, turns it on for Checkout app; Rosa, a contributor, can't. Then researcher (Alex's personal agent) opens a board in Rosa's thread, Rosa moves a card in its frame, Sam sees it, and researcher reads what moved. Screenshots, dark and light, to `docs/screens/canvas/` |
+| `scripted_canvas_agent.py` | the scripted harness: each prompt names a scenario as `canvas:<name>` (`show-page`, `show-document`, `show-table`, `open-plan`, `read-plan`, `show-diagram-file`, `open-diagram`, `open-board`, `read-board`) |
 | `scratch.mjs` | a scratch server and runner on `PORT`, in `~/.cache/cowork-e2e-<name>-<port>`, with logs there |
 
 ## Run it
@@ -28,7 +28,7 @@ uses `Release`) change where it runs and what it writes. Dex starts in podman as
 In CI the job **Canvas end to end** runs it on any pull request that touches the canvas, and uploads the screenshots and
 the server's and runner's logs as the `canvas-end-to-end` artifact.
 
-`tests/live/canvas-plan.mjs` is its live counterpart with a real harness and model (OpenCode, with the Copilot sign-in when it's there):
+`tests/live/canvas-plan.mjs` and `tests/live/canvas-board.mjs` (the installed Board, `PORT` 5884) are the live counterparts with a real harness and model (OpenCode, with the Copilot sign-in when it's there):
 the model has to find the canvas tools itself, so it checks the events and the plan, and prints what the agent said.
 
 ## Add a scenario

@@ -183,6 +183,42 @@ def open_diagram(turn):
     turn.say(f"The diagram Refund flow is beside the thread (canvas {canvas}), with the receipt step added.")
 
 
+
+# ---- slice 3: the custom Board, installed by an admin and turned on by a lead ----
+
+LAUNCH_BOARD = {
+    "columns": [{"id": "todo", "name": "To do"}, {"id": "doing", "name": "Doing"}, {"id": "done", "name": "Done"}],
+    "cards": [
+        {"id": "c1", "text": "Price page copy for EU customers", "column": "todo", "owner": "sam"},
+        {"id": "c2", "text": "Tell support what changes", "column": "todo", "owner": "rosa"},
+        {"id": "c3", "text": "Refund rounding check", "column": "todo", "owner": "alex"},
+        {"id": "c4", "text": "Levy adapter behind a flag", "column": "doing", "owner": "researcher"},
+        {"id": "c5", "text": "Review the checkout flow", "column": "doing", "owner": "rosa"},
+        {"id": "c6", "text": "Compare three tax APIs", "column": "done", "owner": "researcher"},
+    ],
+}
+
+@scenario("open-board")
+def open_board(turn):
+    """Finds Board among the kinds this project has, opens "Launch board" with six cards, and reads it once."""
+    kinds, error = turn.tool("cowork_canvas_kinds", {})
+    if error or "\nboard:" not in kinds: turn.say(f"Board isn't a kind I can open here: {kinds}"); return
+    text, error = turn.tool("cowork_canvas_open", {"kind": "board", "input": {"name": "Launch board"}, "state": LAUNCH_BOARD})
+    if error: turn.say(f"I couldn't open the board: {text}"); return
+    canvas = int(re.search(r"canvas (\d+)", text)[1]); turn.memory["board"] = canvas
+    turn.tool("cowork_canvas_read", {"canvasId": canvas})
+    turn.say(f"The board Launch board is beside the thread (canvas {canvas}): {len(LAUNCH_BOARD['cards'])} cards. Move them as you go.")
+
+@scenario("read-board")
+def read_board(turn):
+    """Reads the board again and says what people moved since its last read, in CoWork's own words."""
+    canvas = turn.memory.get("board") or int((re.search(r"canvas (\d+)", turn.prompt) or [None, 1])[1])
+    text, error = turn.tool("cowork_canvas_read", {"canvasId": canvas})
+    if error: turn.say(f"I couldn't read the board: {text}"); return
+    changes = re.findall(r"^- (version \d+, by [^:]+: .+)$", text, re.M)
+    turn.say("Since I last read the board: " + "; ".join(changes) + "." if changes else "Nobody moved anything on the board since I last read it.")
+
+
 # ---- the ACP side ----
 
 def main():

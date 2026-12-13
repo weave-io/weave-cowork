@@ -3,8 +3,11 @@
 // The demo: Sam sets the server up (an admin); Alex and Rosa join; Checkout app has Alex as a lead and Rosa as a contributor → Sam opens Canvas
 // packages (Diagram and Plan ship with CoWork), chooses the Board example's .zip (examples/canvas-packages/board) and sees what its canvas.json declares
 // before installing it, then installs it (CanvasPackageInstalled) → Alex turns Board on in Checkout app's Canvases (CanvasPackageEnabled), and
-// Checkout app's Canvas kinds have it → Rosa sees the same Canvases, read-only: only a lead can change them → screenshots, dark and light,
-// and on a phone.
+// Checkout app's Canvas kinds have it → Rosa sees the same Canvases, read-only: only a lead can change them → researcher, Alex's personal agent
+// on a real runner with the scripted harness (scripted_canvas_agent.py), takes work from anyone in Checkout app → Rosa asks it for a board in
+// #checkout-app: it finds Board in cowork_canvas_kinds and opens "Launch board", which opens by itself for Rosa, drawn by Board's own page in
+// the sandboxed frame; Sam opens its card → Rosa moves a card in the frame and Sam sees it moved at once → researcher's next read says what
+// Rosa moved → screenshots of all of it, dark and light, and on a phone.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas-packages.mjs
 //   PORT (default 5887), SHOTS_DIR (default docs/screens/canvas/), COWORK_CONFIGURATION (default Debug); build web/ and the server first.
 import { launch, person, expect, ok, setUp, ssoJoin } from '../live/lib.mjs'
@@ -17,6 +20,8 @@ const { BASE } = cw
 const SHOTS = (process.env.SHOTS_DIR ?? `${REPO}/docs/screens/canvas/`).replace(/\/?$/, '/')
 mkdirSync(SHOTS, { recursive: true })
 const clean = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
+// the scripted harness, on the runner's PATH under a short name, so the screens show neither this machine's paths nor its name
+const HARNESS = 'scripted-canvas-agent'
 
 // the Board example, zipped in its folder as an admin would (python3's zipfile: no zip CLI needed)
 const ZIP = `${cw.DIR}/board-0.3.0.zip`
@@ -47,6 +52,20 @@ async function openPackages() {
   await s.click('[data-testid=server-menu]'); await s.click('[data-testid=menu-canvas-packages]')
   await s.waitForSelector('[data-testid=canvas-packages] [data-package=plan]')
 }
+const threadView = '[data-testid=thread-view]'
+/** researcher's turn ended: its last words are in the thread. */
+const answered = (p, words) => p.waitForSelector(`${threadView} [data-post]:has-text("${words}")`, { timeout: 60000 })
+let board = null
+const boardCard = (p) => p.locator(`${threadView} [data-testid=canvas-card][data-canvas="${board}"]`)
+/** The board's page in the canvas's frame, once it's drawn and follows CoWork's theme (the canvas SDK's colours). */
+const BOARD_BACKGROUND = { dark: 'rgb(27, 27, 32)', light: 'rgb(255, 255, 255)' }
+async function boardFrame(p, theme = 'dark') {
+  const f = await (await p.waitForSelector(`[data-testid=canvas][data-canvas="${board}"] [data-testid=canvas-frame]`)).contentFrame()
+  await f.waitForSelector('[data-testid=board-card]')
+  await f.waitForFunction(bg => getComputedStyle(document.body).backgroundColor === bg, BOARD_BACKGROUND[theme])
+  return f
+}
+const counts = (f) => f.$$eval('[data-testid=board-column]', cs => cs.map(c => `${c.querySelector('h2 span').textContent} ${c.querySelector('[data-testid=board-count]').textContent}`).join(', '))
 async function chooseBoard() {
   await s.click('[data-testid=install-package]')
   await s.setInputFiles('[data-testid=package-file]', ZIP)
@@ -66,7 +85,7 @@ try {
   }
   const id = (h) => cw.sql(`select id from members where handle='${h}'`)[0][0]
   const { body: { id: project } } = await api(s, 'POST', '/projects', { name: 'Checkout app', about: 'Cart, payment and order confirmation', memberIds: [id('alex'), id('rosa')],
-    folder: { kind: 'repository', name: 'app', url: 'https://forge.lumen.example/lumen/checkout-app.git', branch: 'main' }, channels: [{ name: 'checkout-app', kind: 'text' }] })
+    channels: [{ name: 'checkout-app', kind: 'text' }] })
   expect((await api(s, 'PUT', `/projects/${project}/members/${id('alex')}`, { role: 'lead' })).status === 200, 'Sam (an admin) made Checkout app, with Alex as a lead and Rosa as a contributor')
 
   // --- Sam: Canvas packages, and what the Board example's canvas.json declares before it's installed (dark and light) ---
@@ -112,14 +131,69 @@ try {
   const refused = await api(r, 'PUT', `/projects/${project}/canvas-packages/board`, { enabled: false })
   expect(refused.status === 403, `and the server refuses her (${refused.status}: ${refused.body?.error})`)
 
+  // --- researcher, Alex's personal agent, on a real runner with the scripted harness; it takes work from anyone in Checkout app ---
+  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
+  await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Plans the checkout work')
+  await a.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Keep boards beside threads when people ask.')
+  await a.fill('[name=harness]', HARNESS); await a.fill('[name=agentFolder]', `${cw.DIR}/agent`)
+  await a.click('button:has-text("Create agent")')
+  await a.waitForSelector('[data-testid=runner-command]')
+  cw.startRunner(clean(await a.textContent('[data-testid=runner-command]')).split(' ').at(-1), { harness: [HARNESS, 'tests/e2e/scripted_canvas_agent.py'], host: 'build-01' })
+  await a.waitForSelector('[data-testid=agent-connected]', { timeout: 30000 })
+  await a.keyboard.press('Escape')
+  const added = await api(a, 'PUT', `/projects/${project}/agents/${id('researcher')}`, { takesWorkFrom: 'members' })
+  expect(added.status === 200, 'researcher, Alex\'s personal agent, runs on a real runner with the scripted harness and takes work from anyone in Checkout app')
+
+  // --- Rosa asks for a board: researcher finds Board among the project's kinds and opens it; it opens by itself for Rosa; Sam opens its card ---
+  await r.click('[data-channel=checkout-app]')
+  await r.fill('[data-testid=composer]', '@researcher Keep a board for the launch, so Sam and I can move things along (canvas:open-board)')
+  await r.keyboard.press('Enter')
+  await r.waitForSelector('[data-testid=thread-panel]'); await r.click('[data-testid=open-full-view]'); await r.waitForSelector(threadView)
+  const [, channel, thread] = /\/c\/(\d+)\/threads\/(\d+)/.exec(new URL(r.url()).pathname)
+  await s.goto(`${BASE}/c/${channel}/threads/${thread}`); await s.waitForSelector(threadView)
+  await answered(r, 'The board Launch board is beside the thread')
+  const opened = cw.sql(`select stream_id, version, json_extract(data,'$.canvasId') from events where type='CanvasOpened' and json_extract(data,'$.kind')='board'`)
+  board = opened[0]?.[2]
+  expect(opened.length === 1 && opened[0][0] === `canvas-${board}` && opened[0][1] === 1, `cowork_canvas_kinds lists Board in Checkout app, and cowork_canvas_open opens "Launch board": CanvasOpened in ${opened[0]?.[0]}`)
+  const rb = await boardFrame(r)
+  expect(await counts(rb) === 'To do 3, Doing 2, Done 1', `the board opened by itself for Rosa, who started the thread, drawn by Board's own page in the frame: ${await counts(rb)}`)
+  await boardCard(s).waitFor()
+  expect(clean(await boardCard(s).locator('[data-testid=canvas-card-meta]').textContent()).startsWith('board · v1'), `Sam gets the board's card in the thread: ${clean(await boardCard(s).locator('[data-testid=canvas-card-meta]').textContent())}`)
+  await boardCard(s).locator('[data-testid=canvas-card-open]').click()
+  const sb = await boardFrame(s)
+
+  // --- Rosa moves "Price page copy for EU customers" on to Doing in the frame; Sam sees it at once; researcher's next read says so ---
+  await rb.click('[data-card=c1]')
+  await rb.waitForSelector('[data-column=doing] [data-card=c1]')
+  await sb.waitForSelector('[data-column=doing] [data-card=c1]')
+  const moved = cw.sql(`select version, actor_id = ${id('rosa')} from events where type='CanvasStateChanged' and stream_id='canvas-${board}'`)
+  expect(moved.length === 1 && moved[0][0] === 2 && moved[0][1] === 1 && await counts(sb) === 'To do 2, Doing 3, Done 1' && await s.getAttribute('[data-testid=canvas]', 'data-version') === '2',
+    `Rosa moves "Price page copy for EU customers" to Doing (CanvasStateChanged, version 2, as Rosa), and Sam sees it moved at once: ${await counts(sb)}`)
+  await r.fill(`${threadView} [data-testid=composer]`, 'What moved on the board since you last looked? (canvas:read-board)'); await r.keyboard.press('Enter')
+  const told = clean(await (await answered(r, 'Since I last read the board')).textContent())
+  expect(/version 2, by Rosa: replace \/cards\/0\/column: "doing"/.test(told), `researcher's next cowork_canvas_read says what Rosa moved since its last read: "${told}"`)
+
+  // --- screenshots: the board for Rosa and for Sam, dark and light, and on a phone ---
+  for (const theme of ['dark', 'light']) {
+    for (const [p, who] of [[r, 'rosa'], [s, 'sam']]) {
+      await inTheme(p, theme, threadView)
+      await boardCard(p).locator('[data-testid=canvas-card-open]').click(); await boardFrame(p, theme)
+      await shot(p, `${who}-board-${theme}`)
+    }
+    await s.setViewportSize(PHONE); await s.waitForSelector('[data-testid=canvas-back]'); await boardFrame(s, theme)
+    await shot(s, `sam-board-phone-${theme}`)
+    await s.setViewportSize(DESKTOP)
+  }
+
   // --- screenshots: Alex's and Rosa's Canvases, dark and light, and Rosa's on a phone ---
   for (const theme of ['dark', 'light']) {
     for (const [p, who] of [[a, 'alex'], [r, 'rosa']]) {
+      await p.goto(`${BASE}/p/${project}`)
       await inTheme(p, theme, '[data-testid=project-canvases] [data-canvas-kind=board]')
       await p.locator('[data-testid=project-canvases]').scrollIntoViewIfNeeded()
       await shot(p, `project-canvases-${who}-${theme}`)
     }
-    await inTheme(s, theme, '[data-channel=general]'); await openPackages()
+    await s.goto(BASE); await inTheme(s, theme, '[data-channel=general]'); await openPackages()
     if (theme === 'light') await shot(s, 'packages-installed-light')
     await s.keyboard.press('Escape')
     await r.setViewportSize(PHONE); await r.reload(); await r.waitForSelector('[data-testid=project-canvases] [data-canvas-kind=board]')
@@ -133,7 +207,8 @@ try {
 } catch (e) {
   console.log(String(e.stack ?? e).split('\n').slice(0, 6).join('\n'))
   console.log('--- server log (tail) ---\n' + cw.tail(cw.server))
-  try { await shot(s, 'failed-sam'); await shot(a, 'failed-alex'); await shot(r, 'failed-rosa') } catch { }
+  console.log('--- runner log (tail) ---\n' + cw.tail(cw.runner))
+  try { await s.screenshot({ path: `${SHOTS}failed-sam.png` }); await a.screenshot({ path: `${SHOTS}failed-alex.png` }); await r.screenshot({ path: `${SHOTS}failed-rosa.png` }) } catch { }
   process.exitCode = 1
 } finally {
   await browser.close().catch(() => {})
