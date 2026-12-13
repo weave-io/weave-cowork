@@ -40,6 +40,7 @@ import AddAgentToProject from '../components/modals/AddAgentToProject.vue'
 import ProjectSettings from './ProjectSettings.vue'
 import WhereAgentsRun from '../components/modals/WhereAgentsRun.vue'
 import CanvasPackages from '../components/modals/CanvasPackages.vue'
+import Connections from '../components/modals/Connections.vue'
 import ServerSettings from '../components/modals/ServerSettings.vue'
 import ArtifactPage from '../components/artifacts/ArtifactPage.vue'
 import { canvasOpenFor } from '../artifacts'
@@ -55,6 +56,10 @@ const projectPage = computed(() => { const m = /^\/p\/(\d+)/.exec(route.path); r
 const artifactPage = computed(() => { const m = /^\/artifacts\/(\d+)\/?$/.exec(route.path); return m ? Number(m[1]) : null })
 const scroller = ref<HTMLElement | null>(null)
 const searching = computed(() => route.path === '/search')
+// back from connecting a service (a GitHub App's install page): the Connections dialog says it's connected, or why it isn't
+const connected = route.query.connected, connectionError = route.query['connection-error']
+if (typeof connected === 'string' || typeof connectionError === 'string')
+  openModal('connections', { justAdded: typeof connected === 'string' ? connected : null, error: typeof connectionError === 'string' ? connectionError : null })
 
 // Ctrl+K / ⌘K: search, from anywhere
 function onKey(e: KeyboardEvent) {
@@ -225,6 +230,7 @@ async function send(text: string) {
       <AddAgentToProject v-if="store.modal?.name === 'add-agent-to-project'" :project-id="store.modal.props.projectId" />
       <WhereAgentsRun v-if="store.modal?.name === 'where-agents-run'" />
       <CanvasPackages v-if="store.modal?.name === 'canvas-packages'" />
+      <Connections v-if="store.modal?.name === 'connections'" :just-added="store.modal.props?.justAdded" :error="store.modal.props?.error" />
       <ServerSettings v-if="store.modal?.name === 'server-settings'" />
     </div>
     </div>
