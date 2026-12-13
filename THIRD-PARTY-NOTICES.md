@@ -7100,7 +7100,7 @@ SOFTWARE.
 
 ## .NET packages
 
-21 NuGet packages of `CoWork.Server` and `CoWork.Runner`, transitive included. Where a package carries no licence text, only its SPDX licence expression is given.
+22 NuGet packages of `CoWork.Server` and `CoWork.Runner`, transitive included. Where a package carries no licence text, only its SPDX licence expression is given.
 
 ### Dapper 2.1.100
 
@@ -7109,142 +7109,175 @@ Licence: Apache-2.0
 Used by: CoWork.Server
 
 
-### Microsoft.AspNetCore.Connections.Abstractions 10.0.15
-
-Licence: MIT
-
-Used by: CoWork.Runner
-
-
-### Microsoft.AspNetCore.Http.Connections.Client 10.0.15
-
-Licence: MIT
-
-Used by: CoWork.Runner
-
-
-### Microsoft.AspNetCore.Http.Connections.Common 10.0.15
-
-Licence: MIT
-
-Used by: CoWork.Runner
-
-
-### Microsoft.AspNetCore.SignalR.Client 10.0.15
-
-Licence: MIT
-
-Used by: CoWork.Runner
-
-
-### Microsoft.AspNetCore.SignalR.Client.Core 10.0.15
-
-Licence: MIT
-
-Used by: CoWork.Runner
-
-
-### Microsoft.AspNetCore.SignalR.Common 10.0.15
-
-Licence: MIT
-
-Used by: CoWork.Runner
-
-
-### Microsoft.AspNetCore.SignalR.Protocols.Json 10.0.15
-
-Licence: MIT
-
-Used by: CoWork.Runner
-
-
-### Microsoft.Data.Sqlite 10.0.15
+### Microsoft.AspNetCore.Authentication.OpenIdConnect 10.0.16
 
 Licence: MIT
 
 Used by: CoWork.Server
 
 
-### Microsoft.Data.Sqlite.Core 10.0.15
+### Microsoft.AspNetCore.Http.Connections.Client 10.0.16
+
+Licence: MIT
+
+Used by: CoWork.Runner
+
+
+### Microsoft.AspNetCore.SignalR.Client 10.0.16
+
+Licence: MIT
+
+Used by: CoWork.Runner
+
+
+### Microsoft.AspNetCore.SignalR.Client.Core 10.0.16
+
+Licence: MIT
+
+Used by: CoWork.Runner
+
+
+### Microsoft.Bcl.Cryptography 10.0.2
 
 Licence: MIT
 
 Used by: CoWork.Server
 
 
-### Microsoft.Extensions.DependencyInjection 10.0.15
+### Microsoft.CodeAnalysis.BannedApiAnalyzers 4.14.0
 
 Licence: MIT
 
-Used by: CoWork.Runner
+Used by: CoWork.Server
 
 
-### Microsoft.Extensions.DependencyInjection.Abstractions 10.0.15
-
-Licence: MIT
-
-Used by: CoWork.Runner
-
-
-### Microsoft.Extensions.Features 10.0.15
+### Microsoft.Data.Sqlite 10.0.16
 
 Licence: MIT
 
-Used by: CoWork.Runner
+Used by: CoWork.Server
 
 
-### Microsoft.Extensions.Logging 10.0.15
-
-Licence: MIT
-
-Used by: CoWork.Runner
-
-
-### Microsoft.Extensions.Logging.Abstractions 10.0.15
+### Microsoft.Data.Sqlite.Core 10.0.16
 
 Licence: MIT
 
-Used by: CoWork.Runner
+Used by: CoWork.Server
 
 
-### Microsoft.Extensions.Options 10.0.15
-
-Licence: MIT
-
-Used by: CoWork.Runner
-
-
-### Microsoft.Extensions.Primitives 10.0.15
+### Microsoft.IdentityModel.Abstractions 8.19.2
 
 Licence: MIT
 
-Used by: CoWork.Runner
+Used by: CoWork.Server
 
 
-### SQLitePCLRaw.bundle_e_sqlite3 2.1.13
+### Microsoft.IdentityModel.JsonWebTokens 8.19.2
+
+Licence: MIT
+
+Used by: CoWork.Server
+
+
+### Microsoft.IdentityModel.Logging 8.19.2
+
+Licence: MIT
+
+Used by: CoWork.Server
+
+
+### Microsoft.IdentityModel.Protocols 8.19.2
+
+Licence: MIT
+
+Used by: CoWork.Server
+
+
+### Microsoft.IdentityModel.Protocols.OpenIdConnect 8.19.2
+
+Licence: MIT
+
+Used by: CoWork.Server
+
+
+### Microsoft.IdentityModel.Tokens 8.19.2
+
+Licence: MIT
+
+Used by: CoWork.Server
+
+
+### SQLitePCLRaw.bundle_e_sqlite3 2.1.14
 
 Licence: Apache-2.0
 
 Used by: CoWork.Server
 
 
-### SQLitePCLRaw.core 2.1.13
+### SQLitePCLRaw.core 2.1.14
 
 Licence: Apache-2.0
 
 Used by: CoWork.Server
 
 
-### SQLitePCLRaw.lib.e_sqlite3 2.1.13
+### SQLitePCLRaw.lib.e_sqlite3 2.1.14
 
 Licence: Apache-2.0
 
 Used by: CoWork.Server
 
 
-### SQLitePCLRaw.provider.e_sqlite3 2.1.13
+### SQLitePCLRaw.provider.e_sqlite3 2.1.14
 
 Licence: Apache-2.0
 
 Used by: CoWork.Server
+
+
+### System.IdentityModel.Tokens.Jwt 8.19.2
+
+Licence: MIT
+
+Used by: CoWork.Server
+
+
+### System.IO.Hashing 8.0.0
+
+Licence: MIT
+
+Used by: CoWork.Runner, CoWork.Server
+
+```text
+The MIT License (MIT)
+
+Copyright (c) .NET Foundation and Contributors
+
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+
+### Yarp.ReverseProxy 2.3.0
+
+Licence: MIT
+
+Used by: CoWork.Runner, CoWork.Server
 

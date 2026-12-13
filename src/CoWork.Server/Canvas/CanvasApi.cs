@@ -46,6 +46,17 @@ public static class CanvasApi
             var a = await views.Changes(row.ThreadId, row.OpenedBy);
             return Results.Ok(new { canvasId = id, changes = a.Changes, at = a.At, waitingFor = a.WaitingFor, problem = a.Problem });
         });
+        // a Preview canvas's body: its address, signed for this person on the preview origin, and what the dev server answers now
+        api.MapGet("/canvases/{id:long}/preview", async (long id, HttpContext ctx, Db db, Previews previews) =>
+        {
+            var me = AppHub.MemberId(ctx.User);
+            CanvasRow? row;
+            using (var c = db.Open()) row = Visible(c, id, me);
+            if (row is null || Previews.TargetOf(row) is not { } t) return Err(404, "No such canvas.");
+            var a = await previews.Look(t, me, ctx.Request);
+            return Results.Ok(new { canvasId = id, port = t.Port, path = t.Path, address = row.Status == "open" ? a.Address : null, expires = a.Expires,
+                status = a.Status, title = a.Title, waitingFor = a.WaitingFor, problem = a.Problem });
+        });
         api.MapPatch("/canvases/{id:long}/state", (long id, CanvasPatchBody b, HttpContext ctx, Db db, Canvases canvases) =>
         {
             var me = AppHub.MemberId(ctx.User);

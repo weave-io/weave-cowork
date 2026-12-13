@@ -170,6 +170,49 @@ public sealed class ArtifactSigner
         return (parts[0], parts[1]);
     }
 
+    /// <summary>A preview's host name label (pluggable canvas, slice 4): <c>p{canvas}-{member}-{expires, base 36}-{signature, 24 hex}</c>, lower
+    /// case and under 63 characters, so it's one DNS label of a wildcard preview origin. It says which canvas and for whom, until when.</summary>
+    public string PreviewLabel(long canvasId, long memberId, DateTimeOffset? now = null)
+    {
+        var exp = ToBase36((now ?? DateTimeOffset.UtcNow).Add(Lifetime).ToUnixTimeSeconds());
+        var body = $"p{canvasId}-{memberId}-{exp}";
+        return $"{body}-{PreviewSig(body)}";
+    }
+
+    public (long CanvasId, long MemberId, long Expires)? VerifyPreview(string label, DateTimeOffset? now = null)
+    {
+        var parts = label.ToLowerInvariant().Split('-');
+        if (parts.Length != 4 || parts[0].Length < 2 || parts[0][0] != 'p' || !long.TryParse(parts[0][1..], out var canvas) || !long.TryParse(parts[1], out var member)
+            || FromBase36(parts[2]) is not { } exp) return null;
+        var expected = PreviewSig($"{parts[0]}-{parts[1]}-{parts[2]}");
+        if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.ASCII.GetBytes(parts[3]))) return null;
+        if ((now ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds() > exp) return null;
+        return (canvas, member, exp);
+    }
+
+    private string PreviewSig(string body) => Convert.ToHexStringLower(HMACSHA256.HashData(_key, Encoding.ASCII.GetBytes("preview~" + body)))[..24];
+
+    static string ToBase36(long n)
+    {
+        const string digits = "0123456789abcdefghijklmnopqrstuvwxyz";
+        var sb = new StringBuilder();
+        do { sb.Insert(0, digits[(int)(n % 36)]); n /= 36; } while (n > 0);
+        return sb.ToString();
+    }
+
+    static long? FromBase36(string s)
+    {
+        if (s.Length is 0 or > 12) return null;
+        long n = 0;
+        foreach (var ch in s)
+        {
+            var d = ch is >= '0' and <= '9' ? ch - '0' : ch is >= 'a' and <= 'z' ? ch - 'a' + 10 : -1;
+            if (d < 0) return null;
+            n = n * 36 + d;
+        }
+        return n;
+    }
+
     private string Sig(string body) => Convert.ToBase64String(HMACSHA256.HashData(_key, Encoding.ASCII.GetBytes(body)))[..32].Replace('+', '_').Replace('/', '_');
 }
 

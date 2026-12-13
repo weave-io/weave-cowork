@@ -64,9 +64,7 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
         var workspace = k as IWorkspaceCanvasKind;
         if (workspace is not null)
         {
-            var stamped = input?.DeepClone() as JsonObject ?? new JsonObject();
-            stamped[IWorkspaceCanvasKind.AgentField] = by.MemberId;
-            input = stamped;
+            input = workspace.Stamp(input?.DeepClone() as JsonObject ?? new JsonObject(), by.MemberId);
         }
         var key = k.Declaration.KeyOf(input);
         CanvasOpenResult? result = null;
