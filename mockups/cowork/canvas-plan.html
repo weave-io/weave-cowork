@@ -472,6 +472,14 @@ cowork_show          ({ path, title?, open? })       <span class="c">→ unchang
     <li><b>A canvas service enrols with a one-time code</b>, like a pool, then uses a token stored only as a hash.</li>
     <li><b>End to end:</b> the scripted ACP agent calls the real <code>cowork_canvas_*</code> tools through its runner, Playwright drives two signed-in people and writes each PR's screenshots, dark and light, and a CI job runs it with Dex. A real harness is live-checked once per slice.</li>
   </ul>
+  <h3>Slice 4: Changes and Preview (decided 13 December 2026, built in #88 and #89)</h3>
+  <ul>
+    <li><b>Changes and Preview are opened by agents only</b>, for their own workspace: Open canvas like any kind (<code>CanvasOpened</code>), keyed by the agent (Preview by agent and port). <b>They have no state and no versions past the first:</b> the canvas says <i>live</i> where the version picker is.</li>
+    <li><b>Their body is asked of the runner when someone looks</b> (the runner's Workspace view over the runner hub). The server keeps the last answer in memory, asks again after the agent's tool calls and turns (<code>ToolCallFinished</code>, <code>TurnEnded</code>) or after 30 seconds, and tells browsers to look again (<code>canvas-live</code>, a notification, not an event). While the runner is away the canvas says <i>waiting for …</i>, over the last answer, dimmed.</li>
+    <li><b>A preview gets a host of its own.</b> <code>COWORK_PREVIEW_ORIGIN</code> is a wildcard origin (<code>https://*.cowork-preview.example</code>, best on a domain apart from CoWork's); each preview's host is a label signed for one canvas and one person, for 30 minutes, and every request checks that the person still sees the thread. Unset, previews use <code>{label}.localhost</code> on the app's port, which works locally and in CI; on a server reached by name, Preview says it needs <code>COWORK_PREVIEW_ORIGIN</code>.</li>
+    <li><b>One tunnel per connection.</b> The server sends <code>OpenPreviewTunnel</code> over the runner hub (the Workspace view, versioned); the runner connects to the port and opens a WebSocket to <code>/api/runner/tunnels/{id}</code> (a sandbox through server.sock, never an open port); YARP's forwarder on the server speaks HTTP over it, WebSockets (hot reload) included.</li>
+    <li><b>Which ports.</b> On a person's machine, only a port whose program was started in the thread's workspace or by its harness (<code>/proc</code> on Linux, <code>lsof</code> on macOS; elsewhere none yet). In a sandbox, any port: the sandbox is the thread's.</li>
+  </ul>
 </section>
 
 <section>
