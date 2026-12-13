@@ -77,10 +77,10 @@ public class EgressProxyTests : IAsyncDisposable
         }
     }
 
-    EgressProxy AProxyFor(params string[] networkList)
+    async Task<EgressProxy> AProxyFor(params string[] networkList)
     {
-        var p = new EgressProxy(Path.Combine(_dir, "sb-1"), "127.0.0.1", _web.Port, networkList, _refused.Report);
-        p.Start();
+        var p = new EgressProxy(Path.Combine(_dir, "sb-1"), $"http://127.0.0.1:{_web.Port}", "thread-token-of-42", networkList, _refused.Report);
+        await p.Start();
         return p;
     }
 
@@ -123,7 +123,7 @@ public class EgressProxyTests : IAsyncDisposable
     [Fact]
     public async Task Connect_ToAListedHost_IsTunnelled()
     {
-        await using var p = AProxyFor("localhost", "*.npmjs.org");
+        await using var p = await AProxyFor("localhost", "*.npmjs.org");
 
         var ok = await Through(p, $"CONNECT localhost:{_web.Port} HTTP/1.1\r\nHost: localhost:{_web.Port}\r\n\r\n", "GET /tunnel HTTP/1.1\r\nHost: localhost\r\n\r\n");
 
@@ -134,7 +134,7 @@ public class EgressProxyTests : IAsyncDisposable
     [Fact]
     public async Task Connect_ToAHostNotListed_IsRefused()
     {
-        await using var p = AProxyFor("localhost", "*.npmjs.org");
+        await using var p = await AProxyFor("localhost", "*.npmjs.org");
 
         var no = await Through(p, ConnectToExampleCom);
 
@@ -144,7 +144,7 @@ public class EgressProxyTests : IAsyncDisposable
     [Fact]
     public async Task Connect_ToAHostNotListed_SaysItIsNotOnTheProjectsNetworkList()
     {
-        await using var p = AProxyFor("localhost", "*.npmjs.org");
+        await using var p = await AProxyFor("localhost", "*.npmjs.org");
 
         var no = await Through(p, ConnectToExampleCom);
 
@@ -154,7 +154,7 @@ public class EgressProxyTests : IAsyncDisposable
     [Fact]
     public async Task Connect_ToAHostNotListedTwiceAtOnce_IsReportedOnce()
     {
-        await using var p = AProxyFor("localhost", "*.npmjs.org");
+        await using var p = await AProxyFor("localhost", "*.npmjs.org");
         await Through(p, ConnectToExampleCom);
 
         await Through(p, "CONNECT example.com:443 HTTP/1.1\r\n\r\n");               // tried again at once: refused, not reported again
@@ -168,7 +168,7 @@ public class EgressProxyTests : IAsyncDisposable
     [InlineData("example.com", false)]
     public async Task Listed_AHost_MatchesTheNetworkListsWildcards(string host, bool listed)
     {
-        await using var p = AProxyFor("localhost", "*.npmjs.org");
+        await using var p = await AProxyFor("localhost", "*.npmjs.org");
 
         Assert.Equal(listed, p.Listed(host));
     }
@@ -178,7 +178,7 @@ public class EgressProxyTests : IAsyncDisposable
     {
         // a live check had the pool log "refused example.com:443" and never tell the server: the client was gone, writing the 403 threw,
         // and the report after it never ran. Ten clients that send CONNECT and hang up at once: every host is reported.
-        await using var p = AProxyFor();
+        await using var p = await AProxyFor();
 
         await ClientsThatHangUpAtOnce(p, 10);
         var reported = await _refused.WaitFor(10);
@@ -192,7 +192,7 @@ public class EgressProxyTests : IAsyncDisposable
     [Fact]
     public async Task Allow_Once_OpensOneConnection()
     {
-        await using var p = AProxyFor();
+        await using var p = await AProxyFor();
 
         p.Allow("localhost", once: true);
 
@@ -202,7 +202,7 @@ public class EgressProxyTests : IAsyncDisposable
     [Fact]
     public async Task Allow_Once_RefusesTheConnectionAfterIt()
     {
-        await using var p = AProxyFor();
+        await using var p = await AProxyFor();
         p.Allow("localhost", once: true);
         await Through(p, ConnectToTheWeb, "GET /once HTTP/1.1\r\n\r\n");
 
@@ -214,7 +214,7 @@ public class EgressProxyTests : IAsyncDisposable
     [Fact]
     public async Task Allow_ForTheThread_OpensEveryConnectionAfterIt()
     {
-        await using var p = AProxyFor();
+        await using var p = await AProxyFor();
         p.Allow("localhost", once: true);
         await Through(p, ConnectToTheWeb, "GET /once HTTP/1.1\r\n\r\n");
 
@@ -231,7 +231,7 @@ public class EgressProxyTests : IAsyncDisposable
     [Fact]
     public async Task Get_ToAListedHost_IsAnswered()
     {
-        await using var p = AProxyFor("localhost");
+        await using var p = await AProxyFor("localhost");
 
         var res = await Through(p, APlainHttpGet);
 
@@ -241,7 +241,7 @@ public class EgressProxyTests : IAsyncDisposable
     [Fact]
     public async Task Get_ToAListedHost_GoesOnInOriginForm()
     {
-        await using var p = AProxyFor("localhost");
+        await using var p = await AProxyFor("localhost");
 
         await Through(p, APlainHttpGet);
 
@@ -251,7 +251,7 @@ public class EgressProxyTests : IAsyncDisposable
     [Fact]
     public async Task Get_ToAListedHost_GoesOnWithoutProxyHeaders()
     {
-        await using var p = AProxyFor("localhost");
+        await using var p = await AProxyFor("localhost");
 
         await Through(p, APlainHttpGet);
 
@@ -261,7 +261,7 @@ public class EgressProxyTests : IAsyncDisposable
     [Fact]
     public async Task Get_ToAListedHost_GoesOnOneRequestPerConnection()
     {
-        await using var p = AProxyFor("localhost");
+        await using var p = await AProxyFor("localhost");
 
         await Through(p, APlainHttpGet);
 
@@ -273,7 +273,7 @@ public class EgressProxyTests : IAsyncDisposable
     [Fact]
     public async Task Get_ToAListedHost_KeepsTheOtherHeaders()
     {
-        await using var p = AProxyFor("localhost");
+        await using var p = await AProxyFor("localhost");
 
         await Through(p, APlainHttpGet);
 
@@ -283,23 +283,31 @@ public class EgressProxyTests : IAsyncDisposable
     // ---- the server socket --------------------------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task TheServerSocket_IsAPlainPipeToTheServerWhateverTheListSays()
+    public async Task TheServerSocket_ReachesTheServerWhateverTheListSays()
     {
-        await using var p = AProxyFor();           // nothing listed
-        using var s = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-        await s.ConnectAsync(new UnixDomainSocketEndPoint(Path.Combine(p.Folder, EgressProxy.ServerSocket)));
-        using var ns = new NetworkStream(s);
+        await using var p = await AProxyFor();           // nothing listed
+        using var sandbox = InsideTheSandbox.AClient(Path.Combine(p.Folder, EgressProxy.ServerSocket));
 
-        await ns.WriteAsync(Encoding.ASCII.GetBytes("GET /gateway/v1/models HTTP/1.1\r\nHost: 127.0.0.1:3129\r\n\r\n"));
-        using var answer = new StreamReader(ns);
+        var answer = await sandbox.GetStringAsync("/gateway/v1/models");
 
-        Assert.EndsWith("hello from /gateway/v1/models", await answer.ReadToEndAsync());
+        Assert.Equal("hello from /gateway/v1/models", answer);
+    }
+
+    [Fact]
+    public async Task TheServerSocket_AddsTheThreadToken()
+    {
+        await using var p = await AProxyFor();
+        using var sandbox = InsideTheSandbox.AClient(Path.Combine(p.Folder, EgressProxy.ServerSocket));
+
+        await sandbox.GetStringAsync("/gateway/v1/models");
+
+        Assert.Contains("Authorization: Bearer thread-token-of-42\r\n", _web.TheRequestItGot());
     }
 
     [UnixFact, System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public async Task TheServerSocket_MayBeUsedByTheSandboxsUser()
     {
-        await using var p = AProxyFor();
+        await using var p = await AProxyFor();
 
         var mode = File.GetUnixFileMode(Path.Combine(p.Folder, EgressProxy.ServerSocket));
 

@@ -7,7 +7,7 @@ using CoWork.Runner;
 //   cowork-runner run                                 serve every agent saved on this machine
 //   cowork-runner pool connect <server> --code …      enrol this machine as a pool (sandboxes per thread, rootless podman), then serve
 //   cowork-runner pool run                            serve the pools saved on this machine
-//   cowork-runner sandbox                             inside a sandbox: serve one thread with the token in COWORK_THREAD_TOKEN
+//   cowork-runner sandbox                             inside a sandbox: serve one thread through the pool, which adds its thread token
 return await Cli.Main(args);
 
 static class Cli
@@ -105,19 +105,20 @@ static class Cli
         return 0;
     }
 
-    /// <summary>`sandbox`: the runner inside a sandbox (the image's entry point). It serves one agent in one thread, connecting with the thread's
-    /// token, with the workspace the pool made and the gateway as the harness's only model provider. Exits when the server revokes the token.</summary>
+    /// <summary>`sandbox`: the runner inside a sandbox (the image's entry point). It serves one agent in one thread, with the workspace the pool
+    /// made and the gateway as the harness's only model provider. It holds no thread token: everything it and the harness send to the server
+    /// goes through the pool's server.sock, which adds it. Exits when the server revokes the token.</summary>
     static async Task<int> SandboxMode()
     {
         string Env(string k) => Environment.GetEnvironmentVariable(k) ?? "";
         var server = Env("COWORK_SERVER").TrimEnd('/');
-        var token = Env("COWORK_THREAD_TOKEN");
-        if (server.Length == 0 || token.Length == 0 || !long.TryParse(Env("COWORK_AGENT"), out var agentId)) { Console.Error.WriteLine("cowork-runner sandbox needs COWORK_SERVER, COWORK_THREAD_TOKEN and COWORK_AGENT."); return 2; }
+        if (server.Length == 0 || !long.TryParse(Env("COWORK_AGENT"), out var agentId)) { Console.Error.WriteLine("cowork-runner sandbox needs COWORK_SERVER and COWORK_AGENT."); return 2; }
+        var (token, apiKey) = SandboxCredentials.From(Env("COWORK_THREAD_TOKEN"));
         var handle = Env("COWORK_HANDLE"); var workspace = Env("COWORK_WORKSPACE") is { Length: > 0 } w ? w : "/work/repo";
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var configHome = Env("XDG_CONFIG_HOME") is { Length: > 0 } x ? x : Path.Combine(home, ".config");
         if (Env("COWORK_MODEL") is { Length: > 0 } model)
-            Console.WriteLine($"[{handle}] the harness's model: {model} through {CoWork.Runner.Acp.GatewayConfig.WriteOpenCode(configHome, server + "/gateway/v1", model)}");
+            Console.WriteLine($"[{handle}] the harness's model: {model} through {CoWork.Runner.Acp.GatewayConfig.WriteOpenCode(configHome, server + "/gateway/v1", model, apiKey)}");
         // brief 13: CoWork's skills where the harness looks for them (this home is the thread's, so writing here touches nobody's own harness)
         try { Console.WriteLine($"[{handle}] skills: {string.Join(", ", CoWork.Runner.Acp.HarnessSkills.Install(home))}"); }
         catch (Exception e) { Console.WriteLine($"[{handle}] couldn't install CoWork's skills ({e.Message}); the agent still has cowork_design_guide"); }

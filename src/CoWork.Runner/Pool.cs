@@ -40,11 +40,11 @@ public sealed class PoolConfig
 /// A pool: a runner that serves no agent itself and starts a sandbox (a rootless podman container) per thread when the server asks
 /// (docs/architecture/provisioning.html, steps 4 to 7). For each sandbox it keeps one mirror per repository and fetches it, makes a volume with a
 /// copy of the repository on the thread's branch and a home for the harness, and runs the image with the memory limit; the runner inside
-/// connects out with the thread's token. Everything it makes carries its labels (`cowork.pool`, `cowork.sandbox`, `cowork.thread`), and it
+/// connects out through the pool, which adds the thread's token (the sandbox never holds it). Everything it makes carries its labels (`cowork.pool`, `cowork.sandbox`, `cowork.thread`), and it
 /// only ever removes what carries them.
 ///
 /// The network: a sandbox runs with `--network none`. Its only ways out are two unix sockets of its own <see cref="EgressProxy"/>, mounted at
-/// /run/cowork: one to the server (hub and gateway), one to an HTTP proxy that applies the project's network list. The runner inside offers
+/// /run/cowork: one to the server (hub, tools and gateway; the pool adds the thread token), one to an HTTP proxy that applies the project's network list. The runner inside offers
 /// them on loopback ports (<see cref="LoopbackForwarder"/>).
 /// </summary>
 public sealed class PoolLink : IAsyncDisposable
@@ -196,18 +196,16 @@ public sealed class PoolLink : IAsyncDisposable
             args.AddRange(new[] { "--memory", $"{s.Limits.MemoryMb}m", "--memory-swap", $"{s.Limits.MemoryMb}m", "--pids-limit", "512" });
             if (s.Limits.Cpus is { } cpus) args.AddRange(new[] { "--cpus", cpus.ToString(System.Globalization.CultureInfo.InvariantCulture) });
             args.AddRange(new[] { "--network", "none", "-v", $"{name}:/work", "-v", $"{proxy.Folder}:/run/cowork:ro" });
-            // what the runner inside needs: where the server is (its loopback port onto server.sock) and the thread's token (by name only: the
-            // value comes from this process's environment, so it isn't on podman's command line), who it is, and the proxy for everything else.
-            // No provider key, no sign-in, not the pool's token.
+            // what the runner inside needs: where the server is (its loopback port onto server.sock), who it is, and the proxy for everything
+            // else. No thread token (server.sock adds it on this side), no provider key, no sign-in, not the pool's token.
             const string Proxy = "http://127.0.0.1:3128";
             foreach (var (k, v) in new[] { ("COWORK_SERVER", "http://127.0.0.1:3129"), ("COWORK_SERVER_SOCKET", "/run/cowork/" + EgressProxy.ServerSocket),
                          ("COWORK_PROXY_SOCKET", "/run/cowork/" + EgressProxy.ProxySocket), ("COWORK_AGENT", s.AgentId.ToString()), ("COWORK_HANDLE", s.Handle),
                          ("COWORK_THREAD", s.ThreadId.ToString()), ("COWORK_MODEL", s.Template.Model ?? ""), ("COWORK_WORKSPACE", "/work/repo"),
                          ("HTTP_PROXY", Proxy), ("HTTPS_PROXY", Proxy), ("http_proxy", Proxy), ("https_proxy", Proxy), ("NO_PROXY", "127.0.0.1,localhost"), ("no_proxy", "127.0.0.1,localhost") })
                 args.AddRange(new[] { "-e", $"{k}={v}" });
-            args.AddRange(new[] { "-e", "COWORK_THREAD_TOKEN" });
             args.Add(s.Template.Image);
-            await Must(_podman, TimeSpan.FromMinutes(10), args.ToArray(), new() { ["COWORK_THREAD_TOKEN"] = s.ThreadToken });
+            await Must(_podman, TimeSpan.FromMinutes(10), args.ToArray());
             _started[s.SandboxId] = 0;
             Log($"[{_pool.Name}] {s.SandboxId}: {(resume ? "resumed" : "started")} {name} from {s.Template.Image}, {s.Limits.MemoryMb} MB, no network; it may reach {string.Join(", ", Hosts(s).DefaultIfEmpty("only the server"))}");
             // a resume that found no volume started afresh: the server tells the thread, instead of claiming its workspace was kept
@@ -366,15 +364,14 @@ public sealed class PoolLink : IAsyncDisposable
     /// <summary>The hosts a sandbox may reach (the project's list and what was allowed for its thread); the server and gateway always.</summary>
     public static IEnumerable<string> Hosts(SandboxSpec s) => s.Network.Rules.SelectMany(r => r.Hosts).Where(h => h is not ("cowork-server" or "cowork-gateway")).Distinct(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The sandbox's proxy, made fresh for each start with the hosts in its command.</summary>
+    /// <summary>The sandbox's proxy, made fresh for each start with the hosts and the thread token in its command.</summary>
     private async Task<EgressProxy> OpenWay(SandboxSpec s)
     {
         await CloseWay(s.SandboxId);
-        var server = new Uri(_pool.Server);
-        var p = new EgressProxy(Path.Combine(_root, "sockets", s.SandboxId), server.Host, server.Port, Hosts(s),
+        var p = new EgressProxy(Path.Combine(_root, "sockets", s.SandboxId), _pool.Server, s.ThreadToken, Hosts(s),
             (host, port) => Reported(new EgressRefusal(s.SandboxId, host, port))) { Log = m => Log($"[{_pool.Name}] {s.SandboxId}: {m}") };
-        p.Start();
-        _proxies[s.SandboxId] = p;
+        _proxies[s.SandboxId] = p;          // before it starts, so a start that fails is closed with the rest
+        await p.Start();
         return p;
     }
 

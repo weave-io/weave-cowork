@@ -10,7 +10,10 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Kestrel and YARP: a sandbox's server.sock on the pool host, which adds the thread token (ServerForwarder) -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.*" />
+    <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
     <ProjectReference Include="..\CoWork.Contracts\CoWork.Contracts.csproj" />
     <InternalsVisibleTo Include="CoWork.Runner.Tests" />
   </ItemGroup>

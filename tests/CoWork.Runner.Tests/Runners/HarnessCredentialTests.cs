@@ -27,14 +27,14 @@ public class HarnessCredentialTests
     }
 
     [Fact]
-    public async Task ASandboxsHarnessSession_IsGivenItsThreadToken()
+    public async Task ASandboxsHarnessSession_ReachesCoworksToolsWithTheCredentialThePoolReplaces()
     {
         var dir = Path.Combine(Path.GetTempPath(), $"cowork-cred-{Guid.NewGuid():N}");
         try
         {
-            await using var link = new ServerLink(new SavedAgent("http://lumen.example", 7, "reviewer", "thread-token-of-42"), "sandbox", sandboxWorkspace: dir);
+            await using var link = new ServerLink(new SavedAgent("http://127.0.0.1:3129", 7, "reviewer", SandboxCredentials.From(null).Token), "sandbox", sandboxWorkspace: dir);
 
-            Assert.Equal(("http://lumen.example/mcp", "thread-token-of-42"), (link.Adapter.Mcp!.Url, link.Adapter.Mcp.CredentialFor(42)));
+            Assert.Equal(ServerForwarder.SandboxCredential, link.Adapter.Mcp!.CredentialFor(42));
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
