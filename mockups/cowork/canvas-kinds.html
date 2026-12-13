@@ -1,0 +1,1016 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pluggable canvas: packages, kinds and a thread's canvas</title>
+<script>
+  // follow the system's light or dark until the toggle says otherwise
+  document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+</script>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+/* CoWork's tokens (web/src/assets/main.css), as in the refresh's mockup */
+:root {
+  --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14); --input: color-mix(in srgb, var(--text) 18%, transparent);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --queued: #8b5cf6; --queued-text: #9F78F8;
+  --error: #ef4444; --error-text: #EF5E5F; --destructive: #dc2626;
+  --diff-add: var(--running); --diff-del: var(--error); --diff-add-text: var(--running-text); --diff-del-text: var(--error-text);
+  --radius-card: 10px; --radius-btn: 8px; --radius-panel: 12px; --radius-composer: 14px;
+  --t: 150ms ease-out;
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --alex: #0F766E; --rosa: #C2410C; --sam: #BE185D; --agent-a: #7E22CE;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --main-bg: #F3F2EF; --panel-bg: #ffffff; --card-bg: #ffffff;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --queued: #7c3aed; --queued-text: #6d28d9;
+  --error: #dc2626; --error-text: #B92323;
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+body { overflow-x: hidden; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 12px; }
+code { background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 14px; height: 14px; }
+svg.i.xs { width: 12px; height: 12px; }
+.pulse { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .pulse, .glyph i, .spin { animation: none !important; } }
+
+/* ---------- the page around the mockup ---------- */
+.bar { position: sticky; top: 0; z-index: 60; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1480px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; white-space: nowrap; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.seg::-webkit-scrollbar { display: none; }
+.seg button { border: 0; background: none; padding: 3px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; transition: background var(--t), color var(--t); }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font-weight: 500; }
+.seg .lab { font-size: 12px; color: var(--muted); padding: 3px 4px 3px 10px; white-space: nowrap; align-self: center; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 16px 20px 60px; }
+.lede { color: var(--muted); max-width: 880px; margin: 0 0 12px; font-size: 14px; }
+.lede b { color: var(--text); font-weight: 600; }
+.caption { color: var(--muted); font-size: 13px; margin: 10px 2px 0; max-width: 880px; }
+
+/* ---------- the app shell ---------- */
+.app { height: clamp(640px, calc(100vh - 150px), 820px); display: flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--main-bg); position: relative; }
+.rail { width: 48px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; }
+.rail .logo { width: 28px; height: 20px; margin-bottom: 8px; }
+.rail button { width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.rail button.on { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
+.rail .end { margin-top: auto; }
+.side { width: 244px; flex: none; display: flex; flex-direction: column; min-width: 0; }
+.ws { display: flex; align-items: center; gap: 6px; padding: 12px 14px 10px 10px; font-weight: 600; font-size: 15px; }
+.nav { flex: 1; overflow: auto; padding: 0 8px 8px 0; }
+.row { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--faint); cursor: pointer; white-space: nowrap; min-width: 0; margin-bottom: 1px; transition: background var(--t); }
+.row:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.row.open { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.row.unread { color: var(--text); font-weight: 500; }
+.row .ico { color: var(--muted); display: grid; place-items: center; width: 16px; flex: none; }
+.row .name { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.row .kbd { font-size: 12px; color: var(--muted); }
+.row .slot { width: 16px; display: grid; place-items: center; flex: none; }
+.group { display: flex; align-items: center; gap: 6px; padding: 14px 8px 4px 10px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.group .acts { margin-left: auto; display: flex; gap: 2px; }
+.group .acts span { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; }
+.group .acts span.on { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.threads { position: relative; margin-left: 14px; }
+.threads::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 22px; border-left: 1px solid var(--border); }
+.threads .row { margin-left: 10px; }
+.threads .all { color: var(--muted); font-size: 12.5px; min-height: 26px; }
+.me { display: flex; align-items: center; gap: 8px; padding: 10px 14px 12px 10px; font-size: 13px; }
+.udot { width: 7px; height: 7px; border-radius: 50%; background: var(--complete); }
+.ring { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--idle); flex: none; }
+.qmark { width: 16px; height: 16px; border-radius: 50%; background: color-mix(in srgb, var(--idle) 20%, transparent); color: var(--idle-text); font-size: 10px; font-weight: 700; display: grid; place-items: center; }
+.glyph { display: inline-grid; grid-template-columns: 3px 3px; gap: 2px; width: 8px; height: 8px; color: var(--running); }
+.glyph i { background: currentColor; border-radius: 1px; animation: breathe 1.4s ease-in-out infinite; }
+.glyph i:nth-child(2), .glyph i:nth-child(3) { animation-delay: .35s; }
+.glyph i:nth-child(4) { animation-delay: .7s; }
+@keyframes breathe { 50% { opacity: .25; } }
+
+/* avatars: a person is a circle, an agent a rounded square */
+.av { width: 32px; height: 32px; border-radius: 50%; color: #fff; display: inline-grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; }
+.av.agent { border-radius: 8px; }
+.av.sm { width: 26px; height: 26px; font-size: 10px; }
+.av.xs { width: 20px; height: 20px; font-size: 8px; }
+.av.xs.agent { border-radius: 5px; }
+
+/* the page: flat, set apart by tone and one hairline */
+.page { flex: 1; display: flex; min-width: 0; background: var(--panel-bg); border-left: 1px solid var(--border); position: relative; }
+.room { flex: 1; display: flex; min-width: 0; }
+.view { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.hdr { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--border); min-width: 0; }
+.hdr .crumb { color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.hdr .title { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hdr .sp { flex: 1; }
+.hbtn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; min-width: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; font-size: 13px; white-space: nowrap; }
+.hbtn:hover, .hbtn[aria-expanded="true"] { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+.achip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--accent-text); background: var(--accent-dim); border: 0; border-radius: 999px; padding: 0 8px; line-height: 20px; white-space: nowrap; cursor: pointer; }
+.phone-only { display: none !important; }
+.feed { flex: 1; overflow: auto; padding: 16px 0; }
+.feed > * { max-width: 860px; margin-left: auto; margin-right: auto; }
+.post { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 6px 10px 6px 16px; }
+.post:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.post .who { font-weight: 600; font-size: 13.5px; }
+.post .when { color: var(--muted); font-size: 12px; margin-left: 6px; font-weight: 400; }
+.chip-ag { font-size: 9.5px; font-weight: 700; letter-spacing: .05em; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); margin-left: 6px; vertical-align: 1px; }
+.post .body p { margin: 2px 0; }
+.mention { background: var(--accent-dim); color: var(--accent-text); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.fold { margin: 2px 0; padding-left: 60px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.ok { color: var(--running); }
+/* a canvas card in a post, like ArtifactCard */
+.ccard { margin: 6px 0 2px; display: grid; grid-template-columns: 60px minmax(0,1fr) auto; align-items: center; gap: 12px; max-width: 560px; border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-card); padding: 8px 10px; cursor: pointer; transition: border-color var(--t); }
+.ccard:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.ccard .th { height: 42px; border: 1px solid var(--border); border-radius: 6px; display: grid; place-items: center; color: var(--muted); background: color-mix(in srgb, var(--text) 6%, var(--card-bg)); }
+.ccard b { display: block; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ccard .m { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.kind-chip { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; line-height: 16px; padding: 0 6px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); text-transform: uppercase; white-space: nowrap; }
+/* an ask card (PostItem's) */
+.ask { margin: 6px 16px 6px 60px; max-width: 560px; border: 1px solid color-mix(in srgb, var(--idle) 45%, var(--border)); background: color-mix(in srgb, var(--idle) 8%, transparent); border-radius: var(--radius-card); padding: 8px 12px; font-size: 13px; }
+.ask .lbl { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--idle-text); }
+.ask .why { font-size: 12.5px; color: var(--muted); }
+.ask .btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.ask .wait { font-size: 12.5px; color: var(--muted); }
+/* buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-btn); border: 1px solid transparent; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background var(--t), border-color var(--t); }
+.btn.default { background: var(--accent); color: #fff; }
+.btn.default:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
+.btn.outline { background: var(--card-bg); border-color: var(--border-strong); color: var(--text); }
+.btn.outline:hover { background: color-mix(in srgb, var(--text) 5%, var(--card-bg)); }
+.btn.ghost { background: none; color: var(--muted); }
+.btn.ghost:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+.btn.danger { background: var(--destructive); color: #fff; }
+.btn.tb { height: 28px; width: 28px; padding: 0; border-color: var(--border-strong); background: var(--card-bg); color: var(--muted); }
+.btn.tb:hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, var(--card-bg)); }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+/* composer */
+.comp { padding: 6px 16px 10px; max-width: 860px; width: 100%; margin: 0 auto; flex: none; }
+.cbox { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-composer); min-height: 44px; padding: 6px 8px 6px 14px; background: var(--card-bg); transition: border-color var(--t); }
+.cbox:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.cbox input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: 14px var(--sans); color: var(--text); }
+.cbox input::placeholder { color: var(--muted); }
+.cbox .plus { color: var(--muted); display: grid; place-items: center; }
+.send { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; flex: none; cursor: pointer; }
+.send[disabled] { opacity: .45; cursor: default; }
+.under { display: flex; gap: 4px 12px; flex-wrap: wrap; padding: 6px 8px 0; font-size: 12.5px; color: var(--muted); }
+.under b { font-weight: 500; color: var(--faint); }
+
+/* member list */
+.members { width: 224px; flex: none; border-left: 1px solid var(--border); padding: 10px 8px; overflow: auto; }
+.mh { font-size: 12.5px; font-weight: 500; color: var(--muted); margin: 6px 8px 4px; }
+.mrow { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; }
+.mrow .n { font-size: 13px; font-weight: 500; }
+.mrow .s { font-size: 12px; color: var(--muted); }
+.avw { position: relative; display: inline-flex; }
+.avw .on { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--running); border: 2px solid var(--panel-bg); }
+
+/* ---------- the canvas host (ArtifactCanvas.vue) ---------- */
+.canvas { width: 48%; min-width: 420px; max-width: 860px; flex: none; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--panel-bg); }
+.app.full .room > .view { display: none; }
+.app.full .canvas { width: 100%; max-width: none; border-left: 0; }
+.tabs { display: flex; align-items: flex-end; gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid var(--border); overflow-x: auto; flex: none; scrollbar-width: thin; }
+.tab { margin-bottom: -1px; display: flex; align-items: center; gap: 6px; max-width: 240px; padding: 6px 10px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; font-size: 12.5px; white-space: nowrap; color: var(--muted); cursor: pointer; flex: none; background: none; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"] { border-color: var(--border); background: var(--card-bg); color: var(--text); }
+.tab .tt { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tab .x { width: 16px; height: 16px; display: grid; place-items: center; border-radius: 4px; opacity: .7; }
+.tab .x:hover { background: color-mix(in srgb, var(--text) 8%, transparent); opacity: 1; }
+.back { margin: 0 4px 4px 0; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--muted); flex: none; }
+.meta > b { font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; }
+.meta select { height: 28px; border: 1px solid var(--border); border-radius: 7px; background: var(--main-bg); color: var(--text); font: 12px var(--sans); padding: 0 6px; max-width: 160px; }
+.meta .tools { margin-left: auto; display: flex; gap: 4px; }
+.meta .pkg { flex-basis: 100%; display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.live { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); border-radius: 999px; padding: 0 8px; line-height: 20px; white-space: nowrap; }
+.offline { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--idle-text); background: color-mix(in srgb, var(--idle) 14%, transparent); border-radius: 999px; padding: 0 8px; line-height: 20px; white-space: nowrap; }
+.stage { flex: 1; min-height: 0; overflow: auto; padding: 12px; background: color-mix(in srgb, var(--text) 7%, var(--main-bg)); position: relative; }
+.sheet { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-card); }
+.ask-c { flex: none; display: grid; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.ask-c .note { padding: 0 8px; font-size: 12px; color: var(--muted); }
+.ask-c .cbox { padding-left: 16px; }
+.toast { position: absolute; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--card-bg); border: 1px solid var(--border-strong); box-shadow: var(--menu-shadow); border-radius: 8px; padding: 6px 12px; font-size: 12.5px; z-index: 40; white-space: nowrap; }
+
+/* artifact page */
+.apage { background: #fff; color: #1d1d22; border-radius: 6px; padding: 22px 24px; min-height: 100%; font-size: 13.5px; box-shadow: 0 0 0 1px rgba(0,0,0,.06); }
+:root:not([data-theme="light"]) .apage { background: #1e1e24; color: #e6e6ea; box-shadow: 0 0 0 1px rgba(255,255,255,.06); }
+.apage h2 { margin: 0 0 4px; font-size: 19px; }
+.apage p { margin: 0 0 14px; opacity: .75; }
+.apage table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.apage th, .apage td { text-align: left; padding: 8px 6px; border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent); vertical-align: top; }
+.apage th { font-weight: 600; opacity: .7; font-size: 12px; }
+.apage .best { color: #0f8a5f; font-weight: 600; }
+:root:not([data-theme="light"]) .apage .best { color: #34d399; }
+.tablewrap { overflow-x: auto; }
+
+/* plan */
+.plan { padding: 6px; }
+.plan h3 { margin: 6px 8px 2px; font-size: 15px; }
+.plan .sub { margin: 0 8px 10px; font-size: 12.5px; color: var(--muted); }
+.step { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; cursor: pointer; }
+.step:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.step.ro { cursor: default; }
+.step.ro:hover { background: none; }
+.box { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--input); display: grid; place-items: center; flex: none; color: #fff; background: none; padding: 0; cursor: inherit; }
+.step.done .box { background: var(--running); border-color: var(--running); }
+.step .st { flex: 1; min-width: 0; font-size: 13.5px; }
+.step.done .st { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.step .by { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.hint { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); margin: 10px 8px 4px; }
+.oldbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; padding: 6px 10px; border-radius: 8px; background: var(--accent-dim); font-size: 12.5px; }
+.oldbar button { border: 0; background: none; color: var(--accent-text); font-weight: 500; cursor: pointer; padding: 0; }
+
+/* diagram */
+.dgm { padding: 14px; }
+.dgm svg { display: block; width: 100%; max-width: 520px; height: auto; margin: 0 auto; font-family: var(--sans); }
+.dgm .n rect, .dgm .n path { fill: var(--card-bg); stroke: var(--border-strong); stroke-width: 1.3; }
+.dgm .n.hl rect { fill: var(--accent-dim); stroke: var(--accent); }
+.dgm .n.ext rect { fill: none; stroke: var(--muted); stroke-dasharray: 4 3; }
+.dgm .n.ok rect { stroke: var(--running); }
+.dgm .n.bad rect { stroke: var(--error); }
+.dgm .n text { fill: var(--text); font-size: 12.5px; font-weight: 500; text-anchor: middle; dominant-baseline: middle; }
+.dgm .e { fill: none; stroke: var(--muted); stroke-width: 1.4; }
+.dgm .e.dash { stroke-dasharray: 4 3; }
+.dgm .el { fill: var(--muted); font-size: 11px; }
+.dgm .src { font-size: 12px; color: var(--muted); text-align: center; margin-top: 8px; }
+
+/* changes */
+.chg .sum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid var(--border); }
+.files { list-style: none; margin: 0; padding: 4px; border-bottom: 1px solid var(--border); }
+.files li { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; font-family: var(--mono); font-size: 12px; cursor: pointer; }
+.files li:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.files li.on { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.files .fn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add { color: var(--diff-add-text); } .del { color: var(--diff-del-text); }
+.files .new { font-family: var(--sans); font-size: 11px; color: var(--muted); }
+.diff { font-family: var(--mono); font-size: 12px; line-height: 20px; overflow-x: auto; }
+.diff .ln { display: grid; grid-template-columns: 34px 34px 16px max-content; white-space: pre; min-width: 100%; }
+.diff .ln span:nth-child(-n+2) { color: var(--muted); text-align: right; padding-right: 8px; opacity: .7; user-select: none; }
+.diff .ln.a { background: color-mix(in srgb, var(--diff-add) 13%, transparent); }
+.diff .ln.d { background: color-mix(in srgb, var(--diff-del) 13%, transparent); }
+.diff .ln.a span:nth-child(3) { color: var(--diff-add-text); } .diff .ln.d span:nth-child(3) { color: var(--diff-del-text); }
+.diff .ln.h { color: var(--muted); background: color-mix(in srgb, var(--accent) 8%, transparent); grid-template-columns: 1fr; padding-left: 10px; }
+.diff .ln.more { color: var(--muted); grid-template-columns: 1fr; padding-left: 10px; font-family: var(--sans); font-style: normal; }
+
+/* preview */
+.pv { display: flex; flex-direction: column; height: 100%; min-height: 380px; overflow: hidden; }
+.addr { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border); flex: none; }
+.addr .url { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; background: var(--main-bg); border: 1px solid var(--border); font-size: 12.5px; white-space: nowrap; overflow: hidden; }
+.addr .url .mono { color: var(--text); }
+.addr .url .from { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.shop { flex: 1; overflow: auto; background: #fbfaf7; color: #22211f; padding: 18px; font-size: 13.5px; transition: opacity 200ms; }
+.shop.loading { opacity: .25; }
+.shop .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.shop .brand { font-weight: 700; letter-spacing: -.01em; font-size: 15px; }
+.shop .flag { font: 11px var(--mono); padding: 1px 6px; border-radius: 4px; background: #e9e4fb; color: #4b3aa8; }
+.shop h4 { margin: 0 0 10px; font-size: 18px; }
+.shop .line { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #ebe8e2; }
+.shop .line.tax { color: #3d3a8c; }
+.shop .line.tot { font-weight: 700; border-bottom: 0; padding-top: 10px; }
+.shop .pay { margin-top: 12px; width: 100%; height: 40px; border: 0; border-radius: 8px; background: #1f2937; color: #fff; font-weight: 600; font-size: 14px; }
+.shop .fine { margin-top: 8px; font-size: 11.5px; color: #6d6a64; text-align: center; }
+
+/* board (a custom frame package: it draws itself, on the theme variables it's given) */
+.board { display: grid; grid-template-columns: repeat(3, minmax(150px, 1fr)); gap: 10px; min-width: 470px; }
+.col { background: color-mix(in srgb, var(--text) 4%, var(--panel-bg)); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 8px; min-height: 260px; }
+.col h4 { margin: 2px 4px 8px; font-size: 12.5px; font-weight: 600; display: flex; justify-content: space-between; color: var(--muted); }
+.kcard { width: 100%; text-align: left; display: block; background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; cursor: pointer; font-size: 13px; transition: border-color var(--t); }
+.kcard:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.kcard .kf { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+.kcard.moved { animation: moved 700ms ease-out; }
+@keyframes moved { from { box-shadow: 0 0 0 2px var(--accent); } to { box-shadow: 0 0 0 0 transparent; } }
+
+/* pull request (a service kind) */
+.pr { padding: 14px 16px; }
+.pr h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+.pr .num { color: var(--muted); font-weight: 400; }
+.pr .l2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12.5px; color: var(--muted); margin-bottom: 12px; }
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 20px; white-space: nowrap; color: var(--muted); background: color-mix(in srgb, var(--text) 7%, transparent); }
+.pill.open { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
+.pill.merged { color: var(--queued-text); background: color-mix(in srgb, var(--queued) 16%, transparent); }
+.pill.acc { color: var(--accent-text); background: var(--accent-dim); }
+.pill.warn { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 14%, transparent); }
+.checks { border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; margin-bottom: 12px; }
+.checks div { display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-size: 13px; }
+.checks div + div { border-top: 1px solid var(--border); }
+.checks .r { margin-left: auto; font-size: 12px; color: var(--muted); }
+.pr p { font-size: 13px; margin: 0 0 8px; }
+.pr .acts { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dim { opacity: .4; filter: saturate(.4); pointer-events: none; user-select: none; }
+.waiting { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: min(420px, calc(100% - 28px)); z-index: 2; border: 1px solid color-mix(in srgb, var(--idle) 45%, var(--border)); background: color-mix(in srgb, var(--idle) 10%, var(--panel-bg)); border-radius: var(--radius-card); padding: 10px 12px; font-size: 13px; box-shadow: var(--menu-shadow); }
+.waiting b { display: flex; align-items: center; gap: 8px; color: var(--idle-text); font-weight: 600; }
+.waiting p { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+
+/* ---------- dialogs (AppDialog) ---------- */
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.5); z-index: 30; display: grid; place-items: center; padding: 16px; }
+.dialog { width: min(672px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--menu-shadow); overflow: hidden; position: relative; }
+.dialog.narrow { width: min(448px, 100%); }
+.dh { padding: 16px 20px 12px; border-bottom: 1px solid var(--border); position: relative; }
+.dh h2 { margin: 0; font-size: 16px; font-weight: 600; padding-right: 30px; }
+.dh p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.dh .close { position: absolute; top: 12px; right: 12px; }
+.db { overflow: auto; padding: 16px 20px; min-height: 0; }
+.df { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.sect { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
+.sect h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.sect .btn { margin-left: auto; }
+.pkgs { list-style: none; margin: 0; padding: 0; }
+.pkgs li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); position: relative; }
+.icon { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: var(--radius-btn); color: var(--muted); flex: none; }
+.pkgs .b { flex: 1; min-width: 0; }
+.pkgs .l1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13.5px; }
+.pkgs .l1 b { font-weight: 600; }
+.pkgs .l2 { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.pkgs .l2 .mono { font-size: 11.5px; color: var(--text); }
+.pkgs .fresh { animation: fresh 1.6s ease-out; }
+@keyframes fresh { from { background: var(--accent-dim); } to { background: transparent; } }
+.menu { position: absolute; z-index: 35; right: 0; top: 38px; min-width: 240px; background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: var(--radius-card); box-shadow: var(--menu-shadow); padding: 5px; font-size: 13px; }
+.menu .it { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px; border-radius: 6px; cursor: pointer; width: 100%; border: 0; background: none; text-align: left; }
+.menu .it:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.menu .it.red { color: var(--error-text); }
+.menu .it[disabled] { color: var(--muted); cursor: default; }
+.menu .it[disabled]:hover { background: none; }
+.menu .note { font-size: 12px; color: var(--muted); padding: 2px 8px 6px; }
+.note-line { font-size: 12.5px; color: var(--muted); display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; }
+.note-line svg { margin-top: 2px; }
+.okline { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--running) 9%, transparent); }
+.okline span { font-weight: 400; color: var(--muted); }
+.drop { border: 1.5px dashed var(--border-strong); border-radius: var(--radius-card); padding: 28px 16px; text-align: center; display: grid; justify-items: center; gap: 8px; }
+.drop .big { color: var(--muted); }
+.drop b { font-size: 14px; font-weight: 600; }
+.drop .or { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.parsed { display: grid; grid-template-columns: 150px minmax(0, 1fr); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; font-size: 13px; }
+.parsed > div { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.parsed > div:nth-last-child(-n+2) { border-bottom: 0; }
+.parsed .k { color: var(--muted); font-size: 12.5px; }
+.parsed .act { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.raw { margin-top: 10px; }
+.raw summary { cursor: pointer; font-size: 12.5px; color: var(--accent-text); }
+.raw pre { margin: 8px 0 0; padding: 10px 12px; background: var(--main-bg); border: 1px solid var(--border); border-radius: 8px; font: 11.5px/1.6 var(--mono); overflow-x: auto; }
+.fileline { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 10px; flex-wrap: wrap; }
+
+/* ---------- project settings ---------- */
+.ps-head { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--border); min-width: 0; }
+.ps-head h2 { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.ps-head .role { font-size: 13px; color: var(--muted); border-left: 1px solid var(--border); padding-left: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps-body { flex: 1; overflow: auto; padding: 16px; }
+.ps-in { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.card { border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--panel-bg); overflow: hidden; }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.card-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.card-head .desc { font-size: 12.5px; color: var(--muted); }
+.card .rw { padding: 10px 14px; display: flex; align-items: center; gap: 12px; }
+.card .rw + .rw { border-top: 1px solid var(--border); }
+.card .rw .b { flex: 1; min-width: 0; }
+.card .rw .t { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13.5px; }
+.card .rw .t b { font-weight: 600; }
+.card .rw .s { font-size: 12px; color: var(--muted); margin-top: 1px; }
+.card .rw .r { display: flex; align-items: center; gap: 8px; flex: none; }
+.card .foot { padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--text) 2%, transparent); }
+.codechip { font-family: var(--mono); font-size: 12px; padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--card-bg); }
+.sw { position: relative; width: 32px; height: 18.4px; border-radius: 999px; border: 1px solid transparent; background: var(--input); cursor: pointer; padding: 0; flex: none; transition: background var(--t); }
+.sw::after { content: ""; position: absolute; top: 50%; left: 1px; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--text); transition: transform var(--t); }
+.sw[aria-checked="true"] { background: var(--accent); }
+.sw[aria-checked="true"]::after { transform: translateX(13px); background: #fff; }
+:root[data-theme="light"] .sw::after { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.sw[disabled] { opacity: .5; cursor: not-allowed; }
+.saved { font-size: 12.5px; color: var(--running-text); }
+
+/* ---------- phone, below 768px ---------- */
+@media (max-width: 767px) {
+  .wrap { padding: 12px 10px 40px; }
+  .bar .in { padding: 8px 10px; gap: 6px 8px; }
+  .bar h1 { flex-basis: 100%; }
+  .app { height: calc(100svh - 96px); min-height: 600px; }
+  .seg .long { display: none; }
+  .lede { font-size: 13px; }
+  .rail, .side, .members { display: none !important; }
+  .page { border-left: 0; }
+  .hdr { padding: 0 8px 0 10px; }
+  .hdr .crumb, .hbtn .lbl, .achip .lbl { display: none; }
+  .phone-only { display: inline-flex !important; }
+  .post { padding: 6px 10px; }
+  .fold { padding-left: 54px; }
+  .ask { margin-left: 54px; margin-right: 10px; }
+  .comp { padding: 6px 10px 10px; }
+  .canvas { width: 100%; min-width: 0; max-width: none; border-left: 0; }
+  .app.cv-open .room > .view { display: none; }
+  .app:not(.cv-open) .canvas { display: none; }
+  .meta .tools { margin-left: 0; }
+  .stage { padding: 8px; }
+  .ps-head { padding: 0 10px; }
+  .ps-body { padding: 12px 10px; }
+  .parsed { grid-template-columns: minmax(0, 1fr); }
+  .parsed > div.k { border-bottom: 0; padding-bottom: 0; }
+  .parsed > div:nth-last-child(2) { border-bottom: 0; }
+  .scrim { padding: 8px; }
+  .dh, .db { padding-left: 14px; padding-right: 14px; }
+  .df { padding: 10px 14px; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+  <symbol id="vol" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="chevl" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="chevd" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="chan" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
+  <symbol id="panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="max" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+  <symbol id="min" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></symbol>
+  <symbol id="ext" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
+  <symbol id="shieldq" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5M12 16.5h.01"/></symbol>
+  <symbol id="puzzle" viewBox="0 0 24 24"><path d="M19.4 14.6a2 2 0 1 0 0-3.2V7a1 1 0 0 0-1-1h-4.4a2 2 0 1 0-3.2 0H6.4a1 1 0 0 0-1 1v3.4a2 2 0 1 1 0 3.2V18a1 1 0 0 0 1 1h4.4a2 2 0 1 1 3.2 0h4.4a1 1 0 0 0 1-1z"/></symbol>
+  <symbol id="listc" viewBox="0 0 24 24"><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17M11 6h10M11 12h10M11 18h10"/></symbol>
+  <symbol id="flow" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v3a3 3 0 0 0 3 3H14"/></symbol>
+  <symbol id="kanban" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M5.5 7h1.5M11 7h2M17 7h1.5"/></symbol>
+  <symbol id="gitpr" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-4M13 3.5 10.5 6 13 8.5"/></symbol>
+  <symbol id="diff" viewBox="0 0 24 24"><path d="M12 3v8M8 7h8M8 17h8"/><rect x="3" y="2" width="18" height="20" rx="2"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="reload" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></symbol>
+  <symbol id="uploadp" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 21h14"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-6 4-11 8"/></symbol>
+  <symbol id="settings2" viewBox="0 0 24 24"><path d="M20 7h-9M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="paper" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+</svg>
+
+<div class="bar"><div class="in">
+  <h1>Pluggable canvas</h1>
+  <div class="seg" role="group" aria-label="Step" id="steps">
+    <button data-step="packages">1 · <span class="long">Canvas </span>packages</button>
+    <button data-step="project">2 · Project<span class="long"> settings</span></button>
+    <button data-step="thread">3 · <span class="long">A thread's </span>canvas</button>
+    <button data-step="ask">4 · <span class="long">An action that </span>asks</button>
+  </div>
+  <div class="seg" role="group" aria-label="Viewing as" id="viewer">
+    <span class="lab">As</span><button data-viewer="alex">Alex</button><button data-viewer="rosa">Rosa</button>
+  </div>
+  <div class="seg" role="group" aria-label="Theme" id="theme">
+    <button data-theme-btn="dark">Dark</button><button data-theme-btn="light">Light</button>
+  </div>
+</div></div>
+
+<div class="wrap">
+  <p class="lede" id="lede"></p>
+  <div class="app" id="app">
+    <nav class="rail" aria-label="Sections">
+      <svg class="logo" viewBox="0 0 28 20" aria-hidden="true"><path d="M1 3l5 14 4-9 4 9 4-9 4 9 5-14" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <button class="on" aria-label="Channels"><svg class="i"><use href="#chan"/></svg></button>
+      <button aria-label="People"><svg class="i"><use href="#users"/></svg></button>
+      <button class="end" aria-label="Settings"><svg class="i"><use href="#gear"/></svg></button>
+    </nav>
+    <aside class="side" id="side"></aside>
+    <div class="page" id="page"></div>
+  </div>
+  <p class="caption" id="caption"></p>
+</div>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)]
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const ic = (id, cls = 'sm') => `<svg class="i ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`
+const isPhone = () => matchMedia('(max-width: 767px)').matches
+
+// ---------- invented members ----------
+const M = {
+  alex: { name: 'Alex Morgan', first: 'Alex', ini: 'AM', c: 'var(--alex)', handle: 'alex' },
+  rosa: { name: 'Rosa Delgado', first: 'Rosa', ini: 'RD', c: 'var(--rosa)', handle: 'rosa' },
+  sam: { name: 'Sam Okafor', first: 'Sam', ini: 'SO', c: 'var(--sam)', handle: 'sam' },
+  researcher: { name: 'researcher', first: 'researcher', ini: 'R', c: 'var(--agent-a)', handle: 'researcher', agent: true },
+}
+const av = (k, size = '') => `<span class="av ${size} ${M[k].agent ? 'agent' : ''}" style="background:${M[k].c}" title="${M[k].name}">${M[k].ini}</span>`
+
+// ---------- state ----------
+const S = {
+  step: 'thread', viewer: 'rosa', theme: document.documentElement.dataset.theme,
+  canvasOpen: true, full: false, tab: 'plan',
+  packages: [
+    { id: 'plan', name: 'Plan', ver: '1.0.0', icon: 'listc', builtin: true, kinds: ['plan'], reads: 'nothing', projects: 3 },
+    { id: 'diagram', name: 'Diagram', ver: '1.0.0', icon: 'flow', builtin: true, kinds: ['diagram', 'viewer for .mmd'], reads: 'artifacts', projects: 2 },
+    { id: 'board', name: 'Board', ver: '0.3.0', icon: 'kanban', builtin: false, kinds: ['board'], reads: 'artifacts', projects: 1, by: 'Sam', on: '13 Dec', from: 'Lumen Labs' },
+  ],
+  pkgMenu: null, confirmRemove: null, install: null, justInstalled: null,
+  project: { plan: true, diagram: true, board: true, forge: false }, saved: null,
+  plan: {
+    steps: [
+      { t: 'Compare price, coverage and effort for three tax APIs', who: 'researcher', done: true },
+      { t: 'Pick one with Rosa and Alex', who: 'rosa', done: true },
+      { t: 'Wire Levy into src/tax.ts behind a flag', who: 'researcher', done: false },
+      { t: 'Check refund rounding against Levy\'s quotes', who: 'alex', done: false },
+      { t: 'Turn it on for orders shipped to the EU', who: 'rosa', done: false },
+      { t: 'Tell support what changes on receipts', who: 'sam', done: false },
+    ],
+    versions: [], shown: null,
+  },
+  board: {
+    cols: { todo: 'To do', doing: 'Doing', done: 'Done' },
+    cards: [
+      { id: 1, t: 'Price page copy for EU customers', who: 'sam', col: 'todo' },
+      { id: 2, t: 'Tell support what changes', who: 'rosa', col: 'todo' },
+      { id: 3, t: 'Refund rounding check', who: 'alex', col: 'todo' },
+      { id: 4, t: 'Levy adapter behind a flag', who: 'researcher', col: 'doing' },
+      { id: 5, t: 'Review the checkout flow', who: 'rosa', col: 'doing' },
+      { id: 6, t: 'Compare three tax APIs', who: 'researcher', col: 'done' },
+    ],
+    v: 4, by: 'sam', moved: null,
+  },
+  file: 'src/tax.ts', reloading: false, copied: false, toast: '',
+  answered: null,
+}
+S.plan.versions = [
+  { v: 1, by: 'researcher', snap: [false, false, false, false, false, false] },
+  { v: 2, by: 'researcher', snap: S.plan.steps.map(s => s.done) },
+]
+
+// the canvases open beside the thread, each of one kind, all in the same host
+const TABS = [
+  { id: 'artifact', chip: 'html', title: 'tax-apis.html', long: 'Three tax APIs compared', kind: 'Artifact', icon: 'paper' },
+  { id: 'plan', chip: 'plan', title: 'Q1 launch', long: 'Q1 launch', kind: 'Plan', icon: 'listc', pkg: 'Plan · ships with CoWork' },
+  { id: 'diagram', chip: 'diagram', title: 'Checkout flow', long: 'Checkout flow', kind: 'Diagram', icon: 'flow', pkg: 'Diagram · ships with CoWork' },
+  { id: 'changes', chip: 'changes', title: 'cowork/tax-apis', long: 'Changes on cowork/tax-apis', kind: 'Changes', icon: 'diff' },
+  { id: 'preview', chip: 'preview', title: 'localhost:5173', long: 'Preview · localhost:5173', kind: 'Preview', icon: 'globe' },
+  { id: 'board', chip: 'board', title: 'Launch board', long: 'Launch board', kind: 'Board', icon: 'kanban', pkg: 'Board · a custom package by Lumen Labs', custom: true },
+  { id: 'pr', chip: 'pr', title: '42 · forge', long: 'Pull request 42 · Add Levy tax adapter', kind: 'Pull request', icon: 'gitpr', pkg: 'Forge · a custom package by Lumen Labs, with its own service', custom: true },
+]
+
+const LEDE = {
+  packages: '<b>Admin · Canvas packages.</b> A new dialog in the server menu, beside Where agents run. Plan and Diagram ship with CoWork; Board is a custom package Sam installed. Open <b>⋯</b> on a row, or <b>Install a package</b> to see what CoWork reads from a package before it goes in.',
+  project: '<b>Project settings · Canvases</b> for Checkout app. The built-in kinds are always on; a lead turns each package\'s kinds on or off for the project. Switch to <b>Rosa</b> to see it as a contributor.',
+  thread: '<b>A thread\'s canvas.</b> Rosa\'s thread "Compare three tax APIs", with seven canvases of different kinds open in the same host: the same tabs, version picker, toolbar and "Ask researcher to change this…" box for every kind. Click the tabs; tick a plan step, move a board card, pick a changed file, reload the preview.',
+  ask: '<b>An action that asks.</b> researcher wants to merge pull request 42 through the forge canvas. The ask goes to Alex, who answers for researcher (it\'s Alex\'s personal agent); Rosa sees that it\'s waiting. Switch between <b>Alex</b> and <b>Rosa</b>.',
+}
+const CAPTION = {
+  packages: 'A package\'s view runs sandboxed on the artifact origin with no network. A service package also has its own process, which connects out to CoWork like a pool and keeps its own tokens.',
+  project: 'What\'s on here is what agents in this project get from cowork_canvas_kinds. Packages are installed by an admin; turning one on or off is a lead\'s call, per project.',
+  thread: 'On a phone (below 768px) the canvas fills the screen with a back button, as it does today; the layers chip in the thread\'s header brings it back.',
+  ask: 'Allowing it runs the action through forge-service; the canvas gets the new state from the service, as a new version.',
+}
+
+// ---------- sidebar ----------
+function side() {
+  const slot = S.step === 'ask' ? (S.answered ? '' : S.viewer === 'alex' ? '<span class="qmark">?</span>' : '<span class="ring"></span>') : ''
+  const tip = S.step === 'ask' && !S.answered ? (S.viewer === 'alex' ? 'researcher · waiting on you' : 'researcher · waiting for Alex') : 'researcher · Alex\'s agent'
+  const threadOpen = S.step === 'thread' || S.step === 'ask'
+  return `
+  <div class="ws">Lumen Labs ${ic('chevd')}</div>
+  <div class="nav">
+    <div class="row"><span class="ico">${ic('at')}</span><span class="name">Mentions</span></div>
+    <div class="row"><span class="ico">${ic('search')}</span><span class="name">Search</span><span class="kbd">Ctrl K</span></div>
+    <div class="group">${ic('folder')}<span>Checkout app</span><span class="acts"><span class="${S.step === 'project' ? 'on' : ''}" title="Project settings" data-act="goto" data-to="project">${ic('sliders')}</span><span>${ic('plus')}</span></span></div>
+    <div class="row unread"><span class="ico">${ic('hash')}</span><span class="name">checkout-alerts</span><span class="udot"></span></div>
+    <div class="row"><span class="ico">${ic('hash')}</span><span class="name">checkout-app</span></div>
+    <div class="threads">
+      <div class="row ${threadOpen ? 'open' : ''}" title="${tip}" data-act="goto" data-to="thread"><span class="slot">${slot}</span><span class="name">Compare three tax APIs</span></div>
+      <div class="row unread" title="reviewer · answered, not yet read"><span class="slot"><span class="udot"></span></span><span class="name">Rounding mismatch in refunds</span></div>
+      <div class="row all"><span class="slot"></span>All threads</div>
+    </div>
+    <div class="row"><span class="ico">${ic('vol')}</span><span class="name">checkout-standup</span></div>
+    <div class="group"><span>Channels</span><span class="acts"><span>${ic('plus')}</span></span></div>
+    <div class="row"><span class="ico">${ic('hash')}</span><span class="name">general</span></div>
+  </div>
+  <div class="me">${av(S.viewer, 'xs')}<span style="flex:1">${M[S.viewer].name}</span><span style="color:var(--muted)">${ic('gear')}</span></div>`
+}
+
+// ---------- the thread ----------
+function post(who, when, body, extra = '') {
+  return `<div class="post">${av(who)}<div style="min-width:0"><div class="who">${M[who].name}${M[who].agent ? '<span class="chip-ag">AGENT</span>' : ''}<span class="when">${when}</span></div><div class="body">${body}</div>${extra}</div></div>`
+}
+function ccard(tabId, meta) {
+  const t = TABS.find(x => x.id === tabId)
+  return `<div class="ccard" role="button" tabindex="0" data-act="open-tab" data-tab="${tabId}"><span class="th">${ic(t.icon, '')}</span><div style="min-width:0"><b>${t.long}</b><div class="m"><span class="kind-chip">${t.chip}</span><span>${meta}</span></div></div><button class="btn outline" style="height:28px;font-size:12.5px" tabindex="-1">Open</button></div>`
+}
+function askCard() {
+  const pr = TABS.find(t => t.id === 'pr')
+  let foot
+  if (S.answered === 'allow') foot = `<div class="wait" style="margin-top:4px">Alex chose “Allow” · merged by forge-service at 10:22</div>`
+  else if (S.answered === 'deny') foot = `<div class="wait" style="margin-top:4px">Alex denied this</div>`
+  else if (S.viewer === 'alex') foot = `<div class="btns"><button class="btn default" data-act="answer" data-a="allow">Allow</button><button class="btn outline" data-act="answer" data-a="deny">Deny</button><button class="btn ghost" data-act="open-tab" data-tab="pr">Open the canvas</button></div>`
+  else foot = `<div class="btns"><span class="wait pulse">researcher is waiting for Alex</span></div>`
+  return `<div class="ask" data-testid="ask-card"><div class="lbl">${ic('shieldq', 'xs')}researcher asks</div>
+    <div style="margin-top:2px"><b>researcher wants to merge pull request 42</b> (from the <a href="#" data-act="open-tab" data-tab="pr" style="color:var(--accent-text);text-decoration:none">PR 42 canvas</a>)</div>
+    <div class="why">merge · cowork/tax-apis into main on the forge · 3 files, +84 −12, checks passed</div>${foot}</div>`
+}
+function threadView() {
+  const ask = S.step === 'ask'
+  let feed = post('rosa', '10:02 AM', `<p><span class="mention">@researcher</span> compare three tax APIs for checkout: Taxly, Levy and Ratebook. Price, which regions they cover, and how much of <code>src/tax.ts</code> each would change. Keep a plan as you go so Alex and I can tick things off.</p>`)
+  feed += `<div class="fold">${ic('chev')}<span class="ok">${ic('check')}</span>Read 3 files, fetched 3 pages · 48 s</div>`
+  feed += post('researcher', '10:04 AM', `<p>Levy fits best: it covers all 14 regions we ship to and rounds per line, as our refunds do. The comparison and a plan are beside the thread.</p>`, ccard('artifact', 'page · v2 · 18 KB') + ccard('plan', `plan · v${latestPlan().v}`))
+  feed += post('alex', '10:09 AM', `<p>Nice. Sketch the checkout flow with Levy in it, and wire it in behind a flag so we can try it.</p>`)
+  feed += `<div class="fold">${ic('chev')}<span class="ok">${ic('check')}</span>Edited 3 files, ran 2 commands · 2 min 10 s</div>`
+  feed += post('researcher', '10:14 AM', `<p>Done. The flow is in <b>Checkout flow</b>, the change is on <code>cowork/tax-apis</code> and the dev server is up in my workspace. I opened pull request 42 on the forge.</p>`, ccard('diagram', 'diagram · v1'))
+  if (ask) {
+    feed += post('rosa', '10:20 AM', `<p><span class="mention">@researcher</span> looks good on the preview. Go ahead and merge it.</p>`)
+    feed += post('researcher', '10:20 AM', `<p>Merging pull request 42 through the forge canvas.</p>`)
+    feed += askCard()
+    if (S.answered === 'allow') feed += post('researcher', '10:22 AM', `<p>Merged into main.</p>`)
+  }
+  const waiting = ask && !S.answered
+  return `<section class="view">
+    <div class="hdr">
+      <button class="hbtn phone-only" aria-label="Open menu">${ic('menu', '')}</button>
+      <span class="crumb">${ic('hash')}checkout-app${ic('chev', 'xs')}</span>
+      <span class="title" title="Compare three tax APIs · started by Rosa Delgado">Compare three tax APIs</span>
+      <button class="achip" data-act="open-canvas" title="Canvases in this thread">${ic('layers', 'xs')}${TABS.length}<span class="lbl">&nbsp;canvases</span></button>
+      <span class="sp"></span>
+      <button class="hbtn" title="Workspace: cowork/tax-apis on alex-laptop">${ic('branch')}${S.canvasOpen && S.step !== 'packages' ? '' : '<span class="lbl mono" style="font-size:12px">cowork/tax-apis</span>'}</button>
+      <button class="hbtn" aria-label="More">${ic('more', '')}</button>
+      <button class="hbtn" aria-label="Members" title="Show members">${ic('panel')}</button>
+    </div>
+    <div class="feed" id="feed">${feed}</div>
+    <div class="comp">
+      <div class="cbox"><span class="plus">${ic('plus', '')}</span><input placeholder="Reply in thread…" aria-label="Reply in thread"><button class="send" disabled aria-label="Send">${ic('up')}</button></div>
+      <div class="under"><span><b>researcher</b> · Alex's agent · on alex-laptop</span><span>asks go to Alex</span>${waiting ? '<span style="color:var(--idle-text)">waiting for Alex</span>' : '<span>31,204 tokens</span>'}</div>
+    </div>
+  </section>`
+}
+function members() {
+  const row = (k, s) => `<div class="mrow">${M[k].agent ? `<span class="avw">${av(k, 'sm')}<span class="on"></span></span>` : av(k, 'sm')}<div><div class="n">${M[k].name}</div><div class="s">${s}</div></div></div>`
+  return `<aside class="members" aria-label="Members"><div class="mh">People — 3</div>${row('alex', '@alex · admin')}${row('rosa', '@rosa')}${row('sam', '@sam · admin')}
+    <div class="mh" style="margin-top:16px">Agents — 1</div>${row('researcher', 'online · Alex\'s agent')}</aside>`
+}
+
+// ---------- the canvas host ----------
+const latestPlan = () => S.plan.versions[S.plan.versions.length - 1]
+const forgeOnline = () => S.step === 'ask'
+function canvasMeta(t) {
+  const tools = `<span class="tools">
+    ${isPhone() ? '' : `<button class="btn tb" data-act="full" aria-label="${S.full ? 'Leave full screen' : 'Full screen'}" title="${S.full ? 'Leave full screen' : 'Full screen'}">${ic(S.full ? 'min' : 'max')}</button>`}
+    <button class="btn tb" data-act="toast" data-msg="Opens the canvas on its own page" aria-label="Open full view" title="Open full view">${ic('ext')}</button>
+    <button class="btn tb" data-act="copy" aria-label="${S.copied ? 'Link copied' : 'Copy link'}" title="Copy link">${S.copied ? `<span class="ok">${ic('check')}</span>` : ic('link')}</button>
+    <button class="btn tb" data-act="toast" data-msg="Downloads this version" aria-label="Download" title="Download">${ic('download')}</button>
+    <button class="btn tb" data-act="close-canvas" aria-label="Close the canvas" title="Close">${ic('x')}</button></span>`
+  let ver = '', by = ''
+  if (t.id === 'artifact') { ver = sel(['v2 · 10:04 AM', 'v1 · 10:03 AM']); by = 'by researcher' }
+  if (t.id === 'plan') {
+    const vs = [...S.plan.versions].reverse()
+    ver = `<select aria-label="Version" data-act="plan-version">${vs.map(x => `<option value="${x.v}" ${x.v === (S.plan.shown ?? latestPlan().v) ? 'selected' : ''}>v${x.v} · by ${M[x.by].first}</option>`).join('')}</select>`
+    const shown = S.plan.versions.find(x => x.v === (S.plan.shown ?? latestPlan().v)); by = `by ${M[shown.by].first}`
+  }
+  if (t.id === 'diagram') { ver = sel(['v1 · by researcher']); by = 'by researcher' }
+  if (t.id === 'board') { ver = `<select aria-label="Version">${Array.from({ length: S.board.v }, (_, i) => S.board.v - i).map(v => `<option>v${v} · by ${v === S.board.v ? M[S.board.by].first : v === 1 ? 'researcher' : 'Sam'}</option>`).join('')}</select>`; by = `by ${M[S.board.by].first}` }
+  if (t.id === 'changes' || t.id === 'preview') { ver = `<span class="live"><span class="glyph"><i></i><i></i><i></i><i></i></span>live</span>`; by = 'from researcher\'s workspace' }
+  if (t.id === 'pr') {
+    const merged = S.answered === 'allow'
+    ver = sel([merged ? 'v4 · by forge-service' : 'v3 · by forge-service'].concat(merged ? ['v3 · by forge-service'] : []).concat(['v2 · by forge-service', 'v1 · by researcher']))
+    by = forgeOnline() ? 'from forge-service' : `<span class="offline"><span class="ring"></span>forge-service offline</span>`
+  }
+  const pkg = t.pkg ? `<span class="pkg">${ic(t.custom ? 'puzzle' : 'shield', 'xs')}${t.pkg}</span>` : ''
+  return `<div class="meta"><b>${t.long}</b>${ver}<span style="white-space:nowrap">${by}</span>${tools}${pkg}</div>`
+}
+const sel = opts => `<select aria-label="Version">${opts.map(o => `<option>${o}</option>`).join('')}</select>`
+
+function stageArtifact() {
+  return `<div class="apage"><h2>Three tax APIs compared</h2><p>For checkout in Checkout app · researcher · v2</p>
+  <div class="tablewrap"><table><thead><tr><th>API</th><th>Price</th><th>Regions we ship to</th><th>Change to src/tax.ts</th></tr></thead><tbody>
+  <tr><td><b>Levy</b></td><td>0.4% of tax collected</td><td class="best">14 of 14</td><td>Small: one adapter, per-line rounding matches refunds</td></tr>
+  <tr><td><b>Taxly</b></td><td>$290 a month</td><td>11 of 14</td><td>Medium: rounds the total, so refunds need a fix</td></tr>
+  <tr><td><b>Ratebook</b></td><td>Free up to 5,000 calls</td><td>9 of 14</td><td>Large: rates only, we'd compute tax ourselves</td></tr>
+  </tbody></table></div>
+  <p style="margin-top:14px">Recommendation: <b>Levy</b>, behind a flag, turned on for EU orders first.</p></div>`
+}
+function stagePlan() {
+  const latest = latestPlan(), shownV = S.plan.shown ?? latest.v, old = shownV !== latest.v
+  const snap = old ? S.plan.versions.find(x => x.v === shownV).snap : S.plan.steps.map(s => s.done)
+  const done = snap.filter(Boolean).length
+  return `<div class="sheet plan">
+    ${old ? `<div class="oldbar" style="margin:6px 6px 10px">You're looking at v${shownV}, read-only. <button data-act="plan-latest">Back to v${latest.v}</button></div>` : ''}
+    <h3>Q1 launch</h3><p class="sub">${done} of ${snap.length} done · shared with everyone in the thread</p>
+    ${S.plan.steps.map((s, i) => `<div class="step ${snap[i] ? 'done' : ''} ${old ? 'ro' : ''}" ${old ? '' : `data-act="tick" data-i="${i}"`} role="checkbox" aria-checked="${snap[i]}" tabindex="${old ? -1 : 0}">
+      <span class="box">${snap[i] ? ic('check', 'xs') : ''}</span><span class="st">${esc(s.t)}</span>${av(s.who, 'xs')}</div>`).join('')}
+    <div class="hint">${ic('info', 'xs')}researcher sees changes the next time it reads the plan.</div>
+  </div>`
+}
+function stageDiagram() {
+  const node = (x, y, w, h, label, cls = '') => `<g class="n ${cls}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/><text x="${x + w / 2}" y="${y + h / 2 + 1}">${label}</text></g>`
+  const arrow = (d, cls = '') => `<path class="e ${cls}" d="${d}" marker-end="url(#ah)"/>`
+  return `<div class="sheet dgm"><svg viewBox="0 0 520 470" role="img" aria-label="Checkout flow: cart, address, tax quote from Levy, payment, then a receipt if paid or an error back to payment">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker></defs>
+    ${node(120, 16, 160, 40, 'Cart')}
+    ${arrow('M200 56 V 84')}
+    ${node(120, 86, 160, 40, 'Shipping address')}
+    ${arrow('M200 126 V 154')}
+    ${node(120, 156, 160, 40, 'Tax quote', 'hl')}
+    ${node(354, 156, 140, 40, 'Levy API', 'ext')}
+    ${arrow('M280 170 H 352', 'dash')}${arrow('M354 184 H 282', 'dash')}
+    <text class="el" x="296" y="164">quote</text>
+    ${arrow('M200 196 V 224')}
+    ${node(120, 226, 160, 40, 'Payment')}
+    ${arrow('M200 266 V 296')}
+    <g class="n"><path d="M200 298 L250 334 L200 370 L150 334 Z"/><text x="200" y="335">Paid?</text></g>
+    ${arrow('M200 370 V 404')}<text class="el" x="208" y="392">yes</text>
+    ${node(120, 406, 160, 40, 'Receipt', 'ok')}
+    ${arrow('M250 334 H 352')}<text class="el" x="290" y="326">no</text>
+    ${node(354, 314, 140, 40, 'Show the error', 'bad')}
+    ${arrow('M424 314 V 246 H 282')}
+  </svg><div class="src">from checkout-flow.mmd · drawn by the Diagram package</div></div>`
+}
+const DIFFS = {
+  'src/tax/levy.ts': { add: 62, del: 0, isNew: true, lines: [
+    ['h', '@@ -0,0 +1,62 @@'], ['a', '', 1, "import type { Cart, Address } from '../types'"], ['a', '', 2, ''], ['a', '', 3, 'export interface LevyQuote { amount: number; rate: number; region: string }'], ['a', '', 4, ''],
+    ['a', '', 5, 'export async function levyQuote(cart: Cart, to: Address): Promise<LevyQuote> {'], ['a', '', 6, '  const lines = cart.lines.map(l => ({ sku: l.sku, net: l.net }))'], ['a', '', 7, "  const res = await fetch(`${LEVY_URL}/quote`, { method: 'POST', body: JSON.stringify({ lines, to }) })"], ['a', '', 8, "  if (!res.ok) throw new TaxQuoteError('Levy', res.status)"], ['m', '… 54 more lines'] ] },
+  'src/tax.ts': { add: 7, del: 2, lines: [
+    ['h', '@@ -1,9 +1,14 @@'], [' ', 1, 1, "import { round } from './money'"], [' ', 2, 2, "import { rateFor } from './rates'"], ['a', '', 3, "import { levyQuote } from './tax/levy'"], ['a', '', 4, "import { flags } from './flags'"], [' ', 3, 5, ''],
+    [' ', 4, 6, 'export async function taxFor(cart: Cart, to: Address) {'], ['d', 5, '', '  const rate = rateFor(to.country)'], ['d', 6, '', '  return round(cart.subtotal * rate)'],
+    ['a', '', 7, '  if (flags.levyTax) {'], ['a', '', 8, '    const quote = await levyQuote(cart, to)'], ['a', '', 9, '    return round(quote.amount)'], ['a', '', 10, '  }'], ['a', '', 11, '  return round(cart.subtotal * rateFor(to.country))'], [' ', 7, 12, '}'] ] },
+  'test/tax.test.ts': { add: 15, del: 10, lines: [
+    ['h', '@@ -12,8 +12,10 @@ describe(\'taxFor\', () => {'], [' ', 12, 12, "  it('rounds each line like refunds do', async () => {"], ['d', 13, '', '    const tax = await taxFor(aCart(3), anAddress("DE"))'], ['a', '', 13, '    flags.levyTax = true'], ['a', '', 14, '    const tax = await taxFor(aCart(3), anAddress("DE"))'], [' ', 14, 15, '    expect(tax).toBe(11.40)'], [' ', 15, 16, '  })'], ['m', '… 3 more changes'] ] },
+}
+function stageChanges() {
+  const d = DIFFS[S.file]
+  return `<div class="sheet chg"><div class="sum">${ic('branch', 'xs')}<span class="mono" style="color:var(--text)">cowork/tax-apis</span> against <span class="mono">main</span> · 3 files <span class="add">+84</span> <span class="del">−12</span></div>
+    <ul class="files">${Object.entries(DIFFS).map(([f, x]) => `<li class="${f === S.file ? 'on' : ''}" data-act="file" data-f="${f}" tabindex="0">${ic('file', 'xs')}<span class="fn">${f}</span>${x.isNew ? '<span class="new">new</span>' : ''}<span class="add">+${x.add}</span>${x.del ? `<span class="del">−${x.del}</span>` : ''}</li>`).join('')}</ul>
+    <div class="diff">${d.lines.map(l => l[0] === 'h' ? `<div class="ln h">${esc(l[1])}</div>` : l[0] === 'm' ? `<div class="ln more">${l[1]}</div>`
+      : `<div class="ln ${l[0] === 'a' ? 'a' : l[0] === 'd' ? 'd' : ''}"><span>${l[1]}</span><span>${l[2]}</span><span>${l[0] === 'a' ? '+' : l[0] === 'd' ? '−' : ' '}</span><span>${esc(l[3])}</span></div>`).join('')}</div></div>`
+}
+function stagePreview() {
+  return `<div class="sheet pv"><div class="addr"><button class="btn tb" data-act="reload" aria-label="Reload" title="Reload">${ic('reload')}</button>
+    <span class="url">${ic('globe', 'xs')}<span class="mono">localhost:5173</span><span class="from">· from researcher's workspace</span></span></div>
+    <div class="shop ${S.reloading ? 'loading' : ''}"><div class="top"><span class="brand">Lumen shop</span><span class="flag">levyTax: on</span></div>
+      <h4>Checkout</h4>
+      <div class="line"><span>Desk lamp</span><span>$48.00</span></div>
+      <div class="line"><span>Cable kit × 2</span><span>$12.00</span></div>
+      <div class="line"><span>Subtotal</span><span>$60.00</span></div>
+      <div class="line tax"><span>Tax · Levy, Germany 19%</span><span>$11.40</span></div>
+      <div class="line tot"><span>Total</span><span>$71.40</span></div>
+      <button class="pay" tabindex="-1">Pay $71.40</button><div class="fine">Shipping to Berlin, Germany</div></div></div>`
+}
+function stageBoard() {
+  const cols = Object.entries(S.board.cols)
+  return `<div class="tablewrap"><div class="board">${cols.map(([k, name]) => {
+    const cards = S.board.cards.filter(c => c.col === k)
+    return `<div class="col"><h4><span>${name}</span><span>${cards.length}</span></h4>${cards.map(c => `<button class="kcard ${S.board.moved === c.id ? 'moved' : ''}" data-act="move" data-id="${c.id}" title="Move to ${k === 'done' ? 'To do' : k === 'todo' ? 'Doing' : 'Done'}">${esc(c.t)}<span class="kf"><span>${k === 'done' ? 'back to To do' : 'move on'} ${ic('chev', 'xs')}</span>${av(c.who, 'xs')}</span></button>`).join('')}</div>`
+  }).join('')}</div></div><div class="hint">${ic('info', 'xs')}Click a card to move it. Everyone in the thread sees the same board.</div>`
+}
+function stagePR() {
+  const on = forgeOnline(), merged = S.answered === 'allow'
+  const body = `<div class="sheet pr ${on ? '' : 'dim'}">
+    <h3>Add Levy tax adapter <span class="num">#42</span></h3>
+    <div class="l2">${merged ? '<span class="pill merged">Merged</span>' : '<span class="pill open">Open</span>'}<span class="mono">cowork/tax-apis</span>${ic('chev', 'xs')}<span class="mono">main</span><span>· opened by researcher</span></div>
+    <div class="checks"><div><span class="ok">${ic('check')}</span>build<span class="r">1 min 12 s</span></div><div><span class="ok">${ic('check')}</span>test · 214 passed<span class="r">2 min 40 s</span></div><div>${ic('file')}3 files changed<span class="r"><span class="add">+84</span> <span class="del">−12</span></span></div></div>
+    <p>Adds a Levy adapter behind the <code>levyTax</code> flag and uses it in <code>taxFor</code>. Rounds per line, the same as refunds.</p>
+    <div class="acts">${ic('info', 'xs')}${merged ? 'Merged by forge-service for researcher, allowed by Alex at 10:22' : 'Actions: merge (asks whoever answers for the agent), comment'}</div></div>`
+  const wait = on ? '' : `<div class="waiting" role="status"><b><span class="ring pulse"></span>Waiting for forge-service</b><p>It's been gone since 10:17. The canvas shows its last state; its actions wait until it's back.</p></div>`
+  return wait + body
+}
+const STAGES = { artifact: stageArtifact, plan: stagePlan, diagram: stageDiagram, changes: stageChanges, preview: stagePreview, board: stageBoard, pr: stagePR }
+
+function canvasView() {
+  const t = TABS.find(x => x.id === S.tab)
+  const quoting = t.id === 'plan' ? `“Q1 launch” v${S.plan.shown ?? latestPlan().v}` : t.id === 'board' ? `“Launch board” v${S.board.v}` : t.id === 'artifact' ? '“Three tax APIs compared” v2' : t.id === 'diagram' ? '“Checkout flow” v1' : t.id === 'pr' ? `“PR 42” v${S.answered === 'allow' ? 4 : 3}` : `“${t.long}” as it is now`
+  return `<aside class="canvas" aria-label="Canvas">
+    <div class="tabs" role="tablist">
+      ${isPhone() ? `<button class="hbtn back" data-act="back" aria-label="Back to the thread">${ic('chevl', '')}</button>` : ''}
+      ${TABS.map(x => {
+        const off = x.id === 'pr' && !forgeOnline()
+        return `<div class="tab" role="tab" tabindex="0" aria-selected="${x.id === S.tab}" data-act="tab" data-tab="${x.id}" title="${x.long}${off ? ' · waiting for forge-service' : ''}"><span class="kind-chip">${x.chip}</span><span class="tt">${x.title}</span>${off ? '<span class="ring" title="waiting for forge-service"></span>' : ''}<span class="x" aria-hidden="true">${ic('x', 'xs')}</span></div>`
+      }).join('')}
+    </div>
+    ${canvasMeta(t)}
+    <div class="stage" id="stage">${STAGES[t.id]()}</div>
+    <form class="ask-c" onsubmit="return false">
+      <div class="cbox"><input placeholder="Ask researcher to change this…" aria-label="Ask researcher to change this" data-act="askinput"><button class="send" disabled aria-label="Send">${ic('up')}</button></div>
+      <div class="note">Goes into the thread as your reply, quoting ${quoting}.</div>
+    </form>
+    ${S.toast ? `<div class="toast">${S.toast}</div>` : ''}
+  </aside>`
+}
+
+// ---------- admin: canvas packages ----------
+function pkgRow(p) {
+  const fresh = S.justInstalled === p.id
+  const badges = p.builtin ? '<span class="pill">Built in</span>' : `<span class="pill acc">Custom</span>${p.service ? '<span class="pill">Service</span>' : ''}`
+  const status = p.service ? `<div class="l2" style="color:var(--idle-text);display:flex;align-items:center;gap:6px"><span class="ring"></span>forge-service hasn't connected yet</div>` : ''
+  return `<li class="${fresh ? 'fresh' : ''}" data-pkg="${p.id}"><span class="icon">${ic(p.icon)}</span><div class="b">
+    <div class="l1"><b>${p.name}</b><span class="mono" style="color:var(--muted)">${p.ver}</span>${badges}</div>
+    <div class="l2">Declares ${p.kinds.map(k => `<span class="mono">${k}</span>`).join(', ')} · reads: ${p.reads} · enabled in ${p.projects === 0 ? 'no projects yet' : p.projects === 1 ? '1 project' : p.projects + ' projects'}</div>
+    <div class="l2">${p.builtin ? 'Ships with CoWork' : `${p.from} · installed by ${p.by} on ${p.on}`}</div>${status}</div>
+    <button class="hbtn" data-act="pkg-menu" data-id="${p.id}" aria-label="More for ${p.name}" aria-expanded="${S.pkgMenu === p.id}">${ic('more', '')}</button>
+    ${S.pkgMenu === p.id ? `<div class="menu" role="menu">${p.builtin
+      ? `<button class="it" disabled>${ic('trash')}Remove</button><div class="note">Ships with CoWork, so it stays. A lead turns it off per project.</div>`
+      : `<button class="it red" data-act="remove" data-id="${p.id}">${ic('trash')}Remove ${p.name}…</button>`}</div>` : ''}</li>`
+}
+const FORGE_JSON = `{
+  "id": "forge",
+  "version": "0.2.0",
+  "engines": { "cowork-canvas": "^1" },
+  "title": "Forge",
+  "publisher": "Lumen Labs",
+  "description": "A pull request on the forge: its checks, files and review. Open one with { repo, number }. Act to merge it or comment on it.",
+  "kinds": [{
+    "id": "pull-request",
+    "input": { "repo": "string", "number": "integer" },
+    "key": "/repo/number",
+    "view": { "service": true },
+    "actions": [
+      { "name": "merge", "asks": true },
+      { "name": "comment" }
+    ]
+  }],
+  "reads": []
+}`
+function installSheet() {
+  if (S.install === 'pick') return `
+    <div class="drop"><span class="big">${ic('uploadp', '')}</span><b>Drop a package's .zip here</b><span style="font-size:13px;color:var(--muted)">or</span>
+      <div class="or"><button class="btn outline" data-act="parse">${ic('file')}Choose a .zip…</button><button class="btn outline" data-act="parse">${ic('folder')}Choose a folder…</button></div></div>
+    <p class="note-line">${ic('info')}<span>A package is a folder with a <span class="mono">canvas.json</span>, its view and its files. CoWork reads what it declares before anything is installed. Its view runs sandboxed and can't reach the network.</span></p>`
+  return `
+    <div class="fileline"><span class="ok">${ic('check')}</span><span class="mono" style="color:var(--text)">forge-0.2.0.zip</span><span style="color:var(--muted)">· 38 KB · canvas.json is valid</span></div>
+    <div class="parsed">
+      <div class="k">Id</div><div class="mono">forge</div>
+      <div class="k">Version</div><div class="mono">0.2.0</div>
+      <div class="k">Title</div><div>Forge <span style="color:var(--muted)">· from Lumen Labs</span></div>
+      <div class="k">Description, for agents</div><div>A pull request on the forge: its checks, files and review. Open one with { repo, number }. Act to merge it or comment on it.</div>
+      <div class="k">Kinds</div><div class="act"><span class="mono">pull-request</span><span class="pill">service</span></div>
+      <div class="k">Actions</div><div class="act"><span class="mono">merge</span><span class="pill warn">asks</span><span class="mono">comment</span></div>
+      <div class="k">Reads</div><div>nothing from the thread</div>
+    </div>
+    <p class="note-line">${ic('shield')}<span>Its view runs sandboxed on the artifact origin and can't reach the network. Its service is its own process: it connects out to CoWork like a pool and keeps the forge's tokens. <b style="color:var(--text);font-weight:500">merge</b> asks whoever answers for the agent before it runs.</span></p>
+    <details class="raw"><summary>Show canvas.json</summary><pre>${esc(FORGE_JSON)}</pre></details>`
+}
+function packagesDialog() {
+  if (S.confirmRemove) {
+    const p = S.packages.find(x => x.id === S.confirmRemove)
+    return `<div class="dialog narrow" role="alertdialog" aria-label="Remove ${p.name}?"><div class="dh"><h2>Remove ${p.name}?</h2></div>
+      <div class="db" style="font-size:13.5px">Its kinds leave every project (${p.projects === 1 ? '1 project has' : p.projects + ' projects have'} it on). Canvases already open in threads keep their last state, read-only.</div>
+      <div class="df"><button class="btn outline" data-act="cancel-remove">Cancel</button><button class="btn danger" data-act="do-remove">Remove ${p.name}</button></div></div>`
+  }
+  if (S.install) return `<div class="dialog" role="dialog" aria-label="Install a package"><div class="dh"><h2>Install a package</h2><p>${S.install === 'pick' ? 'A .zip or a folder with a canvas.json at its root.' : 'This is what the package declares. Check it before you install it.'}</p>
+      <button class="hbtn close" data-act="cancel-install" aria-label="Close">${ic('x', '')}</button></div>
+      <div class="db">${installSheet()}</div>
+      <div class="df"><button class="btn outline" data-act="cancel-install">Cancel</button>${S.install === 'parsed' ? '<button class="btn default" data-act="do-install">Install</button>' : ''}</div></div>`
+  const done = S.justInstalled ? `<p class="okline">${ic('check')}Forge is installed. <span>A lead turns it on per project.</span></p>` : ''
+  return `<div class="dialog" role="dialog" aria-label="Canvas packages"><div class="dh"><h2>Canvas packages</h2><p>Kinds of canvas agents can open beside a thread, on top of what CoWork shows itself. A lead turns them on per project.</p>
+      <button class="hbtn close" aria-label="Close">${ic('x', '')}</button></div>
+    <div class="db">${done}
+      <div class="sect"><h3>Installed — ${S.packages.length}</h3><button class="btn outline" style="height:30px" data-act="install">${ic('plus')}Install a package</button></div>
+      <ul class="pkgs">${S.packages.map(pkgRow).join('')}</ul>
+      <p class="note-line">${ic('shield')}<span>A package's view runs sandboxed on the artifact origin and can't reach the network. It sees only its own canvas, and from the thread only what it says it reads.</span></p>
+    </div></div>`
+}
+
+// ---------- project settings ----------
+function projectSettings() {
+  const lead = S.viewer === 'alex'
+  const builtin = [
+    ['Artifact', 'paper', 'Files agents show: pages, documents, images, tables, PDFs'],
+    ['Changes', 'diff', 'The thread workspace\'s diff against its branch, from the runner'],
+    ['Preview', 'globe', 'A dev server in the thread\'s workspace, relayed through its runner'],
+  ]
+  const pkgKinds = [
+    { id: 'plan', name: 'Plan', icon: 'listc', s: 'A checklist agents and people tick together', from: 'Plan 1.0.0 · ships with CoWork · reads nothing' },
+    { id: 'diagram', name: 'Diagram', icon: 'flow', s: 'A live diagram, and the viewer for .mmd artifacts', from: 'Diagram 1.0.0 · ships with CoWork · reads artifacts' },
+    { id: 'board', name: 'Board', icon: 'kanban', s: 'Cards in columns, shared by the thread', from: 'Board 0.3.0 · custom, Lumen Labs · reads artifacts', custom: true },
+  ]
+  if (S.packages.some(p => p.id === 'forge')) pkgKinds.push({ id: 'forge', name: 'Pull request', icon: 'gitpr', s: 'A pull request on the forge; merging asks first', from: 'Forge 0.2.0 · custom, Lumen Labs · a service', custom: true })
+  return `<section class="view">
+    <header class="ps-head"><button class="hbtn phone-only" aria-label="Open menu">${ic('menu', '')}</button><span style="color:var(--muted);display:grid">${ic('settings2', '')}</span><h2>Checkout app</h2><span class="role">Project settings · you're ${lead ? 'a lead' : 'a contributor'}</span></header>
+    <div class="ps-body"><div class="ps-in">
+      <div class="card"><div class="card-head"><h3>Repositories and folders</h3><span class="desc">What agents work on. Each thread gets its own workspace on a branch.</span></div>
+        <div class="rw"><span class="icon">${ic('branch')}</span><div class="b"><div class="t"><b>app</b><span class="codechip">git@forge.lumen.dev:lumen/checkout-app.git</span>·<span class="codechip">main</span></div><div class="s">Repository · agents write to cowork/&lt;thread&gt; branches, never to main · added by Alex</div></div></div></div>
+      <div class="card" data-testid="project-canvases"><div class="card-head"><h3>Canvases</h3><span class="desc">What agents can open beside a thread in this project</span>${lead ? '' : '<span class="pill" style="margin-left:auto">Only a lead can change these</span>'}</div>
+        ${builtin.map(([n, i, s]) => `<div class="rw"><span class="icon">${ic(i)}</span><div class="b"><div class="t"><b>${n}</b><span class="kind-chip">${n === 'Artifact' ? 'html · md · …' : n.toLowerCase()}</span></div><div class="s">${s}</div></div><div class="r"><span class="pill">Built in</span></div></div>`).join('')}
+        ${pkgKinds.map(k => `<div class="rw"><span class="icon">${ic(k.icon)}</span><div class="b"><div class="t"><b>${k.name}</b><span class="kind-chip">${k.id === 'forge' ? 'pr' : k.id}</span>${k.custom ? '<span class="pill acc">Custom</span>' : ''}</div><div class="s">${k.s}</div><div class="s">${k.from}</div></div>
+          <div class="r">${S.saved === k.id ? '<span class="saved">Saved.</span>' : ''}<button class="sw" role="switch" aria-checked="${S.project[k.id]}" aria-label="${k.name} in Checkout app" ${lead ? `data-act="switch" data-id="${k.id}"` : 'disabled title="Only a lead can change this"'}></button></div></div>`).join('')}
+        <div class="foot">Agents here see the kinds that are on through <span class="mono">cowork_canvas_kinds</span>. An admin installs packages in Canvas packages.</div>
+      </div>
+    </div></div>
+  </section>`
+}
+
+// ---------- render ----------
+function render() {
+  const app = $('#app')
+  $('#side').innerHTML = side()
+  let page = ''
+  if (S.step === 'packages') page = `<div class="room">${threadView()}${members()}</div><div class="scrim">${packagesDialog()}</div>`
+  else if (S.step === 'project') page = `<div class="room">${projectSettings()}</div>`
+  else page = `<div class="room">${threadView()}${S.canvasOpen ? canvasView() : members()}</div>`
+  $('#page').innerHTML = page
+  app.classList.toggle('cv-open', S.canvasOpen && (S.step === 'thread' || S.step === 'ask'))
+  app.classList.toggle('full', S.full && S.canvasOpen && !isPhone() && (S.step === 'thread' || S.step === 'ask'))
+  $$('[data-step]').forEach(b => b.setAttribute('aria-pressed', b.dataset.step === S.step))
+  $$('[data-viewer]').forEach(b => b.setAttribute('aria-pressed', b.dataset.viewer === S.viewer))
+  $$('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeBtn === S.theme))
+  $('#viewer').hidden = S.step === 'packages' || S.step === 'thread'
+  $('#lede').innerHTML = LEDE[S.step]
+  $('#caption').textContent = CAPTION[S.step]
+  const feed = $('#feed'); if (feed && S.step === 'ask') feed.scrollTop = feed.scrollHeight
+  const sb = $('[data-step][aria-pressed="true"]'), sg = $('#steps'); sg.scrollLeft = sb.offsetLeft - sg.offsetLeft - 20
+  const at = $('.tab[aria-selected="true"]'); if (at) { const strip = at.parentElement; strip.scrollLeft = at.offsetLeft - strip.clientWidth / 2 + at.offsetWidth / 2 }
+}
+
+function goStep(step) {
+  S.step = step; S.full = false; S.pkgMenu = null; S.toast = ''
+  S.viewer = { packages: 'alex', project: 'alex', thread: 'rosa', ask: 'alex' }[step]
+  if (step === 'thread') { S.canvasOpen = true; S.tab = 'plan' }
+  if (step === 'ask') { S.canvasOpen = true; S.tab = 'pr'; S.answered = null }
+  if (step === 'packages') { S.install = null; S.confirmRemove = null }
+  render()
+}
+let toastTimer
+function toast(msg) { S.toast = msg; render(); clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = ''; render() }, 1600) }
+
+document.addEventListener('click', e => {
+  const st = e.target.closest('[data-step]'); if (st) return goStep(st.dataset.step)
+  const vw = e.target.closest('[data-viewer]'); if (vw) { S.viewer = vw.dataset.viewer; return render() }
+  const th = e.target.closest('[data-theme-btn]'); if (th) { S.theme = th.dataset.themeBtn; document.documentElement.dataset.theme = S.theme; return render() }
+  const el = e.target.closest('[data-act]')
+  if (!el) { if (S.pkgMenu) { S.pkgMenu = null; render() } return }
+  const act = el.dataset.act
+  if (act === 'askinput' || act === 'plan-version') return
+  e.preventDefault()
+  switch (act) {
+    case 'goto': return goStep(el.dataset.to)
+    case 'tab': S.tab = el.dataset.tab; S.toast = ''; return render()
+    case 'open-tab': S.tab = el.dataset.tab; S.canvasOpen = true; return render()
+    case 'open-canvas': S.canvasOpen = true; return render()
+    case 'back': S.canvasOpen = false; return render()
+    case 'close-canvas': S.canvasOpen = false; S.full = false; return render()
+    case 'full': S.full = !S.full; return render()
+    case 'copy': S.copied = true; render(); return setTimeout(() => { S.copied = false; render() }, 1600)
+    case 'toast': return toast(el.dataset.msg)
+    case 'tick': {
+      const i = +el.dataset.i, s = S.plan.steps[i]; s.done = !s.done
+      S.plan.versions.push({ v: latestPlan().v + 1, by: S.viewer, snap: S.plan.steps.map(x => x.done) }); S.plan.shown = null
+      return render()
+    }
+    case 'plan-latest': S.plan.shown = null; return render()
+    case 'move': {
+      const c = S.board.cards.find(x => x.id === +el.dataset.id)
+      c.col = { todo: 'doing', doing: 'done', done: 'todo' }[c.col]
+      S.board.cards = S.board.cards.filter(x => x !== c).concat(c)
+      S.board.v++; S.board.by = S.viewer; S.board.moved = c.id; render(); return setTimeout(() => { S.board.moved = null }, 800)
+    }
+    case 'file': S.file = el.dataset.f; return render()
+    case 'reload': S.reloading = true; render(); return setTimeout(() => { S.reloading = false; render() }, 600)
+    case 'answer': S.answered = el.dataset.a; return render()
+    case 'pkg-menu': S.pkgMenu = S.pkgMenu === el.dataset.id ? null : el.dataset.id; return render()
+    case 'remove': S.confirmRemove = el.dataset.id; S.pkgMenu = null; return render()
+    case 'cancel-remove': S.confirmRemove = null; return render()
+    case 'do-remove': S.packages = S.packages.filter(p => p.id !== S.confirmRemove); S.confirmRemove = null; S.justInstalled = null; return render()
+    case 'install': S.install = 'pick'; S.justInstalled = null; S.pkgMenu = null; return render()
+    case 'parse': S.install = 'parsed'; return render()
+    case 'cancel-install': S.install = null; return render()
+    case 'do-install':
+      if (!S.packages.some(p => p.id === 'forge')) S.packages.push({ id: 'forge', name: 'Forge', ver: '0.2.0', icon: 'gitpr', builtin: false, service: true, kinds: ['pull-request'], reads: 'nothing', projects: 0, by: 'Alex', on: '13 Dec', from: 'Lumen Labs' })
+      S.install = null; S.justInstalled = 'forge'; return render()
+    case 'switch': {
+      const id = el.dataset.id; S.project[id] = !S.project[id]; S.saved = id; render()
+      return setTimeout(() => { if (S.saved === id) { S.saved = null; render() } }, 1400)
+    }
+  }
+})
+document.addEventListener('change', e => {
+  if (e.target.matches('[data-act="plan-version"]')) { const v = +e.target.value; S.plan.shown = v === latestPlan().v ? null : v; render() }
+})
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tab, .step, .ccard, .files li')) { e.preventDefault(); e.target.click() }
+  if (e.key === 'Escape') { if (S.full) { S.full = false; render() } else if (S.pkgMenu) { S.pkgMenu = null; render() } }
+})
+document.addEventListener('input', e => {
+  if (e.target.matches('.cbox input')) e.target.closest('.cbox').querySelector('.send').disabled = !e.target.value.trim()
+})
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', m => { S.theme = m.matches ? 'light' : 'dark'; document.documentElement.dataset.theme = S.theme; render() })
+let wasPhone = isPhone()
+addEventListener('resize', () => { if (isPhone() !== wasPhone) { wasPhone = isPhone(); render() } })
+goStep('thread')
+</script>
+</body>
+</html>
