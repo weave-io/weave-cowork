@@ -133,6 +133,10 @@ views {
     title 'Connections: the company’s accounts'
     include *
   }
+  view taskAccess of cowork.connections.access {
+    title 'Access: what a task may use'
+    include *
+  }
 
   view sandboxing of cowork.sandboxing {
     title 'Sandboxing'

@@ -6,7 +6,8 @@
 // Built so far, and so no longer in the diff: decision 8, the pool host adds the thread token (server.sock in
 // contexts/sandboxing.c4; nothing in the sandbox holds a secret); decision 9, the podman pool runs sandboxes under gVisor
 // by default (the pool process in contexts/sandboxing.c4, the pool host in deployment.c4); and the Connections context with the company's
-// connections, the connection kinds' interface with GitHub's app, and the Connections screen (contexts/connections.c4).
+// connections, the connection kinds' interface with GitHub's app, and the Connections screen; access per task (request, standing access, the ask
+// through the Ask contract, decide, end) with cowork_find_resources and cowork_request_access (contexts/connections.c4).
 
 diff accessOnDemand 'Access on demand: a task asks for what it needs' {
   description '''
@@ -40,47 +41,6 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
     }
 
     extend cowork.connections {
-        access = part 'Access' {
-          #proposed
-          description 'one task may use one resource at one level (read or write) through one connection, until the task ends; its events in access-{thread}-{agent}'
-          requestAccess = part 'Request access' {
-            #proposed #command
-            description "AccessRequested. Standing access: AccessGranted at once. No connection reaches it: AccessRefused, and a lead is asked to connect one"
-          }
-          decideAccess = part 'Decide access' {
-            #proposed #command
-            description 'from the answer to its ask: AccessGranted (until the task ends) or AccessRefused'
-          }
-          endAccess = part 'End access' {
-            #proposed #command
-            description 'AccessEnded: the task is done, the thread resolved, or the connection removed'
-          }
-          standing = part 'Standing access' {
-            #proposed #projection
-            description "the resources a lead picked for the project from the company's connections, granted without asking: built from Projects' WorkspaceAdded, WorkspaceRemoved and the tools a lead added"
-          }
-          perTask = part 'Access per task' {
-            #proposed #projection
-            description 'granted, waiting, refused, ended, per task and resource; what the gateways check and the thread shows'
-          }
-          waiting = part 'Access waiting for an answer' {
-            #proposed #projection
-            description 'requests that need an ask, and the answers to them'
-          }
-          accessAsks = part 'Access asks' {
-            #proposed #automation
-            description 'for each request that needs an answer: Ask whoever answers for the agent'
-          }
-          accessDecisions = part 'Access decisions' {
-            #proposed #automation
-            description 'an answered access ask: Decide access'
-          }
-          accessEnds = part 'Access ends' {
-            #proposed #automation
-            description 'a task done, a thread resolved or a connection removed: End access for what it covered'
-          }
-        }
-
         broker = part 'Credential broker' {
           #proposed
           description "a short-lived credential for one resource and level, from the connection's kind (a repository host's one-hour token, a refreshed OAuth token); never the secret itself"
@@ -105,17 +65,6 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
         }
     }
 
-    extend cowork.tools {
-      findResources = part 'cowork_find_resources' {
-        #proposed
-        description "asks the connections this task may use what they reach: repositories, teams, pages"
-      }
-      requestAccessTool = part 'cowork_request_access' {
-        #proposed
-        description 'resource, level, why: Request access for this task'
-      }
-    }
-
     outsideTools = external 'Outside tools' {
       #proposed
       description 'Linear, Notion, HubSpot …: each runs a hosted MCP server with OAuth'
@@ -125,36 +74,6 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
     cowork.connections.connectionList.kinds -[contract]-> outsideTools 'MCP with OAuth (proposed)' {
       technology 'OAuth 2.1 code + PKCE, refresh, resource indicators (RFC 8707); MCP over HTTP'
     }
-
-    // Finding and asking
-    cowork.tools.findResources -> cowork.connections.connectionList.reach 'which connections may this task use?'
-    cowork.tools.findResources -> cowork.connections.connectionList.kinds 'what do they reach? (a query, no events)'
-    cowork.tools.requestAccessTool -[contract]-> cowork.connections.access.requestAccess 'Request access (proposed)' {
-      technology 'command RequestAccess(task, resource, level, why, cause), CoWork.Contracts'
-      description 'From an agent’s tool call, or from a gateway when a task reaches for something it has no access to.'
-    }
-    cowork.connections.access.requestAccess -> cowork.connections.access.standing "the project's own?"
-    cowork.connections.access.requestAccess -> cowork.connections.connectionList.reach 'does a connection reach it?'
-    cowork.connections.access.requestAccess -> cowork.events 'AccessRequested, AccessGranted, AccessRefused'
-    cowork.events.inlineProjections -> cowork.connections.access.standing "Projects' WorkspaceAdded, WorkspaceRemoved; ConnectionAdded"
-    cowork.events.inlineProjections -> cowork.connections.access.perTask 'AccessRequested, AccessGranted, AccessRefused, AccessEnded'
-    cowork.events.inlineProjections -> cowork.connections.access.waiting 'AccessRequested, PermissionRequested, PermissionGranted, PermissionDenied'
-
-    // The ask
-    cowork.connections.access.accessAsks -> cowork.connections.access.waiting 'requests with no ask yet'
-    cowork.connections.access.accessAsks -[contract]-> cowork.conversation.dispatcher.asks 'Ask (proposed)' {
-      technology 'command Ask(thread, who answers, question, options, cause), CoWork.Contracts'
-      description 'The asks that exist today, opened by another context: answered by PermissionGranted or PermissionDenied.'
-    }
-    cowork.connections.access.accessDecisions -> cowork.connections.access.waiting 'answered, not decided'
-    cowork.connections.access.accessDecisions -> cowork.connections.access.decideAccess 'Decide access'
-    cowork.connections.access.decideAccess -> cowork.events 'AccessGranted, AccessRefused'
-
-    // The end
-    cowork.events.inlineProjections -> cowork.connections.access.perTask 'ThreadResolved, ConnectionRemoved'
-    cowork.connections.access.accessEnds -> cowork.connections.access.perTask 'granted, and its task is over'
-    cowork.connections.access.accessEnds -> cowork.connections.access.endAccess 'End access'
-    cowork.connections.access.endAccess -> cowork.events 'AccessEnded'
 
     // Git, on demand
     harness -[contract]-> cowork.connections.gitProxy 'git (proposed)' {
