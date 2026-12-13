@@ -125,7 +125,7 @@ before using it.
 |---------|--------------|-----------|
 | **Identity** | who someone is and what they may join | person, sign-in (OIDC issuer + subject), sign-in provider, invite, admin |
 | **Conversation** | what people and agents say | member (a person or an agent, nothing else), channel, post, thread, reply, mention, client id (the id a browser gives a message before sending it: the same client id from the same author is the same post), private line (what only the person who mentioned an agent sees under their post when the agent didn't take it), request (something only a person can do, in their inbox with one button, that would let an agent take work it couldn't; never "ask") |
-| **Agents** | who an agent is and who answers for it | agent, team agent, personal agent, owner (a personal agent's), who answers, instructions, harness command, agent folder, ask |
+| **Agents** | who an agent is and who answers for it | agent, team agent, personal agent, owner (a personal agent's), who answers, instructions, harness command, agent folder, ask, task |
 | **Projects** | the work an agent may touch | project, lead, contributor, repository, folder, branch, network list, budget |
 | **Sandboxing** | where a thread's harness runs | pool (its kind: podman, Kubernetes, …; online or offline), pool protocol, sandbox (offline, lost), sandbox template, thread token, egress proxy, start afresh |
 | **Runners** | running harness sessions | runner (the process, on a machine or in a sandbox), machine, harness session, workspace (a thread's), adapter (ACP) |
@@ -159,6 +159,11 @@ before using it.
     enables it per project). A **viewer** is how one file type shows in an artifact canvas. A **canvas service** is a
     package's own process, which connects out like a pool; never "canvas provider". An **action** is a named,
     schema-checked thing a built-in or service kind does; one declared with `asks` becomes an ask.
+  - **task** (settled 13 December 2026, `docs/architecture/event-model/mention-becomes-a-task.html`): one agent's work in
+    one thread, from the mention that gives it until the thread is resolved, followed by a state machine in Agents
+    (offered, accepted, refused, working, waiting on an ask, done). Not a harness session (the running side, Runners)
+    and not a thread (Conversation's). A refused mention is a task that never started. The verbs stay "give work" and
+    "takes work from".
 - **Stored names stay.** Event types and their values (`RunnerEnrolled`, `PoolCreated`, `placement: "pool"`, a role
   of `"member"`) are never rewritten: map them to the settled word where they're read. Anything deployed runners and
   pools send (hub addresses, enrol routes, JSON fields, the CLI) keeps its old name as an alias for at least a release.
@@ -205,9 +210,12 @@ build that view.
   visibly working within 1 s. It never changes how a design is described or drawn.
 - **Notifications are views.** Telling someone something is a view they read, with any fix as an ordinary command. Only
   telling someone outside CoWork (an email, a push) is worth recording as an event.
-- **CoWork as built doesn't follow this everywhere yet.** For example, `Dispatcher.Post` decides the thread, who joins
-  and the prompt inside the post's own decision, and `MessageDelivered` is a work item more than a fact. Draw what's
-  built as it is, and mark such places as hot spots.
+- **Mark tensions.** A **tension** (settled 13 December 2026; event storming calls it a hot spot) is a place where
+  two things pull against each other: a rule decided in a context it doesn't belong to, an event that is really a work
+  item, a fact in the wrong stream. CoWork as built has some, for example `Dispatcher.Post` deciding the thread, who
+  joins and the prompt inside the post's own decision. Draw what's built as it is, and mark each tension.
+- **Boards live in `docs/architecture/event-model/`**, one page per flow, next to its planned change in the
+  architecture model.
 
 ## Extension points
 
