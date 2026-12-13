@@ -7,7 +7,7 @@ A scenario is a function decorated with @scenario("<name>") that gets a Turn: tu
 (an MCP tools/call, shown in the thread as a tool row; returns (text, is_error)), turn.prompt (what it was asked) and turn.memory (a dict the
 session keeps between turns, as a model keeps its context). To cover a new CoWork tool, add a scenario here and a step in
 canvas.mjs that asks for it. Standard library only (CI runs it with the image's python3)."""
-import json, os, re, sys, urllib.request
+import json, os, re, socket, subprocess, sys, time, urllib.request
 
 SCENARIOS = {}
 def scenario(name):
@@ -273,6 +273,89 @@ def read_changes(turn):
     if error: turn.say(f"I couldn't read Changes: {text}"); return
     summary = re.search(r"^(\S+ against .+? changed, .+?) \(", text, re.M)
     turn.say(f"Changes says: {summary[1]}." if summary else f"Changes says: {text}")
+
+
+# ---- slice 4: Preview, a dev server in the workspace, relayed through the runner ----
+# A tiny dev server with hot reload, standard library only (node, as a project's own would be): it serves shop/ and tells pages over a
+# WebSocket (/__reload, its own minimal handshake) when shop/index.html changes, and they reload.
+
+DEV_SERVER = r"""import { createServer } from 'node:http'
+import { readFileSync, watchFile } from 'node:fs'
+import { createHash } from 'node:crypto'
+const port = Number(process.argv[2]), page = new URL('./index.html', import.meta.url)
+const RELOAD = `<script>new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/__reload').onmessage = () => location.reload()</script>`
+const sockets = new Set()
+const server = createServer((req, res) => {
+  if (req.url !== '/' && req.url !== '/index.html') { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found') }
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+  res.end(readFileSync(page, 'utf8').replace('</body>', RELOAD + '</body>'))
+})
+server.on('upgrade', (req, socket) => {
+  if (req.url !== '/__reload') return socket.destroy()
+  const accept = createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')
+  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`)
+  sockets.add(socket); socket.on('close', () => sockets.delete(socket)); socket.on('error', () => sockets.delete(socket))
+})
+watchFile(page, { interval: 100 }, () => { for (const s of sockets) s.write(Buffer.from([0x81, 6, ...Buffer.from('reload')])) })
+server.listen(port, '127.0.0.1')
+// started by the harness: it goes when the harness goes (the check's runner stops it), so nothing is left listening
+const parent = process.ppid
+setInterval(() => { if (process.ppid !== parent) process.exit(0) }, 500).unref()
+"""
+
+SHOP = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Lumen shop</title>
+<style>
+body { margin: 0; background: #fbfaf7; color: #22211f; font: 14px/1.5 system-ui, sans-serif; padding: 20px; }
+.top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.brand { font-weight: 700; font-size: 16px; } .flag { font: 11px ui-monospace, monospace; padding: 1px 6px; border-radius: 4px; background: #e9e4fb; color: #4b3aa8; }
+h1 { margin: 0 0 10px; font-size: 20px; }
+.line { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #ebe8e2; }
+.tax { color: #3d3a8c; } .tot { font-weight: 700; border-bottom: 0; padding-top: 10px; }
+button { margin-top: 12px; width: 100%; height: 40px; border: 0; border-radius: 8px; background: #1f2937; color: #fff; font-weight: 600; font-size: 14px; }
+.fine { margin-top: 8px; font-size: 12px; color: #6d6a64; text-align: center; }
+</style></head>
+<body>
+<div class="top"><span class="brand">Lumen shop</span><span class="flag" data-testid="flag">levyTax: off</span></div>
+<h1>Checkout</h1>
+<div class="line"><span>Desk lamp</span><span>$48.00</span></div>
+<div class="line"><span>Cable kit × 2</span><span>$12.00</span></div>
+<div class="line"><span>Subtotal</span><span>$60.00</span></div>
+<div class="line tax" data-testid="tax"><span>Tax · Germany 19%</span><span>$11.40</span></div>
+<div class="line tot"><span>Total</span><span>$71.40</span></div>
+<button>Pay $71.40</button><div class="fine">Shipping to Berlin, Germany</div>
+</body></html>
+"""
+
+@scenario("start-preview")
+def start_preview(turn):
+    """Writes the shop and its dev server, starts it on a free port in the workspace (as a child of this harness), and opens Preview."""
+    turn.edit("shop/index.html", SHOP); turn.edit("shop/dev-server.mjs", DEV_SERVER)
+    with socket.socket() as s: s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
+    subprocess.Popen(["node", "shop/dev-server.mjs", str(port)], cwd=turn.cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(200):                                    # until it listens (a signal, not a pause: at most 10 s)
+        try: socket.create_connection(("127.0.0.1", port), timeout=1).close(); break
+        except OSError: time.sleep(0.05)
+    text, error = turn.tool("cowork_canvas_open", {"kind": "preview", "input": {"port": port}})
+    if error: turn.say(f"I couldn't open the preview: {text}"); return
+    canvas = int(re.search(r"canvas (\d+)", text)[1]); turn.memory["preview"] = canvas
+    turn.say(f"The shop's checkout is running on localhost:{port} in my workspace. Preview is beside the thread (canvas {canvas}).")
+
+@scenario("edit-page")
+def edit_page(turn):
+    """Turns the Levy flag on in the page: the dev server tells the preview, which reloads by itself."""
+    page = turn.read("shop/index.html")
+    turn.edit("shop/index.html", page.replace("levyTax: off", "levyTax: on").replace("Tax · Germany 19%", "Tax · Levy, Germany 19%"))
+    turn.say("The checkout uses Levy for tax now.")
+
+@scenario("read-preview")
+def read_preview(turn):
+    """Reads Preview and says what CoWork read out."""
+    canvas = turn.memory.get("preview") or int((re.search(r"canvas (\d+)", turn.prompt) or [None, 1])[1])
+    text, error = turn.tool("cowork_canvas_read", {"canvasId": canvas})
+    if error: turn.say(f"I couldn't read the preview: {text}"); return
+    line = re.search(r"^(localhost:\d+.*)$", text, re.M)
+    turn.say(f"Preview says: {line[1]}" if line else f"Preview says: {text}")
 
 
 # ---- the ACP side ----

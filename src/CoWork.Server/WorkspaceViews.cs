@@ -51,8 +51,7 @@ public sealed class WorkspaceViews
     {
         var key = (threadId, agentId);
         // what's known is shared while it's fresh and its runner is still there; with the runner gone, the answer says who it's waiting for
-        var connected = _runners.IsOnline(agentId) || _sandboxes.Get(agentId, threadId) is not null;
-        if (connected && _known.TryGetValue(key, out var k) && !k.Dirty && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - k.At < MaxAge.TotalMilliseconds)
+        if (Connected(threadId, agentId) && _known.TryGetValue(key, out var k) && !k.Dirty && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - k.At < MaxAge.TotalMilliseconds)
             return Task.FromResult(new WorkspaceChangesAnswer(k.Changes, k.At, null, k.Changes.Problem));
         var mine = new TaskCompletionSource<WorkspaceChangesAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
         var asking = _asking.GetOrAdd(key, mine.Task);
@@ -68,19 +67,27 @@ public sealed class WorkspaceViews
         }
     }
 
+    /// <summary>Where an agent's workspace in a thread is and who can be asked about it: the runner's connection (null while it's away), who a
+    /// canvas waits for meanwhile, and the request that finds the workspace (as a delivery does). Null when the agent is gone.</summary>
+    public sealed record Where(string? Connection, string WaitingFor, ReadWorkspaceChanges Workspace);
+
+    public Where? Locate(long threadId, long agentId)
+    {
+        using var c = _db.Open();
+        var agent = c.QueryFirstOrDefault<MemberRow>(Q.MemberSelect + " WHERE m.id=@agentId", new { agentId });
+        if (agent is null || agent.Removed) return null;
+        var conn = agent.IsTeamAgent ? _sandboxes.ConnectionOf(agentId, threadId) : _runners.ConnectionOf(agentId);
+        var (project, where) = Dispatcher.WorkspaceOf(new ReadOnlyDecision(c), threadId, agent, forPool: agent.IsTeamAgent);
+        return new Where(conn, WaitingWords(c, agent, threadId), new ReadWorkspaceChanges(threadId, project, where, agent.AgentFolder, where?.BaseBranch));
+    }
+
+    /// <summary>Whether the runner serving the agent in the thread is connected now.</summary>
+    public bool Connected(long threadId, long agentId) => _runners.IsOnline(agentId) || _sandboxes.Get(agentId, threadId) is not null;
+
     private async Task<WorkspaceChangesAnswer> AskForChanges(long threadId, long agentId)
     {
-        ReadWorkspaceChanges request;
-        string? conn; string waiting;
-        using (var c = _db.Open())
-        {
-            var agent = c.QueryFirstOrDefault<MemberRow>(Q.MemberSelect + " WHERE m.id=@agentId", new { agentId });
-            if (agent is null) return new(null, null, null, "That agent is no longer on this server.");
-            conn = agent.IsTeamAgent ? _sandboxes.ConnectionOf(agentId, threadId) : _runners.ConnectionOf(agentId);
-            waiting = WaitingWords(c, agent, threadId);
-            var (project, where) = Dispatcher.WorkspaceOf(new ReadOnlyDecision(c), threadId, agent, forPool: agent.IsTeamAgent);
-            request = new ReadWorkspaceChanges(threadId, project, where, agent.AgentFolder, where?.BaseBranch);
-        }
+        if (Locate(threadId, agentId) is not { } where) return new(null, null, null, "That agent is no longer on this server.");
+        var (conn, waiting, request) = (where.Connection, where.WaitingFor, where.Workspace);
         _known.TryGetValue((threadId, agentId), out var last);
         if (conn is null) return new(last?.Changes, last?.At, waiting, null);
         try

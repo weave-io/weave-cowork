@@ -1,5 +1,5 @@
 // Canvases that show an agent's workspace live (pluggable canvas, slice 4): their body isn't state in versions but what the agent's runner says
-// now, asked through the server (GET /api/canvases/{id}/changes). The live line's canvas-live says the agent worked in the thread, so whoever
+// now, asked through the server (GET /api/canvases/{id}/changes, /preview). The live line's canvas-live says the agent worked in the thread, so whoever
 // shows one asks again. One question at a time per canvas; a call while one is out asks again once it's back, so the last word is never missed.
 import { reactive } from 'vue'
 import { get } from './api'
@@ -13,24 +13,43 @@ export interface WorkspaceChanges { branch: string | null; base: string | null; 
  *  and why there's nothing to show (no git, the runner too old). */
 export interface ChangesAnswer { canvasId: number; changes: WorkspaceChanges | null; at: number | null; waitingFor: string | null; problem: string | null }
 
-export const workspaceCanvases = reactive({ changes: {} as Record<number, { data: ChangesAnswer | null; failed: boolean }> })
-
-const asking = new Map<number, Promise<void>>()
-const again = new Set<number>()
-
-export function loadChanges(id: number): Promise<void> {
-  if (asking.has(id)) { again.add(id); return asking.get(id)! }
-  const p = get<ChangesAnswer>(`/canvases/${id}/changes`)
-    .then(a => { workspaceCanvases.changes[id] = { data: a, failed: false } })
-    .catch(() => { workspaceCanvases.changes[id] = { data: workspaceCanvases.changes[id]?.data ?? null, failed: true } })
-    .finally(() => { asking.delete(id); if (again.delete(id)) void loadChanges(id) })
-  asking.set(id, p)
-  return p
+/** What the server answered for a Preview: its address for this person (signed, until `expires`, in seconds), and what the dev server answered
+ *  at its path (status, the page's title), or who it waits for, or why nothing shows. */
+export interface PreviewAnswer {
+  canvasId: number; port: number; path: string; address: string | null; expires: number | null
+  status: number | null; title: string | null; waitingFor: string | null; problem: string | null
 }
+
+export const workspaceCanvases = reactive({
+  changes: {} as Record<number, { data: ChangesAnswer | null; failed: boolean }>,
+  previews: {} as Record<number, { data: PreviewAnswer | null; failed: boolean }>,
+})
+
+/** One question at a time per canvas; a call while one is out asks once more when it's back. */
+function liveLoader<T>(store: Record<number, { data: T | null; failed: boolean }>, path: (id: number) => string) {
+  const asking = new Map<number, Promise<void>>()
+  const again = new Set<number>()
+  const load = (id: number): Promise<void> => {
+    if (asking.has(id)) { again.add(id); return asking.get(id)! }
+    const p = get<T>(path(id))
+      .then(a => { store[id] = { data: a, failed: false } })
+      .catch(() => { store[id] = { data: store[id]?.data ?? null, failed: true } })
+      .finally(() => { asking.delete(id); if (again.delete(id)) void load(id) })
+    asking.set(id, p)
+    return p
+  }
+  return { load, shown: (id: number) => id in store || asking.has(id) }
+}
+
+const changes = liveLoader(workspaceCanvases.changes, id => `/canvases/${id}/changes`)
+const previews = liveLoader(workspaceCanvases.previews, id => `/canvases/${id}/preview`)
+export const loadChanges = changes.load
+export const loadPreview = previews.load
 
 /** The live line's canvas-live: the agent worked in the thread, so a workspace canvas this browser shows asks again. */
 export function workspaceTouched(u: { id: number }) {
-  if (workspaceCanvases.changes[u.id] || asking.has(u.id)) void loadChanges(u.id)
+  if (changes.shown(u.id)) void loadChanges(u.id)
+  if (previews.shown(u.id)) void loadPreview(u.id)
 }
 
 /** One line of a unified diff, with its numbers in the old and the new file. */

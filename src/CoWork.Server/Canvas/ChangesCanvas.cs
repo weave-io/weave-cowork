@@ -11,6 +11,8 @@ namespace CoWork.Server;
 public interface IWorkspaceCanvasKind : ICanvasKind
 {
     public const string AgentField = "agent";
+    /// <summary>The input as recorded: the opener's input with the agent in it (and whatever else the kind's key needs).</summary>
+    JsonObject Stamp(JsonObject input, long agentId) { input[AgentField] = agentId; return input; }
     /// <summary>The title a canvas gets when the opener gives none, from what it opened with and the thread's branch (null before it has one).</summary>
     string TitleFor(JsonNode input, string? branch);
 }
@@ -116,5 +118,5 @@ public sealed class WorkspaceCanvasesLive
     }
 
     /// <summary>The kinds whose canvases show an agent's workspace live.</summary>
-    public static readonly string[] WorkspaceKinds = [ChangesCanvas.Id];
+    public static readonly string[] WorkspaceKinds = [ChangesCanvas.Id, PreviewCanvas.Id];
 }

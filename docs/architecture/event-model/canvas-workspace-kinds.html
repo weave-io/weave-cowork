@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Event model: a workspace canvas (Changes)</title>
+<title>Event model: workspace canvases (Changes and Preview)</title>
 <style>
   :root {
     --bg: var(--fleet-bg, #f6f7f9); --surface: var(--fleet-surface, #fff); --text: var(--fleet-text, #1c2230);
@@ -61,9 +61,9 @@
 <main>
 
 <header style="display:grid;gap:10px">
-  <span class="eyebrow">Event model · built 13 December 2026 (pluggable canvas, slice 4, part 1: Changes) · Preview comes next</span>
-  <h1>A workspace canvas: Changes</h1>
-  <p class="lede">researcher works on Rosa's thread in its worktree, opens Changes, and Rosa and Sam see the branch's diff against main follow its edits; then its runner stops. Time runs left to right. Screens and automations are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same change in the architecture model is <code>proposals/pluggable-canvas.c4</code>, applied for Changes in <code>contexts/runners.c4</code> and <code>contexts/artifacts.c4</code>.</p>
+  <span class="eyebrow">Event model · built 13 December 2026 (pluggable canvas, slice 4: Changes, then Preview)</span>
+  <h1>Workspace canvases: Changes and Preview</h1>
+  <p class="lede">researcher works on Rosa's thread in its worktree, opens Changes, and Rosa and Sam see the branch's diff against main follow its edits; then its runner stops. The board draws Changes; Preview, below it, works the same way. Time runs left to right. Screens and automations are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same change in the architecture model is <code>proposals/pluggable-canvas.c4</code>, applied in <code>contexts/runners.c4</code> and <code>contexts/artifacts.c4</code>.</p>
 </header>
 
 <section>
@@ -101,7 +101,22 @@
   <ul>
     <li><b>A runner from before the Workspace view</b> has no handler for <code>ReadWorkspaceChanges</code>; the canvas says its runner needs updating.</li>
     <li><b>Limits:</b> 300 files listed, 64 KB of hunks per file and 512 KB per answer; past them a file shows its counts and says it's cut.</li>
-    <li>Preview, the next part of this slice, is another workspace canvas: its body is a relay to a dev server in the workspace, and it gets its own steps here when it's built.</li>
+  </ul>
+</section>
+
+<section>
+  <span class="eyebrow">Preview, the same way</span>
+  <h2>A dev server in the workspace, relayed, with nothing recorded</h2>
+  <ul>
+    <li><b>Opening it is Open canvas.</b> researcher starts its dev server in the workspace and sends <code>cowork_canvas_open { kind: "preview", input: { port: 5173 } }</code>. <b>Open canvas</b> puts the agent and the target (<code>agent:port</code>, the key) in the input and records <code>CanvasOpened</code>, titled <code>localhost:5173</code>. It opens for Rosa through <b>Canvases in a thread</b>, as Changes does.</li>
+    <li><b>Its body is a view per person: Preview address.</b> <code>GET /api/canvases/{id}/preview</code> gives each person an address on a host of their own (<code>{label}.cowork-preview.example</code>, or <code>{label}.localhost</code>), signed for that canvas and that person for 30 minutes, with what the dev server answers now (its status and title).</li>
+    <li><b>Every request to that host is checked, then relayed.</b> The label, that the canvas is an open Preview, and that the person still sees the thread (cached for a few seconds). Then the server opens a tunnel (<code>OpenPreviewTunnel</code> over the runner hub; the runner connects to the port and opens a WebSocket back) and speaks HTTP to the dev server over it, WebSockets included, so hot reload works. Nothing is recorded: a page view is not a fact CoWork decides.</li>
+    <li><b>Which ports.</b> In a sandbox, any loopback port is the thread's own. On a person's machine the runner relays a port only if the program listening on it was started in the workspace or by the thread's harness, so a prompt injection can't show the thread a database or another app on that machine (decided 13 December 2026).</li>
+    <li><b>Agents</b> read it with <code>cowork_canvas_read</code>: the address, the status and the page's title. Reading the page, clicking and screenshots are actions, which come with slice 5.</li>
+  </ul>
+  <h3>Tensions</h3>
+  <ul>
+    <li><b>A preview's address is a capability for 30 minutes</b>, not a sign-in: someone it's shared with could use it until it runs out, but only while the person it was signed for still sees the thread.</li>
   </ul>
 </section>
 

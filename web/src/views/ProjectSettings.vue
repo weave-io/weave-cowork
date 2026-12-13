@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, type Component } from 'vue'
-import { GitBranch, Folder, Plus, Settings2, Hash, Volume2, Lock, X, Menu, ShieldAlert, Pause, Play, FileText, FileDiff } from 'lucide-vue-next'
+import { GitBranch, Folder, Plus, Settings2, Hash, Volume2, Lock, X, Menu, ShieldAlert, Pause, Play, FileText, FileDiff, Globe } from 'lucide-vue-next'
 import { get, post, put, del, ApiError } from '../api'
 import { store, memberById, openModal } from '../store'
 import { isPhone, navOpen } from '../layout'
@@ -111,7 +111,7 @@ onMounted(loadCanvases)
 watch(() => [store.canvasKindsVersion, props.projectId], loadCanvases)
 const chips = (viewers: string[]) => viewers.includes('html') ? 'html · md · …' : viewers.join(' · ')
 // a built-in kind's icon and chip: the artifact's are its viewers; Changes (and later Preview) are kinds of their own
-const BUILT_IN_ICONS: Record<string, Component> = { changes: FileDiff }
+const BUILT_IN_ICONS: Record<string, Component> = { changes: FileDiff, preview: Globe }
 const builtInChip = (k: { id: string; viewers: string[] }) => k.viewers.length ? chips(k.viewers) : k.id
 const from = (p: ProjectCanvases['packages'][number]) =>
   `${p.label} ${p.version} · ${p.shipsWithCoWork ? 'ships with CoWork' : `custom${p.publisher ? `, ${p.publisher}` : ''}`} · reads ${p.reads.length ? p.reads.join(', ') : 'nothing'}`

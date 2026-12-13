@@ -252,15 +252,26 @@ public sealed class FakeRunner : IAsyncDisposable
 public sealed class FakeWorkspace
 {
     public Func<ReadWorkspaceChanges, WorkspaceChanges>? Changes = _ => new WorkspaceChanges("cowork/tax-apis", "main", [], 0, 0);
+    /// <summary>How it answers a preview tunnel (null: it can't, like a runner from before); tunnels it was asked for.</summary>
+    public Func<OpenPreviewTunnel, Task<PreviewTunnelOpened>>? Tunnel = _ => Task.FromResult(new PreviewTunnelOpened(false, "Nothing is listening there."));
+    public int Tunnels;
     public readonly System.Threading.Channels.Channel<ReadWorkspaceChanges> Asked = System.Threading.Channels.Channel.CreateUnbounded<ReadWorkspaceChanges>();
     public int Times;
 
-    public void Answer(HubConnection conn) => conn.On<ReadWorkspaceChanges, WorkspaceChanges>(WorkspaceView.ReadChanges, r =>
+    public void Answer(HubConnection conn)
     {
-        Interlocked.Increment(ref Times);
-        Asked.Writer.TryWrite(r);
-        return (Changes ?? throw new InvalidOperationException("This runner can't read workspaces."))(r);
-    });
+        conn.On<ReadWorkspaceChanges, WorkspaceChanges>(WorkspaceView.ReadChanges, r =>
+        {
+            Interlocked.Increment(ref Times);
+            Asked.Writer.TryWrite(r);
+            return (Changes ?? throw new InvalidOperationException("This runner can't read workspaces."))(r);
+        });
+        conn.On<OpenPreviewTunnel, PreviewTunnelOpened>(WorkspaceView.OpenPreviewTunnel, r =>
+        {
+            Interlocked.Increment(ref Tunnels);
+            return (Tunnel ?? throw new InvalidOperationException("This runner can't relay previews."))(r);
+        });
+    }
 }
 
 /// <summary>A pretend pool: enrols with a code, connects to /hubs/pool, records the sandbox commands it is sent and reports state.</summary>

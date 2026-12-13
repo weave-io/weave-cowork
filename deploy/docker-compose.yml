@@ -33,6 +33,8 @@ services:
       # artifacts on a host name of their own (optional; see README): where they're served from, and the app that may frame them
       COWORK_ARTIFACT_ORIGIN: ${COWORK_ARTIFACT_ORIGIN:-}
       COWORK_APP_ORIGIN: ${COWORK_APP_ORIGIN:-}
+      # previews (the Preview canvas) each on a host of their own: a wildcard origin like https://*.cowork-preview.example (optional; see README)
+      COWORK_PREVIEW_ORIGIN: ${COWORK_PREVIEW_ORIGIN:-}
 
   # LiveKit, the media server behind voice channels. Host networking is what LiveKit recommends for Docker: calls use
   # one UDP port (and a TCP fallback), and the ICE addresses it announces are then the machine's own. Linux only.

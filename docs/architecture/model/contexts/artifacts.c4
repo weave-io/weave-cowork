@@ -14,7 +14,7 @@ model {
       canvasRegistry = part 'Canvas registry' {
         description 'ICanvasKind: Declaration, CheckInput(), CheckState(), Act(), Read(). What the commands ask about a kind; holds no state (Canvas/CanvasKind.cs: CanvasRegistry)'
         builtinKinds = part 'Built-in kinds' {
-          description 'in-process: Artifact, with its viewers by file extension; no state, no actions (Canvas/ArtifactCanvas.cs). Changes: an agent’s workspace in a thread against its branch base, live from its runner, so no state and no versions past the first; only an agent working in the thread opens it, keyed by that agent (Canvas/ChangesCanvas.cs)'
+          description 'in-process: Artifact, with its viewers by file extension; no state, no actions (Canvas/ArtifactCanvas.cs). Changes: an agent’s workspace in a thread against its branch base, live from its runner, so no state and no versions past the first; only an agent working in the thread opens it, keyed by that agent (Canvas/ChangesCanvas.cs). Preview: a dev server on a port in an agent’s workspace, live the same way, keyed by agent and port (Canvas/PreviewCanvas.cs)'
         }
         frameKinds = part 'Frame kinds' {
           description 'FrameCanvas(manifest): checks input and state against the kind’s JSON schemas (CanvasSchema, a checked subset); no package code runs on the server. From the canvas packages: Plan and Diagram ship with CoWork; others an admin installs (Canvas/FrameCanvas.cs, Canvas/Packages/)'
@@ -64,7 +64,7 @@ model {
         }
         workspaceLive = part 'Workspace canvases live' {
           #projection
-          description 'not stored: whenever an agent works in a thread (ToolCallFinished, TurnEnded, ThreadWorkspaceReady), what’s known about its workspace is out of date, and browsers showing that agent’s open workspace canvases there are told to look again: canvas-live, a notification, never an event (WorkspaceCanvasesLive in Canvas/ChangesCanvas.cs)'
+          description 'not stored: whenever an agent works in a thread (ToolCallFinished, TurnEnded, ThreadWorkspaceReady), what’s known about its workspace is out of date, and browsers showing that agent’s open workspace canvases (Changes, Preview) there are told to look again: canvas-live, a notification, never an event (WorkspaceCanvasesLive in Canvas/ChangesCanvas.cs)'
         }
         agentReads = part 'What each agent last read' {
           #projection
@@ -73,7 +73,10 @@ model {
       }
 
       canvasApi = part 'Canvas API' {
-        description 'routes to the commands and views, after checking the person sees the thread: GET /api/canvas-kinds (all, or a project’s), GET /api/threads/{id}/canvases, GET /api/canvases/{id}, GET /api/canvases/{id}/changes (a Changes canvas’s body, live), PATCH /api/canvases/{id}/state, DELETE /api/canvases/{id} (Canvas/CanvasApi.cs)'
+        description 'routes to the commands and views, after checking the person sees the thread: GET /api/canvas-kinds (all, or a project’s), GET /api/threads/{id}/canvases, GET /api/canvases/{id}, GET /api/canvases/{id}/changes (a Changes canvas’s body, live), GET /api/canvases/{id}/preview (a Preview’s address for this person, and what it answers), PATCH /api/canvases/{id}/state, DELETE /api/canvases/{id} (Canvas/CanvasApi.cs)'
+      }
+      previewOrigin = part 'Preview origin' {
+        description 'each preview on a host of its own: COWORK_PREVIEW_ORIGIN (a wildcard, https://*.cowork-preview.example), else *.localhost on the app’s port. Its label is signed for one canvas and one person, 30 minutes (ArtifactSigner.PreviewLabel); every request checks it, that the canvas is an open Preview and that the person still sees the thread (cached 5 s), then relays it to the dev server (YARP) over the runner’s tunnels, as a request to localhost:{port} without CoWork’s cookie; WebSockets pass (Canvas/Previews.cs)'
       }
       files = store 'Artifact files' {
         description 'content-addressed, swept after deletes (ArtifactStore)'
@@ -120,7 +123,7 @@ model {
     description 'Signed for 30 minutes; theme colours in #theme= before the first paint, then as a message.'
   }
   cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'canvases, state' {
-    technology 'HTTP GET /api/threads/{id}/canvases, GET /api/canvases/{id}, GET /api/canvases/{id}/changes, PATCH /api/canvases/{id}/state, DELETE /api/canvases/{id}'
+    technology 'HTTP GET /api/threads/{id}/canvases, GET /api/canvases/{id}, GET /api/canvases/{id}/changes, GET /api/canvases/{id}/preview, PATCH /api/canvases/{id}/state, DELETE /api/canvases/{id}'
     description 'A state change carries the version it expects; a stale one gets 409 and nothing is overwritten.'
   }
   cowork.web.canvas.kindRegistry -[contract]-> cowork.artifacts.canvasApi 'the kinds this server has' {
@@ -183,6 +186,13 @@ model {
   cowork.artifacts.canvases.workspaceLive -> cowork.runners.workspaceViews 'out of date'
   cowork.artifacts.canvases.workspaceLive -> cowork.conversation.live.realtime 'canvas-live, to whoever sees the thread'
   cowork.conversation.live.realtime -> cowork.web.canvas.canvasHost 'canvas-live: a workspace canvas asks again'
+  cowork.artifacts.canvasApi -> cowork.artifacts.previewOrigin 'a Preview’s address, signed for the person, and what it answers'
+  cowork.artifacts.canvasRegistry.builtinKinds -> cowork.artifacts.previewOrigin 'Preview: what cowork_canvas_read reads out'
+  cowork.artifacts.previewOrigin -> cowork.runners.previewTunnels 'a connection to the dev server, per connection'
+  cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.previewOrigin 'shows a preview, on its own host' {
+    technology 'iframe sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals", {scheme}://{signed label}.{preview origin}/{path}'
+    description 'Signed for one person for 30 minutes; the frame keeps its address while the page runs and takes a fresh one on reload. Its origin is its own, so its storage, scripts and WebSockets are its own and CoWork’s cookie never reaches it.'
+  }
 
   cowork.tools.canvasKindsTool -> cowork.artifacts.canvasKinds 'reads'
   cowork.tools.canvasOpenTool -> cowork.artifacts.canvases.openCanvas 'Open canvas'

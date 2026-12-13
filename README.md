@@ -189,6 +189,14 @@ give them a host name of their own: `COWORK_ARTIFACT_ORIGIN=https://artifacts.co
 server) and `COWORK_APP_ORIGIN=https://cowork.example.com` (the only page allowed to frame them); `/a/…` then answers only
 on that host name.
 
+Previews (the Preview canvas: a dev server an agent runs in its workspace, relayed through its runner) are served each on
+a host of its own, at a short-lived address signed for one person, so a preview's page is apart from CoWork and from every
+other preview, and never gets CoWork's cookie. Give them a wildcard host name, best on a domain apart from CoWork's:
+`COWORK_PREVIEW_ORIGIN=https://*.cowork-preview.example`, with wildcard DNS pointing at the same server and a wildcard
+certificate. Unset, previews are served at `<address>.localhost` on the server's own port, which browsers resolve to the
+machine they run on: that works when CoWork runs on your own machine, not for people reaching a server by name. Nothing on
+a person's machine is relayed unless the program serving it was started in the thread's workspace or by its harness.
+
 ## Invite people
 
 Admin: server menu (the server name, top left) → **Invite people** → create a link. It expires in 7 days and can be used

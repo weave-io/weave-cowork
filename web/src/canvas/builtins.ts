@@ -1,9 +1,10 @@
 // The built-in viewers and canvas kinds, declared once: the artifact canvas and its viewers (the server's ArtifactCanvas declares the same
-// viewer ids and which file extensions each takes), and Changes, an agent's workspace live from its runner (the server's ChangesCanvas).
+// viewer ids and which file extensions each takes), and Changes and Preview, an agent's workspace live from its runner (the server's ChangesCanvas, PreviewCanvas).
 import { Braces, File, FileText, FileType, Image as ImageIcon, Table2 } from 'lucide-vue-next'
 import { declareCanvasKind, declareViewer } from './registry'
 import { artifactKind } from './artifact-kind'
 import { changesKind } from './changes-kind'
+import { previewKind } from './preview-kind'
 import PageViewer from '@/components/canvas/viewers/PageViewer.vue'
 import PdfViewer from '@/components/canvas/viewers/PdfViewer.vue'
 import ImageViewer from '@/components/canvas/viewers/ImageViewer.vue'
@@ -23,3 +24,4 @@ declareViewer({ id: 'file', chip: 'file', words: 'file', icon: File, thumbnail: 
 
 declareCanvasKind(artifactKind)
 declareCanvasKind(changesKind)
+declareCanvasKind(previewKind)

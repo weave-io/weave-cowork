@@ -66,6 +66,11 @@ builder.Services.AddSingleton<ICanvasKind, ArtifactCanvas>();
 builder.Services.AddSingleton<WorkspaceViews>();
 builder.Services.AddSingleton<WorkspaceCanvasesLive>();
 builder.Services.AddSingleton<ICanvasKind, ChangesCanvas>();
+builder.Services.AddHttpForwarder();
+builder.Services.AddSingleton(sp => PreviewOptions.From(builder.Configuration));
+builder.Services.AddSingleton<PreviewTunnels>();
+builder.Services.AddSingleton<Previews>();
+builder.Services.AddSingleton<ICanvasKind, PreviewCanvas>();
 builder.Services.AddSingleton(sp => new CanvasPackages(CanvasPackages.ReadShipped(), sp.GetRequiredService<Db>(), sp.GetRequiredService<ArtifactStore>(), sp.GetRequiredService<IEventStore>()));
 builder.Services.AddSingleton<CanvasPackageCommands>();
 builder.Services.AddSingleton(sp => new CanvasRegistry(sp.GetServices<ICanvasKind>(), sp.GetRequiredService<CanvasPackages>()));
@@ -130,6 +135,16 @@ var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeader
 forwarded.KnownIPNetworks.Clear(); forwarded.KnownProxies.Clear();       // the proxy is wherever compose puts it; only the scheme is taken from it
 app.UseForwardedHeaders(forwarded);
 
+// a preview's own host (COWORK_PREVIEW_ORIGIN, or *.localhost): relayed to the dev server in an agent's workspace, before anything of the app's
+// (sign-in, files, routes) sees it
+var previewHosts = app.Services.GetRequiredService<Previews>();
+app.Use(async (ctx, next) =>
+{
+    if (previewHosts.Options.LabelOf(ctx.Request) is { } label) { await previewHosts.Serve(ctx, label); return; }
+    await next();
+});
+app.UseWebSockets();           // a runner's preview tunnel (/api/runner/tunnels/{id})
+
 // a server that kept its state in tables (before the events) is written down as events once, and checked, before anything else reads it
 LegacyImporter.Run(db, app.Services.GetRequiredService<IEventStore>(), m => app.Logger.LogInformation("{Message}", m));
 
@@ -193,6 +208,7 @@ Gateway.Map(app);
 Mcp.Map(app);
 Artifacts.Map(app);
 CanvasApi.Map(app);
+PreviewTunnels.Map(app);
 CanvasFrames.Map(app);
 CanvasPackagesApi.Map(app);
 ProjectCanvases.Map(app);
