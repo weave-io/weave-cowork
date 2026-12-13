@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, AtSign, ScrollText, Search, Settings2, FolderPlus, Folder, Boxes, SlidersHorizontal } from 'lucide-vue-next'
+import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, AtSign, ScrollText, Search, Settings2, FolderPlus, Folder, Boxes, SlidersHorizontal, Shapes } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { searchShortcut } from '../search'
 import { navOpen } from '../layout'
@@ -51,6 +51,7 @@ const inboxLabel = computed(() => [store.unread.mentions ? `${store.unread.menti
         <DropdownMenuItem data-testid="menu-people" @select="openModal('people')"><Users />{{ store.isAdmin ? 'People & agents' : 'People' }}</DropdownMenuItem>
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-audit" @select="openModal('audit')"><ScrollText />Audit</DropdownMenuItem>
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-where" @select="openModal('where-agents-run')"><Boxes />Where agents run<span v-if="poolOffline" class="ml-auto size-2 rounded-full bg-idle" aria-label="A pool is offline" data-testid="menu-where-pool-dot" /></DropdownMenuItem>
+        <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-canvas-packages" @select="openModal('canvas-packages')"><Shapes />Canvas packages</DropdownMenuItem>
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-server-settings" @select="openModal('server-settings')"><SlidersHorizontal />Server settings</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

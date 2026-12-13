@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CoWork.Server.Tests.Artifacts;
 
 /// <summary>The canvas registry finds a kind by its id, and the Canvas kinds view lists what a project's threads may open: the built-in kinds,
-/// and the kinds of the canvas packages that ship with CoWork, which every project has until packages are enabled per project.</summary>
+/// the kinds of the canvas packages that ship with CoWork unless a lead turned them off, and installed ones a lead turned on.</summary>
 public class CanvasKindsTests
 {
     /// <summary>A kind from a canvas package an admin would install (slice 3), drawn in a frame: no project has it until it's enabled.</summary>
@@ -20,6 +20,8 @@ public class CanvasKindsTests
     }
 
     static CanvasRegistry ARegistryOf(params ICanvasKind[] kinds) => new(kinds);
+    static readonly IReadOnlyDictionary<string, bool> NoChoices = new Dictionary<string, bool>();
+    static CanvasKinds TheKindsWithPlanShipped() => new(new CanvasRegistry([new ArtifactCanvas()], CanvasPackages.ShippedWithCoWork()));
 
     [Fact]
     public void Find_TheArtifactKind_IsTheBuiltInArtifact()
@@ -40,23 +42,29 @@ public class CanvasKindsTests
     {
         var kinds = new CanvasKinds(ARegistryOf(new ArtifactCanvas(), new APlanFrameKind()));
 
-        Assert.Equal(["artifact"], kinds.For(projectId: 7).Select(d => d.Id));
+        Assert.Equal(["artifact"], kinds.For(NoChoices).Select(d => d.Id));
     }
 
     [Fact]
-    public void For_AnyProject_HasThePackagesThatShipWithCoWork()
+    public void For_AProjectNobodyChoseFor_HasThePackagesThatShipWithCoWork()
     {
-        var kinds = new CanvasKinds(new CanvasRegistry([new ArtifactCanvas()], CanvasPackages.ShippedWithCoWork()));
-
-        Assert.Equal(["artifact", "plan"], kinds.For(projectId: 7).Select(d => d.Id));
+        Assert.Contains("plan", TheKindsWithPlanShipped().For(NoChoices).Select(d => d.Id));
     }
 
     [Fact]
-    public void For_AThreadOutsideAProject_IsTheBuiltInKindsToo()
+    public void For_AProjectWhoseLeadTurnedPlanOff_LeavesOutPlan()
     {
-        var kinds = new CanvasKinds(ARegistryOf(new ArtifactCanvas()));
+        var off = new Dictionary<string, bool> { ["plan"] = false };
 
-        Assert.Equal(["artifact"], kinds.For(projectId: null).Select(d => d.Id));
+        Assert.DoesNotContain("plan", TheKindsWithPlanShipped().For(off).Select(d => d.Id));
+    }
+
+    [Fact]
+    public void For_AProjectWhoseLeadTurnedPlanOff_StillHasTheBuiltInKinds()
+    {
+        var off = new Dictionary<string, bool> { ["plan"] = false };
+
+        Assert.Contains("artifact", TheKindsWithPlanShipped().For(off).Select(d => d.Id));
     }
 
     [Fact]
@@ -64,7 +72,7 @@ public class CanvasKindsTests
     {
         await using var app = new TestApp();
 
-        Assert.Equal(["artifact", "plan"], app.Services.GetRequiredService<CanvasKinds>().For(null).Select(d => d.Id));
+        Assert.Equal(["artifact", "plan"], app.Services.GetRequiredService<CanvasKinds>().For(NoChoices).Select(d => d.Id));
     }
 
     [Fact]

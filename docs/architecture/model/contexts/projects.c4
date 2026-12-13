@@ -26,6 +26,10 @@ model {
         settingsPage = part 'Settings page' {
           description 'GET /api/projects/{id}: the rules, in one answer'
         }
+        enablePackage = part 'Enable canvas package' {
+          #command
+          description 'a lead (or an admin) turns an installed canvas package on or off for the project; the same as now records nothing. GET /api/projects/{id}/canvases, PUT /api/projects/{id}/canvas-packages/{package} (ProjectCanvases.cs)'
+        }
       }
       budgets = part 'Budgets' {
         description 'per month and per thread, tokens and dollars (Budgets.cs, Api.Locked.cs)'
@@ -78,4 +82,10 @@ model {
   cowork.projects.projectList.grants -> cowork.sandboxing.sandboxes 'StopAll() when an agent leaves'
   cowork.projects.pause -> cowork.sandboxing.sandboxes 'PauseProject()'
   cowork.projects.pause -> cowork.conversation.dispatcher.pump 'resume: Pump()'
+
+  cowork.web.projectScreens -[contract]-> cowork.projects.projectList.enablePackage 'canvases in a project' {
+    technology 'HTTP GET /api/projects/{id}/canvases, PUT /api/projects/{id}/canvas-packages/{package} { enabled }'
+    description 'A lead or an admin; then canvas-kinds-changed to every browser.'
+  }
+  cowork.projects.projectList.enablePackage -> cowork.events 'CanvasPackageEnabled, CanvasPackageDisabled, in project-{id}'
 }

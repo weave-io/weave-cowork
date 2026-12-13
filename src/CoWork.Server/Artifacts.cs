@@ -96,10 +96,11 @@ public sealed class ArtifactStore
 
     public void Unpin(IEnumerable<string> shas) { foreach (var s in shas) _pinned.AddOrUpdate(s, 0, (_, c) => c - 1); foreach (var (k, v) in _pinned) if (v <= 0) _pinned.TryRemove(k, out _); }
 
-    /// <summary>Deletes every blob no artifact version names any more (a channel was deleted, a version redacted). Returns how many went.</summary>
+    /// <summary>Deletes every blob no artifact version and no canvas package names any more (a channel was deleted, a version redacted, a
+    /// package installed again). Returns how many went.</summary>
     public int Sweep(SqliteConnection c)
     {
-        var keep = c.Query<string>("SELECT DISTINCT sha256 FROM artifact_files").ToHashSet();
+        var keep = c.Query<string>("SELECT sha256 FROM artifact_files UNION SELECT sha256 FROM canvas_package_files").ToHashSet();
         var gone = 0;
         foreach (var f in Directory.EnumerateFiles(_dir, "*", SearchOption.AllDirectories))
         {

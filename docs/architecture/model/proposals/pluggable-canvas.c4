@@ -14,6 +14,8 @@
 // Slice 2 is applied (13 December 2026): canvases on their own streams (Open canvas, Change canvas state, Close canvas, Canvas state,
 // Canvases in a thread, What each agent last read), the canvas API, frame kinds with Plan shipping with CoWork, the four cowork_canvas_*
 // tools, the package frame with the canvas SDK, and the package files. Packages that ship with CoWork are enabled everywhere until slice 3.
+// Slice 3, part 1 is applied (13 December 2026): Canvas packages with Install canvas package and its API, Enable canvas package in Projects,
+// and the Canvas kinds view built from their events (contexts/artifacts.c4, contexts/projects.c4), with the flow canvasPackageFlow (views.c4).
 // Slices: 1 registries in place of the kind switches (artifacts behind them); 2 canvases with their own streams, the cowork_canvas_* tools,
 // frame kinds, the canvas SDK and Plan (moved here from 3 on 13 December 2026, so slice 2 has a real demo); 3 installing and enabling
 // canvas packages, Diagram, and the custom Board; 4 Changes and Preview (the runner's workspace view); 5 the canvas protocol and service kinds.
@@ -67,15 +69,6 @@ diff pluggableCanvas 'Pluggable canvas' {
     }
 
     extend cowork.artifacts {
-      canvasPackages = part 'Canvas packages' {
-        #proposed
-        description 'canvas.json declarations and their files, in canvas-package-{id} (slice 3)'
-        installPackage = part 'Install canvas package' {
-          #proposed #command
-          description 'an admin: the manifest is valid, its files are stored; or Remove canvas package'
-        }
-      }
-
       canvasHub = part 'Canvas hub' {
         #proposed
         description '/hubs/canvas: where canvas services connect out, with a token stored only as a hash, like /hubs/pool. What a service says comes in as commands (slice 5)'
@@ -94,14 +87,6 @@ diff pluggableCanvas 'Pluggable canvas' {
       serviceKinds = part 'Service kinds' {
         #proposed
         description 'ServiceCanvas(manifest): checks against the schemas; Act() goes to the canvas service (slice 5)'
-      }
-    }
-
-    // ── Projects: which packages a project has ──
-    extend cowork.projects.projectList {
-      enablePackage = part 'Enable canvas package' {
-        #proposed #command
-        description 'a lead enables an installed canvas package for the project, or disables it; in project-{id} (slice 3)'
       }
     }
 
@@ -140,24 +125,18 @@ diff pluggableCanvas 'Pluggable canvas' {
       technology 'HTTP POST /api/canvases/{id}/actions/{name}'
     }
     cowork.artifacts.canvasApi -> cowork.artifacts.canvases.requestAction 'Request action'
-    cowork.web.adminScreens -> cowork.artifacts.canvasPackages.installPackage 'Install canvas package'
-    cowork.web.projectScreens -> cowork.projects.projectList.enablePackage 'Enable canvas package'
 
     // Commands produce events
     cowork.artifacts.canvases.requestAction -> cowork.artifacts.canvasRegistry 'is the action declared, its input valid?'
     cowork.artifacts.canvases.requestAction -> cowork.events 'CanvasActionRequested'
     cowork.artifacts.canvases.recordOutcome -> cowork.events 'CanvasActed, CanvasActionFailed'
-    cowork.artifacts.canvasPackages.installPackage -> cowork.artifacts.files 'stores its files, content-addressed'
-    cowork.artifacts.canvasPackages.installPackage -> cowork.events 'CanvasPackageInstalled, CanvasPackageRemoved, in canvas-package-{id}'
-    cowork.projects.projectList.enablePackage -> cowork.events 'CanvasPackageEnabled, CanvasPackageDisabled, in project-{id}'
     cowork.artifacts.canvasHub.connectService -> cowork.events 'CanvasServiceConnected, CanvasServiceDisconnected, in canvas-service-{id}'
     cowork.artifacts.canvasHub.serviceGrace -> cowork.events 'CanvasServiceWentOffline'
 
     // Events build views
     cowork.events.inlineProjections -> cowork.artifacts.canvases.canvasState 'CanvasActed'
     cowork.events.inlineProjections -> cowork.artifacts.canvases.actionsToRun 'CanvasActionRequested, PermissionGranted, PermissionDenied, CanvasActionStarted, CanvasActed, CanvasActionFailed, CanvasServiceConnected, CanvasServiceWentOffline'
-    cowork.events.inlineProjections -> cowork.artifacts.canvasKinds 'CanvasPackageInstalled, CanvasPackageRemoved, CanvasPackageEnabled, CanvasPackageDisabled, CanvasServiceConnected, CanvasServiceWentOffline'
-    cowork.artifacts.canvasPackages -> cowork.artifacts.origin.packageFiles 'a frame kind’s files'
+    cowork.events.inlineProjections -> cowork.artifacts.canvasKinds 'CanvasServiceConnected, CanvasServiceWentOffline'
 
     // Automations work through views and send commands
     cowork.artifacts.canvases.runAction -> cowork.artifacts.canvases.actionsToRun 'requested, not finished'
@@ -252,20 +231,6 @@ diff pluggableCanvas 'Pluggable canvas' {
       cowork.events.inlineProjections -> cowork.artifacts.canvases.canvasState 'view: merged, v4'
       cowork.tools.canvasActTool -> cowork.artifacts.canvases.canvasState 'the outcome'
       cowork.tools.canvasActTool -> harness 'the tool result: merged, v4'
-    }
-
-    dynamic view canvasPackageFlow {
-      title 'An admin installs a canvas package; a lead enables it (proposed)'
-      description 'Plan becomes a kind researcher can open in Checkout app.'
-      person -> cowork.web.adminScreens 'Sam, an admin, installs plan-1.0.0'
-      cowork.web.adminScreens -> cowork.artifacts.canvasPackages.installPackage 'command: Install canvas package'
-      cowork.artifacts.canvasPackages.installPackage -> cowork.artifacts.files 'the package’s files'
-      cowork.artifacts.canvasPackages.installPackage -> cowork.events 'event: CanvasPackageInstalled, canvas-package-plan'
-      person -> cowork.web.projectScreens 'Alex, a lead, enables Plan for Checkout app'
-      cowork.web.projectScreens -> cowork.projects.projectList.enablePackage 'command: Enable canvas package'
-      cowork.projects.projectList.enablePackage -> cowork.events 'event: CanvasPackageEnabled, project-7'
-      cowork.events.inlineProjections -> cowork.artifacts.canvasKinds 'view: Plan in Checkout app'
-      cowork.tools.canvasKindsTool -> cowork.artifacts.canvasKinds 'what researcher sees next time it asks'
     }
   }
 }

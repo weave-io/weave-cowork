@@ -17,11 +17,13 @@ public static class CanvasApi
     {
         var api = app.MapGroup("/api").RequireAuthorization();
         // the kinds this server has (to draw any canvas), or those a project's threads may open
+        // the kinds this server has (to draw any canvas, a removed package's too), or those a project's threads may open (the Canvas kinds view)
         api.MapGet("/canvas-kinds", (long? projectId, HttpContext ctx, Db db, CanvasRegistry registry, CanvasKinds kinds) =>
         {
-            if (projectId is { } p) { using var c = db.Open(); if (!Access.CanSeeProject(c, p, AppHub.MemberId(ctx.User))) return Err(404, "No such project."); }
-            var list = projectId is null ? registry.All.Select(k => k.Declaration).OrderBy(d => d.Label, StringComparer.Ordinal).ToList() : kinds.For(projectId);
-            return Results.Ok(list.Select(Declaration));
+            if (projectId is not { } p) return Results.Ok(registry.All.Select(k => k.Declaration).OrderBy(d => d.Label, StringComparer.Ordinal).Select(Declaration));
+            using var c = db.Open();
+            if (!Access.CanSeeProject(c, p, AppHub.MemberId(ctx.User))) return Err(404, "No such project.");
+            return Results.Ok(kinds.For(c, p).Select(Declaration));
         });
         api.MapGet("/threads/{id:long}/canvases", (long id, HttpContext ctx, Db db) =>
         {
@@ -67,7 +69,8 @@ public static class CanvasApi
             input = JsonNode.Parse(row.Input), state = shown == row.Version ? (row.State is null ? null : JsonNode.Parse(row.State)) : Canvases.StateAt(versions, shown),
             version = shown, latest = row.Version, status = row.Status, openedBy = row.OpenedBy, behalf = row.Behalf, by = at?.ById ?? row.ChangedBy, at = at?.At ?? row.UpdatedAt,
             versions = versions.Select(x => new { version = x.Version, change = x.Change, by = x.ById, behalf = x.Behalf, at = x.At }).Reverse(),
-            can = new { write = row.Status == "open" && shown == row.Version && kind?.Declaration.StateSchema is not null },
+            can = new { write = row.Status == "open" && shown == row.Version && kind?.Declaration.StateSchema is not null && kind.Declaration.Package is not { Removed: true } },
+            removed = kind?.Declaration.Package is { Removed: true },
             // a frame kind's page, at a signed address on the artifact origin (30 minutes; asked for again before then)
             frame = kind is null ? null : frames.Address(kind.Declaration), postId = row.PostId,
         };
@@ -89,7 +92,8 @@ public static class CanvasApi
     {
         id = d.Id, label = d.Label, description = d.Description, drawn = d.Drawn, inputSchema = d.InputSchema, stateSchema = d.StateSchema, key = d.Key,
         maxStateBytes = d.StateSchema is null ? (int?)null : d.MaxStateBytes,
-        package = d.Package is { } p ? new { id = p.Id, version = p.Version, shipsWithCoWork = p.ShipsWithCoWork } : null,
+        summary = d.Summary,
+        package = d.Package is { } p ? new { id = p.Id, version = p.Version, shipsWithCoWork = p.ShipsWithCoWork, publisher = p.Publisher, reads = p.Reading, removed = p.Removed } : null,
         actions = d.Actions.Select(a => new { name = a.Name, description = a.Description, inputSchema = a.InputSchema, asks = a.Asks }),
         viewers = d.Viewers.Select(v => new { id = v.Id, words = v.Words, extensions = v.Extensions }),
     };

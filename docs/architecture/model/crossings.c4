@@ -35,6 +35,7 @@ model {
   cowork.artifacts.show -[crossing]-> cowork.agents.agentList "reads agents.owner_id, placement"
   cowork.artifacts.canvases.threadCanvases -[crossing]-> cowork.conversation.threads.threadProjection 'reads threads.started_by: who a new canvas opens for'
   cowork.artifacts.canvases.openCanvas -[crossing]-> cowork.conversation.threads.threadProjection "reads threads, channels: the thread's channel and project"
+  cowork.projects.projectList.enablePackage -[crossing]-> cowork.artifacts.canvasKinds 'calls CanvasPackages.Find(), CanvasKinds.Enabled() and the CanvasRegistry: is the package installed, is it on here now (ProjectCanvases.cs)'
 
   // CoWork tools
   cowork.tools.channelCheck -[crossing]-> cowork.projects.projectList 'the channel_audience view'

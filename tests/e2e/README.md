@@ -8,6 +8,7 @@ never on the clock.
 | File | What it is |
 |------|------------|
 | `canvas.mjs` | the canvas: Rosa starts a thread, Sam watches; an agent shows a page, a document and a table, then opens a plan, which Rosa ticks and the agent reads again. It writes screenshots, dark and light, to `docs/screens/canvas/` |
+| `canvas-packages.mjs` | canvas packages: Sam (an admin) installs the Board example (`examples/canvas-packages/board`) through Canvas packages, after seeing what its canvas.json declares; Alex, a lead, turns it on for Checkout app; Rosa, a contributor, can't. Screenshots, dark and light, to `docs/screens/canvas/` |
 | `scripted_canvas_agent.py` | the scripted harness: each prompt names a scenario as `canvas:<name>` (`show-page`, `show-document`, `show-table`, `open-plan`, `read-plan`) |
 | `scratch.mjs` | a scratch server and runner on `PORT`, in `~/.cache/cowork-e2e-<name>-<port>`, with logs there |
 
@@ -17,6 +18,7 @@ never on the clock.
 (cd web && bun install && bun run build)          # the server serves the built web app
 dotnet build src/CoWork.Server && dotnet build src/CoWork.Runner
 PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas.mjs
+PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas-packages.mjs   # PORT defaults to 5887
 ```
 
 `PORT` (default 5888), `SHOTS_DIR` (default `docs/screens/canvas/`) and `COWORK_CONFIGURATION` (default `Debug`; CI

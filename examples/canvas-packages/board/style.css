@@ -1,0 +1,36 @@
+/* Board: cards in columns, shared by the thread. CoWork's theme comes in as CSS variables (the canvas SDK sets them before the first paint);
+   these are the defaults, dark and light, for the page opened on its own. */
+:root {
+  color-scheme: dark;
+  --card-bg: #1b1b20; --text: #e8e8ec; --muted: #8e8e9a; --border: rgba(255, 255, 255, 0.075); --border-strong: rgba(255, 255, 255, 0.14);
+  --accent: #6365f1; --accent-text: #8284F4; --error-text: #EF5E5F; --radius-card: 10px;
+  --font-sans-stack: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --card-bg: #ffffff; --text: #1A1918; --muted: #6b6760; --border: rgba(0, 0, 0, 0.09); --border-strong: rgba(0, 0, 0, 0.18);
+  --accent: #5B6EC7; --accent-text: #4a5cb5; --error-text: #c0392b;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--card-bg); color: var(--text); font: 14px/1.45 var(--font-sans-stack); -webkit-font-smoothing: antialiased; }
+main { padding: 12px; }
+.cols { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(160px, 1fr)); gap: 10px; overflow-x: auto; }
+.col { min-width: 0; background: color-mix(in srgb, var(--text) 3.5%, transparent); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+h2 { display: flex; align-items: center; justify-content: space-between; margin: 2px 4px 4px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.n { font-variant-numeric: tabular-nums; }
+.card { display: flex; flex-direction: column; gap: 8px; width: 100%; text-align: left; font: inherit; font-size: 13px; color: var(--text); background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px 9px; cursor: pointer; }
+.card:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 60%, var(--border-strong)); }
+.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.card:disabled { cursor: default; }
+.card .t { overflow-wrap: anywhere; }
+.card .f { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); }
+.mv { display: inline-flex; align-items: center; gap: 2px; }
+.mv svg { width: 12px; height: 12px; }
+.card.moved { animation: moved 1.2s ease-out; }
+@keyframes moved { from { box-shadow: 0 0 0 2px var(--accent); } to { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .card.moved { animation: none; } }
+.who { width: 20px; height: 20px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 10.5px; font-weight: 600; color: #fff; background: var(--who, var(--muted)); }
+.hint { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); margin: 12px 2px 2px; }
+.hint svg { width: 13px; height: 13px; flex: none; }
+.note { margin: 10px 2px 0; font-size: 12.5px; color: var(--error-text); }
+@media (max-width: 560px) { main { padding: 8px; } .cols { grid-template-columns: 1fr; } }

@@ -62,9 +62,8 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
 
     public (string, bool, object) ListKinds(Mcp.Caller who)
     {
-        long? project;
-        using (var c = db.Open()) project = ProjectOf(c, who.ThreadId);
-        var list = kinds.For(project).Where(k => k.Id != ArtifactCanvas.Id).ToList();
+        List<CanvasKindDeclaration> list;
+        using (var c = db.Open()) list = Db.Snapshot(c, () => kinds.For(c, ProjectOf(c, who.ThreadId)).Where(k => k.Id != ArtifactCanvas.Id).ToList());
         if (list.Count == 0) return ("No canvas kinds are enabled in this thread's project. You can still show files with cowork_show.", false, new { kinds = Array.Empty<string>() });
         var sb = new StringBuilder("The canvas kinds you may open in this thread (an artifact is shown with cowork_show instead):\n");
         foreach (var k in list)

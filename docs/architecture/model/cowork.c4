@@ -39,10 +39,10 @@ model {
         description 'views/SearchView.vue, search.ts, modals/Mentions.vue'
       }
       projectScreens = part 'Project settings' {
-        description 'views/ProjectSettings.vue, modals/NewProject.vue, modals/AddAgentToProject.vue'
+        description 'views/ProjectSettings.vue (with its Canvases), modals/NewProject.vue, modals/AddAgentToProject.vue'
       }
       adminScreens = part 'Admin screens' {
-        description 'components/modals/*: people, invites, agents, pools, where agents run, server settings, audit'
+        description 'components/modals/*: people, invites, agents, pools, where agents run, canvas packages, server settings, audit'
       }
       canvas = part 'Canvas' {
         description 'shown beside a thread, of any canvas kind; a canvas new for whoever started the thread opens for them, from canvas-updated (artifacts.ts, canvases.ts, canvas/*, components/canvas/*, components/artifacts/*)'
