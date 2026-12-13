@@ -26,6 +26,7 @@ builder.Services.AddSingleton<IInlineProjection, SandboxProjection>();
 builder.Services.AddSingleton<IInlineProjection, ArtifactProjection>();
 builder.Services.AddSingleton<IInlineProjection, CanvasProjection>();
 builder.Services.AddSingleton<IInlineProjection, CanvasPackageProjection>();
+builder.Services.AddSingleton<IInlineProjection, ConnectionProjection>();
 builder.Services.AddSingleton<IEventStore, SqliteEventStore>();
 builder.Services.AddSingleton<IAsyncProjection, AuditProjection>();          // async projections: after the commit, from a checkpoint, rebuildable from zero
 builder.Services.AddSingleton<IAsyncProjection, UnreadProjection>();
@@ -70,6 +71,12 @@ builder.Services.AddSingleton<CanvasTools>();
 builder.Services.AddSingleton<CanvasFrames>();
 builder.Services.AddSingleton<PackageViewers>();
 builder.Services.AddSingleton<Dispatcher>();
+// Connections: the company's accounts in outside services, every service a connection kind behind IConnectionKind (GitHub's app first)
+builder.Services.AddHttpClient();
+builder.Services.AddSingleton(GitHubOptions.From(builder.Configuration));
+builder.Services.AddSingleton<IConnectionKind, GitHubConnections>();
+builder.Services.AddSingleton<ConnectionKinds>();
+builder.Services.AddSingleton<ConnectionReach>();
 var sso = SsoOptions.From(builder.Configuration);
 builder.Services.AddSingleton(sso);
 builder.Services.AddSignalR().AddHubOptions<RunnerHub>(o =>
@@ -184,6 +191,7 @@ CanvasApi.Map(app);
 CanvasFrames.Map(app);
 CanvasPackagesApi.Map(app);
 ProjectCanvases.Map(app);
+Connections.Map(app);
 Api.Map(app);
 app.MapFallback(async ctx =>
 {

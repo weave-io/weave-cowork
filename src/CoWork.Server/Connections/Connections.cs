@@ -1,0 +1,178 @@
+using System.Collections.Concurrent;
+using System.Security.Claims;
+using Dapper;
+using Microsoft.AspNetCore.DataProtection;
+
+namespace CoWork.Server;
+
+public record KindSetupBody(Dictionary<string, string>? Settings, string? Secret);
+
+/// <summary>
+/// Connections' commands and their routes (admins only): set a kind up (ConnectionKindSetUp, its secret encrypted in <see cref="ServerSecrets"/>),
+/// connect (the browser goes to the kind's connect page; the kind's callback says which account, ConnectionAdded) and disconnect
+/// (ConnectionRemoved). Every connection is the company's: added once by an admin, connected as the company, never through one person's login.
+/// </summary>
+public static class Connections
+{
+    /// <summary>Where a kind's connect page sends the admin back (a GitHub App's Setup URL).</summary>
+    public const string CallbackPath = "/api/connections/callback";
+
+    static long Me(HttpContext c) => long.Parse(c.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    static IResult Err(int status, string message) => Results.Json(new { error = message }, statusCode: status);
+    static ITimeLimitedDataProtector States(IDataProtectionProvider dp) => dp.CreateProtector("CoWork.Connections.Connect").ToTimeLimitedDataProtector();
+
+    public static string CallbackUrl(HttpContext ctx) => $"{ctx.Request.Scheme}://{ctx.Request.Host}{CallbackPath}";
+
+    public static void Map(WebApplication app)
+    {
+        var api = app.MapGroup("/api/connections").RequireAuthorization();
+
+        // the Connections dialog: the kinds an admin can connect, the company's connections and what each reaches, and the projects using them
+        api.MapGet("", async (HttpContext ctx, Db db, ConnectionKinds kinds, ConnectionReach reach) =>
+        {
+            using var c = db.Open();
+            if (!Access.IsAdmin(c, Me(ctx))) return Err(403, "Only admins can do that.");
+            var live = ConnectionKinds.Live(c);
+            var rows = new List<object>();
+            foreach (var con in live)
+            {
+                var kind = kinds.Find(con.Kind);
+                var (resources, error) = kind is null ? (null, "This server doesn't know this kind of connection any more.") : await reach.Get(c, kind, con, ctx.RequestAborted);
+                rows.Add(new
+                {
+                    id = con.Id, kind = con.Kind, kindName = kind?.Name ?? con.Kind, account = con.Account, addedAt = con.AddedAt,
+                    addedBy = con.AddedBy is { } by ? c.ExecuteScalar<string?>("SELECT display_name FROM members WHERE id=@by", new { by }) : null,
+                    reaches = resources?.Count, error,
+                });
+            }
+            return Results.Ok(new
+            {
+                kinds = kinds.All.Select(k => new
+                {
+                    id = k.Id, name = k.Name, group = k.Group, description = k.Description, setUp = kinds.Setup(c, k) is { Secret: not null },
+                    fields = k.SetupFields.Select(f => new { id = f.Id, label = f.Label, hint = f.Hint, secret = f.Secret, multiline = f.Multiline }),
+                }),
+                connections = rows,
+                projects = UsedBy(c, kinds, live),
+                callbackUrl = CallbackUrl(ctx),
+            });
+        });
+
+        // set a kind up, once, before its first connection (again to change its app or its key)
+        api.MapPut("/kinds/{kind}", (string kind, KindSetupBody b, HttpContext ctx, Db db, IEventStore store, ConnectionKinds kinds, ServerSecrets secrets) =>
+        {
+            var me = Me(ctx);
+            using (var c = db.Open()) if (!Access.IsAdmin(c, me)) return Err(403, "Only admins can do that.");
+            if (kinds.Find(kind) is not { } k) return Err(404, "There's no such kind of connection.");
+            var settings = k.SetupFields.Where(f => !f.Secret).ToDictionary(f => f.Id, f => (b.Settings?.GetValueOrDefault(f.Id) ?? "").Trim());
+            var secret = b.Secret?.Trim();
+            if (k.CheckSetup(settings, secret) is { } why) return Err(400, why);
+            var sealedSecret = secrets.Protect(ConnectionKinds.SecretKey(k.Id), secret!);       // before the decision: it may run again
+            store.Append(d =>
+            {
+                ServerSecrets.Write(d, ConnectionKinds.SecretKey(k.Id), sealedSecret);
+                return new[] { new NewEvent($"connection-kind-{k.Id}", "ConnectionKindSetUp", new { kind = k.Id, settings }, me) };
+            });
+            return Results.Ok(new { ok = true });
+        });
+
+        // Connect: the admin's browser goes to the kind's connect page (a GitHub App's install page), which sends it back to the callback
+        api.MapGet("/{kind}/authorize", (string kind, HttpContext ctx, Db db, ConnectionKinds kinds, IDataProtectionProvider dp) =>
+        {
+            var me = Me(ctx);
+            using var c = db.Open();
+            if (!Access.IsAdmin(c, me)) return Err(403, "Only admins can do that.");
+            if (kinds.Find(kind) is not { } k) return Err(404, "There's no such kind of connection.");
+            if (kinds.Setup(c, k) is not { Secret: not null } setup) return Err(400, $"Set {k.Name} up first.");
+            var state = States(dp).Protect($"{k.Id}|{me}", TimeSpan.FromMinutes(30));
+            return Results.Redirect(k.ConnectUrl(setup, state));
+        });
+
+        api.MapGet("/callback", async (HttpContext ctx, Db db, IEventStore store, ConnectionKinds kinds, IDataProtectionProvider dp, ILogger<ConnectionKinds> log) =>
+        {
+            var me = Me(ctx);
+            static IResult Back(string query) => Results.Redirect("/?" + query);
+            string kindId; long by;
+            try
+            {
+                var parts = States(dp).Unprotect(ctx.Request.Query["state"].ToString()).Split('|');
+                kindId = parts[0]; by = long.Parse(parts[1]);
+            }
+            catch (Exception) { return Back("connection-error=" + Uri.EscapeDataString("That connect link has expired or isn't this server's. Connect the service again.")); }
+            IConnectionKind k; KindSetup setup;
+            using (var c = db.Open())
+            {
+                if (by != me || !Access.IsAdmin(c, me)) return Back("connection-error=" + Uri.EscapeDataString("Only the admin who started connecting can finish it."));
+                if (kinds.Find(kindId) is not { } found || kinds.Setup(c, found) is not { } s) return Back("connection-error=" + Uri.EscapeDataString("That kind of connection isn't set up."));
+                k = found; setup = s;
+            }
+            ConnectedAccount account;
+            try { account = await k.CompleteAsync(setup, ctx.Request.Query.ToDictionary(q => q.Key, q => q.Value.ToString()), ctx.RequestAborted); }
+            catch (ConnectionException e)
+            {
+                log.LogWarning("connecting {Kind} didn't finish: {Message}", k.Name, e.Message);
+                return Back("connection-error=" + Uri.EscapeDataString(e.Message));
+            }
+            store.Append(d =>
+            {
+                // the same account connected again is the connection it already is
+                if (d.Scalar<int>("SELECT COUNT(*) FROM connections WHERE kind=@kind AND external_id=@ext AND removed_at IS NULL", new { kind = k.Id, ext = account.ExternalId }) > 0)
+                    return Array.Empty<NewEvent>();
+                var id = d.NextId("connections");
+                return new[] { new NewEvent($"connection-{id}", "ConnectionAdded", new { connectionId = id, kind = k.Id, account = account.Account, externalId = account.ExternalId }, me) };
+            });
+            return Back("connected=" + Uri.EscapeDataString(k.Name));
+        });
+
+        // Disconnect: agents can't use it any more; access through it ends (Access ends)
+        api.MapDelete("/{id:long}", (long id, HttpContext ctx, Db db, IEventStore store, ConnectionReach reach) =>
+        {
+            var me = Me(ctx);
+            using (var c = db.Open()) if (!Access.IsAdmin(c, me)) return Err(403, "Only admins can do that.");
+            var found = false;
+            store.Append(d =>
+            {
+                found = d.Scalar<int>("SELECT COUNT(*) FROM connections WHERE id=@id AND removed_at IS NULL", new { id }) > 0;
+                return found ? new[] { new NewEvent($"connection-{id}", "ConnectionRemoved", new { connectionId = id }, me) } : Array.Empty<NewEvent>();
+            });
+            reach.Forget(id);
+            return found ? Results.Ok(new { ok = true }) : Err(404, "No such connection.");
+        });
+    }
+
+    /// <summary>The projects whose repositories a connection reaches: each project and those repositories (from Projects' WorkspaceAdded).</summary>
+    static IEnumerable<object> UsedBy(Microsoft.Data.Sqlite.SqliteConnection c, ConnectionKinds kinds, List<ConnectionRow> live) =>
+        c.Query<(long Id, string Name)>("SELECT id, name FROM projects ORDER BY name")
+            .Select(p => new
+            {
+                id = p.Id, name = p.Name,
+                resources = c.Query<string?>("SELECT url FROM workspaces WHERE project_id=@id AND kind='repository' ORDER BY id", new { id = p.Id })
+                    .Select(GitAddress.Parse).OfType<GitAddress>()
+                    .Where(a => kinds.ForGitHost(a.Host) is { } k && live.Any(l => l.Kind == k.Id && a.Path.StartsWith(l.Account + "/", StringComparison.OrdinalIgnoreCase)))
+                    .Select(a => a.Path).ToList(),
+            })
+            .Where(p => p.resources.Count > 0);
+}
+
+/// <summary>What connections reach, asked of their kinds and kept for a minute, so opening a dialog twice doesn't ask the service twice.</summary>
+public sealed class ConnectionReach(ConnectionKinds kinds)
+{
+    public static TimeSpan KeepFor = TimeSpan.FromMinutes(1);
+    readonly ConcurrentDictionary<long, (DateTime At, IReadOnlyList<Resource> Resources)> _seen = new();
+
+    /// <summary>What the connection reaches, or why that couldn't be asked.</summary>
+    public async Task<(IReadOnlyList<Resource>? Resources, string? Error)> Get(Microsoft.Data.Sqlite.SqliteConnection c, IConnectionKind kind, ConnectionRow connection, CancellationToken ct)
+    {
+        if (_seen.TryGetValue(connection.Id, out var hit) && DateTime.UtcNow - hit.At < KeepFor) return (hit.Resources, null);
+        if (kinds.Setup(c, kind) is not { } setup) return (null, $"{kind.Name} isn't set up on this server.");
+        try
+        {
+            var list = await kind.ReachAsync(setup, connection, ct);
+            _seen[connection.Id] = (DateTime.UtcNow, list);
+            return (list, null);
+        }
+        catch (ConnectionException e) { return (null, e.Message); }
+    }
+
+    public void Forget(long connectionId) => _seen.TryRemove(connectionId, out _);
+}
