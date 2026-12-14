@@ -61,9 +61,9 @@
 <main>
 
 <header style="display:grid;gap:10px">
-  <span class="eyebrow">Event model · decided 12 December 2026, refreshed 13 December 2026 · slice 1 built (the registries), this flow not yet</span>
+  <span class="eyebrow">Event model · decided 12 December 2026, refreshed 13 December 2026 · built 14 December 2026 (slice 5: #106 to #109)</span>
   <h1>A canvas service carries out an action</h1>
-  <p class="lede">researcher asks to merge pull request 42 on another forge, through a canvas service. merge is declared with <code>asks</code>, so it waits for Alex, who answers for researcher. Time runs left to right; events are in one lane per bounded context. The same change in the architecture model is <code>proposals/pluggable-canvas.c4</code>.</p>
+  <p class="lede">researcher asks to merge pull request 42 on another forge, through a canvas service. merge is declared with <code>asks</code>, so it waits for Alex, who answers for researcher. Time runs left to right; events are in one lane per bounded context. The same design in the architecture model, as built, is in <code>contexts/artifacts.c4</code>, with the flow <i>canvasServiceFlow</i> in <code>views.c4</code>.</p>
 </header>
 
 <section>
@@ -93,8 +93,8 @@
   <ul>
     <li><b>Inline is an optimisation.</b> A built-in kind's action (Changes asking for a fresh diff, say) can run <b>Run action</b> and <b>Record action outcome</b> in the request's own transaction. A service's action can't: it waits on another process.</li>
     <li><b>researcher's tool call waits</b> on <b>Canvas state</b> for r1's outcome, with a time limit. If the ask is still open when it runs out, the tool says so, and researcher can read the canvas later.</li>
-    <li><b>Names are proposed:</b> <code>CanvasActionRequested</code>, <code>CanvasActionStarted</code>, <code>CanvasActed</code>, <code>CanvasActionFailed</code>, <b>Raise ask</b>. Stored names stay.</li>
-    <li>The same design in the architecture model: <code>proposals/pluggable-canvas.c4</code>, flow <i>canvasServiceFlow</i>. The other board: <code>canvas-frame-kind.html</code>.</li>
+    <li><b>As built</b> (14 December 2026): <code>CanvasActionRequested</code>, <code>CanvasActionStarted</code>, <code>CanvasActed</code> and <code>CanvasActionFailed</code> are in the action's own stream, <code>canvas-action-{id}</code>, not in <code>canvas-{id}</code>: a canvas's version is its state's, so an action never moves it. <b>Raise ask</b> is the Ask contract access on demand added (<code>about: canvas-action</code>). The service's side is <code>CoWork.Contracts/CanvasProtocol.cs</code> (version 1), and <code>examples/canvas-services/forge</code> is the service that merges here, against a stub forge (<code>tests/e2e/canvas-services.mjs</code>).</li>
+    <li>The same design in the architecture model: <code>contexts/artifacts.c4</code>, flow <i>canvasServiceFlow</i> in <code>views.c4</code>. The other board: <code>canvas-frame-kind.html</code>.</li>
   </ul>
 </section>
 

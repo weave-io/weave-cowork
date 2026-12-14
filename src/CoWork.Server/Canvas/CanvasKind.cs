@@ -5,7 +5,7 @@ namespace CoWork.Server;
 // The canvas registry (docs/architecture/model/contexts/artifacts.c4): every canvas kind is a declaration, drawn one of three ways (built-in,
 // frame or service), behind one interface, ICanvasKind, which the canvas commands ask about a kind. It holds no state. Built in: Artifact
 // (ArtifactCanvas). Frame kinds come from canvas packages (FrameCanvas, CanvasPackages: Plan ships with CoWork); service kinds come with the
-// canvas protocol (slice 5 of proposals/pluggable-canvas.c4).
+// canvas protocol (ServiceCanvas, in Canvas/CanvasServices.cs).
 
 /// <summary>How one file type shows in an artifact canvas: its id (the artifact's stored <c>kind</c>: html, markdown, …), what it is in
 /// words ("page") and the file extensions it takes.</summary>
