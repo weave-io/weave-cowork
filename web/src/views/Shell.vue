@@ -42,6 +42,7 @@ import WhereAgentsRun from '../components/modals/WhereAgentsRun.vue'
 import CanvasPackages from '../components/modals/CanvasPackages.vue'
 import Connections from '../components/modals/Connections.vue'
 import ServerSettings from '../components/modals/ServerSettings.vue'
+import ModelProviderDialog from '../components/modals/ModelProviderDialog.vue'
 import ArtifactPage from '../components/artifacts/ArtifactPage.vue'
 import { canvasOpenFor } from '../artifacts'
 import { ResizeHandle } from '@/components/ui/resize-handle'
@@ -232,6 +233,7 @@ async function send(text: string) {
       <CanvasPackages v-if="store.modal?.name === 'canvas-packages'" />
       <Connections v-if="store.modal?.name === 'connections'" :just-added="store.modal.props?.justAdded" :error="store.modal.props?.error" />
       <ServerSettings v-if="store.modal?.name === 'server-settings'" />
+      <ModelProviderDialog v-if="store.modal?.name === 'model-provider'" :id="store.modal.props?.id" />
     </div>
     </div>
   </TooltipProvider>

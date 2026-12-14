@@ -62,6 +62,10 @@ model {
         setup = part 'Setup command' {
           description "in a sandbox: the project's setup command, once per thread"
         }
+        profiles = part 'Pointing a harness at the gateway' {
+         
+          description "in a sandbox, by profile: OpenCode's config with the cowork provider (GatewayConfig.WriteOpenCode, today), or Claude Code's environment, ANTHROPIC_BASE_URL at 127.0.0.1:3129/gateway and ANTHROPIC_AUTH_TOKEN a placeholder that server.sock replaces, with its small model set to the agent's model"
+        }
       }
 
       workspaces = part 'Workspaces' {

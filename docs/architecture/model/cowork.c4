@@ -176,4 +176,32 @@ model {
   cowork.events.importer -> cowork.events.inlineProjections 'synthetic events, once, then projected'
   cowork.events.upcasting -> cowork.events.inlineProjections 'every event read'
   cowork.events.upcasting -> cowork.events.asyncProjections 'every event read'
+  cowork.web.adminScreens -[contract]-> cowork.sandboxing.gateway.providers.addProvider 'model providers' {
+   
+    technology 'HTTP GET, POST /api/settings/models/providers; POST …/check (the dialog, nothing saved); PUT …/{id}; POST …/{id}/check; DELETE …/{id}; PUT /api/settings/models kept as an alias'
+    description 'ModelProviderAdded, ModelProviderEdited, ModelProviderChecked, ModelProviderRemoved. The key goes in once and never comes back; the list shows only its last four characters.'
+  }
+  cowork.web.adminScreens -> cowork.sandboxing.gateway.providers.modelsSettings 'Server settings → Models'
+  cowork.web.adminScreens -> cowork.sandboxing.gateway.providers.forHarness 'Add a team agent: harness, provider, model'
+  cowork.web.adminScreens -> cowork.agents.harnessProfiles 'Add a team agent: which harnesses'
+  cowork.sandboxing.gateway.providers.addProvider -> cowork.sandboxing.gateway.kinds 'Check(), Models()'
+  cowork.sandboxing.gateway.providers.addProvider -> cowork.sandboxing.gateway.secrets 'its key, encrypted, in the same transaction'
+  cowork.sandboxing.gateway.providers.addProvider -> cowork.events 'ModelProviderAdded, ModelProviderEdited, ModelProviderChecked, ModelProviderRemoved'
+  cowork.events.inlineProjections -> cowork.sandboxing.gateway.providers.modelsSettings 'model-provider-{id}'
+  cowork.events.inlineProjections -> cowork.sandboxing.gateway.providers.forHarness 'model-provider-{id}'
+  cowork.events.inlineProjections -> cowork.sandboxing.gateway.providers.agentModels 'AgentCreated, AgentEdited, AgentRemoved'
+  cowork.agents.agentList.addAgent -> cowork.agents.harnessProfiles 'a known profile?'
+  cowork.agents.agentList.addAgent -> cowork.sandboxing.gateway.providers.forHarness 'does this provider serve its API, with this model?'
+  harness -[contract]-> cowork.sandboxing.gateway.messagesApi 'model calls, Anthropic shape (sandboxes only)' {
+   
+    technology 'Anthropic messages: POST /gateway/v1/messages, /gateway/v1/messages/count_tokens'
+    description 'The thread token as a bearer (ANTHROPIC_AUTH_TOKEN), added by server.sock on the pool host. 401, 402 budget_exceeded, 503 no provider, in Anthropic’s error shape.'
+  }
+  cowork.sandboxing.gateway.messagesApi -> cowork.sandboxing.gateway.tokenCheck 'the thread token'
+  cowork.sandboxing.gateway.upstream -> cowork.sandboxing.gateway.providers.agentModels "the agent's provider and model"
+  cowork.sandboxing.gateway.upstream -> cowork.sandboxing.gateway.kinds 'Forward(), in the API the call came in'
+  cowork.sandboxing.gateway.kinds -> cowork.sandboxing.gateway.secrets "that provider's key"
+  cowork.sandboxing.gateway.kinds -> modelProvider 'messages or chat/completions, with that provider’s key'
+  cowork.sandboxing.sandboxes.scheduler -> cowork.agents.harnessProfiles "the agent's profile: template and the gateway API"
+  cowork.runners.adapter.profiles -> cowork.runners.adapter.harnessProcess 'the environment or config for its profile'
 }

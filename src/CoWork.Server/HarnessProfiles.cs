@@ -2,8 +2,9 @@ namespace CoWork.Server;
 
 /// <summary>What the server knows of one harness a team agent can run (Agents): its name, its sandbox template (the image a pool starts, the
 /// command the runner inside starts) and the gateway APIs it speaks. How to point the harness at the gateway is the runner's (rule 1).</summary>
+/// <param name="Harness">The harness's name without its version, as a reply says what answered it ("Claude Code"); none for your own image.</param>
 /// <param name="OwnImage">"Your own image": the admin gives the image and the harness command, and it speaks OpenAI's chat API, as before.</param>
-public sealed record HarnessProfile(string Id, string Label, string Image, string[] Command, string[] Apis, bool OwnImage = false);
+public sealed record HarnessProfile(string Id, string Label, string? Harness, string Image, string[] Command, string[] Apis, bool OwnImage = false);
 
 /// <summary>
 /// The built-in harness profiles (decided 14 December 2026, mockups/cowork/model-providers.html step 7): OpenCode 2.4.1 (any model provider), Claude
@@ -18,9 +19,9 @@ public static class HarnessProfiles
 
     public static readonly HarnessProfile[] All =
     [
-        new(OpenCode, "OpenCode 2.4.1", Sandboxes.DefaultImage, ["opencode", "acp"], [GatewayApis.OpenAiChat, GatewayApis.AnthropicMessages]),
-        new(ClaudeCode, $"Claude Code {ClaudeCodeVersion}", $"cowork-sandbox-claude-code:{ClaudeCodeVersion}", ["claude-agent-acp"], [GatewayApis.AnthropicMessages]),
-        new(OwnImage, "Your own image", "", [], [GatewayApis.OpenAiChat], OwnImage: true),
+        new(OpenCode, "OpenCode 2.4.1", "OpenCode", Sandboxes.DefaultImage, ["opencode", "acp"], [GatewayApis.OpenAiChat, GatewayApis.AnthropicMessages]),
+        new(ClaudeCode, $"Claude Code {ClaudeCodeVersion}", "Claude Code", $"cowork-sandbox-claude-code:{ClaudeCodeVersion}", ["claude-agent-acp"], [GatewayApis.AnthropicMessages]),
+        new(OwnImage, "Your own image", null, "", [], [GatewayApis.OpenAiChat], OwnImage: true),
     ];
 
     public static HarnessProfile? Find(string? id) => All.FirstOrDefault(p => p.Id == id);

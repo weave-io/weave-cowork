@@ -12,7 +12,7 @@ and automations a flow has. The diff shows which parts and contracts change. Eac
 | [canvas-workspace-kinds.html](canvas-workspace-kinds.html) | researcher opens Changes on its worktree and Preview of its dev server; Rosa and Sam see the diff follow its edits and use the running page; its runner stops | `pluggableCanvas` (slice 4) | built 13 December 2026 |
 | [access-on-demand.html](access-on-demand.html) | builder needs a repository it doesn't have: it asks, Rosa allows it, it clones and pushes, and the access ends with the task | `accessOnDemand` | decided 13 December 2026, tool scope 14 December 2026; built: git on demand (slice 3) and outside tools (slice 4); the pool's mirror later |
 | [version-and-updates.html](version-and-updates.html) | main moves, the single-host updater fails and goes back, Alex sees why; the server starts on a new version; Rosa's runner and pool-01 say theirs | `versionAndUpdates` | decided 14 December 2026, not built |
-| [model-providers.html](model-providers.html) | Alex adds Lumen Labs' Anthropic key, makes reviewer a team agent on Claude Code with it, and Rosa reads its answer, the call counted against her thread | `modelProviders` | decided 14 December 2026 (slice 1 of harness sign-in), not built |
+| [model-providers.html](model-providers.html) | Alex adds Lumen Labs' Anthropic key, makes reviewer a team agent on Claude Code with it, and Rosa reads its answer, the call counted against her thread | `modelProviders` (applied, removed) | built 14 December 2026 (slice 1 of harness sign-in) |
 
 ## How a board is laid out
 

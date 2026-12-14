@@ -12,7 +12,7 @@
 // it → pool-01 runs again and Sam's sandbox resumes there. Starts its own server (default port 5884). Everything it makes in podman carries the pool's
 // label and is removed by that label at the end.
 //   node tests/live/phase9.mjs          (screenshots go to docs/screens/brief7/)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, threadMenuText } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, threadMenuText, setModels, ownImage } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
@@ -126,9 +126,9 @@ try {
 
   // --- 2. Server settings → Models: GitHub Copilot signed in on this machine; a short idle time for the check ---
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
-  await a.click('[data-testid=provider-copilot]'); await a.click('[data-testid=save-models]'); await a.waitForSelector('[data-testid=models-saved]')
+  await setModels(a)
   await a.fill('[name=idleSeconds]', String(IDLE)); await a.click('[data-testid=save-idle]'); await a.waitForSelector('[data-testid=idle-saved]')
-  expect(sql("select value from settings where key='model_provider'")[0][0] === 'github-copilot' && sql("select value from settings where key='sandbox_idle_seconds'")[0][0] === String(IDLE),
+  expect(sql("select kind from model_providers where id=1")[0][0] === 'github-copilot' && sql("select value from settings where key='sandbox_idle_seconds'")[0][0] === String(IDLE),
     `Server settings: models from GitHub Copilot on this machine, sandboxes stop after ${IDLE} s idle`)
   await shots(a, '2-server-settings')
   await a.keyboard.press('Escape')
@@ -138,9 +138,9 @@ try {
   await a.click('[data-testid=runs-on-pool]')
   await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Reads the code and the web, and compares options')
   await a.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Answer in at most two short sentences. Read files with your read tool; never run shell commands.')
-  expect(await a.inputValue('[name=image]') === 'cowork-sandbox-opencode:2.4.1' && await a.inputValue('[name=model]') === 'claude-haiku-4.5' && await a.inputValue('[name=harness]') === 'opencode acp',
-    'Runs on: a pool, with the image cowork-sandbox-opencode:2.4.1, opencode acp and claude-haiku-4.5 through the gateway')
-  await a.fill('[name=image]', IMAGE)            // the check's own build of the image, never the trial's tag
+  expect(await a.isVisible('[data-testid="harness-opencode-2.4.1"]') && await a.isVisible('[data-testid=harness-claude-code]') && await a.isVisible('[data-testid=harness-own-image]'),
+    'Runs on: a pool, with a harness to pick: OpenCode 2.4.1, Claude Code or your own image')
+  await ownImage(a, IMAGE)                       // the check's own build of the image, never the trial's tag
   await shots(a, '3-new-template')
   await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]')
   expect(sql("select placement, image, model from agents a join members m on m.id=a.member_id where m.handle='researcher'")[0].join() === `pool,${IMAGE},claude-haiku-4.5`

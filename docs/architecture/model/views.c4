@@ -490,4 +490,57 @@ views {
     cowork.tools.canvasActTool -> cowork.artifacts.canvases.actionsToRun 'the outcome'
     cowork.tools.canvasActTool -> harness 'the tool result: "Merged pull request 42 into main."'
   }
+
+  dynamic view addModelProvider {
+    title 'Alex adds a model provider'
+    description 'Alex adds Lumen Labs’ Anthropic key in Server settings → Models; CoWork checks it and lists its models.'
+    person -> cowork.web.adminScreens 'Alex: Add a model provider, Anthropic, the key'
+    cowork.web.adminScreens -> cowork.sandboxing.gateway.providers.addProvider 'POST /api/settings/models/providers'
+    cowork.sandboxing.gateway.providers.addProvider -> cowork.sandboxing.gateway.kinds 'Anthropic: Check(), Models()'
+    cowork.sandboxing.gateway.kinds -> modelProvider 'GET /v1/models with the key'
+    cowork.sandboxing.gateway.providers.addProvider -> cowork.sandboxing.gateway.secrets 'the key, encrypted'
+    cowork.sandboxing.gateway.providers.addProvider -> cowork.events 'ModelProviderAdded, ModelProviderChecked, in model-provider-2'
+    cowork.events.inlineProjections -> cowork.sandboxing.gateway.providers.modelsSettings 'Lumen Labs Anthropic: works, 14 models'
+    cowork.web.adminScreens -> cowork.sandboxing.gateway.providers.modelsSettings 'what Alex sees: never the key'
+  }
+
+  dynamic view teamAgentOnClaudeCode {
+    title 'A reply to a team agent on Claude Code'
+    description 'reviewer runs Claude Code with Lumen Labs’ Anthropic key; Rosa asks it in #checkout-app.'
+    cowork.conversation.dispatcher.pump -> cowork.sandboxing.sandboxes.scheduler 'no sandbox yet: Ensure()'
+    cowork.sandboxing.sandboxes.scheduler -> cowork.agents.harnessProfiles 'claude-code: cowork-sandbox-claude-code:2.1.341, Anthropic messages'
+    cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.pools.poolHub 'CreateSandbox, its template names the profile'
+    cowork.sandboxing.pools.poolHub -> cowork.sandboxing.poolProcess.poolLink 'over the pool protocol'
+    cowork.sandboxing.poolProcess.poolLink -> cowork.sandboxing.poolProcess.startSandbox 'podman run cowork-sandbox-claude-code'
+    cowork.sandboxing.poolProcess.startSandbox -> cowork.runners.runner 'cowork-runner sandbox, no secret inside'
+    cowork.runners.runner -> cowork.runners.adapter.profiles 'claude-code: ANTHROPIC_BASE_URL, a placeholder token'
+    cowork.runners.adapter.profiles -> cowork.runners.adapter.harnessProcess 'claude-agent-acp'
+    cowork.runners.adapter -> harness 'session/prompt'
+    harness -> cowork.sandboxing.gateway.messagesApi 'POST /gateway/v1/messages; server.sock adds the thread token'
+    cowork.sandboxing.gateway.messagesApi -> cowork.sandboxing.gateway.tokenCheck 'which thread?'
+    cowork.sandboxing.gateway.tokenCheck -> cowork.sandboxing.gateway.budgetCheck 'under budget?'
+    cowork.sandboxing.gateway.budgetCheck -> cowork.sandboxing.gateway.upstream 'yes'
+    cowork.sandboxing.gateway.upstream -> cowork.sandboxing.gateway.providers.agentModels 'reviewer: Lumen Labs Anthropic, claude-sonnet-5-5'
+    cowork.sandboxing.gateway.upstream -> cowork.sandboxing.gateway.kinds 'Anthropic: Forward()'
+    cowork.sandboxing.gateway.kinds -> modelProvider 'POST /v1/messages with the key, streamed back'
+    cowork.sandboxing.gateway.upstream -> cowork.sandboxing.gateway.usage 'input and output tokens'
+    cowork.sandboxing.gateway.usage -> cowork.events 'ModelUsageRecorded, in thread-42'
+  }
+
+  view modelProvidersParts {
+    title 'Model providers: the parts'
+    description 'Several model providers, each of one kind; the gateway speaking Anthropic’s messages API beside OpenAI’s chat API; harness profiles, and how the runner points each harness at the gateway (docs/build/model-providers.md).'
+    include
+      cowork.web.adminScreens,
+      cowork.sandboxing.gateway.*,
+      cowork.sandboxing.gateway.providers.*,
+      cowork.agents.harnessProfiles,
+      cowork.agents.agentList.addAgent,
+      cowork.runners.adapter.profiles,
+      cowork.runners.adapter.harnessProcess,
+      cowork.sandboxing.sandboxes.scheduler,
+      harness,
+      modelProvider,
+      cowork.events.inlineProjections
+  }
 }

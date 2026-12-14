@@ -217,3 +217,52 @@ public class AnthropicMessagesGatewayTests
         Assert.Equal(("model", "claude-sonnet-5-5", false), (model.GetProperty("type").GetString(), model.GetProperty("id").GetString(), models.GetProperty("has_more").GetBoolean()));
     }
 }
+
+/// <summary>
+/// The reply that ends a team agent's turn says, in small type, which harness answered and whose models it used: "Claude Code ·
+/// claude-sonnet-5-5 · 2k tokens" (step 6 of mockups/cowork/model-providers.html).
+/// </summary>
+public class ReplyTurnUsageTests
+{
+    /// <summary>reviewer (the researcher, on Claude Code with Own proxy) answers Rosa after one model call, and ends its turn.</summary>
+    static async Task<(TeamAgentWorld W, FakeAnthropic Up, FakeSandbox Box, long Thread)> AClaudeCodeReply()
+    {
+        var w = await TeamAgentWorld.ResearcherInCheckoutApp();
+        var up = await FakeAnthropic.Start(ModelProviderBuilders.ProxyKey);
+        var proxy = await w.Alex.AddsAnAnthropicCompatibleProvider(up);
+        (await w.Alex.Http.PutAsJsonAsync($"/api/agents/{w.ResearcherId}", new { harnessProfile = "claude-code", modelProviderId = proxy, model = "claude-sonnet-5-5" })).EnsureSuccessStatusCode();
+        var (thread, spec, box) = await w.ASandboxInATurn(w.Rosa, "@researcher what does roundTax do?");
+        var call = new HttpRequestMessage(HttpMethod.Post, "/gateway/v1/messages?beta=true")
+        { Content = JsonContent.Create(new { model = "claude-sonnet-5-5", max_tokens = 64, stream = true, messages = new[] { new { role = "user", content = "hi" } } }) };
+        await (await w.App.ClientWith(spec.ThreadToken).SendAsync(call)).Content.ReadAsStringAsync();
+        await Wait.Until(() => w.Count("SELECT COUNT(*) FROM events WHERE type='ModelUsageRecorded'") == 1, "the usage");
+        await box.Say("It rounds to the cent."); await box.End();
+        await Wait.Until(() => w.Count("SELECT COUNT(*) FROM events WHERE type='TurnEnded'") == 1, "the turn's end");
+        return (w, up, box, thread);
+    }
+
+    static async Task<JsonElement> TheReply(TeamAgentWorld w, long thread) =>
+        (await w.Rosa.Http.GetFromJsonAsync<JsonElement>($"/api/threads/{thread}")).GetProperty("replies").EnumerateArray().Last(r => r.GetProperty("kind").GetString() == "text");
+
+    [Fact]
+    public async Task Reply_ThatEndsATeamAgentsTurn_SaysTheHarnessTheModelAndTheTokens()
+    {
+        var (w, up, box, thread) = await AClaudeCodeReply();
+        await using var _ = w; await using var __ = up; await using var ___ = box;
+
+        var usage = (await TheReply(w, thread)).GetProperty("turnUsage");
+
+        Assert.Equal(("Claude Code", "claude-sonnet-5-5", 2160), (usage.GetProperty("harness").GetString(), usage.GetProperty("model").GetString(), usage.GetProperty("tokens").GetInt32()));
+    }
+
+    [Fact]
+    public async Task Post_ThatStartedTheThread_SaysNothingAboutModels()
+    {
+        var (w, up, box, thread) = await AClaudeCodeReply();
+        await using var _ = w; await using var __ = up; await using var ___ = box;
+
+        var root = (await w.Rosa.Http.GetFromJsonAsync<JsonElement>($"/api/threads/{thread}")).GetProperty("root");
+
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("turnUsage").ValueKind);
+    }
+}

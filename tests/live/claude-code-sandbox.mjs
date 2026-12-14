@@ -1,13 +1,14 @@
 // Live check: a team agent on Claude Code in a real sandbox (docs/build/model-providers.md, PR 3). A real server (default port 5887) with Dex,
 // a real pool (`cowork-runner pool`, rootless podman), the cowork-sandbox-claude-code template (Claude Code through its ACP adapter), and a real
-// Anthropic-compatible provider. Alex adds the provider and makes reviewer a team agent on Claude Code with it; Rosa mentions reviewer in
+// Anthropic-compatible provider. Alex adds the provider in Server settings → Models (a wrong key first: refused, nothing saved) and makes reviewer
+// a team agent on Claude Code with it in Add a team agent, where the provider from before (OpenAI's API only) is greyed; Rosa mentions reviewer in
 // #checkout-app; the pool starts reviewer's sandbox from the Claude Code template, and Claude Code answers through CoWork's gateway with a token
 // for that thread only. The call is counted against Rosa's thread, and the provider's key never enters the sandbox.
 //   ANTHROPIC_COMPATIBLE_KEY=… PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/claude-code-sandbox.mjs
-// Build the image first (deploy/sandbox/build.sh --claude-code); CLAUDE_CODE_IMAGE names another. ANTHROPIC_COMPATIBLE_URL (default
+// Build the image first (deploy/sandbox/build.sh --claude-code). ANTHROPIC_COMPATIBLE_URL (default
 // http://127.0.0.1:8317) and ANTHROPIC_COMPATIBLE_KEY (never printed); MODEL (default claude-haiku-4-5-20251001). Screenshots go to
 // docs/screens/model-providers/ (SHOTS_DIR moves them).
-import { launch, person, expect, ok, setUp, ssoJoin, SSO_ENV } from './lib.mjs'
+import { launch, person, expect, ok, setUp, ssoJoin, setModels, SSO_ENV } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -21,7 +22,6 @@ const DB = `${DIR}/data/cowork.db`
 const SHOTS = (process.env.SHOTS_DIR ?? new URL('../../docs/screens/model-providers/', import.meta.url).pathname).replace(/\/?$/, '/')
 const SERVER = `${REPO}/src/CoWork.Server/bin/Debug/net10.0/CoWork.Server.dll`
 const RUNNER = `${REPO}/src/CoWork.Runner/bin/Debug/net10.0/cowork-runner.dll`
-const IMAGE = process.env.CLAUDE_CODE_IMAGE ?? 'cowork-sandbox-claude-code:2.1.341'
 const PROVIDER = process.env.ANTHROPIC_COMPATIBLE_URL ?? 'http://127.0.0.1:8317'
 const KEY = process.env.ANTHROPIC_COMPATIBLE_KEY
 const MODEL = process.env.MODEL ?? 'claude-haiku-4-5-20251001'
@@ -87,12 +87,42 @@ try {
   await a.keyboard.press('Escape')
   ok('pool-01 is online')
 
-  const provider = (await api('POST', '/settings/models/providers', { kind: 'anthropic-compatible', name: 'Own proxy', baseUrl: PROVIDER, apiKey: KEY })).body.provider
-  expect(provider?.works, `Alex adds the provider, and it works (${provider?.models?.length} models)`)
-  const made = await api('POST', '/agents', { handle: 'reviewer', about: 'Reviews the checkout app', placement: 'pool', harnessProfile: 'claude-code', image: IMAGE,
-    instructions: 'You are reviewer, on the Lumen Labs checkout app. Answer in one short sentence. Read files with your read tool; never run shell commands.',
-    modelProviderId: provider.id, model: MODEL })
-  expect(made.status === 200, `reviewer is a team agent on Claude Code with ${MODEL} from Own proxy`)
+  // the one provider set before there were several: OpenAI's chat API only (invented, never called)
+  await setModels(a, { kind: 'openai-compatible', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-or-v1-invented-0000a21c' })
+  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
+  await a.click('[data-testid=add-model-provider]')
+  await a.click('[data-kind=anthropic-compatible]')
+  await a.fill('[name=providerName]', 'Own proxy'); await a.fill('[name=providerUrl]', PROVIDER); await a.fill('[name=providerKey]', 'sk-not-the-key-0000Hnhv')
+  await a.click('[data-testid=check-provider-dialog]'); await a.waitForSelector('[data-testid=check-fails]', { timeout: 40000 })
+  expect(/said 401/.test(await a.textContent('[data-testid=check-fails]')), 'a wrong key: "It didn\'t work", in the provider\'s words, and nothing saved')
+  await shots(a, 'add-provider-fails')
+  await a.fill('[name=providerKey]', KEY)
+  await a.click('[data-testid=check-provider-dialog]'); await a.waitForSelector('[data-testid=check-works]', { timeout: 40000 })
+  expect(/Claude Code and OpenCode can use it/.test(await a.textContent('[data-testid=check-works]')), 'the real key: "It works", and Claude Code and OpenCode can use it')
+  await shots(a, 'add-provider-works')
+  await a.click('[data-testid=save-provider]')
+  await a.waitForSelector('[data-provider="Own proxy"] [data-testid=provider-works]')
+  expect(await a.isVisible('[data-provider="openrouter.ai"]') && await a.isVisible('[data-testid=provider-from-before]'), 'Server settings → Models lists Own proxy, working, and the provider from before')
+  await shots(a, 'models-list')
+  await a.keyboard.press('Escape')
+  const provider = { id: sql("select id from model_providers where name='Own proxy'")[0][0] }
+
+  // Add a team agent: Claude Code, its models from Own proxy (the provider from before is greyed: only OpenAI's API), one of its models
+  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]')
+  await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reviews the checkout app')
+  await a.fill('[name=instructions]', 'You are reviewer, on the Lumen Labs checkout app. Answer in one short sentence. Read files with your read tool; never run shell commands.')
+  await a.click('[data-testid=harness-claude-code]')
+  await a.click('[data-testid=model]'); await a.click(`[role=option]:has-text("${MODEL}")`)
+  await a.click('[data-testid=models-from]')
+  const greyed = await a.getAttribute('[role=option][data-provider="openrouter.ai"]', 'data-disabled')
+  expect(greyed !== null && /only OpenAI's API/.test(await a.textContent('[role=option][data-provider="openrouter.ai"]')), "the provider from before is shown greyed for Claude Code: only OpenAI's API")
+  await shots(a, 'team-agent-claude-code')
+  await a.click('[role=option][data-provider="Own proxy"]')
+  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
+  const agentId = sql("select id from members where handle='reviewer'")[0][0]
+  expect(sql(`select harness_profile, image from agents where member_id=${agentId}`)[0].join(' ') === 'claude-code cowork-sandbox-claude-code:2.1.341',
+    `reviewer is a team agent on Claude Code with ${MODEL} from Own proxy`)
+  const made = { body: { agentId } }
   const project = (await api('POST', '/projects', { name: 'Checkout app', about: 'Cart, payment and refunds', memberIds: [rosa],
     folder: { kind: 'repository', name: 'checkout-app', url: BARE, branch: 'main' }, channels: [{ name: 'checkout-app', kind: 'text' }] })).body
   expect((await api('PUT', `/projects/${project.id}/agents/${made.body.agentId}`, { takesWorkFrom: 'members' })).status === 200, 'and enabled in Checkout app')
@@ -123,6 +153,9 @@ try {
     'Claude Code in the sandbox has the gateway on the pool socket and a token the pool host replaces')
 
   await r.waitForFunction(() => /idle/.test(document.querySelector('[data-testid=thread-panel] [data-testid=agent-status]')?.textContent ?? ''), null, { timeout: 30000 }).catch(() => {})
+  const line = await r.waitForSelector('[data-testid=thread-panel] [data-testid=turn-usage]', { timeout: 30000 })
+  const said = (await line.textContent()).trim()
+  expect(said.startsWith(`Claude Code · ${MODEL} · `) && /tokens$/.test(said), `under reviewer's reply, in small type: "${said}"`)
   await shots(r, 'claude-code-in-a-thread')
   console.log('\nCLAUDE CODE SANDBOX LIVE CHECK PASSED')
 } catch (e) {

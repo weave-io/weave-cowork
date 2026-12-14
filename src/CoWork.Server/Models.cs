@@ -56,6 +56,10 @@ public class PostRow
     public bool HasThread { get; set; }
     /// <summary>The id the author's browser gave the message before sending it (null for agents' posts and older ones).</summary>
     public string? ClientId { get; set; }
+    /// <summary>The reply that ends a team agent's turn: what the turn used through the gateway, the model it asked for, and the agent's harness.</summary>
+    public long? TurnTokens { get; set; }
+    public string? TurnModel { get; set; }
+    public string? AuthorProfile { get; set; }
 }
 
 public static class Q
@@ -74,8 +78,12 @@ public static class Q
 
     public const string PostSelect = @"
         SELECT p.*, (SELECT COUNT(*) FROM posts r WHERE r.thread_id = p.id AND r.kind = 'text' AND r.deleted = 0) AS reply_count,
-               (SELECT COUNT(*) FROM threads t WHERE t.root_id = p.id) AS has_thread
-        FROM (SELECT * FROM posts WHERE deleted = 0) p";
+               (SELECT COUNT(*) FROM threads t WHERE t.root_id = p.id) AS has_thread,
+               mu.prompt_tokens + mu.completion_tokens AS turn_tokens, mu.model AS turn_model, a.harness_profile AS author_profile
+        FROM (SELECT * FROM posts WHERE deleted = 0) p
+        LEFT JOIN model_usage mu ON p.turn IS NOT NULL AND mu.thread_id = p.thread_id AND mu.agent_id = p.author_id AND mu.turn = p.turn
+          AND p.id = (SELECT MAX(q.id) FROM posts q WHERE q.thread_id = p.thread_id AND q.turn = p.turn AND q.kind = 'text' AND q.deleted = 0)
+        LEFT JOIN agents a ON mu.thread_id IS NOT NULL AND a.member_id = p.author_id";
 
     public static PostRow? Post(SqliteConnection c, long id) =>
         c.QueryFirstOrDefault<PostRow>(PostSelect + " WHERE p.id=@id", new { id });
@@ -92,6 +100,8 @@ public static class Q
         threadAgents,
         threadStatus,           // a thread's root: where its work stands (starting, working, waiting, done)
         threadTitle,            // a thread's root: the thread's title (brief 8)
+        // the reply that ends a team agent's turn: which harness answered, with which model, and what the turn used ("Claude Code · claude-sonnet-5-5 · 41k tokens")
+        turnUsage = p.TurnTokens is > 0 ? new { harness = HarnessProfiles.Find(p.AuthorProfile)?.Harness, model = p.TurnModel, tokens = p.TurnTokens } : null,
     };
 
     public static List<string> ThreadAgentHandles(SqliteConnection c, long threadId) =>

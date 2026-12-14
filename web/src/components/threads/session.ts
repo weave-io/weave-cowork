@@ -1,5 +1,5 @@
 import { memberById } from '../../store'
-import type { ThreadAgent } from '../../types'
+import type { ThreadAgent, TurnUsage } from '../../types'
 
 // What a thread's header and the line under its composer say about each agent's harness session: where it works, whether it's online and
 // what it's doing. Shared by the session line, the workspace button and the thread's ⋯ menu.
@@ -60,3 +60,13 @@ export function replyPlaceholder(agents: ThreadAgent[]): string {
   if (!working.length) return 'Reply in thread…'
   return working.length === 1 ? `Queue a reply for when ${working[0].handle} finishes…` : 'Queue a reply for when they finish…'
 }
+
+/** 41,234 → "41k tokens", 1,520 → "1.5k tokens", 820 → "820 tokens": how much a turn used, at a glance */
+export function tokensShort(n: number): string {
+  if (n < 1000) return `${n} tokens`
+  const k = n / 1000
+  return `${k < 10 ? Math.round(k * 10) / 10 : Math.round(k)}k tokens`
+}
+
+/** Under the reply that ends a team agent's turn: "Claude Code · claude-sonnet-5-5 · 41k tokens" (what answered, and whose models it used) */
+export const turnUsageLine = (u: TurnUsage) => [u.harness, u.model, tokensShort(u.tokens)].filter(Boolean).join(' · ')

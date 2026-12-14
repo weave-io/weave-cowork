@@ -10,6 +10,7 @@ model {
   cowork.conversation.refusals -[crossing]-> cowork.projects.projectList.roles 'Refusals reads project_members for the leads it names, projects for their names'
   cowork.conversation.posts -[crossing]-> cowork.projects.projectList 'the channel_audience view joins project_members, project_agents'
   cowork.conversation.threads.threadStatus -[crossing]-> cowork.sandboxing.sandboxes 'reads sandboxes, pools'
+  cowork.conversation.posts -[crossing]-> cowork.sandboxing.sandboxes.cards "the reply that ends a team agent's turn joins model_usage, and agents for its harness profile, to say what answered (Q.PostSelect)"
 
   // Identity holding other contexts' rules and rows
   cowork.identity.access.projectRoles -[crossing]-> cowork.projects.projectList.roles 'reads project_members'
@@ -29,6 +30,8 @@ model {
   cowork.sandboxing.sandboxes.cards -[crossing]-> cowork.projects.budgets 'SandboxProjection writes project_network, budgets, the setup command and pause'
   cowork.sandboxing.gateway -[crossing]-> cowork.projects.projectList.roles 'reads project_members for the leads'
   cowork.projects.budgets.check -[crossing]-> cowork.sandboxing.sandboxes.cards 'reads model_usage, project_usage'
+  cowork.agents.agentList.addAgent -[crossing]-> cowork.sandboxing.gateway.providers 'Misfit() reads model_providers: does the provider serve an API the harness speaks, and list the model?'
+  cowork.sandboxing.sandboxes.scheduler -[crossing]-> cowork.agents.harnessProfiles "the sandbox's template reads agents.harness_profile and image (Sandboxes.Template)"
 
   // Artifacts
   cowork.artifacts.artifactList -[crossing]-> cowork.conversation.threads.threadProjection 'ArtifactProjection inserts posts'

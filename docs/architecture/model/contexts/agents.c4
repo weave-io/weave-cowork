@@ -30,6 +30,10 @@ model {
       activity = part 'Activity' {
         description 'turns, tool calls, failures, connections; async projection (ActivityProjection.cs)'
       }
+      harnessProfiles = part 'Harness profiles' {
+       
+        description 'what the server knows of a harness (HarnessProfiles.cs, GET /api/agents/harness-profiles): its id (opencode-2.4.1, claude-code, own-image), its sandbox template (cowork-sandbox-claude-code:2.1.341 …), the gateway APIs it speaks. A team agent picks one instead of typing an image and a command; one from before is OpenCode 2.4.1 on CoWork’s template, else its own image'
+      }
     }
   }
 

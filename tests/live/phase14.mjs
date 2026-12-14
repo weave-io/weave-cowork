@@ -10,7 +10,7 @@
 // where to write it instead and shows it from its workspace.
 // Starts its own server (default port 5888). Everything in podman carries the pool's label and is removed by it at the end.
 //   node tests/live/phase14.mjs          (screenshots go to docs/screens/brief10/)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -117,10 +117,10 @@ try {
   await a.waitForSelector('[data-testid=pool-connected]', { timeout: 30000 }); await a.keyboard.press('Escape')
   poolKey = /labels cowork\.pool=(\S+);/.exec(pool.log)?.[1]
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
-  await a.click('[data-testid=provider-copilot]'); await a.click('[data-testid=save-models]'); await a.waitForSelector('[data-testid=models-saved]')
+  await setModels(a)
   await a.keyboard.press('Escape')
   // instructions that don't say where files go: the tool's own description has to
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]'); await a.fill('[name=image]', IMAGE)
+  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]'); await ownImage(a, IMAGE)
   await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Researches and writes reports')
   await a.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Be brief in chat. When someone asks for a report, make it an HTML page and show it to them with CoWork\'s cowork_show tool. Never look anything up on the internet; make up plausible figures when asked.')
   await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')

@@ -7,7 +7,7 @@
 // while it's away: the resume says it started afresh. Starts its own server (default port 5889) in ~/.cache/cowork-pool-offline, with a
 // 15 s grace period (COWORK_POOL_GRACE_SECONDS; 30 s unless set) so the run stays short.
 //   node tests/live/pool-offline.mjs        (screenshots go to docs/screens/pool-offline/; REPO=<another checkout> runs that checkout's build)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -91,12 +91,12 @@ try {
   await a.waitForSelector('[data-testid=pool-connected]', { timeout: 30000 }); await connected('pool-01')
   await a.keyboard.press('Escape')
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
-  await a.click('[data-testid=provider-copilot]'); await a.click('[data-testid=save-models]'); await a.waitForSelector('[data-testid=models-saved]')
+  await setModels(a)
   await a.keyboard.press('Escape')
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]')
   await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Reads the code')
   await a.fill('[name=instructions]', 'You are researcher. Read files with your read tool, one at a time as asked; never run shell commands. Answer in two short sentences.')
-  await a.fill('[name=image]', SANDBOX_IMAGE)
+  await ownImage(a, SANDBOX_IMAGE)
   await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
   await a.click('[data-testid=new-project]')
   await a.fill('[name=projectName]', 'Checkout app'); await a.fill('[name=about]', 'Cart and payment')

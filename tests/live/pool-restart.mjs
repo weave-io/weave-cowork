@@ -4,7 +4,7 @@
 // again (`cowork-runner pool run`) and says hello with nothing running → the server asks it to create the sandbox again with a new thread
 // token → one container runs and researcher answers her message. Starts its own server (default port 5882) in ~/.cache/cowork-pool-restart.
 //   node tests/live/pool-restart.mjs        (screenshots go to docs/screens/pool-restart/; REPO=<another checkout> runs that checkout's build)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -74,12 +74,12 @@ try {
   poolKey = /labels cowork\.pool=(\S+);/.exec(pool.log)?.[1]
   await a.keyboard.press('Escape')
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
-  await a.click('[data-testid=provider-copilot]'); await a.click('[data-testid=save-models]'); await a.waitForSelector('[data-testid=models-saved]')
+  await setModels(a)
   await a.keyboard.press('Escape')
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]')
   await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Reads the code')
   await a.fill('[name=instructions]', 'You are researcher. Answer in one short sentence. Read files with your read tool; never run shell commands.')
-  await a.fill('[name=image]', IMAGE)
+  await ownImage(a, IMAGE)
   await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
   await a.click('[data-testid=new-project]')
   await a.fill('[name=projectName]', 'Checkout app'); await a.fill('[name=about]', 'Cart and payment')

@@ -54,6 +54,34 @@ model {
         secrets = store 'Server secrets' {
           description 'the model provider key, under a key ring in the data folder (ServerSecrets.cs)'
         }
+        providers = part 'Model providers' {
+         
+          description 'any number, each of one kind, in model-provider-{id}; replaces the one ModelProviderSet in the "server" stream'
+          addProvider = part 'Add, check, remove' {
+            #command
+            description 'admins only. ModelProviderAdded (kind, name, address, a reference to its key), ModelProviderEdited (name, address, whether the key was replaced), ModelProviderChecked (works, its models), ModelProviderRemoved; an add or an edit is checked first and saved only when the check passes; a remove is refused while a team agent uses it'
+          }
+          modelsSettings = part 'Models settings' {
+            #projection
+            description 'each provider: kind, name, address, whether it has a key or the key is unreadable, its last check, its models, which agents use it; never the key'
+          }
+          forHarness = part 'Providers for a harness' {
+            #projection
+            description 'each provider with the APIs its kind serves and its models, beside the harness profiles: the team agent dialog greys a provider that serves none of a profile’s APIs, and Add a team agent refuses one (Api.Agents Misfit)'
+          }
+          agentModels = part "Agents' models" {
+            #projection
+            description "the gateway's own view of each team agent: its provider and model (agent_models), from AgentCreated, AgentEdited and AgentRemoved, instead of reading the agents table; an agent from before there were several gets the first provider"
+          }
+        }
+        kinds = part 'Model provider kinds' {
+         
+          description 'one interface (IModelProviderKind): the APIs it serves, Check(), Models(), Forward(); built in: Anthropic, OpenAI, OpenAI-compatible address, Anthropic-compatible address, GitHub Copilot on this machine (until the GitHub App)'
+        }
+        messagesApi = part 'Anthropic messages' {
+         
+          description 'POST /gateway/v1/messages (with ?beta=true, and count_tokens): checks the thread token and the budget as chat completions does; streams; usage from message_start and message_delta'
+        }
       }
 
       poolProcess = part 'Pool process' {
@@ -87,9 +115,6 @@ model {
   // From the browser
   cowork.web.adminScreens -[contract]-> cowork.sandboxing.pools.poolAdmin 'pools, where agents run' {
     technology 'HTTP /api/pools, /api/pools/{id}/code, /api/where, PUT /api/settings/sandboxes'
-  }
-  cowork.web.adminScreens -[contract]-> cowork.sandboxing.gateway 'the model provider' {
-    technology 'HTTP /api/settings/server, /api/settings/models'
   }
   cowork.web.conversationScreens -[contract]-> cowork.sandboxing.sandboxes.offline 'start afresh' {
     technology 'HTTP POST /api/sandboxes/{id}/afresh'
@@ -141,9 +166,6 @@ model {
   cowork.sandboxing.gateway.tokenCheck -> cowork.sandboxing.gateway.budgetCheck 'then'
   cowork.sandboxing.gateway.budgetCheck -> cowork.projects.budgets.check 'Budgets.Check()'
   cowork.sandboxing.gateway.budgetCheck -> cowork.sandboxing.gateway.upstream 'under budget'
-  cowork.sandboxing.gateway.upstream -> cowork.sandboxing.gateway.secrets 'the key'
-  cowork.sandboxing.gateway.upstream -> modelProvider 'chat/completions, with the key'
   cowork.sandboxing.gateway.upstream -> cowork.sandboxing.gateway.usage 'tokens and cost'
   cowork.sandboxing.gateway.usage -> cowork.events 'ModelUsageRecorded, BudgetReached'
-  cowork.sandboxing.gateway -> cowork.agents.agentList "the agent's model"
 }

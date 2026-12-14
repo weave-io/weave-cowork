@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { replyPlaceholder, shortCommand, usage, where, whereWarns } from './session'
+import { replyPlaceholder, shortCommand, tokensShort, turnUsageLine, usage, where, whereWarns } from './session'
 import type { ThreadAgent } from '../../types'
 
 const anAgent = (over: Partial<ThreadAgent> = {}): ThreadAgent => ({
@@ -67,4 +67,17 @@ describe('replyPlaceholder', () => {
   it('says the reply waits for every working agent', () => {
     expect(replyPlaceholder([anAgent({ busy: true }), anAgent({ id: 10, handle: 'reviewer', busy: true })])).toBe('Queue a reply for when they finish…')
   })
+})
+
+describe('turnUsageLine', () => {
+  it('says the harness, the model and the turn\'s tokens in thousands', () => {
+    expect(turnUsageLine({ harness: 'Claude Code', model: 'claude-sonnet-5-5', tokens: 41_234 })).toBe('Claude Code · claude-sonnet-5-5 · 41k tokens')
+  })
+  it('leaves the harness out for an agent on its own image', () => {
+    expect(turnUsageLine({ harness: null, model: 'gpt-5-mini', tokens: 820 })).toBe('gpt-5-mini · 820 tokens')
+  })
+})
+
+describe('tokensShort', () => {
+  it('keeps one decimal under ten thousand', () => { expect(tokensShort(1_520)).toBe('1.5k tokens') })
 })
