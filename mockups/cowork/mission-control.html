@@ -1,0 +1,1033 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork · Agent mission control (prototype)</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+:root {
+  --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --queued: #8b5cf6; --queued-text: #a78bfa;
+  --error: #ef4444; --error-text: #EF5E5F;
+  --hover: rgba(255,255,255,.045); --active: rgba(255,255,255,.08);
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --t: 150ms cubic-bezier(.4,0,.2,1);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+}
+:root[data-theme="light"] {
+  --main-bg: #F3F2EF; --panel-bg: #ffffff; --card-bg: #ffffff;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --queued: #7c3aed; --queued-text: #6d28d9;
+  --error: #dc2626; --error-text: #B92323;
+  --hover: rgba(26,25,24,.045); --active: rgba(26,25,24,.075);
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button, input, textarea, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 12px; }
+code { background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 14px; height: 14px; }
+a { color: var(--accent-text); }
+
+/* ---------- the page around the prototype ---------- */
+.bar { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1480px; margin: 0 auto; padding: 8px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; white-space: nowrap; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 2px 11px; border-radius: 999px; font-size: 12.5px; color: var(--muted); cursor: pointer; transition: background var(--t), color var(--t); white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--active); color: var(--text); font-weight: 500; }
+.walk { display: inline-flex; align-items: center; gap: 4px; }
+.pbtn { border: 1px solid var(--border-strong); background: none; border-radius: 999px; height: 28px; min-width: 28px; padding: 0 10px; font-size: 12.5px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; justify-content: center; }
+.pbtn:hover { background: var(--hover); }
+.pbtn:disabled { opacity: .4; cursor: default; }
+.stepn { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 64px; text-align: center; }
+.capline { max-width: 1480px; margin: 0 auto; padding: 0 20px 8px; display: flex; gap: 10px; align-items: baseline; }
+.capline .who { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.capline .cap { font-size: 13.5px; min-height: 20px; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 12px 20px 60px; }
+.lede { color: var(--muted); max-width: 900px; margin: 0 0 12px; font-size: 13.5px; }
+.lede b { color: var(--text); font-weight: 600; }
+
+/* ---------- the app shell ---------- */
+.app { height: 760px; display: flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--main-bg); position: relative; }
+.rail { width: 48px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; }
+.rail .logo { width: 26px; height: 18px; margin-bottom: 8px; }
+.rail button { width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; position: relative; }
+.rail button.on { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
+.rail button .rb { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--idle); border: 2px solid var(--main-bg); }
+.rail .end { margin-top: auto; }
+.side { width: 244px; flex: none; display: flex; flex-direction: column; min-width: 0; }
+.ws { display: flex; align-items: center; gap: 6px; padding: 12px 12px 4px 10px; font-weight: 600; font-size: 14px; }
+.ws small { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: auto; }
+.nav { flex: 1; overflow: auto; padding: 4px 8px 8px 0; }
+.row { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; border-radius: 8px; font-size: 13px; color: var(--faint); cursor: pointer; white-space: nowrap; min-width: 0; border: 0; background: none; width: 100%; text-align: left; transition: background var(--t); }
+.row:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.row.open { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); font-weight: 500; }
+.row .ico { color: var(--muted); display: grid; place-items: center; width: 16px; }
+.row .name { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.row .n { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; }
+.group { display: flex; align-items: center; gap: 6px; padding: 14px 8px 4px 8px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.me { display: flex; align-items: center; gap: 8px; padding: 10px 12px 12px 10px; font-size: 13px; border-top: 1px solid var(--border); }
+.me .role { color: var(--muted); font-size: 12px; margin-left: auto; }
+.av { width: 22px; height: 22px; border-radius: 50%; color: #fff; display: inline-grid; place-items: center; font-size: 9.5px; font-weight: 600; flex: none; position: relative; }
+.av.ag { border-radius: 6px; }
+.av.md { width: 28px; height: 28px; font-size: 11px; }
+.av.ag.md { border-radius: 8px; }
+.av.lg { width: 40px; height: 40px; font-size: 14px; }
+.av.ag.lg { border-radius: 10px; }
+.av .sd { position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--main-bg); }
+.page .av .sd, .detail .av .sd { border-color: var(--panel-bg); }
+.sdot { width: 7px; height: 7px; border-radius: 50%; flex: none; display: inline-block; }
+
+.page { flex: 1; display: flex; min-width: 0; background: var(--panel-bg); border-left: 1px solid var(--border); }
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.hdr { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--border); min-width: 0; }
+.hdr .t { font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.hdr .topic { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hdr .sp { flex: 1; }
+.hdr .menubtn { display: none; }
+.hbtn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: none; cursor: pointer; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.hbtn:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+.scroll { flex: 1; overflow: auto; }
+.inner { max-width: 960px; margin: 0 auto; padding: 14px 20px 40px; }
+
+.since { font-size: 13.5px; color: var(--muted); margin: 2px 0 14px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--text) 3%, transparent); }
+.since b { color: var(--text); font-weight: 500; }
+.since .lnk { color: var(--accent-text); cursor: pointer; border: 0; background: none; padding: 0; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: none; font-size: 12.5px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.chip[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent-text); border-color: transparent; font-weight: 500; }
+.chip .x { opacity: .7; }
+
+.sec { margin-top: 14px; }
+.sech { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500; color: var(--muted); padding: 4px 8px; }
+.sech .cnt { font-variant-numeric: tabular-nums; }
+.sech .why { margin-left: auto; font-weight: 400; font-size: 12px; }
+.lane { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.lane:first-of-type { border-top: 0; }
+.laneh { display: flex; align-items: center; gap: 10px; padding: 2px 8px 6px; }
+.laneh .nm { font-weight: 600; font-size: 13.5px; }
+.laneh .meta { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.laneh .sum { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+.task { display: grid; grid-template-columns: 22px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 7px 8px; border-radius: 8px; cursor: pointer; border: 0; background: none; width: 100%; text-align: left; transition: background var(--t); }
+.task:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.task.sel { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.task .tt { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.task .tm { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.task .tm .agn { color: var(--accent-text); font-family: var(--mono); font-size: 11.5px; }
+.task .rt { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.task .rt .el { font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; }
+.task.private .tt { color: var(--muted); font-weight: 400; font-style: italic; }
+.mini { width: 54px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; display: inline-block; }
+.mini i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.mini.hot i { background: var(--idle); }
+.mini.full i { background: var(--error); }
+.money { font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+
+.pill { display: inline-flex; align-items: center; gap: 5px; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 18px; white-space: nowrap; }
+.pill.working { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
+.pill.waiting { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 16%, transparent); }
+.pill.done { color: var(--complete-text); background: color-mix(in srgb, var(--complete) 14%, transparent); }
+.pill.offered, .pill.starting { color: var(--queued-text); background: color-mix(in srgb, var(--queued) 16%, transparent); }
+.pill.failed, .pill.lost, .pill.refused { color: var(--error-text); background: color-mix(in srgb, var(--error) 14%, transparent); }
+.pill.paused, .pill.taken { color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); }
+.pill.private { color: var(--muted); background: color-mix(in srgb, var(--text) 6%, transparent); }
+
+/* asks */
+.ask { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 10px; padding: 9px 10px; margin: 4px 0; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--idle) 40%, var(--border)); background: color-mix(in srgb, var(--idle) 5%, var(--panel-bg)); }
+.ask .ah { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--idle-text); }
+.ask .aq { font-size: 13.5px; margin: 1px 0 2px; }
+.ask .am { font-size: 12px; color: var(--muted); }
+.ask .abtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.ask.answered { border-color: var(--border); background: none; }
+.ask.answered .ah { color: var(--running-text); }
+.btn { height: 28px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--card-bg); font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.btn:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 6%, var(--card-bg)); }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.pri:hover:not(:disabled) { background: color-mix(in srgb, #000 12%, var(--accent)); }
+.btn.dng { color: var(--error-text); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.why-not { font-size: 12px; color: var(--muted); margin-top: 6px; display: flex; gap: 6px; align-items: flex-start; }
+
+.empty { text-align: center; padding: 36px 16px; color: var(--muted); font-size: 13px; }
+.empty h3 { color: var(--text); font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+.more { border: 0; background: none; color: var(--muted); font-size: 12.5px; padding: 6px 8px; cursor: pointer; }
+.more:hover { color: var(--text); }
+
+/* detail panel */
+.detail { width: 400px; flex: none; border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; background: var(--panel-bg); }
+.detail .hdr { padding: 0 8px 0 14px; }
+.dbody { flex: 1; overflow: auto; padding: 14px 16px 30px; }
+.dtitle { font-size: 16px; font-weight: 600; line-height: 1.35; margin: 0 0 6px; }
+.facts { list-style: none; margin: 10px 0; padding: 0; font-size: 13px; }
+.facts li { display: grid; grid-template-columns: 92px 1fr; gap: 8px; padding: 3px 0; }
+.facts .k { color: var(--muted); }
+.meter { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; margin-top: 5px; }
+.meter i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.meter.hot i { background: var(--idle); }
+.meter.full i { background: var(--error); }
+.acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
+.liveline { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin: 8px 0; }
+.liveline .secs { color: var(--faint); font-variant-numeric: tabular-nums; }
+.glyph { display: inline-grid; grid-template-columns: 3px 3px; gap: 2px; width: 8px; height: 8px; color: var(--running); }
+.glyph i { background: currentColor; border-radius: 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .glyph i { animation: breathe 1.4s ease-in-out infinite; }
+  .glyph i:nth-child(2), .glyph i:nth-child(3) { animation-delay: .35s; }
+  .glyph i:nth-child(4) { animation-delay: .7s; }
+  @keyframes breathe { 50% { opacity: .25; } }
+}
+.tl { list-style: none; margin: 8px 0 0; padding: 0 0 0 14px; border-left: 1px solid var(--border); }
+.tl li { position: relative; font-size: 12.5px; padding: 4px 0; }
+.tl li::before { content: ""; position: absolute; left: -18px; top: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.tl li.g::before { background: var(--running); } .tl li.y::before { background: var(--idle); } .tl li.b::before { background: var(--complete); } .tl li.r::before { background: var(--error); } .tl li.a::before { background: var(--accent); }
+.tl .w { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.h3 { font-size: 12.5px; font-weight: 500; color: var(--muted); margin: 18px 0 4px; }
+.msgline { font-family: var(--mono); font-size: 11.5px; color: var(--muted); background: color-mix(in srgb, var(--text) 4%, transparent); border-radius: 8px; padding: 8px 10px; margin-top: 8px; white-space: pre-wrap; word-break: break-word; }
+.branch { font-family: var(--mono); font-size: 12px; background: var(--accent-dim); color: var(--accent-text); border-radius: 4px; padding: 0 5px; }
+textarea.note { width: 100%; min-height: 70px; border: 1px solid var(--border-strong); background: var(--card-bg); border-radius: 10px; padding: 8px 10px; font-size: 13px; resize: vertical; }
+
+/* tables & cards */
+.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tbl th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.tbl td { padding: 8px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.tbl td.num, .tbl th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tbl tr.click { cursor: pointer; }
+.tbl tr.click:hover td { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.who .nm { font-weight: 500; white-space: nowrap; }
+.who .sub { color: var(--muted); font-size: 12px; }
+.note2 { font-size: 12.5px; color: var(--muted); margin: 10px 2px; }
+.budget { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.budget .bl { display: flex; align-items: baseline; gap: 8px; font-size: 13px; flex-wrap: wrap; }
+.budget .bl .nm { font-weight: 500; }
+.budget .bl .v { margin-left: auto; font-variant-numeric: tabular-nums; }
+.budget .fc { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.budget .fc.warn { color: var(--idle-text); }
+.hbar { display: flex; align-items: center; gap: 8px; }
+.hbar .track { flex: 1; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--text) 7%, transparent); overflow: hidden; min-width: 40px; }
+.hbar .track i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.stack { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; min-width: 80px; flex: 1; }
+.stack i { display: block; height: 100%; }
+.stack i:first-child { border-radius: 4px 0 0 4px; } .stack i:last-child { border-radius: 0 4px 4px 0; }
+.k-kept { background: var(--complete); } .k-redone { background: var(--idle); } .k-reverted { background: var(--error); } .k-failed { background: color-mix(in srgb, var(--muted) 70%, transparent); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); margin: 6px 2px 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.reasons { margin: 0 0 6px 38px; padding: 0; list-style: none; font-size: 12.5px; color: var(--muted); }
+.reasons li { padding: 3px 0; }
+.reasons b { color: var(--text); font-weight: 500; }
+
+.cardg { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+.acard { border: 1px solid var(--border); border-radius: 10px; padding: 12px; cursor: pointer; background: none; text-align: left; transition: background var(--t), border-color var(--t); }
+.acard:hover { background: color-mix(in srgb, var(--text) 3%, transparent); border-color: var(--border-strong); }
+.acard .top { display: flex; gap: 10px; align-items: center; }
+.acard .nm { font-weight: 600; font-size: 14px; }
+.acard .kind { font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); }
+.acard dl { display: grid; grid-template-columns: 80px 1fr; gap: 2px 8px; font-size: 12.5px; margin: 10px 0 0; }
+.acard dt { color: var(--muted); } .acard dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 14px 0 12px; }
+.tabs button { border: 0; background: none; padding: 6px 10px; font-size: 13px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 500; }
+.pol { border-top: 1px solid var(--border); padding: 12px 0; display: grid; grid-template-columns: 170px minmax(0,1fr); gap: 10px; }
+.pol .pl { font-size: 13px; font-weight: 500; }
+.pol .pl small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; }
+.opt { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; flex-wrap: wrap; }
+.opt input { accent-color: var(--accent); margin: 0; }
+.opt .mono { color: var(--muted); }
+.sel3 { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; margin-left: auto; }
+.sel3 button { border: 0; background: none; font-size: 12px; padding: 2px 9px; color: var(--muted); cursor: pointer; }
+.sel3 button[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent-text); font-weight: 500; }
+.sel3 button:disabled { cursor: not-allowed; }
+.boundary { border-radius: 10px; background: color-mix(in srgb, var(--text) 3%, transparent); padding: 10px 14px; margin-top: 12px; }
+.boundary h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+.boundary ul { margin: 0; padding-left: 18px; font-size: 13px; }
+.boundary li { padding: 2px 0; }
+.boundary li.chg { color: var(--accent-text); }
+
+.gd { display: grid; grid-template-columns: minmax(0,1fr) 220px; gap: 18px; }
+.doc { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-size: 13.5px; }
+.doc .dl { padding: 1px 6px; margin: 0 -6px; border-radius: 4px; white-space: pre-wrap; }
+.doc .dl.add { background: color-mix(in srgb, var(--running) 13%, transparent); }
+.doc .dl.add::before { content: "+ "; color: var(--running-text); font-family: var(--mono); }
+.doc h4 { margin: 0 0 6px; font-size: 14px; }
+.vers { list-style: none; margin: 0; padding: 0; font-size: 12.5px; }
+.vers li { padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.vers li:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.vers li.on { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.vers .vn { font-weight: 600; } .vers .vm { color: var(--muted); display: block; }
+
+/* dialog, toast, highlight */
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 20; padding: 16px; }
+.dlg { width: min(460px, 100%); background: var(--panel-bg); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--menu-shadow); padding: 16px 18px; }
+.dlg h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+.dlg p { margin: 6px 0; font-size: 13.5px; color: var(--muted); }
+.dlg p b { color: var(--text); font-weight: 500; }
+.dlg .acts { justify-content: flex-end; margin-top: 14px; }
+.toast { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--card-bg); border: 1px solid var(--border-strong); box-shadow: var(--menu-shadow); border-radius: 10px; padding: 8px 14px; font-size: 13px; z-index: 25; max-width: calc(100% - 32px); }
+.hl { outline: 2px solid var(--accent) !important; outline-offset: 2px; border-radius: 8px; }
+@media (prefers-reduced-motion: no-preference) { .hl { animation: hlp 1.6s ease-out 1; } @keyframes hlp { from { outline-color: transparent; } 30% { outline-color: var(--accent); } } }
+
+/* below the prototype */
+.below { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 26px; }
+.below h2 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+.below p, .below li { font-size: 13.5px; color: var(--muted); }
+.below li b, .below p b { color: var(--text); font-weight: 500; }
+.cmp { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.cmp th, .cmp td { text-align: left; vertical-align: top; padding: 7px 8px; border-bottom: 1px solid var(--border); }
+.cmp th { color: var(--muted); font-weight: 500; }
+.cmp td:first-child { font-weight: 500; white-space: nowrap; }
+.cmp td.cw { color: var(--text); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.st { font-size: 10.5px; font-weight: 600; padding: 0 5px; border-radius: 4px; }
+.st.b { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
+.st.m { color: var(--muted); background: color-mix(in srgb, var(--text) 7%, transparent); }
+.st.a { color: var(--queued-text); background: color-mix(in srgb, var(--queued) 14%, transparent); }
+
+/* phone (set from script below 760px, so the same rules work in any frame) */
+.app.phone { height: 720px; border-radius: 0; border-left: 0; border-right: 0; }
+.app.phone .rail, .app.phone .side { display: none; }
+.app.phone .side.drawer { display: flex; position: absolute; inset: 0 auto 0 0; width: 280px; max-width: 86%; z-index: 22; background: var(--main-bg); border-right: 1px solid var(--border-strong); box-shadow: var(--menu-shadow); }
+.app.phone .page { border-left: 0; }
+.app.phone .hdr .menubtn { display: inline-flex; }
+.app.phone .hdr .topic { display: none; }
+.app.phone .inner { padding: 10px 10px 30px; }
+.app.phone .detail { position: absolute; inset: 0; width: auto; z-index: 15; border-left: 0; }
+.app.phone .task { grid-template-columns: 22px minmax(0,1fr); }
+.app.phone .task .rt { grid-column: 2; justify-content: flex-start; gap: 8px; }
+.app.phone .task .rt .el { min-width: 0; text-align: left; }
+.app.phone .hide-phone { display: none !important; }
+.app:not(.phone) .phone-only { display: none !important; }
+.app.phone .gd { grid-template-columns: 1fr; }
+.app.phone .pol { grid-template-columns: 1fr; gap: 4px; }
+.app.phone .laneh .meta, .app.phone .sech .why { display: none; }
+.app.phone .tbl th, .app.phone .tbl td { padding: 6px 4px; }
+@media (max-width: 760px) {
+  .bar .in { padding: 8px 10px; gap: 6px 8px; }
+  .bar h1 { width: 100%; }
+  .capline { padding: 0 10px 8px; flex-direction: column; gap: 0; }
+  .wrap { padding: 8px 0 40px; }
+  .lede { padding: 0 10px; }
+  .below { grid-template-columns: 1fr; padding: 0 10px; }
+  .cmp td:first-child { white-space: normal; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+  <symbol id="radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 18 6"/><circle cx="12" cy="12" r="1" /></symbol>
+  <symbol id="chan" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="hand" viewBox="0 0 24 24"><path d="M12 3v9M8 6v7M16 5v8M20 9v5a7 7 0 0 1-14 0v-2"/></symbol>
+  <symbol id="coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 9.5a3 2.5 0 0 0-3-1.5c-1.7 0-3 .9-3 2s1.3 1.6 3 2 3 .9 3 2-1.3 2-3 2a3 2.5 0 0 1-3-1.5M12 6v2M12 16v2"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
+  <symbol id="bot" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></symbol>
+  <symbol id="take" viewBox="0 0 24 24"><path d="M5 12h11M12 7l5 5-5 5M20 4v16"/></symbol>
+  <symbol id="give" viewBox="0 0 24 24"><path d="M19 12H8M12 7l-5 5 5 5M4 4v16"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></symbol>
+  <symbol id="redo" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-3-6.2M20 4v5h-5"/></symbol>
+</svg>
+
+<div class="bar"><div class="in">
+  <h1>Agent mission control <span style="color:var(--muted);font-weight:400">· prototype</span></h1>
+  <div class="seg" role="group" aria-label="Signed in as">
+    <button data-viewer="alex" aria-pressed="true">Alex · admin</button><button data-viewer="priya" aria-pressed="false">Priya · lead</button><button data-viewer="sam" aria-pressed="false">Sam</button>
+  </div>
+  <div class="seg" role="group" aria-label="Theme"><button data-theme-btn="dark" aria-pressed="true">Dark</button><button data-theme-btn="light" aria-pressed="false">Light</button></div>
+  <div class="walk" role="group" aria-label="Walkthrough">
+    <button class="pbtn" id="prev" aria-label="Previous step">‹</button>
+    <span class="stepn" id="stepn">Free</span>
+    <button class="pbtn" id="next" aria-label="Next step">›</button>
+    <button class="pbtn" id="play" type="button">▶ Play</button>
+  </div>
+</div>
+<div class="capline"><span class="who" id="capwho">Walkthrough</span><span class="cap" id="cap">Press ▶ Play for Alex's Monday morning and Priya's four agents, or click around freely.</span></div>
+</div>
+
+<div class="wrap">
+  <p class="lede"><b>Mission control</b> is one place for every agent's work: its tasks across projects, the asks waiting on you, what it costs against budgets, how well it went, which agents exist, the guidance they all follow and what each may use. It reads what CoWork already records (tasks, asks, turns, model usage, outcomes), so it shows <b>who is doing what, waiting on whom</b>. Switch between Alex (admin), Priya (lead of Checkout app) and Sam (a contributor) to see what each may see and do. Invented data.</p>
+
+  <div class="app" id="app">
+    <nav class="rail" aria-label="Sections">
+      <svg class="logo" viewBox="0 0 28 20" aria-hidden="true"><path d="M1 3l5 14 4-9 4 9 4-9 4 9 5-14" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <button aria-label="Channels" title="Channels"><svg class="i"><use href="#chan"/></svg></button>
+      <button aria-label="People" title="People"><svg class="i"><use href="#users"/></svg></button>
+      <button class="on" aria-label="Mission control" title="Mission control"><svg class="i"><use href="#radar"/></svg><span class="rb" id="railbadge"></span></button>
+      <button class="end" aria-label="Settings" title="Settings"><svg class="i"><use href="#gear"/></svg></button>
+    </nav>
+    <aside class="side" id="side"></aside>
+    <div class="page">
+      <div class="main" id="main"></div>
+      <aside class="detail" id="detail" hidden></aside>
+    </div>
+    <div id="overlay"></div>
+  </div>
+
+  <div class="below">
+    <div>
+      <h2>Where CoWork goes further: who answers approves</h2>
+      <table class="cmp">
+        <tr><th></th><th>Who may steer or approve an agent's risky step</th></tr>
+        <tr><td>GitHub Agent HQ</td><td>You assign an issue to Copilot, Claude or Codex and steer its session from mission control (web, VS Code, mobile, CLI). The gate is at the end: the pull request, branch rules, and whether CI runs on agent code. Org policy picks allowed agents and models.</td></tr>
+        <tr><td>Linear agents</td><td>The agent is a <i>delegate</i> and a person stays the assignee. Sessions show working, waiting for input, error, done; workspace and team guidance goes to every agent. Questions go back into the issue for anyone to answer.</td></tr>
+        <tr><td>Slack Code</td><td>Tagging a coding agent opens a code channel per task with plan, diff and preview tabs. Slack adds no permission layer: any member may prompt, and whether the agent acts is the agent vendor's call.</td></tr>
+        <tr><td>CoWork</td><td class="cw">Every risky step mid-task (a command, a host off the network list, a write to an outside tool, access to a repository) is an <b>ask to one named person</b>: the agent's owner, or whoever gave a team agent the work, then a lead after 30 minutes. Mission control adds the queue across everything, who is holding which agent up and for how long, and lets <b>the same people</b> pause, take over and hand back.</td></tr>
+      </table>
+      <p style="margin-top:10px">Sources: GitHub's Agent HQ announcement (28 Oct 2025), Linear's <i>Agents in Linear</i> and agent interaction docs, Slack's governance of Slack Code (Aug 2026). Details and links are in <code>ideas/mission-control/README.md</code>.</p>
+    </div>
+    <div>
+      <h2>What exists today, and what this adds</h2>
+      <ul>
+        <li><span class="st b">built</span> Thread status (working, waiting, starting, done, lost): <code>ThreadStatus.cs</code></li>
+        <li><span class="st b">built</span> Asks to whoever answers, leads after 30 min: <code>Asks.cs</code>, <code>Dispatcher.Answerers</code></li>
+        <li><span class="st b">built</span> Budgets per project month and per thread, in tokens and dollars: <code>Budgets.cs</code>, <code>model_usage</code> keeps agent, thread and project</li>
+        <li><span class="st b">built</span> Pause all agents per project: <code>ProjectAgentsPaused</code>, <code>Sandboxes.PauseProject</code></li>
+        <li><span class="st b">built</span> An agent's turns, tool calls and failures: <code>ActivityProjection.cs</code></li>
+        <li><span class="st a">agreed</span> Tasks from mentions (offered → done): <code>proposals/tasks-from-mentions.c4</code></li>
+        <li><span class="st m">new</span> One board across projects; asks waiting on you; spend per agent and per person; agent caps and forecasts; quality; catalogue; guidance with versions; agent policy; pause a task or an agent; stop a turn; take over and hand back.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ======================= data ======================= */
+const PEOPLE = {
+  alex:  { name: 'Alex Rivera', short: 'Alex', ini: 'AR', color: '#0F766E', role: 'admin' },
+  rosa:  { name: 'Rosa Lindqvist', short: 'Rosa', ini: 'RL', color: '#C2410C' },
+  sam:   { name: 'Sam Okafor', short: 'Sam', ini: 'SO', color: '#BE185D', role: 'contributor' },
+  priya: { name: 'Priya Nair', short: 'Priya', ini: 'PN', color: '#1D4ED8', role: 'lead' },
+};
+const PROJECTS = {
+  checkout: { name: 'Checkout app', leads: ['priya'], members: ['priya','rosa','sam','alex'], threadCap: 4, monthCap: 1000, used: 612, forecast: 'At this pace it reaches its cap on 23 Dec.', warn: false },
+  research: { name: 'Research', leads: ['rosa'], members: ['rosa','alex','priya'], threadCap: 6, monthCap: 400, used: 364, forecast: 'At this pace it reaches its cap on 16 Dec, in two days.', warn: true },
+  platform: { name: 'Platform', leads: ['alex'], members: ['alex','priya'], threadCap: 5, monthCap: 600, used: 188, forecast: 'At this pace it ends December at about $420.', warn: false },
+};
+const AGENTS = {
+  fixer:      { ini: 'FX', color: '#7E22CE', kind: 'team', harness: 'Claude Code 2.1.341', model: 'claude-sonnet-5-5', projects: ['checkout','platform'], from: 'anyone in the project', online: true, spend: 498, tokens: '61.0M', tasks: 46, hours: '31 h', about: 'Fixes bugs and failing tests, one change per task.' },
+  reviewer:   { ini: 'RV', color: '#4D7C0F', kind: 'team', harness: 'OpenCode 2.4.1', model: 'github-copilot/claude-haiku-4.5', projects: ['checkout','platform'], from: 'anyone in the project', online: true, spend: null, tokens: '18.2M', tasks: 58, hours: '22 h', about: 'Reviews changes and says what it would change, line by line.' },
+  researcher: { ini: 'RS', color: '#1D4ED8', kind: 'team', harness: 'OpenCode 2.4.1', model: 'claude-opus-5-5', projects: ['research','checkout'], from: 'anyone in the project', online: true, spend: 402, tokens: '23.5M', tasks: 21, hours: '19 h', about: 'Reads, compares and writes up, with sources.' },
+  scribe:     { ini: 'SC', color: '#0F766E', kind: 'team', harness: 'Claude Code 2.1.341', model: 'claude-haiku-5-5', projects: ['checkout','research','platform'], from: 'anyone in the project', online: true, spend: 93, tokens: '30.9M', tasks: 12, hours: '6 h', about: 'Keeps notes: what was decided, by whom, and where.' },
+  builder:    { ini: 'BD', color: '#B91C1C', kind: 'team', harness: 'Claude Code 2.1.341', model: 'claude-sonnet-5-5', projects: ['platform'], from: 'anyone in the project', online: true, spend: 171, tokens: '20.8M', tasks: 15, hours: '14 h', about: 'Builds and upgrades images and infrastructure.' },
+  otto:       { ini: 'OT', color: '#C2410C', kind: 'personal', owner: 'sam', machine: 'sam-laptop', harness: 'OpenCode 2.4.1', model: "Sam's own sign-in", projects: ['checkout'], from: 'only its owner', online: true, spend: undefined, tokens: '—', tasks: 9, hours: '5 h', about: "Sam's helper for writing and small fixes." },
+};
+const QUALITY = {
+  fixer:      { done: 46, kept: 37, redone: 6, reverted: 2, failed: 1, median: '48 min', why: [['Fix rounding in partial refunds','reopened twice: “still off by a cent on 3-way splits” (Rosa), “breaks refunds with tax lines” (Sam)'],['Bump payments-sdk to 14.2','reverted by Sam on Saturday: “changes the decline codes”'],['Cart total with stacked coupons','reopened by Priya: “the coupon order matters”']] },
+  reviewer:   { done: 58, kept: 51, redone: 4, reverted: 0, failed: 3, median: '12 min', why: [['Review: rotate pool tokens nightly','failed: its sandbox was lost when pool-02 was removed']] },
+  researcher: { done: 21, kept: 19, redone: 2, reverted: 0, failed: 0, median: '1 h 40 min', why: [['Compare instalment providers','reopened by Rosa: “add fees for cards issued outside the EU”']] },
+  scribe:     { done: 12, kept: 12, redone: 0, reverted: 0, failed: 0, median: '6 min', why: [] },
+  builder:    { done: 15, kept: 11, redone: 1, reverted: 1, failed: 2, median: '35 min', why: [['Nightly: prune old images','failed: the harness ran out of memory (exit 137)']] },
+};
+function freshTasks() { return [
+  { id: 't1', agent: 'fixer', title: 'Fix rounding in partial refunds', project: 'checkout', ch: 'checkout-app', by: 'rosa', state: 'working', el: '1 h 12 min', cost: 3.10, live: 'Running dotnet test --filter RefundTests', redone: 2, guidance: 'v7 · Checkout app v3', sandbox: 'sb-41 on pool-01',
+    tl: [['Fri 16:02','Rosa gave the work: “@fixer partial refunds round the wrong way on 3-way splits”','a'],['Fri 16:40','Done: “Round half-even in RefundCalculator”','b'],['Fri 17:15','Rosa reopened it: “still off by a cent on 3-way splits”','y'],['Sat 10:05','Done: “Give the remainder to the first line”','b'],['Mon 08:20','Sam reopened it: “breaks refunds with tax lines”','y'],['Mon 08:21','Working','g']] },
+  { id: 't2', agent: 'reviewer', title: 'Review: retry card declines with backoff', project: 'checkout', ch: 'checkout-app', by: 'sam', state: 'waiting', el: '41 min', cost: null, tok: '310k tokens', guidance: 'v7 · Checkout app v3', sandbox: 'sb-44 on pool-01',
+    ask: { kind: 'Network', q: 'Reach registry.npmjs.org, which isn\'t on Checkout app\'s network list', why: 'To install the packages the change adds before running its tests.', to: 'sam', age: 34, opts: ['Allow once','Allow for this thread','Deny'] },
+    tl: [['Mon 07:58','Sam gave the work: “@reviewer have a look at the decline retries”','a'],['Mon 08:06','Asked Sam to reach registry.npmjs.org','y']] },
+  { id: 't3', agent: 'researcher', title: 'Compare 3-D Secure providers\' fees for EU cards', project: 'checkout', ch: 'checkout-app', by: 'priya', state: 'waiting', el: '9 min', cost: 0.42, guidance: 'v7 · Checkout app v3', sandbox: 'sb-46 on pool-01',
+    ask: { kind: 'Network', q: 'Reach docs.payments-example.dev, which isn\'t on Checkout app\'s network list', why: 'Its fee table is only on that site.', to: 'priya', age: 5, opts: ['Allow once','Allow for this thread','Deny'] },
+    tl: [['Mon 08:31','Priya gave the work','a'],['Mon 08:35','Asked Priya to reach docs.payments-example.dev','y']] },
+  { id: 't4', agent: 'scribe', title: 'Weekly notes for #checkout-app, 7–11 Dec', project: 'checkout', ch: 'checkout-app', by: 'priya', state: 'done', el: '6 min', cost: 0.31, outcome: 'Notes for 7–11 Dec: 4 decisions, 2 open questions', when: 'Fri 18:20',
+    tl: [['Fri 18:14','Priya gave the work','a'],['Fri 18:20','Done: “Notes for 7–11 Dec”','b']] },
+  { id: 't5', agent: 'fixer', title: 'Flaky test: CartTotals_WithCoupon', project: 'checkout', ch: 'checkout-app', by: 'sam', state: 'done', el: '22 min', cost: 1.12, outcome: 'Fixed: the test read the wall clock', when: 'Sat 09:41',
+    tl: [['Sat 09:19','Sam gave the work','a'],['Sat 09:41','Done: “The test read the wall clock”','b']] },
+  { id: 't6', agent: 'reviewer', title: 'Review: checkout copy for gift cards', project: 'checkout', ch: 'checkout-app', by: 'rosa', state: 'offered', el: '1 min', cost: null, tok: '—',
+    tl: [['Mon 08:39','Rosa gave the work','a'],['Mon 08:39','Starting a sandbox on pool-01','g']] },
+  { id: 't7', agent: 'researcher', title: 'Survey: how others price instalments', project: 'research', ch: 'research', by: 'rosa', state: 'waiting', el: '2 h 10 min', cost: 5.20, noOther: true, guidance: 'v7', sandbox: 'sb-39 on pool-01',
+    ask: { kind: 'Network', q: 'Reach stats.example-statistics.eu, which isn\'t on Research\'s network list', why: 'For the 2026 card instalment figures.', to: 'rosa', age: 130, opts: ['Allow once','Allow for this thread','Deny'] },
+    tl: [['Mon 05:50','Rosa gave the work (before her flight)','a'],['Mon 06:30','Asked Rosa to reach stats.example-statistics.eu','y']] },
+  { id: 't8', agent: 'researcher', title: 'Summarise the 12 customer interviews', project: 'research', ch: 'research', by: 'alex', state: 'waiting', el: '18 min', cost: 2.05, guidance: 'v7', sandbox: 'sb-47 on pool-01',
+    ask: { kind: 'Linear', q: 'Create 4 issues in the Linear team RES', why: 'One per theme that came up in three or more interviews.', to: 'alex', age: 3, opts: ['Allow for this task','Deny'] },
+    tl: [['Mon 08:20','Alex gave the work','a'],['Mon 08:37','Asked Alex to write to Linear','y']] },
+  { id: 't9', agent: 'builder', title: 'Upgrade the base image to Ubuntu 26.04', project: 'platform', ch: 'platform', by: 'alex', state: 'waiting', el: '35 min', cost: 1.80, guidance: 'v7', sandbox: 'sb-45 on pool-01',
+    ask: { kind: 'Repository', q: 'Write to lumen/platform for this task', why: 'To push the branch builder/base-image-2604 and open a change request.', to: 'alex', age: 12, opts: ['Allow for this task','Deny'] },
+    tl: [['Mon 08:05','Alex gave the work','a'],['Mon 08:28','Asked Alex for write access to lumen/platform','y']] },
+  { id: 't13', agent: 'builder', title: 'Renew the staging certificates', project: 'platform', ch: 'platform', by: 'alex', state: 'waiting', el: '8 min', cost: 0.22, guidance: 'v7', sandbox: 'sb-48 on pool-01',
+    ask: { kind: 'Command', q: 'Run systemctl --user restart edge-proxy', why: 'The new certificates load only on restart.', to: 'alex', age: 2, opts: ['Allow once','Deny'] },
+    tl: [['Mon 08:32','Alex gave the work','a'],['Mon 08:38','Asked Alex to run a command','y']] },
+  { id: 't10', agent: 'reviewer', title: 'Review: rotate pool tokens nightly', project: 'platform', ch: 'platform', by: 'alex', state: 'lost', el: '—', cost: null, tok: '120k tokens', fail: 'Its sandbox can\'t come back: pool-02 was removed on Saturday.', when: 'Sat 14:02', fix: 'Start afresh',
+    tl: [['Sat 13:40','Alex gave the work','a'],['Sat 14:02','Lost: pool-02 was removed','r']] },
+  { id: 't11', agent: 'builder', title: 'Nightly: prune old images', project: 'platform', ch: 'platform', by: 'priya', state: 'failed', el: '—', cost: 0.64, fail: 'The harness ran out of memory (exit 137) after 3 tries.', when: 'Sun 02:14', fix: 'Try again',
+    tl: [['Sun 02:00','Priya gave the work','a'],['Sun 02:14','Failed: out of memory (exit 137), 3 tries','r']] },
+  { id: 't12', agent: 'otto', title: 'Draft the refund FAQ', project: 'checkout', ch: 'checkout-app', by: 'sam', state: 'working', el: '15 min', cost: undefined, live: 'Reading docs/refunds.md', sandbox: 'on sam-laptop',
+    tl: [['Mon 08:25','Sam gave the work','a'],['Mon 08:25','Working on sam-laptop','g']] },
+  { id: 't14', agent: 'researcher', title: 'Card-scheme rules for split refunds', project: 'checkout', ch: 'pricing-legal', private: true, by: 'priya', state: 'working', el: '27 min', cost: 1.40, live: 'Reading a PDF from the shared folder', guidance: 'v7 · Checkout app v3', sandbox: 'sb-43 on pool-01',
+    tl: [['Mon 08:13','Priya gave the work in #pricing-legal','a']] },
+  { id: 't15', agent: 'builder', title: '@builder set up a preview for gift cards', project: 'checkout', ch: 'checkout-app', by: 'priya', state: 'refused', el: '—', cost: null, onlyGiver: true, fail: 'builder isn\'t in Checkout app. Only you see this; a lead can add it.', when: 'Mon 08:30',
+    tl: [['Mon 08:30','Refused: builder isn\'t in Checkout app','r']] },
+  { id: 't16', agent: 'scribe', title: 'Notes from Friday\'s pricing call', project: 'research', ch: 'research', by: 'rosa', state: 'done', el: '4 min', cost: 0.18, outcome: 'Notes: 3 decisions, owners named', when: 'Fri 18:05', tl: [['Fri 18:01','Rosa gave the work','a'],['Fri 18:05','Done','b']] },
+  { id: 't17', agent: 'builder', title: 'Bump the runner image to 2.4.1', project: 'platform', ch: 'platform', by: 'alex', state: 'done', el: '31 min', cost: 1.95, outcome: 'Change request merged after reviewer\'s review', when: 'Sat 11:10', tl: [['Sat 10:39','Alex gave the work','a'],['Sat 11:10','Done','b']] },
+]; }
+
+const GUIDE = {
+  all: { title: 'For all agents', owner: 'admins', versions: [
+    { v: 'v7', who: 'Alex', when: '2 Dec', lines: ['Write commit messages that say what changed and why.','Never push to main: open a change request.','Ask before adding a dependency.','One task, one change. If the work grows, say so in the thread.','Name who asked in every commit and comment you make outside CoWork.'] },
+    { v: 'v6', who: 'Alex', when: '18 Nov', lines: ['Write commit messages that say what changed and why.','Never push to main: open a change request.','Ask before adding a dependency.','One task, one change.'] } ],
+    draft: ['Never force-push, to any branch.','When a test is flaky, say so in the thread before you run it again.'] },
+  checkout: { title: 'Checkout app', owner: 'its leads (Priya)', versions: [
+    { v: 'v3', who: 'Priya', when: '9 Dec', lines: ['Money is in minor units (cents). Never use floats for amounts.','Refunds must add up to the original payment, to the cent.','Use the fixtures in tests/fixtures/payments, never real card numbers.'] } ], draft: [] },
+};
+
+/* ======================= state ======================= */
+let S;
+function fresh() {
+  return { viewer: 'alex', sec: 'tasks', group: 'state', proj: null, agentF: null, mine: false, sel: null, showDone: false,
+    spendBy: 'agent', qOpen: null, agentPage: null, agentTab: 'policy', gdoc: 'all', gver: 'draft', published: false,
+    tasks: freshTasks(), pol: { models: { 'claude-sonnet-5-5': true, 'claude-haiku-5-5': true, 'claude-opus-5-5': true }, linear: 'ask', github: 'write', notion: 'none', askMore: true, cap: '' }, polChanged: [],
+    dlg: null, toast: null, drawer: false, note: '' };
+}
+S = fresh();
+
+/* ======================= permissions ======================= */
+const me = () => S.viewer;
+const isAdmin = () => me() === 'alex';
+const isLead = p => PROJECTS[p].leads.includes(me());
+const inProject = p => PROJECTS[p].members.includes(me());
+function sees(t) {
+  if (t.onlyGiver) return t.by === me();
+  if (!inProject(t.project)) return false;
+  return true;
+}
+const privateFor = t => t.private && me() === 'sam';
+function answerer(t) { return t.ask ? t.ask.to : null; }
+function canAnswer(t) {
+  if (!t.ask || t.ask.answered) return false;
+  if (t.ask.to === me()) return true;
+  return isLead(t.project) && t.ask.age >= 30 && t.ask.to !== me();
+}
+function controlWhy(t) {
+  // pause, take over, stop: whoever answers for the task, its project's leads, admins
+  if (t.agent === 'otto') return t.by === me() ? null : 'Only Sam controls his personal agent.';
+  if (isAdmin() || isLead(t.project) || t.by === me()) return null;
+  return `Only ${PEOPLE[t.by].short}, who gave the work, and ${PROJECTS[t.project].name}'s leads can pause or take over this task.`;
+}
+function visibleTasks() { return S.tasks.filter(sees); }
+
+/* ======================= helpers ======================= */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ic = (id, sm) => `<svg class="i${sm ? ' sm' : ''}"><use href="#${id}"/></svg>`;
+const pav = (p, cls = '') => `<span class="av ${cls}" style="background:${PEOPLE[p].color}" title="${PEOPLE[p].name}">${PEOPLE[p].ini}</span>`;
+function aav(a, cls = '', dot) {
+  const A = AGENTS[a];
+  const d = dot ? `<span class="sd" style="background:${dot}"></span>` : '';
+  return `<span class="av ag ${cls}" style="background:${A.color}" title="${a}">${A.ini}${d}</span>`;
+}
+const STATE_WORD = { working: 'working', waiting: 'waiting', done: 'done', offered: 'starting', failed: 'failed', lost: 'lost', paused: 'paused', taken: 'taken over', refused: 'refused' };
+function pillOf(t) {
+  if (privateFor(t)) return `<span class="pill private">${ic('lock', 1)}private</span>`;
+  if (t.state === 'waiting' && t.ask && !t.ask.answered) return `<span class="pill waiting">waiting for ${t.ask.to === me() ? 'you' : PEOPLE[t.ask.to].short}</span>`;
+  if (t.state === 'taken') return `<span class="pill taken">taken over by ${t.takenBy === me() ? 'you' : PEOPLE[t.takenBy].short}</span>`;
+  if (t.state === 'paused') return `<span class="pill paused">paused</span>`;
+  return `<span class="pill ${t.state}">${STATE_WORD[t.state]}</span>`;
+}
+function costOf(t, withMeter = true) {
+  if (privateFor(t)) return '';
+  if (t.cost === undefined) return `<span class="money" title="Personal agents use their owner's own model access; CoWork doesn't count it">not counted</span>`;
+  if (t.cost === null) return `<span class="money" title="This model provider reports no cost, so tokens are counted">${t.tok || '—'}</span>`;
+  const cap = PROJECTS[t.project].threadCap + (t.extra || 0);
+  const pct = Math.min(100, t.cost / cap * 100);
+  const cls = pct >= 100 ? 'full' : pct >= 75 ? 'hot' : '';
+  return `${withMeter && !['done','refused'].includes(t.state) ? `<span class="mini ${cls} hide-phone" title="$${t.cost.toFixed(2)} of this thread's $${cap.toFixed(2)} cap"><i style="width:${pct}%"></i></span>` : ''}<span class="money">$${t.cost.toFixed(2)}</span>`;
+}
+function taskRow(t) {
+  const pv = privateFor(t);
+  const title = pv ? 'A private thread' : esc(t.title);
+  const meta = pv ? `<span class="agn">@${t.agent}</span> · in a channel you can't see` : `<span class="agn">@${t.agent}</span> · #${t.ch} · given by ${t.by === me() ? 'you' : PEOPLE[t.by].short}${t.redone ? ` · <span style="color:var(--idle-text)">reopened ${t.redone}×</span>` : ''}`;
+  return `<button class="task${S.sel === t.id ? ' sel' : ''}${pv ? ' private' : ''}" data-task="${t.id}" ${pv ? 'data-private="1"' : ''}>
+    ${aav(t.agent)}
+    <span style="min-width:0"><div class="tt">${title}</div><div class="tm">${meta}</div></span>
+    <span class="rt">${pillOf(t)}<span class="el">${t.state === 'done' ? t.when : t.el}</span>${costOf(t)}</span>
+  </button>`;
+}
+function askCard(t, inPanel) {
+  const a = t.ask; if (!a) return '';
+  const A = AGENTS[t.agent];
+  if (a.answered) return `<div class="ask answered" data-ask="${t.id}">${aav(t.agent)}<div><div class="ah">Answered</div><div class="aq">${esc(a.q)}</div><div class="am">${esc(a.answered)}</div></div></div>`;
+  const mine = a.to === me();
+  const asLead = !mine && canAnswer(t);
+  const ageTxt = a.age >= 60 ? `${Math.floor(a.age / 60)} h ${a.age % 60} min` : `${a.age} min`;
+  let who;
+  if (mine) who = `Asks you · ${ageTxt} ago`;
+  else who = `Waiting for ${PEOPLE[a.to].short} · ${ageTxt}`;
+  let extra = '';
+  if (asLead) extra = `<div class="why-not">${ic('info', 1)}<span>${PEOPLE[a.to].short} hasn't answered for ${ageTxt}, so ${PROJECTS[t.project].name}'s leads can now. You'd answer as lead.</span></div>`;
+  else if (!mine && t.noOther) extra = `<div class="why-not">${ic('info', 1)}<span>Nobody else can answer: ${PEOPLE[a.to].short} is the only lead of ${PROJECTS[t.project].name}.</span></div>`;
+  else if (!mine) extra = `<div class="why-not">${ic('info', 1)}<span>Only ${PEOPLE[a.to].short} answers this${PROJECTS[t.project].leads.filter(l => l !== a.to).length ? `, and ${PROJECTS[t.project].name}'s leads after 30 minutes` : ''}.</span></div>`;
+  const btns = (mine || asLead) ? `<div class="abtns">${a.opts.map((o, i) => `<button class="btn${i === 0 ? ' pri' : ''}${o === 'Deny' ? ' dng' : ''}" data-answer="${t.id}" data-opt="${esc(o)}">${esc(o)}</button>`).join('')}${!inPanel ? `<button class="btn" data-task="${t.id}">Details</button>` : ''}</div>`
+    : `<div class="abtns">${(isAdmin() || isLead(t.project)) && !a.reminded ? `<button class="btn" data-remind="${t.id}">${ic('bell', 1)}Remind ${PEOPLE[a.to].short}</button>` : a.reminded ? `<span class="am">Reminded ${PEOPLE[a.to].short} just now</span>` : ''}${!inPanel ? `<button class="btn" data-task="${t.id}">Details</button>` : ''}</div>`;
+  return `<div class="ask" data-ask="${t.id}">${aav(t.agent)}<div style="min-width:0">
+    <div class="ah">${t.agent} asks · ${esc(a.kind)}</div>
+    <div class="aq">${esc(a.q)}</div>
+    <div class="am">${esc(a.why)} <br>${who} · ${esc(t.title)} · #${t.ch}</div>${extra}${btns}</div></div>`;
+}
+
+/* ======================= sidebar ======================= */
+function renderSide() {
+  const vt = visibleTasks();
+  const needs = vt.filter(t => t.ask && !t.ask.answered && canAnswer(t)).length;
+  $('#railbadge').hidden = !needs;
+  const sec = (id, icon, label, right) => `<button class="row${S.sec === id && !S.proj && !S.agentF ? ' open' : ''}" data-sec="${id}"><span class="ico">${ic(icon, 1)}</span><span class="name">${label}</span>${right || ''}</button>`;
+  const projs = Object.keys(PROJECTS).filter(inProject);
+  const agents = Object.keys(AGENTS).filter(a => vt.some(t => t.agent === a) || AGENTS[a].projects.some(inProject));
+  const dot = a => { const w = vt.filter(t => t.agent === a && !privateFor(t)); const s = w.some(t => t.state === 'waiting') ? 'var(--idle)' : w.some(t => t.state === 'working') ? 'var(--running)' : w.some(t => ['failed','lost'].includes(t.state)) ? 'var(--error)' : 'color-mix(in srgb, var(--muted) 60%, transparent)'; return s; };
+  $('#side').innerHTML = `
+    <div class="ws">Lumen Labs <small>Mission control</small></div>
+    <div class="nav">
+      ${sec('tasks', 'list', 'Tasks', `<span class="n">${vt.filter(t => !['done','refused'].includes(t.state)).length}</span>`)}
+      ${sec('needs', 'hand', 'Needs you', needs ? `<span class="badge">${needs}</span>` : '')}
+      ${sec('spend', 'coin', 'Spend')}
+      ${sec('quality', 'star', 'Quality')}
+      ${sec('agents', 'bot', 'Agents')}
+      ${sec('guidance', 'book', 'Guidance')}
+      <div class="group">Projects</div>
+      ${projs.map(p => `<button class="row${S.proj === p ? ' open' : ''}" data-proj="${p}"><span class="ico">${ic('folder', 1)}</span><span class="name">${PROJECTS[p].name}</span>${isLead(p) ? '<span class="n">lead</span>' : ''}</button>`).join('')}
+      <div class="group">Agents</div>
+      ${agents.map(a => `<button class="row${S.agentF === a ? ' open' : ''}" data-agentf="${a}">${aav(a, '', dot(a))}<span class="name">${a}</span><span class="n">${AGENTS[a].kind === 'personal' ? PEOPLE[AGENTS[a].owner].short + '\'s' : ''}</span></button>`).join('')}
+    </div>
+    <div class="me">${pav(me())}<span>${PEOPLE[me()].name}</span><span class="role">${me() === 'alex' ? 'admin' : me() === 'priya' ? 'lead' : 'contributor'}</span></div>`;
+}
+
+/* ======================= main views ======================= */
+function hdr(icon, title, topic, right = '') {
+  return `<div class="hdr"><button class="hbtn menubtn" data-drawer aria-label="Mission control menu">${ic('menu')}</button><span class="t">${ic(icon)}${title}</span><span class="topic">${topic}</span><span class="sp"></span>${right}</div>`;
+}
+function viewTasks() {
+  let vt = visibleTasks();
+  if (S.proj) vt = vt.filter(t => t.project === S.proj);
+  if (S.agentF) vt = vt.filter(t => t.agent === S.agentF);
+  if (S.mine) vt = vt.filter(t => t.by === me() || (t.ask && t.ask.to === me()));
+  const scope = S.proj ? PROJECTS[S.proj].name : S.agentF ? '@' + S.agentF : isAdmin() ? 'All projects' : 'Your projects';
+  const title = S.proj ? PROJECTS[S.proj].name : S.agentF ? S.agentF : 'Tasks';
+  const topic = S.proj ? (isLead(S.proj) ? 'You lead this project' : 'Project') : S.agentF ? (AGENTS[S.agentF].kind === 'team' ? 'Team agent' : 'Personal agent') : scope;
+  const sinceAll = visibleTasks();
+  const since = (me() === 'alex' && !S.proj && !S.agentF && !S.mine) ? `<div class="since" data-hl="since">Since you left on Friday at 18:00: <b>23 done</b>, <b>2 failed</b>, <b>${sinceAll.filter(t => t.ask && !t.ask.answered && t.ask.to === 'alex').length} waiting on you</b>, <b>$214</b> spent across three projects. Research will reach its December budget in two days. <button class="lnk" data-sec="spend">See spend</button></div>` : '';
+  const filters = `<div class="filters">
+    <button class="chip" data-group="state" aria-pressed="${S.group === 'state'}">By state</button>
+    <button class="chip" data-group="agent" aria-pressed="${S.group === 'agent'}">By agent</button>
+    <span style="width:8px"></span>
+    <button class="chip" data-mine aria-pressed="${S.mine}">Given by me</button>
+    ${S.proj ? `<button class="chip" data-proj="" aria-pressed="true">${PROJECTS[S.proj].name} <span class="x">×</span></button>` : ''}
+    ${S.agentF ? `<button class="chip" data-agentf="" aria-pressed="true">@${S.agentF} <span class="x">×</span></button>` : ''}
+    ${S.proj && isLead(S.proj) ? `<span style="margin-left:auto"></span><button class="btn" data-pauseproj="${S.proj}">${ic('pause', 1)}Pause all agents</button>` : ''}
+  </div>`;
+  let body = '';
+  if (!vt.length) body = `<div class="empty"><h3>No tasks here</h3>Nobody has given ${S.agentF ? '@' + S.agentF : 'an agent'} work${S.proj ? ' in ' + PROJECTS[S.proj].name : ''} yet. Mention an agent in a channel to start one.</div>`;
+  else if (S.group === 'state') {
+    const groups = [
+      ['needs', 'Needs you', t => t.ask && (canAnswer(t) || t.ask.answeredBy === me()), 'Asks only you can answer, or that you may answer as lead'],
+      ['others', 'Waiting on others', t => t.state === 'waiting' && t.ask && !t.ask.answered && !canAnswer(t), ''],
+      ['working', 'Working', t => ['working','offered'].includes(t.state) && !(t.ask && t.ask.answeredBy === me()), ''],
+      ['held', 'Paused or taken over', t => ['paused','taken'].includes(t.state), ''],
+      ['failed', 'Failed', t => ['failed','lost','refused'].includes(t.state), 'Ended without an outcome'],
+      ['done', 'Done since Friday', t => t.state === 'done', ''],
+    ];
+    for (const [k, label, f, why] of groups) {
+      const list = vt.filter(f);
+      if (!list.length) continue;
+      const isDone = k === 'done';
+      const extraDone = isDone && me() === 'alex' && !S.proj && !S.agentF && !S.mine ? 23 - list.length : 0;
+      body += `<div class="sec" data-group-sec="${k}"><div class="sech"><span>${label}</span><span class="cnt">${isDone && extraDone ? 23 : list.length}</span><span class="why">${why}</span></div>
+        ${k === 'needs' ? list.map(t => askCard(t)).join('') : list.map(taskRow).join('')}
+        ${extraDone ? (S.showDone ? Array.from({ length: extraDone }, (_, i) => doneFiller(i)).join('') + `<button class="more" data-showdone>Show fewer</button>` : `<button class="more" data-showdone>Show ${extraDone} more</button>`) : ''}</div>`;
+    }
+  } else {
+    const agents = [...new Set(vt.map(t => t.agent))];
+    for (const a of agents) {
+      const A = AGENTS[a], list = vt.filter(t => t.agent === a);
+      const w = list.filter(t => t.state === 'working').length, wt = list.filter(t => t.state === 'waiting').length;
+      body += `<div class="lane" data-lane="${a}"><div class="laneh">${aav(a, 'md')}<span class="nm">${a}</span><span class="meta">${A.harness} · ${A.model}</span><span class="sum">${w} working · ${wt} waiting</span></div>${list.map(taskRow).join('')}</div>`;
+    }
+  }
+  return hdr(S.proj ? 'folder' : 'list', title, topic + ' · Monday 14 December, 08:40') + `<div class="scroll"><div class="inner">${since}${filters}${body}</div></div>`;
+}
+const FILL = ['Review: copy for the empty cart','Notes: Thursday\'s design review','Fix: coupon code is case-sensitive','Review: tax lines on receipts','Flaky test: RefundWebhook_Retries','Summarise: checkout drop-off by step','Fix: currency symbol for CHF','Review: retries on payment timeouts','Notes: refunds sync','Fix: postcode field on phones','Review: gift card balance check','Research: wallet adoption by country','Fix: double-click on Pay','Notes: Platform weekly','Review: image cache headers','Fix: pool-01 disk warning text','Research: SCA exemptions','Fix: README setup steps','Review: invoice PDF fonts'];
+function doneFiller(i) {
+  const ag = ['reviewer','scribe','fixer','reviewer','fixer','researcher','fixer','reviewer','scribe','fixer','reviewer','researcher','fixer','scribe','reviewer','builder','researcher','fixer','reviewer'][i];
+  const by = ['sam','priya','rosa','priya','sam','rosa','priya','sam','rosa','sam','priya','rosa','sam','alex','alex','alex','rosa','priya','sam'][i];
+  const t = { id: 'f' + i, agent: ag, title: FILL[i], ch: ag === 'builder' || i === 13 || i === 14 ? 'platform' : 'checkout-app', project: 'checkout', by, state: 'done', when: ['Sun 21:10','Sun 17:02','Sun 11:45','Sat 19:30','Sat 18:12','Sat 16:40','Sat 15:05','Sat 12:20','Sat 10:00','Fri 23:15','Fri 22:40','Fri 21:30','Fri 20:55','Fri 20:10','Fri 19:48','Fri 19:30','Fri 19:02','Fri 18:44','Fri 18:30'][i], cost: [0.4,0.2,1.3,0.5,0.9,2.2,0.7,0.6,0.2,1.1,0.5,3.1,0.8,0.2,0.4,1.6,2.8,1.0,0.3][i], tl: [] };
+  if (ag === 'reviewer') { t.cost = null; t.tok = '90k tokens'; }
+  return taskRow(t).replace('data-task="f' + i + '"', 'data-filler="1"');
+}
+function viewNeeds() {
+  const vt = visibleTasks();
+  const needs = vt.filter(t => t.ask && canAnswer(t) || (t.ask && t.ask.answered && t.ask.answeredBy === me()));
+  const others = vt.filter(t => t.ask && !t.ask.answered && !canAnswer(t) && !privateFor(t));
+  const body = (needs.length ? needs.map(t => askCard(t)).join('') : `<div class="empty"><h3>Nothing waiting on you</h3>When an agent you gave work to needs a decision, its ask shows here and in its thread.</div>`)
+    + (others.length ? `<div class="sec"><div class="sech">Waiting on others <span class="cnt">${others.length}</span><span class="why">You see these; someone else answers</span></div>${others.map(t => askCard(t)).join('')}</div>` : '');
+  return hdr('hand', 'Needs you', 'Asks from agents, across every project you\'re in') + `<div class="scroll"><div class="inner">${body}</div></div>`;
+}
+function viewSpend() {
+  const projs = Object.keys(PROJECTS).filter(p => isAdmin() || isLead(p) || inProject(p));
+  const meter = p => { const P = PROJECTS[p]; const pct = P.used / P.monthCap * 100; const cls = pct >= 90 ? 'full' : pct >= 75 ? 'hot' : '';
+    const canRaise = isAdmin() || isLead(p);
+    return `<div class="budget" data-budget="${p}"><div class="bl"><span class="nm">${P.name}</span><span style="color:var(--muted);font-size:12px">$${P.threadCap.toFixed(2)} a thread</span><span class="v">$${P.used} of $${P.monthCap.toLocaleString('en')}</span></div>
+      <div class="meter ${cls}" title="$${P.used} of $${P.monthCap} in December"><i style="width:${Math.min(100, pct)}%"></i></div>
+      <div class="fc ${P.warn ? 'warn' : ''}">${P.forecast} ${P.warn && canRaise ? `<button class="btn" style="height:24px;margin-left:6px" data-raise="${p}">Raise to $600</button>` : ''}</div></div>`; };
+  const seg = `<div class="filters" style="margin-top:16px"><button class="chip" data-spendby="agent" aria-pressed="${S.spendBy === 'agent'}">By agent</button><button class="chip" data-spendby="person" aria-pressed="${S.spendBy === 'person'}">By who gave the work</button></div>`;
+  let tbl;
+  const max = 498;
+  const bar = (v, t) => `<div class="hbar" title="${t}"><span class="track"><i style="width:${v / max * 100}%"></i></span></div>`;
+  if (S.spendBy === 'agent') {
+    const rows = Object.keys(AGENTS).filter(a => isAdmin() || AGENTS[a].projects.some(p => isLead(p) || inProject(p)));
+    tbl = `<table class="tbl" data-spendtbl="agent"><tr><th>Agent</th><th class="hide-phone"></th><th class="num">December</th><th class="num hide-phone">Tasks</th><th class="num hide-phone">Working time</th><th class="num">Per task</th></tr>
+      ${rows.map(a => { const A = AGENTS[a];
+        const val = A.spend === undefined ? `<span title="Personal agents use their owner's own model access">not counted</span>` : A.spend === null ? `${A.tokens} tokens` : '$' + A.spend;
+        const per = A.spend ? '$' + (A.spend / A.tasks).toFixed(2) : '—';
+        return `<tr><td><div class="who">${aav(a)}<span><span class="nm">${a}</span><div class="sub">${A.kind === 'personal' ? 'Sam\'s, on sam-laptop' : A.model}</div></span></div></td><td class="hide-phone" style="width:30%">${A.spend ? bar(A.spend, '$' + A.spend) : ''}</td><td class="num">${val}</td><td class="num hide-phone">${A.tasks}</td><td class="num hide-phone">${A.hours}</td><td class="num">${per}</td></tr>`; }).join('')}
+      </table><p class="note2">reviewer uses GitHub Copilot, which reports no cost, so only its tokens count and its project's token cap holds it. otto is Sam's personal agent: it uses Sam's own sign-in, which CoWork doesn't count.</p>`;
+  } else {
+    const ppl = [['rosa', 421, '6 h 20 min'], ['priya', 318, '1 h 05 min'], ['sam', 236, '3 h 40 min'], ['alex', 189, '25 min']];
+    const vis = isAdmin() ? ppl : ppl.filter(p => p[0] === me() || PROJECTS.checkout.leads.includes(me()));
+    tbl = `<table class="tbl" data-spendtbl="person"><tr><th>Who gave the work</th><th class="hide-phone"></th><th class="num">December</th><th class="num">Agents waited on them</th></tr>
+      ${vis.map(([p, v, w]) => `<tr><td><div class="who">${pav(p)}<span class="nm">${PEOPLE[p].short}${p === me() ? ' (you)' : ''}</span></div></td><td class="hide-phone" style="width:30%">${bar(v, '$' + v)}</td><td class="num">$${v}</td><td class="num">${w}</td></tr>`).join('')}
+      </table><p class="note2">${isAdmin() ? 'What the tasks each person gave cost, and how long agents sat waiting for their answers. Admins see everyone; leads see their projects; everyone sees their own.' : me() === 'sam' ? 'You see your own line. Leads see their projects\', and admins everyone\'s.' : 'Leads see the people in their projects; admins see everyone.'}</p>`;
+  }
+  const total = projs.reduce((s, p) => s + PROJECTS[p].used, 0), cap = projs.reduce((s, p) => s + PROJECTS[p].monthCap, 0);
+  return hdr('coin', 'Spend', `December so far · 14 of 31 days`) + `<div class="scroll"><div class="inner">
+    <div class="sech" style="padding-left:0">Budgets <span class="why">${me() === 'sam' ? 'Projects you\'re in' : '$' + total.toLocaleString('en') + ' of $' + cap.toLocaleString('en') + ' across ' + projs.length + ' projects'}</span></div>
+    ${projs.map(meter).join('')}${seg}${tbl}</div></div>`;
+}
+function viewQuality() {
+  const rows = Object.keys(QUALITY).filter(a => isAdmin() || AGENTS[a].projects.some(inProject));
+  const tbl = `<div class="legend"><span><i class="k-kept"></i>Kept</span><span><i class="k-redone"></i>Redone</span><span><i class="k-reverted"></i>Reverted</span><span><i class="k-failed"></i>Failed</span></div>
+    <table class="tbl"><tr><th>Agent</th><th class="hide-phone" style="width:32%">Last 30 days</th><th class="num">Done</th><th class="num">Kept</th><th class="num">Redone</th><th class="num">Reverted</th><th class="num">Failed</th><th class="num hide-phone">Median</th></tr>
+    ${rows.map(a => { const q = QUALITY[a]; const tot = q.kept + q.redone + q.reverted + q.failed;
+      const seg = (k, v) => v ? `<i class="k-${k}" style="width:${v / tot * 100}%" title="${v} ${k}"></i>` : '';
+      return `<tr class="click" data-qopen="${a}"><td><div class="who">${aav(a)}<span class="nm">${a}</span></div></td><td class="hide-phone"><div class="stack">${seg('kept', q.kept)}${seg('redone', q.redone)}${seg('reverted', q.reverted)}${seg('failed', q.failed)}</div></td>
+        <td class="num">${q.done}</td><td class="num">${Math.round(q.kept / q.done * 100)}%</td><td class="num" style="${q.redone ? 'color:var(--idle-text)' : ''}">${q.redone}</td><td class="num" style="${q.reverted ? 'color:var(--error-text)' : ''}">${q.reverted}</td><td class="num">${q.failed}</td><td class="num hide-phone">${q.median}</td></tr>
+        ${S.qOpen === a ? `<tr><td colspan="8" style="padding:4px 8px 10px"><ul class="reasons">${q.why.length ? q.why.map(([t, w]) => `<li><b>${esc(t)}</b>: ${esc(w)}</li>`).join('') : '<li>Nothing redone, reverted or failed in 30 days.</li>'}</ul></td></tr>` : ''}`; }).join('')}
+    </table>
+    <p class="note2"><b style="color:var(--text);font-weight:500">Kept</b>: resolved with an outcome, not reopened or reverted within 7 days. <b style="color:var(--text);font-weight:500">Redone</b>: someone reopened the thread or gave the same work again. <b style="color:var(--text);font-weight:500">Reverted</b>: its commit was reverted (the git host connection reports it). <b style="color:var(--text);font-weight:500">Failed</b>: ended without an outcome. Click an agent for the tasks behind its numbers.</p>`;
+  return hdr('star', 'Quality', 'How agents\' work turned out, from what people did with it') + `<div class="scroll"><div class="inner">${tbl}</div></div>`;
+}
+function viewAgents() {
+  if (S.agentPage) return viewAgentPage(S.agentPage);
+  const list = Object.keys(AGENTS).filter(a => isAdmin() || AGENTS[a].projects.some(inProject));
+  const cards = list.map(a => { const A = AGENTS[a]; const vt = visibleTasks().filter(t => t.agent === a && ['working','waiting'].includes(t.state)).length;
+    return `<button class="acard" data-agentpage="${a}"><div class="top">${aav(a, 'md', A.online ? 'var(--running)' : null)}<span class="nm">${a}</span><span class="kind">${A.kind === 'team' ? 'Team agent' : 'Personal'}</span></div>
+      <div style="font-size:12.5px;color:var(--muted);margin-top:6px">${esc(A.about)}</div>
+      <dl><dt>Harness</dt><dd>${A.harness}</dd><dt>Model</dt><dd class="mono" style="font-size:11.5px">${A.model}</dd><dt>Projects</dt><dd>${A.projects.map(p => PROJECTS[p].name).join(', ')}</dd><dt>Who answers</dt><dd>${A.kind === 'personal' ? 'Sam, its owner' : 'whoever gives it work, then leads'}</dd><dt>Now</dt><dd>${vt ? vt + ' task' + (vt > 1 ? 's' : '') + ' open' : 'idle'}</dd><dt>Guidance</dt><dd>${S.published ? 'v8' : 'v7'}${A.projects.includes('checkout') ? ' · Checkout app v3' : ''}</dd></dl></button>`; }).join('');
+  return hdr('bot', 'Agents', `${list.length} agents ${isAdmin() ? 'in Lumen Labs' : 'in your projects'}`, isAdmin() ? `<button class="hbtn">${ic('bot', 1)}New team agent</button>` : '') +
+    `<div class="scroll"><div class="inner"><div class="cardg">${cards}</div><p class="note2">Team agents are made by an admin and enabled per project; each thread gets a sandbox. Personal agents run on their owner's machine.</p></div></div>`;
+}
+function boundary() {
+  const P = S.pol; const models = Object.keys(P.models).filter(m => P.models[m]);
+  const ch = k => S.polChanged.includes(k) ? ' class="chg"' : '';
+  return `<div class="boundary" data-hl="boundary"><h4>What fixer may do</h4><ul>
+    <li${ch('models')}>It uses ${models.length ? models.map(m => `<code>${m}</code>`).join(' or ') : 'no model, so it can\'t work'} through the server's gateway.</li>
+    <li>It works in a sandbox per thread, with the project's repositories and its network list.</li>
+    <li${ch('github')}>It ${P.github === 'write' ? 'may push branches and open change requests' : P.github === 'read' ? 'may read repositories but never push' : 'never touches repositories'} in GitHub (Lumen Labs), within what each project gives it.</li>
+    <li${ch('linear')}>It ${P.linear === 'write' ? 'may read and write Linear issues' : P.linear === 'ask' ? 'reads Linear, and every write is an ask' : P.linear === 'read' ? 'only reads Linear, and can\'t ask to write' : 'never uses Linear'}.</li>
+    <li${ch('notion')}>It ${P.notion === 'none' ? 'never uses Notion' : 'reads Notion'}.</li>
+    <li${ch('askMore')}>${P.askMore ? 'For anything else (a host, a command, more access) it asks whoever gave it the work.' : 'It can\'t ask for anything beyond this: those requests are refused.'}</li>
+    <li${ch('cap')}>${P.cap ? `It stops for the month at $${P.cap}, whichever project it works in.` : 'Only its projects\' budgets limit what it spends.'}</li>
+    <li>It never holds a credential: the gateway, git proxy and tool gateway add them on the way out.</li></ul></div>`;
+}
+function viewAgentPage(a) {
+  const A = AGENTS[a];
+  const edit = isAdmin() && A.kind === 'team';
+  const dis = edit ? '' : 'disabled';
+  const sel = (key, opts) => `<span class="sel3">${opts.map(([v, l]) => `<button ${dis} data-pol="${key}" data-val="${v}" aria-pressed="${S.pol[key] === v}">${l}</button>`).join('')}</span>`;
+  let body;
+  if (S.agentTab === 'policy' && a === 'fixer') {
+    body = `${!edit ? `<div class="why-not" style="margin:0 0 8px">${ic('lock', 1)}<span>Only admins change an agent's policy. A lead narrows it further per project.</span></div>` : ''}
+    <div class="pol"><div class="pl">Models<small>From the server's model providers</small></div><div>
+      ${Object.keys(S.pol.models).map(m => `<label class="opt"><input type="checkbox" ${dis} data-model="${m}" ${S.pol.models[m] ? 'checked' : ''}><span class="mono">${m}</span>${m.includes('opus') ? '<span style="color:var(--muted);font-size:12px">about 5× the cost of sonnet</span>' : ''}</label>`).join('')}</div></div>
+    <div class="pol"><div class="pl">Connections<small>A ceiling: a project's standing access can only narrow it</small></div><div>
+      <div class="opt">GitHub (Lumen Labs) ${sel('github', [['none','None'],['read','Read'],['write','Write']])}</div>
+      <div class="opt">Linear ${sel('linear', [['none','None'],['read','Read'],['ask','Writes ask'],['write','Write']])}</div>
+      <div class="opt">Notion ${sel('notion', [['none','None'],['read','Read']])}</div></div></div>
+    <div class="pol"><div class="pl">Asking for more<small>Asks go to whoever answers</small></div><div><label class="opt"><input type="checkbox" ${dis} data-askmore ${S.pol.askMore ? 'checked' : ''}>May ask for hosts, commands and access beyond this</label></div></div>
+    <div class="pol"><div class="pl">Monthly cap<small>Across all its projects</small></div><div><label class="opt">$ <input ${dis} data-cap value="${esc(S.pol.cap)}" placeholder="none" style="width:90px;height:28px;border:1px solid var(--border-strong);border-radius:8px;background:var(--card-bg);padding:0 8px"></label></div></div>
+    ${boundary()}`;
+  } else if (S.agentTab === 'policy') {
+    body = `<p class="note2">The prototype fills in fixer's policy. Open fixer to try it.</p>`;
+  } else if (S.agentTab === 'instructions') {
+    body = `<div class="doc"><h4>Instructions</h4><div class="dl">${esc(A.about)}</div><div class="dl">Work in small steps and run the tests before you say you're done.</div><div class="dl">Resolve the thread with an outcome that says what changed.</div></div>
+      <p class="note2">Every task also gets the guidance for all agents (${S.published ? 'v8' : 'v7'})${A.projects.includes('checkout') ? ' and Checkout app\'s (v3)' : ''}, which the runner puts in its workspace. <button class="lnk" style="border:0;background:none;color:var(--accent-text);padding:0;cursor:pointer" data-sec="guidance">See guidance</button></p>`;
+  } else {
+    const ts = visibleTasks().filter(t => t.agent === a);
+    body = ts.length ? ts.map(taskRow).join('') : `<div class="empty"><h3>No tasks you can see</h3></div>`;
+  }
+  return hdr('bot', a, `${A.kind === 'team' ? 'Team agent' : 'Sam\'s personal agent'} · ${A.harness}`, `<button class="hbtn" data-agentpage="">${ic('back', 1)}All agents</button>`) +
+    `<div class="scroll"><div class="inner"><div class="who" style="gap:12px">${aav(a, 'lg', A.online ? 'var(--running)' : null)}<span><span class="nm" style="font-size:16px">${a}</span><div class="sub">${esc(A.about)}</div></span></div>
+    <div class="tabs" role="tablist">${[['policy','Policy'],['instructions','Instructions'],['tasks','Tasks']].map(([k, l]) => `<button role="tab" data-agenttab="${k}" aria-selected="${S.agentTab === k}">${l}</button>`).join('')}</div>${body}</div></div>`;
+}
+function viewGuidance() {
+  const G = GUIDE[S.gdoc];
+  const canEdit = S.gdoc === 'all' ? isAdmin() : (isAdmin() || isLead('checkout'));
+  const vers = [...G.versions];
+  let list = '';
+  const hasDraft = G.draft.length && !(S.gdoc === 'all' && S.published);
+  if (S.gdoc === 'all' && S.published) list += `<li class="${S.gver === 'v8' ? 'on' : ''}" data-gver="v8"><span class="vn">v8</span> · published now<span class="vm">Alex · new tasks get it</span></li>`;
+  if (hasDraft && canEdit) list += `<li class="${S.gver === 'draft' ? 'on' : ''}" data-gver="draft"><span class="vn">Draft</span> · not published<span class="vm">Alex · 2 lines added</span></li>`;
+  list += vers.map(v => `<li class="${S.gver === v.v || (!canEdit && S.gver === 'draft' && v === vers[0]) ? 'on' : ''}" data-gver="${v.v}"><span class="vn">${v.v}</span> · ${v.when}<span class="vm">${v.who}${v === vers[0] && !(S.gdoc === 'all' && S.published) ? ' · running tasks use it' : ''}</span></li>`).join('');
+  let ver = S.gver;
+  if (ver === 'draft' && (!hasDraft || !canEdit)) ver = S.gdoc === 'all' && S.published ? 'v8' : vers[0].v;
+  let lines;
+  if (ver === 'draft' || ver === 'v8') lines = vers[0].lines.map(l => `<div class="dl">${esc(l)}</div>`).join('') + G.draft.map(l => `<div class="dl add">${esc(l)}</div>`).join('');
+  else { const V = vers.find(v => v.v === ver); const prev = vers[vers.indexOf(V) + 1]; lines = V.lines.map(l => `<div class="dl${prev && !prev.lines.includes(l) ? ' add' : ''}">${esc(l)}</div>`).join(''); }
+  const running = visibleTasks().filter(t => ['working','waiting','paused','taken'].includes(t.state)).length;
+  const actions = ver === 'draft' && canEdit ? `<div class="acts"><button class="btn pri" data-publish>Publish as v8</button><button class="btn">Edit</button></div><p class="note2">Running tasks keep v7 until they're done (${running} now); new tasks get v8. Agents read it as a file in their workspace and through <code>cowork_guidance</code>; it's never pasted into a prompt.</p>`
+    : ver === 'v8' ? `<p class="note2" style="color:var(--running-text)">Published. New tasks get v8; ${running} running tasks finish on v7.</p>` : '';
+  return hdr('book', 'Guidance', 'What every agent is told, with its history') + `<div class="scroll"><div class="inner">
+    <div class="filters"><button class="chip" data-gdoc="all" aria-pressed="${S.gdoc === 'all'}">For all agents</button><button class="chip" data-gdoc="checkout" aria-pressed="${S.gdoc === 'checkout'}">Checkout app</button></div>
+    <div class="gd"><div><div class="doc" data-hl="guidedoc"><h4>${G.title} · ${ver === 'draft' ? 'draft' : ver}</h4>${lines}</div>${actions}
+      ${!canEdit ? `<div class="why-not">${ic('lock', 1)}<span>${S.gdoc === 'all' ? 'Admins' : 'Checkout app\'s leads'} write this guidance. You can read it and its history.</span></div>` : ''}</div>
+      <div><div class="sech" style="padding-left:8px">Versions</div><ul class="vers">${list}</ul></div></div></div></div>`;
+}
+
+/* ======================= detail panel ======================= */
+function renderDetail() {
+  const d = $('#detail');
+  const t = S.tasks.find(x => x.id === S.sel);
+  if (!t || !sees(t) || S.sec !== 'tasks' && S.sec !== 'needs') { d.hidden = true; return; }
+  d.hidden = false;
+  const close = `<button class="hbtn" data-close aria-label="Close">${ic('x')}</button>`;
+  if (privateFor(t)) {
+    d.innerHTML = `<div class="hdr">${aav(t.agent)}<span class="t">${t.agent}</span><span class="sp"></span>${close}</div><div class="dbody"><div class="dtitle">A private thread</div>${pillOf(t)}<p class="note2">researcher is working in a channel you're not in, so you see only that it's busy, not where or for whom. Its cost counts against Checkout app's budget.</p></div>`;
+    return;
+  }
+  const A = AGENTS[t.agent], P = PROJECTS[t.project];
+  const why = controlWhy(t);
+  const dis = why ? 'disabled' : '';
+  const answers = A.kind === 'personal' ? 'Sam, its owner' : `${PEOPLE[t.by].short}, who gave the work${P.leads.filter(l => l !== t.by).length ? `, then ${P.leads.filter(l => l !== t.by).map(l => PEOPLE[l].short).join(', ')} after 30 min` : ' (no other lead)'}`;
+  let budget = '';
+  if (t.cost !== undefined && t.cost !== null && !['done','refused'].includes(t.state)) {
+    const cap = P.threadCap + (t.extra || 0); const pct = Math.min(100, t.cost / cap * 100);
+    budget = `<li><span class="k">This thread</span><span>$${t.cost.toFixed(2)} of $${cap.toFixed(2)}<div class="meter ${pct >= 75 ? 'hot' : ''}"><i style="width:${pct}%"></i></div></span></li>`;
+  } else if (t.cost === undefined) budget = `<li><span class="k">Cost</span><span>Not counted: otto uses Sam's own sign-in</span></li>`;
+  else if (t.cost === null) budget = `<li><span class="k">Cost</span><span>${t.tok}; GitHub Copilot reports no cost</span></li>`;
+  else budget = `<li><span class="k">Cost</span><span>$${t.cost.toFixed(2)}</span></li>`;
+  let state = '';
+  if (t.state === 'working' && t.live) state = `<div class="liveline"><span class="glyph"><i></i><i></i><i></i><i></i></span>${esc(t.live)}<span class="secs">· ${t.el}</span></div>`;
+  if (t.state === 'paused') state = `<div class="why-not">${ic('pause', 1)}<span>Paused by ${t.pausedBy === me() ? 'you' : PEOPLE[t.pausedBy].short}. Its sandbox is suspended with the workspace kept; replies wait until it's resumed.</span></div>`;
+  if (t.state === 'taken') state = `<div class="why-not">${ic('take', 1)}<span>${t.takenBy === me() ? 'You took' : PEOPLE[t.takenBy].short + ' took'} this over. ${t.agent} doesn't take replies until it's handed back. The workspace is on <span class="branch">${t.branch}</span>${t.pushed ? `, with your commit “Share the remainder by largest fraction” on top` : ''}.</span></div>`;
+  if (['failed','lost','refused'].includes(t.state)) state = `<div class="why-not" style="color:var(--error-text)">${ic('info', 1)}<span>${esc(t.fail)}</span></div>`;
+  let acts = '';
+  const openBtn = `<button class="btn">${ic('open', 1)}Open thread</button>`;
+  if (['working','waiting'].includes(t.state)) acts = `${openBtn}<button class="btn" ${dis} data-pause="${t.id}">${ic('pause', 1)}Pause</button><button class="btn" ${dis} data-takeover="${t.id}">${ic('take', 1)}Take over</button>${t.state === 'working' ? `<button class="btn dng" ${dis} data-stop="${t.id}">${ic('stop', 1)}Stop turn</button>` : ''}`;
+  else if (t.state === 'paused') acts = `${openBtn}<button class="btn pri" ${dis} data-resume="${t.id}">${ic('play', 1)}Resume</button><button class="btn" ${dis} data-takeover="${t.id}">${ic('take', 1)}Take over</button>`;
+  else if (t.state === 'taken') acts = t.takenBy === me() ? `${!t.pushed ? `<button class="btn" data-push="${t.id}">Push a commit (demo)</button>` : ''}<button class="btn pri" data-handback="${t.id}">${ic('give', 1)}Hand back to ${t.agent}</button>` : openBtn;
+  else if (['failed','lost'].includes(t.state)) acts = `${openBtn}<button class="btn pri" ${dis} data-fix="${t.id}">${ic('redo', 1)}${t.fix}</button>`;
+  else acts = openBtn;
+  d.innerHTML = `<div class="hdr">${S.viewerIsPhone ? '' : ''}<button class="hbtn phone-only" data-close aria-label="Back">${ic('back')}</button>${aav(t.agent)}<span class="t">${t.agent}</span><span class="topic">${A.harness}</span><span class="sp"></span><button class="hbtn hide-phone" data-close aria-label="Close">${ic('x')}</button></div>
+  <div class="dbody">
+    <div class="dtitle">${esc(t.title)}</div>${pillOf(t)} ${t.redone ? `<span class="pill waiting" style="margin-left:4px">reopened ${t.redone}×</span>` : ''}
+    ${state}
+    ${t.ask ? `<div style="margin-top:10px">${askCard(t, true)}</div>` : ''}
+    <div class="acts">${acts}</div>
+    ${why && !['done','refused'].includes(t.state) ? `<div class="why-not">${ic('lock', 1)}<span>${why}</span></div>` : ''}
+    <ul class="facts">
+      <li><span class="k">Where</span><span>#${t.ch} · ${P.name}</span></li>
+      <li><span class="k">Given by</span><span>${PEOPLE[t.by].name}</span></li>
+      <li><span class="k">Asks go to</span><span>${answers}</span></li>
+      ${budget}
+      ${t.sandbox ? `<li><span class="k">Runs</span><span>${t.sandbox}</span></li>` : ''}
+      ${t.guidance ? `<li><span class="k">Guidance</span><span>${t.guidance}</span></li>` : ''}
+      ${t.outcome ? `<li><span class="k">Outcome</span><span>${esc(t.outcome)}</span></li>` : ''}
+    </ul>
+    ${t.handNote ? `<div class="h3">What ${t.agent}'s harness session received</div><div class="msgline">&lt;cowork-message from="@priya" name="Priya" channel="#checkout-app" thread="…"&gt;Handed back. ${esc(t.handNote)}&lt;/cowork-message&gt;</div>` : ''}
+    <div class="h3">What happened</div>
+    <ul class="tl">${t.tl.map(([w, s, c]) => `<li class="${c}"><span class="w">${w}</span>${esc(s)}</li>`).join('')}</ul>
+  </div>`;
+}
+
+/* ======================= overlay ======================= */
+function renderOverlay() {
+  const o = $('#overlay');
+  let h = '';
+  if (S.dlg) {
+    const t = S.tasks.find(x => x.id === S.dlg.task);
+    if (S.dlg.kind === 'takeover') h = `<div class="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-label="Take over">
+      <h3>Take over “${esc(t.title)}”?</h3>
+      <p><b>${t.agent} stops</b> where it is and won't take replies until you hand it back. ${PEOPLE[t.by].short} and the thread see “taken over by you”.</p>
+      <p>Its workspace stays. CoWork pushes it to <span class="branch">fixer/refund-rounding</span> through the git proxy, so you can carry on from your own machine or in the Changes canvas.</p>
+      <div class="acts"><button class="btn" data-dlgcancel>Cancel</button><button class="btn pri" data-dlgok>Take over</button></div></div></div>`;
+    if (S.dlg.kind === 'handback') h = `<div class="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-label="Hand back">
+      <h3>Hand back to ${t.agent}</h3>
+      <p>${t.agent} picks up its harness session where it stopped, with your commits on <span class="branch">${t.branch}</span>. Say what you did and what's left:</p>
+      <textarea class="note" id="note">${esc(S.note || 'I changed the allocation to largest fraction first. Please add tests for tax lines and 3-way splits, then resolve.')}</textarea>
+      <div class="acts"><button class="btn" data-dlgcancel>Cancel</button><button class="btn pri" data-dlgok>Hand back</button></div></div></div>`;
+  }
+  if (S.toast) h += `<div class="toast" role="status">${S.toast}</div>`;
+  o.innerHTML = h;
+}
+
+/* ======================= render ======================= */
+function render() {
+  document.querySelectorAll('[data-viewer]').forEach(b => b.setAttribute('aria-pressed', b.dataset.viewer === S.viewer));
+  renderSide();
+  const v = { tasks: viewTasks, needs: viewNeeds, spend: viewSpend, quality: viewQuality, agents: viewAgents, guidance: viewGuidance }[S.sec]();
+  $('#main').innerHTML = v;
+  renderDetail();
+  renderOverlay();
+  $('#side').classList.toggle('drawer', S.drawer);
+}
+
+/* ======================= actions ======================= */
+const now = () => 'Mon 08:4' + (S.tasks.length % 10);
+function act(name, id, extra) {
+  const t = S.tasks.find(x => x.id === id);
+  switch (name) {
+    case 'answer': {
+      const lead = t.ask.to !== me();
+      t.ask.answered = `${extra} by ${PEOPLE[me()].short}${lead ? ' as lead' : ''} just now`; t.ask.answeredBy = me();
+      if (extra === 'Deny') { t.tl.push(['Mon 08:41', `${PEOPLE[me()].short} denied it`, 'r']); t.state = 'working'; t.live = 'Carrying on without it'; }
+      else { t.tl.push(['Mon 08:41', `${PEOPLE[me()].short}: ${extra.toLowerCase()}`, 'g']); t.state = 'working'; t.live = t.agent === 'builder' ? 'Pushing builder/base-image-2604' : 'Carrying on'; }
+      S.toast = `${t.agent} carries on. ${extra === 'Deny' ? 'It was told no.' : 'It was told yes.'}`;
+      break; }
+    case 'remind': t.ask.reminded = true; S.toast = `${PEOPLE[t.ask.to].short} sees a reminder in her inbox. Nothing is posted in the thread.`; break;
+    case 'pause': t.prev = t.state; t.state = 'paused'; t.pausedBy = me(); t.tl.push(['Mon 08:42', `Paused by ${PEOPLE[me()].short}`, '']); S.toast = `${t.agent}'s task is paused. Its sandbox is suspending; the workspace is kept.`; break;
+    case 'resume': t.state = t.prev || 'working'; t.tl.push(['Mon 08:43', `Resumed by ${PEOPLE[me()].short}`, 'g']); S.toast = 'Resumed.'; break;
+    case 'stop': t.tl.push(['Mon 08:42', `${PEOPLE[me()].short} stopped the turn`, 'r']); t.state = 'waiting'; t.live = null; t.ask = null; S.toast = `Turn stopped. ${t.agent} waits for the next reply in the thread.`; t.state = 'working'; t.live = 'Waiting for the next reply'; break;
+    case 'takeover': S.dlg = { kind: 'takeover', task: id }; break;
+    case 'takeoverOk': t.state = 'taken'; t.takenBy = me(); t.branch = 'fixer/refund-rounding'; t.tl.push(['Mon 08:44', `${PEOPLE[me()].short} took it over; workspace pushed to fixer/refund-rounding`, 'a']); S.dlg = null; S.toast = 'You have it. The branch is pushed.'; break;
+    case 'push': t.pushed = true; t.tl.push(['Mon 08:52', `${PEOPLE[me()].short} pushed “Share the remainder by largest fraction”`, 'a']); break;
+    case 'handback': S.dlg = { kind: 'handback', task: id }; break;
+    case 'handbackOk': { const n = $('#note'); t.handNote = n ? n.value : S.note; t.state = 'working'; t.live = 'Reading the new commit on fixer/refund-rounding'; t.tl.push(['Mon 08:55', `${PEOPLE[me()].short} handed it back with a note`, 'g']); S.dlg = null; S.toast = `${t.agent} has it again.`; break; }
+    case 'fix': t.state = 'offered'; t.tl.push(['Mon 08:42', t.fix === 'Start afresh' ? `${PEOPLE[me()].short} started afresh on pool-01` : `${PEOPLE[me()].short} tried again`, 'g']); S.toast = t.fix === 'Start afresh' ? 'A new sandbox is starting on pool-01. The old workspace is gone with pool-02.' : 'Trying again.'; break;
+  }
+}
+
+/* ======================= events ======================= */
+document.addEventListener('click', e => {
+  const b = e.target.closest('button, [data-gver], tr[data-qopen], input');
+  if (!b) return;
+  const d = b.dataset;
+  if (e.target.closest('#app')) stopPlay();
+  if (d.viewer) { S.viewer = d.viewer; S.sel = null; S.proj = null; S.agentF = null; S.mine = false; S.agentPage = null; S.group = d.viewer === 'priya' ? 'agent' : 'state'; if (d.viewer === 'priya') S.proj = 'checkout'; stopPlay(); setStep(-1); }
+  else if (d.themeBtn) { setTheme(d.themeBtn); return; }
+  else if (d.sec) { S.sec = d.sec; S.proj = null; S.agentF = null; S.agentPage = null; S.drawer = false; if (d.sec !== 'tasks' && d.sec !== 'needs') S.sel = null; }
+  else if (d.proj !== undefined) { S.sec = 'tasks'; S.proj = d.proj || null; S.agentF = null; S.drawer = false; }
+  else if (d.agentf !== undefined) { S.sec = 'tasks'; S.agentF = d.agentf || null; S.proj = null; S.drawer = false; }
+  else if (d.group) S.group = d.group;
+  else if ('mine' in d) S.mine = !S.mine;
+  else if ('showdone' in d) S.showDone = !S.showDone;
+  else if (d.task) { if (d.private && false) return; S.sel = d.task; }
+  else if ('close' in d) S.sel = null;
+  else if (d.answer) act('answer', d.answer, d.opt);
+  else if (d.remind) act('remind', d.remind);
+  else if (d.pause) act('pause', d.pause);
+  else if (d.resume) act('resume', d.resume);
+  else if (d.stop) act('stop', d.stop);
+  else if (d.takeover) act('takeover', d.takeover);
+  else if (d.push) act('push', d.push);
+  else if (d.handback) act('handback', d.handback);
+  else if (d.fix) act('fix', d.fix);
+  else if ('dlgok' in d) act(S.dlg.kind + 'Ok', S.dlg.task);
+  else if ('dlgcancel' in d) S.dlg = null;
+  else if (d.pauseproj) { S.toast = `Pause all agents in ${PROJECTS[d.pauseproj].name}? (built today, in its settings)`; }
+  else if (d.spendby) S.spendBy = d.spendby;
+  else if (d.raise) { PROJECTS[d.raise].monthCap = 600; PROJECTS[d.raise].warn = false; PROJECTS[d.raise].forecast = 'At this pace it ends December at about $810, over $600 on 23 Dec.'; S.toast = 'Research\'s December budget is $600 now.'; }
+  else if (d.qopen) S.qOpen = S.qOpen === d.qopen ? null : d.qopen;
+  else if (d.agentpage !== undefined) { S.sec = 'agents'; S.agentPage = d.agentpage || null; S.agentTab = 'policy'; }
+  else if (d.agenttab) S.agentTab = d.agenttab;
+  else if (d.pol) { S.pol[d.pol] = d.val; if (!S.polChanged.includes(d.pol)) S.polChanged.push(d.pol); }
+  else if (d.model) { S.pol.models[d.model] = b.checked; if (!S.polChanged.includes('models')) S.polChanged.push('models'); }
+  else if ('askmore' in d) { S.pol.askMore = b.checked; S.polChanged.push('askMore'); }
+  else if (d.gdoc) { S.gdoc = d.gdoc; S.gver = 'draft'; }
+  else if (d.gver) S.gver = d.gver;
+  else if ('publish' in d) { S.published = true; S.gver = 'v8'; S.toast = 'v8 published. New tasks get it.'; }
+  else if ('drawer' in d) S.drawer = !S.drawer;
+  else return;
+  if (b.tagName === 'INPUT' && b.type === 'text') return;
+  render();
+  if (S.toast) { const tt = S.toast; setTimeout(() => { if (S.toast === tt) { S.toast = null; renderOverlay(); } }, 3200); }
+});
+document.addEventListener('input', e => { if (e.target.matches('[data-cap]')) { S.pol.cap = e.target.value.replace(/[^0-9]/g, ''); if (!S.polChanged.includes('cap')) S.polChanged.push('cap'); const bd = document.querySelector('.boundary'); if (bd) bd.outerHTML = boundary(); } if (e.target.id === 'note') S.note = e.target.value; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.dlg) { S.dlg = null; render(); } });
+
+function setTheme(th) { document.documentElement.dataset.theme = th; document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeBtn === th)); }
+const mq = window.matchMedia('(max-width: 760px)');
+function fitPhone() { $('#app').classList.toggle('phone', mq.matches); }
+mq.addEventListener('change', fitPhone); fitPhone();
+
+/* ======================= walkthrough ======================= */
+const STEPS = [
+  { who: 'Alex · admin', cap: 'Monday, 08:40. Alex opens mission control: every agent\'s tasks across Lumen Labs, and one sentence about the weekend.', set: s => { s.viewer = 'alex'; }, hl: '[data-hl="since"]' },
+  { who: 'Alex · admin', cap: 'Three asks wait on Alex, from work he gave. He lets builder write to lumen/platform for this task, without opening its thread.', set: s => { s.viewer = 'alex'; }, run: () => act('answer', 't9', 'Allow for this task'), hl: '[data-ask="t9"]' },
+  { who: 'Alex · admin', cap: 'researcher has waited 2 h 10 min for Rosa. She\'s Research\'s only lead, so nobody else can answer. Alex reminds her.', set: s => { s.viewer = 'alex'; s.sel = 't7'; }, run: () => act('remind', 't7'), hl: '#detail .ask' },
+  { who: 'Alex · admin', cap: 'reviewer\'s review failed on Saturday: pool-02 was removed, so its sandbox can\'t come back. Alex starts it afresh on pool-01.', set: s => { s.viewer = 'alex'; s.sel = 't10'; }, run: () => act('fix', 't10'), hl: '#detail .acts' },
+  { who: 'Alex · admin', cap: 'Spend: $1,164 of $2,000 in December. At this pace Research reaches its budget in two days.', set: s => { s.viewer = 'alex'; s.sec = 'spend'; }, hl: '[data-budget="research"]' },
+  { who: 'Alex · admin', cap: 'By who gave the work: what each person\'s tasks cost, and how long agents waited on their answers.', set: s => { s.viewer = 'alex'; s.sec = 'spend'; s.spendBy = 'person'; }, hl: '[data-spendtbl]' },
+  { who: 'Alex · admin', cap: 'The catalogue: five team agents and Sam\'s personal agent otto, with harness, model, projects and who answers for each.', set: s => { s.viewer = 'alex'; s.sec = 'agents'; }, hl: '.cardg' },
+  { who: 'Alex · admin', cap: 'Alex narrows fixer: no claude-opus-5-5, Linear read only. Its boundary updates in sentences.', set: s => { s.viewer = 'alex'; s.sec = 'agents'; s.agentPage = 'fixer'; s.pol.models['claude-opus-5-5'] = false; s.pol.linear = 'read'; s.polChanged = ['models', 'linear']; }, hl: '[data-hl="boundary"]' },
+  { who: 'Alex · admin', cap: 'Guidance for all agents, with versions. Alex publishes v8 (never force-push). Running tasks keep v7; new tasks get v8.', set: s => { s.viewer = 'alex'; s.sec = 'guidance'; }, run: () => { S.published = true; S.gver = 'v8'; }, hl: '[data-hl="guidedoc"]' },
+  { who: 'Priya · lead of Checkout app', cap: 'Priya leads Checkout app and runs four agents in #checkout-app. She sees them as lanes, plus Sam\'s otto.', set: s => { s.viewer = 'priya'; s.proj = 'checkout'; s.group = 'agent'; }, hl: '[data-lane="fixer"]' },
+  { who: 'Priya · lead of Checkout app', cap: 'fixer\'s refund fix has been reopened twice and is at $3.10 of its $4.00 cap. Priya pauses it.', set: s => { s.viewer = 'priya'; s.proj = 'checkout'; s.group = 'agent'; s.sel = 't1'; }, run: () => act('pause', 't1'), hl: '#detail .acts' },
+  { who: 'Priya · lead of Checkout app', cap: 'She takes it over. fixer stops, and its workspace is pushed to fixer/refund-rounding for her.', set: s => { s.viewer = 'priya'; s.proj = 'checkout'; s.group = 'agent'; s.sel = 't1'; }, run: () => act('takeoverOk', 't1'), hl: '#detail .why-not' },
+  { who: 'Priya · lead of Checkout app', cap: 'She pushes one commit and hands it back with a note, which reaches fixer\'s harness session as a message from @priya.', set: s => { s.viewer = 'priya'; s.proj = 'checkout'; s.group = 'agent'; s.sel = 't1'; }, run: () => { act('push', 't1'); S.note = 'I changed the allocation to largest fraction first. Please add tests for tax lines and 3-way splits, then resolve.'; act('handbackOk', 't1'); }, hl: '#detail .msgline' },
+  { who: 'Priya · lead of Checkout app', cap: 'Quality over 30 days: kept, redone, reverted, failed. fixer\'s redone tasks are one click away.', set: s => { s.viewer = 'priya'; s.sec = 'quality'; s.qOpen = 'fixer'; }, hl: '.reasons' },
+  { who: 'Sam · contributor', cap: 'Sam sees what he may: a thread in #pricing-legal stays private, and he can\'t pause work someone else gave.', set: s => { s.viewer = 'sam'; }, hl: '[data-task="t14"]' },
+  { who: 'Sam · contributor', cap: 'reviewer\'s ask is Sam\'s. It has waited 34 minutes, so Priya could answer it too; Sam allows it once.', set: s => { s.viewer = 'sam'; s.sec = 'needs'; }, run: () => act('answer', 't2', 'Allow once'), hl: '[data-ask="t2"]' },
+];
+let step = -1, timer = null;
+function setStep(n) {
+  step = n;
+  $('#stepn').textContent = n < 0 ? 'Free' : `Step ${n + 1} of ${STEPS.length}`;
+  $('#prev').disabled = n <= 0; $('#next').disabled = n >= STEPS.length - 1;
+  if (n < 0) { $('#capwho').textContent = 'Walkthrough'; $('#cap').textContent = 'Press ▶ Play for Alex\'s Monday morning and Priya\'s four agents, or click around freely.'; }
+}
+function go(n) {
+  const st = STEPS[n];
+  S = fresh();
+  for (let i = 0; i < n; i++) { const p = STEPS[i]; p.set(S); if (p.run) p.run(); }
+  // only the state that steps before leave behind; then this step's screen
+  const keep = { tasks: S.tasks, pol: S.pol, polChanged: S.polChanged, published: S.published };
+  S = Object.assign(fresh(), keep);
+  if (n > 7) S.polChanged = [];
+  st.set(S); if (st.run) st.run();
+  S.toast = null; S.dlg = null;
+  setStep(n);
+  $('#capwho').textContent = st.who; $('#cap').textContent = st.cap;
+  render();
+  if (mq.matches && S.sel === null) S.drawer = false;
+  const el = st.hl && document.querySelector(st.hl);
+  $('#app').scrollTop = 0;
+  if (el) { el.classList.add('hl'); const sc = el.closest('.scroll, .dbody'); if (sc) { const r = el.getBoundingClientRect(), c = sc.getBoundingClientRect(); if (r.bottom > c.bottom || r.top < c.top) sc.scrollTop += r.top - c.top - 12; } }
+}
+function stopPlay() { if (timer) { clearInterval(timer); timer = null; $('#play').textContent = '▶ Play'; } }
+$('#prev').onclick = () => { stopPlay(); go(Math.max(0, step - 1)); };
+$('#next').onclick = () => { stopPlay(); go(Math.min(STEPS.length - 1, step + 1)); };
+$('#play').onclick = () => {
+  if (timer) { stopPlay(); return; }
+  go(step < 0 || step >= STEPS.length - 1 ? 0 : step + 1);
+  $('#play').textContent = '❚❚ Pause';
+  timer = setInterval(() => { if (step >= STEPS.length - 1) { stopPlay(); return; } go(step + 1); }, 5200);
+};
+window.__go = go; window.__steps = STEPS.length;
+render();
+</script>
+</body>
+</html>
