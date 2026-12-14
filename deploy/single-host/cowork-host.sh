@@ -27,7 +27,6 @@
 set -euo pipefail
 
 REPO="${COWORK_HOST_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
-SELF="$(readlink -f "${BASH_SOURCE[0]}")"   # this file, for running a step as a process of its own
 CONF="$HOME/.config/cowork-host"
 DATA="$HOME/.local/share/cowork-host"
 UNITS="$HOME/.config/systemd/user"
@@ -41,6 +40,22 @@ die() { echo "$*" >&2; exit 1; }
 need_conf() { [ -f "$CONF/host.env" ] || die "Not installed yet: run $0 install --url https://…"; . "$CONF/host.env"; }
 uses_dex() { [ -z "${OIDC_AUTHORITY:-}" ]; }   # after need_conf: no provider of your own means Dex signs people in
 dex_units() { uses_dex && echo cowork-dex; return 0; }
+
+# The packages this host needs. install puts them in; every build (so every update) checks them first, so a host installed
+# before a package was added here is told what to install instead of failing halfway through a build.
+# bzip2: gVisor's release is a .tar.bz2 (deploy/sandbox/fetch-gvisor.sh).
+HOST_PACKAGES=(podman uidmap passt slirp4netns git curl ca-certificates python3-bcrypt unzip bzip2)
+missing_packages() {   # the ones of HOST_PACKAGES that aren't installed, space-separated
+  local p missing=()
+  for p in "${HOST_PACKAGES[@]}"; do
+    case "$(dpkg-query -W -f='${Status}' "$p" 2>/dev/null)" in *" installed") ;; *) missing+=("$p");; esac
+  done
+  echo "${missing[*]}"
+}
+need_packages() {
+  local missing; missing="$(missing_packages)"
+  [ -z "$missing" ] || die "This host is missing packages CoWork now needs: $missing. Install them with: sudo apt-get install -y $missing"
+}
 
 dex_config() {   # writes Dex's config from host.env and the people file
   need_conf
@@ -111,6 +126,7 @@ EOF
 }
 
 build() {
+  need_packages
   say "Building the web app, the server and the runner from $REPO"
   (cd "$REPO/web" && bun install --frozen-lockfile >/dev/null && bun run build >/dev/null)
   rm -rf "$DATA/app.new" "$DATA/runner.new"
@@ -186,9 +202,9 @@ cmd_install() {
   configure "$@"
   need_conf
 
-  say "Packages (sudo): podman, git, curl, python3-bcrypt, unzip; and lingering, so the services run without a login"
+  say "Packages (sudo): ${HOST_PACKAGES[*]}; and lingering, so the services run without a login"
   sudo apt-get update -qq
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq podman uidmap passt slirp4netns git curl ca-certificates python3-bcrypt unzip >/dev/null
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${HOST_PACKAGES[@]}" >/dev/null
   sudo loginctl enable-linger "$USER"
 
   if ! dotnet --list-sdks 2>/dev/null | grep -q '^10\.'; then
@@ -402,7 +418,9 @@ pick_target() {   # pick_target <running commit> → prints the commit to update
   done
 }
 
-build_commit() { git -C "$REPO" checkout -q --detach "$1" && bash "$SELF" build; }   # a process of its own, so set -e holds
+# Builds with that commit's own build steps (its copy of this script, in a process of its own so set -e holds), so a step or
+# a package check added in that commit applies to the update that brings it, not only to the one after.
+build_commit() { git -C "$REPO" checkout -q --detach "$1" && bash "$REPO/deploy/single-host/cowork-host.sh" build; }
 restart_server() { systemctl --user restart cowork-server.service; systemctl --user try-restart cowork-pool.service 2>/dev/null || true; }
 server_healthy() {
   for _ in $(seq 60); do curl -fs -o /dev/null http://127.0.0.1:5880/api/setup/status && return 0; sleep 1; done
@@ -433,7 +451,7 @@ update_to() {   # update_to <from> <to>
   fi
   roll_back "$from" "$backup"
   echo "$to" > "$DATA/update-failed"   # not tried again: the next commit on main is
-  if server_healthy; then update_log "Update failed, still on ${from:0:7}"
+  if server_healthy; then update_log "Update failed, still on ${from:0:7}: see $0 logs update"
   else update_log "Update failed, and ${from:0:7} isn't healthy either: see $0 logs server"; fi
   return 1
 }
