@@ -24,6 +24,7 @@ public class MemberRow
     public string Placement { get; set; } = "runner";   // agents: runner (a personal agent: its owner connects a runner) | pool (a team agent: a sandbox per thread)
     public string? Image { get; set; }
     public string? Model { get; set; }
+    public string? HarnessProfile { get; set; }      // team agents: opencode-2.4.1, claude-code, own-image
     public bool IsTeamAgent => Placement == "pool";
 }
 
@@ -62,7 +63,7 @@ public static class Q
     public const string MemberSelect = @"
         SELECT m.id, m.kind, m.handle, m.display_name, m.created_at, m.removed,
                p.role AS role, a.owner_id, a.about, a.instructions, a.harness_command, a.workspace AS agent_folder, a.runner_host,
-               (rs.token_hash IS NOT NULL) AS has_token, COALESCE(a.placement,'runner') AS placement, a.image, a.model
+               (rs.token_hash IS NOT NULL) AS has_token, COALESCE(a.placement,'runner') AS placement, a.image, a.model, a.harness_profile
         FROM members m LEFT JOIN people p ON p.member_id = m.id LEFT JOIN agents a ON a.member_id = m.id LEFT JOIN runner_secrets rs ON rs.agent_id = m.id";
 
     public static MemberRow? Member(SqliteConnection c, long id) =>

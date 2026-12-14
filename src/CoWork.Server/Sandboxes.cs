@@ -471,8 +471,10 @@ public sealed class Sandboxes
     private readonly ConnectionKinds _kinds;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
-    public Sandboxes(Db db, IEventStore store, PoolRegistry pools, SandboxRegistry conns, IHubContext<PoolHub> poolHub, IHubContext<RunnerHub> runnerHub, Realtime rt, ConnectionKinds kinds, ILogger<Sandboxes> log)
-    { _db = db; _store = store; _pools = pools; _conns = conns; _poolHub = poolHub; _runnerHub = runnerHub; _rt = rt; _kinds = kinds; _log = log; }
+    private readonly ModelProviderKinds _modelKinds;
+    public Sandboxes(Db db, IEventStore store, PoolRegistry pools, SandboxRegistry conns, IHubContext<PoolHub> poolHub, IHubContext<RunnerHub> runnerHub, Realtime rt, ConnectionKinds kinds,
+        ModelProviderKinds modelKinds, ILogger<Sandboxes> log)
+    { _db = db; _store = store; _pools = pools; _conns = conns; _poolHub = poolHub; _runnerHub = runnerHub; _rt = rt; _kinds = kinds; _modelKinds = modelKinds; _log = log; }
 
     /// <summary>How long a pool may be gone before it counts as offline (decision 1 of mockups/cowork/pool-offline-decisions.html): a pool
     /// restart or a server restart comes back inside it and nobody sees a thing. COWORK_POOL_GRACE_SECONDS changes it (the live checks).</summary>
@@ -800,6 +802,16 @@ public sealed class Sandboxes
         await Send(poolId, a.Row, a.Token, a.Row.State == "resuming", a.Row.MemoryMb ?? _pools.Get(poolId)?.MemoryMb ?? 1500);
     }
 
+    /// <summary>What the sandbox starts from: the agent's image and command, its model, its harness profile, and the gateway API that profile speaks
+    /// with the agent's model provider (the runner inside points the harness at the gateway by these).</summary>
+    private SandboxTemplate Template(Microsoft.Data.Sqlite.SqliteConnection c, MemberRow agent, string[] cmd)
+    {
+        var profile = HarnessProfiles.Of(agent.HarnessProfile, agent.Image);
+        var (provider, model) = ModelProviders.ForAgent(c, agent.Id);
+        var api = provider is not null && _modelKinds.Get(provider.Kind) is { } kind ? HarnessProfiles.ApiWith(profile, kind.Apis) : null;
+        return new SandboxTemplate(agent.Image ?? DefaultImage, cmd, model ?? agent.Model, profile.Id, api ?? profile.Apis[0]);
+    }
+
     private async Task Send(long poolId, SandboxRow s, string token, bool resume, long memoryMb)
     {
         SandboxSpec spec;
@@ -810,7 +822,7 @@ public sealed class Sandboxes
             var (project, where) = Dispatcher.WorkspaceOf(ctx, s.ThreadId, agent, forPool: true);
             var cmd = JsonSerializer.Deserialize<string[]>(agent.HarnessCommand ?? "[]") ?? Array.Empty<string>();
             spec = new SandboxSpec(Name(s.Id), s.ThreadId, s.AgentId, agent.Handle, project,
-                new SandboxTemplate(agent.Image ?? DefaultImage, cmd, agent.Model),
+                Template(c, agent, cmd),
                 where is { Kind: "repository" } ? new SandboxWorkspace("repository", where.Name, where.Url, where.BaseBranch, where.Branch) : new SandboxWorkspace("none", null, null, null, where?.Branch ?? s.Branch ?? "cowork/thread"),
                 new SandboxLimits(memoryMb),
                 Network(c, project, s.ThreadId, s.AgentId),

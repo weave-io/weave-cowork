@@ -57,9 +57,12 @@ public sealed class AcpAdapter : IAsyncDisposable
     /// <param name="agentRoot">This agent's own folder on the runner: clones, worktrees and per-project harness data live under it.</param>
     /// <param name="sandboxWorkspace">Inside a sandbox: the one workspace every message works in. The sandbox is the thread's, so the harness
     /// keeps its data in the sandbox's own home (its volume), with no folder per project.</param>
-    public AcpAdapter(IRunnerSink sink, SessionStore? store = null, string? agentRoot = null, string? sandboxWorkspace = null)
+    /// <param name="harnessEnv">In a sandbox, what its harness profile gives the harness's process (<see cref="HarnessProfiles.ForGateway"/>).</param>
+    private readonly IReadOnlyDictionary<string, string>? _harnessEnv;
+
+    public AcpAdapter(IRunnerSink sink, SessionStore? store = null, string? agentRoot = null, string? sandboxWorkspace = null, IReadOnlyDictionary<string, string>? harnessEnv = null)
     {
-        _sink = sink; _store = store; _sandbox = sandboxWorkspace is not null;
+        _sink = sink; _store = store; _sandbox = sandboxWorkspace is not null; _harnessEnv = harnessEnv;
         _places = new Workspaces(agentRoot ?? Path.Combine(Path.GetTempPath(), "cowork-runner", "agent")) { Fixed = sandboxWorkspace };
         _places.Log = m => Log?.Invoke(m);
         _pump = Task.Run(async () =>
@@ -199,8 +202,8 @@ public sealed class AcpAdapter : IAsyncDisposable
         // a new process knows none of the old sessions
         foreach (var (thread, k) in _procOf.ToList())
             if (k == key && _sessions.TryRemove(thread, out var sid)) { _threads.TryRemove(sid, out _); _procOf.TryRemove(thread, out _); Mcp?.Revoke?.Invoke(thread); }
-        string cwd; Dictionary<string, string>? env = null;
-        if (_sandbox) cwd = _places.Fixed!;
+        string cwd; IReadOnlyDictionary<string, string>? env = null;
+        if (_sandbox) { cwd = _places.Fixed!; env = _harnessEnv; }
         else if (m.ProjectId is { } project)
         {
             cwd = _places.ProjectFolder(project);
@@ -208,7 +211,7 @@ public sealed class AcpAdapter : IAsyncDisposable
         }
         else { cwd = m.Workspace; Directory.CreateDirectory(cwd); }
         var p = AcpAgentProcess.Start(m.HarnessCommand, cwd, env);
-        Log?.Invoke($"started {string.Join(' ', m.HarnessCommand)} (pid {p.ProcessId}){(env is null ? "" : $" for project {m.ProjectId}, its data in {env["XDG_DATA_HOME"]}")}");
+        Log?.Invoke($"started {string.Join(' ', m.HarnessCommand)} (pid {p.ProcessId}){(env is null || _sandbox ? "" : $" for project {m.ProjectId}, its data in {env["XDG_DATA_HOME"]}")}");
         p.Client.OnNotification = OnNotification;
         p.Client.OnRequest = OnRequest;
         var init = await p.Client.Request("initialize", new JsonObject { ["protocolVersion"] = 1, ["clientCapabilities"] = new JsonObject(), ["clientInfo"] = new JsonObject { ["name"] = "cowork-runner", ["version"] = "0.1" } });

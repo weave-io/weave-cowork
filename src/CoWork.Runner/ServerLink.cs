@@ -19,14 +19,15 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
     public event Action? Revoked;
     public Action<string> Log = Console.WriteLine;
 
-    public ServerLink(SavedAgent agent, string host, Func<HttpMessageHandler>? handler = null, SessionStore? sessions = null, string? agentRoot = null, string? sandboxWorkspace = null)
+    public ServerLink(SavedAgent agent, string host, Func<HttpMessageHandler>? handler = null, SessionStore? sessions = null, string? agentRoot = null, string? sandboxWorkspace = null,
+        IReadOnlyDictionary<string, string>? harnessEnv = null)
     {
         _agent = agent; _host = host; _handler = handler; _sandbox = sandboxWorkspace is not null;
         var mcp = agent.Server.TrimEnd('/') + "/mcp";
         // a sandbox's token is its thread token, for that thread only; a personal agent's is the runner's own, which the harness never gets: it
         // reaches CoWork's tools through a relay on this machine, with a credential for its thread (LocalMcp)
         if (sandboxWorkspace is null) _relay = LocalMcp.Start(mcp, agent.Token, handler?.Invoke());
-        _adapter = new AcpAdapter(this, sessions, agentRoot, sandboxWorkspace)
+        _adapter = new AcpAdapter(this, sessions, agentRoot, sandboxWorkspace, harnessEnv)
         {
             Log = m => Log($"[{agent.Handle}] {m}"),
             Mcp = _relay is { } r ? new McpEndpoint(r.Url, r.CredentialFor, r.Revoke) : new McpEndpoint(mcp, agent.Token),

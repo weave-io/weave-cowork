@@ -1,0 +1,8 @@
+{
+  "name": "cowork-sandbox-claude-code",
+  "private": true,
+  "description": "What the cowork-sandbox-claude-code template runs: Claude Code's ACP adapter, which brings Claude Code itself (@anthropic-ai/claude-agent-sdk and its native binary). Pinned, with bun.lock.",
+  "dependencies": {
+    "@agentclientprotocol/claude-agent-acp": "0.117.1"
+  }
+}

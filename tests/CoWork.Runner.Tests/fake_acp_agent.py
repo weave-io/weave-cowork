@@ -56,6 +56,9 @@ for line in sys.stdin:
             open(os.path.join(cwds[sid], name), "w").write("written in " + sid + "\n")
         if "WHERE" in text:                    # where the session and the process are, and where the harness keeps its data
             upd({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "WHERE cwd=" + str(cwds.get(sid)) + " data=" + os.environ.get("XDG_DATA_HOME", "-") + " pid=" + str(os.getpid()) + ("LOADED" if sid in loaded else "")}})
+        elif "ENV:" in text:                   # ENV:A,B: the values of those environment variables, as A=… B=…
+            names = text.split("ENV:")[1].split()[0].split(",")
+            upd({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": " ".join(n + "=" + os.environ.get(n, "-") for n in names)}})
         elif "MCPS" in text:                   # the MCP servers the session was given
             upd({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": json.dumps(mcps.get(sid))}})
         elif "ECHO" in text:

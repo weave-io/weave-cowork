@@ -67,7 +67,11 @@ public record PoolEnrolResponse(long PoolId, string Name, string Token, string? 
 public record PoolHello(int Slots, long MemoryMb, string[] Running, string? Runtime = null);
 
 /// <summary>What a sandbox starts from and runs: the team agent's image and harness, the model it asks the gateway for.</summary>
-public record SandboxTemplate(string Image, string[] HarnessCommand, string? Model);
+/// <param name="Profile">The agent's harness profile (<c>opencode-2.4.1</c>, <c>claude-code</c>, <c>own-image</c>): the runner inside points that
+/// harness at the gateway its own way. Added later: a server from before sends none (OpenCode, as then), and a pool from before ignores it.</param>
+/// <param name="GatewayApi">The gateway API the sandbox's harness speaks (<c>openai-chat</c>, <c>anthropic-messages</c>): the one the agent's model
+/// provider serves. Added later, like <paramref name="Profile"/>: none means OpenAI's chat API.</param>
+public record SandboxTemplate(string Image, string[] HarnessCommand, string? Model, string? Profile = null, string? GatewayApi = null);
 
 /// <summary>The thread's workspace inside the sandbox: a repository is copied from the pool's mirror onto <see cref="Branch"/>.</summary>
 public record SandboxWorkspace(string Kind, string? Name, string? Url, string? BaseBranch, string Branch);    // Kind: repository | none

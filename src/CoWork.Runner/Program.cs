@@ -150,8 +150,15 @@ static class Cli
         var handle = Env("COWORK_HANDLE"); var workspace = Env("COWORK_WORKSPACE") is { Length: > 0 } w ? w : "/work/repo";
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var configHome = Env("XDG_CONFIG_HOME") is { Length: > 0 } x ? x : Path.Combine(home, ".config");
+        // the harness's only model provider is the gateway: pointed there by its profile (the server names it and the API; how is the runner's)
+        IReadOnlyDictionary<string, string>? harnessEnv = null;
         if (Env("COWORK_MODEL") is { Length: > 0 } model)
-            Console.WriteLine($"[{handle}] the harness's model: {model} through {CoWork.Runner.Acp.GatewayConfig.WriteOpenCode(configHome, server + "/gateway/v1", model, apiKey)}");
+        {
+            var setup = CoWork.Runner.Acp.HarnessProfiles.ForGateway(Env("COWORK_HARNESS_PROFILE") is { Length: > 0 } pr ? pr : null,
+                Env("COWORK_GATEWAY_API") is { Length: > 0 } ga ? ga : null, server, model, token, apiKey, configHome);
+            harnessEnv = setup.Env;
+            Console.WriteLine($"[{handle}] the harness's model: {setup.Description}");
+        }
         // brief 13: CoWork's skills where the harness looks for them (this home is the thread's, so writing here touches nobody's own harness)
         try { Console.WriteLine($"[{handle}] skills: {string.Join(", ", CoWork.Runner.Acp.HarnessSkills.Install(home))}"); }
         catch (Exception e) { Console.WriteLine($"[{handle}] couldn't install CoWork's skills ({e.Message}); the agent still has cowork_design_guide"); }
@@ -166,7 +173,7 @@ static class Cli
         if (Env("COWORK_PROXY_SOCKET") is { Length: > 0 } proxySocket) LoopbackForwarder.Start(3128, proxySocket, stop.Token);
         var link = new ServerLink(new SavedAgent(server, agentId, handle, token), "sandbox",
             sessions: new SessionStore(Path.Combine(configHome, "cowork-runner", "sessions.json")),
-            agentRoot: Path.Combine(home, ".local", "share", "cowork-runner"), sandboxWorkspace: workspace);
+            agentRoot: Path.Combine(home, ".local", "share", "cowork-runner"), sandboxWorkspace: workspace, harnessEnv: harnessEnv);
         var code = 0;
         link.Revoked += () => { Console.WriteLine($"[{handle}] the server revoked this sandbox's token; stopping."); Stop(); };
         if (!await link.ConnectAsync(stop.Token)) { Console.Error.WriteLine($"[{handle}] the server doesn't accept this sandbox's token."); return 3; }
