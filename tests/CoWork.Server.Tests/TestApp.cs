@@ -128,6 +128,9 @@ public sealed class TestApp : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
+        // SQLite keeps a pool of open connections per database for the whole process, and its timer roots every server that used one: without
+        // this, each server stays in memory (with its database's page cache) until the test run ends, and the run slows down as it goes
+        SqliteConnection.ClearAllPools();
         if (_keepFiles) return;
         if (_owns) foreach (var f in new[] { DbPath, DbPath + "-wal", DbPath + "-shm" }) try { File.Delete(f); } catch { }
         if (_owns) try { Directory.Delete(ArtifactsDir, recursive: true); } catch { }
