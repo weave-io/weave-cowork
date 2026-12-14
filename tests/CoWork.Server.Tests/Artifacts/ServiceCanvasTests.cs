@@ -73,6 +73,43 @@ public class ServiceCanvasTests
     }
 
     [Fact]
+    public async Task CanvasAct_SentBeforeTheServicesOpenStateWasRecorded_EndsWithTheStateItsServicePushed()
+    {
+        var openAnswered = new TaskCompletionSource();
+        await using var t = await TrackerThread.Opened(holdOpen: openAnswered);
+        t.Service.HoldActing = new TaskCompletionSource();
+        var acting = t.Act("close");
+        var post = (long)await Wait.For<object>(() => t.App.Sql().ExecuteScalar<long?>("SELECT ask_post_id FROM canvas_actions WHERE id=1"), "the ask");
+        (await t.T.W.Rosa.Http.PostAsJsonAsync($"/api/posts/{post}/answer", new { optionId = "allow" })).EnsureSuccessStatusCode();
+        Assert.Equal(1, (await FakeTrackerService.Next(t.Service.Acts)).Canvas.GetProperty("version").GetInt32());
+        openAnswered.SetResult();
+        await Wait.Until(() => t.Version == 2, "the service's state");
+
+        t.Service.HoldActing.SetResult();
+        var (_, error) = await acting;
+
+        Assert.Equal(("closed", false), ((string?)t.State?["status"], error));
+    }
+
+    [Fact]
+    public async Task TheServicesAnswerToOpen_ArrivingAfterItPushedANewerState_DoesntUndoIt()
+    {
+        var openAnswered = new TaskCompletionSource();
+        await using var t = await TrackerThread.Opened(holdOpen: openAnswered);
+        await FakeTrackerService.Next(t.Service.Opens);
+        var services = t.App.Services.GetRequiredService<CanvasServices>();
+        var opening = services.Open(services.KindOf(TrackerPackage.Id)!, TrackerThread.Issue);
+        await FakeTrackerService.Next(t.Service.Opens);
+        var pushed = await t.Service.Push(TrackerThread.Issue, [new JsonObject { ["op"] = "replace", ["path"] = "", ["value"] = new JsonObject { ["title"] = "Refunds round per line (#7)", ["status"] = "closed", ["comments"] = 2 } }], ifVersion: 1);
+        Assert.True(pushed.Ok, pushed.Problem);
+
+        openAnswered.SetResult();
+        await opening;
+
+        Assert.Equal((2, "closed"), (t.Version, (string?)t.State?["status"]));
+    }
+
+    [Fact]
     public async Task AnAction_WhileItsServiceIsAway_WaitsAndRunsWhenItsBack()
     {
         await using var t = await TrackerThread.Opened(settings: new Dictionary<string, string> { ["COWORK_CANVAS_ACT_WAIT_SECONDS"] = "1" });

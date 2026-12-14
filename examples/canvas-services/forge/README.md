@@ -73,7 +73,8 @@ The service connects out to CoWork (no open port), with SignalR, to `/hubs/canva
    that matches the package"). Declare again after every reconnect.
 3. **Open** (CoWork asks, you answer): `{ canvasId, kind, input, by, version }` when a canvas of your kind opens, and for
    every open one each time you connect. Answer `{ state }`, the state it should show now. CoWork records it as a
-   version by your service if it differs from what the canvas has.
+   version by your service if it differs from what the canvas has, against `version`: if you pushed a state while
+   answering, your push stands and the answer is dropped.
 4. **Act** (CoWork tells you, once per action): `{ canvasId, requestId, action, input, canvas, by, onBehalfOf, allowedBy }`.
    Carry it out with your own credentials, then invoke `Outcome({ canvasId, requestId, ok, text })`: the text is what
    the agent's `cowork_canvas_act` returns. If you drop before you answer, the action fails as "went away", since nothing

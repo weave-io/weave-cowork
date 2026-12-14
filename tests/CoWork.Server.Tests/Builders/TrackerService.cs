@@ -59,8 +59,13 @@ public sealed class FakeTrackerService : IAsyncDisposable
     public readonly Channel<CanvasServiceOpen> Opens = Channel.CreateUnbounded<CanvasServiceOpen>();
     /// <summary>What it answers Open with: the issue's state.</summary>
     public Func<CanvasServiceOpen, JsonNode?> State = o => new JsonObject { ["title"] = $"Refunds round per line (#{o.Input.GetProperty("number")})", ["status"] = "open", ["comments"] = 2 };
-    /// <summary>When true, it carries out each action at once: closing pushes the closed state, and it answers with the outcome.</summary>
+    /// <summary>When true, it carries out each action at once: closing pushes the closed state (again, against the version it's told, if its
+    /// push was stale), and it answers with the outcome.</summary>
     public bool Answer = true;
+    /// <summary>When set, it answers Open only once this completes: its answer is slow to reach CoWork.</summary>
+    public TaskCompletionSource? HoldOpen;
+    /// <summary>When set, it starts carrying out an action only once this completes: it was sent the action, and is slow to act on it.</summary>
+    public TaskCompletionSource? HoldActing;
     private readonly TestApp _app;
     private FakeTrackerService(TestApp app) { _app = app; }
 
@@ -77,9 +82,10 @@ public sealed class FakeTrackerService : IAsyncDisposable
     public async Task<CanvasServiceDeclared> Connect(string? manifest = null, int protocol = CanvasProtocol.Version)
     {
         Conn = FakePool.HubFor(_app, CanvasProtocol.Hub, Token);
-        Conn.On<CanvasServiceOpen, CanvasServiceState>(CanvasProtocol.Open, o =>
+        Conn.On<CanvasServiceOpen, CanvasServiceState>(CanvasProtocol.Open, async o =>
         {
             Opens.Writer.TryWrite(o);
+            if (HoldOpen is { } held) await held.Task;
             return State(o) is { } state ? new CanvasServiceState(JsonDocument.Parse(state.ToJsonString()).RootElement.Clone()) : new CanvasServiceState(null, "There's no such issue.");
         });
         Conn.On<CanvasServiceAct>(CanvasProtocol.Act, a =>
@@ -95,8 +101,14 @@ public sealed class FakeTrackerService : IAsyncDisposable
 
     async Task CarryOut(CanvasServiceAct a)
     {
+        if (HoldActing is { } held) await held.Task;
         if (a.Action == "close")
-            await Push(a.CanvasId, [new JsonObject { ["op"] = "replace", ["path"] = "/status", ["value"] = "closed" }], a.Canvas.GetProperty("version").GetInt32());
+        {
+            // against the version the action was sent with; a stale push is made again against the version CoWork has now (the Forge's README)
+            var pushed = await Push(a.CanvasId, [new JsonObject { ["op"] = "replace", ["path"] = "/status", ["value"] = "closed" }], a.Canvas.GetProperty("version").GetInt32());
+            for (var attempt = 0; attempt < 3 && pushed.Stale; attempt++)
+                pushed = await Push(a.CanvasId, [new JsonObject { ["op"] = "replace", ["path"] = "/status", ["value"] = "closed" }], pushed.Version);
+        }
         await Outcome(a, true, a.Action == "close" ? "Closed the issue." : "Commented.");
     }
 
@@ -130,12 +142,14 @@ public sealed record TrackerThread(ResearcherThread T, FakeTrackerService Servic
     public const long Issue = 1;
     public TestApp App => T.W.App;
 
-    public static async Task<TrackerThread> Opened(bool serviceConnected = true, IReadOnlyDictionary<string, string>? settings = null)
+    /// <param name="holdOpen">When given, the service answers Open only once it completes.</param>
+    public static async Task<TrackerThread> Opened(bool serviceConnected = true, IReadOnlyDictionary<string, string>? settings = null, TaskCompletionSource? holdOpen = null)
     {
         var w = await TeamAgentWorld.ResearcherInCheckoutApp(existing: new TestApp(settings: settings));
         var code = await TrackerPackage.Install(w.Alex);
         (await w.Alex.Http.PutAsJsonAsync($"/api/projects/{w.ProjectId}/canvas-packages/{TrackerPackage.Id}", new { enabled = true })).EnsureSuccessStatusCode();
         var service = await FakeTrackerService.Enrol(w.App, code, serviceConnected);
+        service.HoldOpen = holdOpen;
         var t = await ResearcherThread.StartedBy(x => x.Rosa, "@researcher close issue 7 once the refunds fix is out", w);
         var (text, error) = await McpCall.Tool(w.App, t.Token, "cowork_canvas_open", new { kind = TrackerPackage.Id, input = new { number = 7 }, title = "Issue 7" });
         Assert.False(error, text);
