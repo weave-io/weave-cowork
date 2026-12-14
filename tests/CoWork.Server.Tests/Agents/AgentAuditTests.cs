@@ -40,6 +40,60 @@ public class AgentAuditTests
         return new AnAsk(w, root);
     }
 
+    /// <summary>Rosa asks reviewer to look at the refunds; it runs one tool call, titled and of the kind its harness gave, to the end.</summary>
+    static async Task<PersonalAgentWorld> ReviewerRunsOneToolCall(string title, string kind)
+    {
+        var w = await PersonalAgentWorld.ReviewerInCheckoutApp();
+        var root = (await w.Rosa.Post(w.Channel, "@reviewer look at the refunds")).GetProperty("id").GetInt64();
+        await w.Reviewer.NextDelivery();
+        await w.Reviewer.Conn!.InvokeAsync("Stream", new StreamEvent(root, StreamKinds.ToolStart, null, "t1", title, kind, "running"));
+        await w.Reviewer.Conn!.InvokeAsync("Stream", new StreamEvent(root, StreamKinds.ToolEnd, null, "t1", null, null, "completed"));
+        await w.Reviewer.End(root);
+        await w.App.SettleViews();
+        return w;
+    }
+
+    /// <summary>Claude Code titles a call with its own verb ("Read src/refunds.ts"): the audit says that verb once.</summary>
+    [Theory]
+    [InlineData("Read src/refunds.ts", "read", "Rosa asked reviewer (Alex's agent) to read `src/refunds.ts`. It ran on testbox.")]
+    [InlineData("Write src/refunds.test.ts", "edit", "Rosa asked reviewer (Alex's agent) to write `src/refunds.test.ts`. It ran on testbox.")]
+    [InlineData("Find `src` `*.ts`", "search", "Rosa asked reviewer (Alex's agent) to find `'src' '*.ts'`. It ran on testbox.")]
+    [InlineData("Search \"refund policy\"", "fetch", "Rosa asked reviewer (Alex's agent) to search for `\"refund policy\"`. It ran on testbox.")]
+    [InlineData("Edit", "edit", "Rosa asked reviewer (Alex's agent) to edit. It ran on testbox.")]
+    public async Task Audit_OfAToolCallTitledWithItsOwnVerb_SaysTheVerbOnce(string title, string kind, string expected)
+    {
+        await using var w = await ReviewerRunsOneToolCall(title, kind);
+
+        var sentences = await AuditSentences(w.Alex);
+
+        Assert.Contains(expected, sentences);
+    }
+
+    [Fact]
+    public async Task Audit_RebuiltByAnAdmin_SaysAToolCallsOwnVerbOnce()
+    {
+        await using var w = await ReviewerRunsOneToolCall("Read src/refunds.ts", "read");
+
+        (await w.Alex.Http.PostAsync("/api/admin/projections/audit/rebuild", null)).EnsureSuccessStatusCode();
+        await w.App.SettleViews();
+
+        Assert.Contains("Rosa asked reviewer (Alex's agent) to read `src/refunds.ts`. It ran on testbox.", await AuditSentences(w.Alex));
+    }
+
+    /// <summary>OpenCode titles a call by what it acts on, and a command starts in lowercase: the audit puts the kind's verb in front.</summary>
+    [Theory]
+    [InlineData("src/refunds.ts", "read", "Rosa asked reviewer (Alex's agent) to read `src/refunds.ts`. It ran on testbox.")]
+    [InlineData("grep -n refund src", "search", "Rosa asked reviewer (Alex's agent) to search for `grep -n refund src`. It ran on testbox.")]
+    [InlineData("Terminal", "execute", "Rosa asked reviewer (Alex's agent) to run `Terminal`. It ran on testbox.")]
+    public async Task Audit_OfAToolCallTitledByWhatItActsOn_PutsTheKindsVerbInFront(string title, string kind, string expected)
+    {
+        await using var w = await ReviewerRunsOneToolCall(title, kind);
+
+        var sentences = await AuditSentences(w.Alex);
+
+        Assert.Contains(expected, sentences);
+    }
+
     [Fact]
     public async Task Audit_OfAnAskAllowedOnce_TellsWhoAskedWhoAllowedAndWhereItRan()
     {
