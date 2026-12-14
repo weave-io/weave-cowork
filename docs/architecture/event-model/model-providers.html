@@ -74,9 +74,9 @@
 <main>
 
 <header style="display:grid;gap:10px">
-  <span class="eyebrow">Event model · proposed 14 December 2026 · not built yet</span>
+  <span class="eyebrow">Event model · decided 14 December 2026 · built 14 December 2026, and applied to the model</span>
   <h1>Model providers: several, and a gateway for each harness</h1>
-  <p class="lede">Alex adds Lumen Labs' Anthropic key, makes reviewer a team agent on Claude Code with it, and Rosa reads reviewer's answer, with its model call counted against her thread. This is slice 1 of harness sign-in (<code>ideas/harness-sign-in</code>). Time runs left to right. Screens, automations and outside systems are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same change in the architecture model is <code>proposals/model-providers.c4</code> (diff <code>modelProviders</code>).</p>
+  <p class="lede">Alex adds Lumen Labs' Anthropic key, makes reviewer a team agent on Claude Code with it, and Rosa reads reviewer's answer, with its model call counted against her thread. This is slice 1 of harness sign-in (<code>ideas/harness-sign-in</code>). Time runs left to right. Screens, automations and outside systems are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same change in the architecture model was the diff <code>modelProviders</code>, applied when it was built: its parts are in <code>contexts/sandboxing.c4</code>, <code>agents.c4</code> and <code>runners.c4</code>, and its flows (<code>addModelProvider</code>, <code>teamAgentOnClaudeCode</code>) in <code>views.c4</code>.</p>
 </header>
 
 <section>
