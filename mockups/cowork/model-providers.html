@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork prototype: model providers and Claude Code team agents</title>
+<style>
+/* Tokens from web/src/assets/main.css (Default dark and Light), as written down in docs/design-system.md */
+:root {
+  --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --error: #ef4444; --error-text: #EF5E5F;
+  --t4: rgba(255,255,255,.04); --t5: rgba(255,255,255,.05); --t8: rgba(255,255,255,.08);
+  --scrim: rgba(0,0,0,.6); --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --radius-card: 10px; --radius-btn: 8px;
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --av-alex: #0F766E; --av-rosa: #C2410C; --av-sam: #BE185D; --av-priya: #1D4ED8; --av-researcher: #7E22CE;
+  color-scheme: dark;
+}
+:root:has(#th-light:checked) {
+  --main-bg: #F3F2EF; --panel-bg: #FFFFFF; --card-bg: #FFFFFF;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --error: #dc2626; --error-text: #B92323;
+  --t4: rgba(26,25,24,.04); --t5: rgba(26,25,24,.05); --t8: rgba(26,25,24,.08);
+  --scrim: rgba(26,25,24,.35); --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button { font: inherit; color: inherit; }
+input.ctl { position: absolute; opacity: 0; pointer-events: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg.i { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 13px; height: 13px; }
+
+/* ---- the walk-through bar (not part of the app) ---- */
+.walk { border-bottom: 1px solid var(--border); background: var(--panel-bg); position: sticky; top: 0; z-index: 20; }
+.walk .in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 16px; max-width: 1440px; margin: 0 auto; }
+.walk .brand { font-weight: 600; white-space: nowrap; }
+.steps { display: flex; flex-wrap: wrap; gap: 2px; }
+.steps label { padding: 5px 9px; border-radius: var(--radius-btn); color: var(--muted); cursor: pointer; font-weight: 500; font-size: 13px; white-space: nowrap; }
+.steps label b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--t8); font-size: 11px; margin-right: 6px; }
+.steps label:hover { color: var(--text); background: var(--t5); }
+.walk .right { margin-left: auto; display: flex; gap: 10px; flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 2px; gap: 2px; background: var(--main-bg); }
+.seg label { padding: 3px 10px; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+body:has(#th-dark:checked) label[for=th-dark], body:has(#th-light:checked) label[for=th-light],
+body:has(#sz-desk:checked) label[for=sz-desk], body:has(#sz-phone:checked) label[for=sz-phone] { background: var(--card-bg); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+body:has(#s1:checked) label[for=s1], body:has(#s2:checked) label[for=s2], body:has(#s3:checked) label[for=s3], body:has(#s4:checked) label[for=s4],
+body:has(#s5:checked) label[for=s5], body:has(#s6:checked) label[for=s6], body:has(#s7:checked) label[for=s7] { color: var(--text); background: var(--accent-dim); }
+body:has(#s1:checked) label[for=s1] b, body:has(#s2:checked) label[for=s2] b, body:has(#s3:checked) label[for=s3] b, body:has(#s4:checked) label[for=s4] b,
+body:has(#s5:checked) label[for=s5] b, body:has(#s6:checked) label[for=s6] b, body:has(#s7:checked) label[for=s7] b { background: var(--accent); color: #fff; }
+
+.scene { display: none; }
+body:has(#s1:checked) .scene.s1, body:has(#s2:checked) .scene.s2, body:has(#s3:checked) .scene.s3, body:has(#s4:checked) .scene.s4,
+body:has(#s5:checked) .scene.s5, body:has(#s6:checked) .scene.s6, body:has(#s7:checked) .scene.s7 { display: block; }
+.note { max-width: 1440px; margin: 0 auto; padding: 14px 16px 0; color: var(--muted); font-size: 13.5px; }
+.note b { color: var(--text); font-weight: 600; }
+.note p { margin: 0 0 4px; max-width: 900px; }
+.note .next { color: var(--accent-text); font-weight: 500; cursor: pointer; }
+.stage { max-width: 1440px; margin: 0 auto; padding: 10px 16px 32px; }
+
+/* ---- the app ---- */
+.app { position: relative; display: grid; grid-template-columns: 48px 248px minmax(0,1fr) 240px; height: 640px; background: var(--main-bg);
+  border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.app.withthread { grid-template-columns: 48px 248px minmax(0,1fr) 400px; }
+.rail { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0; }
+.rail .logo { font-weight: 800; color: var(--accent); font-size: 15px; margin-bottom: 8px; letter-spacing: -.04em; }
+.rail .ri { width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--radius-btn); color: var(--muted); }
+.rail .ri.on { background: rgba(127,127,127,.16); color: var(--text); }
+.rail .grow { flex: 1; }
+.side { display: flex; flex-direction: column; min-width: 0; padding: 6px 4px 0 2px; }
+.side .ws { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 10px; font-weight: 600; font-size: 14px; }
+.chan { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border-radius: var(--radius-btn); font-size: 13px; color: var(--faint); white-space: nowrap; min-width: 0; }
+.chan.unread, .chan.open { color: var(--text); }
+.chan.open { background: var(--t8); }
+.chan .n { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.chan .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; }
+.chan .kbd { font-size: 11px; color: var(--muted); }
+.chan .udot { width: 7px; height: 7px; border-radius: 50%; background: var(--complete); }
+.proj { display: flex; align-items: center; gap: 6px; padding: 12px 10px 4px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.side .grow { flex: 1; }
+.side .me { display: flex; align-items: center; gap: 9px; padding: 10px; font-size: 13px; border-top: 1px solid var(--border); }
+
+.page { background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.hdr { height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--border); flex: none; }
+.hdr .t { font-weight: 500; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.hdr .topic { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hdr .sp { margin-left: auto; }
+.hdr .hb { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; padding: 0 8px; height: 28px; white-space: nowrap; }
+.feed { flex: 1; overflow: auto; padding: 10px 0; min-height: 0; }
+.post { display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 12px; padding: 6px 18px; }
+.post .who { display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap; }
+.post .who b { font-weight: 600; font-size: 13.5px; }
+.post .who .tm { color: var(--muted); font-size: 12px; }
+.post p { margin: 1px 0 0; }
+.mention { color: var(--accent-text); background: var(--accent-dim); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.chip-ag { font-size: 10px; font-weight: 700; letter-spacing: .05em; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); text-transform: uppercase; }
+.tline { margin-top: 3px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); max-width: 100%; }
+.tline .tt { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tline .rc { color: var(--accent-text); white-space: nowrap; }
+.tdot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); flex: none; }
+.composer { margin: 0 14px 4px; border: 1px solid var(--border-strong); border-radius: 14px; padding: 9px 9px 9px 14px; color: var(--muted); background: var(--card-bg); display: flex; align-items: center; gap: 10px; font-size: 13.5px; flex: none; }
+.composer .send { margin-left: auto; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); opacity: .5; color: #fff; display: grid; place-items: center; flex: none; }
+.under { padding: 0 22px 10px; font-size: 12px; color: var(--muted); flex: none; }
+
+/* the notice as it is today (PostItem.vue, kind 'notice') */
+.notice { margin: 2px 0 2px 62px; font-size: 12.5px; color: var(--muted); font-style: italic; padding-right: 16px; }
+
+/* NEW: the private line under the asker's own post */
+.private { margin: 2px 18px 4px 62px; display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; color: var(--muted); padding: 6px 10px;
+  border-radius: var(--radius-btn); background: color-mix(in srgb, var(--idle) 8%, transparent); max-width: 640px; }
+.private > svg { color: var(--idle-text); margin-top: 2px; }
+.private.ok { background: color-mix(in srgb, var(--running) 9%, transparent); }
+.private.ok > svg { color: var(--running-text); }
+.private .only { display: block; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 1px; }
+.private .say { color: var(--text); }
+.private .x { margin-left: auto; color: var(--muted); padding: 1px; flex: none; }
+.private .lnk { color: var(--accent-text); font-weight: 500; }
+
+/* the member list */
+.members { background: var(--panel-bg); border-left: 1px solid var(--border); padding: 12px 10px; overflow: auto; }
+.mh { color: var(--muted); font-size: 12.5px; margin: 2px 6px 6px; }
+.mrow { display: flex; align-items: center; gap: 9px; padding: 4px 6px; }
+.mrow .nm { font-size: 13px; font-weight: 500; display: flex; gap: 6px; align-items: center; }
+.mrow .sub { font-size: 11.5px; color: var(--muted); }
+.mrow .sub.warn { color: var(--idle-text); }
+.avw { position: relative; flex: none; }
+.avw .on { position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%; background: var(--running); border: 2px solid var(--panel-bg); }
+.avw .off { position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 60%, var(--panel-bg)); border: 2px solid var(--panel-bg); }
+
+/* the thread panel as it is today */
+.thread { background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; }
+.thread .hdr .t { font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
+.thread .post { padding: 6px 14px; }
+.thread .notice { margin-left: 58px; }
+.marker { outline: 2px dashed var(--error); outline-offset: 3px; border-radius: 4px; }
+
+.av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 600; font-size: 12px; flex: none; }
+.av.sm { width: 22px; height: 22px; font-size: 9.5px; }
+.av.agent { border-radius: 8px; }
+.av.sm.agent { border-radius: 6px; }
+
+/* dialog (AppDialog.vue) */
+.scrim { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: start center; padding: 46px 16px; overflow: auto; z-index: 5; }
+.dialog { width: min(620px, 100%); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--menu-shadow); }
+.dialog .dh { display: flex; align-items: flex-start; gap: 10px; padding: 16px 20px 10px; }
+.dialog .dh h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.dialog .dh p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.dialog .dh .x { margin-left: auto; color: var(--muted); }
+.dialog .db { padding: 0 12px 14px; }
+.sect { display: flex; align-items: center; gap: 8px; padding: 8px 8px 4px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.sect .cnt { font-size: 11px; color: var(--muted); background: var(--t8); border-radius: 999px; padding: 0 6px; }
+.mn { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: var(--radius-btn); }
+.mn .c { min-width: 0; flex: 1; }
+.mn .l1 { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.mn .l1 .in { color: var(--muted); }
+.mn .l1 .tm { margin-left: auto; font-size: 12px; color: var(--muted); }
+.mn .ex { font-size: 13.5px; color: var(--muted); }
+.mn .ex.unread { color: var(--text); }
+.mn .ud { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-top: 6px; flex: none; }
+
+/* NEW: a request (a to-do for whoever can fix it) */
+.req { margin: 2px 0 8px; border: 1px solid color-mix(in srgb, var(--idle) 40%, var(--border)); background: color-mix(in srgb, var(--idle) 6%, transparent);
+  border-radius: var(--radius-card); padding: 10px 12px; display: grid; gap: 6px; }
+.req .top { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.req .top .tm { margin-left: auto; font-size: 12px; color: var(--muted); }
+.req .what { font-size: 13.5px; }
+.req .what b { font-weight: 600; }
+.req .quote { font-size: 13px; color: var(--muted); border-left: 2px solid var(--border-strong); padding-left: 9px; }
+.req .why { font-size: 12.5px; color: var(--muted); }
+.req .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px; }
+.req.done { border-color: var(--border); background: transparent; }
+.req .doneline { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--running-text); }
+.req .doneline span { color: var(--muted); }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; border: 1px solid var(--border-strong); background: transparent; padding: 0 11px; border-radius: var(--radius-btn); cursor: pointer; font-weight: 500; white-space: nowrap; font-size: 12.5px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.ghost { border-color: transparent; color: var(--muted); }
+.btn:hover { filter: brightness(1.08); }
+.btn.ghost:hover { background: var(--t5); }
+
+/* the gallery of other requests */
+.gallery { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
+.gcard { background: var(--panel-bg); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.gcard h4 { margin: 0 0 2px; font-size: 13.5px; font-weight: 600; }
+.gcard .to { font-size: 12.5px; color: var(--muted); margin: 0 0 10px; }
+.gcard .to b { color: var(--text); font-weight: 500; }
+.gcard .lbl { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 10px 0 4px; }
+.gcard .private { margin: 0; }
+.gcard .open { font-size: 12.5px; color: var(--idle-text); background: color-mix(in srgb, var(--idle) 8%, transparent); border-radius: 6px; padding: 6px 9px; margin-top: 10px; }
+
+/* phone: one column, the page full width */
+body:has(#sz-phone:checked) .stage { max-width: 420px; }
+body:has(#sz-phone:checked) .app, body:has(#sz-phone:checked) .app.withthread { grid-template-columns: minmax(0,1fr); height: 760px; border-radius: 26px; border: 8px solid color-mix(in srgb, var(--text) 18%, transparent); }
+body:has(#sz-phone:checked) .rail, body:has(#sz-phone:checked) .side, body:has(#sz-phone:checked) .members { display: none; }
+body:has(#sz-phone:checked) .app.withthread .page { display: none; }
+body:has(#sz-phone:checked) .private { margin-left: 18px; margin-right: 12px; }
+body:has(#sz-phone:checked) .notice { margin-left: 18px; }
+body:has(#sz-phone:checked) .thread .notice { margin-left: 14px; }
+body:has(#sz-phone:checked) .hdr .topic, body:has(#sz-phone:checked) .hdr .hb.dk { display: none; }
+body:has(#sz-phone:checked) .scrim { padding: 0; }
+body:has(#sz-phone:checked) .dialog { width: 100%; min-height: 100%; border-radius: 0; border: 0; }
+body:has(#sz-phone:checked) .gallery { grid-template-columns: minmax(0,1fr); }
+.phoneback { display: none; }
+body:has(#sz-phone:checked) .phoneback { display: inline-flex; color: var(--muted); }
+@media (max-width: 820px) {
+  .app, .app.withthread { grid-template-columns: minmax(0,1fr); height: 720px; }
+  .rail, .side, .members { display: none; }
+  .app.withthread .page { display: none; }
+  .private { margin-left: 18px; margin-right: 12px; } .notice { margin-left: 18px; } .thread .notice { margin-left: 14px; }
+  .hdr .topic, .hdr .hb.dk { display: none; }
+  .scrim { padding: 0; } .dialog { width: 100%; min-height: 100%; border-radius: 0; border: 0; }
+  .gallery { grid-template-columns: minmax(0,1fr); }
+  .walk .right { margin-left: 0; }
+}
+/* ---- this prototype: Server settings → Models, and the team agent dialog ---- */
+.app.settings { grid-template-columns: 48px 248px minmax(0,1fr); height: 860px; }
+.dialog.wide { width: min(720px, 100%); }
+.fld { padding: 4px 8px 10px; }
+.fld .lb { font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 4px; display: block; }
+.fld .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.inp { height: 34px; border: 1px solid var(--border-strong); border-radius: var(--radius-btn); background: var(--main-bg); display: flex; align-items: center; padding: 0 10px; font-size: 13px; gap: 8px; min-width: 0; }
+.inp.mono, .mono { font-family: var(--mono); font-size: 12.5px; }
+.inp .ph { color: var(--muted); }
+.inp .caret { margin-left: auto; color: var(--muted); }
+.inp.old { border-style: dashed; }
+.opt { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border: 1px solid var(--border); border-radius: var(--radius-btn); margin-bottom: 6px; font-size: 13px; }
+.opt.on { border-color: var(--accent); background: var(--accent-dim); }
+.opt.off { opacity: .55; }
+.opt .rd { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--border-strong); margin-top: 3px; flex: none; }
+.opt.on .rd { border: 4px solid var(--accent); }
+.opt b { font-weight: 500; }
+.opt .s { display: block; color: var(--muted); font-size: 12.5px; }
+.kinds { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
+.kinds .opt { margin: 0; }
+.setpage { padding: 18px 22px; overflow: auto; flex: 1; min-height: 0; }
+.setpage h2 { margin: 0 0 2px; font-size: 15px; font-weight: 600; }
+.setpage .lead { margin: 0 0 14px; color: var(--muted); font-size: 13px; max-width: 720px; }
+.tabsx { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 0 0 16px; }
+.tabsx span { padding: 7px 10px; font-size: 13px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabsx span.on { color: var(--text); border-color: var(--accent); }
+.prov { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); margin-bottom: 8px; padding: 11px 14px; display: grid; grid-template-columns: 34px minmax(0,1fr) auto; gap: 12px; align-items: start; }
+.prov .lg { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; font-size: 12px; background: var(--t8); color: var(--text); }
+.prov .nm { font-weight: 500; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.prov .meta { color: var(--muted); font-size: 12.5px; margin-top: 1px; overflow-wrap: anywhere; }
+.prov .uses { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; align-items: center; font-size: 12px; color: var(--muted); }
+.pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--text); white-space: nowrap; }
+.pill.ok { color: var(--running-text); border-color: color-mix(in srgb, var(--running) 40%, transparent); }
+.pill.warn { color: var(--idle-text); border-color: color-mix(in srgb, var(--idle) 45%, transparent); }
+.pill.bad { color: var(--error-text); border-color: color-mix(in srgb, var(--error) 45%, transparent); }
+.pill.dim { color: var(--muted); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.prov .acts { display: flex; gap: 6px; }
+.callout { border: 1px dashed var(--border-strong); border-radius: var(--radius-card); padding: 10px 12px; font-size: 12.5px; color: var(--muted); margin-top: 12px; }
+.callout b { color: var(--text); font-weight: 500; }
+.result { margin: 2px 8px 10px; border-radius: var(--radius-btn); padding: 9px 11px; font-size: 13px; display: grid; gap: 4px; }
+.result.ok { background: color-mix(in srgb, var(--running) 9%, transparent); }
+.result.bad { background: color-mix(in srgb, var(--error) 9%, transparent); }
+.result .h { display: flex; gap: 7px; align-items: center; font-weight: 500; }
+.result.ok .h { color: var(--running-text); } .result.bad .h { color: var(--error-text); }
+.result .m { color: var(--muted); font-size: 12.5px; }
+.dfoot { display: flex; justify-content: flex-end; gap: 8px; padding: 6px 8px 2px; }
+.grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 0; }
+.seg2 { display: inline-flex; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 2px; }
+.seg2 span { padding: 3px 10px; border-radius: 6px; font-size: 12.5px; color: var(--muted); }
+.seg2 span.on { background: var(--card-bg); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+.menu { border: 1px solid var(--border); border-radius: var(--radius-btn); background: var(--panel-bg); box-shadow: var(--menu-shadow); margin-top: 4px; padding: 4px; }
+.menu .it { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px; font-size: 13px; }
+.menu .it.on { background: var(--accent-dim); }
+.menu .it .r { margin-left: auto; color: var(--muted); font-size: 12px; }
+.menu .it.off { color: var(--muted); }
+.new { outline: 2px solid color-mix(in srgb, var(--running) 55%, transparent); outline-offset: 2px; border-radius: 8px; }
+.gone { text-decoration: line-through; text-decoration-color: var(--error); }
+.busy { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12.5px; }
+.tool { margin-top: 5px; display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; font-family: var(--mono); }
+/* the decisions */
+.dec { max-width: 1000px; margin: 0 auto; padding: 10px 16px 40px; display: grid; gap: 14px; }
+.dcard { background: var(--panel-bg); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.dcard h4 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+.dcard > p { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+.choice { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-btn); margin-top: 6px; font-size: 13px; cursor: pointer; }
+.choice .k { font-weight: 700; color: var(--muted); }
+.choice b { font-weight: 500; }
+.choice .s { color: var(--muted); font-size: 12.5px; }
+.choice .rec { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--running-text); margin-left: 6px; }
+.choice.picked { border-color: var(--accent); background: var(--accent-dim); }
+.facts { font-size: 13px; color: var(--muted); margin: 0; padding-left: 18px; }
+.facts li { margin: 3px 0; } .facts b { color: var(--text); font-weight: 500; }
+.sendbar { position: sticky; bottom: 0; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.sendbar .sum { color: var(--muted); flex: 1; min-width: 200px; }
+body:has(#sz-phone:checked) .app.settings { grid-template-columns: minmax(0,1fr); }
+body:has(#sz-phone:checked) .kinds, body:has(#sz-phone:checked) .grid2 { grid-template-columns: minmax(0,1fr); }
+body:has(#sz-phone:checked) .prov { grid-template-columns: 34px minmax(0,1fr); }
+body:has(#sz-phone:checked) .prov .acts { grid-column: 2; }
+@media (max-width: 820px) {
+  .app.settings { grid-template-columns: minmax(0,1fr); }
+  .kinds, .grid2 { grid-template-columns: minmax(0,1fr); }
+  .prov { grid-template-columns: 34px minmax(0,1fr); } .prov .acts { grid-column: 2; }
+}
+
+</style>
+</head>
+<body>
+<input class="ctl" type="radio" name="step" id="s1" checked><input class="ctl" type="radio" name="step" id="s2"><input class="ctl" type="radio" name="step" id="s3"><input class="ctl" type="radio" name="step" id="s4"><input class="ctl" type="radio" name="step" id="s5"><input class="ctl" type="radio" name="step" id="s6"><input class="ctl" type="radio" name="step" id="s7"><input class="ctl" type="radio" name="theme" id="th-dark" checked><input class="ctl" type="radio" name="theme" id="th-light"><input class="ctl" type="radio" name="size" id="sz-desk" checked><input class="ctl" type="radio" name="size" id="sz-phone">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="hash" viewBox="0 0 24 24"><line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/></symbol>
+  <symbol id="at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="eyeoff" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="plug" viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></symbol>
+  <symbol id="msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+</svg>
+<div class="walk"><div class="in"><span class="brand">Model providers and Claude Code team agents</span><nav class="steps" aria-label="Steps"><label for="s1"><b>1</b>Today</label><label for="s2"><b>2</b>Several providers</label><label for="s3"><b>3</b>Adding one</label><label for="s4"><b>4</b>A check fails</label><label for="s5"><b>5</b>A Claude Code agent</label><label for="s6"><b>6</b>In a thread</label><label for="s7"><b>7</b>Decisions</label></nav><div class="right"><span class="seg" role="group" aria-label="Theme"><label for="th-dark">Dark</label><label for="th-light">Light</label></span><span class="seg" role="group" aria-label="Size"><label for="sz-desk">Desktop</label><label for="sz-phone">Phone</label></span></div></div></div>
+<section class="scene s1"><div class="note"><p><b>Today.</b> Server settings → Models holds one model provider. A team agent is three free-text boxes: a harness command, a sandbox image and a model name.</p><p><label class="next" for="s2">Next: several model providers →</label></p></div><div class="stage"><div class="app settings"><nav class="rail"><span class="logo">W</span><span class="ri on"><svg class="i"><use href="#server"/></svg></span><span class="ri"><svg class="i"><use href="#users"/></svg></span><span class="grow"></span><span class="ri on"><svg class="i"><use href="#cog"/></svg></span></nav><aside class="side"><div class="ws">Lumen Labs</div><div class="chan"><svg class="i sm"><use href="#at"/></svg><span class="n">Mentions</span></div><div class="proj"><svg class="i sm"><use href="#folder"/></svg>Checkout app</div><div class="chan open"><svg class="i sm"><use href="#hash"/></svg><span class="n">checkout-app</span></div><div class="chan"><svg class="i sm"><use href="#hash"/></svg><span class="n">checkout-alerts</span></div><div class="proj">Channels</div><div class="chan"><svg class="i sm"><use href="#hash"/></svg><span class="n">general</span></div><div class="grow"></div><div class="me"><span class="av sm" style="background:var(--av-alex)">AM</span>Alex Morgan</div></aside><main class="page"><div class="hdr"><span class="t"><svg class="i"><use href="#hash"/></svg>checkout-app</span><span class="topic">Cart, payment and refunds for the web shop</span></div><div class="feed"><div class="post"><span class="av" style="background:var(--av-sam)">SO</span><div><div class="who"><b>Sam Okafor</b><span class="tm">9:12 AM</span></div><p>Finance found 14 refunds in November that came back a cent short.</p></div></div></div><div class="composer">Message #checkout-app<span class="send">↑</span></div><div class="under">&nbsp;</div></main><div class="scrim"><div class="dialog wide" role="dialog" aria-label="Server settings"><div class="dh"><div><h3>Server settings</h3><p>Lumen Labs</p></div><span class="x"><svg class="i"><use href="#x"/></svg></span></div><div class="db"><div class="tabsx"><span class="on">Models</span><span>Sandboxes</span><span>Sign-in</span></div><p class="lead" style="margin:0 8px 10px;color:var(--muted);font-size:13px">Sandboxes reach models only through CoWork's gateway, with their thread's token. The gateway forwards to this provider with the server's own credential and counts each thread's use.</p><div style="padding:0 8px"><div class="opt on"><span class="rd"></span><span><b>An OpenAI-compatible provider</b><span class="s">A base URL and a key: OpenRouter, OpenAI, a model on your own machine.</span></span></div><div class="opt"><span class="rd"></span><span><b>GitHub Copilot, signed in on this server's machine</b><span class="s">For a server only its owner uses. OpenCode on this machine is signed in.</span></span></div></div><div class="fld"><span class="lb">Base URL</span><div class="inp mono">https://openrouter.ai/api/v1</div></div><div class="fld"><span class="lb">API key</span><div class="inp mono"><span class="ph">Saved. Type a new one to replace it.</span></div><div class="hint">Kept encrypted in the server's secrets. It never reaches a sandbox or the event log.</div></div><div class="dfoot"><button class="btn primary">Save models</button></div></div></div></div></div></div><div class="stage" style="padding-top:0"><div class="gallery"><div class="gcard"><h4>Add a team agent, today</h4><p class="to">Three free-text boxes decide how its sandbox runs. Nothing checks they fit together.</p><div class="fld" style="padding:4px 0 8px"><span class="lb">Harness command</span><div class="inp mono">opencode acp</div></div><div class="fld" style="padding:4px 0 8px"><span class="lb">Sandbox image</span><div class="inp mono">cowork-sandbox-opencode:2.4.1</div></div><div class="fld" style="padding:4px 0 0"><span class="lb">Model</span><div class="inp mono">claude-haiku-4.5</div><div class="hint">What it asks for through CoWork's gateway (Server settings → Models).</div></div></div><div class="gcard"><h4>What that means</h4><ul class="facts"><li><b>One provider</b> for the whole server, and it must speak OpenAI's chat API.</li><li><b>Only OpenCode</b> runs in sandboxes: the runner writes OpenCode's config and nothing else.</li><li><b>Claude Code can't be a team agent</b>: it speaks Anthropic's messages API, which the gateway doesn't.</li><li>The model is typed by hand; a typo shows up only when a thread fails.</li><li>The Copilot option reads OpenCode's sign-in on the server's machine. It goes once CoWork is a GitHub App (decided 14 December).</li></ul></div></div></div></section>
+<section class="scene s2"><div class="note"><p><b>Server settings → Models becomes a list.</b> An admin adds as many model providers as the company has: an Anthropic key, an OpenAI key, any OpenAI- or Anthropic-compatible address. Each says whether it works and which harnesses can use it, worked out from the API it speaks.</p><p><label class="next" for="s3">Next: adding one →</label></p></div><div class="stage"><div class="app settings"><nav class="rail"><span class="logo">W</span><span class="ri on"><svg class="i"><use href="#server"/></svg></span><span class="ri"><svg class="i"><use href="#users"/></svg></span><span class="grow"></span><span class="ri on"><svg class="i"><use href="#cog"/></svg></span></nav><aside class="side"><div class="ws">Lumen Labs</div><div class="chan"><svg class="i sm"><use href="#at"/></svg><span class="n">Mentions</span></div><div class="proj"><svg class="i sm"><use href="#folder"/></svg>Checkout app</div><div class="chan open"><svg class="i sm"><use href="#hash"/></svg><span class="n">checkout-app</span></div><div class="chan"><svg class="i sm"><use href="#hash"/></svg><span class="n">checkout-alerts</span></div><div class="proj">Channels</div><div class="chan"><svg class="i sm"><use href="#hash"/></svg><span class="n">general</span></div><div class="grow"></div><div class="me"><span class="av sm" style="background:var(--av-alex)">AM</span>Alex Morgan</div></aside><main class="page"><div class="hdr"><span class="t"><svg class="i"><use href="#hash"/></svg>checkout-app</span><span class="topic">Cart, payment and refunds for the web shop</span></div><div class="feed"><div class="post"><span class="av" style="background:var(--av-sam)">SO</span><div><div class="who"><b>Sam Okafor</b><span class="tm">9:12 AM</span></div><p>Finance found 14 refunds in November that came back a cent short.</p></div></div></div><div class="composer">Message #checkout-app<span class="send">↑</span></div><div class="under">&nbsp;</div></main><div class="scrim"><div class="dialog wide" role="dialog" aria-label="Server settings"><div class="dh"><div><h3>Server settings</h3><p>Lumen Labs</p></div><span class="x"><svg class="i"><use href="#x"/></svg></span></div><div class="db"><div class="tabsx"><span class="on">Models</span><span>Sandboxes</span><span>Sign-in</span></div><div style="padding:0 8px"><div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:10px"><p style="margin:0;color:var(--muted);font-size:13px;flex:1">Team agents reach models only through CoWork's gateway, with a token for their thread. Each team agent uses one of these. The keys stay on the server, encrypted.</p><button class="btn primary">Add a model provider</button></div><div class="prov "><span class="lg" style="background:color-mix(in srgb,#d97757 22%,transparent);color:#d97757">A</span><div><div class="nm">Lumen Labs Anthropic <span class="pill ok"><span class="dot"></span>Works</span></div><div class="meta">Anthropic · API key ••••3f9a · checked 2 min ago · 9 models</div><div class="uses">Works with <span class="pill">Claude Code</span><span class="pill">OpenCode</span> · used by 2 team agents</div></div><div class="acts"><button class="btn ghost">Check again</button><button class="btn">Edit</button></div></div><div class="prov new"><span class="lg" style="">◎</span><div><div class="nm">Own proxy <span class="pill ok"><span class="dot"></span>Works</span></div><div class="meta">Anthropic-compatible address · http://ai-proxy.lumen.internal:8317 · key ••••Hnhv · 38 models</div><div class="uses">Works with <span class="pill">Claude Code</span><span class="pill">OpenCode</span> · used by 1 team agent</div></div><div class="acts"><button class="btn ghost">Check again</button><button class="btn">Edit</button></div></div><div class="prov "><span class="lg" style="">O</span><div><div class="nm">OpenRouter <span class="pill ok"><span class="dot"></span>Works</span></div><div class="meta">OpenAI-compatible address · https://openrouter.ai/api/v1 · key ••••a21c · 312 models</div><div class="uses">Works with <span class="pill">OpenCode</span> <span class="pill dim">not Claude Code: speaks only OpenAI's chat API</span></div></div><div class="acts"><button class="btn ghost">Check again</button><button class="btn">Edit</button></div></div><div class="prov "><span class="lg" style="">GH</span><div><div class="nm">GitHub Copilot on this machine <span class="pill warn"><span class="dot"></span>Only while you're the only person here</span></div><div class="meta">Signed in with OpenCode on the server's machine · 21 models</div><div class="uses">Works with <span class="pill">OpenCode</span> · goes when CoWork becomes a GitHub App</div></div><div class="acts"><button class="btn">Remove</button></div></div><div class="callout"><b>What happened to the old setting:</b> the one provider set before this change became <b>OpenRouter</b> above, and every existing team agent now uses it, so nothing stops working.</div></div></div></div></div></div></div></section>
+<section class="scene s3"><div class="note"><p><b>Adding one.</b> Alex picks the kind, gives a name, an address when the kind needs one, and the key. CoWork checks it before saving: it lists the models and sends one tiny message. Here Alex adds a proxy the company runs, which is also how you'd try your own plans on taron (decision 5).</p><p><label class="next" for="s4">Next: when the check fails →</label></p></div><div class="stage"><div class="app settings"><nav class="rail"><span class="logo">W</span><span class="ri on"><svg class="i"><use href="#server"/></svg></span><span class="ri"><svg class="i"><use href="#users"/></svg></span><span class="grow"></span><span class="ri on"><svg class="i"><use href="#cog"/></svg></span></nav><aside class="side"><div class="ws">Lumen Labs</div><div class="chan"><svg class="i sm"><use href="#at"/></svg><span class="n">Mentions</span></div><div class="proj"><svg class="i sm"><use href="#folder"/></svg>Checkout app</div><div class="chan open"><svg class="i sm"><use href="#hash"/></svg><span class="n">checkout-app</span></div><div class="chan"><svg class="i sm"><use href="#hash"/></svg><span class="n">checkout-alerts</span></div><div class="proj">Channels</div><div class="chan"><svg class="i sm"><use href="#hash"/></svg><span class="n">general</span></div><div class="grow"></div><div class="me"><span class="av sm" style="background:var(--av-alex)">AM</span>Alex Morgan</div></aside><main class="page"><div class="hdr"><span class="t"><svg class="i"><use href="#hash"/></svg>checkout-app</span><span class="topic">Cart, payment and refunds for the web shop</span></div><div class="feed"><div class="post"><span class="av" style="background:var(--av-sam)">SO</span><div><div class="who"><b>Sam Okafor</b><span class="tm">9:12 AM</span></div><p>Finance found 14 refunds in November that came back a cent short.</p></div></div></div><div class="composer">Message #checkout-app<span class="send">↑</span></div><div class="under">&nbsp;</div></main><div class="scrim"><div class="dialog wide" role="dialog" aria-label="Add a model provider"><div class="dh"><div><h3>Add a model provider</h3><p>Server settings → Models</p></div><span class="x"><svg class="i"><use href="#x"/></svg></span></div><div class="db"><div class="fld"><span class="lb">Kind</span><div class="kinds"><div class="opt"><span class="rd"></span><span><b>Anthropic</b><span class="s">An API key from the Anthropic Console.</span></span></div><div class="opt"><span class="rd"></span><span><b>OpenAI</b><span class="s">An API key from the OpenAI platform.</span></span></div><div class="opt on"><span class="rd"></span><span><b>Anthropic-compatible address</b><span class="s">Any service that speaks Anthropic's messages API: your own gateway or proxy, a cloud's model service.</span></span></div><div class="opt"><span class="rd"></span><span><b>OpenAI-compatible address</b><span class="s">Any service that speaks OpenAI's chat API: OpenRouter, a model on your own machine.</span></span></div></div><div class="hint">Copilot comes as its own kind when CoWork becomes a GitHub App.</div></div><div class="grid2"><div class="fld"><span class="lb">Name</span><div class="inp">Own proxy</div></div><div class="fld"><span class="lb">Base URL</span><div class="inp mono">http://ai-proxy.lumen.internal:8317</div></div></div><div class="fld"><span class="lb">API key</span><div class="inp mono">••••••••••••••••••••••••Hnhv</div><div class="hint">Kept encrypted in the server's secrets. Never shown again, never sent to a sandbox.</div></div><div class="result ok"><span class="h"><svg class="i sm"><use href="#check"/></svg>It works · 38 models</span><span class="m">Asked for its models and sent one short message to <span class="mono">claude-haiku-4-5</span>. It speaks Anthropic's messages API, so <b style="color:var(--text);font-weight:500">Claude Code and OpenCode</b> can use it.</span></div><div class="dfoot"><button class="btn ghost">Cancel</button><button class="btn">Check again</button><button class="btn primary">Add</button></div></div></div></div></div></div></section>
+<section class="scene s4"><div class="note"><p><b>When the check fails</b>, CoWork says what the provider answered, in its own words, and saves nothing. A provider that stops working later shows the same message in the list (step 2), and the team agents using it say so in their threads.</p><p><label class="next" for="s5">Next: a Claude Code team agent →</label></p></div><div class="stage"><div class="app settings"><nav class="rail"><span class="logo">W</span><span class="ri on"><svg class="i"><use href="#server"/></svg></span><span class="ri"><svg class="i"><use href="#users"/></svg></span><span class="grow"></span><span class="ri on"><svg class="i"><use href="#cog"/></svg></span></nav><aside class="side"><div class="ws">Lumen Labs</div><div class="chan"><svg class="i sm"><use href="#at"/></svg><span class="n">Mentions</span></div><div class="proj"><svg class="i sm"><use href="#folder"/></svg>Checkout app</div><div class="chan open"><svg class="i sm"><use href="#hash"/></svg><span class="n">checkout-app</span></div><div class="chan"><svg class="i sm"><use href="#hash"/></svg><span class="n">checkout-alerts</span></div><div class="proj">Channels</div><div class="chan"><svg class="i sm"><use href="#hash"/></svg><span class="n">general</span></div><div class="grow"></div><div class="me"><span class="av sm" style="background:var(--av-alex)">AM</span>Alex Morgan</div></aside><main class="page"><div class="hdr"><span class="t"><svg class="i"><use href="#hash"/></svg>checkout-app</span><span class="topic">Cart, payment and refunds for the web shop</span></div><div class="feed"><div class="post"><span class="av" style="background:var(--av-sam)">SO</span><div><div class="who"><b>Sam Okafor</b><span class="tm">9:12 AM</span></div><p>Finance found 14 refunds in November that came back a cent short.</p></div></div></div><div class="composer">Message #checkout-app<span class="send">↑</span></div><div class="under">&nbsp;</div></main><div class="scrim"><div class="dialog wide" role="dialog" aria-label="Add a model provider"><div class="dh"><div><h3>Add a model provider</h3><p>Server settings → Models</p></div><span class="x"><svg class="i"><use href="#x"/></svg></span></div><div class="db"><div class="fld"><span class="lb">Kind</span><div class="kinds"><div class="opt"><span class="rd"></span><span><b>Anthropic</b><span class="s">An API key from the Anthropic Console.</span></span></div><div class="opt"><span class="rd"></span><span><b>OpenAI</b><span class="s">An API key from the OpenAI platform.</span></span></div><div class="opt on"><span class="rd"></span><span><b>Anthropic-compatible address</b><span class="s">Any service that speaks Anthropic's messages API: your own gateway or proxy, a cloud's model service.</span></span></div><div class="opt"><span class="rd"></span><span><b>OpenAI-compatible address</b><span class="s">Any service that speaks OpenAI's chat API: OpenRouter, a model on your own machine.</span></span></div></div><div class="hint">Copilot comes as its own kind when CoWork becomes a GitHub App.</div></div><div class="grid2"><div class="fld"><span class="lb">Name</span><div class="inp">Own proxy</div></div><div class="fld"><span class="lb">Base URL</span><div class="inp mono">http://ai-proxy.lumen.internal:8317</div></div></div><div class="fld"><span class="lb">API key</span><div class="inp mono">••••••••••••••••••••••••Hnhv</div><div class="hint">Kept encrypted in the server's secrets. Never shown again, never sent to a sandbox.</div></div><div class="result bad"><span class="h"><svg class="i sm"><use href="#x"/></svg>It didn't work</span><span class="m">http://ai-proxy.lumen.internal:8317 said <span class="mono">401 Unauthorized</span>: it doesn't accept this key. Check the key, then Check again. Nothing is saved until a check passes.</span></div><div class="dfoot"><button class="btn ghost">Cancel</button><button class="btn primary">Check again</button><button class="btn" disabled style="opacity:.5">Add</button></div></div></div></div></div></div></section>
+<section class="scene s5"><div class="note"><p><b>A Claude Code team agent.</b> The three free-text boxes become three choices that can't contradict each other: a harness, the provider its models come from, and a model from that provider's list. Providers that don't speak the harness's API are shown but can't be picked, with the reason.</p><p><label class="next" for="s6">Next: it in a thread →</label></p></div><div class="stage"><div class="app settings"><nav class="rail"><span class="logo">W</span><span class="ri on"><svg class="i"><use href="#server"/></svg></span><span class="ri"><svg class="i"><use href="#users"/></svg></span><span class="grow"></span><span class="ri on"><svg class="i"><use href="#cog"/></svg></span></nav><aside class="side"><div class="ws">Lumen Labs</div><div class="chan"><svg class="i sm"><use href="#at"/></svg><span class="n">Mentions</span></div><div class="proj"><svg class="i sm"><use href="#folder"/></svg>Checkout app</div><div class="chan open"><svg class="i sm"><use href="#hash"/></svg><span class="n">checkout-app</span></div><div class="chan"><svg class="i sm"><use href="#hash"/></svg><span class="n">checkout-alerts</span></div><div class="proj">Channels</div><div class="chan"><svg class="i sm"><use href="#hash"/></svg><span class="n">general</span></div><div class="grow"></div><div class="me"><span class="av sm" style="background:var(--av-alex)">AM</span>Alex Morgan</div></aside><main class="page"><div class="hdr"><span class="t"><svg class="i"><use href="#hash"/></svg>checkout-app</span><span class="topic">Cart, payment and refunds for the web shop</span></div><div class="feed"><div class="post"><span class="av" style="background:var(--av-sam)">SO</span><div><div class="who"><b>Sam Okafor</b><span class="tm">9:12 AM</span></div><p>Finance found 14 refunds in November that came back a cent short.</p></div></div></div><div class="composer">Message #checkout-app<span class="send">↑</span></div><div class="under">&nbsp;</div></main><div class="scrim"><div class="dialog wide" role="dialog" aria-label="Add a team agent"><div class="dh"><div><h3>Add a team agent</h3><p>Lumen Labs</p></div><span class="x"><svg class="i"><use href="#x"/></svg></span></div><div class="db"><div class="fld"><span class="lb">Runs on</span><span class="seg2"><span>My machine</span><span class="on">A pool</span></span></div><div class="grid2"><div class="fld"><span class="lb">Name</span><div class="inp">reviewer</div><div class="hint">People mention it with @name.</div></div><div class="fld"><span class="lb">About</span><div class="inp">Reviews pull requests for the checkout app</div></div></div><div class="fld"><span class="lb">Instructions</span><div class="inp" style="height:52px;align-items:flex-start;padding-top:8px">You review code. Be concise, and say what you checked.</div></div><div class="fld"><span class="lb">Harness</span><div class="kinds"><div class="opt"><span class="rd"></span><span><b>OpenCode 2.4.1</b><span class="s">Any model provider.</span></span></div><div class="opt on"><span class="rd"></span><span><b>Claude Code 2.1.330</b><span class="s">Providers that speak Anthropic's API.</span></span></div><div class="opt"><span class="rd"></span><span><b>Your own image</b><span class="s">A harness command and an image you built, as today (decision 4).</span></span></div></div><div class="hint">Each harness comes with its own sandbox template, at the version CoWork was tested with.</div></div><div class="grid2"><div class="fld"><span class="lb">Models from</span><div class="inp">Lumen Labs Anthropic<span class="caret">▾</span></div><div class="menu"><div class="it on"><svg class="i sm"><use href="#check"/></svg>Lumen Labs Anthropic<span class="r">Anthropic</span></div><div class="it">Own proxy<span class="r">Anthropic-compatible</span></div><div class="it off">OpenRouter<span class="r">only OpenAI's API</span></div><div class="it off">GitHub Copilot on this machine<span class="r">only OpenAI's API</span></div></div></div><div class="fld"><span class="lb">Model</span><div class="inp mono">claude-sonnet-5-5<span class="caret">▾</span></div><div class="hint">From the provider's list, as of its last check.</div></div></div><div class="dfoot"><button class="btn primary">Create agent</button></div></div></div></div></div></div></section>
+<section class="scene s6"><div class="note"><p><b>In a thread.</b> Rosa mentions <span class="mention">@reviewer</span>. Nothing about the thread is new: what changed is which harness answered and whose models it used, shown in small type under the reply.</p><p><label class="next" for="s7">Next: what to decide →</label></p></div><div class="stage"><div class="app withthread"><nav class="rail"><span class="logo">W</span><span class="ri on"><svg class="i"><use href="#server"/></svg></span><span class="ri"><svg class="i"><use href="#users"/></svg></span><span class="grow"></span><span class="ri on"><svg class="i"><use href="#cog"/></svg></span></nav><aside class="side"><div class="ws">Lumen Labs</div><div class="chan"><svg class="i sm"><use href="#at"/></svg><span class="n">Mentions</span></div><div class="proj"><svg class="i sm"><use href="#folder"/></svg>Checkout app</div><div class="chan open"><svg class="i sm"><use href="#hash"/></svg><span class="n">checkout-app</span></div><div class="chan"><svg class="i sm"><use href="#hash"/></svg><span class="n">checkout-alerts</span></div><div class="proj">Channels</div><div class="chan"><svg class="i sm"><use href="#hash"/></svg><span class="n">general</span></div><div class="grow"></div><div class="me"><span class="av sm" style="background:var(--av-rosa)">RD</span>Rosa Delgado</div></aside><main class="page"><div class="hdr"><span class="t"><svg class="i"><use href="#hash"/></svg>checkout-app</span><span class="topic">Cart, payment and refunds for the web shop</span></div><div class="feed"><div class="post"><span class="av" style="background:var(--av-rosa)">RD</span><div><div class="who"><b>Rosa Delgado</b><span class="tm">10:02 AM</span></div><p><span class="mention">@reviewer</span> look at the refund rounding PR before Sam merges it.</p><div class="tline"><span class="tdot" style="border-color:var(--running)"></span><span class="tt">look at the refund rounding PR before…</span><span class="rc">· 2 replies</span></div></div></div></div><div class="composer">Message #checkout-app<span class="send">↑</span></div><div class="under">&nbsp;</div></main><aside class="thread"><div class="hdr"><span class="phoneback"><svg class="i"><use href="#back"/></svg></span><span class="t">look at the refund rounding PR before…</span></div><div class="feed"><div class="post"><span class="av" style="background:var(--av-rosa)">RD</span><div><div class="who"><b>Rosa Delgado</b><span class="tm">10:02 AM</span></div><p><span class="mention">@reviewer</span> look at the refund rounding PR before Sam merges it.</p></div></div><div class="post"><span class="av agent" style="background:#9a4a2f">R</span><div><div class="who"><b>reviewer</b><span class="chip-ag">Agent</span><span class="tm">10:03 AM</span></div><p>The refund path rounds each line, the cart rounds the total. I've checked both against the 14 November refunds: line rounding explains every missing cent. Details and a fix in the PR comment.</p><span class="tool">Claude Code · claude-sonnet-5-5 · 41k tokens</span></div></div></div><div class="composer">Reply…<span class="send">↑</span></div><div class="under">&nbsp;</div></aside></div></div><div class="stage" style="padding-top:0"><div class="gallery"><div class="gcard"><h4>What happened underneath</h4><ul class="facts"><li>A pool started reviewer's sandbox from the <b>Claude Code</b> template, with Claude Code pointed at CoWork's gateway and a token for this thread only.</li><li>Claude Code's model calls went to the gateway, which sent them on to <b>Lumen Labs Anthropic</b> with its key. The key never entered the sandbox.</li><li>Each call was counted against this thread, Checkout app's budget and Rosa, as OpenCode's are today.</li></ul></div><div class="gcard"><h4>Not in this slice</h4><ul class="facts"><li><b>Your own Claude or ChatGPT plan</b> in a thread you start (decided: your own sign-in). Its own prototype next.</li><li><b>Copilot through a GitHub App</b>, for the organization and each person (decided). Its own prototype after that.</li><li>Codex, Copilot CLI and Gemini CLI as harnesses.</li></ul></div></div></div></section>
+<section class="scene s7"><div class="note"><p><b>What to decide.</b> The recommended options are picked. Change any, then send them with the bar at the bottom or Fleet's bar under the page.</p></div><div class="dec"><div class="dcard" data-q="d1"><h4>Where a team agent's models come from</h4><p>Today one provider serves every team agent.</p><div class="choice picked" role="button" tabindex="0" data-q="d1" data-k="A"><span class="k">A</span><span><b>Several providers; each team agent picks one</b><span class=rec>recommended</span><span class="s" style="display:block">Shown in steps 2 and 5. The gateway looks up the thread's agent and uses its provider. Budgets and counting stay per thread and project.</span></span></div><div class="choice" role="button" tabindex="0" data-q="d1" data-k="B"><span class="k">B</span><span><b>One provider per API (one Anthropic, one OpenAI)</b><span class="s" style="display:block">Simpler list, but a company with two Anthropic accounts (one per department) can't use both.</span></span></div></div><div class="dcard" data-q="d2"><h4>Claude Code with a provider that speaks only OpenAI's API (OpenRouter, Copilot)</h4><p>Claude Code sends Anthropic's messages API. Checked today: with ANTHROPIC_BASE_URL and a token it makes one streaming POST to /v1/messages.</p><div class="choice picked" role="button" tabindex="0" data-q="d2" data-k="A"><span class="k">A</span><span><b>Not offered: shown greyed with the reason</b><span class=rec>recommended</span><span class="s" style="display:block">As in step 5. No translation to maintain. Copilot comes back for Claude Code only if GitHub's route serves Anthropic's API.</span></span></div><div class="choice" role="button" tabindex="0" data-q="d2" data-k="B"><span class="k">B</span><span><b>The gateway translates Anthropic ↔ OpenAI</b><span class="s" style="display:block">Any provider works with any harness, but translating tools, thinking and caching is large and loses things; every harness update can break it.</span></span></div></div><div class="dcard" data-q="d3"><h4>Sandbox templates per harness</h4><p>Claude Code in a sandbox needs its ACP adapter (@agentclientprotocol/claude-agent-acp 0.117.1, runs on bun or node) and Claude Code itself: about 300 MB.</p><div class="choice picked" role="button" tabindex="0" data-q="d3" data-k="A"><span class="k">A</span><span><b>One template per harness: cowork-sandbox-claude-code beside cowork-sandbox-opencode</b><span class=rec>recommended</span><span class="s" style="display:block">OpenCode sandboxes stay small. Two images to build and publish per release.</span></span></div><div class="choice" role="button" tabindex="0" data-q="d3" data-k="B"><span class="k">B</span><span><b>One template with every harness</b><span class="s" style="display:block">One image, but every sandbox carries ~300 MB it may not use, and it grows with each harness.</span></span></div></div><div class="dcard" data-q="d4"><h4>Admins who built their own image today</h4><p>Today a team agent is a free-text harness command and image. Existing ones use cowork-sandbox-opencode:2.4.1.</p><div class="choice picked" role="button" tabindex="0" data-q="d4" data-k="A"><span class="k">A</span><span><b>Built-in harnesses, plus "Your own image" kept as a choice</b><span class=rec>recommended</span><span class="s" style="display:block">Existing team agents become OpenCode 2.4.1. "Your own image" keeps today's two boxes for admins who build one; it gets the OpenAI-shaped gateway, as today.</span></span></div><div class="choice" role="button" tabindex="0" data-q="d4" data-k="B"><span class="k">B</span><span><b>Built-in harnesses only</b><span class="s" style="display:block">Simplest screen. An admin with their own image can't use it any more.</span></span></div></div><div class="dcard" data-q="d5"><h4>Trying it on taron with your plans</h4><p>CLIProxyAPI on andromeda (port 8317) answers Anthropic's messages API with your Claude plans: a real call through it worked today. Anthropic bills that kind of traffic as extra usage.</p><div class="choice picked" role="button" tabindex="0" data-q="d5" data-k="A"><span class="k">A</span><span><b>Add it on taron as an Anthropic-compatible address, over Tailscale</b><span class=rec>recommended</span><span class="s" style="display:block">No code for your plans; the live check uses a real provider end to end. Only while you're the only person on taron.</span></span></div><div class="choice" role="button" tabindex="0" data-q="d5" data-k="B"><span class="k">B</span><span><b>Run CLIProxyAPI on taron itself</b><span class="s" style="display:block">taron doesn't depend on andromeda being up, but your plans' sign-ins get copied to a second machine.</span></span></div><div class="choice" role="button" tabindex="0" data-q="d5" data-k="C"><span class="k">C</span><span><b>Use only the scripted model in CI; no real provider until your own-sign-in slice</b><span class="s" style="display:block">Nothing touches your plans now, but Claude Code isn't live-checked with a real model in this slice.</span></span></div></div><div class="sendbar"><span class="sum" id="sum"></span><button class="btn primary" id="send">Send these choices</button></div></div></section>
+<script>
+const picks = {}; document.querySelectorAll('.choice.picked').forEach(c => picks[c.dataset.q] = c.dataset.k);
+const sum = () => Object.keys(picks).sort().map(q => q.slice(1) + picks[q]).join(' ');
+const show = () => { document.getElementById('sum').textContent = 'Your choices: ' + sum(); };
+document.querySelectorAll('.choice').forEach(c => { const pick = () => { document.querySelectorAll('.choice[data-q="'+c.dataset.q+'"]').forEach(o => o.classList.remove('picked')); c.classList.add('picked'); picks[c.dataset.q] = c.dataset.k; show(); };
+  c.addEventListener('click', pick); c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }); });
+document.getElementById('send').addEventListener('click', () => { if (window.fleet && fleet.choose) fleet.choose(sum(), 'Model providers: ' + sum()); });
+show();
+</script>
+</body>
+</html>
