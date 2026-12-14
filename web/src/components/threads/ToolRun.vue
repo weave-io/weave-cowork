@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ChevronRight, X, FileText, Pencil, Search, Terminal, Wrench, Globe, Trash2, Brain } from 'lucide-vue-next'
 import type { Component } from 'vue'
 import type { Post } from '../../types'
-import { isRunning, summary, ticker, took } from './turn'
+import { isRunning, summary, ticker, took, toolLine } from './turn'
 
 // A run of an agent's tool calls in a thread (the refresh's live line). While the agent works on it: quiet rows that pulse once as they
 // arrive, under one line with a breathing glyph, what it's doing now and the seconds so far. Once it's done: one line that says what it did
@@ -12,7 +12,6 @@ const props = defineProps<{ posts: Post[]; live: boolean; until: number | null }
 const open = ref(false)
 const icons: Record<string, Component> = { read: FileText, edit: Pencil, search: Search, execute: Terminal, fetch: Globe, delete: Trash2, think: Brain }
 const icon = (p: Post) => icons[p.meta?.toolKind] ?? Wrench
-const label = (p: Post) => !p.meta?.toolKind || p.meta.toolKind === 'other' ? 'tool' : p.meta.toolKind
 // rows already there when the run is drawn came from history: only the ones that arrive afterwards pulse, and only while it's live (a
 // folded run opened later doesn't replay it)
 const seen = new Set(props.posts.map(p => p.id))
@@ -43,8 +42,8 @@ const failed = computed(() => props.posts.some(p => p.meta?.status === 'failed')
       <div v-for="p in posts" :key="p.id" class="tool-row flex items-center gap-2 rounded-[6px] px-1.5 -mx-1.5 leading-6" :class="live && arrived(p) && 'arrive'"
         data-testid="tool-row" :data-status="p.meta?.status">
         <component :is="icon(p)" :size="13" class="shrink-0" aria-hidden="true" />
-        <span v-if="label(p) !== p.body.toLowerCase()" class="text-[12.5px] text-text/70">{{ label(p) }}</span>
-        <span class="min-w-0 truncate font-mono text-[12px]">{{ p.body }}</span>
+        <span v-if="toolLine(p).label" class="text-[12.5px] text-text/70">{{ toolLine(p).label }}</span>
+        <span v-if="toolLine(p).what" class="min-w-0 truncate font-mono text-[12px]">{{ toolLine(p).what }}</span>
         <span v-if="p.meta?.status === 'failed'" class="ml-0.5 flex shrink-0 items-center gap-1 text-[12px] text-error-text"><X :size="13" aria-hidden="true" />failed</span>
         <span v-else-if="live && isRunning(p)" class="ml-0.5 size-1.5 shrink-0 rounded-full bg-running pulse" aria-label="Running" />
       </div>

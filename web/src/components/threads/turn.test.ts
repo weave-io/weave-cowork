@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { segments, summary, ticker, took } from './turn'
+import { segments, summary, ticker, took, toolLine } from './turn'
 import type { Post } from '../../types'
 
 const RESEARCHER = 9, REVIEWER = 10, ROSA = 2
@@ -50,8 +50,35 @@ describe('ticker', () => {
   it('names the newest call still running', () => {
     expect(ticker([aToolCall('read', 'README.md'), aToolCall('read', 'src/refunds.ts', 'running')])).toBe('Reading src/refunds.ts')
   })
+  it('does not say the verb twice when the harness titles the call with its own verb (Claude Code)', () => {
+    expect(ticker([aToolCall('read', 'Read src/refunds.ts', 'running')])).toBe('Reading src/refunds.ts')
+  })
+  it('says what the harness\'s own verb says, when it differs from the kind\'s', () => {
+    expect(ticker([aToolCall('edit', 'Write src/refunds.test.ts', 'running')])).toBe('Writing src/refunds.test.ts')
+  })
+  it('leaves a command that starts with a lowercase word as the command it runs', () => {
+    expect(ticker([aToolCall('search', 'grep -n "refund" src', 'running')])).toBe('Searching grep -n "refund" src')
+  })
   it('says the agent is thinking when nothing is running', () => {
     expect(ticker([aToolCall('read', 'README.md')])).toBe('Thinking')
+  })
+})
+
+describe('toolLine', () => {
+  it('names a call titled by what it acts on with its kind (OpenCode)', () => {
+    expect(toolLine(aToolCall('read', 'src/refunds.ts'))).toEqual({ label: 'read', what: 'src/refunds.ts' })
+  })
+  it('names a call titled with its own verb by that verb, once (Claude Code)', () => {
+    expect(toolLine(aToolCall('read', 'Read src/refunds.ts'))).toEqual({ label: 'read', what: 'src/refunds.ts' })
+  })
+  it('keeps the harness\'s verb when it differs from the kind\'s', () => {
+    expect(toolLine(aToolCall('fetch', 'Search "refund policy"'))).toEqual({ label: 'search', what: '"refund policy"' })
+  })
+  it('shows no label for a call whose title is only its kind', () => {
+    expect(toolLine(aToolCall('think', 'think'))).toEqual({ label: null, what: 'think' })
+  })
+  it('names a call of no known kind as a tool', () => {
+    expect(toolLine(aToolCall('other', 'cowork_read_channel'))).toEqual({ label: 'tool', what: 'cowork_read_channel' })
   })
 })
 
