@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork prototype: which version, and how its updates went</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Tokens from web/src/assets/main.css (default dark and light); status colours from web/src/app.css. */
+:root {
+  --rail-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20; --main-bg: #0d0d10;
+  --border: rgba(255,255,255,.075); --text: #e8e8ec; --muted: #8e8e9a; --hover: rgba(255,255,255,.045);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --error: #ef4444; --error-text: #EF5E5F;
+  --queued: #8b5cf6; --queued-text: #9F78F8;
+  --radius-card: 10px; --radius-btn: 8px; --radius-panel: 12px;
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25); --scrim: rgba(0,0,0,.6);
+  --sans: "Inter", system-ui, -apple-system, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  --av-alex: #12876b; --av-rosa: #c2410c; --av-sam: #be185d; --av-researcher: #2563eb;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --rail-bg: #FFFFFF; --panel-bg: #FFFFFF; --card-bg: #FFFFFF; --main-bg: #F3F2EF;
+  --border: rgba(26,25,24,.09); --text: #1A1918; --muted: #67645F; --hover: rgba(26,25,24,.05);
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #9A5304;
+  --complete: #2563eb; --complete-text: #1D4FC4; --error: #dc2626; --error-text: #B92323;
+  --queued: #7c3aed; --queued-text: #6427CF;
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06); --scrim: rgba(26,25,24,.35);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 12px; }
+code { background: var(--panel-bg); border: 1px solid var(--border); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+.muted { color: var(--muted); }
+svg.i { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+[hidden] { display: none !important; }
+
+/* ---- walkthrough bar (not part of the app) ---- */
+.walk { border-bottom: 1px solid var(--border); background: var(--panel-bg); }
+.walk .in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 16px; max-width: 1440px; margin: 0 auto; }
+.walk .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+.walk .brand img { width: 26px; height: auto; }
+.steps { display: flex; flex-wrap: wrap; gap: 2px; }
+.steps button { background: none; border: 0; padding: 6px 10px; border-radius: var(--radius-btn); color: var(--muted); cursor: pointer; font-weight: 500; }
+.steps button b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--hover); font-size: 11px; margin-right: 6px; }
+.steps button:hover { color: var(--text); background: var(--hover); }
+.steps button[aria-current="true"] { color: var(--text); background: var(--accent-dim); }
+.steps button[aria-current="true"] b { background: var(--accent); color: #fff; }
+.walk .right { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 2px; gap: 2px; background: var(--main-bg); flex-wrap: wrap; }
+.seg button { border: 0; background: none; padding: 3px 10px; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.seg button[aria-pressed="true"] { background: var(--card-bg); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+.note { max-width: 1440px; margin: 0 auto; padding: 12px 16px 0; display: flex; gap: 10px 16px; flex-wrap: wrap; align-items: flex-start; }
+.note .txt { flex: 1 1 520px; color: var(--muted); font-size: 13px; }
+.note .txt b { color: var(--text); font-weight: 600; }
+.note .txt a { color: var(--accent-text); }
+.note .var { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+
+/* ---- the app frame ---- */
+.stage { max-width: 1440px; margin: 0 auto; padding: 10px 16px 28px; }
+.app { position: relative; display: grid; grid-template-columns: 56px 236px minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); height: 760px;
+  background: var(--rail-bg); border: 1px solid var(--border); border-radius: var(--radius-panel); overflow: hidden; }
+.rail { grid-row: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; }
+.rail img { width: 30px; margin-bottom: 8px; }
+.rail span { width: 38px; height: 38px; display: grid; place-items: center; border-radius: var(--radius-btn); color: var(--muted); }
+.rail span.on { background: var(--hover); color: var(--text); }
+.adminbar { grid-column: 2 / -1; grid-row: 1; display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; padding: 8px 14px; font-size: 13px;
+  background: color-mix(in srgb, var(--idle) 12%, var(--panel-bg)); border-bottom: 1px solid color-mix(in srgb, var(--idle) 35%, var(--border)); }
+.adminbar svg { color: var(--idle-text); }
+.adminbar b { font-weight: 600; }
+.adminbar .link { margin-left: auto; }
+.side { grid-row: 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 4px 4px 10px; position: relative; }
+.srvbtn { margin: 4px 4px 6px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px; border: 0; background: none; border-radius: var(--radius-btn); font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; }
+.srvbtn:hover, .srvbtn.open { background: var(--hover); }
+.srvbtn .dot { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--idle); }
+.srvbtn .chev { color: var(--muted); }
+.srvbtn .chev { margin-left: auto; }
+.srvbtn .dot ~ .chev { margin-left: 0; }
+.nav { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 10px; border: 0; background: none; border-radius: var(--radius-btn); color: var(--muted); text-align: left; font-weight: 500; min-width: 0; }
+.nav.on { background: var(--accent-dim); color: var(--text); }
+.grp { display: flex; align-items: center; gap: 6px; padding: 14px 10px 4px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.main { grid-row: 2; background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.topbar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); min-height: 52px; }
+.topbar h2 { font-size: 15px; margin: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.topbar .desc { color: var(--muted); font-size: 13px; border-left: 1px solid var(--border); padding-left: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.body { flex: 1; overflow: auto; padding: 10px 12px; min-height: 0; }
+.composer { margin: 0 12px 12px; border: 1px solid var(--border); border-radius: var(--radius-card); padding: 10px 12px; color: var(--muted); background: var(--card-bg); }
+.av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 600; font-size: 13px; flex: none; }
+.post { display: flex; gap: 12px; padding: 6px 4px; }
+.post .who { display: flex; gap: 8px; align-items: baseline; }
+.post .who b { font-weight: 600; } .post .who .t { color: var(--muted); font-size: 12px; }
+.post p { margin: 2px 0 0; }
+
+/* the server menu (Sidebar.vue's DropdownMenu) */
+.menu { position: absolute; top: 48px; left: 8px; width: 240px; z-index: 6; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--menu-shadow); padding: 4px; }
+.menu .it { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 6px; font-size: 13.5px; }
+.menu .it.hi { background: var(--hover); }
+.menu .it .dot { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--idle); }
+.menu .it .dot.bad { background: var(--error); }
+.menu .it svg { color: var(--muted); }
+.menu .sep { height: 1px; background: var(--border); margin: 4px -4px; }
+.menu .ver { display: flex; align-items: center; gap: 6px; padding: 5px 8px 4px; font-size: 12px; color: var(--muted); }
+.menu .ver .mono { font-size: 11.5px; }
+.menu .ver .cp { margin-left: auto; border: 0; background: none; color: var(--muted); padding: 2px; display: grid; cursor: pointer; border-radius: 4px; }
+.menu .ver .cp:hover { color: var(--text); background: var(--hover); }
+
+/* dialogs (AppDialog.vue) */
+.scrim { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: start center; padding: 36px 16px; overflow: auto; z-index: 5; }
+.dialog { width: min(680px, 100%); background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--menu-shadow); }
+.dialog .dh { display: flex; align-items: flex-start; gap: 10px; padding: 16px 20px 12px; border-bottom: 1px solid var(--border); }
+.dialog .dh h3 { margin: 0; font-size: 15px; }
+.dialog .dh p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.dialog .dh .x { margin-left: auto; color: var(--muted); display: grid; padding: 2px; }
+.dialog .db { padding: 14px 20px 18px; }
+.h { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .05em; color: var(--muted); text-transform: uppercase; }
+section + section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.ver-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.ver-line .big { font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.ver-line .sha { font-family: var(--mono); font-size: 12.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 5px; padding: 0 6px; }
+.sub { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.state { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); padding: 10px 12px; font-size: 13.5px; }
+.state .s { width: 16px; display: grid; place-items: center; flex: none; margin-top: 2px; }
+.state b { font-weight: 600; }
+.state p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+.state.ok .s { color: var(--running-text); }
+.state.behind { border-color: color-mix(in srgb, var(--complete) 40%, var(--border)); } .state.behind .s { color: var(--complete-text); }
+.state.bad { border-color: color-mix(in srgb, var(--error) 45%, var(--border)); } .state.bad .s { color: var(--error-text); }
+.state.off .s { color: var(--muted); }
+.state .acts { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
+.err { margin-top: 8px; border-radius: var(--radius-btn); background: var(--main-bg); border: 1px solid var(--border); padding: 8px 10px; font-family: var(--mono); font-size: 11.5px; line-height: 1.55; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.err .k { color: var(--muted); }
+.cmd { display: flex; align-items: center; gap: 8px; margin-top: 8px; border: 1px solid var(--border); border-radius: var(--radius-btn); background: var(--main-bg); padding: 6px 8px; }
+.cmd code { background: none; border: 0; flex: 1; font-size: 12px; }
+.hist { list-style: none; margin: 0; padding: 0; }
+.hist li { display: grid; grid-template-columns: 16px minmax(0,1fr) auto; gap: 2px 10px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.hist li:last-child { border-bottom: 0; }
+.hist .s { margin-top: 2px; }
+.hist .ok { color: var(--running-text); } .hist .bad { color: var(--error-text); } .hist .back { color: var(--idle-text); }
+.hist .when { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.hist .why { grid-column: 2 / -1; color: var(--muted); font-size: 12.5px; }
+.hist .more { color: var(--muted); font-size: 12.5px; padding-top: 6px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--card-bg); padding: 4px 10px; border-radius: var(--radius-btn); cursor: pointer; font-weight: 500; white-space: nowrap; font-size: 12.5px; }
+.btn:hover { background: var(--hover); }
+.link { color: var(--accent-text); font-weight: 500; background: none; border: 0; padding: 0; cursor: pointer; }
+.spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin 1s linear infinite; flex: none; display: inline-block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+.extra { margin-top: 10px; border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--border)); border-radius: var(--radius-card); padding: 8px 10px; font-size: 12.5px; }
+.extra .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent-text); background: var(--accent-dim); padding: 0 6px; border-radius: 999px; margin-right: 6px; }
+.extra ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
+.extra li { margin: 2px 0; } .extra li .mono { color: var(--text); }
+
+/* Where agents run (WhereAgentsRun.vue) */
+.pool { border-bottom: 1px solid var(--border); padding: 10px 0; }
+.pool .l1 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.pool .l1 b { font-weight: 600; }
+.pool .l1 .host { font-size: 12px; color: var(--muted); }
+.pool .l1 .st { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--running-text); }
+.pool .l1 .rt { margin-left: auto; font-size: 12.5px; color: var(--muted); }
+.sdot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; background: var(--running); }
+.sdot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.vrow { margin: 4px 0 0 25px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12.5px; color: var(--muted); }
+.vrow .mono { font-size: 11.5px; }
+.vrow.old { color: var(--idle-text); }
+.whynote { margin: 6px 0 0 25px; display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--muted); border-radius: var(--radius-btn); padding: 8px 10px; background: color-mix(in srgb, var(--idle) 9%, transparent); }
+.whynote svg { color: var(--idle-text); margin-top: 2px; }
+
+/* phone */
+.phonehead { display: none; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.phonehead h3 { margin: 0; font-size: 16px; font-weight: 600; }
+@media (max-width: 1100px) { .app { grid-template-columns: 56px 220px minmax(0,1fr); } }
+@media (max-width: 760px) {
+  body:not(.desk) .app { grid-template-columns: minmax(0,1fr); height: auto; min-height: 720px; }
+  body:not(.desk) .rail { display: none; }
+  body:not(.desk) .adminbar { grid-column: 1; }
+  body:not(.desk) .app[data-phone="side"] .main, body:not(.desk) .app[data-phone="main"] .side { display: none; }
+  body:not(.desk) .scrim { padding: 0; } body:not(.desk) .dialog { width: 100%; border-radius: 0; min-height: 100%; }
+  body:not(.desk) .phonehead { display: flex; } body:not(.desk) .topbar { display: none; }
+  body:not(.desk) .walk .right { margin-left: 0; }
+}
+body.phone .stage { max-width: 422px; }
+body.phone .app { grid-template-columns: minmax(0,1fr); height: 820px; border-radius: 28px; border-width: 8px; border-color: color-mix(in srgb, var(--text) 18%, transparent); }
+body.phone .rail { display: none; }
+body.phone .adminbar { grid-column: 1; }
+body.phone .app[data-phone="side"] .main, body.phone .app[data-phone="main"] .side { display: none; }
+body.phone .scrim { padding: 0; } body.phone .dialog { width: 100%; border-radius: 0; min-height: 100%; }
+body.phone .phonehead { display: flex; } body.phone .topbar { display: none; }
+body.phone .main { border: 0; }
+</style>
+</head>
+<body>
+<div class="walk"><div class="in">
+  <span class="brand"><img src="weave_logo.png" alt="">Which version, and how its updates went</span>
+  <nav class="steps" id="steps" aria-label="Steps"></nav>
+  <div class="right">
+    <span class="seg" role="group" aria-label="Theme"><button data-theme-btn="dark" aria-pressed="true">Dark</button><button data-theme-btn="light" aria-pressed="false">Light</button></span>
+    <span class="seg" role="group" aria-label="Size"><button data-size="desk" aria-pressed="true">Desktop</button><button data-size="phone" aria-pressed="false">Phone</button></span>
+  </div>
+</div></div>
+<div class="note"><div class="txt" id="note"></div><div class="var" id="variants"></div></div>
+<div class="stage"><div id="app"></div></div>
+<script>
+const ICONS = {
+  hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+  at: '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.9 7.9"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+  boxes: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/>',
+  server: '<rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/>',
+  alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  arrowup: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  user: '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
+  bot: '<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 13h.01M15 13h.01"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+  scroll: '<path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4M19 17V5a2 2 0 0 0-2-2H4"/>',
+  sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  shapes: '<path d="M8.3 10a.7.7 0 0 1-.6-1.1l3.7-6a.7.7 0 0 1 1.2 0l3.7 6a.7.7 0 0 1-.6 1.1z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/>',
+  link: '<path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 1 1 0 10h-2M8 12h8"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/>',
+  folder: '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>',
+  minus: '<path d="M5 12h14"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+};
+const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+
+// Invented data: Lumen Labs' server, its commits and its people. A version is the commit's date and its short id.
+const V = { now: ['14 Dec 2026', '4f2c9e1'], prev: ['14 Dec 2026', '9d0b7a2'], stuck: ['13 Dec 2026', '61e3f08'], next: ['15 Dec 2026', '7aa31c4'] };
+
+const STEPS = [
+  { key: 'everyone', title: 'Which version', who: 'rosa',
+    note: '<b>Rosa isn’t an admin.</b> At the bottom of the server menu, a quiet line says which version of CoWork this server runs: the date of the commit it was built from and its short id. The copy button puts “CoWork 14 Dec 2026 (4f2c9e1)” on the clipboard for a bug report. She sees nothing about updates; that’s for admins.' },
+  { key: 'uptodate', title: 'Up to date', who: 'alex',
+    variants: [['menu', 'The menu'], ['dialog', 'Updates']], def: 'dialog',
+    note: { menu: '<b>Alex is an admin.</b> The same line at the bottom, and a new item, <b>Updates</b>, beside Server settings.',
+            dialog: '<b>Updates</b> says what the server runs and since when, who updates it (here the single-host script, following main) and what it last did. Every line in the list is something the updater told the server: the server never updates itself (<a href="updates-decisions.html#d3">decision 3</a>).' } },
+  { key: 'behind', title: 'Behind main', who: 'alex',
+    variants: [['waiting', 'An update is coming'], ['updating', 'Updating now'], ['off', 'Automatic updates off']], def: 'waiting',
+    note: { waiting: '<b>main has moved.</b> The updater says how far behind the server is, which of the newer commits passed their checks and when it will update. Nothing on the menu or across the app: being behind for a few minutes needs nobody. The dashed box is an extra (the newer commits’ titles), not part of what was asked (<a href="updates-decisions.html#d5">decision 5</a>).',
+            updating: '<b>An update is running.</b> The step it’s on comes from the updater. When the server restarts, people see the app reconnect as they do today; the list then says “Updated”.',
+            off: '<b>Automatic updates are off</b> (the host script without <code>auto-update on</code>). The server still knows how far behind it is if the script runs its check, and says how to update. With <b>“Update now”</b> (an extra, <a href="updates-decisions.html#d4">decision 4</a>) Alex could ask the updater from here instead.' } },
+  { key: 'failing', title: 'An update fails', who: 'alex',
+    variants: [['bar', 'Across the app'], ['dialog', 'Updates']], def: 'bar',
+    note: { bar: '<b>Updates have failed since yesterday</b> (on the demo on 13 and 14 December this went unseen for a day). Admins get a bar, as when no pool is online, and a dot on the server menu and on Updates. People who aren’t admins see nothing: the server still runs, on the build it had.',
+            dialog: '<b>Updates says why:</b> which step failed, the last lines of its output, that it went back to the build and the database it had, and where to look on the server’s machine. It also says that it will try again on main’s next commit.' } },
+  { key: 'runners', title: 'Runners and pools', who: 'alex',
+    note: '<b>Where agents run</b> shows each pool’s and each machine’s runner version, from what it says when it connects. pool-01 runs on the server’s machine and updates with it. Rosa’s laptop runs a runner from 2 December: older than the server, and the line says what that stops (Preview’s actions). A runner from before this change says no version at all (<a href="updates-decisions.html#d6">decision 6</a>).' },
+  { key: 'noupdater', title: 'No updater', who: 'alex',
+    note: '<b>A server run from a container image</b> (deploy/docker-compose.yml) has no updater that reports. Updates says so plainly and still shows the version, which the image carries from its build. Updating is up to whatever runs the container (<a href="updates-decisions.html#d7">decision 7</a>).' },
+];
+let step = 1, variant = {}, theme = 'dark', size = 'desk';
+
+const verText = v => `CoWork ${v[0]} · <span class="mono">${v[1]}</span>`;
+
+function sidebar(who, open) {
+  const admin = who === 'alex', failing = STEPS[step - 1].key === 'failing';
+  const item = (icon, label, extra = '', hi = false) => `<div class="it ${hi ? 'hi' : ''}">${ic(icon)}${label}${extra}</div>`;
+  const menu = !open ? '' : `<div class="menu" role="menu">
+    ${admin ? item('user', 'Invite people') : ''}
+    ${item('bot', 'Invite an agent')}
+    ${item('users', admin ? 'People &amp; agents' : 'People')}
+    ${admin ? item('scroll', 'Audit') + item('boxes', 'Where agents run') + item('shapes', 'Canvas packages') + item('link', 'Connections') + item('sliders', 'Server settings')
+      + item('arrowup', 'Updates', failing ? '<span class="dot" aria-label="Updates are failing"></span>' : '', true) : ''}
+    <div class="sep"></div>
+    <div class="ver" data-testid="server-version">${verText(V.now)}<button class="cp" aria-label="Copy the version" title="Copy">${ic('copy')}</button></div>
+  </div>`;
+  return `<aside class="side">
+    <button class="srvbtn ${open ? 'open' : ''}" aria-expanded="${open}">Lumen Labs${admin && failing ? '<span class="dot" aria-label="Updates are failing"></span>' : ''}${ic('down', 'chev')}</button>
+    ${menu}
+    <div class="nav">${ic('at')}Mentions</div>
+    <div class="nav">${ic('search')}Search</div>
+    <div class="grp">${ic('folder')}Checkout</div>
+    <div class="nav on">${ic('hash')}checkout-app</div>
+    <div class="nav">${ic('hash')}payments</div>
+    <div class="grp">Channels</div>
+    <div class="nav">${ic('hash')}general</div>
+    <div class="nav">${ic('hash')}random</div>
+  </aside>`;
+}
+
+function channel() {
+  const p = (c, n, t, b) => `<div class="post"><span class="av" style="background:var(${c})">${n[0]}</span><div><div class="who"><b>${n}</b><span class="t">${t}</span></div><p>${b}</p></div></div>`;
+  return `<main class="main">
+    <div class="phonehead">${ic('menu')}<h3>#checkout-app</h3></div>
+    <div class="topbar"><h2>${ic('hash')}checkout-app</h2><span class="desc">Refunds, totals and the checkout page</span></div>
+    <div class="body">
+      ${p('--av-sam', 'Sam', '9:12 AM', 'The refund totals are off by a cent on split payments again.')}
+      ${p('--av-rosa', 'Rosa', '9:20 AM', 'I’ll ask researcher to compare the two rounding paths.')}
+      ${p('--av-alex', 'Alex', '9:41 AM', 'Heads up: the server picked up the new build this morning.')}
+    </div>
+    <div class="composer">Message #checkout-app</div>
+  </main>`;
+}
+
+const hist = rows => `<ul class="hist">${rows.map(r => `<li><span class="s ${r[0]}">${ic(r[0] === 'ok' ? 'check' : r[0] === 'bad' ? 'x' : 'undo')}</span><span>${r[1]}</span><span class="when">${r[2]}</span>${r[3] ? `<span class="why">${r[3]}</span>` : ''}</li>`).join('')}</ul>`;
+const HIST_OK = [
+  ['ok', `Updated from <span class="mono">${V.prev[1]}</span> to <span class="mono">${V.now[1]}</span>`, '14 Dec, 19:41', 'Took 4 min · the database was backed up first'],
+  ['ok', `Updated from <span class="mono">a81c5d0</span> to <span class="mono">${V.prev[1]}</span>`, '14 Dec, 17:06', ''],
+  ['back', `Couldn’t update to <span class="mono">c03e4b9</span>; went back to <span class="mono">a81c5d0</span>`, '14 Dec, 15:22', 'The new build didn’t answer within a minute. The build and the database it had are back.'],
+];
+
+function thisServer(v = V.now, since = '14 Dec, 19:41') {
+  return `<section><p class="h">This server</p>
+    <div class="ver-line"><span class="big">CoWork ${v[0]}</span><span class="sha">${v[1]}</span><button class="btn" aria-label="Copy the version">${ic('copy')}Copy</button></div>
+    <p class="sub">Built from main, commit <span class="mono">${v[1]}</span> of ${v[0]} · running since ${since}</p></section>`;
+}
+
+function updatesDialog() {
+  const k = STEPS[step - 1].key, v = variant[step];
+  let body = '';
+  const updater = (state, extra = '') => `<section><p class="h">Updater</p>
+    <p class="sub" style="margin:0 0 8px">The single-host script on <b style="color:var(--text);font-weight:500">lumen-host</b> follows main: every 5 minutes it updates to main’s newest commit whose checks passed, and goes back if the new build isn’t healthy.</p>
+    ${state}${extra}</section>`;
+  if (k === 'uptodate') {
+    body = thisServer() + updater(`<div class="state ok"><span class="s">${ic('check')}</span><div><b>Up to date</b><p>Nothing newer on main · checked 3 minutes ago</p></div></div>`)
+      + `<section><p class="h">Recent updates</p>${hist(HIST_OK)}</section>`;
+  } else if (k === 'behind' && v === 'waiting') {
+    body = thisServer() + updater(`<div class="state behind"><span class="s">${ic('arrowup')}</span><div><b>3 commits behind main</b><p>2 passed their checks; the newest is still being checked. Updating to <span class="mono">${V.next[1]}</span> within 5 minutes · checked 1 minute ago</p></div></div>`,
+      `<div class="extra"><span class="tag">Extra</span>What’s new: the newer commits’ titles, as the updater sent them<ul>
+        <li><span class="mono">7aa31c4</span> Preview: keep the page’s scroll position across reloads</li>
+        <li><span class="mono">2be0f17</span> Threads: a resolved thread drops out of the sidebar</li>
+        <li><span class="mono">d4419a8</span> Runner: say which harness version answered <span class="muted">· being checked</span></li></ul></div>`)
+      + `<section><p class="h">Recent updates</p>${hist(HIST_OK)}</section>`;
+  } else if (k === 'behind' && v === 'updating') {
+    body = thisServer() + updater(`<div class="state behind"><span class="s"><span class="spin" aria-label="Updating"></span></span><div><b>Updating to <span class="mono">${V.next[1]}</span></b><p>Building the server and the runner (step 2 of 4) · started 1 minute ago. The server restarts at the end; the app reconnects by itself.</p></div></div>`)
+      + `<section><p class="h">Recent updates</p>${hist(HIST_OK)}</section>`;
+  } else if (k === 'behind') {
+    body = thisServer() + `<section><p class="h">Updater</p>
+      <div class="state off"><span class="s">${ic('minus')}</span><div><b>Automatic updates are off · 12 commits behind main</b><p>11 of them passed their checks. To update now, or to turn automatic updates on, on lumen-host run:</p>
+        <div class="cmd"><code>deploy/single-host/cowork-host.sh auto-update on</code><button class="btn">${ic('copy')}Copy</button></div>
+        <div class="extra"><span class="tag">Extra</span>Buttons here instead: <button class="btn" style="margin-left:6px">Update now</button> <button class="btn">Turn automatic updates on</button></div></div></div></section>`
+      + `<section><p class="h">Recent updates</p>${hist(HIST_OK.slice(0, 2))}</section>`;
+  } else if (k === 'failing') {
+    body = thisServer(V.stuck, '13 Dec, 08:55') + updater(`<div class="state bad"><span class="s">${ic('x')}</span><div><b>Updates have failed since 13 Dec, 09:10 · 14 tries</b>
+      <p>Still on <span class="mono">${V.stuck[1]}</span>, which is healthy. The last try, to <span class="mono">${V.now[1]}</span> at 14 Dec, 19:41, failed while <b style="color:var(--text);font-weight:500">building the sandbox image</b>:</p>
+      <div class="err"><span class="k">$ deploy/sandbox/fetch-gvisor.sh</span>
+tar (child): bzip2: Cannot exec: No such file or directory
+tar: Child returned status 2
+tar: Error is not recoverable: exiting now</div>
+      <p style="margin-top:8px">It went back to the build and the database it had. It tries again when main has a newer commit. On lumen-host, the whole log:</p>
+      <div class="cmd"><code>deploy/single-host/cowork-host.sh logs update</code><button class="btn">${ic('copy')}Copy</button></div></div></div>`)
+      + `<section><p class="h">Recent updates</p>${hist([
+        ['bad', `Couldn’t update to <span class="mono">${V.now[1]}</span>; still on <span class="mono">${V.stuck[1]}</span>`, '14 Dec, 19:41', 'Building the sandbox image failed (bzip2 is missing).'],
+        ['bad', `Couldn’t update to <span class="mono">${V.prev[1]}</span>; still on <span class="mono">${V.stuck[1]}</span>`, '14 Dec, 17:06', 'Building the sandbox image failed (bzip2 is missing).'],
+        ['bad', `Couldn’t update to <span class="mono">a81c5d0</span>; still on <span class="mono">${V.stuck[1]}</span>`, '14 Dec, 12:30', 'Building the sandbox image failed (bzip2 is missing).'],
+      ])}<p class="hist more">11 more since 13 Dec, 09:10</p></section>`;
+  } else if (k === 'noupdater') {
+    body = thisServer(V.now, '14 Dec, 08:02') + `<section><p class="h">Updater</p>
+      <div class="state off"><span class="s">${ic('minus')}</span><div><b>No updater reports to this server</b><p>It runs the container image it was started from. Updating it is up to whatever runs that container: start it from a newer image. An updater that reports here shows what it does in this window.</p></div></div></section>`;
+  }
+  return `<div class="scrim"><div class="dialog" role="dialog" aria-label="Updates">
+    <div class="dh"><div><h3>Updates</h3><p>Which version of CoWork this server runs, and what its updater has done.</p></div><span class="x">${ic('x')}</span></div>
+    <div class="db">${body}</div></div></div>`;
+}
+
+function whereDialog() {
+  return `<div class="scrim"><div class="dialog" role="dialog" aria-label="Where agents run">
+    <div class="dh"><div><h3>Where agents run</h3><p>Pools run team agents’ sandboxes; machines run personal agents.</p></div><span class="x">${ic('x')}</span></div>
+    <div class="db">
+      <p class="h">Pools — 1</p>
+      <div class="pool"><div class="l1">${ic('boxes')}<b>pool-01</b><span class="host">lumen-host</span><span class="st"><span class="sdot"></span>online</span><span class="rt">1 of 2 slots busy · 1.5 GB each</span></div>
+        <div class="vrow"><span>Runner ${V.now[0]} · <span class="mono">${V.now[1]}</span> · same as the server</span></div></div>
+      <p class="h" style="margin-top:16px">Machines — 3</p>
+      <div class="pool"><div class="l1">${ic('server')}<b>rosa-laptop</b><span class="host">@researcher · Rosa’s</span><span class="st"><span class="sdot"></span>online</span></div>
+        <div class="vrow old">${ic('alert')}<span>Runner 2 Dec 2026 · <span class="mono">1b7d3e0</span> · older than the server</span></div>
+        <div class="whynote">${ic('alert')}<span>Preview’s actions need a newer runner. Rosa updates <code>cowork-runner</code> on rosa-laptop; she sees the same line under her agent.</span></div></div>
+      <div class="pool"><div class="l1">${ic('server')}<b>sam-desktop</b><span class="host">@sam-helper · Sam’s</span><span class="st"><span class="sdot"></span>online</span></div>
+        <div class="vrow old">${ic('alert')}<span>Runner from before 14 Dec 2026 · it doesn’t say its version</span></div></div>
+      <div class="pool" style="border-bottom:0"><div class="l1">${ic('server')}<b>alex-mini</b><span class="host">@notes · Alex’s</span><span class="st" style="color:var(--muted)"><span class="sdot off"></span>offline</span></div>
+        <div class="vrow"><span>Runner ${V.now[0]} · <span class="mono">${V.now[1]}</span> · last seen 2 hours ago</span></div></div>
+    </div></div></div>`;
+}
+
+function render() {
+  const s = STEPS[step - 1], v = variant[step];
+  const showMenu = s.key === 'everyone' || (s.key === 'uptodate' && v === 'menu');
+  const bar = s.key === 'failing' ? `<div class="adminbar" role="status">${ic('alert')}<span><b>Updates have failed since 13 Dec, 09:10</b> · still on ${V.stuck[0]} (<span class="mono">${V.stuck[1]}</span>) · 14 tries</span><button class="link">Updates</button></div>` : '';
+  const dlg = s.key === 'runners' ? whereDialog() : (!showMenu && !(s.key === 'failing' && v === 'bar')) ? updatesDialog() : '';
+  const phone = showMenu ? 'side' : 'main';
+  document.getElementById('app').innerHTML = `<div class="app" data-phone="${phone}">
+    <div class="rail"><img src="weave_logo.png" alt="Weave"><span class="on">${ic('hash')}</span></div>
+    ${bar}${sidebar(s.who, showMenu)}${channel()}${dlg}</div>`;
+  // the dialog covers the whole app frame
+  const sc = document.querySelector('.scrim'); if (sc) document.querySelector('.app').appendChild(sc);
+  document.getElementById('steps').innerHTML = STEPS.map((x, i) => `<button aria-current="${i + 1 === step}" data-step="${i + 1}"><b>${i + 1}</b>${x.title}</button>`).join('');
+  document.getElementById('note').innerHTML = typeof s.note === 'string' ? s.note : s.note[v];
+  document.getElementById('variants').innerHTML = s.variants ? `<span class="seg" role="group" aria-label="Variant">${s.variants.map(([k, l]) => `<button data-var="${k}" aria-pressed="${k === v}">${l}</button>`).join('')}</span>` : '';
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.step) { step = +b.dataset.step; render(); }
+  else if (b.dataset.var) { variant[step] = b.dataset.var; render(); }
+  else if (b.dataset.themeBtn) { theme = b.dataset.themeBtn; document.documentElement.dataset.theme = theme; document.querySelectorAll('[data-theme-btn]').forEach(x => x.setAttribute('aria-pressed', x === b)); }
+  else if (b.dataset.size) { size = b.dataset.size; document.body.classList.toggle('phone', size === 'phone'); document.body.classList.toggle('desk', size === 'desk'); document.querySelectorAll('[data-size]').forEach(x => x.setAttribute('aria-pressed', x === b)); }
+});
+STEPS.forEach((s, i) => { if (s.variants) variant[i + 1] = s.def; });
+function fromHash() { const m = location.hash.match(/step=(\d)(?:&v=(\w+))?/); if (m) { step = +m[1]; if (m[2]) variant[step] = m[2]; } render(); }
+addEventListener('hashchange', fromHash);
+fromHash();
+</script>
+</body>
+</html>
