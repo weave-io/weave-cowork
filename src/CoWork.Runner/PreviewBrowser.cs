@@ -19,6 +19,8 @@ namespace CoWork.Runner;
 /// </summary>
 public static class PreviewBrowser
 {
+    static readonly string? TracePath = Environment.GetEnvironmentVariable("COWORK_PREVIEW_TRACE");
+    internal static void Trace(string what) { if (TracePath is null) return; lock (TracePath) File.AppendAllText(TracePath, $"{DateTime.UtcNow:HH:mm:ss.fff} [{Environment.CurrentManagedThreadId}] {what}\n"); }
     public static TimeSpan Timeout = TimeSpan.FromSeconds(30);
     const int Width = 1280, Height = 800;
 
@@ -49,6 +51,7 @@ public static class PreviewBrowser
             return new(false, sandbox
                 ? "This sandbox's image has no browser for Preview's actions: an admin gives the agent the -browser image (deploy/sandbox/build.sh --browser)."
                 : $"Preview's actions need Chrome or Chromium on {machine ?? "the machine this agent's runner runs on"}: install one, or set COWORK_CHROMIUM to its path.");
+        Trace($"ACT {r.Action} {r.Target} {r.Path} port={r.Port} chromium={chromium}");
         var path = string.IsNullOrWhiteSpace(r.Path) ? "/" : r.Path.StartsWith('/') ? r.Path : "/" + r.Path;
         var url = $"http://localhost:{r.Port}{path}";
         var profile = Directory.CreateTempSubdirectory("cowork-preview-");
@@ -66,7 +69,9 @@ public static class PreviewBrowser
                 log($"thread {r.ThreadId}: {chromium} can't sandbox itself here; running it without its sandbox for the workspace's own page");
                 (browser, endpoint) = await Launch(chromium, profile.FullName, noSandbox: true, cts.Token);
             }
+            Trace($"launched {endpoint}");
             await using var cdp = await Cdp.Connect(endpoint, cts.Token);
+            Trace("connected");
             var target = (string)(await cdp.Send("Target.createTarget", new JsonObject { ["url"] = "about:blank" }, null, cts.Token))["targetId"]!;
             var session = (string)(await cdp.Send("Target.attachToTarget", new JsonObject { ["targetId"] = target, ["flatten"] = true }, null, cts.Token))["sessionId"]!;
             await cdp.Send("Page.enable", new JsonObject(), session, cts.Token);
@@ -74,7 +79,7 @@ public static class PreviewBrowser
             var loaded = cdp.Next("Page.loadEventFired", session);
             var nav = await cdp.Send("Page.navigate", new JsonObject { ["url"] = url }, session, cts.Token);
             if ((string?)nav["errorText"] is { Length: > 0 } err) return new(false, $"Nothing answered at localhost:{r.Port}{path} ({err}).");
-            await loaded.WaitAsync(cts.Token);
+            await loaded.WaitAsync(cts.Token); Trace("loaded");
 
             if (r.Action == "click")
             {
@@ -93,7 +98,8 @@ public static class PreviewBrowser
                     await Task.Delay(200, cts.Token);
                 }
             }
-            var read = await Reading(cdp, session, cts.Token);
+            Trace("reading");
+            var read = await Reading(cdp, session, cts.Token); Trace($"read title={read.Title} url={read.Url}");
             if (r.Action != "screenshot") return read;
 
             var shot = new JsonObject { ["format"] = "png" };
@@ -109,7 +115,7 @@ public static class PreviewBrowser
             if (png.Length * 3L / 4 > PreviewActed.MaxPngBytes) return read with { Ok = false, Problem = "The picture is too big to send; take one of a part of the page (target)." };
             return read with { Png = png };
         }
-        catch (OperationCanceledException) { return new(false, $"The page at localhost:{r.Port}{path} didn't load within {Timeout.TotalSeconds:0} seconds."); }
+        catch (OperationCanceledException e) { Trace("TIMEOUT " + e.StackTrace?.Replace("\n", " | ")); return new(false, $"The page at localhost:{r.Port}{path} didn't load within {Timeout.TotalSeconds:0} seconds."); }
         catch (Exception e)
         {
             log($"thread {r.ThreadId}: preview {r.Action} on localhost:{r.Port} failed: {e.Message}");
@@ -132,13 +138,14 @@ public static class PreviewBrowser
             psi.ArgumentList.Add(a);
         // in a CoWork sandbox the container (gVisor) is the sandbox, and Chromium's own needs namespaces it hasn't; its /dev/shm is small
         if (noSandbox) { psi.ArgumentList.Insert(0, "--no-sandbox"); psi.ArgumentList.Insert(0, "--disable-dev-shm-usage"); }
+        Trace("starting " + string.Join(' ', psi.ArgumentList));
         var p = Process.Start(psi) ?? throw new InvalidOperationException("Chromium didn't start.");
         var endpoint = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var said = new StringBuilder();
         p.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is null) { endpoint.TrySetException(new InvalidOperationException($"Chromium stopped: {said.ToString().Trim()}")); return; }
-            said.AppendLine(e.Data);
+            said.AppendLine(e.Data); Trace("chromium: " + e.Data);
             if (Regex.Match(e.Data, @"DevTools listening on (ws://\S+)") is { Success: true } m) endpoint.TrySetResult(m.Groups[1].Value);
         };
         p.OutputDataReceived += (_, _) => { };
@@ -245,6 +252,7 @@ sealed class Cdp : IAsyncDisposable
         _pending[id] = tcs;
         var msg = new JsonObject { ["id"] = id, ["method"] = method, ["params"] = args };
         if (session is not null) msg["sessionId"] = session;
+        PreviewBrowser.Trace($"-> {id} {method} {session}");
         await _ws.SendAsync(Encoding.UTF8.GetBytes(msg.ToJsonString()), WebSocketMessageType.Text, true, ct);
         using var reg = ct.Register(() => tcs.TrySetCanceled());
         return await tcs.Task;
@@ -265,6 +273,7 @@ sealed class Cdp : IAsyncDisposable
                 var node = JsonNode.Parse(message.ToArray()) as JsonObject;
                 message.SetLength(0);
                 if (node is null) continue;
+                PreviewBrowser.Trace((int?)node["id"] is { } tid ? $"<- {tid} {(node["error"] is null ? "ok" : node["error"]!.ToJsonString())}" : $"<- {node["method"]} {node["sessionId"]} {(node["params"] as JsonObject)?["frameId"]} {(node["params"] as JsonObject)?["frame"]?["url"]}");
                 if ((int?)node["id"] is { } id && _pending.TryRemove(id, out var tcs))
                 {
                     if (node["error"] is JsonObject err) tcs.TrySetException(new InvalidOperationException((string?)err["message"] ?? "the browser refused it"));

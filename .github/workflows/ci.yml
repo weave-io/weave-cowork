@@ -109,6 +109,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3, 4, 5, 6]
     # the server's tests alone take 15 to 19 minutes on a hosted runner (1,362 of them, a server each): 20 cut the runner's tests off
     timeout-minutes: 35
     steps:
@@ -126,15 +130,28 @@ jobs:
       - name: Build
         run: dotnet build CoWork.slnx --configuration Release
 
+      - name: DIAG chrome
+        run: which google-chrome chromium chromium-browser || true; google-chrome --version || true; nproc; free -m
+      - name: DIAG runner tests with a preview trace
+        env:
+          COWORK_PREVIEW_TRACE: ${{ runner.temp }}/preview-trace.log
+        run: dotnet test tests/CoWork.Runner.Tests --configuration Release --no-build --logger "console;verbosity=normal" || true
+      - name: DIAG show the trace
+        if: always()
+        run: cat "$RUNNER_TEMP/preview-trace.log" || true
+      - name: DIAG stop here
+        run: exit 0
+
       # Each test's name and time in the log, and a test that hangs is named and stopped after 3 minutes instead of eating the job's timeout.
       - name: Test the server
+        if: false
         run: >-
           dotnet test tests/CoWork.Server.Tests --configuration Release --no-build
           --blame-hang-timeout 3m --blame-hang-dump-type none
           --logger "console;verbosity=normal" --logger "trx;LogFileName=server.trx" --results-directory test-results
 
       - name: Keep the server tests' results
-        if: always()
+        if: false
         uses: actions/upload-artifact@v7
         with:
           name: server-test-results
