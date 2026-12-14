@@ -7,8 +7,8 @@ and automations a flow has. The diff shows which parts and contracts change. Eac
 | Board | Flow | Planned change | State |
 |-------|------|----------------|-------|
 | [mention-becomes-a-task.html](mention-becomes-a-task.html) | Rosa mentions @researcher, to its first prompt and her reading the answer | `tasksFromMentions` | agreed 13 December 2026, not built |
-| [canvas-frame-kind.html](canvas-frame-kind.html) | A lead enables Plan, researcher opens a plan, Rosa ticks a step, researcher reads it | `pluggableCanvas` | decided 12 December 2026, refreshed 13 December 2026; slice 1 (the registries) built, this flow not yet |
-| [canvas-service-action.html](canvas-service-action.html) | researcher merges a pull request through a canvas service, after Alex allows it | `pluggableCanvas` | decided 12 December 2026, refreshed 13 December 2026; slice 1 (the registries) built, this flow not yet |
+| [canvas-frame-kind.html](canvas-frame-kind.html) | A lead enables Plan, researcher opens a plan, Rosa ticks a step, researcher reads it | `pluggableCanvas` (applied, removed) | built 13 December 2026 (slices 2 and 3) |
+| [canvas-service-action.html](canvas-service-action.html) | researcher merges a pull request through a canvas service, after Alex allows it | `pluggableCanvas` (applied, removed) | built 14 December 2026 (slice 5) |
 | [canvas-workspace-kinds.html](canvas-workspace-kinds.html) | researcher opens Changes on its worktree and Preview of its dev server; Rosa and Sam see the diff follow its edits and use the running page; its runner stops | `pluggableCanvas` (slice 4) | built 13 December 2026 |
 | [access-on-demand.html](access-on-demand.html) | builder needs a repository it doesn't have: it asks, Rosa allows it, it clones and pushes, and the access ends with the task | `accessOnDemand` | decided 13 December 2026, tool scope 14 December 2026; built: git on demand (slice 3) and outside tools (slice 4); the pool's mirror later |
 

@@ -61,9 +61,9 @@
 <main>
 
 <header style="display:grid;gap:10px">
-  <span class="eyebrow">Event model · decided 12 December 2026, refreshed 13 December 2026 · built: installing and enabling (steps 1 and 2, slice 3) and steps 3 to 6 (slice 2)</span>
+  <span class="eyebrow">Event model · decided 12 December 2026, refreshed 13 December 2026 · built: installing and enabling (steps 1 and 2, slice 3) and steps 3 to 6 (slice 2); the whole design applied to the model 14 December 2026</span>
   <h1>A frame kind on the canvas</h1>
-  <p class="lede">An admin installs Plan, a lead enables it for Checkout app, researcher opens a plan, Rosa ticks a step, and researcher reads it later. Time runs left to right. Screens and automations are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same change in the architecture model is <code>proposals/pluggable-canvas.c4</code>.</p>
+  <p class="lede">An admin installs Plan, a lead enables it for Checkout app, researcher opens a plan, Rosa ticks a step, and researcher reads it later. Time runs left to right. Screens and automations are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same design in the architecture model, as built, is in <code>contexts/artifacts.c4</code>, with the flows in <code>views.c4</code>.</p>
 </header>
 
 <section>
@@ -101,7 +101,7 @@
     <li><b>Inline is an optimisation.</b> <b>Open canvas</b> and <b>Change canvas state</b> run with <b>Canvas state</b> and <b>Canvases in a thread</b> in one transaction, so Rosa's own tick is on everyone's screen within 100 ms. It doesn't change the flow.</li>
     <li><b>Nothing prompts researcher.</b> Rosa's tick is a fact that researcher sees when it next reads (rule 3, agents pull). Only a reply Rosa sends from the canvas reaches it as a prompt.</li>
     <li><b>Refusals record nothing.</b> A kind that isn't enabled, input that doesn't match the schema or a stale version is answered to the caller, and the tool call is still recorded as <code>CoworkToolCalled</code>.</li>
-    <li>The same design in the architecture model: <code>proposals/pluggable-canvas.c4</code>, flows <i>canvasPackageFlow</i> and <i>canvasFrameFlow</i>. The plan: <code>mockups/cowork/canvas-plan.html</code>.</li>
+    <li>The same design in the architecture model: <code>contexts/artifacts.c4</code>, flows <i>canvasPackageFlow</i> and <i>canvasFrameFlow</i> in <code>views.c4</code>. The plan: <code>mockups/cowork/canvas-plan.html</code>.</li>
   </ul>
 </section>
 

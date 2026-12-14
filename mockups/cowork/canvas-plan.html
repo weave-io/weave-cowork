@@ -232,7 +232,7 @@ td.us { background: var(--accent-dim); }
 
 <section id="architecture">
   <h2><span class="n">04</span>Architecture</h2>
-  <p>The same design is in CoWork's architecture model as the planned change <code>pluggableCanvas</code> (<code>docs/architecture/model/proposals/pluggable-canvas.c4</code>), with these flows as dynamic views. Where each part runs, what it may reach, and how the parts talk. A dashed edge is a boundary: another origin, another process or another machine. Nothing crosses one except along the arrows.</p>
+  <p>The same design is in CoWork's architecture model as built, in <code>docs/architecture/model/contexts/artifacts.c4</code>, with these flows as dynamic views in <code>views.c4</code> (the planned change <code>pluggableCanvas</code> was applied slice by slice, and removed on 14 December 2026). Where each part runs, what it may reach, and how the parts talk. A dashed edge is a boundary: another origin, another process or another machine. Nothing crosses one except along the arrows.</p>
   <div class="diagram"><svg id="arch" role="img" aria-labelledby="arch-t"><title id="arch-t">The canvas architecture: the browser, the CoWork server, a canvas service, an outside system and a runner with its harness</title></svg></div>
   <div class="legend">
     <span><i class="sw cw"></i>CoWork's own code</span>
@@ -479,6 +479,14 @@ cowork_show          ({ path, title?, open? })       <span class="c">→ unchang
     <li><b>A preview gets a host of its own.</b> <code>COWORK_PREVIEW_ORIGIN</code> is a wildcard origin (<code>https://*.cowork-preview.example</code>, best on a domain apart from CoWork's); each preview's host is a label signed for one canvas and one person, for 30 minutes, and every request checks that the person still sees the thread. Unset, previews use <code>{label}.localhost</code> on the app's port, which works locally and in CI; on a server reached by name, Preview says it needs <code>COWORK_PREVIEW_ORIGIN</code>.</li>
     <li><b>One tunnel per connection.</b> The server sends <code>OpenPreviewTunnel</code> over the runner hub (the Workspace view, versioned); the runner connects to the port and opens a WebSocket to <code>/api/runner/tunnels/{id}</code> (a sandbox through server.sock, never an open port); YARP's forwarder on the server speaks HTTP over it, WebSockets (hot reload) included.</li>
     <li><b>Which ports.</b> On a person's machine, only a port whose program was started in the thread's workspace or by its harness (<code>/proc</code> on Linux, <code>lsof</code> on macOS; elsewhere none yet). In a sandbox, any port: the sandbox is the thread's.</li>
+  </ul>
+  <h3>Slice 5: actions, the canvas protocol and Forge (built 14 December 2026 in #106 to #109)</h3>
+  <ul>
+    <li><b>An action is a fact first, in its own stream.</b> Request action records <code>CanvasActionRequested</code> in <code>canvas-action-{id}</code> (not <code>canvas-{id}</code>: a canvas's version stays its state's). <b>Run action</b>, an automation, raises the ask through the Ask contract for an agent's action declared with <code>asks</code>, fails a denied one or one whose canvas closed, and sends an allowed one to its kind once (<code>CanvasActionStarted</code>). <code>cowork_canvas_act</code> waits for the outcome for 60 seconds, then says what it waits for; the action still runs. A person's action never asks.</li>
+    <li><b>A service package</b> says <code>"view": { "frame": …, "service": true }</code> and lists its actions. Installing it gives the admin its service's <b>one-time code</b>; the service enrols, then connects out to <code>/hubs/canvas</code> with a token kept only as a hash, and declares the installed <code>canvas.json</code> exactly. One kind per package, as for frame packages.</li>
+    <li><b>The canvas protocol</b> (<code>CoWork.Contracts/CanvasProtocol.cs</code>, version 1, <code>COWORK_CANVAS_SERVICES=off</code> turns it off): Open (the state to show, when a canvas opens and on every connect), Act, Close; PushState and Outcome come back as Change canvas state, as the service (only the service changes its kind's state), and Record action outcome.</li>
+    <li><b>Offline like a pool:</b> past a 30 s grace the canvas says <i>Waiting for forge-service</i> over its last state; actions asked for meanwhile wait, and one the service was carrying out when it dropped fails as gone.</li>
+    <li><b>Forge</b> (<code>examples/canvas-services/forge</code>): the package, forge-service (Node) and a stub forge; end to end in CI (<code>tests/e2e/canvas-services.mjs</code>) and live-checked with OpenCode and a real model (<code>tests/live/canvas-forge.mjs</code>).</li>
   </ul>
 </section>
 

@@ -26,6 +26,7 @@ The views worth knowing:
 | Shortcuts across contexts | where a context reads or writes another's tables or calls its classes (red, dotted) |
 | Where it runs | the server, a pool host with a sandbox, a person's machine |
 | A reply to a team agent, A reply to a personal agent, An agent shows a page | the main flows; press Start to step through, or switch to Sequence |
+| Pluggable canvas: the parts, the contracts, commands, views and automations | the canvas kinds, packages and services; flows: a frame kind (researcher opens a plan), a service kind (researcher merges a pull request through forge-service) |
 
 ## Files
 
@@ -73,7 +74,10 @@ Each names the other: the diff's header comment names its board, and the board n
 4. Draw its board (`docs/architecture/event-model/README.md`), with the tensions it resolves.
 5. When it's built, apply it in the pull request that builds it:
    `bunx likec4@1.61.1 diff apply <id> docs/architecture/model`, and check the result against the code. The same pull
-   request changes the board from planned to built.
+   request changes the board from planned to built. A design built in slices is applied part by part, each in the pull
+   request that builds it. When nothing is left in a diff, its flows and static views move to `views.c4` (without
+   "proposed" in their titles) and its file is deleted; its board says built. `pluggable-canvas.c4` went that way on
+   14 December 2026.
 
 What catches people out:
 

@@ -260,6 +260,7 @@ model {
   cowork.artifacts.canvases.runAction -> cowork.artifacts.canvases.startAction 'Start action, for an allowed one'
   cowork.artifacts.canvases.runAction -> cowork.artifacts.canvases.recordOutcome 'denied, or its canvas closed'
   cowork.artifacts.canvases.startAction -> cowork.artifacts.canvasRegistry.builtinKinds 'Act(), in-process'
+  cowork.artifacts.canvasRegistry.builtinKinds -> cowork.artifacts.artifactList 'Artifact: its versions and signed addresses'
   cowork.artifacts.canvases.startAction -> cowork.artifacts.canvasHub 'Act, to the canvas service, once; waits while it isn’t connected'
 
   // Canvas services: a service package’s own process, connected out like a pool
