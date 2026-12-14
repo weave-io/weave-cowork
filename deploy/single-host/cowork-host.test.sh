@@ -317,6 +317,60 @@ a_backup_holds_the_database_and_not_the_key_ring() {
   [ "$(ls "$DATA/backups")" = "20261204T000000Z-aaaaaaa.db" ] || { echo "backups:"; ls -R "$DATA/backups"; return 1; }
 }
 
+# ---- packages: a host installed before a package was added still gets told about it ----
+
+# dpkg-query, as if every package install puts in is installed except the ones in $NOT_INSTALLED.
+packages_installed_except() {
+  NOT_INSTALLED="$*"
+  dpkg-query() {
+    local p="${@: -1}"
+    case " $NOT_INSTALLED " in *" $p "*) echo "unknown ok not-installed";; *) echo "install ok installed";; esac
+  }
+}
+
+install_puts_in_bzip2_which_gvisor_s_release_needs() {
+  case " ${HOST_PACKAGES[*]} " in *" bzip2 "*) ;; *) echo "HOST_PACKAGES has: ${HOST_PACKAGES[*]}"; return 1;; esac
+}
+
+# A scratch REPO whose every build step (bun, dotnet, the sandbox scripts) only writes its name to $HOME/built.log.
+a_repo_whose_build_steps_are_recorded() {
+  REPO="$HOME/repo"; mkdir -p "$REPO/web" "$REPO/deploy/sandbox"
+  local step; for step in build.sh fetch-opencode.sh fetch-gvisor.sh; do
+    printf '#!/usr/bin/env bash\necho %s >> "$HOME/built.log"\n' "$step" > "$REPO/deploy/sandbox/$step"; chmod +x "$REPO/deploy/sandbox/$step"
+  done
+  bun() { echo "bun $*" >> "$HOME/built.log"; }
+  dotnet() { echo "dotnet $*" >> "$HOME/built.log"; }
+}
+
+a_build_on_a_host_missing_a_package_fails_naming_it() {
+  configure --url https://cowork.example.com
+  a_repo_whose_build_steps_are_recorded
+  packages_installed_except bzip2
+  expect_fails_saying "sudo apt-get install -y bzip2" build
+}
+
+a_build_on_a_host_missing_a_package_stops_before_building() {
+  configure --url https://cowork.example.com
+  a_repo_whose_build_steps_are_recorded
+  packages_installed_except bzip2
+  (build) >/dev/null 2>&1 || true
+  [ ! -e "$HOME/built.log" ] || { echo "it built:"; cat "$HOME/built.log"; return 1; }
+}
+
+an_update_builds_with_the_build_steps_of_the_commit_it_updates_to() {
+  REPO="$HOME/repo"; git init -q "$REPO"; mkdir -p "$REPO/deploy/single-host" "$DATA"
+  printf '#!/usr/bin/env bash\necho "built by the new commit" > "$HOME/built.log"\n' > "$REPO/deploy/single-host/cowork-host.sh"
+  git -C "$REPO" add -A
+  git -C "$REPO" -c user.name=Rosa -c user.email=rosa@lumen.example commit -q -m "new build steps"
+  build_commit "$(git -C "$REPO" rev-parse HEAD)" >/dev/null 2>&1 || true
+  [ "$(cat "$HOME/built.log" 2>/dev/null)" = "built by the new commit" ] || { echo "the new commit's build didn't run"; return 1; }
+}
+
+fetch_gvisor_without_bzip2_says_to_install_it() {
+  mkdir -p "$HOME/bin"; ln -s "$(command -v uname)" "$HOME/bin/uname"   # a PATH with no bzip2 on it
+  expect_fails_saying "sudo apt-get install bzip2" env PATH="$HOME/bin" "$BASH" "$(dirname "$SCRIPT")/../sandbox/fetch-gvisor.sh" "$HOME/.local/bin"
+}
+
 check "An install with no provider signs people in through Dex" an_install_with_no_provider_signs_people_in_through_dex
 check "An install with a provider signs people in through it" an_install_with_a_provider_signs_people_in_through_it
 check "The provider can come from the environment" the_provider_can_come_from_the_environment
@@ -356,6 +410,12 @@ check "An update that isn't healthy goes back to the previous database" an_updat
 check "An update that isn't healthy says it's still on the previous commit" an_update_that_isnt_healthy_says_it_is_still_on_the_previous_commit
 check "An update that isn't healthy keeps the key ring, with every key" an_update_that_isnt_healthy_keeps_the_key_ring_with_every_key
 check "A backup holds the database and not the key ring" a_backup_holds_the_database_and_not_the_key_ring
+
+check "Install puts in bzip2, which gVisor's release needs" install_puts_in_bzip2_which_gvisor_s_release_needs
+check "A build on a host missing a package fails, naming it" a_build_on_a_host_missing_a_package_fails_naming_it
+check "A build on a host missing a package stops before building" a_build_on_a_host_missing_a_package_stops_before_building
+check "An update builds with the build steps of the commit it updates to" an_update_builds_with_the_build_steps_of_the_commit_it_updates_to
+check "fetch-gvisor without bzip2 says to install it" fetch_gvisor_without_bzip2_says_to_install_it
 
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]

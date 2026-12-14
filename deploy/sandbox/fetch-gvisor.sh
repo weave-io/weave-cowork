@@ -20,6 +20,7 @@ SHA512="${GVISOR_SHA512:-$PINNED}"
 HOME_DIR="${GVISOR_HOME:-$HOME/.local/share/gvisor}/$RELEASE"
 
 if [ ! -x "$HOME_DIR/runsc" ]; then
+  command -v bzip2 >/dev/null || { echo "gVisor's release is a .tar.bz2 and bzip2 isn't installed: sudo apt-get install bzip2" >&2; exit 1; }
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/gvisor-XXXXXX")"
   trap 'rm -rf "$tmp"' EXIT
   curl -fsSL --retry 3 -o "$tmp/gvisor.tar.bz2" "https://storage.googleapis.com/gvisor/releases/release/${RELEASE}/${ARCH}/gvisor.tar.bz2"
