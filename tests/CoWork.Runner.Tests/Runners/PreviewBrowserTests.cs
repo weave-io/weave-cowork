@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.Versioning;
 using System.Text;
 using CoWork.Contracts;
 using CoWork.Runner.Tests.Support;
@@ -8,8 +9,8 @@ namespace CoWork.Runner.Tests.Runners;
 
 /// <summary>Preview's actions in the runner: a real headless Chromium against a small shop on loopback, as a sandbox's runner does it (its
 /// loopback is the thread's own). Reading gives the page's title, address, text, links and buttons; clicking by words or selector gives the page
-/// after; a screenshot is a PNG.</summary>
-public sealed class PreviewBrowserTests : IAsyncDisposable
+/// after; a screenshot is a PNG. The browser has started once before the first test (<see cref="ABrowserStartedOnce"/>).</summary>
+public sealed class PreviewBrowserTests : IClassFixture<ABrowserStartedOnce>, IAsyncDisposable
 {
     readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     readonly CancellationTokenSource _stop = new();
@@ -130,6 +131,27 @@ public sealed class PreviewBrowserTests : IAsyncDisposable
             machine: "alex-laptop", findChromium: () => null);
 
         Assert.Equal("Preview's actions need Chrome or Chromium on alex-laptop: install one, or set COWORK_CHROMIUM to its path.", page.Problem);
+    }
+
+    [UnixFact, UnsupportedOSPlatform("windows")]
+    public async Task ABrowserThatDoesntStartInTime_SaysTheBrowserDidntStart_NotThatThePageDidntLoad()
+    {
+        var neverReady = ABrowserThatNeverSaysItIsListening();
+
+        var page = await PreviewBrowser.Act(new PreviewAct(7, Port, "/", "read"), workspace: null, harnessPid: null, sandbox: true, _ => { },
+            findChromium: () => neverReady, timeout: TimeSpan.FromSeconds(1));
+
+        Assert.Equal((false, "The browser didn't start within 1 second, so the page wasn't asked for. Try again: a busy machine starts it slowly the first time."),
+            (page.Ok, page.Problem));
+    }
+
+    [UnsupportedOSPlatform("windows")]
+    static string ABrowserThatNeverSaysItIsListening()
+    {
+        var path = Path.Combine(Directory.CreateTempSubdirectory("cowork-preview-browser-").FullName, "chromium");
+        File.WriteAllText(path, "#!/bin/sh\nexec sleep 60\n");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return path;
     }
 
     [Fact]
