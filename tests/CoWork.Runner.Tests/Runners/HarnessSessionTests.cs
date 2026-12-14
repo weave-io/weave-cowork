@@ -22,6 +22,17 @@ public class HarnessSessionTests
     }
 
     [Fact]
+    public async Task Deliver_AMessageThatClaudeCodeAnswersAfterReadingAFile_EndsTheReadsToolRow()
+    {
+        var sink = new RecordingSink();
+        await using var adapter = new AcpAdapter(sink);
+
+        await sink.Turn(adapter, AMessage(6, "CLAUDE_READ"));
+
+        Assert.Equal(new[] { StreamKinds.ToolStart, StreamKinds.ToolUpdate, StreamKinds.ToolEnd, StreamKinds.Text, StreamKinds.TurnEnded }, sink.Events.Select(e => e.Kind));
+    }
+
+    [Fact]
     public async Task Deliver_TheFirstMessageInAThread_OpensTheHarnessSessionWithTheInstructions()
     {
         var sink = new RecordingSink();

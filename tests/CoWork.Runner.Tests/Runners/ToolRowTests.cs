@@ -30,6 +30,15 @@ public class ToolRowTests
     }
 
     [Fact]
+    public void Map_ClaudeCodesCompletedUpdate_WhoseRawOutputIsText_EndsTheToolRow()
+    {
+        // @agentclientprotocol/claude-agent-acp 0.117.1, a Read finishing (14 Dec 2026): no title, and rawOutput is the file's text, not an object
+        var end = TheOnlyEventFor("""{"_meta":{"claudeCode":{"toolName":"Read"}},"toolCallId":"toolu_01ABC","sessionUpdate":"tool_call_update","status":"completed","rawOutput":"1\texport function refundLine() {}\n2\t","content":[{"type":"content","content":{"type":"text","text":"```\n1\texport function refundLine() {}\n```"}}]}""");
+
+        Assert.Equal((StreamKinds.ToolEnd, "toolu_01ABC", "completed"), (end.Kind, end.ToolId, end.Status));
+    }
+
+    [Fact]
     public void Map_AnInProgressUpdateWithNothingNew_SendsNothing()
     {
         var events = AcpAdapter.Map(1, Update("""{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"in_progress"}"""));
