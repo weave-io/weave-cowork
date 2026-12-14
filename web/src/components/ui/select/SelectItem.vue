@@ -41,7 +41,7 @@ const forwardedProps = useForwardProps(delegatedProps)
       <slot />
     </SelectItemText>
     <!-- what's said beside the item in the list, never in the box once picked ("only OpenAI's API") -->
-    <span v-if="$slots.detail" class="ml-auto pl-3 text-[12px] text-muted">
+    <span v-if="$slots.detail" class="ml-auto pl-3 text-[12px] opacity-60">
       <slot name="detail" />
     </span>
   </SelectItem>
