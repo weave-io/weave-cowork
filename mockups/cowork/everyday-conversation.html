@@ -1,0 +1,1139 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork prototype: everyday conversation</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+/* CoWork's tokens (web/src/assets/main.css, docs/design-system.md) */
+:root {
+  --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --error: #ef4444; --error-text: #EF5E5F;
+  --hover: rgba(255,255,255,.045); --active: rgba(255,255,255,.08);
+  --scrim: rgba(0,0,0,.6);
+  --radius-card: 10px; --radius-btn: 8px; --radius-composer: 14px;
+  --t: 150ms cubic-bezier(.4,0,.2,1);
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --alex: #0f9b8e; --rosa: #d9541e; --sam: #c42b6e; --priya: #2563eb;
+  --ag-reviewer: #4d7c0f; --ag-fixer: #b45309; --ag-researcher: #7c3aed; --ag-scribe: #0e7490;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --main-bg: #F3F2EF; --panel-bg: #FFFFFF; --card-bg: #FFFFFF;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --error: #dc2626; --error-text: #B92323;
+  --hover: rgba(26,25,24,.045); --active: rgba(26,25,24,.075);
+  --scrim: rgba(26,25,24,.35);
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+code { background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 14px; height: 14px; }
+
+/* ---------- the walk-through around the mockup (not part of the app) ---------- */
+.bar { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1480px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 3px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--active); color: var(--text); font-weight: 500; }
+.pbtn { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 3px 12px; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.pbtn:hover { background: var(--hover); }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 14px 20px 60px; }
+.lede { color: var(--muted); max-width: 880px; margin: 0 0 10px; font-size: 14px; }
+.lede b { color: var(--text); font-weight: 600; }
+.stepper { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.stepper button { border: 0; background: none; border-radius: 999px; padding: 3px 10px 3px 4px; font-size: 12.5px; color: var(--muted); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.stepper button b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--active); font-size: 11px; font-weight: 600; }
+.stepper button:hover { color: var(--text); background: var(--hover); }
+.stepper button[aria-current="step"] { color: var(--text); background: var(--accent-dim); }
+.stepper button[aria-current="step"] b { background: var(--accent); color: #fff; }
+.caption { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; margin: 0 0 10px; padding: 9px 12px; border-radius: var(--radius-card); background: var(--panel-bg); border: 1px solid var(--border); font-size: 13.5px; }
+.caption .n { font-weight: 600; white-space: nowrap; }
+.caption .tx { color: var(--faint); flex: 1; min-width: 0; }
+.caption .tx b { color: var(--text); font-weight: 600; }
+.caption .nav { display: flex; gap: 6px; flex: none; }
+.caption .alt { color: var(--accent-text); background: none; border: 0; cursor: pointer; padding: 0; font-weight: 500; }
+
+/* ---------- the app ---------- */
+.stage { container-type: inline-size; margin: 0 auto; }
+.stage.phone { width: 391px; }
+.app { height: 720px; display: grid; grid-template-columns: 56px 250px minmax(0,1fr); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--main-bg); position: relative; }
+.app.has-right { grid-template-columns: 56px 250px minmax(0,1fr) 224px; }
+.app.has-thread { grid-template-columns: 56px 250px minmax(0,1fr) 380px; }
+.rail { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; }
+.rail .logo { width: 28px; height: 20px; margin-bottom: 8px; }
+.rail button { width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.rail button.on { background: var(--active); color: var(--text); }
+.rail .end { margin-top: auto; }
+.side { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--main-bg); }
+.ws { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 10px 10px; font-weight: 600; font-size: 14px; }
+.nav { flex: 1; overflow: auto; padding: 0 8px 8px 0; }
+.row { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border-radius: 8px; font-size: 13px; color: var(--faint); cursor: pointer; white-space: nowrap; min-width: 0; border: 0; background: none; width: 100%; text-align: left; }
+.row:hover { background: var(--hover); }
+.row.open { background: var(--active); color: var(--text); }
+.row.unread { color: var(--text); }
+.row .ico { color: var(--muted); display: grid; place-items: center; width: 16px; flex: none; }
+.row .name { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.row .kbd { font-size: 12px; color: var(--muted); }
+.row .sub { font-size: 11.5px; color: var(--muted); }
+.badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; }
+.badge.quiet { background: var(--active); color: var(--text); }
+.udot { width: 7px; height: 7px; border-radius: 50%; background: var(--complete); flex: none; }
+.group { display: flex; align-items: center; gap: 6px; padding: 14px 8px 4px 8px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.group .acts { margin-left: auto; display: flex; gap: 8px; }
+.group .acts button { border: 0; background: none; color: var(--muted); padding: 0; cursor: pointer; display: grid; }
+.threads { position: relative; margin-left: 14px; }
+.threads::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 4px; border-left: 1px solid var(--border); }
+.threads .row { margin-left: 10px; width: calc(100% - 10px); }
+.slot { width: 16px; display: grid; place-items: center; flex: none; }
+.me { display: flex; align-items: center; gap: 9px; padding: 10px 14px 12px 10px; font-size: 13px; border: 0; background: none; text-align: left; cursor: pointer; width: 100%; }
+.me .st { display: block; font-size: 11.5px; color: var(--muted); }
+.me:hover { background: var(--hover); }
+
+.av { width: 32px; height: 32px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; position: relative; }
+.av.sm { width: 22px; height: 22px; font-size: 9.5px; }
+.av.xs { width: 18px; height: 18px; font-size: 8.5px; }
+.av.agent { border-radius: 8px; }
+.av.sm.agent { border-radius: 6px; }
+.av.xs.agent { border-radius: 5px; }
+.avs { display: inline-flex; }
+.avs .av + .av { margin-left: -6px; box-shadow: 0 0 0 2px var(--main-bg); }
+
+.main { background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.right { background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.hdr { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--border); min-width: 0; }
+.hdr .t { font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 6px; white-space: nowrap; min-width: 0; }
+.hdr .t .tt { overflow: hidden; text-overflow: ellipsis; }
+.hdr .topic { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hdr .sp { flex: 1; }
+.hbtn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; cursor: pointer; font-size: 13px; color: var(--muted); white-space: nowrap; flex: none; }
+.hbtn:hover, .hbtn[aria-expanded="true"] { background: var(--hover); color: var(--text); }
+.hbtn.menu-btn { display: none; }
+.feed { flex: 1; overflow: auto; padding: 14px 0; min-height: 0; }
+.feed > .post, .feed > .line, .feed > .card-wrap, .feed > .daysep { max-width: 860px; margin-left: auto; margin-right: auto; }
+.post { position: relative; display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 12px; padding: 6px 18px; border-radius: 8px; }
+.post:hover { background: color-mix(in srgb, var(--text) 2.5%, transparent); }
+.post .who { display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap; font-weight: 600; font-size: 13.5px; }
+.post .who .tm { color: var(--muted); font-size: 12px; font-weight: 400; }
+.post .who .ed { color: var(--muted); font-size: 12px; font-weight: 400; border: 0; background: none; padding: 0; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.post .who .ed:hover { color: var(--text); }
+.post .who .pin { color: var(--muted); font-size: 12px; font-weight: 400; display: inline-flex; gap: 3px; align-items: center; }
+.post .body { overflow-wrap: anywhere; }
+.post .body p { margin: 1px 0; }
+.post .body ol, .post .body ul { margin: 2px 0; padding-left: 20px; }
+.chip-ag { font-size: 9.5px; font-weight: 700; letter-spacing: .05em; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); vertical-align: 1px; }
+.mention { background: var(--accent-dim); color: var(--accent-text); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.chanref { color: var(--accent-text); font-weight: 500; }
+.daysep { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; padding: 6px 18px; }
+.daysep::before, .daysep::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+
+/* hover toolbar on a post */
+.ptools { position: absolute; right: 14px; top: -14px; display: none; gap: 1px; padding: 2px; background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--menu-shadow); z-index: 3; }
+.post:hover .ptools, .post.tools-on .ptools { display: flex; }
+.ptools button { width: 28px; height: 26px; border: 0; background: none; border-radius: 6px; color: var(--muted); display: grid; place-items: center; cursor: pointer; font-size: 14px; }
+.ptools button:hover, .ptools button.on { background: var(--hover); color: var(--text); }
+.ptools button.saved { color: var(--accent-text); }
+
+/* reactions */
+.reacts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; align-items: center; }
+.rx { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--border); background: var(--hover); font-size: 12.5px; cursor: pointer; color: var(--text); }
+.rx .c { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rx.mine { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: var(--accent-dim); }
+.rx.mine .c { color: var(--accent-text); }
+.rx.sig { border-style: solid; }
+.rx .agentmark { width: 14px; height: 14px; border-radius: 4px; display: inline-grid; place-items: center; color: #fff; font-size: 8px; font-weight: 700; }
+.rx.add { color: var(--muted); padding: 0 6px; background: none; border-style: dashed; }
+.sigline { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+.sigline b { color: var(--text); font-weight: 500; }
+.sigline .undo { border: 0; background: none; color: var(--accent-text); cursor: pointer; padding: 0; font-size: 12.5px; font-weight: 500; }
+
+/* thread line under a post */
+.tline { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 3px 8px 3px 6px; margin-left: -6px; border-radius: 6px; font-size: 13px; color: var(--muted); max-width: 100%; border: 0; background: none; cursor: pointer; text-align: left; }
+.tline:hover { background: var(--hover); }
+.tline .tn { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tline .rc { color: var(--accent-text); white-space: nowrap; }
+.tline .x { white-space: nowrap; }
+.glyph { display: inline-grid; grid-template-columns: 3px 3px; gap: 2px; width: 8px; height: 8px; flex: none; }
+.glyph i { background: var(--running); border-radius: 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .glyph i { animation: breathe 1.4s ease-in-out infinite; }
+  .glyph i:nth-child(2), .glyph i:nth-child(3) { animation-delay: .35s; }
+  .glyph i:nth-child(4) { animation-delay: .7s; }
+  @keyframes breathe { 50% { opacity: .25; } }
+}
+.qmark { width: 14px; height: 14px; border-radius: 50%; background: color-mix(in srgb, var(--idle) 20%, transparent); color: var(--idle-text); font-size: 10px; font-weight: 700; display: grid; place-items: center; flex: none; }
+.okmark { width: 14px; height: 14px; border-radius: 50%; background: color-mix(in srgb, var(--running) 18%, transparent); color: var(--running-text); display: grid; place-items: center; flex: none; }
+.okmark svg { width: 10px; height: 10px; }
+
+/* lines in a feed: folds, system lines, private lines */
+.line { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); padding: 3px 18px 3px 62px; }
+.line b { color: var(--text); font-weight: 500; }
+.private { margin: 2px 18px 4px 62px; display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; color: var(--muted); padding: 6px 10px; border-radius: var(--radius-btn); background: color-mix(in srgb, var(--idle) 8%, transparent); max-width: 640px; }
+.private > svg { color: var(--idle-text); margin-top: 2px; }
+.private.ok { background: color-mix(in srgb, var(--running) 9%, transparent); }
+.private.ok > svg { color: var(--running-text); }
+.private .only { display: block; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 1px; }
+.private .say { color: var(--text); }
+
+/* cards: asks, reminders, outcome */
+.card-wrap { padding: 2px 18px 6px 62px; }
+.kcard { border: 1px solid var(--border-strong); border-radius: var(--radius-card); background: var(--card-bg); padding: 10px 12px; max-width: 560px; display: grid; gap: 6px; }
+.kcard.wait { border-color: color-mix(in srgb, var(--idle) 45%, var(--border)); }
+.kcard.done { border-color: color-mix(in srgb, var(--running) 40%, var(--border)); }
+.kcard .top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; font-size: 12.5px; color: var(--muted); }
+.kcard .top b { color: var(--text); font-weight: 500; }
+.kcard .top .tm { margin-left: auto; }
+.kcard .what { font-size: 13.5px; }
+.kcard .why { font-size: 12.5px; color: var(--muted); }
+.kcard .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; border: 1px solid var(--border-strong); background: transparent; padding: 0 11px; border-radius: var(--radius-btn); cursor: pointer; font-weight: 500; white-space: nowrap; font-size: 12.5px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.ghost { border-color: transparent; color: var(--muted); }
+.btn.ghost:hover { background: var(--hover); color: var(--text); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn:not(:disabled):hover { filter: brightness(1.08); }
+.waitline { display: inline; font-size: 12.5px; color: var(--idle-text); }
+.waitline > .qmark, .waitline > svg { display: inline-grid; vertical-align: -2px; margin-right: 6px; }
+
+/* composer */
+.comp { padding: 4px 16px 10px; max-width: 892px; width: 100%; margin: 0 auto; flex: none; position: relative; }
+.schedbar { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); padding: 0 6px 6px; }
+.schedbar button { border: 0; background: none; color: var(--accent-text); cursor: pointer; font-size: 12.5px; padding: 0; font-weight: 500; }
+.cbox { border: 1px solid var(--border-strong); border-radius: var(--radius-composer); background: var(--card-bg); transition: border-color var(--t); }
+.cbox.focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.cfmt { display: flex; gap: 1px; padding: 4px 6px 0; border-bottom: 1px solid var(--border); padding-bottom: 4px; flex-wrap: wrap; }
+.cfmt button { width: 28px; height: 26px; border: 0; background: none; border-radius: 6px; color: var(--muted); cursor: pointer; display: grid; place-items: center; font-size: 13px; }
+.cfmt button:hover { background: var(--hover); color: var(--text); }
+.cfmt .sep { width: 1px; background: var(--border); margin: 4px 4px; }
+.cfiles { display: flex; gap: 6px; padding: 8px 10px 0; flex-wrap: wrap; }
+.fchip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border-strong); border-radius: 8px; padding: 5px 8px; font-size: 12.5px; max-width: 100%; }
+.fchip .fi { width: 26px; height: 26px; border-radius: 6px; background: var(--accent-dim); color: var(--accent-text); display: grid; place-items: center; flex: none; }
+.fchip .fn { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fchip .fs { color: var(--muted); font-size: 11.5px; }
+.crow { display: flex; align-items: flex-end; gap: 6px; padding: 6px 6px 6px 8px; min-height: 42px; }
+.crow .tb { width: 28px; height: 28px; border: 0; background: none; color: var(--muted); border-radius: 50%; display: grid; place-items: center; cursor: pointer; flex: none; }
+.crow .tb:hover { background: var(--hover); color: var(--text); }
+.crow textarea { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: 14px/1.5 var(--sans); resize: none; outline: none; padding: 3px 0; min-height: 28px; max-height: 120px; field-sizing: content; }
+.crow textarea::placeholder { color: var(--muted); }
+.sendgrp { display: inline-flex; align-items: center; flex: none; }
+.send { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.send:disabled { opacity: .45; cursor: default; }
+.later-btn { width: 24px; height: 28px; border: 0; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; border-radius: 6px; }
+.later-btn:hover, .later-btn[aria-expanded="true"] { color: var(--text); background: var(--hover); }
+.under { display: block; padding: 5px 8px 0; font-size: 12px; color: var(--muted); }
+.under b { font-weight: 500; color: var(--faint); }
+
+/* member list */
+.members { padding: 10px 8px; overflow: auto; }
+.mh { font-size: 12.5px; font-weight: 500; color: var(--muted); margin: 6px 8px 4px; }
+.mrow { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; }
+.mrow .n { font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 5px; }
+.mrow .s { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mrow .s.warn { color: var(--idle-text); }
+.mrow > div { min-width: 0; }
+.avw { position: relative; flex: none; }
+.avw .on { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--running); border: 2px solid var(--panel-bg); }
+.avw .off { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 60%, var(--panel-bg)); border: 2px solid var(--panel-bg); }
+
+/* activity, later: list pages */
+.lpage { flex: 1; overflow: auto; min-height: 0; }
+.lpage .lin { max-width: 820px; margin: 0 auto; padding: 14px 18px 24px; }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.fbtn { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; color: var(--muted); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; height: 26px; }
+.fbtn .c { font-size: 11px; color: var(--muted); }
+.fbtn[aria-pressed="true"] { background: var(--accent-dim); color: var(--text); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.fbtn[aria-pressed="true"] .c { color: var(--accent-text); }
+.sect { display: flex; align-items: center; gap: 8px; padding: 12px 2px 6px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.sect .cnt { font-size: 11px; background: var(--active); border-radius: 999px; padding: 0 6px; }
+.item { display: flex; gap: 10px; align-items: flex-start; padding: 9px 8px; border-radius: var(--radius-btn); cursor: default; }
+.item:hover { background: var(--hover); }
+.item .c { min-width: 0; flex: 1; display: grid; gap: 3px; }
+.item .l1 { display: flex; align-items: baseline; gap: 6px; font-size: 13px; flex-wrap: wrap; }
+.item .l1 b { font-weight: 600; }
+.item .l1 .in { color: var(--muted); }
+.item .l1 .tm { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.item .ex { font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+.item .ex.unread { color: var(--text); }
+.item .ud { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-top: 7px; flex: none; }
+.item .ud.no { background: transparent; }
+.item .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 3px; }
+.kind { font-size: 11px; font-weight: 600; letter-spacing: .03em; padding: 0 6px; border-radius: 4px; line-height: 18px; white-space: nowrap; }
+.kind.ask { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 14%, transparent); }
+.kind.req { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 14%, transparent); }
+.kind.rem { color: var(--complete-text); background: color-mix(in srgb, var(--complete) 14%, transparent); }
+.kind.sch { color: var(--accent-text); background: var(--accent-dim); }
+.empty { text-align: center; color: var(--muted); padding: 40px 16px; font-size: 13.5px; }
+.empty b { display: block; color: var(--text); font-weight: 500; margin-bottom: 4px; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 0 0 10px; }
+.tabs button { border: 0; background: none; padding: 8px 10px; font-size: 13px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; gap: 6px; align-items: center; }
+.tabs button[aria-selected="true"] { color: var(--text); border-color: var(--accent); font-weight: 500; }
+
+/* forum */
+.ftool { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+.ftool .sortb { margin-left: auto; }
+.fbanner { display: flex; gap: 10px; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-card); padding: 8px 10px; font-size: 13px; color: var(--muted); margin: 0 0 12px; }
+.fbanner b { color: var(--text); font-weight: 500; }
+.fpost { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 14px; padding: 11px 12px; border: 1px solid var(--border); border-radius: var(--radius-card); margin: 0 0 8px; cursor: pointer; background: var(--panel-bg); }
+.fpost:hover { border-color: var(--border-strong); }
+.fpost .ft { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.fpost .fm { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+.fpost .fr { grid-row: 1 / span 2; grid-column: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.tag { font-size: 11.5px; padding: 0 7px; border-radius: 999px; line-height: 19px; border: 1px solid var(--border-strong); color: var(--faint); white-space: nowrap; }
+.tag.on { background: var(--accent-dim); color: var(--accent-text); border-color: transparent; }
+button.tag { cursor: pointer; background: none; }
+button.tag.on { background: var(--accent-dim); }
+.fpost.new { animation: fadeup 300ms ease-out; }
+@keyframes fadeup { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .fpost.new { animation: none; } }
+
+/* overlays: menus, popovers, dialogs */
+.menu { position: absolute; z-index: 20; min-width: 230px; max-width: calc(100% - 16px); background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--menu-shadow); padding: 4px; font-size: 13px; }
+.menu .lab { color: var(--muted); font-size: 12px; padding: 6px 8px 4px; }
+.menu .it { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; border: 0; background: none; width: 100%; text-align: left; font-size: 13px; }
+.menu .it:hover { background: var(--hover); }
+.menu .it .k { margin-left: auto; color: var(--muted); font-size: 12px; }
+.menu .it.sub { padding-left: 30px; }
+.menu .it.dis { color: var(--muted); cursor: not-allowed; }
+.menu .note { font-size: 12px; color: var(--muted); padding: 4px 8px 6px; max-width: 300px; }
+.menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.emojis { display: grid; grid-template-columns: repeat(8, 32px); gap: 2px; padding: 2px 4px 4px; }
+.emojis button { width: 32px; height: 30px; border: 0; background: none; border-radius: 6px; font-size: 17px; cursor: pointer; display: grid; place-items: center; }
+.emojis button:hover { background: var(--hover); }
+.sigrow { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; border: 0; background: none; width: 100%; text-align: left; font-size: 12.5px; color: var(--muted); }
+.sigrow:hover { background: var(--hover); }
+.sigrow .e { font-size: 16px; width: 22px; text-align: center; }
+.sigrow b { color: var(--text); font-weight: 500; }
+.custom { font-size: 10px; font-weight: 700; color: #fff; border-radius: 5px; padding: 1px 3px; line-height: 1.2; }
+.scrim { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: start center; padding: 46px 16px; overflow: auto; z-index: 25; }
+.dialog { width: min(560px, 100%); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--menu-shadow); }
+.dialog .dh { display: flex; align-items: flex-start; gap: 10px; padding: 16px 18px 8px; }
+.dialog .dh h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.dialog .dh p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.dialog .dh .x { margin-left: auto; color: var(--muted); border: 0; background: none; cursor: pointer; padding: 2px; display: grid; }
+.dialog .db { padding: 4px 18px 16px; display: grid; gap: 10px; }
+.dialog .df { display: flex; gap: 8px; justify-content: flex-end; padding: 0 18px 16px; flex-wrap: wrap; align-items: center; }
+.dialog .df .msg { margin-right: auto; font-size: 12.5px; color: var(--muted); }
+.field { display: grid; gap: 4px; }
+.field > span { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+.inp { width: 100%; border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); background: var(--card-bg); border-radius: 8px; padding: 7px 10px; color: var(--text); font: 13.5px/1.4 var(--sans); }
+textarea.inp { resize: vertical; min-height: 64px; }
+.err { font-size: 12.5px; color: var(--error-text); display: flex; gap: 6px; align-items: center; }
+.hist { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 10px 12px; display: grid; gap: 4px; }
+.hist .hl1 { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted); }
+.hist .hl1 b { color: var(--text); font-weight: 500; }
+.hist ins { text-decoration: none; background: color-mix(in srgb, var(--running) 18%, transparent); color: var(--text); border-radius: 3px; padding: 0 2px; }
+.hist del { background: color-mix(in srgb, var(--error) 16%, transparent); color: var(--muted); border-radius: 3px; padding: 0 2px; }
+.pick { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; border: 0; background: none; width: 100%; text-align: left; cursor: pointer; }
+.pick:hover { background: var(--hover); }
+.pick.dis { cursor: default; }
+.pick.dis:hover { background: none; }
+.pick.dis .pn, .pick.dis .av { opacity: .55; }
+.pick .pn { font-size: 13.5px; font-weight: 500; display: flex; gap: 6px; align-items: center; }
+.pick .ps { font-size: 12px; color: var(--muted); }
+.pick .ps.warn { color: var(--idle-text); }
+.pick > div { min-width: 0; flex: 1; }
+.pick input { accent-color: var(--accent); }
+.presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.preset { display: flex; gap: 8px; align-items: center; border: 1px solid var(--border-strong); border-radius: 8px; padding: 7px 9px; font-size: 13px; background: none; cursor: pointer; text-align: left; }
+.preset[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); }
+.note-box { font-size: 12.5px; color: var(--muted); border-radius: 8px; padding: 8px 10px; background: var(--hover); }
+.note-box b { color: var(--text); font-weight: 500; }
+.toast { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); background: var(--card-bg); border: 1px solid var(--border-strong); box-shadow: var(--menu-shadow); border-radius: 999px; padding: 6px 14px; font-size: 13px; z-index: 30; white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
+
+/* walk-through highlight */
+.hl { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; border-radius: 8px; }
+@media (prefers-reduced-motion: no-preference) { .hl { animation: hlp 1.6s ease-out 1; } @keyframes hlp { from { outline-color: var(--accent); outline-offset: 6px; } } }
+
+/* phone tab bar */
+.tabbar { display: none; }
+
+/* below the mockup */
+h2 { font-size: 17px; font-weight: 600; margin: 34px 0 8px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.cols ul { margin: 4px 0; padding-left: 18px; color: var(--faint); font-size: 13.5px; }
+.cols li { margin: 4px 0; }
+.cols li b { color: var(--text); font-weight: 600; }
+.small { font-size: 13px; color: var(--muted); }
+
+/* ---------- phone: the app at 375px, one pane at a time ---------- */
+@container (max-width: 760px) {
+  .app, .app.has-right, .app.has-thread { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) 56px; height: 760px; }
+  .rail, .members-pane { display: none !important; }
+  .side { display: none; }
+  .app.nav-open .side { display: flex; position: absolute; inset: 0 0 56px 0; z-index: 15; }
+  .app.has-thread .main { display: none; }
+  .app.has-thread .right { grid-row: 1; }
+  .hbtn.menu-btn { display: inline-flex; margin-left: -6px; }
+  .hdr { padding: 0 6px 0 10px; }
+  .hdr .topic, .hide-phone { display: none !important; }
+  .post { padding: 6px 12px; gap: 10px; }
+  .line { padding-left: 54px; padding-right: 12px; }
+  .private { margin-left: 54px; margin-right: 12px; }
+  .card-wrap { padding: 2px 12px 6px 54px; }
+  .comp { padding: 4px 8px 8px; }
+  .lpage .lin { padding: 12px 10px 20px; }
+  .fpost { grid-template-columns: minmax(0,1fr); }
+  .tline { flex-wrap: wrap; } .tline .tn { white-space: normal; }
+  .fpost .fr { grid-row: auto; grid-column: 1; flex-direction: row; align-items: center; }
+  .scrim { padding: 20px 8px; }
+  .tabbar { display: flex; grid-row: 2; border-top: 1px solid var(--border); background: var(--panel-bg); }
+  .tabbar button { flex: 1; border: 0; background: none; color: var(--muted); font-size: 10.5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; position: relative; }
+  .tabbar button.on { color: var(--text); }
+  .tabbar .badge { position: absolute; top: 5px; left: calc(50% + 4px); min-width: 16px; height: 16px; font-size: 10px; }
+  .presets { grid-template-columns: 1fr; }
+  .toast { bottom: 128px; }
+}
+@media (max-width: 760px) {
+  .bar .in { padding: 8px 10px; }
+  .wrap { padding: 10px 8px 40px; }
+  .stage.phone { width: 100%; }
+  .cols { grid-template-columns: 1fr; }
+  .caption { flex-wrap: wrap; }
+  .caption .nav { width: 100%; justify-content: flex-end; }
+  .size-seg { display: none !important; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+  <symbol id="vol" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
+  <symbol id="bookmark" viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="chevd" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+  <symbol id="chan" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
+  <symbol id="threads" viewBox="0 0 24 24"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></symbol>
+  <symbol id="forum" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8 10h8M8 14h5"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+  <symbol id="panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></symbol>
+  <symbol id="reply" viewBox="0 0 24 24"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M12 17v5M9 3h6l-1 6 4 4H6l4-4z"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="clip" viewBox="0 0 24 24"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></symbol>
+  <symbol id="code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="term" viewBox="0 0 24 24"><path d="m5 8 4 4-4 4M12 17h7"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9H4z"/></symbol>
+  <symbol id="msg" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 5v14l12-7z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="sort" viewBox="0 0 24 24"><path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/></symbol>
+</svg>
+
+<div class="bar"><div class="in">
+  <h1>Everyday conversation · prototype</h1>
+  <button class="pbtn" id="playbtn" type="button"><svg class="i sm"><use href="#play"/></svg><span>Play</span></button>
+  <div class="seg" role="group" aria-label="Theme"><button type="button" data-theme-set="dark" aria-pressed="true">Dark</button><button type="button" data-theme-set="light" aria-pressed="false">Light</button></div>
+  <div class="seg size-seg" role="group" aria-label="Size"><button type="button" data-size="desk" aria-pressed="true">Desktop</button><button type="button" data-size="phone" aria-pressed="false">Phone</button></div>
+</div></div>
+
+<div class="wrap">
+  <p class="lede">What a team needs to talk in CoWork every day instead of a chat app, with <b>agents as members</b>: reactions they act on, direct messages that are threads with a harness session, reminders an agent can set for you, and one Activity list for everything that needs you. Rosa's day at Lumen Labs. Play it, step through it, or click around: everything on screen works.</p>
+  <div class="stepper" id="stepper" role="list"></div>
+  <div class="caption" id="caption" aria-live="polite"></div>
+  <div class="stage" id="stage"><div class="app" id="app"></div></div>
+
+  <h2>What's in it, and what's left out</h2>
+  <div class="cols">
+    <div>
+      <p class="small">In the prototype, in order of what matters most:</p>
+      <ul>
+        <li><b>Reactions</b>, and three that agents read: 👀 an agent took the work, ✅ from whoever answers resolves the thread, 🛑 from whoever answers stops its turn.</li>
+        <li><b>Edits with history</b>; editing a message an agent is working on tells the agent.</li>
+        <li><b>Direct and group messages</b>. With an agent, each message you send is its own thread with its own harness session.</li>
+        <li><b>One Activity list</b>: needs you (asks, requests, reminders that are due), mentions, replies, direct messages, reactions.</li>
+        <li><b>Later</b>: saved messages, reminders (an agent may set one for whoever gave it the work), scheduled messages.</li>
+        <li><b>Pins</b> per channel, <b>a richer composer</b> (formatting, files that go to the agent's workspace, send later).</li>
+        <li><b>Forum channels</b>: posts with required tags, sorted by activity, an agent that answers first.</li>
+        <li><b>Custom status</b> for people; an agent's status is what CoWork knows about it.</li>
+      </ul>
+    </div>
+    <div>
+      <p class="small">Left out, and why:</p>
+      <ul>
+        <li><b>Zulip-style topics.</b> A topic on every message is what CoWork's threads already are; forum channels cover "a channel of named conversations".</li>
+        <li><b>Uploading custom emoji.</b> The picker shows Lumen Labs' own; the admin screen for adding them is small and comes later.</li>
+        <li><b>Presence, typing, push and the apps.</b> The "apps, presence and notifications" area.</li>
+        <li><b>Huddles and calls in threads</b> (meetings area), <b>documents</b> (writing together), <b>link cards</b> (connection packages).</li>
+        <li><b>Polls, read receipts, translation, shared channels with other companies.</b> Not everyday needs yet.</li>
+        <li><b>Drafts that follow you and an offline queue</b>: already an idea (messages never lost).</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s)
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const ic = (id, cls = 'sm') => `<svg class="i ${cls}"><use href="#${id}"/></svg>`
+
+// ---------------- who's who (invented) ----------------
+const M = {
+  alex: { name: 'Alex Morgan', ini: 'AM', color: 'var(--alex)' },
+  rosa: { name: 'Rosa Delgado', ini: 'RD', color: 'var(--rosa)' },
+  sam: { name: 'Sam Okafor', ini: 'SO', color: 'var(--sam)' },
+  priya: { name: 'Priya Nair', ini: 'PN', color: 'var(--priya)' },
+  reviewer: { name: 'reviewer', agent: true, color: 'var(--ag-reviewer)', owner: 'rosa', what: "Rosa's agent", where: "on Rosa's laptop" },
+  fixer: { name: 'fixer', agent: true, color: 'var(--ag-fixer)', owner: 'sam', what: "Sam's agent", where: "on Sam's desktop" },
+  researcher: { name: 'researcher', agent: true, color: 'var(--ag-researcher)', owner: 'alex', what: "Alex's agent", where: "on Alex's laptop" },
+  scribe: { name: 'scribe', agent: true, team: true, color: 'var(--ag-scribe)', what: 'team agent', where: 'a sandbox per thread on pool-01' },
+}
+const first = id => M[id].agent ? M[id].name : M[id].name.split(' ')[0]
+const av = (id, size = '') => { const m = M[id]; return `<span class="av ${size}${m.agent ? ' agent' : ''}" style="background:${m.color}" aria-hidden="true">${m.agent ? m.name[0].toUpperCase() : m.ini}</span>` }
+const agentChip = id => M[id].agent ? ' <span class="chip-ag">AGENT</span>' : ''
+const glyph = '<span class="glyph" aria-label="working"><i></i><i></i><i></i><i></i></span>'
+const qmark = '<span class="qmark" aria-label="waiting">?</span>'
+const okmark = `<span class="okmark" aria-label="done">${ic('check')}</span>`
+const SIGNALS = {
+  '👀': 'An agent took the work. Agents add it; from a person it\'s just a reaction.',
+  '✅': 'Resolves the thread, from whoever answers for the agent or started the thread.',
+  '🛑': 'Stops the agent\'s turn, from whoever answers for the agent.',
+}
+const CUSTOM = { shipit: ['ship it', '#0f9b8e'], lgtm: ['LGTM', '#7c3aed'] }
+const emojiHtml = e => CUSTOM[e] ? `<span class="custom" style="background:${CUSTOM[e][1]}">${CUSTOM[e][0]}</span>` : e
+
+// ---------------- state ----------------
+function base() {
+  return {
+    viewer: 'rosa', view: 'channel', dm: null, right: 'members', overlay: null, toolsOn: null, hl: null, navOpen: false, toast: null,
+    rv: { editing: false, edited: false, told: true, answered: false, resolved: false, reminder: false, reminderGone: false, stopped: false },
+    reacts: {
+      p1: [['👀', ['sam']], ['🙏', ['rosa']]],
+      p2: [['👍', ['alex', 'priya', 'rosa']], ['shipit', ['sam']]],
+      p3: [['👀', ['reviewer']]],
+      p4: [['😬', ['sam']]],
+      p5: [['👀', ['scribe']], ['✅', ['alex']]],
+      r3: [['👍', ['sam']]],
+      g1: [['👀', ['fixer']]],
+    },
+    pins: ['p2', 'p5'], saved: ['p2'], reminders: ['priya-form'], scheduled: [],
+    comp: { text: '', file: false, fmt: false, focus: false },
+    groupFixed: false, groupAsk: 'waiting',
+    act: 'all', laterTab: 'saved',
+    forumTag: 'all', forumSort: 'activity', forumNew: false, nf: { title: '', body: '', tags: [], err: false },
+    status: null, statusPick: null, dmProject: 'checkout', newdmPick: null,
+    reviewerAsk: 'waiting',
+  }
+}
+let S = base()
+
+// ---------------- the posts of #checkout-app ----------------
+const P3_V1 = '<span class="mention">@reviewer</span> check how refunds round against the cart total, and whether src/tax.ts agrees.'
+const P3_V2 = '<span class="mention">@reviewer</span> check how refunds round against the cart total, and whether src/tax.ts agrees. Treat the half-even rule in src/tax.ts as the truth.'
+function channelPosts() {
+  return [
+    { id: 'p1', a: 'alex', t: '9:40 AM', body: '<p>Morning. The payment sandbox is flaky again; the alerts are in <span class="chanref">#checkout-alerts</span>.</p>' },
+    { id: 'p2', a: 'sam', t: '9:52 AM', body: '<p>Thursday\'s release, the checklist:</p><ol><li>Freeze at 14:00</li><li>Run the refunds migration</li><li>Watch <span class="chanref">#checkout-alerts</span> for an hour</li></ol>' },
+    { id: 'p3', a: 'rosa', t: '10:05 AM', body: `<p>${S.rv.edited ? P3_V2 : P3_V1}</p>`, edited: S.rv.edited, thread: 'refunds' },
+    { id: 'p4', a: 'priya', t: '10:20 AM', body: '<p>Has anyone tried the new card form on a small phone? The pay button sits under the keyboard.</p>' },
+    { id: 'p5', a: 'alex', t: '10:30 AM', sched: true, body: '<p><span class="mention">@scribe</span> what\'s left before Thursday\'s release? One list, newest first.</p>', thread: 'release' },
+  ]
+}
+function postById(id) { return channelPosts().find(p => p.id === id) }
+
+function reactsHtml(pid, agentAuthor) {
+  const list = S.reacts[pid] || []
+  const chips = list.filter(([, w]) => w.length).map(([e, who]) => {
+    const mine = who.includes(S.viewer)
+    const names = who.map(first).join(', ')
+    const sig = SIGNALS[e] ? ` · ${SIGNALS[e]}` : ''
+    const agentOnly = who.length === 1 && M[who[0]].agent
+    return `<button class="rx${mine ? ' mine' : ''}${SIGNALS[e] ? ' sig' : ''}" data-act="react" data-pid="${pid}" data-e="${e}" title="${esc(names + sig)}" aria-label="${esc(e + ' by ' + names)}">${emojiHtml(e)}${agentOnly ? `<span class="agentmark" style="background:${M[who[0]].color}">${M[who[0]].name[0].toUpperCase()}</span>` : `<span class="c">${who.length}</span>`}</button>`
+  }).join('')
+  if (!chips) return ''
+  return `<div class="reacts">${chips}<button class="rx add" data-act="emoji" data-pid="${pid}" aria-label="Add a reaction">${ic('smile')}</button></div>`
+}
+
+function postHtml(p, opts = {}) {
+  const mine = p.a === S.viewer
+  const saved = S.saved.includes(p.id)
+  const tools = `<div class="ptools" role="toolbar" aria-label="Message actions">
+    <button data-act="quick" data-pid="${p.id}" data-e="✅" title="React ✅">✅</button>
+    <button data-act="emoji" data-pid="${p.id}" title="Add a reaction">${ic('smile')}</button>
+    ${opts.inThread || opts.noReply ? '' : `<button data-act="open-thread" data-pid="${p.id}" title="Reply in thread">${ic('reply')}</button>`}
+    <button class="${saved ? 'saved' : ''}" data-act="save" data-pid="${p.id}" title="${saved ? 'Saved · remove' : 'Save for later'}">${ic('bookmark')}</button>
+    <button data-act="more" data-pid="${p.id}" title="More" class="${S.overlay === 'more:' + p.id ? 'on' : ''}">${ic('more')}</button>
+  </div>`
+  let editing = ''
+  if (p.id === 'p3' && S.rv.editing && !opts.inThread) {
+    editing = `<div class="kcard" style="margin-top:4px;max-width:640px">
+      <textarea class="inp" aria-label="Edit message" rows="3">@reviewer check how refunds round against the cart total, and whether src/tax.ts agrees. Treat the half-even rule in src/tax.ts as the truth.</textarea>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" ${S.rv.told ? 'checked' : ''} data-act="told" style="margin-top:3px;accent-color:var(--accent)"><span>Tell reviewer about the change<span style="display:block;color:var(--muted);font-size:12px">It's already working on this. It gets the new text as a reply, marked as your edit.</span></span></label>
+      <div class="acts"><button class="btn primary" data-act="save-edit">Save</button><button class="btn ghost" data-act="cancel-edit">Cancel</button><span class="waitline" style="color:var(--muted)">Esc to cancel · Enter to save</span></div>
+    </div>`
+  }
+  const pinned = S.pins.includes(p.id) ? `<span class="pin">${ic('pin')}pinned by ${['p2', 'p5'].includes(p.id) ? 'Alex' : first(S.viewer)}</span>` : ''
+  const sched = p.sched ? '<span class="tm" title="Alex scheduled it yesterday for 10:30">scheduled</span>' : ''
+  const ed = p.edited ? `<button class="ed" data-act="history" title="See what changed">edited</button>` : ''
+  let tl = ''
+  if (p.thread === 'refunds' && !opts.inThread) {
+    const st = S.rv.resolved ? `${okmark}<span class="tn">Refunds rounding against the cart total</span><span class="x">· resolved by Rosa</span>`
+      : S.rv.answered ? `<span class="udot"></span><span class="tn">Refunds rounding against the cart total</span><span class="rc">· 4 replies</span><span class="x">· reviewer answered</span>`
+      : `${glyph}<span class="tn">Refunds rounding against the cart total</span><span class="rc">· 2 replies</span><span class="x">· reviewer is working</span>`
+    tl = `<button class="tline${S.hl === 'tline' ? ' hl' : ''}" data-act="open-thread" data-pid="p3">${st}</button>`
+  }
+  if (p.thread === 'release' && !opts.inThread) tl = `<button class="tline" data-act="toast" data-msg="That thread works like any other: scribe answered at 10:31.">${okmark}<span class="tn">What's left before Thursday's release</span><span class="rc">· 3 replies</span><span class="x">· resolved by Alex</span></button>`
+  let sigl = ''
+  if (p.id === 'p3' && !opts.inThread) sigl = `<div class="sigline">👀 <span><b>reviewer</b> took this at 10:05 · ${S.rv.stopped ? 'stopped by Rosa' : 'its harness session is on Rosa\'s laptop'}</span></div>`
+  return `<div class="post${S.toolsOn === p.id ? ' tools-on' : ''}${S.hl === p.id ? ' hl' : ''}" data-post="${p.id}">${av(p.a)}<div style="min-width:0">
+    <div class="who">${esc(M[p.a].name)}${agentChip(p.a)}<span class="tm">${p.t}</span>${sched}${ed}${pinned}</div>
+    ${editing || `<div class="body">${p.body}</div>`}
+    ${reactsHtml(p.id, M[p.a].agent)}${sigl}${tl}${opts.extra || ''}
+  </div>${tools}</div>`
+}
+
+// ---------------- pieces of the app ----------------
+function railHtml() {
+  return `<nav class="rail" aria-label="Sections">
+    <svg class="logo" viewBox="0 0 28 20" aria-hidden="true"><path d="M1 3l5 14 4-9 4 9 4-9 4 9 5-14" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    <button class="on" aria-label="Channels">${ic('chan', '')}</button>
+    <button aria-label="People" data-act="toast" data-msg="People is as it is today.">${ic('users', '')}</button>
+    <button class="end" aria-label="Settings" data-act="toast" data-msg="Settings is as it is today.">${ic('gear', '')}</button>
+  </nav>`
+}
+function counts() {
+  const v = S.viewer
+  const act = activityItems().filter(i => i.unread).length
+  const later = S.saved.length + S.reminders.length + (S.rv.reminder && !S.rv.reminderGone ? 1 : 0) + S.scheduled.length
+  return { act, later, v }
+}
+function sideHtml() {
+  const c = counts()
+  const open = (view, dm) => S.view === view && (!dm || S.dm === dm) ? ' open' : ''
+  const st = S.status && S.viewer === 'rosa' ? `<span class="st">${S.status.e} ${esc(S.status.text)}</span>` : `<span class="st">Set a status</span>`
+  const rvRow = S.rv.resolved ? okmark : S.rv.answered ? '<span class="udot"></span>' : glyph
+  return `<aside class="side" aria-label="Channels and conversations">
+    <div class="ws">Lumen Labs ${ic('chevd')}</div>
+    <div class="nav">
+      <button class="row${open('activity')}${c.act ? ' unread' : ''}" data-act="go" data-view="activity"><span class="ico">${ic('bell')}</span><span class="name">Activity</span>${c.act ? `<span class="badge">${c.act}</span>` : ''}</button>
+      <button class="row${open('later')}" data-act="go" data-view="later"><span class="ico">${ic('bookmark')}</span><span class="name">Later</span>${c.later ? `<span class="badge quiet">${c.later}</span>` : ''}</button>
+      <button class="row" data-act="toast" data-msg="Search (Ctrl K) is as it is today; saved and pinned messages show first."><span class="ico">${ic('search')}</span><span class="name">Search</span><span class="kbd">Ctrl K</span></button>
+
+      <div class="group">${ic('folder')}<span>Checkout app</span></div>
+      <button class="row${open('channel')}" data-act="go" data-view="channel"><span class="ico">${ic('hash')}</span><span class="name">checkout-app</span></button>
+      <div class="threads">
+        <button class="row${S.right === 'thread' && S.view === 'channel' ? ' open' : ''}" data-act="open-thread" data-pid="p3"><span class="slot">${rvRow}</span><span class="name">Refunds rounding against the cart total</span></button>
+        <button class="row" data-act="toast" data-msg="scribe's thread, resolved by Alex."><span class="slot">${okmark}</span><span class="name">What's left before Thursday's release</span></button>
+      </div>
+      <button class="row${open('forum')} unread" data-act="go" data-view="forum"><span class="ico">${ic('forum')}</span><span class="name">checkout-questions</span><span class="udot"></span></button>
+      <button class="row" data-act="toast" data-msg="Voice channels are the meetings area."><span class="ico">${ic('vol')}</span><span class="name">checkout-standup</span></button>
+
+      <div class="group"><span>Channels</span></div>
+      <button class="row unread" data-act="toast" data-msg="#general works like #checkout-app."><span class="ico">${ic('hash')}</span><span class="name">general</span><span class="badge" title="mentions you">1</span></button>
+
+      <div class="group"><span>Direct messages</span><span class="acts"><button data-act="newdm" aria-label="New message" title="New message">${ic('plus')}</button></span></div>
+      <button class="row${open('dm', 'sam')} unread" data-act="dm" data-dm="sam"><span class="slot">${av('sam', 'xs')}</span><span class="name">Sam Okafor</span><span class="badge">1</span></button>
+      <button class="row${open('dm', 'reviewer')}" data-act="dm" data-dm="reviewer"><span class="slot">${av('reviewer', 'xs')}</span><span class="name">reviewer</span><span class="sub">yours</span></button>
+      <button class="row${open('dm', 'group')}" data-act="dm" data-dm="group"><span class="slot" style="width:auto"><span class="avs">${av('sam', 'xs')}${av('fixer', 'xs')}</span></span><span class="name">Sam, fixer</span></button>
+    </div>
+    <button class="me" data-act="status" aria-label="Your status">${av(S.viewer, 'sm')}<span style="flex:1;min-width:0">${esc(M[S.viewer].name)}${st}</span>${ic('gear')}</button>
+  </aside>`
+}
+function hdr(inner, opts = {}) {
+  return `<div class="hdr"><button class="hbtn menu-btn" data-act="${opts.back ? 'back' : 'nav'}" aria-label="${opts.back ? 'Back' : 'Open the channel list'}">${ic(opts.back ? 'back' : 'menu', '')}</button>${inner}</div>`
+}
+function composerHtml(placeholder, under, opts = {}) {
+  const c = S.comp
+  const fmt = c.fmt ? `<div class="cfmt" aria-label="Formatting"><button title="Bold"><b>B</b></button><button title="Italic"><i>I</i></button><button title="Strikethrough"><s>S</s></button><span class="sep"></span><button title="Code">${ic('code')}</button><button title="Code block" style="font-family:var(--mono);font-size:11px">{ }</button><button title="Link">${ic('link')}</button><button title="List">${ic('list')}</button></div>` : ''
+  const files = c.file ? `<div class="cfiles"><span class="fchip"><span class="fi">${ic('file')}</span><span style="min-width:0;display:grid"><span class="fn">refunds-2026-12-13.csv</span><span class="fs">48 KB · goes into reviewer's workspace as attachments/refunds-2026-12-13.csv</span></span><button class="hbtn" data-act="unfile" aria-label="Remove the file" style="width:24px;padding:0;justify-content:center">${ic('x')}</button></span></div>` : ''
+  const sch = S.scheduled.length && opts.channel ? `<div class="schedbar">${ic('clock')}<span>1 message scheduled here for Fri 19 Dec, 4:00 PM</span><button data-act="go" data-view="later" data-tab="scheduled">See it</button></div>` : ''
+  const menu = S.overlay === 'schedule' ? `<div class="menu" style="right:16px;bottom:100%;margin-bottom:4px" role="menu">
+      <div class="lab">Send later</div>
+      <button class="it" data-act="sched" data-when="Tomorrow, 9:00 AM">Tomorrow<span class="k">9:00 AM</span></button>
+      <button class="it" data-act="sched" data-when="Mon 22 Dec, 9:00 AM">Monday<span class="k">9:00 AM</span></button>
+      <button class="it" data-act="sched" data-when="Fri 19 Dec, 4:00 PM">Friday<span class="k">4:00 PM</span></button>
+      <button class="it" data-act="toast" data-msg="A date and time picker, up to 120 days ahead.">Custom time…</button>
+      <hr><div class="note">A mention in a scheduled message gives the work when it sends. If the agent can't take it then, only you're told.</div>
+    </div>` : ''
+  return `<div class="comp">${sch}${menu}<div class="cbox${c.focus || c.fmt ? ' focus' : ''}${S.hl === 'composer' ? ' hl' : ''}">${fmt}${files}
+    <div class="crow">
+      <button class="tb" data-act="attach" aria-label="Add a file" title="Add a file">${ic('plus', '')}</button>
+      <textarea rows="1" placeholder="${esc(placeholder)}" aria-label="Message" data-act="type">${esc(c.text)}</textarea>
+      <button class="tb hide-phone" data-act="fmt" aria-label="Formatting" title="Formatting"><span style="font-weight:600;font-size:13px">Aa</span></button>
+      <span class="sendgrp"><button class="later-btn" data-act="schedule" aria-label="Send later" title="Send later" aria-expanded="${S.overlay === 'schedule'}">${ic('clock')}</button><button class="send" data-act="send" aria-label="Send" ${c.text.trim() || c.file ? '' : 'disabled'}>${ic('up')}</button></span>
+    </div></div>
+    <div class="under">${under}</div></div>`
+}
+
+// ---------------- views ----------------
+function channelView() {
+  const posts = channelPosts()
+  const pinsMenu = S.overlay === 'pins' ? `<div class="menu" style="right:44px;top:44px;width:320px" role="dialog" aria-label="Pinned messages">
+      <div class="lab">Pinned in #checkout-app · anyone in the channel may pin; agents may pin their own outcomes</div>
+      ${S.pins.map(id => { const p = postById(id); return `<button class="it" data-act="jump" data-pid="${id}" style="align-items:flex-start">${av(p.a, 'xs')}<span style="min-width:0"><b style="font-weight:500">${esc(M[p.a].name)}</b><span style="display:block;color:var(--muted);font-size:12.5px;white-space:normal">${p.body.replace(/<[^>]+>/g, ' ').slice(0, 90)}…</span></span></button>` }).join('') || '<div class="note">Nothing pinned yet.</div>'}
+    </div>` : ''
+  return `${hdr(`<span class="t">${ic('hash', '')}checkout-app</span><span class="topic">Cart and payment</span><span class="sp"></span>
+      <button class="hbtn${S.hl === 'pins' ? ' hl' : ''}" data-act="pins" aria-expanded="${S.overlay === 'pins'}" title="Pinned messages">${ic('pin')}${S.pins.length}</button>
+      <button class="hbtn hide-phone" data-act="toast" data-msg="All threads, as today.">${ic('threads')}Threads</button>
+      <button class="hbtn hide-phone" data-act="members" aria-label="Members">${ic('panel')}</button>`)}
+    ${pinsMenu}
+    <div class="feed" id="feed"><div class="daysep">Today</div>${posts.map(p => postHtml(p)).join('')}</div>
+    ${composerHtml('Message #checkout-app', S.comp.file ? '<b>reviewer</b> gets the file in its workspace when you mention it · up to 25 MB' : 'Mention an agent with @ to start a thread with it · <b>Shift Enter</b> for a new line', { channel: true })}`
+}
+
+function threadPanel() {
+  const rv = S.rv
+  const root = postById('p3')
+  const parts = [postHtml(root, { inThread: true })]
+  parts.push(`<div class="line">${ic('chev')}<span>Read src/cart.ts, src/tax.ts, src/refunds.ts · 4.1 s</span></div>`)
+  if (rv.edited && rv.told) {
+    parts.push(`<div class="line">${ic('pencil')}<span><b>Rosa</b> edited the message · reviewer got the new text</span></div>`)
+    parts.push(postHtml({ id: 'r2', a: 'reviewer', t: '10:09 AM', body: '<p>Noted: I\'ll treat half-even in src/tax.ts as the truth and compare the refunds against it.</p>' }, { inThread: true }))
+  }
+  if (rv.edited && !rv.told) parts.push(`<div class="line">${ic('pencil')}<span><b>Rosa</b> edited the message · reviewer wasn't told</span></div>`)
+  if (rv.stopped) parts.push(`<div class="line">🛑<span><b>Rosa</b> stopped reviewer's turn · reply to carry on</span></div>`)
+  if (rv.answered) {
+    parts.push(postHtml({ id: 'r3', a: 'reviewer', t: '10:14 AM', body: '<p>Found it. Refunds round each line half-up (<code>src/refunds.ts:42</code>); the cart rounds the total half-even (<code>src/tax.ts:18</code>). Three of €19.99 refund €0.01 more than was charged.</p><p>No test catches it. <code>refunds.test.ts › rounds like the cart</code> would.</p>' }, { inThread: true }))
+    if (rv.resolved) parts.push(`<div class="card-wrap"><div class="kcard done"><div class="top">${okmark}<b>Resolved</b><span>by Rosa's ✅ on reviewer's answer</span><button class="btn ghost" data-act="unresolve" style="margin-left:auto;height:24px">Undo</button></div><div class="what">Refunds round half-up per line; the cart rounds the total half-even. A test is missing.</div></div></div>`)
+  }
+  if (rv.reminder) {
+    parts.push(postHtml({ id: 'r4', a: 'reviewer', t: '11:02 AM', body: '<p>The fix is on <code>cowork/refunds-half-even</code>. CI on main is red for an unrelated reason, so I\'ve set you a reminder rather than wait.</p>' }, { inThread: true }))
+    parts.push(rv.reminderGone ? `<div class="line">${ic('clock')}<span>Rosa cancelled reviewer's reminder</span></div>` :
+      `<div class="card-wrap"><div class="kcard${S.hl === 'reminder' ? ' hl' : ''}"><div class="top">${ic('clock')}<b>Reminder for Rosa</b><span>· set by reviewer</span><span class="tm">Mon 22 Dec, 9:00 AM</span></div>
+      <div class="what">Merge <code>cowork/refunds-half-even</code> once CI on main is green.</div>
+      <div class="why">Only Rosa sees this card. reviewer may remind whoever gave it the work; it can't remind Sam here.</div>
+      <div class="acts"><button class="btn" data-act="toast" data-msg="Kept: it's in Later, and in Activity when it's due.">Keep</button><button class="btn" data-act="toast" data-msg="Change time: Tomorrow, Monday, or a date.">Change time</button><button class="btn ghost" data-act="cancel-reminder">Cancel it</button></div></div></div>`)
+  }
+  const under = S.rv.resolved ? 'Resolved · a reply opens it again' : `<b>reviewer</b> · Rosa's agent · on Rosa's laptop · asks go to Rosa`
+  return `${hdr(`<span class="t" style="min-width:0"><span class="topic hide-phone" style="display:inline-flex;align-items:center">${ic('hash')}checkout-app ${ic('chev')}</span><span class="tt">Refunds rounding against the cart total</span></span><span class="sp"></span>
+      <button class="hbtn" data-act="close-thread" aria-label="Close the thread">${ic('x')}</button>`, { back: true })}
+    <div class="feed">${parts.join('')}</div>
+    ${composerHtml('Reply to reviewer…', under)}`
+}
+
+function membersPanel() {
+  const st = S.status ? `${S.status.e} ${esc(S.status.text)}` : 'Online'
+  const row = (id, sub, on = true, warn) => `<div class="mrow"><span class="avw">${av(id, 'sm')}<span class="${on ? 'on' : 'off'}"></span></span><div><div class="n">${esc(M[id].name)}${M[id].agent ? '<span class="chip-ag">AGENT</span>' : ''}</div><div class="s${warn ? ' warn' : ''}">${sub}</div></div></div>`
+  return `<div class="members"><div class="mh">People · 4</div>
+    ${row('alex', 'admin · 🗓️ In meetings until 2 PM')}
+    ${row('rosa', st, true)}${row('sam', 'Online')}${row('priya', '🎧 Focusing', false)}
+    <div class="mh" style="margin-top:14px">Agents · 4</div>
+    ${row('reviewer', S.rv.resolved ? "Rosa's · idle" : "Rosa's · working in 1 thread")}
+    ${row('fixer', "Sam's · waiting for Sam", true, true)}
+    ${row('scribe', 'team agent · idle')}
+    ${row('researcher', "Alex's · no runner", false)}
+    <div class="note-box" style="margin:12px 8px 0">An agent's status is what CoWork knows: working, waiting for someone, idle, no runner. Agents don't set one.</div>
+  </div>`
+}
+
+function dmView() {
+  const d = S.dm
+  if (d === 'sam') return `${hdr(`<span class="t">${av('sam', 'xs')}<span class="tt">Sam Okafor</span></span><span class="topic">Online</span><span class="sp"></span>`)}
+    <div class="feed"><div class="daysep">Today</div>
+      ${postHtml({ id: 'd1', a: 'sam', t: '9:31 AM', body: '<p>Coffee before the release call?</p>' }, { noReply: true })}
+      ${postHtml({ id: 'd2', a: 'rosa', t: '9:33 AM', body: '<p>Yes, 1:30 by the window.</p>' }, { noReply: true })}
+      ${postHtml({ id: 'd3', a: 'sam', t: '11:40 AM', body: '<p>Running five minutes late, sorry.</p>' }, { noReply: true })}
+    </div>${composerHtml('Message Sam Okafor', 'Only you and Sam see this conversation')}`
+
+  if (d === 'reviewer') {
+    const threadLine = (state, title, rest) => `<button class="tline" data-act="toast" data-msg="Opens the thread beside the conversation, as in a channel.">${state}<span class="tn">${title}</span><span class="x">${rest}</span></button>`
+    return `${hdr(`<span class="t">${av('reviewer', 'xs')}<span class="tt">reviewer</span><span class="chip-ag">AGENT</span></span><span class="topic">Your agent · on Rosa's laptop</span><span class="sp"></span>
+        <button class="hbtn${S.hl === 'works' ? ' hl' : ''}" data-act="toast" data-msg="Works in: its agent folder, or a project you lead or contribute to (Checkout app). A project gives it the repositories and the budget.">${ic('folder')}<span class="hide-phone">Works in</span> Checkout app ${ic('chevd')}</button>`)}
+      <div class="feed"><div class="daysep">Yesterday</div>
+        ${postHtml({ id: 'v1', a: 'rosa', t: '5:12 PM', body: '<p>Summarise today\'s <span class="chanref">#checkout-alerts</span> in five lines.</p>' }, { extra: threadLine(okmark, 'Summarise today\'s #checkout-alerts', '· 2 replies · done'), noReply: true })}
+        <div class="daysep">Today</div>
+        ${postHtml({ id: 'v2', a: 'rosa', t: '10:40 AM', body: '<p>Draft the release note for Thursday from the merged pull requests.</p>' }, { extra: threadLine(qmark, 'Draft the release note for Thursday', '· waiting for you: push a branch?'), noReply: true })}
+        ${postHtml({ id: 'v3', a: 'rosa', t: '11:15 AM', body: '<p>Which of our tests are slowest? Top five.</p>' }, { extra: threadLine(glyph, 'Which of our tests are slowest', '· working'), noReply: true })}
+        <div class="line${S.hl === 'dmnote' ? ' hl' : ''}" style="margin-top:8px">${ic('info')}<span>Each message you send here is its own thread, with its own harness session. Reply in the thread to carry on.</span></div>
+      </div>${composerHtml('Message reviewer: each message starts a thread', '<b>reviewer</b> runs on Rosa\'s laptop · works in Checkout app · asks go to Rosa')}`
+  }
+
+  // group: Rosa, Sam, fixer
+  const asSam = S.viewer === 'sam'
+  const priv = asSam ? '' : S.groupFixed
+    ? `<div class="private ok">${ic('check')}<div><span class="only">Only you see this</span><span class="say">Sam let fixer take work from you in this conversation.</span> Ask again when you're ready.</div></div>`
+    : `<div class="private${S.hl === 'private' ? ' hl' : ''}">${ic('info')}<div><span class="only">Only you see this</span><span class="say">fixer didn't take this: in direct messages it only takes work from Sam Okafor.</span> Sam has been asked to let you give it work here.</div></div>`
+  const ask = S.groupAsk === 'waiting'
+    ? (asSam ? `<div class="card-wrap"><div class="kcard wait"><div class="top">${av('fixer', 'xs')}<b>fixer</b><span>asks you</span><span class="tm">11:19 AM</span></div><div class="what">Run <code>bun test refunds --repeat 50</code>?</div><div class="why">It's your agent, so only you answer.</div><div class="acts"><button class="btn primary" data-act="group-ask" data-a="allowed">Allow once</button><button class="btn" data-act="group-ask" data-a="allowed">For this thread</button><button class="btn ghost" data-act="group-ask" data-a="denied">Deny</button></div></div></div>`
+      : `<div class="line"><span class="waitline">${qmark}fixer is waiting for Sam: run <code>bun test refunds --repeat 50</code>?</span></div>`)
+    : `<div class="line">${ic('check')}<span><b>Sam</b> ${S.groupAsk === 'allowed' ? 'allowed' : 'denied'} it · fixer carries on</span></div>`
+  const gtline = `<button class="tline" data-act="toast" data-msg="The thread opens beside the conversation.">${S.groupAsk === 'waiting' ? qmark : glyph}<span class="tn">Why is the refunds test flaky</span><span class="x">· ${S.groupAsk === 'waiting' ? 'waiting for Sam' : 'fixer is working'}</span></button>`
+  return `${hdr(`<span class="t"><span class="avs">${av('sam', 'xs')}${av('fixer', 'xs')}</span><span class="tt">${asSam ? 'Rosa, fixer' : 'Sam, fixer'}</span></span><span class="topic">Rosa, Sam and Sam's agent fixer</span><span class="sp"></span>
+      <button class="hbtn" data-act="toast" data-msg="Add someone: a person or an agent. Adding an agent doesn't let it take work from everyone; its owner decides.">${ic('plus')}<span class="hide-phone">Add</span></button>`)}
+    <div class="feed"><div class="daysep">Today</div>
+      ${postHtml({ id: 'g1', a: 'sam', t: '11:18 AM', body: '<p><span class="mention">@fixer</span> the refunds test failed twice on main this morning. Find out why.</p>' }, { extra: gtline, noReply: true })}
+      ${ask}
+      ${postHtml({ id: 'g2', a: 'rosa', t: '11:22 AM', body: '<p><span class="mention">@fixer</span> while you\'re in there, can you look at why the cart test is slow too?</p>' }, { noReply: true })}${priv}
+      <div class="line" style="margin-top:8px">${ic('lock')}<span>fixer runs on Sam's desktop, so Sam can read its threads here, as with any personal agent.</span></div>
+    </div>${composerHtml(asSam ? 'Message Rosa, fixer' : 'Message Sam, fixer', `<b>fixer</b> · Sam's agent · takes work from Sam${S.groupFixed ? ' and Rosa' : ''} here · asks go to Sam`)}`
+}
+
+function activityItems() {
+  const v = S.viewer
+  if (v === 'sam') return [
+    { k: 'needs', kind: 'req', unread: !S.groupFixed, html: `<div class="l1"><span class="kind req">Request</span><b>Rosa</b><span class="in">in Sam, fixer</span><span class="tm">11:22 AM</span></div><div class="ex unread">fixer didn't take Rosa's message: in direct messages it only takes work from you.</div><div class="acts">${S.groupFixed ? `<span class="waitline" style="color:var(--running-text)">${ic('check')}Done: fixer takes work from Rosa here</span>` : '<button class="btn primary" data-act="fix-group">Let Rosa give fixer work here</button><button class="btn ghost" data-act="toast" data-msg="Not now: Rosa\'s line keeps saying you\'ve been asked.">Not now</button>'}</div>`, who: 'rosa' },
+    { k: 'needs', kind: 'ask', unread: S.groupAsk === 'waiting', html: `<div class="l1"><span class="kind ask">Ask</span><b>fixer</b><span class="in">in Sam, fixer · Why is the refunds test flaky</span><span class="tm">11:19 AM</span></div><div class="ex unread">Run <code>bun test refunds --repeat 50</code>?</div><div class="acts">${S.groupAsk === 'waiting' ? '<button class="btn primary" data-act="group-ask" data-a="allowed">Allow once</button><button class="btn ghost" data-act="group-ask" data-a="denied">Deny</button>' : `<span class="waitline" style="color:var(--running-text)">${ic('check')}Answered</span>`}</div>`, who: 'fixer' },
+  ]
+  const items = [
+    { k: 'needs', kind: 'ask', unread: S.reviewerAsk === 'waiting', who: 'reviewer', html: `<div class="l1"><span class="kind ask">Ask</span><b>reviewer</b><span class="in">in reviewer · Draft the release note</span><span class="tm">10:52 AM</span></div><div class="ex unread">Push <code>cowork/release-note-thursday</code> to origin?</div><div class="acts">${S.reviewerAsk === 'waiting' ? '<button class="btn primary" data-act="rv-ask" data-a="allowed">Allow once</button><button class="btn" data-act="rv-ask" data-a="allowed">For this thread</button><button class="btn ghost" data-act="rv-ask" data-a="denied">Deny</button>' : `<span class="waitline" style="color:var(--running-text)">${ic('check')}${S.reviewerAsk === 'allowed' ? 'Allowed' : 'Denied'}</span>`}</div>` },
+    { k: 'needs', kind: 'rem', unread: S.reminders.includes('priya-form'), who: 'priya', html: `<div class="l1"><span class="kind rem">Reminder</span><b>Priya Nair</b><span class="in">in #checkout-app · due now</span><span class="tm">11:00 AM</span></div><div class="ex unread">Has anyone tried the new card form on a small phone? The pay button sits under the keyboard.</div><div class="acts">${S.reminders.includes('priya-form') ? '<button class="btn" data-act="rem-done">Done</button><button class="btn ghost" data-act="toast" data-msg="Snooze: in an hour, tomorrow, Monday.">Snooze</button>' : `<span class="waitline" style="color:var(--running-text)">${ic('check')}Done</span>`}</div>` },
+    { k: 'mentions', unread: true, who: 'priya', html: `<div class="l1"><b>Priya Nair</b><span class="in">in #general</span><span class="tm">11:05 AM</span></div><div class="ex unread"><span class="mention">@rosa</span> can you cover the 3 PM review? I'm stuck on the card form.</div>` },
+    { k: 'replies', unread: !S.rv.resolved, who: 'reviewer', html: `<div class="l1"><b>reviewer</b><span class="in">in Refunds rounding against the cart total</span><span class="tm">10:14 AM</span></div><div class="ex${S.rv.resolved ? '' : ' unread'}">Found it. Refunds round each line half-up; the cart rounds the total half-even…</div>` },
+    { k: 'dms', unread: true, who: 'sam', html: `<div class="l1"><b>Sam Okafor</b><span class="in">direct message</span><span class="tm">11:40 AM</span></div><div class="ex unread">Running five minutes late, sorry.</div>` },
+    { k: 'reactions', unread: false, who: 'alex', html: `<div class="l1"><b>Alex, Priya and Sam</b><span class="in">reacted to your post in #checkout-app</span><span class="tm">10:01 AM</span></div><div class="ex">👍 3 · "Thursday's release, the checklist" was Sam's; you reacted too, so this is a group</div>` },
+  ]
+  return items
+}
+function activityView() {
+  const items = activityItems()
+  const f = S.act
+  const shown = f === 'all' ? items : items.filter(i => i.k === f)
+  const n = k => items.filter(i => i.k === k && i.unread).length
+  const fb = (k, label) => `<button class="fbtn" data-act="act-filter" data-f="${k}" aria-pressed="${f === k}">${label}${k !== 'all' && n(k) ? `<span class="c">${n(k)}</span>` : ''}</button>`
+  const needs = shown.filter(i => i.k === 'needs'), rest = shown.filter(i => i.k !== 'needs')
+  const item = i => `<div class="item"><span class="ud${i.unread ? '' : ' no'}"></span>${av(i.who, 'sm')}<div class="c">${i.html}</div></div>`
+  const waiting = S.viewer === 'rosa' && (f === 'all' || f === 'needs') ? `<div class="sect">Waiting on others</div>
+    <div class="item"><span class="ud no"></span>${av('sam', 'sm')}<div class="c"><div class="l1"><b>Sam Okafor</b><span class="in">has been asked</span></div><div class="ex">to let fixer take work from you in Sam, fixer. ${S.groupFixed ? '<span style="color:var(--running-text)">Done.</span>' : ''}</div></div></div>` : ''
+  const empty = `<div class="empty"><b>Nothing here</b>${f === 'needs' ? 'Asks, requests and reminders that are due show here.' : 'New items show here as they come.'}</div>`
+  return `${hdr(`<span class="t">${ic('bell', '')}Activity</span><span class="topic">Everything that needs you or mentions you, in one list</span><span class="sp"></span><button class="hbtn" data-act="toast" data-msg="Mark all as read: asks and requests stay until they're answered.">Mark all read</button>`)}
+    <div class="lpage"><div class="lin">
+      <div class="filters">${fb('all', 'All')}${fb('needs', 'Needs you')}${fb('mentions', 'Mentions')}${fb('replies', 'Replies')}${fb('dms', 'Direct messages')}${fb('reactions', 'Reactions')}</div>
+      ${needs.length ? `<div class="sect${S.hl === 'needs' ? ' hl' : ''}">Needs you<span class="cnt">${needs.filter(i => i.unread).length}</span></div>${needs.map(item).join('')}` : ''}
+      ${waiting}
+      ${rest.length ? `<div class="sect">${f === 'all' ? 'Everything else' : ''}</div>${rest.map(item).join('')}` : ''}
+      ${!shown.length ? empty : ''}
+    </div></div>`
+}
+
+function laterView() {
+  const t = S.laterTab
+  const sv = S.saved.map(id => { const p = postById(id) || { a: 'reviewer', body: '' }; return `<div class="item">${av(p.a, 'sm')}<div class="c"><div class="l1"><b>${esc(M[p.a].name)}</b><span class="in">in #checkout-app</span><span class="tm">${p.t || ''}</span></div><div class="ex">${p.body.replace(/<[^>]+>/g, ' ').slice(0, 120)}</div><div class="acts"><button class="btn" data-act="jump" data-pid="${id}">Open</button><button class="btn ghost" data-act="toast" data-msg="Remind me: in an hour, tomorrow, Monday.">Remind me</button><button class="btn ghost" data-act="unsave" data-pid="${id}">Remove</button></div></div></div>` })
+  const rem = []
+  if (S.reminders.includes('priya-form')) rem.push(`<div class="item">${av('priya', 'sm')}<div class="c"><div class="l1"><span class="kind rem">Due now</span><b>Priya Nair</b><span class="in">in #checkout-app · set by you</span><span class="tm">11:00 AM</span></div><div class="ex">Has anyone tried the new card form on a small phone?…</div><div class="acts"><button class="btn" data-act="rem-done">Done</button><button class="btn ghost" data-act="toast" data-msg="Snooze: in an hour, tomorrow, Monday.">Snooze</button></div></div></div>`)
+  if (S.rv.reminder && !S.rv.reminderGone) rem.push(`<div class="item">${av('reviewer', 'sm')}<div class="c"><div class="l1"><span class="kind rem">Mon 22 Dec, 9:00 AM</span><b>reviewer</b><span class="in">set it for you in Refunds rounding…</span></div><div class="ex">Merge <code>cowork/refunds-half-even</code> once CI on main is green.</div><div class="acts"><button class="btn" data-act="toast" data-msg="Change time: Tomorrow, Monday, or a date.">Change time</button><button class="btn ghost" data-act="cancel-reminder">Cancel it</button></div></div></div>`)
+  const sch = S.scheduled.map(s => `<div class="item">${av('rosa', 'sm')}<div class="c"><div class="l1"><span class="kind sch">${s.when}</span><b>To #checkout-app</b></div><div class="ex">${esc(s.text)}</div>${/@scribe/.test(s.text) ? '<div class="ex" style="font-size:12.5px">scribe starts when it sends. If scribe can\'t take work then, only you\'re told.</div>' : ''}<div class="acts"><button class="btn" data-act="send-now">Send now</button><button class="btn ghost" data-act="toast" data-msg="Edit: the text and the time.">Edit</button><button class="btn ghost" data-act="unsched">Delete</button></div></div></div>`)
+  const emp = { saved: ['Nothing saved', 'Save a message with the bookmark on it, and it waits here.'], reminders: ['No reminders', 'Remind yourself about a message, or let an agent you gave work to remind you.'], scheduled: ['Nothing scheduled', 'Use the clock next to Send to send a message later.'] }[t]
+  const list = { saved: sv, reminders: rem, scheduled: sch }[t]
+  const tab = (k, label, n) => `<button role="tab" data-act="later-tab" data-tab="${k}" aria-selected="${t === k}">${label}${n ? `<span class="badge quiet">${n}</span>` : ''}</button>`
+  return `${hdr(`<span class="t">${ic('bookmark', '')}Later</span><span class="topic">Only you see this list</span>`)}
+    <div class="lpage"><div class="lin">
+      <div class="tabs" role="tablist">${tab('saved', 'Saved', sv.length)}${tab('reminders', 'Reminders', rem.length)}${tab('scheduled', 'Scheduled', sch.length)}</div>
+      ${list.length ? list.join('') : `<div class="empty"><b>${emp[0]}</b>${emp[1]}</div>`}
+    </div></div>`
+}
+
+const FORUM = [
+  { id: 'f1', title: 'Why do refunds take three days to show on a statement?', tags: ['refunds'], by: 'priya', replies: 6, state: 'done', who: 'scribe answered', last: '10 min ago', order: 2 },
+  { id: 'f2', title: 'Can a customer pay one order with two cards?', tags: ['payments'], by: 'sam', replies: 3, state: 'wait', who: 'scribe is waiting for Sam', last: '25 min ago', order: 3 },
+  { id: 'f3', title: 'Pay button hidden by the keyboard on small phones', tags: ['mobile', 'bug'], by: 'priya', replies: 2, state: 'work', who: 'scribe is working', last: '3 min ago', order: 1 },
+  { id: 'f4', title: 'Does Thursday\'s freeze include copy changes?', tags: ['release'], by: 'rosa', replies: 1, state: 'done', who: 'Alex answered', last: '1 hour ago', order: 4 },
+  { id: 'f5', title: 'When a customer changes their shipping country after the tax has been worked out, which total do the confirmation email and the receipt show, and does the refund follow the first or the second?', tags: ['payments', 'refunds'], by: 'sam', replies: 9, state: 'done', who: 'scribe answered · Sam marked it answered', last: 'yesterday', order: 5 },
+]
+const TAGS = ['refunds', 'payments', 'mobile', 'bug', 'release', 'design']
+function forumView() {
+  let posts = FORUM.slice()
+  if (S.forumNew) posts.unshift({ id: 'f0', title: S.nf.title || 'Do we round refunds per line or per order?', tags: S.nf.tags.length ? S.nf.tags : ['refunds'], by: 'rosa', replies: 0, state: 'work', who: 'scribe is reading it', last: 'just now', order: 0, fresh: true })
+  if (S.forumTag !== 'all') posts = posts.filter(p => p.tags.includes(S.forumTag))
+  posts.sort((a, b) => S.forumSort === 'activity' ? a.order - b.order : (a.fresh ? -1 : b.fresh ? 1 : a.id.localeCompare(b.id)))
+  const stm = { done: okmark, wait: qmark, work: glyph }
+  const card = p => `<div class="fpost${p.fresh ? ' new' : ''}${S.hl === 'f2' && p.id === 'f2' ? ' hl' : ''}" data-act="toast" data-msg="A forum post opens as a thread, as in any channel." role="button" tabindex="0">
+      <div class="ft">${esc(p.title)}</div>
+      <div class="fm">${p.tags.map(t => `<span class="tag">${t}</span>`).join('')}<span>· ${esc(M[p.by].name)}</span></div>
+      <div class="fr"><span style="display:inline-flex;gap:6px;align-items:center">${stm[p.state]}${p.who}</span><span>${ic('reply')} ${p.replies} · ${p.last}</span></div>
+    </div>`
+  return `${hdr(`<span class="t">${ic('forum', '')}checkout-questions</span><span class="topic">Ask anything about checkout; one post per question</span><span class="sp"></span>
+      <button class="btn primary" data-act="newforum" style="height:28px">${ic('plus')}New post</button>`)}
+    <div class="lpage"><div class="lin">
+      <div class="fbanner${S.hl === 'fbanner' ? ' hl' : ''}">${av('scribe', 'sm')}<span><b>scribe answers every new post first</b>, in the post's own thread, and may add tags from this list. Its asks go to whoever posted.</span></div>
+      <div class="ftool">
+        <button class="tag${S.forumTag === 'all' ? ' on' : ''}" data-act="ftag" data-t="all">All</button>
+        ${TAGS.map(t => `<button class="tag${S.forumTag === t ? ' on' : ''}" data-act="ftag" data-t="${t}">${t}</button>`).join('')}
+        <button class="hbtn sortb" data-act="fsort">${ic('sort')}${S.forumSort === 'activity' ? 'Latest activity' : 'Newest'}</button>
+      </div>
+      ${posts.length ? posts.map(card).join('') : `<div class="empty"><b>No posts tagged ${esc(S.forumTag)}</b>Be the first: New post.</div>`}
+    </div></div>`
+}
+
+// ---------------- overlays ----------------
+function overlayHtml() {
+  const o = S.overlay || ''
+  if (o.startsWith('emoji:')) {
+    const pid = o.slice(6)
+    const em = ['👍', '✅', '👀', '🙏', '🎉', '😬', '❤️', '🚀', '😂', '🤔', '🔥', '👏', '💯', '🙌', '☕', '🛑']
+    return `<div class="scrim" data-act="close" style="background:transparent"></div><div class="menu" style="left:50%;top:120px;transform:translateX(-50%);width:300px;z-index:26" role="dialog" aria-label="Add a reaction">
+      <div class="lab">Signals agents read</div>
+      ${Object.entries(SIGNALS).map(([e, t]) => `<button class="sigrow" data-act="pick-emoji" data-pid="${pid}" data-e="${e}"><span class="e">${e}</span><span><b>${e === '👀' ? 'Taking it' : e === '✅' ? 'Resolve' : 'Stop'}</b> · ${t}</span></button>`).join('')}
+      <hr><div class="lab">Frequently used</div>
+      <div class="emojis">${em.map(e => `<button data-act="pick-emoji" data-pid="${pid}" data-e="${e}" aria-label="${e}">${e}</button>`).join('')}</div>
+      <div class="lab">Lumen Labs</div>
+      <div class="emojis">${Object.keys(CUSTOM).map(k => `<button data-act="pick-emoji" data-pid="${pid}" data-e="${k}" aria-label=":${k}:" title=":${k}:">${emojiHtml(k)}</button>`).join('')}</div>
+    </div>`
+  }
+  if (o.startsWith('more:')) {
+    const pid = o.slice(5)
+    const p = postById(pid) || { a: 'reviewer' }
+    const mine = p.a === S.viewer
+    const remind = S.overlay2 === 'remind'
+    return `<div class="scrim" data-act="close" style="background:transparent"></div><div class="menu" data-for="${pid}" style="right:28px;top:180px;z-index:26" role="menu">
+      ${mine ? `<button class="it" data-act="edit" data-pid="${pid}">${ic('pencil')}Edit<span class="k">E</span></button>` : ''}
+      <button class="it" data-act="pin" data-pid="${pid}">${ic('pin')}${S.pins.includes(pid) ? 'Unpin' : 'Pin to #checkout-app'}</button>
+      <button class="it" data-act="save" data-pid="${pid}">${ic('bookmark')}${S.saved.includes(pid) ? 'Remove from Later' : 'Save for later'}</button>
+      <button class="it" data-act="remind-open">${ic('clock')}Remind me about this<span class="k">${ic(remind ? 'chevd' : 'chev')}</span></button>
+      ${remind ? `<button class="it sub" data-act="remind" data-pid="${pid}">In an hour<span class="k">12:20 PM</span></button><button class="it sub" data-act="remind" data-pid="${pid}">Tomorrow<span class="k">9:00 AM</span></button><button class="it sub" data-act="remind" data-pid="${pid}">Monday<span class="k">9:00 AM</span></button><button class="it sub" data-act="toast" data-msg="A date and time picker.">Custom…</button>` : ''}
+      <hr>
+      <button class="it" data-act="toast" data-msg="Link copied.">${ic('link')}Copy link</button>
+      <button class="it" data-act="toast" data-msg="Marked unread from here.">${ic('eye')}Mark unread</button>
+      ${mine ? `<hr><button class="it" data-act="toast" data-msg="Delete and redact work as they do today." style="color:var(--error-text)">${ic('trash')}Delete</button>` : ''}
+    </div>`
+  }
+  if (o === 'history') return `<div class="scrim" data-act="close"><div class="dialog" role="dialog" aria-label="Edit history" data-stop>
+      <div class="dh"><div><h3>Edit history</h3><p>Rosa Delgado's message in #checkout-app. Everyone who can see the message can see its history.</p></div><button class="x" data-act="close" aria-label="Close">${ic('x', '')}</button></div>
+      <div class="db">
+        <div class="hist"><div class="hl1"><b>Edited</b> 10:08 AM · reviewer was told</div><div>@reviewer check how refunds round against the cart total, and whether src/tax.ts agrees. <ins>Treat the half-even rule in src/tax.ts as the truth.</ins></div></div>
+        <div class="hist"><div class="hl1"><b>Sent</b> 10:05 AM · reviewer took it</div><div style="color:var(--muted)">@reviewer check how refunds round against the cart total, and whether src/tax.ts agrees.</div></div>
+        <div class="note-box">Removing a mention in an edit doesn't stop the agent: use 🛑 or reply. Adding one gives the work to that agent, as a new post would.</div>
+      </div></div></div>`
+  if (o === 'newdm') {
+    const pick = S.newdmPick
+    const row = (id, sub, dis, warn) => `<button class="pick${dis ? ' dis' : ''}" ${dis ? 'aria-disabled="true"' : `data-act="newdm-pick" data-id="${id}"`}>${av(id, 'sm')}<div><div class="pn">${esc(M[id].name)}${agentChip(id)}</div><div class="ps${warn ? ' warn' : ''}">${sub}</div></div>${!dis ? `<input type="checkbox" ${pick === id ? 'checked' : ''} tabindex="-1" aria-hidden="true">` : ''}</button>`
+    const scribeNote = pick === 'scribe' ? `<label class="field"><span>scribe is a team agent: which project does it work in?</span><select class="inp"><option>Checkout app (you're a contributor)</option><option disabled>Research (you're not in it)</option></select></label><div class="note-box">The project gives it its repositories, its network list and its budget. Its threads run in a sandbox on pool-01, and its asks go to you.</div>` : ''
+    return `<div class="scrim" data-act="close"><div class="dialog" role="dialog" aria-label="New message" data-stop>
+      <div class="dh"><div><h3>New message</h3><p>To one person, a few people, or an agent. With an agent, each message is its own thread.</p></div><button class="x" data-act="close" aria-label="Close">${ic('x', '')}</button></div>
+      <div class="db"><input class="inp" placeholder="Find a person or an agent" aria-label="Find a person or an agent">
+        <div><div class="mh" style="margin:2px 0 2px 8px">People</div>${row('alex', 'admin')}${row('priya', '🎧 Focusing')}</div>
+        <div><div class="mh" style="margin:2px 0 2px 8px">Agents</div>
+          ${row('scribe', 'team agent · picks a project to work in')}
+          ${row('fixer', "Sam's agent · takes work only from Sam here. You can add it to a conversation with Sam.", true, true)}
+          ${row('researcher', "Alex's agent · takes work only from Alex. Ask Alex to let others.", true, true)}
+        </div>${scribeNote}</div>
+      <div class="df"><span class="msg">${pick ? '' : 'Pick someone first'}</span><button class="btn ghost" data-act="close">Cancel</button><button class="btn primary" data-act="toast" data-msg="Opens the conversation." ${pick ? '' : 'disabled'}>Start</button></div>
+    </div></div>`
+  }
+  if (o === 'newforum') {
+    const nf = S.nf
+    return `<div class="scrim" data-act="close"><div class="dialog" role="dialog" aria-label="New post" data-stop>
+      <div class="dh"><div><h3>New post in checkout-questions</h3><p>One question per post. scribe answers first; anyone can join in.</p></div><button class="x" data-act="close" aria-label="Close">${ic('x', '')}</button></div>
+      <div class="db">
+        <label class="field"><span>Title</span><input class="inp" data-act="nf-title" value="${esc(nf.title)}" placeholder="What do you want to know?"></label>
+        <label class="field"><span>Details</span><textarea class="inp" data-act="nf-body" placeholder="What you tried, links, files">${esc(nf.body)}</textarea></label>
+        <div class="field"><span>Tags · at least one</span><div class="ftool" style="margin:0">${TAGS.map(t => `<button class="tag${nf.tags.includes(t) ? ' on' : ''}" data-act="nf-tag" data-t="${t}" aria-pressed="${nf.tags.includes(t)}">${t}</button>`).join('')}</div>
+        ${nf.err ? `<div class="err">${ic('info')}Pick at least one tag: this forum needs one.</div>` : ''}</div>
+      </div>
+      <div class="df"><button class="btn ghost" data-act="close">Cancel</button><button class="btn primary" data-act="nf-post">Post</button></div>
+    </div></div>`
+  }
+  if (o === 'status') {
+    const presets = [['🗓️', 'In meetings', 'Today'], ['🎧', 'Focusing', '2 hours'], ['🤒', 'Off sick', 'Today'], ['🌴', 'On leave until Mon 22 Dec', 'Mon 22 Dec']]
+    const pk = S.statusPick
+    return `<div class="scrim" data-act="close"><div class="dialog" role="dialog" aria-label="Set a status" data-stop>
+      <div class="dh"><div><h3>Set a status</h3><p>Shown next to your name, in the member list and when someone mentions you.</p></div><button class="x" data-act="close" aria-label="Close">${ic('x', '')}</button></div>
+      <div class="db">
+        <input class="inp" aria-label="Status" value="${pk != null ? esc(presets[pk][0] + ' ' + presets[pk][1]) : ''}" placeholder="😀 What's your status?">
+        <div class="presets">${presets.map((p, i) => `<button class="preset" data-act="status-pick" data-i="${i}" aria-pressed="${pk === i}"><span>${p[0]}</span><span>${p[1]}</span></button>`).join('')}</div>
+        <label class="field"><span>Clear it</span><select class="inp"><option>${pk != null ? presets[pk][2] : 'Today'}</option><option>This week</option><option>Don't clear</option></select></label>
+        ${pk === 3 ? `<div class="note-box"><b>While you're away, reviewer's asks wait for you</b>: it's your personal agent and only you answer for it. People who mention reviewer see "waiting for Rosa, on leave until 22 Dec". Threads you started with scribe go to Checkout app's lead after 30 minutes, as today.</div>` : ''}
+      </div>
+      <div class="df">${S.status ? '<button class="btn ghost" data-act="status-clear" style="margin-right:auto">Clear status</button>' : ''}<button class="btn ghost" data-act="close">Cancel</button><button class="btn primary" data-act="status-save" ${pk == null ? 'disabled' : ''}>Save</button></div>
+    </div></div>`
+  }
+  return ''
+}
+
+function tabbarHtml() {
+  const c = counts()
+  const t = (view, icon, label, badge, act = 'go') => `<button class="${S.view === view && !S.navOpen ? 'on' : ''}" data-act="${act}" data-view="${view}">${ic(icon, '')}${label}${badge ? `<span class="badge">${badge}</span>` : ''}</button>`
+  return `<nav class="tabbar" aria-label="Sections">${t('home', 'home', 'Home', 0, 'nav')}${t('dm', 'msg', 'DMs', 1, 'dmtab')}${t('activity', 'bell', 'Activity', c.act)}${t('later', 'bookmark', 'Later', 0)}<button data-act="status">${av(S.viewer, 'xs')}You</button></nav>`
+}
+
+// ---------------- render ----------------
+function render() {
+  const app = $('#app')
+  const hasThread = S.right === 'thread' && S.view === 'channel'
+  const hasMembers = S.right === 'members' && S.view === 'channel'
+  app.className = 'app' + (hasThread ? ' has-thread' : hasMembers ? ' has-right' : '') + (S.navOpen ? ' nav-open' : '')
+  const main = { channel: channelView, dm: dmView, activity: activityView, later: laterView, forum: forumView }[S.view]()
+  app.innerHTML = railHtml() + sideHtml() + `<main class="main">${main}</main>`
+    + (hasThread ? `<aside class="right" aria-label="Thread">${threadPanel()}</aside>` : '')
+    + (hasMembers ? `<aside class="right members-pane" aria-label="Members">${membersPanel()}</aside>` : '')
+    + tabbarHtml() + overlayHtml()
+    + (S.toast ? `<div class="toast" role="status">${esc(S.toast)}</div>` : '')
+  app.querySelectorAll('.feed').forEach(f => { f.scrollTop = f.scrollHeight })
+  const hl = app.querySelector('.hl')
+  const sc = hl && hl.closest('.feed, .lpage')
+  if (sc) { const r = hl.getBoundingClientRect(), c = sc.getBoundingClientRect(); sc.scrollTop += (r.top - c.top) - c.height / 3 }
+  const mm = app.querySelector('.menu[data-for]')
+  if (mm) {
+    const b = app.querySelector(`[data-act="more"][data-pid="${mm.dataset.for}"]`), ar = app.getBoundingClientRect()
+    if (b) { const r = b.getBoundingClientRect(); const top = Math.min(r.bottom - ar.top + 4, ar.height - mm.offsetHeight - 8); mm.style.top = Math.max(8, top) + 'px'; mm.style.right = Math.max(8, ar.right - r.right) + 'px' }
+  }
+}
+
+// ---------------- clicking ----------------
+let toastTimer
+function toast(m) { S.toast = m; clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = null; render() }, 2600) }
+function toggleReact(pid, e, who = S.viewer) {
+  const list = S.reacts[pid] = S.reacts[pid] || []
+  let r = list.find(x => x[0] === e)
+  if (!r) { r = [e, []]; list.push(r) }
+  const had = r[1].includes(who)
+  r[1] = had ? r[1].filter(w => w !== who) : r[1].concat(who)
+  // signals: only on an agent's post in a thread, and only from whoever answers for it
+  if (pid === 'r3' && e === '✅') {
+    if (who === 'rosa') { S.rv.resolved = !had; toast(had ? 'Thread open again' : '✅ from Rosa: thread resolved') }
+    else toast(`${first(who)}'s ✅ is a reaction. Only Rosa, who answers for reviewer, resolves with it.`)
+  }
+  if ((pid === 'r2' || pid === 'p3') && e === '🛑' && !had) { if (who === 'rosa') { S.rv.stopped = true; toast("🛑 from Rosa: reviewer's turn stopped") } }
+}
+document.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-act]')
+  if (!el) return
+  if (el.classList.contains('scrim') && ev.target.closest('[data-stop]')) return
+  const a = el.dataset.act, d = el.dataset
+  if (a === 'type' || a === 'told' || a === 'nf-title' || a === 'nf-body') return
+  if (a !== 'viewer') stopPlay()
+  S.hl = null
+  const closeO = () => { S.overlay = null; S.overlay2 = null }
+  switch (a) {
+    case 'close': closeO(); break
+    case 'go': S.view = d.view; S.navOpen = false; closeO(); if (d.tab) S.laterTab = d.tab; if (d.view !== 'channel' && S.right === 'thread') S.right = 'members'; break
+    case 'nav': S.navOpen = !S.navOpen; closeO(); break
+    case 'back': S.right = 'members'; break
+    case 'dm': S.view = 'dm'; S.dm = d.dm; S.navOpen = false; closeO(); break
+    case 'dmtab': S.view = 'dm'; S.dm = S.dm || 'reviewer'; S.navOpen = false; break
+    case 'members': S.right = S.right === 'members' ? null : 'members'; break
+    case 'open-thread': S.view = 'channel'; S.right = 'thread'; S.navOpen = false; closeO(); break
+    case 'close-thread': S.right = 'members'; break
+    case 'react': toggleReact(d.pid, d.e); break
+    case 'quick': toggleReact(d.pid, d.e); break
+    case 'emoji': S.overlay = 'emoji:' + d.pid; break
+    case 'pick-emoji': toggleReact(d.pid, d.e); closeO(); break
+    case 'more': S.overlay = S.overlay === 'more:' + d.pid ? null : 'more:' + d.pid; S.overlay2 = null; S.toolsOn = d.pid; break
+    case 'remind-open': S.overlay2 = S.overlay2 === 'remind' ? null : 'remind'; break
+    case 'remind': if (!S.reminders.includes('priya-form')) S.reminders.push('priya-form'); closeO(); toast('Reminder set: it shows in Later, and in Activity when it\'s due'); break
+    case 'save': S.saved = S.saved.includes(d.pid) ? S.saved.filter(x => x !== d.pid) : S.saved.concat(d.pid); closeO(); toast(S.saved.includes(d.pid) ? 'Saved to Later' : 'Removed from Later'); break
+    case 'unsave': S.saved = S.saved.filter(x => x !== d.pid); break
+    case 'pin': S.pins = S.pins.includes(d.pid) ? S.pins.filter(x => x !== d.pid) : S.pins.concat(d.pid); closeO(); toast(S.pins.includes(d.pid) ? 'Pinned to #checkout-app' : 'Unpinned'); break
+    case 'pins': S.overlay = S.overlay === 'pins' ? null : 'pins'; break
+    case 'jump': S.view = 'channel'; closeO(); S.hl = d.pid; break
+    case 'edit': S.rv.editing = true; closeO(); break
+    case 'save-edit': S.rv.editing = false; S.rv.edited = true; S.right = 'thread'; toast(S.rv.told ? 'Saved · reviewer got the new text' : 'Saved · reviewer wasn\'t told'); break
+    case 'cancel-edit': S.rv.editing = false; break
+    case 'history': S.overlay = 'history'; break
+    case 'unresolve': S.rv.resolved = false; { const r = (S.reacts.r3 || []).find(x => x[0] === '✅'); if (r) r[1] = r[1].filter(w => w !== 'rosa') } break
+    case 'cancel-reminder': S.rv.reminderGone = true; toast("Cancelled · reviewer is told it was cancelled"); break
+    case 'attach': S.comp.file = true; S.comp.fmt = true; if (!S.comp.text) S.comp.text = '@reviewer here\'s yesterday\'s refunds export: check the three rows that don\'t add up'; break
+    case 'unfile': S.comp.file = false; break
+    case 'fmt': S.comp.fmt = !S.comp.fmt; break
+    case 'schedule': S.overlay = S.overlay === 'schedule' ? null : 'schedule'; break
+    case 'sched': S.scheduled = [{ when: d.when, text: S.comp.text || '@scribe summarise this week in #checkout-app for Thursday\'s release note' }]; S.comp.text = ''; S.comp.file = false; closeO(); toast('Scheduled for ' + d.when); break
+    case 'unsched': S.scheduled = []; break
+    case 'send-now': S.scheduled = []; toast('Sent to #checkout-app · scribe took it'); break
+    case 'send': if (S.comp.text.trim() || S.comp.file) { S.comp.text = ''; S.comp.file = false; toast('Sent (the prototype doesn\'t add it to the feed)') } break
+    case 'newdm': S.overlay = 'newdm'; S.newdmPick = null; break
+    case 'newdm-pick': S.newdmPick = S.newdmPick === d.id ? null : d.id; break
+    case 'fix-group': S.groupFixed = true; toast("Done: fixer takes work from Rosa in this conversation"); break
+    case 'group-ask': S.groupAsk = d.a; break
+    case 'rv-ask': S.reviewerAsk = d.a; break
+    case 'rem-done': S.reminders = S.reminders.filter(x => x !== 'priya-form'); break
+    case 'act-filter': S.act = d.f; break
+    case 'later-tab': S.laterTab = d.tab; break
+    case 'ftag': S.forumTag = d.t; break
+    case 'fsort': S.forumSort = S.forumSort === 'activity' ? 'newest' : 'activity'; break
+    case 'newforum': S.overlay = 'newforum'; S.nf = { title: '', body: '', tags: [], err: false }; break
+    case 'nf-tag': S.nf.tags = S.nf.tags.includes(d.t) ? S.nf.tags.filter(x => x !== d.t) : S.nf.tags.concat(d.t); S.nf.err = false; break
+    case 'nf-post': if (!S.nf.tags.length) { S.nf.err = true; break } S.forumNew = true; S.forumSort = 'activity'; S.forumTag = 'all'; closeO(); toast('Posted · scribe is reading it'); break
+    case 'status': S.overlay = 'status'; S.statusPick = null; break
+    case 'status-pick': S.statusPick = +d.i; break
+    case 'status-save': { const p = [['🗓️', 'In meetings'], ['🎧', 'Focusing'], ['🤒', 'Off sick'], ['🌴', 'On leave until Mon 22 Dec']][S.statusPick]; S.status = { e: p[0], text: p[1] }; closeO(); toast('Status set') } break
+    case 'status-clear': S.status = null; closeO(); break
+    case 'viewer': S.viewer = d.v; break
+    case 'toast': toast(d.msg); break
+  }
+  render()
+})
+document.addEventListener('input', ev => {
+  const a = ev.target.dataset.act
+  if (a === 'type') { S.comp.text = ev.target.value; const b = document.querySelector('.send'); if (b) b.disabled = !S.comp.text.trim() && !S.comp.file }
+  if (a === 'nf-title') S.nf.title = ev.target.value
+  if (a === 'nf-body') S.nf.body = ev.target.value
+})
+document.addEventListener('change', ev => { if (ev.target.dataset.act === 'told') S.rv.told = ev.target.checked })
+document.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape' && S.overlay) { S.overlay = null; render() }
+  if (ev.key === 'Enter' && ev.target.closest && ev.target.closest('.fpost')) ev.target.click()
+})
+
+// ---------------- the walk-through ----------------
+const done = s => { s.rv.edited = true; s.rv.answered = true; s.rv.resolved = true; s.reacts.r3 = [['👍', ['sam']], ['✅', ['rosa']]] }
+const STEPS = [
+  ['Reactions', 'A morning in <b>#checkout-app</b>. Rosa mentioned <b>reviewer</b>, Rosa\'s personal agent; instead of posting "on it", it reacted <b>👀</b>: it took the work. Hover a post for its tools.', s => { s.hl = 'p3' }],
+  ['Edit while it works', 'Rosa edits her message while reviewer is still working. <b>Tell reviewer about the change</b> is on: it gets the new text as a reply, marked as Rosa\'s edit, instead of working from the old one.', s => { s.rv.editing = true; s.right = 'thread' }],
+  ['Edit history', 'The message now says <b>edited</b>. Clicking it shows every version, who was told and when. The events already keep every version; this only shows them.', s => { s.rv.edited = true; s.right = 'thread'; s.overlay = 'history' }],
+  ['✅ resolves', 'reviewer answers. Rosa reacts <b>✅</b> on the answer: since Rosa answers for reviewer, that resolves the thread. Sam\'s ✅ would only be a reaction. Try it: click the ✅ on reviewer\'s answer.', s => { done(s); s.right = 'thread'; s.hl = 'tline' }],
+  ['Pins and Later', 'Rosa wants to come back to Priya\'s card-form question: <b>Remind me about this</b>. Sam\'s checklist is pinned to the channel (the pin button in the header shows them).', s => { done(s); s.overlay = 'more:p4'; s.overlay2 = 'remind'; s.toolsOn = 'p4'; s.hl = 'pins' }],
+  ['A richer composer', 'Formatting, and files: a file sent to an agent goes into <b>its workspace</b> (attachments/), not only into the channel. Over 25 MB it stays a link.', s => { done(s); s.comp = { text: '@reviewer here\'s yesterday\'s refunds export: check the three rows that don\'t add up', file: true, fmt: true, focus: true }; s.hl = 'composer' }],
+  ['Send later', 'Rosa schedules a message to <b>@scribe</b> for Friday 4 PM. The work starts when it sends; if scribe can\'t take it then, only Rosa is told (the private line that\'s built today).', s => { done(s); s.comp = { text: '@scribe summarise this week in #checkout-app for Thursday\'s release note', file: false, fmt: false, focus: true }; s.overlay = 'schedule' }],
+  ['A DM with your agent', 'A direct message with <b>reviewer</b>. Each message Rosa sends is <b>its own thread with its own harness session</b>: one piece of work, one session. It works in a project Rosa picks, for its repositories and budget.', s => { s.view = 'dm'; s.dm = 'reviewer'; s.hl = 'dmnote' }],
+  ['A group DM with an agent', 'Rosa, Sam and Sam\'s agent <b>fixer</b>. fixer takes work only from Sam, so Rosa\'s mention gets a <b>private line</b> and Sam gets a <b>request</b>. fixer\'s ask waits for Sam.', s => { s.view = 'dm'; s.dm = 'group'; s.hl = 'private' }],
+  ['Who you can\'t DM', 'New message: Rosa can message people and <b>scribe</b> (a team agent: it asks which project). fixer and researcher are greyed out with the reason and who can change it.', s => { s.view = 'dm'; s.dm = 'group'; s.overlay = 'newdm'; s.newdmPick = 'scribe' }],
+  ['An agent sets a reminder', 'reviewer can\'t merge yet, so it <b>sets Rosa a reminder</b> for Monday. Only Rosa sees the card, and can keep, move or cancel it. An agent may remind only whoever gave it the work.', s => { done(s); s.rv.reminder = true; s.right = 'thread'; s.hl = 'reminder' }],
+  ['Activity', 'One list instead of the Mentions dialog: <b>needs you</b> first (an ask from reviewer, a reminder that\'s due), then mentions, replies, DMs. Reactions never count in the badge.', s => { s.view = 'activity'; done(s); s.rv.reminder = true; s.hl = 'needs' }],
+  ['Later', 'Saved messages, reminders (Rosa\'s own and the one reviewer set) and scheduled messages, in one place only Rosa sees.', s => { s.view = 'later'; s.laterTab = 'reminders'; done(s); s.rv.reminder = true; s.scheduled = [{ when: 'Fri 19 Dec, 4:00 PM', text: '@scribe summarise this week in #checkout-app for Thursday\'s release note' }] }],
+  ['Forum channels', '<b>#checkout-questions</b> is a forum: one post per question, tags, sorted by latest activity. <b>scribe</b> answers every new post first; its asks go to whoever posted.', s => { s.view = 'forum'; s.hl = 'fbanner' }],
+  ['A new forum post', 'Posting needs a tag. Press <b>Post</b> without one and the dialog says so; pick a tag and the post goes to the top with scribe reading it.', s => { s.view = 'forum'; s.overlay = 'newforum'; s.nf = { title: 'Do we round refunds per line or per order?', body: 'reviewer found they differ (thread in #checkout-app).', tags: [], err: true } }],
+  ['Status', 'Rosa is off from tomorrow. The status says so, and the dialog says what that means for <b>Rosa\'s agent</b>: reviewer\'s asks wait for Rosa, and people who mention it are told.', s => { s.overlay = 'status'; s.statusPick = 3; done(s) }],
+]
+let step = 0, playing = null
+function go(n) {
+  step = (n + STEPS.length) % STEPS.length
+  S = base()
+  STEPS[step][2](S)
+  renderWalk(); render()
+}
+function renderWalk() {
+  $('#stepper').innerHTML = STEPS.map((s, i) => `<button type="button" role="listitem" data-step="${i}" ${i === step ? 'aria-current="step"' : ''}><b>${i + 1}</b>${s[0]}</button>`).join('')
+  const alt = step === 8 ? ` <button class="alt" data-act="viewer" data-v="${S.viewer === 'sam' ? 'rosa' : 'sam'}">See it as ${S.viewer === 'sam' ? 'Rosa' : 'Sam'}</button>` : step === 11 ? ` <button class="alt" data-act="viewer" data-v="${S.viewer === 'sam' ? 'rosa' : 'sam'}">${S.viewer === 'sam' ? 'Back to Rosa\'s Activity' : 'See Sam\'s Activity'}</button>` : ''
+  $('#caption').innerHTML = `<span class="n">${step + 1} / ${STEPS.length}</span><span class="tx">${STEPS[step][1]}${alt}</span><span class="nav"><button class="pbtn" type="button" data-step="${step - 1}" aria-label="Previous step">${ic('back')}</button><button class="pbtn" type="button" data-step="${step + 1}">Next ${ic('chev')}</button></span>`
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-step]')
+  if (b) { stopPlay(); go(+b.dataset.step) }
+  const v = ev.target.closest('.alt')
+  if (v) renderWalk()
+})
+function stopPlay() { if (playing) { clearInterval(playing); playing = null; setPlay() } }
+function setPlay() { $("#playbtn").innerHTML = playing ? `${ic('pause')}<span>Pause</span>` : `${ic('play')}<span>Play</span>` }
+$("#playbtn").onclick = () => { if (playing) { stopPlay() } else { go(step + 1 >= STEPS.length ? 0 : step); playing = setInterval(() => { if (step + 1 >= STEPS.length) { stopPlay(); return } go(step + 1) }, 6500); setPlay() } }
+document.querySelectorAll('[data-theme-set]').forEach(b => b.onclick = () => { document.documentElement.dataset.theme = b.dataset.themeSet; document.querySelectorAll('[data-theme-set]').forEach(x => x.setAttribute('aria-pressed', x === b)) })
+document.querySelectorAll('[data-size]').forEach(b => b.onclick = () => { $('#stage').classList.toggle('phone', b.dataset.size === 'phone'); document.querySelectorAll('[data-size]').forEach(x => x.setAttribute('aria-pressed', x === b)) })
+go(0)
+</script>
+</body>
+</html>

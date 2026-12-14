@@ -22,6 +22,7 @@ stages are in `mockups/cowork/foundations-roadmap.html`, and agreed work becomes
 | [scribe and the library](scribe-and-the-library/README.md) | prototype | Agents, Artifacts | The collaboration plan |
 | [Thousands of threads](thousands-of-threads/README.md) | prototype | Sandboxing, Runners | The collaboration plan |
 | [CoWork's MCP server on the current revision](mcp-current-revision/README.md) | seed | Runners, Agents | The collaboration plan |
+| [Everyday conversation: what a team needs to leave its chat app](everyday-conversation/README.md) | prototype | Conversation, Agents, Projects, Runners, Identity | The whole-product map, 14 Dec 2026 |
 | [Messages that never get lost](messages-never-lost/README.md) | prototype | Conversation | The foundations plan (stage 2) |
 | [Knowing who's there](knowing-whos-there/README.md) | prototype | Conversation, Voice | The foundations plan (stage 3) |
 | [Apps, presence and notifications](apps-and-notifications/README.md) | prototype | Notifications (proposed), Conversation, Agents, Identity, Voice | The whole-product map, 14 Dec 2026 |
