@@ -147,6 +147,7 @@
     ['x7', 'ext', 7, row.top, "Rosa's runner", 'connects from rosa-laptop, built 2 Dec'],
     ['c7', 'command', 7, row.mid, 'Connect runner', 'its token, its host, its version'],
     ['e7', 'event', 7, row.run, 'RunnerConnected', 'agent-7 · + version 1b7d3e0, 2 Dec'],
+    ['e7b', 'event', 7, row.sbx + 4, 'SandboxConnected', "thread-42 · a sandbox's runner (its image's build) · + version", W, 64, true],
 
     ['x8', 'ext', 8, row.top, 'pool-01', 'says hello after the update'],
     ['c8', 'command', 8, row.mid, 'Pool hello', 'slots, memory, what it runs, its version'],
@@ -160,8 +161,8 @@
     ['x1', 'c1'], ['c1', 'e2'], ['c1', 'e2b'],
     ['e2', 'v3'], ['v3', 'ui3', true], ['e0', 'v4'], ['e2', 'v4'], ['v4', 'ui4', true],
     ['x5', 'c5'], ['c5', 'e5'], ['e5', 'v6'], ['v6', 'ui6', true],
-    ['x7', 'c7'], ['c7', 'e7'], ['x8', 'c8'], ['c8', 'e8'],
-    ['e7', 'v9'], ['e8', 'v9'], ['v9', 'ui9', true],
+    ['x7', 'c7'], ['c7', 'e7'], ['c7', 'e7b'], ['x8', 'c8'], ['c8', 'e8'],
+    ['e7', 'v9'], ['e7b', 'v9'], ['e8', 'v9'], ['v9', 'ui9', true],
   ];
   const fill = { ui: 'var(--s-ui)', command: 'var(--s-command)', event: 'var(--s-event)', view: 'var(--s-view)', auto: 'var(--s-auto)', ext: 'var(--s-ext)', hot: 'var(--s-hot)' };
   const width = col(10) - 10, height = 780;

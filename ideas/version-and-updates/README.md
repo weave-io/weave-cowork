@@ -116,3 +116,5 @@ The user, 14 December 2026, after the demo on taron failed to update for a day w
 - 2026-12-14 · built · an update's steps: the single-host script reports each step as its build reaches it (web app, server and runner,
   sandbox image, gVisor, then the switch to the new version), and Updates shows the step, its number out of how many and since when, as the
   prototype's "Updating now" does
+- 2026-12-14 · built · a sandbox's runner says its version too (its sandbox image's build): SandboxConnected records it, and Where agents
+  run shows it on the sandbox's line beside the server's, saying once per image to update an older one on the pool's machine

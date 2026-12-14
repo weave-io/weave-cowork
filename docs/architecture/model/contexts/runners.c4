@@ -126,7 +126,8 @@ model {
       Runner to server: Stream (StreamEvent), RequestPermission (PermissionRequestMsg). Uploads: POST /api/runner/artifacts/{requestId}.
       A personal agent's runner connects directly; a sandbox's runner connects through server.sock, which adds its thread token.
       As it connects, a runner says its version in the optional X-Cowork-Version header (RunnerVersion: its commit, the commit's date, the
-      workspace view it answers); a runner from before says none and keeps working. RunnerConnected records it (Hosting, version and updates).
+      workspace view it answers); a runner from before says none and keeps working. RunnerConnected records it, and for a sandbox's runner
+      (its image's build) SandboxConnected does (Hosting, version and updates).
     '''
     link https://github.com/weave-io/weave-cowork/blob/main/src/CoWork.Contracts/Protocol.cs 'Protocol.cs'
   }

@@ -84,7 +84,8 @@ model {
   }
 
   // Runners and pools say their version as they connect (the runner link's X-Cowork-Version, the pool protocol's Hello), and RunnerConnected
-  // and PoolConnected record it. Where agents run, and a personal agent's activity for its owner, compare it with this one by the commit's date.
+  // and PoolConnected record it; a sandbox's runner says its image's build the same way, and SandboxConnected records it. Where agents run (each
+  // runner, pool and running sandbox), and a personal agent's activity for its owner, compare it with this one by the commit's date.
   cowork.sandboxing.pools.poolAdmin -> cowork.hosting.version 'older than the server?'
   cowork.agents.activity -> cowork.hosting.version "its runner older than the server? (for its owner)"
 }
