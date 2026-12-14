@@ -1,5 +1,6 @@
 import { reactive, computed } from 'vue'
 import type { ServerVersion } from './version'
+import type { UpdateTrouble } from './updates'
 import * as signalR from '@microsoft/signalr'
 import { get, post, ApiError } from './api'
 import { applyEvent } from './reducer'
@@ -22,6 +23,10 @@ export const store = reactive({
   isAdmin: false,
   /** admins: pools offline, none online, threads waiting for one (the bar across the app and the dot on Settings) */
   pools: null as PoolNotice | null,
+  /** admins, while updates are failing: since when, which version still runs, how many tries (the bar across the app and the server menu's dot) */
+  updates: null as UpdateTrouble | null,
+  /** goes up when the updater reported something new (updates-changed), so an open Updates dialog asks again */
+  updatesVersion: 0,
   members: [] as Member[],
   channels: [] as Channel[],
   projects: [] as Project[],
@@ -120,6 +125,7 @@ export async function loadBootstrap() {
   store.meId = b.meId
   store.isAdmin = b.isAdmin
   store.pools = b.pools ?? null
+  store.updates = b.updates ?? null
   store.members = b.members
   store.channels = b.channels
   store.projects = b.projects ?? []
@@ -244,6 +250,7 @@ function startHub() {
   })
   hub.on('canvas-live', (p: { id: number }) => workspaceTouched(p))       // an agent worked in a thread: its workspace canvases ask again
   hub.on('canvas-kinds-changed', () => { store.canvasKindsVersion++; void loadCanvasKinds(); void loadCanvasServices() })
+  hub.on('updates-changed', () => { store.updatesVersion++; loadBootstrap().catch(() => {}) })   // the updater reported: the bar and Updates
   hub.on('bootstrap-changed', () => {
     if (pending) return
     pending = setTimeout(async () => { pending = null; try { await loadBootstrap(); scheduleThreadList() } catch { /* signed out */ } }, 120)

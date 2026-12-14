@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, AtSign, ScrollText, Search, Settings2, FolderPlus, Folder, Boxes, SlidersHorizontal, Shapes, Link2, Copy } from 'lucide-vue-next'
+import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, AtSign, ScrollText, Search, Settings2, FolderPlus, Folder, Boxes, SlidersHorizontal, Shapes, Link2, Copy, ArrowUp } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { searchShortcut } from '../search'
 import { versionForReport, versionLabel } from '../version'
@@ -21,6 +21,9 @@ defineProps<{ channelId: number | null; projectId?: number | null; threadId?: nu
 const emit = defineEmits<{ go: [id: number]; project: [id: number] }>()
 // admins: a pool has been offline past the grace period (brief 1.1): the server menu and its Where agents run say so
 const poolOffline = computed(() => store.isAdmin && (store.pools?.offline.length ?? 0) > 0)
+// admins: updates are failing (ideas/version-and-updates, decision 4): a dot on the server menu and on Updates, beside the bar across the app
+const updatesFailing = computed(() => store.isAdmin && store.updates != null)
+const menuDot = computed(() => [poolOffline.value ? 'A pool is offline' : '', updatesFailing.value ? 'Updates are failing' : ''].filter(Boolean).join('; '))
 // channels outside any project; each project is a group of its own (text first, then voice)
 const text = computed(() => store.channels.filter(c => c.kind !== 'voice' && c.projectId == null))
 const voices = computed(() => store.channels.filter(c => c.kind === 'voice' && c.projectId == null))
@@ -48,8 +51,8 @@ async function copyVersion() {
       <DropdownMenuTrigger as-child>
         <button type="button" class="mx-1 mt-1 mb-1 flex h-10 items-center justify-between gap-2 rounded-btn border-0 bg-transparent px-2.5 text-left text-[15px] font-semibold text-text transition-colors hover:bg-text/5" data-testid="server-menu">
           <span class="truncate">{{ store.serverName }}</span>
-          <span v-if="poolOffline" class="ml-auto size-2 shrink-0 rounded-full bg-idle" role="img" aria-label="A pool is offline" title="A pool is offline" data-testid="server-menu-pool-dot" />
-          <ChevronDown :size="14" class="shrink-0 text-muted" :class="!poolOffline && 'ml-auto'" aria-hidden="true" />
+          <span v-if="menuDot" class="ml-auto size-2 shrink-0 rounded-full bg-idle" role="img" :aria-label="menuDot" :title="menuDot" :data-testid="poolOffline ? 'server-menu-pool-dot' : 'server-menu-updates-dot'" />
+          <ChevronDown :size="14" class="shrink-0 text-muted" :class="!menuDot && 'ml-auto'" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
       <!-- 240px, as the prototype (mockups/cowork/updates.html): room for the widest version, "CoWork 30 May 2030 · 0404040", beside its copy button -->
@@ -62,6 +65,7 @@ async function copyVersion() {
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-canvas-packages" @select="openModal('canvas-packages')"><Shapes />Canvas packages</DropdownMenuItem>
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-connections" @select="openModal('connections')"><Link2 />Connections</DropdownMenuItem>
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-server-settings" @select="openModal('server-settings')"><SlidersHorizontal />Server settings</DropdownMenuItem>
+        <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-updates" @select="openModal('updates')"><ArrowUp />Updates<span v-if="updatesFailing" class="ml-auto size-2 rounded-full bg-idle" aria-label="Updates are failing" data-testid="menu-updates-dot" /></DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem class="gap-1.5 text-[12px] text-muted" data-testid="server-version" title="Copy the version, for a bug report" @select.prevent="copyVersion">
           <span class="truncate">CoWork {{ version ?? 'build without a version' }}</span>

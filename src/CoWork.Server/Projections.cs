@@ -1,7 +1,7 @@
 namespace CoWork.Server;
 
 /// <summary>The tables the inline projections keep. A rebuild empties them (children first) and replays the events.
-/// Not in the list, on purpose: `events`, and the tables of secrets and sign-ins (`logins`, `runner_secrets`, `invite_codes`), which no event holds.</summary>
+/// Not in the list, on purpose: `events`, and the tables of secrets and sign-ins (`logins`, `runner_secrets`, `invite_codes`), which no event holds, and `updater_heard` (when the updater last reported).</summary>
 public static class Projections
 {
     public static readonly string[] Tables =
@@ -10,6 +10,7 @@ public static class Projections
         "invites", "agents", "people", "members", "settings", "projects", "project_members", "project_agents", "workspaces",
         "pools", "sandboxes", "model_usage", "project_network", "thread_egress", "budgets", "thread_budgets", "project_usage",
         "model_providers", "agent_models", "connections", "connection_kinds", "task_access", "standing_access", "task_pushes", "standing_tools",
+        "hosting_updates", "hosting",
     };
 
     public static void Clear(ProjectionContext x)

@@ -26,6 +26,8 @@ public sealed class TestApp : WebApplicationFactory<Program>
     public string ArtifactsDir { get; }
     /// <summary>Where this server keeps its Data Protection key ring (beside its database, like <see cref="ArtifactsDir"/>), unless it was given another.</summary>
     public string KeyRingDir { get; }
+    /// <summary>Where this server writes the updater's token (beside its database, like <see cref="KeyRingDir"/>).</summary>
+    public string UpdaterTokenPath { get; }
     public const string VoiceKey = "testkey", VoiceSecret = "test-secret-test-secret-test-secret-1234";
     private readonly bool _owns;
     /// <summary>The server's OpenID Connect provider (<see cref="FakeIssuer"/>), unless the app was made without one.</summary>
@@ -48,6 +50,8 @@ public sealed class TestApp : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("COWORK_ARTIFACTS", ArtifactsDir);
         KeyRingDir = keyRing ?? Path.Combine(Path.GetDirectoryName(DbPath)!, Path.GetFileNameWithoutExtension(DbPath) + "-keys");
         Environment.SetEnvironmentVariable("COWORK_KEYS", KeyRingDir);
+        UpdaterTokenPath = Path.Combine(Path.GetDirectoryName(DbPath)!, Path.GetFileNameWithoutExtension(DbPath) + "-updater.token");
+        Environment.SetEnvironmentVariable("COWORK_UPDATER_TOKEN", UpdaterTokenPath);
         Environment.SetEnvironmentVariable("LIVEKIT_API_KEY", voice ? VoiceKey : null);
         Environment.SetEnvironmentVariable("LIVEKIT_API_SECRET", voice ? VoiceSecret : null);
         Environment.SetEnvironmentVariable("LIVEKIT_URL", voice ? "ws://livekit.test:7880" : null);
@@ -157,6 +161,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
         if (_owns) foreach (var f in new[] { DbPath, DbPath + "-wal", DbPath + "-shm" }) try { File.Delete(f); } catch { }
         if (_owns) try { Directory.Delete(ArtifactsDir, recursive: true); } catch { }
         if (_owns) try { Directory.Delete(KeyRingDir, recursive: true); } catch { }
+        if (_owns) try { File.Delete(UpdaterTokenPath); } catch { }
     }
 }
 

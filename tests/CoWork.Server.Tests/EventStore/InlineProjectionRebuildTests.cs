@@ -84,7 +84,7 @@ public class InlineProjectionRebuildTests
         var before = ServerSnapshot.Tables(w.App.DbPath);
         using var fresh = new AnEmptyDatabaseWithTheEventsOf(w.App);
 
-        new SqliteEventStore(fresh.Db, new IInlineProjection[] { new DirectoryProjection(), new ProjectProjection(), new ThreadProjection(), new SandboxProjection(), new ArtifactProjection(), new ModelProviderProjection() }).RebuildProjections();
+        new SqliteEventStore(fresh.Db, new IInlineProjection[] { new DirectoryProjection(), new ProjectProjection(), new ThreadProjection(), new SandboxProjection(), new ArtifactProjection(), new ModelProviderProjection(), new HostingProjection() }).RebuildProjections();
 
         Assert.Equal(before, ServerSnapshot.Tables(fresh.Path));
     }

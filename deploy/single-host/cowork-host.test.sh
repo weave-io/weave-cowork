@@ -483,6 +483,114 @@ fetch_gvisor_without_bzip2_says_to_install_it() {
   expect_fails_saying "sudo apt-get install bzip2" env PATH="$HOME/bin" "$BASH" "$(dirname "$SCRIPT")/../sandbox/fetch-gvisor.sh" "$HOME/.local/bin"
 }
 
+# ---- telling the server what the updater did (Hosting) ----
+
+# A server that took the updater's token: curl writes each report's body to $HOME/reports.log (one JSON object a line), with what the
+# database held when it arrived; REPORTS_FAIL=1 makes the server unreachable.
+a_server_listening_for_reports() {
+  mkdir -p "$DATA/data"; echo "0123456789abcdef" > "$DATA/data/updater.token"
+  curl() {
+    local a prev="" auth=""
+    for a in "$@"; do [ "$prev" = -H ] && case "$a" in @*) auth="$(cat "${a#@}")";; esac; prev="$a"; done
+    [ "${REPORTS_FAIL:-}" != 1 ] || return 7
+    python3 -c 'import json, sys; o = json.loads(sys.stdin.read()); o["_auth"] = sys.argv[1]; o["_posts"] = sys.argv[2]; print(json.dumps(o))' \
+      "$auth" "$(posts 2>/dev/null || true)" >> "$HOME/reports.log"
+  }
+}
+reports() { python3 -c 'import json, sys; print(" ".join(json.loads(l)["report"] for l in open(sys.argv[1])))' "$HOME/reports.log" 2>/dev/null; }
+last_report() {   # last_report <field>: that field of the last report
+  python3 -c 'import json, sys; v = json.loads(open(sys.argv[1]).readlines()[-1]).get(sys.argv[2]); print(json.dumps(v) if not isinstance(v, str) else v)' "$HOME/reports.log" "$1"
+}
+expect_report() {   # expect_report <field> <value>
+  local got; got="$(last_report "$1")"
+  [ "$got" = "$2" ] || { echo "expected the last report's $1 to be '$2', it was '$got'; reports:"; cat "$HOME/reports.log"; return 1; }
+}
+
+reports_go_with_the_token_the_server_wrote() {
+  a_host_on aaaaaaa; a_server_listening_for_reports
+  update_to aaaaaaa bbbbbbb >/dev/null
+  expect_report _auth "Authorization: Bearer 0123456789abcdef"
+}
+
+an_update_reports_that_it_started_and_then_that_it_updated() {
+  a_host_on aaaaaaa; a_server_listening_for_reports
+  update_to aaaaaaa bbbbbbb >/dev/null
+  [ "$(reports)" = "started updated" ] || { echo "reports: $(reports)"; return 1; }
+}
+
+an_update_whose_build_fails_reports_the_step_it_failed_at() {
+  a_host_on aaaaaaa; a_server_listening_for_reports
+  build_commit() { printf '== Building the sandbox image (OpenCode 2.4.1 from npm, checked)\ntar (child): bzip2: Cannot exec\n'; return 1; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  expect_report step "Building the sandbox image"
+}
+
+an_update_whose_build_fails_reports_the_last_lines_of_its_output() {
+  a_host_on aaaaaaa; a_server_listening_for_reports
+  build_commit() { printf '== Building the sandbox image (OpenCode 2.4.1 from npm, checked)\ntar (child): bzip2: Cannot exec\n'; return 1; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  expect_report output "== Building the sandbox image (OpenCode 2.4.1 from npm, checked)
+tar (child): bzip2: Cannot exec"
+}
+
+an_update_whose_build_fails_reports_that_the_server_was_left_alone() {
+  a_host_on aaaaaaa; a_server_listening_for_reports
+  build_commit() { return 1; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  expect_report wentBack false
+}
+
+an_update_that_isnt_healthy_reports_the_failure_after_going_back() {
+  a_host_on aaaaaaa; a_server_listening_for_reports
+  server_healthy() { [ "$(built_commit)" = aaaaaaa ]; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  expect_report _posts "before the update"      # the database it restored, not the new build's
+}
+
+an_update_that_isnt_healthy_reports_that_it_went_back() {
+  a_host_on aaaaaaa; a_server_listening_for_reports
+  server_healthy() { [ "$(built_commit)" = aaaaaaa ]; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  [ "$(last_report report) $(last_report wentBack) $(last_report healthy)" = "failed true true" ] || { cat "$HOME/reports.log"; return 1; }
+}
+
+an_update_goes_on_when_the_server_cant_be_told() {
+  a_host_on aaaaaaa; a_server_listening_for_reports
+  REPORTS_FAIL=1 update_to aaaaaaa bbbbbbb >/dev/null 2>&1
+  [ "$(built_commit)" = bbbbbbb ] || { echo "running $(built_commit)"; return 1; }
+}
+
+an_update_goes_on_when_the_server_has_no_token_for_the_updater() {
+  a_host_on aaaaaaa
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1
+  [ "$(built_commit)" = bbbbbbb ] || { echo "running $(built_commit)"; return 1; }
+}
+
+what_main_has_counts_the_commits_ahead_and_those_that_passed() {
+  a_main_of_four_commits; a_server_listening_for_reports
+  checks_of 0 "$MAIN_STILL_RUNNING"; checks_of 1 "$MAIN_PASSED"; checks_of 2 "$MAIN_PASSED"
+  report_main "$(commit 3)"
+  [ "$(last_report behind) $(last_report passed) $(last_report newest)" = "3 2 $(commit 1)" ] || { cat "$HOME/reports.log"; return 1; }
+}
+
+what_main_has_when_the_server_runs_main_s_newest_is_nothing_behind() {
+  a_main_of_four_commits; a_server_listening_for_reports
+  report_main "$(commit 0)"
+  [ "$(last_report behind) $(last_report passed) $(last_report newest)" = "0 0 null" ] || { cat "$HOME/reports.log"; return 1; }
+}
+
+turning_automatic_updates_off_tells_the_server() {
+  configure --url https://cowork.example.com; REPO="$HOME/repo"; a_server_listening_for_reports
+  cmd_auto_update off >/dev/null
+  [ "$(last_report report) $(last_report automatic)" = "setup false" ] || { cat "$HOME/reports.log"; return 1; }
+}
+
+turning_automatic_updates_on_tells_the_server_how_to_see_the_log() {
+  configure --url https://cowork.example.com; REPO="$HOME/repo"; a_server_listening_for_reports
+  cmd_auto_update on >/dev/null
+  expect_report logsCommand "~/repo/deploy/single-host/cowork-host.sh logs update"
+}
+
 check "An install with no provider signs people in through Dex" an_install_with_no_provider_signs_people_in_through_dex
 check "An install with a provider signs people in through it" an_install_with_a_provider_signs_people_in_through_it
 check "The provider can come from the environment" the_provider_can_come_from_the_environment
@@ -541,6 +649,20 @@ check "A build that fails leaves the running build in place" a_build_that_fails_
 check "A build that finishes keeps the running build as the previous one" a_build_that_finishes_keeps_the_running_build_as_the_previous_one
 check "An update builds with the build steps of the commit it updates to" an_update_builds_with_the_build_steps_of_the_commit_it_updates_to
 check "fetch-gvisor without bzip2 says to install it" fetch_gvisor_without_bzip2_says_to_install_it
+
+check "Reports go with the token the server wrote" reports_go_with_the_token_the_server_wrote
+check "An update reports that it started, and then that it updated" an_update_reports_that_it_started_and_then_that_it_updated
+check "An update whose build fails reports the step it failed at" an_update_whose_build_fails_reports_the_step_it_failed_at
+check "An update whose build fails reports the last lines of its output" an_update_whose_build_fails_reports_the_last_lines_of_its_output
+check "An update whose build fails reports that the server was left alone" an_update_whose_build_fails_reports_that_the_server_was_left_alone
+check "An update that isn't healthy reports the failure after going back" an_update_that_isnt_healthy_reports_the_failure_after_going_back
+check "An update that isn't healthy reports that it went back" an_update_that_isnt_healthy_reports_that_it_went_back
+check "An update goes on when the server can't be told" an_update_goes_on_when_the_server_cant_be_told
+check "An update goes on when the server has no token for the updater" an_update_goes_on_when_the_server_has_no_token_for_the_updater
+check "What main has counts the commits ahead and those that passed" what_main_has_counts_the_commits_ahead_and_those_that_passed
+check "What main has, when the server runs main's newest, is nothing behind" what_main_has_when_the_server_runs_main_s_newest_is_nothing_behind
+check "Turning automatic updates off tells the server" turning_automatic_updates_off_tells_the_server
+check "Turning automatic updates on tells the server how to see the log" turning_automatic_updates_on_tells_the_server_how_to_see_the_log
 
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]

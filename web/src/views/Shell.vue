@@ -20,6 +20,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import Rail from '../components/shell/Rail.vue'
 import PoolBar from '../components/shell/PoolBar.vue'
+import UpdateBar from '../components/shell/UpdateBar.vue'
 import AppDialog from '../components/AppDialog.vue'
 import SettingsDialog from '../components/modals/SettingsDialog.vue'
 import { isPhone, isWide, navOpen, membersOpen, membersHidden } from '../layout'
@@ -43,6 +44,7 @@ import CanvasPackages from '../components/modals/CanvasPackages.vue'
 import Connections from '../components/modals/Connections.vue'
 import ServerSettings from '../components/modals/ServerSettings.vue'
 import ModelProviderDialog from '../components/modals/ModelProviderDialog.vue'
+import Updates from '../components/modals/Updates.vue'
 import ArtifactPage from '../components/artifacts/ArtifactPage.vue'
 import { canvasOpenFor } from '../artifacts'
 import { ResizeHandle } from '@/components/ui/resize-handle'
@@ -154,6 +156,7 @@ async function send(text: string) {
   <TooltipProvider :delay-duration="300">
     <div class="flex h-full flex-col bg-main-bg">
     <PoolBar />
+    <UpdateBar />
     <div class="flex min-h-0 flex-1">
       <!-- desktop: the rail and the channel list sit on the window, the page beside them is set apart by its tone and one line (no card);
            the phone moves them behind the menu button -->
@@ -234,6 +237,7 @@ async function send(text: string) {
       <Connections v-if="store.modal?.name === 'connections'" :just-added="store.modal.props?.justAdded" :error="store.modal.props?.error" />
       <ServerSettings v-if="store.modal?.name === 'server-settings'" />
       <ModelProviderDialog v-if="store.modal?.name === 'model-provider'" :id="store.modal.props?.id" />
+      <Updates v-if="store.modal?.name === 'updates'" />
     </div>
     </div>
   </TooltipProvider>

@@ -60,6 +60,7 @@ public class DatabaseUpgradeTests
     {
         var boot = await p.Http.GetFromJsonAsync<JsonObject>("/api/bootstrap");
         boot!["server"]!.AsObject().Remove("version");      // which version the server is (Hosting, 14 December 2026) wasn't in the old server's answers
+        boot.AsObject().Remove("updates");                   // nor were failing updates (Hosting's Update trouble)
         var feeds = new JsonObject(); var threads = new JsonObject();
         foreach (var ch in boot!["channels"]!.AsArray().Where(c => (string?)c!["kind"] == "text"))
         {
@@ -103,11 +104,11 @@ public class DatabaseUpgradeTests
     /// <summary>Every event but the unread baseline is marked imported; the baseline is new (round 3: what was written before the unread
     /// view counts as read).</summary>
     [Fact]
-    public void Upgrade_OfARoundOneDatabase_MarksEveryEventButTheUnreadBaselineAsImported()
+    public void Upgrade_OfARoundOneDatabase_MarksEveryEventButTheUnreadBaselineAndTheServersVersionAsImported()
     {
         using var s = TheRoundOneDatabaseUpgraded();
 
-        var notImported = Scalar<int>(s.App, "SELECT COUNT(*) FROM events WHERE json_extract(data,'$.imported') IS NOT 1 AND type<>'UnreadBaselineSet'");
+        var notImported = Scalar<int>(s.App, "SELECT COUNT(*) FROM events WHERE json_extract(data,'$.imported') IS NOT 1 AND type NOT IN ('UnreadBaselineSet', 'ServerVersionChanged')");
 
         Assert.Equal(0, notImported);
     }

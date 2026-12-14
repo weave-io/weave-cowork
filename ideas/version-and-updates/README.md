@@ -1,6 +1,6 @@
 # Which version runs, and how its updates went
 
-**Status:** agreed (all of it) · **Contexts:** Hosting, Runners, Sandboxing · **Updated:** 2026-12-14
+**Status:** built (all of it) · **Contexts:** Hosting, Runners, Sandboxing · **Updated:** 2026-12-14
 
 **In one line:** anyone can see which version of CoWork a server runs, and admins can see whether its updater keeps it
 up to date, and why not when it doesn't.
@@ -81,8 +81,8 @@ Settled 14 December 2026, in AGENTS.md:
 
 ## Decisions
 
-The user took every recommendation on 14 December 2026. The planned change is
-`docs/architecture/model/proposals/version-and-updates.c4`, and its board is
+The user took every recommendation on 14 December 2026. The planned change was
+`docs/architecture/model/proposals/version-and-updates.c4` (applied and removed once built, 14 December 2026), and its board is
 `docs/architecture/event-model/version-and-updates.html`. Each decision was set out with options, costs and a
 recommendation in
 [`updates-decisions.html`](../../mockups/cowork/updates-decisions.html):
@@ -111,3 +111,5 @@ The user, 14 December 2026, after the demo on taron failed to update for a day w
 - 2026-12-14 · built (slice 3) · runners and pools say their version as they connect (X-Cowork-Version, PoolHello.Version), RunnerConnected and
   PoolConnected record it, and Where agents run and a personal agent's activity (for its owner) show it beside the server's: same, older
   (with what that stops and who updates it where), or "doesn't say its version"
+- 2026-12-14 · built · slice 2: the single-host updater reports to the server (its own token, POST /api/hosting/updates), and admins see
+  Updates, the bar and the dot while updates fail

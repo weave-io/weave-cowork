@@ -391,6 +391,60 @@ src.backup(dst); dst.close(); src.close()' "$DATA/data/cowork.db" "$DATA/backups
   ls -1 "$DATA/backups"/*.db | sort -r | tail -n +11 | xargs -r rm -f
 }
 
+# ---- Telling the server what the updater did (Hosting: POST /api/hosting/updates, docs/architecture/event-model/version-and-updates.html) ----
+# The server writes the updater's token to its data folder ($DATA/data/updater.token, readable only by this user) and shows admins what the
+# updater tells it under Updates. A report that can't be sent (the server is stopped, or older than the route) is only logged: it never
+# fails or holds up an update.
+REPORT_URL="${COWORK_HOST_REPORT_URL:-http://127.0.0.1:5880/api/hosting/updates}"   # another only for checks
+
+json() {   # json key=text key:=raw … → one JSON object; key= (empty) is null
+  python3 -c '
+import json, sys
+o = {}
+for a in sys.argv[1:]:
+    k, v = a.split("=", 1)
+    if k.endswith(":"): o[k[:-1]] = json.loads(v)
+    else: o[k] = v if v != "" else None
+print(json.dumps(o))' "$@"
+}
+
+report() {   # report key=text key:=raw …: one report to the server; never fails
+  local token body
+  token="$(cat "$DATA/data/updater.token" 2>/dev/null)" || return 0
+  [ -n "$token" ] || return 0
+  body="$(json "$@" 2>/dev/null)" || return 0
+  curl -fsS -m 10 -o /dev/null -H @<(printf 'Authorization: Bearer %s\n' "$token") -H 'Content-Type: application/json' \
+    --data-binary @- "$REPORT_URL" <<<"$body" 2>/dev/null || echo "Couldn't tell the server ($1); the update goes on regardless." >&2
+  return 0
+}
+
+host_script() { local r="$REPO"; [ "${r#"$HOME"/}" = "$r" ] || r="~/${r#"$HOME"/}"; echo "$r/deploy/single-host/cowork-host.sh"; }
+
+report_setup() {   # report_setup true|false: this updater, and whether it updates by itself
+  report report=setup updater="The single-host script" machine="$(hostname -s 2>/dev/null || true)" follows=main everyMinutes:=5 automatic:="$1" \
+    turnOnCommand="$(host_script) auto-update on" logsCommand="$(host_script) logs update"
+}
+
+report_main() {   # report_main <running commit>: how many commits main is ahead of it, how many of those passed their checks, the newest that did
+  local newest_main behind c passed=0 newest=""
+  newest_main="$(git -C "$REPO" rev-parse origin/main 2>/dev/null)" || return 0
+  behind="$(git -C "$REPO" rev-list --count --first-parent "$1..origin/main" 2>/dev/null)" || return 0
+  for c in $(git -C "$REPO" rev-list --first-parent --max-count="$UPDATE_LOOKBACK" "$1..origin/main" 2>/dev/null); do
+    [ "$(commit_state "$c" "$newest_main" 2>/dev/null)" = green ] || continue
+    passed=$((passed + 1)); [ -n "$newest" ] || newest="$c"
+  done
+  report report=main behind:="$behind" passed:="$passed" newest="$newest"
+}
+
+report_failed() {   # report_failed <from> <to> <step> <output> <went back: true|false> <healthy: true|false>
+  report report=failed from="$1" to="$2" step="$3" output="$4" wentBack:="$5" healthy:="$6"
+}
+
+build_step() {   # the build step a build's output got to, from its "== …" lines: "Building the sandbox image"
+  local step; step="$(grep '^== ' "$1" 2>/dev/null | tail -1 | sed -e 's/^== //' -e 's/ (.*//' -e 's/ from \/.*//')" || true
+  echo "${step:-Building the new version}"
+}
+
 # Main often moves on before its checks finish, and CI checks only the last commit of each push (a rebase merge pushes
 # several), so the target is the newest of main's recent commits, newer than the one running, whose checks passed.
 # Final answers are remembered, so each run asks GitHub only about commits still being checked.
@@ -449,37 +503,47 @@ roll_back() {   # roll_back <commit> <backup>: that commit's build and the datab
 # the build has finished: a build that fails leaves both alone. The backup is taken with the server stopped, right before the
 # switch, so going back to it loses nothing the old server wrote.
 update_to() {   # update_to <from> <to>
-  local from="$1" to="$2" backup
+  local from="$1" to="$2" backup built=0 started=$SECONDS output healthy=false
   backup="$(date -u +%Y%m%dT%H%M%SZ)-${from:0:7}"
   update_log "Updating from ${from:0:7} to ${to:0:7}"
-  if ! build_commit "$to"; then
+  report report=started from="$from" to="$to" step="Building the new version"
+  build_commit "$to" 2>&1 | tee "$DATA/update-build.log" || built=$?
+  if [ "$built" -ne 0 ]; then
     put_back_build "$from"
     echo "$to" > "$DATA/update-failed"   # not tried again: the next commit on main is
     update_log "${to:0:7} didn't build; still on ${from:0:7}, which kept running: see $0 logs update"
+    report_failed "$from" "$to" "$(build_step "$DATA/update-build.log")" "$(tail -n 40 "$DATA/update-build.log")" false true
     return 1
   fi
   if ! { systemctl --user stop cowork-server.service && backup_db "$backup"; }; then
     put_back_build "$from"
     restart_server || true
     update_log "Couldn't back up the database, so not updating to ${to:0:7}; still on ${from:0:7}"
+    if server_healthy; then healthy=true; fi
+    report_failed "$from" "$to" "Backing up the database" "" true "$healthy"
     return 1
   fi
   if restart_server && server_healthy; then
     rm -f "$DATA/update-failed"
     update_log "Updated to ${to:0:7}"
+    report report=updated from="$from" to="$to" took:="$((SECONDS - started))"
+    report_main "$to"
     return 0
   fi
+  output="$(journalctl --user --no-pager -o cat -n 40 -u cowork-server.service 2>/dev/null || true)"   # what the new build said as it failed to start
   roll_back "$from" "$backup"
   echo "$to" > "$DATA/update-failed"   # not tried again: the next commit on main is
-  if server_healthy; then update_log "Update failed, still on ${from:0:7}: see $0 logs update"
+  if server_healthy; then healthy=true; update_log "Update failed, still on ${from:0:7}: see $0 logs update"
   else update_log "Update failed, and ${from:0:7} isn't healthy either: see $0 logs server"; fi
+  # Only now, after going back: the database it restored is from before the update, so a report sent earlier would be gone with it.
+  report_failed "$from" "$to" "Starting the new version" "$output" true "$healthy"
   return 1
 }
 
 cmd_auto_update() {
   case "${1:-}" in
-    on) update_timer_on; return;;
-    off) systemctl --user disable --now cowork-update.timer 2>/dev/null || true; echo "Automatic updates are off."; return;;
+    on) update_timer_on; report_setup true; return;;
+    off) systemctl --user disable --now cowork-update.timer 2>/dev/null || true; echo "Automatic updates are off."; report_setup false; return;;
     "") ;;
     *) die "Usage: $0 auto-update [on|off]";;
   esac
@@ -493,6 +557,9 @@ cmd_auto_update() {
   local current target
   current="$(built_commit)"; [ -n "$current" ] || current="$(git -C "$REPO" rev-parse HEAD)"
   git -C "$REPO" fetch -q origin main || { update_log "Couldn't fetch main; still on ${current:0:7}"; return 1; }
+  # the server hears how this updater is set up and what main has on every run; it records only what changed
+  if systemctl --user is-enabled -q cowork-update.timer 2>/dev/null; then report_setup true; else report_setup false; fi
+  report_main "$current"
   [ "$(git -C "$REPO" rev-parse origin/main)" != "$current" ] || { echo "Up to date at ${current:0:7}."; return 0; }
   target="$(pick_target "$current")"
   [ -n "$target" ] || { echo "Nothing on main newer than ${current:0:7} has passed its checks yet."; return 0; }
