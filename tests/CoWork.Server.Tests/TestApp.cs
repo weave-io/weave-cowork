@@ -34,8 +34,11 @@ public sealed class TestApp : WebApplicationFactory<Program>
     /// <param name="sso">false: a server nobody set a sign-in provider up for.</param>
     /// <param name="keyRing">The key ring folder another server left behind (a restart on a copy of its database).</param>
     /// <param name="settings">More configuration, as environment variables (COWORK_GITHUB__APIURL …), for this server only.</param>
-    public TestApp(bool voice = false, string? existingDb = null, bool sso = true, string? keyRing = null, IReadOnlyDictionary<string, string>? settings = null)
+    /// <param name="services">More services for this server only, like a canvas kind that exists only in tests.</param>
+    public TestApp(bool voice = false, string? existingDb = null, bool sso = true, string? keyRing = null, IReadOnlyDictionary<string, string>? settings = null,
+        Action<IServiceCollection>? services = null)
     {
+        _services = services;
         foreach (var (k, v) in settings ?? new Dictionary<string, string>()) Environment.SetEnvironmentVariable(k, v);
         _owns = existingDb is null;
         DbPath = existingDb ?? Path.Combine(Path.GetTempPath(), $"cowork-test-{Guid.NewGuid():N}.db");
@@ -71,9 +74,15 @@ public sealed class TestApp : WebApplicationFactory<Program>
 
     public SqliteConnection Sql() { var c = new SqliteConnection($"Data Source={DbPath}"); c.Open(); return c; }
 
+    private readonly Action<IServiceCollection>? _services;
+
     // the server's backchannel (discovery, keys, tokens, userinfo) goes to the fake provider
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-        builder.ConfigureTestServices(s => s.Configure<OpenIdConnectOptions>(CoWork.Server.Sso.Scheme, o => o.BackchannelHttpHandler = Issuer));
+        builder.ConfigureTestServices(s =>
+        {
+            s.Configure<OpenIdConnectOptions>(CoWork.Server.Sso.Scheme, o => o.BackchannelHttpHandler = Issuer);
+            _services?.Invoke(s);
+        });
 
     /// <summary>What a browser does for "Continue with single sign-on": to the server, to the provider (signing in as <paramref name="who"/>),
     /// back to the server's callback, and on. Returns where the server finally sends the browser.</summary>

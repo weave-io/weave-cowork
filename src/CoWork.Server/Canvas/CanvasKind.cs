@@ -61,8 +61,9 @@ public sealed record CanvasCheck(bool Ok, string? Why)
     public static CanvasCheck Refused(string why) => new(false, why);
 }
 
-/// <summary>An action to run on one canvas: by whom, and for whom when an agent acts for a person.</summary>
-public sealed record CanvasAct(long CanvasId, string Action, JsonNode? Input, long By, long? OnBehalfOf);
+/// <summary>An action to run on one canvas: by whom, and for whom when an agent acts for a person; <see cref="ActionId"/> is its stream's id
+/// (canvas-action-{id}), which a canvas service names in its answer.</summary>
+public sealed record CanvasAct(long CanvasId, string Action, JsonNode? Input, long By, long? OnBehalfOf, long ActionId = 0);
 
 /// <summary>What a kind answered for an action.</summary>
 public sealed record CanvasOutcome(bool Ok, string Text);

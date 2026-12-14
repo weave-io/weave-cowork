@@ -48,6 +48,10 @@ public static class Effects
                     if (c.ExecuteScalar<string?>("SELECT kind FROM canvases WHERE id=@id", new { id = e.Long("canvasId") }) is { } kind) Canvas(kind, e.Long("canvasId"), e.Position);
                     break;
                 case "ArtifactPublished": case "ArtifactRedacted": Canvas(ArtifactCanvas.Id, e.Long("artifactId"), e.Position); break;
+                // an action's ask: its card says what came of it
+                case "CanvasActed": case "CanvasActionFailed":
+                    if (CanvasActionProjection.AskPostOf(c, e.Long("actionId")) is { } ask) Post(EffectKind.PostUpdated, ask, e.Position);
+                    break;
             }
             // a canvas's card in its thread: it appears, then shows each new version
             switch (e.Type)
