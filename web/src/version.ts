@@ -51,3 +51,16 @@ export function runnerVersionAdvice(v: RunnerVersion, where: { host: string | nu
   const todo = where.isYou || !where.owner ? `Update cowork-runner${on}.` : `${where.owner} updates cowork-runner${on}.`
   return v.stops ? `${v.stops} ${todo}` : todo
 }
+
+// A sandbox's runner is its sandbox image's build: the pool starts each sandbox from the image, so an older runner there means an older image on
+// the pool's machine, which an admin updates. Sandboxes pick it up as they start or resume (a resume starts a new container on the same volume).
+
+/** What to do about the flagged runners of a pool's sandboxes that start from `image`, once per image: "Preview’s actions need a newer runner.
+ * Update cowork-sandbox-opencode:2.4.1 on build-box: sandboxes pick it up as they start or resume." */
+export function sandboxImageAdvice(versions: RunnerVersion[], where: { image: string | null; host: string | null }): string | null {
+  const flagged = versions.filter(runnerVersionFlagged)
+  if (!flagged.length) return null
+  const stops = flagged.map(v => v.stops).find(s => s) ?? null
+  const todo = `Update ${where.image ?? 'the sandbox image'}${where.host ? ` on ${where.host}` : ''}: sandboxes pick it up as they start or resume.`
+  return stops ? `${stops} ${todo}` : todo
+}

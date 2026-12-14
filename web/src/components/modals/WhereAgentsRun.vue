@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Copy, Check, Plus, Server, Boxes, Hash, Clock, Trash2 } from 'lucide-vue-next'
+import { Copy, Check, Plus, Server, Boxes, Hash, Clock, Trash2, TriangleAlert } from 'lucide-vue-next'
 import { get, post, del, ApiError } from '../../api'
 import { confirmAction } from '@/components/ui/confirm'
 import { formatTime } from '@/lib/format'
@@ -8,7 +8,7 @@ import { store, closeModal } from '../../store'
 import AppDialog from '../AppDialog.vue'
 import StatusDot from '../StatusDot.vue'
 import RunnerVersionLine from '../RunnerVersionLine.vue'
-import type { RunnerVersion } from '../../version'
+import { sandboxImageAdvice, type RunnerVersion } from '../../version'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorNote } from '@/components/ui/error-note'
@@ -21,7 +21,9 @@ interface Where {
   runners: { agentId: number; handle: string; host: string | null; online: boolean; connected: boolean; owner: string | null; ownerId: number | null; version: RunnerVersion | null }[]
   pools: { id: number; name: string; host: string | null; slots: number; memoryMb: number | null; online: boolean; enrolled: boolean; busy: number; waiting: number
     lastSeen: number | null; offlineSince: number | null; version: RunnerVersion | null
-    sandboxes: { id: number; threadId: number; state: string; agent: string; channel: string | null; title: string | null; startedBy: string | null; waiting: number }[] }[]
+    // a sandbox's version: what its runner (its image's build) said since it last started; null until it connects, and once it stops
+    sandboxes: { id: number; threadId: number; state: string; agent: string; channel: string | null; title: string | null; startedBy: string | null; waiting: number
+      image: string | null; version: RunnerVersion | null }[] }[]
 }
 const w = ref<Where | null>(null), error = ref('')
 const adding = ref<{ poolId: number; name: string; command: string } | null>(null), copied = ref(false), busy = ref(false)
@@ -61,6 +63,17 @@ async function remove(p: PoolInfo) {
     run: async () => { await del(`/pools/${p.id}`); await load() },
   })
 }
+// a pool's sandboxes whose runners are older than the server (or don't say) come from an older image on its machine: said once per image, the image in
+// the mono face as cowork-runner is for a machine
+function imageAdvice(p: PoolInfo) {
+  const images = [...new Set(p.sandboxes.filter(s => s.version).map(s => s.image))]
+  return images.flatMap(image => {
+    const text = sandboxImageAdvice(p.sandboxes.filter(s => s.image === image && s.version).map(s => s.version!), { image, host: p.host })
+    if (!text) return []
+    const i = image ? text.indexOf(image) : -1
+    return [{ image: image ?? '', before: i < 0 ? text : text.slice(0, i), after: i < 0 ? '' : text.slice(i + image!.length) }]
+  })
+}
 const memory = (mb: number | null) => mb == null ? '' : mb >= 1024 && mb % 1024 === 0 ? `${mb / 1024} GB` : `${mb} MB`
 </script>
 <template>
@@ -90,12 +103,20 @@ const memory = (mb: number | null) => mb == null ? '' : mb >= 1024 && mb % 1024 
           </div>
           <RunnerVersionLine v-if="p.version" :version="p.version" :host="p.host" class="mt-1 pl-[26px]" />
           <ul v-if="p.sandboxes.length" class="m-0 mt-1.5 grid list-none gap-0.5 pl-[26px]">
-            <li v-for="s in p.sandboxes" :key="s.id" class="flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted" :data-sandbox="s.id">
-              <StatusDot :state="s.state === 'running' ? 'online' : s.waiting > 0 ? 'waiting' : 'offline'" /><b class="font-medium text-text">@{{ s.agent }}</b>
-              <span>in <template v-if="s.title">{{ thread(s) }} in </template><Hash :size="11" class="-mr-0.5 inline" aria-hidden="true" />{{ s.channel }}<template v-if="s.startedBy"> · {{ s.startedBy }}’s</template></span>
-              <span :class="s.waiting > 0 && 'text-idle-text'">· {{ sandboxState(s) }}</span>
+            <li v-for="s in p.sandboxes" :key="s.id" class="text-[12.5px] text-muted" :data-sandbox="s.id">
+              <div class="flex flex-wrap items-center gap-x-2">
+                <StatusDot :state="s.state === 'running' ? 'online' : s.waiting > 0 ? 'waiting' : 'offline'" /><b class="font-medium text-text">@{{ s.agent }}</b>
+                <span>in <template v-if="s.title">{{ thread(s) }} in </template><Hash :size="11" class="-mr-0.5 inline" aria-hidden="true" />{{ s.channel }}<template v-if="s.startedBy"> · {{ s.startedBy }}’s</template></span>
+                <span :class="s.waiting > 0 && 'text-idle-text'">· {{ sandboxState(s) }}</span>
+              </div>
+              <!-- its runner's version (its image's build) under it, as the pool's is under the pool -->
+              <RunnerVersionLine v-if="s.version" :version="s.version" :host="p.host" no-advice class="pl-4" data-testid="sandbox-runner-version" />
             </li>
           </ul>
+          <p v-for="a in imageAdvice(p)" :key="a.image" class="mt-1.5 mb-0 ml-[26px] flex items-start gap-2 rounded-btn bg-idle/10 px-2.5 py-2 text-[12.5px] text-muted" data-testid="sandbox-image-advice">
+            <TriangleAlert :size="13" class="mt-[3px] shrink-0 text-idle-text" aria-hidden="true" />
+            <span>{{ a.before }}<code v-if="a.after || a.image" class="font-mono text-[11.5px]">{{ a.image }}</code>{{ a.after }}</span>
+          </p>
           <template v-if="p.offlineSince">
             <p v-if="p.sandboxes.length" class="mt-2 mb-0 ml-[26px] flex items-start gap-2 rounded-btn bg-idle/10 px-2.5 py-2 text-[12.5px] text-muted" data-testid="pool-why">
               <Clock :size="13" class="mt-[3px] shrink-0 text-idle-text" aria-hidden="true" />
