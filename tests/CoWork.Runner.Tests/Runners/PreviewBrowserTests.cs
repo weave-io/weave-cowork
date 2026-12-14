@@ -109,6 +109,24 @@ public sealed class PreviewBrowserTests : IAsyncDisposable
         Assert.True(button.Png!.Length < whole.Png!.Length / 4, $"{button.Png.Length} vs {whole.Png.Length}");
     }
 
+    [LinuxFact]
+    public async Task OnAPersonsMachineWithoutABrowser_ItSaysWhichMachineNeedsOne()
+    {
+        // the shop is served by this process, so the workspace is where this process runs: its port passes the check
+        var page = await PreviewBrowser.Act(new PreviewAct(7, Port, "/", "read"), Directory.GetCurrentDirectory(), harnessPid: null, sandbox: false, _ => { },
+            machine: "alex-laptop", findChromium: () => null);
+
+        Assert.Equal("Preview's actions need Chrome or Chromium on alex-laptop: install one, or set COWORK_CHROMIUM to its path.", page.Problem);
+    }
+
+    [Fact]
+    public async Task InASandboxWithoutABrowser_ItSaysWhichImageHasOne()
+    {
+        var page = await PreviewBrowser.Act(new PreviewAct(7, Port, "/", "read"), workspace: null, harnessPid: null, sandbox: true, _ => { }, findChromium: () => null);
+
+        Assert.Equal("This sandbox's image has no browser for Preview's actions: an admin gives the agent the -browser image (deploy/sandbox/build.sh --browser).", page.Problem);
+    }
+
     [Fact]
     public async Task OnAPersonsMachine_APortNotServedFromTheWorkspace_IsRefused()
     {
