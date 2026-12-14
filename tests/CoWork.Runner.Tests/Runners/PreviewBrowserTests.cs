@@ -9,8 +9,8 @@ namespace CoWork.Runner.Tests.Runners;
 
 /// <summary>Preview's actions in the runner: a real headless Chromium against a small shop on loopback, as a sandbox's runner does it (its
 /// loopback is the thread's own). Reading gives the page's title, address, text, links and buttons; clicking by words or selector gives the page
-/// after; a screenshot is a PNG.</summary>
-public sealed class PreviewBrowserTests : IAsyncDisposable
+/// after; a screenshot is a PNG. The browser has started once before the first test (<see cref="ABrowserStartedOnce"/>).</summary>
+public sealed class PreviewBrowserTests : IClassFixture<ABrowserStartedOnce>, IAsyncDisposable
 {
     readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     readonly CancellationTokenSource _stop = new();
