@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Writing together · how it fits, and the decisions</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+:root {
+  --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a;
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b; --queued-text: #9F78F8; --complete-text: #4F8FF7;
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --main-bg: #F3F2EF; --panel-bg: #ffffff; --card-bg: #ffffff;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304; --queued-text: #6d28d9; --complete-text: #2159D4;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14.5px/1.6 var(--sans); }
+a { color: var(--accent-text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; }
+.bar { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 980px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 3px 12px; border-radius: 999px; font: 13px var(--sans); color: var(--muted); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font-weight: 500; }
+main { max-width: 980px; margin: 0 auto; padding: 20px 20px 80px; }
+h2 { font-size: 19px; margin: 36px 0 8px; }
+h2:first-child { margin-top: 8px; }
+h3 { font-size: 15px; margin: 0 0 4px; }
+p { margin: 0 0 10px; }
+.muted { color: var(--muted); }
+.one { font-size: 16px; max-width: 760px; }
+.layers { display: grid; gap: 8px; margin: 14px 0; }
+.layer { border: 1px solid var(--border); background: var(--panel-bg); border-radius: 10px; padding: 12px 14px; display: grid; grid-template-columns: 150px minmax(0,1fr); gap: 4px 16px; }
+.layer .k { font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--accent-text); padding-top: 2px; }
+.layer p { margin: 0; font-size: 13.5px; }
+.layer p + p { margin-top: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 8px 0; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+th { font-size: 12px; font-weight: 600; color: var(--muted); }
+.tw { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-bg); }
+.tw table { margin: 0; }
+.tw tr:last-child td { border-bottom: 0; }
+.ev { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; margin: 10px 0; }
+.evc { border-radius: 10px; padding: 10px 12px; font-size: 13px; border: 1px solid var(--border); background: var(--panel-bg); }
+.evc b { display: block; font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; margin-bottom: 4px; }
+.evc ul { margin: 0; padding-left: 16px; }
+.evc.cmd b { color: var(--complete-text); } .evc.evt b { color: var(--idle-text); } .evc.view b { color: var(--running-text); } .evc.auto b { color: var(--queued-text); }
+.tension { border-left: 3px solid var(--idle); padding: 6px 12px; background: color-mix(in srgb, var(--idle) 7%, transparent); border-radius: 0 8px 8px 0; font-size: 13.5px; margin: 8px 0; }
+.dec { border: 1px solid var(--border); background: var(--panel-bg); border-radius: 12px; padding: 14px 16px; margin: 12px 0; }
+.dec h3 { display: flex; gap: 8px; align-items: baseline; }
+.dec h3 .n { color: var(--muted); font-weight: 500; }
+.dec .q { font-size: 13.5px; color: var(--muted); margin: 0 0 10px; }
+.opts { display: grid; gap: 6px; }
+.opt { display: grid; grid-template-columns: 20px minmax(0,1fr); gap: 10px; text-align: left; border: 1px solid var(--border); background: var(--card-bg); border-radius: 9px; padding: 9px 12px; cursor: pointer; font: inherit; color: inherit; }
+.opt:hover { border-color: var(--border-strong); }
+.opt[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.opt .dot { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--border-strong); margin-top: 2px; display: grid; place-items: center; }
+.opt[aria-checked="true"] .dot { border-color: var(--accent); }
+.opt[aria-checked="true"] .dot::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.opt b { font-weight: 600; font-size: 13.5px; }
+.opt .rec { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); border-radius: 4px; padding: 0 6px; margin-left: 6px; vertical-align: 1px; }
+.opt small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.fact { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
+.fact b { color: var(--idle-text); font-weight: 600; }
+.summary { position: sticky; bottom: 0; margin-top: 20px; border: 1px solid var(--border-strong); background: var(--card-bg); border-radius: 12px; padding: 10px 14px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.summary .picks { font-family: var(--mono); font-size: 12.5px; }
+ul.plain { margin: 6px 0 10px; padding-left: 18px; }
+ul.plain li { margin: 3px 0; }
+@media (max-width: 720px) {
+  .layer { grid-template-columns: 1fr; }
+  .ev { grid-template-columns: 1fr 1fr; }
+  main { padding: 14px 16px 80px; }
+}
+</style>
+</head>
+<body>
+<div class="bar"><div class="in">
+  <h1>Writing together · how it fits, and the decisions</h1>
+  <a href="writing-together.html">← The prototype</a>
+  <div class="seg" role="group" aria-label="Theme"><button data-theme-btn="dark" aria-pressed="true">Dark</button><button data-theme-btn="light" aria-pressed="false">Light</button></div>
+</div></div>
+<main>
+<p class="muted" style="margin:0 0 4px"><b style="color:var(--running-text)">Decided 14 December 2026:</b> all eleven recommendations. The planned change is <code>proposals/writing-together.c4</code>, its board <code>event-model/writing-together.html</code>.</p>
+<h2>In one line</h2>
+<p class="one">A <b>Document</b> canvas kind that people and agents write in at the same time, with everyone's cursor and selection in their colour, and <b>follow</b>: your view goes where someone else's goes, within a document and across the thread's canvases. Documents can start in CoWork, from an artifact, from a file in a repository, or from an issue in Linear or GitHub, and are saved back where they came from.</p>
+<p class="muted">Demo sentence for the first slice: <i>Rosa and Sam write the split payments spec in a thread while researcher adds edge cases as suggestions; Alex clicks Rosa's face and follows her from the spec to the rollout plan and back.</i></p>
+
+<h2>Three layers, so it's a foundation and not one editor</h2>
+<div class="layers">
+  <div class="layer"><span class="k">1 · Presence and follow</span><div><p>The canvas host knows who has which canvas open and where they are in it (a position each canvas kind reports: a caret, a scroll position, a step). Faces in the canvas header, dots on the tabs, pills at the edges, ticks in the scrollbar, and follow, which moves your tab and scroll to theirs.</p><p class="muted">Works on <b>every</b> canvas kind, the ones built today included (Plan, Preview, Changes, artifacts), because it lives in the host, not the kind. Presence is never stored: it's a view kept in memory, like who's in a call.</p></div></div>
+  <div class="layer"><span class="k">2 · Shared state</span><div><p>A canvas kind can declare its state <b>shared</b>: instead of a JSON Patch that's refused when it's stale (today's rule, right for a plan, wrong for two people typing in one sentence), its state is a CRDT document that merges everyone's edits. The server relays changes between browsers and agents and records them.</p><p class="muted">Built-in kinds first; later a canvas package can declare it too and get the shared document through the canvas SDK (decision 9), so a whiteboard or a table package is multiplayer without its own server.</p></div></div>
+  <div class="layer"><span class="k">3 · The Document kind</span><div><p>The first kind built on layer 2: rich text that reads and writes Markdown, and code with its language. One editor per file type, chosen the way the artifact canvas picks a viewer.</p><p class="muted">Its <b>source</b> says where it lives and where saving goes: CoWork, an artifact, a repository file (commit to a branch through the git proxy), a Linear or GitHub issue (save the description through the connection).</p></div></div>
+</div>
+
+<h2>What others do</h2>
+<div class="tw"><table>
+<tr><th>Product</th><th>Presence</th><th>Follow</th></tr>
+<tr><td>Google Docs</td><td>Faces in the header, named carets that show their name while typing</td><td>Clicking a face jumps to their cursor once; it doesn't keep following</td></tr>
+<tr><td>Figma</td><td>Faces, named pointers</td><td>Click a face to follow (a coloured frame round the view) until you move; "Spotlight" asks everyone to follow you</td></tr>
+<tr><td>VS Code Live Share</td><td>Named cursors per file</td><td>Follow a participant across files; "Focus participants" asks everyone to follow you</td></tr>
+<tr><td>Zed</td><td>Collaborators' cursors per file</td><td>Follow a collaborator across files, and follow the agent as it edits</td></tr>
+</table></div>
+<p class="muted" style="margin-top:8px">The prototype takes Figma's and Live Share's follow (it keeps following until you scroll, click, type or press Esc, and crosses canvases the way Live Share crosses files) and Zed's idea that you can follow an agent too.</p>
+
+<h2>How it fits CoWork</h2>
+<div class="tw"><table>
+<tr><th>Context</th><th>What it gets</th></tr>
+<tr><td><b>Artifacts</b></td><td>The Document kind; shared state for kinds that declare it; documents' streams (<code>canvas-{id}</code>, as today); suggestions; named versions. An artifact opened as a document saves as the artifact's next version.</td></tr>
+<tr><td><b>Conversation</b></td><td>Nothing new in posts. The live hub carries presence (who's on which canvas, where) to the people who see the thread, as it carries voice presence.</td></tr>
+<tr><td><b>Connections</b></td><td>Sources: reading a repository file and committing to a branch go through the git proxy; reading and saving an issue go through the tool gateway; both check the project's standing access or an ask. CoWork is the author and names who edited.</td></tr>
+<tr><td><b>Agents</b></td><td>Tools: <code>cowork_doc_read</code> (the text and who's in it), <code>cowork_doc_edit</code> and <code>cowork_doc_suggest</code>, which name the text to change (a quote with what's around it), never character offsets, so an agent's edit lands right while people type. Agents show as members with a caret; people can follow them.</td></tr>
+<tr><td><b>Runners, Sandboxing</b></td><td>Nothing. Agents edit through CoWork's tools, not inside the sandbox.</td></tr>
+</table></div>
+<p class="muted" style="margin-top:8px">Nothing vendor-specific in the server: Linear and GitHub are connection kinds that know how to read and write an issue's body; the Document kind asks the connection, as the canvas protocol asks a canvas service.</p>
+
+<h2>The event model, first sketch</h2>
+<div class="ev">
+  <div class="evc cmd"><b>Commands</b><ul><li>Open document (from a source)</li><li>Edit document</li><li>Suggest change</li><li>Accept / Reject suggestion</li><li>Name version</li><li>Write back to source</li><li>Note outside change</li></ul></div>
+  <div class="evc evt"><b>Events</b>, in <code>canvas-{id}</code><ul><li>DocumentOpened (source, its revision)</li><li>DocumentEdited (a batch of changes, by whom)</li><li>SuggestionMade, SuggestionAccepted, SuggestionRejected</li><li>DocumentVersionNamed</li><li>DocumentWrittenBack, WriteBackFailed</li><li>SourceChanged</li></ul></div>
+  <div class="evc view"><b>Views</b><ul><li>Document text (canvas, card, agents' read)</li><li>Open suggestions</li><li>Documents behind their source</li><li>Presence: in memory, never stored</li></ul></div>
+  <div class="evc auto"><b>Automations</b><ul><li>Check sources: whenever a document from outside is open, ask its connection for the source's revision (or take its webhook), producing Note outside change</li></ul></div>
+</div>
+<div class="tension"><b>Tension:</b> keystrokes aren't decisions. A CRDT change is accepted whatever the state, so "Edit document" refuses almost nothing, and recording every keystroke as an event would make millions. Decision 2 batches them; the stream then holds facts at the grain people talk about ("Rosa edited Rounding at 10:46").</div>
+<div class="tension"><b>Tension:</b> follow and presence are about people's attention, not the document. They stay out of the stream on purpose; nobody can look back at where someone was.</div>
+
+<h2>Decisions</h2>
+<p class="muted">Each has a recommendation already picked. Change any you disagree with; the bar at the bottom sends them all.</p>
+<div id="decs"></div>
+<div class="summary"><span>Your picks:</span><span class="picks" id="picks"></span></div>
+</main>
+
+<script>
+const D = [
+  { id: 1, t: 'How edits merge', q: 'Two people typing in the same sentence need their edits merged, not refused. Today a canvas change carries the version it expects and a stale one gets 409.', o: [
+    ['A', 'A CRDT (Yjs): browsers merge, the server relays and records', 'The common choice: ready editors for rich text (ProseMirror, Tiptap) and code (CodeMirror 6), presence included. The server reads and changes documents for agents with Yjs\'s Rust core through its .NET bindings.', true],
+    ['B', 'Operational transform, with the server deciding', 'The server is the one authority, like Google Docs. We\'d write and maintain the transforms ourselves in C#, for rich text and code: months, and easy to get subtly wrong.'],
+    ['C', 'Keep JSON Patch with versions', 'Nothing new to build, but a person typing loses to anyone else who typed first. Not workable for writing together.'],
+    ['D', 'A canvas service holds the documents', 'Keeps CRDT code out of the server, but every document then depends on a separate process being up, and agents\' reads go through it.'],
+  ], fact: '<b>Not tried yet:</b> Yjs\'s .NET bindings (YDotNet) on .NET 10, Linux x64. Trying it is the first thing the build does; if it fails, the server keeps documents opaque and a small helper reads them for agents.' },
+  { id: 2, t: 'What gets recorded as an event', q: 'CoWork is event-sourced; a document changes many times a second.', o: [
+    ['A', 'Batches: one DocumentEdited per author every couple of seconds while they type', 'Who wrote what, at a grain people talk about; a crash loses at most a few seconds. Streams are compacted into a snapshot now and then.', true],
+    ['B', 'Every change as its own event', 'Exact replay, millions of events per busy document, slow projections.'],
+    ['C', 'Only snapshots, when someone names a version', 'Smallest, but who wrote what between versions is lost, and so is unsaved work in a crash.'],
+  ] },
+  { id: 3, t: 'How agents change a document', q: 'Agents are members and can write in a document.', o: [
+    ['A', 'Suggestions by default; a person can let an agent write directly in one document', 'People stay in charge of what the document says; an agent asked to draft can be let loose. Accepting is anyone who may edit.', true],
+    ['B', 'Always directly, each change undoable by author', 'Fastest, but an agent can rewrite a paragraph someone is reading.'],
+    ['C', 'Always suggestions', 'Safest, and tiring when you asked the agent to write the whole thing.'],
+  ] },
+  { id: 4, t: 'How far follow reaches', q: 'Following Rosa: where does it take you?', o: [
+    ['A', 'Across the thread\'s canvases: her tab, and where she is in it', 'As in the prototype. Stays inside a thread you\'re already in, so nothing new is shared about where people are.', true],
+    ['B', 'Only within one canvas', 'Simpler; you lose her when she switches tabs.'],
+    ['C', 'Anywhere in CoWork: channels, threads, canvases', 'Most like being in the same room, and it shares where people are in the whole app with anyone who follows them.'],
+  ] },
+  { id: 5, t: '"Bring everyone here"', q: 'One person asks everyone in the canvas to follow them, for a walkthrough.', o: [
+    ['A', 'Yes, anyone, people only; each can stop at any time', 'As in the prototype (the ⋯ menu). Agents have no view to bring.', true],
+    ['B', 'Only during a call in the thread', 'Ties it to the moment it\'s most useful, and to calls in threads, which aren\'t built.'],
+    ['C', 'Not now', ''],
+  ] },
+  { id: 6, t: 'When the source changes while the document is open', q: 'Someone edits LUM-142 in Linear, or pushes to the branch, while people are writing here.', o: [
+    ['A', 'Say so, show the change, bring it in as an edit; saving waits until someone has looked', 'As in the prototype. Nothing outside is overwritten silently.', true],
+    ['B', 'The last save wins', 'Simple; silently undoes someone\'s work in Linear or GitHub.'],
+    ['C', 'Close the document and open it afresh', 'Safe, and loses what people had written here.'],
+  ] },
+  { id: 7, t: 'Word files (.docx)', q: 'Word has text boxes, tracked changes, complex tables and fonts that rich text can\'t keep.', o: [
+    ['A', 'Read only for now (the artifact viewer); later an import that lists what it couldn\'t keep, with .docx export', 'Honest about what we can do; no one loses formatting by accident.', true],
+    ['B', 'Import and edit from the start', 'Useful sooner, and every round trip loses something.'],
+    ['C', 'Never', ''],
+  ] },
+  { id: 8, t: 'Google Docs and Notion pages', q: 'They have their own live editing and their own presence.', o: [
+    ['A', 'Read only here: a document card, the text for agents; people edit in their own app', 'No fight between two live editors over one document.', true],
+    ['B', 'Edit here and write back through their APIs', 'Their APIs work in blocks, not characters; edits made there at the same time would clash with ours.'],
+  ] },
+  { id: 9, t: 'Shared state for canvas packages', q: 'Should an installed package (a whiteboard, a table) be able to declare shared state and get presence?', o: [
+    ['A', 'Yes, through the canvas SDK, after the first slice', 'The frame can\'t connect anywhere (its page sandbox), so the host relays the document and presence over postMessage. Makes the foundation everyone\'s.', true],
+    ['B', 'Built-in kinds only', 'Less to keep stable; packages stay single-player.'],
+  ] },
+  { id: 10, t: 'The order of the slices', q: 'What goes first.', o: [
+    ['A', '1: presence and follow on every canvas, and the Document kind in CoWork and from artifacts. 2: repository files. 3: Linear and GitHub issues.', 'The demo sentence works after slice 1; each source after it is one connection kind.', true],
+    ['B', 'Sources first: repository files and issues in slice 1', 'What people asked for sooner, but on a document model nobody has used yet.'],
+  ] },
+  { id: 11, t: 'New words', q: 'Proposed for AGENTS.md. "Document" was also proposed in the documents-and-connections idea (one per outside address); these meanings fit together.', o: [
+    ['A', 'Agree them as proposed', '<b>document</b>: a canvas kind people and agents write in together; one per source. <b>source</b>: where a document lives and saves to (CoWork, an artifact, a repository file, an issue). <b>presence</b>: who has a canvas open and where they are in it. <b>follow</b>: your view going where another member\'s goes. <b>suggestion</b>: a change someone proposes, which a person accepts or rejects. <b>shared state</b>: a canvas kind\'s state that merges everyone\'s edits.', true],
+    ['B', 'Change some (write which, instead of sending)', ''],
+  ] },
+]
+const pick = Object.fromEntries(D.map(d => [d.id, d.o.find(o => o[3])?.[0] || d.o[0][0]]))
+function render() {
+  document.getElementById('decs').innerHTML = D.map(d => `<section class="dec"><h3><span class="n">${d.id}.</span>${d.t}</h3><p class="q">${d.q}</p><div class="opts" role="radiogroup" aria-label="${d.t}">` +
+    d.o.map(o => `<button class="opt" role="radio" aria-checked="${pick[d.id] === o[0]}" data-d="${d.id}" data-o="${o[0]}"><span class="dot"></span><span><b>${o[0]}. ${o[1]}</b>${o[3] ? '<span class="rec">Recommended</span>' : ''}${o[2] ? `<small>${o[2]}</small>` : ''}</span></button>`).join('') +
+    `</div>${d.fact ? `<p class="fact">${d.fact}</p>` : ''}</section>`).join('')
+  const s = D.map(d => d.id + pick[d.id]).join(' ')
+  document.getElementById('picks').textContent = s
+  const changed = D.filter(d => pick[d.id] !== (d.o.find(o => o[3])?.[0])).map(d => `${d.id}${pick[d.id]}`)
+  const summary = changed.length ? `Recommendations, except ${changed.join(', ')}` : 'All recommendations'
+  if (window.fleet && window.fleet.choose) window.fleet.choose(s, summary)
+}
+document.addEventListener('click', e => {
+  const o = e.target.closest('.opt'); if (o) { pick[o.dataset.d] = o.dataset.o; return render() }
+  const th = e.target.closest('[data-theme-btn]'); if (th) { document.documentElement.dataset.theme = th.dataset.themeBtn; document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', b === th)) }
+})
+render()
+window.addEventListener('load', () => setTimeout(render, 400))
+</script>
+</body>
+</html>
