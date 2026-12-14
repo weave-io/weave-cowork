@@ -76,7 +76,12 @@ public static class PreviewBrowser
             var session = (string)(await cdp.Send("Target.attachToTarget", new JsonObject { ["targetId"] = target, ["flatten"] = true }, null, cts.Token))["sessionId"]!;
             await cdp.Send("Page.enable", new JsonObject(), session, cts.Token);
             await cdp.Send("Emulation.setDeviceMetricsOverride", new JsonObject { ["width"] = Width, ["height"] = Height, ["deviceScaleFactor"] = 1, ["mobile"] = false }, session, cts.Token);
+            var frame = (string?)(await cdp.Send("Page.getFrameTree", new JsonObject(), session, cts.Token))["frameTree"]?["frame"]?["id"];
             var loaded = cdp.Next("Page.loadEventFired", session);
+            // the browser says when the page started and stopped loading (the page's own process sends the rest, so the two aren't in order
+            // with each other): the first page has loaded once both the page's load event and the browser's stop for it have come
+            var started = cdp.Next("Page.frameStartedLoading", session, e => (string?)e["frameId"] == frame);
+            var stopped = cdp.Next("Page.frameStoppedLoading", session, e => (string?)e["frameId"] == frame && started.IsCompleted);
             asked = true;
             var nav = await cdp.Send("Page.navigate", new JsonObject { ["url"] = url }, session, cts.Token);
             if ((string?)nav["errorText"] is { Length: > 0 } err) return new(false, $"Nothing answered at localhost:{r.Port}{path} ({err}).");
@@ -87,9 +92,10 @@ public static class PreviewBrowser
                 // a click that navigates loads a page; one that doesn't changes this one: either way, read it once it has settled. A navigation
                 // the click asks for (a link asks before the click returns; a script may ask a moment later) is followed until the page's frame
                 // stops loading, as a page that loads, one that answers 204 and a download all end: read before then, it's a page half there.
-                var frame = (string?)nav["frameId"];
+                // The first page's stop comes first, so the next one is the navigation's, whichever of it and the ask the browser sends first.
+                await stopped.WaitAsync(cts.Token);
                 var navigating = cdp.Next("Page.frameRequestedNavigation", session, e => (string?)e["frameId"] == frame);
-                var settled = cdp.Next("Page.frameStoppedLoading", session, e => (string?)e["frameId"] == frame && navigating.IsCompleted);
+                var settled = cdp.Next("Page.frameStoppedLoading", session, e => (string?)e["frameId"] == frame);
                 var clicked = await Eval(cdp, session, $"({Js.Find})({JsonSerializer.Serialize(r.Target)})", cts.Token);
                 if (clicked is not JsonValue v || !v.TryGetValue<bool>(out var ok) || !ok)
                     return await Reading(cdp, session, cts.Token) with { Ok = false, Problem = $"There's nothing on the page that \"{r.Target}\" names. Its links and buttons are below." };
