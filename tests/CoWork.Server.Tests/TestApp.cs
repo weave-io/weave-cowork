@@ -229,13 +229,32 @@ public sealed class FakeRunner : IAsyncDisposable
         return f;
     }
 
-    public async Task Connect()
+    /// <summary>Connects over long polling, which is quick to set up in tests. Every poll is a request of its own that shows the runner token, so a
+    /// runner whose token was just revoked can be refused before it hears "Revoked": wait for that with <see cref="ConnectOverWebSockets"/>.</summary>
+    public Task Connect() => Connect(webSockets: false);
+
+    /// <summary>Connects over a WebSocket, as the real runner does (its token is shown once, when the socket opens, and anything the server says
+    /// afterwards reaches it).</summary>
+    public Task ConnectOverWebSockets() => Connect(webSockets: true);
+
+    private async Task Connect(bool webSockets)
     {
         Conn = new HubConnectionBuilder().WithUrl(new Uri(_app.Server.BaseAddress, "/hubs/runner"), o =>
         {
             o.HttpMessageHandlerFactory = _ => _app.Server.CreateHandler();
             o.Headers["Authorization"] = "Bearer " + Token; o.Headers["X-Cowork-Host"] = "testbox";
-            o.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.LongPolling;
+            if (webSockets)
+            {
+                o.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.WebSockets;
+                o.SkipNegotiation = true;
+                o.WebSocketFactory = (context, ct) =>
+                {
+                    var ws = _app.Server.CreateWebSocketClient();
+                    ws.ConfigureRequest = r => { r.Headers["Authorization"] = "Bearer " + Token; r.Headers["X-Cowork-Host"] = "testbox"; };
+                    return new ValueTask<System.Net.WebSockets.WebSocket>(ws.ConnectAsync(context.Uri, ct));
+                };
+            }
+            else o.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.LongPolling;
         }).Build();
         Conn.On<DeliverMessage>("Deliver", m => Delivered.Writer.TryWrite(m));
         Conn.On<PermissionAnswerMsg>("PermissionAnswer", m => Answers.Writer.TryWrite(m));
