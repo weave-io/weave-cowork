@@ -43,7 +43,7 @@ public class RunnerTokenTests
         using var app = new TestApp();
         var alex = await app.Setup();
         await using var runner = await FakeRunner.Enrol(app, alex, "reviewer");
-        await runner.Connect();
+        await runner.ConnectOverWebSockets();
 
         (await alex.Http.DeleteAsync($"/api/agents/{runner.AgentId}")).EnsureSuccessStatusCode();
 
@@ -60,7 +60,7 @@ public class RunnerTokenTests
         await using var runner = await FakeRunner.Enrol(app, alex, "reviewer");
         using var removal = RemoveTheAgentAsItsRunnerConnects(app, runner.AgentId, alex.Id);
 
-        await runner.Connect();
+        await runner.ConnectOverWebSockets();
 
         await runner.Revoked.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
