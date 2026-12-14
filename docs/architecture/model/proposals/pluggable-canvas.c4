@@ -30,6 +30,9 @@
 // Slice 5, part 1 is applied (14 December 2026): Request action, Start action, Record action outcome, Actions to run, Run action (with Raise ask,
 // which is the Ask contract) and cowork_canvas_act, in contexts/artifacts.c4 and cowork.c4. An action's facts are in its own stream,
 // canvas-action-{id}, not in canvas-{id}: a canvas's version stays the version of its state, so an action never moves it.
+// Slice 5, part 2 is applied (14 December 2026): the canvas hub (Enrol canvas service, Connect canvas service, Canvas service grace, Canvas
+// services), service kinds, the canvas service and the outside system it shows, and the canvas protocol, in contexts/artifacts.c4 and cowork.c4.
+// Actions to run doesn't follow CanvasServiceConnected: Run action wakes on it and asks whether the service is connected (in memory, as for pools).
 // Slices: 1 registries in place of the kind switches (artifacts behind them); 2 canvases with their own streams, the cowork_canvas_* tools,
 // frame kinds, the canvas SDK and Plan (moved here from 3 on 13 December 2026, so slice 2 has a real demo); 3 installing and enabling
 // canvas packages, Diagram, and the custom Board; 4 Changes and Preview (the runner's workspace view); 5 the canvas protocol and service kinds.
@@ -61,64 +64,19 @@ diff pluggableCanvas 'Pluggable canvas' {
 
     // ── Artifacts: canvases' actions are built (slice 5, part 1): Request action, Start action, Record action outcome, Actions to run, Run action ──
 
-    extend cowork.artifacts {
-      canvasHub = part 'Canvas hub' {
-        #proposed
-        description '/hubs/canvas: where canvas services connect out, with a token stored only as a hash, like /hubs/pool. What a service says comes in as commands (slice 5)'
-        connectService = part 'Connect canvas service' {
-          #proposed #command
-          description 'its token is valid and what it declares matches its installed package; or a disconnect. In canvas-service-{id}'
-        }
-        serviceGrace = part 'Canvas service grace' {
-          #proposed #automation
-          description 'like a pool’s: gone longer than 30 s, it is offline, and so are its kinds'
-        }
-      }
-    }
-    // the canvas registry, its built-in Artifact kind (slice 1) and frame kinds (slice 2) are built; Changes and Preview join the built-in kinds in slice 4
-    extend cowork.artifacts.canvasRegistry {
-      serviceKinds = part 'Service kinds' {
-        #proposed
-        description 'ServiceCanvas(manifest): checks against the schemas; Act() goes to the canvas service (slice 5)'
-      }
-    }
-
-    // ── Outside CoWork ──
-    canvasService = external 'Canvas service' {
-      #proposed
-      description 'a canvas package’s own process: answers Open and Act, pushes state; its credentials never reach CoWork, the frame or the agent (slice 5)'
-    }
-    canvasOutside = external 'Outside system' {
-      #proposed
-      description 'what a canvas service shows: a forge, a tracker, a document app'
-    }
+    // ── The canvas hub, service kinds and the canvas service are built (slice 5, part 2) ──
 
     // Screens send commands and read views
 
     // Commands produce events
-    cowork.artifacts.canvasHub.connectService -> cowork.events 'CanvasServiceConnected, CanvasServiceDisconnected, in canvas-service-{id}'
-    cowork.artifacts.canvasHub.serviceGrace -> cowork.events 'CanvasServiceWentOffline'
 
     // Events build views
-    cowork.events.inlineProjections -> cowork.artifacts.canvases.actionsToRun 'CanvasServiceConnected, CanvasServiceWentOffline'
-    cowork.events.inlineProjections -> cowork.artifacts.canvasKinds 'CanvasServiceConnected, CanvasServiceWentOffline'
 
     // Automations work through views and send commands
-    cowork.artifacts.canvases.startAction -> cowork.artifacts.canvasHub 'Act, to the canvas service'
-    cowork.artifacts.canvasHub.serviceGrace -> cowork.artifacts.canvasKinds 'services gone longer than 30 s'
     cowork.artifacts.canvasRegistry.builtinKinds -> cowork.artifacts.artifactList 'Artifact: its versions and signed addresses'
 
     // CoWork tools: commands and views for agents
 
-    // An outside system's messages become commands
-    canvasService -[contract]-> cowork.artifacts.canvasHub 'canvas protocol' {
-      technology 'SignalR /hubs/canvas; connects out with a token stored as a hash, like the pool protocol (CoWork.Contracts)'
-      description 'service → server: Declare(manifests), Outcome { canvasId, requestId, outcome }, PushState { canvasId, patch, ifVersion }. Server → service: Open { canvasId, input, by } → state; Act { canvasId, requestId, action, input, by, onBehalfOf }; Close { canvasId }. Versioned, with a feature flag.'
-    }
-    canvasService -> cowork.artifacts.canvasHub.connectService 'Declare, or its connection drops: Connect canvas service'
-    cowork.artifacts.canvasHub -> cowork.artifacts.canvases.recordOutcome 'Outcome: Record action outcome'
-    cowork.artifacts.canvasHub -> cowork.artifacts.canvases.changeState 'PushState: Change canvas state'
-    canvasService -> canvasOutside 'with its own tokens'
   }
 
   views {
