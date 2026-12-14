@@ -351,7 +351,7 @@ public sealed class AcpAdapter : IAsyncDisposable
     {
         static string? Str(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
         if (Str(u["rawOutput"]) is { } direct) return direct;
-        if (Str(u["rawOutput"]?["output"]) is { } o) return o;
+        if (Str((u["rawOutput"] as JsonObject)?["output"]) is { } o) return o;
         if (Str(u["content"]) is { } cs) return cs;
         if (u["content"] is JsonArray arr)
         {
@@ -368,7 +368,8 @@ public sealed class AcpAdapter : IAsyncDisposable
     /// </summary>
     public static string? Called(JsonNode u)
     {
-        if (u["rawOutput"]?["metadata"]?["toolCalls"] is not JsonArray { Count: > 0 } calls) return null;
+        // rawOutput is an object only for some harnesses: Claude Code's adapter (claude-agent-acp 0.117.1) sends the tool's text as a string
+        if ((u["rawOutput"] as JsonObject)?["metadata"]?["toolCalls"] is not JsonArray { Count: > 0 } calls) return null;
         var names = calls.Select(c =>
         {
             var tool = (string?)c?["tool"]; if (string.IsNullOrEmpty(tool)) return null;
@@ -389,7 +390,7 @@ public sealed class AcpAdapter : IAsyncDisposable
         var kind = (string?)u["kind"];
         // OpenCode 2.4.1 runs MCP tools through a code tool: the row is "execute" and the calls are in rawInput.code, as
         // `tools.<server>.<tool>({ … })`. Name them: "cowork_read_channel #checkout-app".
-        if (u["rawInput"]?["code"] is JsonValue cv && cv.TryGetValue<string>(out var code) && McpCall.Matches(code) is { Count: > 0 } calls)
+        if ((u["rawInput"] as JsonObject)?["code"] is JsonValue cv && cv.TryGetValue<string>(out var code) && McpCall.Matches(code) is { Count: > 0 } calls)
             return string.Join(", ", calls.Select(c =>
             {
                 // its arguments: the quoted strings after it, up to the next call (a summary may hold brackets of its own)

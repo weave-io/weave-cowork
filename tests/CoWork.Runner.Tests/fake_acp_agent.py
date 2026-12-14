@@ -3,6 +3,8 @@
 # prompt text containing PERMISSION makes it ask for permission and report the outcome; ECHO makes it echo the prompt.
 # SERVE:<file> starts a program that listens on a port, in a session of its own (as OpenCode runs a dev server), and writes
 # "<pid> <port>" of it to <file>; QUIT makes the harness exit by itself in the middle of the turn, as a crash would.
+# CLAUDE_READ replays the updates Claude Code's ACP adapter (@agentclientprotocol/claude-agent-acp 0.117.1) sent for one Read, as captured
+# on 14 Dec 2026: a bare pending tool_call, an update with the detail, one with only _meta, then the completion, whose rawOutput is a string.
 import json, subprocess, sys, time
 
 PROGRAM = r"""
@@ -61,6 +63,18 @@ for line in sys.stdin:
             upd({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": " ".join(n + "=" + os.environ.get(n, "-") for n in names)}})
         elif "MCPS" in text:                   # the MCP servers the session was given
             upd({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": json.dumps(mcps.get(sid))}})
+        elif "CLAUDE_READ" in text:
+            path = os.path.join(cwds[sid], "src/refunds.ts")
+            upd({"_meta": {"claudeCode": {"toolName": "Read"}}, "toolCallId": "toolu_01ABC", "sessionUpdate": "tool_call", "name": "Read", "rawInput": {},
+                 "status": "pending", "title": "Read File", "kind": "read", "content": [], "locations": []})
+            upd({"_meta": {"claudeCode": {"toolName": "Read"}}, "toolCallId": "toolu_01ABC", "sessionUpdate": "tool_call_update",
+                 "rawInput": {"file_path": path}, "title": "Read src/refunds.ts", "locations": [{"path": path, "line": 1}]})
+            upd({"_meta": {"claudeCode": {"toolResponse": {"type": "text", "file": {"filePath": path, "content": "export function refundLine() {}\n", "numLines": 2,
+                 "startLine": 1, "totalLines": 2}}, "toolName": "Read"}}, "toolCallId": "toolu_01ABC", "sessionUpdate": "tool_call_update"})
+            upd({"_meta": {"claudeCode": {"toolName": "Read"}}, "toolCallId": "toolu_01ABC", "sessionUpdate": "tool_call_update", "status": "completed",
+                 "rawOutput": "1\texport function refundLine() {}\n2\t",
+                 "content": [{"type": "content", "content": {"type": "text", "text": "```\n1\texport function refundLine() {}\n```"}}]})
+            upd({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "It is called refundLine."}})
         elif "ECHO" in text:
             upd({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "ECHO[" + text + "]" + ("LOADED:" + sid if sid in loaded else "")}})
         else:
