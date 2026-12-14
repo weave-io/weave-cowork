@@ -38,7 +38,8 @@ export function accessLine(i: AccessItem): string {
 /** What an access ask's card says under its title: why, the level and for how long, and through which connection. */
 export function accessAskWhy(meta: any): string {
   const d = meta?.details ?? {}
-  return [meta?.why ? `“${meta.why}”` : null, `${d.level ?? 'read'}, until this task ends`, d.through ? `as CoWork, through ${d.through}` : null].filter(Boolean).join(' · ')
+  const level = d.what ? `${d.level ?? 'read'} to ${d.what}` : d.level ?? 'read'
+  return [meta?.why ? `“${meta.why}”` : null, `${level}, until this task ends`, d.through ? `as CoWork, through ${d.through}` : null].filter(Boolean).join(' · ')
 }
 
 /** What an answered access ask says: who allowed it and for how long, or who denied it. */

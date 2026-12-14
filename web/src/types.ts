@@ -63,6 +63,8 @@ export interface AccessItem {
   endedBecause?: 'resolved' | 'disconnected' | null
   /** the branches it pushed through the git proxy, and for whom: "pushed cowork/482 at a1b2c3d, asked by Rosa" */
   pushed?: string[] | null
+  /** the connection kind's group: a repository host's (a repository) or a tool's (Linear · Checkout team) */
+  group?: 'repository-host' | 'tool' | string
 }
 export type SandboxState = 'waiting' | 'starting' | 'resuming' | 'running' | 'suspending' | 'suspended' | 'failed' | 'deleted' | 'deleting' | 'kept' | 'offline' | 'lost'
 /** One row of a sandbox's starting card, as the server wrote it. Text between backticks is code. */

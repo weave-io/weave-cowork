@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { GitBranch, Link2 } from 'lucide-vue-next'
+import { GitBranch, Link2, ListChecks } from 'lucide-vue-next'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import type { ThreadAgent } from '../../types'
 import { menuContentClass } from '@/components/ui/menu-classes'
@@ -24,8 +24,8 @@ const title = computed(() => `What ${agentNames.value.join(' and ')} can reach i
     <PopoverPortal>
       <PopoverContent align="start" :side-offset="6" :class="[menuContentClass, 'w-[min(400px,calc(100vw-24px))] p-1.5']" :aria-label="title" data-testid="access-list">
         <h4 class="m-0 mx-2 mt-1 mb-1.5 text-[12.5px] font-semibold text-muted">{{ title }}</h4>
-        <div v-for="(i, n) in items" :key="`${i.agent}:${i.resource}:${i.level}`" class="flex items-start gap-2.5 p-2" :class="n > 0 && 'border-t border-border'" :data-access="i.resource" :data-state="i.state">
-          <span class="grid size-[26px] shrink-0 place-items-center rounded-btn border border-border text-muted"><GitBranch :size="13" /></span>
+        <div v-for="(i, n) in items" :key="`${i.agent}:${i.resource}:${i.level}:${i.state}`" class="flex items-start gap-2.5 p-2" :class="n > 0 && 'border-t border-border'" :data-access="i.resource" :data-state="i.state">
+          <span class="grid size-[26px] shrink-0 place-items-center rounded-btn border border-border text-muted"><ListChecks v-if="i.group === 'tool'" :size="13" /><GitBranch v-else :size="13" /></span>
           <div class="min-w-0">
             <b class="block text-[13px] font-semibold [overflow-wrap:anywhere]" :class="i.state === 'ended' && 'text-muted line-through decoration-1'">{{ i.resource }}</b>
             <div class="text-[12px] text-muted" data-testid="access-why">{{ accessLine(i) }}</div>
