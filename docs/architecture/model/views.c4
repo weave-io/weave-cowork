@@ -5,7 +5,7 @@ views {
     title 'CoWork: the context map'
     description 'The nine bounded contexts and what passes between them. The web app talks to every context: drill into it, or open Contracts. Drill into any context.'
     include person, harness, cowork.web, cowork.tools
-    include cowork.identity, cowork.conversation, cowork.agents, cowork.projects, cowork.sandboxing, cowork.runners, cowork.artifacts, cowork.voice, cowork.connections
+    include cowork.identity, cowork.conversation, cowork.agents, cowork.projects, cowork.sandboxing, cowork.runners, cowork.artifacts, cowork.voice, cowork.connections, cowork.hosting
     include signInProvider, modelProvider, mediaServer, repoHost
     exclude * -> * where kind is crossing
     exclude cowork.web -> *
@@ -164,6 +164,12 @@ views {
   }
 
   // Runners
+  view hosting of cowork.hosting {
+    title 'Hosting'
+    description 'What this installation runs: its version (and, planned, its updater and updates).'
+    include *
+  }
+
   view runners of cowork.runners {
     title 'Runners'
     include *

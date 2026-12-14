@@ -1,5 +1,7 @@
 # Weave CoWork, self-hosted.
 #   docker compose -f deploy/docker-compose.yml up -d --build      (podman compose works too)
+# To have the app show which version it runs, give the build the commit and its date:
+#   COWORK_COMMIT=$(git rev-parse HEAD) COWORK_COMMIT_DATE=$(git log -1 --format=%cI) docker compose -f deploy/docker-compose.yml up -d --build
 # Sign-in: set COWORK_OIDC__AUTHORITY, COWORK_OIDC__CLIENTID and COWORK_OIDC__CLIENTSECRET (in deploy/.env) for your OpenID Connect
 # provider, with the redirect URL https://<your host>/signin-oidc registered there (see the README's "Sign-in").
 # Then open http://localhost:5880: the first person to arrive sets the server up and becomes its admin.
@@ -13,6 +15,9 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+      args:                        # which version this is (the server menu shows it); empty: "a build without a version"
+        COWORK_COMMIT: ${COWORK_COMMIT:-}
+        COWORK_COMMIT_DATE: ${COWORK_COMMIT_DATE:-}
     image: weave-cowork:local
     restart: unless-stopped
     ports:

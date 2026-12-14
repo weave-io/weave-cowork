@@ -1,4 +1,5 @@
 import { reactive, computed } from 'vue'
+import type { ServerVersion } from './version'
 import * as signalR from '@microsoft/signalr'
 import { get, post, ApiError } from './api'
 import { applyEvent } from './reducer'
@@ -13,6 +14,8 @@ import type { PrivateLine } from './refusals'
 export const store = reactive({
   phase: 'loading' as 'loading' | 'setup' | 'signin' | 'app',
   serverName: '',
+  /** which version of CoWork the server runs (version.ts); null until the bootstrap */
+  serverVersion: null as ServerVersion | null,
   /** How people sign in here: whether the server has a single sign-on provider, and whether it is a server from before one whose accounts had passwords. */
   auth: { sso: true, passwordAccounts: false },
   meId: 0,
@@ -113,6 +116,7 @@ export async function init() {
 export async function loadBootstrap() {
   const b = await get('/bootstrap')
   store.serverName = b.server.name
+  store.serverVersion = b.server.version ?? null
   store.meId = b.meId
   store.isAdmin = b.isAdmin
   store.pools = b.pools ?? null

@@ -125,6 +125,10 @@ a machine and invite a personal agent, or add a pool for team agents.
 docker compose -f deploy/docker-compose.yml up -d --build      # or: podman compose -f …
 ```
 
+To have the app show which version it runs (at the bottom of the server menu), give the build the commit it's built from:
+`COWORK_COMMIT=$(git rev-parse HEAD) COWORK_COMMIT_DATE=$(git log -1 --format=%cI) docker compose -f deploy/docker-compose.yml up -d --build`.
+A build from a git checkout (the single-host install, `dotnet run`) knows it by itself.
+
 The server listens on port 5880; its SQLite file is on the `cowork-data` volume, with the key ring (`keys/`) that encrypts its secrets. Set the three `COWORK_OIDC__…` settings
 (in `deploy/.env`, see Sign-in), open it, set it up, invite people.
 For HTTPS put it behind a reverse proxy: `deploy/docker-compose.yml` has a commented Caddy service and

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, AtSign, ScrollText, Search, Settings2, FolderPlus, Folder, Boxes, SlidersHorizontal, Shapes, Link2 } from 'lucide-vue-next'
+import { computed, ref } from 'vue'
+import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, AtSign, ScrollText, Search, Settings2, FolderPlus, Folder, Boxes, SlidersHorizontal, Shapes, Link2, Copy } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { searchShortcut } from '../search'
+import { versionForReport, versionLabel } from '../version'
 import { navOpen } from '../layout'
 import { store, me, openModal, signOut, memberById } from '../store'
 import { voice, leaveVoice, toggleMute } from '../voice'
@@ -34,6 +35,12 @@ const themeLabel = computed(() => selection.value === 'system' ? 'System' : them
 // the inbox: unread mentions, and requests (something only this person can do so an agent can take work it couldn't)
 const inbox = computed(() => store.unread.mentions + (store.unread.requests ?? 0))
 const inboxLabel = computed(() => [store.unread.mentions ? `${store.unread.mentions} unread mentions` : '', store.unread.requests ? `${store.unread.requests} waiting for you` : ''].filter(Boolean).join(', '))
+// which version of CoWork the server runs, for everyone at the bottom of the server menu; the copy is for a bug report
+const version = computed(() => versionLabel(store.serverVersion))
+const copied = ref(false)
+async function copyVersion() {
+  try { await navigator.clipboard.writeText(versionForReport(store.serverVersion)); copied.value = true; setTimeout(() => { copied.value = false }, 1500) } catch { /* not allowed on http */ }
+}
 </script>
 <template>
   <nav class="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Channels">
@@ -54,6 +61,11 @@ const inboxLabel = computed(() => [store.unread.mentions ? `${store.unread.menti
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-canvas-packages" @select="openModal('canvas-packages')"><Shapes />Canvas packages</DropdownMenuItem>
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-connections" @select="openModal('connections')"><Link2 />Connections</DropdownMenuItem>
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-server-settings" @select="openModal('server-settings')"><SlidersHorizontal />Server settings</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem class="gap-1.5 text-[12px] text-muted" data-testid="server-version" title="Copy the version, for a bug report" @select.prevent="copyVersion">
+          <span class="truncate">CoWork {{ version ?? 'build without a version' }}</span>
+          <span class="ml-auto flex items-center gap-1 text-[11.5px]" aria-live="polite"><template v-if="copied">Copied</template><Check v-if="copied" :size="13" /><Copy v-else :size="13" aria-label="Copy" /></span>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
 

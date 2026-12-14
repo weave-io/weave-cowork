@@ -35,6 +35,9 @@ public static partial class Api
 
     static long Me(HttpContext c) => long.Parse(c.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     static IResult Err(int status, string message) => Results.Json(new { error = message }, statusCode: status);
+    /// <summary>A version as the web app reads it: the commit, its short form, and the commit's date in unix milliseconds (null when the build
+    /// didn't know them).</summary>
+    static object VersionDto(BuildVersion v) => new { commit = v.Commit, shortCommit = v.ShortCommit, date = v.Date?.ToUnixTimeMilliseconds() };
 
     /// <summary>A request field that was renamed: a client still sending the old name is told the new one, rather than the field being
     /// dropped as unknown and the request going through without it. Null when the old name wasn't sent.</summary>
@@ -66,7 +69,7 @@ public static partial class Api
         });
 
         // ---- everything below needs a signed-in person ----
-        authed.MapGet("/bootstrap", (HttpContext ctx, Db db, RunnerRegistry runners, PoolRegistry pools, VoicePresence voice, VoiceOptions vo, IEventStore store) =>
+        authed.MapGet("/bootstrap", (HttpContext ctx, Db db, RunnerRegistry runners, PoolRegistry pools, VoicePresence voice, VoiceOptions vo, IEventStore store, BuildVersion version) =>
         {
             var me = Me(ctx);
             var position = store.Head();          // read first: a browser catches up from here, so nothing after it can be missed
@@ -86,10 +89,13 @@ public static partial class Api
             var projects = c.Query<ProjectRow>("SELECT * FROM projects ORDER BY name").Where(p => Access.CanSeeProject(c, p.Id, me))
                 .Select(p => new { id = p.Id, name = p.Name, about = p.About, role = Access.ProjectRole(c, p.Id, me), canEdit = Access.CanEditProject(c, p.Id, me) }).ToList();
             var presence = voice.Snapshot().Where(kv => visible.Contains(kv.Key)).ToDictionary(kv => kv.Key.ToString(), kv => kv.Value);
-            return Results.Ok(new { position, server = new { name = server }, meId = me, isAdmin, members, channels, projects,
+            return Results.Ok(new { position, server = new { name = server, version = VersionDto(version) }, meId = me, isAdmin, members, channels, projects,
                 voice = new { enabled = vo.Enabled, url = vo.Url }, voicePresence = presence,
                 pools = Sandboxes.PoolNotice(c, isAdmin) });          // admins: pools offline, none online, threads waiting (null for everyone else)
         });
+
+        // ---- which version this server is (Hosting): for everyone signed in, never before sign-in ----
+        authed.MapGet("/version", (BuildVersion version) => Results.Ok(VersionDto(version)));
 
         // ---- invite links (admin) ----
         authed.MapGet("/invites", (HttpContext ctx, Db db) =>
