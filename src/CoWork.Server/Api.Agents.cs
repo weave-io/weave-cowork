@@ -41,18 +41,22 @@ public static partial class Api
             }
             else if (string.IsNullOrWhiteSpace(b.AgentFolder)) return Err(400, "Add the agent folder it works in.");
             var code = Tokens.NewCode();
-            long id = 0; var taken = false;
+            long id = 0; var taken = false; var noProvider = false;
             store.Append(d =>
             {
                 taken = d.Scalar<int>("SELECT COUNT(*) FROM members WHERE handle=@handle", new { handle }) > 0;
                 if (taken) return Array.Empty<NewEvent>();
+                // a team agent's calls go to the model provider it names; one that names none gets the server's first (there may be none yet)
+                var provider = teamAgent ? b.ModelProviderId ?? d.Scalar<long?>("SELECT MIN(id) FROM model_providers WHERE removed=0") : null;
+                noProvider = b.ModelProviderId is { } named && d.Scalar<int>("SELECT COUNT(*) FROM model_providers WHERE id=@named AND removed=0", new { named }) == 0;
+                if (noProvider) return Array.Empty<NewEvent>();
                 id = d.NextId("members");
                 var created = new NewEvent($"agent-{id}", "AgentCreated", teamAgent
                     ? new
                     {
                         agentId = id, handle, displayName = string.IsNullOrWhiteSpace(b.DisplayName) ? handle : b.DisplayName.Trim(), ownerId = me,
                         about = b.About ?? "", instructions = b.Instructions ?? "", harnessCommand = cmd, workspace = (string?)null, recordToolOutput = false,
-                        placement = "pool", image = string.IsNullOrWhiteSpace(b.Image) ? Sandboxes.DefaultImage : b.Image.Trim(), model = b.Model!.Trim(),
+                        placement = "pool", image = string.IsNullOrWhiteSpace(b.Image) ? Sandboxes.DefaultImage : b.Image.Trim(), model = b.Model!.Trim(), modelProviderId = provider,
                     }
                     : (object)new
                     {
@@ -65,6 +69,7 @@ public static partial class Api
                 return new[] { created, new NewEvent($"agent-{id}", "EnrolmentCodeIssued", new { agentId = id, expiresAt = expires }, me, CausedByIndex: 0) };
             });
             if (taken) return Err(409, "That name is taken.");
+            if (noProvider) return Err(400, "That model provider isn't on this server.");
             await rt.ToAll("bootstrap-changed");
             if (teamAgent) return Results.Ok(new { agentId = id, handle, teamAgent = true });
             return Results.Ok(CodeResponse(ctx, id, code, handle));
@@ -78,7 +83,7 @@ public static partial class Api
             var m = Q.Member(c, id)!;
             return Results.Ok(new { id, handle = m.Handle, displayName = m.DisplayName, about = m.About ?? "", instructions = m.Instructions ?? "",
                 harnessCommand = string.Join(' ', JsonSerializer.Deserialize<string[]>(m.HarnessCommand!)!.Select(a => a.Any(char.IsWhiteSpace) ? $"\"{a}\"" : a)), agentFolder = m.AgentFolder,
-                placement = m.Placement, image = m.Image, model = m.Model,
+                placement = m.Placement, image = m.Image, model = m.Model, modelProviderId = m.IsTeamAgent ? ModelProviders.ForAgent(c, id).Provider?.Id : null,
                 recordToolOutput = c.ExecuteScalar<int>("SELECT record_tool_output FROM agents WHERE member_id=@id", new { id }) == 1 });
         });
 
@@ -96,12 +101,19 @@ public static partial class Api
                 teamAgent = Q.Member(c, id)!.IsTeamAgent;
             }
             if (!teamAgent && string.IsNullOrWhiteSpace(b.AgentFolder)) return Err(400, "Add the agent folder it works in.");
-            store.Append(new[] { new NewEvent($"agent-{id}", "AgentEdited", new
+            var noProvider = false;
+            store.Append(d =>
             {
-                agentId = id, displayName = string.IsNullOrWhiteSpace(b.DisplayName) ? null : b.DisplayName.Trim(), about = b.About ?? "", instructions = b.Instructions ?? "",
-                harnessCommand = cmd, workspace = b.AgentFolder?.Trim(), recordToolOutput = b.RecordToolOutput,
-                image = teamAgent ? b.Image?.Trim() : null, model = teamAgent ? b.Model?.Trim() : null,
-            }, me) });
+                noProvider = teamAgent && b.ModelProviderId is { } named && d.Scalar<int>("SELECT COUNT(*) FROM model_providers WHERE id=@named AND removed=0", new { named }) == 0;
+                if (noProvider) return Array.Empty<NewEvent>();
+                return new[] { new NewEvent($"agent-{id}", "AgentEdited", new
+                {
+                    agentId = id, displayName = string.IsNullOrWhiteSpace(b.DisplayName) ? null : b.DisplayName.Trim(), about = b.About ?? "", instructions = b.Instructions ?? "",
+                    harnessCommand = cmd, workspace = b.AgentFolder?.Trim(), recordToolOutput = b.RecordToolOutput,
+                    image = teamAgent ? b.Image?.Trim() : null, model = teamAgent ? b.Model?.Trim() : null, modelProviderId = teamAgent ? b.ModelProviderId : null,
+                }, me) };
+            });
+            if (noProvider) return Err(400, "That model provider isn't on this server.");
             await rt.ToAll("bootstrap-changed");
             return Results.Ok(new { ok = true });
         });

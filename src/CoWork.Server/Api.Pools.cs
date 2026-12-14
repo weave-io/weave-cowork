@@ -145,22 +145,25 @@ public static partial class Api
             return Results.Ok(new { runners = runnerRows, pools = poolRows });
         });
 
-        // Server settings: the model provider the gateway forwards to, and how long a sandbox may sit idle
+        // Server settings: the first model provider (as the screen before there were several shows it), and how long a sandbox may sit idle
         authed.MapGet("/settings/server", (HttpContext ctx, Db db, ServerSecrets secrets) =>
         {
             using var c = db.Open();
             if (!Access.IsAdmin(c, Me(ctx))) return Err(403, "Only admins can do that.");
             string? S(string k) => c.ExecuteScalar<string?>("SELECT value FROM settings WHERE key=@k", new { k });
+            var first = ModelProviders.Find(c, ModelProviderProjection.FirstProvider);
             var key = secrets.Read(c, ServerSecrets.ModelApiKey);          // whether there is one, never the key itself
             return Results.Ok(new
             {
-                models = new { kind = S("model_provider"), baseUrl = S("model_base_url") ?? "", hasKey = key.Value is not null, keyUnreadable = key.Unreadable,
+                models = new { kind = first?.Kind, baseUrl = first?.BaseUrl ?? "", hasKey = key.Value is not null, keyUnreadable = key.Unreadable,
                     copilotSignedIn = Gateway.CopilotGitHubToken() is not null },
                 sandboxes = new { idleSeconds = int.TryParse(S("sandbox_idle_seconds"), out var s) ? s : Sandboxes.DefaultIdleSeconds,
                     retentionSeconds = int.TryParse(S("sandbox_retention_seconds"), out var r) ? r : Sandboxes.DefaultRetentionSeconds },
             });
         });
 
+        // the one provider, as the screen before there were several sets it: provider 1 (ModelProviderSet, its stored name). Kept as an alias for
+        // a release; Server settings → Models now adds providers through /settings/models/providers.
         authed.MapPut("/settings/models", (ModelsBody b, HttpContext ctx, Db db, IEventStore store, ServerSecrets secrets) =>
         {
             var me = Me(ctx);

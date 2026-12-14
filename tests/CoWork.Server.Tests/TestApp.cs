@@ -447,6 +447,7 @@ public sealed class FakeUpstream : IAsyncDisposable
         b.Logging.ClearProviders();
         var app = b.Build();
         FakeUpstream? me = null;
+        app.MapGet("/v1/models", () => Microsoft.AspNetCore.Http.Results.Json(new { @object = "list", data = new[] { new { id = "claude-haiku-4.5", @object = "model" }, new { id = "gpt-5-mini", @object = "model" } } }));
         app.MapPost("/v1/chat/completions", async (Microsoft.AspNetCore.Http.HttpContext ctx) =>
         {
             var body = await new StreamReader(ctx.Request.Body).ReadToEndAsync();
