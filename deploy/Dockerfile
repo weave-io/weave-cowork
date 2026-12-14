@@ -21,6 +21,8 @@ RUN dotnet restore src/CoWork.Server/CoWork.Server.csproj
 COPY src/CoWork.Contracts/ src/CoWork.Contracts/
 COPY src/CoWork.Server/ src/CoWork.Server/
 COPY --from=web /src/src/CoWork.Server/wwwroot/ src/CoWork.Server/wwwroot/
+# the tool verbs the server shares with the web app (ToolTitles.cs embeds them)
+COPY web/src/components/threads/tool-verbs.json web/src/components/threads/
 # which version this is (Hosting): the build has no .git, so it's given the commit and its date (see docker-compose.yml)
 ARG COWORK_COMMIT=""
 ARG COWORK_COMMIT_DATE=""
