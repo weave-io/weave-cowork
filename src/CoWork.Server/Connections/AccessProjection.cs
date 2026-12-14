@@ -48,6 +48,21 @@ public sealed class AccessProjection : IInlineProjection
                 break;
             case "ConnectionRemoved":
                 x.Execute("UPDATE task_access SET connection_gone=1 WHERE connection_id=@c AND state IN ('asking','granted')", new { c = e.Long("connectionId") });
+                x.Execute("DELETE FROM standing_tools WHERE connection_id=@c", new { c = e.Long("connectionId") });
+                break;
+            // Standing access for tools: a project's tools, the teams a lead picked from the company's tool connections (Projects' events)
+            case "ProjectToolAdded":
+                x.Execute(@"INSERT OR REPLACE INTO standing_tools(project_id, connection_id, resource, name, resource_key, writes, added_by, added_at)
+                            VALUES (@p,@c,@r,@name,@key,@writes,@by,@at)",
+                    new { p = e.Long("projectId"), c = e.Long("connectionId"), r = e.Str("resource"), name = e.Str("name") ?? e.Str("resource"), key = e.Str("key"),
+                          writes = e.Bool("writes") ? 1 : 0, by = e.ActorId, at = e.OccurredAt });
+                break;
+            case "ProjectToolWritesChanged":
+                x.Execute("UPDATE standing_tools SET writes=@writes WHERE project_id=@p AND connection_id=@c AND resource=@r",
+                    new { p = e.Long("projectId"), c = e.Long("connectionId"), r = e.Str("resource"), writes = e.Bool("writes") ? 1 : 0 });
+                break;
+            case "ProjectToolRemoved":
+                x.Execute("DELETE FROM standing_tools WHERE project_id=@p AND connection_id=@c AND resource=@r", new { p = e.Long("projectId"), c = e.Long("connectionId"), r = e.Str("resource") });
                 break;
             // Standing access: a project's repositories (a repository on a host a connection kind serves; a folder on a machine is none)
             case "WorkspaceAdded" when e.Str("kind") == "repository" && GitAddress.Parse(e.Str("url")) is { } address:

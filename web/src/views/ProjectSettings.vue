@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, type Component } from 'vue'
-import { GitBranch, Folder, Plus, Settings2, Hash, Volume2, Lock, X, Menu, ShieldAlert, Pause, Play, FileText, FileDiff, Globe } from 'lucide-vue-next'
+import { GitBranch, Folder, Plus, Settings2, Hash, Volume2, Lock, X, Menu, ShieldAlert, Pause, Play, FileText, FileDiff, Globe, ListChecks } from 'lucide-vue-next'
 import { get, post, put, del, ApiError } from '../api'
 import { store, memberById, openModal } from '../store'
 import { isPhone, navOpen } from '../layout'
@@ -153,6 +153,44 @@ async function setStart(w: Settings['folders'][number], on: boolean) {
   try { await put(`/projects/${props.projectId}/folders/${w.id}/start`, { startsThreads: on }); savedStart.value = w.id }
   catch (e) { w.startsThreads = was; error.value = e instanceof ApiError ? e.message : 'Try again.' }
 }
+// the project's tools (Connections): teams a lead picks from the company's tool connections, its standing access for tools. Agents read them
+// without asking, and write without asking only where "Agents may write" is on; anything else is an ask
+interface ProjectTool { connectionId: number; resource: string; name: string; key: string | null; writes: boolean; kind: string | null; kindName: string | null; noun: string | null; through: string }
+interface ProjectToolsCard { canEdit: boolean; company: string; connections: number; tools: ProjectTool[] }
+interface AvailableTools { tools: { connectionId: number; resource: string; name: string; key: string | null; noun: string; connection: string; kindName: string; inProject: boolean }[]; errors: string[] }
+const tc = ref<ProjectToolsCard | null>(null), toolPicking = ref(false), availableTools = ref<AvailableTools | null>(null), savedTool = ref<string | null>(null)
+async function loadTools() { try { tc.value = await get(`/projects/${props.projectId}/tools`) } catch { /* the page says why when the project can't load */ } }
+onMounted(loadTools)
+watch(() => [store.projects, store.channels, store.members, props.projectId], loadTools)
+const toolKey = (t: { connectionId: number; resource: string }) => `${t.connectionId}:${t.resource}`
+const toolPath = (t: { connectionId: number; resource: string }) => `/projects/${props.projectId}/tools/${t.connectionId}/${encodeURIComponent(t.resource)}`
+async function addTool() {
+  toolPicking.value = true; availableTools.value = null
+  try { availableTools.value = await get(`/projects/${props.projectId}/tools/available`) } catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.'; toolPicking.value = false }
+}
+const pickTool = (t: AvailableTools['tools'][number]) => guard(async () => {
+  await post(`/projects/${props.projectId}/tools`, { connectionId: t.connectionId, resource: t.resource })
+  toolPicking.value = false; await loadTools()
+})
+async function setWrites(t: ProjectTool, on: boolean) {
+  error.value = ''; savedTool.value = null
+  const was = t.writes; t.writes = on
+  try { await put(`${toolPath(t)}/writes`, { writes: on }); savedTool.value = toolKey(t) }
+  catch (e) { t.writes = was; error.value = e instanceof ApiError ? e.message : 'Try again.' }
+}
+async function removeTool(t: ProjectTool) {
+  if (!(await confirmAction({ title: `Take ${t.kindName} · ${t.name} out of ${s.value?.name}?`, body: 'Agents here ask for it again when they need it. What they already did in it stays.', confirmLabel: 'Take it out', destructive: true }))) return
+  await guard(async () => { await del(toolPath(t)); await loadTools() })
+}
+const toolName = (t: ProjectTool) => `the ${t.name} ${t.noun ?? ''}`.trimEnd()
+const toolsFoot = computed(() => {
+  const tools = tc.value?.tools ?? [], writing = tools.filter(t => t.writes)
+  const list = (xs: string[]) => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
+  const writes = !writing.length ? 'A write (a comment, a state change) is an ask to whoever answers for the agent.'
+    : writing.length === tools.length ? `Agents write to ${list(writing.map(toolName))} as CoWork without asking.`
+    : `Agents write to ${list(writing.map(toolName))} as CoWork without asking; a write anywhere else is an ask to whoever answers for the agent.`
+  return `${tools.length ? writes + ' ' : ''}Anything else in ${possessive.value} connections, an agent asks for.`
+})
 async function removeFolder(w: Settings['folders'][number]) {
   if (!(await confirmAction({ title: `Remove ${w.name}?`, body: 'New threads won’t work on it. Clones and worktrees on machines stay where they are.', confirmLabel: 'Remove', destructive: true }))) return
   await guard(() => del(`/projects/${props.projectId}/folders/${w.id}`))
@@ -238,6 +276,44 @@ async function removeFolder(w: Settings['folders'][number]) {
             <div class="flex justify-end gap-2"><Button type="button" variant="outline" size="sm" @click="adding = false">Cancel</Button><Button type="submit" size="sm">Add</Button></div>
           </form>
           <div v-if="s.gitHosts?.length" class="row text-xs text-muted" data-testid="standing-foot">Any other repository the company's connections reach, an agent asks for when it needs it. A lead answering can add it here.</div>
+        </div>
+
+        <!-- tools (standing access for tools): teams from the company's tool connections -->
+        <div v-if="tc && (tc.connections || tc.tools.length)" class="card" data-testid="project-tools">
+          <div class="card-head flex-wrap"><h3>Tools</h3><span class="desc">From {{ possessive }} connections</span>
+            <Button v-if="tc.canEdit && !toolPicking" variant="outline" size="sm" class="ml-auto" data-testid="add-tool" @click="addTool"><Plus :size="14" />Add from {{ possessive }} connections</Button>
+            <span v-else-if="!tc.canEdit" class="pill ml-auto" data-testid="tools-lead-only">Only a lead can change these</span></div>
+          <p v-if="!tc.tools.length && !toolPicking" class="row m-0 text-[13px] text-muted">No tools yet: agents here ask for any team they need.</p>
+          <div v-for="t in tc.tools" :key="toolKey(t)" class="row flex items-start gap-3" data-testid="project-tool" :data-tool="`${t.kind}:${t.key ?? t.name}`">
+            <span class="icon"><ListChecks :size="15" /></span>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5 text-[13.5px]"><b>{{ t.kindName }} · {{ t.name }} {{ t.noun }}</b><span class="pill acc" data-testid="tool-level">{{ t.writes ? 'Read and write' : 'Read' }}</span></div>
+              <p class="m-0 text-xs text-muted">{{ t.through }} · agents {{ t.writes ? 'read and write it' : 'read it' }} without asking, as CoWork</p>
+            </div>
+            <span class="flex shrink-0 items-center gap-2 self-center">
+              <span v-if="savedTool === toolKey(t)" class="text-[12.5px] text-running-text" data-testid="tool-saved">Saved.</span>
+              <span class="text-[12.5px] text-muted max-sm:hidden">Agents may write</span>
+              <Switch :model-value="t.writes" :disabled="!tc.canEdit" :aria-label="`Agents may write to ${toolName(t)}`" :title="tc.canEdit ? undefined : 'Only a lead can change this'"
+                data-testid="agents-may-write" @update:model-value="(v: boolean) => setWrites(t, v)" />
+            </span>
+            <Button v-if="tc.canEdit" variant="toolbar-icon-danger" size="toolbar" :aria-label="`Remove ${t.kindName} · ${t.name}`" @click="removeTool(t)"><X :size="14" /></Button>
+          </div>
+          <div v-if="toolPicking" class="row" data-testid="tool-picker">
+            <div class="mb-1.5 flex items-center gap-2 text-[13px] font-medium">From {{ possessive }} connections
+              <Button variant="ghost" size="sm" class="ml-auto" @click="toolPicking = false">Cancel</Button></div>
+            <Spinner v-if="!availableTools" />
+            <template v-else>
+              <p v-if="!availableTools.tools.length" class="m-0 text-[13px] text-muted">The company's tool connections reach nothing yet.</p>
+              <div v-for="t in availableTools.tools" :key="toolKey(t)" class="flex items-center gap-2 border-t border-border py-1.5 text-[13px]" :data-available-tool="t.key ?? t.name">
+                <ListChecks :size="14" class="shrink-0 text-muted" aria-hidden="true" /><b class="min-w-0 truncate font-medium">{{ t.name }} {{ t.noun }}</b>
+                <span v-if="t.key" class="code">{{ t.key }}</span><span class="truncate text-xs text-muted">{{ t.connection }}</span>
+                <span v-if="t.inProject" class="pill ml-auto">In the project</span>
+                <Button v-else size="sm" variant="outline" class="ml-auto h-7" :data-testid="`pick-tool-${t.key ?? t.name}`" @click="pickTool(t)"><Plus :size="13" />Add</Button>
+              </div>
+              <p v-for="e in availableTools.errors" :key="e" class="m-0 mt-1 text-xs text-error-text">{{ e }}</p>
+            </template>
+          </div>
+          <div class="row text-xs text-muted" data-testid="tools-foot">{{ toolsFoot }}</div>
         </div>
 
         <!-- canvases -->
