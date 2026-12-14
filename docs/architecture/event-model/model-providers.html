@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model providers: several, and a gateway for each harness</title>
+<style>
+  :root {
+    --bg: var(--fleet-bg, #f6f7f9); --surface: var(--fleet-surface, #fff); --text: var(--fleet-text, #1c2230);
+    --muted: var(--fleet-muted, #5d6678); --border: var(--fleet-border, #dde1e8); --accent: var(--fleet-accent, #3b5bdb);
+    --accent-surface: var(--fleet-accent-surface, #e8edfc); --radius: var(--fleet-radius, 8px);
+    --sans: var(--fleet-font-sans, system-ui, -apple-system, "Segoe UI", sans-serif); --mono: var(--fleet-font-mono, ui-monospace, Menlo, monospace);
+    --s-event: #ffb565; --s-command: #8ec5ff; --s-view: #a8e6a1; --s-auto: #d4b5f7; --s-ui: #ffffff; --s-ext: #f1e7c8; --s-hot: #ff9db5;
+    --s-ink: #1d1b16; --lane: rgba(60, 80, 140, .05); --lane-line: rgba(60, 80, 140, .18); --wire: #6b7590;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: var(--fleet-bg, #14171d); --surface: var(--fleet-surface, #1c2029); --text: var(--fleet-text, #e4e7ee);
+      --muted: var(--fleet-muted, #9aa3b5); --border: var(--fleet-border, #2c323e); --accent: var(--fleet-accent, #7c95f5);
+      --accent-surface: var(--fleet-accent-surface, #232b45);
+      --s-event: #e59a4c; --s-command: #6fa9e6; --s-view: #86c97e; --s-auto: #b796de; --s-ui: #e9ecf3; --s-ext: #d8cca4; --s-hot: #e27f99;
+      --lane: rgba(140, 160, 220, .05); --lane-line: rgba(140, 160, 220, .2); --wire: #8f9ab4;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); padding: 28px 16px 64px; }
+  main { max-width: 1120px; margin: 0 auto; display: grid; gap: 36px; }
+  h1, h2, h3 { text-wrap: balance; line-height: 1.25; margin: 0; }
+  h1 { font-size: 28px; } h2 { font-size: 20px; } h3 { font-size: 15px; }
+  p { margin: 0; max-width: 72ch; }
+  .lede { color: var(--muted); font-size: 16px; }
+  section { display: grid; gap: 14px; }
+  .eyebrow { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  code { font-family: var(--mono); font-size: .88em; background: var(--accent-surface); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 14px; height: 14px; border-radius: 2px; display: inline-block; border: 1px solid rgba(0,0,0,.15); }
+  .board-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  svg { display: block; }
+  .st { color: var(--s-ink); font: 12px/1.3 var(--sans); padding: 7px 9px; height: 100%; overflow: hidden; }
+  .st b { display: block; font-size: 12.5px; margin-bottom: 2px; }
+  .st span { opacity: .82; }
+  .lane-label { font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; fill: var(--muted); }
+  .slice-label { font: 600 11px var(--sans); fill: var(--muted); }
+
+  .rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+  .card p { font-size: 14px; }
+  .chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+  .chip { color: var(--s-ink); padding: 3px 8px; border-radius: 2px; font-weight: 600; }
+  .chain .to { color: var(--muted); }
+  .c-ui { background: var(--s-ui); border: 1px solid #9aa3b5; } .c-cmd { background: var(--s-command); } .c-ev { background: var(--s-event); }
+  .c-view { background: var(--s-view); } .c-auto { background: var(--s-auto); } .c-ext { background: var(--s-ext); }
+  .answer { background: var(--accent-surface); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 8px; }
+  ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 76ch; }
+  li { font-size: 14.5px; }
+
+  a { color: var(--accent); }
+  .q { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 8px; }
+  .q h3 { display: flex; gap: 8px; align-items: baseline; }
+  .q h3 .n { font: 600 12px var(--mono); color: var(--accent); }
+  .q p { font-size: 14px; color: var(--muted); }
+  .opts { display: grid; gap: 6px; }
+  .opt { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 8px; font-size: 14px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); }
+  .opt.rec { border-color: var(--accent); background: var(--accent-surface); }
+  .opt .l { font: 600 12px var(--mono); color: var(--muted); padding-top: 2px; }
+  .opt.rec .l { color: var(--accent); }
+  .opt em { font-style: normal; color: var(--muted); }
+  .qs { display: grid; gap: 12px; }
+</style>
+</head>
+<body>
+<main>
+
+<header style="display:grid;gap:10px">
+  <span class="eyebrow">Event model · proposed 14 December 2026 · not built yet</span>
+  <h1>Model providers: several, and a gateway for each harness</h1>
+  <p class="lede">Alex adds Lumen Labs' Anthropic key, makes reviewer a team agent on Claude Code with it, and Rosa reads reviewer's answer, with its model call counted against her thread. This is slice 1 of harness sign-in (<code>ideas/harness-sign-in</code>). Time runs left to right. Screens, automations and outside systems are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same change in the architecture model is <code>proposals/model-providers.c4</code> (diff <code>modelProviders</code>).</p>
+</header>
+
+<section>
+  <div class="legend">
+    <span><i style="background:var(--s-ui)"></i>screen</span>
+    <span><i style="background:var(--s-auto)"></i>automation</span>
+    <span><i style="background:var(--s-ext)"></i>outside system</span>
+    <span><i style="background:var(--s-command)"></i>command</span>
+    <span><i style="background:var(--s-view)"></i>view</span>
+    <span><i style="background:var(--s-event)"></i>event</span>
+    <span><i style="background:var(--s-hot)"></i>tension</span>
+  </div>
+  <div class="board-wrap"><svg id="board" role="img" aria-label="Event model: model providers"></svg></div>
+  <p style="color:var(--muted);font-size:13.5px">Scroll sideways to follow it. Dashed boxes are the other answers, and dashed arrows feed a screen.</p>
+</section>
+
+<section>
+  <span class="eyebrow">The tensions</span>
+  <h2>What changes from CoWork as built</h2>
+  <ul>
+    <li><b>One provider is one fact about the whole server.</b> Today <code>ModelProviderSet</code> (kind, base URL) sits in the <code>server</code> stream, projected into two <code>settings</code> rows, with one key in the server's secrets. Now each provider has its own stream, <code>model-provider-{id}</code>, and its own key. The stored <code>ModelProviderSet</code> is read as provider 1's <code>ModelProviderAdded</code>, and every existing team agent points at provider 1.</li>
+    <li><b>The gateway reads Agents' table.</b> Today <code>Gateway.Resolve()</code> and <code>Models()</code> read <code>agents.model</code> directly. Now the gateway keeps its own view, <b>Agents' models</b> (provider, model, API), built from <code>AgentCreated</code> and <code>AgentEdited</code>.</li>
+    <li><b>A team agent is an image, a command and a typed model.</b> Today an admin types <code>cowork-sandbox-opencode:2.4.1</code>, <code>opencode acp</code> and <code>claude-haiku-4.5</code>, and nothing checks they fit. Now they pick a <b>harness profile</b> (its name, sandbox template and the gateway API it needs), a provider that serves that API, and one of its models. How to point the harness at the gateway stays in the runner (rule 1).</li>
+    <li><b>The Copilot kind reads a sign-in on the server's machine</b> (OpenCode's <code>auth.json</code>), which isn't sanctioned once anyone else uses the server. It stays a kind until the GitHub App slice replaces it.</li>
+  </ul>
+  <h3>Notes</h3>
+  <ul>
+    <li><b>The key never enters an event.</b> Add model provider writes it, encrypted, to the server's secrets in the same transaction as <code>ModelProviderAdded</code>, which holds only a reference. The browser never gets it back.</li>
+    <li><b>Inline is an optimisation.</b> Checking a provider can run inside Add, so Alex sees "works, 14 models" at once; it's drawn as an automation because Check again and a nightly check use the same command.</li>
+    <li><b>A model call is an outside system's message.</b> The harness in the sandbox calls <code>/gateway/v1/messages</code>; the gateway turns it into the command Call a model, which checks the thread token and the budget, forwards it through the provider's kind, and records <code>ModelUsageRecorded</code> (stored name kept; Anthropic's input and output tokens map to its prompt and completion tokens). Anthropic reports no cost, so a project's token caps hold it, as they hold Copilot today.</li>
+    <li><b>Tried on 14 December 2026:</b> Claude Code's ACP adapter (<code>@agentclientprotocol/claude-agent-acp</code> 0.117.1), given <code>ANTHROPIC_BASE_URL</code> and <code>ANTHROPIC_AUTH_TOKEN</code>, makes one streaming <code>POST /v1/messages?beta=true</code> per turn with the token as a bearer, under node or bun. It needs Claude Code's native binary, about 287 MB, in the sandbox template.</li>
+    <li><b>Not in this slice:</b> a person's own plan in their own threads, and Copilot through CoWork as a GitHub App (both decided 14 December 2026, later slices); OpenAI's responses API and Codex; Bedrock, Vertex and Azure.</li>
+  </ul>
+</section>
+
+</main>
+
+<script>
+(() => {
+  const W = 176, H = 86;
+  const lanes = [
+    { label: 'Screens, automations and outside systems', y: 34, h: 142 },
+    { label: 'Commands and views', y: 176, h: 136 },
+    { label: 'Sandboxing', y: 312, h: 240 },
+    { label: 'Agents', y: 552, h: 140 },
+  ];
+  const LX = 150;
+  const col = i => LX + i * 204;
+  const row = { top: 62, mid: 202, sb1: 332, sb2: 430, ag1: 572 };
+  const S = [
+    ['ui1', 'ui', 0, row.top, 'Alex · Server settings → Models', 'Add: Anthropic, "Lumen Labs", sk-ant-•••'],
+    ['c1', 'command', 0, row.mid, 'Add model provider', 'kind, name, address; the key to the server’s secrets'],
+    ['e1', 'event', 0, row.sb1, 'ModelProviderAdded', 'model-provider-2 · anthropic, a reference to its key'],
+    ['h1', 'hot', 0, row.sb2 + 10, 'Was one ModelProviderSet in "server": read as provider 1', '', W, 70],
+
+    ['v2', 'view', 1, row.mid, 'Providers to check', 'added or changed, not checked since'],
+    ['a2', 'auto', 1, row.top, 'Check providers', 'on add, on Check again, nightly'],
+    ['c2', 'command', 2, row.mid, 'Check model provider', 'its kind: Check(), Models()'],
+    ['x2', 'ext', 2, row.top, 'Anthropic', 'GET /v1/models with the key'],
+    ['e2', 'event', 2, row.sb1, 'ModelProviderChecked', 'works · 14 models'],
+    ['e2b', 'event', 2, row.sb2, 'ModelProviderChecked', 'fails: the key was refused', W, 64, true],
+
+    ['v3', 'view', 3, row.mid, 'Models settings', 'each provider, its check and models, who uses it; never the key'],
+    ['ui3', 'ui', 3, row.top, 'Alex sees it', 'Lumen Labs Anthropic · works · Claude Code, OpenCode'],
+
+    ['v4', 'view', 4, row.mid, 'Providers for a harness', 'Claude Code needs Anthropic messages: Lumen Labs Anthropic'],
+    ['ui4', 'ui', 4, row.top, 'Alex · New team agent', 'reviewer · Claude Code 2.1 · Lumen Labs · sonnet-5-5'],
+    ['c5', 'command', 5, row.mid, 'Create team agent', 'harness profile, provider, model: do they fit?'],
+    ['e5', 'event', 5, row.ag1, 'AgentCreated', 'agent-7 · reviewer, claude-code-2.1, provider 2, model'],
+
+    ['v6', 'view', 6, row.mid, "Agents' models", "the gateway's own view: provider, model, API"],
+    ['h6', 'hot', 6, row.sb2 + 10, 'Today the gateway reads agents.model itself', '', W, 70],
+    ['x7', 'ext', 7, row.top, "reviewer's Claude Code", 'in its sandbox: POST /gateway/v1/messages'],
+    ['c7', 'command', 7, row.mid, 'Call a model', 'thread 42 · token, budget, then the kind forwards it'],
+    ['e7', 'event', 7, row.sb1, 'ModelUsageRecorded', 'thread-42 · reviewer, provider 2, 1,820 in, 340 out'],
+    ['e7b', 'event', 7, row.sb2, 'BudgetReached', 'the thread or the month is at its cap', W, 64, true],
+    ['x8', 'ext', 8, row.top, 'Anthropic', 'POST /v1/messages with Lumen Labs’ key, streamed back'],
+
+    ['v9', 'view', 9, row.mid, 'Thread 42', "reviewer's answer; the sandbox card counts its tokens"],
+    ['ui9', 'ui', 9, row.top, 'Rosa · the thread', "reads reviewer's answer"],
+  ];
+  const A = [
+    ['ui1', 'c1'], ['c1', 'e1'], ['e1', 'v2'], ['v2', 'a2'], ['a2', 'c2'], ['c2', 'x2'], ['c2', 'e2'], ['c2', 'e2b'],
+    ['e2', 'v3'], ['v3', 'ui3', true], ['e2', 'v4'], ['v4', 'ui4', true], ['ui4', 'c5'], ['c5', 'e5'],
+    ['e5', 'v6'], ['x7', 'c7'], ['v6', 'c7'], ['c7', 'x8'], ['c7', 'e7'], ['c7', 'e7b'], ['e7', 'v9'], ['v9', 'ui9', true],
+  ];
+  const fill = { ui: 'var(--s-ui)', command: 'var(--s-command)', event: 'var(--s-event)', view: 'var(--s-view)', auto: 'var(--s-auto)', ext: 'var(--s-ext)', hot: 'var(--s-hot)' };
+  const width = col(10) - 10, height = 700;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.getElementById('board');
+  svg.setAttribute('width', width); svg.setAttribute('height', height); svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  const el = (n, attrs, parent = svg) => { const e = document.createElementNS(ns, n); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+  const defs = el('defs', {});
+  const m = el('marker', { id: 'arr', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+  el('path', { d: 'M0,0 L10,5 L0,10 z', fill: 'var(--wire)' }, m);
+
+  lanes.forEach((l, i) => {
+    el('rect', { x: 0, y: l.y, width, height: l.h, fill: i % 2 ? 'transparent' : 'var(--lane)' });
+    el('line', { x1: 0, x2: width, y1: l.y, y2: l.y, stroke: 'var(--lane-line)' });
+    const t = el('text', { x: 14, y: l.y + 20, class: 'lane-label' }); t.textContent = l.label;
+  });
+  const slices = [[0, 0, 'Alex adds a provider'], [1, 2, 'CoWork checks it'], [3, 3, 'Alex sees it'], [4, 5, 'A team agent on Claude Code'], [6, 8, 'A model call'], [9, 9, 'Rosa reads']];
+  slices.forEach(([a, b, label], i) => {
+    const x = col(a) - 12;
+    const t = el('text', { x: x + 2, y: 22, class: 'slice-label' }); t.textContent = `${i + 1} · ${label}`;
+    if (i > 0) el('line', { x1: x, x2: x, y1: 8, y2: height - 6, stroke: 'var(--lane-line)', 'stroke-dasharray': '4 4' });
+  });
+
+  const box = {};
+  for (const [id, kind, c, y, title, detail, w = W, h = H, alt] of S) box[id] = { x: col(c), y, w, h, kind, title, detail, alt };
+
+  const edge = (b, tx, ty) => {     // where the line from b's centre towards (tx, ty) leaves b
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2, dx = tx - cx, dy = ty - cy;
+    const s = Math.min(Math.abs((b.w / 2) / (dx || 1e-9)), Math.abs((b.h / 2) / (dy || 1e-9)));
+    return [cx + dx * s, cy + dy * s];
+  };
+  for (const [f, t, faint] of A) {
+    const a = box[f], b = box[t];
+    const [x1, y1] = edge(a, b.x + b.w / 2, b.y + b.h / 2);
+    const [x2, y2] = edge(b, a.x + a.w / 2, a.y + a.h / 2);
+    el('line', { x1, y1, x2, y2, stroke: 'var(--wire)', 'stroke-width': 1.4, 'marker-end': 'url(#arr)', 'stroke-dasharray': faint ? '5 4' : '', opacity: faint ? .7 : 1 });
+  }
+  for (const id in box) {
+    const b = box[id];
+    const g = el('g', b.kind === 'hot' ? { transform: `rotate(-1.5 ${b.x + b.w / 2} ${b.y + b.h / 2})` } : {});
+    el('rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: b.kind === 'ui' ? 6 : 2, fill: fill[b.kind], stroke: b.kind === 'ui' ? '#9aa3b5' : (b.alt ? '#1d1b16' : 'rgba(0,0,0,.12)'), 'stroke-dasharray': b.alt ? '4 3' : '', opacity: b.alt ? .85 : 1 }, g);
+    const fo = el('foreignObject', { x: b.x, y: b.y, width: b.w, height: b.h }, g);
+    const d = document.createElement('div'); d.className = 'st';
+    if (b.kind === 'hot') d.textContent = b.title;
+    else { const t = document.createElement('b'); t.textContent = (b.kind === 'auto' ? '⚙ ' : '') + b.title; d.appendChild(t); if (b.detail) { const s = document.createElement('span'); s.textContent = b.detail; d.appendChild(s); } }
+    fo.appendChild(d);
+  }
+})();
+</script>
+</body>
+</html>

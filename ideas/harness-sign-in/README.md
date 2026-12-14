@@ -1,6 +1,6 @@
 # Harness sign-in: subscriptions and keys, safely, for every harness
 
-**Status:** shaping · **Contexts:** Agents, Sandboxing, Runners · **Updated:** 2026-12-04
+**Status:** agreed (slice 1: model providers and Claude Code) · **Contexts:** Agents, Sandboxing, Runners · **Updated:** 2026-12-14
 
 **In one line:** whichever harness an agent runs (Claude Code, Codex, OpenCode, Copilot CLI, Gemini CLI), it gets its
 models through a credential CoWork never exposes. That's the company's key behind CoWork's gateway for team agents, and
@@ -52,9 +52,34 @@ key is stored as plain text in the database, and its backups copy it.
 - **model provider credential:** the server's key for one model provider. "Model provider" is already settled.
 - **needs signing in:** the state of a personal agent whose harness isn't signed in on its machine.
 
-## Unknowns
+## Decided
 
-See the decisions on [the proposal page](../../mockups/cowork/harness-sign-in.html).
+On 14 December 2026 the user decided, from [the proposal page](../../mockups/cowork/harness-sign-in.html):
+
+- **Your own plan** (Claude, ChatGPT) reaches team agents only as **your own sign-in**: the vendor's own harness, signed in by
+  you through the vendor's own flow, in a volume only your sandboxes mount, in threads only you prompt (option 2A). A later
+  slice, with its own prototype.
+- **Copilot** reaches team agents through **CoWork as a GitHub App**: an organization install for everyone, and each person's own
+  authorization (1A). It replaces "GitHub Copilot on this machine". A later slice, with its own prototype.
+- **Claude Code and OpenCode first**; Codex, Copilot CLI and Gemini CLI later.
+- **The first slice** is several model providers in Server settings → Models, the gateway speaking Anthropic's messages API, and
+  Claude Code in sandboxes. Its prototype is [model-providers.html](../../mockups/cowork/model-providers.html), and the same day
+  the user chose its five options (1A 2A 3A 4A 5A, step 7):
+  1. Several model providers; each team agent picks one.
+  2. No translation between Anthropic's and OpenAI's APIs: a provider that doesn't serve a harness's API is shown greyed, with why.
+  3. One sandbox template per harness (`cowork-sandbox-claude-code` beside `cowork-sandbox-opencode`).
+  4. Built-in harnesses plus "Your own image" (today's harness command and image, OpenAI's API); existing team agents become
+     OpenCode 2.4.1 or "Your own image".
+  5. On taron, the user's own proxy (CLIProxyAPI on andromeda, over Tailscale) as an Anthropic-compatible address, for live checks
+     while they're its only person.
+
+The planned change is `modelProviders` in [the architecture model](../../docs/architecture/model/proposals/model-providers.c4), its
+board is [model-providers.html](../../docs/architecture/event-model/model-providers.html), and the build brief is
+[docs/build/model-providers.md](../../docs/build/model-providers.md).
+
+Tried on 14 December 2026: `@agentclientprotocol/claude-agent-acp` 0.117.1 runs under node or bun; with `ANTHROPIC_BASE_URL` and
+`ANTHROPIC_AUTH_TOKEN` it offers no sign-in methods and makes one streaming `POST {base}/v1/messages?beta=true` per turn with the
+token as a bearer, its usage in `message_start` and `message_delta`. It needs Claude Code's native binary (about 287 MB).
 
 ## Where it came from
 
@@ -66,3 +91,4 @@ See the decisions on [the proposal page](../../mockups/cowork/harness-sign-in.ht
 ## History
 
 - 2026-12-04 · shaping · researched; proposal and decisions written.
+- 2026-12-14 · agreed · own plans as your own sign-in, Copilot as a GitHub App; slice 1 (model providers and Claude Code) prototyped and its five options chosen.
