@@ -39,6 +39,7 @@ class Mcp:
             self.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "scripted-canvas-agent", "version": "1"}})
             self.call("notifications/initialized", notify=True); self.ready = True
         result = self.call("tools/call", {"name": name, "arguments": args})
+        self.images = [c for c in result.get("content", []) if c.get("type") == "image"]       # a screenshot comes back as an image, beside the text
         return "".join(c.get("text", "") for c in result.get("content", [])), bool(result.get("isError"))
 
 
@@ -323,7 +324,7 @@ button { margin-top: 12px; width: 100%; height: 40px; border: 0; border-radius: 
 <div class="line"><span>Subtotal</span><span>$60.00</span></div>
 <div class="line tax" data-testid="tax"><span>Tax · Germany 19%</span><span>$11.40</span></div>
 <div class="line tot"><span>Total</span><span>$71.40</span></div>
-<button>Pay $71.40</button><div class="fine">Shipping to Berlin, Germany</div>
+<button onclick="document.querySelector('h1').textContent = 'Paid'">Pay $71.40</button><div class="fine">Shipping to Berlin, Germany</div>
 </body></html>
 """
 
@@ -356,6 +357,23 @@ def read_preview(turn):
     if error: turn.say(f"I couldn't read the preview: {text}"); return
     line = re.search(r"^(localhost:\d+.*)$", text, re.M)
     turn.say(f"Preview says: {line[1]}" if line else f"Preview says: {text}")
+
+
+@scenario("preview-act")
+def preview_act(turn):
+    """Uses Preview's actions as a shopper would: reads the checkout, clicks Pay, takes a screenshot; says what it saw."""
+    canvas = turn.memory.get("preview") or int((re.search(r"canvas (\d+)", turn.prompt) or [None, 1])[1])
+    read, error = turn.tool("cowork_canvas_act", {"canvasId": canvas, "action": "read", "input": {}})
+    if error: turn.say(f"I couldn't read the checkout: {read}"); return
+    total = re.search(r"Total\s+(\$[\d.]+)", read)
+    clicked, error = turn.tool("cowork_canvas_act", {"canvasId": canvas, "action": "click", "input": {"target": "Pay $71.40"}})
+    if error: turn.say(f"I couldn't click Pay: {clicked}"); return
+    paid = "\nPaid\n" in clicked
+    shot, error = turn.tool("cowork_canvas_act", {"canvasId": canvas, "action": "screenshot", "input": {}})
+    images = getattr(turn.mcp, "images", [])
+    size = len(images[0]["data"]) * 3 // 4 if images else 0
+    turn.say(f"Tried the checkout in the preview: its total is {total[1] if total else 'missing'}; clicking Pay {'shows Paid' if paid else 'changed nothing'}; "
+             f"and its screenshot is {'a ' + format(size, ',') + ' byte PNG' if size else 'missing: ' + shot}.")
 
 
 # ---- slice 5: a canvas service's kind, the Forge (examples/canvas-services/forge), and an action that asks ----

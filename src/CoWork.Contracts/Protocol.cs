@@ -138,13 +138,16 @@ public static class ArtifactLimits
 /// needs updating. <see cref="Version"/> goes up when a request or an answer changes in a way an older side can't read.</summary>
 public static class WorkspaceView
 {
-    /// <summary>1: ReadWorkspaceChanges (Changes). 2: OpenPreviewTunnel (Preview).</summary>
-    public const int Version = 2;
+    /// <summary>1: ReadWorkspaceChanges (Changes). 2: OpenPreviewTunnel (Preview). 3: PreviewAct (Preview's actions: read, click, screenshot).</summary>
+    public const int Version = 3;
     /// <summary>Server → runner: <see cref="ReadWorkspaceChanges"/>, answered with <see cref="WorkspaceChanges"/>.</summary>
     public const string ReadChanges = "ReadWorkspaceChanges";
     /// <summary>Server → runner: <see cref="Contracts.OpenPreviewTunnel"/>, answered with <see cref="PreviewTunnelOpened"/>; then the runner opens
     /// the tunnel's WebSocket at <see cref="TunnelRoute"/>{TunnelId}.</summary>
     public const string OpenPreviewTunnel = "OpenPreviewTunnel";
+    /// <summary>Server → runner: <see cref="Contracts.PreviewAct"/>, answered with <see cref="PreviewActed"/>. The runner drives a headless Chromium
+    /// against the dev server in the thread's workspace (in a sandbox, the image's; on a person's machine, the Chrome or Chromium installed there).</summary>
+    public const string PreviewAct = "PreviewAct";
     /// <summary>Where a runner opens a preview tunnel's WebSocket, with its token (a sandbox's through server.sock) and <c>X-Cowork-Thread</c>.</summary>
     public const string TunnelRoute = "/api/runner/tunnels/";
 
@@ -180,3 +183,24 @@ public record OpenPreviewTunnel(string TunnelId, long ThreadId, int Port, long? 
 
 /// <summary>Runner → server: the connection to the dev server is open and its WebSocket follows; or why not, in words people read.</summary>
 public record PreviewTunnelOpened(bool Ok, string? Problem = null);
+
+/// <summary>Server → runner: one of Preview's actions on the dev server on <see cref="Port"/> in the thread's workspace, at <see cref="Path"/>, in a
+/// fresh headless browser: <c>read</c> the page, <c>click</c> what <see cref="Target"/> names (a CSS selector, or the visible text of a link or
+/// button) and read the page after, or take a <c>screenshot</c> (of the element <see cref="Target"/> names, or the viewport). The port is checked
+/// as for <see cref="OpenPreviewTunnel"/>; the workspace is found as for <see cref="ReadWorkspaceChanges"/>.</summary>
+public record PreviewAct(long ThreadId, int Port, string Path, string Action, string? Target = null, long? ProjectId = null, ThreadWorkspace? ThreadWorkspace = null,
+    string? AgentFolder = null, int Version = WorkspaceView.Version);
+
+/// <summary>Runner → server: what the page is, after the action: its title, its address, its visible text (cut at <see cref="PreviewActed.MaxText"/>),
+/// its links and buttons; and for a screenshot, the PNG (base64, at most <see cref="PreviewActed.MaxPngBytes"/>). Or, when it didn't work, why, in
+/// words people read.</summary>
+public record PreviewActed(bool Ok, string? Problem = null, string? Title = null, string? Url = null, string? Text = null, PreviewControl[]? Controls = null,
+    string? Png = null, int Status = 0)
+{
+    public const int MaxText = 20_000;
+    public const int MaxControls = 60;
+    public const int MaxPngBytes = 2 * 1024 * 1024;
+}
+
+/// <summary>A link or a button on the page, as an agent picks it: what it says, what it is, and a CSS selector that finds it.</summary>
+public record PreviewControl(string Kind, string Text, string Selector, string? Href = null);

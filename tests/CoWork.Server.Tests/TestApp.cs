@@ -299,6 +299,12 @@ public sealed class FakeWorkspace
     /// <summary>How it answers a preview tunnel (null: it can't, like a runner from before); tunnels it was asked for.</summary>
     public Func<OpenPreviewTunnel, Task<PreviewTunnelOpened>>? Tunnel = _ => Task.FromResult(new PreviewTunnelOpened(false, "Nothing is listening there."));
     public int Tunnels;
+    /// <summary>How it carries out Preview's actions (null: it can't, like a runner from before), and the ones it was asked for. By default the
+    /// page is the shop's checkout, with its Pay button; a screenshot is a one-pixel PNG.</summary>
+    public Func<PreviewAct, PreviewActed>? PreviewAct = r => new PreviewActed(true, null, "Lumen shop", $"http://localhost:{r.Port}{r.Path}", "Checkout\nTotal $71.40",
+        [new PreviewControl("button", "Pay $71.40", "#pay")], r.Action == "screenshot" ? OnePixelPng : null);
+    public const string OnePixelPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+    public readonly System.Threading.Channels.Channel<PreviewAct> PreviewActs = System.Threading.Channels.Channel.CreateUnbounded<PreviewAct>();
     public readonly System.Threading.Channels.Channel<ReadWorkspaceChanges> Asked = System.Threading.Channels.Channel.CreateUnbounded<ReadWorkspaceChanges>();
     public int Times;
 
@@ -314,6 +320,11 @@ public sealed class FakeWorkspace
         {
             Interlocked.Increment(ref Tunnels);
             return (Tunnel ?? throw new InvalidOperationException("This runner can't relay previews."))(r);
+        });
+        conn.On<PreviewAct, PreviewActed>(WorkspaceView.PreviewAct, r =>
+        {
+            PreviewActs.Writer.TryWrite(r);
+            return (PreviewAct ?? throw new InvalidOperationException("This runner can't act on previews."))(r);
         });
     }
 }

@@ -1,3 +1,4 @@
+using CoWork.Contracts;
 using System.Text.Json.Nodes;
 
 namespace CoWork.Server;
@@ -7,9 +8,11 @@ namespace CoWork.Server;
 /// thread through the runner's tunnel and the server (<see cref="Previews"/>), on a host of its own. Like Changes, only an agent working in the
 /// thread opens it (for its own workspace), it has no state and no versions past the first, and its body is live: an address signed for each
 /// person who looks, and what the dev server answers now. The same agent and port in a thread is the same canvas. Reading it gives an agent the
-/// address, the status and the page's title; reading the page, clicking and screenshots are actions, which come with slice 5.
+/// address, the status and the page's title. Its actions (slice 5) are carried out by the agent's runner in a headless browser where the dev
+/// server is (<see cref="Previews.Act"/>): read the page, click something on it, take a screenshot. What the page says and the picture go back
+/// to the agent only; what's recorded (CanvasActed) is a line about it.
 /// </summary>
-public sealed class PreviewCanvas(Previews previews) : IWorkspaceCanvasKind, ILiveCanvasKind
+public sealed class PreviewCanvas(Previews previews, Db db) : IWorkspaceCanvasKind, ILiveCanvasKind
 {
     public const string Id = "preview";
     public const string TargetField = "target";
@@ -18,7 +21,9 @@ public sealed class PreviewCanvas(Previews previews) : IWorkspaceCanvasKind, ILi
         Id, "Preview",
         "A dev server you started in your workspace in this thread (npm run dev, a static server …), shown beside the thread so people can use it " +
         "while you work: it's relayed from your workspace, so it works without any port being open. Start the server first, listening on " +
-        "localhost, then open it with its port (and a path, default /). Reading it tells you its address, what the server answered and the page's title.",
+        "localhost, then open it with its port (and a path, default /). Reading it tells you its address, what the server answered and the page's title. " +
+        "To see the page as a person does, use its actions with cowork_canvas_act: read (its text, links and buttons), click (a link or button, by its " +
+        "words or a CSS selector; then the page as it is after) and screenshot (the page, or one element). They run in a headless browser beside your dev server.",
         CanvasKindDeclaration.BuiltIn,
         new JsonObject
         {
@@ -30,7 +35,35 @@ public sealed class PreviewCanvas(Previews previews) : IWorkspaceCanvasKind, ILi
             },
             ["required"] = new JsonArray("port"),
         },
-        StateSchema: null, Actions: [], Viewers: [],
+        StateSchema: null,
+        Actions:
+        [
+            new CanvasActionDeclaration("read", "Read the page: its title, address, visible text, and its links and buttons with a selector for each.",
+                new JsonObject { ["type"] = "object", ["properties"] = new JsonObject { ["path"] = PathProp() }, ["additionalProperties"] = false }, Asks: false),
+            new CanvasActionDeclaration("click", "Click a link or button on the page, by its words or a CSS selector, then read the page as it is after.",
+                new JsonObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new JsonObject
+                    {
+                        ["target"] = new JsonObject { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 300, ["description"] = "The words on the link or button (\"Pay $71.40\"), or a CSS selector (#pay)." },
+                        ["path"] = PathProp(),
+                    },
+                    ["required"] = new JsonArray("target"), ["additionalProperties"] = false,
+                }, Asks: false),
+            new CanvasActionDeclaration("screenshot", "Take a picture of the page (1280 by 800), or of one element on it.",
+                new JsonObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new JsonObject
+                    {
+                        ["target"] = new JsonObject { ["type"] = "string", ["maxLength"] = 300, ["description"] = "Only this element: its words or a CSS selector (default: the page)." },
+                        ["path"] = PathProp(),
+                    },
+                    ["additionalProperties"] = false,
+                }, Asks: false),
+        ],
+        Viewers: [],
         Key: "/" + TargetField,
         Summary: "A dev server in the thread's workspace, relayed through its runner");
 
@@ -46,8 +79,46 @@ public sealed class PreviewCanvas(Previews previews) : IWorkspaceCanvasKind, ILi
     public CanvasCheck CheckState(JsonNode? state) =>
         state is null ? CanvasCheck.Fine : CanvasCheck.Refused("Preview has no state: it shows your dev server as it is.");
 
-    public Task<CanvasOutcome> Act(CanvasAct act, CancellationToken ct = default) =>
-        Task.FromResult(new CanvasOutcome(false, $"Preview has no actions yet, so it can't {act.Action}."));
+    static JsonObject PathProp() => new() { ["type"] = "string", ["pattern"] = "^/", ["maxLength"] = 400, ["description"] = "The page, like /checkout (default: the preview's own)." };
+
+    public async Task<CanvasOutcome> Act(CanvasAct act, CancellationToken ct = default)
+    {
+        CanvasRow? row;
+        using (var c = db.Open()) row = Canvases.Find(c, act.CanvasId);
+        if (row is null || Previews.TargetOf(row) is not { } t) return new(false, "This preview has no port.");
+        var path = (string?)act.Input?["path"] ?? t.Path;
+        if (!path.StartsWith('/') || path.StartsWith("//") || path.Any(char.IsControl)) return new(false, "A path starts with /, like /checkout.");
+        var target = ((string?)act.Input?["target"])?.Trim();
+        var r = await previews.Act(t, act.Action, path, string.IsNullOrEmpty(target) ? null : target, ct);
+        var where = $"localhost:{t.Port}{path}";
+        var detail = Reading(r);
+        if (!r.Ok) return new(false, r.Problem ?? $"Preview couldn't {act.Action} {where}.", detail);
+        var page = $"{Short(r.Url) ?? where}{(string.IsNullOrEmpty(r.Title) ? "" : $", \"{r.Title}\"")}";
+        return act.Action switch
+        {
+            "click" => new(true, $"Clicked \"{target}\" on {where}; the page is {page} now.", detail),
+            "screenshot" => new(true, $"Took a picture of {(target is null ? page : $"\"{target}\" on {page}")}.", detail, r.Png),
+            _ => new(true, $"Read {page}: {(r.Text ?? "").Length:N0} characters, {(r.Controls?.Length ?? 0) switch { 0 => "no links or buttons", 1 => "1 link or button", var n => $"{n} links and buttons" }}.", detail),
+        };
+    }
+
+    /// <summary>The address as people read it: localhost:5173/checkout.</summary>
+    static string? Short(string? url) => url is null ? null : System.Text.RegularExpressions.Regex.Replace(url, "^https?://", "");
+
+    /// <summary>What the page says, for the agent: its title, address, text, and its links and buttons with their selectors.</summary>
+    static string? Reading(PreviewActed r)
+    {
+        if (r.Url is null && r.Text is null) return null;
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"page: {Short(r.Url)}{(string.IsNullOrEmpty(r.Title) ? "" : $" \"{r.Title}\"")}\n");
+        if (!string.IsNullOrWhiteSpace(r.Text)) sb.Append($"text:\n{r.Text.Trim()}\n");
+        if (r.Controls is { Length: > 0 } cs)
+        {
+            sb.Append("links and buttons:\n");
+            foreach (var c in cs) sb.Append($"- {c.Kind} \"{c.Text}\"{(c.Href is null ? "" : $" → {c.Href}")} ({c.Selector})\n");
+        }
+        return sb.ToString().TrimEnd();
+    }
 
     public JsonObject Stamp(JsonObject input, long agentId)
     {

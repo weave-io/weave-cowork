@@ -127,23 +127,27 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
         catch (CanvasRefusedException e) { return (e.Message, true, new { canvasId = id, kind = row.Kind, version = e.Version }); }
     }
 
-    public async Task<(string, bool, object)> Act(Mcp.Caller who, JsonObject args, CancellationToken ct = default)
+    /// <summary>cowork_canvas_act. Besides its text, a screenshot an action took (PNG, base64), which goes back to the agent as an image.</summary>
+    public async Task<(string, bool, object, string?)> Act(Mcp.Caller who, JsonObject args, CancellationToken ct = default)
     {
-        if ((long?)args["canvasId"] is not { } id) return ("Say which canvas: canvasId.", true, new { });
+        if ((long?)args["canvasId"] is not { } id) return ("Say which canvas: canvasId.", true, new { }, null);
         var action = ((string?)args["action"])?.Trim() ?? "";
-        if (action.Length == 0) return ("Say which action: cowork_canvas_kinds lists each kind's actions.", true, new { canvasId = id });
+        if (action.Length == 0) return ("Say which action: cowork_canvas_kinds lists each kind's actions.", true, new { canvasId = id }, null);
         CanvasRow? row;
         using (var c = db.Open()) row = Canvases.Find(c, id);
-        if (row is null || row.ThreadId != who.ThreadId) return ($"There's no canvas {id} in this thread: you can act only on this thread's canvases.", true, new { canvasId = id, action });
+        if (row is null || row.ThreadId != who.ThreadId) return ($"There's no canvas {id} in this thread: you can act only on this thread's canvases.", true, new { canvasId = id, action }, null);
         CanvasActionRequest asked;
         try { asked = actions.Request(id, Actor(who), action, args["input"]); }
-        catch (CanvasRefusedException e) { return (e.Message, true, new { canvasId = id, kind = row.Kind, action }); }
+        catch (CanvasRefusedException e) { return (e.Message, true, new { canvasId = id, kind = row.Kind, action }, null); }
         var a = await actions.Outcome(asked.ActionId, ActWait, ct);
+        var (detail, png) = a.Finished ? actions.Take(a.Id) : (null, null);
         using (var c = db.Open())
         {
             var waitsFor = registry.Find(row.Kind) is ServiceCanvas sk && !services.IsOnline(sk.PackageId) ? sk.Declaration.Service : null;
             var (text, error) = Said(c, a, row.Title, waitsFor);
-            return (text, error, new { canvasId = id, kind = row.Kind, action, actionId = a.Id, state = a.State, because = a.Because, version = Canvases.Find(c, id)?.Version });
+            // what the page says was written by whoever made the page: marked as the canvas's content, not instructions
+            if (detail is not null) text += $"\n<canvas-content canvas=\"{id}\" kind=\"{row.Kind}\">\n{detail}\n</canvas-content>\n{ContentNote}";
+            return (text, error, new { canvasId = id, kind = row.Kind, action, actionId = a.Id, state = a.State, because = a.Because, version = Canvases.Find(c, id)?.Version, screenshot = png is not null }, png);
         }
     }
 

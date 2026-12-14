@@ -73,8 +73,9 @@ public sealed record CanvasCheck(bool Ok, string? Why)
 /// (canvas-action-{id}), which a canvas service names in its answer.</summary>
 public sealed record CanvasAct(long CanvasId, string Action, JsonNode? Input, long By, long? OnBehalfOf, long ActionId = 0);
 
-/// <summary>What a kind answered for an action.</summary>
-public sealed record CanvasOutcome(bool Ok, string Text);
+/// <summary>What a kind answered for an action: <see cref="Text"/> is recorded (CanvasActed, CanvasActionFailed); <see cref="Detail"/> (what a page
+/// says, say) and <see cref="Png"/> (a screenshot, base64) only go back to the agent waiting for it, and are never recorded.</summary>
+public sealed record CanvasOutcome(bool Ok, string Text, string? Detail = null, string? Png = null);
 
 /// <summary>One canvas as a kind reads it out to an agent: its title, its input, its state and its version.</summary>
 public sealed record CanvasReading(string Title, JsonNode? Input, JsonNode? State, int Version);

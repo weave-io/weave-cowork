@@ -46,6 +46,19 @@ public sealed class CanvasActions(Db db, IEventStore store, CanvasRegistry regis
     public const int MostOutcome = 2000;
 
     public static string Stream(long actionId) => $"canvas-action-{actionId}";
+
+    /// <summary>What a kind answered besides its recorded text (a page's reading, a screenshot), for the agent waiting on it: kept in memory for
+    /// a few minutes, never recorded.</summary>
+    readonly System.Collections.Concurrent.ConcurrentDictionary<long, (string? Detail, string? Png, DateTime At)> _kept = new();
+    public static TimeSpan KeptFor = TimeSpan.FromMinutes(5);
+
+    public void Keep(long actionId, string? detail, string? png)
+    {
+        foreach (var old in _kept.Where(k => DateTime.UtcNow - k.Value.At > KeptFor).Select(k => k.Key).ToList()) _kept.TryRemove(old, out _);
+        if (detail is not null || png is not null) _kept[actionId] = (detail, png, DateTime.UtcNow);
+    }
+
+    public (string? Detail, string? Png) Take(long actionId) => _kept.TryRemove(actionId, out var k) ? (k.Detail, k.Png) : (null, null);
     public static string RequestIdOf(long actionId) => $"canvas-action-{actionId}";
     public static long? IdOf(string? requestId) =>
         requestId is not null && requestId.StartsWith("canvas-action-", StringComparison.Ordinal) && long.TryParse(requestId["canvas-action-".Length..], out var id) ? id : null;

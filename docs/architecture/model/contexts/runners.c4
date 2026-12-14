@@ -36,6 +36,9 @@ model {
           previewRelay = part 'Preview relay' {
             description 'Preview: one TCP connection to a dev server on loopback, carried over a WebSocket to the server, bytes as they are. On a person’s machine only a port whose program was started in the workspace or by the thread’s harness (/proc, or lsof on macOS); in a sandbox any port, through server.sock, never an open port (PreviewTunnel.cs)'
           }
+          previewBrowser = part 'Preview browser' {
+            description 'Preview’s actions: a headless Chromium the runner starts for each action and stops after, driven over the DevTools protocol, against the dev server on loopback (the same ports as the relay): read the page (title, address, text, links and buttons), click by words or selector and read it after, screenshot (PNG). In a sandbox the -browser image’s chromium-headless-shell; on a person’s machine their Chrome or Chromium, or COWORK_CHROMIUM (PreviewBrowser.cs)'
+          }
         }
       }
 
@@ -114,8 +117,8 @@ model {
     description '''
       Server to runner: Deliver (DeliverMessage), PermissionAnswer (PermissionAnswerMsg), CollectArtifact, Revoked; and, answered by the runner
       (a client result), the Workspace view: ReadWorkspaceChanges → WorkspaceChanges (version 1), OpenPreviewTunnel → PreviewTunnelOpened
-      (version 2), then the tunnel's WebSocket at /api/runner/tunnels/{id}. A runner from before has no handler, and the server says it needs
-      updating.
+      (version 2), then the tunnel's WebSocket at /api/runner/tunnels/{id}; PreviewAct → PreviewActed (version 3). A runner from before has no
+      handler, and the server says it needs updating.
       Runner to server: Stream (StreamEvent), RequestPermission (PermissionRequestMsg). Uploads: POST /api/runner/artifacts/{requestId}.
       A personal agent's runner connects directly; a sandbox's runner connects through server.sock, which adds its thread token.
     '''
@@ -141,6 +144,8 @@ model {
   cowork.runners.previewTunnels -> cowork.runners.runnerHub 'OpenPreviewTunnel, to the runner serving the agent in the thread'
   cowork.runners.previewTunnels -> cowork.runners.workspaceViews 'which runner, where the workspace is'
   cowork.runners.runner.serverLink -> cowork.runners.runner.workspaceView.previewRelay 'OpenPreviewTunnel'
+  cowork.runners.runner.serverLink -> cowork.runners.runner.workspaceView.previewBrowser 'PreviewAct'
+  cowork.runners.runner.workspaceView.previewBrowser -> cowork.runners.workspaces 'the dev server on loopback, in a headless browser beside it'
   cowork.runners.runner.workspaceView.previewRelay -> cowork.runners.workspaces 'a dev server on loopback, started there or by the harness'
   cowork.runners.runner.workspaceView.previewRelay -[contract]-> cowork.runners.previewTunnels 'preview tunnel' {
     technology 'WebSocket /api/runner/tunnels/{id}: a runner token and X-Cowork-Thread, or a thread token added by server.sock'

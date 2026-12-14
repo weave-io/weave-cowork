@@ -13,11 +13,12 @@
 // and light, and on a phone.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas-workspace.mjs
 //   PORT (default 5886), SHOTS_DIR (default docs/screens/canvas/), COWORK_CONFIGURATION (default Debug); build web/ and the server first.
-import { launch, person, expect, ok, setUp, ssoJoin } from '../live/lib.mjs'
+import { launch, person, expect, ok, setUp, ssoJoin, chromiumPath } from '../live/lib.mjs'
 import { scratch, REPO, toFullView } from './scratch.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
+process.env.COWORK_CHROMIUM ??= chromiumPath()        // the runner's Preview actions drive Playwright's Chromium, where no Chrome is on PATH
 const cw = scratch('canvas-workspace', 5886)
 const { BASE } = cw
 const SHOTS = (process.env.SHOTS_DIR ?? `${REPO}/docs/screens/canvas/`).replace(/\/?$/, '/')
@@ -164,6 +165,10 @@ try {
   ok('Sam\'s reload button loads the page again')
   const said = await reply(r, 'Is the checkout up? (canvas:read-preview)', 'Preview says')
   expect(said.includes(`localhost:${port} answers 200 OK, page title "Lumen shop"`), `researcher's cowork_canvas_read gives it the address, the status and the page's title: "${said}"`)
+  const tried = await reply(r, 'Try the checkout as a shopper would (canvas:preview-act)', 'Tried the checkout in the preview')
+  const acted = cw.sql(`select json_extract(data,'$.action'), json_extract(data,'$.text') from events where type='CanvasActed' and json_extract(data,'$.kind')='preview' order by position`)
+  expect(/its total is \$71\.40; clicking Pay shows Paid; and its screenshot is a [\d,]+ byte PNG/.test(tried) && acted.map(a => a[0]).join() === 'read,click,screenshot',
+    `researcher reads the checkout, clicks Pay and takes a screenshot with Preview's actions, in a headless browser its runner drives beside the dev server: "${tried}"; recorded: ${acted.map(a => a[1]).join(' | ')}`)
 
   // --- screenshots: Rosa's and Sam's Changes, dark and light, a file picked, and on a phone ---
   for (const theme of ['dark', 'light']) {
@@ -180,8 +185,14 @@ try {
     await s.setViewportSize(DESKTOP)
   }
 
-  // --- screenshots: Rosa's and Sam's Preview, dark and light, and on a phone ---
+  // --- screenshots: Rosa's and Sam's Preview, dark and light, and on a phone; and researcher's Preview actions in Rosa's thread ---
   for (const theme of ['dark', 'light']) {
+    await inTheme(r, theme, threadView)
+    await previewCard(r).locator('[data-testid=canvas-card-open]').click(); await previewFrame(r)
+    const acts = r.locator(`${threadView} [data-testid=tool-run]`).last()
+    await acts.locator('[data-testid=tool-run-summary]').click()
+    await r.locator(`${threadView} [data-post]`).last().scrollIntoViewIfNeeded()
+    await shot(r, `rosa-preview-act-${theme}`)
     for (const [p, who] of [[r, 'rosa'], [s, 'sam']]) {
       await inTheme(p, theme, threadView)
       await previewCard(p).locator('[data-testid=canvas-card-open]').click(); await previewFrame(p)

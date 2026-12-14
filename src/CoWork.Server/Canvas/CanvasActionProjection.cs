@@ -116,6 +116,7 @@ public sealed class RunAction(Db db, CanvasActions actions, CanvasRegistry regis
         try
         {
             var outcome = await kind.Act(new CanvasAct(a.CanvasId, a.Action, a.InputNode, a.RequestedBy, a.Behalf, a.Id), ct);
+            actions.Keep(a.Id, outcome.Detail, outcome.Png);
             actions.Record(a.Id, outcome.Ok, outcome.Text);
         }
         catch (Exception e)

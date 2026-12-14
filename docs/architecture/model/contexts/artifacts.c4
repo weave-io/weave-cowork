@@ -14,7 +14,7 @@ model {
       canvasRegistry = part 'Canvas registry' {
         description 'ICanvasKind: Declaration, CheckInput(), CheckState(), Act(), Read(). What the commands ask about a kind; holds no state (Canvas/CanvasKind.cs: CanvasRegistry)'
         builtinKinds = part 'Built-in kinds' {
-          description 'in-process: Artifact, with its viewers by file extension; no state, no actions (Canvas/ArtifactCanvas.cs). Changes: an agent’s workspace in a thread against its branch base, live from its runner, so no state and no versions past the first; only an agent working in the thread opens it, keyed by that agent (Canvas/ChangesCanvas.cs). Preview: a dev server on a port in an agent’s workspace, live the same way, keyed by agent and port (Canvas/PreviewCanvas.cs)'
+          description 'in-process: Artifact, with its viewers by file extension; no state, no actions (Canvas/ArtifactCanvas.cs). Changes: an agent’s workspace in a thread against its branch base, live from its runner, so no state and no versions past the first; only an agent working in the thread opens it, keyed by that agent (Canvas/ChangesCanvas.cs). Preview: a dev server on a port in an agent’s workspace, live the same way, keyed by agent and port; its actions read, click and screenshot go to the agent’s runner, whose headless browser carries them out, and what the page says and the picture go back to the agent only (Canvas/PreviewCanvas.cs, Previews.Act)'
         }
         frameKinds = part 'Frame kinds' {
           description 'FrameCanvas(manifest): checks input and state against the kind’s JSON schemas (CanvasSchema, a checked subset); no package code runs on the server. From the canvas packages: Plan and Diagram ship with CoWork; others an admin installs (Canvas/FrameCanvas.cs, Canvas/Packages/)'
@@ -280,6 +280,7 @@ model {
   }
   canvasService -> canvasOutside 'with its own tokens, which never reach CoWork, the frame or the agent'
   cowork.artifacts.canvasRegistry.builtinKinds -> cowork.artifacts.canvases.recordOutcome 'a built-in kind’s outcome'
+  cowork.artifacts.canvasRegistry.builtinKinds -> cowork.runners.runnerHub 'Preview’s actions: PreviewAct, to the agent’s runner (Workspace view, version 3)'
   cowork.artifacts.show -> cowork.events 'ArtifactPublished'
   cowork.events.inlineProjections -> cowork.artifacts.artifactList 'artifact events'
   cowork.artifacts.artifactList -> cowork.artifacts.origin.signer 'signs addresses'
