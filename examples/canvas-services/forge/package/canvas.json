@@ -1,0 +1,35 @@
+{
+  "id": "forge",
+  "version": "0.2.0",
+  "engines": { "cowork-canvas": "^1" },
+  "title": "Forge",
+  "publisher": "Lumen Labs",
+  "summary": "A pull request on the forge; merging asks first",
+  "icon": "./icon.svg",
+  "description": "A pull request on Lumen Labs' forge: its checks, the files it changes, its description and comments, beside the thread. Open one with its repository and number, like { \"repo\": \"lumen/checkout-app\", \"number\": 42 } (the same number in a thread is the same canvas). Its state comes from forge-service, which reads the forge for you: read it with cowork_canvas_read. Act on it with cowork_canvas_act: merge merges it into its base branch (it asks whoever answers for you first), and comment { text } comments on it.",
+  "input": {
+    "type": "object",
+    "properties": {
+      "repo": { "type": "string", "pattern": "^[a-z0-9-]+/[a-z0-9._-]+$", "description": "owner/name, like lumen/checkout-app" },
+      "number": { "type": "integer", "minimum": 1 }
+    },
+    "required": ["repo", "number"],
+    "additionalProperties": false
+  },
+  "key": "/number",
+  "state": { "$ref": "./state.schema.json", "maxBytes": 131072, "initial": {} },
+  "view": { "frame": "./index.html", "service": true },
+  "actions": [
+    {
+      "name": "merge",
+      "description": "Merge the pull request into its base branch.",
+      "input": { "type": "object", "properties": { "method": { "type": "string", "enum": ["merge", "squash"] } }, "additionalProperties": false },
+      "asks": true
+    },
+    {
+      "name": "comment",
+      "description": "Comment on the pull request.",
+      "input": { "type": "object", "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 2000 } }, "required": ["text"], "additionalProperties": false }
+    }
+  ]
+}

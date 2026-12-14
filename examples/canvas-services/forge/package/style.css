@@ -1,0 +1,39 @@
+/* The Forge's pull request view. CoWork's theme comes in as CSS variables (the canvas SDK sets them before the first paint); these are the
+   defaults, dark and light, for the page opened on its own. */
+:root {
+  color-scheme: dark;
+  --card-bg: #1b1b20; --text: #e8e8ec; --muted: #8e8e9a; --border: rgba(255, 255, 255, 0.075); --border-strong: rgba(255, 255, 255, 0.14);
+  --accent: #6365f1; --accent-text: #8284F4; --running: #22c55e; --running-text: #4ade80; --error-text: #EF5E5F; --idle-text: #f59e0b;
+  --diff-add-text: #4ade80; --diff-del-text: #f87171; --radius-card: 10px;
+  --font-sans-stack: system-ui, -apple-system, "Segoe UI", sans-serif; --font-mono-stack: ui-monospace, "SF Mono", Menlo, monospace;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --card-bg: #ffffff; --text: #1A1918; --muted: #6b6760; --border: rgba(0, 0, 0, 0.09); --border-strong: rgba(0, 0, 0, 0.18);
+  --accent: #5B6EC7; --accent-text: #4a5cb5; --running: #16a34a; --running-text: #15803d; --error-text: #c0392b; --idle-text: #D27306;
+  --diff-add-text: #15803d; --diff-del-text: #b91c1c;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--card-bg); color: var(--text); font: 14px/1.5 var(--font-sans-stack); -webkit-font-smoothing: antialiased; }
+main { padding: 16px 18px; }
+svg { width: 14px; height: 14px; flex-shrink: 0; }
+.waiting { margin: 24px 0; color: var(--muted); text-align: center; }
+h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+h1 .num { color: var(--muted); font-weight: 400; }
+.l2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.mono { font-family: var(--font-mono-stack); font-size: 12px; color: var(--text); }
+.pill { display: inline-flex; align-items: center; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 22px; }
+.pill.open { color: var(--running-text); background: color-mix(in srgb, var(--running) 16%, transparent); }
+.pill.merged { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.checks { margin-top: 14px; border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+.checks > div { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 13px; border-bottom: 1px solid var(--border); }
+.checks > div:last-child { border-bottom: 0; }
+.checks .r { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ok { color: var(--running-text); display: inline-flex; } .bad { color: var(--error-text); display: inline-flex; } .run { color: var(--idle-text); display: inline-flex; }
+.add { color: var(--diff-add-text); } .del { color: var(--diff-del-text); }
+.body { margin: 14px 0 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.comments { margin-top: 14px; display: grid; gap: 8px; }
+.comment { border-left: 2px solid var(--border-strong); padding: 2px 0 2px 10px; font-size: 13px; }
+.comment .at { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.comment p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.acts { display: flex; align-items: center; gap: 6px; margin-top: 16px; font-size: 12.5px; color: var(--muted); }

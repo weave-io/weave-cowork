@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "repo": { "type": "string" },
+    "number": { "type": "integer" },
+    "title": { "type": "string", "maxLength": 300 },
+    "status": { "type": "string", "enum": ["open", "merged", "closed"] },
+    "head": { "type": "string" },
+    "base": { "type": "string" },
+    "author": { "type": "string" },
+    "body": { "type": "string", "maxLength": 20000 },
+    "checks": {
+      "type": "array", "maxItems": 50,
+      "items": { "type": "object", "required": ["name", "status"], "properties": {
+        "name": { "type": "string" }, "status": { "type": "string", "enum": ["passed", "failed", "running"] }, "took": { "type": "string" } } }
+    },
+    "files": { "type": "integer", "minimum": 0 },
+    "added": { "type": "integer", "minimum": 0 },
+    "removed": { "type": "integer", "minimum": 0 },
+    "comments": {
+      "type": "array", "maxItems": 200,
+      "items": { "type": "object", "required": ["by", "text"], "properties": { "by": { "type": "string" }, "text": { "type": "string" }, "at": { "type": "string" } } }
+    },
+    "merged": {
+      "type": "object", "required": ["at"],
+      "properties": { "at": { "type": "string" }, "by": { "type": "string" }, "for": { "type": "string" }, "allowedBy": { "type": "string" }, "commit": { "type": "string" } }
+    },
+    "problem": { "type": "string", "maxLength": 500 }
+  }
+}
