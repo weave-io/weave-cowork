@@ -6,7 +6,7 @@ using Microsoft.Data.Sqlite;
 namespace CoWork.Server;
 
 /// <summary>A runner's or a pool's version beside the server's (Hosting, ideas/version-and-updates, decision 7): each says which build it is as it
-/// connects (<see cref="RunnerVersion"/>), RunnerConnected and PoolConnected record it, and Where agents run and the agent's owner see it,
+/// connects (<see cref="RunnerVersion"/>), RunnerConnected, PoolConnected and SandboxConnected (a sandbox's runner) record it, and Where agents run and the agent's owner see it,
 /// compared with the server's by the commit's date. A runner or pool from before says none: "doesn't say its version".</summary>
 public static class RunnerVersions
 {
@@ -34,10 +34,10 @@ public static class RunnerVersions
         _ => "Preview’s actions need a newer runner.",
     };
 
-    /// <summary>The version as RunnerConnected and PoolConnected record it: <c>{ commit, date (ms), workspaceView }</c>.</summary>
+    /// <summary>The version as RunnerConnected, PoolConnected and SandboxConnected record it: <c>{ commit, date (ms), workspaceView }</c>.</summary>
     public static object ForEvent(RunnerVersion v) => new { commit = v.Commit, date = v.Date?.ToUnixTimeMilliseconds(), workspaceView = v.WorkspaceViewVersion };
 
-    /// <summary>The version a RunnerConnected or PoolConnected event recorded: all nulls for one from before, or from a runner that said none.</summary>
+    /// <summary>The version a RunnerConnected, PoolConnected or SandboxConnected event recorded: all nulls for one from before, or from a runner that said none.</summary>
     public static (string? Commit, long? Date, int? WorkspaceView) FromEvent(StoredEvent e)
     {
         if (!e.Data.TryGetProperty("version", out var v) || v.ValueKind != JsonValueKind.Object) return (null, null, null);
@@ -61,6 +61,15 @@ public static class RunnerVersions
         var r = c.QueryFirstOrDefault<(long? LastSeen, string? Commit, long? Date, long? View)>(
             "SELECT last_seen, runner_commit, runner_commit_date, runner_workspace_view FROM agents WHERE member_id=@agentId", new { agentId });
         return r.LastSeen is null ? null : Line(server, r.Commit, r.Date, (int?)r.View);
+    }
+
+    /// <summary>The line for a sandbox's runner (its image's build), from what it said when it connected since the sandbox last started or resumed;
+    /// null if it hasn't.</summary>
+    public static object? OfSandbox(SqliteConnection c, BuildVersion server, long sandboxId)
+    {
+        var r = c.QueryFirstOrDefault<(long? ConnectedAt, string? Commit, long? Date, long? View)>(
+            "SELECT runner_connected_at, runner_commit, runner_commit_date, runner_workspace_view FROM sandboxes WHERE id=@sandboxId", new { sandboxId });
+        return r.ConnectedAt is null ? null : Line(server, r.Commit, r.Date, (int?)r.View);
     }
 
     /// <summary>The line for a pool, from what it said when it last connected; null if it never connected.</summary>

@@ -103,13 +103,13 @@ public sealed class RunnerHub : Hub
 
     public override async Task OnConnectedAsync()
     {
-        if (SandboxId is { } sandbox) await _d.SandboxConnected(sandbox, AgentId, BoundThread!.Value, Context);
+        // its version, if it says it (a runner from before doesn't): recorded with RunnerConnected or SandboxConnected for Where agents run (Hosting)
+        var version = RunnerVersion.FromHeader(Context.GetHttpContext()!.Request.Headers[RunnerVersion.Header].ToString());
+        if (SandboxId is { } sandbox) await _d.SandboxConnected(sandbox, AgentId, BoundThread!.Value, Context, version);
         else
         {
             var host = Context.GetHttpContext()!.Request.Headers["X-Cowork-Host"].ToString();
             var tokenHash = (string)Context.GetHttpContext()!.Items["runnerTokenHash"]!;
-            // its version, if it says it (a runner from before doesn't): recorded with RunnerConnected for Where agents run (Hosting)
-            var version = RunnerVersion.FromHeader(Context.GetHttpContext()!.Request.Headers[RunnerVersion.Header].ToString());
             await _d.RunnerConnected(AgentId, Context.ConnectionId, string.IsNullOrWhiteSpace(host) ? null : host, tokenHash, version);
         }
         await base.OnConnectedAsync();

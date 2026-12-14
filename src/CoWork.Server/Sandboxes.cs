@@ -105,7 +105,10 @@ public sealed class SandboxProjection : IInlineProjection
             {
                 var id = e.Long("sandboxId");
                 var resume = x.Scalar<int>("SELECT starts FROM sandboxes WHERE id=@id", new { id }) > 0;
-                x.Execute("UPDATE sandboxes SET state=@s, pool_id=@pool, memory_mb=@mem WHERE id=@id", new { s = resume ? "resuming" : "starting", pool = e.Long("poolId"), mem = e.LongOrNull("memoryMb"), id });
+                // its runner hasn't connected since: this start may come from another sandbox image, so what the last one said goes
+                x.Execute(@"UPDATE sandboxes SET state=@s, pool_id=@pool, memory_mb=@mem,
+                              runner_connected_at=NULL, runner_commit=NULL, runner_commit_date=NULL, runner_workspace_view=NULL WHERE id=@id",
+                    new { s = resume ? "resuming" : "starting", pool = e.Long("poolId"), mem = e.LongOrNull("memoryMb"), id });
                 var free = e.Long("slots") - e.Long("busy");
                 Card(x, e, m =>
                 {
@@ -148,7 +151,11 @@ public sealed class SandboxProjection : IInlineProjection
                 break;
             }
             case "SandboxConnected":
-                x.Execute("UPDATE sandboxes SET last_active=@at WHERE id=@id", new { at = e.OccurredAt, id = e.Long("sandboxId") });
+            {
+                // the version is what its runner said (the sandbox image's build): one from before says none, and then it isn't known
+                var (commit, date, view) = RunnerVersions.FromEvent(e);
+                x.Execute(@"UPDATE sandboxes SET last_active=@at, runner_connected_at=@at, runner_commit=@commit, runner_commit_date=@date, runner_workspace_view=@view
+                              WHERE id=@id", new { at = e.OccurredAt, id = e.Long("sandboxId"), commit, date, view });
                 Card(x, e, m =>
                 {
                     var harness = ((string?)Find(m, "harness")?["text"] ?? "").Replace("Start `", "").TrimEnd('`');
@@ -156,6 +163,7 @@ public sealed class SandboxProjection : IInlineProjection
                     m["connected"] = true;
                 });
                 break;
+            }
             case "SandboxSuspending":
                 x.Execute("UPDATE sandboxes SET state='suspending', reason=@r WHERE id=@id", new { r = e.Str("reason"), id = e.Long("sandboxId") });
                 Card(x, e, m => { m["state"] = "suspending"; m["idleSeconds"] = e.LongOrNull("idleSeconds"); m["why"] = e.Str("reason"); m["by"] = e.LongOrNull("by"); });

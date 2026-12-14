@@ -386,11 +386,13 @@ public sealed class FakePool : IAsyncDisposable
     public Task ComeBack(int slots = 2, long memoryMb = 1500, string[]? running = null, string? runtime = null, RunnerVersion? version = null) =>
         Connect(slots, memoryMb, running, runtime, version);
 
-    public static HubConnection HubFor(TestApp app, string path, string token) =>
+    /// <param name="version">The X-Cowork-Version header it sends as it connects (a runner's build); none, as one from before.</param>
+    public static HubConnection HubFor(TestApp app, string path, string token, string? version = null) =>
         new HubConnectionBuilder().WithUrl(new Uri(app.Server.BaseAddress, path), o =>
         {
             o.HttpMessageHandlerFactory = _ => app.Server.CreateHandler();
             o.Headers["Authorization"] = "Bearer " + token;
+            if (version is not null) o.Headers[RunnerVersion.Header] = version;
             o.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.LongPolling;
         }).Build();
 
@@ -418,9 +420,10 @@ public sealed class FakeSandbox : IAsyncDisposable
     public readonly TaskCompletionSource Closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public readonly FakeWorkspace Workspace = new();
 
-    public static async Task<FakeSandbox> Connect(TestApp app, SandboxSpec spec)
+    /// <param name="version">What its runner says it is as it connects (its sandbox image's build); none, as a runner from before.</param>
+    public static async Task<FakeSandbox> Connect(TestApp app, SandboxSpec spec, RunnerVersion? version = null)
     {
-        var s = new FakeSandbox { Spec = spec, Conn = FakePool.HubFor(app, "/hubs/runner", spec.ThreadToken) };
+        var s = new FakeSandbox { Spec = spec, Conn = FakePool.HubFor(app, "/hubs/runner", spec.ThreadToken, version?.ToHeader()) };
         s.Conn.On<DeliverMessage>("Deliver", m => s.Delivered.Writer.TryWrite(m));
         s.Conn.On<PermissionAnswerMsg>("PermissionAnswer", m => s.Answers.Writer.TryWrite(m));
         s.Conn.On("Revoked", () => s.Revoked.TrySetResult());

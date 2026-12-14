@@ -38,11 +38,12 @@ public sealed record TeamAgentWorld(TestApp App, Person Alex, Person Rosa, Perso
         return (thread, create);
     }
 
-    /// <summary>The pool reports the sandbox running and the runner inside it connects with its thread token.</summary>
-    public async Task<FakeSandbox> Start(SandboxSpec spec)
+    /// <summary>The pool reports the sandbox running and the runner inside it connects with its thread token, saying <paramref name="version"/>
+    /// (none: a runner from before versions).</summary>
+    public async Task<FakeSandbox> Start(SandboxSpec spec, RunnerVersion? version = null)
     {
         await Pool.Report(spec.SandboxId, SandboxStates.Running);
-        return await FakeSandbox.Connect(App, spec);
+        return await FakeSandbox.Connect(App, spec, version);
     }
 
     /// <summary>The meta of a post: the starting card's steps, a thread's status, an ask's options.</summary>
