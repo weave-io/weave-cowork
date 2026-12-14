@@ -18,7 +18,8 @@ export type UpdatesState =
   | { kind: 'up-to-date' }
   | { kind: 'behind'; behind: number; passed: number; newest: string | null }
   | { kind: 'off'; behind: number | null; passed: number | null }
-  | { kind: 'updating'; to: string | null; step: string | null; startedAt: number | null }
+  /** `number` of `of` when the updater numbers its steps; `stepAt` is when it reached the step it's on */
+  | { kind: 'updating'; to: string | null; step: string | null; number?: number | null; of?: number | null; stepAt?: number | null; startedAt: number | null }
   | { kind: 'failing'; since: number | null; tries: number; last: UpdateEntry | null }
 
 export interface Updater {
@@ -71,11 +72,16 @@ export function stateText(v: UpdatesView, now = Date.now(), where: LocaleOptions
       const where = v.updater?.machine ? `, on ${v.updater.machine}` : ''
       return { title: join('Automatic updates are off', behind), detail: v.updater?.turnOnCommand ? `${passed}To update now, or to turn automatic updates on${where}, run:` : passed.trim() }
     }
-    case 'updating':
+    case 'updating': {
+      // "Building the server and the runner (step 2 of 5) · started 1 minute ago · updating for 6 min": the step, since when, and the whole update
+      const step = s.step ? `${s.step}${s.number != null && s.of != null ? ` (step ${s.number} of ${s.of})` : ''}` : 'Updating'
+      const stepAt = s.stepAt ?? s.startedAt
+      const longer = s.startedAt != null && stepAt != null && stepAt - s.startedAt >= 60_000 ? `updating for ${formatDuration(now - s.startedAt, { precision: 'minutes' })}` : ''
       return {
         title: `Updating to ${short(s.to)}`,
-        detail: join(s.step ?? 'Updating', s.startedAt != null ? `started ${formatRelative(s.startedAt, { now, ...where })}` : '') + '. The server restarts at the end; the app reconnects by itself.',
+        detail: join(step, stepAt != null ? `started ${formatRelative(stepAt, { now, ...where })}` : '', longer) + '. The server restarts at the end; the app reconnects by itself.',
       }
+    }
     case 'failing': {
       const last = s.last
       const on = short(v.version.commit)

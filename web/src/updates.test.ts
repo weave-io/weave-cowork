@@ -30,6 +30,21 @@ describe('Updates', () => {
     expect(stateText(view({ kind: 'off', behind: 12, passed: 11 }), NOW, UK).title).toBe('Automatic updates are off · 12 commits behind main')
   })
 
+  it('says which step a running update is on, its number out of how many, and since when', () => {
+    expect(stateText(view({ kind: 'updating', to: '4f2c9e1a7b', step: 'Building the server and the runner', number: 2, of: 5, stepAt: NOW - 60_000, startedAt: NOW - 60_000 }), NOW, UK).detail)
+      .toBe('Building the server and the runner (step 2 of 5) · started 1 minute ago. The server restarts at the end; the app reconnects by itself.')
+  })
+
+  it('says how long a running update has taken once it is past its first step', () => {
+    expect(stateText(view({ kind: 'updating', to: '4f2c9e1a7b', step: 'Building the sandbox image', number: 3, of: 5, stepAt: NOW - 120_000, startedAt: NOW - 420_000 }), NOW, UK).detail)
+      .toBe('Building the sandbox image (step 3 of 5) · started 2 minutes ago · updating for 7 min. The server restarts at the end; the app reconnects by itself.')
+  })
+
+  it('says the step of an update whose updater doesn’t number its steps without a number', () => {
+    expect(stateText(view({ kind: 'updating', to: '4f2c9e1a7b', step: 'Building the new version', startedAt: NOW - 60_000 }), NOW, UK).detail)
+      .toBe('Building the new version · started 1 minute ago. The server restarts at the end; the app reconnects by itself.')
+  })
+
   it('says which step a failed update stopped at and that the server is still on its version', () => {
     expect(stateText(view({ kind: 'failing', since: NOW - 60_000, tries: 14, last: failed() }), NOW, UK).detail)
       .toBe('Still on 61e3f08, which is healthy. The last try, to 4f2c9e1 at 14 Dec, 19:41, failed while building the sandbox image:')
