@@ -47,10 +47,32 @@ export function summary(posts: Post[]): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
+// A harness titles a tool call either by what it acts on ("src/refunds.ts", OpenCode) or as a phrase that starts with its own verb
+// ("Read src/refunds.ts", "Write src/refunds.test.ts", Claude Code). The verb is the capitalised first word: a command a harness runs
+// ("grep -n refund src", "find . -name '*.ts'") starts in lowercase and stays as it is.
+const VERBS: Record<string, string> = {
+  Read: 'Reading', Write: 'Writing', Edit: 'Editing', Find: 'Finding', Search: 'Searching', Fetch: 'Fetching', Delete: 'Deleting',
+  Move: 'Moving', Run: 'Running',
+}
+const ownVerb = (title: string): { verb: string; what: string } | null => {
+  const m = /^([A-Z][a-z]+)(?:\s+(.*))?$/s.exec(title)
+  return m && VERBS[m[1]] ? { verb: m[1], what: m[2] ?? '' } : null
+}
+
+/** A tool call's row: its verb or kind ("read", or null when the title is only that) and what it acted on, saying the verb once. */
+export function toolLine(p: Post): { label: string | null; what: string } {
+  const own = ownVerb(p.body)
+  if (own) return { label: own.verb.toLowerCase(), what: own.what }
+  const label = kindOf(p) === 'other' ? 'tool' : p.meta.toolKind as string
+  return { label: label === p.body.toLowerCase() ? null : label, what: p.body }
+}
+
 /** What the live line says the agent is doing: its newest running tool call ("Reading src/refunds.ts"), or "Thinking" between them. */
 export function ticker(posts: Post[]): string {
   const p = [...posts].reverse().find(isRunning)
   if (!p) return 'Thinking'
+  const own = ownVerb(p.body)
+  if (own) return `${VERBS[own.verb]}${own.what ? ` ${own.what}` : ''}`
   const w = KINDS[kindOf(p)] ?? OTHER
   const what = p.body && p.body.toLowerCase() !== (p.meta?.toolKind ?? '') ? ` ${p.body}` : ''
   return w === OTHER && !what ? 'Using a tool' : `${w.doing}${what}`
