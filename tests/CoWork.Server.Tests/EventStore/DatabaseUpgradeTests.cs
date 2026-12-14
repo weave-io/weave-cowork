@@ -59,6 +59,7 @@ public class DatabaseUpgradeTests
     static async Task<JsonObject> Answers(Person p)
     {
         var boot = await p.Http.GetFromJsonAsync<JsonObject>("/api/bootstrap");
+        boot!["server"]!.AsObject().Remove("version");      // which version the server is (Hosting, 14 December 2026) wasn't in the old server's answers
         var feeds = new JsonObject(); var threads = new JsonObject();
         foreach (var ch in boot!["channels"]!.AsArray().Where(c => (string?)c!["kind"] == "text"))
         {
