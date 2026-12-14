@@ -13,7 +13,7 @@ build_in_a_scratch_repo() {
   trap 'rm -rf "$repo"' RETURN
   mkdir -p "$repo/deploy/sandbox" "$repo/bin"
   cp "$BUILD" "$repo/deploy/sandbox/build.sh"
-  : > "$repo/deploy/sandbox/Containerfile"
+  : > "$repo/deploy/sandbox/Containerfile"; : > "$repo/deploy/sandbox/Containerfile.claude-code"; mkdir -p "$repo/deploy/sandbox/claude-code"
   printf '#!/usr/bin/env bash\n: > "$1"\n' > "$repo/deploy/sandbox/fetch-opencode.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$repo/bin/dotnet"
   printf '#!/usr/bin/env bash\n[ "$1" = build ] && echo "$@" > "%s/podman-build"\nexit 0\n' "$repo" > "$repo/bin/podman"
@@ -39,6 +39,9 @@ check "without --browser it builds the plain image" \
   "$(printf 'cowork-sandbox-opencode:2.4.1\nBuilt cowork-sandbox-opencode:2.4.1')"
 check "with --browser it builds the -browser image" \
   "$(printf 'cowork-sandbox-opencode:2.4.1-browser\nBuilt cowork-sandbox-opencode:2.4.1-browser')" --browser
+
+check "with --claude-code it builds the Claude Code image" \
+  "$(printf 'cowork-sandbox-claude-code:2.1.341\nBuilt cowork-sandbox-claude-code:2.1.341')" --claude-code
 
 echo "$passed passed, $failed failed"
 [ "$failed" = 0 ]

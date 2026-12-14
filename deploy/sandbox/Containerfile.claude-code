@@ -1,0 +1,44 @@
+# cowork-sandbox-claude-code: what a pool starts for each thread of a team agent that runs Claude Code (docs/build/model-providers.md, the
+# "Claude Code" harness profile). The same base as cowork-sandbox-opencode (a small Debian, git and ripgrep, the runner, a non-root user), with
+# bun and Claude Code's ACP adapter (@agentclientprotocol/claude-agent-acp, pinned in claude-code/bun.lock), which brings Claude Code itself
+# and its native binary (about 290 MB). The runner inside points Claude Code at CoWork's gateway (ANTHROPIC_BASE_URL on the pool's
+# server.sock, a token the pool host replaces with the thread's). Build it with deploy/sandbox/build.sh --claude-code.
+FROM docker.io/oven/bun:1.4.2-slim AS bun
+
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl libstdc++6 libssl3t64 zlib1g \
+ && rm -rf /var/lib/apt/lists/*
+
+# the sandbox's user; /work is the thread's volume (the repository's copy in /work/repo, the harness's home in /work/home)
+RUN useradd --create-home --uid 1000 --shell /bin/bash cowork && mkdir -p /work && chown cowork:cowork /work
+
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+# the adapter and Claude Code, exactly as the lockfile pins them; only the glibc build of Claude Code's binary (Debian is glibc)
+COPY claude-code/package.json claude-code/bun.lock /opt/claude-agent-acp/
+RUN cd /opt/claude-agent-acp \
+ && BUN_INSTALL_CACHE_DIR=/tmp/bun-cache bun install --frozen-lockfile --production \
+ && rm -rf /tmp/bun-cache node_modules/@anthropic-ai/claude-agent-sdk-linux-x64-musl \
+ && test -x node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/claude \
+ && printf '#!/bin/sh\nexec /usr/local/bin/bun /opt/claude-agent-acp/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js "$@"\n' > /usr/local/bin/claude-agent-acp \
+ && chmod 0755 /usr/local/bin/claude-agent-acp
+COPY runner/ /opt/cowork-runner/
+
+ENV HOME=/work/home \
+    XDG_CONFIG_HOME=/work/home/.config \
+    XDG_DATA_HOME=/work/home/.local/share \
+    XDG_STATE_HOME=/work/home/.local/state \
+    XDG_CACHE_HOME=/work/home/.cache \
+    DISABLE_AUTOUPDATER=1 \
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+    DISABLE_TELEMETRY=1 \
+    COWORK_WORKSPACE=/work/repo \
+    DOTNET_CLI_TELEMETRY_OPTOUT=1
+
+LABEL org.opencontainers.image.title="cowork-sandbox-claude-code" \
+      org.opencontainers.image.version="2.1.341" \
+      org.opencontainers.image.description="Weave CoWork sandbox: cowork-runner and Claude Code 2.1.341 through its ACP adapter 0.117.1, on bun"
+
+USER cowork
+WORKDIR /work
+ENTRYPOINT ["/opt/cowork-runner/cowork-runner", "sandbox"]
