@@ -134,7 +134,37 @@ public class CanvasManifestTests
     {
         var e = Assert.Throws<CanvasManifestException>(() => CanvasManifest.Read(ABoard(""","actions":[{"name":"merge"}]"""), AFrameAndItsSchema, shipsWithCoWork: false));
 
-        Assert.Equal(["a frame kind has no actions: it changes its state instead"], e.Problems);
+        Assert.Equal(["a frame kind has no actions: it changes its state instead. A service kind (\"view\": { \"service\": true }) has them"], e.Problems);
+    }
+
+    static JsonNode AServiceBoard(string actions) => JsonNode.Parse(ABoard().ToJsonString().Replace("\"view\":{\"frame\":\"./index.html\"}",
+        "\"view\":{\"frame\":\"./index.html\",\"service\":true},\"actions\":" + actions))!;
+
+    [Fact]
+    public void Read_AServiceKind_TakesItsActions_WithTheirSchemasAndWhichAsk()
+    {
+        var p = CanvasManifest.Read(AServiceBoard("""[{"name":"archive","description":"Archive the board.","asks":true},{"name":"rename","description":"Rename it.","input":{"type":"object","properties":{"name":{"type":"string"}}}}]"""),
+            AFrameAndItsSchema, shipsWithCoWork: false);
+
+        Assert.Equal(("service", "board-service"), (p.Kind.Drawn, p.Kind.Service));
+        Assert.Equal([("archive", true, "object"), ("rename", false, "object")], p.Kind.Actions.Select(a => (a.Name, a.Asks, (string?)a.InputSchema["type"])));
+    }
+
+    [Fact]
+    public void Read_AServiceKindsActionWithoutADescription_IsRefused()
+    {
+        var e = Assert.Throws<CanvasManifestException>(() => CanvasManifest.Read(AServiceBoard("""[{"name":"archive"}]"""), AFrameAndItsSchema, shipsWithCoWork: false));
+
+        Assert.Equal(["actions[0] (archive): \"description\" says what it does, for agents and for whoever answers its ask"], e.Problems);
+    }
+
+    [Fact]
+    public void Read_AServiceKindWithTwoActionsOfOneName_IsRefused()
+    {
+        var e = Assert.Throws<CanvasManifestException>(() => CanvasManifest.Read(AServiceBoard("""[{"name":"archive","description":"a"},{"name":"archive","description":"b"}]"""),
+            AFrameAndItsSchema, shipsWithCoWork: false));
+
+        Assert.Equal(["actions[1]: there's another action called archive"], e.Problems);
     }
 
     [Fact]

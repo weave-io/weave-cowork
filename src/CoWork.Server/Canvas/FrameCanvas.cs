@@ -59,6 +59,7 @@ public static class CanvasManifest
     /// <summary>What a package may say it reads from the thread.</summary>
     public static readonly IReadOnlyList<string> Readable = ["artifacts"];
     public const int MostIconBytes = 16 * 1024;
+    public const int MostActions = 20;
 
     public static CanvasPackage Read(JsonNode? manifest, IReadOnlyDictionary<string, byte[]> files, bool shipsWithCoWork)
     {
@@ -119,8 +120,33 @@ public static class CanvasManifest
             if (!fp.StartsWith("./") || !files.ContainsKey(fp[2..])) problems.Add($"\"view.frame\" names {fp}, which isn't in the package");
             else frame = fp[2..];
         }
-        else problems.Add("\"view\" says how it's drawn: { \"frame\": \"./index.html\" }");
-        if (m?["actions"] is JsonArray { Count: > 0 }) problems.Add("a frame kind has no actions: it changes its state instead");
+        else problems.Add("\"view\" says how it's drawn: { \"frame\": \"./index.html\" }, and \"service\": true for a kind its own process serves");
+        // a service kind: the package's own process gives its state and carries out its actions (the canvas protocol); its frame draws it
+        var service = m?["view"] is JsonObject sv && sv["service"] is JsonNode sn
+            && (sn is JsonValue snv && snv.TryGetValue<bool>(out var on) ? on : Problem("\"view.service\" is true or false"));
+        bool Problem(string p) { problems.Add(p); return false; }
+        var actions = new List<CanvasActionDeclaration>();
+        if (m?["actions"] is JsonNode an)
+        {
+            if (an is not JsonArray aa) problems.Add("\"actions\" is a list of { \"name\", \"description\", \"input\", \"asks\" }");
+            else if (aa.Count > 0 && !service) problems.Add("a frame kind has no actions: it changes its state instead. A service kind (\"view\": { \"service\": true }) has them");
+            else if (aa.Count > MostActions) problems.Add($"a kind has at most {MostActions} actions");
+            else foreach (var (a, i) in aa.Select((a, i) => (a, i)))
+            {
+                var o = a as JsonObject;
+                string? Field(string key) => o?[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Trim().Length > 0 ? s.Trim() : null;
+                var name = Field("name");
+                if (name is null || !System.Text.RegularExpressions.Regex.IsMatch(name, "^[a-z][a-z0-9-]{0,39}$")) { problems.Add($"actions[{i}]: \"name\" is a short name in lower case, like merge"); continue; }
+                if (actions.Any(x => x.Name == name)) { problems.Add($"actions[{i}]: there's another action called {name}"); continue; }
+                var said = Field("description");
+                if (said is null) problems.Add($"actions[{i}] ({name}): \"description\" says what it does, for agents and for whoever answers its ask");
+                var schema = FileOrInline(o?["input"], $"actions[{i}].input") as JsonObject ?? (o?["input"] is null ? new JsonObject { ["type"] = "object" } : null);
+                if (schema is null) problems.Add($"actions[{i}] ({name}): \"input\" is the JSON schema of what it takes");
+                else foreach (var p in CanvasSchema.Unsupported(schema)) problems.Add($"actions[{i}] ({name}).input: {p}");
+                var asks = o?["asks"] is JsonValue av && av.TryGetValue<bool>(out var ab) && ab;
+                if (said is not null && schema is not null) actions.Add(new CanvasActionDeclaration(name, said, schema, asks));
+            }
+        }
 
         string? icon = null;
         if (Str("icon") is { } ip)
@@ -155,8 +181,8 @@ public static class CanvasManifest
         if (problems.Count > 0) throw new CanvasManifestException(id ?? "(no id)", problems);
         var package = new CanvasPackageRef(id!, version, shipsWithCoWork, publisher, reads);
         IReadOnlyList<ViewerDeclaration> viewers = extensions.Count > 0 ? [new ViewerDeclaration(id!, title!.ToLowerInvariant(), extensions)] : [];
-        var kind = new CanvasKindDeclaration(id!, title!, description!, CanvasKindDeclaration.FrameDrawn, input!, state, [], viewers,
-            key, initial, maxBytes, package, frame, summary, icon);
+        var kind = new CanvasKindDeclaration(id!, title!, description!, service ? CanvasKindDeclaration.ServiceDrawn : CanvasKindDeclaration.FrameDrawn,
+            input!, state, actions, viewers, key, initial, maxBytes, package, frame, summary, icon);
         return new CanvasPackage(package, kind, files.ToFrozenDictionary(StringComparer.Ordinal));
     }
 }
@@ -235,7 +261,8 @@ public sealed class CanvasPackages : IDisposable
         }
     }
 
-    void Rebuild() => _kinds = All.GroupBy(p => p.Ref.Id).ToDictionary(g => g.Key, g => (ICanvasKind)new FrameCanvas(g.First().Kind));
+    void Rebuild() => _kinds = All.GroupBy(p => p.Ref.Id).ToDictionary(g => g.Key,
+        g => g.First().Kind.Drawn == CanvasKindDeclaration.ServiceDrawn ? (ICanvasKind)new ServiceCanvas(g.First().Kind) : new FrameCanvas(g.First().Kind));
 
     public void Dispose() => _sub?.Dispose();
 

@@ -17,8 +17,10 @@ public sealed class CanvasPackageRefusedException(int status, string why, IReadO
 /// its <c>canvas.json</c> (<see cref="CanvasManifest"/>), stores its files content-addressed in the artifact store and records
 /// CanvasPackageInstalled in <c>canvas-package-{id}</c>. Removing records CanvasPackageRemoved: its kind leaves every project, and canvases
 /// already open keep their last state, read-only. A package that ships with CoWork can't be installed over or removed; a lead turns it off.
+/// A package whose kind is drawn by a canvas service gets a one-time code for its service with the install (CanvasServiceCodeIssued, in
+/// canvas-service-{id}), and removing it revokes the service's token.
 /// </summary>
-public sealed class CanvasPackageCommands(IEventStore store, ArtifactStore blobs, CanvasPackages packages, CanvasRegistry registry)
+public sealed class CanvasPackageCommands(IEventStore store, ArtifactStore blobs, CanvasPackages packages, CanvasRegistry registry, CanvasServices services)
 {
     public const long MostZipBytes = 5 * 1024 * 1024, MostUnzippedBytes = 20 * 1024 * 1024;
     public const int MostFiles = 200;
@@ -77,13 +79,17 @@ public sealed class CanvasPackageCommands(IEventStore store, ArtifactStore blobs
         if (registry.IsBuiltIn(id) || Reserved.Contains(id)) throw new CanvasPackageRefusedException(409, $"“{id}” is a kind CoWork draws itself; give the package another id.");
         if (packages.Find(id) is { Ref.Removed: false } have)
             throw new CanvasPackageRefusedException(409, $"{have.Kind.Label} {have.Ref.Version} is installed already. Remove it first to install another version.");
+        if (package.Kind.Drawn == CanvasKindDeclaration.ServiceDrawn && !services.Enabled)
+            throw new CanvasPackageRefusedException(400, $"{package.Kind.Label} comes with a canvas service, and this server doesn't take canvas services (COWORK_CANVAS_SERVICES is off).");
         return package;
     }
 
-    /// <summary>Installs a package: its files go into the artifact store, and CanvasPackageInstalled records it.</summary>
-    public async Task<CanvasPackage> Install(IReadOnlyDictionary<string, byte[]> files, long by, CancellationToken ct = default)
+    /// <summary>Installs a package: its files go into the artifact store, and CanvasPackageInstalled records it. A service package's service
+    /// gets a one-time code, returned here and only here.</summary>
+    public async Task<(CanvasPackage Package, string? Code)> Install(IReadOnlyDictionary<string, byte[]> files, long by, CancellationToken ct = default)
     {
         var package = Check(files);
+        var code = package.Kind.Drawn == CanvasKindDeclaration.ServiceDrawn ? Tokens.NewCode() : null;
         var stored = new List<(string Path, string Sha, long Size)>();
         try
         {
@@ -97,16 +103,32 @@ public sealed class CanvasPackageCommands(IEventStore store, ArtifactStore blobs
             {
                 if (ctx.Scalar<string?>("SELECT status FROM canvas_packages WHERE id=@id", new { id = package.Ref.Id }) == "installed")
                     throw new CanvasPackageRefusedException(409, $"{package.Kind.Label} is installed already. Remove it first to install another version.");
-                return [new NewEvent(Stream(package.Ref.Id), "CanvasPackageInstalled", new
+                var installed = new NewEvent(Stream(package.Ref.Id), "CanvasPackageInstalled", new
                 {
                     packageId = package.Ref.Id, version = package.Ref.Version, title = package.Kind.Label, publisher = package.Ref.Publisher,
                     manifest = JsonNode.Parse(files["canvas.json"]),
                     files = stored.Select(f => new { path = f.Path, sha256 = f.Sha, size = f.Size }),
-                }, by)];
+                }, by);
+                if (code is null) return [installed];
+                ctx.Execute("DELETE FROM canvas_service_secrets WHERE package_id=@id", new { id = package.Ref.Id });     // a token from an earlier install stops working
+                return [installed, CanvasServices.IssueCode(ctx, package.Ref.Id, code, by)];
             });
         }
         finally { blobs.Unpin(stored.Select(f => f.Sha)); }
-        return package;
+        return (package, code);
+    }
+
+    /// <summary>A new one-time code for an installed service package's service (the last one expired, or the service moves).</summary>
+    public string NewCode(string packageId, long by)
+    {
+        var code = Tokens.NewCode();
+        store.Append(ctx =>
+        {
+            if (ctx.Scalar<string?>("SELECT status FROM canvas_packages WHERE id=@packageId", new { packageId }) != "installed" || registry.Find(packageId) is not ServiceCanvas)
+                throw new CanvasPackageRefusedException(404, "There's no package with a canvas service installed with that id.");
+            return [CanvasServices.IssueCode(ctx, packageId, code, by)];
+        });
+        return code;
     }
 
     /// <summary>Removes an installed package: its kind leaves every project; canvases already open keep their last state, read-only.</summary>
@@ -118,6 +140,7 @@ public sealed class CanvasPackageCommands(IEventStore store, ArtifactStore blobs
         {
             var status = ctx.Scalar<string?>("SELECT status FROM canvas_packages WHERE id=@packageId", new { packageId });
             if (status != "installed") throw new CanvasPackageRefusedException(404, "There's no canvas package with that id installed.");
+            ctx.Execute("DELETE FROM canvas_service_secrets WHERE package_id=@packageId", new { packageId });          // its service's token stops working
             return [new NewEvent(Stream(packageId), "CanvasPackageRemoved", new { packageId }, by)];
         });
     }

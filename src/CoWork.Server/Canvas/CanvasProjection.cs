@@ -35,8 +35,8 @@ public sealed class CanvasProjection : IInlineProjection
                 var old = x.Scalar<string?>("SELECT state FROM canvases WHERE id=@id", new { id });
                 var patch = e.Data.GetProperty("patch").GetRawText();
                 var next = JsonPatch.Apply(old is null ? null : JsonNode.Parse(old), JsonNode.Parse(patch));
-                x.Execute("UPDATE canvases SET state=@state, version=@v, changed_by=@by, updated_at=@at WHERE id=@id",
-                    new { id, state = next?.ToJsonString(), v = e.Version, by = e.ActorId, at = e.OccurredAt });
+                x.Execute("UPDATE canvases SET state=@state, version=@v, changed_by=@by, changed_by_service=@service, updated_at=@at WHERE id=@id",
+                    new { id, state = next?.ToJsonString(), v = e.Version, by = e.ActorId ?? 0, service = e.Str("service"), at = e.OccurredAt });
                 Version(x, e, id, "changed", patch);
                 Listed(x, e, id, "UPDATE thread_canvases SET version=@v, by_id=@by, updated_at=@at, position=@pos WHERE kind<>'artifact' AND canvas_id=@id");
                 break;
@@ -84,8 +84,8 @@ public sealed class CanvasProjection : IInlineProjection
         e.Data.TryGetProperty(name, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? v.GetRawText() : null;
 
     static void Version(ProjectionContext x, StoredEvent e, long id, string change, string? body) =>
-        x.Execute("INSERT INTO canvas_versions(canvas_id, version, change, body, by_id, behalf, at) VALUES (@id,@v,@change,@body,@by,@behalf,@at)",
-            new { id, v = e.Version, change, body, by = e.ActorId ?? 0, behalf = e.OnBehalfOf, at = e.OccurredAt });
+        x.Execute("INSERT INTO canvas_versions(canvas_id, version, change, body, by_id, behalf, at, by_service) VALUES (@id,@v,@change,@body,@by,@behalf,@at,@service)",
+            new { id, v = e.Version, change, body, by = e.ActorId ?? 0, behalf = e.OnBehalfOf, at = e.OccurredAt, service = e.Str("service") });
 
     static void Listed(ProjectionContext x, StoredEvent e, long id, string sql) =>
         x.Execute(sql, new { id, v = e.Version, by = e.ActorId, at = e.OccurredAt, pos = e.Position });

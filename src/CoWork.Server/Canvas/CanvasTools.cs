@@ -13,7 +13,7 @@ namespace CoWork.Server;
 /// works for any canvas in a channel the agent takes part in. What an agent reads from a canvas was written by people and agents, so it comes
 /// back marked as the canvas's content, not as instructions. Nothing prompts an agent when a person changes a canvas (agents pull).
 /// </summary>
-public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registry, CanvasKinds kinds, CanvasActions actions)
+public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registry, CanvasKinds kinds, CanvasActions actions, CanvasServices services)
 {
     public const string KindsTool = "cowork_canvas_kinds", OpenTool = "cowork_canvas_open", ReadTool = CanvasReadProjection.Tool, WriteTool = "cowork_canvas_write",
         ActTool = "cowork_canvas_act";
@@ -141,13 +141,14 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
         var a = await actions.Outcome(asked.ActionId, ActWait, ct);
         using (var c = db.Open())
         {
-            var (text, error) = Said(c, a, row.Title);
+            var waitsFor = registry.Find(row.Kind) is ServiceCanvas sk && !services.IsOnline(sk.PackageId) ? sk.Declaration.Service : null;
+            var (text, error) = Said(c, a, row.Title, waitsFor);
             return (text, error, new { canvasId = id, kind = row.Kind, action, actionId = a.Id, state = a.State, because = a.Because, version = Canvases.Find(c, id)?.Version });
         }
     }
 
     /// <summary>What an action came to, or what it waits for, in words for the agent that asked for it.</summary>
-    static (string Text, bool Error) Said(SqliteConnection c, CanvasActionRow a, string title)
+    static (string Text, bool Error) Said(SqliteConnection c, CanvasActionRow a, string title, string? waitsForService)
     {
         var what = $"{a.Action} on \"{title}\" (canvas {a.CanvasId}, action {a.Id})";
         string Name(long? m) => m is null ? "whoever answers for you" : Q.Member(c, m.Value)?.DisplayName ?? "someone";
@@ -163,6 +164,8 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
                 ($"{what} waits for {Name(Answerer())} to allow it. It runs once they do, without you: read the canvas later with cowork_canvas_read to see " +
                  "how it went, and don't ask for it again.", false),
             CanvasActions.Started => ($"{what} is running. Read the canvas later with cowork_canvas_read to see how it went; don't ask for it again.", false),
+            _ when waitsForService is not null =>
+                ($"{what} waits for {waitsForService}, which isn't connected. It runs once it's back, without you: read the canvas later with cowork_canvas_read, and don't ask for it again.", false),
             _ => ($"{what} hasn't started yet; it runs as soon as it can. Read the canvas later with cowork_canvas_read; don't ask for it again.", false),
         };
     }
