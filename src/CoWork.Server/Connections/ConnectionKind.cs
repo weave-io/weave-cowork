@@ -81,6 +81,8 @@ public interface IToolKind : IConnectionKind
     System.Text.Json.Nodes.JsonObject Attribute(ToolCall call, string line);
     /// <summary>What the call would do, for an ask's title: "comment on LUM-142".</summary>
     string Describe(ToolCall call);
+    /// <summary>What the call would write that people read (a comment's body), for whoever answers its ask; null when it writes none.</summary>
+    string? Text(ToolCall call);
     /// <summary>What the call did, for the thread's row: "Commented on LUM-142".</summary>
     string Done(ToolCall call);
     /// <summary>A result's text with what names a resource the task may not read left out (<paramref name="mayRead"/> takes a resource's id).</summary>

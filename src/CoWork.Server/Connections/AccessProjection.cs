@@ -12,10 +12,10 @@ public sealed class AccessProjection : IInlineProjection
         switch (e.Type)
         {
             case "AccessRequested":
-                x.Execute(@"INSERT INTO task_access(request_id, thread_id, agent_id, connection_id, resource, level, why, cause, state, behalf, requested_at)
-                            VALUES (@id,@t,@a,@c,@r,@l,@why,@cause,'asking',@behalf,@at)",
-                    new { id = e.Str("requestId"), t = e.Long("threadId"), a = e.Long("agentId"), c = e.LongOrNull("connectionId"), r = e.Str("resource"), l = e.Str("level"),
-                          why = e.Str("why"), cause = e.Str("cause"), behalf = e.OnBehalfOf, at = e.OccurredAt });
+                x.Execute(@"INSERT INTO task_access(request_id, thread_id, agent_id, connection_id, resource, resource_name, resource_key, level, why, cause, state, behalf, requested_at)
+                            VALUES (@id,@t,@a,@c,@r,@name,@key,@l,@why,@cause,'asking',@behalf,@at)",
+                    new { id = e.Str("requestId"), t = e.Long("threadId"), a = e.Long("agentId"), c = e.LongOrNull("connectionId"), r = e.Str("resource"), name = e.Str("name"), key = e.Str("key"),
+                          l = e.Str("level"), why = e.Str("why"), cause = e.Str("cause"), behalf = e.OnBehalfOf, at = e.OccurredAt });
                 break;
             case "AccessGranted":
                 x.Execute("UPDATE task_access SET state='granted', because=@because, scope=@scope, decided_by=@by, decided_at=@at WHERE request_id=@id",

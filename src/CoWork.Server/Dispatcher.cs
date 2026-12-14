@@ -44,11 +44,14 @@ public sealed class Dispatcher
         public Timer? Timer; public bool Closed;
     }
 
+    private readonly ConnectionKinds _kinds;
+
     private sealed class InFlight { public long ThreadId { get; set; } public long ChannelId { get; set; } public string? Turn { get; set; } public long? Behalf { get; set; } public long? Cause { get; set; } }
 
     public Dispatcher(Db db, IEventStore store, Realtime rt, RunnerRegistry runners, IHubContext<RunnerHub> runnerHub, LiveQueue live, ThreadViews views,
-        SandboxRegistry sandboxConns, Sandboxes sandboxes)
+        SandboxRegistry sandboxConns, Sandboxes sandboxes, ConnectionKinds kinds)
     {
+        _kinds = kinds;
         _db = db; _store = store; _rt = rt; _runners = runners; _runnerHub = runnerHub; _live = live; _views = views; _sandboxConns = sandboxConns; _sandboxes = sandboxes;
         _sandboxes.Lost += SandboxLost;
     }
@@ -257,8 +260,10 @@ public sealed class Dispatcher
                     evs.Add(new NewEvent($"thread-{r.ThreadId}", "TurnStarted", new { agentId, deliveryId = r.Position, host }, agentId, r.Behalf, turn, r.Position));
                     var (project, where) = WorkspaceOf(ctx, r.ThreadId, agent, forPool: agent.IsTeamAgent);
                     var setup = agent.IsTeamAgent && project is { } sp ? ctx.Scalar<string?>("SELECT setup_command FROM projects WHERE id=@sp", new { sp }) : null;
+                    // a team agent's outside tools: each tool connection its project has, through the tool gateway (Connections)
+                    var tools = agent.IsTeamAgent && project is { } tp ? ToolGateway.ServersFor(ctx, tp, _kinds) : null;
                     sends.Add((r, turn, new DeliverMessage(r.Position, r.ThreadId, agentId, agent.Handle, agent.Instructions ?? "",
-                        JsonSerializer.Deserialize<string[]>(agent.HarnessCommand!)!, agent.AgentFolder ?? "", r.Text, record, project, where, string.IsNullOrWhiteSpace(setup) ? null : setup), to));
+                        JsonSerializer.Deserialize<string[]>(agent.HarnessCommand!)!, agent.AgentFolder ?? "", r.Text, record, project, where, string.IsNullOrWhiteSpace(setup) ? null : setup, tools), to));
                 }
                 return evs;
             });

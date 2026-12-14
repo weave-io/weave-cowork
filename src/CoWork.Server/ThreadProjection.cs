@@ -182,6 +182,14 @@ public sealed class ThreadProjection : IInlineProjection
                 x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position) VALUES (@id,@ch,@t,@a,@body,'notice',@meta,@at,@pos)",
                     new { id = ended, ch = e.Long("channelId"), t = e.Long("threadId"), a = e.Long("agentId"), body = e.Str("text"), meta = new JsonObject { ["accessEnded"] = true }.ToJsonString(), at = e.OccurredAt, pos = e.Position });
                 break;
+            // Connections: what an agent did in an outside tool, through the tool gateway, as a tool row ("Commented on LUM-142 in Linear · as
+            // CoWork · asked by Rosa"); its row comes from OutsideToolCalled's post id
+            case "OutsideToolCalled" when e.LongOrNull("postId") is { } called:
+                x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position) VALUES (@id,@ch,@t,@a,@body,'tool',@meta,@at,@pos)",
+                    new { id = called, ch = e.Long("channelId"), t = e.Long("threadId"), a = e.Long("agentId"), body = e.Str("summary"),
+                          meta = new JsonObject { ["outside"] = true, ["status"] = e.Str("outcome") == "done" ? "completed" : "failed", ["via"] = e.Str("via"), ["tool"] = e.Str("tool") }.ToJsonString(),
+                          at = e.OccurredAt, pos = e.Position });
+                break;
         }
         if (Activity(e) is { } active)
             x.Execute("UPDATE threads SET last_at=MAX(COALESCE(last_at,0),@at), last_position=MAX(COALESCE(last_position,0),@pos) WHERE root_id=@active", new { at = e.OccurredAt, pos = e.Position, active });
@@ -199,7 +207,7 @@ public sealed class ThreadProjection : IInlineProjection
             case "ToolCallStarted": case "PermissionRequested": case "TurnFailed": case "ThreadResolved": case "ThreadReopened":
             case "SandboxRequested": case "EgressRefused": case "BudgetReached": case "ThreadBudgetRaised": case "ArtifactPublished":
                 return ThreadOf(e) is var t and > 0 ? t : null;
-            case "CanvasOpened": return e.LongOrNull("postId") is null ? null : e.Long("threadId");
+            case "CanvasOpened": case "OutsideToolCalled": return e.LongOrNull("postId") is null ? null : e.Long("threadId");
             default: return null;
         }
     }

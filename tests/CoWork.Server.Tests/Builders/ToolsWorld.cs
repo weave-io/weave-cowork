@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using CoWork.Server.Tests.Sandboxing;
 
 namespace CoWork.Server.Tests;
 
@@ -37,6 +38,31 @@ public sealed record ToolsWorld(TeamAgentWorld W, FakeLinear Linear, long Connec
 
     /// <summary>What "Add from Lumen Labs' connections" lists for <paramref name="who"/>.</summary>
     public async Task<JsonElement> Available(Person who) => await who.Http.GetFromJsonAsync<JsonElement>($"/api/projects/{W.ProjectId}/tools/available");
+
+    /// <summary>Alex gives Checkout app Linear's Checkout team (read), with "Agents may write" as <paramref name="writes"/> says.</summary>
+    public async Task CheckoutTeamInTheProject(bool writes = false)
+    {
+        (await AddTool(W.Alex, "LUM")).EnsureSuccessStatusCode();
+        if (writes) (await AgentsMayWrite(W.Alex, "LUM", true)).EnsureSuccessStatusCode();
+    }
+
+    /// <summary><paramref name="who"/> gives the researcher work; its sandbox runs and its turn is open.</summary>
+    public Task<ResearcherThread> ThreadStartedBy(Func<TeamAgentWorld, Person> who, string text = "@researcher fix LUM-142") => ResearcherThread.StartedBy(who, text, W);
+
+    /// <summary>The researcher's harness calls a Linear tool through the tool gateway with its thread token (what the pool host adds): the
+    /// result's text, and whether it is an error.</summary>
+    public async Task<(string Text, bool Error)> CallTool(ResearcherThread t, string tool, object args)
+    {
+        var res = await App.ClientWith(t.Token).PostAsJsonAsync($"/connections/{ConnectionId}/mcp", new { jsonrpc = "2.0", id = 1, method = "tools/call", @params = new { name = tool, arguments = args } });
+        res.EnsureSuccessStatusCode();
+        var result = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("result");
+        return (string.Join("\n", result.GetProperty("content").EnumerateArray().Select(c => c.GetProperty("text").GetString())), result.GetProperty("isError").GetBoolean());
+    }
+
+    /// <summary>The ask card the last request opened.</summary>
+    public long LastAsk() => Dapper.SqlMapper.ExecuteScalar<long>(App.Sql(), "SELECT MAX(id) FROM posts WHERE kind='ask'");
+
+    public Task<HttpResponseMessage> Answer(Person who, long askId, string? optionId) => who.Http.PostAsJsonAsync($"/api/posts/{askId}/answer", new { optionId });
 
     public async ValueTask DisposeAsync() { await W.DisposeAsync(); await Linear.DisposeAsync(); }
 }
