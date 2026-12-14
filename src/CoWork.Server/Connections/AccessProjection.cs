@@ -29,6 +29,10 @@ public sealed class AccessProjection : IInlineProjection
                 foreach (var id in e.Data.GetProperty("requestIds").EnumerateArray())
                     x.Execute("UPDATE task_access SET state='ended', ended_at=@at, ended_because=@because WHERE request_id=@id", new { id = id.GetString(), at = e.OccurredAt, because = e.Str("because") });
                 break;
+            case "BranchPushed":
+                x.Execute("INSERT OR REPLACE INTO task_pushes(position, thread_id, agent_id, connection_id, resource, branch, commit_id, asked_by, at) VALUES (@pos,@t,@a,@c,@r,@b,@commit,@by,@at)",
+                    new { pos = e.Position, t = e.Long("threadId"), a = e.Long("agentId"), c = e.LongOrNull("connectionId"), r = e.Str("resource"), b = e.Str("branch"), commit = e.Str("commit"), by = e.LongOrNull("askedBy"), at = e.OccurredAt });
+                break;
             // the ask Request access opened, and its answer: what Access decisions works through
             case "PermissionRequested" when e.Str("about") == "access":
                 x.Execute("UPDATE task_access SET ask_post_id=@post WHERE request_id=@id", new { post = e.Long("postId"), id = e.Str("requestId") });

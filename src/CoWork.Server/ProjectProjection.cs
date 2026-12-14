@@ -32,6 +32,10 @@ public sealed class ProjectProjection : IInlineProjection
                     new { id = e.Long("workspaceId"), p = e.Long("projectId"), name = e.Str("name") ?? "app", kind = e.Str("kind") ?? "none", url = e.Str("url"), branch = e.Str("branch"),
                           path = e.Str("path"), host = e.Str("host"), by = e.ActorId, at = e.OccurredAt });
                 break;
+            // "Start threads with it": whether a repository's threads start with it (off: an empty workspace; the agent clones it when it needs it)
+            case "RepositoryStartChanged":
+                x.Execute("UPDATE workspaces SET starts_threads=@on WHERE id=@id AND project_id=@p", new { on = e.Bool("startsThreads") ? 1 : 0, id = e.Long("workspaceId"), p = e.Long("projectId") });
+                break;
             case "WorkspaceRemoved":
                 x.Execute("DELETE FROM workspaces WHERE id=@id AND project_id=@p", new { id = e.Long("workspaceId"), p = e.Long("projectId") });
                 break;

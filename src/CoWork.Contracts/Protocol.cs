@@ -76,10 +76,12 @@ public record ReplaceHeader(string Header, string? Prefix, string CredentialRef)
 
 /// <summary>Create or resume one sandbox: the thread's container. <see cref="ThreadToken"/> is minted for this start only: the runner in the
 /// container connects with it, and it is the sandbox's key to the model gateway. Ids say whose it is; the pool labels what it makes with them.</summary>
+/// <param name="GitHosts">The repository hosts the company's connections serve (github.com): git to them goes through CoWork's git proxy, so
+/// the sandbox holds no repository credential. Added later: a server from before sends none, and a pool from before ignores it.</param>
 public record SandboxSpec(
     string SandboxId, long ThreadId, long AgentId, string Handle, long? ProjectId,
     SandboxTemplate Template, SandboxWorkspace Workspace, SandboxLimits Limits, EgressPolicy Network,
-    string ThreadToken);
+    string ThreadToken, string[]? GitHosts = null);
 
 public record CreateSandbox(SandboxSpec Spec);
 public record ResumeSandbox(SandboxSpec Spec);

@@ -26,6 +26,9 @@ public class ProjectFolderRow
     public long? AddedBy { get; set; }
 
     /// <summary>A repository can be cloned anywhere; a folder only by an agent whose runner is on its machine.</summary>
+    /// <summary>A repository: whether its threads start with it ("Start threads with it"); off, they start with an empty workspace.</summary>
+    public bool StartsThreads { get; set; } = true;
+
     public bool ReachableFrom(string? runnerHost) => Kind switch
     {
         "repository" => true,
@@ -50,7 +53,7 @@ public static class Projects
     /// <summary>The workspace a thread in the project works in, for an agent whose runner is on <paramref name="runnerHost"/>: the project's first
     /// workspace that agent can reach (a repository always; a folder only on its own machine). Null when the project has none it can reach.</summary>
     public static ProjectFolderRow? FolderFor(IEnumerable<ProjectFolderRow> all, string? runnerHost) =>
-        all.FirstOrDefault(w => w.Kind != "none" && w.ReachableFrom(runnerHost));
+        all.FirstOrDefault(w => w.Kind != "none" && (w.Kind != "repository" || w.StartsThreads) && w.ReachableFrom(runnerHost));
 
     static readonly Regex Words = new("[a-z0-9]+", RegexOptions.Compiled);
     static readonly Regex Mention = new(@"(?<![\w@])@[a-zA-Z0-9][a-zA-Z0-9_-]*", RegexOptions.Compiled);

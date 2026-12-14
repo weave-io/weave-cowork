@@ -29,6 +29,7 @@ const title = computed(() => `What ${agentNames.value.join(' and ')} can reach i
           <div class="min-w-0">
             <b class="block text-[13px] font-semibold [overflow-wrap:anywhere]" :class="i.state === 'ended' && 'text-muted line-through decoration-1'">{{ i.resource }}</b>
             <div class="text-[12px] text-muted" data-testid="access-why">{{ accessLine(i) }}</div>
+            <div v-for="p in i.pushed ?? []" :key="p" class="font-mono text-[11.5px] text-muted" data-testid="access-pushed">{{ p }}</div>
           </div>
         </div>
         <div class="border-t border-border px-2 pt-1.5 pb-1 text-[12px] text-muted">Everything else {{ agentNames.join(' and ') }} asks for first. Nothing here is a token in its sandbox.</div>
