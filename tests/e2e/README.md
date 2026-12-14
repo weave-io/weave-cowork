@@ -36,6 +36,14 @@ the server's and runner's logs as the `canvas-end-to-end` artifact.
 `tests/live/canvas-plan.mjs` and `tests/live/canvas-board.mjs` (the installed Board, `PORT` 5884) are the live counterparts with a real harness and model (OpenCode, with the Copilot sign-in when it's there):
 the model has to find the canvas tools itself, so it checks the events and the plan, and prints what the agent said.
 
+`tests/live/canvas-preview-act.mjs` (`PORT` 5882) is Preview's actions with a real model, for both kinds of agent: Rosa asks the agent to start
+the shop's dev server, open Preview, then read the page, click Pay and take a screenshot with `cowork_canvas_act`, and to tell her an order code
+the page only draws on a `<canvas>`. It runs for researcher (Alex's personal agent, on this machine's Chromium), for builder (a team agent in a
+gVisor sandbox on the `-browser` image) and for reviewer (a team agent on the plain image, whose actions say to use the `-browser` image). It
+checks the code is in the answer (the picture reached the model), that no event holds the picture, and that Rosa and Sam see Preview and the tool
+rows. Build both images with this checkout's runner first:
+`TAG=cowork-sandbox-opencode:2.4.1-live deploy/sandbox/build.sh` and `TAG=cowork-sandbox-opencode:2.4.1-live-browser deploy/sandbox/build.sh --browser`.
+
 ## Add a scenario
 
 A new canvas tool or kind adds:
