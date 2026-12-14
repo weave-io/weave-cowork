@@ -26,7 +26,7 @@
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/showcase.mjs
 // It starts its own server (PORT, default 5886) and LiveKit (LIVEKIT_PORT, default 7980, with +1/tcp and +2/udp), keeps its data in
 // ~/.cache/cowork-showcase, and removes every container and volume it made (by its labels) when it's done. Takes 15 to 25 minutes.
-import { launch, person, expect, ok, freshHarnessHome, MODEL, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV } from './lib.mjs'
+import { launch, person, expect, ok, freshHarnessHome, MODEL, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir, hostname, userInfo, tmpdir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
@@ -211,11 +211,9 @@ try {
   await a.waitForSelector('[data-testid=pool-connected]', { timeout: 30000 }); await a.keyboard.press('Escape')
   poolKey = /labels cowork\.pool=(\S+);/.exec(pool.log)?.[1]
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
-  if (MODELS_URL) { await a.click('[data-testid=provider-openai]'); await a.fill('[name=baseUrl]', MODELS_URL); await a.fill('[name=apiKey]', MODELS_KEY ?? '') }
-  else await a.click('[data-testid=provider-copilot]')
-  await a.click('[data-testid=save-models]'); await a.waitForSelector('[data-testid=models-saved]')
+  await setModels(a, MODELS_URL ? { kind: 'openai-compatible', baseUrl: MODELS_URL, apiKey: MODELS_KEY ?? '' } : undefined)
   await a.fill('[name=idleSeconds]', '60'); await a.click('[data-testid=save-idle]'); await a.waitForSelector('[data-testid=idle-saved]'); await a.keyboard.press('Escape')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]'); await a.fill('[name=image]', IMAGE)
+  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]'); await ownImage(a, IMAGE)
   await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Compares options and writes reports')
   await a.fill('[name=instructions]', RESEARCHER)
   await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')

@@ -132,3 +132,17 @@ export async function ssoSignIn(page, handle) {
   await page.click('[data-testid=sso-continue]')
   await atDex(page, handle)
 }
+
+/** Server settings → Models for a check: the one provider as the screen before there were several set it (PUT /api/settings/models, kept as an
+ *  alias), by default GitHub Copilot on this machine, which the dev machine is signed in to and the Add dialog doesn't offer. */
+export async function setModels(page, body = { kind: 'github-copilot' }) {
+  const status = await page.evaluate(async b => (await fetch('/api/settings/models', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })).status, body)
+  if (status !== 200) throw new Error(`FAILED: setting the model provider answered ${status}`)
+}
+/** In Add a team agent, on a pool: "Your own image" (a harness command and an image, as before profiles) with <image>, and the model typed when
+ *  the provider listed none (Copilot on this machine isn't checked). */
+export async function ownImage(page, image, model = 'claude-haiku-4.5') {
+  await page.click('[data-testid=harness-own-image]')
+  await page.fill('[name=image]', image)
+  if (await page.$('[name=model]')) await page.fill('[name=model]', model)
+}

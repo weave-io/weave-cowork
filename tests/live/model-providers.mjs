@@ -1,5 +1,6 @@
-// Live check: model providers (docs/build/model-providers.md). Starts its own server (default port 5885) with Dex for sign-in. Alex saves a
-// provider on Server settings → Models as the screen before there were several does it, and it's the first model provider; then Alex adds a
+// Live check: model providers (docs/build/model-providers.md). Starts its own server (default port 5885) with Dex for sign-in. Alex sets a
+// provider as the screen before there were several did (PUT /api/settings/models, kept as an alias), and it's the first model provider, shown
+// in Server settings → Models as the one from before; then Alex adds a
 // real Anthropic-compatible provider, which CoWork checks by listing its models and sending one tiny message, and a wrong key is refused with
 // what the provider said.
 //   ANTHROPIC_COMPATIBLE_KEY=… PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/model-providers.mjs
@@ -9,7 +10,7 @@ import { spawn } from 'node:child_process'
 import { mkdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { launch, person, ok, expect, SSO_ENV, setUp } from './lib.mjs'
+import { launch, person, ok, expect, SSO_ENV, setUp, setModels } from './lib.mjs'
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5885'
 const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/[\\/]$/, '')
@@ -44,14 +45,14 @@ try {
   await startServer()
   await a.goto(BASE); await setUp(a, 'alex', 'Alex Morgan')
 
-  // the screen before there were several still saves the one provider, and it's the first model provider
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
-  await a.click('[data-testid=provider-openai]')
-  await a.fill('[name=baseUrl]', 'https://openrouter.ai/api/v1'); await a.fill('[name=apiKey]', 'sk-or-live-check-a21c')
-  await a.click('[data-testid=save-models]'); await a.waitForSelector('[data-testid=models-saved]')
+  // the one provider as the screen before there were several set it: the first model provider, shown as the one from before
+  await setModels(a, { kind: 'openai-compatible', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-or-live-check-a21c' })
   let list = (await api('GET', '/settings/models/providers')).body.providers
   expect(list.length === 1 && list[0].id === 1 && list[0].kind === 'openai-compatible' && list[0].name === 'openrouter.ai' && list[0].keyEnding === 'a21c',
-    'the provider saved on the old Models screen is the first model provider, named from its address')
+    'the provider set through the old route is the first model provider, named from its address')
+  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
+  await a.waitForSelector('[data-provider="openrouter.ai"]'); await a.waitForSelector('[data-testid=provider-from-before]')
+  ok('Server settings → Models lists it, and says it is the setting from before')
   await a.keyboard.press('Escape')
 
   // a wrong key: refused with what the provider said, and nothing saved
