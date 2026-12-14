@@ -59,7 +59,7 @@ try {
     await theme(page, scheme)
     await page.click('[data-testid=server-menu]'); await page.waitForSelector('[data-testid=server-version]'); await settle(page)
     seen.push({ who, scheme, state: 'at rest', ...await versionLine(page) })
-    await page.screenshot({ path: `${SHOTS}menu-version-${who}-${scheme}.png` })
+    await page.screenshot({ path: `${SHOTS}menu-version-${who}-${scheme}.png`, clip: { x: 0, y: 0, width: 520, height: 520 } })
     // copying it says so for a moment, beside the version
     await page.click('[data-testid=server-version]'); await page.waitForSelector('[data-testid=server-version-copied]')
     seen.push({ who, scheme, state: 'just copied', ...await versionLine(page) })
