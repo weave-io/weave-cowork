@@ -23,6 +23,7 @@ stages are in `mockups/cowork/foundations-roadmap.html`, and agreed work becomes
 | [CoWork's MCP server on the current revision](mcp-current-revision/README.md) | seed | Runners, Agents | The collaboration plan |
 | [Messages that never get lost](messages-never-lost/README.md) | prototype | Conversation | The foundations plan (stage 2) |
 | [Knowing who's there](knowing-whos-there/README.md) | prototype | Conversation, Voice | The foundations plan (stage 3) |
+| [Apps, presence and notifications](apps-and-notifications/README.md) | prototype | Notifications (proposed), Conversation, Agents, Identity, Voice | The whole-product map, 14 Dec 2026 |
 | [Calls and screens in any thread](calls-in-threads/README.md) | prototype | Voice, Agents | The foundations plan (stage 4) |
 | [Pools for every cloud](pools-for-every-cloud/README.md) | prototype | Sandboxing | The foundations plan |
 | [Harness sign-in: subscriptions and keys, safely](harness-sign-in/README.md) | agreed (slice 1) | Agents, Sandboxing, Runners | The user, 4 Dec 2026 |
