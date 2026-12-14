@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which version, and how its updates went: decisions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --panel-bg: #141418; --card-bg: #1b1b20; --main-bg: #0d0d10;
+  --border: rgba(255,255,255,.075); --text: #e8e8ec; --muted: #8e8e9a; --hover: rgba(255,255,255,.045);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b; --error: #ef4444; --error-text: #EF5E5F;
+  --radius-card: 10px; --radius-btn: 8px;
+  --sans: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --panel-bg: #FFFFFF; --card-bg: #FFFFFF; --main-bg: #F3F2EF;
+  --border: rgba(26,25,24,.09); --text: #1A1918; --muted: #67645F; --hover: rgba(26,25,24,.05);
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #9A5304; --error: #dc2626; --error-text: #B92323;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14.5px/1.6 var(--sans); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--hover); border: 1px solid var(--border); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+a { color: var(--accent-text); }
+.wrap { max-width: 980px; margin: 0 auto; padding: 24px 16px 120px; }
+header { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+header img { width: 30px; }
+header h1 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
+header .sub { color: var(--muted); font-size: 13px; width: 100%; }
+.seg { margin-left: auto; display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 2px; gap: 2px; background: var(--panel-bg); }
+.seg button { border: 0; background: none; padding: 3px 10px; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.seg button[aria-pressed="true"] { background: var(--card-bg); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+.lead { margin: 14px 0 6px; color: var(--muted); max-width: 780px; }
+.lead b { color: var(--text); }
+.demo { margin: 14px 0; border-left: 3px solid var(--accent); padding: 8px 14px; background: var(--accent-dim); border-radius: 0 var(--radius-btn) var(--radius-btn) 0; }
+h2 { font-size: 16px; margin: 30px 0 10px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+h2 .n { color: var(--muted); font-weight: 500; font-size: 13px; }
+.facts { width: 100%; border-collapse: collapse; font-size: 13.5px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+.facts th, .facts td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.facts th { font-size: 12px; color: var(--muted); font-weight: 600; }
+.facts tr:last-child td { border-bottom: 0; }
+.tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 999px; white-space: nowrap; }
+.tag.ok { color: var(--running-text); background: color-mix(in srgb, var(--running) 13%, transparent); }
+.tag.gap { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 15%, transparent); }
+.tag.bug { color: var(--error-text); background: color-mix(in srgb, var(--error) 13%, transparent); }
+.scrollx { overflow-x: auto; }
+.d { margin: 14px 0; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 14px 16px; scroll-margin-top: 12px; }
+.d h3 { margin: 0; font-size: 15px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.d h3 .k { color: var(--muted); font-weight: 600; font-size: 12.5px; font-family: var(--mono); }
+.d h3 .x { font-size: 11px; font-weight: 600; color: var(--accent-text); background: var(--accent-dim); padding: 0 7px; border-radius: 999px; }
+.d .q { margin: 6px 0 10px; color: var(--muted); font-size: 13.5px; }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.opt { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; text-align: left; width: 100%; cursor: pointer; border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 10px 12px; background: var(--card-bg); font-size: 13.5px; position: relative; }
+.opt:hover { background: color-mix(in srgb, var(--hover) 100%, var(--card-bg)); }
+.opt > b { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-weight: 600; padding-right: 22px; }
+.opt > b .rec { font-size: 10.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--accent-text); border: 1px solid var(--accent); border-radius: 999px; padding: 0 7px; }
+.opt p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.opt .cost { margin-top: 6px; font-size: 12.5px; }
+.opt .cost b { color: var(--text); font-weight: 600; }
+.opt[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--card-bg)); }
+.opt::after { content: ""; position: absolute; top: 12px; right: 12px; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.opt[aria-checked="true"]::after { border: 4px solid var(--accent); }
+.why { margin: 10px 0 0; font-size: 13px; }
+.why b { font-weight: 600; }
+ul.plain { margin: 6px 0; padding-left: 20px; } ul.plain li { margin: 3px 0; }
+.em { width: 100%; border-collapse: collapse; font-size: 13px; }
+.em td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.em tr:last-child td { border-bottom: 0; }
+.st { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; color: #1A1918; white-space: nowrap; }
+.st.cmd { background: #93c5fd; } .st.ev { background: #fdba74; } .st.view { background: #86efac; } .st.auto { background: #d8b4fe; } .st.ext { background: #e7d3a6; } .st.hot { background: #f9a8d4; }
+.box { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 12px 14px; }
+.send { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel-bg); border-top: 1px solid var(--border); }
+.send .in { max-width: 980px; margin: 0 auto; padding: 10px 16px; display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; }
+.send .sum { color: var(--muted); font-size: 13px; flex: 1 1 300px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--card-bg); padding: 6px 12px; border-radius: var(--radius-btn); cursor: pointer; font-weight: 500; font-size: 13px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (max-width: 600px) { .seg { margin-left: 0; } .facts { min-width: 600px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <img src="weave_logo.png" alt="">
+  <h1>Which version, and how its updates went</h1>
+  <span class="seg" role="group" aria-label="Theme"><button data-t="dark" aria-pressed="true">Dark</button><button data-t="light" aria-pressed="false">Light</button></span>
+  <span class="sub">Weave CoWork · decided 14 December 2026: every recommendation · goes with the <a href="updates.html">prototype</a> and <code>ideas/version-and-updates/</code></span>
+</header>
+
+<div class="demo"><b>Demo:</b> Alex opens Updates and sees the version the server runs, that it’s 3 commits behind main and updating within 5 minutes. When an update fails, every admin sees a bar saying since when, and Updates says which step failed and why. Rosa can copy the version for a bug report.</div>
+<p class="lead">You asked for an auto-updater or self-updater. <b>One already exists</b>, for the single-host install. What’s missing is that <b>nobody can see</b> which version runs or what the updater did. So the recommendations below are mostly about showing: a version stamped into every build, and the updater reporting to the server. Each decision has options, costs and a recommendation. If you take every recommendation, the prototype shows what gets built. Click an option to pick it, then send your picks from the bar at the bottom.</p>
+
+<h2>What’s true today <span class="n">read from the code and a local build</span></h2>
+<div class="scrollx"><table class="facts">
+<tr><th style="width:90px"></th><th>What happens</th><th style="width:190px">Where</th></tr>
+<tr><td><span class="tag ok">works</span></td><td>An auto-updater exists for the single-host install (<code>auto-update on</code>). Every 5 minutes it picks main’s newest commit whose two required checks passed, backs up the database, builds and restarts. If the server doesn’t answer within a minute, it goes back to the build and the database it had. It logs to the journal and <code>updates.log</code> and writes the built commit to <code>app/.cowork-commit</code>.</td><td><code>deploy/single-host/cowork-host.sh</code></td></tr>
+<tr><td><span class="tag gap">gap</span></td><td>The server never reads any of that. There’s no version route, and the web app shows no version. Whether an update failed can only be seen on the machine.</td><td><code>src/CoWork.Server</code>, <code>web/</code></td></tr>
+<tr><td><span class="tag ok">fact</span></td><td>The .NET SDK already stamps the commit into the server’s assembly when it builds from a git checkout (<code>InformationalVersion</code> “1.0.0+&lt;full commit&gt;”, seen in a local build). Nothing reads it. The web bundle carries no version.</td><td>SDK default, SourceLink</td></tr>
+<tr><td><span class="tag gap">gap</span></td><td>The container image has no commit in it: the Dockerfile copies only <code>src/</code> and <code>web/</code>, not <code>.git</code>. No image is published anywhere, and there are no tags or releases.</td><td><code>deploy/Dockerfile</code>, <code>.github/workflows/ci.yml</code></td></tr>
+<tr><td><span class="tag gap">gap</span></td><td>Runners and pools don’t say their version when they connect (a runner sends its host; a pool’s hello sends slots, memory and what it runs). The server finds out a runner is old only when a call fails: “it’s older than this server. Update cowork-runner on its machine.”</td><td><code>ServerLink.cs</code>, <code>PoolHello</code>, <code>WorkspaceViews.cs</code></td></tr>
+<tr><td><span class="tag bug">bug</span></td><td>A failed update restores the database backup taken <i>before</i> the build, while the old server kept taking posts during the build. Anything written in those minutes is lost, even when the build failed before touching the server. <b>Handed to its own Fleet session</b> (“Bug: a failed auto-update loses posts”), as AGENTS.md asks.</td><td><code>update_to</code>, <code>roll_back</code></td></tr>
+<tr><td><span class="tag ok">fact</span></td><td>main moves fast: 35 commits since 13 December. Being a few commits behind for a few minutes is normal and needs nobody.</td><td><code>git log</code></td></tr>
+</table></div>
+
+<h2>Decisions <span class="n">9, each with a recommendation</span></h2>
+
+<section class="d" id="d1" data-q="version">
+  <h3><span class="k">1</span>What a version is</h3>
+  <p class="q">What the app shows as “which CoWork this is”, and what runners and pools are compared by.</p>
+  <div class="opts">
+    <button class="opt" data-v="commit" data-rec><b>The commit’s date and short id <span class="rec">Recommended</span></b><p>“CoWork 14 Dec 2026 · 4f2c9e1”. Stamped at build time: the server (it already is, from git), the web bundle, the runner, and the image through a build argument. Ordered by the commit’s date, so “older than the server” means something. No release process: main is the product, as it is today.</p><p class="cost"><b>Cost:</b> small, a few build settings and one route.</p></button>
+    <button class="opt" data-v="releases"><b>Numbered releases</b><p>“CoWork 0.14.2”, from git tags, with release notes. Updaters follow releases instead of main.</p><p class="cost"><b>Cost:</b> a release process. Someone, or an agent, cuts releases while main moves 35 commits a day. Worth it once other people install CoWork from published images, not before. That would be an idea of its own.</p></button>
+  </div>
+</section>
+
+<section class="d" id="d2" data-q="who">
+  <h3><span class="k">2</span>Who sees the version</h3>
+  <p class="q">The repository is public, so the version is no secret. Update state is another matter.</p>
+  <div class="opts">
+    <button class="opt" data-v="everyone" data-rec><b>Everyone, quietly <span class="rec">Recommended</span></b><p>A muted line at the bottom of the server menu, with a copy button, for bug reports. Only admins get <b>Updates</b> and anything about update state. Not shown to anyone who hasn’t signed in.</p></button>
+    <button class="opt" data-v="admins"><b>Admins only</b><p>The version is in Updates and nowhere else. Someone reporting a bug has to ask an admin which version runs.</p></button>
+  </div>
+</section>
+
+<section class="d" id="d3" data-q="where">
+  <h3><span class="k">3</span>Where updating lives</h3>
+  <p class="q">The big one. Does the server update itself, or does something outside it update it and tell it what happened?</p>
+  <div class="opts">
+    <button class="opt" data-v="outside" data-rec><b>Outside the server, and it reports in <span class="rec">Recommended</span></b><p>An <b>updater</b> (today the single-host script; later anything else, such as a tool that moves a container to a newer image) replaces the server’s build. It tells the server what it did through a small contract: “started an update from X to Y”, “updated”, “failed at this step with this output, went back to X”, “main has N newer commits, M passed their checks”. The server records it and shows it. The server never replaces itself, and no git host’s name goes into it: the updater says what it knows.</p><p class="cost"><b>Cost:</b> a report route with the updater’s own token, the events, the Updates dialog and the bar, and the script calling the route. Container installs get the version and “no updater reports” until someone writes one.</p></button>
+    <button class="opt" data-v="self"><b>The server updates itself</b><p>The server checks main, then builds or downloads the new version and restarts itself.</p><p class="cost"><b>Cost:</b> the process that faces the internet would need the right to replace its own code and restart its services, and a build toolchain. It can’t work where the image is what gets deployed (Docker, Kubernetes): a container doesn’t replace its own image. It also puts GitHub into the server, unless the source of updates goes behind a contract of its own.</p></button>
+    <button class="opt" data-v="version-only"><b>Only show the version</b><p>Stamp and show the version. Report nothing about updates.</p><p class="cost"><b>Cost:</b> the smallest change. A failing updater stays invisible, as it did on the demo for a day.</p></button>
+  </div>
+</section>
+
+<section class="d" id="d4" data-q="loud">
+  <h3><span class="k">4</span>How admins hear that updates are failing</h3>
+  <p class="q">Only failing needs a person. Being behind for a while is normal, and only Updates shows it.</p>
+  <div class="opts">
+    <button class="opt" data-v="bar" data-rec><b>A bar and a dot <span class="rec">Recommended</span></b><p>Admins see a bar across the app (“Updates have failed since 13 Dec, 09:10 · still on 61e3f08 · 14 tries”), like the bar for no pool online, and a dot on the server menu and on Updates. It goes away when an update succeeds.</p></button>
+    <button class="opt" data-v="dot"><b>A dot only</b><p>Quieter: the dot on the server menu and on Updates. Easy to miss for days.</p></button>
+  </div>
+</section>
+
+<section class="d" id="d5" data-q="act">
+  <h3><span class="k">5</span>What admins can do from the app <span class="x">beyond what you asked</span></h3>
+  <p class="q">You asked to be able to tell. Acting from the app is extra scope, so it’s offered, not assumed.</p>
+  <div class="opts">
+    <button class="opt" data-v="see" data-rec><b>See only, for now <span class="rec">Recommended</span></b><p>Updates says what happened and what to run on the server’s machine, with a copy button. You fix things there.</p></button>
+    <button class="opt" data-v="buttons"><b>Also “Update now” and turning updates on or off</b><p>The buttons are commands. The updater asks the server for them on its next run, then reports back.</p><p class="cost"><b>Cost:</b> a way back from the server to the updater, and a click in a browser can start a build on the server’s machine. Admins only, and recorded in Audit.</p></button>
+  </div>
+</section>
+
+<section class="d" id="d6" data-q="new">
+  <h3><span class="k">6</span>Showing what’s new when behind <span class="x">beyond what you asked</span></h3>
+  <p class="q">When the server is behind, should Updates list the newer commits?</p>
+  <div class="opts">
+    <button class="opt" data-v="count" data-rec><b>A count <span class="rec">Recommended</span></b><p>“3 commits behind main · 2 passed their checks”. It answers “am I up to date?”.</p></button>
+    <button class="opt" data-v="titles"><b>A count and their titles</b><p>The updater also sends the newer commits’ titles (the dashed box in step 3 of the prototype).</p><p class="cost"><b>Cost:</b> small: one git log in the script and a list in the dialog.</p></button>
+  </div>
+</section>
+
+<section class="d" id="d7" data-q="runners">
+  <h3><span class="k">7</span>Runners and pools on another version</h3>
+  <p class="q">A personal agent’s runner is installed by hand on someone’s machine, so it falls behind. Sandboxes and a single-host pool are built with the server.</p>
+  <div class="opts">
+    <button class="opt" data-v="flag" data-rec><b>Say it and flag older ones <span class="rec">Recommended</span></b><p>Runners and pools send their version when they connect. Where agents run shows it and flags one older than the server, saying what it can’t do (“Preview’s actions need a newer runner”). The personal agent’s owner sees the same line under their agent. A runner from before sends nothing and shows “doesn’t say its version”.</p><p class="cost"><b>Cost:</b> a new, optional field in the connect handshake (old runners keep working) and a line in two screens.</p></button>
+    <button class="opt" data-v="later"><b>Not now</b><p>Leave it to the failures that already name an old runner.</p></button>
+    <button class="opt" data-v="selfupdate"><b>Flag them, and runners update themselves</b><p>Runners download the server’s version and restart.</p><p class="cost"><b>Cost:</b> large. There’s no download route today, runners run on people’s own machines, and a runner that replaces itself is a supply-chain question. An idea of its own, if ever.</p></button>
+  </div>
+</section>
+
+<section class="d" id="d8" data-q="containers">
+  <h3><span class="k">8</span>Container installs</h3>
+  <p class="q">deploy/docker-compose.yml builds the image locally. Nothing is published.</p>
+  <div class="opts">
+    <button class="opt" data-v="stamp" data-rec><b>Stamp the image, nothing more <span class="rec">Recommended</span></b><p>The image carries its version (a build argument and the standard image labels), so the server shows it. Updates says “No updater reports to this server” (step 6 of the prototype). Updating stays with whoever runs the container.</p></button>
+    <button class="opt" data-v="publish"><b>Also publish images</b><p>CI publishes an image for every commit on main that passes its checks. Container hosts can then follow it with their own tools.</p><p class="cost"><b>Cost:</b> a registry, publishing in CI, and the release question from decision 1. Better as an idea of its own.</p></button>
+  </div>
+</section>
+
+<section class="d" id="d9" data-q="words">
+  <h3><span class="k">9</span>New words</h3>
+  <p class="q">None of these are in AGENTS.md yet. Server versions and updates don’t belong to any of today’s contexts.</p>
+  <div class="opts">
+    <button class="opt" data-v="hosting" data-rec><b>A Hosting context, with three words <span class="rec">Recommended</span></b><p><b>Hosting</b> owns what this installation runs. A <b>version</b> is one build of CoWork, named by its commit’s date and short id. An <b>updater</b> is whatever replaces the server’s build with a newer one and reports to it (the host script; never the server itself). An <b>update</b> is one updater’s attempt to move the server from one version to another: started, then updated or failed, and when it failed, whether it went back. A runner’s and a pool’s versions stay with Runners and Sandboxing. We never say “release channel”, because channel is Conversation’s word: an updater <b>follows main</b>.</p></button>
+    <button class="opt" data-v="other-words"><b>Other words</b><p>Tell me which, in the bar below.</p></button>
+  </div>
+</section>
+
+<h2>The event model <span class="n">for the recommendations; drawn as a board once you’ve decided</span></h2>
+<div class="box">
+<table class="em">
+<tr><td><span class="st ext">Updater</span> → <span class="st cmd">Report update</span></td><td>An outside system’s message becomes a command in CoWork’s words, sent with the updater’s own token. The server keeps that token in its data folder, and only the server’s machine user can read it.</td></tr>
+<tr><td><span class="st ev">UpdateStarted</span> <span class="st ev">ServerUpdated</span> <span class="st ev">UpdateFailed</span></td><td>In Hosting’s stream. <code>UpdateFailed</code> carries the step, the last lines of output, whether it went back and whether the server it went back to is healthy.</td></tr>
+<tr><td><span class="st ext">Updater</span> → <span class="st cmd">Report what main has</span> → <span class="st ev">NewerVersionsSeen</span></td><td>“N behind, M passed their checks, the newest is X.” The decision records it only when it changed, so a check every 5 minutes doesn’t fill the stream.</td></tr>
+<tr><td><span class="st cmd">Start server</span> → <span class="st ev">ServerVersionChanged</span></td><td>When the server starts on a version it hasn’t run before. This is how a container install without an updater still shows when it last changed.</td></tr>
+<tr><td><span class="st view">Updates</span> <span class="st view">Update trouble</span></td><td>The dialog and the admins’ bar and dots. Telling admins is a view, not an event.</td></tr>
+<tr><td><span class="st cmd">Runner connects</span> / <span class="st cmd">Pool hello</span> + version</td><td>The version rides on the connection the runner and the pool already make. It shows in Where agents run, a view.</td></tr>
+<tr><td><span class="st hot">Tension</span></td><td>Going back after a failed update restores the database, so anything recorded during the attempt vanishes. The updater therefore reports the failure <i>after</i> it has gone back, and the report lands in the restored stream. The lost posts are the bug handed off above.</td></tr>
+</table>
+</div>
+
+<h2>Not in this</h2>
+<ul class="plain">
+  <li>Numbered releases, published images, runners that update themselves (decisions 1, 7, 8): each would be its own idea.</li>
+  <li>Changing how the single-host updater picks a commit, backs up or goes back. Only the bug above, in its own session.</li>
+  <li>The architecture model’s planned change (<code>proposals/</code>): I’ll draw it once decision 3 is made, because the two directions change different parts.</li>
+</ul>
+</div>
+
+<div class="send"><div class="in">
+  <span class="sum" id="sum"></span>
+  <button class="btn" id="allrec">Take every recommendation</button>
+  <button class="btn primary" id="send">Send my picks</button>
+</div></div>
+
+<script>
+document.querySelectorAll('[data-t]').forEach(b => b.addEventListener('click', () => {
+  document.documentElement.dataset.theme = b.dataset.t;
+  document.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x === b));
+}));
+const qs = [...document.querySelectorAll('.d[data-q]')];
+const picks = {};
+function pick(q, v) {
+  picks[q] = v;
+  document.querySelectorAll(`.d[data-q="${q}"] .opt`).forEach(o => o.setAttribute('aria-checked', o.dataset.v === v));
+  summary();
+}
+function recs() { qs.forEach(d => pick(d.dataset.q, d.querySelector('.opt[data-rec]').dataset.v)); }
+function summary() {
+  const changed = qs.filter(d => picks[d.dataset.q] !== d.querySelector('.opt[data-rec]').dataset.v);
+  document.getElementById('sum').textContent = changed.length ? `${changed.length} of ${qs.length} differ from the recommendation: ${changed.map(d => d.querySelector('.k').textContent).join(', ')}` : `Every recommendation (${qs.length} decisions)`;
+}
+qs.forEach(d => d.querySelectorAll('.opt').forEach(o => { o.setAttribute('role', 'radio'); o.addEventListener('click', () => pick(d.dataset.q, o.dataset.v)); }));
+document.getElementById('allrec').addEventListener('click', recs);
+document.getElementById('send').addEventListener('click', () => {
+  const value = qs.map(d => `${d.querySelector('.k').textContent}:${picks[d.dataset.q]}`).join(' ');
+  const text = qs.map(d => `${d.querySelector('.k').textContent}. ${d.querySelector('h3').childNodes[1].textContent.trim()}: ${d.querySelector(`.opt[data-v="${picks[d.dataset.q]}"] > b`).childNodes[0].textContent.trim()}`).join('\n');
+  if (window.fleet && fleet.choose) fleet.choose(value, text);
+  document.getElementById('sum').textContent = 'Picks ready: send them from the bar below the page.';
+});
+recs();
+</script>
+</body>
+</html>

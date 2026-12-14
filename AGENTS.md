@@ -132,6 +132,7 @@ before using it.
 | **Runners** | running harness sessions | runner (the process, on a machine or in a sandbox), machine, harness session, workspace (a thread's), adapter (ACP) |
 | **Artifacts** | what agents show | artifact, version, page, canvas, canvas kind, canvas package, viewer, canvas service, action |
 | **Voice** | talking live | voice channel, call, room |
+| **Hosting** | what this installation runs | version, updater, update, follows main |
 
 - **Contexts talk through their own contracts** (events, `CoWork.Contracts`), not by reaching into each other's tables
   or classes. A word from one context crossing into another is translated at the boundary.
@@ -178,6 +179,13 @@ before using it.
     gateway** check a task's access and add them on the way out. A sandbox never holds a repository or tool credential.
     In outside tools CoWork is the author; CoWork records who asked, and commits and comments name them. People's own
     accounts are not in the first version (decided 13 December 2026).
+  - **Hosting words** (settled 14 December 2026, `mockups/cowork/updates-decisions.html`): a **version** is one build of
+    CoWork, named by its commit's date and short id ("14 Dec 2026 · 4f2c9e1"); no numbered releases. An **updater** is
+    whatever replaces the server's build with a newer one and reports to the server what it did (the single-host script
+    today); the server never updates itself. An **update** is one updater's attempt to move the server from one version to
+    another: started, then updated or failed, and when it failed, whether it went back. An updater **follows main**;
+    never "release channel" (channel is Conversation's word). A runner's and a pool's versions stay with Runners and
+    Sandboxing.
 - **Stored names stay.** Event types and their values (`RunnerEnrolled`, `PoolCreated`, `placement: "pool"`, a role
   of `"member"`) are never rewritten: map them to the settled word where they're read. Anything deployed runners and
   pools send (hub addresses, enrol routes, JSON fields, the CLI) keeps its old name as an alias for at least a release.
