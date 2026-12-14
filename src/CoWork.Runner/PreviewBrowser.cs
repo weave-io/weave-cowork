@@ -39,9 +39,11 @@ public static class PreviewBrowser
 
     /// <param name="machine">The machine's name, as the runner enrolled it (alex-laptop), for what to say when it has no browser.</param>
     /// <param name="findChromium">Where Chromium is (default <see cref="Find"/>).</param>
+    /// <param name="timeout">How long the whole action may take, the browser's start included (default <see cref="Timeout"/>).</param>
     public static async Task<PreviewActed> Act(PreviewAct r, string? workspace, int? harnessPid, bool sandbox, Action<string> log, string? machine = null,
-        Func<string?>? findChromium = null)
+        Func<string?>? findChromium = null, TimeSpan? timeout = null)
     {
+        var budget = timeout ?? Timeout;
         if (r.Port is < 1 or > 65535) return new(false, "That isn't a port.");
         if (r.Action is not ("read" or "click" or "screenshot")) return new(false, $"Preview has no action called {r.Action}.");
         if (r.Action == "click" && string.IsNullOrWhiteSpace(r.Target)) return new(false, "Say what to click: a CSS selector, or the words on the link or button.");
@@ -56,9 +58,12 @@ public static class PreviewBrowser
         var url = $"http://localhost:{r.Port}{path}";
         var profile = Directory.CreateTempSubdirectory("cowork-preview-");
         Process? browser = null;
+        // the first start of a browser on a busy machine is slow (6 to 15 s on a fresh CI runner, 0.1 s the next time): when the time runs out
+        // before the page was asked for, it's the browser that didn't start, not the page that didn't load
+        var asked = false;
         try
         {
-            using var cts = new CancellationTokenSource(Timeout);
+            using var cts = new CancellationTokenSource(budget);
             string endpoint;
             try { (browser, endpoint) = await Launch(chromium, profile.FullName, noSandbox: sandbox, cts.Token); }
             catch (InvalidOperationException e) when (!sandbox && e.Message.Contains("No usable sandbox"))
@@ -77,6 +82,7 @@ public static class PreviewBrowser
             await cdp.Send("Page.enable", new JsonObject(), session, cts.Token);
             await cdp.Send("Emulation.setDeviceMetricsOverride", new JsonObject { ["width"] = Width, ["height"] = Height, ["deviceScaleFactor"] = 1, ["mobile"] = false }, session, cts.Token);
             var loaded = cdp.Next("Page.loadEventFired", session);
+            asked = true;
             var nav = await cdp.Send("Page.navigate", new JsonObject { ["url"] = url }, session, cts.Token);
             if ((string?)nav["errorText"] is { Length: > 0 } err) return new(false, $"Nothing answered at localhost:{r.Port}{path} ({err}).");
             await loaded.WaitAsync(cts.Token); Trace("loaded");
@@ -115,7 +121,13 @@ public static class PreviewBrowser
             if (png.Length * 3L / 4 > PreviewActed.MaxPngBytes) return read with { Ok = false, Problem = "The picture is too big to send; take one of a part of the page (target)." };
             return read with { Png = png };
         }
-        catch (OperationCanceledException e) { Trace("TIMEOUT " + e.StackTrace?.Replace("\n", " | ")); return new(false, $"The page at localhost:{r.Port}{path} didn't load within {Timeout.TotalSeconds:0} seconds."); }
+        catch (OperationCanceledException)
+        {
+            Trace($"TIMEOUT asked={asked}");
+            return new(false, asked
+                ? $"The page at localhost:{r.Port}{path} didn't load within {Seconds(budget)}."
+                : $"The browser didn't start within {Seconds(budget)}, so the page wasn't asked for. Try again: a busy machine starts it slowly the first time.");
+        }
         catch (Exception e)
         {
             log($"thread {r.ThreadId}: preview {r.Action} on localhost:{r.Port} failed: {e.Message}");
@@ -128,6 +140,8 @@ public static class PreviewBrowser
             try { profile.Delete(recursive: true); } catch { }
         }
     }
+
+    static string Seconds(TimeSpan t) => t.TotalSeconds is var s && Math.Round(s) == 1 ? "1 second" : $"{s:0} seconds";
 
     /// <summary>Starts Chromium headless with its own profile and a debugging port it picks; returns it and its DevTools address.</summary>
     static async Task<(Process, string)> Launch(string chromium, string profile, bool noSandbox, CancellationToken ct)
