@@ -61,9 +61,9 @@
 <main>
 
 <header style="display:grid;gap:10px">
-  <span class="eyebrow">Event model · decided 14 December 2026 · columns 7–9 built (runners and pools say their version); the rest not built yet</span>
+  <span class="eyebrow">Event model · decided and built 14 December 2026: the version (slice 1), the updater’s reports, Updates and the bar (slice 2), runners and pools saying their version (slice 3); the planned change is applied and removed</span>
   <h1>Which version runs, and how its updates went</h1>
-  <p class="lede">main moves, the single-host updater tries to update the server and fails, goes back, and says so; Alex sees why. Later the server starts on a new version, and Rosa's runner and pool-01 say theirs. Time runs left to right. Screens, automations and outside systems are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same change in the architecture model is <code>proposals/version-and-updates.c4</code>; the idea is <code>ideas/version-and-updates/</code>.</p>
+  <p class="lede">main moves, the single-host updater tries to update the server and fails, goes back, and says so; Alex sees why. Later the server starts on a new version, and Rosa's runner and pool-01 say theirs. Time runs left to right. Screens, automations and outside systems are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same change in the architecture model was <code>proposals/version-and-updates.c4</code>, applied and removed when it was built (now <code>contexts/hosting.c4</code>, with its flows in <code>views.c4</code>); the idea is <code>ideas/version-and-updates/</code>.</p>
 </header>
 
 <section>
@@ -97,7 +97,9 @@
   <h3>Notes</h3>
   <ul>
     <li><b>Inline is an optimisation.</b> The two views are projected in the same transaction as the report, so the bar appears as soon as the updater has reported.</li>
-    <li><b>Names.</b> All the event names are proposed. <code>RunnerConnected</code> and <code>PoolConnected</code> keep their names and their old shape; the version is an added field.</li>
+    <li><b>Names.</b> The Hosting events are built with these names, in the stream <code>hosting</code>. <code>RunnerConnected</code> and <code>PoolConnected</code> keep their names and their old shape; the version is an added field (slice 3).</li>
+    <li><b>Built with one more command:</b> <i>Report how the updater is set up</i> produces <code>UpdaterSetUp</code> (which updater, on which machine, following main every 5 minutes, automatic or not, and the commands to run there), only when it changed, so Updates can say “Automatic updates are off” and show the commands without the server naming any updater’s script.</li>
+    <li><b>Going back, as built:</b> since #118 a failed build leaves the running server and its database alone, and the backup is taken with the server stopped right before the switch, so only a new build that doesn’t come up healthy goes back. The updater still reports every failure last, after going back.</li>
     <li><b>Not decided here:</b> numbered releases, published images and runners that update themselves (decisions 1, 7 and 8 left them for ideas of their own).</li>
   </ul>
 </section>

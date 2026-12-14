@@ -1,20 +1,85 @@
-// Hosting: what this installation runs (settled 14 December 2026, AGENTS.md). Built so far: which version the server is, which everyone signed
-// in sees. The rest (the updater's reports, Updates, the bar) is the planned change proposals/version-and-updates.c4.
+// Hosting: what this installation runs (settled 14 December 2026, AGENTS.md). Built: which version the server is, which everyone signed in
+// sees (slice 1); the updater's reports, Updates and the bar for admins (slice 2); runners and pools saying their version (slice 3). The planned
+// change versionAndUpdates is applied and removed; its flows are in views.c4 and its board is docs/architecture/event-model/version-and-updates.html.
 
 model {
+  updater = external 'Updater' {
+    description "whatever replaces the server's build with a newer one: the single-host script's auto-update (deploy/single-host/cowork-host.sh) follows main, builds, restarts and goes back when the new build isn't healthy; never the server itself"
+  }
+
   extend cowork {
     hosting = context 'Hosting' {
-      description 'what this installation runs: its version, its updater, and its updates'
+      description 'what this installation runs: its version, its updater, and its updates (Hosting/*.cs, stream hosting)'
 
       version = part 'Version' {
         description "this build's commit and its date, stamped at build time (src/Directory.Build.targets: git, or -p:CoWorkCommit and -p:CoWorkCommitDate, the image's build arguments); read by BuildVersion (CoWork.Contracts)"
       }
+      startServer = part 'Start server' {
+        #command
+        description 'at start, the server reporting on itself: ServerVersionChanged when this version is not the one the stream last recorded (Hosting.StartServer)'
+      }
+      updaterToken = part 'Updater token' {
+        description "the updater's own token: written at start to the data folder (updater.token, 0600) if missing; the server keeps only its hash (Hosting/UpdaterToken.cs)"
+      }
+      reportUpdate = part 'Report update' {
+        #command
+        description 'what an updater did: UpdateStarted (from, to, step), ServerUpdated (from, to, took), UpdateFailed (from, to, step, the last 40 lines of its output, went back, healthy) (Hosting.Report)'
+      }
+      reportMain = part 'Report what main has' {
+        #command
+        description 'N commits behind, M of them passed their checks, the newest that did; NewerVersionsSeen only when it changed (Hosting.Report)'
+      }
+      reportSetUp = part 'Report how the updater is set up' {
+        #command
+        description 'which updater, on which machine, following main, every N minutes, automatic or not, and the commands to run on its machine; UpdaterSetUp only when it changed (Hosting.Report)'
+      }
+      updates = part 'Updates' {
+        #projection
+        description 'admins: the version and since when, the updater and when it last reported, the state (up to date, behind, updating, failing, automatic updates off, no updater), recent updates (HostingProjection: hosting, hosting_updates; HostingApi.Updates)'
+      }
+      trouble = part 'Update trouble' {
+        #projection
+        description "admins: failing since, still on, tries, from UpdateFailed since the last ServerUpdated or ServerVersionChanged: the bar across the app and the server menu's dot (HostingApi.Trouble, the bootstrap's updates)"
+      }
+    }
+  }
+
+  extend cowork.web {
+    updatesScreen = part 'Updates screen' {
+      description "admins: Updates from the server menu, the bar while updates fail, and the dots (components/modals/Updates.vue, shell/UpdateBar.vue, updates.ts)"
     }
   }
 
   cowork.web.frame -[contract]-> cowork.hosting.version 'which version' {
     technology 'HTTP GET /api/bootstrap (server.version), GET /api/version; signed in only'
     description 'The bottom of the server menu, for everyone: "CoWork 14 Dec 2026 · 4f2c9e1", and a copy with the whole commit for bug reports (Sidebar.vue, version.ts).'
+  }
+
+  updater -[contract]-> cowork.hosting.reportUpdate 'update report' {
+    technology 'HTTP POST /api/hosting/updates with the updater token; UpdateReport (CoWork.Contracts/UpdaterProtocol.cs)'
+    description '''
+      setup { updater, machine, follows, everyMinutes, automatic, turnOnCommand, logsCommand }, main { behind, passed, newest },
+      started { from, to, step }, updated { from, to, took }, failed { from, to, step, output, wentBack, healthy }.
+      A failure is sent after the updater has gone back, so it lands in the database it restored. The updater says what it knows; the server
+      names no git host. Anything without the token gets 401.
+    '''
+  }
+  updater -> cowork.hosting.updaterToken 'reads it from the data folder'
+  cowork.hosting.reportUpdate -> cowork.hosting.updaterToken 'is it the updater?'
+  updater -> cowork.hosting.reportMain 'what main has, every run'
+  updater -> cowork.hosting.reportSetUp 'how it is set up, every run and on auto-update on or off'
+  cowork.hosting.reportUpdate -> cowork.events 'UpdateStarted, ServerUpdated, UpdateFailed'
+  cowork.hosting.reportMain -> cowork.events 'NewerVersionsSeen'
+  cowork.hosting.reportSetUp -> cowork.events 'UpdaterSetUp'
+  cowork.hosting.startServer -> cowork.hosting.version 'which version is this?'
+  cowork.hosting.startServer -> cowork.events 'ServerVersionChanged'
+  cowork.events.inlineProjections -> cowork.hosting.updates "Hosting's events"
+  cowork.events.inlineProjections -> cowork.hosting.trouble 'UpdateFailed since the last ServerUpdated or ServerVersionChanged'
+  cowork.web.updatesScreen -[contract]-> cowork.hosting.updates 'Updates (admins)' {
+    technology 'HTTP GET /api/hosting/updates (403 for anyone else); the app hub says updates-changed'
+  }
+  cowork.web.updatesScreen -[contract]-> cowork.hosting.trouble 'the bar and the dots (admins)' {
+    technology 'HTTP GET /api/bootstrap (updates); the app hub says updates-changed'
   }
 
   // Runners and pools say their version as they connect (the runner link's X-Cowork-Version, the pool protocol's Hello), and RunnerConnected
