@@ -1,0 +1,963 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork · Enterprise admin and compliance (prototype)</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+:root {
+  --rail-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20; --main-bg: #0d0d10;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --error: #ef4444; --error-text: #EF5E5F;
+  --hover: rgba(255,255,255,.045); --active: rgba(255,255,255,.08);
+  --side: #141418; --page: #0d0d10;
+  --radius-card: 10px; --radius-btn: 8px; --radius-panel: 12px; --radius-composer: 14px;
+  --t: 150ms cubic-bezier(.4,0,.2,1);
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --alex: #0f9b8e; --rosa: #d9541e; --sam: #c42b6e; --priya: #2563eb; --agent-a: #7c3aed; --agent-b: #4d7c0f; --agent-c: #b45309; --agent-d: #0e7490;
+}
+:root[data-theme="light"] {
+  --rail-bg: #ffffff; --panel-bg: #ffffff; --card-bg: #ffffff; --main-bg: #F3F2EF;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --error: #dc2626; --error-text: #B92323;
+  --hover: rgba(26,25,24,.045); --active: rgba(26,25,24,.075);
+  --side: #F3F2EF; --page: #ffffff;
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+code { background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 14px; height: 14px; }
+
+/* ---------- the page around the prototype ---------- */
+.bar { position: sticky; top: 0; z-index: 30; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1480px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 3px 11px; border-radius: 999px; font-size: 13px; color: var(--muted); cursor: pointer; transition: background var(--t), color var(--t); white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--active); color: var(--text); font-weight: 500; }
+.lbl { font-size: 12.5px; color: var(--muted); }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 16px 20px 60px; }
+.lede { color: var(--muted); max-width: 900px; margin: 0 0 12px; font-size: 14px; }
+.lede b { color: var(--text); font-weight: 600; }
+.walk { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+.walk .pbtn { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.walk .pbtn:hover { background: var(--hover); }
+.walk .pbtn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.dots { display: flex; gap: 4px; flex-wrap: wrap; }
+.dots button { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--border-strong); background: none; font-size: 11px; color: var(--muted); cursor: pointer; padding: 0; }
+.dots button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.caption { display: flex; gap: 10px; align-items: baseline; color: var(--text); font-size: 14px; margin: 0 0 12px; min-height: 22px; }
+.caption .n { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---------- the app ---------- */
+.app { height: 780px; display: flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--side); position: relative; }
+.rail { width: 56px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; background: var(--rail-bg); border-right: 1px solid var(--border); }
+.rail .logo { width: 28px; height: 20px; margin-bottom: 8px; }
+.rail button { width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; position: relative; }
+.rail button:hover { background: var(--hover); color: var(--text); }
+.rail button.on { background: var(--active); color: var(--text); }
+.rail .end { margin-top: auto; }
+.rail .pip { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--idle); border: 1.5px solid var(--rail-bg); }
+.side { width: 240px; flex: none; display: flex; flex-direction: column; min-width: 0; }
+.ws { display: flex; align-items: center; gap: 6px; padding: 12px 14px 10px 10px; font-weight: 600; font-size: 14px; }
+.ws .sub { color: var(--muted); font-weight: 400; font-size: 12.5px; }
+.nav { flex: 1; overflow: auto; padding: 0 8px 8px 8px; }
+.row { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: 8px; font-size: 13px; color: var(--faint); cursor: pointer; white-space: nowrap; min-width: 0; border: 0; background: none; width: 100%; text-align: left; transition: background var(--t); }
+.row:hover { background: var(--hover); color: var(--text); }
+.row.open { background: var(--active); color: var(--text); }
+.row .ico { color: var(--muted); display: grid; place-items: center; width: 16px; }
+.row .name { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.row .cnt { font-size: 11px; height: 18px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 600; }
+.row .cnt.warn { background: var(--idle); color: #1a1200; }
+.row .lock { color: var(--muted); }
+.row[data-locked] { opacity: .5; }
+.group { padding: 14px 8px 4px 8px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.me { display: flex; align-items: center; gap: 8px; padding: 10px 14px 12px 10px; font-size: 13px; border-top: 1px solid var(--border); }
+.me .r { color: var(--muted); font-size: 12px; }
+.av { width: 28px; height: 28px; border-radius: 50%; color: #fff; display: inline-grid; place-items: center; font-size: 11px; font-weight: 600; flex: none; }
+.av.sm { width: 22px; height: 22px; font-size: 9.5px; }
+.av.xs { width: 18px; height: 18px; font-size: 8.5px; }
+.av.agent { border-radius: 7px; }
+.av.sm.agent { border-radius: 6px; }
+.av.gone { filter: grayscale(1); opacity: .55; }
+
+.page { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--page); border-left: 1px solid var(--border); }
+.hdr { display: flex; align-items: center; gap: 8px; height: 48px; flex: none; padding: 0 12px 0 16px; border-bottom: 1px solid var(--border); min-width: 0; }
+.hdr .t { font-size: 14px; font-weight: 500; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+.hdr .topic { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hdr .sp { flex: 1; }
+.hdr select.phone-nav { display: none; }
+.hbtn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 1px solid var(--border-strong); border-radius: 8px; background: none; cursor: pointer; font-size: 13px; white-space: nowrap; }
+.hbtn:hover { background: var(--hover); }
+.hbtn.ghost { border-color: transparent; color: var(--muted); }
+.hbtn.ghost:hover { color: var(--text); }
+.hbtn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.hbtn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
+.hbtn.danger { color: var(--error-text); }
+.hbtn[disabled] { opacity: .5; cursor: not-allowed; }
+.body { flex: 1; overflow: auto; padding: 18px 20px 40px; }
+.body > .in { max-width: 920px; margin: 0 auto; }
+
+/* ---------- admin parts ---------- */
+h2 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+h3 { font-size: 12.5px; font-weight: 500; color: var(--muted); margin: 22px 0 6px; display: flex; align-items: center; gap: 8px; }
+h3 .r { margin-left: auto; }
+p.sub { color: var(--muted); margin: 0 0 14px; font-size: 13.5px; }
+.panel { border: 1px solid var(--border-strong); border-radius: var(--radius-card); background: var(--card-bg); }
+.panel + .panel { margin-top: 10px; }
+.grid2 > .panel, .grid3 > .panel, .grid4 > .panel { margin-top: 0; }
+.prow { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--border); min-width: 0; font-size: 13.5px; }
+.prow:first-child { border-top: 0; }
+.prow .grow { flex: 1; min-width: 0; }
+.prow .nm { font-weight: 500; }
+.prow .s { color: var(--muted); font-size: 12.5px; }
+.prow .end { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.prow.clickable { cursor: pointer; }
+.prow.clickable:hover { background: var(--hover); }
+.prow.sel { background: var(--active); }
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 19px; white-space: nowrap; }
+.pill.ok { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
+.pill.warn { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 16%, transparent); }
+.pill.bad { color: var(--error-text); background: color-mix(in srgb, var(--error) 14%, transparent); }
+.pill.info { color: var(--complete-text); background: color-mix(in srgb, var(--complete) 14%, transparent); }
+.pill.mute { color: var(--muted); background: var(--active); }
+.pill.acc { color: var(--accent-text); background: var(--accent-dim); }
+.tag { font-family: var(--mono); font-size: 11.5px; border: 1px solid var(--border-strong); border-radius: 4px; padding: 0 5px; white-space: nowrap; color: var(--faint); }
+.chip-ag { font-size: 9.5px; font-weight: 700; letter-spacing: .05em; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); vertical-align: 1px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; }
+.dot.ok { background: var(--running); } .dot.warn { background: var(--idle); } .dot.bad { background: var(--error); } .dot.mute { background: var(--muted); }
+.note { border-radius: var(--radius-card); padding: 10px 12px; font-size: 13.5px; display: flex; gap: 10px; align-items: flex-start; }
+.note.warn { background: color-mix(in srgb, var(--idle) 10%, transparent); border: 1px solid color-mix(in srgb, var(--idle) 35%, transparent); }
+.note.bad { background: color-mix(in srgb, var(--error) 9%, transparent); border: 1px solid color-mix(in srgb, var(--error) 35%, transparent); }
+.note.info { background: var(--accent-dim); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.note.ok { background: color-mix(in srgb, var(--running) 9%, transparent); border: 1px solid color-mix(in srgb, var(--running) 30%, transparent); }
+.note .grow { flex: 1; min-width: 0; }
+.note .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.stat { padding: 12px; }
+.stat .k { color: var(--muted); font-size: 12.5px; }
+.stat .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.stat .d { color: var(--muted); font-size: 12px; }
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; min-width: 0; }
+.field label { font-size: 12.5px; color: var(--muted); }
+.input { height: 32px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--card-bg); padding: 0 10px; font-size: 13.5px; min-width: 0; width: 100%; }
+.input.mono { font-family: var(--mono); font-size: 12.5px; }
+select.input { padding-right: 6px; }
+.toggle { width: 32px; height: 18px; border-radius: 999px; background: var(--border-strong); position: relative; border: 0; cursor: pointer; flex: none; padding: 0; }
+.toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform var(--t); }
+.toggle[aria-checked="true"] { background: var(--accent); }
+.toggle[aria-checked="true"]::after { transform: translateX(14px); }
+.toggle[disabled] { opacity: .45; cursor: not-allowed; }
+.kv { display: grid; grid-template-columns: 150px 1fr; gap: 4px 12px; font-size: 13px; padding: 10px 12px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.sentence b { font-weight: 600; }
+.sentence .who { font-weight: 600; }
+.entry { display: flex; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--border); font-size: 13.5px; cursor: pointer; align-items: flex-start; }
+.entry:first-child { border-top: 0; }
+.entry:hover { background: var(--hover); }
+.entry.open { background: var(--active); }
+.entry .when { color: var(--muted); font-size: 12px; white-space: nowrap; margin-left: auto; padding-left: 8px; }
+.entry .k { flex: none; margin-top: 1px; }
+.entry .grow { flex: 1; min-width: 0; }
+.fields { margin: 0 12px 10px 38px; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--text) 3%, transparent); }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.fchip { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; cursor: pointer; color: var(--muted); }
+.fchip[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.perm { display: grid; grid-template-columns: minmax(0,1fr) 70px 70px; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 13.5px; }
+.perm:first-child { border-top: 0; }
+.perm .s { color: var(--muted); font-size: 12px; }
+.perm.head { font-size: 12px; color: var(--muted); padding-top: 6px; padding-bottom: 6px; }
+.perm .c { display: flex; justify-content: center; }
+.never { font-size: 11.5px; color: var(--muted); text-align: center; }
+.ow { display: grid; grid-template-columns: 1fr repeat(3, 64px); gap: 6px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 13.5px; }
+.ow:first-child { border-top: 0; }
+.ow.head { font-size: 12px; color: var(--muted); }
+.tri { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden; justify-self: center; }
+.tri button { width: 20px; height: 20px; border: 0; background: none; font-size: 11px; cursor: pointer; color: var(--muted); padding: 0; display: grid; place-items: center; }
+.tri button.on.n { background: color-mix(in srgb, var(--error) 22%, transparent); color: var(--error-text); }
+.tri button.on.i { background: var(--active); color: var(--text); }
+.tri button.on.y { background: color-mix(in srgb, var(--running) 22%, transparent); color: var(--running-text); }
+.bars { display: flex; flex-direction: column; gap: 6px; padding: 12px; }
+.brow { display: grid; grid-template-columns: 120px 1fr 44px; gap: 10px; align-items: center; font-size: 13px; }
+.brow .track { height: 8px; border-radius: 4px; background: var(--active); overflow: hidden; display: flex; }
+.brow .fill { height: 100%; background: var(--accent); }
+.brow .fill.b { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.brow .n { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.spark { display: flex; align-items: flex-end; gap: 3px; height: 60px; padding: 0 12px 10px; }
+.spark i { flex: 1; background: var(--accent); border-radius: 2px 2px 0 0; min-height: 2px; }
+.spark i.we { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); padding: 0 12px 10px; flex-wrap: wrap; }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--accent); }
+.legend i.b { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.check { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.check.ok { background: color-mix(in srgb, var(--running) 20%, transparent); color: var(--running-text); }
+.check.no { background: var(--active); color: var(--muted); }
+.check.warn { background: color-mix(in srgb, var(--idle) 22%, transparent); color: var(--idle-text); }
+.check svg { width: 10px; height: 10px; stroke-width: 3; }
+.empty { text-align: center; padding: 26px 16px; color: var(--muted); font-size: 13.5px; }
+.empty .t { color: var(--text); font-weight: 500; margin-bottom: 2px; }
+.progress { height: 6px; border-radius: 3px; background: var(--active); overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--accent); transition: width 600ms ease; }
+.flash { animation: flash 1.2s ease-out; }
+@keyframes flash { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); } to { box-shadow: 0 0 0 3px transparent; } }
+@media (prefers-reduced-motion: reduce) { .flash { animation: none; } .progress i { transition: none; } }
+.fadeup { animation: fadeup 240ms ease-out; }
+@keyframes fadeup { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .fadeup { animation: none; } }
+
+/* a thread, as CoWork shows it */
+.thread { border: 1px solid var(--border-strong); border-radius: var(--radius-card); overflow: hidden; background: var(--page); }
+.thread .th { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.thread .th .crumb { color: var(--muted); }
+.post { display: flex; gap: 10px; padding: 8px 12px; }
+.post .who { font-weight: 600; font-size: 13.5px; }
+.post .when { color: var(--muted); font-size: 12px; margin-left: 6px; font-weight: 400; }
+.post .b { font-size: 13.5px; min-width: 0; flex: 1; }
+.post .b p { margin: 2px 0; }
+.mention { background: var(--accent-dim); color: var(--accent-text); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.askcard { margin-top: 6px; border: 1px solid color-mix(in srgb, var(--idle) 45%, transparent); border-radius: 8px; padding: 8px 10px; background: color-mix(in srgb, var(--idle) 7%, transparent); font-size: 13px; }
+.askcard .acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.hidden-line { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12.5px; border: 1px dashed var(--border-strong); border-radius: 6px; padding: 1px 8px; }
+.waiting { color: var(--idle-text); font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; }
+
+/* sheet (detail drawer) */
+.sheet { position: absolute; top: 0; right: 0; bottom: 0; width: 400px; max-width: 100%; background: var(--panel-bg); border-left: 1px solid var(--border-strong); box-shadow: var(--menu-shadow); display: flex; flex-direction: column; z-index: 20; }
+.sheet .hdr { padding-right: 8px; }
+.sheet .body { padding: 14px 16px 30px; }
+
+/* ---------- phone ---------- */
+@media (max-width: 760px) {
+  .bar { position: static; }
+  .bar .in { padding: 8px 12px; }
+  .hdr .sp { display: none; }
+  .bar h1 { flex-basis: 100%; }
+  .wrap { padding: 12px 10px 40px; }
+  .app { height: auto; min-height: 640px; border-radius: 10px; }
+  .rail, .side { display: none; }
+  .page { border-left: 0; }
+  .hdr { padding: 0 8px 0 10px; }
+  .hdr .t, .hdr .topic { display: none; }
+  .hdr select.phone-nav { display: block; flex: 1; min-width: 0; height: 32px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--card-bg); font-size: 13.5px; padding: 0 6px; }
+  .hdr .hide-phone { display: none; }
+  .body { padding: 14px 12px 30px; overflow: visible; }
+  .grid2, .grid3 { grid-template-columns: minmax(0,1fr) !important; }
+  .grid4 { grid-template-columns: 1fr 1fr; }
+  .kv { grid-template-columns: 1fr; gap: 0 0; }
+  .kv dd { margin-bottom: 6px; }
+  .prow { flex-wrap: wrap; }
+  .prow .end { margin-left: 0; width: 100%; justify-content: flex-start; }
+  .entry { flex-wrap: wrap; }
+  .entry .when { margin-left: 26px; padding-left: 0; width: 100%; }
+  .fields { margin-left: 12px; }
+  .perm { grid-template-columns: minmax(0,1fr) 52px 52px; padding: 8px 10px; }
+  .seg { flex-wrap: wrap; border-radius: 12px; }
+  .seg button { white-space: normal; text-align: left; }
+  .hbtn { white-space: normal; height: auto; min-height: 28px; padding-top: 3px; padding-bottom: 3px; text-align: left; }
+  .ow { grid-template-columns: minmax(0,1fr) repeat(3, 34px); }
+  .ow { grid-template-columns: 1fr repeat(3, 34px); gap: 4px; padding: 8px 10px; }
+  .tri button { width: 10px; }
+  .tri { flex-direction: column; }
+  .tri button { width: 22px; height: 16px; }
+  .brow { grid-template-columns: 90px 1fr 36px; }
+  .sheet { position: fixed; width: 100%; z-index: 50; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+  <symbol id="chan" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="m3 11 9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="scale" viewBox="0 0 24 24"><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6.1A9.9 9.9 0 0 1 12 6c5 0 9 6 9 6a17 17 0 0 1-2.6 3.2M6.6 6.6C4.2 8.1 3 12 3 12s4 6 9 6a8.8 8.8 0 0 0 4.4-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+  <symbol id="badge" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16a3 3 0 0 1 6 0M14 10h4M14 14h3"/></symbol>
+  <symbol id="box" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M12 4v12M6 11l6 6 6-6M4 20h16"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M4 12h12M12 6l6 6-6 6"/></symbol>
+  <symbol id="userx" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M17 9l4 4M21 9l-4 4"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="prev" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></symbol>
+  <symbol id="server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+  <symbol id="cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
+</svg>
+
+<div class="bar"><div class="in">
+  <h1>Enterprise admin and compliance <span class="lbl" style="font-weight:400">· prototype</span></h1>
+  <span class="lbl">Signed in as</span>
+  <div class="seg" id="viewerSeg" role="group" aria-label="Signed in as">
+    <button data-viewer="alex" aria-pressed="true">Alex · admin</button>
+    <button data-viewer="priya" aria-pressed="false">Priya · compliance</button>
+    <button data-viewer="rosa" aria-pressed="false">Rosa</button>
+  </div>
+  <div class="seg" id="themeSeg" role="group" aria-label="Theme">
+    <button data-theme-btn="dark" aria-pressed="true">Dark</button>
+    <button data-theme-btn="light" aria-pressed="false">Light</button>
+  </div>
+</div></div>
+
+<div class="wrap">
+  <p class="lede">What Lumen Labs' IT and security team asks before saying yes, and how CoWork answers it. Everything Slack, Teams and Mattermost
+  offer an admin is here, and <b>one thing they don't: agents are members</b>. Every outside call an agent made, for whom and through which
+  connection, sits in the audit, a legal hold keeps an agent's whole harness session, and data loss prevention checks what agents say and send, not only what people post.
+  Play the walkthrough, or click around.</p>
+  <div class="walk">
+    <button class="pbtn primary" id="playBtn"><svg class="i sm"><use href="#play"/></svg><span>Play</span></button>
+    <button class="pbtn" id="prevBtn" aria-label="Previous step"><svg class="i sm"><use href="#prev"/></svg></button>
+    <button class="pbtn" id="nextBtn" aria-label="Next step"><svg class="i sm"><use href="#next"/></svg></button>
+    <div class="dots" id="dots"></div>
+  </div>
+  <div class="caption" aria-live="polite"><span class="n" id="capN"></span><span id="capT"></span></div>
+
+  <div class="app" id="app">
+    <nav class="rail" aria-label="Spaces">
+      <svg class="logo" viewBox="0 0 28 20" aria-hidden="true"><path d="M1 3l5 14 4-9 4 9 4-9 4 9 5-14" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <button aria-label="Channels" title="Channels"><svg class="i"><use href="#chan"/></svg></button>
+      <button aria-label="People" title="People"><svg class="i"><use href="#users"/></svg></button>
+      <button class="on" aria-label="Admin" title="Admin"><svg class="i"><use href="#shield"/></svg><span class="pip" id="railPip"></span></button>
+      <button class="end" aria-label="Settings" title="Settings"><svg class="i"><use href="#gear"/></svg></button>
+    </nav>
+    <aside class="side">
+      <div class="ws">Lumen Labs <span class="sub">· Admin</span></div>
+      <div class="nav" id="nav"></div>
+      <div class="me" id="me"></div>
+    </aside>
+    <main class="page">
+      <div class="hdr">
+        <select class="phone-nav" id="phoneNav" aria-label="Admin section"></select>
+        <span class="t" id="hdrT"></span><span class="topic" id="hdrTopic"></span><span class="sp"></span><span id="hdrActs"></span>
+      </div>
+      <div class="body"><div class="in" id="content"></div></div>
+    </main>
+    <div class="sheet" id="sheet" hidden></div>
+  </div>
+</div>
+
+<script>
+// ---------------- data (invented) ----------------
+const M = {
+  alex:   { n: 'Alex', h: 'alex', c: 'var(--alex)', i: 'A' },
+  rosa:   { n: 'Rosa', h: 'rosa', c: 'var(--rosa)', i: 'R' },
+  sam:    { n: 'Sam', h: 'sam', c: 'var(--sam)', i: 'S' },
+  priya:  { n: 'Priya', h: 'priya', c: 'var(--priya)', i: 'P' },
+  jun:    { n: 'Jun Okafor-Lindqvist', h: 'jun', c: '#6d28d9', i: 'J' },
+  mara:   { n: 'Mara', h: 'mara', c: '#0369a1', i: 'M' },
+  reviewer:   { n: 'reviewer', c: 'var(--agent-a)', i: 'rv', agent: true, kind: 'team agent' },
+  fixer:      { n: 'fixer', c: 'var(--agent-b)', i: 'fx', agent: true, kind: 'team agent' },
+  researcher: { n: 'researcher', c: 'var(--agent-c)', i: 'rs', agent: true, kind: 'team agent' },
+  scribe:     { n: 'scribe', c: 'var(--agent-d)', i: 'sc', agent: true, kind: 'team agent' },
+  samfixer:   { n: 'sam-fixer', c: '#9d174d', i: 'sf', agent: true, kind: "Sam's personal agent", owner: 'sam' },
+  ci:         { n: 'ci', c: '#475569', i: 'ci', agent: true, kind: 'service' },
+};
+function av(id, size = 'sm', gone = false) {
+  const m = M[id];
+  return `<span class="av ${size}${m.agent ? ' agent' : ''}${gone ? ' gone' : ''}" style="background:${m.c}" aria-hidden="true">${m.i}</span>`;
+}
+function icon(id, cls = 'sm') { return `<svg class="i ${cls}"><use href="#${id}"/></svg>`; }
+const ck = (state) => `<span class="check ${state}">${icon(state === 'ok' ? 'check' : state === 'warn' ? 'alert' : 'x')}</span>`;
+
+// ---------------- state ----------------
+const S = {
+  viewer: 'alex', section: 'overview', theme: 'dark',
+  samLeft: false, leaverChoice: 'suspend', groupMapped: true,
+  priyaRole: false, roleOpen: 'compliance', alertsOverrides: { everyone: ['y', 'n', 'i'], leads: ['y', 'y', 'i'], ci: ['y', 'y', 'n'], agents: ['y', 'n', 'n'] },
+  approval: 'pending', // pending | approved | denied
+  auditFilter: 'all', auditOpen: null,
+  siem: 'off', // off | failing | ok
+  hold: false, holdNotify: false,
+  caseState: 'none', // none | searching | ready | exporting | exported
+  dlp: 'waiting', // waiting | hidden | notposted
+  keys: 'ring', // ring | provider
+  focus: null,
+};
+
+const SECTIONS = [
+  { id: 'overview', n: 'Overview', ic: 'home', g: null, who: ['alex', 'priya'] },
+  { id: 'people', n: 'People and groups', ic: 'users', g: 'Identity', who: ['alex'] },
+  { id: 'roles', n: 'Roles and permissions', ic: 'badge', g: 'Identity', who: ['alex'] },
+  { id: 'signin', n: 'Sign-in and devices', ic: 'lock', g: 'Identity', who: ['alex'] },
+  { id: 'approvals', n: 'Agent and app approvals', ic: 'box', g: 'Agents', who: ['alex'] },
+  { id: 'audit', n: 'Audit', ic: 'list', g: 'Compliance', who: ['alex', 'priya'] },
+  { id: 'retention', n: 'Retention and legal holds', ic: 'clock', g: 'Compliance', who: ['alex', 'priya'] },
+  { id: 'ediscovery', n: 'eDiscovery', ic: 'search', g: 'Compliance', who: ['priya'] },
+  { id: 'dlp', n: 'Data loss prevention', ic: 'eyeoff', g: 'Compliance', who: ['alex', 'priya'] },
+  { id: 'keys', n: 'Keys and where data goes', ic: 'key', g: 'Data', who: ['alex'] },
+  { id: 'analytics', n: 'Analytics', ic: 'chart', g: 'Data', who: ['alex', 'priya'] },
+];
+const can = (sec) => SECTIONS.find(s => s.id === sec).who.includes(S.viewer) || (S.viewer === 'alex' && sec === 'ediscovery');
+// Alex is admin: sees eDiscovery's settings, but only a compliance officer runs a case (see roles).
+
+// ---------------- walkthrough ----------------
+const STEPS = [
+  { t: 'Alex opens Admin: what Lumen Labs’ security team will ask, and where CoWork stands on each.', go: () => set({ viewer: 'alex', section: 'overview', samLeft: false, hold: false, siem: 'off', caseState: 'none', dlp: 'waiting', approval: 'pending', priyaRole: false, keys: 'ring' }) },
+  { t: 'People arrive from the company’s directory with their groups. The Checkout team group makes them contributors in Checkout app.', go: () => set({ section: 'people', focus: 'groups' }) },
+  { t: 'The directory turns Sam off. CoWork signs Sam out everywhere, suspends sam-fixer, and hands its waiting ask to a lead.', go: () => set({ section: 'people', samLeft: true, focus: 'leaver' }) },
+  { t: 'Priya gets the compliance officer role: audit, holds and exports, without reading channels she isn’t in. No agent can ever hold it.', go: () => set({ section: 'roles', roleOpen: 'compliance', priyaRole: true, focus: 'role' }) },
+  { t: 'Channel permissions, Discord-style: in #checkout-alerts everyone reads, leads and the ci agent post, other agents don’t.', go: () => set({ section: 'roles', roleOpen: 'channels', focus: 'channels' }) },
+  { t: 'Rosa wants a personal agent on a harness the company hasn’t approved. Her runner can’t enrol until Alex says yes.', go: () => set({ section: 'approvals', approval: 'pending', focus: 'approval' }) },
+  { t: 'The audit says what agents did outside CoWork: every outside call, for whom, through which connection. Click one for its fields.', go: () => set({ viewer: 'priya', section: 'audit', auditFilter: 'outside', auditOpen: 'a2', focus: 'audit' }) },
+  { t: 'Priya streams the audit to the company’s SIEM. When a delivery fails, CoWork says why and catches up once it’s fixed.', go: () => set({ viewer: 'priya', section: 'audit', siem: 'failing', auditOpen: null, focus: 'siem' }) },
+  { t: 'A legal hold on #checkout-app, Sam and sam-fixer keeps posts, harness sessions and outside calls past their retention.', go: () => set({ viewer: 'priya', section: 'retention', hold: true, focus: 'hold' }) },
+  { t: 'Priya exports the case: posts, threads, each agent’s harness session and its outside calls, with who asked for each.', go: () => set({ viewer: 'priya', section: 'ediscovery', caseState: 'ready', focus: 'case' }) },
+  { t: 'fixer’s answer holds what looks like a key. It’s held back, and Rosa, who started the thread, decides what gets posted.', go: () => set({ viewer: 'alex', section: 'dlp', dlp: 'waiting', focus: 'dlp' }) },
+  { t: 'The key ring moves into Lumen Labs’ own key provider, and the page lists every place data goes, the model provider included.', go: () => set({ viewer: 'alex', section: 'keys', keys: 'provider', focus: 'keys' }) },
+  { t: 'Analytics: who uses CoWork, by group, and what agents did for them. Costs stay in mission control.', go: () => set({ viewer: 'alex', section: 'analytics', focus: null }) },
+  { t: 'Rosa opens Admin. She sees who looks after it and how to ask, nothing else.', go: () => set({ viewer: 'rosa', section: 'overview', focus: null }) },
+];
+let step = 0, playing = null;
+function goStep(i) { step = Math.max(0, Math.min(STEPS.length - 1, i)); S.auditOpen = null; closeSheet(); STEPS[step].go(); }
+function set(p) { Object.assign(S, p); render(); }
+
+// ---------------- render: shell ----------------
+function render() {
+  document.documentElement.dataset.theme = S.theme;
+  document.querySelectorAll('[data-viewer]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.viewer === S.viewer)));
+  document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeBtn === S.theme)));
+  document.getElementById('capN').textContent = `${step + 1} of ${STEPS.length}`;
+  document.getElementById('capT').textContent = STEPS[step].t;
+  document.getElementById('dots').innerHTML = STEPS.map((_, i) => `<button class="${i === step ? 'on' : ''}" data-step="${i}" aria-label="Step ${i + 1}">${i + 1}</button>`).join('');
+  document.getElementById('railPip').hidden = !(S.viewer === 'alex' && (S.approval === 'pending' || S.dlp === 'waiting'));
+  renderNav();
+  const sec = SECTIONS.find(s => s.id === S.section);
+  document.getElementById('hdrT').innerHTML = `${icon(sec.ic)} ${sec.n}`;
+  document.getElementById('hdrTopic').textContent = TOPICS[S.section] || '';
+  const fn = S.viewer === 'rosa' ? noAccess : !can(S.section) ? noRole : VIEWS[S.section];
+  const out = fn();
+  document.getElementById('content').innerHTML = out.html;
+  document.getElementById('hdrActs').innerHTML = out.acts || '';
+  const pn = document.getElementById('phoneNav');
+  pn.innerHTML = SECTIONS.map(s => `<option value="${s.id}" ${s.id === S.section ? 'selected' : ''}>${s.g ? s.g + ' · ' : ''}${s.n}</option>`).join('');
+  if (S.focus) {
+    const el = document.querySelector(`[data-focus="${S.focus}"]`);
+    if (el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); if (playing || stepJump) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    S.focus = null;
+  }
+  stepJump = false;
+}
+let stepJump = false;
+const TOPICS = {
+  overview: 'What your security team will ask', people: 'From the company directory', roles: 'Who may do what, people and agents',
+  signin: 'Single sign-on, sign-ins and machines', approvals: 'Harnesses, connection kinds and canvas packages',
+  audit: 'What people and agents did', retention: 'How long things are kept, and what can’t be deleted',
+  ediscovery: 'Cases and exports', dlp: 'What may not be posted or sent', keys: 'Encryption keys, and every place data goes', analytics: 'Who uses CoWork, and how',
+};
+function renderNav() {
+  let html = '', g = undefined;
+  for (const s of SECTIONS) {
+    if (s.g !== g) { g = s.g; if (g) html += `<div class="group">${g}</div>`; }
+    const ok = S.viewer !== 'rosa' && can(s.id);
+    let cnt = '';
+    if (S.viewer === 'alex' && s.id === 'approvals' && S.approval === 'pending') cnt = '<span class="cnt warn">1</span>';
+    if (S.viewer !== 'rosa' && s.id === 'dlp' && S.dlp === 'waiting') cnt = '<span class="cnt warn">1</span>';
+    if (S.viewer !== 'rosa' && s.id === 'audit' && S.siem === 'failing') cnt = '<span class="dot bad" title="The SIEM stream is failing"></span>';
+    html += `<button class="row ${S.section === s.id ? 'open' : ''}" data-sec="${s.id}" ${ok ? '' : 'data-locked title="Not for your role"'}><span class="ico">${icon(s.ic)}</span><span class="name">${s.n}</span>${ok ? cnt : `<span class="lock">${icon('lock')}</span>`}</button>`;
+  }
+  document.getElementById('nav').innerHTML = html;
+  const role = S.viewer === 'alex' ? 'admin' : S.viewer === 'priya' ? 'compliance officer' : 'contributor';
+  document.getElementById('me').innerHTML = `${av(S.viewer)}<span><b style="font-weight:500">${M[S.viewer].n}</b><br><span class="r">${role}</span></span>`;
+}
+
+// ---------------- views ----------------
+function noAccess() {
+  return { html: `
+    <div class="panel" style="max-width:520px;margin:40px auto 0" data-focus="noaccess">
+      <div class="empty" style="padding:30px 20px">
+        <div style="display:flex;justify-content:center;margin-bottom:10px;color:var(--muted)">${icon('shield', '')}</div>
+        <div class="t">Admin is for admins and compliance officers</div>
+        <p style="margin:6px 0 14px">Lumen Labs' admins are ${av('alex', 'xs')} <b>Alex</b> and ${av('mara', 'xs')} <b>Mara</b>. Ask one of them if you need something changed.</p>
+        <p style="margin:0 0 14px;font-size:12.5px">What's kept about you and your agents, and for how long, is in <a href="#" data-sec-link="mine" style="color:var(--accent-text)">Your data</a> under Settings.</p>
+        <button class="hbtn" data-act="msg-admins">${icon('send')} Message the admins</button>
+      </div>
+    </div>` };
+}
+function noRole() {
+  const sec = SECTIONS.find(s => s.id === S.section);
+  return { html: `
+    <div class="panel" style="max-width:520px;margin:40px auto 0">
+      <div class="empty"><div class="t">${sec.n} is for admins</div>
+      <p style="margin:6px 0 0">A compliance officer sees the audit, retention and legal holds, eDiscovery, data loss prevention and analytics. ${sec.n} changes who may do what, so it stays with admins.</p></div>
+    </div>` };
+}
+
+const VIEWS = {};
+
+VIEWS.overview = () => {
+  const items = [
+    ['Single sign-on with the company’s provider (OpenID Connect)', 'ok', 'Built. No passwords.', 'signin'],
+    ['People and groups from the directory (SCIM)', 'ok', 'Lumen Directory · last sync 2 min ago', 'people'],
+    ['Leavers lose access at once, with their agents', S.samLeft ? 'ok' : 'ok', 'Signed out within a minute; personal agents suspended', 'people'],
+    ['Roles, custom roles and channel permissions', 'ok', '5 roles, 2 channels with their own permissions', 'roles'],
+    ['Audit of people and agents, exported and streamed', S.siem === 'failing' ? 'warn' : S.siem === 'ok' ? 'ok' : 'no', S.siem === 'failing' ? 'The SIEM stream is failing' : S.siem === 'ok' ? 'Streaming to the SIEM' : 'Not streamed yet', 'audit'],
+    ['Retention policies and legal holds', S.hold ? 'ok' : 'ok', S.hold ? '3 policies, 1 hold' : '3 policies, no holds', 'retention'],
+    ['eDiscovery export, agents’ harness sessions included', 'ok', 'Run by compliance officers', 'ediscovery'],
+    ['Data loss prevention on posts and agent output', 'ok', '4 rules', 'dlp'],
+    ['Your own key, in your key provider', S.keys === 'provider' ? 'ok' : 'warn', S.keys === 'provider' ? 'Lumen Keys holds the key ring' : 'Key ring in files beside the database', 'keys'],
+    ['Agents approved before they run', S.approval === 'pending' ? 'warn' : 'ok', S.approval === 'pending' ? '1 request waiting for you' : 'Nothing waiting', 'approvals'],
+  ];
+  const html = `
+    <h2>Lumen Labs</h2>
+    <p class="sub">Self-hosted · 64 people · 11 agents (7 team, 4 personal) · version 14 Dec 2026 · a01e453</p>
+    <div class="grid4" style="margin-bottom:6px">
+      <div class="panel stat"><div class="k">People</div><div class="v">${S.samLeft ? 63 : 64}</div><div class="d">${S.samLeft ? '1 left today' : 'from Lumen Directory'}</div></div>
+      <div class="panel stat"><div class="k">Agents</div><div class="v">11</div><div class="d">${S.samLeft ? '1 suspended' : '3 working now'}</div></div>
+      <div class="panel stat"><div class="k">Outside calls today</div><div class="v">412</div><div class="d">38 writes, all asked</div></div>
+      <div class="panel stat"><div class="k">Held back by DLP</div><div class="v">${S.dlp === 'waiting' ? 1 : 0}</div><div class="d">${S.dlp === 'waiting' ? 'waiting for Rosa' : 'nothing waiting'}</div></div>
+    </div>
+    <h3>What your security team will ask <span class="r lbl">Lumen Labs' answers, from what's set here</span></h3>
+    <div class="panel" data-focus="ready">
+      ${items.map(([q, st, d, sec]) => `<div class="prow clickable" data-sec="${sec}">${ck(st)}<span class="grow"><span class="nm">${q}</span><br><span class="s">${d}</span></span>${icon('next')}</div>`).join('')}
+    </div>
+    <h3>Where agents are different</h3>
+    <div class="panel"><div class="prow"><span class="grow s" style="font-size:13px;line-height:1.55">Slack and Teams audit what a person did. CoWork's agents are members with their own identity, so the audit,
+    holds, exports and data loss prevention follow them too: <b style="color:var(--text);font-weight:500">every tool call and outside call an agent makes is recorded with who asked for it and who allowed it</b>,
+    a hold keeps an agent's whole harness session, and an agent's output is checked before anyone sees it. An agent can never hold an admin or compliance role.</span></div></div>`;
+  return { html };
+};
+
+VIEWS.people = () => {
+  const people = [
+    ['alex', 'Admins, Engineering', 'admin', 'active'],
+    ['mara', 'Admins, IT', 'admin', 'active'],
+    ['priya', 'Legal', S.priyaRole ? 'compliance officer' : 'none', 'active'],
+    ['rosa', 'Engineering, Checkout team', 'none', 'active'],
+    ['sam', 'Engineering, Checkout team', 'none', S.samLeft ? 'left' : 'active'],
+    ['jun', 'Engineering, Research, Checkout team, Platform on-call', 'none', 'invited'],
+  ];
+  const leaver = S.samLeft ? `
+    <div class="note warn" data-focus="leaver" style="margin-bottom:14px">${icon('userx')}
+      <div class="grow"><b>Sam left Lumen Labs</b> <span class="s" style="color:var(--muted)">· the directory turned Sam off at 10:42</span>
+        <ul style="margin:6px 0 0;padding-left:18px;font-size:13px">
+          <li>Signed out of CoWork in 2 browsers and the phone app.</li>
+          <li>${av('samfixer', 'xs')} <b>sam-fixer</b>, Sam's personal agent, is ${S.leaverChoice === 'suspend' ? '<b>suspended</b>: its runner’s token stopped working, its 2 threads stopped' : '<b>removed</b>, as today: its threads end and its activity stays in the audit'}.</li>
+          <li>Its ask in <b>#checkout-app</b> ("run <code>npm run migrate</code>") was waiting for Sam. It's now waiting for <b>Rosa</b>, the project's lead.</li>
+          <li>Sam's posts, threads and sam-fixer's harness sessions are kept, as retention says. ${S.hold ? '<span class="pill acc">On legal hold</span>' : ''}</li>
+        </ul>
+        <div class="acts" style="align-items:center"><span class="lbl">What happens to a leaver's personal agents</span>
+          <div class="seg" role="group"><button data-leaver="suspend" aria-pressed="${S.leaverChoice === 'suspend'}">Suspend, hand threads to a lead</button><button data-leaver="remove" aria-pressed="${S.leaverChoice === 'remove'}">Remove (today)</button></div>
+        </div>
+      </div></div>` : '';
+  return {
+    acts: `<button class="hbtn ghost hide-phone" data-act="sync">${icon('refresh')} Sync now</button>`,
+    html: `
+    ${leaver}
+    <div class="panel" style="margin-bottom:14px"><div class="prow">${icon('link', '')}<span class="grow"><span class="nm">Lumen Directory</span> <span class="pill ok">connected</span><br>
+      <span class="s">SCIM 2.0 at <code>https://cowork.lumen.example/scim/v2</code> · token made by Mara, 3 Nov · last change 2 min ago</span></span>
+      <span class="end"><button class="hbtn" data-sheet="scim">Settings</button></span></div></div>
+    <h3>Groups <span class="r lbl">from the directory; CoWork never edits them</span></h3>
+    <div class="panel" data-focus="groups">
+      <div class="prow"><span class="grow"><span class="nm">Checkout team</span> <span class="s">· 9 people</span><br><span class="s">Gives: <b style="color:var(--text);font-weight:500">contributor</b> in Checkout app · may enrol personal agents</span></span><span class="end"><span class="pill ok">mapped</span></span></div>
+      <div class="prow"><span class="grow"><span class="nm">Legal</span> <span class="s">· 3 people</span><br><span class="s">Gives: <b style="color:var(--text);font-weight:500">compliance officer</b></span></span><span class="end"><span class="pill ok">mapped</span></span></div>
+      <div class="prow"><span class="grow"><span class="nm">Admins</span> <span class="s">· 2 people</span><br><span class="s">Gives: <b style="color:var(--text);font-weight:500">admin</b> · at least one admin must stay outside the directory's reach</span></span><span class="end"><span class="pill ok">mapped</span></span></div>
+      <div class="prow"><span class="grow"><span class="nm">Platform on-call</span> <span class="s">· 6 people</span><br><span class="s">Not mapped: its people join, and get nothing more</span></span><span class="end"><button class="hbtn">Map</button></span></div>
+      <div class="prow"><span class="grow"><span class="nm">Contractors</span> <span class="s">· 4 people</span><br><span class="s">Not allowed in: the directory sends them, CoWork doesn't let them sign in</span></span><span class="end"><span class="pill mute">blocked</span></span></div>
+    </div>
+    <h3>People <span class="r lbl">64 · showing 6</span></h3>
+    <div class="panel">
+      ${people.map(([id, groups, role, st]) => `<div class="prow clickable" data-sheet="person-${id}">${av(id, 'sm', st === 'left')}<span class="grow" style="min-width:0"><span class="nm">${M[id].n}</span> <span class="s">@${M[id].h}</span><br><span class="s" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${groups}</span></span>
+        <span class="end">${role !== 'none' ? `<span class="pill acc">${role}</span>` : ''}${st === 'left' ? '<span class="pill mute">left · 10:42</span>' : st === 'invited' ? '<span class="pill info">not signed in yet</span>' : ''}</span></div>`).join('')}
+    </div>
+    <h3>Agents <span class="r lbl">their roles come from who made them, never from a group</span></h3>
+    <div class="panel">
+      ${['reviewer', 'fixer', 'researcher', 'scribe', 'samfixer'].map(a => `<div class="prow">${av(a, 'sm', a === 'samfixer' && S.samLeft)}<span class="grow"><span class="nm">${M[a].n}</span> <span class="chip-ag">AGENT</span><br><span class="s">${M[a].kind}${a === 'samfixer' ? ' · runner on sam-laptop' : ' · answers: whoever started the thread'}</span></span>
+        <span class="end">${a === 'samfixer' && S.samLeft ? (S.leaverChoice === 'suspend' ? '<span class="pill warn">suspended</span>' : '<span class="pill mute">removed</span>') : '<span class="pill ok">active</span>'}</span></div>`).join('')}
+    </div>` };
+};
+
+VIEWS.roles = () => {
+  const roles = [
+    ['admin', 'Admin', '2 people · Admins group', 'Everything, including roles and keys'],
+    ['compliance', 'Compliance officer', S.priyaRole ? '3 people · Legal group' : '2 people · Legal group', 'Audit, holds, exports, DLP; no channel reading'],
+    ['lead', 'Project lead', 'per project', 'Built: a project’s settings, people and agents'],
+    ['contributor', 'Contributor', 'per project', 'Built: the project’s channels and agents'],
+    ['guest', 'Guest', 'none yet', 'Only the channels they’re added to (see other organisations)'],
+  ];
+  const perms = [
+    ['See the audit', 'Every sentence, with its fields', 'y', 'never'],
+    ['Export and stream the audit', 'CSV, JSON lines, the SIEM stream', 'y', 'never'],
+    ['Place and release legal holds', '', 'y', 'never'],
+    ['Run eDiscovery cases and exports', 'Reads held content, including channels they’re not in', 'y', 'never'],
+    ['Review data loss prevention rules and holds', '', 'y', 'never'],
+    ['Read channels they’re not in', 'In the app, as a member would', 'n', 'never'],
+    ['Change people, roles or keys', '', 'n', 'never'],
+  ];
+  const ow = S.alertsOverrides;
+  const rowsOw = [['everyone', '@everyone in Checkout app', null], ['leads', 'Project lead', null], ['ci', 'ci', 'ci'], ['agents', 'Every other agent', null]];
+  const triCell = (k, idx) => `<span class="tri" role="group" aria-label="${['Read', 'Post', 'Start threads'][idx]}">${['n', 'i', 'y'].map(v => `<button class="${v} ${ow[k][idx] === v ? 'on' : ''}" data-ow="${k}:${idx}:${v}" aria-label="${v === 'n' ? 'Deny' : v === 'i' ? 'Inherit' : 'Allow'}">${v === 'n' ? '✕' : v === 'i' ? '/' : '✓'}</button>`).join('')}</span>`;
+  const html = `
+    <div class="filters" role="tablist">
+      <button class="fchip" data-role-tab="compliance" aria-pressed="${S.roleOpen !== 'channels'}">Server roles</button>
+      <button class="fchip" data-role-tab="channels" aria-pressed="${S.roleOpen === 'channels'}">Channel permissions</button>
+    </div>
+    ${S.roleOpen !== 'channels' ? `
+    <div class="grid2" style="grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)">
+      <div class="panel">
+        ${roles.map(([id, n, who, d]) => `<div class="prow clickable ${S.roleOpen === id ? 'sel' : ''}" data-role="${id}"><span class="grow"><span class="nm">${n}</span> <span class="s">· ${who}</span><br><span class="s">${d}</span></span></div>`).join('')}
+        <div class="prow"><button class="hbtn ghost" style="padding:0">${icon('next')} New role</button></div>
+      </div>
+      ${S.roleOpen !== 'compliance' ? roleOther(S.roleOpen) : `<div class="panel" data-focus="role">
+        <div class="prow"><span class="grow"><span class="nm">Compliance officer</span><br><span class="s">Given by the Legal group, or by hand. ${S.priyaRole ? `${av('priya', 'xs')} Priya has it since today.` : ''}</span></span></div>
+        <div class="perm head"><span>Permission</span><span class="c">People</span><span class="c">Agents</span></div>
+        ${perms.map(([n, s, p, a]) => `<div class="perm"><span>${n}${s ? `<br><span class="s">${s}</span>` : ''}</span><span class="c"><button class="toggle" role="switch" aria-checked="${p === 'y'}" aria-label="${n}"></button></span><span class="never">never</span></div>`).join('')}
+        <div class="prow"><span class="s">Agents can't hold a role that sees across channels. An agent's reach is its projects, its standing access and what a task is given.</span></div>
+      </div>`}
+    </div>` : `
+    <div class="panel" data-focus="channels">
+      <div class="prow">${icon('hash')}<span class="grow"><span class="nm">checkout-alerts</span> <span class="s">in Checkout app</span><br><span class="s">Overrides the project's defaults. Order, as in Discord: @everyone, then roles, then single members; a deny loses to a later allow.</span></span></div>
+      <div class="ow head"><span></span><span style="text-align:center">Read</span><span style="text-align:center">Post</span><span style="text-align:center">Threads</span></div>
+      ${rowsOw.map(([k, n, a]) => `<div class="ow"><span style="display:flex;align-items:center;gap:8px;min-width:0">${a ? av(a, 'xs') : k === 'agents' ? `<span class="av xs agent" style="background:var(--muted)">*</span>` : ''}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${n}</span>${a ? ' <span class="chip-ag">AGENT</span>' : ''}</span>${triCell(k, 0)}${triCell(k, 1)}${triCell(k, 2)}</div>`).join('')}
+      <div class="prow"><span class="s">What this means: Rosa and Sam read; only leads and <b>ci</b> post. reviewer and fixer can read alerts when someone asks them about one, but can't post here or start threads from here.</span></div>
+    </div>
+    <h3>Channels with their own permissions</h3>
+    <div class="panel">
+      <div class="prow">${icon('hash')}<span class="grow">checkout-alerts <span class="s">· 4 overrides</span></span></div>
+      <div class="prow">${icon('hash')}<span class="grow">legal-matters <span class="s">· private · agents can't be added</span></span></div>
+    </div>`}`;
+  return { html };
+};
+
+function roleOther(id) {
+  const R = {
+    admin: ['Admin', 'Everything here, including roles, keys and approvals. Can\u2019t run eDiscovery cases unless also a compliance officer.', 'never'],
+    lead: ['Project lead', 'Built today, per project: its settings, people, agents, standing access and canvas packages. Answers a team agent\u2019s asks when whoever started the thread can\u2019t.', 'never'],
+    contributor: ['Contributor', 'Built today, per project: its public channels, threads and agents.', 'An agent added to a project works like a contributor there, limited to what it was given'],
+    guest: ['Guest', 'Only the channels they\u2019re added to. Designed in the other-organisations prototype.', 'never'],
+  }[id];
+  return `<div class="panel"><div class="prow"><span class="grow"><span class="nm">${R[0]}</span><br><span class="s">${R[1]}</span></span></div>
+    <div class="prow"><span class="grow s">Agents: ${R[2]}.</span></div></div>`;
+}
+
+VIEWS.signin = () => ({ html: `
+  <div class="panel"><div class="prow">${icon('lock', '')}<span class="grow"><span class="nm">Single sign-on</span> <span class="pill ok">working</span><br>
+    <span class="s">OpenID Connect · authority <code>https://id.lumen.example</code> · set with <code>COWORK_OIDC__*</code> · no passwords</span></span></div></div>
+  <h3>Sign-ins</h3>
+  <div class="panel">
+    <div class="prow"><span class="grow">A sign-in lasts<br><span class="s">Then people sign in again with the provider</span></span><span class="end"><select class="input" style="width:120px"><option>12 hours</option><option selected>7 days</option><option>30 days</option></select></span></div>
+    <div class="prow"><span class="grow">Sign out after<br><span class="s">With no activity</span></span><span class="end"><select class="input" style="width:120px"><option>Never</option><option selected>8 hours</option><option>1 hour</option></select></span></div>
+    <div class="prow"><span class="grow">Check with the provider every<br><span class="s">A person turned off there is signed out here at the next check, even without SCIM</span></span><span class="end"><select class="input" style="width:120px"><option selected>15 minutes</option><option>hour</option></select></span></div>
+    <div class="prow"><span class="grow">Only from these networks<br><span class="s">Empty means anywhere</span></span><span class="end"><input class="input mono" style="width:200px" value="10.20.0.0/16, 100.64.0.0/10"></span></div>
+    <div class="prow"><span class="grow">Sign everyone out now<br><span class="s">Agents keep working; their runners use their own tokens</span></span><span class="end"><button class="hbtn danger">Sign everyone out</button></span></div>
+  </div>
+  <h3>Machines that run personal agents</h3>
+  <div class="panel">
+    <div class="prow"><span class="grow">Who may enrol a runner<br><span class="s">A personal agent runs on its owner's machine</span></span><span class="end"><select class="input" style="width:180px"><option>Anyone</option><option selected>Groups: Engineering</option><option>Nobody: team agents only</option></select></span></div>
+    <div class="prow"><span class="grow">Oldest runner version allowed<br><span class="s">Older runners can't connect (versions, see Updates)</span></span><span class="end"><select class="input" style="width:180px"><option selected>Any</option><option>1 Dec 2026 or newer</option></select></span></div>
+    <div class="prow"><span class="grow">A runner's token lasts<br><span class="s">Stored only as a hash; renewing needs its owner signed in</span></span><span class="end"><select class="input" style="width:180px"><option>Until disconnected (today)</option><option selected>90 days</option></select></span></div>
+  </div>` });
+
+VIEWS.approvals = () => {
+  const req = S.approval === 'pending' ? `
+    <div class="note warn" data-focus="approval">${av('rosa')}
+      <div class="grow"><b>Rosa</b> wants a personal agent <b>rosa-researcher</b> on <b>Codex</b> <span class="s" style="color:var(--muted)">· 20 min ago</span><br>
+      <span style="font-size:13px">"For reading papers into #research. It runs on my laptop." Codex isn't one of Lumen Labs' approved harnesses. rosa-researcher can't enrol a runner until an admin answers.</span>
+      <div class="acts"><button class="hbtn primary" data-approve="approved">Allow Codex for Rosa</button><button class="hbtn" data-approve="approved-all">Approve Codex for everyone</button><button class="hbtn danger" data-approve="denied">Say no</button></div></div></div>`
+    : `<div class="note ${S.approval === 'denied' ? 'bad' : 'ok'}" data-focus="approval">${icon(S.approval === 'denied' ? 'x' : 'check')}<div class="grow">${S.approval === 'denied' ? 'You said no. Rosa sees why in her inbox, with "Ask again".' : 'Allowed. Rosa can enrol rosa-researcher’s runner now; the audit says you allowed it.'}</div></div>`;
+  return { html: `
+    <h3 style="margin-top:0">Waiting for you</h3>
+    ${req}
+    <h3>Harnesses agents may run</h3>
+    <div class="panel">
+      <div class="prow"><span class="grow"><span class="nm">OpenCode</span> <span class="tag">2.4.1</span><br><span class="s">Team and personal agents</span></span><span class="end"><span class="pill ok">approved</span></span></div>
+      <div class="prow"><span class="grow"><span class="nm">Claude Code</span> <span class="tag">2.1.341</span><br><span class="s">Team and personal agents</span></span><span class="end"><span class="pill ok">approved</span></span></div>
+      <div class="prow"><span class="grow"><span class="nm">Codex</span><br><span class="s">${S.approval === 'approved' ? 'Personal agents: Rosa only' : S.approval === 'approved-all' ? 'Team and personal agents' : 'Not approved'}</span></span><span class="end">${S.approval.startsWith('approved') ? '<span class="pill ok">approved</span>' : '<span class="pill mute">not approved</span>'}</span></div>
+      <div class="prow"><span class="grow"><span class="nm">Your own image</span><br><span class="s">A harness command no one here checked</span></span><span class="end"><span class="pill warn">admins only</span></span></div>
+    </div>
+    <h3>Connection kinds and canvas packages</h3>
+    <div class="panel">
+      <div class="prow"><span class="grow"><span class="nm">Git host</span> <span class="s">· connection kind</span><br><span class="s">Writes always ask whoever answers for the agent</span></span><span class="end"><span class="pill ok">approved</span></span></div>
+      <div class="prow"><span class="grow"><span class="nm">Issue tracker (MCP)</span> <span class="s">· connection kind</span><br><span class="s">Read freely; writes ask</span></span><span class="end"><span class="pill ok">approved</span></span></div>
+      <div class="prow"><span class="grow"><span class="nm">Board</span> <span class="s">· canvas package from Lumen's own registry</span></span><span class="end"><span class="pill ok">approved</span></span></div>
+      <div class="prow"><span class="grow"><span class="nm">Mind map</span> <span class="s">· canvas package · not signed by a publisher you trust</span></span><span class="end"><span class="pill mute">blocked</span></span></div>
+    </div>
+    <p class="sub" style="margin-top:10px">Connection packages and canvas packages are designed in their own proposals; this page is where an admin says yes to one.</p>` };
+};
+
+const AUDIT = () => [
+  { id: 'a1', k: 'outside', who: 'fixer', at: '10:58', s: `<span class="who">Rosa</span> asked <b>fixer</b> to comment on <code>LUM-142</code> in the issue tracker, through <b>Lumen tracker</b>. <span class="who">Rosa</span> allowed it once. It was done.`,
+    f: [['Event', 'OutsideToolCalled · position 88,214'], ['Stream', 'access-142-7'], ['Agent', 'fixer (team agent)'], ['On behalf of', 'Rosa (@rosa)'], ['Allowed by', 'Rosa, once'], ['Connection', 'Lumen tracker (issue tracker, MCP)'], ['Tool', 'save_comment · write'], ['Resource', 'team LUM'], ['Thread', '#checkout-app › Card retries fail on 3DS'], ['Arguments', 'Not recorded (could hold anything)'], ['Outcome', 'done']] },
+  { id: 'a2', k: 'outside', who: 'reviewer', at: '10:51', s: `<b>reviewer</b> pushed 3 commits to <code>lumen/checkout</code> on <code>fix/3ds-retry</code> for <span class="who">Sam</span>, through <b>Lumen git</b>. The commits name Sam as co-author.`,
+    f: [['Event', 'OutsideToolCalled · position 88,190'], ['Agent', 'reviewer (team agent)'], ['On behalf of', 'Sam (@sam)'], ['Allowed by', 'Standing access: Checkout app may push to lumen/checkout'], ['Connection', 'Lumen git (git host)'], ['Credential', 'one hour, one repository, from the credential broker'], ['Resource', 'lumen/checkout · fix/3ds-retry'], ['Data loss prevention', 'Pushed diff checked: nothing found'], ['Outcome', 'done']] },
+  { id: 'a3', k: 'agent', who: 'samfixer', at: '10:43', s: `<b>sam-fixer</b> (Sam's agent) wanted to run <code>npm run migrate</code>. Waiting for <span class="who">Rosa</span> to answer${S.samLeft ? ' (was Sam, who left)' : ''}.`,
+    f: [['Event', 'PermissionRequested · position 88,102'], ['Agent', "sam-fixer (Sam's personal agent)"], ['Who answers', S.samLeft ? 'Rosa, lead of Checkout app (Sam left at 10:42)' : 'Sam'], ['Ran on', 'sam-laptop'], ['Outcome', 'waiting']] },
+  { id: 'a4', k: 'people', who: 'mara', at: '10:42', s: `<b>Lumen Directory</b> turned <span class="who">Sam</span> off. CoWork signed Sam out of 3 sign-ins and suspended <b>sam-fixer</b>.`,
+    f: [['Event', 'PersonDeprovisioned · position 88,100'], ['Actor', 'Lumen Directory (SCIM token made by Mara)'], ['Sign-ins ended', '3'], ['Agents suspended', 'sam-fixer']] },
+  { id: 'a5', k: 'dlp', who: 'fixer', at: '10:39', s: `Data loss prevention held back part of <b>fixer</b>'s answer in <b>#checkout-app</b>: 1 match of <b>Secrets and keys</b>. Waiting for <span class="who">Rosa</span>.`,
+    f: [['Event', 'OutputHeld · position 88,071'], ['Rule', 'Secrets and keys (built in)'], ['Matched', '1 line; the text itself is never in the audit'], ['Who answers', 'Rosa, who started the thread']] },
+  { id: 'a6', k: 'agent', who: 'researcher', at: '10:30', s: `<span class="who">Priya</span> asked <b>researcher</b> to fetch <code>https://eur-lex.example/reg/2026-114</code>. The network list allowed it. It ran on pool-01.`,
+    f: [['Event', 'ToolCallFinished · position 87,990'], ['Agent', 'researcher (team agent)'], ['On behalf of', 'Priya'], ['Sandbox', 'sb-311 on pool-01'], ['Egress', 'eur-lex.example: on the project’s network list']] },
+  { id: 'a7', k: 'admin', who: 'alex', at: '09:12', s: `<span class="who">Alex</span> gave <span class="who">Priya</span> the <b>compliance officer</b> role.`, f: [['Event', 'RoleGiven · position 87,402'], ['Actor', 'Alex'], ['Role', 'compliance officer']] },
+  { id: 'a8', k: 'people', who: 'priya', at: '09:05', s: `<span class="who">Priya</span> signed in from a new browser (Firefox on Linux, 10.20.4.18).`, f: [['Event', 'SignedIn · position 87,380'], ['Issuer', 'https://id.lumen.example'], ['Network', '10.20.4.18 · allowed']] },
+];
+VIEWS.audit = () => {
+  const f = S.auditFilter;
+  const rows = AUDIT().filter(e => f === 'all' || e.k === f);
+  const siem = S.siem === 'off' ? `
+    <div class="panel" data-focus="siem"><div class="prow">${icon('send', '')}<span class="grow"><span class="nm">Stream to your SIEM</span><br><span class="s">Each entry as it happens, with its fields, as JSON lines over HTTPS or syslog</span></span><span class="end"><button class="hbtn" data-siem="failing">Set up</button></span></div></div>`
+    : S.siem === 'failing' ? `
+    <div class="note bad" data-focus="siem">${icon('alert')}<div class="grow"><b>The SIEM stream is failing.</b> Since 10:31 the collector at <code>https://siem.lumen.example/ingest</code> has answered <code>401 Unauthorized</code>: its token may have been rotated.
+      CoWork keeps every entry and sends them in order once it works again. <span class="s">212 entries waiting · nothing lost.</span>
+      <div class="acts"><button class="hbtn" data-sheet="siem">Change the token</button><button class="hbtn" data-siem="ok">Try again</button></div></div></div>`
+    : `<div class="note ok" data-focus="siem">${icon('check')}<div class="grow"><b>Streaming to the SIEM.</b> Caught up: 212 entries sent at 11:04. Last delivery 3 s ago. <span class="s">JSON lines (OCSF-shaped) over HTTPS.</span></div></div>`;
+  return {
+    acts: `<button class="hbtn" data-sheet="export">${icon('down')} <span class="hide-phone">Export</span></button>`,
+    html: `
+    ${siem}
+    <h3>Today</h3>
+    <div class="filters">
+      ${[['all', 'Everything'], ['outside', 'Outside calls'], ['agent', 'Agent tool calls and asks'], ['people', 'Sign-ins and people'], ['admin', 'Admin changes'], ['dlp', 'Data loss prevention']].map(([k, n]) => `<button class="fchip" data-afilter="${k}" aria-pressed="${f === k}">${n}</button>`).join('')}
+    </div>
+    <div class="panel" data-focus="audit">
+      ${rows.length ? rows.map(e => `<div class="entry ${S.auditOpen === e.id ? 'open' : ''}" data-entry="${e.id}"><span class="k">${av(e.who, 'xs')}</span><span class="grow sentence">${e.s}</span><span class="when">${e.at}</span></div>
+        ${S.auditOpen === e.id ? `<div class="fields fadeup"><dl class="kv">${e.f.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></div>` : ''}`).join('')
+        : `<div class="empty"><div class="t">Nothing here</div>No entries match this filter today.</div>`}
+    </div>
+    <p class="sub" style="margin-top:10px">Sentences are built from the events, as today; message text and a call's arguments are never in the audit. Kept for 2 years; each day's entries are chained by hash, so a gap or an edit shows.</p>` };
+};
+
+VIEWS.retention = () => {
+  const hold = S.hold ? `
+    <div class="panel" data-focus="hold">
+      <div class="prow">${icon('scale', '')}<span class="grow"><span class="nm">Checkout incident, Nov 2026</span> <span class="pill acc">active</span><br><span class="s">Placed by Priya today · matter LUM-LEGAL-7 · nothing covered can be deleted, by retention or by anyone</span></span><span class="end"><button class="hbtn" data-sheet="hold">Edit</button></span></div>
+      <div class="prow"><span class="grow"><span class="s">Covers</span><br>${icon('hash')} checkout-app &nbsp; ${av('sam', 'xs')} Sam &nbsp; ${av('samfixer', 'xs')} sam-fixer <span class="chip-ag">AGENT</span> &nbsp; <span class="s">from 1 Nov 2026, no end date</span></span></div>
+      <div class="prow"><span class="grow"><span class="s">Keeps</span><br>
+        <span class="pill mute">posts and replies</span> <span class="pill mute">deleted and redacted posts</span> <span class="pill mute">threads</span> <span class="pill acc">agents' harness sessions</span> <span class="pill acc">tool calls and asks</span> <span class="pill acc">outside calls</span> <span class="pill mute">artifacts and canvas versions</span> <span class="pill mute">sandbox volumes</span></span></div>
+      <div class="prow"><span class="grow s">People on hold ${S.holdNotify ? 'are told, in their inbox' : '<b style="color:var(--text);font-weight:500">aren’t told</b>'}.</span><span class="end"><span class="lbl">Tell them</span><button class="toggle" role="switch" aria-checked="${S.holdNotify}" data-act="notify" aria-label="Tell people on hold"></button></span></div>
+      <div class="prow"><span class="grow s">Sam deleted 2 posts in #checkout-app on 18 Nov. Everyone else sees them as deleted; the hold kept them for the case.</span></div>
+    </div>` : `
+    <div class="panel" data-focus="hold"><div class="empty"><div class="t">No legal holds</div>A hold keeps everything about some people, agents or channels, past retention and past anyone deleting it.
+      <div style="margin-top:12px"><button class="hbtn primary" data-act="hold">Place a legal hold</button></div></div></div>`;
+  return {
+    acts: S.hold ? '' : `<button class="hbtn primary hide-phone" data-act="hold">Place a legal hold</button>`,
+    html: `
+    <h3 style="margin-top:0">Retention policies <span class="r lbl">the shortest wins, unless a hold says keep</span></h3>
+    <div class="panel">
+      <div class="prow"><span class="grow"><span class="nm">Everything</span> <span class="s">· default</span><br><span class="s">Posts, threads, harness sessions, tool calls, outside calls, artifacts</span></span><span class="end"><select class="input" style="width:130px"><option>Forever</option><option selected>3 years</option><option>1 year</option></select></span></div>
+      <div class="prow"><span class="grow"><span class="nm">Agents' harness sessions</span><br><span class="s">What a harness said and did, turn by turn; the thread's posts follow the default</span></span><span class="end"><select class="input" style="width:130px"><option>3 years</option><option selected>1 year</option><option>90 days</option></select></span></div>
+      <div class="prow"><span class="grow"><span class="nm">#random, #watercooler</span> <span class="s">· 2 channels</span></span><span class="end"><select class="input" style="width:130px"><option selected>90 days</option><option>30 days</option></select></span></div>
+      <div class="prow"><span class="grow"><span class="nm">Sandbox volumes of done threads</span> <span class="s">· built, in Server settings</span></span><span class="end"><select class="input" style="width:130px"><option selected>7 days</option><option>1 day</option></select></span></div>
+      <div class="prow"><span class="grow"><span class="nm">The audit</span></span><span class="end"><select class="input" style="width:130px"><option selected>2 years</option><option>7 years</option></select></span></div>
+    </div>
+    <div class="note info" style="margin-top:10px">${icon('alert')}<div class="grow" style="font-size:13px">CoWork keeps everything as events. Deleting at the end of retention means each stream has its own key and the key is destroyed: the events stay, unreadable, and every view is rebuilt without them. Next deletion: tonight at 02:00, <b>1,284 posts and 37 harness sessions</b> older than their policy${S.hold ? ', <b>minus 212 kept by the hold</b>' : ''}.</div></div>
+    <h3>Legal holds</h3>
+    ${hold}` };
+};
+
+VIEWS.ediscovery = () => {
+  if (S.viewer === 'alex') return { html: `
+    <div class="panel"><div class="empty"><div class="t">Cases are run by compliance officers</div>Admins set who is one in Roles. Alex can't open a case, so one person can't both change the audit and read what's held. <div style="margin-top:10px">${av('priya', 'xs')} Priya and 2 others are compliance officers.</div></div></div>` };
+  const st = S.caseState;
+  const results = st === 'none' ? `<div class="empty"><div class="t">No search yet</div>Choose who and when, then search.</div>` : `
+    <div class="prow"><span class="grow"><span class="nm">1,846 items</span> <span class="s">· searched 11:02</span></span><span class="end"><span class="pill ok">ready</span></span></div>
+    ${[['Posts and replies', '1,204', ''], ['Threads', '87', ''], ['Agents’ harness sessions', '41', 'Every turn: what the agent was told, said and ran'], ['Tool calls and their asks', '392', 'Who allowed each'], ['Outside calls', '96', 'Through which connection, for whom; arguments where the connection kind keeps them'], ['Artifacts and canvas versions', '26', '']].map(([n, c, s]) => `<div class="prow"><span class="grow">${n}${s ? `<br><span class="s">${s}</span>` : ''}</span><span class="end mono">${c}</span></div>`).join('')}`;
+  const exp = st === 'exporting' ? `<div class="prow"><span class="grow">Exporting… <span class="s">harness sessions 22 of 41</span><div class="progress" style="margin-top:6px"><i style="width:54%"></i></div></span></div>`
+    : st === 'exported' ? `<div class="prow">${ck('ok')}<span class="grow"><span class="nm">checkout-incident-2026-12-14.zip</span> <span class="s">· 212 MB · signed · link works for 24 hours, for Priya only</span></span><span class="end"><button class="hbtn">${icon('down')} Download</button></span></div>` : '';
+  return { html: `
+    <div class="panel" data-focus="case">
+      <div class="prow">${icon('scale', '')}<span class="grow"><span class="nm">Checkout incident, Nov 2026</span><br><span class="s">Case · Priya · from the legal hold of the same name</span></span></div>
+      <div class="prow" style="flex-wrap:wrap;gap:8px">
+        <div class="field" style="flex:1 1 200px;margin:0"><label>Who</label><div class="input" style="display:flex;align-items:center;gap:6px;overflow:hidden">${av('sam', 'xs')} Sam ${av('samfixer', 'xs')} sam-fixer ${av('fixer', 'xs')} fixer</div></div>
+        <div class="field" style="flex:1 1 140px;margin:0"><label>Where</label><div class="input" style="display:flex;align-items:center">#checkout-app</div></div>
+        <div class="field" style="flex:1 1 160px;margin:0"><label>When</label><div class="input" style="display:flex;align-items:center">1 Nov – 14 Dec 2026</div></div>
+        <div class="field" style="flex:1 1 160px;margin:0"><label>Words</label><input class="input" value="migrate OR refund"></div>
+      </div>
+      ${results}
+      <div class="prow"><span class="grow s">Export as: <b style="color:var(--text);font-weight:500">EML per post, JSON lines per harness session</b>, an index with who asked for each agent action, and a manifest of hashes. Exporting is in the audit.</span>
+        <span class="end"><button class="hbtn primary" data-case="exporting" ${st === 'ready' ? '' : 'disabled'}>Export</button></span></div>
+      ${exp}
+    </div>
+    <h3>What's in one harness session <span class="r lbl">from the export</span></h3>
+    <div class="panel"><pre class="mono" style="margin:0;padding:10px 12px;overflow-x:auto;font-size:11.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere">{"turn":7,"agent":"sam-fixer","owner":"sam","from":"@sam","thread":"Card retries fail on 3DS","at":"2026-11-18T14:02:11Z"}
+{"tool":"execute","detail":"npm run migrate","ask":"Sam allowed it once","ranOn":"sam-laptop","outcome":"completed"}
+{"outside":"save_comment","connection":"Lumen tracker","resource":"LUM","for":"@sam","outcome":"done"}</pre></div>` };
+};
+
+VIEWS.dlp = () => {
+  const st = S.dlp;
+  const fixerPost = st === 'waiting'
+    ? `<p>Found it. The retry handler builds the 3DS URL with the merchant key inline:</p>
+       <p><span class="hidden-line">${icon('eyeoff')} 1 line held back by data loss prevention</span></p>
+       <p>I'll move it to the config and open a PR.</p>
+       <div class="askcard">${icon('alert')} <b>fixer's answer matched "Secrets and keys".</b> Rosa, you started this thread, so you decide what gets posted.
+         <div class="acts"><button class="hbtn primary" data-dlp="hidden">Post with that line hidden</button><button class="hbtn" data-dlp="notposted">Don't post it</button></div></div>`
+    : st === 'hidden'
+    ? `<p>Found it. The retry handler builds the 3DS URL with the merchant key inline:</p><p><span class="hidden-line">${icon('eyeoff')} 1 line hidden · Rosa chose this</span></p><p>I'll move it to the config and open a PR.</p>`
+    : `<p class="s" style="color:var(--muted)">fixer's answer wasn't posted · Rosa chose this. fixer was told, and is asked to answer again without the key.</p>`;
+  return { html: `
+    <div class="grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+    <div>
+    <h3 style="margin-top:0">Rules</h3>
+    <div class="panel">
+      ${[['Secrets and keys', 'Built in: tokens, private keys, connection strings', 'Hold for whoever answers', 'Block'], ['Card numbers', 'Built in: checked with Luhn', 'Hide the match', 'Block'], ['Customer emails', 'Pattern · @lumen-customers.example', 'Allow', 'Ask'], ['Codename "Ember"', 'Words', 'Warn the author', 'Allow']].map(([n, d, a, o]) => `<div class="prow"><span class="grow"><span class="nm">${n}</span><br><span class="s">${d}</span><br><span class="s">Posts and agent answers: <b style="color:var(--text);font-weight:500">${a}</b> · Outside calls and pushes: <b style="color:var(--text);font-weight:500">${o}</b></span></span></div>`).join('')}
+      <div class="prow"><button class="hbtn ghost" style="padding:0">${icon('next')} New rule</button></div>
+    </div>
+    <p class="sub" style="margin-top:10px">A rule checks four places: a person's post before it's sent, an agent's answer before anyone sees it, an outside call at the tool gateway, and a push at the git proxy. A sandbox never sees the rules.</p>
+    </div>
+    <div>
+    <h3 style="margin-top:0">What Rosa sees in #checkout-app ${st === 'waiting' ? '<span class="r pill warn">waiting for Rosa</span>' : ''}</h3>
+    <div class="thread" data-focus="dlp">
+      <div class="th"><span class="crumb">#checkout-app ›</span> <b style="font-weight:500">Card retries fail on 3DS</b></div>
+      <div class="post">${av('rosa')}<div class="b"><span class="who">Rosa</span><span class="when">10:31</span><p><span class="mention">@fixer</span> why do card retries fail after a 3DS challenge?</p></div></div>
+      <div class="post">${av('fixer')}<div class="b"><span class="who">fixer</span> <span class="chip-ag">AGENT</span><span class="when">10:39</span>${fixerPost}</div></div>
+      ${st === 'waiting' ? `<div class="post" style="padding-top:2px"><span style="width:22px;flex:none"></span><div class="b"><span class="waiting"><span class="dot warn"></span> What Sam sees instead: fixer is waiting for Rosa</span></div></div>` : `<div class="post">${av('sam')}<div class="b"><span class="who">Sam</span><span class="when">10:46</span><p>Thanks, that matches what I saw in the logs.</p></div></div>`}
+    </div>
+    <p class="sub" style="margin-top:10px">Others in the thread see "waiting for Rosa", never the held line. The admin sees that it happened, not what it said.</p>
+    </div></div>` };
+};
+
+VIEWS.keys = () => {
+  const prov = S.keys === 'provider';
+  return { html: `
+    <h3 style="margin-top:0">The key ring</h3>
+    <div class="panel" data-focus="keys">
+      <div class="prow">${icon('key', '')}<span class="grow"><span class="nm">${prov ? 'In Lumen Keys, your key provider' : 'In files beside the database'}</span> ${prov ? '<span class="pill ok">connected</span>' : '<span class="pill mute">today</span>'}<br>
+        <span class="s">${prov ? 'The key ring’s keys are wrapped by key <code>cowork-prod</code> in Lumen Keys. CoWork asks for it at start and every hour; every use is in your key provider’s own log.' : 'Built: the key ring is under the data folder, never in the database. A copy of the database alone gives nothing away.'}</span></span>
+        <span class="end">${prov ? '' : '<button class="hbtn" data-keys="provider">Use your key provider</button>'}</span></div>
+      ${prov ? `<div class="prow"><span class="grow"><span class="nm">Revoke</span><br><span class="s">Turn the key off in Lumen Keys and CoWork stops: nothing can be read, by anyone, until you turn it back on. Per channel and per month, as Slack does, follows from a key per stream.</span></span></div>
+      <div class="prow"><span class="grow s">Lumen Keys is a separate process that speaks CoWork's key protocol and connects out, like a pool. CoWork never names a cloud's key service.</span></div>` : ''}
+    </div>
+    <h3>Every place data goes</h3>
+    <div class="panel">
+      ${[['server', 'The server and its database', 'lumen-cowork-01 · Frankfurt', 'Posts, threads, events, the audit', 'ok'],
+         ['box', 'Sandboxes', 'pool-01 · Frankfurt (podman)', 'Workspaces of team agents’ threads; volumes for 7 days', 'ok'],
+         ['cpu', 'Personal agents’ machines', '3 laptops', 'Workspaces of personal agents; the harness’s own data', 'warn'],
+         ['globe', 'Model providers', 'Anthropic-compatible proxy · EU endpoint', 'What agents are told and say, through the gateway', 'warn'],
+         ['link', 'Connections', 'Lumen git, Lumen tracker', 'What agents read and write there, for whom', 'ok']]
+        .map(([ic, n, w, what, st]) => `<div class="prow">${icon(ic, '')}<span class="grow"><span class="nm">${n}</span> <span class="s">· ${w}</span><br><span class="s">${what}</span></span><span class="end"><span class="dot ${st}"></span></span></div>`).join('')}
+    </div>
+    <p class="sub" style="margin-top:10px">Amber: data leaves what Lumen Labs runs. Model providers can be limited to some regions per project; personal agents’ machines are as safe as the laptops they run on. Where a hosted CoWork runs belongs to the packaged-and-operated area.</p>` };
+};
+
+VIEWS.analytics = () => {
+  const days = [42, 45, 47, 44, 49, 12, 9, 51, 53, 55, 50, 57, 14, 11, 56, 58];
+  const max = Math.max(...days);
+  return { html: `
+    <div class="grid4">
+      <div class="panel stat"><div class="k">People active, 30 days</div><div class="v">58</div><div class="d">of ${S.samLeft ? 63 : 64}</div></div>
+      <div class="panel stat"><div class="k">Threads with agents</div><div class="v">1,206</div><div class="d">74% of threads</div></div>
+      <div class="panel stat"><div class="k">Asks answered</div><div class="v">2,914</div><div class="d">median 3 min to answer</div></div>
+      <div class="panel stat"><div class="k">Asks said no to</div><div class="v">4%</div><div class="d">most: hosts off the network list</div></div>
+    </div>
+    <h3>People active each day</h3>
+    <div class="panel" style="padding-top:12px"><div class="spark" role="img" aria-label="People active each day, the last 16 days, 9 to 58">${days.map(d => `<i class="${d < 20 ? 'we' : ''}" style="height:${Math.round(d / max * 100)}%"></i>`).join('')}</div>
+      <div class="legend"><span><i></i>weekday</span><span><i class="b"></i>weekend</span></div></div>
+    <h3>By group <span class="r lbl">threads started by people / given to agents, 30 days</span></h3>
+    <div class="panel"><div class="bars">
+      ${[['Checkout team', 310, 260], ['Engineering', 240, 150], ['Research', 120, 98], ['Legal', 18, 12], ['Platform on-call', 6, 0]].map(([g, a, b]) => `<div class="brow"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${g}</span><span class="track"><span class="fill" style="width:${a / 6.2}%"></span><span class="fill b" style="width:${b / 6.2}%"></span></span><span class="n">${a}</span></div>`).join('')}
+    </div><div class="legend"><span><i></i>started by people</span><span><i class="b"></i>given to agents</span></div></div>
+    <p class="sub" style="margin-top:10px">Cost and time per agent, project and person are in mission control.</p>` };
+};
+
+// ---------------- sheets ----------------
+function openSheet(kind) {
+  const sh = document.getElementById('sheet');
+  let t = '', b = '';
+  if (kind === 'scim') { t = 'Lumen Directory'; b = `
+    <div class="field"><label>SCIM base address</label><input class="input mono" readonly value="https://cowork.lumen.example/scim/v2"></div>
+    <div class="field"><label>Token</label><div style="display:flex;gap:6px"><input class="input mono" readonly value="cws_••••••••••••3f9a"><button class="hbtn">New token</button></div><span class="lbl">Stored as a hash. Made by Mara on 3 Nov.</span></div>
+    <div class="field"><label>A person is matched by</label><select class="input"><option selected>Issuer and subject (the sign-in provider's id)</option></select><span class="lbl">Never by email, as for sign-in.</span></div>
+    <div class="field"><label>When the directory turns someone off</label><select class="input"><option selected>Sign them out, suspend their personal agents</option><option>Sign them out, remove their personal agents</option></select></div>
+    <div class="field"><label>People not in the directory</label><select class="input"><option selected>Can still join with an invite link</option><option>Can't join</option></select></div>`; }
+  else if (kind === 'siem') { t = 'SIEM stream'; b = `
+    <div class="field"><label>Send to</label><input class="input mono" value="https://siem.lumen.example/ingest"></div>
+    <div class="field"><label>Token</label><input class="input mono" placeholder="Paste the collector's new token"></div>
+    <div class="field"><label>Format</label><select class="input"><option selected>JSON lines, OCSF-shaped</option><option>Syslog (RFC 5424)</option></select></div>
+    <div class="field"><label>What</label><select class="input"><option selected>Everything in the audit</option><option>Outside calls and admin changes</option></select></div>
+    <button class="hbtn primary" data-siem="ok">Save and try again</button>`; }
+  else if (kind === 'export') { t = 'Export the audit'; b = `
+    <div class="field"><label>From</label><input class="input" value="1 Dec 2026"></div><div class="field"><label>To</label><input class="input" value="14 Dec 2026"></div>
+    <div class="field"><label>Format</label><select class="input"><option>CSV</option><option selected>JSON lines</option></select></div>
+    <p class="sub">The file has each entry's sentence and fields, and the day's hashes so it can be checked. The export itself goes in the audit.</p>
+    <button class="hbtn primary">${icon('down')} Export 14 days</button>`; }
+  else if (kind === 'hold') { t = 'Checkout incident, Nov 2026'; b = `
+    <div class="field"><label>People and agents</label><div class="input" style="display:flex;align-items:center;gap:6px">${av('sam', 'xs')} Sam ${av('samfixer', 'xs')} sam-fixer</div></div>
+    <div class="field"><label>Channels</label><div class="input" style="display:flex;align-items:center">#checkout-app</div></div>
+    <div class="field"><label>From</label><input class="input" value="1 Nov 2026"></div>
+    <p class="sub">An agent on hold keeps working; what it does is kept. Releasing the hold lets retention delete what's past its time, that night.</p>
+    <button class="hbtn danger">Release the hold</button>`; }
+  else if (kind.startsWith('person-')) { const id = kind.slice(7); t = M[id].n; b = `
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px">${av(id, '')}<div><b>${M[id].n}</b> <span class="lbl">@${M[id].h}</span><br><span class="lbl">${id === 'sam' && S.samLeft ? 'Left at 10:42' : 'Active'}</span></div></div>
+    <dl class="kv" style="padding:0"><dt>Sign-in</dt><dd><code>https://id.lumen.example</code> · subject <code>${id}-7c1e</code></dd><dt>From</dt><dd>Lumen Directory</dd><dt>Sign-ins</dt><dd>${id === 'sam' && S.samLeft ? 'none' : '2 browsers, 1 phone'}</dd><dt>Personal agents</dt><dd>${id === 'sam' ? 'sam-fixer' : id === 'rosa' ? (S.approval.startsWith('approved') ? 'rosa-researcher' : 'none yet') : 'none'}</dd><dt>Projects</dt><dd>${id === 'priya' ? 'none' : 'Checkout app (contributor, from Checkout team)'}</dd></dl>
+    <p class="sub" style="margin-top:10px">Groups and roles that come from the directory are changed there, not here.</p>`; }
+  sh.innerHTML = `<div class="hdr"><span class="t" style="display:flex">${t}</span><span class="sp"></span><button class="hbtn ghost" data-close aria-label="Close">${icon('x')}</button></div><div class="body">${b}</div>`;
+  sh.hidden = false;
+}
+function closeSheet() { document.getElementById('sheet').hidden = true; }
+
+// ---------------- events ----------------
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('button, [data-sec], [data-entry], [data-sheet], a');
+  if (!t) return;
+  const d = t.dataset;
+  if (d.viewer) { set({ viewer: d.viewer, section: d.viewer === 'priya' && !SECTIONS.find(s => s.id === S.section).who.includes('priya') ? 'audit' : S.section }); return; }
+  if (d.themeBtn) { set({ theme: d.themeBtn }); return; }
+  if (d.step) { stop(); stepJump = true; goStep(+d.step); return; }
+  if (d.sec) { closeSheet(); set({ section: d.sec }); return; }
+  if (d.secLink !== undefined) { ev.preventDefault(); return; }
+  if (d.sheet) { openSheet(d.sheet); return; }
+  if (d.close !== undefined) { closeSheet(); return; }
+  if (d.leaver) { set({ leaverChoice: d.leaver }); return; }
+  if (d.roleTab) { set({ roleOpen: d.roleTab }); return; }
+  if (d.role) { set({ roleOpen: d.role === 'compliance' ? 'compliance' : d.role }); return; }
+  if (d.ow) { const [k, i, v] = d.ow.split(':'); S.alertsOverrides[k][+i] = v; render(); return; }
+  if (d.approve) { set({ approval: d.approve }); return; }
+  if (d.afilter) { set({ auditFilter: d.afilter, auditOpen: null }); return; }
+  if (d.entry) { set({ auditOpen: S.auditOpen === d.entry ? null : d.entry }); return; }
+  if (d.siem) { closeSheet(); set({ siem: d.siem, focus: 'siem' }); return; }
+  if (d.case) { set({ caseState: 'exporting' }); setTimeout(() => { if (S.caseState === 'exporting') set({ caseState: 'exported' }); }, 1400); return; }
+  if (d.dlp) { set({ dlp: d.dlp }); return; }
+  if (d.keys) { set({ keys: d.keys, focus: 'keys' }); return; }
+  if (d.act === 'hold') { set({ hold: true, focus: 'hold' }); return; }
+  if (d.act === 'notify') { set({ holdNotify: !S.holdNotify }); return; }
+  if (t.getAttribute('role') === 'switch' && !d.act) { t.setAttribute('aria-checked', String(t.getAttribute('aria-checked') !== 'true')); return; }
+  if (d.act === 'sync') { set({ focus: 'groups' }); return; }
+  if (t.id === 'nextBtn') { stop(); stepJump = true; goStep(step + 1); return; }
+  if (t.id === 'prevBtn') { stop(); stepJump = true; goStep(step - 1); return; }
+  if (t.id === 'playBtn') { playing ? stop() : play(); return; }
+});
+document.getElementById('phoneNav').addEventListener('change', (e) => { closeSheet(); set({ section: e.target.value }); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+function play() {
+  const pb = document.getElementById('playBtn');
+  pb.innerHTML = `${icon('pause')}<span>Pause</span>`;
+  if (step >= STEPS.length - 1) goStep(0); else goStep(step);
+  playing = setInterval(() => { if (step >= STEPS.length - 1) { stop(); return; } goStep(step + 1); }, 5200);
+}
+function stop() { if (playing) clearInterval(playing); playing = null; document.getElementById('playBtn').innerHTML = `${icon('play')}<span>Play</span>`; }
+goStep(0);
+</script>
+</body>
+</html>
