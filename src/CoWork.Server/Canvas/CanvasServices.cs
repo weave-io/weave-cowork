@@ -193,7 +193,8 @@ public sealed class CanvasServices : IDisposable
         foreach (var id in open) await Open(kind, id);
     }
 
-    /// <summary>Asks the service for an open canvas's state now; a state that differs from the canvas's becomes Change canvas state, as the service.</summary>
+    /// <summary>Asks the service for an open canvas's state now; a state that differs from the canvas's becomes Change canvas state, as the service,
+    /// against the version Open was sent at (if the service pushed a state meanwhile, that one stands).</summary>
     public async Task Open(ServiceCanvas kind, long canvasId)
     {
         if (!_online.TryGetValue(kind.PackageId, out var conn)) return;
@@ -212,18 +213,13 @@ public sealed class CanvasServices : IDisposable
         if (answer.Problem is { } problem) { _log.LogInformation("{Service} has no state for canvas {Canvas}: {Problem}", kind.Declaration.Service, canvasId, problem); return; }
         if (answer.State is not { } state) return;
         var next = JsonNode.Parse(state.GetRawText());
-        for (var attempt = 0; attempt < 3; attempt++)
-        {
-            using (var c = _db.Open()) row = Canvases.Find(c, canvasId);
-            if (row is not { Status: "open" } || JsonNode.DeepEquals(next, row.State is null ? null : JsonNode.Parse(row.State))) return;
-            try
-            {
-                _canvases.ChangeState(canvasId, CanvasActor.OfService(kind.PackageId), new JsonArray(new JsonObject { ["op"] = "replace", ["path"] = "", ["value"] = next?.DeepClone() }), row.Version);
-                return;
-            }
-            catch (CanvasRefusedException e) when (e.Status == 409) { }
-            catch (CanvasRefusedException e) { _log.LogWarning("{Service}'s state for canvas {Canvas} was refused: {Why}", kind.Declaration.Service, canvasId, e.Message); return; }
-        }
+        if (JsonNode.DeepEquals(next, row.State is null ? null : JsonNode.Parse(row.State))) return;
+        using (var c = _db.Open()) if (Canvases.Find(c, canvasId) is not { Status: "open" }) return;
+        // the answer is the state as of the version Open was sent at: only the service changes its kind's state, so a newer version is one it
+        // pushed since, which its answer mustn't undo
+        try { _canvases.ChangeState(canvasId, CanvasActor.OfService(kind.PackageId), new JsonArray(new JsonObject { ["op"] = "replace", ["path"] = "", ["value"] = next?.DeepClone() }), row.Version); }
+        catch (CanvasRefusedException e) when (e.Status == 409) { _log.LogInformation("{Service} pushed canvas {Canvas}'s state while it answered Open: its push stands", kind.Declaration.Service, canvasId); }
+        catch (CanvasRefusedException e) { _log.LogWarning("{Service}'s state for canvas {Canvas} was refused: {Why}", kind.Declaration.Service, canvasId, e.Message); }
     }
 
     /// <summary>Sends a started action to its service, once. False when the service isn't connected (the action then fails as gone).</summary>

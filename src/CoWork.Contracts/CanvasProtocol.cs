@@ -53,7 +53,8 @@ public record CanvasServiceDeclared(bool Ok, string? Problem, int Protocol, stri
 /// <summary>A member, as a service hears of them: who opened a canvas, who asked for an action, and for whom an agent acted.</summary>
 public record CanvasServiceMember(long Id, string Handle, string Name, bool Agent);
 
-/// <summary>Server → service: a canvas of <see cref="Kind"/> is open, with this input; answer with the state it should show now.</summary>
+/// <summary>Server → service: a canvas of <see cref="Kind"/> is open, with this input, at <see cref="Version"/>; answer with the state it should
+/// show now. The answer is recorded against <see cref="Version"/>: a state the service pushed meanwhile stands.</summary>
 public record CanvasServiceOpen(long CanvasId, string Kind, JsonElement Input, CanvasServiceMember? By, int Version, int Protocol = CanvasProtocol.Version);
 /// <summary>Service → server, the answer to Open: the canvas's state now (checked against the kind's state schema), or why there's none.</summary>
 public record CanvasServiceState(JsonElement? State, string? Problem = null);
