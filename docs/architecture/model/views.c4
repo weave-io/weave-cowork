@@ -17,7 +17,7 @@ views {
     title 'Contracts'
     description 'Only the agreed contracts: routes, hub methods, protocol records. Each side can change freely as long as its contract holds.'
     include cowork.web, harness, cowork.tools, cowork.identity, cowork.conversation, cowork.agents, cowork.projects,
-      cowork.sandboxing, cowork.runners, cowork.artifacts, cowork.voice, cowork.connections, signInProvider, mediaServer, repoHost
+      cowork.sandboxing, cowork.runners, cowork.artifacts, cowork.voice, cowork.connections, signInProvider, mediaServer, repoHost, outsideTools
     exclude * -> * where kind is not contract
   }
 

@@ -2,10 +2,13 @@
 // (tests/live/github-standin.mjs), two people in two browsers. The demo: Alex, an admin, opens Connections from the server menu, presses
 // Connect a service, picks GitHub, sets CoWork's app up once (its id, name and private key), installs it on lumen-labs on the stand-in's install
 // page, and is back in Connections with "GitHub is connected" and what it reaches; Rosa, who isn't an admin, has no Connections in her menu.
-// The app's private key never reaches the event log. Starts its own server (default port 5887) in ~/.cache/cowork-connections.
+// The app's private key never reaches the event log. Then (slice 4) he connects the company's Linear the same way: the Linear stand-in
+// (tests/live/linear-standin.mjs), CoWork's OAuth application installed in the workspace, acting as itself; its client secret and the refresh
+// token Linear hands back never reach the event log either. Starts its own server (default port 5887) in ~/.cache/cowork-connections.
 //   node tests/live/connections.mjs        (screenshots go to docs/screens/access-on-demand/)
 import { launch, person, expect, ok, setUp, ssoJoin, SSO_ENV } from './lib.mjs'
 import { startGitHubStandIn, seedRepository } from './github-standin.mjs'
+import { startLinearStandIn, CLIENT_ID, CLIENT_SECRET } from './linear-standin.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, readFileSync } from 'node:fs'
@@ -24,9 +27,11 @@ const stopGroup = (p) => new Promise(res => { if (!p || p.exitCode !== null) ret
 
 const github = await startGitHubStandIn({ dir: `${DIR}/github`, setupUrl: `${BASE}/api/connections/callback` })
 for (const name of ['checkout-app', 'payments-api', 'design-notes']) seedRepository(`${DIR}/github`, name, { 'README.md': `# ${name}\n` })
+const linear = await startLinearStandIn()
 const server = spawn('dotnet', [SERVER], {
   cwd: `${REPO}/src/CoWork.Server`, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
-  env: { ...process.env, ...SSO_ENV, COWORK_DB: DB, ASPNETCORE_URLS: BASE, COWORK_GITHUB__APIURL: github.url, COWORK_GITHUB__WEBURL: github.url },
+  env: { ...process.env, ...SSO_ENV, COWORK_DB: DB, ASPNETCORE_URLS: BASE, COWORK_GITHUB__APIURL: github.url, COWORK_GITHUB__WEBURL: github.url,
+    COWORK_LINEAR__WEBURL: linear.url, COWORK_LINEAR__APIURL: linear.url, COWORK_LINEAR__MCPURL: `${linear.url}/mcp` },
 })
 server.log = ''; server.stdout.on('data', d => server.log += d); server.stderr.on('data', d => server.log += d)
 
@@ -69,6 +74,26 @@ try {
   expect(sql("select count(*) from events where data like '%PRIVATE KEY%'")[0][0] === 0, "the app's private key is in no event")
   expect(sql("select protected from server_secrets where key='connection_kind_github'")[0][0] === 1, "the app's private key is kept encrypted")
 
+  // the company's Linear: CoWork's OAuth application, installed in the workspace on the stand-in's authorize page, acting as itself
+  await a.click('[data-testid=connect-a-service]'); await a.waitForSelector('[data-group=tool] [data-kind=linear]')
+  await shots(a, 'connect-a-service')
+  await a.click('[data-kind=linear]'); await a.waitForSelector('[data-testid=kind-setup]')
+  expect((await a.textContent('[data-testid=kind-setup-note]')).includes(`${BASE}/api/connections/callback as its callback URL`), "setting Linear up says the callback URL to give the OAuth application")
+  await a.fill('[name=clientId]', CLIENT_ID)
+  await shots(a, 'connections-set-up-linear')            // before the secret is typed
+  await a.fill('[name=clientSecret]', CLIENT_SECRET)
+  await a.click('[data-testid=save-and-install]')
+  await a.waitForURL(u => u.toString().startsWith(linear.url)); await a.waitForSelector('#install')
+  expect(new URL(a.url()).searchParams.get('actor') === 'app', "Save and install took Alex to Linear's authorize page for CoWork's app acting as itself (actor=app)")
+  await a.click('#install')
+  await a.waitForSelector('[data-testid=connection-added]:has-text("Linear is connected")')
+  await a.waitForSelector('[data-connection="linear:Lumen Labs"] [data-testid=connection-reach]:has-text("reaches 6 teams")')
+  expect((await a.textContent('[data-connection="linear:Lumen Labs"] [data-testid=connection-reach]')).includes("CoWork's app in the Lumen Labs workspace · acts as CoWork"), 'back in Connections: "Linear is connected", Linear · Lumen Labs acts as CoWork and reaches 6 teams')
+  await shots(a, 'connections-linear-connected')
+  expect(sql("select count(*) from events where type='ConnectionAdded' and json_extract(data,'$.kind')='linear'")[0][0] === 1, 'ConnectionAdded is recorded for the Lumen Labs workspace')
+  expect(sql(`select count(*) from events where data like '%${CLIENT_SECRET}%' or data like '%lin_refresh_%' or data like '%lin_oauth_%'`)[0][0] === 0, "the application's secret and Linear's tokens are in no event")
+  expect(sql("select count(*) from server_secrets where protected=1 and key in ('connection_kind_linear', 'connection_2')")[0][0] === 2, "the application's secret and the connection's refresh token are kept encrypted")
+
   await a.setViewportSize({ width: 390, height: 844 }); await a.waitForTimeout(300)
   await shots(a, 'connections-connected-phone')
   ok('the dialog checked at phone width too')
@@ -76,5 +101,5 @@ try {
 } catch (e) {
   console.error(e); console.error('--- server log (tail) ---\n' + server.log.slice(-4000)); process.exitCode = 1
 } finally {
-  await browser.close(); await stopGroup(server); await github.close()
+  await browser.close(); await stopGroup(server); await github.close(); await linear.close()
 }

@@ -81,10 +81,14 @@ builder.Services.AddSingleton<CanvasTools>();
 builder.Services.AddSingleton<CanvasFrames>();
 builder.Services.AddSingleton<PackageViewers>();
 builder.Services.AddSingleton<Dispatcher>();
-// Connections: the company's accounts in outside services, every service a connection kind behind IConnectionKind (GitHub's app first)
+// Connections: the company's accounts in outside services, every service a connection kind behind IConnectionKind (GitHub's app first; tools
+// through the MCP kind, Linear first)
 builder.Services.AddHttpClient();
+builder.Services.AddSingleton<ConnectionSecrets>();
 builder.Services.AddSingleton(GitHubOptions.From(builder.Configuration));
 builder.Services.AddSingleton<IConnectionKind, GitHubConnections>();
+builder.Services.AddSingleton<IConnectionKind>(sp => new McpConnectionKind(LinearOptions.From(builder.Configuration).Kind,
+    new LinearTool(LinearOptions.From(builder.Configuration)), sp.GetRequiredService<ConnectionSecrets>(), sp.GetRequiredService<IHttpClientFactory>()));
 builder.Services.AddSingleton<ConnectionKinds>();
 builder.Services.AddSingleton<ConnectionReach>();
 builder.Services.AddSingleton<TaskAccess>();

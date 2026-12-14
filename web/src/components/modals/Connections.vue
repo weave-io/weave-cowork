@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Check, Folder, GitBranch, Globe, Info, MoreHorizontal, Plus, Shield, Trash2, ArrowLeft } from 'lucide-vue-next'
+import { Check, Folder, GitBranch, Globe, Info, ListChecks, Link2, MoreHorizontal, Plus, Shield, Trash2, ArrowLeft } from 'lucide-vue-next'
 import { get, put, del, ApiError } from '../../api'
 import { store, closeModal } from '../../store'
 import { confirmAction } from '@/components/ui/confirm'
@@ -15,12 +15,12 @@ import { Textarea } from '@/components/ui/textarea'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 // Connections (admins): the company's accounts in outside services, each added once and connected as the company, never through one person's
-// login. Connect a service lists the kinds this server has (a repository host: GitHub, by installing CoWork's app on the organisation); a kind is
+// login. Connect a service lists the kinds this server has, by group (repository hosts, and tools with a hosted MCP server); a kind is
 // set up once with its app's details, then each install is a connection. Agents act through a connection as CoWork and never see its secret.
-interface Kind { id: string; name: string; group: string; description: string; setUp: boolean; fields: { id: string; label: string; hint: string; secret: boolean; multiline: boolean }[] }
+interface Kind { id: string; name: string; group: string; description: string; setUp: boolean; setupNote: string; fields: { id: string; label: string; hint: string; secret: boolean; multiline: boolean }[] }
 interface Dialog {
   kinds: Kind[]
-  connections: { id: number; kind: string; kindName: string; account: string; addedBy: string | null; addedAt: number; reaches: number | null; error: string | null }[]
+  connections: { id: number; kind: string; kindName: string; group: string | null; summary: string | null; noun: string | null; account: string; addedBy: string | null; addedAt: number; reaches: number | null; error: string | null }[]
   projects: { id: number; name: string; resources: string[] }[]
   callbackUrl: string
 }
@@ -33,9 +33,16 @@ async function load() { try { d.value = await get('/connections') } catch (e) { 
 onMounted(load)
 
 const company = computed(() => store.serverName || 'The company')
-const icon = (k: string) => k === 'github' ? GitBranch : Globe
-const groups = computed(() => [{ id: 'repository-host', label: 'Repository hosts' }].map(g => ({ ...g, kinds: d.value?.kinds.filter(k => k.group === g.id) ?? [] })))
-const reach = (c: Dialog['connections'][number]) => c.error ? `Couldn't ask ${c.kindName}: ${c.error}` : `CoWork's app on the ${c.account} organisation · reaches ${c.reaches} ${c.reaches === 1 ? 'repository' : 'repositories'}`
+// a kind's icon is its group's: no service's name in the web app
+const icon = (group: string | null | undefined) => group === 'repository-host' ? GitBranch : group === 'tool' ? ListChecks : Globe
+const groups = computed(() => [
+  { id: 'repository-host', label: 'Repository hosts', later: { name: 'Another host', description: 'GitLab, Azure DevOps … later' } },
+  { id: 'tool', label: 'Tools', later: { name: 'Another tool', description: 'Any tool with a hosted MCP server … later' } },
+].map(g => ({ ...g, kinds: d.value?.kinds.filter(k => k.group === g.id) ?? [] })))
+const reach = (c: Dialog['connections'][number]) => c.error ? `Couldn't ask ${c.kindName}: ${c.error}` : `${c.summary ?? c.account} · reaches ${c.reaches} ${c.noun ?? ''}`.trimEnd()
+const groupOf = (kind: string) => d.value?.kinds.find(k => k.id === kind)?.group
+// what to do in the service first, with the connect callback's address marked as code
+const note = (k: Kind) => k.setupNote.split('{callback}').map((text, i) => ({ text, callback: i > 0 }))
 
 // a kind already set up goes straight to its connect page; one that isn't asks for its app's details first
 function pick(k: Kind) {
@@ -72,10 +79,10 @@ const description = computed(() => step.value === 'list' ? `${company.value}' ac
         <h3 class="m-0 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">{{ company }}' — {{ d.connections.length }}</h3>
         <Button size="sm" variant="outline" class="ml-auto" data-testid="connect-a-service" @click="step = 'pick'; error = ''"><Plus :size="14" />Connect a service</Button>
       </div>
-      <EmptyState v-if="!d.connections.length" compact bordered title="No connections yet" description="Connect the company's GitHub, so agents can ask for its repositories and push their branches through CoWork." />
+      <EmptyState v-if="!d.connections.length" compact bordered title="No connections yet" description="Connect the company's repository host and tools, so agents can ask for what they need and act through CoWork." />
       <ul class="conns" data-testid="connections">
         <li v-for="c in d.connections" :key="c.id" :data-connection="`${c.kind}:${c.account}`">
-          <span class="icon"><component :is="icon(c.kind)" :size="15" /></span>
+          <span class="icon"><component :is="icon(c.group ?? groupOf(c.kind))" :size="15" /></span>
           <div class="min-w-0 flex-1">
             <div class="text-[13.5px]"><b class="font-semibold">{{ c.kindName }} · {{ c.account }}</b><span v-if="justAdded === c.kindName && c === d.connections[d.connections.length - 1]" class="new">New</span></div>
             <div class="l2" :class="c.error && 'text-error-text'" data-testid="connection-reach">{{ reach(c) }}</div>
@@ -94,30 +101,30 @@ const description = computed(() => step.value === 'list' ? `${company.value}' ac
             <div class="min-w-0 flex-1"><b class="text-[13.5px] font-semibold">{{ p.name }}</b><div class="l2">{{ p.resources.join(' · ') }}</div></div></li>
         </ul>
       </template>
-      <p class="note-line"><Shield :size="14" class="shrink-0" aria-hidden="true" /><span>The secrets stay on this server, encrypted. A sandbox gets nothing: CoWork adds a short-lived token for one repository as each request leaves, and only for what the task was allowed.</span></p>
+      <p class="note-line"><Shield :size="14" class="shrink-0" aria-hidden="true" /><span>The secrets stay on this server, encrypted. A sandbox gets nothing: CoWork adds a short-lived token for one repository or tool as each request leaves, and only for what the task was allowed.</span></p>
     </template>
 
     <template v-if="d && step === 'pick'">
       <template v-for="g in groups" :key="g.id">
-        <h3 class="mt-0 mb-1.5 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">{{ g.label }}</h3>
-        <div class="kinds">
-          <button v-for="k in g.kinds" :key="k.id" type="button" class="kindbtn" :data-kind="k.id" @click="pick(k)"><span class="icon"><component :is="icon(k.id)" :size="15" /></span><span><b>{{ k.name }}</b><span class="s">{{ k.description }}</span></span></button>
-          <button type="button" class="kindbtn" disabled><span class="icon"><Globe :size="15" /></span><span><b>Another host</b><span class="s">GitLab, Azure DevOps … later</span></span></button>
+        <h3 class="mb-1.5 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase" :class="g.id === groups[0].id ? 'mt-0' : 'mt-4'">{{ g.label }}</h3>
+        <div class="kinds" :data-group="g.id">
+          <button v-for="k in g.kinds" :key="k.id" type="button" class="kindbtn" :data-kind="k.id" @click="pick(k)"><span class="icon"><component :is="icon(k.group)" :size="15" /></span><span><b>{{ k.name }}</b><span class="s">{{ k.description }}</span></span></button>
+          <button type="button" class="kindbtn" disabled><span class="icon"><component :is="g.id === 'tool' ? Link2 : Globe" :size="15" /></span><span><b>{{ g.later.name }}</b><span class="s">{{ g.later.description }}</span></span></button>
         </div>
       </template>
       <p class="note-line"><Info :size="14" class="shrink-0" aria-hidden="true" /><span>Each service is connected as the company, never through one person's login, so nothing breaks when someone leaves. Its secret stays on this server.</span></p>
     </template>
 
     <form v-if="d && step === 'setup' && setting" data-testid="kind-setup" @submit.prevent="saveAndConnect">
-      <p class="mt-0 mb-3 text-[13px] text-muted">Make the app on {{ setting.name }} first: its permissions are Contents (read and write) and Metadata (read), and its Setup URL is
-        <code class="rounded-[4px] border border-border bg-card-bg px-1 font-mono text-[12px] break-all" data-testid="callback-url">{{ d.callbackUrl }}</code>. Then enter its details here. The private key is kept encrypted on this server.</p>
+      <p class="mt-0 mb-3 text-[13px] text-muted" data-testid="kind-setup-note"><template v-for="(p, i) in note(setting)" :key="i"><code v-if="p.callback"
+        class="rounded-[4px] border border-border bg-card-bg px-1 font-mono text-[12px] break-all" data-testid="callback-url">{{ d.callbackUrl }}</code>{{ p.text }}</template></p>
       <template v-for="f in setting.fields" :key="f.id">
         <div v-if="f.multiline" class="mb-3">
           <label :for="`kind-${f.id}`" class="mb-1 block text-xs font-medium text-muted">{{ f.label }}</label>
           <Textarea :id="`kind-${f.id}`" v-model="values[f.id]" :name="f.id" rows="5" placeholder="-----BEGIN RSA PRIVATE KEY-----" class="max-h-40 resize-y font-mono text-[12px]" />
           <p class="m-0 mt-1 text-xs text-muted">{{ f.hint }}</p>
         </div>
-        <Field v-else v-model="values[f.id]" :name="f.id" :label="f.label" :hint="f.hint" mono />
+        <Field v-else v-model="values[f.id]" :name="f.id" :label="f.label" :hint="f.hint" :type="f.secret ? 'password' : 'text'" autocomplete="off" mono />
       </template>
     </form>
 

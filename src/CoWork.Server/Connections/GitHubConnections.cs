@@ -39,6 +39,10 @@ public sealed class GitHubConnections(GitHubOptions options, IHttpClientFactory?
     public string Group => "repository-host";
     public string Description => "Install CoWork's app on your organisation";
     public string? GitHost => "github.com";
+    public (string One, string Many) ResourceNoun => ("repository", "repositories");
+    public string SetupNote => "Make the app on GitHub first: its permissions are Contents (read and write) and Metadata (read), and its Setup URL is {callback}. " +
+        "Then enter its details here. The private key is kept encrypted on this server.";
+    public string Summary(ConnectionRow connection) => $"CoWork's app on the {connection.Account} organisation";
 
     public IReadOnlyList<KindField> SetupFields { get; } =
     [
@@ -58,7 +62,7 @@ public sealed class GitHubConnections(GitHubOptions options, IHttpClientFactory?
         return null;
     }
 
-    public string ConnectUrl(KindSetup setup, string state) =>
+    public string ConnectUrl(KindSetup setup, string state, string callback) =>
         $"{options.WebUrl}/apps/{Uri.EscapeDataString(setup.Settings[AppName])}/installations/new?state={Uri.EscapeDataString(state)}";
 
     public async Task<ConnectedAccount> CompleteAsync(KindSetup setup, IReadOnlyDictionary<string, string> callback, CancellationToken ct)
