@@ -33,7 +33,10 @@ export interface Post {
   position?: number
   /** the id its author's browser gave it before sending it (sending.ts): the same post however often it was sent */
   clientId?: string | null
+  /** the reply that ends a team agent's turn: which harness answered, with which model, and what the turn used through the gateway */
+  turnUsage?: TurnUsage | null
 }
+export interface TurnUsage { harness: string | null; model: string | null; tokens: number }
 export interface ThreadStatus { state: 'starting' | 'working' | 'waiting' | 'done' | 'lost'; waitingForId: number | null; waitingFor: string | null; outcome: string | null; outcomePostId: number | null }
 export interface ThreadAgent {
   id: number; handle: string; displayName: string; online: boolean; busy: boolean; queued: number

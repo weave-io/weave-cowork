@@ -68,7 +68,7 @@ public static class Effects
                     if (e.LongOrNull("threadId") is { } root) Thread(root, e.Position);
                     break;
                 case "ThreadStarted": Thread(e.Long("rootId"), e.Position); break;
-                case "MessageDelivered": case "TurnStarted": case "TurnEnded": case "ThreadWorkspaceReady": Thread(t, e.Position); break;
+                case "MessageDelivered": case "TurnStarted": case "ThreadWorkspaceReady": Thread(t, e.Position); break;
                 case "ThreadRenamed": Thread(t, e.Position); break;
                 case "ToolCallStarted": case "PermissionRequested":
                     Post(EffectKind.PostCreated, e.Long("postId"), e.Position); Thread(t, e.Position); break;
@@ -131,6 +131,12 @@ public static class Effects
                     if (e.LongOrNull("postId") is { } card) Post(EffectKind.PostUpdated, card, e.Position);
                     if (e.Type == "SandboxDeleted") foreach (var o in c.Query<long>("SELECT id FROM posts WHERE thread_id=@t AND kind='outcome'", new { t })) Post(EffectKind.PostUpdated, o, e.Position);
                     Thread(t, e.Position); break;
+                // the reply that ends a team agent's turn says what the turn used: it changes with each model call, and when the turn ends
+                case "ModelUsageRecorded": case "TurnEnded":
+                    if (e.Type == "TurnEnded") Thread(t, e.Position);
+                    if (e.Correlation is { } turn && c.ExecuteScalar<long?>("SELECT MAX(id) FROM posts WHERE thread_id=@t AND turn=@turn AND kind='text' AND deleted=0", new { t, turn }) is { } reply)
+                        Post(EffectKind.PostUpdated, reply, e.Position);
+                    break;
                 case "TurnInterrupted":
                     if (e.LongOrNull("postId") is { } notice) Post(EffectKind.PostCreated, notice, e.Position);
                     if (e.Data.TryGetProperty("finalizedPostIds", out var ids)) foreach (var id in ids.EnumerateArray()) Post(EffectKind.PostUpdated, id.GetInt64(), e.Position);

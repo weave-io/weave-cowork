@@ -136,8 +136,8 @@ public sealed class ThreadProjection : IInlineProjection
             {
                 var id = e.Long("postId"); var complete = e.Bool("complete");
                 if (x.Scalar<int>("SELECT COUNT(*) FROM posts WHERE id=@id", new { id }) == 0)
-                    x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, streaming, created_at, position) VALUES (@id,@ch,@t,@a,@body,'text',@s,@at,@pos)",
-                        new { id, ch = e.Long("channelId"), t = ThreadOf(e), a = e.ActorId, body = e.Str("text") ?? "", s = complete ? 0 : 1, at = e.OccurredAt, pos = e.Position });
+                    x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, streaming, created_at, position, turn) VALUES (@id,@ch,@t,@a,@body,'text',@s,@at,@pos,@turn)",
+                        new { id, ch = e.Long("channelId"), t = ThreadOf(e), a = e.ActorId, body = e.Str("text") ?? "", s = complete ? 0 : 1, at = e.OccurredAt, pos = e.Position, turn = e.Correlation });
                 else
                     x.Execute("UPDATE posts SET body = body || @text, streaming=@s, position=@pos WHERE id=@id", new { text = e.Str("text") ?? "", s = complete ? 0 : 1, pos = e.Position, id });
                 break;

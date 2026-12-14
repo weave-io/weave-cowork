@@ -21,6 +21,7 @@ import ThreadStatusPill from './ThreadStatusPill.vue'
 import ThreadDot from './threads/ThreadDot.vue'
 import PrivateLine from './PrivateLine.vue'
 import { accessAskAnswered, accessAskWhy, accessItems, accessLine } from './threads/access'
+import { turnUsageLine } from './threads/session'
 import { canvas as canvasState, openInCanvas } from '../artifacts'
 import { threadPath } from '../threads'
 
@@ -175,6 +176,8 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
       </div>
       <QuoteLine v-if="meta.quote" :post="post" />
       <div class="body" :class="{ streaming: post.streaming }" v-html="html" />
+      <!-- the reply that ends a team agent's turn: which harness answered and whose models it used, in small type -->
+      <div v-if="post.turnUsage" class="mt-0.5 text-[12px] text-muted" data-testid="turn-usage">{{ turnUsageLine(post.turnUsage) }}</div>
       <!-- the refresh: a post's thread is one quiet line (its status in the same slot as in the channel list), tinted on hover -->
       <button v-if="!inThread && (post.hasThread || post.replyCount > 0)"
         class="-ml-1.5 mt-1 flex max-w-full cursor-pointer items-center gap-1.5 rounded-[6px] border-0 bg-transparent py-0.5 pr-2 pl-1 text-left text-[13px] text-muted transition-colors hover:bg-text/5" data-testid="thread-card"
