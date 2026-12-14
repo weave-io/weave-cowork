@@ -1,0 +1,178 @@
+// Proposed on 14 December 2026, slice 1 of harness sign-in (ideas/harness-sign-in/README.md). Not built. A diff changes nothing
+// until it is applied: apply it in the pull request that builds it. Its board is docs/architecture/event-model/model-providers.html.
+// Decided with the user on 14 December 2026: a person's own plan (Claude, ChatGPT) reaches team agents only as their own sign-in
+// (a later slice), Copilot through CoWork as a GitHub App (a later slice), and the first slice is several model providers, the gateway
+// speaking Anthropic's messages API, and Claude Code beside OpenCode in sandboxes.
+// Its five choices, decided the same day (mockups/cowork/model-providers.html, step 7): several providers, each team agent picks one;
+// no translation between Anthropic's and OpenAI's APIs (a provider that doesn't serve the profile's API is shown but can't be picked);
+// one sandbox template per harness profile (cowork-sandbox-claude-code beside cowork-sandbox-opencode); built-in profiles plus
+// "Your own image" (today's harness command and image, OpenAI chat), which existing team agents on other images become; and on taron
+// the user's own proxy as an Anthropic-compatible address while they're its only person.
+// Event names below are proposed. Stored names never change: ModelProviderSet (stream "server") is read as the first provider's
+// ModelProviderAdded, and PUT /api/settings/models stays as an alias for a release.
+// Facts it rests on (tried 14 December 2026): @agentclientprotocol/claude-agent-acp 0.117.1, under node or bun, with ANTHROPIC_BASE_URL
+// and ANTHROPIC_AUTH_TOKEN set, offers no sign-in methods and makes one streaming POST {base}/v1/messages?beta=true per turn with the
+// token as a bearer; its usage is in message_start and message_delta. It needs Claude Code's native binary (about 287 MB).
+
+diff modelProviders 'Model providers: several, and a gateway for each harness' {
+  description '''
+    An admin adds any number of model providers in Server settings → Models, each of one model provider kind: Anthropic (a key),
+    OpenAI (a key), an OpenAI-compatible address, an Anthropic-compatible address, and GitHub Copilot on this machine, kept until
+    the GitHub App slice. Each kind is a plug-in behind one interface in the server: which gateway APIs it serves (Anthropic messages,
+    OpenAI chat), how to check it, how to list its models, how to forward a call with its key. Keys are encrypted in the server's
+    secrets, one per provider, never in an event and never in a sandbox.
+    A team agent picks a harness profile (OpenCode 2.4.1, Claude Code), a model provider that serves the API the profile needs,
+    and a model (no translation between the two APIs). Profiles: OpenCode 2.4.1, Claude Code, and "Your own image" (a harness command and an
+    image, OpenAI chat, as before). The server knows a profile only by its name, its sandbox template and the gateway API it needs; how to point the
+    harness at the gateway stays in the runner (rule 1). The gateway gains /gateway/v1/messages beside chat completions, routes each
+    call to the agent's provider, and counts it and applies budgets as today. Anthropic reports no cost, so token caps hold it, as
+    they hold Copilot today.
+  '''
+
+  remove {
+    cowork.web.adminScreens -[contract]-> cowork.sandboxing.gateway 'the model provider'
+    cowork.sandboxing.gateway.upstream -> modelProvider 'chat/completions, with the key'
+    cowork.sandboxing.gateway.upstream -> cowork.sandboxing.gateway.secrets 'the key'
+    cowork.sandboxing.gateway -> cowork.agents.agentList "the agent's model"
+  }
+
+  add {
+    extend cowork.sandboxing.gateway {
+      providers = part 'Model providers' {
+        #proposed
+        description 'any number, each of one kind, in model-provider-{id}; replaces the one ModelProviderSet in the "server" stream'
+        addProvider = part 'Add, check, remove' {
+          #proposed #command
+          description 'admins only. ModelProviderAdded (kind, name, address, a reference to its key), ModelProviderChecked (works, its models), ModelProviderRemoved; refused while a team agent uses it'
+        }
+        modelsSettings = part 'Models settings' {
+          #proposed #projection
+          description 'each provider: kind, name, address, whether it has a key or the key is unreadable, its last check, its models, which agents use it; never the key'
+        }
+        forHarness = part 'Providers for a harness' {
+          #proposed #projection
+          description 'the providers whose kind serves the API a harness profile needs, with their models: what the team agent dialog offers'
+        }
+        agentModels = part "Agents' models" {
+          #proposed #projection
+          description "the gateway's own view of each team agent: its provider, model and API, from AgentCreated and AgentEdited, instead of reading the agents table"
+        }
+      }
+      kinds = part 'Model provider kinds' {
+        #proposed
+        description 'one interface (IModelProviderKind): the APIs it serves, Check(), Models(), Forward(); built in: Anthropic, OpenAI, OpenAI-compatible address, Anthropic-compatible address, GitHub Copilot on this machine (until the GitHub App)'
+      }
+      messagesApi = part 'Anthropic messages' {
+        #proposed
+        description 'POST /gateway/v1/messages (with ?beta=true, and count_tokens): checks the thread token and the budget as chat completions does; streams; usage from message_start and message_delta'
+      }
+    }
+
+    extend cowork.agents {
+      harnessProfiles = part 'Harness profiles' {
+        #proposed
+        description 'what the server knows of a harness: its name and version (opencode-2.4.1, claude-code-2.1), its sandbox template, the gateway API it needs. A team agent picks one instead of typing an image and a command'
+      }
+    }
+
+    extend cowork.runners.adapter {
+      profiles = part 'Pointing a harness at the gateway' {
+        #proposed
+        description "in a sandbox, by profile: OpenCode's config with the cowork provider (GatewayConfig.WriteOpenCode, today), or Claude Code's environment, ANTHROPIC_BASE_URL at 127.0.0.1:3129/gateway and ANTHROPIC_AUTH_TOKEN a placeholder that server.sock replaces, with its small model set to the agent's model"
+      }
+    }
+
+    // From the browser
+    cowork.web.adminScreens -[contract]-> cowork.sandboxing.gateway.providers.addProvider 'model providers' {
+      #proposed
+      technology 'HTTP GET, POST /api/settings/models/providers; POST …/{id}/check; DELETE …/{id}; PUT /api/settings/models kept as an alias'
+      description 'ModelProviderAdded, ModelProviderChecked, ModelProviderRemoved. The key goes in once and never comes back.'
+    }
+    cowork.web.adminScreens -> cowork.sandboxing.gateway.providers.modelsSettings 'Server settings → Models'
+    cowork.web.adminScreens -> cowork.sandboxing.gateway.providers.forHarness 'Add a team agent: harness, provider, model'
+    cowork.web.adminScreens -> cowork.agents.harnessProfiles 'Add a team agent: which harnesses'
+
+    // Commands, events, views
+    cowork.sandboxing.gateway.providers.addProvider -> cowork.sandboxing.gateway.kinds 'Check(), Models()'
+    cowork.sandboxing.gateway.providers.addProvider -> cowork.sandboxing.gateway.secrets 'its key, encrypted, in the same transaction'
+    cowork.sandboxing.gateway.providers.addProvider -> cowork.events 'ModelProviderAdded, ModelProviderChecked, ModelProviderRemoved'
+    cowork.events.inlineProjections -> cowork.sandboxing.gateway.providers.modelsSettings 'model-provider-{id}'
+    cowork.events.inlineProjections -> cowork.sandboxing.gateway.providers.forHarness 'model-provider-{id}'
+    cowork.events.inlineProjections -> cowork.sandboxing.gateway.providers.agentModels 'AgentCreated, AgentEdited, AgentRemoved'
+    cowork.agents.agentList.addAgent -> cowork.agents.harnessProfiles 'a known profile?'
+    cowork.agents.agentList.addAgent -> cowork.sandboxing.gateway.providers.forHarness 'does this provider serve its API, with this model?'
+
+    // The gateway
+    harness -[contract]-> cowork.sandboxing.gateway.messagesApi 'model calls, Anthropic shape (sandboxes only)' {
+      #proposed
+      technology 'Anthropic messages: POST /gateway/v1/messages, /gateway/v1/messages/count_tokens'
+      description 'The thread token as a bearer (ANTHROPIC_AUTH_TOKEN), added by server.sock on the pool host. 401, 402 budget_exceeded, 503 no provider, in Anthropic’s error shape.'
+    }
+    cowork.sandboxing.gateway.messagesApi -> cowork.sandboxing.gateway.tokenCheck 'the thread token'
+    cowork.sandboxing.gateway.upstream -> cowork.sandboxing.gateway.providers.agentModels "the agent's provider and model"
+    cowork.sandboxing.gateway.upstream -> cowork.sandboxing.gateway.kinds 'Forward(), in the API the call came in'
+    cowork.sandboxing.gateway.kinds -> cowork.sandboxing.gateway.secrets "that provider's key"
+    cowork.sandboxing.gateway.kinds -> modelProvider 'messages or chat/completions, with that provider’s key'
+
+    // Starting a sandbox
+    cowork.sandboxing.sandboxes.scheduler -> cowork.agents.harnessProfiles "the agent's profile: template and the gateway API"
+    cowork.runners.adapter.profiles -> cowork.runners.adapter.harnessProcess 'the environment or config for its profile'
+  }
+
+  views {
+    dynamic view addModelProvider {
+      title 'Alex adds a model provider (proposed)'
+      description 'Alex adds Lumen Labs’ Anthropic key in Server settings → Models; CoWork checks it and lists its models.'
+      person -> cowork.web.adminScreens 'Alex: Add a model provider, Anthropic, the key'
+      cowork.web.adminScreens -> cowork.sandboxing.gateway.providers.addProvider 'POST /api/settings/models/providers'
+      cowork.sandboxing.gateway.providers.addProvider -> cowork.sandboxing.gateway.kinds 'Anthropic: Check(), Models()'
+      cowork.sandboxing.gateway.kinds -> modelProvider 'GET /v1/models with the key'
+      cowork.sandboxing.gateway.providers.addProvider -> cowork.sandboxing.gateway.secrets 'the key, encrypted'
+      cowork.sandboxing.gateway.providers.addProvider -> cowork.events 'ModelProviderAdded, ModelProviderChecked, in model-provider-2'
+      cowork.events.inlineProjections -> cowork.sandboxing.gateway.providers.modelsSettings 'Lumen Labs Anthropic: works, 14 models'
+      cowork.web.adminScreens -> cowork.sandboxing.gateway.providers.modelsSettings 'what Alex sees: never the key'
+    }
+
+    dynamic view teamAgentOnClaudeCode {
+      title 'A reply to a team agent on Claude Code (proposed)'
+      description 'reviewer runs Claude Code with Lumen Labs’ Anthropic key; Rosa asks it in #checkout-app.'
+      cowork.conversation.dispatcher.pump -> cowork.sandboxing.sandboxes.scheduler 'no sandbox yet: Ensure()'
+      cowork.sandboxing.sandboxes.scheduler -> cowork.agents.harnessProfiles 'claude-code-2.1: cowork-sandbox-claude-code, Anthropic messages'
+      cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.pools.poolHub 'CreateSandbox, its template names the profile'
+      cowork.sandboxing.pools.poolHub -> cowork.sandboxing.poolProcess.poolLink 'over the pool protocol'
+      cowork.sandboxing.poolProcess.poolLink -> cowork.sandboxing.poolProcess.startSandbox 'podman run cowork-sandbox-claude-code'
+      cowork.sandboxing.poolProcess.startSandbox -> cowork.runners.runner 'cowork-runner sandbox, no secret inside'
+      cowork.runners.runner -> cowork.runners.adapter.profiles 'claude-code: ANTHROPIC_BASE_URL, a placeholder token'
+      cowork.runners.adapter.profiles -> cowork.runners.adapter.harnessProcess 'claude-agent-acp'
+      cowork.runners.adapter -> harness 'session/prompt'
+      harness -> cowork.sandboxing.gateway.messagesApi 'POST /gateway/v1/messages; server.sock adds the thread token'
+      cowork.sandboxing.gateway.messagesApi -> cowork.sandboxing.gateway.tokenCheck 'which thread?'
+      cowork.sandboxing.gateway.tokenCheck -> cowork.sandboxing.gateway.budgetCheck 'under budget?'
+      cowork.sandboxing.gateway.budgetCheck -> cowork.sandboxing.gateway.upstream 'yes'
+      cowork.sandboxing.gateway.upstream -> cowork.sandboxing.gateway.providers.agentModels 'reviewer: Lumen Labs Anthropic, claude-sonnet-5-5'
+      cowork.sandboxing.gateway.upstream -> cowork.sandboxing.gateway.kinds 'Anthropic: Forward()'
+      cowork.sandboxing.gateway.kinds -> modelProvider 'POST /v1/messages with the key, streamed back'
+      cowork.sandboxing.gateway.upstream -> cowork.sandboxing.gateway.usage 'input and output tokens'
+      cowork.sandboxing.gateway.usage -> cowork.events 'ModelUsageRecorded, in thread-42'
+    }
+  }
+}
+
+views {
+  view modelProvidersParts {
+    title 'Model providers: the parts (proposed)'
+    description 'The parts the model providers proposal adds. Pick the diff and To-be to see them.'
+    include
+      cowork.web.adminScreens,
+      cowork.sandboxing.gateway.*,
+      cowork.sandboxing.gateway.providers.*,
+      cowork.agents.harnessProfiles,
+      cowork.agents.agentList.addAgent,
+      cowork.runners.adapter.profiles,
+      cowork.runners.adapter.harnessProcess,
+      cowork.sandboxing.sandboxes.scheduler,
+      harness,
+      modelProvider,
+      cowork.events.inlineProjections
+  }
+}
