@@ -17,7 +17,6 @@ COPY CoWork.slnx ./
 COPY src/*.props src/*.targets src/*.txt src/
 COPY src/CoWork.Contracts/*.csproj src/CoWork.Contracts/
 COPY src/CoWork.Server/*.csproj src/CoWork.Server/
-COPY src/Directory.Build.targets src/
 RUN dotnet restore src/CoWork.Server/CoWork.Server.csproj
 COPY src/CoWork.Contracts/ src/CoWork.Contracts/
 COPY src/CoWork.Server/ src/CoWork.Server/
