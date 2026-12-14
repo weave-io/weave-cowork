@@ -2,6 +2,8 @@
 
 **Status:** seed · **Contexts:** Identity, Conversation · **Updated:** 2026-12-03
 
+Fleshed out in [automations](../automations/README.md) (prototype, 14 Dec 2026).
+
 **In one line:** a CI run, a deployment or any service with its own OIDC token can post in the channels it's allowed
 into, with no secret stored anywhere: CoWork trusts its issuer, and a grant says what it may do where.
 
@@ -45,3 +47,4 @@ and handing a CI job a person's or an agent's token would be wrong on both count
 ## History
 
 - 2026-12-03 · seed · written down from the comparison with Vercel board.
+- 2026-12-14 · seed · fleshed out, with a prototype and its unknowns, in [automations](../automations/README.md).

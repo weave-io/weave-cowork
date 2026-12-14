@@ -15,6 +15,7 @@ stages are in `mockups/cowork/foundations-roadmap.html`, and agreed work becomes
 | [Agents that start themselves](agents-that-start-themselves/README.md) | seed | Agents, Conversation | Vercel board, the collaboration plan |
 | [Threads that sync with GitHub, Slack and Linear](sync-with-other-tools/README.md) | seed | Conversation, Identity | Vercel board, the collaboration plan |
 | [CI and deployments that post as themselves](ci-and-deployments-post/README.md) | seed | Identity, Conversation | Vercel board |
+| [Automations: work that starts without a mention](automations/README.md) | prototype | Automations (new), Agents, Conversation, Identity | The whole-product map, 14 Dec 2026 |
 | [CoWork from your own harness and shell](your-own-harness/README.md) | prototype | Identity, Conversation | The collaboration plan, Vercel board |
 | [Quotes and notes on the canvas](quotes-and-notes/README.md) | prototype | Artifacts, Conversation | The collaboration plan |
 | [Documents through connections](documents-and-connections/README.md) | prototype | Projects, Artifacts, Sandboxing | The collaboration plan |
