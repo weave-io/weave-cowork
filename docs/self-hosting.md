@@ -185,7 +185,7 @@ deploy/single-host/cowork-host.sh auto-update       # once, now
 Each run:
 
 1. Fetches `origin/main`. If it's the commit already running, it stops there.
-2. Picks the newest of main's last five commits, newer than the one running, whose checks passed. Main often moves on
+2. Picks the newest of main's last 20 commits, newer than the one running, whose checks passed. Main often moves on
    before its checks finish, so that may not be main's newest commit. Passed means ".NET build and test" and "Web type
    check, test and build" passed (skipped counts, for docs-only changes). It asks GitHub through `gh` when it's signed
    in, otherwise through the public API with no token. It remembers final answers in `checks.cache`, and logs a commit
@@ -206,6 +206,10 @@ of its output), and a bar across the app while updates fail. It reports with the
 `data/updater.token` (readable only by the server's user), to `http://127.0.0.1:5880/api/hosting/updates`. A failure is
 reported only after going back, so it lands in the database the server went back to. A report that can't be sent never
 stops an update.
+
+`auto-update` runs a copy of the script as it was when the run started, so the update that brings reporting to a host
+still runs the old copy and reports nothing; the first reports come from the next run, within 5 minutes. Until then,
+Updates says "No updater reports to this server".
 
 To go back by hand, to any commit:
 
