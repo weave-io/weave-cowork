@@ -1,10 +1,14 @@
 # cowork-sandbox-opencode: what a pool starts for each thread of a team template that runs OpenCode (docs/architecture/provisioning.html,
 # "Images"). A small Debian, the runner (self-contained, it connects out to the server with the thread's token), OpenCode at a pinned version,
 # git and ripgrep, and a non-root user. Build it with deploy/sandbox/build.sh, which puts the runner and the OpenCode binary in the context.
+# BROWSER=1 (build.sh --browser, tag …-browser) adds a headless Chromium for Preview's actions (read, click, screenshot), which the runner drives
+# beside the thread's dev server: about 510 MB more, so it's a variant an admin picks per team agent, not the default.
 FROM docker.io/library/debian:trixie-slim
+ARG BROWSER=0
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl libstdc++6 libssl3t64 zlib1g \
+ && if [ "$BROWSER" = "1" ]; then apt-get install -y --no-install-recommends chromium-headless-shell fonts-liberation; fi \
  && rm -rf /var/lib/apt/lists/*
 
 # the sandbox's user; /work is the thread's volume (the repository's copy in /work/repo, the harness's home in /work/home)
@@ -25,7 +29,7 @@ ENV HOME=/work/home \
 
 LABEL org.opencontainers.image.title="cowork-sandbox-opencode" \
       org.opencontainers.image.version="2.4.1" \
-      org.opencontainers.image.description="Weave CoWork sandbox: cowork-runner and OpenCode 2.4.1"
+      org.opencontainers.image.description="Weave CoWork sandbox: cowork-runner and OpenCode 2.4.1 (with a headless Chromium in the -browser variant)"
 
 USER cowork
 WORKDIR /work

@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.SignalR;
+using CoWork.Contracts;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
@@ -85,9 +87,12 @@ public sealed class Previews
     private readonly ConcurrentDictionary<(long Thread, long Agent, int Port), HttpMessageInvoker> _invokers = new();
     private readonly ConcurrentDictionary<(long Canvas, long Member), (bool Ok, long At)> _access = new();
 
-    public Previews(Db db, PreviewTunnels tunnels, WorkspaceViews views, ArtifactSigner signer, PreviewOptions opts, ArtifactOptions artifacts, IHttpForwarder forwarder, ILogger<Previews> log)
+    private readonly IHubContext<RunnerHub> _hub;
+
+    public Previews(Db db, PreviewTunnels tunnels, WorkspaceViews views, ArtifactSigner signer, PreviewOptions opts, ArtifactOptions artifacts, IHttpForwarder forwarder,
+        IHubContext<RunnerHub> hub, ILogger<Previews> log)
     {
-        _db = db; _tunnels = tunnels; _views = views; _signer = signer; _opts = opts; _artifacts = artifacts; _forwarder = forwarder; _log = log;
+        _db = db; _tunnels = tunnels; _views = views; _signer = signer; _opts = opts; _artifacts = artifacts; _forwarder = forwarder; _hub = hub; _log = log;
     }
 
     public PreviewOptions Options => _opts;
@@ -117,6 +122,30 @@ public sealed class Previews
         var expires = _signer.VerifyPreview(label)!.Value.Expires;
         var (status, title, waiting, problem) = await Probe(t);
         return new(address, expires, status, title, waiting, problem);
+    }
+
+    public static TimeSpan ActTimeout = TimeSpan.FromSeconds(45);
+
+    /// <summary>One of Preview's actions (read, click, screenshot), carried out by the runner that serves the agent in the thread, in a headless
+    /// browser where the dev server is (the Workspace view's PreviewAct, version 3). A runner from before has no handler: it's told to update.</summary>
+    public async Task<PreviewActed> Act(Target t, string action, string path, string? target, CancellationToken ct = default)
+    {
+        if (_views.Locate(t.ThreadId, t.AgentId) is not { } at) return new(false, "That agent is no longer on this server.");
+        if (at.Connection is null) return new(false, $"Waiting for {at.WaitingFor}: it can't reach the dev server now. Try again once it's back.");
+        var w = at.Workspace;
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(ActTimeout);
+            return await _hub.Clients.Client(at.Connection).InvokeAsync<PreviewActed>(WorkspaceView.PreviewAct,
+                new PreviewAct(t.ThreadId, t.Port, path, action, target, w.ProjectId, w.ThreadWorkspace, w.AgentFolder), cts.Token);
+        }
+        catch (OperationCanceledException) { return new(false, $"The runner didn't answer within {ActTimeout.TotalSeconds:0} seconds. Try again."); }
+        catch (Exception e)
+        {
+            _log.LogInformation("preview {Action} on canvas {Canvas}: {Message}", action, t.CanvasId, e.Message);
+            return new(false, "This agent's runner can't act on a preview: it's older than this server. Update cowork-runner on its machine.");
+        }
     }
 
     /// <summary>What the dev server answers at the target's path: its status and the page's title; or who it waits for; or why not.</summary>

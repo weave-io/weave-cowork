@@ -87,8 +87,10 @@ public sealed class Mcp
             {
                 var name = (string?)m["params"]?["name"] ?? "";
                 var args = m["params"]?["arguments"] as JsonObject ?? new JsonObject();
-                var (text, error) = await Call(who, name, args);
-                return (JsonObject)Result(new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }), ["isError"] = error })!;
+                var (text, error, png) = await CallWithImage(who, name, args);
+                var content = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text });
+                if (png is not null) content.Add(new JsonObject { ["type"] = "image", ["data"] = png, ["mimeType"] = "image/png" });
+                return (JsonObject)Result(new JsonObject { ["content"] = content, ["isError"] = error })!;
             }
             default:
                 return new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JsonObject { ["code"] = -32601, ["message"] = "Method not found: " + method } };
@@ -143,7 +145,15 @@ public sealed class Mcp
     /// <summary>Runs a tool for the caller's thread. Returns the text and whether it's an error (a refusal is an error the agent can read).</summary>
     public async Task<(string Text, bool Error)> Call(Caller who, string name, JsonObject args)
     {
+        var (text, error, _) = await CallWithImage(who, name, args);
+        return (text, error);
+    }
+
+    /// <summary>As <see cref="Call"/>, with the image a tool gave besides its text (a screenshot of a preview, PNG in base64), if any.</summary>
+    public async Task<(string Text, bool Error, string? Png)> CallWithImage(Caller who, string name, JsonObject args)
+    {
         (string Text, bool Error, object Detail) r;
+        string? png = null;
         try
         {
             switch (name)
@@ -158,15 +168,15 @@ public sealed class Mcp
                 case CanvasTools.OpenTool: r = _canvas.Open(who, args); break;
                 case CanvasTools.ReadTool: await _views.CatchUpAsync(); r = await _canvas.Read(who, args); break;
                 case CanvasTools.WriteTool: r = _canvas.Write(who, args); break;
-                case CanvasTools.ActTool: r = await _canvas.Act(who, args); break;
+                case CanvasTools.ActTool: { var (t, e, d, image) = await _canvas.Act(who, args); r = (t, e, d); png = image; break; }
                 case AccessTools.FindTool: r = await _access.Find(who, args); break;
                 case AccessTools.RequestTool: r = await _access.Request(who, args); break;
-                default: return ($"There's no tool called {name}.", true);
+                default: return ($"There's no tool called {name}.", true, null);
             }
         }
         catch (Exception e) { _log.LogWarning(e, "cowork tool {Tool} failed", name); r = ($"{name} failed: {e.Message}", true, new { }); }
         Record(who, name, r.Error, r.Detail);
-        return (r.Text, r.Error);
+        return (r.Text, r.Error, png);
     }
 
     private void Record(Caller who, string tool, bool refused, object detail)

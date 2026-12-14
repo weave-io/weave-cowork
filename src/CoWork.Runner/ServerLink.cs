@@ -56,6 +56,8 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
         _hub.On<ReadWorkspaceChanges, WorkspaceChanges>(WorkspaceView.ReadChanges, ReadChanges);
         // and a tunnel to a dev server in the thread's workspace (the Preview canvas), one per connection
         _hub.On<OpenPreviewTunnel, PreviewTunnelOpened>(WorkspaceView.OpenPreviewTunnel, OpenTunnel);
+        // and Preview's actions: read, click or take a picture of the page, in a headless browser here, where the dev server is
+        _hub.On<PreviewAct, PreviewActed>(WorkspaceView.PreviewAct, ActOnPreview);
         _hub.Reconnecting += e => { Log($"[{agent.Handle}] connection lost, reconnecting…"); return Task.CompletedTask; };
         _hub.Reconnected += _ => { Log($"[{agent.Handle}] reconnected"); return Task.CompletedTask; };
     }
@@ -113,6 +115,18 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
             return opened;
         }
         catch (Exception e) { return new PreviewTunnelOpened(false, $"The runner couldn't reach localhost:{r.Port}: {e.Message}"); }
+    }
+
+    private async Task<PreviewActed> ActOnPreview(PreviewAct r)
+    {
+        try
+        {
+            var ws = await _adapter.FindWorkspace(new ReadWorkspaceChanges(r.ThreadId, r.ProjectId, r.ThreadWorkspace, r.AgentFolder, null));
+            var acted = await PreviewBrowser.Act(r, ws, _adapter.HarnessProcessOf(r.ThreadId), _sandbox, m => Log($"[{_agent.Handle}] {m}"));
+            Log($"[{_agent.Handle}] thread {r.ThreadId}: preview {r.Action} on localhost:{r.Port}{r.Path}: {(acted.Ok ? "done" : acted.Problem)}");
+            return acted;
+        }
+        catch (Exception e) { return new PreviewActed(false, $"The runner couldn't {r.Action} localhost:{r.Port}: {e.Message}"); }
     }
 
     public async Task<string?> AskPermission(PermissionRequestMsg r)

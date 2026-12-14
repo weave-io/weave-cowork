@@ -14,6 +14,8 @@ export const TIMEOUT = 20000
 /** The sandbox image the live checks' team agents run (decided 25 Nov 2026): never cowork-sandbox-opencode:2.4.1, the tag the user's
  *  trial pool runs, which only its owner rebuilds. Build this one with TAG=cowork-sandbox-opencode:2.4.1-b9 deploy/sandbox/build.sh. */
 export const SANDBOX_IMAGE = process.env.COWORK_SANDBOX_IMAGE || 'cowork-sandbox-opencode:2.4.1-b9'
+/** The Chromium Playwright drives, for a runner's Preview actions (COWORK_CHROMIUM), where none is on PATH. */
+export const chromiumPath = () => process.env.CHROME ?? chromium.executablePath()
 export async function launch(extraArgs = []) {
   await ensureDex()
   // HEADED=1: windows a person can use (a check against a real service someone signs in to)
