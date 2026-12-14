@@ -91,6 +91,14 @@ public static class ExamplePackages
         return Path.Combine(dir?.FullName ?? throw new InvalidOperationException("No CoWork.slnx above the tests."), "examples", "canvas-packages", name);
     }
 
+    /// <summary>The package of a canvas service example (examples/canvas-services/{name}/package), zipped as an admin would.</summary>
+    public static byte[] ZippedService(string name)
+    {
+        var root = Path.Combine(Path.GetDirectoryName(Folder(name))!, "..", "canvas-services", name, "package");
+        return CanvasPackageZip.Zip(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .ToDictionary(f => $"{name}/{Path.GetRelativePath(root, f).Replace('\\', '/')}", File.ReadAllText));
+    }
+
     public static byte[] Zipped(string name)
     {
         var root = Folder(name);

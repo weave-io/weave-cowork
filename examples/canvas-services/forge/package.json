@@ -1,0 +1,13 @@
+{
+  "name": "forge-service",
+  "private": true,
+  "type": "module",
+  "description": "The Forge canvas package's service: pull requests on a forge, in CoWork canvases",
+  "scripts": {
+    "service": "node service.mjs",
+    "stub-forge": "node stub-forge.mjs"
+  },
+  "dependencies": {
+    "@microsoft/signalr": "^11.0.0"
+  }
+}
