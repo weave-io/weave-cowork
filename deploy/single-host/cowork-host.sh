@@ -133,16 +133,17 @@ build() {
   dotnet publish "$REPO/src/CoWork.Server/CoWork.Server.csproj" -c Release -o "$DATA/app.new" --nologo -v quiet
   dotnet publish "$REPO/src/CoWork.Runner/CoWork.Runner.csproj" -c Release -r linux-x64 --self-contained true \
     -p:PublishSingleFile=true -o "$DATA/runner.new" --nologo -v quiet
-  rm -rf "$DATA/app.prev" "$DATA/runner.prev"   # the build before this one stays, for auto-update to go back to
-  [ ! -d "$DATA/app" ] || mv "$DATA/app" "$DATA/app.prev"
-  [ ! -d "$DATA/runner" ] || mv "$DATA/runner" "$DATA/runner.prev"
-  mv "$DATA/app.new" "$DATA/app"; mv "$DATA/runner.new" "$DATA/runner"
-  git -C "$REPO" rev-parse HEAD > "$DATA/app/.cowork-commit" 2>/dev/null || true   # which commit this build is
+  git -C "$REPO" rev-parse HEAD > "$DATA/app.new/.cowork-commit" 2>/dev/null || true   # which commit this build is
   say "Building the sandbox image (OpenCode 2.4.1 from npm, checked)"
   "$REPO/deploy/sandbox/build.sh"
   "$REPO/deploy/sandbox/fetch-opencode.sh" "$HOME/.local/bin/opencode"   # the host's own copy, for copilot-login
   say "Installing gVisor (runsc), which the pool runs sandboxes under"
   "$REPO/deploy/sandbox/fetch-gvisor.sh" "$HOME/.local/bin"
+  # Only a build that got this far takes the running one's place: one that failed above leaves it where it runs from.
+  rm -rf "$DATA/app.prev" "$DATA/runner.prev"   # the build before this one stays, for auto-update to go back to
+  [ ! -d "$DATA/app" ] || mv "$DATA/app" "$DATA/app.prev"
+  [ ! -d "$DATA/runner" ] || mv "$DATA/runner" "$DATA/runner.prev"
+  mv "$DATA/app.new" "$DATA/app"; mv "$DATA/runner.new" "$DATA/runner"
 }
 
 # Writes host.env and server.env from install's options, keeping what an earlier install chose unless an option changes it.
@@ -344,9 +345,10 @@ A tailnet admin turns on MagicDNS, HTTPS Certificates (admin console, DNS) and S
 }
 
 # ---- Updates from main: `auto-update` once, or every 5 minutes with `auto-update on` ----
-# When origin/main has moved and GitHub says that commit passed the checks main requires, it backs up the database (the last
-# 10 copies stay), builds that commit and restarts. If the server isn't healthy within a minute, it goes back to the build and
-# the database it had. Each step is a line in the journal (cowork-update) and in updates.log.
+# When origin/main has moved and GitHub says that commit passed the checks main requires, it builds that commit while the server
+# keeps running, then stops the server, backs up the database (the last 10 copies stay) and starts the new build. If the build
+# fails, the running server and its database are left alone; if the new server isn't healthy within a minute, it goes back to
+# the build and the database it had. Each step is a line in the journal (cowork-update) and in updates.log.
 UPDATE_CHECKS=(".NET build and test" "Web type check, test and build")
 
 update_log() { local line; line="$(date -u +%FT%TZ) $*"; echo "$line"; echo "$line" >> "$DATA/updates.log"; }
@@ -385,7 +387,7 @@ backup_db() {   # an online copy of the database as backups/<name>.db; only the 
   python3 -c '
 import sqlite3, sys
 src, dst = sqlite3.connect(sys.argv[1]), sqlite3.connect(sys.argv[2])
-src.backup(dst); dst.close(); src.close()' "$DATA/data/cowork.db" "$DATA/backups/$1.db"
+src.backup(dst); dst.close(); src.close()' "$DATA/data/cowork.db" "$DATA/backups/$1.db" || return 1   # also where set -e is off
   ls -1 "$DATA/backups"/*.db | sort -r | tail -n +11 | xargs -r rm -f
 }
 
@@ -427,24 +429,42 @@ server_healthy() {
   return 1
 }
 
-roll_back() {   # roll_back <commit> <backup>: that commit's build and the database as it was before the update
-  local to="$1" backup="$2"
-  systemctl --user stop cowork-server.service || true
-  if [ "$(built_commit)" != "$to" ] && [ -d "$DATA/app.prev" ]; then
+put_back_build() {   # put_back_build <commit>: that commit's build, if a build of another one took its place
+  if [ "$(built_commit)" != "$1" ] && [ -d "$DATA/app.prev" ]; then
     rm -rf "$DATA/app" "$DATA/runner"; mv "$DATA/app.prev" "$DATA/app"; mv "$DATA/runner.prev" "$DATA/runner"
   fi
+  git -C "$REPO" checkout -q --detach "$1" || true
+}
+
+roll_back() {   # roll_back <commit> <backup>: that commit's build and the database as it was when the server stopped for the switch
+  local to="$1" backup="$2"
+  systemctl --user stop cowork-server.service || true
+  put_back_build "$to"
   rm -f "$DATA/data/cowork.db-wal" "$DATA/data/cowork.db-shm"
   cp "$DATA/backups/$backup.db" "$DATA/data/cowork.db"
-  git -C "$REPO" checkout -q --detach "$to" || true
   restart_server || true
 }
 
+# The running server keeps taking posts while the new commit builds (minutes), so nothing touches it or its database until
+# the build has finished: a build that fails leaves both alone. The backup is taken with the server stopped, right before the
+# switch, so going back to it loses nothing the old server wrote.
 update_to() {   # update_to <from> <to>
   local from="$1" to="$2" backup
   backup="$(date -u +%Y%m%dT%H%M%SZ)-${from:0:7}"
   update_log "Updating from ${from:0:7} to ${to:0:7}"
-  backup_db "$backup"
-  if build_commit "$to" && restart_server && server_healthy; then
+  if ! build_commit "$to"; then
+    put_back_build "$from"
+    echo "$to" > "$DATA/update-failed"   # not tried again: the next commit on main is
+    update_log "${to:0:7} didn't build; still on ${from:0:7}, which kept running: see $0 logs update"
+    return 1
+  fi
+  if ! { systemctl --user stop cowork-server.service && backup_db "$backup"; }; then
+    put_back_build "$from"
+    restart_server || true
+    update_log "Couldn't back up the database, so not updating to ${to:0:7}; still on ${from:0:7}"
+    return 1
+  fi
+  if restart_server && server_healthy; then
     rm -f "$DATA/update-failed"
     update_log "Updated to ${to:0:7}"
     return 0

@@ -173,19 +173,27 @@ expect_ci_state() {   # expect_ci_state <check runs JSON> <state>
 
 # A host running a build of <commit>, with one post in its database. REPO is a scratch folder, so nothing touches a real clone.
 a_host_on() {
-  REPO="$HOME/repo"; mkdir -p "$REPO" "$DATA/app" "$DATA/runner" "$DATA/data/keys"
+  REPO="$HOME/repo"; HOST_COMMIT="$1"; mkdir -p "$REPO" "$DATA/app" "$DATA/runner" "$DATA/data/keys"
   echo "$1" > "$DATA/app/.cowork-commit"
   echo "<key/>" > "$DATA/data/keys/key-1.xml"   # the key ring that encrypts the database's secrets
-  python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("create table posts(text)"); c.execute("insert into posts values (?)", ("before the update",)); c.commit()' "$DATA/data/cowork.db"
-  # Its build of the next commit moves the running one aside, as build does, and writes to the database, as a migration
-  # would. (Defined here, after the script was sourced, so they replace the script's own.)
-  build_commit() {
-    mv "$DATA/app" "$DATA/app.prev"; mv "$DATA/runner" "$DATA/runner.prev"; mkdir -p "$DATA/app" "$DATA/runner"
-    echo "$1" > "$DATA/app/.cowork-commit"
-    python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("insert into posts values (?)", ("written by the new build",)); c.commit()' "$DATA/data/cowork.db"
-    echo "<key/>" > "$DATA/data/keys/key-2.xml"   # and its server may add a key to the key ring
+  python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("create table posts(text)"); c.commit()' "$DATA/data/cowork.db"
+  a_post "before the update"
+  # (Defined here, after the script was sourced, so they replace the script's own.)
+  build_commit() { the_new_build "$1"; }
+  server_healthy() { return 0; }
+  # A server that starts on a new build runs its migrations, which write to the database, and may add a key to the key ring.
+  restart_server() {
+    [ "$(built_commit)" != "$HOST_COMMIT" ] || return 0
+    a_post "written by the new build"; echo "<key/>" > "$DATA/data/keys/key-2.xml"
   }
-  restart_server() { :; }
+}
+# The build of <commit>, as build does it: the running build moves aside and the new one takes its place.
+the_new_build() {
+  mv "$DATA/app" "$DATA/app.prev"; mv "$DATA/runner" "$DATA/runner.prev"; mkdir -p "$DATA/app" "$DATA/runner"
+  echo "$1" > "$DATA/app/.cowork-commit"
+}
+a_post() {   # the running server takes a post
+  python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("insert into posts values (?)", (sys.argv[2],)); c.commit()' "$DATA/data/cowork.db" "$1"
 }
 keys() { ls "$DATA/data/keys" | tr '\n' ' '; }
 posts() { python3 -c 'import sqlite3, sys; print(" | ".join(r[0] for r in sqlite3.connect(sys.argv[1]).execute("select text from posts")))' "$DATA/data/cowork.db"; }
@@ -311,10 +319,90 @@ an_update_that_isnt_healthy_keeps_the_key_ring_with_every_key() {
   [ "$(keys)" = "key-1.xml key-2.xml " ] || { echo "the key ring has: $(keys)"; return 1; }
 }
 
+a_backup_that_cant_be_written_fails_even_where_errors_dont_stop_the_script() {
+  a_host_on aaaaaaa
+  mkdir -p "$DATA/backups/20261213T000000Z-aaaaaaa.db"   # a folder where the backup goes, so sqlite can't write it
+  touch "$DATA/backups/20261201T000000Z-aaaaaaa.db"      # and an older backup, so the clean-up after it succeeds
+  expect_fails_saying "unable to open database" backup_db 20261213T000000Z-aaaaaaa
+}
+
 a_backup_holds_the_database_and_not_the_key_ring() {
   a_host_on aaaaaaa
   backup_db 20261204T000000Z-aaaaaaa
   [ "$(ls "$DATA/backups")" = "20261204T000000Z-aaaaaaa.db" ] || { echo "backups:"; ls -R "$DATA/backups"; return 1; }
+}
+
+# ---- an update's build takes minutes, and the running server keeps taking posts meanwhile ----
+
+an_update_whose_build_fails_keeps_what_was_posted_while_it_built() {
+  a_host_on aaaaaaa
+  build_commit() { a_post "posted while the update built"; return 1; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  [ "$(posts)" = "before the update | posted while the update built" ] || { echo "the database has: $(posts)"; return 1; }
+}
+
+an_update_whose_build_fails_leaves_the_server_running() {
+  a_host_on aaaaaaa
+  record_systemctl
+  build_commit() { return 1; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  ! grep -E -- "--user (stop|restart) cowork-server" "$HOME/systemctl.log" 2>/dev/null || { echo "the server was stopped"; return 1; }
+}
+
+an_update_whose_build_fails_after_moving_the_running_build_aside_puts_it_back() {
+  a_host_on aaaaaaa
+  build_commit() { the_new_build "$1"; return 1; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  [ "$(built_commit)" = aaaaaaa ] || { echo "running $(built_commit)"; return 1; }
+}
+
+an_update_whose_build_fails_says_so_and_that_it_is_still_on_the_previous_commit() {
+  a_host_on aaaaaaa
+  build_commit() { return 1; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  grep -q "bbbbbbb didn't build; still on aaaaaaa" "$DATA/updates.log" || { cat "$DATA/updates.log"; return 1; }
+}
+
+an_update_whose_build_fails_is_not_tried_again() {
+  a_host_on aaaaaaa
+  build_commit() { return 1; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  [ "$(cat "$DATA/update-failed")" = bbbbbbb ] || { echo "update-failed has: $(cat "$DATA/update-failed" 2>/dev/null)"; return 1; }
+}
+
+an_update_that_isnt_healthy_keeps_what_was_posted_while_it_built() {
+  a_host_on aaaaaaa
+  build_commit() { a_post "posted while the update built"; the_new_build "$1"; }
+  server_healthy() { [ "$(built_commit)" = aaaaaaa ]; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  [ "$(posts)" = "before the update | posted while the update built" ] || { echo "the database has: $(posts)"; return 1; }
+}
+
+an_update_backs_up_the_database_with_the_server_stopped() {
+  a_host_on aaaaaaa
+  record_systemctl
+  backup_db() { echo "backup" >> "$HOME/systemctl.log"; }
+  server_healthy() { return 0; }
+  update_to aaaaaaa bbbbbbb >/dev/null
+  [ "$(grep -E -- "cowork-server|backup" "$HOME/systemctl.log" | head -2 | tr '\n' ' ')" = "--user stop cowork-server.service backup " ] \
+    || { echo "in this order:"; cat "$HOME/systemctl.log"; return 1; }
+}
+
+an_update_whose_backup_fails_goes_back_to_the_previous_build() {
+  a_host_on aaaaaaa
+  backup_db() { return 1; }
+  server_healthy() { [ "$(built_commit)" = aaaaaaa ]; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  [ "$(built_commit)" = aaaaaaa ] || { echo "running $(built_commit)"; return 1; }
+}
+
+an_update_whose_backup_fails_starts_the_server_again() {
+  a_host_on aaaaaaa
+  record_systemctl
+  backup_db() { return 1; }
+  restart_server() { echo "restart_server" >> "$HOME/systemctl.log"; }
+  update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
+  [ "$(tail -1 "$HOME/systemctl.log")" = restart_server ] || { echo "last:"; cat "$HOME/systemctl.log"; return 1; }
 }
 
 # ---- packages: a host installed before a package was added still gets told about it ----
@@ -355,6 +443,30 @@ a_build_on_a_host_missing_a_package_stops_before_building() {
   packages_installed_except bzip2
   (build) >/dev/null 2>&1 || true
   [ ! -e "$HOME/built.log" ] || { echo "it built:"; cat "$HOME/built.log"; return 1; }
+}
+
+# build, in a process of its own as an update runs it, on a host running a build of aaaaaaa, whose gVisor step fails.
+a_build_whose_gvisor_step_fails() {
+  configure --url https://cowork.example.com
+  a_repo_whose_build_steps_are_recorded
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$REPO/deploy/sandbox/fetch-gvisor.sh"
+  dotnet() { mkdir -p "${@: -4:1}"; }   # dotnet publish … -o <folder> --nologo -v quiet
+  packages_installed_except
+  mkdir -p "$DATA/app" "$DATA/runner"; echo aaaaaaa > "$DATA/app/.cowork-commit"
+  export -f bun dotnet dpkg-query; export NOT_INSTALLED
+  COWORK_HOST_REPO="$REPO" bash "$SCRIPT" build >/dev/null 2>&1 || true
+}
+
+a_build_that_fails_leaves_the_running_build_in_place() {
+  a_build_whose_gvisor_step_fails
+  [ "$(built_commit)" = aaaaaaa ] || { echo "app/ holds: $(built_commit)"; ls "$DATA"; return 1; }
+}
+
+a_build_that_finishes_keeps_the_running_build_as_the_previous_one() {
+  a_build_whose_gvisor_step_fails
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$REPO/deploy/sandbox/fetch-gvisor.sh"
+  COWORK_HOST_REPO="$REPO" bash "$SCRIPT" build >/dev/null 2>&1
+  [ "$(cat "$DATA/app.prev/.cowork-commit")" = aaaaaaa ] || { echo "app.prev holds: $(cat "$DATA/app.prev/.cowork-commit" 2>/dev/null)"; return 1; }
 }
 
 an_update_builds_with_the_build_steps_of_the_commit_it_updates_to() {
@@ -409,11 +521,24 @@ check "An update that isn't healthy goes back to the previous build" an_update_t
 check "An update that isn't healthy goes back to the previous database" an_update_that_isnt_healthy_goes_back_to_the_previous_database
 check "An update that isn't healthy says it's still on the previous commit" an_update_that_isnt_healthy_says_it_is_still_on_the_previous_commit
 check "An update that isn't healthy keeps the key ring, with every key" an_update_that_isnt_healthy_keeps_the_key_ring_with_every_key
+check "A backup that can't be written fails, even where errors don't stop the script" a_backup_that_cant_be_written_fails_even_where_errors_dont_stop_the_script
 check "A backup holds the database and not the key ring" a_backup_holds_the_database_and_not_the_key_ring
+
+check "An update whose build fails keeps what was posted while it built" an_update_whose_build_fails_keeps_what_was_posted_while_it_built
+check "An update whose build fails leaves the server running" an_update_whose_build_fails_leaves_the_server_running
+check "An update whose build fails after moving the running build aside puts it back" an_update_whose_build_fails_after_moving_the_running_build_aside_puts_it_back
+check "An update whose build fails says so, and that it's still on the previous commit" an_update_whose_build_fails_says_so_and_that_it_is_still_on_the_previous_commit
+check "An update whose build fails isn't tried again" an_update_whose_build_fails_is_not_tried_again
+check "An update that isn't healthy keeps what was posted while it built" an_update_that_isnt_healthy_keeps_what_was_posted_while_it_built
+check "An update backs up the database with the server stopped" an_update_backs_up_the_database_with_the_server_stopped
+check "An update whose backup fails goes back to the previous build" an_update_whose_backup_fails_goes_back_to_the_previous_build
+check "An update whose backup fails starts the server again" an_update_whose_backup_fails_starts_the_server_again
 
 check "Install puts in bzip2, which gVisor's release needs" install_puts_in_bzip2_which_gvisor_s_release_needs
 check "A build on a host missing a package fails, naming it" a_build_on_a_host_missing_a_package_fails_naming_it
 check "A build on a host missing a package stops before building" a_build_on_a_host_missing_a_package_stops_before_building
+check "A build that fails leaves the running build in place" a_build_that_fails_leaves_the_running_build_in_place
+check "A build that finishes keeps the running build as the previous one" a_build_that_finishes_keeps_the_running_build_as_the_previous_one
 check "An update builds with the build steps of the commit it updates to" an_update_builds_with_the_build_steps_of_the_commit_it_updates_to
 check "fetch-gvisor without bzip2 says to install it" fetch_gvisor_without_bzip2_says_to_install_it
 

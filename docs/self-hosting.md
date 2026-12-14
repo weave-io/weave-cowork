@@ -190,11 +190,15 @@ Each run:
    check, test and build" passed (skipped counts, for docs-only changes). It asks GitHub through `gh` when it's signed
    in, otherwise through the public API with no token. It remembers final answers in `checks.cache`, and logs a commit
    that failed its checks once in `updates.log`. If nothing newer has passed, it waits for the next run.
-3. Backs up the database, checks the chosen commit out in the clone, builds it, restarts the server and the pool, and
-   waits up to a minute for `/api/setup/status` to answer.
-4. If the server isn't healthy by then, it goes back to the build before and the database from before the update, and
-   logs `Update failed, still on <commit>`. It doesn't try that commit again; the next commit on main gets a fresh try.
-   The key ring stays as it is, and decrypts the database it went back to.
+3. Checks the chosen commit out in the clone and builds it, while the running server carries on. If the build fails, the
+   running server and its database are left alone, and it logs `<commit> didn't build; still on <commit>`.
+4. Stops the server, backs up the database (so the backup holds everything posted until then), starts the new build and
+   restarts the pool, and waits up to a minute for `/api/setup/status` to answer.
+5. If the server isn't healthy by then, it goes back to the build before and the database as it was when the server
+   stopped, and logs `Update failed, still on <commit>`. The key ring stays as it is, and decrypts the database it went
+   back to.
+
+A commit that failed to build or to come up isn't tried again; the next commit on main gets a fresh try.
 
 To go back by hand, to any commit:
 
