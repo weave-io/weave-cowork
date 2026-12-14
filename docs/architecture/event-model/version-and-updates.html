@@ -85,7 +85,7 @@
   <h2>A context of its own: Hosting</h2>
   <ul>
     <li><b>The updater is an outside system.</b> It replaces the server's build and tells the server what it did, as commands in CoWork's words: <b>Report what main has</b> and <b>Report update</b>. The server never updates itself, and it names no git host: the updater says what it knows (decision 3).</li>
-    <li><b>Hosting's facts live in one stream, <code>hosting</code>:</b> <code>NewerVersionsSeen</code> (recorded only when the count changed, so a check every 5 minutes doesn't fill the stream), <code>UpdateStarted</code>, <code>ServerUpdated</code>, <code>UpdateFailed</code> and <code>ServerVersionChanged</code>.</li>
+    <li><b>Hosting's facts live in one stream, <code>hosting</code>:</b> <code>NewerVersionsSeen</code> (recorded only when the count changed, so a check every 5 minutes doesn't fill the stream), <code>UpdateStarted</code>, <code>UpdateStepReached</code> (each step as the updater reaches it, with its number of how many; recorded only when it moved on), <code>ServerUpdated</code>, <code>UpdateFailed</code> and <code>ServerVersionChanged</code>.</li>
     <li><b>Telling admins is a view.</b> <b>Update trouble</b> (failing since, still on, tries) draws the bar and the dot; <b>Updates</b> draws the dialog. Nothing is sent outside CoWork, so nothing more is recorded.</li>
     <li><b>Runner and pool versions are a field, not new events.</b> <code>RunnerConnected</code> and <code>PoolConnected</code> already exist; they gain an optional version. Stored events without one read as "doesn't say its version".</li>
   </ul>

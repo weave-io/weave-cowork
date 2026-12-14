@@ -113,3 +113,6 @@ The user, 14 December 2026, after the demo on taron failed to update for a day w
   (with what that stops and who updates it where), or "doesn't say its version"
 - 2026-12-14 · built · slice 2: the single-host updater reports to the server (its own token, POST /api/hosting/updates), and admins see
   Updates, the bar and the dot while updates fail
+- 2026-12-14 · built · an update's steps: the single-host script reports each step as its build reaches it (web app, server and runner,
+  sandbox image, gVisor, then the switch to the new version), and Updates shows the step, its number out of how many and since when, as the
+  prototype's "Updating now" does
