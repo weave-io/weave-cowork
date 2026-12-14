@@ -1,6 +1,6 @@
 # Which version runs, and how its updates went
 
-**Status:** prototype · **Contexts:** Hosting (proposed), Runners, Sandboxing · **Updated:** 2026-12-14
+**Status:** agreed (all of it) · **Contexts:** Hosting, Runners, Sandboxing · **Updated:** 2026-12-14
 
 **In one line:** anyone can see which version of CoWork a server runs, and admins can see whether its updater keeps it
 up to date, and why not when it doesn't.
@@ -69,7 +69,7 @@ Prototype: [`mockups/cowork/updates.html`](../../mockups/cowork/updates.html). D
 
 ## New words
 
-Proposed, none settled:
+Settled 14 December 2026, in AGENTS.md:
 
 - **Hosting**, a bounded context: what this installation runs.
 - **version**: one build of CoWork, named by its commit's date and short id ("14 Dec 2026 · 4f2c9e1").
@@ -79,9 +79,12 @@ Proposed, none settled:
   fails, and when it fails it may go back.
 - Never "release channel", because channel is Conversation's word. An updater **follows main**.
 
-## Unknowns
+## Decisions
 
-Each is set out with options, costs and a recommendation in
+The user took every recommendation on 14 December 2026. The planned change is
+`docs/architecture/model/proposals/version-and-updates.c4`, and its board is
+`docs/architecture/event-model/version-and-updates.html`. Each decision was set out with options, costs and a
+recommendation in
 [`updates-decisions.html`](../../mockups/cowork/updates-decisions.html):
 
 1. What a version is: the commit's date and short id (recommended), or numbered releases.
@@ -104,3 +107,4 @@ The user, 14 December 2026, after the demo on taron failed to update for a day w
 
 - 2026-12-14 · prototype · written down with a prototype and decisions, from the user's question about versions and an
   auto-updater
+- 2026-12-14 · agreed · the user took all nine recommendations; the planned change and its board drawn
