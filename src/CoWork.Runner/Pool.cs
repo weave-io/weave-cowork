@@ -262,6 +262,9 @@ public sealed class PoolLink : IAsyncDisposable
                 args.AddRange(new[] { "-e", $"{k}={v}" });
             // the repository hosts the company's connections serve: the runner inside points git at CoWork's git proxy for them
             if (s.GitHosts is { Length: > 0 } gitHosts) args.AddRange(new[] { "-e", $"COWORK_GIT_HOSTS={string.Join(',', gitHosts)}" });
+            // the agent's harness profile and the gateway API it speaks: the runner inside points the harness at the gateway by them
+            if (s.Template.Profile is { Length: > 0 } profile) args.AddRange(new[] { "-e", $"COWORK_HARNESS_PROFILE={profile}" });
+            if (s.Template.GatewayApi is { Length: > 0 } api) args.AddRange(new[] { "-e", $"COWORK_GATEWAY_API={api}" });
             args.Add(s.Template.Image);
             // gVisor: the scope holds the limits (runsc can't make cgroups under rootless podman); podman's own flags only record them
             await Must(_podman, TimeSpan.FromMinutes(10), args.ToArray(), scope: _runtime.Scope(s.Limits, PidsLimit, name, _systemdRun));
