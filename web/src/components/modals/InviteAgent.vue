@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { post, put, ApiError } from '../../api'
-import { store, closeModal, loadBootstrap } from '../../store'
+import { computed, ref, watch } from 'vue'
+import { get, post, put, ApiError } from '../../api'
+import { store, closeModal, loadBootstrap, openModal } from '../../store'
 import { Copy, Check, Hash, Lock } from 'lucide-vue-next'
 import AppDialog from '../AppDialog.vue'
 import Field from '../FormField.vue'
@@ -9,13 +9,36 @@ import StatusDot from '../StatusDot.vue'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
 import { Spinner } from '@/components/ui/spinner'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { profileHints, whyNot, type HarnessProfile, type ModelProvider } from '../../modelProviders'
 
 const handle = ref(''), about = ref(''), instructions = ref(''), harness = ref('opencode acp'), agentFolder = ref('')
 // what kind: a personal agent (its owner's runner on their machine) or a team agent (a sandbox per thread on a pool; admins only, it spends the server's models)
-const placement = ref<'runner' | 'pool'>('runner'), image = ref('cowork-sandbox-opencode:2.4.1'), model = ref('claude-haiku-4.5')
+const placement = ref<'runner' | 'pool'>('runner'), image = ref('cowork-sandbox-opencode:2.4.1'), model = ref('')
+// a team agent: a harness, the model provider its models come from, and one of that provider's models: three choices that can't contradict
+const profiles = ref<HarnessProfile[]>([]), providers = ref<ModelProvider[]>([]), profileId = ref('opencode-2.4.1'), providerId = ref('')
+const profile = computed(() => profiles.value.find(p => p.id === profileId.value))
+const provider = computed(() => providers.value.find(p => String(p.id) === providerId.value))
+watch(placement, async p => {
+  if (p !== 'pool' || profiles.value.length) return
+  try {
+    profiles.value = await get<HarnessProfile[]>('/agents/harness-profiles')
+    providers.value = (await get<{ providers: ModelProvider[] }>('/settings/models/providers')).providers
+    pickProvider()
+  } catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' }
+})
+/** the provider stays when it fits the harness; otherwise the first that does, and its first model */
+function pickProvider() {
+  if (!profile.value) return
+  if (!provider.value || whyNot(profile.value, provider.value)) providerId.value = String(providers.value.find(p => !whyNot(profile.value!, p))?.id ?? '')
+}
+watch(profileId, pickProvider)
+watch(provider, p => { if (p && !p.models.includes(model.value)) model.value = p.models[0] ?? '' })
 const error = ref(''), busy = ref(false)
 const created = ref<{ agentId: number; handle: string; code?: string; command?: string; teamAgent?: boolean } | null>(null)
-const ready = computed(() => !!handle.value.trim() && (placement.value === 'pool' ? !!model.value.trim() && !!image.value.trim() : !!agentFolder.value.trim()))
+const ready = computed(() => !!handle.value.trim() && (placement.value === 'pool'
+  ? !!model.value.trim() && !!provider.value && (!profile.value?.ownImage || (!!image.value.trim() && !!harness.value.trim()))
+  : !!agentFolder.value.trim()))
 const agent = computed(() => store.members.find(m => m.id === created.value?.agentId))
 const online = computed(() => !!agent.value?.online)
 const picked = ref<number[]>([])
@@ -26,7 +49,8 @@ async function create() {
   error.value = ''; busy.value = true
   try {
     created.value = await post('/agents', placement.value === 'pool'
-      ? { handle: handle.value, about: about.value, instructions: instructions.value, harnessCommand: harness.value, placement: 'pool', image: image.value, model: model.value }
+      ? { handle: handle.value, about: about.value, instructions: instructions.value, placement: 'pool', harnessProfile: profileId.value, modelProviderId: provider.value!.id, model: model.value,
+          ...(profile.value?.ownImage ? { harnessCommand: harness.value, image: image.value } : {}) }
       : { handle: handle.value, about: about.value, instructions: instructions.value, harnessCommand: harness.value, agentFolder: agentFolder.value })
     if (created.value?.teamAgent) await loadBootstrap()
   }
@@ -54,10 +78,47 @@ async function join() {
       <Field name="handle" label="Name" v-model="handle" :placeholder="placement === 'pool' ? 'researcher' : 'reviewer'" hint="People mention it with @name." />
       <Field name="about" label="About" v-model="about" placeholder="Reviews pull requests for the checkout app" />
       <Field name="instructions" label="Instructions" v-model="instructions" textarea placeholder="You review code. Be concise, and say what you checked." />
-      <Field name="harness" label="Harness command" v-model="harness" mono hint="Any harness that speaks ACP: opencode acp, copilot --acp, …" />
+      <Field v-if="placement === 'runner'" name="harness" label="Harness command" v-model="harness" mono hint="Any harness that speaks ACP: opencode acp, copilot --acp, …" />
       <template v-if="placement === 'pool'">
-        <Field name="image" label="Sandbox image" v-model="image" mono hint="What each thread's sandbox starts from: the runner and the harness at a pinned version." />
-        <Field name="model" label="Model" v-model="model" mono hint="What it asks for through CoWork's gateway (Server settings → Models)." />
+        <div class="mb-3">
+          <div class="mb-1 text-xs font-medium text-muted">Harness</div>
+          <div class="grid gap-2" role="radiogroup" aria-label="Harness">
+            <label v-for="p in profiles" :key="p.id" class="opt" :class="{ on: profileId === p.id }" :data-testid="`harness-${p.id}`">
+              <input v-model="profileId" type="radio" :value="p.id" class="accent-(--accent)" />
+              <span><b class="font-medium">{{ p.label }}</b><span class="block text-[12.5px] text-muted">{{ profileHints[p.id] }}</span></span>
+            </label>
+          </div>
+          <p class="m-0 mt-1 text-xs text-muted">Each harness comes with its own sandbox template, at the version CoWork was tested with.</p>
+        </div>
+        <template v-if="profile?.ownImage">
+          <Field name="harness" label="Harness command" v-model="harness" mono hint="Any harness that speaks ACP and OpenAI's chat API: opencode acp, …" />
+          <Field name="image" label="Sandbox image" v-model="image" mono hint="What each thread's sandbox starts from: the runner and the harness at a pinned version." />
+        </template>
+        <div v-if="!providers.length && profiles.length" class="mb-3 rounded-btn border border-dashed border-border px-3 py-2 text-[13px] text-muted" data-testid="no-provider">
+          A team agent needs a model provider. <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-[13px] text-accent-text hover:underline" @click="openModal('model-provider')">Add one in Server settings → Models</button>.
+        </div>
+        <div v-else class="grid gap-x-3 sm:grid-cols-2">
+          <div class="mb-3">
+            <div class="mb-1 text-xs font-medium text-muted">Models from</div>
+            <Select v-model="providerId">
+              <SelectTrigger aria-label="Models from" data-testid="models-from"><SelectValue placeholder="Pick a model provider" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="p in providers" :key="p.id" :value="String(p.id)" :disabled="!!(profile && whyNot(profile, p))" :data-provider="p.name">
+                  {{ p.name }}<template #detail>{{ (profile && whyNot(profile, p)) || p.kindLabel }}</template>
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div v-if="provider?.models.length" class="mb-3">
+            <div class="mb-1 text-xs font-medium text-muted">Model</div>
+            <Select v-model="model">
+              <SelectTrigger aria-label="Model" class="font-mono text-[12.5px]" data-testid="model"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem v-for="m in provider.models" :key="m" :value="m" class="font-mono text-[12.5px]">{{ m }}</SelectItem></SelectContent>
+            </Select>
+            <p class="m-0 mt-1 text-xs text-muted">From the provider's list, as of its last check.</p>
+          </div>
+          <Field v-else name="model" label="Model" v-model="model" mono hint="The provider hasn't listed its models: type the one it asks for." />
+        </div>
       </template>
       <Field v-else name="agentFolder" label="Agent folder" v-model="agentFolder" mono placeholder="/home/alex/src/checkout-app" hint="Where it works on your machine, for threads outside a project." />
       <ErrorNote v-if="error" :message="error" class="mb-3" />
@@ -96,6 +157,9 @@ async function join() {
   </AppDialog>
 </template>
 <style scoped>
+.opt { display: flex; align-items: flex-start; gap: 10px; padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius-btn); background: var(--card-bg); cursor: pointer; font-size: 13.5px; }
+.opt input { margin-top: 3px; }
+.opt.on { border-color: var(--accent); background: var(--accent-dim); }
 .seg { border-radius: 6px; padding: 4px 10px; font-size: 12.5px; color: var(--muted); }
 .seg:hover { color: var(--text); }
 .seg.on { background: var(--panel-bg); color: var(--text); font-weight: 500; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
