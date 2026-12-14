@@ -113,18 +113,24 @@ static class Cli
             if (await RuntimeFor(chosen ?? p.Runtime) is not { } runtime) { Console.Error.WriteLine($"[{p.Name}] not started: its sandboxes can't run here as chosen."); return 1; }
             runtimes[p] = runtime;
         }
+        // and where their sandboxes' sockets go: a pool whose sockets' path would be too long takes no work either
+        var links = saved.Select(p => new PoolLink(p, RunnerConfig.DataRoot(), runtimes[p], runtimeDir: Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR"))).ToList();
+        foreach (var (p, link) in saved.Zip(links))
+        {
+            if (link.WhySandboxesCantStart() is not { } why) continue;
+            Console.Error.WriteLine($"[{p.Name}] not started: {why}");
+            foreach (var l in links) await l.DisposeAsync();
+            return 1;
+        }
         using var stop = new CancellationTokenSource();
         void Stop() { try { stop.Cancel(); } catch (ObjectDisposedException) { } }
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; Stop(); };
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Stop();
         using var term = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, c => { c.Cancel = true; Stop(); });
-        var links = new List<PoolLink>();
-        foreach (var p in saved)
+        foreach (var (p, link) in saved.Zip(links))
         {
-            var link = new PoolLink(p, RunnerConfig.DataRoot(), runtimes[p]);
             var pool = p;
             link.Revoked += () => { Console.WriteLine($"[{pool.Name}] the server removed this pool; forgetting it."); config.Remove(pool); _ = link.DisposeAsync(); };
-            links.Add(link);
             _ = Task.Run(async () => { if (!await link.ConnectAsync(stop.Token)) { Console.Error.WriteLine($"[{pool.Name}] the server no longer accepts this pool's token; forgetting it."); config.Remove(pool); } });
         }
         try { await Task.Delay(Timeout.Infinite, stop.Token); } catch (OperationCanceledException) { }
