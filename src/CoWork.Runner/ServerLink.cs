@@ -122,7 +122,7 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
         try
         {
             var ws = await _adapter.FindWorkspace(new ReadWorkspaceChanges(r.ThreadId, r.ProjectId, r.ThreadWorkspace, r.AgentFolder, null));
-            var acted = await PreviewBrowser.Act(r, ws, _adapter.HarnessProcessOf(r.ThreadId), _sandbox, m => Log($"[{_agent.Handle}] {m}"));
+            var acted = await PreviewBrowser.Act(r, ws, _adapter.HarnessProcessOf(r.ThreadId), _sandbox, m => Log($"[{_agent.Handle}] {m}"), _host);
             Log($"[{_agent.Handle}] thread {r.ThreadId}: preview {r.Action} on localhost:{r.Port}{r.Path}: {(acted.Ok ? "done" : acted.Problem)}");
             return acted;
         }

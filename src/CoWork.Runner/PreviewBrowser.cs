@@ -35,17 +35,20 @@ public static class PreviewBrowser
         return null;
     }
 
-    public static async Task<PreviewActed> Act(PreviewAct r, string? workspace, int? harnessPid, bool sandbox, Action<string> log)
+    /// <param name="machine">The machine's name, as the runner enrolled it (alex-laptop), for what to say when it has no browser.</param>
+    /// <param name="findChromium">Where Chromium is (default <see cref="Find"/>).</param>
+    public static async Task<PreviewActed> Act(PreviewAct r, string? workspace, int? harnessPid, bool sandbox, Action<string> log, string? machine = null,
+        Func<string?>? findChromium = null)
     {
         if (r.Port is < 1 or > 65535) return new(false, "That isn't a port.");
         if (r.Action is not ("read" or "click" or "screenshot")) return new(false, $"Preview has no action called {r.Action}.");
         if (r.Action == "click" && string.IsNullOrWhiteSpace(r.Target)) return new(false, "Say what to click: a CSS selector, or the words on the link or button.");
         if (!sandbox && await PreviewPorts.Refusal(r.Port, workspace, harnessPid) is { } why) return new(false, why);
-        var chromium = Find();
+        var chromium = (findChromium ?? Find)();
         if (chromium is null)
             return new(false, sandbox
                 ? "This sandbox's image has no browser for Preview's actions: an admin gives the agent the -browser image (deploy/sandbox/build.sh --browser)."
-                : "Preview's actions need Chrome or Chromium on the machine this agent's runner runs on: install one, or set COWORK_CHROMIUM to its path.");
+                : $"Preview's actions need Chrome or Chromium on {machine ?? "the machine this agent's runner runs on"}: install one, or set COWORK_CHROMIUM to its path.");
         var path = string.IsNullOrWhiteSpace(r.Path) ? "/" : r.Path.StartsWith('/') ? r.Path : "/" + r.Path;
         var url = $"http://localhost:{r.Port}{path}";
         var profile = Directory.CreateTempSubdirectory("cowork-preview-");
