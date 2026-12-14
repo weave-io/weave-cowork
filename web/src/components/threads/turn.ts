@@ -1,4 +1,5 @@
 import type { Post } from '../../types'
+import toolVerbs from './tool-verbs.json'
 
 // The live line (the refresh's switch 5): a run of an agent's tool calls in a thread reads as quiet rows under one live line while it works,
 // and folds into one summary line ("Read 5 files · ran 2 commands · 14 s") once it's done.
@@ -49,11 +50,9 @@ export function summary(posts: Post[]): string {
 
 // A harness titles a tool call either by what it acts on ("src/refunds.ts", OpenCode) or as a phrase that starts with its own verb
 // ("Read src/refunds.ts", "Write src/refunds.test.ts", Claude Code). The verb is the capitalised first word: a command a harness runs
-// ("grep -n refund src", "find . -name '*.ts'") starts in lowercase and stays as it is.
-const VERBS: Record<string, string> = {
-  Read: 'Reading', Write: 'Writing', Edit: 'Editing', Find: 'Finding', Search: 'Searching', Fetch: 'Fetching', Delete: 'Deleting',
-  Move: 'Moving', Run: 'Running',
-}
+// ("grep -n refund src", "find . -name '*.ts'") starts in lowercase and stays as it is. The verbs (and their -ing forms) are one list with
+// the server's audit (AuditProjection, ToolTitles.cs), which embeds tool-verbs.json: change them there, and keep the rule the same on both sides.
+const VERBS: Record<string, string> = toolVerbs
 const ownVerb = (title: string): { verb: string; what: string } | null => {
   const m = /^([A-Z][a-z]+)(?:\s+(.*))?$/s.exec(title)
   return m && VERBS[m[1]] ? { verb: m[1], what: m[2] ?? '' } : null

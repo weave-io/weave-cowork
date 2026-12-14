@@ -77,11 +77,16 @@ public sealed class AuditProjection : IAsyncProjection
         "search" => "search for", "fetch" => "fetch", _ => "use",
     };
 
+    /// <summary>A title's own verb ("Search") as the audit says it ("search for"), the way <see cref="Verb"/> says a kind's.</summary>
+    private static string OwnVerb(string verb) => verb == "Search" ? "search for" : verb.ToLowerInvariant();
+
     // ---- the sentences ----
     private static string ComposeTool(ProjectionContext x, Entry t)
     {
         var agent = Agent(x, t.AgentId);
-        var what = $"{t.Verb ?? "use"} `{Code(t.Detail)}`";
+        // a title that starts with its own verb ("Read src/refunds.ts", Claude Code) says it once; the kind's verb goes in front of any other
+        var (verb, detail) = ToolTitles.OwnVerb(t.Detail) is { } own ? (OwnVerb(own.Verb), own.What) : (t.Verb ?? "use", t.Detail);
+        var what = string.IsNullOrWhiteSpace(detail) ? verb : $"{verb} `{Code(detail)}`";
         var s = t.BehalfId is null ? $"{agent} wanted to {what}." : $"{Person(x, t.BehalfId)} asked {agent} to {what}.";
         var owner = x.Scalar<long?>("SELECT owner_id FROM audit_names WHERE kind='agent' AND id=@id", new { id = t.AgentId });
         switch (t.AskState)
