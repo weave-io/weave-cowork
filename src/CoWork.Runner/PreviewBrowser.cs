@@ -78,13 +78,20 @@ public static class PreviewBrowser
 
             if (r.Action == "click")
             {
-                var next = cdp.Next("Page.loadEventFired", session);
+                // a click that navigates loads a page; one that doesn't changes this one: either way, read it once it has settled. A navigation
+                // the click asks for (a link asks before the click returns; a script may ask a moment later) is followed until the page's frame
+                // stops loading, as a page that loads, one that answers 204 and a download all end: read before then, it's a page half there.
+                var frame = (string?)nav["frameId"];
+                var navigating = cdp.Next("Page.frameRequestedNavigation", session, e => (string?)e["frameId"] == frame);
+                var settled = cdp.Next("Page.frameStoppedLoading", session, e => (string?)e["frameId"] == frame && navigating.IsCompleted);
                 var clicked = await Eval(cdp, session, $"({Js.Find})({JsonSerializer.Serialize(r.Target)})", cts.Token);
                 if (clicked is not JsonValue v || !v.TryGetValue<bool>(out var ok) || !ok)
                     return await Reading(cdp, session, cts.Token) with { Ok = false, Problem = $"There's nothing on the page that \"{r.Target}\" names. Its links and buttons are below." };
-                // a click that navigates loads a page; one that doesn't changes this one: either way, read it once it has settled
-                await Task.WhenAny(next, Task.Delay(TimeSpan.FromSeconds(1.5), cts.Token));
-                if (next.IsCompleted) await Task.Delay(200, cts.Token);
+                if (await Task.WhenAny(navigating, Task.Delay(TimeSpan.FromSeconds(1.5), cts.Token)) == navigating)
+                {
+                    await settled.WaitAsync(cts.Token);
+                    await Task.Delay(200, cts.Token);
+                }
             }
             var read = await Reading(cdp, session, cts.Token);
             if (r.Action != "screenshot") return read;
@@ -206,7 +213,7 @@ sealed class Cdp : IAsyncDisposable
 {
     readonly ClientWebSocket _ws = new();
     readonly ConcurrentDictionary<int, TaskCompletionSource<JsonObject>> _pending = new();
-    readonly ConcurrentDictionary<(string Method, string? Session), List<TaskCompletionSource>> _waiting = new();
+    readonly ConcurrentDictionary<(string Method, string? Session), List<(TaskCompletionSource Done, Func<JsonObject, bool>? Where)>> _waiting = new();
     readonly CancellationTokenSource _stop = new();
     int _next;
     Task? _reading;
@@ -220,12 +227,14 @@ sealed class Cdp : IAsyncDisposable
         return c;
     }
 
-    /// <summary>A task that completes at the next event of <paramref name="method"/> (asked for before the command that causes it).</summary>
-    public Task Next(string method, string? session)
+    /// <summary>A task that completes at the next event of <paramref name="method"/> (asked for before the command that causes it), or the next
+    /// one whose parameters <paramref name="where"/> accepts. Events are seen one at a time in the order the browser sent them, so
+    /// <paramref name="where"/> may ask whether an earlier event's task has completed.</summary>
+    public Task Next(string method, string? session, Func<JsonObject, bool>? where = null)
     {
         var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var list = _waiting.GetOrAdd((method, session), _ => []);
-        lock (list) list.Add(tcs);
+        lock (list) list.Add((tcs, where));
         return tcs.Task;
     }
 
@@ -263,8 +272,9 @@ sealed class Cdp : IAsyncDisposable
                 }
                 else if ((string?)node["method"] is { } method && _waiting.TryGetValue((method, (string?)node["sessionId"]), out var list))
                 {
+                    var args = node["params"] as JsonObject ?? new JsonObject();
                     List<TaskCompletionSource> now;
-                    lock (list) { now = [.. list]; list.Clear(); }
+                    lock (list) { now = [.. list.Where(w => w.Where?.Invoke(args) ?? true).Select(w => w.Done)]; list.RemoveAll(w => now.Contains(w.Done)); }
                     foreach (var w in now) w.TrySetResult();
                 }
             }
