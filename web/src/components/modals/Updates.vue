@@ -74,8 +74,8 @@ async function copy(what: string, text: string) {
             <pre v-if="failing?.last?.output" class="mt-2 mb-0 overflow-x-auto rounded-btn border border-border bg-main-bg px-2.5 py-2 font-mono text-[11.5px] leading-[1.55] break-words whitespace-pre-wrap text-text" data-testid="updates-output">{{ failing.last.output }}</pre>
             <p v-if="failing" class="mt-2 mb-0 text-[12.5px] text-muted">{{ afterFailure(failing.last, v.updater) }}</p>
             <div v-for="cmd in [kind === 'off' ? v.updater?.turnOnCommand : failing ? v.updater?.logsCommand : null].filter(Boolean) as string[]" :key="cmd"
-              class="mt-2 flex items-center gap-2 rounded-btn border border-border bg-main-bg px-2 py-1.5">
-              <code class="flex-1 bg-transparent font-mono text-[12px] break-all" data-testid="updates-command">{{ cmd }}</code>
+              class="mt-2 flex flex-wrap items-center gap-2 rounded-btn border border-border bg-main-bg px-2 py-1.5">
+              <code class="cmd min-w-0 flex-1 basis-56 text-[12px]" data-testid="updates-command">{{ cmd }}</code>
               <Button size="sm" variant="outline" class="h-7" @click="copy('cmd', cmd)"><Check v-if="copied === 'cmd'" :size="14" /><Copy v-else :size="14" />{{ copied === 'cmd' ? 'Copied' : 'Copy' }}</Button>
             </div>
           </div>
@@ -100,6 +100,7 @@ async function copy(what: string, text: string) {
   </AppDialog>
 </template>
 <style scoped>
+.cmd { background: none; padding: 0; }      /* a command to copy, not inline code in a sentence */
 .state.ok > span:first-child { color: var(--running-text); }
 .state.behind { border-color: color-mix(in srgb, var(--complete) 40%, var(--border)); }
 .state.behind > span:first-child { color: var(--complete-text); }
