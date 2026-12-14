@@ -56,7 +56,33 @@ The client secret and the refresh token are encrypted in the server's secrets (l
 never in an event or a sandbox. Linear replaces the refresh token each time CoWork uses it, and CoWork keeps the new
 one. If the key ring is lost, connect Linear again.
 
-## 4. What the real check proves that the stand-in can't
+## 4. Running the real check
+
+The end-to-end check of outside tools, `tests/live/tools-on-demand.mjs`, runs against the stand-in by default. Against
+the real Linear it sets the application up from these variables and opens Linear's authorize page in a browser window
+you can use (`HEADED=1`, so it needs a display): sign in to Linear there and press **Authorize**; the check waits five
+minutes for it. It then gives Checkout app your Checkout team, and builder reads and comments on your issue.
+
+- `LINEAR_ISSUE` is the issue in Checkout (`LUM-1`), `LINEAR_OTHER_ISSUE` the one in Payments (`PAY-1`).
+- The check needs what every live check needs (AGENTS.md, the dev machine): Dex for sign-in, rootless podman with
+  gVisor, a sandbox image with this checkout's runner (`TAG=cowork-sandbox-opencode:aod CTX=$HOME/.cache/cowork-aod-sandbox-build
+  deploy/sandbox/build.sh`, then `COWORK_SANDBOX_IMAGE=cowork-sandbox-opencode:aod`), and the GitHub Copilot sign-in
+  for the model.
+
+```sh
+LINEAR=real HEADED=1 \
+LINEAR_CLIENT_ID=… LINEAR_CLIENT_SECRET=… \
+LINEAR_ISSUE=LUM-1 LINEAR_OTHER_ISSUE=PAY-1 \
+COWORK_SANDBOX_IMAGE=cowork-sandbox-opencode:aod \
+PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/tools-on-demand.mjs
+```
+
+The server listens on port 5884 unless `PORT` says otherwise; the callback URL in step 2 must match it. Afterwards,
+look at the issue in Linear: the comment is by the application (`CoWork Lumen test`), and ends with
+"Asked by Rosa in #checkout-app · done by builder". In CoWork, the thread's row says "Commented on LUM-1 in Linear ·
+as CoWork · asked by Rosa", and nothing about the Payments issue reached Linear, because Rosa denied it.
+
+## 5. What the real check proves that the stand-in can't
 
 The stand-in is built from Linear's documentation, so these are the things only the real Linear can confirm:
 
@@ -67,7 +93,7 @@ The stand-in is built from Linear's documentation, so these are the things only 
   `list_comments`, `create_comment`, `save_issue`, …), whether they carry `readOnlyHint`, and the shape of their results;
 - that a comment made through the application shows CoWork's application as its author, with the line saying who asked.
 
-## 5. Cleaning up
+## 6. Cleaning up
 
 Delete the comments the check made, revoke the application's authorization in the workspace (**Settings →
 Applications**), delete the application (which revokes its tokens), and, when you no longer need it, the workspace.

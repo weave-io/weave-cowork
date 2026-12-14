@@ -1,4 +1,5 @@
-// Decided with the user on 13 December 2026 (all ten recommendations), not built yet. A diff changes nothing until it
+// Decided with the user on 13 December 2026 (all ten recommendations) and 14 December 2026 (tool scope); built but for the pool's
+// mirror behind the git proxy, which is all this diff still holds. A diff changes nothing until it
 // is applied: apply it in the pull request that builds it. Its board is docs/architecture/event-model/access-on-demand.html.
 // It builds on tasksFromMentions (a task is one agent's work in one thread): access belongs to a task.
 // The context's name and words are settled (AGENTS.md, Connections). Event names below are proposed; stored names
@@ -9,9 +10,9 @@
 // connections, the connection kinds' interface with GitHub's app, and the Connections screen; access per task (request, standing access, the ask
 // through the Ask contract, decide, end) with cowork_find_resources and cowork_request_access; the credential broker, the git proxy, the runner's
 // insteadOf and a repository's "Start threads with it" (decision 10, git on demand: contexts/connections.c4, runners.c4, projects.c4).
-// Slice 4 so far: the MCP kind with Linear's specifics (contexts/connections.c4, outsideTools in cowork.c4), and a project's tools as
-// standing access (Project tools in contexts/projects.c4, standing_tools in contexts/connections.c4).
-// What's left is the rest of slice 4: the tool gateway (Linear first), and the pool's mirror behind the git proxy (decision 6, later).
+// Slice 4, outside tools, is built too: the MCP kind with Linear's specifics, a project's tools as standing access and the tool gateway
+// (contexts/connections.c4, contexts/projects.c4, outsideTools in cowork.c4), with its flows in views.c4 (toolOnDemand, connectTool).
+// What's left is the pool's mirror behind the git proxy (decision 6, later).
 
 diff accessOnDemand 'Access on demand: a task asks for what it needs' {
   description '''
@@ -31,7 +32,7 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
     Decided on 14 December 2026: 11 tool scope is per team, per tool kind: each tool's connection kind knows how its calls name a
     resource (for Linear: team ids, team keys, and issue identifiers like LUM-142, which carry the team key), and the tool gateway checks
     each call against the task's access for that team, read or write, standing or granted.
-    Built already: 8 and 9.
+    Built: all of it but the pool's mirror behind the git proxy (decision 6, later).
   '''
 
   remove {
@@ -40,76 +41,12 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
   }
 
   add {
-    extend cowork.connections {
-        toolGateway = part 'Tool gateway' {
-          #proposed
-          description "outside tools as MCP servers, one per connection, in front of the tool's own hosted server; a miss is Request access"
-          recordCall = part 'Record tool call' {
-            #proposed #command
-            description 'OutsideToolCalled: agent, on whose behalf, task, tool; no secrets'
-          }
-        }
-    }
-
-    // Outside tools, on demand
-    harness -[contract]-> cowork.connections.toolGateway 'outside tools (proposed)' {
-      technology 'MCP over HTTP: POST /connections/{connection}/mcp, through 127.0.0.1:3129; listed in ACP session/new beside CoWork tools'
-    }
-    cowork.sandboxing.egress.serverSock -> cowork.connections.toolGateway 'outside tool calls'
-    cowork.connections.toolGateway -> cowork.connections.access.perTask 'may it read, or write?'
-    cowork.connections.toolGateway -> cowork.connections.access.requestAccess 'no access yet: Request access'
-    cowork.connections.toolGateway -> cowork.connections.broker 'a token for this connection'
-    cowork.connections.toolGateway -[contract]-> outsideTools 'MCP (proposed)' {
-      technology "MCP over HTTP to the tool's hosted server, with the short-lived token"
-    }
-    cowork.connections.toolGateway.recordCall -> cowork.events 'OutsideToolCalled'
-
     // Later (decision 6): the pool's mirror as a cache behind the git proxy, for big repositories. Until then a thread that starts with
     // its repository ("Start threads with it") is copied from the mirror the pool fetches with its own login, as before.
     cowork.sandboxing.poolProcess.mirrors -> cowork.connections.gitProxy 'a cache: fetched through the git proxy'
   }
 
   views {
-    dynamic view repositoryOnDemand {
-      title 'A task needs a repository it doesn’t have (proposed)'
-      description 'Rosa asks @builder to fix LUM-142 from Linear. builder reads the issue, finds the work is in lumen-labs/checkout-app, asks for it, and pushes a branch.'
-      harness -> cowork.connections.toolGateway 'tools/call linear_get_issue LUM-142'
-      cowork.connections.toolGateway -> cowork.connections.access.perTask "Linear's Checkout team: standing access, read"
-      cowork.connections.toolGateway -> outsideTools 'read the issue, as CoWork'
-      harness -> cowork.tools.findResources '"checkout-app"'
-      cowork.tools.findResources -> cowork.connections.connectionList.kinds 'Lumen Labs on GitHub reaches lumen-labs/checkout-app'
-      harness -> cowork.tools.requestAccessTool 'checkout-app, write, "the fix for LUM-142"'
-      cowork.tools.requestAccessTool -> cowork.connections.access.requestAccess 'Request access'
-      cowork.connections.access.requestAccess -> cowork.connections.access.standing 'not the project’s own'
-      cowork.connections.access.requestAccess -> cowork.events 'AccessRequested: needs an answer'
-      cowork.connections.access.accessAsks -> cowork.conversation.dispatcher.asks 'Ask Rosa: "builder wants to push to checkout-app"'
-      person -> cowork.web.conversationScreens 'Rosa allows it, for this task'
-      cowork.web.conversationScreens -> cowork.conversation.dispatcher.asks 'answer'
-      cowork.conversation.dispatcher.asks -> cowork.events 'PermissionGranted'
-      cowork.connections.access.accessDecisions -> cowork.connections.access.decideAccess 'Decide access'
-      cowork.connections.access.decideAccess -> cowork.events 'AccessGranted: write, until the task ends'
-      harness -> cowork.connections.gitProxy 'git clone https://github.com/lumen-labs/checkout-app'
-      cowork.connections.gitProxy -> cowork.connections.access.perTask 'write, granted'
-      cowork.connections.gitProxy -> cowork.connections.broker 'a one-hour token for checkout-app'
-      cowork.connections.gitProxy -> repoHost 'fetch, then push cowork/482'
-      cowork.connections.gitProxy.recordPush -> cowork.events 'BranchPushed'
-      cowork.connections.access.accessEnds -> cowork.connections.access.endAccess 'thread 482 resolved'
-      cowork.connections.access.endAccess -> cowork.events 'AccessEnded'
-    }
-
-    dynamic view connectTool {
-      title 'Connecting an outside tool (proposed)'
-      description "Alex, an admin, connects Lumen Labs' Linear; then, as a lead of Checkout app, gives the project its Checkout team."
-      person -> cowork.web.connectionsScreen "Alex connects Lumen Labs' Linear"
-      cowork.web.connectionsScreen -> cowork.connections.connectionList.connect 'GET /api/connections/linear/authorize'
-      cowork.connections.connectionList.connect -> cowork.connections.connectionList.kinds 'MCP with OAuth: authorize'
-      cowork.connections.connectionList.kinds -> outsideTools "installs CoWork's app in the workspace; it acts as itself"
-      cowork.connections.connectionList.connect -> cowork.connections.connectionList.secrets 'tokens, encrypted'
-      cowork.connections.connectionList.connect -> cowork.events "ConnectionAdded: Lumen Labs' Linear"
-      person -> cowork.web.projectScreens 'Alex gives Checkout app the Checkout team, read'
-      cowork.events.inlineProjections -> cowork.connections.access.standing "Linear's Checkout team, read, for the project's agents"
-    }
-
     dynamic view sandboxStartsClean {
       title 'A sandbox starts with no secret inside (proposed)'
       description 'The workspace starts empty, or with the project’s own repository fetched with a short-lived token; the thread token stays on the pool host.'
@@ -126,26 +63,5 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
       cowork.runners.runner.loopback -> cowork.sandboxing.egress.serverSock 'unix socket'
       cowork.sandboxing.egress.serverSock -> cowork.runners.runnerHub 'the hub connection, token added on the host'
     }
-  }
-}
-
-views {
-  view connectionsParts {
-    title 'Connections: who decides what (proposed)'
-    description 'The context this proposal adds, and what it talks to. Pick the diff and To-be to see it.'
-    include
-      cowork.connections.connectionList.*,
-      cowork.connections.access.*,
-      cowork.connections.broker,
-      cowork.connections.gitProxy,
-      cowork.connections.toolGateway,
-      cowork.tools.findResources,
-      cowork.tools.requestAccessTool,
-      cowork.web.connectionsScreen,
-      cowork.conversation.dispatcher.asks,
-      cowork.sandboxing.egress.serverSock,
-      harness,
-      repoHost,
-      outsideTools
   }
 }

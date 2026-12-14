@@ -46,6 +46,8 @@ model {
   cowork.connections.access.perTask -[crossing]-> cowork.conversation.threads.threadProjection "TaskAccessView reads posts: whom an ask waits for"
   cowork.connections.gitProxy -[crossing]-> cowork.conversation.threads.threadProjection "reads threads.slug: the thread's branch, the only one a push may update"
   cowork.sandboxing.sandboxes.scheduler -[crossing]-> cowork.connections.connectionList.reach "reads connections: the repository hosts a sandbox's git goes to through the git proxy"
+  cowork.conversation.dispatcher.pump -[crossing]-> cowork.connections.toolGateway "calls ToolGateway.ServersFor(): reads standing_tools, connections for a delivery's tool servers"
+  cowork.connections.toolGateway.recordCall -[crossing]-> cowork.conversation.threads.threadProjection "OutsideToolCalled carries a post id: ThreadProjection inserts the row; the gateway reads threads, channels, open_turns for the task's channel, turn and who asked"
   cowork.projects.projectList.projectTools -[crossing]-> cowork.connections.access.standing "reads standing_tools (Connections' view) for the Tools card, and asks ConnectionReach what a tool connection reaches"
   cowork.connections.connectionList.connect -[crossing]-> cowork.projects.projectList "the Connections dialog's Used by projects reads projects and workspaces"
   cowork.projects.projectList.settingsPage -[crossing]-> cowork.connections.connectionList.reach "reads connections: which repositories are on a connection's host, and the network list's note"

@@ -1,7 +1,7 @@
 // Connections: what CoWork may act on outside, for whom, and for how long (AGENTS.md, the Connections words; decided 13 December 2026,
 // docs/architecture/event-model/access-on-demand.html). Built so far: the company's connections, each of one connection kind behind one
-// interface (GitHub's app first; the MCP kind for tools, Linear first), access per task with its asks, the credential broker and the git
-// proxy. The tool gateway is still the planned change proposals/access-on-demand.c4.
+// interface (GitHub's app first; the MCP kind for tools, Linear first), access per task with its asks, the credential broker, the git
+// proxy and the tool gateway. The planned change proposals/access-on-demand.c4 keeps only the pool's mirror behind the git proxy (later).
 
 model {
   extend cowork {
@@ -84,6 +84,14 @@ model {
           description 'BranchPushed: repository, branch, commit, task, and whom the agent worked for'
         }
       }
+
+      toolGateway = part 'Tool gateway' {
+        description "each of the company's tool connections as an MCP server at /connections/{connection}/mcp, through server.sock, in front of the tool's hosted MCP server: per call, the teams it names and whether it writes (its kind says), checked against the task's access, standing or granted; a miss is Request access (cause gateway) and an MCP tool error saying whom CoWork asked; a write it can't place in a team is refused, a read that names none is filtered; who asked goes into what people read; the company's short-lived token on the way out; never a 401 (ToolGateway.cs)"
+        recordCall = part 'Record tool call' {
+          #command
+          description 'OutsideToolCalled: agent, on whose behalf, task, tool, teams, level and outcome (done, failed, asked, refused); never its arguments; what it did is a row in the thread'
+        }
+      }
     }
   }
 
@@ -164,6 +172,25 @@ model {
   cowork.events.inlineProjections -> cowork.connections.access.perTask 'BranchPushed'
   cowork.connections.broker -> cowork.connections.connectionList.kinds 'mint for one resource and level'
   cowork.sandboxing.sandboxes.scheduler -> cowork.connections.connectionList.reach "the repository hosts the company's connections serve (SandboxSpec.GitHosts)"
+  // outside tools, on demand
+  harness -[contract]-> cowork.connections.toolGateway 'outside tools' {
+    technology 'MCP over HTTP: 127.0.0.1:3129/connections/{connection}/mcp; listed in ACP session/new beside CoWork tools (DeliverMessage.ToolServers)'
+    description 'The harness calls a tool’s MCP server as it would any, and holds no tool credential.'
+  }
+  cowork.sandboxing.egress.serverSock -> cowork.connections.toolGateway 'outside tool calls, with the thread token added'
+  cowork.connections.toolGateway -> cowork.sandboxing.sandboxes.threadTokens 'which task?'
+  cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.mcpKind 'which teams does the call name; does it write; where does who asked go'
+  cowork.connections.toolGateway -> cowork.connections.access.perTask 'may it read, or write?'
+  cowork.connections.toolGateway -[contract]-> cowork.connections.access.requestAccess 'no access yet: Request access' {
+    technology 'TaskAccess.RequestForCall (cause gateway): the ask says what the call would do ("builder wants to comment on LUM-142 in Linear")'
+  }
+  cowork.connections.toolGateway -> cowork.connections.broker 'a token for this connection'
+  cowork.connections.broker -> cowork.connections.connectionList.kinds.mcpKind 'a token from the refresh token'
+  cowork.connections.toolGateway -[contract]-> outsideTools 'MCP, as the company' {
+    technology "MCP over HTTP (Streamable HTTP: JSON or an event stream) to the tool's hosted server, Authorization: Bearer the short-lived token"
+  }
+  cowork.connections.toolGateway.recordCall -> cowork.events 'OutsideToolCalled'
+  cowork.events.inlineProjections -> cowork.connections.access.perTask 'AccessRequested with a tool’s name and key'
   cowork.web.projectScreens -[contract]-> cowork.connections.connectionList.reach 'Add a repository: what the company’s connections reach' {
     technology 'HTTP GET /api/projects/{id}/repositories/available'
   }
