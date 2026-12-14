@@ -89,6 +89,72 @@ public class UpdatesViewTests
     }
 
     [Fact]
+    public async Task Updates_WhileAnUpdateRuns_SaysTheStepItIsOnAndItsNumberOutOfHowMany()
+    {
+        using var app = AServer();
+        var alex = await app.Setup();
+        var updater = new AnUpdater(app);
+        await updater.Started();
+        await updater.Step("Building the web app", 1, 5);
+        await updater.Step("Building the server and the runner", 2, 5);
+
+        var state = (await UpdatesAs(alex)).GetProperty("state");
+
+        Assert.Equal(("Building the server and the runner", 2, 5),
+            (state.GetProperty("step").GetString(), state.GetProperty("number").GetInt32(), state.GetProperty("of").GetInt32()));
+    }
+
+    [Fact]
+    public async Task Updates_WhileAnUpdateRuns_SaysSinceWhenItIsOnItsStep()
+    {
+        using var app = AServer();
+        var alex = await app.Setup();
+        var updater = new AnUpdater(app);
+        await updater.Started();
+        await updater.Step("Building the server and the runner", 2, 5);
+        var reached = StepReachedAt(app);
+
+        var state = (await UpdatesAs(alex)).GetProperty("state");
+
+        Assert.Equal(reached, state.GetProperty("stepAt").GetInt64());
+    }
+
+    static long StepReachedAt(TestApp app)
+    {
+        using var c = app.Sql();
+        return Dapper.SqlMapper.ExecuteScalar<long>(c, "SELECT occurred_at FROM events WHERE type='UpdateStepReached'");
+    }
+
+    [Fact]
+    public async Task Updates_AStepOfAnUpdateWhoseStartNeverArrived_ShowsItUpdating()
+    {
+        using var app = AServer();
+        var alex = await app.Setup();
+        var updater = new AnUpdater(app);
+
+        await updater.Step("Building the sandbox image", 3, 5);
+
+        var state = (await UpdatesAs(alex)).GetProperty("state");
+        Assert.Equal(("updating", "Building the sandbox image"), (state.GetProperty("kind").GetString(), state.GetProperty("step").GetString()));
+    }
+
+    [Fact]
+    public async Task Updates_AnUpdateThatFailedAfterItsSteps_IsOneUpdate()
+    {
+        using var app = AServer();
+        var alex = await app.Setup();
+        var updater = new AnUpdater(app);
+        await updater.Started();
+        await updater.Step("Building the web app", 1, 5);
+        await updater.Step("Building the sandbox image", 3, 5);
+        await updater.Failed();
+
+        var recent = (await UpdatesAs(alex)).GetProperty("recent").EnumerateArray().Select(u => u.GetProperty("outcome").GetString());
+
+        Assert.Equal(["failed"], recent);
+    }
+
+    [Fact]
     public async Task Updates_AfterTwoFailedUpdates_SaysFailingWithTwoTries()
     {
         using var app = AServer();

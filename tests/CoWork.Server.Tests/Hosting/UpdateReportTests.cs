@@ -116,6 +116,51 @@ public class UpdateReportTests
     }
 
     [Fact]
+    public async Task ReportStep_WithANumberButNotHowManySteps_IsRefused()
+    {
+        using var app = AServer();
+
+        var r = await new AnUpdater(app).Send(new { report = "step", from = AnUpdater.Running, to = AnUpdater.Next, step = "Building the web app", number = 1 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+    }
+
+    [Fact]
+    public async Task ReportStep_NumberedPastHowManySteps_IsRefused()
+    {
+        using var app = AServer();
+
+        var r = await new AnUpdater(app).Send(new { report = "step", from = AnUpdater.Running, to = AnUpdater.Next, step = "Building the web app", number = 6, of = 5 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+    }
+
+    [Fact]
+    public async Task ReportStep_OfAnUpdateThatStarted_RecordsUpdateStepReached()
+    {
+        using var app = AServer();
+        var updater = new AnUpdater(app);
+        await updater.Started();
+
+        var r = await updater.Step("Building the server and the runner", 2, 5);
+
+        Assert.Equal(["UpdateStepReached"], r.GetProperty("recorded").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    [Fact]
+    public async Task ReportStep_TheStepTheUpdateIsAlreadyOn_RecordsNothing()
+    {
+        using var app = AServer();
+        var updater = new AnUpdater(app);
+        await updater.Started();
+        await updater.Step("Building the server and the runner", 2, 5);
+
+        var r = await updater.Step("Building the server and the runner", 2, 5);
+
+        Assert.Empty(r.GetProperty("recorded").EnumerateArray());
+    }
+
+    [Fact]
     public async Task ReportWhatMainHas_ThatRecordsSomething_TellsTheBrowsers()
     {
         using var app = AServer();

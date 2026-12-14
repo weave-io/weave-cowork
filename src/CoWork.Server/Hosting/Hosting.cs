@@ -8,7 +8,7 @@ namespace CoWork.Server;
 /// <see cref="Stream"/>. <b>Start server</b> is the server reporting on itself: ServerVersionChanged when it starts on a version the stream didn't
 /// last record. The rest come from the updater (<see cref="UpdaterProtocol"/>): <b>Report how the updater is set up</b> (UpdaterSetUp) and
 /// <b>Report what main has</b> (NewerVersionsSeen), each recorded only when it changed, so a check every few minutes doesn't fill the stream;
-/// and <b>Report update</b> (UpdateStarted, ServerUpdated, UpdateFailed). The server never updates itself, and names no git host.
+/// and <b>Report update</b> (UpdateStarted, UpdateStepReached as it goes, ServerUpdated, UpdateFailed). The server never updates itself, and names no git host.
 /// </summary>
 public static partial class Hosting
 {
@@ -66,6 +66,14 @@ public static partial class Hosting
             }
             case UpdaterProtocol.Started:
                 return [new NewEvent(Stream, "UpdateStarted", new { from = Commit(r.From), to = Commit(r.To), step = Text(r.Step, 200) })];
+            case UpdaterProtocol.Step:
+            {
+                var (to, step) = (Commit(r.To), Text(r.Step, 200));
+                var now = d.Query<(string? Step, long? Number)>("SELECT step, step_number FROM hosting_updates WHERE outcome IS NULL AND to_commit=@to ORDER BY id DESC LIMIT 1",
+                    new { to }).FirstOrDefault();
+                if (now.Step == step && now.Number == r.Number) return [];        // the step it's on, said again
+                return [new NewEvent(Stream, "UpdateStepReached", new { from = Commit(r.From), to, step, number = r.Number, of = r.Of })];
+            }
             case UpdaterProtocol.Updated:
                 return [new NewEvent(Stream, "ServerUpdated", new { from = Commit(r.From), to = Commit(r.To), took = r.Took })];
             default:
@@ -91,13 +99,24 @@ public static partial class Hosting
                 if (r.Behind is not >= 0 || r.Passed is not >= 0) return "Say how many commits the server is behind (behind) and how many of them passed their checks (passed).";
                 if (r.Passed > r.Behind) return "passed can't be more than behind.";
                 return BadCommit(r.Newest, "newest");
+            case UpdaterProtocol.Step:
+                if (string.IsNullOrWhiteSpace(r.Step)) return "Say which step it reached (step).";
+                if (r.Number is null != r.Of is null) return "Say both the step's number and how many steps there are (number, of), or neither.";
+                if (r.Number < 1 || r.Number > r.Of) return "number is from 1 to of.";
+                return CheckUpdate(r);
             case UpdaterProtocol.Started or UpdaterProtocol.Updated or UpdaterProtocol.Failed:
-                if (string.IsNullOrWhiteSpace(r.To)) return "Say which version it updates to (to).";
-                if (r.Took is < 0) return "took is in seconds, from 0.";
-                return BadCommit(r.To, "to") ?? BadCommit(r.From, "from");
+                return CheckUpdate(r);
             default:
-                return $"report is one of {UpdaterProtocol.SetUp}, {UpdaterProtocol.Main}, {UpdaterProtocol.Started}, {UpdaterProtocol.Updated} or {UpdaterProtocol.Failed}.";
+                return $"report is one of {UpdaterProtocol.SetUp}, {UpdaterProtocol.Main}, {UpdaterProtocol.Started}, {UpdaterProtocol.Step}, {UpdaterProtocol.Updated} or {UpdaterProtocol.Failed}.";
         }
+    }
+
+    /// <summary>What every report about one update needs: the version it updates to, and commit ids that are commit ids.</summary>
+    static string? CheckUpdate(UpdateReport r)
+    {
+        if (string.IsNullOrWhiteSpace(r.To)) return "Say which version it updates to (to).";
+        if (r.Took is < 0) return "took is in seconds, from 0.";
+        return BadCommit(r.To, "to") ?? BadCommit(r.From, "from");
     }
 
     static string? BadCommit(string? s, string field) => s is null || CommitId().IsMatch(s.Trim()) ? null : $"{field} is a commit id.";

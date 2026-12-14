@@ -27,14 +27,10 @@ public sealed class HostingProjection : IInlineProjection
                     new { behind = e.LongOrNull("behind"), passed = e.LongOrNull("passed"), newest = e.Str("newest"), at = e.OccurredAt });
                 break;
             case "UpdateStarted":
-                if (x.Scalar<long?>("SELECT id FROM hosting_updates WHERE outcome IS NULL AND to_commit=@to ORDER BY id DESC LIMIT 1", new { to = e.Str("to") }) is { } same)
-                {
-                    x.Execute("UPDATE hosting_updates SET step=COALESCE(@step, step) WHERE id=@same", new { same, step = e.Str("step") });   // the same update, said again
-                    break;
-                }
-                x.Execute("UPDATE hosting_updates SET outcome='unfinished' WHERE outcome IS NULL");          // one that never said how it ended
-                x.Execute("INSERT INTO hosting_updates(id, from_commit, to_commit, step, started_at) VALUES (@id, @from, @to, @step, @at)",
-                    new { id = e.Position, from = e.Str("from"), to = e.Str("to"), step = e.Str("step"), at = e.OccurredAt });
+                Begin(x, e, onIt: "step=COALESCE(@step, step), step_number=NULL, step_of=NULL, step_at=@at");   // the same update, said again
+                break;
+            case "UpdateStepReached":           // the step it's on, with since when; an update whose start never reached the server begins here
+                Begin(x, e, onIt: "step=@step, step_number=@number, step_of=@of, step_at=@at");
                 break;
             case "ServerUpdated":
                 End(x, e, "updated", new { took = e.LongOrNull("took") }, "took=@took");
@@ -46,6 +42,22 @@ public sealed class HostingProjection : IInlineProjection
                 x.Execute("UPDATE hosting SET failing_since=COALESCE(failing_since, @at), tries=tries+1 WHERE id=1", new { at = e.OccurredAt });
                 break;
         }
+    }
+
+    /// <summary>The update to that version that is still running gets <paramref name="onIt"/>; without one, a new update begins, and one that
+    /// never said how it ended is marked unfinished.</summary>
+    static void Begin(ProjectionContext x, StoredEvent e, string onIt)
+    {
+        var args = new { from = e.Str("from"), to = e.Str("to"), step = e.Str("step"), number = e.LongOrNull("number"), of = e.LongOrNull("of"), at = e.OccurredAt, id = e.Position };
+        var open = x.Scalar<long?>("SELECT id FROM hosting_updates WHERE outcome IS NULL AND to_commit=@to ORDER BY id DESC LIMIT 1", args);
+        if (open is null)
+        {
+            x.Execute("UPDATE hosting_updates SET outcome='unfinished' WHERE outcome IS NULL");
+            x.Execute("INSERT INTO hosting_updates(id, from_commit, to_commit, started_at) VALUES (@id, @from, @to, @at)", args);
+        }
+        var set = new Dapper.DynamicParameters(args);
+        set.Add("open", open ?? e.Position);
+        x.Execute($"UPDATE hosting_updates SET {onIt} WHERE id=@open", set);
     }
 
     static long? Healthy(StoredEvent e) => e.Data.TryGetProperty("healthy", out var h) && h.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False

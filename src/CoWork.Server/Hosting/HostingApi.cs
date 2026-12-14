@@ -44,7 +44,7 @@ public static class HostingApi
         long? Automatic, string? TurnOnCommand, string? LogsCommand, long? Behind, long? Passed, string? Newest, long? MainSeenAt, long? FailingSince, long Tries);
 
     sealed record UpdateRow(long Id, string? FromCommit, string? ToCommit, string? Outcome, string? Step, string? Output, long? WentBack, long? Healthy,
-        long? StartedAt, long? EndedAt, long? Took);
+        long? StartedAt, long? EndedAt, long? Took, long? StepNumber, long? StepOf, long? StepAt);
 
     static HostingRow? Row(SqliteConnection c) => c.QueryFirstOrDefault<HostingRow>(@"SELECT version_commit AS VersionCommit, running_since AS RunningSince,
         updater AS Updater, machine AS Machine, follows AS Follows, every_minutes AS EveryMinutes, automatic AS Automatic, turn_on_command AS TurnOnCommand,
@@ -58,7 +58,8 @@ public static class HostingApi
     };
 
     /// <summary>
-    /// The Updates view: which version runs and since when, the updater and when it last reported, the state, and the recent updates. The state
+    /// The Updates view: which version runs and since when, the updater and when it last reported, the state (while an update runs, the step
+    /// it's on, its number out of how many and since when), and the recent updates. The state
     /// is one of: <c>none</c> (no updater reports), <c>updating</c>, <c>failing</c>, <c>off</c> (automatic updates off), <c>behind</c> and
     /// <c>up-to-date</c>, in that order when several hold.
     /// </summary>
@@ -67,14 +68,19 @@ public static class HostingApi
         var row = Row(c);
         var heard = c.ExecuteScalar<long?>("SELECT at FROM updater_heard WHERE id=1");
         var recent = c.Query<UpdateRow>(@"SELECT id AS Id, from_commit AS FromCommit, to_commit AS ToCommit, outcome AS Outcome, step AS Step, output AS Output,
-            went_back AS WentBack, healthy AS Healthy, started_at AS StartedAt, ended_at AS EndedAt, took AS Took FROM hosting_updates ORDER BY id DESC LIMIT 5").ToList();
+            went_back AS WentBack, healthy AS Healthy, started_at AS StartedAt, ended_at AS EndedAt, took AS Took, step_number AS StepNumber, step_of AS StepOf,
+            step_at AS StepAt FROM hosting_updates ORDER BY id DESC LIMIT 5").ToList();
         var total = c.ExecuteScalar<long>("SELECT COUNT(*) FROM hosting_updates");
         var running = recent.FirstOrDefault() is { Outcome: null, StartedAt: { } at } open && now - at < (long)UpdatingAtMost.TotalMilliseconds ? open : null;
         var lastFailed = recent.FirstOrDefault(u => u.Outcome == "failed");
 
         object state =
             heard is null && row?.Updater is null && total == 0 ? new { kind = "none" }
-            : running is not null ? new { kind = "updating", to = running.ToCommit, step = running.Step, startedAt = running.StartedAt }
+            : running is not null ? new
+            {
+                kind = "updating", to = running.ToCommit, step = running.Step, number = running.StepNumber, of = running.StepOf,
+                stepAt = running.StepAt ?? running.StartedAt, startedAt = running.StartedAt,
+            }
             : row is { Tries: > 0 } ? new { kind = "failing", since = row.FailingSince, tries = row.Tries, last = lastFailed is null ? null : UpdateDto(lastFailed) }
             : row?.Automatic == 0 ? new { kind = "off", behind = row.Behind, passed = row.Passed }
             : row is { Behind: > 0 } ? new { kind = "behind", behind = row.Behind, passed = row.Passed, newest = row.Newest }
