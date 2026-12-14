@@ -27,6 +27,11 @@ public sealed class HostingProjection : IInlineProjection
                     new { behind = e.LongOrNull("behind"), passed = e.LongOrNull("passed"), newest = e.Str("newest"), at = e.OccurredAt });
                 break;
             case "UpdateStarted":
+                if (x.Scalar<long?>("SELECT id FROM hosting_updates WHERE outcome IS NULL AND to_commit=@to ORDER BY id DESC LIMIT 1", new { to = e.Str("to") }) is { } same)
+                {
+                    x.Execute("UPDATE hosting_updates SET step=COALESCE(@step, step) WHERE id=@same", new { same, step = e.Str("step") });   // the same update, said again
+                    break;
+                }
                 x.Execute("UPDATE hosting_updates SET outcome='unfinished' WHERE outcome IS NULL");          // one that never said how it ended
                 x.Execute("INSERT INTO hosting_updates(id, from_commit, to_commit, step, started_at) VALUES (@id, @from, @to, @step, @at)",
                     new { id = e.Position, from = e.Str("from"), to = e.Str("to"), step = e.Str("step"), at = e.OccurredAt });

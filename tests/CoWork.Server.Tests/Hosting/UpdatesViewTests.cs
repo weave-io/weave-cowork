@@ -118,6 +118,22 @@ public class UpdatesViewTests
     }
 
     [Fact]
+    public async Task Updates_AnUpdateSaidToStartTwice_IsOneUpdate()
+    {
+        using var app = AServer();
+        var alex = await app.Setup();
+        var updater = new AnUpdater(app);
+        await updater.SetUp();
+        await updater.Started(to: AnUpdater.Next);
+        await updater.Started(to: AnUpdater.Next);
+        await updater.Failed(to: AnUpdater.Next);
+
+        var recent = (await UpdatesAs(alex)).GetProperty("recent").EnumerateArray().Select(u => u.GetProperty("outcome").GetString());
+
+        Assert.Equal(["failed"], recent);
+    }
+
+    [Fact]
     public async Task Updates_RecentUpdates_EndWithHowEachEndedNewestFirst()
     {
         using var app = AServer();
