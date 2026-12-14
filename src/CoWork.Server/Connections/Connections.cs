@@ -40,7 +40,8 @@ public static class Connections
                 var (resources, error) = kind is null ? (null, "This server doesn't know this kind of connection any more.") : await reach.Get(c, kind, con, ctx.RequestAborted);
                 rows.Add(new
                 {
-                    id = con.Id, kind = con.Kind, kindName = kind?.Name ?? con.Kind, account = con.Account, addedAt = con.AddedAt,
+                    id = con.Id, kind = con.Kind, kindName = kind?.Name ?? con.Kind, group = kind?.Group, account = con.Account, addedAt = con.AddedAt,
+                    summary = kind?.Summary(con), noun = kind is null ? null : resources?.Count == 1 ? kind.ResourceNoun.One : kind.ResourceNoun.Many,
                     addedBy = con.AddedBy is { } by ? c.ExecuteScalar<string?>("SELECT display_name FROM members WHERE id=@by", new { by }) : null,
                     reaches = resources?.Count, error,
                 });
@@ -50,6 +51,7 @@ public static class Connections
                 kinds = kinds.All.Select(k => new
                 {
                     id = k.Id, name = k.Name, group = k.Group, description = k.Description, setUp = kinds.Setup(c, k) is { Secret: not null },
+                    setupNote = k.SetupNote,
                     fields = k.SetupFields.Select(f => new { id = f.Id, label = f.Label, hint = f.Hint, secret = f.Secret, multiline = f.Multiline }),
                 }),
                 connections = rows,
@@ -85,10 +87,10 @@ public static class Connections
             if (kinds.Find(kind) is not { } k) return Err(404, "There's no such kind of connection.");
             if (kinds.Setup(c, k) is not { Secret: not null } setup) return Err(400, $"Set {k.Name} up first.");
             var state = States(dp).Protect($"{k.Id}|{me}", TimeSpan.FromMinutes(30));
-            return Results.Redirect(k.ConnectUrl(setup, state));
+            return Results.Redirect(k.ConnectUrl(setup, state, CallbackUrl(ctx)));
         });
 
-        api.MapGet("/callback", async (HttpContext ctx, Db db, IEventStore store, ConnectionKinds kinds, IDataProtectionProvider dp, ILogger<ConnectionKinds> log) =>
+        api.MapGet("/callback", async (HttpContext ctx, Db db, IEventStore store, ConnectionKinds kinds, ConnectionSecrets connectionSecrets, IDataProtectionProvider dp, ILogger<ConnectionKinds> log) =>
         {
             var me = Me(ctx);
             static IResult Back(string query) => Results.Redirect("/?" + query);
@@ -107,7 +109,9 @@ public static class Connections
                 k = found; setup = s;
             }
             ConnectedAccount account;
-            try { account = await k.CompleteAsync(setup, ctx.Request.Query.ToDictionary(q => q.Key, q => q.Value.ToString()), ctx.RequestAborted); }
+            var callback = ctx.Request.Query.ToDictionary(q => q.Key, q => q.Value.ToString());
+            callback["redirect_uri"] = CallbackUrl(ctx);           // a kind that exchanges a code says where the code was sent
+            try { account = await k.CompleteAsync(setup, callback, ctx.RequestAborted); }
             catch (ConnectionException e)
             {
                 log.LogWarning("connecting {Kind} didn't finish: {Message}", k.Name, e.Message);
@@ -116,9 +120,15 @@ public static class Connections
             store.Append(d =>
             {
                 // the same account connected again is the connection it already is
-                if (d.Scalar<int>("SELECT COUNT(*) FROM connections WHERE kind=@kind AND external_id=@ext AND removed_at IS NULL", new { kind = k.Id, ext = account.ExternalId }) > 0)
+                // (connecting it again replaced its secret in the service, so the new one is kept)
+                if (d.Scalar<long?>("SELECT id FROM connections WHERE kind=@kind AND external_id=@ext AND removed_at IS NULL", new { kind = k.Id, ext = account.ExternalId }) is { } existing)
+                {
+                    if (account.Secret is { } again) ServerSecrets.Write(d, ConnectionKinds.ConnectionSecretKey(existing), connectionSecrets.Protect(existing, again));
                     return Array.Empty<NewEvent>();
+                }
                 var id = d.NextId("connections");
+                // the connection's own secret (a refresh token), encrypted, in the same commit and never in the event
+                if (account.Secret is { } secret) ServerSecrets.Write(d, ConnectionKinds.ConnectionSecretKey(id), connectionSecrets.Protect(id, secret));
                 return new[] { new NewEvent($"connection-{id}", "ConnectionAdded", new { connectionId = id, kind = k.Id, account = account.Account, externalId = account.ExternalId }, me) };
             });
             return Back("connected=" + Uri.EscapeDataString(k.Name));
@@ -153,6 +163,7 @@ public static class Connections
             store.Append(d =>
             {
                 found = d.Scalar<int>("SELECT COUNT(*) FROM connections WHERE id=@id AND removed_at IS NULL", new { id }) > 0;
+                if (found) ServerSecrets.Remove(d, ConnectionKinds.ConnectionSecretKey(id));     // its refresh token goes with it
                 return found ? new[] { new NewEvent($"connection-{id}", "ConnectionRemoved", new { connectionId = id }, me) } : Array.Empty<NewEvent>();
             });
             reach.Forget(id); broker.Forget(id);

@@ -16,11 +16,14 @@ public sealed record KindField(string Id, string Label, string Hint, bool Secret
 /// <summary>What an admin set up for a kind: its settings, and its secret (read from <see cref="ServerSecrets"/>; null when it can't be read).</summary>
 public sealed record KindSetup(string Kind, IReadOnlyDictionary<string, string> Settings, string? Secret);
 
-/// <summary>The account a connect page connected: its name in the service (lumen-labs) and the service's id for it (an installation's).</summary>
-public sealed record ConnectedAccount(string Account, string ExternalId);
+/// <summary>The account a connect page connected: its name in the service (lumen-labs) and the service's id for it (an installation's, a
+/// workspace's). <see cref="Secret"/> is the connection's own secret when the kind keeps one (a refresh token): it goes to
+/// <see cref="ConnectionSecrets"/>, encrypted, and never into an event.</summary>
+public sealed record ConnectedAccount(string Account, string ExternalId, string? Secret = null);
 
-/// <summary>One thing a connection reaches: for a git host, a repository (<c>lumen-labs/checkout-app</c>) and its default branch.</summary>
-public sealed record Resource(string Id, string Name, string? DefaultBranch, bool Private);
+/// <summary>One thing a connection reaches: for a git host, a repository (<c>lumen-labs/checkout-app</c>) and its default branch; for a tool, one
+/// of its resources (a Linear team: its id, its name, and the <see cref="Key"/> its issue identifiers start with, LUM in LUM-142).</summary>
+public sealed record Resource(string Id, string Name, string? DefaultBranch, bool Private, string? Key = null);
 
 /// <summary>Read or write. Write includes read.</summary>
 public enum AccessLevel { Read, Write }
@@ -44,6 +47,46 @@ public sealed class ConnectionRow
     public long? RemovedAt { get; set; }
 }
 
+/// <summary>A tool call as the tool gateway sees it: the tool's name, its arguments, and what the tool's own server says of it
+/// (<c>readOnlyHint</c>, when it says anything).</summary>
+public sealed record ToolCall(string Tool, System.Text.Json.Nodes.JsonObject Arguments, bool? ReadOnlyHint = null);
+
+/// <summary>What a tool call touches, as its kind reads it: the resources it names as the call wrote them (a team's key, name or id; LUM from
+/// LUM-142), whether it writes, and whether it names something the kind can't place (an issue by its internal id), so it can't tell which
+/// resource it is in.</summary>
+public sealed record ToolCallScope(IReadOnlyList<string> Named, bool Writes, bool Unclear = false);
+
+/// <summary>What a tool's result showed, after the gateway left out what the task may not read: the text, how many items were left out, and
+/// the resources a whole result was about when it was about one the task can't read (asking for it is then the answer).</summary>
+public sealed record FilteredResult(string Text, int LeftOut, IReadOnlyList<string> RefusedFor);
+
+/// <summary>
+/// A connection kind for a tool with a hosted MCP server (the tool gateway's side of a kind). Each tool's kind knows how its calls name a
+/// resource (decided 14 December 2026: tool scope is per resource, a Linear team, enforced by each tool's connection kind), which calls write,
+/// which text fields say who asked, and how its results name resources, so the gateway can check each call against the task's access.
+/// </summary>
+public interface IToolKind : IConnectionKind
+{
+    /// <summary>The tool's own hosted MCP server.</summary>
+    Uri McpUrl { get; }
+    /// <summary>A token for the connection, as the company (an app acting as itself), for the MCP server's <c>Authorization: Bearer</c>.
+    /// <paramref name="renew"/>: the last one was refused, so get a new one.</summary>
+    Task<ShortLivedCredential> TokenAsync(KindSetup setup, ConnectionRow connection, bool renew, CancellationToken ct);
+    /// <summary>What the call touches: the resources it names and whether it writes (the tool's <c>readOnlyHint</c> first, else the kind's list).</summary>
+    ToolCallScope Scope(ToolCall call);
+    /// <summary>The resource a call's name for it means (a key, a name, an id), among what the connection reaches; null when none.</summary>
+    Resource? Resolve(string named, IReadOnlyList<Resource> reach);
+    /// <summary>The call's arguments with <paramref name="line"/> (who asked) added to the text fields the kind knows people read (a comment's
+    /// body, a new issue's description); unchanged for any other call.</summary>
+    System.Text.Json.Nodes.JsonObject Attribute(ToolCall call, string line);
+    /// <summary>What the call would do, for an ask's title: "comment on LUM-142".</summary>
+    string Describe(ToolCall call);
+    /// <summary>What the call did, for the thread's row: "Commented on LUM-142".</summary>
+    string Done(ToolCall call);
+    /// <summary>A result's text with what names a resource the task may not read left out (<paramref name="mayRead"/> takes a resource's id).</summary>
+    FilteredResult Filter(string text, IReadOnlyList<Resource> reach, Func<string, bool> mayRead);
+}
+
 /// <summary>A kind of connection: one service, and how CoWork connects to it as the company.</summary>
 public interface IConnectionKind
 {
@@ -51,8 +94,15 @@ public interface IConnectionKind
     string Id { get; }
     /// <summary>Its name as people see it.</summary>
     string Name { get; }
-    /// <summary>What Connect a service lists it under: <c>repository-host</c> for a git host.</summary>
+    /// <summary>What Connect a service lists it under: <c>repository-host</c> for a git host, <c>tool</c> for a tool with a hosted MCP server.</summary>
     string Group { get; }
+    /// <summary>What one thing it reaches is called, singular and plural: repository, team.</summary>
+    (string One, string Many) ResourceNoun { get; }
+    /// <summary>What an admin does in the service before setting the kind up, in a sentence; <c>{callback}</c> stands for the server's connect
+    /// callback address, which the service has to know.</summary>
+    string SetupNote { get; }
+    /// <summary>One line on a connection in the Connections dialog: what it is in the service and how it acts.</summary>
+    string Summary(ConnectionRow connection);
     /// <summary>One line on how it connects, under its name in Connect a service.</summary>
     string Description { get; }
     /// <summary>For a git host kind: the host agents' repository addresses name (they clone <c>https://{GitHost}/owner/repo</c>, and the git
@@ -62,9 +112,9 @@ public interface IConnectionKind
     IReadOnlyList<KindField> SetupFields { get; }
     /// <summary>Why these settings won't do, or null.</summary>
     string? CheckSetup(IReadOnlyDictionary<string, string> settings, string? secret);
-    /// <summary>Where an admin's browser goes to connect the company's account; the service sends it back to the connect callback with
-    /// <paramref name="state"/>.</summary>
-    string ConnectUrl(KindSetup setup, string state);
+    /// <summary>Where an admin's browser goes to connect the company's account; the service sends it back to the connect callback,
+    /// <paramref name="callback"/>, with <paramref name="state"/>.</summary>
+    string ConnectUrl(KindSetup setup, string state, string callback);
     /// <summary>The account the service connected, from what it sent the connect callback.</summary>
     Task<ConnectedAccount> CompleteAsync(KindSetup setup, IReadOnlyDictionary<string, string> callback, CancellationToken ct);
     /// <summary>What the connection reaches now (a query: no events).</summary>
@@ -87,6 +137,8 @@ public sealed class ConnectionKinds(IEnumerable<IConnectionKind> kinds, ServerSe
 
     /// <summary>Where the kind's secret is kept in <see cref="ServerSecrets"/>.</summary>
     public static string SecretKey(string kind) => $"connection_kind_{kind}";
+    /// <summary>Where a connection's own secret (a refresh token) is kept in <see cref="ServerSecrets"/>.</summary>
+    public static string ConnectionSecretKey(long connectionId) => $"connection_{connectionId}";
 
     /// <summary>What an admin set up for the kind, or null when nobody has yet.</summary>
     public KindSetup? Setup(SqliteConnection c, IConnectionKind kind)
