@@ -57,6 +57,7 @@ public sealed class PoolLink : IAsyncDisposable
     private readonly HubConnection _hub;
     private readonly string _key;                 // <server id>-p<pool id>: names and labels are unique per server and pool
     private readonly string _root;
+    private readonly string _sockets;            // each sandbox's socket folder is in here: short, because a socket's path has a length limit
     private readonly string _podman;
     private readonly string _systemdRun;
     private readonly SandboxRuntime _runtime;
@@ -68,11 +69,13 @@ public sealed class PoolLink : IAsyncDisposable
     public event Action? Revoked;
     public Action<string> Log = Console.WriteLine;
 
-    public PoolLink(SavedPool pool, string dataRoot, SandboxRuntime runtime, string podman = "podman", string systemdRun = "systemd-run")
+    /// <param name="runtimeDir">The user's runtime folder (XDG_RUNTIME_DIR), where the sandboxes' sockets go; without one they go under the data folder.</param>
+    public PoolLink(SavedPool pool, string dataRoot, SandboxRuntime runtime, string podman = "podman", string systemdRun = "systemd-run", string? runtimeDir = null)
     {
         _pool = pool; _podman = podman; _runtime = runtime; _systemdRun = systemdRun;
         _key = $"{(string.IsNullOrEmpty(pool.ServerId) ? Hash8(pool.Server.TrimEnd('/')) : Safe(pool.ServerId)[..Math.Min(8, pool.ServerId.Length)])}-p{pool.PoolId}";
         _root = Path.Combine(dataRoot, "pools", _key);
+        _sockets = runtimeDir is { Length: > 0 } run && Path.IsPathRooted(run) && Directory.Exists(run) ? Path.Combine(run, "cowork-runner", _key) : Path.Combine(_root, "sockets");
         _hub = new HubConnectionBuilder()
             .WithUrl(pool.Server.TrimEnd('/') + "/hubs/pool", o => o.Headers["Authorization"] = "Bearer " + pool.Token)
             .WithAutomaticReconnect(new Backoff())
@@ -94,6 +97,22 @@ public sealed class PoolLink : IAsyncDisposable
 
     public string Key => _key;
 
+    /// <summary>The folder a sandbox's sockets are in (mounted into it at /run/cowork).</summary>
+    public string SocketFolderOf(string sandboxId) => Path.Combine(_sockets, sandboxId);
+
+    /// <summary>Why this pool can't start sandboxes here, or null: a socket's path has a length limit (108 bytes on Linux), and the sockets'
+    /// folder is too long for it, for a sandbox id of up to ten digits (sb-9999999999).</summary>
+    public string? WhySandboxesCantStart()
+    {
+        var longest = Path.Combine(SocketFolderOf("sb-9999999999"), EgressProxy.ServerSocket);
+        try { _ = new System.Net.Sockets.UnixDomainSocketEndPoint(longest); return null; }
+        catch (ArgumentOutOfRangeException)
+        {
+            return $"its sandboxes' sockets would go in {_sockets}, too long a path for a socket ({longest.Length} characters with a sandbox's folder "
+                 + "and the socket's name; at most 107). Run the pool with XDG_RUNTIME_DIR set (a systemd user session sets it), or set COWORK_RUNNER_DATA to a shorter folder.";
+        }
+    }
+
     public async Task<bool> ConnectAsync(CancellationToken ct)
     {
         var delay = 1;
@@ -102,7 +121,7 @@ public sealed class PoolLink : IAsyncDisposable
             try
             {
                 await _hub.StartAsync(ct);
-                Log($"[{_pool.Name}] connected to {_pool.Server}: {_pool.Slots} slots, {_pool.MemoryMb} MB each, {Isolation}; labels cowork.pool={_key}; data in {_root}");
+                Log($"[{_pool.Name}] connected to {_pool.Server}: {_pool.Slots} slots, {_pool.MemoryMb} MB each, {Isolation}; labels cowork.pool={_key}; data in {_root}; sockets in {_sockets}");
                 await Hello();
                 _ = Task.Run(() => Watch(_stop.Token));
                 return true;
@@ -410,7 +429,9 @@ public sealed class PoolLink : IAsyncDisposable
     private async Task<EgressProxy> OpenWay(SandboxSpec s)
     {
         await CloseWay(s.SandboxId);
-        var p = new EgressProxy(Path.Combine(_root, "sockets", s.SandboxId), _pool.Server, s.ThreadToken, Hosts(s),
+        // the sandbox's own folder is open to its user (it connects to the sockets); this one keeps every other user out
+        if (!OperatingSystem.IsWindows()) { Directory.CreateDirectory(_sockets, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); OwnerOnly.Close(_sockets); }
+        var p = new EgressProxy(SocketFolderOf(s.SandboxId), _pool.Server, s.ThreadToken, Hosts(s),
             (host, port) => Reported(new EgressRefusal(s.SandboxId, host, port))) { Log = m => Log($"[{_pool.Name}] {s.SandboxId}: {m}") };
         _proxies[s.SandboxId] = p;          // before it starts, so a start that fails is closed with the rest
         await p.Start();

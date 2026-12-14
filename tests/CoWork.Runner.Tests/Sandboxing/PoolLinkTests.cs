@@ -105,6 +105,60 @@ public class PoolLinkTests : IAsyncDisposable
         Assert.Equal((SandboxStates.Running, (string?)null), (report.State, report.Reason));
     }
 
+    // ---- where the sandboxes' sockets go ----
+
+    [Fact]
+    public async Task Create_WithTheDataFolderOnALongPath_ReportsItRunning()
+    {
+        await APoolConnectedToTheServer(dataRoot: ALongDataFolder(), runtimeDir: ARuntimeFolder());
+
+        await Send(new CreateSandbox(ASpec("sb-7", token: "first-token")));
+        var report = await _heard.NextReport();
+
+        Assert.Equal((SandboxStates.Running, (string?)null), (report.State, report.Reason));
+    }
+
+    [Fact]
+    public async Task Create_WithARuntimeFolder_MountsTheSandboxsSocketsFromIt()
+    {
+        var pool = await APoolConnectedToTheServer(runtimeDir: ARuntimeFolder());
+
+        await Send(new CreateSandbox(ASpec("sb-7", token: "first-token")));
+        await _heard.NextReport();
+
+        Assert.Contains($"-v {Path.Combine(ARuntimeFolder(), "cowork-runner", pool.Key, "sb-7")}:/run/cowork:ro", ContainerArgsOf(pool, "sb-7"));
+    }
+
+    [Fact]
+    public async Task Create_WithARuntimeFolder_KeepsTheSocketsFolderToThePoolsOwner()
+    {
+        var pool = await APoolConnectedToTheServer(runtimeDir: ARuntimeFolder());
+
+        await Send(new CreateSandbox(ASpec("sb-7", token: "first-token")));
+        await _heard.NextReport();
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(Path.Combine(ARuntimeFolder(), "cowork-runner", pool.Key)));
+    }
+
+    [Fact]
+    public void WhySandboxesCantStart_WithTheDataFolderOnALongPathAndNoRuntimeFolder_SaysToShortenIt()
+    {
+        var pool = APool(dataRoot: ALongDataFolder(), runtimeDir: null);
+
+        var why = pool.WhySandboxesCantStart();
+
+        Assert.Contains("too long a path for a socket", why);
+        Assert.Contains("COWORK_RUNNER_DATA", why);
+    }
+
+    [Fact]
+    public void WhySandboxesCantStart_WithTheDataFolderOnALongPathAndARuntimeFolder_IsNothing()
+    {
+        var pool = APool(dataRoot: ALongDataFolder(), runtimeDir: ARuntimeFolder());
+
+        Assert.Null(pool.WhySandboxesCantStart());
+    }
+
     // ---- the runtime (access on demand, decision 9) ----
 
     [Fact]
@@ -242,7 +296,7 @@ public class PoolLinkTests : IAsyncDisposable
     }
 
     /// <summary>pool-01 connected to the stand-in server, its sandboxes on <paramref name="runtime"/> (gVisor, the default, unless a test says).</summary>
-    async Task<PoolLink> APoolConnectedToTheServer(SandboxRuntime? runtime = null)
+    async Task<PoolLink> APoolConnectedToTheServer(SandboxRuntime? runtime = null, string? dataRoot = null, string? runtimeDir = null)
     {
         Directory.CreateDirectory(_dir);
         var b = WebApplication.CreateSlimBuilder();
@@ -255,12 +309,22 @@ public class PoolLinkTests : IAsyncDisposable
         await _server.StartAsync();
         var url = _server.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
 
-        _pool = new PoolLink(new SavedPool(url, 1, "pool-01", "pool-token", 2, 1500, "srv12345"), _dir, runtime ?? GVisor(), StandInPodman(), StandInSystemdRun()) { Log = _ => { } };
+        _pool = new PoolLink(new SavedPool(url, 1, "pool-01", "pool-token", 2, 1500, "srv12345"), dataRoot ?? _dir, runtime ?? GVisor(), StandInPodman(), StandInSystemdRun(), runtimeDir) { Log = _ => { } };
         Assert.True(await _pool.ConnectAsync(CancellationToken.None));
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         _hello = await _heard.Hellos.Reader.ReadAsync(cts.Token);
         return _pool;
     }
+
+    /// <summary>A data folder (COWORK_RUNNER_DATA) whose path is over 80 characters, as a long home folder or a custom one makes it.</summary>
+    string ALongDataFolder() => Path.Combine(_dir, "a-data-folder-on-a-long-path-as-a-long-home-folder-or-COWORK_RUNNER_DATA-makes");
+
+    /// <summary>The user's runtime folder (XDG_RUNTIME_DIR), short as /run/user/1000 is.</summary>
+    string ARuntimeFolder() => Directory.CreateDirectory(Path.Combine(_dir, "run")).FullName;
+
+    /// <summary>pool-01, not connected to anything.</summary>
+    PoolLink APool(string dataRoot, string? runtimeDir) =>
+        _pool = new PoolLink(new SavedPool("http://127.0.0.1:9", 1, "pool-01", "pool-token", 2, 1500, "srv12345"), dataRoot, GVisor(), runtimeDir: runtimeDir);
 
     string TheServerSocketOf(PoolLink pool, string sandboxId) => Path.Combine(_dir, "pools", pool.Key, "sockets", sandboxId, EgressProxy.ServerSocket);
 

@@ -59,6 +59,10 @@ How a sandbox runs under it, and why:
 - `--network=none` gives the sandbox a loopback only (the runner inside offers the pool's two sockets on it), and
   `--host-uds=open` lets it connect to those two sockets, mounted at `/run/cowork`; nothing else of the machine's is
   mounted.
+- The two sockets are in `$XDG_RUNTIME_DIR/cowork-runner/<pool>/<sandbox>/` on the pool's machine (the systemd user
+  session sets `XDG_RUNTIME_DIR`), in a folder only the pool's user can open. A socket's path has a length limit (108
+  bytes on Linux), so without `XDG_RUNTIME_DIR` they go under the pool's data folder (`COWORK_RUNNER_DATA`), and if that
+  path is too long the pool doesn't start: it says so and what to do (`[pool-01] not started: …`).
 - The short-lived containers that copy the repository into a thread's volume, and that look at the volume before it's
   deleted, run under gVisor too: both run git on files an agent could have written.
 
