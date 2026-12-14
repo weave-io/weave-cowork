@@ -32,6 +32,7 @@ builder.Services.AddSingleton<IInlineProjection, CanvasServiceProjection>();
 builder.Services.AddSingleton<IInlineProjection, ConnectionProjection>();
 builder.Services.AddSingleton<IInlineProjection, AccessProjection>();
 builder.Services.AddSingleton<IInlineProjection, ModelProviderProjection>();
+builder.Services.AddSingleton<IInlineProjection, HostingProjection>();
 builder.Services.AddSingleton<IEventStore, SqliteEventStore>();
 builder.Services.AddSingleton<IAsyncProjection, AuditProjection>();          // async projections: after the commit, from a checkpoint, rebuildable from zero
 builder.Services.AddSingleton<IAsyncProjection, UnreadProjection>();
@@ -64,6 +65,9 @@ var filesDir = builder.Configuration["COWORK_DATA"] ?? (builder.Configuration["C
 var keyRing = KeyRing.Path(builder.Configuration, filesDir);
 builder.Services.AddDataProtection().SetApplicationName("cowork").PersistKeysToFileSystem(KeyRing.Folder(keyRing));
 builder.Services.AddSingleton<ServerSecrets>();
+// the updater's own token: written to the data folder at start if missing, readable only by the server's user; the server keeps its hash (Hosting)
+builder.Services.AddSingleton(sp => new UpdaterToken(builder.Configuration["COWORK_UPDATER_TOKEN"] ?? Path.Combine(filesDir, CoWork.Contracts.UpdaterProtocol.TokenFile),
+    sp.GetRequiredService<ILogger<UpdaterToken>>()));
 // artifacts: the bytes under the data directory
 builder.Services.AddSingleton(ArtifactOptions.From(builder.Configuration, filesDir));
 builder.Services.AddSingleton<ArtifactStore>();
@@ -160,6 +164,7 @@ var app = builder.Build();
 app.Services.GetRequiredService<ServerSecrets>().OnStart(db, keyRing);
 // the artifact signing key is written, or closed to other users if an older build left it open, at start rather than on the first artifact
 app.Services.GetRequiredService<ArtifactSigner>();
+app.Services.GetRequiredService<UpdaterToken>();               // and so is the updater's token, so the updater can read it before its first report
 app.Services.GetRequiredService<WorkspaceCanvasesLive>();      // keeps workspace canvases live: it listens to the event store from the start
 app.Services.GetRequiredService<CanvasServices>();             // sends Open and Close to canvas services: it listens to the event store from the start
 if (!sso.Configured)
@@ -190,6 +195,9 @@ if (migrated.Any(m => m.EndsWith("005_views.sql")) && db.Open().Using(c => c.Exe
 // a server that had mentions refused before requests existed: those stay private lines and make no requests, once
 if (migrated.Any(m => m.EndsWith("020_mentions_that_cant_reach.sql")) && db.Open().Using(c => c.ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type IN ('WorkRefused', 'MentionUnreachable')") > 0))
     app.Services.GetRequiredService<IEventStore>().Append(new[] { new NewEvent("server", "RequestsBaselineSet", new { }) });
+
+// Start server (Hosting): the server says when it starts on a version it hasn't run before
+Hosting.StartServer(app.Services.GetRequiredService<IEventStore>(), app.Services.GetRequiredService<CoWork.Contracts.BuildVersion>());
 
 // a turn that started and never ended was cut off by a crash or a restart: the thread says so
 app.Services.GetRequiredService<Dispatcher>().RecoverInterruptedTurns();
@@ -258,6 +266,7 @@ Connections.Map(app);
 ProjectTools.Map(app);
 GitProxy.Map(app);
 ToolGateway.Map(app);
+HostingApi.Map(app);
 Api.Map(app);
 app.MapFallback(async ctx =>
 {

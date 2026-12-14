@@ -37,7 +37,7 @@ public static partial class Api
     static IResult Err(int status, string message) => Results.Json(new { error = message }, statusCode: status);
     /// <summary>A version as the web app reads it: the commit, its short form, and the commit's date in unix milliseconds (null when the build
     /// didn't know them).</summary>
-    static object VersionDto(BuildVersion v) => new { commit = v.Commit, shortCommit = v.ShortCommit, date = v.Date?.ToUnixTimeMilliseconds() };
+    internal static object VersionDto(BuildVersion v) => new { commit = v.Commit, shortCommit = v.ShortCommit, date = v.Date?.ToUnixTimeMilliseconds() };
 
     /// <summary>A request field that was renamed: a client still sending the old name is told the new one, rather than the field being
     /// dropped as unknown and the request going through without it. Null when the old name wasn't sent.</summary>
@@ -91,7 +91,8 @@ public static partial class Api
             var presence = voice.Snapshot().Where(kv => visible.Contains(kv.Key)).ToDictionary(kv => kv.Key.ToString(), kv => kv.Value);
             return Results.Ok(new { position, server = new { name = server, version = VersionDto(version) }, meId = me, isAdmin, members, channels, projects,
                 voice = new { enabled = vo.Enabled, url = vo.Url }, voicePresence = presence,
-                pools = Sandboxes.PoolNotice(c, isAdmin) });          // admins: pools offline, none online, threads waiting (null for everyone else)
+                pools = Sandboxes.PoolNotice(c, isAdmin),          // admins: pools offline, none online, threads waiting (null for everyone else)
+                updates = HostingApi.Trouble(c, isAdmin, version) });   // admins: updates failing since, still on, tries (null otherwise)
         });
 
         // ---- which version this server is (Hosting): for everyone signed in, never before sign-in ----

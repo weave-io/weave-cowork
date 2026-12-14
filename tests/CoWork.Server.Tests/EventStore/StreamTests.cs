@@ -91,7 +91,7 @@ public class StreamTests
         using var app = new TestApp(); await app.Setup();
         using var c = app.Sql();
 
-        var first = c.Query<string>("SELECT type FROM events ORDER BY position LIMIT 3");
+        var first = c.Query<string>("SELECT type FROM events WHERE stream_id<>'hosting' ORDER BY position LIMIT 3");      // not the server's own start (Hosting)
 
         Assert.Equal(new[] { "ServerSetUp", "PersonJoined", "ChannelCreated" }, first);
     }
@@ -102,7 +102,7 @@ public class StreamTests
         using var app = new TestApp(); var alex = await app.Setup();
         using var c = app.Sql();
 
-        var actors = c.Query<long?>("SELECT actor_id FROM events ORDER BY position LIMIT 3").ToList();
+        var actors = c.Query<long?>("SELECT actor_id FROM events WHERE stream_id<>'hosting' ORDER BY position LIMIT 3").ToList();
 
         Assert.All(actors, a => Assert.Equal(alex.Id, a));
     }
