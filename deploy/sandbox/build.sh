@@ -9,9 +9,10 @@
 # The runner is published self-contained for linux-x64.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
-BROWSER=0
-[ "${1:-}" = "--browser" ] && BROWSER=1
-TAG="${TAG:-cowork-sandbox-opencode:2.4.1$([ "$BROWSER" = 1 ] && echo -browser)}"
+BROWSER=0 SUFFIX=
+# an if, not `$([ … ] && echo …)`: that substitution exits 1 when the test is false, and set -e then ends the script silently
+if [ "${1:-}" = "--browser" ]; then BROWSER=1 SUFFIX=-browser; fi
+TAG="${TAG:-cowork-sandbox-opencode:2.4.1$SUFFIX}"
 CTX="${CTX:-$HOME/.cache/cowork-sandbox-build}"
 
 rm -rf "$CTX"; mkdir -p "$CTX/runner"
