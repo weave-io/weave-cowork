@@ -57,14 +57,16 @@ public sealed class CanvasActionProjection : IInlineProjection
 /// <summary>
 /// Run action, an automation (docs/architecture/event-model/canvas-service-action.html): it works through Actions to run and sends commands.
 /// An action declared with asks gets Raise ask; a denied one, or one whose canvas closed first, fails (Record action outcome); an allowed one
-/// gets Start action, and then goes to its kind: a built-in kind acts in-process, and what it answers is recorded. It wakes when the events its
+/// gets Start action, and then goes to its kind: a built-in kind acts in-process, and what it answers is recorded; a service kind's goes to its
+/// canvas service (<see cref="CanvasServices.Act"/>), whose Outcome is recorded when it comes, and waits while the service isn't connected. It
+/// wakes when the events its
 /// view follows are committed, and every few seconds besides, so a restart or a missed wake loses nothing. An action a built-in kind was running
 /// when the server stopped can't be finished: it fails as gone.
 /// </summary>
-public sealed class RunAction(Db db, CanvasActions actions, CanvasRegistry registry, IEventStore store, ILogger<RunAction> log) : BackgroundService
+public sealed class RunAction(Db db, CanvasActions actions, CanvasRegistry registry, CanvasServices services, IEventStore store, ILogger<RunAction> log) : BackgroundService
 {
     public static TimeSpan Every = TimeSpan.FromSeconds(5);
-    static readonly HashSet<string> Wakers = ["CanvasActionRequested", "PermissionGranted", "PermissionDenied", "CanvasClosed"];
+    static readonly HashSet<string> Wakers = ["CanvasActionRequested", "PermissionGranted", "PermissionDenied", "CanvasClosed", "CanvasServiceConnected"];
     readonly SemaphoreSlim _wake = new(0);
     readonly SemaphoreSlim _once = new(1, 1);
     readonly System.Collections.Concurrent.ConcurrentDictionary<long, Task> _running = new();
@@ -100,8 +102,9 @@ public sealed class RunAction(Db db, CanvasActions actions, CanvasRegistry regis
                 if (a.Answer == "deny") { actions.Record(a.Id, false, $"{answerer ?? "Whoever answers for the agent"} denied it.", "denied"); continue; }
                 if (!a.Allowed) continue;
                 if (registry.Find(a.Kind) is not { } kind) { actions.Record(a.Id, false, $"This server no longer has the {a.Kind} kind.", "gone"); continue; }
+                if (kind is ServiceCanvas waits && !services.IsOnline(waits.PackageId)) continue;        // it waits for its service
                 if (actions.Start(a.Id) is not { } started) continue;
-                _running[a.Id] = Act(kind, started, ct);
+                _running[a.Id] = kind is ServiceCanvas service ? Send(service, started) : Act(kind, started, ct);
             }
         }
         finally { _once.Release(); }
@@ -119,6 +122,17 @@ public sealed class RunAction(Db db, CanvasActions actions, CanvasRegistry regis
         {
             log.LogWarning(e, "canvas action {Action} failed", a.Id);
             actions.Record(a.Id, false, $"{a.Action} failed: {e.Message}");
+        }
+        finally { _running.TryRemove(a.Id, out _); }
+    }
+
+    async Task Send(ServiceCanvas kind, CanvasActionRow a)
+    {
+        await Task.Yield();
+        try
+        {
+            if (!await services.Act(kind, a))
+                actions.Record(a.Id, false, $"{kind.Declaration.Service} went away before it got {a.Action}: ask for it again once it's back.", "gone");
         }
         finally { _running.TryRemove(a.Id, out _); }
     }

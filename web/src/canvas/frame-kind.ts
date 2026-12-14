@@ -1,8 +1,9 @@
 // A frame kind (the server's FrameCanvas): a canvas package's own page draws it, in the artifact sandbox, from its state, through the canvas
 // SDK (FrameView). The web app knows a frame kind only from its declaration (GET /api/canvas-kinds): one generic declaration here draws them
 // all, so a package's kind needs nothing in the web app. Its tab is the canvas's title and the kind's id as its chip; the ask box quotes the
-// canvas and the version shown.
-import { canvasData, canvasThreadLink, loadCanvas } from '@/canvases'
+// canvas and the version shown. A service kind (the server's ServiceCanvas) is drawn the same way: its canvas service gives the state, so
+// its versions are "by forge-service", and while the service is away the tab has a ring and the canvas says it waits for it.
+import { canvasData, canvasThreadLink, loadCanvas, waitingForService } from '@/canvases'
 import { pickVersion } from '@/artifacts'
 import { memberById } from '@/store'
 import FrameView from '@/components/canvas/FrameView.vue'
@@ -15,6 +16,9 @@ export interface ServerCanvasKind {
   package: { id: string; version: string; shipsWithCoWork: boolean; reads?: string[]; removed?: boolean } | null
   /** the file types it's the viewer for (canvas.json's fileTypes) */
   viewers?: { id: string; words: string; extensions: string[] }[]
+  /** a service kind's canvas service (forge-service) */
+  service?: string | null
+  actions?: { name: string; description: string; asks: boolean }[]
 }
 
 const firstName = (id: number | null | undefined) => {
@@ -26,25 +30,30 @@ export function frameKind(k: ServerCanvasKind): CanvasKindDeclaration {
   return {
     id: k.id,
     label: k.label,
-    drawn: 'frame',
+    drawn: k.drawn === 'service' ? 'service' : 'frame',
 
     tab(tab) {
       const c = canvasData(tab.id, tab.version) ?? canvasData(tab.id)
-      return { title: c?.title ?? '…', chip: k.id }
+      const waiting = k.drawn === 'service' ? waitingForService(k.id) : null
+      return { title: c?.title ?? '…', chip: k.id, waiting: waiting ? `waiting for ${waiting.name}` : undefined }
     },
 
     view(tab, place) {
       const c = canvasData(tab.id, tab.version)
       if (!c) return null
       const opener = memberById(c.openedBy)
+      const service = k.drawn === 'service' ? k.service ?? null : null
+      const waiting = service ? waitingForService(k.id) : null
       return {
         title: c.title,
-        by: firstName(c.by),
+        by: c.byService ?? firstName(c.by),
+        byline: service ? (waiting ? undefined : `from ${service}`) : undefined,
+        offline: waiting ? `${waiting.name} ${waiting.status === 'offline' ? 'offline' : 'not connected yet'}` : undefined,
         agent: opener?.kind === 'agent' ? opener.handle : 'the agent',
         version: c.version,
-        versions: c.versions.map(v => ({ version: v.version, label: `v${v.version} · by ${firstName(v.by)}${v.change === 'closed' ? ' · closed' : ''}` })),
+        versions: c.versions.map(v => ({ version: v.version, label: `v${v.version} · by ${v.byService ?? firstName(v.by)}${v.change === 'closed' ? ' · closed' : ''}` })),
         body: FrameView,
-        props: { canvas: c, label: k.label },
+        props: { canvas: c, label: k.label, waiting },
         link: canvasThreadLink(place.origin, place.channelId, place.threadId, c.id, tab.version),
         page: null,
         actions: [],

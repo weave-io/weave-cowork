@@ -60,13 +60,13 @@ public sealed class CanvasActions(Db db, IEventStore store, CanvasRegistry regis
                 ?? throw new CanvasRefusedException(404, $"There's no canvas {canvasId}.");
             if (row.Status != "open") throw new CanvasRefusedException(400, $"\"{row.Title}\" is closed, so nothing runs on it.", row.Version);
             var k = registry.Find(row.Kind) ?? throw new CanvasRefusedException(400, $"\"{row.Title}\" is a {row.Kind}, a kind this server no longer has.", row.Version);
-            var label = k.Declaration.Label.ToLowerInvariant();
+            var label = k.Declaration.ALabel;
             if (k.Declaration.Package is { Removed: true })
                 throw new CanvasRefusedException(400, $"{k.Declaration.Label} was removed from this server, so \"{row.Title}\" is read-only now.", row.Version);
             if (k.Declaration.Actions.Count == 0)
-                throw new CanvasRefusedException(400, $"A {label} has no actions{(k.Declaration.StateSchema is null ? "" : ": change its state with cowork_canvas_write instead")}.", row.Version);
+                throw new CanvasRefusedException(400, $"{char.ToUpperInvariant(label[0])}{label[1..]} has no actions{(k.Declaration.StateSchema is null ? "" : ": change its state with cowork_canvas_write instead")}.", row.Version);
             var declared = k.Declaration.Actions.FirstOrDefault(a => a.Name == action)
-                ?? throw new CanvasRefusedException(400, $"A {label} has no action called \"{action}\". Its actions: {string.Join(", ", k.Declaration.Actions.Select(a => a.Name))}.", row.Version);
+                ?? throw new CanvasRefusedException(400, $"{char.ToUpperInvariant(label[0])}{label[1..]} has no action called \"{action}\". Its actions: {string.Join(", ", k.Declaration.Actions.Select(a => a.Name))}.", row.Version);
             if (CanvasSchema.Check(declared.InputSchema, given) is { } why) throw new CanvasRefusedException(400, $"That isn't what {action} takes: {why}.", row.Version);
             // asks are for agents: a person who asks for an action does it themselves
             var byAgent = ctx.Scalar<string?>("SELECT kind FROM members WHERE id=@m", new { m = by.MemberId }) == "agent";
@@ -90,7 +90,7 @@ public sealed class CanvasActions(Db db, IEventStore store, CanvasRegistry regis
         var declared = kind?.Actions.FirstOrDefault(x => x.Name == a.Action);
         var handle = ctx.Scalar<string>("SELECT handle FROM members WHERE id=@m", new { m = a.RequestedBy }) ?? "the agent";
         var input = a.InputNode is JsonObject { Count: > 0 } o ? o.ToJsonString() : null;
-        var ask = Asks.Ask(ctx, new Ask(a.ThreadId, a.RequestedBy, RequestIdOf(actionId), $"{handle} wants to {a.Action} \"{canvas.Title}\"",
+        var ask = Asks.Ask(ctx, new Ask(a.ThreadId, a.RequestedBy, RequestIdOf(actionId), $"{handle} wants to {a.Action} “{canvas.Title}”",
             declared?.Description ?? a.Action,
             [new("allow", "Allow", "allow_once"), new("deny", "Deny", "reject_once")], About: AskAbout,
             Details: new Dictionary<string, object?>

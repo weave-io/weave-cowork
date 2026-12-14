@@ -14,8 +14,13 @@ public sealed class CanvasRefusedException(int status, string why, int? version 
     public int? Version { get; } = version;
 }
 
-/// <summary>Who sends a canvas command: a person, or an agent in its turn (for whoever it acts for).</summary>
-public sealed record CanvasActor(long MemberId, long? OnBehalfOf = null, string? Correlation = null);
+/// <summary>Who sends a canvas command: a person, an agent in its turn (for whoever it acts for), or a canvas service (<see cref="Service"/>, its
+/// package's id), which isn't a member.</summary>
+public sealed record CanvasActor(long MemberId, long? OnBehalfOf = null, string? Correlation = null, string? Service = null)
+{
+    public static CanvasActor OfService(string packageId) => new(0, Service: packageId);
+    public long? Member => Service is null ? MemberId : null;
+}
 
 /// <summary>What Open canvas did: the canvas (a new one, or the one with the same key already open in the thread) and its version.</summary>
 public sealed record CanvasOpenResult(long CanvasId, string Kind, string Title, int Version, bool Existing);
@@ -27,6 +32,7 @@ public sealed class CanvasRow
     public string Kind { get; set; } = ""; public string? Key { get; set; } public string Title { get; set; } = "";
     public string Input { get; set; } = "{}"; public string? State { get; set; } public int Version { get; set; } public string Status { get; set; } = "open";
     public long OpenedBy { get; set; } public long? Behalf { get; set; } public long ChangedBy { get; set; } public long CreatedAt { get; set; } public long UpdatedAt { get; set; }
+    public string? ChangedByService { get; set; }
     public long? PostId { get; set; }
 }
 
@@ -35,6 +41,8 @@ public sealed class CanvasVersionRow
 {
     public long CanvasId { get; set; } public int Version { get; set; } public string Change { get; set; } = ""; public string? Body { get; set; }
     public long ById { get; set; } public long? Behalf { get; set; } public long At { get; set; }
+    /// <summary>A canvas service made it (its package's id), not a member.</summary>
+    public string? ByService { get; set; }
 }
 
 /// <summary>
@@ -118,6 +126,9 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
                 if (k.Declaration.Package is { Removed: true })
                     throw new CanvasRefusedException(400, $"{k.Declaration.Label} was removed from this server, so \"{row.Title}\" is read-only now.", row.Version);
                 if (k.Declaration.StateSchema is null) throw new CanvasRefusedException(400, $"A {k.Declaration.Label.ToLowerInvariant()} has no state to change.", row.Version);
+                // a service kind's state is its service's to give: people and agents change it through its actions
+                if (k is ServiceCanvas sk && by.Service != sk.PackageId)
+                    throw new CanvasRefusedException(400, $"{Cap(k.Declaration.ALabel)}'s state comes from {k.Declaration.Service}: change it through its actions (cowork_canvas_act).", row.Version);
                 if (row.Version != ifVersion)
                     throw new CanvasRefusedException(409, $"\"{row.Title}\" is at version {row.Version} now, not {ifVersion}: someone changed it since. Read it again and make the change against version {row.Version}.", row.Version);
                 JsonNode? next;
@@ -125,8 +136,11 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
                 catch (JsonPatchException e) { throw new CanvasRefusedException(400, e.Message, row.Version); }
                 CheckState(k, next, row.Version);
                 version = row.Version + 1;
-                return [new NewEvent(Stream(canvasId), "CanvasStateChanged", new { canvasId, threadId = row.ThreadId, channelId = row.ChannelId, patch = patch!.DeepClone() },
-                    by.MemberId, by.OnBehalfOf, by.Correlation, ExpectedVersion: ifVersion)];
+                return [by.Service is { } service
+                    ? new NewEvent(Stream(canvasId), "CanvasStateChanged", new { canvasId, threadId = row.ThreadId, channelId = row.ChannelId, patch = patch!.DeepClone(), service },
+                        null, null, null, ExpectedVersion: ifVersion)
+                    : new NewEvent(Stream(canvasId), "CanvasStateChanged", new { canvasId, threadId = row.ThreadId, channelId = row.ChannelId, patch = patch!.DeepClone() },
+                        by.MemberId, by.OnBehalfOf, by.Correlation, ExpectedVersion: ifVersion)];
             });
         }
         catch (ConcurrencyException) { throw new CanvasRefusedException(409, "Someone changed it at the same moment. Read it again and make the change against its new version."); }
@@ -151,6 +165,8 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
         var size = Encoding.UTF8.GetByteCount(state?.ToJsonString() ?? "null");
         if (size > max) throw new CanvasRefusedException(400, $"That makes its state {size / 1024} KB; a {k.Declaration.Label.ToLowerInvariant()} holds at most {max / 1024} KB.", version);
     }
+
+    static string Cap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 
     static string? Title(string? title)
     {

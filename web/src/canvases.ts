@@ -11,11 +11,13 @@ import { Shapes } from 'lucide-vue-next'
 import PackageViewer from './components/canvas/viewers/PackageViewer.vue'
 import { loadArtifact } from './artifacts'
 
-export interface CanvasVersion { version: number; change: 'opened' | 'changed' | 'closed'; by: number; behalf: number | null; at: number }
+export interface CanvasVersion { version: number; change: 'opened' | 'changed' | 'closed'; by: number; behalf: number | null; at: number; byService?: string | null }
 export interface CanvasData {
   id: number; kind: string; threadId: number; channelId: number; title: string; key: string | null
   input: unknown; state: unknown; version: number; latest: number; status: 'open' | 'closed'
   openedBy: number; behalf: number | null; by: number; at: number; versions: CanvasVersion[]
+  /** the version shown was made by a canvas service (forge-service), not a member */
+  byService?: string | null
   can: { write: boolean }
   /** a frame kind's page, at a signed address on the artifact origin (30 minutes) */
   frame: string | null
@@ -48,11 +50,25 @@ export function loadCanvas(id: number, version: number | null = null, force = fa
 /** The canvas at the version a tab shows: the one picked, or the latest. */
 export const canvasData = (id: number, version: number | null = null) => canvases.byKey[keyOf(id, version)]?.data ?? null
 
-// ---- the kinds: the server's declarations, each frame kind declared in the kind registry ----
+// ---- the canvas services: whether each service kind's service is online (GET /api/canvas-services, again on canvas-kinds-changed) ----
+/** A service kind's canvas service, as people see it: it hasn't connected yet, it's online, or it's offline (since when). */
+export interface CanvasService { name: string; status: 'waiting' | 'online' | 'offline'; since: number | null }
+export const canvasServices = reactive({ byKind: {} as Record<string, CanvasService> })
+export async function loadCanvasServices() {
+  try { for (const s of await get<{ kind: string; service: CanvasService }[]>('/canvas-services')) canvasServices.byKind[s.kind] = s.service } catch { /* kept as it was */ }
+}
+/** The service a kind waits for, while it isn't online; null for any other kind or an online service. */
+export const waitingForService = (kind: string): CanvasService | null => {
+  const s = canvasServices.byKind[kind]
+  return s && s.status !== 'online' ? s : null
+}
+
+// ---- the kinds: the server's declarations, each frame and service kind declared in the kind registry ----
 export async function loadCanvasKinds(): Promise<ServerCanvasKind[]> {
   try {
     const kinds = await get<ServerCanvasKind[]>('/canvas-kinds')
-    for (const k of kinds) if (k.drawn === 'frame') declareCanvasKind(frameKind(k))
+    for (const k of kinds) if (k.drawn === 'frame' || k.drawn === 'service') declareCanvasKind(frameKind(k))
+    if (kinds.some(k => k.drawn === 'service')) void loadCanvasServices()
     // a package's fileTypes: it's the viewer for those files, drawn in its own frame, handed the file's text (where it's on, the artifact says)
     for (const k of kinds) for (const v of k.viewers ?? []) if (k.drawn === 'frame' && k.package?.reads?.includes('artifacts'))
       declareViewer({ id: packageViewerId(k.id), chip: v.extensions[0]?.replace(/^\./, '') ?? k.id, words: v.words, icon: Shapes, thumbnail: 'icon', source: 'text', component: PackageViewer })

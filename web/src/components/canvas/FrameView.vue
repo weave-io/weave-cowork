@@ -3,7 +3,7 @@ import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { patch as patchApi, ApiError } from '@/api'
 import { memberById, store } from '@/store'
 import { resolved } from '@/theme'
-import { loadCanvas, type CanvasData } from '@/canvases'
+import { loadCanvas, type CanvasData, type CanvasService } from '@/canvases'
 import { pickVersion } from '@/artifacts'
 import { CANVAS_HOST, encodeTheme as encode, frameTheme as theme } from './bridge'
 
@@ -12,7 +12,8 @@ import { CANVAS_HOST, encodeTheme as encode, frameTheme as theme } from './bridg
 // answers only messages from its own frame, checks each (its type, the patch's shape and size), and acts with the person's own sign-in:
 // connect, write (PATCH /api/canvases/{id}/state against the version the frame read), reply (into the ask box below; the person sends it)
 // and attention (a dot on the tab). Theme colours go in the address's fragment before the first paint, and as a message when they change.
-const props = defineProps<{ canvas: CanvasData; label: string }>()
+// A service kind's frame is drawn the same way; while its canvas service is away, a band over it says so, and it shows its last state, dimmed.
+const props = defineProps<{ canvas: CanvasData; label: string; waiting?: CanvasService | null }>()
 const host = inject(CANVAS_HOST, null)
 const frame = ref<HTMLIFrameElement | null>(null)
 const MAX_PATCH = 256 * 1024
@@ -23,6 +24,7 @@ const src = ref(props.canvas.frame ? `${props.canvas.frame}#theme=${encode(theme
 const me = computed(() => { const m = store.meId != null ? memberById(store.meId) : null; return m ? { id: m.id, handle: m.handle, name: m.displayName } : null })
 const opener = computed(() => { const m = memberById(props.canvas.openedBy); return m ? { id: m.id, handle: m.handle, name: m.displayName, agent: m.kind === 'agent' } : null })
 const old = computed(() => props.canvas.version < props.canvas.latest)
+const goneAt = computed(() => props.waiting?.since ? new Date(props.waiting.since).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : null)
 
 // what goes to the frame is plain JSON (the canvas's state and input are reactive here, and a proxy can't be cloned into another window)
 function post(msg: Record<string, unknown>) { frame.value?.contentWindow?.postMessage(JSON.parse(JSON.stringify({ cowork: 'canvas', v: 1, ...msg })), '*') }
@@ -76,8 +78,12 @@ watch(resolved, () => post({ type: 'theme', theme: theme() }), { flush: 'post' }
       You're looking at v{{ canvas.version }}, read-only.
       <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-medium text-accent-text" data-testid="canvas-back-to-latest" @click="pickVersion(canvas.id, null, canvas.kind)">Back to v{{ canvas.latest }}</button>
     </div>
+    <div v-if="waiting" class="rounded-[8px] border border-idle/45 bg-idle/10 px-3 py-2.5 text-[13px]" role="status" data-testid="service-waiting">
+      <b class="flex items-center gap-2 font-semibold text-idle-text"><span class="pulse size-2 shrink-0 rounded-full border-[1.5px] border-idle" aria-hidden="true" />Waiting for {{ waiting.name }}</b>
+      <p class="m-0 mt-1 text-muted">{{ waiting.status === 'offline' ? `It's been gone since ${goneAt}.` : 'It hasn\'t connected yet.' }} The canvas shows its last state; its actions wait until it's back.</p>
+    </div>
     <iframe v-if="src" ref="frame" :src="src" sandbox="allow-scripts" referrerpolicy="no-referrer" :title="canvas.title"
-      class="block min-h-0 w-full flex-1 rounded-card border border-border bg-card-bg" data-testid="canvas-frame" />
+      class="block min-h-0 w-full flex-1 rounded-card border border-border bg-card-bg transition-opacity" :class="waiting && 'opacity-60'" data-testid="canvas-frame" />
     <div v-else class="grid flex-1 place-items-center text-[13px] text-muted">This {{ label.toLowerCase() }} has no view.</div>
   </div>
 </template>

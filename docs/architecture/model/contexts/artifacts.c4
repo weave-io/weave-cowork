@@ -19,6 +19,9 @@ model {
         frameKinds = part 'Frame kinds' {
           description 'FrameCanvas(manifest): checks input and state against the kind’s JSON schemas (CanvasSchema, a checked subset); no package code runs on the server. From the canvas packages: Plan and Diagram ship with CoWork; others an admin installs (Canvas/FrameCanvas.cs, Canvas/Packages/)'
         }
+        serviceKinds = part 'Service kinds' {
+          description 'ServiceCanvas(manifest), a package whose canvas.json says "view": { "frame", "service": true }: checked against its schemas like a frame kind, drawn by its frame, with actions (name, description, input schema, asks); only its canvas service changes its state, and its actions go to the service (Canvas/CanvasServices.cs)'
+        }
       }
       canvasKinds = part 'Canvas kinds' {
         #projection
@@ -36,7 +39,7 @@ model {
           description 'a package’s fileTypes make it the viewer for artifacts of those extensions, where it’s on (the Canvas kinds view) and it reads artifacts; an artifact names its viewer with the page’s signed address. CoWork’s own file types stay CoWork’s (Canvas/PackageViewers.cs)'
         }
         packagesApi = part 'Canvas packages API' {
-          description 'an admin’s: GET /api/canvas-packages, POST /api/canvas-packages/check (what a .zip declares, nothing recorded), POST /api/canvas-packages, DELETE /api/canvas-packages/{id}; then canvas-kinds-changed to every browser (Canvas/CanvasPackagesApi.cs)'
+          description 'an admin’s: GET /api/canvas-packages, POST /api/canvas-packages/check (what a .zip declares, nothing recorded), POST /api/canvas-packages, POST /api/canvas-packages/{id}/code (a service package’s new one-time code), DELETE /api/canvas-packages/{id} (a service’s token stops working); then canvas-kinds-changed to every browser (Canvas/CanvasPackagesApi.cs)'
         }
       }
 
@@ -89,6 +92,26 @@ model {
         runAction = part 'Run action' {
           #automation
           description 'works through Actions to run: an agent’s action declared with asks gets Raise ask; a denied one, or one whose canvas closed, fails; an allowed one gets Start action; woken by the events its view follows, and every 5 s (RunAction in Canvas/CanvasActionProjection.cs)'
+        }
+      }
+
+      canvasHub = part 'Canvas hub' {
+        description '/hubs/canvas: where canvas services connect out, with a token stored only as a hash and good for its own package, like /hubs/pool; and CoWork’s side of the canvas protocol: Open when a canvas of a service kind opens and for every open one when its service connects, Act for a started action, Close. What a service says comes in as commands (CanvasHub, CanvasServices in Canvas/CanvasServices.cs)'
+        enrolService = part 'Enrol canvas service' {
+          #command
+          description 'installing a service package issues a one-time code (CanvasServiceCodeIssued; an admin can ask for a new one); POST /api/canvas-services/enrol trades it for a token (CanvasServiceEnrolled), in canvas-service-{package} (CanvasPackagesApi.cs)'
+        }
+        connectService = part 'Connect canvas service' {
+          #command
+          description 'Declare: a protocol version this server speaks, and its installed package’s canvas.json exactly; CanvasServiceConnected. Its connection dropping is CanvasServiceDisconnected, and what it was carrying out fails (CanvasServices.Connect, Disconnected)'
+        }
+        serviceGrace = part 'Canvas service grace' {
+          #automation
+          description 'every second: an enrolled service gone longer than 30 s (COWORK_CANVAS_SERVICE_GRACE_SECONDS) is offline, CanvasServiceWentOffline (CanvasServices.CheckGone, CanvasServiceGrace)'
+        }
+        servicesView = part 'Canvas services' {
+          #projection
+          description 'per service package: its service’s name, where it enrolled, whether it hasn’t connected yet, is online or offline since when (CanvasServiceProjection, canvas_services); GET /api/canvas-services for the canvas host'
         }
       }
 
@@ -237,6 +260,24 @@ model {
   cowork.artifacts.canvases.runAction -> cowork.artifacts.canvases.startAction 'Start action, for an allowed one'
   cowork.artifacts.canvases.runAction -> cowork.artifacts.canvases.recordOutcome 'denied, or its canvas closed'
   cowork.artifacts.canvases.startAction -> cowork.artifacts.canvasRegistry.builtinKinds 'Act(), in-process'
+  cowork.artifacts.canvases.startAction -> cowork.artifacts.canvasHub 'Act, to the canvas service, once; waits while it isn’t connected'
+
+  // Canvas services: a service package’s own process, connected out like a pool
+  cowork.artifacts.canvasPackages.installPackage -> cowork.artifacts.canvasHub.enrolService 'a service package: its service’s one-time code'
+  cowork.artifacts.canvasHub.enrolService -> cowork.events 'CanvasServiceCodeIssued, CanvasServiceEnrolled, in canvas-service-{package}'
+  cowork.artifacts.canvasHub.connectService -> cowork.artifacts.canvasRegistry.serviceKinds 'is it the installed canvas.json?'
+  cowork.artifacts.canvasHub.connectService -> cowork.events 'CanvasServiceConnected, CanvasServiceDisconnected'
+  cowork.artifacts.canvasHub.serviceGrace -> cowork.artifacts.canvasHub.servicesView 'enrolled, gone longer than 30 s'
+  cowork.artifacts.canvasHub.serviceGrace -> cowork.events 'CanvasServiceWentOffline'
+  cowork.events.inlineProjections -> cowork.artifacts.canvasHub.servicesView 'CanvasServiceCodeIssued, CanvasServiceEnrolled, CanvasServiceConnected, CanvasServiceDisconnected, CanvasServiceWentOffline, CanvasPackageRemoved'
+  cowork.artifacts.canvasHub -> cowork.artifacts.canvases.recordOutcome 'Outcome: Record action outcome'
+  cowork.artifacts.canvasHub -> cowork.artifacts.canvases.changeState 'Open’s answer and PushState: Change canvas state, as the service'
+  cowork.artifacts.canvasApi -> cowork.artifacts.canvasHub.servicesView 'reads: is a service kind’s service online?'
+  canvasService -[contract]-> cowork.artifacts.canvasHub 'canvas protocol' {
+    technology 'SignalR /hubs/canvas, version 1 (CoWork.Contracts/CanvasProtocol.cs); enrols at POST /api/canvas-services/enrol with a one-time code; COWORK_CANVAS_SERVICES=off turns services off'
+    description 'service → server: Declare { protocol, manifest } → { ok, problem, protocol, features }; PushState { canvasId, patch, ifVersion } → { ok, version, stale }; Outcome { canvasId, requestId, ok, text }. Server → service: Open { canvasId, kind, input, by, version } → { state }; Act { canvasId, requestId, kind, action, input, canvas, by, onBehalfOf, allowedBy }; Close { canvasId }; Revoked.'
+  }
+  canvasService -> canvasOutside 'with its own tokens, which never reach CoWork, the frame or the agent'
   cowork.artifacts.canvasRegistry.builtinKinds -> cowork.artifacts.canvases.recordOutcome 'a built-in kind’s outcome'
   cowork.artifacts.show -> cowork.events 'ArtifactPublished'
   cowork.events.inlineProjections -> cowork.artifacts.artifactList 'artifact events'

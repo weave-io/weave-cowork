@@ -40,6 +40,14 @@ public sealed record CanvasKindDeclaration(
 {
     public const string BuiltIn = "built-in";
     public const string FrameDrawn = "frame";
+    /// <summary>A package's own process serves it over the canvas protocol: it gives the state its frame draws and carries out its actions.</summary>
+    public const string ServiceDrawn = "service";
+
+    /// <summary>"a plan", "an issue": the kind's label in lower case, after a or an.</summary>
+    public string ALabel => (Label.Length > 0 && "aeiouAEIOU".Contains(Label[0]) ? "an " : "a ") + Label.ToLowerInvariant();
+
+    /// <summary>The canvas service of a service kind, as people see it: forge-service.</summary>
+    public string? Service => Drawn == ServiceDrawn && Package is { } p ? CanvasServices.NameOf(p.Id) : null;
     public const int DefaultMaxStateBytes = 256 * 1024;
     /// <summary>The most any kind's state may weigh, whatever it declares.</summary>
     public const int MostStateBytes = 1024 * 1024;

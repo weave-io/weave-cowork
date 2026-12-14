@@ -5,7 +5,7 @@ import { applyEvent } from './reducer'
 import type { Channel, ChannelThreads, FeedState, Member, PoolNotice, Post, Project, ThreadState, ThreadSummary } from './types'
 import { loadFolded, patchSummary, toggleFolded } from './threads'
 import { artifactPostArrived } from './artifacts'
-import { canvasArrived, loadCanvasKinds, type CanvasUpdate } from './canvases'
+import { canvasArrived, loadCanvasKinds, loadCanvasServices, type CanvasUpdate } from './canvases'
 import { workspaceTouched } from './workspace-canvases'
 import { clearOutgoing, settle, whenSent } from './sending'
 import type { PrivateLine } from './refusals'
@@ -239,7 +239,7 @@ function startHub() {
     unreadTimer = setTimeout(() => { unreadTimer = null; loadUnread(); loadPrivateLines() }, 120)
   })
   hub.on('canvas-live', (p: { id: number }) => workspaceTouched(p))       // an agent worked in a thread: its workspace canvases ask again
-  hub.on('canvas-kinds-changed', () => { store.canvasKindsVersion++; void loadCanvasKinds() })
+  hub.on('canvas-kinds-changed', () => { store.canvasKindsVersion++; void loadCanvasKinds(); void loadCanvasServices() })
   hub.on('bootstrap-changed', () => {
     if (pending) return
     pending = setTimeout(async () => { pending = null; try { await loadBootstrap(); scheduleThreadList() } catch { /* signed out */ } }, 120)

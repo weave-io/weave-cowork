@@ -38,6 +38,13 @@ public static class CanvasApi
             using var c = db.Open();
             return View(c, id, AppHub.MemberId(ctx.User), version, registry, frames) is { } view ? Results.Ok(view) : Err(404, "No such canvas.");
         });
+        // the kinds' canvas services: whether each is online, for canvases of service kinds ("Waiting for forge-service")
+        api.MapGet("/canvas-services", (Db db, CanvasRegistry registry) =>
+        {
+            using var c = db.Open();
+            return Results.Ok(registry.All.Select(k => k.Declaration).Where(d => d.Service is not null)
+                .Select(d => new { kind = d.Id, service = CanvasPackagesApi.Service(CanvasServices.Find(c, d.Package!.Id), d.Service!) }).ToList());
+        });
         // a Changes canvas's body: live from the agent's runner (the Workspace view), not from its state
         api.MapGet("/canvases/{id:long}/changes", async (long id, HttpContext ctx, Db db, WorkspaceViews views) =>
         {
@@ -102,8 +109,10 @@ public static class CanvasApi
             id = row.Id, kind = row.Kind, threadId = row.ThreadId, channelId = row.ChannelId, title = row.Title, key = row.Key,
             input = JsonNode.Parse(row.Input), state = shown == row.Version ? (row.State is null ? null : JsonNode.Parse(row.State)) : Canvases.StateAt(versions, shown),
             version = shown, latest = row.Version, status = row.Status, openedBy = row.OpenedBy, behalf = row.Behalf, by = at?.ById ?? row.ChangedBy, at = at?.At ?? row.UpdatedAt,
-            versions = versions.Select(x => new { version = x.Version, change = x.Change, by = x.ById, behalf = x.Behalf, at = x.At }).Reverse(),
-            can = new { write = row.Status == "open" && shown == row.Version && kind?.Declaration.StateSchema is not null && kind.Declaration.Package is not { Removed: true } },
+            byService = (at is null ? row.ChangedByService : at.ByService) is { } made ? CanvasServices.NameOf(made) : null,
+            versions = versions.Select(x => new { version = x.Version, change = x.Change, by = x.ById, behalf = x.Behalf, at = x.At, byService = x.ByService is { } s ? CanvasServices.NameOf(s) : null }).Reverse(),
+            can = new { write = row.Status == "open" && shown == row.Version && kind?.Declaration.StateSchema is not null && kind.Declaration.Package is not { Removed: true }
+                && kind is not ServiceCanvas },
             removed = kind?.Declaration.Package is { Removed: true },
             // a frame kind's page, at a signed address on the artifact origin (30 minutes; asked for again before then)
             frame = kind is null ? null : frames.Address(kind.Declaration), postId = row.PostId,
@@ -124,7 +133,7 @@ public static class CanvasApi
     /// <summary>A kind's declaration as the web app's kind registry and agents read it.</summary>
     public static object Declaration(CanvasKindDeclaration d) => new
     {
-        id = d.Id, label = d.Label, description = d.Description, drawn = d.Drawn, inputSchema = d.InputSchema, stateSchema = d.StateSchema, key = d.Key,
+        id = d.Id, label = d.Label, description = d.Description, drawn = d.Drawn, inputSchema = d.InputSchema, stateSchema = d.StateSchema, key = d.Key, service = d.Service,
         maxStateBytes = d.StateSchema is null ? (int?)null : d.MaxStateBytes,
         summary = d.Summary,
         package = d.Package is { } p ? new { id = p.Id, version = p.Version, shipsWithCoWork = p.ShipsWithCoWork, publisher = p.Publisher, reads = p.Reading, removed = p.Removed } : null,

@@ -39,7 +39,7 @@ public sealed class ThreadProjection : IInlineProjection
             case "CanvasStateChanged":
             case "CanvasClosed":
                 if (CardOf(x, e.Long("canvasId")) is { } changed)
-                    Meta(x, changed, e.Position, m => { m["version"] = e.Version; m["by"] = e.ActorId; m["at"] = e.OccurredAt; if (e.Type == "CanvasClosed") m["status"] = "closed"; });
+                    Meta(x, changed, e.Position, m => { m["version"] = e.Version; m["by"] = e.ActorId; m["byService"] = e.Str("service"); m["at"] = e.OccurredAt; if (e.Type == "CanvasClosed") m["status"] = "closed"; });
                 break;
             case "ThreadStarted":
                 x.Execute("INSERT OR IGNORE INTO threads(root_id, channel_id, started_by, agent_chain, slug, last_at, last_position) VALUES (@r,@ch,@by,@chain,@slug,@at,@pos)",

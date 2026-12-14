@@ -27,6 +27,7 @@ builder.Services.AddSingleton<IInlineProjection, ArtifactProjection>();
 builder.Services.AddSingleton<IInlineProjection, CanvasProjection>();
 builder.Services.AddSingleton<IInlineProjection, CanvasPackageProjection>();
 builder.Services.AddSingleton<IInlineProjection, CanvasActionProjection>();
+builder.Services.AddSingleton<IInlineProjection, CanvasServiceProjection>();
 builder.Services.AddSingleton<IInlineProjection, ConnectionProjection>();
 builder.Services.AddSingleton<IInlineProjection, AccessProjection>();
 builder.Services.AddSingleton<IEventStore, SqliteEventStore>();
@@ -80,6 +81,10 @@ builder.Services.AddSingleton<CanvasKinds>();
 builder.Services.AddSingleton<Canvases>();
 // slice 5: actions on canvases (Request action, Raise ask, Start action, Record action outcome) and the Run action automation
 builder.Services.AddSingleton<CanvasActions>();
+// slice 5: canvas services, a package's own process that connects out to /hubs/canvas (the canvas protocol, CoWork.Contracts/CanvasProtocol.cs)
+builder.Services.AddSingleton<CanvasServices>();
+builder.Services.AddHostedService<CanvasServiceGrace>();
+if (int.TryParse(builder.Configuration["COWORK_CANVAS_SERVICE_GRACE_SECONDS"], out var serviceGrace) && serviceGrace > 0) CanvasServices.Grace = TimeSpan.FromSeconds(serviceGrace);
 builder.Services.AddSingleton<RunAction>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<RunAction>());
 if (int.TryParse(builder.Configuration["COWORK_CANVAS_ACT_WAIT_SECONDS"], out var actWait) && actWait > 0) CanvasTools.ActWait = TimeSpan.FromSeconds(actWait);
@@ -115,6 +120,11 @@ builder.Services.AddSignalR().AddHubOptions<RunnerHub>(o =>
 {
     o.KeepAliveInterval = TimeSpan.FromSeconds(3);
     o.ClientTimeoutInterval = TimeSpan.FromSeconds(10);
+}).AddHubOptions<CanvasHub>(o =>
+{
+    o.KeepAliveInterval = TimeSpan.FromSeconds(3);
+    o.ClientTimeoutInterval = TimeSpan.FromSeconds(10);
+    o.MaximumReceiveMessageSize = 2 * 1024 * 1024;      // a state, up to a kind's most (1 MB), rides on one message
 });
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase);
 builder.Services.AddAuthorization();
@@ -144,6 +154,7 @@ app.Services.GetRequiredService<ServerSecrets>().OnStart(db, keyRing);
 // the artifact signing key is written, or closed to other users if an older build left it open, at start rather than on the first artifact
 app.Services.GetRequiredService<ArtifactSigner>();
 app.Services.GetRequiredService<WorkspaceCanvasesLive>();      // keeps workspace canvases live: it listens to the event store from the start
+app.Services.GetRequiredService<CanvasServices>();             // sends Open and Close to canvas services: it listens to the event store from the start
 if (!sso.Configured)
     app.Logger.LogWarning("Single sign-on isn't set up, so nobody can sign in: set COWORK_OIDC__AUTHORITY, COWORK_OIDC__CLIENTID and COWORK_OIDC__CLIENTSECRET");
 
@@ -176,14 +187,15 @@ if (migrated.Any(m => m.EndsWith("020_mentions_that_cant_reach.sql")) && db.Open
 // a turn that started and never ended was cut off by a crash or a restart: the thread says so
 app.Services.GetRequiredService<Dispatcher>().RecoverInterruptedTurns();
 
-// runners, sandboxes and pools authenticate with a token, stored only as a hash. Each kind of token opens one door: a personal agent's runner
-// token and a sandbox's thread token the runner hub (the thread token for its own thread only), a pool's token the pool hub. The gateway checks thread
-// tokens itself.
+// runners, sandboxes, pools and canvas services authenticate with a token, stored only as a hash. Each kind of token opens one door: a personal
+// agent's runner token and a sandbox's thread token the runner hub (the thread token for its own thread only), a pool's token the pool hub, a
+// canvas service's token the canvas hub (for its own package). The gateway checks thread tokens itself.
 app.Use(async (ctx, next) =>
 {
     var runner = ctx.Request.Path.StartsWithSegments("/hubs/runner");
     var pool = ctx.Request.Path.StartsWithSegments("/hubs/pool");
-    if (runner || pool)
+    var canvasService = ctx.Request.Path.StartsWithSegments(CoWork.Contracts.CanvasProtocol.Hub);
+    if (runner || pool || canvasService)
     {
         var h = ctx.Request.Headers.Authorization.ToString();
         var token = h.StartsWith("Bearer ") ? h[7..] : ctx.Request.Query["access_token"].ToString();
@@ -198,6 +210,11 @@ app.Use(async (ctx, next) =>
                 { ctx.Items["agentId"] = agentId; ctx.Items["runnerTokenHash"] = hash; ok = true; }
                 else if (ThreadTokens.Find(c, hash) is { } t)
                 { ctx.Items["agentId"] = t.AgentId; ctx.Items["threadId"] = t.ThreadId; ctx.Items["sandboxId"] = t.SandboxId; ok = true; }
+            }
+            else if (canvasService)
+            {
+                if (c.QueryFirstOrDefault<string?>("SELECT s.package_id FROM canvas_service_secrets s JOIN canvas_packages p ON p.id=s.package_id WHERE s.token_hash=@hash AND p.status='installed'", new { hash }) is { } package)
+                { ctx.Items["canvasPackage"] = package; ok = true; }
             }
             else if (c.QueryFirstOrDefault<long?>("SELECT ps.pool_id FROM pool_secrets ps JOIN pools p ON p.id=ps.pool_id WHERE ps.token_hash=@hash AND p.removed=0", new { hash }) is { } poolId)
             { ctx.Items["poolId"] = poolId; ok = true; }
@@ -221,6 +238,7 @@ if (Directory.Exists(wwwroot))
 app.MapHub<AppHub>("/hubs/app");
 app.MapHub<RunnerHub>("/hubs/runner");
 app.MapHub<PoolHub>("/hubs/pool");
+app.MapHub<CanvasHub>(CoWork.Contracts.CanvasProtocol.Hub);
 Gateway.Map(app);
 Mcp.Map(app);
 Artifacts.Map(app);

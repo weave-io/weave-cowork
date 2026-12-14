@@ -47,20 +47,23 @@ export interface CanvasView {
   quote: Record<string, unknown>
   /** a live kind (Changes, Preview): no versions to pick, "live" in their place */
   live?: boolean
-  /** who made it, in place of "by …" ("from researcher's workspace") */
+  /** who made it, in place of "by …" ("from researcher's workspace", "from forge-service") */
   byline?: string
+  /** what it waits for, in place of the byline, with a ring ("forge-service offline") */
+  offline?: string
 }
 
 /** A canvas kind as the web app draws it: built-in kinds (native views, declared in ./builtins.ts), and frame kinds (a package's page in the
- *  artifact sandbox, declared from the server's declarations by ./frame-kind.ts); service kinds come in slice 5. */
+ *  artifact sandbox, declared from the server's declarations by ./frame-kind.ts), and service kinds (drawn like a frame kind, from the state
+ *  their canvas service gives). */
 export interface CanvasKindDeclaration {
   id: string
   label: string
   drawn: 'built-in' | 'frame' | 'service'
   /** its body is live (Changes): no versions, "live" on its card and in the canvas */
   live?: boolean
-  /** a tab's title and chip */
-  tab(tab: CanvasTab): { title: string; chip: string }
+  /** a tab's title and chip, and what it waits for (a ring on the tab) */
+  tab(tab: CanvasTab): { title: string; chip: string; waiting?: string }
   /** the toolbar and body for a tab; null while it loads */
   view(tab: CanvasTab, place: CanvasPlace): CanvasView | null
   /** fetch (or fetch again) what the tab shows */
