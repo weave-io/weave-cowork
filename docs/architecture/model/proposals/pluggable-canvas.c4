@@ -27,6 +27,9 @@
 // (contexts/runners.c4, contexts/artifacts.c4).
 // Slice 4 is applied (13 December 2026): Preview, with the preview relay (OpenPreviewTunnel, version 2 of the Workspace view), Preview
 // tunnels and the Preview origin. What's left here is slice 5: actions, the canvas hub, service kinds, and Preview's agent actions.
+// Slice 5, part 1 is applied (14 December 2026): Request action, Start action, Record action outcome, Actions to run, Run action (with Raise ask,
+// which is the Ask contract) and cowork_canvas_act, in contexts/artifacts.c4 and cowork.c4. An action's facts are in its own stream,
+// canvas-action-{id}, not in canvas-{id}: a canvas's version stays the version of its state, so an action never moves it.
 // Slices: 1 registries in place of the kind switches (artifacts behind them); 2 canvases with their own streams, the cowork_canvas_* tools,
 // frame kinds, the canvas SDK and Plan (moved here from 3 on 13 December 2026, so slice 2 has a real demo); 3 installing and enabling
 // canvas packages, Diagram, and the custom Board; 4 Changes and Preview (the runner's workspace view); 5 the canvas protocol and service kinds.
@@ -38,9 +41,10 @@ diff pluggableCanvas 'Pluggable canvas' {
     process that connects out and keeps its own credentials). All three sit behind one interface, ICanvasKind, which
     the commands use to check input, state and actions.
     As an event model (13 December 2026):
-    1 A canvas is its own stream, canvas-{id}: CanvasOpened, CanvasStateChanged, CanvasActionRequested,
-      CanvasActionStarted, CanvasActed, CanvasActionFailed, CanvasClosed. A state change names the version it expects,
-      and the append checks it (ExpectedVersion), so a stale write is refused and nothing is overwritten.
+    1 A canvas is its own stream, canvas-{id}: CanvasOpened, CanvasStateChanged, CanvasClosed. A state change names the
+      version it expects, and the append checks it (ExpectedVersion), so a stale write is refused and nothing is
+      overwritten. Each action is a stream of its own, canvas-action-{id} (CanvasActionRequested, CanvasActionStarted,
+      CanvasActed, CanvasActionFailed), so an action never moves the canvas's version (built 14 December 2026).
     2 An artifact is a canvas kind built from Artifacts' own events (ArtifactPublished, ArtifactRedacted); it gets no
       second set of canvas events.
     3 An action is a fact first (CanvasActionRequested). Actions to run is a view; the Run action automation raises an
@@ -55,29 +59,7 @@ diff pluggableCanvas 'Pluggable canvas' {
   add {
     // ── The browser: the canvas host, the kind and viewer registry, the native views (slice 1) and the package frame with the canvas SDK (slice 2) are built ──
 
-    // ── Artifacts: canvases (built in slice 2: open, change, close, the canvas views and the canvas API; actions come in slice 5) ──
-    extend cowork.artifacts.canvases {
-      requestAction = part 'Request action' {
-        #proposed #command
-        description 'built-in and service kinds: is the action declared, is its input valid? Records the request, nothing more'
-      }
-      startAction = part 'Start action' {
-        #proposed #command
-        description 'sends an allowed action to its kind, once: in-process, or Act to the canvas service'
-      }
-      recordOutcome = part 'Record action outcome' {
-        #proposed #command
-        description 'what the kind or the canvas service answered: CanvasActed or CanvasActionFailed'
-      }
-      actionsToRun = part 'Actions to run' {
-        #proposed #projection
-        description 'requested, not finished: needs an ask, allowed, sent, or waiting for its canvas service'
-      }
-      runAction = part 'Run action' {
-        #proposed #automation
-        description 'works through Actions to run: an action declared with asks raises an ask; an allowed one gets Start action'
-      }
-    }
+    // ── Artifacts: canvases' actions are built (slice 5, part 1): Request action, Start action, Record action outcome, Actions to run, Run action ──
 
     extend cowork.artifacts {
       canvasHub = part 'Canvas hub' {
@@ -101,14 +83,6 @@ diff pluggableCanvas 'Pluggable canvas' {
       }
     }
 
-    // ── CoWork tools: the same five for every kind (cowork_canvas_kinds, _open, _read and _write are built: slice 2) ──
-    extend cowork.tools {
-      canvasActTool = part 'cowork_canvas_act' {
-        #proposed
-        description '{ canvasId, action, input }: sends Request action, then waits on Canvas state for the outcome (slice 5)'
-      }
-    }
-
     // ── Outside CoWork ──
     canvasService = external 'Canvas service' {
       #proposed
@@ -120,40 +94,21 @@ diff pluggableCanvas 'Pluggable canvas' {
     }
 
     // Screens send commands and read views
-    cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'actions' {
-      technology 'HTTP POST /api/canvases/{id}/actions/{name}'
-    }
-    cowork.artifacts.canvasApi -> cowork.artifacts.canvases.requestAction 'Request action'
 
     // Commands produce events
-    cowork.artifacts.canvases.requestAction -> cowork.artifacts.canvasRegistry 'is the action declared, its input valid?'
-    cowork.artifacts.canvases.requestAction -> cowork.events 'CanvasActionRequested'
-    cowork.artifacts.canvases.recordOutcome -> cowork.events 'CanvasActed, CanvasActionFailed'
     cowork.artifacts.canvasHub.connectService -> cowork.events 'CanvasServiceConnected, CanvasServiceDisconnected, in canvas-service-{id}'
     cowork.artifacts.canvasHub.serviceGrace -> cowork.events 'CanvasServiceWentOffline'
 
     // Events build views
-    cowork.events.inlineProjections -> cowork.artifacts.canvases.canvasState 'CanvasActed'
-    cowork.events.inlineProjections -> cowork.artifacts.canvases.actionsToRun 'CanvasActionRequested, PermissionGranted, PermissionDenied, CanvasActionStarted, CanvasActed, CanvasActionFailed, CanvasServiceConnected, CanvasServiceWentOffline'
+    cowork.events.inlineProjections -> cowork.artifacts.canvases.actionsToRun 'CanvasServiceConnected, CanvasServiceWentOffline'
     cowork.events.inlineProjections -> cowork.artifacts.canvasKinds 'CanvasServiceConnected, CanvasServiceWentOffline'
 
     // Automations work through views and send commands
-    cowork.artifacts.canvases.runAction -> cowork.artifacts.canvases.actionsToRun 'requested, not finished'
-    cowork.artifacts.canvases.runAction -[contract]-> cowork.conversation.dispatcher.asks 'Raise ask (proposed)' {
-      technology 'command RaiseAsk(thread, agent, subject, cause), CoWork.Contracts'
-      description 'For an action declared with asks. Answered by PermissionGranted or PermissionDenied, from whoever answers for the agent.'
-    }
-    cowork.artifacts.canvases.runAction -> cowork.artifacts.canvases.startAction 'Start action, for an allowed one'
-    cowork.artifacts.canvases.startAction -> cowork.events 'CanvasActionStarted'
-    cowork.artifacts.canvases.startAction -> cowork.artifacts.canvasRegistry.builtinKinds 'Act(), in-process'
     cowork.artifacts.canvases.startAction -> cowork.artifacts.canvasHub 'Act, to the canvas service'
-    cowork.artifacts.canvasRegistry.builtinKinds -> cowork.artifacts.canvases.recordOutcome 'a built-in kind’s outcome'
     cowork.artifacts.canvasHub.serviceGrace -> cowork.artifacts.canvasKinds 'services gone longer than 30 s'
     cowork.artifacts.canvasRegistry.builtinKinds -> cowork.artifacts.artifactList 'Artifact: its versions and signed addresses'
 
     // CoWork tools: commands and views for agents
-    cowork.tools.openTurn -> cowork.tools.canvasActTool 'in a turn'
-    cowork.tools.canvasActTool -> cowork.artifacts.canvases.requestAction 'Request action'
 
     // An outside system's messages become commands
     canvasService -[contract]-> cowork.artifacts.canvasHub 'canvas protocol' {

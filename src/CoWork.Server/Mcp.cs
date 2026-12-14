@@ -110,7 +110,8 @@ public sealed class Mcp
         "design guide: the cowork-design skill if you have it, otherwise cowork_design_guide({}). Pages can't load anything from the internet; fonts come " +
         "from /a/fonts/fonts.css. Canvases beside the thread that you and people share, like a plan to tick: first call cowork_canvas_kinds({}), which " +
         "says which kinds you may open here and the input and state each takes; cowork_canvas_open({ kind, input, title?, state? }) opens one; cowork_canvas_read({ canvasId }) reads one, with what people " +
-        "changed since you last read it; cowork_canvas_write({ canvasId, patch, ifVersion }) changes its state with a JSON Patch. " +
+        "changed since you last read it; cowork_canvas_write({ canvasId, patch, ifVersion }) changes its state with a JSON Patch; cowork_canvas_act({ canvasId, action, input? }) " +
+        "runs an action its kind declares (one that asks waits for whoever answers for you). " +
         "Repositories: use plain git with the repository's https address (`git clone https://<host>/<owner>/<repo>`); you hold no credential and need none, CoWork adds one for what " +
         "this task may use. The project's own repositories need no asking; cowork_find_resources({ query? }) lists what the company's connections " +
         "reach, and cowork_request_access({ resource, level, why }) asks for one (read to clone, write to push). A clone or push without access asks " +
@@ -149,7 +150,7 @@ public sealed class Mcp
             {
                 case "cowork_read_channel": r = Read(who, args); break;
                 case "cowork_search": await _views.CatchUpAsync(); r = SearchFor(who, args); break;
-                case "cowork_resolve_thread" or "cowork_show" or CanvasTools.OpenTool or CanvasTools.WriteTool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
+                case "cowork_resolve_thread" or "cowork_show" or CanvasTools.OpenTool or CanvasTools.WriteTool or CanvasTools.ActTool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
                 case "cowork_resolve_thread": r = Resolve(who, args); break;
                 case "cowork_show": r = await _artifacts.Show(who, args); break;
                 case "cowork_design_guide": r = (Skills.Design.Body, false, new { skill = Skills.Design.Name }); break;
@@ -157,6 +158,7 @@ public sealed class Mcp
                 case CanvasTools.OpenTool: r = _canvas.Open(who, args); break;
                 case CanvasTools.ReadTool: await _views.CatchUpAsync(); r = await _canvas.Read(who, args); break;
                 case CanvasTools.WriteTool: r = _canvas.Write(who, args); break;
+                case CanvasTools.ActTool: r = await _canvas.Act(who, args); break;
                 case AccessTools.FindTool: r = await _access.Find(who, args); break;
                 case AccessTools.RequestTool: r = await _access.Request(who, args); break;
                 default: return ($"There's no tool called {name}.", true);

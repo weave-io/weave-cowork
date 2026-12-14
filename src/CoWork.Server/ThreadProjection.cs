@@ -232,7 +232,7 @@ public sealed class ThreadProjection : IInlineProjection
     public static long? CardOf(ProjectionContext x, long canvasId) =>
         x.Scalar<long?>("SELECT id FROM posts WHERE kind='canvas' AND json_extract(meta,'$.canvasId')=@canvasId", new { canvasId });
 
-    private static void Meta(ProjectionContext x, long postId, long position, Action<JsonObject> change)
+    internal static void Meta(ProjectionContext x, long postId, long position, Action<JsonObject> change)
     {
         var old = x.Scalar<string>("SELECT meta FROM posts WHERE id=@postId", new { postId });
         var node = JsonNode.Parse(old ?? "{}")!.AsObject();

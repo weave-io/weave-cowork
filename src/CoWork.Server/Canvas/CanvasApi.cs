@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 namespace CoWork.Server;
 
 public record CanvasPatchBody(JsonNode? Patch, int? IfVersion);
+public record CanvasActionBody(JsonNode? Input);
 
 /// <summary>
 /// The canvas API (docs/architecture/model/contexts/artifacts.c4, canvasApi): routes to the canvas commands and views, each after checking that
@@ -63,6 +64,19 @@ public static class CanvasApi
             using (var c = db.Open()) if (Visible(c, id, me) is null) return Err(404, "No such canvas.");
             if (b.IfVersion is not { } ifVersion) return Err(400, "Say which version the change is against: ifVersion.");
             return Refusable(() => Results.Ok(new { version = canvases.ChangeState(id, new CanvasActor(me), b.Patch, ifVersion) }));
+        });
+        // Request action, as the person: it doesn't ask (asks are for agents); Run action sends it to its kind, and its outcome is in Actions to run
+        api.MapPost("/canvases/{id:long}/actions/{name}", (long id, string name, CanvasActionBody? b, HttpContext ctx, Db db, CanvasActions actions) =>
+        {
+            var me = AppHub.MemberId(ctx.User);
+            using (var c = db.Open()) if (Visible(c, id, me) is null) return Err(404, "No such canvas.");
+            return Refusable(() => Results.Ok(new { actionId = actions.Request(id, new CanvasActor(me), name, b?.Input).ActionId }));
+        });
+        api.MapGet("/canvases/{id:long}/actions/{actionId:long}", (long id, long actionId, HttpContext ctx, Db db) =>
+        {
+            using var c = db.Open();
+            if (Visible(c, id, AppHub.MemberId(ctx.User)) is null || CanvasActions.Find(c, actionId) is not { } a || a.CanvasId != id) return Err(404, "No such action.");
+            return Results.Ok(new { actionId = a.Id, canvasId = a.CanvasId, action = a.Action, state = a.State, because = a.Because, outcome = a.Outcome, by = a.RequestedBy });
         });
         api.MapDelete("/canvases/{id:long}", (long id, HttpContext ctx, Db db, Canvases canvases) =>
         {

@@ -114,6 +114,9 @@ model {
       canvasWriteTool = part 'cowork_canvas_write' {
         description '{ canvasId, patch, ifVersion }: sends Change canvas state, in this thread'
       }
+      canvasActTool = part 'cowork_canvas_act' {
+        description '{ canvasId, action, input }: sends Request action, in this thread, then waits on Actions to run for the outcome (COWORK_CANVAS_ACT_WAIT_SECONDS, 60 s); still waiting, it says for whom'
+      }
       findResources = part 'cowork_find_resources' {
         description "what the company's connections reach, and whether this task may use each, is waiting, or would ask (Connections/AccessTools.cs)"
       }
@@ -126,9 +129,9 @@ model {
     }
 
     events = store 'Event store' {
-      description 'one events table: global position, version per stream (thread-, channel-, person-, agent-, project-, pool-, canvas-, connection-{id}, connection-kind-{kind}, access-{thread}-{agent}, server); decisions run inside the append (Events.cs)'
+      description 'one events table: global position, version per stream (thread-, channel-, person-, agent-, project-, pool-, canvas-, canvas-action-, connection-{id}, connection-kind-{kind}, access-{thread}-{agent}, server); decisions run inside the append (Events.cs)'
       inlineProjections = part 'Inline projections' {
-        description 'in the same transaction: Directory, Project, Thread, Sandbox, Artifact, Canvas, Connection, Access (Program.cs)'
+        description 'in the same transaction: Directory, Project, Thread, Sandbox, Artifact, Canvas, Canvas actions, Connection, Access (Program.cs)'
       }
       asyncProjections = part 'Async projections' {
         description 'after commit, with checkpoints and rebuild: Audit, Unread, Activity, Search, Refusals, Canvas reads (AsyncProjections.cs)'
@@ -154,6 +157,7 @@ model {
   cowork.tools.openTurn -> cowork.tools.showTool 'in a turn'
   cowork.tools.openTurn -> cowork.tools.canvasOpenTool 'in a turn'
   cowork.tools.openTurn -> cowork.tools.canvasWriteTool 'in a turn'
+  cowork.tools.openTurn -> cowork.tools.canvasActTool 'in a turn'
   cowork.tools.channelCheck -> cowork.tools.canvasReadTool 'the canvas’s channel'
   cowork.tools.caller -> cowork.tools.canvasKindsTool 'anyone with a token'
   cowork.tools.caller -> cowork.tools.designGuide 'anyone with a token'

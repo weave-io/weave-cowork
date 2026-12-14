@@ -6,15 +6,21 @@ using Microsoft.Data.Sqlite;
 namespace CoWork.Server;
 
 /// <summary>
-/// CoWork's canvas tools for agents (on its MCP server, <see cref="Mcp"/>): the same four for every kind, so a new kind needs no new tool.
+/// CoWork's canvas tools for agents (on its MCP server, <see cref="Mcp"/>): the same five for every kind, so a new kind needs no new tool.
 /// cowork_canvas_kinds reads the Canvas kinds view; cowork_canvas_open sends Open canvas; cowork_canvas_read reads Canvas state and What each
-/// agent last read; cowork_canvas_write sends Change canvas state. Opening and writing work only in the agent's turn, in its own thread; reading
+/// agent last read; cowork_canvas_write sends Change canvas state; cowork_canvas_act sends Request action and waits on Actions to run for its
+/// outcome, for <see cref="ActWait"/> at most. Opening, writing and acting work only in the agent's turn, in its own thread; reading
 /// works for any canvas in a channel the agent takes part in. What an agent reads from a canvas was written by people and agents, so it comes
 /// back marked as the canvas's content, not as instructions. Nothing prompts an agent when a person changes a canvas (agents pull).
 /// </summary>
-public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registry, CanvasKinds kinds)
+public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registry, CanvasKinds kinds, CanvasActions actions)
 {
-    public const string KindsTool = "cowork_canvas_kinds", OpenTool = "cowork_canvas_open", ReadTool = CanvasReadProjection.Tool, WriteTool = "cowork_canvas_write";
+    public const string KindsTool = "cowork_canvas_kinds", OpenTool = "cowork_canvas_open", ReadTool = CanvasReadProjection.Tool, WriteTool = "cowork_canvas_write",
+        ActTool = "cowork_canvas_act";
+
+    /// <summary>How long cowork_canvas_act waits for an action's outcome before it says what the action waits for
+    /// (COWORK_CANVAS_ACT_WAIT_SECONDS changes it).</summary>
+    public static TimeSpan ActWait = TimeSpan.FromSeconds(60);
 
     public static IEnumerable<JsonNode> Definitions() =>
     [
@@ -48,6 +54,16 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
                     ["description"] = "JSON Patch operations, like [{ \"op\": \"replace\", \"path\": \"/steps/2/done\", \"value\": true }]." },
                 ["ifVersion"] = Prop("integer", "The version you read and are changing."),
             }, "canvasId", "patch", "ifVersion"),
+        Tool(ActTool, "Run an action a canvas's kind declares (cowork_canvas_kinds lists each kind's actions and the input each takes), like merging the " +
+            "pull request a canvas shows. An action declared with asks first asks whoever answers for you, and runs once they allow it. This waits for " +
+            "the outcome for a while; if it's still waiting (for an answer, or for the service that runs the kind), it says so, and the action still " +
+            "runs without you: read the canvas later with cowork_canvas_read, and don't ask for it again.",
+            new JsonObject
+            {
+                ["canvasId"] = Prop("integer", "The canvas's id."),
+                ["action"] = Prop("string", "The action's name, like merge."),
+                ["input"] = new JsonObject { ["type"] = "object", ["description"] = "What the action takes, matching its input schema (default: {})." },
+            }, "canvasId", "action"),
     ];
 
     static JsonObject Tool(string name, string description, JsonObject props, params string[] required) => new()
@@ -72,6 +88,9 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
             sb.Append($"input schema: {k.InputSchema.ToJsonString()}\n");
             if (k.Key is not null) sb.Append($"key: {k.Key} (the same key in a thread is the same canvas)\n");
             if (k.StateSchema is not null) sb.Append($"state schema: {k.StateSchema.ToJsonString()}\n");
+            foreach (var a in k.Actions)
+                sb.Append($"action {a.Name}{(a.Asks ? " (asks whoever answers for you first)" : "")}: {a.Description} input schema: {a.InputSchema.ToJsonString()}\n");
+            if (k.Actions.Count > 0) sb.Append("Run an action with cowork_canvas_act.\n");
         }
         return (sb.ToString().TrimEnd(), false, new { kinds = list.Select(k => k.Id).ToArray() });
     }
@@ -106,6 +125,46 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
             return ($"Changed \"{row.Title}\" (canvas {id}): it's at version {v} now, and people see it at once.", false, new { canvasId = id, kind = row.Kind, version = v });
         }
         catch (CanvasRefusedException e) { return (e.Message, true, new { canvasId = id, kind = row.Kind, version = e.Version }); }
+    }
+
+    public async Task<(string, bool, object)> Act(Mcp.Caller who, JsonObject args, CancellationToken ct = default)
+    {
+        if ((long?)args["canvasId"] is not { } id) return ("Say which canvas: canvasId.", true, new { });
+        var action = ((string?)args["action"])?.Trim() ?? "";
+        if (action.Length == 0) return ("Say which action: cowork_canvas_kinds lists each kind's actions.", true, new { canvasId = id });
+        CanvasRow? row;
+        using (var c = db.Open()) row = Canvases.Find(c, id);
+        if (row is null || row.ThreadId != who.ThreadId) return ($"There's no canvas {id} in this thread: you can act only on this thread's canvases.", true, new { canvasId = id, action });
+        CanvasActionRequest asked;
+        try { asked = actions.Request(id, Actor(who), action, args["input"]); }
+        catch (CanvasRefusedException e) { return (e.Message, true, new { canvasId = id, kind = row.Kind, action }); }
+        var a = await actions.Outcome(asked.ActionId, ActWait, ct);
+        using (var c = db.Open())
+        {
+            var (text, error) = Said(c, a, row.Title);
+            return (text, error, new { canvasId = id, kind = row.Kind, action, actionId = a.Id, state = a.State, because = a.Because, version = Canvases.Find(c, id)?.Version });
+        }
+    }
+
+    /// <summary>What an action came to, or what it waits for, in words for the agent that asked for it.</summary>
+    static (string Text, bool Error) Said(SqliteConnection c, CanvasActionRow a, string title)
+    {
+        var what = $"{a.Action} on \"{title}\" (canvas {a.CanvasId}, action {a.Id})";
+        string Name(long? m) => m is null ? "whoever answers for you" : Q.Member(c, m.Value)?.DisplayName ?? "someone";
+        long? Answerer() => a.AskPostId is { } post && c.ExecuteScalar<string?>("SELECT meta FROM posts WHERE id=@post", new { post }) is { } meta
+            ? (long?)JsonNode.Parse(meta)?["ownerId"] : null;
+        return a.State switch
+        {
+            CanvasActions.Acted => ($"Done: {what}. {a.Outcome}", false),
+            CanvasActions.Failed when a.Because == "denied" =>
+                ($"{Name(a.AnsweredBy)} denied {what}. Don't ask for it again in this thread; say what you'd do instead.", true),
+            CanvasActions.Failed => ($"{what} failed: {a.Outcome}", true),
+            CanvasActions.Asking or CanvasActions.Requested when a.Asks == 1 && a.Answer is null =>
+                ($"{what} waits for {Name(Answerer())} to allow it. It runs once they do, without you: read the canvas later with cowork_canvas_read to see " +
+                 "how it went, and don't ask for it again.", false),
+            CanvasActions.Started => ($"{what} is running. Read the canvas later with cowork_canvas_read to see how it went; don't ask for it again.", false),
+            _ => ($"{what} hasn't started yet; it runs as soon as it can. Read the canvas later with cowork_canvas_read; don't ask for it again.", false),
+        };
     }
 
     public async Task<(string, bool, object)> Read(Mcp.Caller who, JsonObject args)
@@ -151,6 +210,20 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
         }
         var reading = live ?? kind?.Read(new CanvasReading(row.Title, JsonNode.Parse(row.Input), row.State is null ? null : JsonNode.Parse(row.State), row.Version))
             ?? $"state: {row.State ?? "null"}";
+        var acts = CanvasActions.On(c, id);
+        if (acts.Count > 0)
+        {
+            reading += "\nits latest actions, newest first:";
+            foreach (var a in acts)
+                reading += $"\n- action {a.Id}, {a.Action}, by {Name(a.RequestedBy)}: {a.State switch
+                {
+                    CanvasActions.Acted => "done. " + a.Outcome,
+                    CanvasActions.Failed => (a.Because == "denied" ? "denied. " : "failed. ") + a.Outcome,
+                    CanvasActions.Started => "running",
+                    _ when a.Asks == 1 && a.Answer is null => "waits for an answer to its ask",
+                    _ => "waits to start",
+                }}";
+        }
         sb.Append($"<canvas-content canvas=\"{id}\" kind=\"{row.Kind}\" version=\"{row.Version}\">\n{reading}\n</canvas-content>\n{ContentNote}");
         return (sb.ToString(), false, new { canvasId = id, kind = row.Kind, version = row.Version, since = last });
     });
