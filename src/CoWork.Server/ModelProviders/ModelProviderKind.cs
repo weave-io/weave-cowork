@@ -234,8 +234,16 @@ public sealed class AnthropicKind(HttpClient http, bool compatible, string? api 
         return req;
     }
 
-    public override HttpRequestMessage Forward(ProviderAccess a, GatewayCall call) =>
-        throw new ModelProviderException($"{Label} serves {GatewayApis.Label(GatewayApis.AnthropicMessages)} only.");
+    /// <summary>The call as the harness made it, to the same path with the same query (<c>?beta=true</c>), with this provider's key instead of
+    /// the thread token, and Anthropic's version and beta headers passed through unchanged (Claude Code's beta list is long, and each matters).</summary>
+    public override HttpRequestMessage Forward(ProviderAccess a, GatewayCall call)
+    {
+        var req = Json(HttpMethod.Post, a.BaseUrl + "/v1/" + call.Path + call.Query, call.Body);
+        Authorize(req, a);
+        req.Headers.TryAddWithoutValidation("anthropic-version", call.Headers["anthropic-version"].ToString() is { Length: > 0 } v ? v : Version);
+        if (call.Headers["anthropic-beta"].ToString() is { Length: > 0 } beta) req.Headers.TryAddWithoutValidation("anthropic-beta", beta);
+        return req;
+    }
 }
 
 /// <summary>OpenAI, with a key from the OpenAI platform, or any address that speaks OpenAI's chat API (OpenRouter, a model on your own machine).
