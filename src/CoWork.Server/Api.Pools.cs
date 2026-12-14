@@ -112,7 +112,7 @@ public static partial class Api
         });
 
         // Where agents run: the runners people connected (one per personal agent) and the pools, with their slots and sandboxes
-        authed.MapGet("/where", (HttpContext ctx, Db db, RunnerRegistry runners, PoolRegistry pools) =>
+        authed.MapGet("/where", (HttpContext ctx, Db db, RunnerRegistry runners, PoolRegistry pools, BuildVersion server) =>
         {
             var me = Me(ctx);
             using var c = db.Open();
@@ -121,7 +121,9 @@ public static partial class Api
             var runnerRows = personal.Select(a => new
             {
                 agentId = a.Id, handle = a.Handle, host = a.RunnerHost, online = runners.IsOnline(a.Id), connected = a.HasToken,
-                owner = a.OwnerId is { } o ? Q.Member(c, o)?.DisplayName : null,
+                owner = a.OwnerId is { } o ? Q.Member(c, o)?.DisplayName : null, ownerId = a.OwnerId,
+                lastSeen = c.ExecuteScalar<long?>("SELECT last_seen FROM agents WHERE member_id=@id", new { id = a.Id }),
+                version = RunnerVersions.OfAgent(c, server, a.Id),          // which build it said it is, beside the server's (Hosting)
             }).ToList();
             var poolRows = c.Query<PoolRow>("SELECT * FROM pools WHERE removed=0 ORDER BY id").Select(p =>
             {
@@ -140,6 +142,7 @@ public static partial class Api
                 {
                     id = p.Id, name = p.Name, host = p.Host, slots = live?.Slots ?? p.Slots, memoryMb = p.MemoryMb, online = live is not null, enrolled = p.EnrolledAt is not null,
                     busy = sandboxes.Count(s => s.state is "starting" or "resuming" or "running" or "suspending"), sandboxes, waiting, lastSeen = p.LastSeen, offlineSince = p.OfflineSince,
+                    version = RunnerVersions.OfPool(c, server, p.Id),
                 };
             }).ToList();
             return Results.Ok(new { runners = runnerRows, pools = poolRows });

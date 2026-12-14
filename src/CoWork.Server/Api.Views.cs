@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using CoWork.Contracts;
 using Dapper;
 using Microsoft.AspNetCore.Routing;
 
@@ -150,7 +151,7 @@ public static partial class Api
         });
 
         // ---- an agent's activity (on its profile) ----
-        authed.MapGet("/agents/{id:long}/activity", (long id, HttpContext ctx, Db db, RunnerRegistry runners) =>
+        authed.MapGet("/agents/{id:long}/activity", (long id, HttpContext ctx, Db db, RunnerRegistry runners, BuildVersion server) =>
         {
             var me = Me(ctx);
             using var c = db.Open();
@@ -176,6 +177,8 @@ public static partial class Api
             return Results.Ok(new
             {
                 agent = new { id = agent.Id, handle = agent.Handle, displayName = agent.DisplayName, ownerId = agent.OwnerId, online = runners.IsOnline(agent.Id), host = agent.RunnerHost },
+                // a personal agent's runner's version, beside the server's: for its owner, who updates it, and admins (Where agents run shows them it too)
+                runnerVersion = !agent.IsTeamAgent && (agent.OwnerId == me || Access.IsAdmin(c, me)) ? RunnerVersions.OfAgent(c, server, agent.Id) : null,
                 busy = busy.Select(Turn), turns = turns.Select(Turn), failures = failures.Select(Turn),
                 totals = new { turns = totals.Turns, failed = totals.Failed, toolCalls = totals.Tools },
                 connections = conns.Select(k => new { host = k.Host, connectedAt = k.ConnectedAt, disconnectedAt = k.DisconnectedAt }),

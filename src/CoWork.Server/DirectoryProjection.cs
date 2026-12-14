@@ -106,8 +106,13 @@ public sealed class DirectoryProjection : IInlineProjection
                 x.Execute("UPDATE agents SET runner_host=@host, code_expires=NULL WHERE member_id=@id", new { host = e.Str("host"), id = e.Long("agentId") });
                 break;
             case "RunnerConnected":
-                x.Execute("UPDATE agents SET runner_host=COALESCE(@host, runner_host), last_seen=@at WHERE member_id=@id", new { host = e.Str("host"), at = e.OccurredAt, id = e.Long("agentId") });
+            {
+                // the version is what this connection said: a runner from before says none, and then it doesn't say its version
+                var (commit, date, view) = RunnerVersions.FromEvent(e);
+                x.Execute(@"UPDATE agents SET runner_host=COALESCE(@host, runner_host), last_seen=@at, runner_commit=@commit, runner_commit_date=@date, runner_workspace_view=@view
+                            WHERE member_id=@id", new { host = e.Str("host"), at = e.OccurredAt, id = e.Long("agentId"), commit, date, view });
                 break;
+            }
             case "TokenRevoked":
                 x.Execute("UPDATE agents SET runner_host=NULL WHERE member_id=@id", new { id = e.Long("agentId") });
                 break;
