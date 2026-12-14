@@ -13,7 +13,13 @@ public record DeliverMessage(
     bool RecordToolOutput = false,    // the agent's switch "Record full tool output": only then does the runner send a tool's output text
     long? ProjectId = null,           // the thread's channel is in this project: the harness keeps its data for it apart (a data folder per agent and project)
     ThreadWorkspace? ThreadWorkspace = null,    // where the thread works, when its channel is in a project; else `Workspace` (the agent's own folder)
-    string? SetupCommand = null);               // a sandbox: the project's setup command, run once per thread before the first prompt
+    string? SetupCommand = null,                // a sandbox: the project's setup command, run once per thread before the first prompt
+    ToolServer[]? ToolServers = null);          // a sandbox: the project's outside tools, each an MCP server of its own on the server (added later: a runner from before ignores them)
+
+/// <summary>One outside tool for a harness session, beside CoWork's own tools: an MCP server on the CoWork server (its tool gateway, one per
+/// connection) at <see cref="Path"/>, reached the way CoWork's tools are, with the same credential (a sandbox's, which the pool replaces with
+/// its thread token). <see cref="Name"/> is what the harness calls it (its tools are named after it).</summary>
+public record ToolServer(string Name, string Path);
 
 /// <summary>Where a thread in a project works. Kind: repository (cloned once per agent and repository, a worktree per thread on
 /// <see cref="Branch"/>), folder (a git folder gets a worktree too; any other folder is used as it is), none (an empty folder per thread).</summary>
