@@ -52,7 +52,8 @@ async function copyVersion() {
           <ChevronDown :size="14" class="shrink-0 text-muted" :class="!poolOffline && 'ml-auto'" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" class="w-56">
+      <!-- 240px, as the prototype (mockups/cowork/updates.html): room for the widest version, "CoWork 30 May 2030 · 0404040", beside its copy button -->
+      <DropdownMenuContent align="start" class="w-60">
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-invite-people" @select="openModal('invite-people')"><UserPlus />Invite people</DropdownMenuItem>
         <DropdownMenuItem data-testid="menu-invite-agent" @select="openModal('invite-agent')"><Bot />Invite an agent</DropdownMenuItem>
         <DropdownMenuItem data-testid="menu-people" @select="openModal('people')"><Users />{{ store.isAdmin ? 'People & agents' : 'People' }}</DropdownMenuItem>
@@ -64,7 +65,7 @@ async function copyVersion() {
         <DropdownMenuSeparator />
         <DropdownMenuItem class="gap-1.5 text-[12px] text-muted" data-testid="server-version" title="Copy the version, for a bug report" @select.prevent="copyVersion">
           <span class="truncate">CoWork {{ version ?? 'build without a version' }}</span>
-          <span class="ml-auto flex items-center gap-1 text-[11.5px]" aria-live="polite"><template v-if="copied">Copied</template><Check v-if="copied" :size="13" /><Copy v-else :size="13" aria-label="Copy" /></span>
+          <span class="ml-auto flex shrink-0 items-center" aria-live="polite"><template v-if="copied"><Check :size="13" aria-hidden="true" data-testid="server-version-copied" /><span class="sr-only">Copied</span></template><Copy v-else :size="13" aria-label="Copy" /></span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
