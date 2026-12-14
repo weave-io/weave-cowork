@@ -12,6 +12,9 @@ RUN bun run build
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY CoWork.slnx ./
+# The build files every project shares (OneNewline.props and its BannedSymbols.txt, and any Directory.Build.*), before
+# the restore: they add packages. A pattern with no match copies nothing.
+COPY src/*.props src/*.targets src/*.txt src/
 COPY src/CoWork.Contracts/*.csproj src/CoWork.Contracts/
 COPY src/CoWork.Server/*.csproj src/CoWork.Server/
 RUN dotnet restore src/CoWork.Server/CoWork.Server.csproj
