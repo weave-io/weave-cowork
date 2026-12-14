@@ -64,7 +64,7 @@ async function copyVersion() {
         <DropdownMenuSeparator />
         <DropdownMenuItem class="gap-1.5 text-[12px] text-muted" data-testid="server-version" title="Copy the version, for a bug report" @select.prevent="copyVersion">
           <span class="truncate">CoWork {{ version ?? 'build without a version' }}</span>
-          <span class="ml-auto flex items-center gap-1 text-[11.5px]" aria-live="polite"><template v-if="copied">Copied</template><Check v-if="copied" :size="13" /><Copy v-else :size="13" aria-label="Copy" /></span>
+          <span class="ml-auto flex items-center gap-1 text-[11.5px]" aria-live="polite"><template v-if="copied">Copied</template><Check v-if="copied" :size="13" data-testid="server-version-copied" /><Copy v-else :size="13" aria-label="Copy" /></span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
