@@ -1,0 +1,1165 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calls and meetings · CoWork prototype</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+:root {
+  --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20; --side: #0d0d10; --page: #141418;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --error: #ef4444; --error-text: #EF5E5F;
+  --hover: rgba(255,255,255,.045); --active: rgba(255,255,255,.08);
+  --radius-card: 10px; --radius-composer: 14px;
+  --t: 150ms cubic-bezier(.4,0,.2,1);
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --alex: #0f9b8e; --rosa: #d9541e; --sam: #c42b6e; --priya: #2563eb; --jordan: #64748b;
+  --ag-reviewer: #7c3aed; --ag-scribe: #4d7c0f; --ag-researcher: #b45309; --ag-fixer: #0e7490;
+  --stage: #08090c; --stage-tile: #15161b; --stage-text: #e8e8ec;
+}
+:root[data-theme="light"] {
+  --main-bg: #F3F2EF; --panel-bg: #ffffff; --card-bg: #ffffff; --side: #F3F2EF; --page: #ffffff;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --error: #dc2626; --error-text: #B92323;
+  --hover: rgba(26,25,24,.045); --active: rgba(26,25,24,.075);
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+  --stage: #1c1d22; --stage-tile: #2a2b31;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+body { overflow-x: hidden; }
+button { font: inherit; color: inherit; }
+input, textarea, select { font: inherit; color: var(--text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+code { background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 14px; height: 14px; }
+svg.i.lg { width: 20px; height: 20px; }
+a { color: var(--accent-text); }
+
+/* ---------- the page around the prototype ---------- */
+.bar { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1480px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; display: flex; gap: 8px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 3px 11px; border-radius: 999px; font-size: 13px; color: var(--muted); cursor: pointer; transition: background var(--t), color var(--t); }
+.seg button[aria-pressed="true"] { background: var(--active); color: var(--text); font-weight: 500; }
+.seg .lbl { font-size: 12px; color: var(--muted); padding: 3px 4px 3px 8px; }
+.pbtn { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 3px 12px; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.pbtn:hover { background: var(--hover); }
+.pbtn:disabled { opacity: .4; cursor: default; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 16px 20px 60px; }
+.lede { color: var(--muted); max-width: 900px; margin: 0 0 12px; }
+.lede b { color: var(--text); font-weight: 600; }
+.stepper { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 8px; }
+.stepper button { border: 1px solid var(--border); background: none; color: var(--muted); border-radius: 999px; min-width: 30px; height: 26px; padding: 0 8px; font-size: 12.5px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.stepper button:hover { color: var(--text); background: var(--hover); }
+.stepper button[aria-current="step"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.stepper .chap { font-size: 12px; color: var(--muted); align-self: center; padding: 0 4px 0 8px; }
+.capline { display: flex; gap: 10px; align-items: baseline; min-height: 44px; margin: 0 0 10px; }
+.capline .n { font-family: var(--mono); font-size: 12px; color: var(--accent-text); white-space: nowrap; }
+.capline .c { font-size: 15px; font-weight: 500; }
+
+/* ---------- the app ---------- */
+.app { height: 760px; display: flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--side); position: relative; }
+.rail { width: 56px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; background: var(--side); }
+.rail .logo { width: 28px; height: 20px; margin-bottom: 8px; }
+.rail button { width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; position: relative; }
+.rail button.on { background: var(--active); color: var(--text); }
+.rail button .rb { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--error); border: 2px solid var(--side); }
+.rail .end { margin-top: auto; }
+.side { width: 252px; flex: none; display: flex; flex-direction: column; min-width: 0; background: var(--side); }
+.ws { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 10px 10px; font-weight: 600; font-size: 14px; }
+.nav { flex: 1; overflow: auto; padding: 0 8px 8px 0; }
+.row { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border-radius: 8px; font-size: 13px; color: var(--faint); cursor: pointer; white-space: nowrap; min-width: 0; transition: background var(--t); border: 0; background: none; width: 100%; text-align: left; }
+.row:hover { background: var(--hover); }
+.row.open { background: var(--active); color: var(--text); }
+.row.unread { color: var(--text); }
+.row .ico { color: var(--muted); display: grid; place-items: center; width: 16px; flex: none; }
+.row .name { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.row .kbd { font-size: 11.5px; color: var(--muted); }
+.row .when { font-size: 11.5px; color: var(--muted); }
+.group { display: flex; align-items: center; gap: 6px; padding: 14px 8px 4px 8px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.threads { position: relative; margin-left: 14px; }
+.threads::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 8px; border-left: 1px solid var(--border); }
+.threads .row { margin-left: 10px; width: calc(100% - 10px); }
+.sub { margin-left: 30px; display: flex; flex-direction: column; gap: 1px; padding: 0 0 4px; }
+.sub .p { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); height: 22px; }
+.callglyph { color: var(--running-text); display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 600; }
+.udot { width: 7px; height: 7px; border-radius: 50%; background: var(--complete); flex: none; }
+.qmark { width: 14px; height: 14px; border-radius: 50%; background: color-mix(in srgb, var(--idle) 20%, transparent); color: var(--idle-text); font-size: 10px; font-weight: 700; display: grid; place-items: center; flex: none; }
+.badge { height: 18px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; }
+.me { display: flex; align-items: center; gap: 8px; padding: 10px 14px 12px 10px; font-size: 13px; }
+/* in-call bar at the bottom of the sidebar (Slack's huddle bar) */
+.incall { margin: 0 8px 8px 0; border: 1px solid color-mix(in srgb, var(--running) 45%, transparent); background: color-mix(in srgb, var(--running) 8%, var(--card-bg)); border-radius: 10px; padding: 8px 10px; display: grid; gap: 6px; font-size: 12.5px; }
+.incall .t { display: flex; align-items: center; gap: 6px; font-weight: 500; min-width: 0; }
+.incall .t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.incall .b { display: flex; gap: 6px; }
+.incall .b button { flex: 1; }
+
+.av { width: 32px; height: 32px; border-radius: 50%; color: #fff; display: inline-grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; }
+.av.sm { width: 22px; height: 22px; font-size: 9.5px; }
+.av.xs { width: 18px; height: 18px; font-size: 8.5px; }
+.av.lg { width: 56px; height: 56px; font-size: 19px; }
+.av.agent { border-radius: 8px; }
+.av.sm.agent, .av.xs.agent { border-radius: 5px; }
+.av.lg.agent { border-radius: 14px; }
+.stack { display: inline-flex; }
+.stack .av { box-shadow: 0 0 0 2px var(--page); }
+.stack .av + .av { margin-left: -5px; }
+
+.page { flex: 1; display: flex; min-width: 0; background: var(--page); border-left: 1px solid var(--border); position: relative; }
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.hdr { height: 48px; min-height: 48px; padding: 0 12px 0 16px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); }
+.hdr .crumb { color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.hdr .title { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; display: inline-flex; align-items: center; gap: 6px; }
+.hdr .topic { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hdr .sp { flex: 1; }
+.hbtn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: none; cursor: pointer; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.hbtn:hover { background: var(--hover); color: var(--text); }
+.hbtn.call { color: var(--text); border-color: var(--border-strong); }
+.hbtn.live { color: #fff; background: var(--running); border-color: var(--running); font-weight: 500; }
+:root[data-theme="light"] .hbtn.live { background: #16A149; }
+.hbtn.live:hover { background: color-mix(in srgb, var(--running) 85%, #000); color: #fff; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: none; cursor: pointer; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.btn:hover { background: var(--hover); }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.pri:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
+.btn.go { background: var(--running); border-color: var(--running); color: #fff; }
+.btn.sm { height: 26px; padding: 0 9px; font-size: 12.5px; }
+.btn.ghost { border-color: transparent; color: var(--muted); }
+.btn:disabled { opacity: .45; cursor: default; }
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 18px; white-space: nowrap; }
+.pill.working { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
+.pill.done { color: var(--complete-text); background: color-mix(in srgb, var(--complete) 14%, transparent); }
+.pill.wait { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 14%, transparent); }
+.pill.bad { color: var(--error-text); background: color-mix(in srgb, var(--error) 14%, transparent); }
+.pill.mute { color: var(--muted); background: var(--hover); }
+.chip-ag { font-size: 9.5px; font-weight: 700; letter-spacing: .05em; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); margin-left: 6px; vertical-align: 1px; }
+.feed { flex: 1; overflow: auto; padding: 14px 0 8px; }
+.feed > * { max-width: 860px; margin-left: auto; margin-right: auto; }
+.post { display: flex; gap: 12px; padding: 6px 20px; }
+.post > div { min-width: 0; flex: 1; }
+.post .who { font-weight: 600; font-size: 13.5px; }
+.post .when { color: var(--muted); font-size: 12px; margin-left: 6px; font-weight: 400; }
+.post .body p { margin: 2px 0; }
+.post.new { animation: fadeup 240ms ease-out; }
+@keyframes fadeup { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.mention { background: var(--accent-dim); color: var(--accent-text); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.spoken { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); border: 1px solid var(--border-strong); border-radius: 999px; padding: 0 7px; line-height: 18px; margin-left: 6px; vertical-align: 1px; font-weight: 400; }
+.sysline { display: flex; align-items: center; gap: 8px; padding: 4px 20px 4px 64px; font-size: 13px; color: var(--muted); }
+.card { border: 1px solid var(--border-strong); border-radius: var(--radius-card); background: var(--card-bg); padding: 10px 12px; margin-top: 6px; max-width: 640px; }
+.card .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.card h4 { margin: 0; font-size: 14px; font-weight: 600; }
+.card .sec { font-size: 12px; color: var(--muted); font-weight: 600; margin: 10px 0 2px; }
+.card ul { margin: 2px 0; padding-left: 18px; }
+.card li { margin: 3px 0; }
+.ts { font-family: var(--mono); font-size: 11.5px; color: var(--accent-text); background: var(--accent-dim); border-radius: 4px; padding: 0 4px; border: 0; cursor: pointer; }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+.ask { border-color: color-mix(in srgb, var(--idle) 50%, transparent); }
+.ask .top b { font-weight: 600; }
+.callcard { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--border-strong); border-radius: 10px; padding: 8px 12px; margin-top: 6px; max-width: 640px; background: var(--card-bg); }
+.callcard.live { border-color: color-mix(in srgb, var(--running) 50%, transparent); background: color-mix(in srgb, var(--running) 6%, var(--card-bg)); }
+.callcard .gl { color: var(--running-text); }
+.comp { padding: 6px 16px 10px; max-width: 860px; width: 100%; margin: 0 auto; }
+.cbox { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-composer); min-height: 44px; padding: 6px 8px 6px 14px; background: var(--card-bg); }
+.cbox .ph { flex: 1; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cbox input { flex: 1; border: 0; background: none; outline: none; min-width: 0; }
+.cbox .send { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; cursor: pointer; flex: none; }
+.under { display: flex; gap: 12px; flex-wrap: wrap; padding: 6px 8px 0; font-size: 12.5px; color: var(--muted); }
+
+/* the docked call strip above a thread */
+.dock { display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--running) 6%, var(--page)); font-size: 13px; flex-wrap: wrap; }
+.dock .gl { color: var(--running-text); display: inline-flex; gap: 6px; align-items: center; font-weight: 500; }
+.dock .sp { flex: 1; }
+
+/* ---------- the call ---------- */
+.callwrap { display: grid; grid-template-columns: minmax(0,1fr) 320px; flex: 1; min-height: 0; }
+.stage { background: var(--stage); color: var(--stage-text); display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; }
+.banners { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 0; }
+.banner { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; background: rgba(255,255,255,.07); color: #e8e8ec; flex-wrap: wrap; }
+.banner.rec { background: rgba(239,68,68,.16); color: #fecaca; }
+.banner.rec .dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; }
+.banner.notes { background: rgba(77,124,15,.28); color: #d9f99d; }
+.banner.warn { background: rgba(245,158,11,.18); color: #fde68a; }
+.banner.lock { background: rgba(99,102,241,.22); color: #c7d2fe; }
+.banner .sp { flex: 1; }
+.banner button { border: 1px solid rgba(255,255,255,.25); background: none; color: inherit; border-radius: 6px; font-size: 12px; padding: 1px 8px; cursor: pointer; }
+.arena { flex: 1; min-height: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.tiles.small { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.vt { position: relative; aspect-ratio: 16/10; border-radius: 10px; background: var(--stage-tile); display: grid; place-items: center; overflow: hidden; border: 2px solid transparent; transition: border-color var(--t), box-shadow var(--t); color: #fff; }
+.vt.cam { background: linear-gradient(165deg, color-mix(in srgb, var(--c) 55%, #1a1a1f), #0b0b0e 85%); }
+.vt.cam svg.sil { width: 62%; height: 86%; align-self: end; }
+.vt.speaking { border-color: var(--running); box-shadow: 0 0 0 3px rgba(34,197,94,.35); }
+.vt .nm { position: absolute; left: 8px; bottom: 6px; font-size: 12px; font-weight: 500; display: flex; align-items: center; gap: 5px; text-shadow: 0 1px 2px rgba(0,0,0,.6); max-width: calc(100% - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vt .st { position: absolute; right: 8px; top: 6px; font-size: 11px; padding: 0 6px; border-radius: 999px; background: rgba(0,0,0,.45); }
+.vt.agentt { background: linear-gradient(165deg, color-mix(in srgb, var(--c) 30%, #15161b), #101014 85%); }
+.vt.agentt .inner { display: grid; justify-items: center; gap: 4px; padding-bottom: 16px; }
+.tiles.small .av.lg { width: 36px; height: 36px; font-size: 13px; border-radius: 50%; }
+.tiles.small .av.lg.agent { border-radius: 10px; }
+.tiles.small .vt.agentt .inner { padding-bottom: 14px; }
+.tiles.small .vt .lbl { display: none; }
+.vt .lbl { font-weight: 400; color: rgba(255,255,255,.72); }
+.vt.empty { border: 1px dashed rgba(255,255,255,.18); background: none; color: rgba(255,255,255,.6); font-size: 12.5px; text-align: center; padding: 8px; }
+.wave { display: inline-flex; gap: 3px; align-items: center; height: 14px; }
+.wave i { width: 3px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.6); }
+.speaking .wave i { background: #4ade80; }
+@media (prefers-reduced-motion: no-preference) {
+  .speaking .wave i { animation: wv .9s ease-in-out infinite; }
+  .speaking .wave i:nth-child(2) { animation-delay: .15s; } .speaking .wave i:nth-child(3) { animation-delay: .3s; } .speaking .wave i:nth-child(4) { animation-delay: .45s; }
+  @keyframes wv { 50% { height: 14px; } }
+}
+.share { position: relative; border-radius: 10px; background: #0b0c10; padding: 26px 10px 10px; flex: none; }
+.share .lab { position: absolute; left: 10px; top: 5px; font-size: 12px; color: rgba(255,255,255,.75); display: flex; gap: 6px; align-items: center; }
+.share .lab b { color: #fff; font-weight: 500; }
+.screen { background: #fff; color: #1a1918; border-radius: 6px; overflow: hidden; font-size: 13px; }
+.screen .chrome { display: flex; align-items: center; gap: 6px; background: #ececef; padding: 5px 8px; }
+.screen .chrome i { width: 9px; height: 9px; border-radius: 50%; background: #d4d4d8; }
+.screen .url { margin-left: 6px; font-family: var(--mono); font-size: 11px; color: #52525b; background: #fff; border-radius: 4px; padding: 1px 8px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.screen .pg { padding: 12px 16px 14px; }
+.screen h5 { margin: 0 0 8px; font-size: 14px; }
+.screen .ln { display: grid; grid-template-columns: 1fr 70px 56px; gap: 8px; padding: 4px 0; border-bottom: 1px solid #eee; }
+.screen .ln.tot { font-weight: 600; border-bottom: 0; }
+.screen .ln span:nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; }
+.screen .ln span:nth-child(3) { color: #71717a; font-size: 12px; }
+.screen .bad { color: #b91c1c; }
+.screen .good { color: #15803d; }
+.ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ink.on { pointer-events: auto; cursor: crosshair; }
+.ink path { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.ink path.fade { animation: fade 5s ease-in forwards; }
+@keyframes fade { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+.inklab { position: absolute; font-size: 11px; color: #fff; padding: 0 6px; border-radius: 4px; white-space: nowrap; background: #c2410c; right: calc(100% + 16px); top: 0; font-weight: 400; z-index: 2; }
+.circ { position: relative; display: inline-block; }
+.circ::after { content: ""; position: absolute; inset: -6px -12px; border: 2.5px solid #f97316; border-radius: 50%; transform: rotate(-4deg); pointer-events: none; }
+.cursor { position: absolute; pointer-events: none; display: flex; align-items: flex-start; }
+.cursor svg { width: 16px; height: 16px; }
+.cursor span { font-size: 11px; color: #fff; padding: 0 5px; border-radius: 4px; margin-top: 12px; }
+.agentshare .screen { border: 2px solid color-mix(in srgb, var(--ag-reviewer) 70%, transparent); }
+.controls { display: flex; justify-content: center; gap: 6px; padding: 10px 12px 12px; flex-wrap: wrap; border-top: 1px solid rgba(255,255,255,.06); }
+.cb { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 999px; border: 0; background: rgba(255,255,255,.09); color: #e8e8ec; cursor: pointer; font-size: 13px; white-space: nowrap; }
+.cb:hover { background: rgba(255,255,255,.15); }
+.cb[aria-pressed="true"] { background: #e8e8ec; color: #111; }
+.cb.rec[aria-pressed="true"] { background: #ef4444; color: #fff; }
+.cb.leave { background: #dc2626; color: #fff; }
+.cb.off { background: rgba(239,68,68,.22); color: #fecaca; }
+.cb:disabled { opacity: .4; cursor: default; }
+.side2 { border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; background: var(--page); }
+.tabs { display: flex; gap: 2px; padding: 8px 8px 0; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.tabs button { border: 0; background: none; padding: 6px 10px 8px; font-size: 13px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 500; }
+.tabs .cnt { font-size: 11px; color: var(--muted); margin-left: 3px; }
+.pane { flex: 1; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.cap { display: flex; gap: 8px; font-size: 13px; }
+.cap .w { font-size: 12px; color: var(--muted); }
+.cap .w b { color: var(--text); font-weight: 600; margin-right: 4px; }
+.cap.named .tx .nmx { background: var(--accent-dim); color: var(--accent-text); border-radius: 3px; padding: 0 2px; }
+.heard { border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 7%, var(--card-bg)); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; display: grid; gap: 6px; }
+.heard .b { display: flex; gap: 6px; flex-wrap: wrap; }
+.mark { border-left: 3px solid var(--complete); padding: 4px 8px; font-size: 12.5px; background: color-mix(in srgb, var(--complete) 7%, transparent); border-radius: 0 6px 6px 0; }
+.mark.dec { border-color: var(--complete); }
+.mark.fu { border-color: var(--idle); background: color-mix(in srgb, var(--idle) 7%, transparent); }
+.private { border: 1px dashed var(--border-strong); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; background: var(--hover); }
+.private .lab { font-size: 11.5px; color: var(--muted); display: flex; gap: 5px; align-items: center; margin-bottom: 3px; }
+.prow { display: flex; align-items: center; gap: 8px; padding: 4px 2px; font-size: 13px; }
+.prow .n { font-weight: 500; }
+.prow .s { font-size: 12px; color: var(--muted); margin-left: auto; text-align: right; }
+.agenda .it { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border-radius: 8px; font-size: 13px; }
+.agenda .it.now { background: var(--accent-dim); }
+.agenda .it.done { color: var(--muted); }
+.agenda .it .num { font-family: var(--mono); font-size: 12px; color: var(--muted); width: 14px; flex: none; padding-top: 1px; }
+.agenda .it .tm { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.agenda .it.now .tm { color: var(--accent-text); }
+.notes .ln { font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
+.ask2 { border-top: 1px solid var(--border); padding: 8px 12px 10px; display: grid; gap: 6px; }
+.ask2 .row2 { display: flex; gap: 6px; }
+.ask2 input { flex: 1; min-width: 0; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--card-bg); padding: 4px 10px; }
+
+/* dialogs */
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 20; padding: 16px; }
+.dialog { width: min(560px, 100%); max-height: 100%; overflow: auto; background: var(--panel-bg); border: 1px solid var(--border-strong); border-radius: 14px; box-shadow: var(--menu-shadow); padding: 16px 18px; }
+.dialog h3 { margin: 0 0 2px; font-size: 16px; font-weight: 600; }
+.field { display: grid; gap: 4px; margin: 12px 0 0; }
+.field > label, .field > .l { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+.field input[type=text], .field textarea, .field select { border: 1px solid var(--border-strong); border-radius: 8px; background: var(--card-bg); padding: 6px 10px; outline: none; }
+.field textarea { min-height: 76px; resize: vertical; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.pchip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px 10px 2px 3px; font-size: 13px; }
+.agrow { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; margin-top: 6px; }
+.agrow .d { flex: 1; min-width: 0; font-size: 13px; }
+.agrow .d small { display: block; color: var(--muted); font-size: 12px; }
+.sw { width: 32px; height: 18px; border-radius: 999px; background: var(--border-strong); position: relative; border: 0; cursor: pointer; flex: none; margin-top: 2px; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform var(--t); }
+.sw[aria-checked="true"] { background: var(--accent); }
+.sw[aria-checked="true"]::after { transform: translateX(14px); }
+.drow { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+/* settings page */
+.settings { flex: 1; overflow: auto; padding: 18px 24px 30px; }
+.settings > * { max-width: 760px; }
+.settings h2 { font-size: 17px; margin: 0 0 4px; font-weight: 600; }
+.sblock { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-top: 12px; background: var(--card-bg); }
+.sblock h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.kv { display: grid; grid-template-columns: 170px minmax(0,1fr); gap: 6px 12px; font-size: 13px; }
+.kv .k { color: var(--muted); }
+.term { background: #0f1117; color: #d4d4d8; font-family: var(--mono); font-size: 12px; border-radius: 10px; padding: 10px 12px; white-space: pre-wrap; overflow-x: auto; margin-top: 8px; line-height: 1.6; }
+.term .ok { color: #4ade80; } .term .dim { color: #71717a; } .term .p { color: #a5b4fc; }
+.opt { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+.opt:hover { background: var(--hover); }
+.opt input { margin-top: 3px; accent-color: var(--accent); }
+.opt small { display: block; color: var(--muted); font-size: 12px; }
+
+/* edge-case chooser */
+.edgebar { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.edgebar button { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.edgebar button[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent-text); border-color: transparent; font-weight: 500; }
+.center { flex: 1; display: grid; place-items: center; padding: 20px; text-align: center; }
+.center .box { max-width: 460px; display: grid; justify-items: center; gap: 8px; }
+.center h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.center p { margin: 0; color: var(--muted); }
+
+/* below the app */
+.below h2 { font-size: 18px; font-weight: 600; margin: 34px 0 8px; }
+.below p { max-width: 900px; }
+.below table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+.below th, .below td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.below th { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+.tw { overflow-x: auto; }
+.qs { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
+.q { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--panel-bg); }
+.q h3 { font-size: 14.5px; margin: 0 0 4px; font-weight: 600; }
+.q > p { margin: 0 0 6px; color: var(--muted); font-size: 13px; }
+.q .o { padding: 6px 8px; border-radius: 8px; font-size: 13px; border: 1px solid transparent; margin-top: 4px; }
+.q .o.rec { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.q .o b { font-weight: 600; }
+.q .o small { display: block; color: var(--muted); font-size: 12.5px; }
+.q .o .r { font-size: 11px; font-weight: 600; color: var(--accent-text); margin-left: 6px; }
+ul.plain { margin: 6px 0; padding-left: 20px; max-width: 900px; }
+ul.plain li { margin: 4px 0; }
+.wordlist dt { font-weight: 600; margin-top: 8px; }
+.wordlist dd { margin: 2px 0 0 0; color: var(--muted); max-width: 820px; }
+
+/* ---------- phone ---------- */
+body.phone .wrap { padding: 12px 10px 40px; }
+body.phone .bar .in { padding: 8px 10px; gap: 6px 8px; }
+body.phone .bar h1 { width: 100%; }
+body.phone .app { height: 720px; }
+body.phone .app.framed { max-width: 390px; margin: 0 auto; }
+body.phone .rail, body.phone .side, body.phone .incall-side { display: none !important; }
+body.phone .page { border-left: 0; }
+body.phone .hdr .crumb, body.phone .hdr .topic, body.phone .hide-phone { display: none !important; }
+body.phone .callwrap { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
+body.phone .stage { max-height: 410px; }
+body.phone .side2 { border-left: 0; border-top: 1px solid var(--border); min-height: 220px; }
+body.phone .tiles { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
+body.phone .tiles.small { grid-template-columns: repeat(4, minmax(0,1fr)); }
+body.phone .tiles.small .vt .nm { font-size: 10.5px; left: 4px; bottom: 2px; }
+body.phone .tiles.small .vt .st { display: none; }
+body.phone .cb .l, body.phone .vt .lbl { display: none; }
+body.phone .cb { padding: 0 11px; height: 38px; }
+body.phone .controls { gap: 5px; padding: 8px 6px 10px; }
+body.phone .arena { padding: 8px; }
+body.phone .post { padding: 6px 12px; }
+body.phone .sysline { padding-left: 56px; padding-right: 12px; }
+body.phone .two { grid-template-columns: 1fr; }
+body.phone .kv { grid-template-columns: 1fr; gap: 0 0; }
+body.phone .kv .k { margin-top: 6px; }
+body.phone .settings { padding: 14px 12px; }
+body.phone .qs { grid-template-columns: 1fr; }
+body.phone .phone-call { display: flex !important; }
+body.phone .dock { padding: 8px 12px; }
+.phone-call { display: none !important; align-items: center; gap: 8px; padding: 6px 12px; background: var(--running); color: #fff; font-size: 12.5px; font-weight: 500; cursor: pointer; border: 0; width: 100%; text-align: left; }
+body.phone .stepper .chap { display: none; }
+body.phone .capline { flex-direction: column; gap: 2px; }
+body.phone .capline .c { font-size: 14px; }
+body.phone .lede { font-size: 13px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+  <symbol id="vol" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="chevd" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+  <symbol id="chan" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
+  <symbol id="threads" viewBox="0 0 24 24"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></symbol>
+  <symbol id="head" viewBox="0 0 24 24"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="micoff" viewBox="0 0 24 24"><path d="M15 9V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 5 2.2M5 11a7 7 0 0 0 11.5 5.4M19 11a7 7 0 0 1-.6 2.8M12 18v3M3 3l18 18"/></symbol>
+  <symbol id="video" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3"/></symbol>
+  <symbol id="videooff" viewBox="0 0 24 24"><path d="M16 16v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m4 0h4a2 2 0 0 1 2 2v3l6-3v10M2 2l20 20"/></symbol>
+  <symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/></symbol>
+  <symbol id="phoneoff" viewBox="0 0 24 24"><path d="M3 15.5c5-4.6 13-4.6 18 0l-2.4 2.4-3.3-1.6v-2.6a12 12 0 0 0-6.6 0v2.6l-3.3 1.6z"/></symbol>
+  <symbol id="cc" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 10.3a2.5 2.5 0 1 0 0 3.4M17 10.3a2.5 2.5 0 1 0 0 3.4"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="hand" viewBox="0 0 24 24"><path d="M8 13V5a1.5 1.5 0 0 1 3 0v6M11 11V3.5a1.5 1.5 0 0 1 3 0V11M14 11V5a1.5 1.5 0 0 1 3 0v8M17 9.5a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7h-1a7 7 0 0 1-5.6-2.8L3.6 16a1.5 1.5 0 0 1 2.4-1.8L8 16"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="note" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18h.01"/></symbol>
+  <symbol id="wifi" viewBox="0 0 24 24"><path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M7 4h3v16H7zM14 4h3v16h-3z"/></symbol>
+  <symbol id="server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+  <symbol id="inbox" viewBox="0 0 24 24"><path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v6H3v-6z"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 4 4H6l4-4zM12 14v7"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></symbol>
+  <symbol id="door" viewBox="0 0 24 24"><path d="M14 3H6v18h8M14 3l5 2v14l-5 2zM11 12h.01"/></symbol>
+  <symbol id="loop" viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M3 11V9a4 4 0 0 1 4-4h13M7 22l-3-3 3-3M21 13v2a4 4 0 0 1-4 4H4"/></symbol>
+  <symbol id="sil" viewBox="0 0 100 100"><circle cx="50" cy="38" r="20" fill="rgba(255,255,255,.22)" stroke="none"/><path d="M12 100c2-22 18-34 38-34s36 12 38 34z" fill="rgba(255,255,255,.22)" stroke="none"/></symbol>
+</svg>
+
+<div class="bar"><div class="in">
+  <h1><svg class="i" style="color:var(--accent-text)"><use href="#head"/></svg>Calls and meetings</h1>
+  <div class="seg" role="group" aria-label="You are"><span class="lbl">You are</span><button data-me="rosa">Rosa</button><button data-me="sam">Sam</button><button data-me="alex">Alex</button></div>
+  <div class="seg" role="group" aria-label="Theme"><button data-theme-btn="dark">Dark</button><button data-theme-btn="light">Light</button></div>
+  <div class="seg" role="group" aria-label="Width"><button data-w="desk">Desktop</button><button data-w="phone">Phone</button></div>
+  <button class="pbtn" id="prev" aria-label="Previous step">‹</button>
+  <button class="pbtn" id="playbtn"><svg class="i sm"><use href="#play"/></svg><span>Play</span></button>
+  <button class="pbtn" id="next" aria-label="Next step">›</button>
+</div></div>
+
+<div class="wrap">
+  <p class="lede">A prototype of <b>calls and meetings</b> in CoWork, with invented people and agents. It builds on the earlier call screen (<code>foundations.html</code>, step 3) and adds what that didn't cover: one-click calls in any thread, <b>agents in the call</b> that answer by name and only act on a button, <b>scheduled meetings with an agenda thread</b>, <b>notes</b> with times, <b>decisions and follow-ups filed</b> afterwards, what the people who missed it see, the hard cases, and the <b>installer running the call server</b>. Press <b>Play</b> or pick a step, then click around freely. "You are" changes whose screen you see.</p>
+  <div class="stepper" id="stepper"></div>
+  <div class="capline" aria-live="polite"><span class="n" id="capn"></span><span class="c" id="capc"></span></div>
+  <div class="app" id="app"></div>
+
+  <div class="below" id="below">
+    <h2>What CoWork has today</h2>
+    <ul class="plain">
+      <li><b>Voice channels</b> on a self-hosted LiveKit: the server signs one-hour room tokens by hand (<code>src/CoWork.Server/Voice.cs</code>, <code>Api.Voice.cs</code>, room <code>channel-{id}</code>); the browser loads <code>livekit-client</code> on first join (<code>web/src/voice.ts</code>, <code>VoiceRoom.vue</code>): tiles, mute, leave, who's speaking.</li>
+      <li><b>Who's in a room</b> is what browsers report over the hub, kept in memory (<code>VoicePresence</code>): no events, no history, nothing from LiveKit itself.</li>
+      <li><b>Hosting:</b> compose runs LiveKit 1.13.11 under the <code>voice</code> profile (<code>deploy/docker-compose.yml</code>); the single-host installer doesn't, and <code>cowork-host.sh voice</code> asks for an outside URL, key and secret ("LiveKit Cloud, or your own").</li>
+      <li><b>Not built:</b> calls in threads or DMs, camera, screen share, captions, recording, agents in a call, meetings, notes.</li>
+    </ul>
+
+    <h2>What changes because agents are members</h2>
+    <ul class="plain">
+      <li><b>An agent joins only when a person brings it in</b> (or a meeting was scheduled with it). It hears the call and answers aloud when someone says its name; the turn reaches its harness session as a <code>&lt;cowork-message&gt;</code> marked as spoken, and the answer is also posted in the thread.</li>
+      <li><b>It never acts on speech.</b> A heard request becomes a button anyone in the call can press, which posts a typed request from whoever pressed it. Its asks still go to whoever answers for it (Sam, who started the thread); everyone else sees "waiting for Sam".</li>
+      <li><b>Its harness never touches audio.</b> A call bridge next to the server turns speech into text and back through the model gateway; the sandbox's network stays as locked as today. Its browser reaches the call over the runner's existing connection.</li>
+      <li><b>scribe drafts, people decide.</b> Decisions are marked by people; follow-ups are drafts until someone who was there presses File. Filing an agent's follow-up is "give work" (a task); a person's goes to their inbox.</li>
+      <li><b>Loops stop:</b> agents answering each other in a call stop after 3 turns without a person, as in threads.</li>
+    </ul>
+
+    <h2>Open questions</h2>
+    <div class="qs">
+      <div class="q"><h3>1. Should the installer run the call server?</h3><p>Asked on 27 Nov and 14 Dec. Today voice needs a LiveKit URL from outside, so it looks like a dependency.</p>
+        <div class="o rec"><b>Run LiveKit next to CoWork, like Dex</b><span class="r">recommended</span><small>One more systemd unit, a generated key, pinned image updated with CoWork, port checks. Relay (TURN) on 3478/udp and 5349/tls by default; TURN on 443 needs its own name and address, so it's an option. About 2–3 days.</small></div>
+        <div class="o"><b>Also browser-to-browser for small calls</b><small>No call server for 2–3 people, but a second code path, still needs a relay for ~10–25% of networks, and no agents, captions or recording without a server in the call.</small></div>
+        <div class="o"><b>Keep "bring your own" only</b><small>No work; the outside dependency stays. Kept anyway as "Use another call server".</small></div></div>
+      <div class="q"><h3>2. Where calls happen</h3>
+        <div class="o rec"><b>Any thread, any DM, and voice channels stay</b><span class="r">recommended</span><small>One click, like a Slack huddle. DMs come with the Conversation area's DMs.</small></div>
+        <div class="o"><b>Voice channels only, with video added</b><small>Cheaper; calls stay away from the work they're about.</small></div></div>
+      <div class="q"><h3>3. Agents in a call</h3>
+        <div class="o rec"><b>Brought in by a person; answers aloud, short, full answer in the thread; acts only on a typed request or a button</b><span class="r">recommended</span><small>Needs speech out (text to speech) as well as in.</small></div>
+        <div class="o"><b>Answers in text only, in the captions and the thread</b><small>No voice to run; feels less like a colleague.</small></div>
+        <div class="o"><b>Acts on spoken requests after a spoken "yes"</b><small>Faster, but what was heard is easy to dispute; not recommended.</small></div></div>
+      <div class="q"><h3>4. Where speech is turned into text</h3>
+        <div class="o rec"><b>Through the model gateway, with "on this machine" as a provider the installer runs</b><span class="r">recommended</span><small>A small Whisper model on CPU gives captions about 2–4 s behind for a few speakers; a model provider is better and costs per minute. No vendor in the server.</small></div>
+        <div class="o"><b>Only through a model provider</b><small>Best quality, audio leaves the server.</small></div></div>
+      <div class="q"><h3>5. Keeping what's said</h3>
+        <div class="o rec"><b>Two switches, both announced: Notes (what's said, as text) and Record (audio, video, screens)</b><span class="r">recommended</span><small>Anyone in the call can press either; late joiners are told before their microphone opens. Kept 30 days (notes as long as the thread). Watchable by whoever can see the thread.</small></div>
+        <div class="o"><b>One switch, Record, which also makes notes</b><small>Simpler; but notes then need a recording.</small></div>
+        <div class="o"><b>Only the organiser or a lead can turn them on</b><small>Tighter control, slower to use.</small></div></div>
+      <div class="q"><h3>6. How a recording is made</h3>
+        <div class="o rec"><b>Each person's audio and each screen as its own file; the player lines them up</b><span class="r">recommended</span><small>LiveKit's track recording: no re-encoding, light. Needs LiveKit's recorder and a Redis next to it, started only when recording is turned on.</small></div>
+        <div class="o"><b>One mixed video</b><small>A headless browser per call, ~4 CPUs and 4 GB each. Easy to share, heavy on a single host.</small></div>
+        <div class="o"><b>Audio only</b><small>Lightest; screens are lost.</small></div></div>
+      <div class="q"><h3>7. From notes to work</h3>
+        <div class="o rec"><b>scribe drafts; anyone who was there edits and files</b><span class="r">recommended</span><small>An agent's follow-up becomes a task (give work, needs tasks from mentions); a person's goes to their inbox until Work tracking has issues.</small></div>
+        <div class="o"><b>scribe files on its own</b><small>Less friction; agents would be giving people work nobody agreed to.</small></div></div>
+      <div class="q"><h3>8. Scheduling and calendars</h3>
+        <div class="o rec"><b>CoWork's own meetings with an agenda thread and reminders; an invite file by email when email exists</b><span class="r">recommended</span><small>No calendar sync in the first version.</small></div>
+        <div class="o"><b>Sync with company calendars through a connection</b><small>What people expect at work; waits for connection packages.</small></div></div>
+      <div class="q"><h3>9. Encrypted calls</h3>
+        <div class="o rec"><b>A per-call choice that turns off agents, captions, notes and recording, and says so</b><span class="r">recommended</span><small>LiveKit's end-to-end encryption; the server only relays.</small></div>
+        <div class="o"><b>Give agents the key</b><small>Possible, but then "encrypted" no longer means only the people in it.</small></div></div>
+      <div class="q"><h3>10. An agent's browser as a screen</h3>
+        <div class="o rec"><b>Frames over the runner's existing connection; the call bridge shows them in the call</b><span class="r">recommended</span><small>The sandbox gets no network of its own. Taking control stays out (an ask, later).</small></div>
+        <div class="o"><b>The sandbox joins the call server itself</b><small>Simpler media path; opens the sandbox's network.</small></div></div>
+    </div>
+
+    <h2>New words (proposals)</h2>
+    <dl class="wordlist">
+      <dt>meeting</dt><dd>A call planned ahead, with a time, people, agents and an agenda thread. A call is still any live talk in a thread, DM or voice channel.</dd>
+      <dt>agenda thread</dt><dd>The thread a meeting gets when it's scheduled: the agenda, prep, the call, the notes.</dd>
+      <dt>notes</dt><dd>What scribe writes from what's said in a call, with times; a draft until filed.</dd>
+      <dt>follow-up</dt><dd>Something someone said they'd do, drafted in notes. Filed, it becomes a task (an agent's) or an inbox item (a person's).</dd>
+      <dt>recording, captions</dt><dd>Audio, video and screens kept when someone presses Record; captions are the live text of what's said.</dd>
+      <dt>call bridge</dt><dd>The process next to the server that brings agents into calls: speech in, speech out, frames from a sandbox's browser.</dd>
+      <dt>call server</dt><dd>What carries a call's media (LiveKit today). The Voice context might be renamed Calls.</dd>
+    </dl>
+
+    <h2>What it would take</h2>
+    <div class="tw"><table>
+      <tr><th>#</th><th>Slice</th><th>Demo sentence</th><th>Contexts</th></tr>
+      <tr><td>1</td><td>The installer runs the call server</td><td>Alex installs CoWork on a fresh machine and talks in #checkout-standup with nothing else set up.</td><td>Hosting, Voice</td></tr>
+      <tr><td>2</td><td>Calls in any thread, as events</td><td>Sam presses Call in the rounding thread, Rosa joins from the sidebar, and afterwards the thread says "18 min · Sam, Rosa".</td><td>Voice, Conversation</td></tr>
+      <tr><td>3</td><td>Camera, screen share, drawing</td><td>Sam shares staging and Rosa circles the wrong cent.</td><td>Voice</td></tr>
+      <tr><td>4</td><td>Captions and Notes, through the gateway</td><td>Rosa turns on Notes; everyone sees the banner and captions within 2 s.</td><td>Voice, Sandboxing (gateway), Hosting</td></tr>
+      <tr><td>5</td><td>Agents in a call</td><td>Rosa says "reviewer, what does the fix do?" and hears the answer; "add it as a test" becomes a button.</td><td>Voice, Agents, Runners</td></tr>
+      <tr><td>6</td><td>Recording</td><td>Rosa presses Record; Alex, joining late, is told first; the thread has the recording afterwards.</td><td>Voice, Hosting</td></tr>
+      <tr><td>7</td><td>Meetings with an agenda thread</td><td>Rosa schedules Thursday's review; researcher's brief is in the thread before it starts.</td><td>Voice, Conversation, Agents</td></tr>
+      <tr><td>8</td><td>Notes become decisions and follow-ups</td><td>Rosa files the notes; reviewer's follow-up is a working task and Sam's is in his inbox.</td><td>Voice, Agents (needs tasks from mentions)</td></tr>
+      <tr><td>9</td><td>An agent's browser in the call</td><td>Priya presses "reviewer's browser" and everyone sees the branch's refund page.</td><td>Runners, Voice</td></tr>
+    </table></div>
+    <p class="muted small">Events (a sketch): StartCall → <code>CallStarted</code> on the call's own stream, linked to its thread; LiveKit's webhooks come in as commands → <code>PersonJoinedCall</code>, <code>PersonLeftCall</code>, checked against LiveKit's room list because webhooks can be lost; <code>NotesTurnedOn</code>, <code>RecordingStarted</code>, <code>AgentBroughtIn</code>, <code>MeetingScheduled</code>, <code>AgendaItemAdded</code>, <code>DecisionMarked</code>, <code>FollowUpDrafted</code>, <code>NotesFiled</code>. Automations: whenever notes end, scribe drafts them; whenever an agent's follow-up is filed, give work. Tension today: who's in a room lives only in memory, reported by browsers.</p>
+
+    <h2>Sources</h2>
+    <ul class="plain small">
+      <li>Slack huddles and AI huddle notes: <a href="https://slack.com/help/articles/4402059015315-Use-huddles-in-Slack">Use huddles</a>, <a href="https://slack.com/help/articles/31377193680019-Use-AI-to-take-huddle-notes-in-Slack">AI huddle notes</a></li>
+      <li>Teams: <a href="https://learn.microsoft.com/en-us/microsoftteams/facilitator-teams">Facilitator</a>, <a href="https://learn.microsoft.com/en-us/microsoftteams/intelligent-recap-calls-meetings">intelligent recap</a>, <a href="https://learn.microsoft.com/en-us/microsoftteams/recording-transcription-overview">recording and transcription</a></li>
+      <li>Zoom and Meet: <a href="https://support.zoom.com/hc/en/article?id=zm_kb&amp;sysparm_article=KB0057960">Zoom AI Companion</a>, <a href="https://workspaceupdates.googleblog.com/2024/08/take-notes-for-me-google-meet-gemini.html">Take notes for me</a></li>
+      <li>Discord: <a href="https://support.discord.com/hc/en-us/articles/360041721052-Video-Calls">video calls</a>, <a href="https://support.discord.com/hc/en-us/articles/4409494125719-Scheduled-Events">scheduled events</a>, <a href="https://support.discord.com/hc/en-us/articles/1500005513722-Stage-Channels-FAQ">stage channels</a></li>
+      <li>LiveKit: <a href="https://docs.livekit.io/home/self-hosting/vm/">self-hosting on a VM</a>, <a href="https://docs.livekit.io/home/self-hosting/ports-firewall/">ports</a>, <a href="https://docs.livekit.io/home/self-hosting/egress/">recording (Egress)</a>, <a href="https://docs.livekit.io/agents/">Agents</a>, <a href="https://docs.livekit.io/transport/encryption/">encryption</a>, <a href="https://docs.livekit.io/home/server/webhooks/">webhooks</a></li>
+      <li>Without a call server: <a href="https://bloggeek.me/webrtc-p2p-mesh/">mesh limits</a>. Speech on your own machine: <a href="https://github.com/SYSTRAN/faster-whisper">faster-whisper</a>, <a href="https://github.com/collabora/WhisperLive">WhisperLive</a>, <a href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro</a></li>
+      <li>Full notes: <code>ideas/calls-and-meetings/research.md</code>. Earlier prototype: <code>mockups/cowork/foundations.html</code> (step 3).</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------- people and agents (invented)
+const P = {
+  alex: { n: 'Alex Morgan', s: 'Alex', i: 'AM', c: 'var(--alex)', role: 'admin' },
+  rosa: { n: 'Rosa Delgado', s: 'Rosa', i: 'RD', c: 'var(--rosa)', role: 'lead, Checkout app' },
+  sam: { n: 'Sam Okafor', s: 'Sam', i: 'SO', c: 'var(--sam)', role: 'contributor' },
+  priya: { n: 'Priya Nair', s: 'Priya', i: 'PN', c: 'var(--priya)', role: 'contributor' },
+  jordan: { n: 'Jordan Lee', s: 'Jordan', i: 'JL', c: 'var(--jordan)', role: 'Research project only' },
+  reviewer: { n: 'reviewer', s: 'reviewer', i: 'R', c: 'var(--ag-reviewer)', agent: 'team agent' },
+  scribe: { n: 'scribe', s: 'scribe', i: 'S', c: 'var(--ag-scribe)', agent: 'team agent' },
+  researcher: { n: 'researcher', s: 'researcher', i: 'R', c: 'var(--ag-researcher)', agent: 'team agent' },
+  fixer: { n: 'fixer', s: 'fixer', i: 'F', c: 'var(--ag-fixer)', agent: "Priya's personal agent" },
+};
+const ic = (id, cls = '') => `<svg class="i ${cls}"><use href="#${id}"/></svg>`;
+const av = (id, size = '') => { const p = P[id]; return `<span class="av ${size} ${p.agent ? 'agent' : ''}" style="background:${p.c}" title="${p.n}">${p.i}</span>`; };
+const stack = ids => `<span class="stack">${ids.map(i => av(i, 'xs')).join('')}</span>`;
+const who = id => P[id].agent ? `<span class="who">${P[id].n}<span class="chip-ag">AGENT</span></span>` : `<span class="who">${P[id].n}</span>`;
+const sil = id => `<svg class="sil" viewBox="0 0 100 100"><use href="#sil"/></svg>`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------------------------------------------------------------- state
+function base() {
+  return {
+    screen: 'thread', me: S0.me, theme: S0.theme, phone: S0.phone,
+    // the call in the rounding thread
+    call: false, inCall: false, people: [], agents: [], speaking: '', mic: true, cam: false,
+    capN: 0, heard: 'none', share: false, draw: false, strokes: [], agentScreen: false,
+    rec: false, notesOn: false, late: 'none', tab: 'captions', composer: '',
+    // meetings
+    dlg: false, sched: { title: 'Refunds go-live review', day: 'Thu 17 Dec', time: '10:00', len: '30 min', scribe: true, reviewer: true, researcher: true, brief: "Every refund last week that didn't match its charge, and why.", ics: true },
+    agenda: 0, mtg: 0, mtab: 'agenda', catchup: false, decisions: 0, filed: false, edits: false,
+    edge: 'nocall', admin: 'run',
+  };
+}
+const S0 = { me: 'rosa', theme: 'dark', phone: false };
+let S = base();
+let stepIdx = 0, playing = null;
+
+// ---------------------------------------------------------------- the walkthrough
+const CH = ['A call in a thread', 'A meeting', 'Afterwards', 'When it goes wrong', 'On your own server'];
+const STEPS = [
+  { ch: 0, c: 'A thread in #checkout-app. Sam presses Call: no room to pick, no link to share.', s: { screen: 'thread', me: 'sam' } },
+  { ch: 0, c: 'The call docks above the thread. Everyone who can see the thread sees it in the sidebar, and joins with one click.', s: { screen: 'thread', me: 'rosa', call: true, people: ['sam'] } },
+  { ch: 0, c: 'Rosa and Priya join. reviewer is in the thread, so Sam brings it in: it listens, and answers only when someone says its name.', s: { screen: 'call', me: 'rosa', call: true, inCall: true, people: ['sam', 'rosa', 'priya'], agents: ['reviewer'], capN: 3, speaking: 'sam' } },
+  { ch: 0, c: 'Rosa asks reviewer out loud. It answers aloud, and the turn lands in its harness session, marked as spoken.', s: { screen: 'call', me: 'rosa', call: true, inCall: true, people: ['sam', 'rosa', 'priya'], agents: ['reviewer'], capN: 5, speaking: 'reviewer' } },
+  { ch: 0, c: '"reviewer, add that order as a test" is heard, not done. It offers a button; anyone in the call can press it.', s: { screen: 'call', me: 'rosa', call: true, inCall: true, people: ['sam', 'rosa', 'priya'], agents: ['reviewer'], capN: 6, heard: 'heard', speaking: 'rosa' } },
+  { ch: 0, c: 'Rosa pressed it: a typed request in the thread. reviewer wants to run the tests; Sam started the thread, so the ask goes to Sam.', s: { screen: 'call', me: 'rosa', call: true, inCall: true, people: ['sam', 'rosa', 'priya'], agents: ['reviewer'], capN: 6, heard: 'ask', tab: 'thread' } },
+  { ch: 0, c: 'Sam shares staging; Rosa circles the wrong cent. Priya presses "Show reviewer\'s browser": its sandbox browser joins as a screen.', s: { screen: 'call', me: 'rosa', call: true, inCall: true, people: ['sam', 'rosa', 'priya'], agents: ['reviewer'], capN: 8, heard: 'approved', share: true, strokes: ['pre'], agentScreen: true, speaking: 'priya' } },
+  { ch: 0, c: 'Rosa presses Record. Everyone sees it; Alex, joining late, is told before his microphone opens.', s: { screen: 'call', me: 'alex', call: true, inCall: false, people: ['sam', 'rosa', 'priya'], agents: ['reviewer'], capN: 8, heard: 'approved', share: true, agentScreen: true, rec: true, late: 'prompt' } },
+  { ch: 1, c: 'Rosa schedules a review for Thursday from #checkout-app. scribe will take notes; researcher prepares a brief first.', s: { screen: 'channel', me: 'rosa', dlg: true } },
+  { ch: 1, c: 'The meeting is a thread from the start: the agenda, people adding items, and researcher\'s brief, done before anyone joins.', s: { screen: 'agenda', me: 'rosa', agenda: 3 } },
+  { ch: 1, c: 'Thursday, 10:12. The agenda runs on the side and scribe keeps notes. Alex arrives late and catches up; only he sees it.', s: { screen: 'meeting', me: 'alex', mtg: 2, mtab: 'notes', catchup: true } },
+  { ch: 1, c: 'Rosa marks a decision. scribe hears "Priya will check five orders" and drafts a follow-up; nobody types anything.', s: { screen: 'meeting', me: 'rosa', mtg: 3, mtab: 'notes', decisions: 2 } },
+  { ch: 2, c: 'scribe posts the notes with times. Nothing is filed until someone who was in the meeting presses File.', s: { screen: 'notes', me: 'rosa' } },
+  { ch: 2, c: 'Filed: reviewer\'s follow-up becomes a task in a new thread; Priya\'s and Sam\'s go to their inboxes. A time opens the recording there.', s: { screen: 'notes', me: 'rosa', filed: true } },
+  { ch: 2, c: 'Sam missed it. His inbox says what was decided and what\'s his, with the two minutes about support.', s: { screen: 'inbox', me: 'sam', filed: true } },
+  { ch: 3, c: 'No call server yet: people see why, and the admin sees how to turn calls on.', s: { screen: 'edge', edge: 'nocall', me: 'rosa' } },
+  { ch: 3, c: 'Jordan opens a link to the call but isn\'t in Checkout app: no way in, and a request to Rosa instead.', s: { screen: 'edge', edge: 'outsider', me: 'rosa' } },
+  { ch: 3, c: 'fixer can\'t join: Priya\'s machine is offline. Only Priya sees how to fix it.', s: { screen: 'edge', edge: 'offline', me: 'rosa' } },
+  { ch: 3, c: 'An encrypted call: no agents, captions, notes or recording, and the call says so.', s: { screen: 'edge', edge: 'e2ee', me: 'rosa' } },
+  { ch: 4, c: 'Open question: the installer runs the call server itself, like it runs sign-in. Nothing then depends on an outside service.', s: { screen: 'admin', me: 'alex', admin: 'run' } },
+];
+
+function go(i) {
+  stepIdx = Math.max(0, Math.min(STEPS.length - 1, i));
+  const st = STEPS[stepIdx];
+  S0.me = st.s.me || S0.me;
+  S = Object.assign(base(), JSON.parse(JSON.stringify(st.s)));
+  render();
+}
+
+// ---------------------------------------------------------------- captions in the thread call
+const CAPS = [
+  ['sam', '12:33', "Here's the order from the ticket. Three lines, and the refund comes out a cent high."],
+  ['rosa', '12:34', '€54.39 against €54.38 charged. Is staging on the fix?'],
+  ['sam', '12:34', 'No, staging is still on main.'],
+  ['rosa', '12:35', '<span class="nmx">reviewer</span>, what does the fix do with these three lines?', true],
+  ['reviewer', '12:35', 'It rounds each line after VAT instead of the total, so this order refunds €54.38. The change is in src/tax/round.ts.', 'spoken'],
+  ['rosa', '12:36', 'Good. <span class="nmx">reviewer</span>, add that order as a test.', true],
+  ['sam', '12:38', "I'll share staging so you can see it on main."],
+  ['priya', '12:39', "And next to it, the branch. I'll press the button for reviewer's browser."],
+];
+
+// ---------------------------------------------------------------- sidebar
+function sidebar() {
+  const sc = S.screen;
+  const threadOpen = ['thread', 'call'].includes(sc);
+  const callRow = S.call ? `<div class="sub">${S.people.concat(S.agents).map(id => `<span class="p">${av(id, 'xs')}${P[id].s}${id === S.speaking ? ' <span class="wave" style="height:10px"><i></i><i></i><i></i></span>' : ''}</span>`).join('')}</div>` : '';
+  const mtgLive = sc === 'meeting';
+  return `<nav class="rail" aria-label="Sections">
+      <svg class="logo" viewBox="0 0 28 20" aria-hidden="true"><path d="M1 3l5 14 4-9 4 9 4-9 4 9 5-14" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <button class="${sc === 'admin' ? '' : 'on'}" aria-label="Channels" data-act="nav:thread">${ic('chan')}</button>
+      <button aria-label="People">${ic('users')}</button>
+      <button class="end ${sc === 'admin' ? 'on' : ''}" aria-label="Server settings" data-act="nav:admin">${ic('gear')}</button>
+    </nav>
+    <aside class="side">
+      <div class="ws">Lumen Labs ${ic('chevd', 'sm')}</div>
+      <div class="nav">
+        <button class="row ${sc === 'inbox' ? 'open' : ''} ${S.me === 'sam' && S.filed ? 'unread' : ''}" data-act="nav:inbox"><span class="ico">${ic('at', 'sm')}</span><span class="name">Mentions</span>${S.me === 'sam' && S.filed ? '<span class="badge">2</span>' : ''}</button>
+        <button class="row"><span class="ico">${ic('search', 'sm')}</span><span class="name">Search</span><span class="kbd">Ctrl K</span></button>
+        <div class="group">${ic('folder', 'sm')}Checkout app</div>
+        <button class="row ${sc === 'channel' ? 'open' : ''}" data-act="nav:channel"><span class="ico">${ic('hash', 'sm')}</span><span class="name">checkout-app</span></button>
+        <div class="threads">
+          <button class="row ${threadOpen ? 'open' : ''}" data-act="nav:thread" title="reviewer · team agent"><span class="ico">${S.call ? `<span class="callglyph">${ic('head', 'sm')}</span>` : '<span class="udot"></span>'}</span><span class="name">Refund comes out a cent high</span>${S.call ? `<span class="callglyph">${S.people.length + S.agents.length}</span>` : ''}</button>
+          ${callRow}
+          <button class="row ${['agenda', 'notes', 'meeting'].includes(sc) ? 'open' : ''}" data-act="nav:agenda"><span class="ico">${mtgLive ? `<span class="callglyph">${ic('head', 'sm')}</span>` : ic('cal', 'sm')}</span><span class="name">Refunds go-live review</span><span class="when">${mtgLive ? '' : 'Thu 10:00'}</span></button>
+          ${S.filed ? `<button class="row"><span class="ico"><span class="pill working" style="padding:0 4px">●</span></span><span class="name">Add last week's 7 refunds as fixtures</span></button>` : ''}
+        </div>
+        <button class="row"><span class="ico">${ic('hash', 'sm')}</span><span class="name">checkout-alerts</span></button>
+        <button class="row"><span class="ico">${ic('vol', 'sm')}</span><span class="name">checkout-standup</span><span class="stack">${av('priya', 'xs')}</span></button>
+        <div class="group">Direct</div>
+        <button class="row"><span class="ico">${av('priya', 'xs')}</span><span class="name">Priya Nair</span></button>
+        <button class="row"><span class="ico">${av('fixer', 'xs')}</span><span class="name">fixer</span><span class="when">Priya's</span></button>
+        <div class="group">Channels</div>
+        <button class="row"><span class="ico">${ic('hash', 'sm')}</span><span class="name">general</span></button>
+      </div>
+      ${S.inCall && sc !== 'call' ? `<div class="incall incall-side"><div class="t"><span class="callglyph">${ic('head', 'sm')}</span><span>Refund comes out a cent high</span><span class="muted" style="margin-left:auto">12:41</span></div><div class="b"><button class="btn sm" data-act="mic">${ic(S.mic ? 'mic' : 'micoff', 'sm')}</button><button class="btn sm" data-act="nav:call">Open</button><button class="btn sm" data-act="leave" style="color:var(--error-text)">${ic('phoneoff', 'sm')}</button></div></div>` : ''}
+      <div class="me">${av(S.me, 'sm')}<span style="flex:1">${P[S.me].n}</span>${ic('gear', 'sm')}</div>
+    </aside>`;
+}
+
+// ---------------------------------------------------------------- the thread with a call
+const THREAD_TOP = () => `
+  <div class="post"><div style="flex:none">${av('sam')}</div><div>${who('sam')}<span class="when">12:20</span><div class="body"><p><span class="mention">@reviewer</span> a customer's refund for order #48213 came out a cent higher than the charge. Can you find why?</p></div></div></div>
+  <div class="post"><div style="flex:none">${av('reviewer')}</div><div>${who('reviewer')}<span class="when">12:27</span><div class="body"><p>Each line is rounded after VAT, but the refund rounds the total. Fixed on <code>cowork/fix-rounding</code>: round per line, then add. 42 tests pass.</p></div></div></div>`;
+
+function threadScreen() {
+  const meIn = S.inCall;
+  const callBtn = !S.call
+    ? `<button class="hbtn call" data-act="startcall" title="Start a call in this thread">${ic('head', 'sm')}<span>Call</span></button>`
+    : meIn ? `<button class="hbtn live" data-act="nav:call">${ic('head', 'sm')}<span>In the call</span></button>`
+    : `<button class="hbtn live" data-act="join">${ic('head', 'sm')}<span>Join · ${S.people.length + S.agents.length}</span></button>`;
+  const dock = S.call ? `<div class="dock"><span class="gl">${ic('head', 'sm')}Call in this thread</span>${stack(S.people.concat(S.agents))}<span class="muted">${S.people.map(i => P[i].s).join(', ')}${S.agents.length ? ', ' + S.agents.join(', ') + ' listening' : ''} · started 12:31</span><span class="sp"></span>${meIn ? `<button class="btn sm" data-act="nav:call">Open the call</button>` : `<button class="btn sm go" data-act="join">${ic('head', 'sm')}Join</button><button class="btn sm ghost" data-act="joinmuted">Join muted</button>`}</div>` : '';
+  const callPost = S.call ? `<div class="post new"><div style="flex:none">${av('sam')}</div><div>${who('sam')}<span class="when">12:31</span><div class="callcard live"><span class="gl">${ic('head')}</span><b>Started a call</b><span class="muted small">live · ${S.people.length + S.agents.length} in it</span>${meIn ? '' : `<button class="btn sm go" data-act="join" style="margin-left:auto">Join</button>`}</div></div></div>` : '';
+  return `<div class="main">
+    <button class="phone-call" data-act="nav:call" ${meIn ? '' : 'hidden'}>${ic('head', 'sm')}In a call · Refund comes out a cent high · tap to open</button>
+    <div class="hdr"><span class="crumb">${ic('hash', 'sm')}checkout-app${ic('chev', 'sm')}</span><span class="title">Refund comes out a cent high</span><span class="pill done hide-phone">answered</span><span class="sp"></span>${callBtn}<button class="hbtn hide-phone" aria-label="More">${ic('list', 'sm')}</button></div>
+    ${dock}
+    <div class="feed">${THREAD_TOP()}${callPost}
+      ${!S.call ? `<div class="sysline">${ic('head', 'sm')}Calls in a thread are open to everyone who can see the thread. Its agents can be brought in.</div>` : ''}
+    </div>
+    <div class="comp"><div class="cbox"><span class="ph">Reply in thread…</span><button class="send" aria-label="Send">${ic('up', 'sm')}</button></div><div class="under">reviewer answers here and in the call</div></div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- the call
+function tile(id, extra = '') {
+  const p = P[id];
+  const sp = S.speaking === id ? 'speaking' : '';
+  if (p.agent) {
+    const st = S.speaking === id ? 'speaking' : (S.heard === 'given' || S.heard === 'ask') && id === 'reviewer' ? 'working in the thread' : id === 'scribe' ? 'taking notes' : 'listening';
+    return `<div class="vt agentt ${sp}" style="--c:${p.c}"><div class="inner">${av(id, 'lg')}<span class="wave"><i></i><i></i><i></i><i></i></span></div><span class="nm">${p.n} <span class="lbl">· ${st}</span></span><span class="st">agent</span>${extra}</div>`;
+  }
+  const cam = (id === 'priya' || id === 'alex' || (id === 'rosa' && S.cam) || (id === S.me && S.cam)) && !(id === 'sam' && S.share);
+  const muted = (id === S.me && !S.mic) || id === 'alex';
+  return `<div class="vt ${cam ? 'cam' : ''} ${sp}" style="--c:${p.c}">${cam ? sil(id) : av(id, 'lg')}<span class="nm">${id === S.me ? 'You' : p.s}${muted ? ic('micoff', 'sm') : ''}${id === 'sam' && S.share ? ic('monitor', 'sm') : ''}</span>${extra}</div>`;
+}
+
+function stageBanners() {
+  const b = [];
+  if (S.rec) b.push(`<div class="banner rec"><span class="dot"></span><b>Recording</b> since 12:40 · started by Rosa · everyone in the call was told<span class="sp"></span><button data-act="rec">Stop</button></div>`);
+  if (S.notesOn) b.push(`<div class="banner notes">${ic('note', 'sm')}<b>scribe is taking notes</b> · from what's said; no audio is kept unless someone records</div>`);
+  return b.length ? `<div class="banners">${b.join('')}</div>` : '';
+}
+
+function shareBlock() {
+  const strokes = S.strokes.filter(s => s !== 'pre').map(s => `<path d="${s}" stroke="#f97316" class="fade" vector-effect="non-scaling-stroke"/>`).join('');
+  const circ = S.strokes.includes('pre');
+  return `<div class="share">
+      <span class="lab">${ic('monitor', 'sm')}<b>Sam</b>&nbsp;is sharing a window${S.draw ? ' · <span style="color:#fdba74">you can draw on it</span>' : ''}</span>
+      <div class="screen"><div class="chrome"><i></i><i></i><i></i><span class="url">staging.checkout.lumen.example/orders/48213/refund</span></div>
+        <div class="pg"><h5>Refund order #48213</h5>
+          <div class="ln"><span>Blue mug ×2</span><span>€17.98</span><span>refund</span></div>
+          <div class="ln"><span>Tea towel ×3</span><span>€26.97</span><span>refund</span></div>
+          <div class="ln"><span>Oat milk ×4</span><span>€9.44</span><span>refund</span></div>
+          <div class="ln tot"><span>Refund, incl. 21% VAT</span><span class="bad"><span class="${circ ? 'circ' : ''}">€54.39${circ ? `<span class="inklab">Rosa · fades in 5 s <button class="ts" style="background:rgba(255,255,255,.25);color:#fff" data-act="pin">${ic('pin', 'sm')} Pin</button></span>` : ''}</span></span><span></span></div>
+          <div class="ln"><span style="color:#71717a">Charged for these lines</span><span>€54.38</span><span></span></div>
+        </div></div>
+      <svg class="ink ${S.draw ? 'on' : ''}" id="ink" viewBox="0 0 120 100" preserveAspectRatio="none">${strokes}</svg>
+      <div class="cursor" style="left:52%;top:48%"><svg viewBox="0 0 24 24"><path d="M4 3l7 17 2.5-7.5L21 10z" fill="#2563eb" stroke="#fff" stroke-width="1.5"/></svg><span style="background:#2563eb">Priya</span></div>
+    </div>`;
+}
+
+function agentScreenBlock() {
+  return `<div class="share agentshare">
+      <span class="lab">${ic('globe', 'sm')}<b>reviewer's browser</b><span class="hide-phone">&nbsp;· in its sandbox on pool-01 · view only</span></span>
+      <div class="screen"><div class="chrome"><i></i><i></i><i></i><span class="url">localhost:5173/orders/48213/refund · cowork/fix-rounding</span></div>
+        <div class="pg"><h5>Refund order #48213</h5>
+          <div class="ln tot"><span>Refund, incl. 21% VAT</span><span class="good">€54.38</span><span></span></div>
+          <div class="ln"><span style="color:#71717a">Charged for these lines</span><span>€54.38</span><span></span></div>
+        </div></div>
+    </div>`;
+}
+
+function capsPane() {
+  const lines = CAPS.slice(0, S.capN).map(([id, t, tx, f]) => `<div class="cap ${f === true ? 'named' : ''}">${av(id, 'xs')}<div><div class="w"><b>${P[id].s}</b>${t}${f === 'spoken' ? '<span class="spoken">' + ic('vol', 'sm') + 'spoken · also in the thread</span>' : ''}</div><div class="tx">${tx}</div></div></div>`);
+  if (S.heard === 'heard' && S.capN >= 6) lines.push(`<div class="heard">
+      <div>${ic('spark', 'sm')} <b>reviewer heard a request:</b> "add that order as a test". It doesn't act on what it hears.</div>
+      <div class="b"><button class="btn sm pri" data-act="give">Ask reviewer to do it</button><button class="btn sm" data-act="notnow">Not now</button></div>
+      <div class="muted">Anyone in the call can press it. It becomes a typed request in the thread, from whoever pressed it.</div></div>`);
+  if (S.heard === 'dismissed') lines.push(`<div class="muted small">Rosa dismissed the request. Nothing was sent.</div>`);
+  if (S.rec) lines.push(`<div class="mark">${ic('rec', 'sm')} 12:40 · Rosa started recording</div>`);
+  return `<div class="pane" id="capsPane">${lines.join('') || '<div class="muted small">Captions show here as people talk. They aren\'t kept unless someone records or turns on notes.</div>'}</div>`;
+}
+
+function askCard() {
+  const isSam = S.me === 'sam';
+  if (S.heard === 'ask') return `<div class="card ask"><div class="top">${av('reviewer', 'xs')}<b>reviewer wants to run a command</b><span class="pill wait" style="margin-left:auto">${isSam ? 'asks you' : 'waiting for Sam'}</span></div>
+      <div class="term" style="margin-top:6px">bun test src/tax</div>
+      ${isSam ? `<div class="b" style="display:flex;gap:6px;margin-top:8px"><button class="btn sm pri" data-act="approve">Allow once</button><button class="btn sm">Allow for this thread</button><button class="btn sm">Deny</button></div>` : `<div class="muted small" style="margin-top:6px">Sam started this thread, so Sam answers for reviewer here. Switch "You are" to Sam to answer.</div>`}</div>`;
+  if (S.heard === 'approved') return `<div class="card"><div class="top">${ic('check', 'sm')}<span class="small">Sam allowed <code>bun test src/tax</code> once · 12:37</span></div></div>
+     <div class="post" style="padding:4px 0"><div style="flex:none">${av('reviewer', 'sm')}</div><div>${who('reviewer')}<span class="when">12:38</span><div class="body"><p>Added order #48213 as a test: three lines, refunds €54.38. 43 passed.</p></div></div></div>`;
+  return '';
+}
+
+function threadPane() {
+  const spokenPost = S.capN >= 5 ? `<div class="post" style="padding:4px 0"><div style="flex:none">${av('reviewer', 'sm')}</div><div>${who('reviewer')}<span class="when">12:35</span><span class="spoken">${ic('vol', 'sm')}said in the call</span><div class="body"><p>It rounds each line after VAT instead of the total, so this order refunds €54.38. The change is in <code>src/tax/round.ts</code>.</p></div></div></div>` : '';
+  const given = ['given', 'ask', 'approved'].includes(S.heard) ? `<div class="post new" style="padding:4px 0"><div style="flex:none">${av('rosa', 'sm')}</div><div>${who('rosa')}<span class="when">12:36</span><span class="spoken">${ic('head', 'sm')}from the call</span><div class="body"><p><span class="mention">@reviewer</span> add order #48213 (three lines, €54.38) as a test.</p></div>${askCard()}</div></div>` : '';
+  return `<div class="pane">
+      <div class="muted small">The thread, beside the call. What you type here is a typed request; agents act on it.</div>
+      <div class="post" style="padding:4px 0"><div style="flex:none">${av('reviewer', 'sm')}</div><div>${who('reviewer')}<span class="when">12:27</span><div class="body"><p>Fixed on <code>cowork/fix-rounding</code>: round per line, then add.</p></div></div></div>
+      <div class="sysline" style="padding:0">${ic('head', 'sm')}Sam started a call · 12:31</div>
+      ${spokenPost}${given}
+    </div>
+    <div class="ask2"><div class="row2"><input aria-label="Reply in thread" placeholder="Reply in thread…" value="${esc(S.composer)}" id="callcomp"><button class="btn sm pri" data-act="send">Send</button></div></div>`;
+}
+
+function peoplePane() {
+  const rows = S.people.map(id => `<div class="prow">${av(id, 'sm')}<span class="n">${P[id].s}</span><span class="s">${id === 'sam' ? 'started the call' : P[id].role}</span></div>`);
+  const ag = S.agents.map(id => `<div class="prow">${av(id, 'sm')}<span class="n">${id}</span><span class="s">listening · answers to its name<br>asks go to Sam</span></div>`);
+  return `<div class="pane">
+      <div class="muted small" style="font-weight:600">In the call · ${S.people.length}</div>${rows.join('')}
+      ${ag.length ? `<div class="muted small" style="font-weight:600;margin-top:6px">Agents · ${ag.length}</div>${ag.join('')}` : ''}
+      <div class="private"><div class="lab">${ic('users', 'sm')}Can join</div>Everyone who can see #checkout-app's thread: Alex, Rosa, Sam, Priya. Not Jordan (not in Checkout app).</div>
+      <div class="private"><div class="lab">${ic('spark', 'sm')}What an agent in a call may do</div>Hear the call, answer aloud when someone says its name, show its browser when someone presses the button. It acts (edits, runs commands, posts elsewhere) only on a typed request or a button, and its asks go to whoever answers for it.</div>
+      ${S.agents.includes('researcher') ? '' : `<button class="btn sm" data-act="bring">${ic('plus', 'sm')}Bring in researcher</button>`}
+    </div>`;
+}
+
+function controls(meeting) {
+  const inc = S.inCall || meeting;
+  return `<div class="controls">
+      <button class="cb ${S.mic ? '' : 'off'}" data-act="mic" aria-label="${S.mic ? 'Mute' : 'Unmute'}">${ic(S.mic ? 'mic' : 'micoff')}</button>
+      <button class="cb" data-act="cam" aria-pressed="${S.cam}" aria-label="Camera">${ic(S.cam ? 'video' : 'videooff')}</button>
+      ${meeting ? '' : `<button class="cb" data-act="share" aria-pressed="${S.share}" aria-label="Share screen">${ic('monitor')}<span class="l">Share</span></button>
+      <button class="cb" data-act="draw" aria-pressed="${S.draw}" ${S.share ? '' : 'disabled'} aria-label="Draw on the shared screen">${ic('pencil')}<span class="l">Draw</span></button>
+      <button class="cb" data-act="agentscreen" aria-pressed="${S.agentScreen}" aria-label="Show reviewer's browser">${ic('globe')}<span class="l">Agent's browser</span></button>`}
+      <button class="cb" data-act="notes" aria-pressed="${S.notesOn || meeting}" aria-label="Notes">${ic('note')}<span class="l">Notes</span></button>
+      <button class="cb rec" data-act="rec" aria-pressed="${S.rec}" aria-label="Record">${ic('rec')}<span class="l">${S.rec ? 'Recording' : 'Record'}</span></button>
+      <button class="cb leave" data-act="leave" aria-label="Leave">${ic('phoneoff')}<span class="l">Leave</span></button>
+    </div>`;
+}
+
+function callScreen() {
+  const people = S.people.slice();
+  const arena = (S.share || S.agentScreen)
+    ? `${S.share ? shareBlock() : ''}${S.agentScreen ? agentScreenBlock() : ''}<div class="tiles small">${people.map(id => tile(id)).join('')}${S.agents.map(id => tile(id)).join('')}</div>`
+    : `<div class="tiles">${people.map(id => tile(id)).join('')}${S.agents.map(id => tile(id)).join('')}${S.agents.length ? '' : `<div class="vt empty"><div>${av('reviewer', 'sm')}<br>reviewer is in this thread<br><button class="btn sm" style="margin-top:6px;color:#fff;border-color:rgba(255,255,255,.3)" data-act="bringrev">Bring in reviewer</button></div></div>`}</div>`;
+  const late = S.late === 'prompt' ? `<div class="scrim"><div class="dialog" role="dialog" aria-label="Join the call">
+      <h3>Join the call in "Refund comes out a cent high"</h3>
+      <div class="banner rec" style="margin-top:10px"><span class="dot"></span><b>This call is being recorded</b> · Rosa started it at 12:40</div>
+      <p class="muted small" style="margin:10px 0 0">Your voice, camera and screen will be in the recording. It's kept with the thread for 30 days, and everyone who can see the thread can watch it.</p>
+      <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">${stack(['sam', 'rosa', 'priya', 'reviewer'])}<span class="muted small">Sam, Rosa, Priya and reviewer are in it</span></div>
+      <div class="drow"><button class="btn" data-act="latecancel">Not now</button><button class="btn" data-act="latejoin-muted">Join muted, camera off</button><button class="btn go" data-act="latejoin">Join</button></div></div></div>` : '';
+  const t = S.tab;
+  return `<div class="main" style="position:relative">
+    <div class="hdr"><span class="crumb">${ic('hash', 'sm')}checkout-app${ic('chev', 'sm')}</span><span class="title"><span class="callglyph">${ic('head', 'sm')}</span>Refund comes out a cent high</span><span class="pill working">12:41</span><span class="sp"></span><button class="hbtn" data-act="nav:thread">${ic('threads', 'sm')}<span class="hide-phone">Back to the thread</span></button></div>
+    <div class="callwrap">
+      <div class="stage">${stageBanners()}<div class="arena">${arena}</div>${controls(false)}</div>
+      <aside class="side2">
+        <div class="tabs" role="tablist"><button role="tab" aria-selected="${t === 'captions'}" data-act="tab:captions">${ic('cc', 'sm')} Captions</button><button role="tab" aria-selected="${t === 'thread'}" data-act="tab:thread">Thread${['given', 'ask'].includes(S.heard) ? '<span class="cnt">●</span>' : ''}</button><button role="tab" aria-selected="${t === 'people'}" data-act="tab:people">People<span class="cnt">${S.people.length + S.agents.length}</span></button></div>
+        ${t === 'captions' ? capsPane() : t === 'thread' ? threadPane() : peoplePane()}
+      </aside>
+    </div>${late}
+  </div>`;
+}
+
+// ---------------------------------------------------------------- the channel, and scheduling
+function channelScreen() {
+  const s = S.sched;
+  const sw = (k) => `<button class="sw" role="switch" aria-checked="${s[k]}" data-act="sw:${k}" aria-label="${k}"></button>`;
+  const dlg = S.dlg ? `<div class="scrim"><div class="dialog" role="dialog" aria-label="Schedule a meeting">
+      <h3>Schedule a meeting in #checkout-app</h3>
+      <div class="muted small">A meeting is a thread from now on: the agenda goes there, and the notes after.</div>
+      <div class="field"><label for="mt">Title</label><input type="text" id="mt" value="${esc(s.title)}"></div>
+      <div class="two"><div class="field"><span class="l">When</span><input type="text" aria-label="Day and time" value="${s.day}, ${s.time}"></div><div class="field"><span class="l">How long</span><select aria-label="How long"><option>15 min</option><option selected>30 min</option><option>45 min</option><option>1 hour</option></select></div></div>
+      <div class="field"><span class="l">People</span><div class="chips">${['rosa', 'sam', 'priya', 'alex'].map(id => `<span class="pchip">${av(id, 'xs')}${P[id].s}</span>`).join('')}<button class="btn sm ghost">${ic('plus', 'sm')}Add</button></div></div>
+      <div class="field"><label for="ag">Agenda</label><textarea id="ag">1. Staging results (Priya)
+2. Rounding edge cases (reviewer)
+3. Go or no-go (Rosa)</textarea></div>
+      <div class="field"><span class="l">Agents</span>
+        <div class="agrow">${av('scribe', 'sm')}<div class="d"><b>scribe</b> takes notes<small>Notes come from what's said. Everyone is told when they join. No audio is kept unless someone presses Record.</small></div>${sw('scribe')}</div>
+        <div class="agrow">${av('reviewer', 'sm')}<div class="d"><b>reviewer</b> is in the meeting<small>Listens, answers when someone says its name. Acts only on a typed request or a button.</small></div>${sw('reviewer')}</div>
+        <div class="agrow">${av('researcher', 'sm')}<div class="d"><b>researcher</b> prepares a brief before<small>${esc(s.brief)}<br>A task given now, in the agenda thread. Its asks go to you.</small></div>${sw('researcher')}</div>
+      </div>
+      <div class="field"><label class="opt" style="padding:4px 0"><input type="checkbox" ${s.ics ? 'checked' : ''} data-act="sw:ics"><span>Add it to people's calendars<small>An invite file by email, with the link to the meeting. Needs the server to send email (not built yet).</small></span></label></div>
+      <div class="drow"><button class="btn" data-act="dlgclose">Cancel</button><button class="btn pri" data-act="schedule">Schedule</button></div>
+    </div></div>` : '';
+  return `<div class="main" style="position:relative">
+    <div class="hdr"><span class="title">${ic('hash', 'sm')}checkout-app</span><span class="topic">Cart and payment</span><span class="sp"></span><button class="hbtn call" data-act="dlgopen">${ic('cal', 'sm')}<span>Schedule</span></button><button class="hbtn call" data-act="chcall">${ic('head', 'sm')}<span>Call</span></button></div>
+    <div class="feed">
+      <div class="post"><div style="flex:none">${av('alex')}</div><div>${who('alex')}<span class="when">Mon 9:40</span><div class="body"><p>The rounding fix is on staging. Before production I'd like the four of us to look at it together.</p></div></div></div>
+      <div class="post"><div style="flex:none">${av('sam')}</div><div>${who('sam')}<span class="when">Mon 12:20</span><div class="body"><p><span class="mention">@reviewer</span> a customer's refund for order #48213 came out a cent higher than the charge.</p></div>
+        <div class="callcard" style="margin-top:6px"><span class="muted">${ic('head', 'sm')}</span><span class="small"><b>Call in the thread</b> · ended 12:49 · 18 min · Sam, Rosa, Priya, Alex, reviewer · recorded</span></div></div></div>
+      <div class="post"><div style="flex:none">${av('rosa')}</div><div>${who('rosa')}<span class="when">Mon 15:02</span><div class="body"><p>Agreed. I'll set up a review for Thursday.</p></div></div></div>
+    </div>
+    <div class="comp"><div class="cbox"><span class="ph">Message #checkout-app</span><button class="send" aria-label="Send">${ic('up', 'sm')}</button></div><div class="under">Call starts a call in a new thread here · Schedule plans one ahead</div></div>
+    ${dlg}
+  </div>`;
+}
+
+// ---------------------------------------------------------------- the agenda thread, before
+function meetingHead(state) {
+  const live = state === 'live';
+  return `<div class="card" style="max-width:none;margin:0 0 4px">
+      <div class="top">${ic('cal')}<b>Refunds go-live review</b><span class="muted small">Thu 17 Dec · 10:00–10:30 · organised by Rosa</span><span style="flex:1"></span>
+      ${state === 'before' ? `<button class="btn sm" disabled title="Opens at 9:55">${ic('head', 'sm')}Join · opens 9:55</button>` : live ? `<button class="btn sm go" data-act="nav:meeting">${ic('head', 'sm')}Join · 4 in it</button>` : `<span class="pill done">ended 10:28 · 28 min</span>`}</div>
+      <div class="top small" style="margin-top:6px">${stack(['rosa', 'priya', 'alex'])}<span class="muted">Going: Rosa, Priya, Alex</span><span class="muted">·</span>${av('sam', 'xs')}<span class="muted">Can't: Sam</span><span class="muted">·</span>${stack(['scribe', 'reviewer'])}<span class="muted">scribe takes notes, reviewer listens</span></div>
+    </div>`;
+}
+
+function agendaScreen() {
+  const a = S.agenda;
+  return `<div class="main">
+    <div class="hdr"><span class="crumb">${ic('hash', 'sm')}checkout-app${ic('chev', 'sm')}</span><span class="title">${ic('cal', 'sm')}Refunds go-live review</span><span class="pill mute hide-phone">Thu 10:00</span><span class="sp"></span><button class="hbtn hide-phone">${ic('cal', 'sm')}Add to calendar</button></div>
+    <div class="feed">
+      <div style="padding:0 20px">${meetingHead('before')}</div>
+      <div class="post"><div style="flex:none">${av('rosa')}</div><div>${who('rosa')}<span class="when">Mon 15:04</span><div class="body"><p><b>Agenda</b></p>
+        <div class="agenda" style="max-width:520px">
+          <div class="it"><span class="num">1</span><span>Staging results <span class="muted">· Priya</span></span><span class="tm">10 min</span></div>
+          <div class="it"><span class="num">2</span><span>Rounding edge cases <span class="muted">· reviewer</span></span><span class="tm">10 min</span></div>
+          ${a >= 2 ? `<div class="it" style="background:color-mix(in srgb,var(--running) 8%,transparent)"><span class="num">3</span><span>What support tells the 7 customers <span class="muted">· added by Sam</span></span><span class="tm">5 min</span></div>` : ''}
+          <div class="it"><span class="num">${a >= 2 ? 4 : 3}</span><span>Go or no-go <span class="muted">· Rosa</span></span><span class="tm">5 min</span></div>
+        </div></div></div></div>
+      ${a >= 1 ? `<div class="post"><div style="flex:none">${av('researcher')}</div><div>${who('researcher')}<span class="when">Mon 15:20</span><span class="pill done" style="margin-left:6px">brief done</span><div class="body"><p>Brief for Thursday. Last week <b>7 refunds</b> came out one cent above the charge. All had 3 or more lines with 21% VAT; none had a single line. On <code>cowork/fix-rounding</code> all 7 match.</p></div>
+         <div class="card"><div class="top">${ic('note', 'sm')}<b>refunds-last-week.md</b><span class="muted small">artifact · 7 orders, the charge and the refund for each</span><button class="btn sm" style="margin-left:auto">Open</button></div></div></div></div>` : ''}
+      ${a >= 2 ? `<div class="post"><div style="flex:none">${av('sam')}</div><div>${who('sam')}<span class="when">Tue 9:12</span><div class="body"><p>I can't make Thursday. Added an item for what support tells the 7 customers; my draft is below. I'll read the notes after.</p></div></div></div>` : ''}
+      ${a >= 3 ? `<div class="sysline">${ic('clock', 'sm')}Reminder at 9:55 to Rosa, Priya, Alex. Sam gets the notes.</div>` : ''}
+    </div>
+    <div class="comp"><div class="cbox"><span class="ph">Add to the agenda or reply…</span><button class="send" aria-label="Send">${ic('up', 'sm')}</button></div></div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- the meeting, live
+const MNOTES = [
+  ['10:02', 'Priya replayed 50 refunds on staging: all match their charge.'],
+  ['10:08', 'reviewer: last week\'s 7 one-cent refunds all pass on the fix. Gift wrap (0% VAT) is the only line rounded on its own.'],
+  ['10:12', 'Alex joined.'],
+  ['10:15', 'Support: refund the cent to the 7 customers. Sam\'s draft reply is in the thread.'],
+];
+function meetingScreen() {
+  const t = S.mtab, m = S.mtg;
+  const items = [['Staging results', 'Priya', '10:00', 'done'], ['Rounding edge cases', 'reviewer', '10:09', 'done'], ['What support tells the 7 customers', 'Sam (not here)', m >= 3 ? '10:15' : '10:15', m >= 3 ? 'done' : 'now'], ['Go or no-go', 'Rosa', '', m >= 3 ? 'now' : '']];
+  const agendaPane = `<div class="pane agenda">${items.map((x, i) => `<div class="it ${x[3]}"><span class="num">${i + 1}</span><span>${x[0]} <span class="muted">· ${x[1]}</span></span><span class="tm">${x[3] === 'now' ? (i === 2 ? '3 of 5 min' : '2 of 5 min') : x[2]}</span></div>`).join('')}
+      <button class="btn sm" style="justify-self:start;margin-top:4px" data-act="nextitem">Next item</button>
+      <div class="muted small">Anyone in the meeting can move the agenda on. scribe files the notes under each item.</div></div>`;
+  const notes = MNOTES.slice(0, m >= 3 ? 4 : 3).map(([t2, x]) => `<div class="ln"><button class="ts" data-act="noop">${t2}</button><span>${x}</span></div>`);
+  if (m >= 3 || S.decisions) notes.push(`<div class="mark dec"><b>Decided</b> · 10:19 · marked by Rosa<br>Ship to production on Monday 21 Dec, behind the refunds flag.</div>`);
+  if (S.decisions >= 2) notes.push(`<div class="mark dec"><b>Decided</b> · 10:21 · marked by Alex<br>Refund the cent to the 7 customers; no email.</div>`);
+  if (m >= 3) notes.push(`<div class="mark fu"><b>Follow-up heard</b> · 10:20 · draft<br>Priya: check five real refunds after Monday's deploy.<div style="display:flex;gap:6px;margin-top:4px"><button class="btn sm">Keep</button><button class="btn sm ghost">Not a follow-up</button></div></div>`);
+  const notesPane = `<div class="pane notes"><div class="muted small">scribe's notes, from what's said. Anyone in the meeting can edit them. Decisions are marked by people.</div>${notes.join('')}
+      <button class="btn sm" style="justify-self:start" data-act="decide">${ic('check', 'sm')}Mark a decision</button></div>`;
+  const capsP = `<div class="pane">${[['priya', '10:14', 'So the seven are all three-line orders.'], ['alex', '10:14', '<span class="nmx">scribe</span>, what\'s Sam\'s draft for support?'], ['scribe', '10:15', '"We refunded one cent more than you paid…" It\'s in the thread, posted Tuesday.']].map(([id, tm, tx]) => `<div class="cap">${av(id, 'xs')}<div><div class="w"><b>${P[id].s}</b>${tm}${id === 'scribe' ? '<span class="spoken">' + ic('vol', 'sm') + 'spoken</span>' : ''}</div><div class="tx">${tx}</div></div></div>`).join('')}</div>`;
+  const catchup = S.catchup && S.me === 'alex' ? `<div class="private" style="margin:10px 12px 0"><div class="lab">${ic('eye', 'sm')}Only you see this · scribe</div><b>12 minutes in.</b> Staging: 50 replayed refunds all match. reviewer: last week's 7 one-cent cases pass on the fix. Now: item 3, what support tells the 7 customers. Nothing decided yet.<div style="margin-top:6px;display:flex;gap:6px"><button class="btn sm" data-act="catchupclose">Got it</button><button class="btn sm ghost">Hear it instead</button></div></div>` : '';
+  const ppl = ['rosa', 'priya', 'alex'];
+  return `<div class="main">
+    <div class="hdr"><span class="crumb">${ic('hash', 'sm')}checkout-app${ic('chev', 'sm')}</span><span class="title"><span class="callglyph">${ic('head', 'sm')}</span>Refunds go-live review</span><span class="pill working">${m >= 3 ? '10:21' : '10:12'}</span><span class="sp"></span>${S.me === 'alex' && !S.catchup && m < 3 ? `<button class="hbtn call" data-act="catchup">${ic('spark', 'sm')}Catch me up</button>` : ''}</div>
+    <div class="callwrap">
+      <div class="stage"><div class="banners"><div class="banner notes">${ic('note', 'sm')}<b>scribe is taking notes</b> · set when Rosa scheduled it · no recording</div></div>
+        <div class="arena"><div class="tiles">${ppl.map(id => tile(id)).join('')}${tile('reviewer')}${tile('scribe')}<div class="vt empty">${av('sam', 'sm')}<span>Sam couldn't come<br>gets the notes</span></div></div></div>
+        ${controls(true)}</div>
+      <aside class="side2">${catchup}
+        <div class="tabs" role="tablist"><button role="tab" aria-selected="${t === 'agenda'}" data-act="mtab:agenda">${ic('list', 'sm')} Agenda</button><button role="tab" aria-selected="${t === 'notes'}" data-act="mtab:notes">${ic('note', 'sm')} Notes</button><button role="tab" aria-selected="${t === 'captions'}" data-act="mtab:captions">Captions</button></div>
+        ${t === 'agenda' ? agendaPane : t === 'notes' ? notesPane : capsP}
+      </aside>
+    </div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- afterwards: notes, filing
+function notesScreen() {
+  const f = S.filed;
+  const fu = [
+    ['reviewer', 'Add last week\'s 7 refunds as test fixtures.', '10:09', f ? `<span class="pill working">task · working</span> <span class="muted small">in a new thread</span>` : '<span class="pill mute">becomes a task for reviewer</span>'],
+    ['priya', 'Check five real refunds after Monday\'s deploy.', '10:20', f ? '<span class="pill done">in Priya\'s inbox</span>' : '<span class="pill mute">to Priya</span>'],
+    ['sam', 'Tell support: the cent is refunded to the 7 customers, no email.', '10:22', f ? '<span class="pill done">in Sam\'s inbox</span>' : '<span class="pill mute">to Sam, who wasn\'t there</span>'],
+  ];
+  return `<div class="main">
+    <div class="hdr"><span class="crumb">${ic('hash', 'sm')}checkout-app${ic('chev', 'sm')}</span><span class="title">${ic('cal', 'sm')}Refunds go-live review</span><span class="pill done hide-phone">ended</span><span class="sp"></span></div>
+    <div class="feed">
+      <div style="padding:0 20px">${meetingHead('ended')}</div>
+      <div class="sysline">${ic('head', 'sm')}Meeting · 10:00–10:28 · Rosa, Priya, Alex (from 10:12), reviewer, scribe</div>
+      <div class="post new"><div style="flex:none">${av('scribe')}</div><div>${who('scribe')}<span class="when">10:29</span>${f ? '' : '<span class="pill wait" style="margin-left:6px">draft · not filed</span>'}
+        <div class="card" style="max-width:680px">
+          <div class="top"><h4>Notes: Refunds go-live review</h4><span class="muted small">28 min · from what was said · edited by Rosa</span></div>
+          <div class="sec">In short</div>
+          <div class="small">The fix holds on staging and on last week's 7 cases. It ships Monday behind the refunds flag; the 7 customers get their cent back without an email.</div>
+          <div class="sec">Decided</div>
+          <ul class="small"><li>Ship to production on Monday 21 Dec, behind the refunds flag. <button class="ts" data-act="noop">10:19</button> <span class="muted">Rosa</span></li><li>Refund the cent to the 7 customers; no email. <button class="ts" data-act="noop">10:21</button> <span class="muted">Alex</span></li></ul>
+          <div class="sec">Follow-ups</div>
+          ${fu.map(([id, t, tm, st]) => `<div style="display:flex;gap:8px;align-items:flex-start;padding:4px 0;flex-wrap:wrap" class="small">${f ? ic('check', 'sm') : `<input type="checkbox" checked aria-label="File this" style="accent-color:var(--accent);margin-top:3px">`}${av(id, 'xs')}<span style="flex:1;min-width:180px"><b>${P[id].s}</b>: ${t} <button class="ts" data-act="noop">${tm}</button></span>${st}</div>`).join('')}
+          <div class="sec">By agenda item</div>
+          <ul class="small"><li>Staging results <button class="ts">10:00</button> · Rounding edge cases <button class="ts">10:09</button> · Support <button class="ts">10:15</button> · Go or no-go <button class="ts">10:19</button></li></ul>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center">
+            ${f ? `<span class="muted small">${ic('check', 'sm')} Filed by Rosa at 10:31 · kept with this thread · findable in Search</span>` : `<button class="btn sm pri" data-act="file">File 3 follow-ups</button><button class="btn sm">Edit</button><span class="muted small">Anyone who was in the meeting can edit and file. scribe can't file on its own.</span>`}
+          </div>
+          <div class="muted small" style="margin-top:6px">${ic('cc', 'sm')} Captions kept 30 days · no recording (nobody pressed Record) · times open the captions there</div>
+        </div></div></div>
+      ${f ? `<div class="post new"><div style="flex:none">${av('rosa')}</div><div>${who('rosa')}<span class="when">10:31</span><span class="spoken">filed from the notes</span><div class="body"><p><span class="mention">@reviewer</span> add last week's 7 refunds as test fixtures.</p></div>
+          <div class="callcard"><span class="pill working">working</span><b class="small">Add last week's 7 refunds as fixtures</b><span class="muted small">new thread · task offered → accepted · asks go to Rosa</span></div></div></div>` : ''}
+    </div>
+    <div class="comp"><div class="cbox"><span class="ph">Reply in thread…</span><button class="send" aria-label="Send">${ic('up', 'sm')}</button></div></div>
+  </div>`;
+}
+
+function inboxScreen() {
+  const isSam = S.me === 'sam';
+  return `<div class="main">
+    <div class="hdr"><span class="title">${ic('at', 'sm')}Mentions</span><span class="sp"></span></div>
+    <div class="feed">
+      ${isSam ? `<div style="padding:0 20px"><div class="card" style="max-width:none">
+        <div class="top">${ic('cal')}<b>You missed: Refunds go-live review</b><span class="muted small">Thu 10:00–10:28 · Rosa, Priya, Alex</span></div>
+        <div class="sec">For you</div>
+        <div class="small" style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap"><span class="qmark">!</span><span style="flex:1;min-width:200px">Tell support: the cent is refunded to the 7 customers, no email. <span class="muted">Alex, at</span> <button class="ts" data-act="noop">10:22</button></span><button class="btn sm pri">Done</button><button class="btn sm">Not mine</button></div>
+        <div class="sec">Decided</div>
+        <ul class="small"><li>Ship Monday 21 Dec behind the refunds flag. <button class="ts">10:19</button></li><li>Refund the cent to the 7 customers; no email. <button class="ts">10:21</button></li></ul>
+        <div class="sec">About your item</div>
+        <div class="small">Your draft for support was read out and kept as it is. <button class="ts">10:15</button> two minutes, from the captions</div>
+        <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn sm" data-act="nav:notes">Read the notes</button><button class="btn sm">${ic('spark', 'sm')}Ask scribe about it</button></div>
+      </div></div>
+      <div class="post"><div style="flex:none">${av('reviewer')}</div><div>${who('reviewer')}<span class="when">Mon 12:38</span><div class="body"><p class="muted">in Refund comes out a cent high: Added order #48213 as a test…</p></div></div></div>`
+      : `<div class="center"><div class="box">${ic('inbox', 'lg')}<h3>Nothing new for ${P[S.me].s}</h3><p>Switch "You are" to Sam: he missed the meeting.</p></div></div>`}
+    </div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- when it goes wrong
+const EDGES = [['nocall', 'No call server'], ['outsider', 'Not in the project'], ['offline', "An agent's machine is off"], ['network', 'A network that blocks calls'], ['e2ee', 'Encrypted call'], ['loop', 'Agents answering each other'], ['empty', 'Nobody came'], ['long', 'A three-hour call']];
+function edgeScreen() {
+  const e = S.edge, admin = S.me === 'alex';
+  let body = '';
+  if (e === 'nocall') body = `<div class="center"><div class="box">${ic('head', 'lg')}<h3>Calls aren't set up on this server</h3>
+      <p>${admin ? 'Calls need a call server. On a single-host install, the installer can run one for you.' : 'Alex, an admin, can turn them on. Threads, agents and everything else work as usual.'}</p>
+      ${admin ? `<div class="term" style="text-align:left">deploy/single-host/cowork-host.sh calls</div><button class="btn sm" data-act="nav:admin">Open Server settings → Calls</button>` : `<button class="btn sm" disabled>${ic('head', 'sm')}Call</button><span class="muted small">The Call button says why when you hover it. Try "You are: Alex".</span>`}</div></div>`;
+  if (e === 'outsider') body = `<div class="center"><div class="box">${av('jordan', 'lg')}<h3>Jordan, this call is in Checkout app</h3><p>It's in a thread of #checkout-app, and you're not in that project, so you can't join or see what's said. Nobody in the call was told you tried.</p><button class="btn sm pri">Ask Rosa to add you to Checkout app</button><span class="muted small">A request in Rosa's inbox, with one button. Rosa leads the project.</span></div></div>`;
+  if (e === 'offline') body = `<div class="feed" style="padding-top:20px">
+      <div class="sysline" style="padding-left:20px">${ic('head', 'sm')}Call in "Refund comes out a cent high" · Sam, Rosa, Priya</div>
+      <div style="padding:0 20px"><div class="card ask" style="max-width:none"><div class="top">${av('fixer', 'sm')}<b>fixer can't join the call</b><span class="pill wait" style="margin-left:auto">offline</span></div>
+        <div class="small" style="margin-top:6px">fixer is Priya's personal agent and runs on her machine, which is offline. Everyone in the call sees this line; only Priya sees how to fix it.</div></div>
+      <div class="private" style="margin-top:8px"><div class="lab">${ic('eye', 'sm')}Only Priya sees this</div>Start <code>cowork-runner</code> on your laptop and fixer joins by itself. <button class="btn sm" style="margin-left:6px">Copy the command</button></div></div></div>`;
+  if (e === 'network') body = `<div class="stage" style="flex:1"><div class="banners"><div class="banner warn">${ic('wifi', 'sm')}<b>Your network blocks calls' usual route</b> · connected through the relay (TURN over TLS) instead · it may lag a little<span class="sp"></span><button>Details</button></div></div><div class="arena"><div class="tiles">${['sam', 'rosa', 'priya'].map(id => tile(id)).join('')}</div><div class="private" style="background:rgba(255,255,255,.06);color:#e8e8ec;border-color:rgba(255,255,255,.2)"><div class="lab" style="color:#a1a1aa">What happened</div>UDP to the call server failed, so the call fell back to TCP, then to the relay (TURN over TLS). On a network that allows only 443, that works only if the admin gave the relay its own name. If nothing gets through, the call says "Can't reach the call server from this network" with Try again, and the admin sees which port was closed.</div></div></div>`;
+  if (e === 'e2ee') body = `<div class="stage" style="flex:1"><div class="banners"><div class="banner lock">${ic('lock', 'sm')}<b>Encrypted end to end</b> · only the people in the call can hear it. reviewer, captions, notes and recording are off for this call.</div></div><div class="arena"><div class="tiles">${['sam', 'rosa', 'priya'].map(id => tile(id)).join('')}<div class="vt empty">${av('reviewer', 'sm')}<span>reviewer can't hear an encrypted call</span></div></div></div><div class="controls"><button class="cb">${ic('mic')}<span class="l">Mute</span></button><button class="cb" disabled>${ic('note')}<span class="l">Notes off</span></button><button class="cb" disabled>${ic('rec')}<span class="l">Record off</span></button><button class="cb leave">${ic('phoneoff')}<span class="l">Leave</span></button></div></div>`;
+  if (e === 'loop') body = `<div class="feed" style="padding-top:16px"><div style="padding:0 20px;display:grid;gap:8px;max-width:760px">
+      ${[['reviewer', '12:44', '<span class="nmx">researcher</span>, how many refunds were off last month?'], ['researcher', '12:44', 'Nineteen. <span class="nmx">reviewer</span>, do you want them as fixtures too?'], ['reviewer', '12:45', 'Yes. <span class="nmx">researcher</span>, which of them had gift wrap?']].map(([id, t, x]) => `<div class="cap named">${av(id, 'xs')}<div><div class="w"><b>${id}</b>${t}<span class="spoken">${ic('vol', 'sm')}spoken</span></div><div class="tx">${x}</div></div></div>`).join('')}
+      <div class="mark fu">${ic('loop', 'sm')} <b>Agents wait for a person now.</b> reviewer and researcher answered each other 3 times without anyone speaking to them. The next turn waits until a person says one of their names.</div></div></div>`;
+  if (e === 'empty') body = `<div class="feed" style="padding-top:16px"><div style="padding:0 20px">${meetingHead('before').replace('Join · opens 9:55', 'Join · nobody here')}<div class="sysline" style="padding-left:0">${ic('clock', 'sm')}10:10 · Nobody joined. scribe left and took no notes.</div><div style="display:flex;gap:6px"><button class="btn sm pri">Reschedule</button><button class="btn sm">Cancel the meeting</button></div><div class="muted small" style="margin-top:6px">researcher's brief stays in the agenda thread either way.</div></div></div>`;
+  if (e === 'long') body = `<div class="feed" style="padding-top:16px"><div style="padding:0 20px"><div class="callcard"><span class="muted">${ic('head', 'sm')}</span><span class="small"><b>Call in the thread</b> · 3 h 04 min · 9 people, 2 agents · recorded</span></div>
+      <div class="card"><div class="top"><h4>Notes: migration rehearsal</h4><span class="muted small">3 h 04 min · 6 chapters</span></div><ul class="small"><li>Chapter 1 · Database copy <button class="ts">0:00</button></li><li>Chapter 2 · Cut-over dry run <button class="ts">0:41</button></li><li>… 4 more</li></ul><div class="muted small">Long calls are split into chapters, each with its own decisions. Recording stops by itself after 4 hours; everyone is told 10 minutes before.</div></div></div></div>`;
+  return `<div class="main">
+    <div class="hdr"><span class="title">${ic('alert', 'sm')}When it goes wrong</span><span class="sp"></span></div>
+    <div class="edgebar">${EDGES.map(([k, l]) => `<button aria-pressed="${e === k}" data-act="edge:${k}">${l}</button>`).join('')}</div>
+    ${body}
+  </div>`;
+}
+
+// ---------------------------------------------------------------- server settings → calls
+function adminScreen() {
+  const admin = S.me === 'alex';
+  if (!admin) return `<div class="main"><div class="hdr"><span class="title">${ic('gear', 'sm')}Server settings</span></div><div class="center"><div class="box">${ic('lock', 'lg')}<h3>Only admins see server settings</h3><p>Switch "You are" to Alex.</p></div></div></div>`;
+  const r = S.admin;
+  return `<div class="main">
+    <div class="hdr"><span class="crumb">${ic('gear', 'sm')}Server settings${ic('chev', 'sm')}</span><span class="title">Calls</span><span class="sp"></span></div>
+    <div class="settings">
+      <h2>Calls</h2><div class="muted small">Calls in threads, voice channels and meetings all go through one call server.</div>
+      <div class="sblock"><h3>${ic('server', 'sm')}Call server <span class="pill ${r === 'outside' ? 'done' : 'working'}">${r === 'outside' ? 'outside · reachable' : 'running on this machine'}</span></h3>
+        <label class="opt"><input type="radio" name="cs" ${r === 'run' ? 'checked' : ''} data-act="admin:run"><span><b>Run it here</b> (proposed default)<small>The installer starts LiveKit 1.13.11 next to CoWork, with its own key, and updates it with CoWork. Nothing outside.</small></span></label>
+        <label class="opt"><input type="radio" name="cs" ${r === 'outside' ? 'checked' : ''} data-act="admin:outside"><span><b>Use another call server</b><small>Any LiveKit server you run elsewhere, or a hosted one: its address, key and secret.</small></span></label>
+        <div class="kv" style="margin-top:8px">
+          ${r === 'run' ? `<span class="k">Browsers reach it at</span><span><code>wss://cowork.lumen.example/calls</code> · through your HTTPS</span>
+          <span class="k">Media</span><span>${ic('check', 'sm')} 7882/udp open · ${ic('check', 'sm')} 7881/tcp open · ${ic('check', 'sm')} relay (TURN) on 3478/udp and 5349/tls · ${ic('alert', 'sm')} not on 443: that needs a second name and address</span>
+          <span class="k">Version</span><span>LiveKit 1.13.11, pinned · updated when CoWork updates</span>` : `<span class="k">Address</span><span><code>wss://calls.lumen.example</code></span><span class="k">Key</span><span>stored encrypted · checked 2 minutes ago</span>`}
+          <span class="k">Today</span><span>6 calls, 1 meeting · at most 5 people at once</span>
+        </div>
+        ${r === 'run' ? `<div class="term"><span class="p">$</span> deploy/single-host/cowork-host.sh install --url https://cowork.lumen.example
+<span class="ok">✓</span> Sign-in: Dex on 127.0.0.1:5556
+<span class="ok">✓</span> Calls: LiveKit 1.13.11 on 127.0.0.1:7880 (signalling, behind your HTTPS at /calls)
+    media on 7882/udp and 7881/tcp; relay (TURN) on 3478/udp and 5349/tls
+<span class="dim">    Open those ports on the firewall. For networks that only allow 443, give the relay
+    its own name: cowork-host.sh calls --relay-name turn.lumen.example</span>
+<span class="ok">✓</span> Server on 127.0.0.1:5880
+<span class="ok">✓</span> Pool: podman, gVisor</div>` : ''}
+      </div>
+      <div class="sblock"><h3>${ic('cc', 'sm')}Speech: captions, notes and agents that listen</h3>
+        <div class="kv"><span class="k">Speech to text</span><span>Through the model gateway: <b>on this machine</b> (a speech model the installer runs, ~2 s behind on CPU) or a model provider you've added</span>
+        <span class="k">Agents answer</span><span>Aloud, short, with the full answer in the thread · or in text only</span></div>
+      </div>
+      <div class="sblock"><h3>${ic('rec', 'sm')}Recording and notes</h3>
+        <div class="kv"><span class="k">Who can press Record</span><span>Anyone in the call · everyone is told, and anyone joining later before their mic opens</span>
+        <span class="k">Kept</span><span>Recordings 30 days · captions 30 days · notes with the thread, for as long as the thread</span>
+        <span class="k">Who can watch</span><span>Whoever can see the thread</span>
+        <span class="k">How</span><span>Each person's audio and each shared screen as its own file (no re-encoding); the player lines them up. One mixed video would need a headless browser and ~4 CPUs per call.</span>
+        <span class="k">Stored</span><span>In this server's data folder</span></div>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- render
+function render() {
+  document.documentElement.dataset.theme = S0.theme;
+  const ph = S0.phone || matchMedia('(max-width: 760px)').matches;
+  document.body.classList.toggle('phone', ph);
+  const app = document.getElementById('app');
+  app.classList.toggle('framed', S0.phone);
+  const sc = { thread: threadScreen, call: callScreen, channel: channelScreen, agenda: agendaScreen, meeting: meetingScreen, notes: notesScreen, inbox: inboxScreen, edge: edgeScreen, admin: adminScreen }[S.screen];
+  app.innerHTML = sidebar() + `<div class="page">${sc()}</div>`;
+  document.querySelectorAll('[data-me]').forEach(b => b.setAttribute('aria-pressed', b.dataset.me === S.me));
+  document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeBtn === S0.theme));
+  document.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.w === 'phone') === S0.phone));
+  document.querySelectorAll('#stepper button[data-step]').forEach(b => b.setAttribute('aria-current', +b.dataset.step === stepIdx ? 'step' : 'false'));
+  document.getElementById('capn').textContent = `${stepIdx + 1} / ${STEPS.length} · ${CH[STEPS[stepIdx].ch]}`;
+  document.getElementById('capc').textContent = STEPS[stepIdx].c;
+  document.getElementById('prev').disabled = stepIdx === 0;
+  document.getElementById('next').disabled = stepIdx === STEPS.length - 1;
+  const cp = document.getElementById('capsPane'); if (cp) cp.scrollTop = cp.scrollHeight;
+  bindInk();
+}
+
+// drawing on the shared screen: strokes fade unless pinned
+function bindInk() {
+  const svg = document.getElementById('ink');
+  if (!svg || !S.draw) return;
+  let d = null, path = null;
+  const pt = ev => { const r = svg.getBoundingClientRect(); return [((ev.clientX - r.left) / r.width * 120).toFixed(1), ((ev.clientY - r.top) / r.height * 100).toFixed(1)]; };
+  svg.onpointerdown = ev => { svg.setPointerCapture(ev.pointerId); const [x, y] = pt(ev); d = `M${x} ${y}`; path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('stroke', '#f97316'); path.setAttribute('vector-effect', 'non-scaling-stroke'); path.setAttribute('d', d); svg.appendChild(path); };
+  svg.onpointermove = ev => { if (!d) return; const [x, y] = pt(ev); d += ` L${x} ${y}`; path.setAttribute('d', d); };
+  svg.onpointerup = () => { if (path) path.classList.add('fade'); d = null; path = null; };
+}
+
+// ---------------------------------------------------------------- clicks
+document.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-act],[data-me],[data-theme-btn],[data-w],[data-step]');
+  if (!el) return;
+  if (el.dataset.me) { S0.me = S.me = el.dataset.me; return render(); }
+  if (el.dataset.themeBtn) { S0.theme = el.dataset.themeBtn; return render(); }
+  if (el.dataset.w) { S0.phone = el.dataset.w === 'phone'; return render(); }
+  if (el.dataset.step) { stop(); return go(+el.dataset.step); }
+  const [a, v] = el.dataset.act.split(':');
+  stop();
+  switch (a) {
+    case 'nav': S.screen = v; if (v === 'meeting') { S.mtg = Math.max(S.mtg, 2); } if (v === 'call' && !S.call) { S.screen = 'thread'; } break;
+    case 'startcall': S.call = true; S.inCall = true; S.people = [S.me === 'sam' ? 'sam' : S.me]; if (S.me !== 'sam') S.people = ['sam', S.me]; S.screen = 'call'; S.capN = 0; break;
+    case 'chcall': S.call = true; S.inCall = true; S.people = [S.me]; S.screen = 'call'; break;
+    case 'join': case 'joinmuted': if (!S.people.includes(S.me)) S.people.push(S.me); S.inCall = true; S.mic = a !== 'joinmuted'; S.screen = 'call'; break;
+    case 'leave': S.inCall = false; S.people = S.people.filter(p => p !== S.me); if (!S.people.length) { S.call = false; S.agents = []; } S.screen = S.screen === 'meeting' ? 'notes' : 'thread'; break;
+    case 'mic': S.mic = !S.mic; break;
+    case 'cam': S.cam = !S.cam; break;
+    case 'share': S.share = !S.share; if (!S.share) { S.draw = false; S.strokes = []; } break;
+    case 'draw': S.draw = !S.draw; break;
+    case 'pin': el.closest('.inklab').textContent = 'Rosa · pinned'; return;
+    case 'agentscreen': S.agentScreen = !S.agentScreen; if (S.agentScreen && !S.agents.includes('reviewer')) S.agents.push('reviewer'); break;
+    case 'rec': S.rec = !S.rec; break;
+    case 'notes': S.notesOn = !S.notesOn; break;
+    case 'tab': S.tab = v; break;
+    case 'bringrev': S.agents.push('reviewer'); break;
+    case 'bring': S.agents.push('researcher'); break;
+    case 'give': S.heard = 'ask'; S.tab = 'thread'; break;
+    case 'notnow': S.heard = 'dismissed'; break;
+    case 'approve': S.heard = 'approved'; break;
+    case 'send': { const inp = document.getElementById('callcomp'); S.composer = ''; if (inp && inp.value.trim()) { CAPS.push([S.me, '12:42', '(typed) ' + esc(inp.value)]); S.capN = CAPS.length; S.tab = 'captions'; } break; }
+    case 'latejoin': case 'latejoin-muted': S.late = 'joined'; S.people.push('alex'); S.inCall = true; S.mic = a === 'latejoin'; break;
+    case 'latecancel': S.late = 'none'; S.screen = 'thread'; break;
+    case 'dlgopen': S.dlg = true; break;
+    case 'dlgclose': S.dlg = false; break;
+    case 'sw': S.sched[v] = !S.sched[v]; break;
+    case 'schedule': S.dlg = false; S.screen = 'agenda'; S.agenda = 0; setTimeout(() => { if (S.screen === 'agenda') { S.agenda = 1; render(); } }, 900); break;
+    case 'mtab': S.mtab = v; break;
+    case 'nextitem': S.mtg = Math.min(3, S.mtg + 1); break;
+    case 'decide': S.decisions = Math.min(2, S.decisions + 1); S.mtg = Math.max(S.mtg, 3); S.mtab = 'notes'; break;
+    case 'catchup': S.catchup = true; break;
+    case 'catchupclose': S.catchup = false; break;
+    case 'file': S.filed = true; break;
+    case 'edge': S.edge = v; break;
+    case 'admin': S.admin = v; break;
+    default: return;
+  }
+  render();
+});
+document.addEventListener('input', ev => { if (ev.target.id === 'callcomp') S.composer = ev.target.value; });
+
+// ---------------------------------------------------------------- play
+function stop() { if (playing) { clearInterval(playing); playing = null; setPlay(); } }
+function setPlay() { document.getElementById("playbtn").innerHTML = playing ? `${ic('pause', 'sm')}<span>Pause</span>` : `${ic('play', 'sm')}<span>Play</span>`; }
+document.getElementById("playbtn").onclick = () => {
+  if (playing) return stop();
+  if (stepIdx === STEPS.length - 1) go(0);
+  playing = setInterval(() => { if (stepIdx >= STEPS.length - 1) return stop(); go(stepIdx + 1); }, 5200);
+  setPlay();
+};
+document.getElementById('prev').onclick = () => { stop(); go(stepIdx - 1); };
+document.getElementById('next').onclick = () => { stop(); go(stepIdx + 1); };
+document.addEventListener('keydown', ev => { if (ev.target.matches('input,textarea')) return; if (ev.key === 'ArrowRight') { stop(); go(stepIdx + 1); } if (ev.key === 'ArrowLeft') { stop(); go(stepIdx - 1); } });
+
+const stepper = document.getElementById('stepper');
+let lastCh = -1;
+stepper.innerHTML = STEPS.map((s, i) => { const h = s.ch !== lastCh ? `<span class="chap">${CH[s.ch]}</span>` : ''; lastCh = s.ch; return h + `<button data-step="${i}" aria-label="Step ${i + 1}: ${esc(s.c)}" title="${esc(s.c)}">${i + 1}</button>`; }).join('');
+matchMedia('(max-width: 760px)').addEventListener('change', render);
+if (matchMedia('(prefers-color-scheme: light)').matches) S0.theme = 'light';
+const q = new URLSearchParams(location.search);
+if (q.get('theme')) S0.theme = q.get('theme');
+if (q.get('phone')) S0.phone = true;
+go(+(q.get('step') || 1) - 1);
+</script>
+</body>
+</html>

@@ -27,6 +27,7 @@ stages are in `mockups/cowork/foundations-roadmap.html`, and agreed work becomes
 | [Knowing who's there](knowing-whos-there/README.md) | prototype | Conversation, Voice | The foundations plan (stage 3) |
 | [Apps, presence and notifications](apps-and-notifications/README.md) | prototype | Notifications (proposed), Conversation, Agents, Identity, Voice | The whole-product map, 14 Dec 2026 |
 | [Calls and screens in any thread](calls-in-threads/README.md) | prototype | Voice, Agents | The foundations plan (stage 4) |
+| [Calls and meetings: talk live in any thread, with agents in the room](calls-and-meetings/README.md) | prototype | Voice, Conversation, Agents, Runners, Sandboxing, Hosting | The whole-product map, 14 Dec 2026 |
 | [Pools for every cloud](pools-for-every-cloud/README.md) | prototype | Sandboxing | The foundations plan |
 | [Harness sign-in: subscriptions and keys, safely](harness-sign-in/README.md) | agreed (slice 1) | Agents, Sandboxing, Runners | The user, 4 Dec 2026 |
 | [A mention that can't reach the agent](mentions-that-cant-reach/README.md) | built | Conversation, Agents, Projects | The user, 12 Dec 2026 |

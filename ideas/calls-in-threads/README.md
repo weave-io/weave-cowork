@@ -45,3 +45,4 @@ Decision 4 of the foundations plan:
 
 - 2026-11-29 · prototype · in the foundations plan and prototype.
 - 2026-12-03 · moved here. Stage 4 of the roadmap.
+- 2026-12-14 · prototype · built on by [Calls and meetings](../calls-and-meetings/README.md): meetings, notes, filing, the installer.
