@@ -89,6 +89,7 @@ public static partial class Api
             hasKey = key.Value is not null, keyUnreadable = key.Unreadable, keyEnding = providers.KeyEnding(c, p.Id),
             checkedAt = p.CheckedAt, works = p.Works, checkError = p.CheckError, models = p.ModelList, usedBy = ModelProviders.UsedBy(c, p.Id),
             copilotSignedIn = p.Kind == Gateway.Copilot ? Gateway.CopilotGitHubToken() is not null : (bool?)null,
+            fromBefore = p.Name is null,         // the one provider set before there were several (ModelProviderSet)
         };
     }
 }

@@ -257,7 +257,7 @@ tokens) and `web/src/components/`.
 | Menus (`dropdown-menu`) | One look for every menu, in `menu-classes.ts`: `--card-bg`, `rounded-card`, 5px padding, 13px rows at least 30px high, `text/7` highlight, red only for a destructive row, uppercase 11px group labels. |
 | `Tooltip` | `--card-bg`, 12px, `rounded-btn`, `--menu-shadow`; the shell waits 300ms before showing one. |
 | `AppDialog` (on `ui/dialog`) | Every dialog: a title row with `border-b`, a scrolling body (`px-5 py-4`), an optional footer with `border-t`. `max-w-md`, or `max-w-2xl` when `wide`. |
-| `Input`, `Select`, `Textarea`, `Switch` | Fields on `--card-bg` with `border-input` and `rounded-btn`: 36px high (a textarea from 64px). |
+| `Input`, `Select`, `Textarea`, `Switch` | Fields on `--card-bg` with `border-input` and `rounded-btn`: 36px high (a textarea from 64px). A `SelectItem`'s `detail` slot is said beside it in the list, muted at 12px, and never in the box once picked (a provider's kind, or why it can't be picked: "only OpenAI's API"); a disabled item is greyed to 50%. |
 | `EmptyState` | The one empty state: optional icon (28px, 20px `compact`), a title, one line, an optional action. Words: "No … yet" for a list that fills over time, "No … found" for a search. |
 | `ErrorNote` | The one inline error: `--error-text` on a 10% `--error` tint with a 30% border, an optional reason, "Try again" when the caller can retry. `compact` for a line under a field. |
 | `Spinner` | Four sizes: xs 12, sm 14, md 16, lg 20. |
