@@ -358,6 +358,44 @@ def read_preview(turn):
     turn.say(f"Preview says: {line[1]}" if line else f"Preview says: {text}")
 
 
+# ---- slice 5: a canvas service's kind, the Forge (examples/canvas-services/forge), and an action that asks ----
+# forge-service shows pull requests from the stub forge (stub-forge.mjs), which starts with pull request 42 on lumen/checkout-app.
+
+@scenario("open-pr")
+def open_pr(turn):
+    """Opens pull request 42 beside the thread: a canvas of the Forge's kind, whose state forge-service gives."""
+    text, error = turn.tool("cowork_canvas_open", {"kind": "forge", "input": {"repo": "lumen/checkout-app", "number": 42}, "title": "PR 42"})
+    if error: turn.say(f"I couldn't open pull request 42: {text}"); return
+    canvas = int(re.search(r"canvas (\d+)", text)[1]); turn.memory["pr"] = canvas
+    turn.say(f"Pull request 42 is beside the thread (canvas {canvas}).")
+
+@scenario("merge-pr")
+def merge_pr(turn):
+    """Merges pull request 42 with cowork_canvas_act: merge asks whoever answers for the agent first, and the tool waits for the outcome."""
+    canvas = turn.memory.get("pr") or int((re.search(r"canvas (\d+)", turn.prompt) or [None, 1])[1])
+    turn.say("Merging pull request 42 through the forge canvas. ")
+    text, error = turn.tool("cowork_canvas_act", {"canvasId": canvas, "action": "merge", "input": {}})
+    done = re.search(r"^Done: .*?\)\. (.*)$", text, re.S)
+    turn.say(done[1] if done else f"It didn't merge: {text}" if error else text)
+
+@scenario("comment-pr")
+def comment_pr(turn):
+    """Comments on pull request 42 with cowork_canvas_act (no ask): it waits while forge-service is away, and runs once it's back."""
+    canvas = turn.memory.get("pr") or int((re.search(r"canvas (\d+)", turn.prompt) or [None, 1])[1])
+    text, error = turn.tool("cowork_canvas_act", {"canvasId": canvas, "action": "comment", "input": {"text": "Merged: Levy is live behind the levyTax flag."}})
+    done = re.search(r"^Done: .*?\)\. (.*)$", text, re.S)
+    turn.say(done[1] if done else f"It didn't comment: {text}" if error else text)
+
+@scenario("read-pr")
+def read_pr(turn):
+    """Reads the pull request's canvas and says its status, as forge-service has it."""
+    canvas = turn.memory.get("pr") or int((re.search(r"canvas (\d+)", turn.prompt) or [None, 1])[1])
+    text, error = turn.tool("cowork_canvas_read", {"canvasId": canvas})
+    if error: turn.say(f"I couldn't read the pull request: {text}"); return
+    status = re.search(r'"status":"(\w+)"', text); version = re.search(r"version (\d+)", text)
+    turn.say(f"Pull request 42 is {status[1] if status else 'unknown'}, says forge-service (version {version[1] if version else '?'}).")
+
+
 # ---- the ACP side ----
 
 def main():
