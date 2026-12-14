@@ -74,7 +74,7 @@
 <main>
 
 <header style="display:grid;gap:10px">
-  <span class="eyebrow">Event model · decided 13 December 2026 · git on demand built (slice 3); outside tools not yet</span>
+  <span class="eyebrow">Event model · decided 13 December 2026 · built: git on demand (slice 3) and outside tools (slice 4); the pool's mirror later</span>
   <h1>Access on demand</h1>
   <p class="lede">Rosa asks @builder to fix LUM-142 from Linear. The thread starts with no repository. builder reads the issue, finds the work is in lumen-labs/checkout-app, asks for it, Rosa allows it, and builder clones and pushes a branch. When the task ends, so does its access. Time runs left to right. The same change in the architecture model is <code>proposals/access-on-demand.c4</code> (planned change <code>accessOnDemand</code>), and it builds on the tasks board, <a href="mention-becomes-a-task.html">a mention becomes a task</a>.</p>
 </header>
@@ -207,7 +207,9 @@
   <ul>
     <li><b>Inline is an optimisation.</b> Request access answered from standing access runs inline, so a clone of the project's own repository doesn't wait. An ask can't: the git proxy answers 403 with "asked Rosa; try again once she allows it", and the tool gateway answers with an MCP error saying the same, as network asks do today.</li>
     <li><b>Personal agents</b> keep their owner's own git login on their own machine. They could use connections later; not in this design.</li>
-    <li><b>Names.</b> The event names (AccessRequested, AccessGranted, AccessRefused, AccessEnded, ConnectionAdded, BranchPushed, OutsideToolCalled) and the Ask command are proposed. PermissionRequested and PermissionGranted are the asks' stored names.</li>
+    <li><b>Names.</b> Stored now, and so permanent: AccessRequested, AccessGranted, AccessRefused, AccessEnded, ConnectionKindSetUp, ConnectionAdded, ConnectionRemoved, BranchPushed, and for outside tools (slice 4) OutsideToolCalled in the task's stream and Projects' ProjectToolAdded, ProjectToolWritesChanged and ProjectToolRemoved in the project's. PermissionRequested and PermissionGranted are the asks' stored names.</li>
+    <li><b>Outside tools, built 14 December 2026.</b> The same flow as a repository's, through the tool gateway instead of the git proxy: builder reads LUM-142 (the project's Checkout team, standing, read: no events but <b>OutsideToolCalled</b>), wants to comment on it (a write: <b>Request access</b>, cause gateway, and the ask "builder wants to comment on LUM-142 in Linear"), Rosa allows it for this task, and the comment goes out with "Asked by Rosa in #checkout-app · done by builder". A lead answering can allow it for the project, which turns "Agents may write" on (ProjectToolWritesChanged), or adds another team (ProjectToolAdded).</li>
+    <li><b>A call that names no team.</b> Decided for this build, as the safest sensible rule: a write is refused (CoWork can't check it, so it doesn't send it, and says to name the team or the issue by its identifier); a read goes through only when the task may read some team of that connection, and what its result says of a team the task can't read is left out, or, when the whole result is about such a team, asked for.</li>
   </ul>
 </section>
 

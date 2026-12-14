@@ -19,21 +19,23 @@ public sealed class AccessTools(Db db, ConnectionKinds kinds, ConnectionReach re
         new()
         {
             ["name"] = FindTool,
-            ["description"] = "What the company's connections reach that this task may use: repositories on its git hosts, and whether this task may use each " +
-                "already (the project's own, or allowed), is waiting for an answer, or would have to ask. Use it to find a repository you were told about by name.",
+            ["description"] = "What the company's connections reach that this task may use: repositories on its git hosts, and teams in its outside tools " +
+                "(an issue tracker), and whether this task may use each already (the project's own, or allowed), is waiting for an answer, or would have to ask. Use it to " +
+                "find a repository or team you were told about by name.",
             ["inputSchema"] = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject { ["query"] = new JsonObject { ["type"] = "string", ["description"] = "Part of a repository's name, like checkout. Default: everything." } }, ["required"] = new JsonArray() },
         },
         new()
         {
             ["name"] = RequestTool,
-            ["description"] = "Ask for access to a repository for this task: read to clone and fetch, write to push your branch. The project's own repositories are " +
-                "granted at once; anything else asks whoever answers for you, and you get a message when they answer. Access lasts until this thread is resolved.",
+            ["description"] = "Ask for access to a repository for this task: read to clone and fetch, write to push your branch; or to a team in an outside tool, " +
+                "as <tool>:<team> (linear:PAY): read, or write to comment and change issues. The project's own repositories are granted at once; anything else " +
+                "asks whoever answers for you, and you get a message when they answer. A tool call that needs access asks by itself too. Access lasts until this thread is resolved.",
             ["inputSchema"] = new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["resource"] = new JsonObject { ["type"] = "string", ["description"] = "The repository: owner/name, like lumen-labs/checkout-app, or its address." },
+                    ["resource"] = new JsonObject { ["type"] = "string", ["description"] = "The repository: owner/name, like lumen-labs/checkout-app, or its address; or a tool's team as <tool>:<team>, like linear:PAY." },
                     ["level"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("read", "write"), ["description"] = "read (clone, fetch) or write (push your branch)." },
                     ["why"] = new JsonObject { ["type"] = "string", ["description"] = "Why this task needs it, in a sentence: whoever answers reads it." },
                 },
@@ -74,6 +76,28 @@ public sealed class AccessTools(Db db, ConnectionKinds kinds, ConnectionReach re
                     : standing.Any(s => s.Host == kind.GitHost && string.Equals(s.Resource, r.Id, StringComparison.OrdinalIgnoreCase)) ? "the project's own: use it without asking (write)"
                     : "ask for it with cowork_request_access";
                 sb.Line($"- {r.Id} ({kind.Name}{(r.Private ? ", private" : "")}{(r.DefaultBranch is { } b ? $", default branch {b}" : "")}): {state}");
+            }
+        }
+        // the teams of the company's outside tools: the project's own (its tools), what this task was allowed, and what it would ask for
+        List<ProjectTools.Row> tools;
+        using (var c = db.Open())
+            tools = c.Query<ProjectTools.Row>("SELECT s.* FROM standing_tools s JOIN channels ch ON ch.project_id=s.project_id JOIN threads th ON th.channel_id=ch.id WHERE th.root_id=@t", new { t = who.ThreadId }).ToList();
+        foreach (var con in live)
+        {
+            if (kinds.Find(con.Kind) is not IToolKind kind) continue;
+            IReadOnlyList<Resource>? list; string? error;
+            using (var c = db.Open()) (list, error) = await reach.Get(c, kind, con, ct);
+            if (list is null) { sb.Line($"{con.Account} on {kind.Name}: couldn't ask what it reaches ({error})"); continue; }
+            foreach (var r in list.Where(r => query.Length == 0 || r.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || string.Equals(r.Key, query, StringComparison.OrdinalIgnoreCase)))
+            {
+                count++;
+                var has = mine.Where(m => m.ConnectionId == con.Id && m.Resource == r.Id).ToList();
+                var own = tools.FirstOrDefault(t => t.ConnectionId == con.Id && t.Resource == r.Id);
+                var state = has.FirstOrDefault(m => m.State == "granted") is { } g ? $"granted: {g.Level}, until this task ends"
+                    : has.FirstOrDefault(m => m.State == "asking") is { } w ? $"{w.Level}: asked, waiting for an answer"
+                    : own is not null ? (own.Writes == 1 ? "the project's own: read and write without asking" : "the project's own: read without asking; a write asks")
+                    : $"ask for it by using it, or with cowork_request_access (resource {kind.Id}:{r.Key ?? r.Name})";
+                sb.Line($"- {kind.Name} · {r.Name} {kind.ResourceNoun.One}{(r.Key is { } k ? $" ({k})" : "")}: {state}");
             }
         }
         if (count == 0 && sb.Length == 0)

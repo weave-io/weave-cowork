@@ -6,8 +6,9 @@ import type { Post } from '../../types'
 /** A run of tool calls by one agent, one after another in the thread, or any other post on its own. */
 export type Segment = { kind: 'tools'; agentId: number; posts: Post[] } | { kind: 'post'; post: Post }
 
-/** a tool call the agent makes (a sandbox's setup command has its own row, with its output) */
-export const isToolCall = (p: Post) => p.kind === 'tool' && !p.meta?.output
+/** a tool call the agent makes (a sandbox's setup command has its own row, with its output; so does what it did in an outside tool through
+ *  CoWork, "Commented on LUM-142 in Linear · as CoWork · asked by Rosa", which stays in sight) */
+export const isToolCall = (p: Post) => p.kind === 'tool' && !p.meta?.output && !p.meta?.outside
 
 /** The thread's replies as segments: consecutive tool calls by the same agent become one run. */
 export function segments(replies: Post[]): Segment[] {

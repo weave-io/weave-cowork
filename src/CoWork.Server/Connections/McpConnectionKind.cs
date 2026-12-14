@@ -25,6 +25,7 @@ public interface IToolSpecifics
     Resource? Resolve(string named, IReadOnlyList<Resource> reach);
     JsonObject Attribute(ToolCall call, string line);
     string Describe(ToolCall call);
+    string? Text(ToolCall call);
     string Done(ToolCall call);
     FilteredResult Filter(string text, IReadOnlyList<Resource> reach, Func<string, bool> mayRead);
 }
@@ -157,6 +158,7 @@ public sealed class McpConnectionKind(McpKindOptions options, IToolSpecifics too
     public Resource? Resolve(string named, IReadOnlyList<Resource> reach) => tool.Resolve(named, reach);
     public JsonObject Attribute(ToolCall call, string line) => tool.Attribute(call, line);
     public string Describe(ToolCall call) => tool.Describe(call);
+    public string? Text(ToolCall call) => tool.Text(call);
     public string Done(ToolCall call) => tool.Done(call);
     public FilteredResult Filter(string text, IReadOnlyList<Resource> reach, Func<string, bool> mayRead) => tool.Filter(text, reach, mayRead);
 }

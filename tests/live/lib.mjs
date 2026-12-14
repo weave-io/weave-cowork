@@ -16,7 +16,8 @@ export const TIMEOUT = 20000
 export const SANDBOX_IMAGE = process.env.COWORK_SANDBOX_IMAGE || 'cowork-sandbox-opencode:2.4.1-b9'
 export async function launch(extraArgs = []) {
   await ensureDex()
-  return chromium.launch({ headless: true, executablePath: process.env.CHROME, args: ['--no-sandbox', ...extraArgs] })
+  // HEADED=1: windows a person can use (a check against a real service someone signs in to)
+  return chromium.launch({ headless: !process.env.HEADED, executablePath: process.env.CHROME, args: ['--no-sandbox', ...extraArgs] })
 }
 export async function person(browser, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 860 }, colorScheme: 'light', ...opts })

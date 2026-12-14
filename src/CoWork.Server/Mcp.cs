@@ -115,7 +115,9 @@ public sealed class Mcp
         "this task may use. The project's own repositories need no asking; cowork_find_resources({ query? }) lists what the company's connections " +
         "reach, and cowork_request_access({ resource, level, why }) asks for one (read to clone, write to push). A clone or push without access asks " +
         "by itself and fails until someone allows it: then end your turn, and you get a message when they answer. Push only to your thread's branch " +
-        "(cowork/<thread>), and name the person who asked as co-author in each commit (a Co-authored-by line).";
+        "(cowork/<thread>), and name the person who asked as co-author in each commit (a Co-authored-by line). " +
+        "Outside tools (an issue tracker …), when the project has them, are MCP servers of their own beside these, through CoWork and as CoWork: the project's own " +
+        "teams you read without asking; a write, or another team, asks by itself and fails until someone allows it, like a clone.";
 
     static JsonArray Tools() => new([
         Tool("cowork_read_channel", "Read the latest messages of a channel you take part in (by default this thread's channel), oldest first, with who wrote each and which have threads. Give threadId to read one thread instead.",

@@ -139,6 +139,8 @@ public sealed class LinearTool(LinearOptions options) : IToolSpecifics
     }
 
     public string Describe(ToolCall call) => Words(call, past: false);
+    public string? Text(ToolCall call) =>
+        CommentTools.Contains(call.Tool) ? Str(call.Arguments, "body") : IssueTools.Contains(call.Tool) ? Str(call.Arguments, "description") ?? Str(call.Arguments, "title") : null;
     public string Done(ToolCall call) => Words(call, past: true);
 
     static string Words(ToolCall call, bool past)

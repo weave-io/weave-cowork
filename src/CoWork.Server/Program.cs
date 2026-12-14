@@ -94,6 +94,7 @@ builder.Services.AddSingleton<ConnectionReach>();
 builder.Services.AddSingleton<TaskAccess>();
 builder.Services.AddSingleton<CredentialBroker>();
 builder.Services.AddSingleton<GitProxy>();
+builder.Services.AddSingleton<ToolGateway>();
 builder.Services.AddSingleton<AccessTools>();
 builder.Services.AddHostedService<AccessAutomations>();
 var sso = SsoOptions.From(builder.Configuration);
@@ -225,6 +226,7 @@ ProjectCanvases.Map(app);
 Connections.Map(app);
 ProjectTools.Map(app);
 GitProxy.Map(app);
+ToolGateway.Map(app);
 Api.Map(app);
 app.MapFallback(async ctx =>
 {

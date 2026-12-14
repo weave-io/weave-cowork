@@ -39,6 +39,7 @@ public sealed class AcpAdapter : IAsyncDisposable
     private readonly ConcurrentDictionary<long, SemaphoreSlim> _threadLocks = new();
     private readonly ConcurrentDictionary<long, string> _workspaces = new();         // thread → its folder, so paths read relative to it
     private readonly ConcurrentDictionary<long, bool> _recordOutput = new();         // thread → whether its agent records full tool output
+    private readonly ConcurrentDictionary<long, ToolServer[]> _tools = new();         // thread → its project's outside tools (in a sandbox)
     public Action<string>? Log;
     // events go to the server one at a time, in the order the agent produced them
     private readonly System.Threading.Channels.Channel<(StreamEvent? Event, TaskCompletionSource? Mark)> _outbox = System.Threading.Channels.Channel.CreateUnbounded<(StreamEvent?, TaskCompletionSource?)>();
@@ -92,6 +93,7 @@ public sealed class AcpAdapter : IAsyncDisposable
     public async Task Deliver(DeliverMessage m)
     {
         _recordOutput[m.ThreadId] = m.RecordToolOutput;
+        if (m.ToolServers is { } tools) _tools[m.ThreadId] = tools;
         var gate = _threadLocks.GetOrAdd(m.ThreadId, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync();
         try
@@ -248,24 +250,40 @@ public sealed class AcpAdapter : IAsyncDisposable
         return (id, true);
     }
 
-    /// <summary>The session's MCP servers: CoWork's, for this thread. Over HTTP when the harness says it can (OpenCode 2.4.1 does); else a stdio
-    /// bridge, this runner's own binary (`cowork-runner mcp`), which forwards each message to the same endpoint.</summary>
+    /// <summary>The session's MCP servers: CoWork's, for this thread, and beside them each of the project's outside tools (in a sandbox: the
+    /// server's tool gateway, one per connection, reached the same way). Over HTTP when the harness says it can (OpenCode 2.4.1 does); else a
+    /// stdio bridge, this runner's own binary (`cowork-runner mcp`), which forwards each message to the same endpoint.</summary>
     public JsonArray McpServers(string key, long threadId)
     {
         if (Mcp is not { } mcp) return new JsonArray();
-        if (_mcpHttp.GetValueOrDefault(key))
-            return new JsonArray(new JsonObject
-            {
-                ["type"] = "http", ["name"] = "cowork", ["url"] = mcp.Url,
-                ["headers"] = new JsonArray(new JsonObject { ["name"] = "Authorization", ["value"] = "Bearer " + mcp.CredentialFor(threadId) }, new JsonObject { ["name"] = "X-Cowork-Thread", ["value"] = threadId.ToString() }),
-            });
-        var (command, args) = McpBridge.Command(mcp.Url);
-        return new JsonArray(new JsonObject
-        {
-            ["name"] = "cowork", ["command"] = command, ["args"] = new JsonArray(args.Select(a => (JsonNode)a).ToArray()),
-            ["env"] = new JsonArray(new JsonObject { ["name"] = "COWORK_MCP_TOKEN", ["value"] = mcp.CredentialFor(threadId) }, new JsonObject { ["name"] = "COWORK_MCP_THREAD", ["value"] = threadId.ToString() }),
-        });
+        var server = new Uri(mcp.Url).GetLeftPart(UriPartial.Authority);
+        var servers = new List<(string Name, string Url)> { ("cowork", mcp.Url) };
+        foreach (var t in _tools.GetValueOrDefault(threadId) ?? [])
+            if (t.Name != "cowork" && t.Path.StartsWith('/') && servers.All(s => s.Name != t.Name)) servers.Add((t.Name, server + t.Path));
+        var list = new JsonArray();
+        foreach (var (name, url) in servers)
+            list.Add(_mcpHttp.GetValueOrDefault(key)
+                ? new JsonObject
+                {
+                    ["type"] = "http", ["name"] = name, ["url"] = url,
+                    ["headers"] = new JsonArray(new JsonObject { ["name"] = "Authorization", ["value"] = "Bearer " + mcp.CredentialFor(threadId) }, new JsonObject { ["name"] = "X-Cowork-Thread", ["value"] = threadId.ToString() }),
+                }
+                : Bridge(name, url, mcp.CredentialFor(threadId), threadId));
+        return list;
     }
+
+    static JsonObject Bridge(string name, string url, string credential, long threadId)
+    {
+        var (command, args) = McpBridge.Command(url);
+        return new JsonObject
+        {
+            ["name"] = name, ["command"] = command, ["args"] = new JsonArray(args.Select(a => (JsonNode)a).ToArray()),
+            ["env"] = new JsonArray(new JsonObject { ["name"] = "COWORK_MCP_TOKEN", ["value"] = credential }, new JsonObject { ["name"] = "COWORK_MCP_THREAD", ["value"] = threadId.ToString() }),
+        };
+    }
+
+    /// <summary>For a test: the thread's outside tools, as a delivery would give them.</summary>
+    internal void GiveTools(long threadId, ToolServer[] tools) => _tools[threadId] = tools;
 
     // ---- agent → us ----
 

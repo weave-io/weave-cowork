@@ -159,7 +159,7 @@ model {
   // The harness
   cowork.runners.adapter -[contract]-> harness 'ACP' {
     technology 'JSON-RPC over stdio'
-    description 'initialize, session/new and session/load (cwd, CoWork tools as an MCP server), session/prompt; from the harness: session/update, session/request_permission.'
+    description 'initialize, session/new and session/load (cwd, CoWork tools as an MCP server, and in a sandbox each of the project’s outside tools beside them, DeliverMessage.ToolServers), session/prompt; from the harness: session/update, session/request_permission.'
     link https://agentclientprotocol.com 'Agent Client Protocol'
   }
   harness -[contract]-> cowork.tools.caller 'CoWork tools' {

@@ -25,6 +25,11 @@ describe('segments', () => {
 
     expect(segments([setup])[0].kind).toBe('post')
   })
+  it('leaves what an agent did in an outside tool as a post of its own, in sight', () => {
+    const commented = aPost({ kind: 'tool', body: 'Commented on LUM-142 in Linear', meta: { status: 'completed', outside: true, via: 'as CoWork · asked by Rosa' } })
+
+    expect(segments([aToolCall('other', 'create_comment LUM-142'), commented]).map(s => s.kind)).toEqual(['tools', 'post'])
+  })
 })
 
 describe('summary', () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Check, X, FileText, Pencil, Search, Terminal, Wrench, Globe, Trash2, Brain, MessageSquare, ShieldQuestion, Link2 } from 'lucide-vue-next'
+import { Check, X, FileText, Pencil, Search, Terminal, Wrench, Globe, Trash2, Brain, MessageSquare, ShieldQuestion, Link2, ListChecks } from 'lucide-vue-next'
 import type { Component } from 'vue'
 import type { Post } from '../types'
 import { memberById, handles, store } from '../store'
@@ -41,7 +41,7 @@ const leadLater = computed(() => (meta.value.leadIds ?? []).length && meta.value
 const canRaise = computed(() => !!meta.value.budget && meta.value.scope === 'thread' && ((meta.value.leadIds ?? []).includes(store.meId) || store.isAdmin))
 const raise = () => postApi(`/threads/${props.post.threadId}/budget/raise`, {}).catch(() => {})
 const toolIcons: Record<string, Component> = { read: FileText, edit: Pencil, search: Search, execute: Terminal, fetch: Globe, delete: Trash2, think: Brain }
-const toolIcon = computed(() => toolIcons[meta.value.toolKind] ?? Wrench)
+const toolIcon = computed(() => meta.value.outside ? ListChecks : toolIcons[meta.value.toolKind] ?? Wrench)
 // Connections: an agent asks for access to a repository (the Ask contract). Whoever answers allows it for this task or denies it; a lead may also
 // allow it for the project. Everyone else sees whom it waits for, and a lead when they may answer.
 const access = computed(() => props.post.kind === 'ask' && meta.value.about === 'access')
@@ -53,8 +53,10 @@ const accessLater = computed(() => {
   if (!(meta.value.leadIds ?? []).includes(store.meId) || !meta.value.leadAfter || Date.now() >= meta.value.leadAfter) return ''
   return `you can answer from ${formatTime(meta.value.leadAfter)}${isProjectLead.value ? ', and allow it for the project' : ''}`
 })
-// a tool row that ran git against a repository this task may reach: what lets it (the access it used, and how long it lasts)
+// a tool row that ran git against a repository this task may reach: what lets it (the access it used, and how long it lasts); a row for what
+// an agent did in an outside tool through the tool gateway says as whom, and who asked ("as CoWork · asked by Rosa")
 const via = computed(() => {
+  if (props.post.kind === 'tool' && meta.value.outside) return meta.value.via as string | null
   if (props.post.kind !== 'tool' || !/\bgit\s+(clone|fetch|pull|push|ls-remote)\b/.test(props.post.body)) return null
   const items = accessItems(store.feed.thread?.agents ?? []).filter(i => i.state === 'granted' || i.state === 'standing' || i.state === 'ended')
   const hit = items.find(i => props.post.body.toLowerCase().includes(i.resource.toLowerCase())) ?? (items.length === 1 ? items[0] : null)
@@ -76,9 +78,10 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
   </details>
   <div v-else-if="post.kind === 'tool'" class="my-0.5 ml-[54px] flex max-w-[560px] items-center gap-2 rounded-card border border-border bg-card-bg px-2.5 py-1 text-[12.5px]" data-testid="tool-row">
     <component :is="toolIcon" :size="13" class="shrink-0 text-muted" aria-hidden="true" />
-    <span v-if="(meta.toolKind || 'tool') !== post.body.toLowerCase()" class="font-mono text-[11.5px] text-muted">{{ !meta.toolKind || meta.toolKind === 'other' ? 'tool' : meta.toolKind }}</span>
-    <span class="min-w-0 truncate font-mono text-[12px]">{{ post.body }}</span>
-    <span v-if="via" class="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-[7px] text-[11.5px] leading-[18px] whitespace-nowrap text-muted max-sm:hidden" data-testid="tool-via"><Link2 :size="11" aria-hidden="true" />{{ via }}</span>
+    <span v-if="!meta.outside && (meta.toolKind || 'tool') !== post.body.toLowerCase()" class="font-mono text-[11.5px] text-muted">{{ !meta.toolKind || meta.toolKind === 'other' ? 'tool' : meta.toolKind }}</span>
+    <!-- what an agent did in an outside tool reads in full; what lets it gives way when the row is narrow -->
+    <span class="truncate text-[12px]" :class="meta.outside ? 'max-w-full shrink-0' : 'min-w-0 font-mono'" :data-testid="meta.outside ? 'outside-tool-row' : undefined">{{ post.body }}</span>
+    <span v-if="via" class="ml-auto inline-flex items-center gap-1 rounded-full border border-border px-[7px] text-[11.5px] leading-[18px] whitespace-nowrap text-muted max-sm:hidden" :class="meta.outside ? 'min-w-0 shrink overflow-hidden' : 'shrink-0'" data-testid="tool-via"><Link2 :size="11" class="shrink-0" aria-hidden="true" /><span class="truncate">{{ via }}</span></span>
     <span class="flex shrink-0 items-center gap-1 text-[12px]" :class="[!via && 'ml-auto', meta.status === 'failed' ? 'text-error-text' : meta.status === 'completed' ? 'text-running-text' : 'text-muted']">
       <Check v-if="meta.status === 'completed'" :size="13" aria-label="Done" />
       <template v-else-if="meta.status === 'failed'"><X :size="13" aria-hidden="true" />failed</template>
