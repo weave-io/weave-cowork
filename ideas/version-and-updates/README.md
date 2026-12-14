@@ -27,7 +27,7 @@ the app showed it.
 - **The container image has no commit.** `deploy/Dockerfile` copies `src/` and `web/`, not `.git`. No image is
   published, and there are no tags or releases.
 - **Runners and pools don't say their version** when they connect. The server finds out a runner is old only when a
-  call it doesn't know fails ("it's older than this server. Update cowork-runner on its machine.").
+  call it doesn't know fails ("it's older than this server. Update cowork-runner on its machine."). (Built since: they say it, slice 3.)
 - **Bug, handed to its own Fleet session:** a failed update restores the database backup taken before the build, so
   posts written while the build ran are lost, even when the build failed before it touched the server.
 
@@ -108,3 +108,6 @@ The user, 14 December 2026, after the demo on taron failed to update for a day w
 - 2026-12-14 · prototype · written down with a prototype and decisions, from the user's question about versions and an
   auto-updater
 - 2026-12-14 · agreed · the user took all nine recommendations; the planned change and its board drawn
+- 2026-12-14 · built (slice 3) · runners and pools say their version as they connect (X-Cowork-Version, PoolHello.Version), RunnerConnected and
+  PoolConnected record it, and Where agents run and a personal agent's activity (for its owner) show it beside the server's: same, older
+  (with what that stops and who updates it where), or "doesn't say its version"

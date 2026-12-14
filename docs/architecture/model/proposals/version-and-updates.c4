@@ -1,5 +1,6 @@
 // Decided with the user on 14 December 2026 (all nine recommendations in mockups/cowork/updates-decisions.html). Built so far, and so no
-// longer in the diff: the Hosting context and its Version, shown at the bottom of the server menu (contexts/hosting.c4).
+// longer in the diff: the Hosting context and its Version, shown at the bottom of the server menu (contexts/hosting.c4); runners and pools
+// saying their version as they connect, and Where agents run comparing it with the server's (the runner link, the pool protocol, hosting.c4).
 // A diff changes nothing until it is applied: apply it part by part in the pull requests that build it.
 // Its board is docs/architecture/event-model/version-and-updates.html; the idea is ideas/version-and-updates/.
 // Hosting is a new context, and its words (version, updater, update, "follows main") are settled in AGENTS.md. Event names
@@ -84,10 +85,6 @@ diff versionAndUpdates 'Which version runs, and how its updates went' {
     }
     cowork.web.frame -> cowork.hosting.trouble 'the bar and the dot (admins)'
 
-    // Runners and pools say their version when they connect
-    cowork.runners.runner.serverLink -> cowork.runners.runnerHub 'its version, as it connects (proposed; X-Cowork-Version, optional)'
-    cowork.sandboxing.poolProcess.poolLink -> cowork.sandboxing.pools.poolHub 'its version, in Hello (proposed; optional)'
-    cowork.sandboxing.pools.poolAdmin -> cowork.hosting.version 'older than the server?'
   }
 
   views {
