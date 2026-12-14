@@ -169,6 +169,26 @@ public class PoolLinkTests : IAsyncDisposable
         Assert.Equal("runsc", _hello!.Runtime);
     }
 
+    // ---- its version (ideas/version-and-updates, decision 7) ----
+
+    [Fact]
+    public async Task Hello_FromAStampedBuild_TellsTheServerWhichBuildThePoolIs()
+    {
+        var build = new BuildVersion("1b7d3e0c2a4f6e8d0b1c3a5e7f9d2b4c6a8e0f13", new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero));
+
+        await APoolConnectedToTheServer(build: build);
+
+        Assert.Equal(new RunnerVersion(build.Commit, build.Date), _hello!.Version);
+    }
+
+    [Fact]
+    public async Task Hello_FromABuildThatKnowsNoVersion_SaysNoVersion()
+    {
+        await APoolConnectedToTheServer(build: new BuildVersion(null, null));
+
+        Assert.Null(_hello!.Version);
+    }
+
     [Fact]
     public async Task Hello_FromAPoolOnCrun_TellsTheServerItsRuntimeIsCrun()
     {
@@ -296,7 +316,7 @@ public class PoolLinkTests : IAsyncDisposable
     }
 
     /// <summary>pool-01 connected to the stand-in server, its sandboxes on <paramref name="runtime"/> (gVisor, the default, unless a test says).</summary>
-    async Task<PoolLink> APoolConnectedToTheServer(SandboxRuntime? runtime = null, string? dataRoot = null, string? runtimeDir = null)
+    async Task<PoolLink> APoolConnectedToTheServer(SandboxRuntime? runtime = null, string? dataRoot = null, string? runtimeDir = null, BuildVersion? build = null)
     {
         Directory.CreateDirectory(_dir);
         var b = WebApplication.CreateSlimBuilder();
@@ -309,7 +329,7 @@ public class PoolLinkTests : IAsyncDisposable
         await _server.StartAsync();
         var url = _server.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
 
-        _pool = new PoolLink(new SavedPool(url, 1, "pool-01", "pool-token", 2, 1500, "srv12345"), dataRoot ?? _dir, runtime ?? GVisor(), StandInPodman(), StandInSystemdRun(), runtimeDir) { Log = _ => { } };
+        _pool = new PoolLink(new SavedPool(url, 1, "pool-01", "pool-token", 2, 1500, "srv12345"), dataRoot ?? _dir, runtime ?? GVisor(), StandInPodman(), StandInSystemdRun(), runtimeDir, build) { Log = _ => { } };
         Assert.True(await _pool.ConnectAsync(CancellationToken.None));
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         _hello = await _heard.Hellos.Reader.ReadAsync(cts.Token);
