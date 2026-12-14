@@ -1,0 +1,1014 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connection packages: any outside service, without changing CoWork</title>
+<script>
+  // follow the system's light or dark until the toggle says otherwise
+  document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+</script>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+/* CoWork's tokens (web/src/assets/main.css), as in the refresh's mockup */
+:root {
+  --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14); --input: color-mix(in srgb, var(--text) 18%, transparent);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --queued: #8b5cf6; --queued-text: #9F78F8;
+  --error: #ef4444; --error-text: #EF5E5F; --destructive: #dc2626;
+  --diff-add: var(--running); --diff-del: var(--error); --diff-add-text: var(--running-text); --diff-del-text: var(--error-text);
+  --radius-card: 10px; --radius-btn: 8px; --radius-panel: 12px; --radius-composer: 14px;
+  --t: 150ms ease-out;
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --alex: #0F766E; --rosa: #C2410C; --sam: #BE185D; --agent-a: #7E22CE;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --main-bg: #F3F2EF; --panel-bg: #ffffff; --card-bg: #ffffff;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --queued: #7c3aed; --queued-text: #6d28d9;
+  --error: #dc2626; --error-text: #B92323;
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+body { overflow-x: hidden; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 12px; }
+code { background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 14px; height: 14px; }
+svg.i.xs { width: 12px; height: 12px; }
+.pulse { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .pulse, .glyph i, .spin { animation: none !important; } }
+
+/* ---------- the page around the mockup ---------- */
+.bar { position: sticky; top: 0; z-index: 60; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1480px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; white-space: nowrap; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.seg::-webkit-scrollbar { display: none; }
+.seg button { border: 0; background: none; padding: 3px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; transition: background var(--t), color var(--t); }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font-weight: 500; }
+.seg .lab { font-size: 12px; color: var(--muted); padding: 3px 4px 3px 10px; white-space: nowrap; align-self: center; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 16px 20px 60px; }
+.lede { color: var(--muted); max-width: 880px; margin: 0 0 12px; font-size: 14px; }
+.lede b { color: var(--text); font-weight: 600; }
+.caption { color: var(--muted); font-size: 13px; margin: 10px 2px 0; max-width: 880px; }
+
+/* ---------- the app shell ---------- */
+.app { height: clamp(640px, calc(100vh - 150px), 820px); display: flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--main-bg); position: relative; }
+.rail { width: 48px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; }
+.rail .logo { width: 28px; height: 20px; margin-bottom: 8px; }
+.rail button { width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.rail button.on { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
+.rail .end { margin-top: auto; }
+.side { width: 244px; flex: none; display: flex; flex-direction: column; min-width: 0; }
+.ws { display: flex; align-items: center; gap: 6px; padding: 12px 14px 10px 10px; font-weight: 600; font-size: 15px; }
+.nav { flex: 1; overflow: auto; padding: 0 8px 8px 0; }
+.row { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--faint); cursor: pointer; white-space: nowrap; min-width: 0; margin-bottom: 1px; transition: background var(--t); }
+.row:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.row.open { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.row.unread { color: var(--text); font-weight: 500; }
+.row .ico { color: var(--muted); display: grid; place-items: center; width: 16px; flex: none; }
+.row .name { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.row .kbd { font-size: 12px; color: var(--muted); }
+.row .slot { width: 16px; display: grid; place-items: center; flex: none; }
+.group { display: flex; align-items: center; gap: 6px; padding: 14px 8px 4px 10px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.group .acts { margin-left: auto; display: flex; gap: 2px; }
+.group .acts span { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; }
+.group .acts span.on { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.threads { position: relative; margin-left: 14px; }
+.threads::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 22px; border-left: 1px solid var(--border); }
+.threads .row { margin-left: 10px; }
+.threads .all { color: var(--muted); font-size: 12.5px; min-height: 26px; }
+.me { display: flex; align-items: center; gap: 8px; padding: 10px 14px 12px 10px; font-size: 13px; }
+.udot { width: 7px; height: 7px; border-radius: 50%; background: var(--complete); }
+.ring { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--idle); flex: none; }
+.qmark { width: 16px; height: 16px; border-radius: 50%; background: color-mix(in srgb, var(--idle) 20%, transparent); color: var(--idle-text); font-size: 10px; font-weight: 700; display: grid; place-items: center; }
+.glyph { display: inline-grid; grid-template-columns: 3px 3px; gap: 2px; width: 8px; height: 8px; color: var(--running); }
+.glyph i { background: currentColor; border-radius: 1px; animation: breathe 1.4s ease-in-out infinite; }
+.glyph i:nth-child(2), .glyph i:nth-child(3) { animation-delay: .35s; }
+.glyph i:nth-child(4) { animation-delay: .7s; }
+@keyframes breathe { 50% { opacity: .25; } }
+
+/* avatars: a person is a circle, an agent a rounded square */
+.av { width: 32px; height: 32px; border-radius: 50%; color: #fff; display: inline-grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; }
+.av.agent { border-radius: 8px; }
+.av.sm { width: 26px; height: 26px; font-size: 10px; }
+.av.xs { width: 20px; height: 20px; font-size: 8px; }
+.av.xs.agent { border-radius: 5px; }
+
+/* the page: flat, set apart by tone and one hairline */
+.page { flex: 1; display: flex; min-width: 0; background: var(--panel-bg); border-left: 1px solid var(--border); position: relative; }
+.room { flex: 1; display: flex; min-width: 0; }
+.view { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.hdr { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--border); min-width: 0; }
+.hdr .crumb { color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.hdr .title { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hdr .sp { flex: 1; }
+.hbtn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; min-width: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; font-size: 13px; white-space: nowrap; }
+.hbtn:hover, .hbtn[aria-expanded="true"] { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+.achip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--accent-text); background: var(--accent-dim); border: 0; border-radius: 999px; padding: 0 8px; line-height: 20px; white-space: nowrap; cursor: pointer; }
+.phone-only { display: none !important; }
+.feed { flex: 1; overflow: auto; padding: 16px 0; }
+.feed > * { max-width: 860px; margin-left: auto; margin-right: auto; }
+.post { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 6px 10px 6px 16px; }
+.post:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.post .who { font-weight: 600; font-size: 13.5px; }
+.post .when { color: var(--muted); font-size: 12px; margin-left: 6px; font-weight: 400; }
+.chip-ag { font-size: 9.5px; font-weight: 700; letter-spacing: .05em; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); margin-left: 6px; vertical-align: 1px; }
+.post .body p { margin: 2px 0; }
+.mention { background: var(--accent-dim); color: var(--accent-text); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.fold { margin: 2px 0; padding-left: 60px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.ok { color: var(--running); }
+/* a canvas card in a post, like ArtifactCard */
+.ccard { margin: 6px 0 2px; display: grid; grid-template-columns: 60px minmax(0,1fr) auto; align-items: center; gap: 12px; max-width: 560px; border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-card); padding: 8px 10px; cursor: pointer; transition: border-color var(--t); }
+.ccard:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.ccard .th { height: 42px; border: 1px solid var(--border); border-radius: 6px; display: grid; place-items: center; color: var(--muted); background: color-mix(in srgb, var(--text) 6%, var(--card-bg)); }
+.ccard b { display: block; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ccard .m { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.kind-chip { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; line-height: 16px; padding: 0 6px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); text-transform: uppercase; white-space: nowrap; }
+/* an ask card (PostItem's) */
+.ask { margin: 6px 16px 6px 60px; max-width: 560px; border: 1px solid color-mix(in srgb, var(--idle) 45%, var(--border)); background: color-mix(in srgb, var(--idle) 8%, transparent); border-radius: var(--radius-card); padding: 8px 12px; font-size: 13px; }
+.ask .lbl { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--idle-text); }
+.ask .why { font-size: 12.5px; color: var(--muted); }
+.ask .btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.ask .wait { font-size: 12.5px; color: var(--muted); }
+/* buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-btn); border: 1px solid transparent; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background var(--t), border-color var(--t); }
+.btn.default { background: var(--accent); color: #fff; }
+.btn.default:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
+.btn.outline { background: var(--card-bg); border-color: var(--border-strong); color: var(--text); }
+.btn.outline:hover { background: color-mix(in srgb, var(--text) 5%, var(--card-bg)); }
+.btn.ghost { background: none; color: var(--muted); }
+.btn.ghost:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+.btn.danger { background: var(--destructive); color: #fff; }
+.btn.tb { height: 28px; width: 28px; padding: 0; border-color: var(--border-strong); background: var(--card-bg); color: var(--muted); }
+.btn.tb:hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, var(--card-bg)); }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+/* composer */
+.comp { padding: 6px 16px 10px; max-width: 860px; width: 100%; margin: 0 auto; flex: none; }
+.cbox { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-composer); min-height: 44px; padding: 6px 8px 6px 14px; background: var(--card-bg); transition: border-color var(--t); }
+.cbox:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.cbox input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: 14px var(--sans); color: var(--text); }
+.cbox input::placeholder { color: var(--muted); }
+.cbox .plus { color: var(--muted); display: grid; place-items: center; }
+.send { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; flex: none; cursor: pointer; }
+.send[disabled] { opacity: .45; cursor: default; }
+.under { display: flex; gap: 4px 12px; flex-wrap: wrap; padding: 6px 8px 0; font-size: 12.5px; color: var(--muted); }
+.under b { font-weight: 500; color: var(--faint); }
+
+/* member list */
+.members { width: 224px; flex: none; border-left: 1px solid var(--border); padding: 10px 8px; overflow: auto; }
+.mh { font-size: 12.5px; font-weight: 500; color: var(--muted); margin: 6px 8px 4px; }
+.mrow { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; }
+.mrow .n { font-size: 13px; font-weight: 500; }
+.mrow .s { font-size: 12px; color: var(--muted); }
+.avw { position: relative; display: inline-flex; }
+.avw .on { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--running); border: 2px solid var(--panel-bg); }
+
+/* ---------- the canvas host (ArtifactCanvas.vue) ---------- */
+.canvas { width: 48%; min-width: 420px; max-width: 860px; flex: none; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--panel-bg); }
+.app.full .room > .view { display: none; }
+.app.full .canvas { width: 100%; max-width: none; border-left: 0; }
+.tabs { display: flex; align-items: flex-end; gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid var(--border); overflow-x: auto; flex: none; scrollbar-width: thin; }
+.tab { margin-bottom: -1px; display: flex; align-items: center; gap: 6px; max-width: 240px; padding: 6px 10px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; font-size: 12.5px; white-space: nowrap; color: var(--muted); cursor: pointer; flex: none; background: none; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"] { border-color: var(--border); background: var(--card-bg); color: var(--text); }
+.tab .tt { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tab .x { width: 16px; height: 16px; display: grid; place-items: center; border-radius: 4px; opacity: .7; }
+.tab .x:hover { background: color-mix(in srgb, var(--text) 8%, transparent); opacity: 1; }
+.back { margin: 0 4px 4px 0; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--muted); flex: none; }
+.meta > b { font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; }
+.meta select { height: 28px; border: 1px solid var(--border); border-radius: 7px; background: var(--main-bg); color: var(--text); font: 12px var(--sans); padding: 0 6px; max-width: 160px; }
+.meta .tools { margin-left: auto; display: flex; gap: 4px; }
+.meta .pkg { flex-basis: 100%; display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.live { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); border-radius: 999px; padding: 0 8px; line-height: 20px; white-space: nowrap; }
+.offline { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--idle-text); background: color-mix(in srgb, var(--idle) 14%, transparent); border-radius: 999px; padding: 0 8px; line-height: 20px; white-space: nowrap; }
+.stage { flex: 1; min-height: 0; overflow: auto; padding: 12px; background: color-mix(in srgb, var(--text) 7%, var(--main-bg)); position: relative; }
+.sheet { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-card); }
+.ask-c { flex: none; display: grid; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.ask-c .note { padding: 0 8px; font-size: 12px; color: var(--muted); }
+.ask-c .cbox { padding-left: 16px; }
+.toast { position: absolute; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--card-bg); border: 1px solid var(--border-strong); box-shadow: var(--menu-shadow); border-radius: 8px; padding: 6px 12px; font-size: 12.5px; z-index: 40; white-space: nowrap; }
+
+/* artifact page */
+.apage { background: #fff; color: #1d1d22; border-radius: 6px; padding: 22px 24px; min-height: 100%; font-size: 13.5px; box-shadow: 0 0 0 1px rgba(0,0,0,.06); }
+:root:not([data-theme="light"]) .apage { background: #1e1e24; color: #e6e6ea; box-shadow: 0 0 0 1px rgba(255,255,255,.06); }
+.apage h2 { margin: 0 0 4px; font-size: 19px; }
+.apage p { margin: 0 0 14px; opacity: .75; }
+.apage table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.apage th, .apage td { text-align: left; padding: 8px 6px; border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent); vertical-align: top; }
+.apage th { font-weight: 600; opacity: .7; font-size: 12px; }
+.apage .best { color: #0f8a5f; font-weight: 600; }
+:root:not([data-theme="light"]) .apage .best { color: #34d399; }
+.tablewrap { overflow-x: auto; }
+
+/* plan */
+.plan { padding: 6px; }
+.plan h3 { margin: 6px 8px 2px; font-size: 15px; }
+.plan .sub { margin: 0 8px 10px; font-size: 12.5px; color: var(--muted); }
+.step { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; cursor: pointer; }
+.step:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.step.ro { cursor: default; }
+.step.ro:hover { background: none; }
+.box { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--input); display: grid; place-items: center; flex: none; color: #fff; background: none; padding: 0; cursor: inherit; }
+.step.done .box { background: var(--running); border-color: var(--running); }
+.step .st { flex: 1; min-width: 0; font-size: 13.5px; }
+.step.done .st { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.step .by { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.hint { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); margin: 10px 8px 4px; }
+.oldbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; padding: 6px 10px; border-radius: 8px; background: var(--accent-dim); font-size: 12.5px; }
+.oldbar button { border: 0; background: none; color: var(--accent-text); font-weight: 500; cursor: pointer; padding: 0; }
+
+/* diagram */
+.dgm { padding: 14px; }
+.dgm svg { display: block; width: 100%; max-width: 520px; height: auto; margin: 0 auto; font-family: var(--sans); }
+.dgm .n rect, .dgm .n path { fill: var(--card-bg); stroke: var(--border-strong); stroke-width: 1.3; }
+.dgm .n.hl rect { fill: var(--accent-dim); stroke: var(--accent); }
+.dgm .n.ext rect { fill: none; stroke: var(--muted); stroke-dasharray: 4 3; }
+.dgm .n.ok rect { stroke: var(--running); }
+.dgm .n.bad rect { stroke: var(--error); }
+.dgm .n text { fill: var(--text); font-size: 12.5px; font-weight: 500; text-anchor: middle; dominant-baseline: middle; }
+.dgm .e { fill: none; stroke: var(--muted); stroke-width: 1.4; }
+.dgm .e.dash { stroke-dasharray: 4 3; }
+.dgm .el { fill: var(--muted); font-size: 11px; }
+.dgm .src { font-size: 12px; color: var(--muted); text-align: center; margin-top: 8px; }
+
+/* changes */
+.chg .sum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid var(--border); }
+.files { list-style: none; margin: 0; padding: 4px; border-bottom: 1px solid var(--border); }
+.files li { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; font-family: var(--mono); font-size: 12px; cursor: pointer; }
+.files li:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.files li.on { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.files .fn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add { color: var(--diff-add-text); } .del { color: var(--diff-del-text); }
+.files .new { font-family: var(--sans); font-size: 11px; color: var(--muted); }
+.diff { font-family: var(--mono); font-size: 12px; line-height: 20px; overflow-x: auto; }
+.diff .ln { display: grid; grid-template-columns: 34px 34px 16px max-content; white-space: pre; min-width: 100%; }
+.diff .ln span:nth-child(-n+2) { color: var(--muted); text-align: right; padding-right: 8px; opacity: .7; user-select: none; }
+.diff .ln.a { background: color-mix(in srgb, var(--diff-add) 13%, transparent); }
+.diff .ln.d { background: color-mix(in srgb, var(--diff-del) 13%, transparent); }
+.diff .ln.a span:nth-child(3) { color: var(--diff-add-text); } .diff .ln.d span:nth-child(3) { color: var(--diff-del-text); }
+.diff .ln.h { color: var(--muted); background: color-mix(in srgb, var(--accent) 8%, transparent); grid-template-columns: 1fr; padding-left: 10px; }
+.diff .ln.more { color: var(--muted); grid-template-columns: 1fr; padding-left: 10px; font-family: var(--sans); font-style: normal; }
+
+/* preview */
+.pv { display: flex; flex-direction: column; height: 100%; min-height: 380px; overflow: hidden; }
+.addr { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border); flex: none; }
+.addr .url { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; background: var(--main-bg); border: 1px solid var(--border); font-size: 12.5px; white-space: nowrap; overflow: hidden; }
+.addr .url .mono { color: var(--text); }
+.addr .url .from { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.shop { flex: 1; overflow: auto; background: #fbfaf7; color: #22211f; padding: 18px; font-size: 13.5px; transition: opacity 200ms; }
+.shop.loading { opacity: .25; }
+.shop .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.shop .brand { font-weight: 700; letter-spacing: -.01em; font-size: 15px; }
+.shop .flag { font: 11px var(--mono); padding: 1px 6px; border-radius: 4px; background: #e9e4fb; color: #4b3aa8; }
+.shop h4 { margin: 0 0 10px; font-size: 18px; }
+.shop .line { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #ebe8e2; }
+.shop .line.tax { color: #3d3a8c; }
+.shop .line.tot { font-weight: 700; border-bottom: 0; padding-top: 10px; }
+.shop .pay { margin-top: 12px; width: 100%; height: 40px; border: 0; border-radius: 8px; background: #1f2937; color: #fff; font-weight: 600; font-size: 14px; }
+.shop .fine { margin-top: 8px; font-size: 11.5px; color: #6d6a64; text-align: center; }
+
+/* board (a custom frame package: it draws itself, on the theme variables it's given) */
+.board { display: grid; grid-template-columns: repeat(3, minmax(150px, 1fr)); gap: 10px; min-width: 470px; }
+.col { background: color-mix(in srgb, var(--text) 4%, var(--panel-bg)); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 8px; min-height: 260px; }
+.col h4 { margin: 2px 4px 8px; font-size: 12.5px; font-weight: 600; display: flex; justify-content: space-between; color: var(--muted); }
+.kcard { width: 100%; text-align: left; display: block; background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; cursor: pointer; font-size: 13px; transition: border-color var(--t); }
+.kcard:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.kcard .kf { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+.kcard.moved { animation: moved 700ms ease-out; }
+@keyframes moved { from { box-shadow: 0 0 0 2px var(--accent); } to { box-shadow: 0 0 0 0 transparent; } }
+
+/* pull request (a service kind) */
+.pr { padding: 14px 16px; }
+.pr h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+.pr .num { color: var(--muted); font-weight: 400; }
+.pr .l2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12.5px; color: var(--muted); margin-bottom: 12px; }
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 20px; white-space: nowrap; color: var(--muted); background: color-mix(in srgb, var(--text) 7%, transparent); }
+.pill.open { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
+.pill.merged { color: var(--queued-text); background: color-mix(in srgb, var(--queued) 16%, transparent); }
+.pill.accpop { color: var(--accent-text); background: var(--accent-dim); }
+.pill.warn { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 14%, transparent); }
+.checks { border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; margin-bottom: 12px; }
+.checks div { display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-size: 13px; }
+.checks div + div { border-top: 1px solid var(--border); }
+.checks .r { margin-left: auto; font-size: 12px; color: var(--muted); }
+.pr p { font-size: 13px; margin: 0 0 8px; }
+.pr .acts { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dim { opacity: .4; filter: saturate(.4); pointer-events: none; user-select: none; }
+.waiting { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: min(420px, calc(100% - 28px)); z-index: 2; border: 1px solid color-mix(in srgb, var(--idle) 45%, var(--border)); background: color-mix(in srgb, var(--idle) 10%, var(--panel-bg)); border-radius: var(--radius-card); padding: 10px 12px; font-size: 13px; box-shadow: var(--menu-shadow); }
+.waiting b { display: flex; align-items: center; gap: 8px; color: var(--idle-text); font-weight: 600; }
+.waiting p { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+
+/* ---------- dialogs (AppDialog) ---------- */
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.5); z-index: 30; display: grid; place-items: center; padding: 16px; }
+.dialog { width: min(672px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--menu-shadow); overflow: hidden; position: relative; }
+.dialog.narrow { width: min(448px, 100%); }
+.dh { padding: 16px 20px 12px; border-bottom: 1px solid var(--border); position: relative; }
+.dh h2 { margin: 0; font-size: 16px; font-weight: 600; padding-right: 30px; }
+.dh p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.dh .close { position: absolute; top: 12px; right: 12px; }
+.db { overflow: auto; padding: 16px 20px; min-height: 0; }
+.df { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.sect { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
+.sect h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.sect .btn { margin-left: auto; }
+.pkgs { list-style: none; margin: 0; padding: 0; }
+.pkgs li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); position: relative; }
+.icon { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: var(--radius-btn); color: var(--muted); flex: none; }
+.pkgs .b { flex: 1; min-width: 0; }
+.pkgs .l1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13.5px; }
+.pkgs .l1 b { font-weight: 600; }
+.pkgs .l2 { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.pkgs .l2 .mono { font-size: 11.5px; color: var(--text); }
+.pkgs .fresh { animation: fresh 1.6s ease-out; }
+@keyframes fresh { from { background: var(--accent-dim); } to { background: transparent; } }
+.menu { position: absolute; z-index: 35; right: 0; top: 38px; min-width: 240px; background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: var(--radius-card); box-shadow: var(--menu-shadow); padding: 5px; font-size: 13px; }
+.menu .it { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px; border-radius: 6px; cursor: pointer; width: 100%; border: 0; background: none; text-align: left; }
+.menu .it:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.menu .it.red { color: var(--error-text); }
+.menu .it[disabled] { color: var(--muted); cursor: default; }
+.menu .it[disabled]:hover { background: none; }
+.menu .note { font-size: 12px; color: var(--muted); padding: 2px 8px 6px; }
+.note-line { font-size: 12.5px; color: var(--muted); display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; }
+.note-line svg { margin-top: 2px; }
+.okline { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--running) 9%, transparent); }
+.okline span { font-weight: 400; color: var(--muted); }
+.drop { border: 1.5px dashed var(--border-strong); border-radius: var(--radius-card); padding: 28px 16px; text-align: center; display: grid; justify-items: center; gap: 8px; }
+.drop .big { color: var(--muted); }
+.drop b { font-size: 14px; font-weight: 600; }
+.drop .or { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.parsed { display: grid; grid-template-columns: 150px minmax(0, 1fr); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; font-size: 13px; }
+.parsed > div { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.parsed > div:nth-last-child(-n+2) { border-bottom: 0; }
+.parsed .k { color: var(--muted); font-size: 12.5px; }
+.parsed .act { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.raw { margin-top: 10px; }
+.raw summary { cursor: pointer; font-size: 12.5px; color: var(--accent-text); }
+.raw pre { margin: 8px 0 0; padding: 10px 12px; background: var(--main-bg); border: 1px solid var(--border); border-radius: 8px; font: 11.5px/1.6 var(--mono); overflow-x: auto; }
+.fileline { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 10px; flex-wrap: wrap; }
+
+/* ---------- project settings ---------- */
+.ps-head { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--border); min-width: 0; }
+.ps-head h2 { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.ps-head .role { font-size: 13px; color: var(--muted); border-left: 1px solid var(--border); padding-left: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps-body { flex: 1; overflow: auto; padding: 16px; }
+.ps-in { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.card { border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--panel-bg); overflow: hidden; }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.card-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.card-head .desc { font-size: 12.5px; color: var(--muted); }
+.card .rw { padding: 10px 14px; display: flex; align-items: center; gap: 12px; }
+.card .rw + .rw { border-top: 1px solid var(--border); }
+.card .rw .b { flex: 1; min-width: 0; }
+.card .rw .t { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13.5px; }
+.card .rw .t b { font-weight: 600; }
+.card .rw .s { font-size: 12px; color: var(--muted); margin-top: 1px; }
+.card .rw .r { display: flex; align-items: center; gap: 8px; flex: none; }
+.card .foot { padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--text) 2%, transparent); }
+.codechip { font-family: var(--mono); font-size: 12px; padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--card-bg); }
+.sw { position: relative; width: 32px; height: 18.4px; border-radius: 999px; border: 1px solid transparent; background: var(--input); cursor: pointer; padding: 0; flex: none; transition: background var(--t); }
+.sw::after { content: ""; position: absolute; top: 50%; left: 1px; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--text); transition: transform var(--t); }
+.sw[aria-checked="true"] { background: var(--accent); }
+.sw[aria-checked="true"]::after { transform: translateX(13px); background: #fff; }
+:root[data-theme="light"] .sw::after { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.sw[disabled] { opacity: .5; cursor: not-allowed; }
+.saved { font-size: 12.5px; color: var(--running-text); }
+
+/* ---------- phone, below 768px ---------- */
+@media (max-width: 767px) {
+  .wrap { padding: 12px 10px 40px; }
+  .bar .in { padding: 8px 10px; gap: 6px 8px; }
+  .bar h1 { flex-basis: 100%; }
+  .app { height: calc(100svh - 96px); min-height: 600px; }
+  .seg .long { display: none; }
+  .lede { font-size: 13px; }
+  .rail, .side, .members { display: none !important; }
+  .page { border-left: 0; }
+  .hdr { padding: 0 8px 0 10px; }
+  .hdr .crumb, .hbtn .lbl, .achip .lbl { display: none; }
+  .phone-only { display: inline-flex !important; }
+  .post { padding: 6px 10px; }
+  .fold { padding-left: 54px; }
+  .ask { margin-left: 54px; margin-right: 10px; }
+  .comp { padding: 6px 10px 10px; }
+  .canvas { width: 100%; min-width: 0; max-width: none; border-left: 0; }
+  .app.cv-open .room > .view { display: none; }
+  .app:not(.cv-open) .canvas { display: none; }
+  .meta .tools { margin-left: 0; }
+  .stage { padding: 8px; }
+  .ps-head { padding: 0 10px; }
+  .ps-body { padding: 12px 10px; }
+  .parsed { grid-template-columns: minmax(0, 1fr); }
+  .parsed > div.k { border-bottom: 0; padding-bottom: 0; }
+  .parsed > div:nth-last-child(2) { border-bottom: 0; }
+  .scrim { padding: 8px; }
+  .dh, .db { padding-left: 14px; padding-right: 14px; }
+  .df { padding: 10px 14px; }
+}
+/* ---------- access on demand ---------- */
+.conns { list-style: none; margin: 0; padding: 0; }
+.conns li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); position: relative; }
+.conns .b { flex: 1; min-width: 0; }
+.conns .l1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13.5px; }
+.conns .l1 b { font-weight: 600; }
+.conns .l2 { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.kindbtn { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-card); background: var(--card-bg); cursor: pointer; }
+.kindbtn:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.kindbtn b { display: block; font-size: 13.5px; font-weight: 600; }
+.kindbtn span.s { font-size: 12px; color: var(--muted); }
+.kgroup { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 14px 0 6px; }
+.kgroup:first-child { margin-top: 0; }
+.tool { margin: 2px 0; padding-left: 60px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tool .mono { color: var(--faint); }
+.tool .tx { min-width: 0; overflow-wrap: anywhere; }
+.via { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 7px; line-height: 18px; white-space: nowrap; }
+.accpop { position: absolute; z-index: 35; top: 44px; left: 16px; width: min(400px, calc(100% - 24px)); background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: var(--radius-card); box-shadow: var(--menu-shadow); padding: 6px; }
+.accpop h4 { margin: 4px 8px 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.accpop .it { display: flex; gap: 10px; padding: 8px; border-radius: 8px; align-items: flex-start; }
+.accpop .it + .it { border-top: 1px solid var(--border); border-radius: 0; }
+.accpop .it b { font-size: 13px; font-weight: 600; display: block; overflow-wrap: anywhere; }
+.accpop .it .s { font-size: 12px; color: var(--muted); }
+.accpop .foot { font-size: 12px; color: var(--muted); padding: 6px 8px 4px; border-top: 1px solid var(--border); }
+.ended { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 70%, transparent); color: var(--muted) !important; }
+.resolved { margin: 10px 16px 6px 60px; font-size: 12.5px; color: var(--running-text); display: flex; align-items: center; gap: 6px; }
+@media (max-width: 767px) {
+  .tool { padding-left: 54px; }
+  .kinds { grid-template-columns: minmax(0, 1fr); }
+  .resolved { margin-left: 54px; }
+}
+/* ---------- connection packages ---------- */
+.pill.acc { color: var(--accent-text); background: var(--accent-dim); }
+.declink { font-size: 13px; color: var(--accent-text); text-decoration: none; white-space: nowrap; }
+.declink:hover { text-decoration: underline; }
+.picon { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--radius-btn); flex: none; color: var(--tint); background: color-mix(in srgb, var(--tint) 15%, transparent); border: 1px solid color-mix(in srgb, var(--tint) 30%, transparent); }
+.picon.xs { width: 20px; height: 20px; border-radius: 5px; }
+.picon.xs svg.i { width: 12px; height: 12px; }
+:root[data-theme="light"] .picon { color: color-mix(in srgb, var(--tint) 80%, #000); }
+.dtabs { display: flex; gap: 2px; margin: 12px 0 -13px; }
+.dtabs button { border: 0; background: none; padding: 6px 10px 8px; font-size: 13px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+.dtabs button:hover { color: var(--text); }
+.dtabs button[aria-selected="true"] { color: var(--text); font-weight: 500; border-bottom-color: var(--accent); }
+.dialog { height: min(640px, 100%); }
+.conns li.fresh { animation: fresh 1.6s ease-out; }
+.live .d { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.codebox { margin-top: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; background: var(--main-bg); display: grid; gap: 6px; justify-items: start; }
+.codebox pre { margin: 0; font: 11.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--faint); }
+.drop .big { width: 28px; height: 28px; }
+.kindbtn.more { border-style: dashed; color: var(--muted); }
+.fld { display: grid; gap: 4px; margin-bottom: 10px; font-size: 12.5px; }
+.fld span { font-weight: 500; }
+.fld input { height: 34px; border: 1px solid var(--input); border-radius: var(--radius-btn); background: var(--main-bg); color: var(--text); padding: 0 10px; font: 13px var(--sans); }
+.fld em { font-style: normal; color: var(--muted); font-size: 12px; }
+.tool.sub { padding-left: 82px; font-size: 12px; margin-top: -1px; }
+.tool .bad { color: var(--error-text); }
+.doclink { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-text); border-bottom: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.change { margin: 6px 0 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--card-bg); padding: 6px 8px; font-size: 12.5px; }
+.change .ch-h { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+.change .ch-l { padding: 1px 6px; border-radius: 4px; }
+.change .ch-l.del { background: color-mix(in srgb, var(--diff-del) 13%, transparent); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--diff-del-text) 60%, transparent); }
+.change .ch-l.add { background: color-mix(in srgb, var(--diff-add) 13%, transparent); margin-top: 2px; }
+.change .ch-row { display: grid; grid-template-columns: 80px minmax(0, 1fr) auto; gap: 8px; padding: 2px 0; }
+.ccard.ins { grid-template-columns: 30px minmax(0,1fr); cursor: default; }
+.ccard.ins b { white-space: normal; }
+.picker { margin: 10px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-card); background: var(--card-bg); box-shadow: var(--menu-shadow); padding: 6px; }
+.pk-g { display: flex; align-items: center; gap: 8px; padding: 8px 8px 4px; font-size: 12.5px; }
+.pk-g span { color: var(--muted); }
+.pk-r { display: grid; grid-template-columns: 18px minmax(0, 170px) minmax(0, 1fr); gap: 10px; align-items: center; width: 100%; border: 0; background: none; text-align: left; padding: 5px 8px 5px 36px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.pk-r:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.pk-r .cb { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--input); display: grid; place-items: center; color: #fff; }
+.pk-r[aria-checked="true"] .cb { background: var(--accent); border-color: var(--accent); }
+.pk-h { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-f { display: flex; justify-content: flex-end; padding: 6px 4px 2px; border-top: 1px solid var(--border); margin-top: 6px; }
+@media (max-width: 767px) {
+  .tool.sub { padding-left: 76px; }
+  .pk-r { grid-template-columns: 18px minmax(0, 1fr); padding-left: 10px; }
+  .pk-h { grid-column: 2; white-space: normal; }
+  .card .rw { flex-wrap: wrap; }
+  .card .rw .r { width: 100%; justify-content: flex-end; }
+  .change .ch-row { grid-template-columns: 70px minmax(0, 1fr) auto; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+  <symbol id="vol" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="chevl" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="chevd" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="chan" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
+  <symbol id="panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="max" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+  <symbol id="min" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></symbol>
+  <symbol id="ext" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
+  <symbol id="shieldq" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5M12 16.5h.01"/></symbol>
+  <symbol id="puzzle" viewBox="0 0 24 24"><path d="M19.4 14.6a2 2 0 1 0 0-3.2V7a1 1 0 0 0-1-1h-4.4a2 2 0 1 0-3.2 0H6.4a1 1 0 0 0-1 1v3.4a2 2 0 1 1 0 3.2V18a1 1 0 0 0 1 1h4.4a2 2 0 1 1 3.2 0h4.4a1 1 0 0 0 1-1z"/></symbol>
+  <symbol id="listc" viewBox="0 0 24 24"><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17M11 6h10M11 12h10M11 18h10"/></symbol>
+  <symbol id="flow" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v3a3 3 0 0 0 3 3H14"/></symbol>
+  <symbol id="kanban" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M5.5 7h1.5M11 7h2M17 7h1.5"/></symbol>
+  <symbol id="gitpr" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-4M13 3.5 10.5 6 13 8.5"/></symbol>
+  <symbol id="diff" viewBox="0 0 24 24"><path d="M12 3v8M8 7h8M8 17h8"/><rect x="3" y="2" width="18" height="20" rx="2"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="reload" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></symbol>
+  <symbol id="uploadp" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 21h14"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-6 4-11 8"/></symbol>
+  <symbol id="settings2" viewBox="0 0 24 24"><path d="M20 7h-9M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="paper" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></symbol>
+</svg>
+
+<div class="bar"><div class="in">
+  <h1>Connection packages</h1>
+  <div class="seg" role="group" aria-label="Step" id="steps">
+    <button data-step="install">1 · <span class="long">Install a </span>package</button>
+    <button data-step="connect">2 · Connect</button>
+    <button data-step="project">3 · Project<span class="long"> settings</span></button>
+    <button data-step="thread">4 · <span class="long">builder uses </span>Google Docs</button>
+    <button data-step="ledger">5 · <span class="long">A connection </span>service</button>
+  </div>
+  <div class="seg" role="group" aria-label="Viewing as" id="viewer">
+    <span class="lab">As</span><button data-viewer="alex">Alex</button><button data-viewer="rosa">Rosa</button>
+  </div>
+  <div class="seg" role="group" aria-label="ledger-service" id="svc">
+    <span class="lab">ledger-service</span><button data-svc="online">Online</button><button data-svc="offline">Offline</button>
+  </div>
+  <div class="seg" role="group" aria-label="Theme" id="theme">
+    <button data-theme-btn="dark">Dark</button><button data-theme-btn="light">Light</button>
+  </div>
+  <a class="declink" href="connection-packages-decisions.html">Decisions →</a>
+</div></div>
+
+<div class="wrap">
+  <p class="lede" id="lede"></p>
+  <div class="app" id="app">
+    <nav class="rail" aria-label="Sections">
+      <svg class="logo" viewBox="0 0 28 20" aria-hidden="true"><path d="M1 3l5 14 4-9 4 9 4-9 4 9 5-14" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <button class="on" aria-label="Channels"><svg class="i"><use href="#chan"/></svg></button>
+      <button aria-label="People"><svg class="i"><use href="#users"/></svg></button>
+      <button class="end" aria-label="Settings"><svg class="i"><use href="#gear"/></svg></button>
+    </nav>
+    <aside class="side" id="side"></aside>
+    <div class="page" id="page"></div>
+  </div>
+  <p class="caption" id="caption"></p>
+</div>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)]
+const ic = (id, cls = 'sm') => `<svg class="i ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+
+// ---------- invented members ----------
+const M = {
+  alex: { name: 'Alex Morgan', ini: 'AM', c: 'var(--alex)' },
+  rosa: { name: 'Rosa Delgado', ini: 'RD', c: 'var(--rosa)' },
+  sam: { name: 'Sam Okafor', ini: 'SO', c: 'var(--sam)' },
+  builder: { name: 'builder', ini: 'B', c: 'var(--agent-a)', agent: true },
+}
+const av = (k, size = '') => `<span class="av ${size} ${M[k].agent ? 'agent' : ''}" style="background:${M[k].c}" title="${M[k].name}">${M[k].ini}</span>`
+
+// ---------- the packages ----------
+// Linear ships with CoWork; Google Docs and Ledger are what Alex installs. Facts checked on 14 Dec 2026: Linear's get_workspace and
+// list_teams; Google's Docs MCP server (read_doc, update_doc) and Drive's (18 tools, every one by fileId).
+const PKG = {
+  linear: { title: 'Linear', icon: 'listc', tint: '#5E6AD2', v: '1.0.0', by: 'Ships with CoWork', how: 'Linear’s MCP server', noun: 'team' },
+  gdocs: { title: 'Google Docs', icon: 'paper', tint: '#1A73E8', v: '1.0.0', by: 'Lumen Labs IT', how: 'Google’s Docs and Drive MCP servers', noun: 'shared drive', file: 'google-docs-1.0.0.zip', size: '7 KB' },
+  ledger: { title: 'Ledger', icon: 'book', tint: '#0F766E', v: '1.2.0', by: 'Lumen Labs Finance', how: 'ledger-service, its own process', noun: 'book', file: 'ledger-1.2.0.zip', size: '5 KB', service: true },
+}
+const pico = (k, cls = '') => `<span class="picon ${cls}" style="--tint:${PKG[k].tint}">${ic(PKG[k].icon)}</span>`
+
+const DECLARES = {
+  gdocs: [
+    ['Reaches', `Google’s own MCP servers: <span class="mono">docsmcp.googleapis.com</span> (2 tools) and <span class="mono">drivemcp.googleapis.com</span> (18 tools). Nothing of the package runs on this server.`],
+    ['Connects as', 'The company’s own account: an admin signs in as <b>CoWork’s account</b> in Lumen Labs’ Google Workspace (OAuth). CoWork keeps its token, encrypted. Never a person’s login.'],
+    ['A resource is', 'A <b>shared drive</b>. And <b>account-wide</b>: files outside every shared drive that are shared with CoWork’s account.'],
+    ['How a call names one', 'By a file’s id, so CoWork <b>looks up</b> its shared drive first (<span class="mono">get_file_metadata</span> → <span class="mono">driveId</span>): one read, before the first call about each file, kept for the task.'],
+    ['Writes', '10 of 20 tools, from what Google says of each (<span class="mono">readOnlyHint</span>): <span class="mono">update_doc</span>, <span class="mono">create_file</span>, <span class="mono">share_file</span>, <span class="mono">trash_file</span> …'],
+    ['Always asks', '<span class="mono">share_file</span> and <span class="mono">trash_file</span>, even in a project where agents may write.'],
+    ['Who asked goes in', 'A comment reply’s text. <span class="mono">update_doc</span> has nowhere for it: CoWork’s own record says who asked.'],
+  ],
+  ledger: [
+    ['Reaches', 'No hosted MCP server. <b>ledger-service</b>, the package’s own process, carries out its tools. It connects out to this server, like a pool.'],
+    ['Connects as', 'ledger-service’s own credential for Ledger, kept where it runs. CoWork never sees it, and nor does any sandbox.'],
+    ['A resource is', 'A <b>book</b> (one per entity: EU, US).'],
+    ['Tools', '<span class="mono">find_invoices</span> read, names its book · <span class="mono">get_invoice</span> read, ledger-service says which book · <span class="mono">add_note</span> write · <span class="mono">issue_credit_note</span> write, <b>always asks</b>'],
+    ['Who asked goes in', '<span class="mono">issue_credit_note</span>’s reason and <span class="mono">add_note</span>’s text.'],
+  ],
+}
+const RAW = {
+  gdocs: `{
+  "id": "google-docs", "version": "1.0.0",
+  "engines": { "cowork-connections": "^1" },
+  "title": "Google Docs", "publisher": "Lumen Labs IT",
+  "connect": { "oauth": {
+    "authorize": "https://accounts.google.com/o/oauth2/v2/auth",
+    "token": "https://oauth2.googleapis.com/token",
+    "scopes": "https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/documents" },
+    "setupNote": "Sign in as CoWork's own account, not yours." },
+  "mcp": [
+    { "name": "docs",  "url": "https://docsmcp.googleapis.com/mcp/v1" },
+    { "name": "drive", "url": "https://drivemcp.googleapis.com/mcp/v1" } ],
+  "account": { "tool": "drive/get_user_info"?, "name": "/emailAddress" },
+  "resources": {
+    "sharedDrive": { "one": "shared drive", "many": "shared drives",
+      "list": { "tool": "drive/list_shared_drives", "items": "/drives", "id": "/id", "name": "/name" },
+      "named": [{ "arguments": ["documentId", "fileId"],
+        "lookup": { "tool": "drive/get_file_metadata", "with": "fileId", "read": "/driveId" } }],
+      "inResults": [{ "fields": ["driveId"] }] },
+    "accountWide": { "says": "files outside shared drives, shared with CoWork's account" } },
+  "writes": { "from": "readOnlyHint", "unknown": "write" },
+  "asks": ["drive/share_file", "drive/trash_file"],
+  "whoAsked": { "drive/add_comment_reply": "/replyContent" },
+  "words": { "docs/update_doc": ["change {title}", "Changed {title}"],
+             "docs/read_doc": ["read {title}", "Read {title}"] }
+}`.replace('"drive/get_user_info"?', '"drive/get_user_info"'),
+  ledger: `{
+  "id": "ledger", "version": "1.2.0",
+  "engines": { "cowork-connections": "^1" },
+  "title": "Ledger", "publisher": "Lumen Labs Finance",
+  "service": true,
+  "resources": { "book": { "one": "book", "many": "books" } },
+  "tools": [
+    { "name": "find_invoices", "description": "Find invoices in a book …",
+      "input": { "$ref": "./find_invoices.schema.json" },
+      "resource": "/book", "writes": false },
+    { "name": "get_invoice", "input": { … }, "resource": { "lookup": "service" }, "writes": false },
+    { "name": "issue_credit_note", "input": { … }, "resource": { "lookup": "service" },
+      "writes": true, "asks": true, "whoAsked": "/reason",
+      "words": ["issue a credit note for {invoice}", "Issued a credit note for {invoice}"] },
+    { "name": "add_note", "input": { … }, "resource": { "lookup": "service" },
+      "writes": true, "whoAsked": "/text" } ]
+}`,
+}
+
+// ---------- state ----------
+const S = {
+  step: 'install', viewer: 'alex', theme: document.documentElement.dataset.theme, svc: 'online',
+  installed: ['linear'], installing: null, fresh: null, code: false, ledgerOnline: false,
+  tab: 'packages', adding: null, connected: ['github', 'linear'], justConnected: null,
+  tools: ['linear:checkout'], picker: false, writes: {}, saved: null,
+  doc: null, credit: null, accessOpen: false,
+}
+const CONN = {
+  github: { kind: 'GitHub', icon: 'branch', tint: 'var(--muted)', s: "CoWork's app on the lumen-labs organisation · reaches 14 repositories", by: 'Alex', on: '13 Dec' },
+  linear: { kind: 'Linear', pkg: 'linear', s: "CoWork's app in the Lumen Labs workspace · acts as CoWork · 6 teams", by: 'Alex', on: '13 Dec' },
+  gdocs: { kind: 'Google Docs', pkg: 'gdocs', s: 'CoWork’s account, cowork@lumenlabs.example · 3 shared drives, and files shared with it', by: 'Alex', on: '14 Dec' },
+  ledger: { kind: 'Ledger', pkg: 'ledger', s: 'Through ledger-service · 2 books', by: 'Alex', on: '14 Dec' },
+}
+// what each connection reaches, for the project's picker
+const REACH = [
+  ['linear', 'Linear', [['checkout', 'Checkout team', 'LUM'], ['payments', 'Payments team', 'PAY'], ['platform', 'Platform team', 'PLT'], ['all', 'Account-wide', 'projects, documents, initiatives, people: what names no team']]],
+  ['gdocs', 'Google Docs', [['checkout', 'Checkout', 'shared drive'], ['finance', 'Finance', 'shared drive'], ['design', 'Design', 'shared drive'], ['all', 'Account-wide', 'files outside shared drives, shared with CoWork’s account']]],
+  ['ledger', 'Ledger', [['eu', 'EU book', 'Lumen Labs B.V.'], ['us', 'US book', 'Lumen Labs Inc.']]],
+]
+const TOOLROW = {
+  'linear:checkout': ['Linear · Checkout team', 'Lumen Labs’ Linear · issues start LUM-'],
+  'linear:payments': ['Linear · Payments team', 'Lumen Labs’ Linear · issues start PAY-'],
+  'linear:platform': ['Linear · Platform team', 'Lumen Labs’ Linear · issues start PLT-'],
+  'linear:all': ['Linear · account-wide', 'Projects, documents, initiatives, people: what names no team'],
+  'gdocs:checkout': ['Google Docs · Checkout shared drive', 'Lumen Labs’ Google Docs · as CoWork’s account'],
+  'gdocs:finance': ['Google Docs · Finance shared drive', 'Lumen Labs’ Google Docs · as CoWork’s account'],
+  'gdocs:design': ['Google Docs · Design shared drive', 'Lumen Labs’ Google Docs · as CoWork’s account'],
+  'gdocs:all': ['Google Docs · account-wide', 'Files outside shared drives that are shared with CoWork’s account'],
+  'ledger:eu': ['Ledger · EU book', 'Through ledger-service · Lumen Labs B.V.'],
+  'ledger:us': ['Ledger · US book', 'Through ledger-service · Lumen Labs Inc.'],
+}
+const FULL_TOOLS = ['linear:checkout', 'linear:all', 'gdocs:checkout', 'ledger:eu']
+
+const LEDE = {
+  install: '<b>Admin · Connections · Packages.</b> A service CoWork doesn’t know yet arrives as a <b>connection package</b>: a folder that declares how to connect, what a resource is and how a call names one. Linear ships with CoWork. Press <b>Install a package</b> and try both: Google Docs (Google hosts an MCP server) and Ledger, Lumen Labs’ own invoicing system (it doesn’t).',
+  connect: '<b>Admin · Connections.</b> Connecting works as it does today, for every kind a package declares. Press <b>Connect a service</b>, then Google Docs: CoWork shows what the package asks for, and Alex signs in as CoWork’s own account in Lumen Labs’ Google Workspace.',
+  project: '<b>Project settings · Checkout app.</b> A lead picks what the project gets, as today: Linear’s Checkout team, Google Docs’ Checkout shared drive, Ledger’s EU book. New: a connection’s <b>account-wide</b> resource, for what names no team or drive. Press <b>Add from Lumen Labs’ connections</b>. Switch to <b>Rosa</b> for a contributor’s view.',
+  thread: '<b>builder uses Google Docs.</b> It reads LUM-142 and the Refund rules doc without asking. CoWork looked up which shared drive the doc is in before letting the read through. Changing the doc is a write, so builder asks Rosa, who started the thread. Switch between <b>Rosa</b> and <b>Alex</b>, and answer it.',
+  ledger: '<b>A connection service.</b> Ledger has no MCP server, so ledger-service carries out its tools with its own credential. Its package says a credit note always asks, even where agents may write. Answer as <b>Rosa</b>, then set <b>ledger-service</b> to <b>Offline</b> and try again.',
+}
+const CAPTION = {
+  install: 'No package code runs on the server: CoWork reads connection.json and checks every field when it’s installed, as it does a canvas package. Removing a package ends every access through it, and its connections stop working.',
+  connect: 'Google’s MCP servers take a person’s sign-in. A CoWork account in Google Workspace is the company’s, so nobody leaving breaks it (decision 5 has the other ways).',
+  project: 'The project still holds no account of its own: it gets a slice of the company’s. Anything else an agent asks for, and a lead answering can add it here.',
+  thread: 'The sandbox holds no Google token. The tool gateway checks every call, adds the company’s short-lived token on the way out, and records “builder, asked by Rosa, thread Fix LUM-142”. Google’s version history shows CoWork’s account.',
+  ledger: 'ledger-service holds the only Ledger credential. CoWork checks the call against the task’s access, asks whoever answers, then hands ledger-service the call with who asked added.',
+}
+
+// ---------- sidebar ----------
+function side() {
+  const waiting = (S.step === 'thread' && !S.doc) || (S.step === 'ledger' && !S.credit)
+  const slot = waiting ? (S.viewer === 'rosa' ? '<span class="qmark">?</span>' : '<span class="ring"></span>') : '<span class="glyph"><i></i><i></i><i></i><i></i></span>'
+  const threadOpen = ['thread', 'ledger'].includes(S.step)
+  return `
+  <div class="ws">Lumen Labs ${ic('chevd')}</div>
+  <div class="nav">
+    <div class="row"><span class="ico">${ic('at')}</span><span class="name">Mentions</span></div>
+    <div class="row"><span class="ico">${ic('search')}</span><span class="name">Search</span><span class="kbd">Ctrl K</span></div>
+    <div class="group">${ic('folder')}<span>Checkout app</span><span class="acts"><span class="${S.step === 'project' ? 'on' : ''}" title="Project settings" data-act="goto" data-to="project">${ic('sliders')}</span><span>${ic('plus')}</span></span></div>
+    <div class="row"><span class="ico">${ic('hash')}</span><span class="name">checkout-app</span></div>
+    <div class="threads">
+      <div class="row ${threadOpen ? 'open' : ''}" data-act="goto" data-to="thread"><span class="slot">${slot}</span><span class="name">Fix LUM-142: refund rounding</span></div>
+      <div class="row"><span class="slot"></span><span class="name">Compare three tax APIs</span></div>
+      <div class="row all"><span class="slot"></span>All threads</div>
+    </div>
+    <div class="group"><span>Channels</span><span class="acts"><span>${ic('plus')}</span></span></div>
+    <div class="row"><span class="ico">${ic('hash')}</span><span class="name">general</span></div>
+  </div>
+  <div class="me">${av(S.viewer, 'xs')}<span style="flex:1">${M[S.viewer].name}</span><span style="color:var(--muted)">${ic('gear')}</span></div>`
+}
+
+// ---------- the thread ----------
+function post(who, when, body, extra = '') {
+  return `<div class="post">${av(who)}<div style="min-width:0"><div class="who">${M[who].name}${M[who].agent ? '<span class="chip-ag">AGENT</span>' : ''}<span class="when">${when}</span></div><div class="body">${body}</div>${extra}</div></div>`
+}
+const tool = (txt, via, cls = 'ok', mark = 'check') => `<div class="tool">${ic('chev')}<span class="${cls}">${ic(mark)}</span><span class="tx">${txt}</span>${via ? `<span class="via">${via}</span>` : ''}</div>`
+const sub = txt => `<div class="tool sub">${txt}</div>`
+
+function askDoc() {
+  let foot
+  if (S.doc === 'allow') foot = `<div class="wait" style="margin-top:4px">Rosa allowed it for this task · 10:24</div>`
+  else if (S.doc === 'deny') foot = `<div class="wait" style="margin-top:4px">Rosa denied it · builder was told</div>`
+  else if (S.viewer === 'rosa') foot = `<div class="btns"><button class="btn default" data-act="doc" data-a="allow">Allow for this task</button><button class="btn outline" data-act="doc" data-a="deny">Deny</button></div>`
+  else foot = `<div class="btns"><span class="wait pulse">builder is waiting for Rosa</span><span class="wait">· you can answer from 10:52, and let agents write to the Checkout shared drive</span></div>`
+  return `<div class="ask" data-testid="doc-ask"><div class="lbl">${ic('shieldq', 'xs')}builder asks for access</div>
+    <div style="margin-top:2px"><b>builder wants to change Refund rules in Google Docs</b></div>
+    <div class="change"><div class="ch-h">1 edit · section 3, “Rounding”</div><div class="ch-l del">Refunds are rounded once, on the order total.</div><div class="ch-l add">Refunds are rounded per line, as on the receipt.</div></div>
+    <div class="why">“The doc contradicts LUM-142.” · write to the Checkout shared drive, until this task ends · as CoWork’s account, through Lumen Labs’ Google Docs</div>${foot}</div>`
+}
+function askCredit() {
+  let foot
+  if (S.credit === 'allow') foot = `<div class="wait" style="margin-top:4px">Rosa allowed it · 10:41</div>`
+  else if (S.credit === 'deny') foot = `<div class="wait" style="margin-top:4px">Rosa denied it · builder was told</div>`
+  else if (S.viewer === 'rosa') foot = `<div class="btns"><button class="btn default" data-act="credit" data-a="allow">Allow these 2</button><button class="btn outline" data-act="credit" data-a="deny">Deny</button></div>`
+  else foot = `<div class="btns"><span class="wait pulse">builder is waiting for Rosa</span><span class="wait">· Ledger’s package says this always asks</span></div>`
+  return `<div class="ask" data-testid="credit-ask"><div class="lbl">${ic('shieldq', 'xs')}builder asks</div>
+    <div style="margin-top:2px"><b>builder wants to issue 2 credit notes in Ledger</b></div>
+    <div class="change"><div class="ch-row"><span class="mono">INV-2041</span><span>Kestrel Coffee</span><b>€1.84</b></div><div class="ch-row"><span class="mono">INV-2057</span><span>Fernhill Books</span><b>€0.92</b></div><div class="ch-h" style="margin:6px 0 0">Reason: “Refund rounding, LUM-142” · asked by Rosa Delgado</div></div>
+    <div class="why">EU book · Ledger’s package marks credit notes as always asking, even where agents may write · carried out by ledger-service</div>${foot}</div>`
+}
+function docInset() {
+  return `<div class="ccard ins"><span class="picon" style="--tint:#1A73E8">${ic('paper')}</span>
+    <div style="min-width:0"><b>In Google Docs · Refund rules · version history</b><div class="m" style="display:block;margin-top:4px;color:var(--text);font-size:12.5px">Edited by CoWork (cowork@lumenlabs.example) · 10:25<br><span style="color:var(--muted)">CoWork’s record: builder, asked by Rosa Delgado, in Fix LUM-142</span></div></div></div>`
+}
+function threadView() {
+  const st = S.step
+  let feed = post('rosa', '10:18 AM', `<p><span class="mention">@builder</span> can you fix LUM-142? Refunds round the whole order instead of each line. The rules are in <span class="doclink">${ic('paper', 'xs')}Refund rules</span>.</p>`)
+  if (st === 'thread' || st === 'ledger') {
+    feed += tool('Read LUM-142 in Linear', 'Linear · Checkout team · standing')
+    feed += tool('Read the project <b>Refunds Q1</b> in Linear', 'Linear · account-wide · standing')
+    feed += tool('Read <b>Refund rules</b> in Google Docs', 'Google Docs · Checkout shared drive · standing')
+    feed += sub(`${ic('search', 'xs')}CoWork looked it up first: <span class="mono">get_file_metadata</span> said the Checkout shared drive`)
+    feed += tool('Looked for “refund” in Google Docs: 6 files', '2 left out: in shared drives this project doesn’t have')
+    feed += post('builder', '10:21 AM', `<p>The code rounds the order total in <code>src/refunds.ts</code>. Section 3 of Refund rules says the same, which contradicts LUM-142. I’ll fix the code, and I’ve asked to correct the doc.</p>`)
+    feed += askDoc()
+    if (S.doc === 'allow' || st === 'ledger') {
+      feed += tool('Changed <b>Refund rules</b> in Google Docs · 1 edit', 'as CoWork’s account · asked by Rosa')
+      feed += tool('Edited 2 files, ran 41 tests · <span class="mono">git push origin cowork/482</span>')
+      feed += post('builder', '10:26 AM', `<p>Fixed: refunds round each line. It’s on <code>cowork/482</code>, and section 3 of the doc now says per line.</p>`, docInset())
+    } else if (S.doc === 'deny') {
+      feed += post('builder', '10:25 AM', `<p>Understood, I’ve left the doc alone. The code is fixed on <code>cowork/482</code>; section 3 still says per order.</p>`)
+    }
+  }
+  if (st === 'ledger') {
+    feed += post('rosa', '10:38 AM', `<p>Two customers were overcharged before the fix. Can you credit them in Ledger?</p>`)
+    feed += tool('Found 2 invoices with a rounding difference in Ledger', 'Ledger · EU book · standing · ledger-service')
+    feed += askCredit()
+    if (S.credit === 'allow') {
+      if (S.svc === 'online') {
+        feed += tool('Issued credit note <b>CN-311</b> for INV-2041 in Ledger', 'ledger-service · asked by Rosa')
+        feed += tool('Issued credit note <b>CN-312</b> for INV-2057 in Ledger', 'ledger-service · asked by Rosa')
+        feed += post('builder', '10:42 AM', `<p>Done: CN-311 (€1.84, Kestrel Coffee) and CN-312 (€0.92, Fernhill Books). Both say the reason and that you asked.</p>`)
+      } else {
+        feed += tool('Couldn’t issue the credit notes in Ledger', 'ledger-service has been offline since 10:40', 'bad', 'x')
+        feed += post('builder', '10:42 AM', `<p>Ledger can’t be reached: ledger-service has been offline since 10:40. Nothing was issued. I’ll try again once it’s back; Rosa’s yes still holds until this thread is resolved.</p>`)
+      }
+    }
+  }
+  const waiting = (st === 'thread' && !S.doc) || (st === 'ledger' && !S.credit)
+  const items = accessItems()
+  return `<section class="view" style="position:relative">
+    <div class="hdr">
+      <button class="hbtn phone-only" aria-label="Open menu">${ic('menu', '')}</button>
+      <span class="crumb">${ic('hash')}checkout-app${ic('chev', 'xs')}</span>
+      <span class="title" title="Fix LUM-142 · started by Rosa Delgado">Fix LUM-142: refund rounding</span>
+      ${st === 'thread' || st === 'ledger' ? `<button class="achip" data-act="access" aria-expanded="${S.accessOpen}" title="What builder can reach in this task">${ic('link', 'xs')}${items.filter(i => !i.waiting).length}<span class="lbl">&nbsp;access</span></button>` : ''}
+      <span class="sp"></span>
+      <button class="hbtn" title="Workspace: cowork/482 in a sandbox on pool-01">${ic('branch')}<span class="lbl mono" style="font-size:12px">cowork/482</span></button>
+      <button class="hbtn" aria-label="Members">${ic('panel')}</button>
+    </div>
+    ${S.accessOpen ? accessPopover(items) : ''}
+    <div class="feed" id="feed">${feed}</div>
+    <div class="comp">
+      <div class="cbox"><span class="plus">${ic('plus', '')}</span><input placeholder="Reply in thread…" aria-label="Reply in thread"><button class="send" disabled aria-label="Send">${ic('up')}</button></div>
+      <div class="under"><span><b>builder</b> · team agent · in a sandbox on pool-01</span>${waiting ? '<span style="color:var(--idle-text)">waiting for Rosa</span>' : ''}</div>
+    </div>
+  </section>`
+}
+function accessItems() {
+  const list = [
+    { k: 'linear', b: 'Linear · Checkout team', s: 'read · the project’s standing access' },
+    { k: 'linear', b: 'Linear · account-wide', s: 'read · the project’s standing access' },
+    { k: 'gdocs', b: 'Google Docs · Checkout shared drive', s: 'read · the project’s standing access' },
+  ]
+  if (S.doc === 'allow' || S.step === 'ledger') list.push({ k: 'gdocs', b: 'Google Docs · Checkout shared drive', s: 'write, until this task ends · allowed by Rosa at 10:24' })
+  else if (!S.doc) list.push({ k: 'gdocs', b: 'Google Docs · Checkout shared drive', s: 'write · asked, waiting for Rosa', waiting: true })
+  if (S.step === 'ledger') list.push({ k: 'ledger', b: 'Ledger · EU book', s: S.svc === 'online' ? 'read · standing · ledger-service online' : 'read · standing · ledger-service offline since 10:40' })
+  return list
+}
+function accessPopover(items) {
+  return `<div class="accpop" role="dialog" aria-label="What builder can reach"><h4>What builder can reach in this task</h4>
+    ${items.map(i => `<div class="it">${pico(i.k)}<div style="min-width:0"><b>${i.b}</b><div class="s">${i.s}</div></div></div>`).join('')}
+    <div class="foot">Everything else builder asks for first. Nothing here is a token in its sandbox.</div></div>`
+}
+function members() {
+  const row = (k, s) => `<div class="mrow">${M[k].agent ? `<span class="avw">${av(k, 'sm')}<span class="on"></span></span>` : av(k, 'sm')}<div><div class="n">${M[k].name}</div><div class="s">${s}</div></div></div>`
+  return `<aside class="members" aria-label="Members"><div class="mh">People — 3</div>${row('alex', '@alex · admin · lead')}${row('rosa', '@rosa · contributor')}${row('sam', '@sam')}
+    <div class="mh" style="margin-top:16px">Agents — 1</div>${row('builder', 'team agent · Checkout app')}</aside>`
+}
+
+// ---------- the Connections dialog (admin) ----------
+function dialogTabs() {
+  const t = (id, label) => `<button role="tab" aria-selected="${S.tab === id}" data-act="tab" data-t="${id}">${label}</button>`
+  return `<div class="dtabs" role="tablist">${t('connections', 'Connections')}${t('packages', 'Packages')}</div>`
+}
+function packagesTab() {
+  if (S.installing === 'drop') return `<div class="drop" data-testid="drop">${ic('download', 'big')}<b>Drop a connection package here</b><span style="font-size:12.5px;color:var(--muted)">A .zip with connection.json at its root, up to 1 MB</span>
+      <div class="or"><button class="btn outline" data-act="pick-file" data-k="gdocs">${ic('file')}google-docs-1.0.0.zip</button><button class="btn outline" data-act="pick-file" data-k="ledger">${ic('file')}ledger-1.2.0.zip</button></div></div>
+    <div class="df" style="padding:12px 0 0;border:0"><button class="btn outline" data-act="cancel-install">Cancel</button></div>`
+  if (S.installing === 'gdocs' || S.installing === 'ledger') {
+    const k = S.installing, p = PKG[k]
+    return `<div class="fileline">${pico(k)}<b>${p.title} ${p.v}</b><span style="color:var(--muted)">by ${p.by} · ${p.file} · ${p.size}</span><span class="pill open">${ic('check', 'xs')}connection.json is valid</span></div>
+      <div class="parsed">${DECLARES[k].map(([a, b]) => `<div class="k">${a}</div><div>${b}</div>`).join('')}</div>
+      <details class="raw"><summary>connection.json</summary><pre>${esc(RAW[k])}</pre></details>
+      <div class="df" style="padding:14px 0 0;border:0"><button class="btn outline" data-act="cancel-install">Cancel</button><button class="btn default" data-act="install" data-k="${k}">Install ${p.title}</button></div>`
+  }
+  const rows = S.installed.map(k => {
+    const p = PKG[k]
+    let status = ''
+    if (p.service) status = S.ledgerOnline ? (S.svc === 'online' || S.step === 'install' ? '<span class="live"><span class="d"></span>ledger-service online</span>' : '<span class="offline">ledger-service offline since 10:40</span>') : '<span class="offline">waiting for ledger-service</span>'
+    const code = p.service && !S.ledgerOnline ? `<div class="codebox"><div>One-time code for ledger-service: <b class="mono">LDGR-7K2Q</b> · good for 24 hours</div><pre>ledger-service --server https://cowork.lumenlabs.example --code LDGR-7K2Q</pre><button class="btn outline" style="height:28px;font-size:12.5px" data-act="svc-connect">Start ledger-service (simulated)</button></div>` : ''
+    return `<li class="${S.fresh === k ? 'fresh' : ''}">${pico(k)}<div class="b"><div class="l1"><b>${p.title}</b><span class="mono" style="color:var(--muted);font-size:11.5px">${p.v}</span>${k === 'linear' ? '<span class="pill">Ships with CoWork</span>' : `<span class="pill">by ${p.by}</span>`}${status}</div>
+      <div class="l2">Through ${p.how} · a resource is a ${p.noun}${k === 'linear' ? ' · its account and teams read through its own MCP server' : ''}</div>${code}</div><button class="btn tb" aria-label="More">${ic('more')}</button></li>`
+  }).join('')
+  return `<div class="sect"><h3>Connection packages — ${S.installed.length}</h3><button class="btn outline" style="height:30px" data-act="start-install">${ic('download')}Install a package</button></div>
+    <ul class="conns">${rows}</ul>
+    <p class="note-line">${ic('puzzle')}<span>A package declares one kind of service: how CoWork connects to it as the company, what its resources are, and how a call names one. No package code runs on this server. A service without an MCP server brings its own process, a connection service, which connects out to CoWork like a pool.</span></p>`
+}
+function connectionsTab() {
+  if (S.adding === 'pick') {
+    const kinds = [['Repository hosts', [['github', 'GitHub', "Install CoWork's app on your organisation", 'branch']]],
+      ['Tools, from connection packages', S.installed.map(k => [k, PKG[k].title, k === 'linear' ? "Install CoWork's app in your workspace; it acts as CoWork" : k === 'gdocs' ? 'Sign in as CoWork’s own account in your Google Workspace' : 'Through ledger-service, which holds its own credential'])]]
+    return `${kinds.map(([g, ks]) => `<div class="kgroup">${g}</div><div class="kinds">${ks.map(([k, n, s, i]) => `<button class="kindbtn" data-act="add-kind" data-k="${k}">${i ? `<span class="icon">${ic(i)}</span>` : pico(k)}<span><b>${n}</b><span class="s">${s}</span></span></button>`).join('')}</div>`).join('')}
+      <button class="kindbtn more" data-act="tab" data-t="packages" style="margin-top:8px;width:100%">${ic('download')}<span><b>Another service</b><span class="s">Install its connection package first</span></span></button>
+      <div class="df" style="padding:14px 0 0;border:0"><button class="btn outline" data-act="cancel-add">Cancel</button></div>`
+  }
+  if (S.adding === 'gdocs') return `<div class="fileline">${pico('gdocs')}<b>Set up Google Docs</b><span style="color:var(--muted)">what its package asks for, once</span></div>
+      <p class="note-line" style="margin:0 0 12px">${ic('info')}<span>Make an OAuth client in Google Cloud for Lumen Labs’ Workspace, with <span class="mono">https://cowork.lumenlabs.example/api/connections/callback</span> as its redirect URI, and turn on the Docs and Drive MCP services. Then connect and <b>sign in as CoWork’s own account</b>, not yours.</span></p>
+      <label class="fld"><span>Client ID</span><input value="482019-cowork.apps.googleusercontent.com" aria-label="Client ID"></label>
+      <label class="fld"><span>Client secret</span><input type="password" value="secretsecret" aria-label="Client secret"><em>Kept encrypted on this server</em></label>
+      <div class="df" style="padding:14px 0 0;border:0"><button class="btn outline" data-act="cancel-add">Cancel</button><button class="btn default" data-act="connect" data-k="gdocs">Connect: sign in to Google</button></div>`
+  if (S.adding === 'ledger') return `<div class="fileline">${pico('ledger')}<b>Connect Ledger</b><span class="live"><span class="d"></span>ledger-service online</span></div>
+      <p class="note-line" style="margin:0 0 12px">${ic('info')}<span>ledger-service holds its own credential for Ledger, so there’s nothing to enter here. Connecting asks it which account it acts as and what it reaches.</span></p>
+      <div class="parsed"><div class="k">Account</div><div>Lumen Labs’ Ledger, as the service user <span class="mono">svc-cowork</span></div><div class="k">Reaches</div><div>2 books: EU (Lumen Labs B.V.), US (Lumen Labs Inc.)</div></div>
+      <div class="df" style="padding:14px 0 0;border:0"><button class="btn outline" data-act="cancel-add">Cancel</button><button class="btn default" data-act="connect" data-k="ledger">Connect Ledger</button></div>`
+  const done = S.justConnected ? `<p class="okline">${ic('check')}${CONN[S.justConnected].kind} is connected. <span>Leads can now give their projects parts of it.</span></p>` : ''
+  return `${done}<div class="sect"><h3>Lumen Labs' — ${S.connected.length}</h3><button class="btn outline" style="height:30px" data-act="add">${ic('plus')}Connect a service</button></div>
+    <ul class="conns">${S.connected.map(k => { const c = CONN[k]; return `<li class="${S.justConnected === k ? 'fresh' : ''}">${c.pkg ? pico(c.pkg) : `<span class="icon">${ic(c.icon)}</span>`}<div class="b"><div class="l1"><b>${c.kind} · Lumen Labs</b>${c.pkg && c.pkg !== 'linear' ? `<span class="pill">package ${PKG[c.pkg].v}</span>` : ''}</div><div class="l2">${c.s}</div><div class="l2">Connected by ${c.by} on ${c.on}</div></div><button class="btn tb" aria-label="More">${ic('more')}</button></li>` }).join('')}</ul>
+    <p class="note-line">${ic('shield')}<span>Secrets stay on this server, encrypted, or with a connection service where it runs. A sandbox gets nothing: CoWork checks each call and adds a short-lived token as it leaves.</span></p>`
+}
+function serverDialog() {
+  const body = S.tab === 'packages' ? packagesTab() : connectionsTab()
+  return `<div class="dialog" role="dialog" aria-label="Connections"><div class="dh"><h2>Connections</h2><p>Lumen Labs' accounts in outside services, and the packages that teach CoWork new ones.</p>
+      <button class="hbtn close" aria-label="Close">${ic('x', '')}</button>${dialogTabs()}</div>
+    <div class="db">${body}</div></div>`
+}
+
+// ---------- project settings ----------
+function projectSettings() {
+  const lead = S.viewer === 'alex'
+  const sw = (key, label) => `<button class="sw" role="switch" aria-checked="${!!S.writes[key]}" aria-label="${label}" ${lead ? `data-act="switch" data-id="${key}"` : 'disabled title="Only a lead can change this"'}></button>`
+  const rows = S.tools.map(t => {
+    const [b, s] = TOOLROW[t], k = t.split(':')[0], wide = t.endsWith(':all')
+    const right = wide ? '<span style="font-size:12.5px;color:var(--muted)">Writes always ask</span>' : `${S.saved === t ? '<span class="saved">Saved.</span>' : ''}<span style="font-size:12.5px;color:var(--muted)" class="lbl-w">Agents may write</span>${sw(t, 'Agents may write to ' + b)}`
+    return `<div class="rw">${pico(k)}<div class="b"><div class="t"><b>${b}</b><span class="pill acc">${S.writes[t] ? 'Read and write' : 'Read'}</span>${wide ? '<span class="pill warn">New</span>' : ''}</div><div class="s">${s}</div></div><div class="r">${right}</div></div>`
+  }).join('')
+  const picker = S.picker ? `<div class="picker" data-testid="picker">${REACH.filter(([k]) => S.connected.includes(k)).map(([k, n, rs]) => `<div class="pk-g">${pico(k, 'xs')}<b>${n}</b><span>Lumen Labs’</span></div>${rs.map(([id, label, hint]) => { const key = k + ':' + id, on = S.tools.includes(key); return `<button class="pk-r" role="checkbox" aria-checked="${on}" data-act="pick" data-id="${key}"><span class="cb">${on ? ic('check', 'xs') : ''}</span><span class="pk-n">${label}${id === 'all' ? ' <span class="pill warn">New</span>' : ''}</span><span class="pk-h">${hint}</span></button>` }).join('')}`).join('')}<div class="pk-f"><button class="btn default" style="height:28px" data-act="picker">Done</button></div></div>` : ''
+  return `<section class="view">
+    <header class="ps-head"><button class="hbtn phone-only" aria-label="Open menu">${ic('menu', '')}</button><span style="color:var(--muted);display:grid">${ic('settings2', '')}</span><h2>Checkout app</h2><span class="role">Project settings · you're ${lead ? 'a lead' : 'a contributor'}</span></header>
+    <div class="ps-body"><div class="ps-in">
+      <div class="card" data-testid="project-tools" style="overflow:visible"><div class="card-head"><h3>Tools</h3><span class="desc">Standing access, from Lumen Labs' connections: agents here read these without asking</span>${lead ? `<button class="btn outline" style="height:28px;font-size:12.5px;margin-left:auto" data-act="picker" aria-expanded="${S.picker}">${ic('plus')}Add from Lumen Labs' connections</button>` : '<span class="pill" style="margin-left:auto">Only a lead can change these</span>'}</div>
+        ${picker}${rows}
+        <div class="foot">A write is an ask to whoever answers for the agent, unless agents may write there. Account-wide reads cover what names no team or shared drive; writes there always ask. Anything else, an agent asks for.</div>
+      </div>
+      <div class="card"><div class="card-head"><h3>Repositories</h3><span class="desc">Unchanged</span></div>
+        <div class="rw"><span class="icon">${ic('branch')}</span><div class="b"><div class="t"><b>lumen-labs/checkout-app</b><span class="codechip">main</span></div><div class="s">Lumen Labs' GitHub · start threads with it</div></div></div></div>
+    </div></div>
+  </section>`
+}
+
+// ---------- render ----------
+function render() {
+  $('#side').innerHTML = side()
+  let page
+  if (S.step === 'install' || S.step === 'connect') page = `<div class="room">${threadView()}${members()}</div><div class="scrim">${serverDialog()}</div>`
+  else if (S.step === 'project') page = `<div class="room">${projectSettings()}</div>`
+  else page = `<div class="room">${threadView()}${members()}</div>`
+  $('#page').innerHTML = page
+  $$('[data-step]').forEach(b => b.setAttribute('aria-pressed', b.dataset.step === S.step))
+  $$('[data-viewer]').forEach(b => b.setAttribute('aria-pressed', b.dataset.viewer === S.viewer))
+  $$('[data-svc]').forEach(b => b.setAttribute('aria-pressed', b.dataset.svc === S.svc))
+  $$('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeBtn === S.theme))
+  $('#viewer').hidden = S.step === 'install' || S.step === 'connect'
+  $('#svc').hidden = S.step !== 'ledger'
+  $('#lede').innerHTML = LEDE[S.step]
+  $('#caption').textContent = CAPTION[S.step]
+  const feed = $('#feed'); if (feed) feed.scrollTop = feed.scrollHeight
+  const acc = $('.accpop'), chip = $('.achip')
+  if (acc && chip) { const vw = acc.parentElement.clientWidth; acc.style.left = Math.max(8, Math.min(chip.offsetLeft, vw - acc.offsetWidth - 8)) + 'px' }
+  const sb = $('[data-step][aria-pressed="true"]'), sg = $('#steps'); sg.scrollLeft = sb.offsetLeft - sg.offsetLeft - 20
+}
+function goStep(step) {
+  S.step = step; S.accessOpen = false; S.adding = null; S.installing = null; S.fresh = null; S.justConnected = null; S.picker = false
+  S.viewer = { install: 'alex', connect: 'alex', project: 'alex', thread: 'rosa', ledger: 'rosa' }[step]
+  const after = s => ['install', 'connect', 'project', 'thread', 'ledger'].indexOf(step) > ['install', 'connect', 'project', 'thread', 'ledger'].indexOf(s)
+  if (step === 'install') { S.installed = ['linear']; S.ledgerOnline = false; S.tab = 'packages' }
+  else { S.installed = ['linear', 'gdocs', 'ledger']; S.ledgerOnline = true }
+  if (step === 'connect') { S.connected = ['github', 'linear']; S.tab = 'connections' }
+  else if (after('connect')) S.connected = ['github', 'linear', 'gdocs', 'ledger']
+  if (step === 'project') { S.tools = ['linear:checkout']; S.writes = {} }
+  else if (after('project')) { S.tools = FULL_TOOLS.slice(); S.writes = {} }
+  S.doc = step === 'ledger' ? 'allow' : null
+  S.credit = null; S.svc = 'online'
+  render()
+}
+
+document.addEventListener('click', e => {
+  const st = e.target.closest('[data-step]'); if (st) return goStep(st.dataset.step)
+  const vw = e.target.closest('[data-viewer]'); if (vw) { S.viewer = vw.dataset.viewer; return render() }
+  const sv = e.target.closest('[data-svc]'); if (sv) { S.svc = sv.dataset.svc; return render() }
+  const th = e.target.closest('[data-theme-btn]'); if (th) { S.theme = th.dataset.themeBtn; document.documentElement.dataset.theme = S.theme; return render() }
+  const el = e.target.closest('[data-act]')
+  if (!el) { if (S.accessOpen && !e.target.closest('.accpop')) { S.accessOpen = false; render() } return }
+  e.preventDefault()
+  switch (el.dataset.act) {
+    case 'goto': return goStep(el.dataset.to)
+    case 'tab': S.tab = el.dataset.t; S.adding = null; S.installing = null; return render()
+    case 'start-install': S.installing = 'drop'; S.fresh = null; return render()
+    case 'pick-file': S.installing = el.dataset.k; return render()
+    case 'cancel-install': S.installing = null; return render()
+    case 'install': { const k = el.dataset.k; if (!S.installed.includes(k)) S.installed.push(k); S.fresh = k; S.installing = null; return render() }
+    case 'svc-connect': S.ledgerOnline = true; S.fresh = 'ledger'; return render()
+    case 'add': S.adding = 'pick'; S.justConnected = null; return render()
+    case 'cancel-add': S.adding = null; return render()
+    case 'add-kind': {
+      const k = el.dataset.k
+      if (k === 'gdocs' || k === 'ledger') { S.adding = k; return render() }
+      S.adding = null; return render()
+    }
+    case 'connect': { const k = el.dataset.k; if (!S.connected.includes(k)) S.connected.push(k); S.justConnected = k; S.adding = null; return render() }
+    case 'picker': S.picker = !S.picker; return render()
+    case 'pick': { const id = el.dataset.id; S.tools = S.tools.includes(id) ? S.tools.filter(t => t !== id) : S.tools.concat(id); return render() }
+    case 'switch': { const id = el.dataset.id; S.writes[id] = !S.writes[id]; S.saved = id; render(); return setTimeout(() => { if (S.saved === id) { S.saved = null; render() } }, 1400) }
+    case 'doc': S.doc = el.dataset.a; return render()
+    case 'credit': S.credit = el.dataset.a; return render()
+    case 'access': S.accessOpen = !S.accessOpen; return render()
+  }
+})
+goStep('install')
+</script>
+</body>
+</html>

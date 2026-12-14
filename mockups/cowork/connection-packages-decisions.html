@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connection packages: decisions</title>
+<script>document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"</script>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+</style>
+<style>
+:root {
+  --panel-bg: #141418; --card-bg: #1b1b20; --main-bg: #0d0d10;
+  --border: rgba(255,255,255,.075); --text: #e8e8ec; --muted: #8e8e9a; --hover: rgba(255,255,255,.045);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b; --error: #ef4444; --error-text: #EF5E5F;
+  --radius-card: 10px; --radius-btn: 8px;
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --panel-bg: #FFFFFF; --card-bg: #FFFFFF; --main-bg: #F3F2EF;
+  --border: rgba(26,25,24,.09); --text: #1A1918; --muted: #67645F; --hover: rgba(26,25,24,.05);
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #9A5304; --error: #dc2626; --error-text: #B92323;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14.5px/1.6 var(--sans); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--hover); border: 1px solid var(--border); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+a { color: var(--accent-text); }
+.wrap { max-width: 980px; margin: 0 auto; padding: 24px 16px 120px; }
+header { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+header img { width: 30px; }
+header h1 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
+header .sub { color: var(--muted); font-size: 13px; width: 100%; }
+.seg { margin-left: auto; display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 2px; gap: 2px; background: var(--panel-bg); }
+.seg button { border: 0; background: none; padding: 3px 10px; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.seg button[aria-pressed="true"] { background: var(--card-bg); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+.lead { margin: 14px 0 6px; color: var(--muted); max-width: 780px; }
+.lead b { color: var(--text); }
+.demo { margin: 14px 0; border-left: 3px solid var(--accent); padding: 8px 14px; background: var(--accent-dim); border-radius: 0 var(--radius-btn) var(--radius-btn) 0; }
+h2 { font-size: 16px; margin: 30px 0 10px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+h2 .n { color: var(--muted); font-weight: 500; font-size: 13px; }
+.facts { width: 100%; border-collapse: collapse; font-size: 13.5px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+.facts th, .facts td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.facts th { font-size: 12px; color: var(--muted); font-weight: 600; }
+.facts tr:last-child td { border-bottom: 0; }
+.tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 999px; white-space: nowrap; }
+.tag.ok { color: var(--running-text); background: color-mix(in srgb, var(--running) 13%, transparent); }
+.tag.gap { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 15%, transparent); }
+.tag.bug { color: var(--error-text); background: color-mix(in srgb, var(--error) 13%, transparent); }
+.scrollx { overflow-x: auto; }
+.d { margin: 14px 0; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 14px 16px; scroll-margin-top: 12px; }
+.d h3 { margin: 0; font-size: 15px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.d h3 .k { color: var(--muted); font-weight: 600; font-size: 12.5px; font-family: var(--mono); }
+.d h3 .x { font-size: 11px; font-weight: 600; color: var(--accent-text); background: var(--accent-dim); padding: 0 7px; border-radius: 999px; }
+.d .q { margin: 6px 0 10px; color: var(--muted); font-size: 13.5px; }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.opt { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; text-align: left; width: 100%; cursor: pointer; border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 10px 12px; background: var(--card-bg); font-size: 13.5px; position: relative; }
+.opt:hover { background: color-mix(in srgb, var(--hover) 100%, var(--card-bg)); }
+.opt > b { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-weight: 600; padding-right: 22px; }
+.opt > b .rec { font-size: 10.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--accent-text); border: 1px solid var(--accent); border-radius: 999px; padding: 0 7px; }
+.opt p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.opt .cost { margin-top: 6px; font-size: 12.5px; }
+.opt .cost b { color: var(--text); font-weight: 600; }
+.opt[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--card-bg)); }
+.opt::after { content: ""; position: absolute; top: 12px; right: 12px; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.opt[aria-checked="true"]::after { border: 4px solid var(--accent); }
+.why { margin: 10px 0 0; font-size: 13px; }
+.why b { font-weight: 600; }
+ul.plain { margin: 6px 0; padding-left: 20px; } ul.plain li { margin: 3px 0; }
+.em { width: 100%; border-collapse: collapse; font-size: 13px; }
+.em td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.em tr:last-child td { border-bottom: 0; }
+.st { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; color: #1A1918; white-space: nowrap; }
+.st.cmd { background: #93c5fd; } .st.ev { background: #fdba74; } .st.view { background: #86efac; } .st.auto { background: #d8b4fe; } .st.ext { background: #e7d3a6; } .st.hot { background: #f9a8d4; }
+.box { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 12px 14px; }
+.send { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel-bg); border-top: 1px solid var(--border); }
+.send .in { max-width: 980px; margin: 0 auto; padding: 10px 16px; display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; }
+.send .sum { color: var(--muted); font-size: 13px; flex: 1 1 300px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--card-bg); padding: 6px 12px; border-radius: var(--radius-btn); cursor: pointer; font-weight: 500; font-size: 13px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (max-width: 600px) { .seg { margin-left: 0; } .facts { min-width: 600px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <img src="weave_logo.png" alt="">
+  <h1>Connection packages: decisions</h1>
+  <span class="seg" role="group" aria-label="Theme"><button data-t="dark" aria-pressed="true">Dark</button><button data-t="light" aria-pressed="false">Light</button></span>
+  <span class="sub">Weave CoWork · proposed 14 December 2026, not decided · goes with the <a href="connection-packages.html">prototype</a>, <code>ideas/connection-packages/</code>, the planned change <code>proposals/connection-packages.c4</code> and its board <code>docs/architecture/event-model/connection-packages.html</code></span>
+</header>
+
+<div class="demo"><b>Demo:</b> Alex installs a Google Docs package and Lumen Labs’ own Ledger package, connects them, and gives Checkout app the Checkout shared drive and the EU book. builder reads a doc without asking, asks Rosa before changing it, and issues two credit notes through ledger-service once Rosa allows it. Nothing about Google or Ledger is in CoWork’s code.</div>
+<p class="lead">Outside tools work today, but <b>everything about Linear is C# inside the server</b> (<code>LinearTool.cs</code>): what a team is, how a call names one, which calls write, where “who asked” goes. A new service means changing CoWork. The recommendation copies what the canvas already does: a <b>package</b> declares a service, and a service without an MCP server brings its <b>own process</b>. The tool gateway, access per task and asks don’t change. Click an option to pick it, then send your picks from the bar at the bottom.</p>
+
+<h2>What’s true today <span class="n">read from the code, and tried against the real services on 14 December 2026</span></h2>
+<div class="scrollx"><table class="facts">
+<tr><th>What</th><th>Found</th><th></th></tr>
+<tr><td>Linear’s specifics</td><td><code>Connections/LinearTool.cs</code> (207 lines), registered in <code>Program.cs</code>. Its account and teams come from Linear’s GraphQL API.</td><td><span class="tag gap">vendor in the server</span></td></tr>
+<tr><td>Linear’s MCP server</td><td><code>get_workspace</code> answers <code>{ id, name, url }</code>; <code>list_teams</code> answers <code>{ teams: [{ id, key, name, … }] }</code>. So a package can get the account and teams through MCP, and the GraphQL calls go. Each of its 66 tools says whether it only reads (<code>readOnlyHint</code>).</td><td><span class="tag ok">checked</span></td></tr>
+<tr><td>What names no team in Linear</td><td>Projects, documents, initiatives, users, notifications, releases, templates: about 35 of the 66 tools. Reads of them pass the gateway unfiltered today; writes are refused.</td><td><span class="tag gap">a gap</span></td></tr>
+<tr><td>Google Docs</td><td>Google hosts MCP servers: <code>docsmcp.googleapis.com</code> (<code>read_doc</code>, <code>update_doc</code>) and <code>drivemcp.googleapis.com</code> (18 tools). <b>Every call names a file by id</b>, never its shared drive. Each tool says <code>readOnlyHint</code>. They sign in with OAuth as a person (Google’s authorization server).</td><td><span class="tag ok">checked</span></td></tr>
+<tr><td>Not tried yet</td><td>Whether <code>get_file_metadata</code> answers with <code>driveId</code> through the MCP server, and whether the servers accept a service account’s token. Both need a Google Cloud project; the build’s first step would check them.</td><td><span class="tag bug">unknown</span></td></tr>
+<tr><td>Precedents</td><td>Canvas packages (<code>canvas.json</code>, checked on install, no code on the server) and canvas services (<code>forge-service</code>: one-time code, connects out, holds its own token). The pool protocol, versioned with a check suite.</td><td><span class="tag ok">built</span></td></tr>
+</table></div>
+
+<h2>Decisions <span class="n">8, each with a recommendation</span></h2>
+
+<section class="d" id="d1" data-q="shape">
+  <h3><span class="k">1</span>How a new service is added</h3>
+  <p class="q">The big one. What someone writes so CoWork can use a service it doesn’t know.</p>
+  <div class="opts">
+    <button class="opt" data-v="both" data-rec><b>A package, and a connection service when there’s no MCP server <span class="rec">Recommended</span></b><p>Every service is a <b>connection package</b> (<code>connection.json</code>). A service with a hosted MCP server needs nothing else: the package says how its calls name a resource, and CoWork’s own code reads that. A service without one (Ledger, an on-premises tracker) adds a <b>connection service</b>, its own process that connects out like a pool and carries out the tools it declares. The canvas has the same two shapes.</p><p class="cost"><b>Cost:</b> the largest. The package format and its checks, a generic “package kind” in place of <code>LinearTool.cs</code>, then <code>/hubs/connections</code> with enrolment and the connection protocol. It can ship in two slices: packages first, services second.</p></button>
+    <button class="opt" data-v="package"><b>Packages only</b><p>Only services with a hosted MCP server. Anything else waits until its vendor ships one, or someone runs an MCP server for it and points a package at it.</p><p class="cost"><b>Cost:</b> slice 1 only. In-house systems can’t be connected without hosting an MCP server, which then holds the credential CoWork can’t check.</p></button>
+    <button class="opt" data-v="service"><b>Connection services only</b><p>Every service is a process, Linear’s too, which answers “what does this call touch?” itself. One shape, as flexible as code.</p><p class="cost"><b>Cost:</b> an extra process to run for every service, even ones that only need a few lines of rules. CoWork can’t check a call’s scope without asking the process.</p></button>
+  </div>
+</section>
+
+<section class="d" id="d2" data-q="linear">
+  <h3><span class="k">2</span>Linear’s specifics</h3>
+  <p class="q">Linear works today. Moving it is what proves the package format.</p>
+  <div class="opts">
+    <button class="opt" data-v="package" data-rec><b>Linear becomes a package that ships with CoWork <span class="rec">Recommended</span></b><p>Like Plan and Diagram for the canvas. <code>LinearTool.cs</code> and <code>IToolSpecifics</code> go; today’s tests run against the package, so what agents can do doesn’t change. Account and teams come through Linear’s MCP server.</p><p class="cost"><b>Cost:</b> part of slice 1. Existing Linear connections keep their stored kind id, <code>linear</code>.</p></button>
+    <button class="opt" data-v="keep"><b>Keep it built in</b><p>Only new services use packages. Two ways to do the same thing, and the vendor stays in the server.</p></button>
+  </div>
+</section>
+
+<section class="d" id="d3" data-q="lookup">
+  <h3><span class="k">3</span>Calls that don’t name their resource</h3>
+  <p class="q">Google’s calls name a file by id. CoWork has to know which shared drive it’s in before it can check the task’s access.</p>
+  <div class="opts">
+    <button class="opt" data-v="lookup" data-rec><b>The package declares a lookup <span class="rec">Recommended</span></b><p>“To place a <code>fileId</code>, call <code>get_file_metadata</code> and read <code>driveId</code>.” The gateway makes that read as the company, before the call goes out, and keeps the answer for the task. A file outside every shared drive is account-wide.</p><p class="cost"><b>Cost:</b> one extra read before the first call about each file. Depends on the unchecked <code>driveId</code> fact above; if it’s missing, Google becomes a connection service.</p></button>
+    <button class="opt" data-v="service"><b>Only through a connection service</b><p>Google’s MCP servers aren’t used directly; a google-docs-service answers “which drive?” and makes the calls.</p><p class="cost"><b>Cost:</b> a process to run for Google, and its own Google client to write.</p></button>
+    <button class="opt" data-v="whole"><b>The whole account is one resource</b><p>A project gets all of Lumen Labs’ Google Docs, or none.</p><p class="cost"><b>Cost:</b> nothing to build, but Checkout’s agents could read Finance’s drive.</p></button>
+  </div>
+</section>
+
+<section class="d" id="d4" data-q="wide">
+  <h3><span class="k">4</span>What names no team or drive</h3>
+  <p class="q">Linear’s projects, documents and people; Google files outside shared drives. Reads pass unfiltered today.</p>
+  <div class="opts">
+    <button class="opt" data-v="resource" data-rec><b>An account-wide resource a lead grants <span class="rec">Recommended</span></b><p>Each connection has one more resource, <b>account-wide</b>, picked like a team. Read with standing access; writes always ask. Without it, such reads ask too.</p><p class="cost"><b>Cost:</b> small: one resource per connection, and one row in Project settings. Existing projects get it unless a lead removes it, so nothing that works today stops.</p></button>
+    <button class="opt" data-v="pass"><b>Let reads through, as today</b><p>Any task that may read some team may read account-wide things.</p><p class="cost"><b>Cost:</b> none. Leads can’t keep a project out of, say, Linear’s documents.</p></button>
+    <button class="opt" data-v="refuse"><b>Refuse them</b><p>Only what names a team or drive. Agents can’t read a Linear project or a doc in someone’s Drive at all.</p></button>
+  </div>
+</section>
+
+<section class="d" id="d5" data-q="google">
+  <h3><span class="k">5</span>Acting as the company in Google</h3>
+  <p class="q">You decided on 13 December that every connection is the company’s. Google has no “app acting as itself” in Workspace the way Linear does.</p>
+  <div class="opts">
+    <button class="opt" data-v="account" data-rec><b>A CoWork account in the company’s Workspace <span class="rec">Recommended</span></b><p>An admin makes <code>cowork@lumenlabs.example</code>, adds it to the shared drives agents may use, and connects by signing in as it. It’s the company’s, so nobody leaving breaks it. Works with Google’s MCP servers as they are.</p><p class="cost"><b>Cost:</b> a Workspace seat. Version history shows “CoWork”; CoWork’s record says who asked.</p></button>
+    <button class="opt" data-v="sa"><b>A service account added to shared drives</b><p>No seat. The package would declare a JWT sign-in, and CoWork would keep the key.</p><p class="cost"><b>Cost:</b> untested: Google’s MCP servers may refuse its token. A generic JWT grant in CoWork.</p></button>
+    <button class="opt" data-v="personal"><b>People’s own Google logins</b><p>What <code>ideas/documents-and-connections</code> proposed: agents read what the person who asked can read.</p><p class="cost"><b>Cost:</b> reverses the 13 December decision; offboarding breaks threads, and “whose access?” comes back.</p></button>
+  </div>
+</section>
+
+<section class="d" id="d6" data-q="cred">
+  <h3><span class="k">6</span>A connection service’s credential</h3>
+  <p class="q">Ledger’s credential: where does it live?</p>
+  <div class="opts">
+    <button class="opt" data-v="service" data-rec><b>The service keeps it <span class="rec">Recommended</span></b><p>Like <code>forge-service</code>. It’s set up where the service runs; CoWork never holds or sees it. CoWork still decides every call.</p><p class="cost"><b>Cost:</b> none in CoWork. Whoever runs the service keeps the secret safe.</p></button>
+    <button class="opt" data-v="cowork"><b>CoWork keeps it</b><p>An admin enters it in Connections; CoWork hands a short-lived one with each call.</p><p class="cost"><b>Cost:</b> CoWork would need to know how to make a short-lived credential for any system, which it can’t without that system’s code.</p></button>
+  </div>
+</section>
+
+<section class="d" id="d7" data-q="sync">
+  <h3><span class="k">7</span>Events in from a service</h3>
+  <p class="q">A Linear issue assigned to builder becoming a thread is <code>ideas/sync-with-other-tools</code>.</p>
+  <div class="opts">
+    <button class="opt" data-v="later" data-rec><b>Not in this <span class="rec">Recommended</span></b><p>The protocol is versioned, so a later version can add events in, behind a feature flag.</p></button>
+    <button class="opt" data-v="now"><b>In the protocol now</b><p>A connection service may also send “this happened”, which CoWork turns into commands.</p><p class="cost"><b>Cost:</b> its own design: outside authors, which channel, loops. It would double this.</p></button>
+  </div>
+</section>
+
+<section class="d" id="d8" data-q="words">
+  <h3><span class="k">8</span>The new words</h3>
+  <p class="q">For AGENTS.md’s Connections context, once agreed.</p>
+  <div class="opts">
+    <button class="opt" data-v="these" data-rec><b>These four <span class="rec">Recommended</span></b><p><b>connection package</b>: an installable folder that declares one connection kind. <b>connection service</b>: a package’s own process, for a service with no MCP server; never “connector”. <b>connection protocol</b>: what it speaks. <b>account-wide</b>: the resource for what names no other; not “workspace”, which is a thread’s.</p></button>
+    <button class="opt" data-v="other"><b>Other words</b><p>Say which in your reply; I’ll change the prototype and the model.</p></button>
+  </div>
+</section>
+
+<h2>Not in this</h2>
+<ul class="plain">
+  <li>Git hosts: GitHub stays built in, behind the git proxy, which speaks git, not MCP.</li>
+  <li>People’s own accounts, unless decision 5 says otherwise.</li>
+  <li>A place to find and share packages. An admin installs a .zip, as for canvas packages.</li>
+</ul>
+</div>
+
+<div class="send"><div class="in">
+  <span class="sum" id="sum"></span>
+  <button class="btn" id="allrec">Take every recommendation</button>
+  <button class="btn primary" id="send">Send my picks</button>
+</div></div>
+
+<script>
+document.querySelectorAll('[data-t]').forEach(b => b.addEventListener('click', () => {
+  document.documentElement.dataset.theme = b.dataset.t;
+  document.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x === b));
+}));
+const qs = [...document.querySelectorAll('.d[data-q]')];
+const picks = {};
+function pick(q, v) {
+  picks[q] = v;
+  document.querySelectorAll(`.d[data-q="${q}"] .opt`).forEach(o => o.setAttribute('aria-checked', o.dataset.v === v));
+  summary();
+}
+function recs() { qs.forEach(d => pick(d.dataset.q, d.querySelector('.opt[data-rec]').dataset.v)); }
+function summary() {
+  const changed = qs.filter(d => picks[d.dataset.q] !== d.querySelector('.opt[data-rec]').dataset.v);
+  document.getElementById('sum').textContent = changed.length ? `${changed.length} of ${qs.length} differ from the recommendation: ${changed.map(d => d.querySelector('.k').textContent).join(', ')}` : `Every recommendation (${qs.length} decisions)`;
+}
+qs.forEach(d => d.querySelectorAll('.opt').forEach(o => { o.setAttribute('role', 'radio'); o.addEventListener('click', () => pick(d.dataset.q, o.dataset.v)); }));
+document.getElementById('allrec').addEventListener('click', recs);
+document.getElementById('send').addEventListener('click', () => {
+  const value = qs.map(d => `${d.querySelector('.k').textContent}:${picks[d.dataset.q]}`).join(' ');
+  const text = qs.map(d => `${d.querySelector('.k').textContent}. ${d.querySelector('h3').childNodes[1].textContent.trim()}: ${d.querySelector(`.opt[data-v="${picks[d.dataset.q]}"] > b`).childNodes[0].textContent.trim()}`).join('\n');
+  if (window.fleet && fleet.choose) fleet.choose(value, text);
+  document.getElementById('sum').textContent = 'Picks ready: send them from the bar below the page.';
+});
+recs();
+document.querySelectorAll("[data-t]").forEach(x => x.setAttribute("aria-pressed", x.dataset.t === document.documentElement.dataset.theme));
+</script>
+</body>
+</html>
