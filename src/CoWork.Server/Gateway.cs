@@ -47,6 +47,8 @@ public sealed class Gateway
     public static void Map(WebApplication app)
     {
         app.MapPost("/gateway/v1/chat/completions", (HttpContext ctx, Gateway g) => g.Chat(ctx));
+        app.MapPost("/gateway/v1/messages", (HttpContext ctx, Gateway g) => g.Messages(ctx));                    // with ?beta=true, as Claude Code calls it
+        app.MapPost("/gateway/v1/messages/count_tokens", (HttpContext ctx, Gateway g) => g.CountTokens(ctx));
         app.MapGet("/gateway/v1/models", (HttpContext ctx, Gateway g) => g.Models(ctx));
     }
 
@@ -82,14 +84,17 @@ public sealed class Gateway
         return ThreadTokens.Find(c, Tokens.Hash(token));
     }
 
-    private static IResult Refuse(int status, string message) => Results.Json(new { error = new { message, type = "cowork_gateway" } }, statusCode: status);
-
     private IResult Models(HttpContext ctx)
     {
-        if (Caller(ctx) is not { } t) return Refuse(401, "This gateway takes a sandbox's thread token as its API key.");
+        if (Caller(ctx) is not { } t) return Refuse(GatewayApis.OpenAiChat, 401, "This gateway takes a sandbox's thread token as its API key.");
         string? model;
         using (var c = _db.Open()) model = ModelProviders.ForAgent(c, t.AgentId).Model;
-        return Results.Ok(new { @object = "list", data = model is null ? Array.Empty<object>() : new object[] { new { id = model, @object = "model", owned_by = "cowork" } } });
+        // one list that reads as OpenAI's (object, owned_by) and as Anthropic's (type, display_name, has_more)
+        return Results.Ok(new
+        {
+            @object = "list", has_more = false, first_id = model, last_id = model,
+            data = model is null ? Array.Empty<object>() : new object[] { new { id = model, @object = "model", type = "model", display_name = model, owned_by = "cowork" } },
+        });
     }
 
     /// <summary>Where a thread's agent's calls go: its provider's kind and how to reach it, or why they can't go anywhere (and the status).</summary>
@@ -116,59 +121,72 @@ public sealed class Gateway
         catch (ModelProviderException e) { return (null, 503, e.Message); }
     }
 
-    private async Task Chat(HttpContext ctx)
+    private Task Chat(HttpContext ctx) => Call(ctx, GatewayApis.OpenAiChat, "chat/completions", counted: true);
+    private Task Messages(HttpContext ctx) => Call(ctx, GatewayApis.AnthropicMessages, "messages", counted: true);
+    /// <summary>Counting tokens costs nothing: it's forwarded, but neither held by the budget nor counted.</summary>
+    private Task CountTokens(HttpContext ctx) => Call(ctx, GatewayApis.AnthropicMessages, "messages/count_tokens", counted: false);
+
+    /// <summary>A refusal in the shape of the API the call came in, so the harness shows its words: OpenAI's <c>{"error":{"message"}}</c>, or
+    /// Anthropic's <c>{"type":"error","error":{"type","message"}}</c>.</summary>
+    private static IResult Refuse(string api, int status, string message, string? type = null) => api == GatewayApis.AnthropicMessages
+        ? Results.Json(new { type = "error", error = new { type = type ?? status switch { 401 => "authentication_error", 400 => "invalid_request_error", _ => "api_error" }, message } }, statusCode: status)
+        : Results.Json(new { error = new { message, type = type ?? "cowork_gateway", code = type } }, statusCode: status);
+
+    /// <summary>One model call: the thread token, the project's budget (for a call that's counted), the agent's provider, then the call forwarded
+    /// through its kind, its answer streamed back as it arrives, and what it used recorded against the thread.</summary>
+    private async Task Call(HttpContext ctx, string api, string path, bool counted)
     {
         var ct = ctx.RequestAborted;
-        if (Caller(ctx) is not { } t) { await Refuse(401, "This gateway takes a sandbox's thread token as its API key.").ExecuteAsync(ctx); return; }
+        if (Caller(ctx) is not { } t) { await Refuse(api, 401, "This gateway takes a sandbox's thread token as its API key.").ExecuteAsync(ctx); return; }
         JsonObject body;
         try { body = (await JsonNode.ParseAsync(ctx.Request.Body, cancellationToken: ct))!.AsObject(); }
-        catch { await Refuse(400, "The body isn't a chat completion request.").ExecuteAsync(ctx); return; }
+        catch { await Refuse(api, 400, api == GatewayApis.AnthropicMessages ? "The body isn't a messages request." : "The body isn't a chat completion request.").ExecuteAsync(ctx); return; }
         // the project's budget, before the call: a thread or a month at its cap gets no more model calls, and the thread says why
-        if (t.ProjectId is { } project)
+        if (counted && t.ProjectId is { } project)
         {
             Budgets.Reached? reached;
             using (var c = _db.Open()) reached = Budgets.Check(c, t.ThreadId, project, Db.Now());
             if (reached is not null)
             {
                 RecordReached(t, project, reached);
-                await Results.Json(new { error = new { message = reached.Text, type = "budget_exceeded", code = "budget_exceeded" } }, statusCode: 402).ExecuteAsync(ctx);
+                await Refuse(api, 402, reached.Text, "budget_exceeded").ExecuteAsync(ctx);
                 return;
             }
         }
-        var (up, status, why) = await Resolve(t, GatewayApis.OpenAiChat, ct);
-        if (up is null) { await Refuse(status, why!).ExecuteAsync(ctx); return; }
+        var (up, status, why) = await Resolve(t, api, ct);
+        if (up is null) { await Refuse(api, status, why!).ExecuteAsync(ctx); return; }
 
         var stream = body["stream"] is JsonValue sv && sv.TryGetValue<bool>(out var st) && st;
-        if (stream)
+        if (stream && api == GatewayApis.OpenAiChat)
         {
-            // ask for the usage in the last chunk, so the call can be counted
+            // ask for the usage in the last chunk, so the call can be counted (Anthropic's stream always carries it)
             var opts = body["stream_options"] as JsonObject ?? new JsonObject();
             opts["include_usage"] = true; body["stream_options"] = opts;
         }
         var model = (string?)body["model"];
-        using var req = up.Kind.Forward(up.Access, new GatewayCall(GatewayApis.OpenAiChat, "chat/completions", "", body, ctx.Request.Headers));
+        using var req = up.Kind.Forward(up.Access, new GatewayCall(api, path, ctx.Request.QueryString.Value ?? "", body, ctx.Request.Headers));
 
         HttpResponseMessage res;
         try { res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct); }
-        catch (Exception e) when (e is not OperationCanceledException) { await Refuse(502, "The model provider couldn't be reached: " + e.Message).ExecuteAsync(ctx); return; }
+        catch (Exception e) when (e is not OperationCanceledException) { await Refuse(api, 502, "The model provider couldn't be reached: " + e.Message).ExecuteAsync(ctx); return; }
         using (res)
         {
             ctx.Response.StatusCode = (int)res.StatusCode;
             ctx.Response.ContentType = res.Content.Headers.ContentType?.ToString() ?? (stream ? "text/event-stream" : "application/json");
             ctx.Response.Headers.CacheControl = "no-cache";
-            JsonNode? usage = null;
+            var usage = new Usage();
             await using var from = await res.Content.ReadAsStreamAsync(ct);
             if (stream && res.IsSuccessStatusCode)
             {
-                // pass the server-sent events through line by line as they arrive, and keep the last usage seen
+                // pass the server-sent events through line by line as they arrive, and keep the usage they carry
                 using var reader = new StreamReader(from, Encoding.UTF8);
                 string? line;
                 while ((line = await reader.ReadLineAsync(ct)) is not null)
                 {
                     await ctx.Response.WriteAsync(line + "\n", ct);
                     if (line.Length == 0) await ctx.Response.Body.FlushAsync(ct);
-                    else if (line.StartsWith("data:") && line.Contains("\"usage\""))
-                        try { if (JsonNode.Parse(line[5..].Trim())?["usage"] is JsonObject u) usage = u; } catch { /* not JSON: pass it on */ }
+                    else if (counted && line.StartsWith("data:") && line.Contains("\"usage\""))
+                        try { usage.From(api, JsonNode.Parse(line[5..].Trim())); } catch { /* not JSON: pass it on */ }
                 }
                 await ctx.Response.Body.FlushAsync(ct);
             }
@@ -176,12 +194,41 @@ public sealed class Gateway
             {
                 using var ms = new MemoryStream();
                 await from.CopyToAsync(ms, ct);
-                if (res.IsSuccessStatusCode) try { usage = JsonNode.Parse(ms.ToArray())?["usage"]; } catch { }
+                if (counted && res.IsSuccessStatusCode) try { usage.From(api, JsonNode.Parse(ms.ToArray())); } catch { }
                 ms.Position = 0;
                 await ms.CopyToAsync(ctx.Response.Body, ct);
             }
-            if (res.IsSuccessStatusCode) Record(t, up.ProviderId, model, usage);
-            else _log.LogWarning("the model provider said {Status} for thread {Thread}", (int)res.StatusCode, t.ThreadId);
+            if (!res.IsSuccessStatusCode) _log.LogWarning("the model provider said {Status} for thread {Thread}", (int)res.StatusCode, t.ThreadId);
+            else if (counted) Record(t, up.ProviderId, model, usage);
+        }
+    }
+
+    /// <summary>
+    /// What one call used, from what the provider said. OpenAI's chat API says it once, in <c>usage</c> (the last chunk of a stream). Anthropic's
+    /// messages API says the input in <c>message_start</c> and the output so far in each <c>message_delta</c> (or both in <c>usage</c> when it
+    /// isn't streamed); cache reads and writes count as prompt tokens. Anthropic reports no cost: token caps hold it.
+    /// </summary>
+    private sealed class Usage
+    {
+        public long? Prompt, Completion, Total;
+        public double? Cost;
+
+        static long? Num(JsonNode? n, string k) => n?[k] is JsonValue v && v.TryGetValue<long>(out var x) ? x : null;
+
+        public void From(string api, JsonNode? data)
+        {
+            if (api == GatewayApis.OpenAiChat)
+            {
+                if (data?["usage"] is not JsonObject u) return;
+                Prompt = Num(u, "prompt_tokens"); Completion = Num(u, "completion_tokens"); Total = Num(u, "total_tokens");
+                Cost = u["cost"] is JsonValue cv && cv.TryGetValue<double>(out var d) ? d : null;
+                return;
+            }
+            var a = data?["type"]?.GetValue<string>() == "message_start" ? data["message"]?["usage"] : data?["usage"];
+            if (a is not JsonObject au) return;
+            long? input = Num(au, "input_tokens"), created = Num(au, "cache_creation_input_tokens"), read = Num(au, "cache_read_input_tokens");
+            if (input is not null || created is not null || read is not null) Prompt = (input ?? 0) + (created ?? 0) + (read ?? 0);
+            if (Num(au, "output_tokens") is { } output) Completion = output;
         }
     }
 
@@ -208,10 +255,9 @@ public sealed class Gateway
     }
 
     /// <summary>One call, counted against the thread and the turn it belongs to (the one in flight, else the thread's last), for whoever asked.</summary>
-    private void Record(ThreadTokenRow t, long providerId, string? model, JsonNode? usage)
+    private void Record(ThreadTokenRow t, long providerId, string? model, Usage usage)
     {
-        long? Num(string k) => usage?[k] is JsonValue v && v.TryGetValue<long>(out var n) ? n : null;
-        double? cost = usage?["cost"] is JsonValue cv && cv.TryGetValue<double>(out var d) ? d : null;
+        var total = usage.Total ?? (usage.Prompt is null && usage.Completion is null ? null : (usage.Prompt ?? 0) + (usage.Completion ?? 0));
         try
         {
             _store.Append(ctx =>
@@ -223,7 +269,7 @@ public sealed class Gateway
                 return new[] { new NewEvent($"thread-{t.ThreadId}", "ModelUsageRecorded", new
                 {
                     agentId = t.AgentId, sandboxId = t.SandboxId, projectId = t.ProjectId, providerId, model,
-                    promptTokens = Num("prompt_tokens"), completionTokens = Num("completion_tokens"), totalTokens = Num("total_tokens"), cost,
+                    promptTokens = usage.Prompt, completionTokens = usage.Completion, totalTokens = total, cost = usage.Cost,
                 }, t.AgentId, turn.Behalf, turn.Turn ?? "between-turns") };
             });
         }
