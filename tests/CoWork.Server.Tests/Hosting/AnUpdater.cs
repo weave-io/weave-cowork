@@ -32,6 +32,7 @@ public sealed class AnUpdater(TestApp app)
     });
     public Task<JsonElement> Main(int behind, int passed, string? newest = Next) => Report(new { report = "main", behind, passed, newest });
     public Task<JsonElement> Started(string to = Next) => Report(new { report = "started", from = Running, to, step = "Building the new version" });
+    public Task<JsonElement> Step(string step, int? number, int? of, string to = Next) => Report(new { report = "step", from = Running, to, step, number, of });
     public Task<JsonElement> Updated(string to = Next) => Report(new { report = "updated", from = Running, to, took = 240 });
     public Task<JsonElement> Failed(string to = Next, string output = "tar (child): bzip2: Cannot exec: No such file or directory") =>
         Report(new { report = "failed", from = Running, to, step = "Building the sandbox image", output, wentBack = false, healthy = true });

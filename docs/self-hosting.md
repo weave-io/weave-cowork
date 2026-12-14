@@ -202,14 +202,16 @@ A commit that failed to build or to come up isn't tried again; the next commit o
 
 Each run also tells the server what it did, and admins see it under **Updates** in the server menu: how the updater is
 set up, how far behind main the server is, each update that started, worked or failed (with the step and the last lines
-of its output), and a bar across the app while updates fail. It reports with the token the server writes to
+of its output), the step a running update is on (web app, server and runner, sandbox image, gVisor, then the switch to
+the new version: "step 2 of 5", and since when), and a bar across the app while updates fail. It reports with the token the server writes to
 `data/updater.token` (readable only by the server's user), to `http://127.0.0.1:5880/api/hosting/updates`. A failure is
 reported only after going back, so it lands in the database the server went back to. A report that can't be sent never
 stops an update.
 
 `auto-update` runs a copy of the script as it was when the run started, so the update that brings reporting to a host
 still runs the old copy and reports nothing; the first reports come from the next run, within 5 minutes. Until then,
-Updates says "No updater reports to this server".
+Updates says "No updater reports to this server". In the same way, an update's steps show from the update after the one
+that brings them.
 
 To go back by hand, to any commit:
 

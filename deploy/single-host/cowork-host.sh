@@ -125,19 +125,24 @@ EOF
   systemctl --user daemon-reload
 }
 
+# Each build step says "== [n/4] …" as it starts; an update reports each to the server as the build reaches it (follow_build).
+BUILD_STEPS=4
+build_says() { say "[$1/$BUILD_STEPS] $2"; }   # build_says <n> <what the step does>
+
 build() {
   need_packages
-  say "Building the web app, the server and the runner from $REPO"
+  build_says 1 "Building the web app from $REPO"
   (cd "$REPO/web" && bun install --frozen-lockfile >/dev/null && bun run build >/dev/null)
+  build_says 2 "Building the server and the runner"
   rm -rf "$DATA/app.new" "$DATA/runner.new"
   dotnet publish "$REPO/src/CoWork.Server/CoWork.Server.csproj" -c Release -o "$DATA/app.new" --nologo -v quiet
   dotnet publish "$REPO/src/CoWork.Runner/CoWork.Runner.csproj" -c Release -r linux-x64 --self-contained true \
     -p:PublishSingleFile=true -o "$DATA/runner.new" --nologo -v quiet
   git -C "$REPO" rev-parse HEAD > "$DATA/app.new/.cowork-commit" 2>/dev/null || true   # which commit this build is
-  say "Building the sandbox image (OpenCode 2.4.1 from npm, checked)"
+  build_says 3 "Building the sandbox image (OpenCode 2.4.1 from npm, checked)"
   "$REPO/deploy/sandbox/build.sh"
   "$REPO/deploy/sandbox/fetch-opencode.sh" "$HOME/.local/bin/opencode"   # the host's own copy, for copilot-login
-  say "Installing gVisor (runsc), which the pool runs sandboxes under"
+  build_says 4 "Installing gVisor (runsc), which the pool runs sandboxes under"
   "$REPO/deploy/sandbox/fetch-gvisor.sh" "$HOME/.local/bin"
   # Only a build that got this far takes the running one's place: one that failed above leaves it where it runs from.
   rm -rf "$DATA/app.prev" "$DATA/runner.prev"   # the build before this one stays, for auto-update to go back to
@@ -440,9 +445,37 @@ report_failed() {   # report_failed <from> <to> <step> <output> <went back: true
   report report=failed from="$1" to="$2" step="$3" output="$4" wentBack:="$5" healthy:="$6"
 }
 
+step_name() {   # step_name <a build's "== …" line> → the step, as Updates shows it: "Building the sandbox image"
+  sed -e 's/^== //' -e 's/^\[[0-9]*\/[0-9]*\] //' -e 's/ (.*//' -e 's/ from \/.*//' <<<"$1"
+}
+
 build_step() {   # the build step a build's output got to, from its "== …" lines: "Building the sandbox image"
-  local step; step="$(grep '^== ' "$1" 2>/dev/null | tail -1 | sed -e 's/^== //' -e 's/ (.*//' -e 's/ from \/.*//')" || true
-  echo "${step:-Building the new version}"
+  local line; line="$(grep '^== ' "$1" 2>/dev/null | tail -1)" || true
+  if [ -n "$line" ]; then step_name "$line"; else echo "Building the new version"; fi
+}
+
+build_steps() {   # build_steps <build output> → how many steps that build has (its "== [n/N]" lines say), or nothing
+  grep -o '^== \[[0-9]*/[0-9]*\]' "$1" 2>/dev/null | tail -1 | sed 's/.*\///; s/\]//' || true
+}
+
+report_step() {   # report_step <from> <to> <step> [<number> <of>]: the update reached that step
+  if [ -n "${4:-}" ]; then report report=step from="$1" to="$2" step="$3" number:="$4" of:="$5"
+  else report report=step from="$1" to="$2" step="$3"; fi
+}
+
+# Copies a build's output (on stdin) to stdout and to <log>, and reports each step to the server as the build reaches it: "== [2/4] …" is
+# step 2 of 5, the switch to the new version being the last. Never fails, so the build's own exit status is the pipeline's.
+follow_build() {   # follow_build <from> <to> <log>
+  local line n of
+  : > "$3"
+  while IFS= read -r line || [ -n "$line" ]; do
+    printf '%s\n' "$line"; printf '%s\n' "$line" >> "$3"
+    if [[ $line =~ ^==\ \[([0-9]+)/([0-9]+)\]\  ]]; then
+      n="${BASH_REMATCH[1]}"; of="${BASH_REMATCH[2]}"
+      report_step "$1" "$2" "$(step_name "$line")" "$n" "$((of + 1))"
+    fi
+  done
+  return 0
 }
 
 # Main often moves on before its checks finish, and CI checks only the last commit of each push (a rebase merge pushes
@@ -503,11 +536,11 @@ roll_back() {   # roll_back <commit> <backup>: that commit's build and the datab
 # the build has finished: a build that fails leaves both alone. The backup is taken with the server stopped, right before the
 # switch, so going back to it loses nothing the old server wrote.
 update_to() {   # update_to <from> <to>
-  local from="$1" to="$2" backup built=0 started=$SECONDS output healthy=false
+  local from="$1" to="$2" backup built=0 started=$SECONDS output healthy=false steps
   backup="$(date -u +%Y%m%dT%H%M%SZ)-${from:0:7}"
   update_log "Updating from ${from:0:7} to ${to:0:7}"
   report report=started from="$from" to="$to" step="Building the new version"
-  build_commit "$to" 2>&1 | tee "$DATA/update-build.log" || built=$?
+  build_commit "$to" 2>&1 | follow_build "$from" "$to" "$DATA/update-build.log" || built=$?
   if [ "$built" -ne 0 ]; then
     put_back_build "$from"
     echo "$to" > "$DATA/update-failed"   # not tried again: the next commit on main is
@@ -515,6 +548,9 @@ update_to() {   # update_to <from> <to>
     report_failed "$from" "$to" "$(build_step "$DATA/update-build.log")" "$(tail -n 40 "$DATA/update-build.log")" false true
     return 1
   fi
+  # The last step the server hears of: once it stops for the switch it can't take reports, and the next it hears is updated or failed.
+  steps="$(build_steps "$DATA/update-build.log")"
+  report_step "$from" "$to" "Switching to the new version" ${steps:+"$((steps + 1))" "$((steps + 1))"}
   if ! { systemctl --user stop cowork-server.service && backup_db "$backup"; }; then
     put_back_build "$from"
     restart_server || true

@@ -18,6 +18,10 @@ public static class UpdaterProtocol
     public const string Main = "main";
     /// <summary>An update started: <see cref="UpdateReport.From"/>, <see cref="UpdateReport.To"/>, <see cref="UpdateReport.Step"/>.</summary>
     public const string Started = "started";
+    /// <summary>An update reached a step: <see cref="UpdateReport.From"/>, <see cref="UpdateReport.To"/>, <see cref="UpdateReport.Step"/>, and when
+    /// the updater knows them, its <see cref="UpdateReport.Number"/> out of <see cref="UpdateReport.Of"/>. Sent as each step starts; the last
+    /// one before the server stops for the switch is the last it hears before <see cref="Updated"/> or <see cref="Failed"/>.</summary>
+    public const string Step = "step";
     /// <summary>The server was updated and is healthy: <see cref="UpdateReport.From"/>, <see cref="UpdateReport.To"/>, <see cref="UpdateReport.Took"/>.</summary>
     public const string Updated = "updated";
     /// <summary>An update failed: the step, the last lines of its output, whether it went back and whether the server is healthy. Sent after the
@@ -34,6 +38,8 @@ public sealed record UpdateReport(
     string? TurnOnCommand = null, string? LogsCommand = null,
     // main
     int? Behind = null, int? Passed = null, string? Newest = null,
-    // started, updated, failed
+    // started, step, updated, failed
     string? From = null, string? To = null, string? Step = null, int? Took = null,
-    string? Output = null, bool? WentBack = null, bool? Healthy = null);
+    string? Output = null, bool? WentBack = null, bool? Healthy = null,
+    // step: its number out of how many (1 of 5)
+    int? Number = null, int? Of = null);

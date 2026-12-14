@@ -4,7 +4,7 @@
 
 model {
   updater = external 'Updater' {
-    description "whatever replaces the server's build with a newer one: the single-host script's auto-update (deploy/single-host/cowork-host.sh) follows main, builds, restarts and goes back when the new build isn't healthy; never the server itself"
+    description "whatever replaces the server's build with a newer one: the single-host script's auto-update (deploy/single-host/cowork-host.sh) follows main, builds (reporting each of its steps as it reaches it), restarts and goes back when the new build isn't healthy; never the server itself"
   }
 
   extend cowork {
@@ -23,7 +23,7 @@ model {
       }
       reportUpdate = part 'Report update' {
         #command
-        description 'what an updater did: UpdateStarted (from, to, step), ServerUpdated (from, to, took), UpdateFailed (from, to, step, the last 40 lines of its output, went back, healthy) (Hosting.Report)'
+        description 'what an updater did: UpdateStarted (from, to, step), UpdateStepReached (from, to, step, its number of how many) as each step starts, only when it moved on, ServerUpdated (from, to, took), UpdateFailed (from, to, step, the last 40 lines of its output, went back, healthy) (Hosting.Report)'
       }
       reportMain = part 'Report what main has' {
         #command
@@ -35,7 +35,7 @@ model {
       }
       updates = part 'Updates' {
         #projection
-        description 'admins: the version and since when, the updater and when it last reported, the state (up to date, behind, updating, failing, automatic updates off, no updater), recent updates (HostingProjection: hosting, hosting_updates; HostingApi.Updates)'
+        description 'admins: the version and since when, the updater and when it last reported, the state (up to date, behind, updating with its step, number of how many and since when, failing, automatic updates off, no updater), recent updates (HostingProjection: hosting, hosting_updates; HostingApi.Updates)'
       }
       trouble = part 'Update trouble' {
         #projection
@@ -59,8 +59,9 @@ model {
     technology 'HTTP POST /api/hosting/updates with the updater token; UpdateReport (CoWork.Contracts/UpdaterProtocol.cs)'
     description '''
       setup { updater, machine, follows, everyMinutes, automatic, turnOnCommand, logsCommand }, main { behind, passed, newest },
-      started { from, to, step }, updated { from, to, took }, failed { from, to, step, output, wentBack, healthy }.
-      A failure is sent after the updater has gone back, so it lands in the database it restored. The updater says what it knows; the server
+      started { from, to, step }, step { from, to, step, number, of }, updated { from, to, took },
+      failed { from, to, step, output, wentBack, healthy }. A step is sent as it starts; the last is the one before the server stops for the
+      switch, so the next the server hears is updated or failed. A failure is sent after the updater has gone back, so it lands in the database it restored. The updater says what it knows; the server
       names no git host. Anything without the token gets 401.
     '''
   }
@@ -68,7 +69,7 @@ model {
   cowork.hosting.reportUpdate -> cowork.hosting.updaterToken 'is it the updater?'
   updater -> cowork.hosting.reportMain 'what main has, every run'
   updater -> cowork.hosting.reportSetUp 'how it is set up, every run and on auto-update on or off'
-  cowork.hosting.reportUpdate -> cowork.events 'UpdateStarted, ServerUpdated, UpdateFailed'
+  cowork.hosting.reportUpdate -> cowork.events 'UpdateStarted, UpdateStepReached, ServerUpdated, UpdateFailed'
   cowork.hosting.reportMain -> cowork.events 'NewerVersionsSeen'
   cowork.hosting.reportSetUp -> cowork.events 'UpdaterSetUp'
   cowork.hosting.startServer -> cowork.hosting.version 'which version is this?'

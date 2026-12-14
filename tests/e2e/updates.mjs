@@ -2,7 +2,8 @@
 // admin), through Dex. The updater is the real single-host script (deploy/single-host/cowork-host.sh), sourced in a scratch HOME whose data
 // folder is the scratch server's, with its build and its systemd stubbed: its reports go to the server with the token the server wrote.
 // The demo: Alex opens Updates: no updater reports → the script says how it's set up and that main has nothing newer: up to date → main moves:
-// 3 behind, 2 passed → an update starts: updating → its build fails twice, at the sandbox image: the bar appears for Alex by itself, with a dot on
+// 3 behind, 2 passed → an update starts and its build reaches its second step: updating, with the step it's on, its number out of how many
+// and since when → its build fails twice, at the sandbox image: the bar appears for Alex by itself, with a dot on
 // the server menu and on Updates, and Updates says why; Rosa sees no bar and no Updates, and is refused the view → an update works and
 // automatic updates are turned off: the bar goes, and Updates says how to turn them on. Screenshots of each, dark and light, and on a phone.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/updates.mjs
@@ -32,7 +33,7 @@ systemctl() { :; }
 ${commands}`], { env: { ...process.env, HOME: UPDATER_HOME, COWORK_HOST_REPO: `${UPDATER_HOME}/cowork`, COWORK_HOST_REPORT_URL: `${BASE}/api/hosting/updates` }, stdio: ['ignore', 'pipe', 'pipe'] }).toString()
 }
 /** An update whose build fails at the sandbox image, as on the demo on 13 December 2026: update_to with the build stubbed. */
-const aFailingUpdate = (from, to) => updater(`build_commit() { printf '%s\\n' '== Building the web app, the server and the runner from ~/cowork' '== Building the sandbox image (OpenCode 2.4.1 from npm, checked)' '$ deploy/sandbox/fetch-gvisor.sh' 'tar (child): bzip2: Cannot exec: No such file or directory' 'tar: Child returned status 2' 'tar: Error is not recoverable: exiting now'; return 1; }
+const aFailingUpdate = (from, to) => updater(`build_commit() { printf '%s\\n' '== [1/4] Building the web app from ~/cowork' '== [2/4] Building the server and the runner' '== [3/4] Building the sandbox image (OpenCode 2.4.1 from npm, checked)' '$ deploy/sandbox/fetch-gvisor.sh' 'tar (child): bzip2: Cannot exec: No such file or directory' 'tar: Child returned status 2' 'tar: Error is not recoverable: exiting now'; return 1; }
 update_to ${from} ${to} || true`)
 
 const browser = await launch()
@@ -96,9 +97,13 @@ try {
   expect(behind.includes('3 commits behind main') && behind.includes('2 passed their checks. Updating to 7aa31c4 within 5 minutes'), `behind main: "${behind}"`)
   await bothShow('behind', 'behind')
 
-  // --- an update starts (step 3, updating now) ---
+  // --- an update starts (step 3, updating now), and its build says its steps as it reaches them: the script reports each ---
   updater(`report report=started from=${running} to=${NEXT} step="Building the new version"`)
   expect((await stateOf(ad, 'updating')).includes('Updating to 4f2c9e1'), 'an update that started shows as updating, to the version it goes to')
+  updater(`printf '%s\\n' '' '== [1/4] Building the web app from ~/cowork' 'vite v6 building for production…' '' '== [2/4] Building the server and the runner' | follow_build ${running} ${NEXT} "$HOME/update-build.log" >/dev/null`)
+  await ad.waitForSelector('[data-testid=updates-state][data-state=updating]:has-text("step 2 of 5")')
+  const updating = await stateOf(ad, 'updating')
+  expect(updating.includes('Building the server and the runner (step 2 of 5) · started just now'), `the open Updates shows the step the build reached, its number out of how many, and since when: "${updating}"`)
   await bothShow('updating', 'updating')
   for (const p of [ad, al]) await p.keyboard.press('Escape')
 
