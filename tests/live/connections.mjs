@@ -4,7 +4,8 @@
 // page, and is back in Connections with "GitHub is connected" and what it reaches; Rosa, who isn't an admin, has no Connections in her menu.
 // The app's private key never reaches the event log. Then (slice 4) he connects the company's Linear the same way: the Linear stand-in
 // (tests/live/linear-standin.mjs), CoWork's OAuth application installed in the workspace, acting as itself; its client secret and the refresh
-// token Linear hands back never reach the event log either. Starts its own server (default port 5887) in ~/.cache/cowork-connections.
+// token Linear hands back never reach the event log either. As a lead of Checkout app he then gives the project Linear's Checkout team, read,
+// from the project settings' Tools card, and lets agents write to it; Rosa, a contributor, sees the card but can't change it. Starts its own server (default port 5887) in ~/.cache/cowork-connections.
 //   node tests/live/connections.mjs        (screenshots go to docs/screens/access-on-demand/)
 import { launch, person, expect, ok, setUp, ssoJoin, SSO_ENV } from './lib.mjs'
 import { startGitHubStandIn, seedRepository } from './github-standin.mjs'
@@ -94,6 +95,34 @@ try {
   expect(sql(`select count(*) from events where data like '%${CLIENT_SECRET}%' or data like '%lin_refresh_%' or data like '%lin_oauth_%'`)[0][0] === 0, "the application's secret and Linear's tokens are in no event")
   expect(sql("select count(*) from server_secrets where protected=1 and key in ('connection_kind_linear', 'connection_2')")[0][0] === 2, "the application's secret and the connection's refresh token are kept encrypted")
 
+  // a project's tools: Alex, a lead of Checkout app, gives it Linear's Checkout team, read; Rosa, a contributor, can't change it
+  await a.keyboard.press('Escape')
+  const rosaId = sql("select id from members where handle='rosa'")[0][0]
+  const project = await a.evaluate(async (rosa) => (await (await fetch('/api/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Checkout app', about: 'Cart, payment and refunds', memberIds: [rosa], folder: { kind: 'none' }, channels: [{ name: 'checkout-app', kind: 'text' }] }) })).json()).id, rosaId)
+  await a.goto(`${BASE}/p/${project}`); await a.waitForSelector('[data-testid=project-tools]')
+  await a.click('[data-testid=add-tool]'); await a.waitForSelector('[data-testid=tool-picker] [data-available-tool=LUM]')
+  expect(await a.locator('[data-testid=tool-picker] [data-available-tool]').count() === 6, "Add from Lumen Labs' connections lists the 6 teams the company's Linear reaches")
+  await shots(a, 'project-tools-picker')
+  await a.click('[data-testid=pick-tool-LUM]')
+  await a.waitForSelector('[data-tool="linear:LUM"] [data-testid=tool-level]:has-text("Read")')
+  expect(sql("select count(*) from events where type='ProjectToolAdded' and json_extract(data,'$.key')='LUM' and json_extract(data,'$.writes')=0")[0][0] === 1, "ProjectToolAdded: Linear's Checkout team, read")
+  expect((await a.textContent('[data-tool="linear:LUM"]')).includes("Lumen Labs' Linear · agents read it without asking, as CoWork"), 'the card says agents read it without asking, as CoWork')
+  await shots(a, 'project-tools')
+  await a.click('[data-tool="linear:LUM"] [data-testid=agents-may-write]'); await a.waitForSelector('[data-testid=tool-saved]')
+  expect(sql("select json_extract(data,'$.writes') from events where type='ProjectToolWritesChanged'")[0]?.[0] === 1, '"Agents may write" on: ProjectToolWritesChanged')
+  expect((await a.textContent('[data-testid=tools-foot]')).startsWith('Agents write to the Checkout team as CoWork without asking.'), 'the card says agents write to the Checkout team without asking')
+  await shots(a, 'project-tools-writes')
+  await a.click('[data-tool="linear:LUM"] [data-testid=agents-may-write]'); await a.waitForSelector('[data-tool="linear:LUM"] [data-testid=tool-level]:has-text("Read")')
+  await r.goto(`${BASE}/p/${project}`); await r.waitForSelector('[data-tool="linear:LUM"]')
+  expect(await r.locator('[data-tool="linear:LUM"] [data-testid=agents-may-write][disabled]').count() === 1 && await r.locator('[data-testid=tools-lead-only]').count() === 1,
+    "Rosa, a contributor, sees the project's tools but can't change them")
+  await shots(r, 'project-tools-rosa')
+
+  await a.goto(BASE); await a.waitForSelector('[data-channel=general]')
+  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-connections]')
+  await a.waitForSelector('[data-testid=connections-projects]:has-text("Linear\'s Checkout team")')
+  ok('Connections says Checkout app uses Linear\'s Checkout team')
   await a.setViewportSize({ width: 390, height: 844 }); await a.waitForTimeout(300)
   await shots(a, 'connections-connected-phone')
   ok('the dialog checked at phone width too')

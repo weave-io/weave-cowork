@@ -49,7 +49,7 @@ model {
         }
         standing = part 'Standing access' {
           #projection
-          description "the repositories a lead picked for the project, granted without asking: standing_access, built from Projects' WorkspaceAdded and WorkspaceRemoved (AccessProjection, inline)"
+          description "the repositories a lead picked for the project, granted without asking: standing_access, built from Projects' WorkspaceAdded and WorkspaceRemoved; and its tools (Linear's Checkout team: read, and write where Agents may write is on): standing_tools, built from Projects' ProjectToolAdded, ProjectToolWritesChanged and ProjectToolRemoved, and emptied of a removed connection's (AccessProjection, inline)"
         }
         perTask = part 'Access per task' {
           #projection
@@ -121,7 +121,7 @@ model {
   cowork.connections.access.requestAccess -> cowork.connections.access.standing "the project's own?"
   cowork.connections.access.requestAccess -> cowork.connections.connectionList.reach 'does a connection reach it?'
   cowork.connections.access.requestAccess -> cowork.events 'AccessRequested, AccessGranted, AccessRefused'
-  cowork.events.inlineProjections -> cowork.connections.access.standing "Projects' WorkspaceAdded, WorkspaceRemoved"
+  cowork.events.inlineProjections -> cowork.connections.access.standing "Projects' WorkspaceAdded, WorkspaceRemoved, ProjectToolAdded, ProjectToolWritesChanged, ProjectToolRemoved"
   cowork.events.inlineProjections -> cowork.connections.access.perTask 'AccessRequested, AccessGranted, AccessRefused, AccessEnded, ThreadResolved, ConnectionRemoved'
   cowork.events.inlineProjections -> cowork.connections.access.waiting 'PermissionRequested, PermissionGranted, PermissionDenied (about access)'
 

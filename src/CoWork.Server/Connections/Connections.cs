@@ -171,7 +171,8 @@ public static class Connections
         });
     }
 
-    /// <summary>The projects whose repositories a connection reaches: each project and those repositories (from Projects' WorkspaceAdded).</summary>
+    /// <summary>The projects using the company's connections: each project, the repositories a connection reaches (from Projects'
+    /// WorkspaceAdded), and its tools (Linear's Checkout team, from Projects' ProjectToolAdded).</summary>
     static IEnumerable<object> UsedBy(Microsoft.Data.Sqlite.SqliteConnection c, ConnectionKinds kinds, List<ConnectionRow> live) =>
         c.Query<(long Id, string Name)>("SELECT id, name FROM projects ORDER BY name")
             .Select(p => new
@@ -180,7 +181,10 @@ public static class Connections
                 resources = c.Query<string?>("SELECT url FROM workspaces WHERE project_id=@id AND kind='repository' ORDER BY id", new { id = p.Id })
                     .Select(GitAddress.Parse).OfType<GitAddress>()
                     .Where(a => kinds.ForGitHost(a.Host) is { } k && live.Any(l => l.Kind == k.Id && a.Path.StartsWith(l.Account + "/", StringComparison.OrdinalIgnoreCase)))
-                    .Select(a => a.Path).ToList(),
+                    .Select(a => a.Path)
+                    .Concat(ProjectTools.Of(c, p.Id).Select(t => (t, kind: live.FirstOrDefault(l => l.Id == t.ConnectionId) is { } l ? kinds.Find(l.Kind) : null))
+                        .Where(x => x.kind is not null).Select(x => $"{ProjectTools.Possessive(x.kind!.Name)} {x.t.Name} {x.kind.ResourceNoun.One}"))
+                    .ToList(),
             })
             .Where(p => p.resources.Count > 0);
 }

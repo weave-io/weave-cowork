@@ -9,7 +9,8 @@
 // connections, the connection kinds' interface with GitHub's app, and the Connections screen; access per task (request, standing access, the ask
 // through the Ask contract, decide, end) with cowork_find_resources and cowork_request_access; the credential broker, the git proxy, the runner's
 // insteadOf and a repository's "Start threads with it" (decision 10, git on demand: contexts/connections.c4, runners.c4, projects.c4).
-// Slice 4 so far: the MCP kind with Linear's specifics (contexts/connections.c4, outsideTools in cowork.c4).
+// Slice 4 so far: the MCP kind with Linear's specifics (contexts/connections.c4, outsideTools in cowork.c4), and a project's tools as
+// standing access (Project tools in contexts/projects.c4, standing_tools in contexts/connections.c4).
 // What's left is the rest of slice 4: the tool gateway (Linear first), and the pool's mirror behind the git proxy (decision 6, later).
 
 diff accessOnDemand 'Access on demand: a task asks for what it needs' {

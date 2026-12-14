@@ -223,6 +223,7 @@ CanvasFrames.Map(app);
 CanvasPackagesApi.Map(app);
 ProjectCanvases.Map(app);
 Connections.Map(app);
+ProjectTools.Map(app);
 GitProxy.Map(app);
 Api.Map(app);
 app.MapFallback(async ctx =>
