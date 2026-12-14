@@ -1,0 +1,24 @@
+<Project>
+  <!-- Which version a build is (Hosting, ideas/version-and-updates): the commit it was built from and that commit's date, as assembly
+       metadata that BuildVersion (CoWork.Contracts) reads. A build from a git checkout asks git. A build without one (the container
+       image) is given them: -p:CoWorkCommit=<commit> -p:CoWorkCommitDate=<ISO 8601>. On Windows git isn't asked: the SDK still puts the
+       commit into the informational version, and BuildVersion falls back to it, without a date. -->
+  <Target Name="CoWorkVersionFromGit" Condition="'$(CoWorkCommit)' == '' And !$([MSBuild]::IsOSPlatform('Windows'))">
+    <Exec Command="git log -1 --format=&quot;%25H %25cI&quot;" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+          IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_CoWorkGitLog" />
+      <Output TaskParameter="ExitCode" PropertyName="_CoWorkGitExit" />
+    </Exec>
+    <PropertyGroup Condition="'$(_CoWorkGitExit)' == '0' And $(_CoWorkGitLog.Contains(' '))">
+      <CoWorkCommit>$(_CoWorkGitLog.Split(' ')[0])</CoWorkCommit>
+      <CoWorkCommitDate>$(_CoWorkGitLog.Split(' ')[1])</CoWorkCommitDate>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="CoWorkVersion" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="CoWorkVersionFromGit">
+    <ItemGroup>
+      <AssemblyMetadata Include="CoWorkCommit" Value="$(CoWorkCommit)" Condition="'$(CoWorkCommit)' != ''" />
+      <AssemblyMetadata Include="CoWorkCommitDate" Value="$(CoWorkCommitDate)" Condition="'$(CoWorkCommitDate)' != ''" />
+    </ItemGroup>
+  </Target>
+</Project>
