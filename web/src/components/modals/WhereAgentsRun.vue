@@ -7,6 +7,8 @@ import { formatTime } from '@/lib/format'
 import { store, closeModal } from '../../store'
 import AppDialog from '../AppDialog.vue'
 import StatusDot from '../StatusDot.vue'
+import RunnerVersionLine from '../RunnerVersionLine.vue'
+import type { RunnerVersion } from '../../version'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorNote } from '@/components/ui/error-note'
@@ -15,9 +17,10 @@ import { Spinner } from '@/components/ui/spinner'
 // Where agents run: the machines people connected for their personal agents (a row per agent's runner) and the pools that start a sandbox per thread for team agents.
 // Admins add a pool here: a one-time code and the command to run on the pool's machine.
 interface Where {
-  runners: { agentId: number; handle: string; host: string | null; online: boolean; connected: boolean; owner: string | null }[]
+  // version: what its runner said it was when it last connected, beside the server's (null: it never connected)
+  runners: { agentId: number; handle: string; host: string | null; online: boolean; connected: boolean; owner: string | null; ownerId: number | null; version: RunnerVersion | null }[]
   pools: { id: number; name: string; host: string | null; slots: number; memoryMb: number | null; online: boolean; enrolled: boolean; busy: number; waiting: number
-    lastSeen: number | null; offlineSince: number | null
+    lastSeen: number | null; offlineSince: number | null; version: RunnerVersion | null
     sandboxes: { id: number; threadId: number; state: string; agent: string; channel: string | null; title: string | null; startedBy: string | null; waiting: number }[] }[]
 }
 const w = ref<Where | null>(null), error = ref('')
@@ -85,6 +88,7 @@ const memory = (mb: number | null) => mb == null ? '' : mb >= 1024 && mb % 1024 
             <span class="flex items-center gap-1.5 text-xs" :class="p.online ? 'text-running-text' : p.offlineSince ? 'text-idle-text' : 'text-muted'" data-testid="pool-state"><StatusDot :state="p.online ? 'online' : 'offline'" />{{ p.online ? 'online' : p.offlineSince ? offlineFor(p) : 'offline' }}</span>
             <span class="ml-auto text-[12.5px] text-muted" data-testid="pool-slots"><template v-if="p.offlineSince && p.lastSeen">last seen {{ formatTime(p.lastSeen) }} · </template>{{ p.offlineSince ? `${p.slots} slots` : `${p.busy} of ${p.slots} slots busy` }} · {{ memory(p.memoryMb) }} each<template v-if="p.waiting && !p.offlineSince"> · {{ p.waiting }} waiting</template></span>
           </div>
+          <RunnerVersionLine v-if="p.version" :version="p.version" :host="p.host" class="mt-1 pl-[26px]" />
           <ul v-if="p.sandboxes.length" class="m-0 mt-1.5 grid list-none gap-0.5 pl-[26px]">
             <li v-for="s in p.sandboxes" :key="s.id" class="flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted" :data-sandbox="s.id">
               <StatusDot :state="s.state === 'running' ? 'online' : s.waiting > 0 ? 'waiting' : 'offline'" /><b class="font-medium text-text">@{{ s.agent }}</b>
@@ -105,11 +109,14 @@ const memory = (mb: number | null) => mb == null ? '' : mb >= 1024 && mb % 1024 
       <h3 class="m-0 mb-1 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">Machines — {{ w.runners.length }}</h3>
       <EmptyState v-if="!w.runners.length" compact bordered title="No machines" description="Someone connects their machine for a personal agent of their own (Invite an agent)." />
       <ul class="m-0 list-none p-0" data-testid="runners">
-        <li v-for="r in w.runners" :key="r.agentId" class="flex items-center gap-2.5 border-b border-border py-2" :data-runner="r.handle">
-          <Server :size="15" class="text-muted" aria-hidden="true" />
-          <span class="font-medium">{{ r.host ?? 'not connected yet' }}</span>
-          <span class="text-xs text-muted">serves @{{ r.handle }} · {{ r.owner }}'s</span>
-          <span class="ml-auto flex items-center gap-1.5 text-xs text-muted"><StatusDot :state="r.online ? 'online' : 'offline'" />{{ r.online ? 'online' : r.connected ? 'offline' : 'never connected' }}</span>
+        <li v-for="r in w.runners" :key="r.agentId" class="border-b border-border py-2" :data-runner="r.handle">
+          <div class="flex items-center gap-2.5">
+            <Server :size="15" class="text-muted" aria-hidden="true" />
+            <span class="font-medium">{{ r.host ?? 'not connected yet' }}</span>
+            <span class="text-xs text-muted">serves @{{ r.handle }} · {{ r.owner }}'s</span>
+            <span class="ml-auto flex items-center gap-1.5 text-xs text-muted"><StatusDot :state="r.online ? 'online' : 'offline'" />{{ r.online ? 'online' : r.connected ? 'offline' : 'never connected' }}</span>
+          </div>
+          <RunnerVersionLine v-if="r.version" :version="r.version" :host="r.host" :owner="r.owner" :is-you="r.ownerId === store.meId" class="mt-1 pl-[25px]" />
         </li>
       </ul>
     </template>

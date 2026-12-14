@@ -5,6 +5,7 @@ import { store, closeModal, memberById } from '../../store'
 import AppDialog from '../AppDialog.vue'
 import StatusDot from '../StatusDot.vue'
 import AgentBadge from '../AgentBadge.vue'
+import RunnerVersionLine from '../RunnerVersionLine.vue'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorNote } from '@/components/ui/error-note'
@@ -31,6 +32,8 @@ const tone = (o: string) => o === 'failed' || o === 'interrupted' ? 'text-error-
         <span class="text-muted">{{ member?.placement === 'pool' ? 'team agent' : `owned by ${memberById(data.agent.ownerId ?? 0)?.displayName}` }}<template v-if="data.agent.host"> · runs on {{ data.agent.host }}</template></span>
         <span class="ml-auto text-muted"><b class="font-medium text-text" data-testid="total-turns">{{ data.totals.turns }}</b> turn{{ data.totals.turns === 1 ? '' : 's' }} · <b class="font-medium text-text">{{ data.totals.toolCalls }}</b> tool call{{ data.totals.toolCalls === 1 ? '' : 's' }} · <b class="font-medium" :class="data.totals.failed ? 'text-error-text' : 'text-text'" data-testid="total-failed">{{ data.totals.failed }}</b> failed</span>
       </div>
+      <!-- its runner's version, for its owner (who updates it) and admins: the same line Where agents run shows -->
+      <RunnerVersionLine v-if="data.runnerVersion" :version="data.runnerVersion" :host="data.agent.host" :owner="memberById(data.agent.ownerId ?? 0)?.displayName" :is-you="data.agent.ownerId === store.meId" class="-mt-2 mb-4" />
 
       <h3 class="m-0 mb-1 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">Busy in — {{ data.busy.length }}</h3>
       <EmptyState v-if="!data.busy.length" compact bordered title="Idle" description="It isn't working in any thread right now." class="mb-4" />

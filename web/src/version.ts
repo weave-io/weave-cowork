@@ -16,3 +16,38 @@ export function versionForReport(v: ServerVersion | null | undefined): string {
   if (!v?.commit) return 'CoWork, a build without a version'
   return v.date != null ? `CoWork ${day.format(new Date(v.date))} (${v.commit})` : `CoWork ${v.commit}`
 }
+
+// A runner's or a pool's version beside the server's (ideas/version-and-updates, decision 7): what it said when it last connected, and how it
+// stands beside the server's by the commit's date. The server compares; these say it in words.
+
+/** What the server says about a runner's version (Where agents run, an agent's activity). */
+export interface RunnerVersion {
+  commit: string | null; shortCommit: string | null; date: number | null
+  /** same, older, newer or different from the server's; unsaid: it doesn't say its version; null: the server knows no version of its own */
+  compared: 'same' | 'older' | 'newer' | 'different' | 'unsaid' | null
+  /** what it stops, when it's older: "Preview’s actions need a newer runner." */
+  stops: string | null
+}
+
+/** Runners and pools say their version from this day's builds on; one that doesn't is from before. */
+export const RUNNERS_SAY_THEIR_VERSION_SINCE = '15 Dec 2026'
+
+/** "Runner 2 Dec 2026 · 1b7d3e0 · older than the server"; "Runner from before 15 Dec 2026 · it doesn’t say its version". */
+export function runnerVersionLine(v: RunnerVersion): string {
+  if (v.compared === 'unsaid' || !v.shortCommit) return `Runner from before ${RUNNERS_SAY_THEIR_VERSION_SINCE} · it doesn’t say its version`
+  const label = `Runner ${versionLabel(v)}`
+  const beside = { same: 'same as the server', older: 'older than the server', newer: 'newer than the server', different: 'a different build from the server' }
+  return v.compared ? `${label} · ${beside[v.compared]}` : label
+}
+
+/** Whether the line is flagged: an older runner, or one that doesn't say its version (it's from before versions, so older too). */
+export const runnerVersionFlagged = (v: RunnerVersion) => v.compared === 'older' || v.compared === 'unsaid'
+
+/** What to do about a flagged runner, and what it stops when the server knows: "Preview’s actions need a newer runner. Rosa updates cowork-runner
+ * on rosa-laptop." Said to its owner, "Update cowork-runner on rosa-laptop." */
+export function runnerVersionAdvice(v: RunnerVersion, where: { host: string | null; owner?: string | null; isYou?: boolean }): string | null {
+  if (!runnerVersionFlagged(v)) return null
+  const on = where.host ? ` on ${where.host}` : ''
+  const todo = where.isYou || !where.owner ? `Update cowork-runner${on}.` : `${where.owner} updates cowork-runner${on}.`
+  return v.stops ? `${v.stops} ${todo}` : todo
+}
