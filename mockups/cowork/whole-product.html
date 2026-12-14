@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork, the whole product</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+:root {
+  --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --queued: #8b5cf6; --queued-text: #a78bfa;
+  --error: #ef4444; --error-text: #EF5E5F;
+  --hover: rgba(255,255,255,.045); --active: rgba(255,255,255,.08);
+  --t: 150ms cubic-bezier(.4,0,.2,1);
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+}
+:root[data-theme="light"] {
+  --main-bg: #F3F2EF; --panel-bg: #FFFFFF; --card-bg: #FFFFFF;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --queued: #7c3aed; --queued-text: #6d28d9;
+  --error: #dc2626; --error-text: #B92323;
+  --hover: rgba(26,25,24,.045); --active: rgba(26,25,24,.075);
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.bar { position: sticky; top: 0; z-index: 30; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1280px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; display: flex; gap: 8px; align-items: center; }
+.bar h1 .sub { color: var(--muted); font-weight: 400; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 3px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); cursor: pointer; transition: background var(--t), color var(--t); }
+.seg button[aria-pressed="true"] { background: var(--active); color: var(--text); font-weight: 500; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 22px 20px 80px; }
+.lede { max-width: 860px; margin: 0 0 18px; }
+.lede h2 { font-size: 22px; line-height: 1.3; font-weight: 600; margin: 0 0 8px; letter-spacing: -.01em; }
+.lede p { color: var(--muted); margin: 0 0 8px; }
+.lede b { color: var(--text); font-weight: 600; }
+
+/* legend + filters */
+.tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 6px 0 16px; font-size: 13px; color: var(--muted); }
+.lg { display: inline-flex; gap: 6px; align-items: center; }
+.sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.s-built { background: var(--running); } .s-flight { background: var(--complete); } .s-planned { background: var(--queued); }
+.s-proto { background: var(--idle); } .s-missing { background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.chipf { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.chipf[aria-pressed="true"] { background: var(--accent-dim); border-color: transparent; color: var(--accent-text); font-weight: 500; }
+
+/* map */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.area { text-align: left; border: 1px solid var(--border); background: var(--panel-bg); border-radius: 12px; padding: 14px 14px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 8px; transition: border-color var(--t), transform var(--t); min-width: 0; }
+.area:hover { border-color: var(--border-strong); }
+.area.sel { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.area .top { display: flex; align-items: center; gap: 8px; }
+.area .ic { width: 28px; height: 28px; border-radius: 8px; background: var(--accent-dim); color: var(--accent-text); display: grid; place-items: center; flex: none; }
+.area .nm { font-weight: 600; font-size: 14.5px; }
+.area .ln { color: var(--muted); font-size: 13px; }
+.area .strip { display: flex; height: 6px; border-radius: 99px; overflow: hidden; gap: 2px; }
+.area .strip span { display: block; height: 100%; }
+.area .ft { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+.pill { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 20px; white-space: nowrap; }
+.p-built { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
+.p-flight { color: var(--complete-text); background: color-mix(in srgb, var(--complete) 14%, transparent); }
+.p-planned { color: var(--queued-text); background: color-mix(in srgb, var(--queued) 16%, transparent); }
+.p-proto { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 16%, transparent); }
+.p-missing { color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); }
+.best { font-size: 12px; color: var(--muted); }
+.best b { color: var(--text); font-weight: 500; }
+.sect { font-size: 12.5px; font-weight: 500; color: var(--muted); margin: 26px 0 10px; display: flex; gap: 8px; align-items: center; }
+.sect::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+
+/* drawer */
+.scrim { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 40; opacity: 0; pointer-events: none; transition: opacity var(--t); }
+.scrim.on { opacity: 1; pointer-events: auto; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); background: var(--panel-bg); border-left: 1px solid var(--border); z-index: 41; transform: translateX(100%); transition: transform 220ms cubic-bezier(.4,0,.2,1); display: flex; flex-direction: column; box-shadow: var(--menu-shadow); }
+.drawer.on { transform: none; }
+.dh { display: flex; align-items: center; gap: 10px; padding: 0 12px 0 18px; height: 52px; border-bottom: 1px solid var(--border); flex: none; }
+.dh .t { font-weight: 600; font-size: 15px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xbtn { width: 30px; height: 30px; border: 0; background: none; border-radius: 8px; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+.xbtn:hover { background: var(--hover); color: var(--text); }
+.db { overflow: auto; padding: 16px 18px 40px; }
+.db h3 { font-size: 12.5px; font-weight: 500; color: var(--muted); margin: 20px 0 8px; }
+.db h3:first-child { margin-top: 0; }
+.db p { margin: 0 0 8px; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.list li { display: flex; gap: 10px; align-items: flex-start; padding: 6px 8px; border-radius: 8px; font-size: 13.5px; }
+.list li:hover { background: var(--hover); }
+.list li .pill { margin-left: auto; flex: none; }
+.list li .src { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.stand { display: flex; flex-direction: column; gap: 6px; }
+.stand div { font-size: 13.5px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.stand b { font-weight: 600; }
+.angle { border-left: 2px solid var(--accent); padding: 4px 0 4px 12px; font-size: 14px; }
+.sess { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--accent-dim); font-size: 13.5px; }
+.sess .dotw { width: 8px; height: 8px; border-radius: 50%; background: var(--running); flex: none; }
+@media (prefers-reduced-motion: no-preference) { .sess .dotw { animation: br 1.6s ease-in-out infinite; } @keyframes br { 50% { opacity: .35; } } }
+
+/* compared */
+.mx { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mxw { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-bg); }
+.mx th, .mx td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: center; white-space: nowrap; }
+.mx th { font-weight: 500; color: var(--muted); font-size: 12.5px; position: sticky; top: 0; background: var(--panel-bg); }
+.mx td:first-child, .mx th:first-child { text-align: left; position: sticky; left: 0; background: var(--panel-bg); z-index: 1; }
+.mx tr:last-child td { border-bottom: 0; }
+.mx tbody tr { cursor: pointer; }
+.mx tbody tr:hover td { background: color-mix(in srgb, var(--text) 3%, var(--panel-bg)); }
+.mx .cw { background: color-mix(in srgb, var(--accent) 7%, var(--panel-bg)); }
+.dots { display: inline-flex; gap: 3px; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 30%, transparent); display: block; }
+.dots i.f { background: var(--text); }
+.cw .dots i.f { background: var(--accent); }
+.cw .dots i.g { background: none; border: 1.5px dashed var(--accent); width: 8px; height: 8px; }
+.note { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
+
+/* order */
+.waves { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; }
+.wave { border: 1px solid var(--border); background: var(--panel-bg); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wave .wn { font-size: 12px; color: var(--muted); }
+.wave .wt { font-weight: 600; font-size: 14.5px; }
+.wave .wd { color: var(--muted); font-size: 13px; }
+.wave .demo { font-size: 13px; border-top: 1px solid var(--border); padding-top: 8px; margin-top: auto; }
+.wave .demo b { font-weight: 500; }
+.wa { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: 13.5px; cursor: pointer; border: 0; background: none; text-align: left; width: 100%; }
+.wa:hover { background: var(--hover); }
+.wa .k { margin-left: auto; }
+
+/* phone */
+@media (max-width: 860px) { .waves { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) {
+  .bar .in { padding: 10px 16px; }
+  .wrap { padding: 16px 16px 60px; }
+  .waves { grid-template-columns: 1fr; }
+  .grid { grid-template-columns: 1fr; }
+  .lede h2 { font-size: 19px; }
+  .bar h1 .sub { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="bar"><div class="in">
+  <h1>CoWork, the whole product <span class="sub">· 14 December 2026</span></h1>
+  <div class="seg" role="group" aria-label="View">
+    <button data-view="map" aria-pressed="true">Map</button>
+    <button data-view="compared" aria-pressed="false">Compared</button>
+    <button data-view="order" aria-pressed="false">Order</button>
+  </div>
+  <div class="seg" role="group" aria-label="Theme">
+    <button data-theme-btn="dark" aria-pressed="true">Dark</button>
+    <button data-theme-btn="light" aria-pressed="false">Light</button>
+  </div>
+</div></div>
+
+<main class="wrap">
+  <section class="lede">
+    <h2>A multiplayer Discord with GitHub and Linear built in, packaged for a company</h2>
+    <p>CoWork already does what none of the others do: <b>agents are members</b>, with their own identities, each thread is a harness session in its own sandbox, and asks go to whoever answers for the agent. The parts a team lives in every day are what's still thin: talking, tracking work, reviewing code, meeting, and everything a company's IT team asks for before saying yes.</p>
+    <p>The category exists now: <b>Slack Code</b> (August 2026) opens a channel per coding-agent task, <b>Vercel Board</b> (November 2026) lets agents claim tasks from a board, and <b>GitHub Agent HQ</b> tracks agents from several vendors. None is self-hosted, none runs the sandboxes, and none has chat, voice, work tracking and code in one product. Slack doesn't log an agent's individual actions or say who may prompt one; CoWork's "who answers approves" does.</p>
+    <p>This page maps <b>16 capability areas</b>. Five are built or already being worked on. Each of the other eleven has its own Fleet session, building a clickable prototype in CoWork's look and putting its unknowns to you. Click an area for what it takes.</p>
+  </section>
+
+  <div id="v-map">
+    <div class="tools">
+      <span class="lg"><span class="sw s-built"></span>Built</span>
+      <span class="lg"><span class="sw s-flight"></span>Being built or designed</span>
+      <span class="lg"><span class="sw s-planned"></span>Agreed or planned</span>
+      <span class="lg"><span class="sw s-proto"></span>Idea with a prototype</span>
+      <span class="lg"><span class="sw s-missing"></span>Missing</span>
+      <span style="flex:1"></span>
+      <button class="chipf" data-f="all" aria-pressed="true">All</button>
+      <button class="chipf" data-f="new" aria-pressed="false">New sessions</button>
+      <button class="chipf" data-f="have" aria-pressed="false">Underway</button>
+    </div>
+    <div id="grid-new-h" class="sect">Prototyped now, one Fleet session each</div>
+    <div class="grid" id="grid-new"></div>
+    <div id="grid-have-h" class="sect">Built, or already being worked on</div>
+    <div class="grid" id="grid-have"></div>
+  </div>
+
+  <div id="v-compared" hidden>
+    <div class="mxw"><table class="mx" id="mx"></table></div>
+    <p class="note">Filled dots: how far each product goes in the area (none, basic, strong, the best). For CoWork, the dashed dots show where it would get to once the area's prototype is agreed and built. Click a row for its detail. The research behind it, with sources, is in <code>ideas/sources/collaboration-landscape.md</code>.</p>
+  </div>
+
+  <div id="v-order" hidden>
+    <p class="lede" style="color:var(--muted)">A suggested order, so the product is usable by a real team as early as possible. Each wave ends with a demo sentence. Nothing here is decided: the prototypes are where you decide.</p>
+    <div class="waves" id="waves"></div>
+  </div>
+</main>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-labelledby="dt">
+  <div class="dh"><div class="t" id="dt"></div><button class="xbtn" id="dx" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="db" id="dbody"></div>
+</aside>
+
+<script>
+const ICONS = {
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+  bell: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 21h4"/>',
+  phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+  video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',
+  issue: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
+  pr: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-4"/><path d="M13 4l-2 2 2 2"/>',
+  bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  book: '<path d="M4 4h10a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M4 16a4 4 0 0 1 4-4h10"/>',
+  radar: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  box: '<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>',
+  doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>',
+  plug: '<path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v5"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
+  cube: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16M10 4v16"/>',
+  agent: '<rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 13h.01M15 13h.01"/>',
+};
+const ic = k => `<svg class="i" viewBox="0 0 24 24">${ICONS[k]}</svg>`;
+
+// status: built | flight | planned | proto | missing
+const AREAS = [
+  { id:'conversation', group:'new', icon:'chat', name:'Everyday conversation',
+    line:'Direct messages, reactions, edits, pins, saved items, reminders, forums, an activity inbox.',
+    best:'Slack, Discord', wave:1,
+    session:'CoWork: everyday conversation (prototype)', proto:'everyday-conversation.html',
+    today:[['Channels, threads, markdown, mentions','built'],['Mentions inbox, unread counts','built'],['Messages that are never lost (client ids)','built'],['Search with outcomes first','built'],['Direct and group messages, with people and agents','missing'],['Reactions, edits with history, pins, saved for later','missing'],['Reminders and scheduled sends','missing'],['Forum channels (posts with tags, sorted by activity)','missing'],['One activity inbox: mentions, asks, requests, replies','missing'],['Drafts that follow you, offline queue','proto']],
+    bar:['DMs and group DMs','Reactions and emoji','Edit and delete with history','Pins and bookmarks','Saved for later and reminders','Scheduled messages','Rich composer: formatting, files, code, snippets','Forum channels','Custom emoji and statuses'],
+    stands:[['Slack','Activity and "Later" views that turn messages into a to-do list; scheduled send.'],['Discord','Forum channels with required tags and a gallery view; a role hierarchy with per-channel overrides and "view server as role"; onboarding questions that hand out roles and channels.'],['Slack','Channel templates that arrive with canvases, lists and workflows as tabs.'],['Zulip','Every message has a topic, so a busy channel reads as a set of named conversations.']],
+    angle:'A DM with an agent is a thread with a harness session. Reactions are signals agents can act on (a ✅ resolves, a 👀 means "taking this"). "Save for later" and reminders work for agents too: an agent can set a reminder for Rosa that lands as a request.' },
+
+  { id:'clients', group:'new', icon:'bell', name:'Apps and notifications',
+    line:'Desktop and phone apps, push, presence, typing, notification rules, focus time.',
+    best:'Slack, Discord, Teams', wave:1,
+    session:'CoWork: apps, presence and notifications (prototype)', proto:'apps-and-notifications.html',
+    today:[['Web app, dark and light, ten themes','built'],['Unread counts and the mentions inbox','built'],['Web Push with the server\'s own keys','proto'],['Presence, typing, "agent working on 1 thread"','proto'],['Installable app (PWA) for phone and desktop','missing'],['Per-channel and per-thread notification rules','missing'],['Focus time and a quiet schedule','missing'],['Email digests for what you missed','missing'],['Speed budgets with tests','proto']],
+    bar:['Desktop app','Phone app','Push notifications','Presence and custom status','Typing indicators','Do not disturb and schedules','Per-channel notification settings','Email fallback'],
+    stands:[['Slack','Notification rules per channel and keyword; DND schedules; huddles from the phone.'],['Discord','Fast clients everywhere; presence with what you\'re doing; per-server notification overrides.'],['Linear','An inbox that is the notification centre, with snooze and keyboard triage.']],
+    angle:'An agent asking you something is the most urgent notification CoWork has: asks for you always get through, everything else waits for your focus time. Presence covers agents too: working, waiting on Rosa, asleep until mentioned.' },
+
+  { id:'meetings', group:'new', icon:'video', name:'Calls and meetings',
+    line:'Calls in any thread, camera and screen share, agents that listen and answer, notes afterwards.',
+    best:'Teams, Slack huddles, Discord', wave:1,
+    session:'CoWork: calls and meetings (prototype)', proto:'calls-and-meetings.html',
+    today:[['Voice channels on self-hosted LiveKit','built'],['Installer that runs LiveKit itself','missing'],['Calls in any thread, camera, screen share','proto'],['Agents in a call that answer by name','proto'],['Recording, captions, notes with times','proto'],['Scheduled meetings with an agenda thread','missing'],['A meeting\'s decisions and tasks filed afterwards','missing']],
+    bar:['Huddles from any channel','Video and screen share','Recording and transcripts','AI notes and action items','Scheduling and calendar','Breakout and stage rooms'],
+    stands:[['Slack','Huddles: one click in any channel or DM, with drawing on a shared screen and a notes canvas beside the call.'],['Teams','Intelligent recap with chapters and tasks; a Facilitator agent in the meeting; town halls for 100,000.'],['Discord','Always-on voice rooms you drop into; stage channels for talks.']],
+    angle:'A call in a thread puts the agent in the room: it hears the decision, takes the task, and its work shows on the canvas everyone in the call is looking at. Notes become tasks without anyone typing them.' },
+
+  { id:'work', group:'new', icon:'issue', name:'Work tracking, built in',
+    line:'Issues, cycles, projects, triage and boards, where people and agents take work.',
+    best:'Linear', wave:2,
+    session:'CoWork: work tracking built in (prototype)', proto:'work-tracking.html',
+    today:[['Tasks from mentions (an agent\'s work in a thread)','planned'],['Thread states and labels you can wait on','proto'],['A queue that team agents take tasks from','proto'],['Issues with states, priority, estimate, assignee','missing'],['Cycles, projects, milestones, initiatives','missing'],['Triage inbox, SLAs, intake from posts','missing'],['Boards, lists, roadmaps, saved views','missing'],['Import from and sync with Linear, Jira, GitHub Issues','missing']],
+    bar:['Issues with states, priority, labels, estimates','Sub-issues and relations','Projects and milestones','Cycles or sprints','Triage','Board, list and timeline views','Saved and shared views','Import from other trackers'],
+    stands:[['Linear','Keyboard-first issues; cycles that roll over; initiatives with health; triage that routes with AI and catches duplicates; SLAs; Asks from chat; Insights.'],['GitHub','Issues with sub-issues and issue types; Projects as tables and boards over issues and pull requests.'],['Jira','Configurable workflows per team, at enterprise scale.']],
+    angle:'An issue is where a conversation becomes work: every issue is also a thread, so an agent assigned to it has its harness session, its sandbox and its canvas already. Assigning an issue to an agent is "give work", and the task state machine (offered → working → waiting on an ask → done) is the issue\'s own state.' },
+
+  { id:'review', group:'new', icon:'pr', name:'Changes and reviews',
+    line:'Change requests from agents and people, diffs, inline review, checks and merge, with git built in.',
+    best:'GitHub', wave:2,
+    session:'CoWork: changes and reviews (prototype)', proto:'changes-and-reviews.html',
+    today:[['Changes canvas: the diff against the branch base','built'],['Git proxy: push to a connected git host, per task','built'],['Preview of the running app, with actions','built'],['Change requests with review, threads on lines, approve','missing'],['Checks on a change (tests, lint) shown on its thread','missing'],['Merge, merge queue, branch rules','missing'],['Repositories hosted by CoWork itself','missing'],['Code search across repositories','missing']],
+    bar:['Repositories and branches','Pull requests with inline review','Required reviewers and checks','CI runs and logs','Merge queue','Code search','Code owners','Releases'],
+    stands:[['GitHub','Pull requests with required checks and a merge queue; Copilot code review as an agent with skills and MCP; the coding agent works in a cloud sandbox that honours the organisation\'s firewall list.'],['Gerrit / Phabricator','Stacked changes reviewed one at a time.'],['Graphite','Stacks of small pull requests and a fast review inbox.']],
+    angle:'An agent\'s thread already has the workspace, the diff and the preview. A change request is the thread\'s outcome: reviewers comment on lines and the agent answers in the same harness session, with git hosting built in or any git host behind a connection.' },
+
+  { id:'automation', group:'new', icon:'bolt', name:'Automations and workflows',
+    line:'Agents that start themselves, schedules, triggers, webhooks in and out, CI that posts as itself.',
+    best:'Slack Workflow Builder, GitHub Actions', wave:2,
+    session:'CoWork: automations and workflows (prototype)', proto:'automations.html',
+    today:[['Agents start only when mentioned','built'],['Agents that start on a post or a schedule','proto'],['CI and deployments that post as themselves (OIDC)','proto'],['Incoming and outgoing webhooks','missing'],['A workflow builder: when, if, then','missing'],['Run history, failures, retries','missing']],
+    bar:['Triggers on events and schedules','No-code workflow builder','Incoming webhooks','Forms','Approvals as steps','Run history'],
+    stands:[['Slack','Workflow Builder: triggers, forms and steps from apps, with AI steps.'],['GitHub','Actions: any event in a repository runs a job, with logs and reruns.'],['Linear','Loops: agent runs triggered when a project, initiative or cycle changes, each a session you can resume.']],
+    angle:'In CoWork the step that does the work is usually an agent, so an automation is "whenever X, give this work to that agent", with its asks going to whoever answers for it. Event-sourced, every run is a stream you can replay.' },
+
+  { id:'knowledge', group:'new', icon:'book', name:'Knowledge and answers',
+    line:'Ask CoWork anything and get an answer with sources; decisions, a library, catch-up summaries.',
+    best:'Slack AI, Notion, Glean', wave:3,
+    session:'CoWork: knowledge and answers (prototype)', proto:'knowledge-and-answers.html',
+    today:[['Search: outcomes, threads, messages, as you\'re allowed','built'],['Outcomes when a thread is resolved','built'],['scribe and the library of decisions','proto'],['Answers with sources, as you\'re allowed to see','missing'],['Catch-up: "what happened in #checkout-app this week"','missing'],['Wiki-like spaces per project','missing']],
+    bar:['Search everything','AI answers with citations','Channel and thread recaps','Wiki or docs space','Decision log','Enterprise search across tools'],
+    stands:[['Slack','AI search answers, channel recaps and thread summaries, limited to what you can see.'],['Notion','Docs, wikis and databases in one place, with AI over them.'],['Glean','Search across every tool a company uses, respecting each tool\'s permissions.']],
+    angle:'Answers come from an agent that can only read what the person asking can read, and decisions are recorded as they happen (a resolved thread has an outcome). Writing documents together is its own session already; this area is about finding and remembering.' },
+
+  { id:'mission', group:'new', icon:'radar', name:'Agent mission control',
+    line:'Every agent\'s work in one place: who\'s doing what, waiting on whom, what it cost, how well it went.',
+    best:'GitHub Agent HQ, Linear agents', wave:2,
+    session:'CoWork: agent mission control (prototype)', proto:'mission-control.html',
+    today:[['Thread status dots and the live line','built'],['Budgets per project and per thread','built'],['An agent\'s activity on its profile','built'],['Where agents run (pools, sandboxes)','built'],['One board of all agents\' tasks across projects','missing'],['Asks waiting on you, across everything','missing'],['Cost and time per agent, project, person','missing'],['Quality: outcomes accepted, reverted, redone','missing'],['Pause, take over, hand back','missing']],
+    bar:['See all agent runs','Approve or stop runs','Usage and cost reports','Per-agent permissions','Audit of agent actions','Agent catalogue'],
+    stands:[['GitHub','Agent HQ and mission control: assign issues to Copilot, Claude, Codex and others, follow their sessions, set agent policy and audit centrally.'],['Linear','An agent is a delegate while a person stays the assignee; agent sessions show working, waiting for input, error, done; admins write versioned guidance for all agents.'],['Slack Code','Tagging a coding agent opens a channel per task with tabs for the plan, diffs and a live preview. Slack adds no rule on who may prompt the agent.']],
+    angle:'CoWork already knows each agent\'s tasks, asks, sandboxes, tokens and outcomes. Mission control is a view over what\'s there, and the place a lead runs a team of agents from.' },
+
+  { id:'admin', group:'new', icon:'shield', name:'Enterprise admin and compliance',
+    line:'SCIM, groups and roles, audit export, retention and legal hold, eDiscovery, DLP, your own keys.',
+    best:'Slack Enterprise, Teams', wave:3,
+    session:'CoWork: enterprise admin and compliance (prototype)', proto:'enterprise-admin.html',
+    today:[['Single sign-on (OIDC), invites, admins','built'],['Audit in plain sentences','built'],['Secrets encrypted with a key ring outside the database','built'],['SCIM provisioning and groups','missing'],['Custom roles and channel permissions','missing'],['Retention policies and legal hold','missing'],['eDiscovery export, audit to a SIEM','missing'],['Data loss prevention on posts and agent output','missing'],['Your own keys (KMS), data residency','missing'],['Admin analytics','missing']],
+    bar:['SAML/OIDC SSO and SCIM','Roles and permissions','Audit logs API','Retention and legal hold','eDiscovery export','DLP','Encryption key management','Data residency','Session and device policies','Compliance certifications'],
+    stands:[['Slack Enterprise','Audit logs API, legal holds, DLP, Enterprise Key Management, data residency, SCIM, org-wide policies.'],['Teams','Purview covers agents\' prompts and responses with audit, retention, eDiscovery and DLP.'],['Zulip','SAML, SCIM and compliance export in the free self-hosted edition.']],
+    angle:'Agents are the new risk. Besides what Slack offers, CoWork can show every outside call an agent made, for whom, through which connection, and hold or export an agent\'s whole harness session with the thread.' },
+
+  { id:'external', group:'new', icon:'globe', name:'Working with other organisations',
+    line:'Guests, shared channels between companies, and intake: requests from customers become work.',
+    best:'Slack Connect, Linear Asks', wave:3,
+    session:'CoWork: working with other organisations (prototype)', proto:'other-organisations.html',
+    today:[['Invite links for people','built'],['Guests limited to some channels and projects','missing'],['Shared channels between two CoWork servers','missing'],['Another company\'s agents in a shared channel','missing'],['Intake: forms, email or chat that become issues','missing']],
+    bar:['Single- and multi-channel guests','Shared channels between organisations','External people clearly marked','Intake forms','Customer requests linked to issues'],
+    stands:[['Slack','Slack Connect: a channel shared by up to 250 organisations, each keeping its own copy.'],['Teams','Shared channels where guests keep their home organisation\'s identity.'],['Linear','Asks: requests from Slack or email become triage issues; customer requests linked to issues.'],['Discord','Servers anyone can join with onboarding and roles.']],
+    angle:'Self-hosted servers need federation, not a shared cloud. Two CoWork servers can share a channel, each keeping its own data and policies; a guest\'s mention can\'t start an agent without a request to whoever answers for it.' },
+
+  { id:'operations', group:'new', icon:'box', name:'Packaged and operated',
+    line:'Editions, install anywhere, high availability, backup and restore, observability, a hosted option.',
+    best:'Mattermost, GitHub Enterprise Server', wave:3,
+    session:'CoWork: packaged and operated (prototype)', proto:'packaged-and-operated.html',
+    today:[['Single-host install that updates itself','built'],['The running version and its updates','flight'],['Docker and Podman compose','built'],['Postgres and more than one server node','missing'],['Kubernetes install (Helm), air-gapped install','missing'],['Backup, restore, disaster recovery','missing'],['Metrics, traces, health, alerts','missing'],['Editions, licences, a hosted CoWork','missing'],['Pinned and long-term-support versions','missing']],
+    bar:['One-line install','Kubernetes chart','High availability','Backup and restore','Monitoring and alerting','Air-gapped install','Long-term-support releases','Hosted (SaaS) option','Status page and SLA'],
+    stands:[['Mattermost','Air-gapped installs on classified networks, with self-hosted language models.'],['GitHub Enterprise Server','High availability, clustering and a built-in backup service.'],['Zulip','The enterprise controls in the free self-hosted software.']],
+    angle:'Companies will run CoWork where their code already lives. The same build ships as a single host, a Kubernetes chart and a hosted service, with each installation telling an admin what it\'s running and whether it\'s healthy.' },
+
+  // underway
+  { id:'agents', group:'have', icon:'agent', name:'Agents as members',
+    line:'Personal and team agents, any harness, sandboxes on pools, asks to whoever answers.',
+    best:'Only CoWork', wave:0,
+    today:[['Personal agents on your machine, team agents in sandboxes','built'],['OpenCode and Claude Code in sandboxes, your own image','built'],['Model providers, a gateway for OpenAI and Anthropic APIs','built'],['Who answers approves: asks as cards','built'],['Your own Claude or ChatGPT plan, Copilot through an app','planned'],['Kubernetes and cloud pools, placement rules','planned']],
+    status:'Built; harness sign-in and pool foundations planned.' },
+  { id:'canvas', group:'have', icon:'cube', name:'Canvas and artifacts',
+    line:'Pages, changes, previews, plans, diagrams, boards beside a thread, from packages anyone can write.',
+    best:'Only CoWork', wave:0,
+    today:[['Artifacts and versions on their own origin','built'],['Pluggable canvas: kinds, packages, services, actions','built'],['Quotes and notes on the canvas','proto']],
+    status:'Built (slices 1–5).' },
+  { id:'docs', group:'have', icon:'doc', name:'Writing together',
+    line:'Documents people and agents edit at once, with presence and follow.',
+    best:'Google Docs, Notion', wave:0,
+    today:[['Multiplayer documents: specs, code, issues from outside','flight']],
+    status:'Being designed in "MultiPlayer Document Authoring".' },
+  { id:'connections', group:'have', icon:'plug', name:'Connections and the platform',
+    line:'Company accounts in outside services, access per task, installable connection packages.',
+    best:'Slack apps, MCP', wave:0,
+    today:[['GitHub and Linear through connections, access per task','built'],['Connection packages and connection services','flight'],['Your own harness and a CLI, as yourself','proto'],['A public API and webhooks','missing']],
+    status:'Being designed in "extensible protocol for outside services".' },
+  { id:'hosting', group:'have', icon:'key', name:'Sign-in, models and versions',
+    line:'Single sign-on, model providers, which version runs and how updates went.',
+    best:'—', wave:0,
+    today:[['Single sign-on with any OIDC provider','built'],['Several model providers, each agent\'s own','built'],['Version and updates, runners and pools','flight']],
+    status:'Model providers and updates are in PRs (#125, #126, #131).' },
+];
+
+// compared: 0 none, 1 basic, 2 strong, 3 best in class. cw = CoWork today, cg = once built.
+const PRODUCTS = ['Slack','Discord','GitHub','Linear','Teams','Mattermost'];
+const MX = {
+  conversation:[3,3,1,1,2,2, 1,3],
+  clients:     [3,3,2,2,3,2, 1,3],
+  meetings:    [2,2,0,0,3,1, 1,3],
+  work:        [1,0,2,3,1,1, 0,3],
+  review:      [0,0,3,0,0,0, 1,2],
+  automation:  [3,1,3,2,2,1, 0,3],
+  knowledge:   [3,0,1,1,2,1, 1,3],
+  mission:     [1,0,2,2,1,0, 1,3],
+  admin:       [3,1,3,2,3,3, 1,3],
+  external:    [3,2,2,2,2,1, 0,2],
+  operations:  [1,0,2,1,1,3, 1,3],
+  agents:      [1,1,2,2,1,1, 3,3],
+  canvas:      [2,1,0,0,1,0, 3,3],
+  connections: [3,2,3,2,3,2, 1,3],
+};
+
+const WAVES = [
+  { n:'Wave 1', t:'A team can live in it', d:'What a team needs to leave its chat app for CoWork, every day.', ids:['conversation','clients','meetings'], demo:'Rosa DMs Sam, reacts to the deploy post, jumps on a call in the thread with researcher listening, and gets the ask on her phone.' },
+  { n:'Wave 2', t:'Work and code in one place', d:'Issues, reviews and automations, where agents take work and people review it.', ids:['work','review','mission','automation'], demo:'An issue from triage goes to fixer, its change request is reviewed on lines, checks pass, it merges, and the issue closes itself.' },
+  { n:'Wave 3', t:'A company can say yes', d:'What an IT and security team asks for before rolling it out.', ids:['admin','operations','external'], demo:'Lumen Labs\' IT team installs CoWork on Kubernetes, users arrive by SCIM, a legal hold covers #checkout-app, and a partner joins a shared channel.' },
+  { n:'Wave 4', t:'It remembers', d:'What\'s learnt is findable, and answers come with sources.', ids:['knowledge'], demo:'"What did we decide about refunds?" answers with the decision, the thread it came from and who made it.' },
+];
+
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const PILL = { built:'Built', flight:'In progress', planned:'Planned', proto:'Prototype', missing:'Missing' };
+const counts = a => { const c = {built:0,flight:0,planned:0,proto:0,missing:0}; a.today.forEach(([,s]) => c[s]++); return c; };
+
+function card(a) {
+  const c = counts(a), n = a.today.length;
+  const strip = ['built','flight','planned','proto','missing'].filter(k => c[k]).map(k => `<span class="s-${k}" style="flex:${c[k]}" title="${PILL[k]}: ${c[k]} of ${n}"></span>`).join('');
+  const foot = a.group === 'new'
+    ? `<span class="pill p-proto">Prototype being built</span><span class="best">Best today: <b>${a.best}</b></span>`
+    : `<span class="best">${a.status}</span>`;
+  return `<button class="area" data-id="${a.id}" aria-haspopup="dialog">
+    <div class="top"><span class="ic">${ic(a.icon)}</span><span class="nm">${a.name}</span></div>
+    <div class="ln">${a.line}</div>
+    <div class="strip" aria-label="${c.built} of ${n} built">${strip}</div>
+    <div class="ft">${foot}</div></button>`;
+}
+function renderMap(f = 'all') {
+  $('#grid-new').innerHTML = AREAS.filter(a => a.group === 'new').map(card).join('');
+  $('#grid-have').innerHTML = AREAS.filter(a => a.group === 'have').map(card).join('');
+  $('#grid-new').hidden = $('#grid-new-h').hidden = f === 'have';
+  $('#grid-have').hidden = $('#grid-have-h').hidden = f === 'new';
+  $$('.area').forEach(b => b.onclick = () => open(b.dataset.id));
+}
+function dots(n, goal) {
+  let s = '';
+  for (let i = 0; i < 3; i++) s += `<i class="${i < n ? 'f' : (goal && i < goal ? 'g' : '')}"></i>`;
+  return `<span class="dots" aria-label="${n} of 3${goal ? `, ${goal} once built` : ''}">${s}</span>`;
+}
+function renderMx() {
+  const head = `<thead><tr><th>Area</th>${PRODUCTS.map(p => `<th>${p}</th>`).join('')}<th class="cw">CoWork today → planned</th></tr></thead>`;
+  const rows = AREAS.filter(a => MX[a.id]).map(a => {
+    const m = MX[a.id];
+    return `<tr data-id="${a.id}"><td>${a.name}</td>${PRODUCTS.map((p,i) => `<td title="${p}: ${['none','basic','strong','the best'][m[i]]}">${dots(m[i])}</td>`).join('')}<td class="cw">${dots(m[6], m[7])}</td></tr>`;
+  }).join('');
+  $('#mx').innerHTML = head + `<tbody>${rows}</tbody>`;
+  $$('#mx tbody tr').forEach(r => r.onclick = () => open(r.dataset.id));
+}
+function renderWaves() {
+  $('#waves').innerHTML = WAVES.map(w => `<div class="wave"><div class="wn">${w.n}</div><div class="wt">${w.t}</div><div class="wd">${w.d}</div>
+    <div>${w.ids.map(id => { const a = AREAS.find(x => x.id === id); return `<button class="wa" data-id="${id}"><span class="ic" style="width:22px;height:22px;border-radius:6px;background:var(--accent-dim);color:var(--accent-text);display:grid;place-items:center">${ic(a.icon)}</span>${a.name}</button>`; }).join('')}</div>
+    <div class="demo"><b>Demo:</b> ${w.demo}</div></div>`).join('');
+  $$('.wa').forEach(b => b.onclick = () => open(b.dataset.id));
+}
+let lastFocus = null;
+function open(id) {
+  const a = AREAS.find(x => x.id === id);
+  lastFocus = document.activeElement;
+  $$('.area').forEach(b => b.classList.toggle('sel', b.dataset.id === id));
+  $('#dt').textContent = a.name;
+  let h = `<p>${a.line}</p>`;
+  h += `<h3>In CoWork today</h3><ul class="list">${a.today.map(([t,s]) => `<li><span>${t}</span><span class="pill p-${s}">${PILL[s]}</span></li>`).join('')}</ul>`;
+  if (a.bar) h += `<h3>What every product in this area has</h3><ul class="list">${a.bar.map(t => `<li>${t}</li>`).join('')}</ul>`;
+  if (a.stands) h += `<h3>What stands out elsewhere</h3><div class="stand">${a.stands.map(([w,t]) => `<div><b>${w}.</b> ${t}</div>`).join('')}</div>`;
+  if (a.angle) h += `<h3>CoWork's angle: agents are members</h3><p class="angle">${a.angle}</p>`;
+  if (a.session) h += `<h3>Its prototype</h3><div class="sess"><span class="dotw"></span><span>Fleet session <b>${a.session}</b> is building <code>mockups/cowork/${a.proto}</code> and will put its unknowns to you.</span></div>`;
+  else if (a.status) h += `<h3>Where it is</h3><p>${a.status}</p>`;
+  $('#dbody').innerHTML = h;
+  $('#drawer').classList.add('on'); $('#scrim').classList.add('on');
+  $('#drawer').setAttribute('aria-hidden','false');
+  $('#dx').focus();
+}
+function close() {
+  $('#drawer').classList.remove('on'); $('#scrim').classList.remove('on');
+  $('#drawer').setAttribute('aria-hidden','true');
+  $$('.area').forEach(b => b.classList.remove('sel'));
+  if (lastFocus) lastFocus.focus();
+}
+$('#dx').onclick = close; $('#scrim').onclick = close;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+$$('[data-view]').forEach(b => b.onclick = () => {
+  $$('[data-view]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  ['map','compared','order'].forEach(v => $('#v-' + v).hidden = v !== b.dataset.view);
+});
+$$('[data-f]').forEach(b => b.onclick = () => {
+  $$('[data-f]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  renderMap(b.dataset.f);
+});
+$$('[data-theme-btn]').forEach(b => b.onclick = () => {
+  document.documentElement.dataset.theme = b.dataset.themeBtn;
+  $$('[data-theme-btn]').forEach(x => x.setAttribute('aria-pressed', x === b));
+});
+if (matchMedia('(prefers-color-scheme: light)').matches) $('[data-theme-btn="light"]').click();
+renderMap(); renderMx(); renderWaves();
+</script>
+</body>
+</html>
