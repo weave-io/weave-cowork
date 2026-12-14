@@ -19,9 +19,14 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
     public event Action? Revoked;
     public Action<string> Log = Console.WriteLine;
 
+    /// <summary>Which build this runner is (src/Directory.Build.targets stamps it), as it tells the server.</summary>
+    public static readonly BuildVersion Build = BuildVersion.Of(typeof(ServerLink).Assembly);
+
+    /// <param name="build">Which build to say this runner is (for tests); <see cref="Build"/> unless given.</param>
     public ServerLink(SavedAgent agent, string host, Func<HttpMessageHandler>? handler = null, SessionStore? sessions = null, string? agentRoot = null, string? sandboxWorkspace = null,
-        IReadOnlyDictionary<string, string>? harnessEnv = null)
+        IReadOnlyDictionary<string, string>? harnessEnv = null, BuildVersion? build = null)
     {
+        var version = RunnerVersion.OfRunner(build ?? Build);
         _agent = agent; _host = host; _handler = handler; _sandbox = sandboxWorkspace is not null;
         var mcp = agent.Server.TrimEnd('/') + "/mcp";
         // a sandbox's token is its thread token, for that thread only; a personal agent's is the runner's own, which the harness never gets: it
@@ -38,6 +43,8 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
             {
                 o.Headers["Authorization"] = "Bearer " + agent.Token;
                 o.Headers["X-Cowork-Host"] = host;
+                // its version as it connects (Hosting): Where agents run flags a runner older than the server; a build that knows none says nothing
+                if (version.SaysACommit) o.Headers[RunnerVersion.Header] = version.ToHeader();
                 if (handler is not null) o.HttpMessageHandlerFactory = _ => handler();
             })
             .WithAutomaticReconnect(new Backoff())

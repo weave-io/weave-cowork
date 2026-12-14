@@ -64,7 +64,9 @@ public record PoolEnrolResponse(long PoolId, string Name, string Token, string? 
 /// <summary>Pool → server when it connects: how much room it has and which sandboxes it is running now (by id).</summary>
 /// <param name="Runtime">The OCI runtime its sandboxes run on: <c>runsc</c> (gVisor, the podman pool's default), <c>crun</c>, or another the
 /// pool's admin chose. Added later: a pool from before sends none, and a server from before ignores it.</param>
-public record PoolHello(int Slots, long MemoryMb, string[] Running, string? Runtime = null);
+/// <param name="Version">Which build the pool is (<see cref="RunnerVersion.OfPool"/>), for Where agents run. Added later: a pool from before
+/// sends none ("doesn't say its version"), and a server from before ignores it.</param>
+public record PoolHello(int Slots, long MemoryMb, string[] Running, string? Runtime = null, RunnerVersion? Version = null);
 
 /// <summary>What a sandbox starts from and runs: the team agent's image and harness, the model it asks the gateway for.</summary>
 /// <param name="Profile">The agent's harness profile (<c>opencode-2.4.1</c>, <c>claude-code</c>, <c>own-image</c>): the runner inside points that

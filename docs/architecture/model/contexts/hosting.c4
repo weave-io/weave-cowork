@@ -16,4 +16,9 @@ model {
     technology 'HTTP GET /api/bootstrap (server.version), GET /api/version; signed in only'
     description 'The bottom of the server menu, for everyone: "CoWork 14 Dec 2026 · 4f2c9e1", and a copy with the whole commit for bug reports (Sidebar.vue, version.ts).'
   }
+
+  // Runners and pools say their version as they connect (the runner link's X-Cowork-Version, the pool protocol's Hello), and RunnerConnected
+  // and PoolConnected record it. Where agents run, and a personal agent's activity for its owner, compare it with this one by the commit's date.
+  cowork.sandboxing.pools.poolAdmin -> cowork.hosting.version 'older than the server?'
+  cowork.agents.activity -> cowork.hosting.version "its runner older than the server? (for its owner)"
 }

@@ -301,9 +301,11 @@ public sealed class Dispatcher
             : new ThreadWorkspace(ws.Id, ws.Name, ws.Kind, ws.Url, ws.Branch, ws.Path, branch));
     }
 
-    public async Task RunnerConnected(long agentId, string conn, string? host, string tokenHash)
+    public async Task RunnerConnected(long agentId, string conn, string? host, string tokenHash, RunnerVersion? version = null)
     {
-        _store.Append(new[] { new NewEvent($"agent-{agentId}", "RunnerConnected", new { agentId, host }, agentId) });
+        // the version is an added field: a runner from before says none, and the event keeps its old shape
+        object data = version is null ? new { agentId, host } : new { agentId, host, version = RunnerVersions.ForEvent(version) };
+        _store.Append(new[] { new NewEvent($"agent-{agentId}", "RunnerConnected", data, agentId) });
         FailInFlight(agentId, "the runner went offline during this turn");     // a turn in flight when the last runner died can't be resumed
         _runners.Set(agentId, conn);                                           // only now can a delivery be sent: it can't be mistaken for one of the old turns
         // The token was checked when the connection was let in, and the runner already counts as connected (SignalR finishes the handshake before

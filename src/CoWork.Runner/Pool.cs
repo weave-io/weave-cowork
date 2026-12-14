@@ -70,8 +70,11 @@ public sealed class PoolLink : IAsyncDisposable
     public Action<string> Log = Console.WriteLine;
 
     /// <param name="runtimeDir">The user's runtime folder (XDG_RUNTIME_DIR), where the sandboxes' sockets go; without one they go under the data folder.</param>
-    public PoolLink(SavedPool pool, string dataRoot, SandboxRuntime runtime, string podman = "podman", string systemdRun = "systemd-run", string? runtimeDir = null)
+    /// <param name="build">Which build to say this pool is (for tests); the runner's own (<see cref="ServerLink.Build"/>) unless given.</param>
+    public PoolLink(SavedPool pool, string dataRoot, SandboxRuntime runtime, string podman = "podman", string systemdRun = "systemd-run", string? runtimeDir = null,
+        BuildVersion? build = null)
     {
+        _version = RunnerVersion.OfPool(build ?? ServerLink.Build);
         _pool = pool; _podman = podman; _runtime = runtime; _systemdRun = systemdRun;
         _key = $"{(string.IsNullOrEmpty(pool.ServerId) ? Hash8(pool.Server.TrimEnd('/')) : Safe(pool.ServerId)[..Math.Min(8, pool.ServerId.Length)])}-p{pool.PoolId}";
         _root = Path.Combine(dataRoot, "pools", _key);
@@ -139,6 +142,7 @@ public sealed class PoolLink : IAsyncDisposable
     }
 
     private bool _swept;
+    private readonly RunnerVersion _version;      // which build this pool is, said in its hello (Hosting)
     private async Task Hello()
     {
         // a sandbox's only way out is this process's proxy: containers left running by an earlier pool process can't reach anything, so
@@ -154,7 +158,7 @@ public sealed class PoolLink : IAsyncDisposable
         }
         var running = await Running();
         foreach (var id in running) _started.TryAdd(id, 0);
-        await _hub.InvokeAsync("Hello", new PoolHello(_pool.Slots, _pool.MemoryMb, running.ToArray(), _runtime.Name));
+        await _hub.InvokeAsync("Hello", new PoolHello(_pool.Slots, _pool.MemoryMb, running.ToArray(), _runtime.Name, _version.SaysACommit ? _version : null));
     }
 
     private string Isolation => _runtime.IsGVisor ? "under gVisor (runsc)" : $"on {_runtime.Name}, the machine's shared kernel";

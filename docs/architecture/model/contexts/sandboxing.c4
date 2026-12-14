@@ -30,7 +30,7 @@ model {
       pools = part 'Pools' {
         description 'enrolled with a one-time code; online, or offline after 30 s'
         poolAdmin = part 'Pool admin' {
-          description 'add, enrol, remove, /api/where, idle time and retention (Api.Pools.cs)'
+          description 'add, enrol, remove, /api/where (each runner and pool with its version beside the server\'s, RunnerVersions.cs), idle time and retention (Api.Pools.cs)'
         }
         poolHub = part 'Pool hub' {
           description '/hubs/pool with a pool token (PoolHub, PoolRegistry in Sandboxes.cs)'
@@ -101,7 +101,7 @@ model {
     description '''
       Enrol: PoolEnrolRequest, PoolEnrolResponse (pool id, name, token, server id).
       Server to pool: CreateSandbox, ResumeSandbox (a SandboxSpec: template, workspace, limits, egress policy, thread token, the repository hosts git goes to through the git proxy), SuspendSandbox, DeleteSandbox, AllowEgress, Revoked.
-      Pool to server: Hello (PoolHello: slots, memory, what it runs, and the runtime its sandboxes run on, runsc or crun; optional, so older pools and servers keep working), Report (SandboxStateReport), EgressRefused. The pool connects out; nothing connects in.
+      Pool to server: Hello (PoolHello: slots, memory, what it runs, and the runtime its sandboxes run on, runsc or crun, and its version, RunnerVersion; the last two optional, so older pools and servers keep working), Report (SandboxStateReport), EgressRefused. The pool connects out; nothing connects in.
     '''
     link https://github.com/weave-io/weave-cowork/blob/main/src/CoWork.Contracts/Protocol.cs 'Protocol.cs'
   }

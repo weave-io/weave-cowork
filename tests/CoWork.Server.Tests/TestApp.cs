@@ -222,6 +222,8 @@ public sealed class FakeRunner : IAsyncDisposable
     public readonly FakeWorkspace Workspace = new();
     /// <summary>The server told this runner its token no longer works (listened for from before it connects: the server may say so while it does).</summary>
     public readonly TaskCompletionSource Revoked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>What it says its version is as it connects (the X-Cowork-Version header as it sends it); none, as a runner from before.</summary>
+    public string? Version;
     private readonly TestApp _app;
     public FakeRunner(TestApp app) { _app = app; }
 
@@ -252,6 +254,7 @@ public sealed class FakeRunner : IAsyncDisposable
         {
             o.HttpMessageHandlerFactory = _ => _app.Server.CreateHandler();
             o.Headers["Authorization"] = "Bearer " + Token; o.Headers["X-Cowork-Host"] = "testbox";
+            if (Version is not null) o.Headers[RunnerVersion.Header] = Version;
             if (webSockets)
             {
                 o.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.WebSockets;
@@ -351,7 +354,7 @@ public sealed class FakePool : IAsyncDisposable
         return p;
     }
 
-    private async Task Connect(int slots, long memoryMb, string[]? running = null, string? runtime = null)
+    private async Task Connect(int slots, long memoryMb, string[]? running = null, string? runtime = null, RunnerVersion? version = null)
     {
         Conn = HubFor(_app, "/hubs/pool", Token);
         Conn.On<CreateSandbox>("CreateSandbox", c => Commands.Writer.TryWrite(c));
@@ -360,7 +363,7 @@ public sealed class FakePool : IAsyncDisposable
         Conn.On<DeleteSandbox>("DeleteSandbox", c => Commands.Writer.TryWrite(c));
         Conn.On<AllowEgress>("AllowEgress", c => Commands.Writer.TryWrite(c));
         await Conn.StartAsync();
-        await Conn.InvokeAsync("Hello", new PoolHello(slots, memoryMb, running ?? Array.Empty<string>(), runtime));
+        await Conn.InvokeAsync("Hello", new PoolHello(slots, memoryMb, running ?? Array.Empty<string>(), runtime, version));
     }
 
     /// <summary>The pool's process stops: its connection closes, and it returns once the server counts the pool as offline.</summary>
@@ -374,8 +377,9 @@ public sealed class FakePool : IAsyncDisposable
 
     /// <summary>The pool's process starts again with its token and says hello, running nothing (a fresh process stopped what the last one left)
     /// unless <paramref name="running"/> says otherwise. <paramref name="runtime"/>: what it says its sandboxes run on (none, as a pool from
-    /// before the runtime was in its hello).</summary>
-    public Task ComeBack(int slots = 2, long memoryMb = 1500, string[]? running = null, string? runtime = null) => Connect(slots, memoryMb, running, runtime);
+    /// before the runtime was in its hello). <paramref name="version"/>: which build it says it is (none, as a pool from before versions).</summary>
+    public Task ComeBack(int slots = 2, long memoryMb = 1500, string[]? running = null, string? runtime = null, RunnerVersion? version = null) =>
+        Connect(slots, memoryMb, running, runtime, version);
 
     public static HubConnection HubFor(TestApp app, string path, string token) =>
         new HubConnectionBuilder().WithUrl(new Uri(app.Server.BaseAddress, path), o =>
