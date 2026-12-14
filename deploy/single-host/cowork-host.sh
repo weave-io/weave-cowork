@@ -395,7 +395,7 @@ src.backup(dst); dst.close(); src.close()' "$DATA/data/cowork.db" "$DATA/backups
 # The server writes the updater's token to its data folder ($DATA/data/updater.token, readable only by this user) and shows admins what the
 # updater tells it under Updates. A report that can't be sent (the server is stopped, or older than the route) is only logged: it never
 # fails or holds up an update.
-REPORT_URL="http://127.0.0.1:5880/api/hosting/updates"
+REPORT_URL="${COWORK_HOST_REPORT_URL:-http://127.0.0.1:5880/api/hosting/updates}"   # another only for checks
 
 json() {   # json key=text key:=raw … → one JSON object; key= (empty) is null
   python3 -c '
