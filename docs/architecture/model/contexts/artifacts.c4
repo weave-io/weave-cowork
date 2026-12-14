@@ -70,10 +70,30 @@ model {
           #projection
           description 'built from CoworkToolCalled for cowork_canvas_read: what cowork_canvas_read reports as changed since (CanvasReadProjection, canvas_reads)'
         }
+        requestAction = part 'Request action' {
+          #command
+          description 'by a person or an agent: is the canvas open, the action declared, its input valid against the action’s schema? Records CanvasActionRequested in the action’s own stream, canvas-action-{id}, and nothing more; an agent’s, declared with asks, waits for an ask (Canvas/CanvasActions.cs)'
+        }
+        startAction = part 'Start action' {
+          #command
+          description 'an allowed action goes to its kind once: CanvasActionStarted, then Act() in-process for a built-in kind (CanvasActions.Start)'
+        }
+        recordOutcome = part 'Record action outcome' {
+          #command
+          description 'what the kind answered: CanvasActed or CanvasActionFailed (failed, denied, closed, gone); a second outcome is ignored (CanvasActions.Record)'
+        }
+        actionsToRun = part 'Actions to run' {
+          #projection
+          description 'per action: requested, asking (its ask and answer), started, acted or failed, with what it came to (CanvasActionProjection, canvas_actions); the ask’s card says what came of it'
+        }
+        runAction = part 'Run action' {
+          #automation
+          description 'works through Actions to run: an agent’s action declared with asks gets Raise ask; a denied one, or one whose canvas closed, fails; an allowed one gets Start action; woken by the events its view follows, and every 5 s (RunAction in Canvas/CanvasActionProjection.cs)'
+        }
       }
 
       canvasApi = part 'Canvas API' {
-        description 'routes to the commands and views, after checking the person sees the thread: GET /api/canvas-kinds (all, or a project’s), GET /api/threads/{id}/canvases, GET /api/canvases/{id}, GET /api/canvases/{id}/changes (a Changes canvas’s body, live), GET /api/canvases/{id}/preview (a Preview’s address for this person, and what it answers), PATCH /api/canvases/{id}/state, DELETE /api/canvases/{id} (Canvas/CanvasApi.cs)'
+        description 'routes to the commands and views, after checking the person sees the thread: GET /api/canvas-kinds (all, or a project’s), GET /api/threads/{id}/canvases, GET /api/canvases/{id}, GET /api/canvases/{id}/changes (a Changes canvas’s body, live), GET /api/canvases/{id}/preview (a Preview’s address for this person, and what it answers), PATCH /api/canvases/{id}/state, POST /api/canvases/{id}/actions/{name} (Request action, as the person: no ask), GET /api/canvases/{id}/actions/{actionId}, DELETE /api/canvases/{id} (Canvas/CanvasApi.cs)'
       }
       previewOrigin = part 'Preview origin' {
         description 'each preview on a host of its own: COWORK_PREVIEW_ORIGIN (a wildcard, https://*.cowork-preview.example), else *.localhost on the app’s port. Its label is signed for one canvas and one person, 30 minutes (ArtifactSigner.PreviewLabel); every request checks it, that the canvas is an open Preview and that the person still sees the thread (cached 5 s), then relays it to the dev server (YARP) over the runner’s tunnels, as a request to localhost:{port} without CoWork’s cookie; WebSockets pass (Canvas/Previews.cs)'
@@ -199,6 +219,25 @@ model {
   cowork.tools.canvasReadTool -> cowork.artifacts.canvases.canvasState 'reads'
   cowork.tools.canvasReadTool -> cowork.artifacts.canvases.agentReads 'reads'
   cowork.tools.canvasWriteTool -> cowork.artifacts.canvases.changeState 'Change canvas state'
+  cowork.tools.canvasActTool -> cowork.artifacts.canvases.requestAction 'Request action'
+  cowork.tools.canvasActTool -> cowork.artifacts.canvases.actionsToRun 'waits for the outcome, 60 s at most'
+
+  // Actions: a fact first, then Run action works through them
+  cowork.artifacts.canvasApi -> cowork.artifacts.canvases.requestAction 'Request action, as the person'
+  cowork.artifacts.canvases.requestAction -> cowork.artifacts.canvasRegistry 'is the action declared, its input valid?'
+  cowork.artifacts.canvases.requestAction -> cowork.events 'CanvasActionRequested, in canvas-action-{id}'
+  cowork.artifacts.canvases.startAction -> cowork.events 'CanvasActionStarted'
+  cowork.artifacts.canvases.recordOutcome -> cowork.events 'CanvasActed, CanvasActionFailed'
+  cowork.events.inlineProjections -> cowork.artifacts.canvases.actionsToRun 'CanvasActionRequested, PermissionRequested, PermissionGranted, PermissionDenied, CanvasActionStarted, CanvasActed, CanvasActionFailed'
+  cowork.artifacts.canvases.runAction -> cowork.artifacts.canvases.actionsToRun 'requested, not finished'
+  cowork.artifacts.canvases.runAction -[contract]-> cowork.conversation.dispatcher.asks 'Raise ask' {
+    technology 'command Ask(thread, agent, request, title, why, options, about: canvas-action), CoWork.Contracts/Commands.cs; Asks.Ask'
+    description 'For an agent’s action declared with asks: Allow or Deny, answered by PermissionGranted or PermissionDenied, from whoever answers for the agent.'
+  }
+  cowork.artifacts.canvases.runAction -> cowork.artifacts.canvases.startAction 'Start action, for an allowed one'
+  cowork.artifacts.canvases.runAction -> cowork.artifacts.canvases.recordOutcome 'denied, or its canvas closed'
+  cowork.artifacts.canvases.startAction -> cowork.artifacts.canvasRegistry.builtinKinds 'Act(), in-process'
+  cowork.artifacts.canvasRegistry.builtinKinds -> cowork.artifacts.canvases.recordOutcome 'a built-in kind’s outcome'
   cowork.artifacts.show -> cowork.events 'ArtifactPublished'
   cowork.events.inlineProjections -> cowork.artifacts.artifactList 'artifact events'
   cowork.artifacts.artifactList -> cowork.artifacts.origin.signer 'signs addresses'
