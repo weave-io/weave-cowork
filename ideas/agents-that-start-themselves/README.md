@@ -2,6 +2,8 @@
 
 **Status:** seed · **Contexts:** Agents, Conversation · **Updated:** 2026-12-03
 
+Fleshed out in [automations](../automations/README.md) (prototype, 14 Dec 2026).
+
 **In one line:** a team agent can start a thread when something matching arrives in a channel, or at a set time,
 without anyone mentioning it.
 
@@ -45,3 +47,4 @@ need agents that start themselves. scribe's weekly digest needs it too.
 ## History
 
 - 2026-12-03 · seed · written down from the comparison with Vercel board.
+- 2026-12-14 · seed · fleshed out, with a prototype and its unknowns, in [automations](../automations/README.md).

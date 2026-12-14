@@ -1,0 +1,1133 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork: automations and workflows</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+/* CoWork's tokens (web/src/assets/main.css, docs/design-system.md) */
+:root {
+  --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --queued: #8b5cf6; --queued-text: #a78bfa;
+  --error: #ef4444; --error-text: #EF5E5F;
+  --t4: rgba(255,255,255,.04); --t5: rgba(255,255,255,.05); --t7: rgba(255,255,255,.07); --t8: rgba(255,255,255,.08);
+  --cmd: #3b82f6; --evt: #f97316; --evt-text: #fb923c;
+  --radius-card: 10px; --radius-btn: 8px; --radius-panel: 12px; --radius-composer: 14px;
+  --t: 150ms ease-out;
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+}
+:root[data-theme="light"] {
+  --main-bg: #F3F2EF; --panel-bg: #ffffff; --card-bg: #ffffff;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --queued: #7c3aed; --queued-text: #6d28d9;
+  --error: #dc2626; --error-text: #B92323;
+  --t4: rgba(26,25,24,.04); --t5: rgba(26,25,24,.05); --t7: rgba(26,25,24,.07); --t8: rgba(26,25,24,.08);
+  --cmd: #2563eb; --evt: #ea580c; --evt-text: #b7410e;
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--accent-text); text-decoration: none; cursor: pointer; }
+a:hover { text-decoration: underline; }
+code, .mono { font-family: var(--mono); font-size: 12px; }
+code { background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 14px; height: 14px; }
+svg.i.xs { width: 12px; height: 12px; }
+
+/* ---------- the page around the mockup ---------- */
+.bar { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1480px; margin: 0 auto; padding: 8px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; display: flex; align-items: center; gap: 8px; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 2px 11px; border-radius: 999px; font-size: 12.5px; color: var(--muted); transition: background var(--t), color var(--t); white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--t8); color: var(--text); font-weight: 500; }
+.walk { max-width: 1480px; margin: 0 auto; padding: 8px 20px 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.walk .ctl { display: inline-flex; gap: 4px; align-items: center; }
+.pbtn { border: 1px solid var(--border-strong); background: none; border-radius: 999px; height: 28px; padding: 0 11px; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.pbtn:hover { background: var(--t5); }
+.pbtn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.dots { display: flex; flex-wrap: wrap; gap: 3px; }
+.dots button { width: 24px; height: 24px; border-radius: 50%; border: 0; background: var(--t5); color: var(--muted); font-size: 11px; font-weight: 600; padding: 0; }
+.dots button:hover { color: var(--text); }
+.dots button[aria-current="step"] { background: var(--accent); color: #fff; }
+.caption { flex: 1 1 420px; font-size: 13.5px; margin: 0; min-height: 20px; }
+.caption b { font-weight: 600; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 8px 20px 60px; }
+.lede { color: var(--muted); max-width: 900px; margin: 6px 0 12px; font-size: 13.5px; }
+.lede b { color: var(--text); font-weight: 600; }
+
+/* ---------- the app shell ---------- */
+.app { height: 760px; display: flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--main-bg); position: relative; }
+.rail { width: 48px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; }
+.rail .logo { width: 26px; height: 20px; margin-bottom: 8px; }
+.rail button { width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; }
+.rail button:hover { color: var(--text); background: var(--t5); }
+.rail button.on { background: var(--t8); color: var(--text); }
+.rail .end { margin-top: auto; }
+.side { width: 244px; flex: none; display: flex; flex-direction: column; min-width: 0; background: var(--main-bg); }
+.ws { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 8px 10px; font-weight: 600; font-size: 15px; }
+.nav { flex: 1; overflow: auto; padding: 0 8px 8px 4px; }
+.row { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; border-radius: 8px; font-size: 13px; color: var(--faint); white-space: nowrap; min-width: 0; transition: background var(--t); border: 0; background: none; width: 100%; text-align: left; margin-bottom: 1px; }
+.row:hover { background: var(--t5); }
+.row.open { background: var(--t8); color: var(--text); font-weight: 500; }
+.row.unread { color: var(--text); font-weight: 500; }
+.row .ico { color: var(--muted); display: grid; place-items: center; width: 16px; flex: none; }
+.row .name { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.row .kbd { font-size: 12px; color: var(--muted); font-weight: 400; }
+.row .slot { width: 16px; display: grid; place-items: center; flex: none; }
+.row .cnt { font-size: 11.5px; color: var(--muted); font-weight: 400; }
+.group { display: flex; align-items: center; gap: 6px; padding: 14px 8px 4px 8px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.threads { position: relative; margin-left: 14px; }
+.threads::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 4px; border-left: 1px solid var(--border); }
+.threads .row { margin-left: 10px; width: calc(100% - 10px); }
+.me { display: flex; align-items: center; gap: 8px; padding: 10px 12px 12px 10px; font-size: 13px; border-top: 1px solid var(--border); }
+.badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; }
+.udot { width: 7px; height: 7px; border-radius: 50%; background: var(--complete); display: inline-block; }
+.qmark { width: 14px; height: 14px; border-radius: 50%; background: color-mix(in srgb, var(--idle) 20%, transparent); color: var(--idle-text); font-size: 10px; font-weight: 700; display: grid; place-items: center; }
+.ring { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--idle); display: inline-block; }
+.xmark { width: 14px; height: 14px; border-radius: 50%; background: color-mix(in srgb, var(--error) 18%, transparent); color: var(--error-text); font-size: 10px; font-weight: 700; display: grid; place-items: center; }
+.glyph { display: inline-grid; grid-template-columns: 3px 3px; gap: 2px; width: 8px; height: 8px; color: var(--running); flex: none; }
+.glyph i { background: currentColor; border-radius: 1px; }
+.glyph.q { color: var(--queued); }
+@media (prefers-reduced-motion: no-preference) {
+  .glyph i { animation: breathe 1.4s ease-in-out infinite; }
+  .glyph i:nth-child(2), .glyph i:nth-child(3) { animation-delay: .35s; }
+  .glyph i:nth-child(4) { animation-delay: .7s; }
+  @keyframes breathe { 50% { opacity: .25; } }
+  .pulse { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .fadeup { animation: fadeup 240ms ease-out; }
+  @keyframes fadeup { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .lit { animation: lit 1800ms ease-out; }
+  @keyframes lit { from { background: var(--accent-dim); } to { background: transparent; } }
+}
+
+.page { flex: 1; display: flex; min-width: 0; background: var(--panel-bg); border-left: 1px solid var(--border); }
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.hdr { display: flex; align-items: center; gap: 8px; height: 48px; flex: none; padding: 0 12px 0 16px; border-bottom: 1px solid var(--border); min-width: 0; }
+.hdr .t { font-weight: 500; font-size: 14px; display: flex; align-items: center; gap: 6px; white-space: nowrap; min-width: 0; }
+.hdr .t .ell { overflow: hidden; text-overflow: ellipsis; }
+.hdr .crumb { color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.hdr .crumb a { color: var(--muted); }
+.hdr .topic { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hdr .sp { flex: 1; }
+.hbtn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.hbtn:hover, .hbtn[aria-expanded="true"] { background: var(--t5); color: var(--text); }
+.hbtn.menu-btn { display: none; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-btn); font-size: 13px; font-weight: 500; border: 1px solid var(--border-strong); background: none; white-space: nowrap; }
+.btn:hover { background: var(--t5); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.ghost { border-color: transparent; color: var(--muted); }
+.btn.ghost:hover { color: var(--text); }
+.btn.sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+.feed { flex: 1; overflow: auto; padding: 14px 0 10px; }
+.feed > * { max-width: 860px; margin-left: auto; margin-right: auto; }
+.scroll { flex: 1; overflow: auto; }
+
+/* posts */
+.post { display: grid; grid-template-columns: 32px 1fr; gap: 12px; padding: 6px 20px; }
+.post:hover { background: var(--t4); }
+.post .who { font-weight: 600; font-size: 13.5px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.post .when { color: var(--muted); font-size: 12px; font-weight: 400; }
+.post .via { color: var(--muted); font-size: 12px; font-weight: 400; }
+.post .body { font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+.post .body p { margin: 2px 0; }
+.post .body ul { margin: 4px 0; padding-left: 20px; }
+.chip { font-size: 9.5px; font-weight: 700; letter-spacing: .05em; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); line-height: 16px; align-self: center; }
+.chip.svc { background: var(--t8); color: var(--muted); }
+.mention { background: var(--accent-dim); color: var(--accent-text); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.av { width: 32px; height: 32px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; }
+.av.agent { border-radius: 8px; }
+.av.svc { border-radius: 0; clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%); font-size: 10.5px; }
+.av.auto { border-radius: 8px; background: var(--accent); }
+.av.sm { width: 26px; height: 26px; font-size: 10px; }
+.av.xs { width: 20px; height: 20px; font-size: 8.5px; }
+.av.xs.agent { border-radius: 6px; }
+.tline { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 0 -6px; padding: 3px 8px 3px 6px; border-radius: 6px; font-size: 13px; color: var(--muted); border: 0; background: none; max-width: 100%; text-align: left; flex-wrap: wrap; }
+.tline:hover { background: var(--t5); }
+.tline .tn { color: var(--text); font-weight: 500; }
+.tline .rc { color: var(--accent-text); }
+.st-working { color: var(--running-text); } .st-waiting { color: var(--idle-text); } .st-done { color: var(--complete-text); } .st-failed { color: var(--error-text); } .st-starting { color: var(--queued-text); }
+.byline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 20px 4px 64px; font-size: 12.5px; color: var(--muted); }
+.byline svg { color: var(--accent-text); }
+.byline b { color: var(--text); font-weight: 500; }
+.sysline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 20px 6px 64px; padding: 6px 10px; font-size: 12.5px; color: var(--muted); border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 0 6px 6px 0; }
+.sysline b { color: var(--text); font-weight: 500; }
+.fold { margin: 2px 20px 2px 64px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.fold .ok { color: var(--running); }
+.liveline { display: flex; align-items: center; gap: 8px; margin: 6px 20px 2px 64px; font-size: 13px; color: var(--muted); }
+.liveline .secs { color: var(--faint); font-variant-numeric: tabular-nums; }
+.quote { border-left: 2px solid var(--border-strong); padding: 2px 10px; color: var(--muted); font-size: 13px; margin: 4px 0; }
+.formpost { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); padding: 8px 12px; margin-top: 4px; max-width: 520px; font-size: 13px; }
+.formpost .fh { display: flex; align-items: center; gap: 6px; font-weight: 500; margin-bottom: 4px; }
+.formpost dl { margin: 0; display: grid; grid-template-columns: 110px 1fr; gap: 2px 10px; }
+.formpost dt { color: var(--muted); }
+.formpost dd { margin: 0; }
+
+/* cards */
+.cardrow { margin: 6px 20px 6px 64px; max-width: 560px; }
+.ask { border: 1px solid color-mix(in srgb, var(--idle) 45%, transparent); background: color-mix(in srgb, var(--idle) 8%, transparent); border-radius: var(--radius-card); padding: 10px 12px; font-size: 13.5px; }
+.ask .lab { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--idle-text); margin-bottom: 4px; }
+.ask .what { font-weight: 600; }
+.ask .why { color: var(--muted); font-size: 12.5px; margin: 2px 0 8px; }
+.ask .acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.ask .wait { color: var(--idle-text); font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; }
+.ask.done { border-color: var(--border); background: var(--card-bg); }
+.ask.done .lab { color: var(--muted); }
+.outcome { border: 1px solid color-mix(in srgb, var(--complete) 40%, transparent); background: var(--card-bg); border-radius: var(--radius-card); padding: 10px 12px; font-size: 13.5px; }
+.outcome .t { font-weight: 600; display: flex; gap: 8px; align-items: center; }
+.outcome .meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.pill { display: inline-flex; align-items: center; gap: 5px; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 19px; white-space: nowrap; }
+.pill.done { color: var(--complete-text); background: color-mix(in srgb, var(--complete) 14%, transparent); }
+.pill.on { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
+.pill.waiting { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 16%, transparent); }
+.pill.failed { color: var(--error-text); background: color-mix(in srgb, var(--error) 14%, transparent); }
+.pill.off { color: var(--muted); background: var(--t8); }
+.pill.draft { color: var(--queued-text); background: color-mix(in srgb, var(--queued) 16%, transparent); }
+.draftcard { border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: var(--card-bg); border-radius: var(--radius-card); padding: 10px 12px; font-size: 13.5px; }
+.draftcard .lab { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--accent-text); margin-bottom: 4px; display: flex; gap: 6px; align-items: center; }
+.draftcard .sum { color: var(--muted); font-size: 12.5px; margin: 2px 0 8px; }
+
+/* composer */
+.comp { padding: 6px 16px 10px; max-width: 860px; width: 100%; margin: 0 auto; flex: none; position: relative; }
+.cbox { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-composer); min-height: 44px; padding: 6px 8px 6px 8px; background: var(--card-bg); }
+.cbox .plus { width: 28px; height: 28px; border-radius: 50%; border: 0; background: none; color: var(--muted); display: grid; place-items: center; }
+.cbox .plus:hover { background: var(--t5); color: var(--text); }
+.cbox .ph { flex: 1; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cbox .send { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; opacity: .5; }
+.under { display: flex; gap: 4px 12px; flex-wrap: wrap; padding: 6px 8px 0; font-size: 12.5px; color: var(--muted); }
+.under b { font-weight: 500; color: var(--faint); }
+
+/* member list */
+.members { width: 236px; flex: none; border-left: 1px solid var(--border); padding: 10px 8px; overflow: auto; background: var(--panel-bg); }
+.mh { font-size: 12.5px; font-weight: 500; color: var(--muted); margin: 8px 8px 4px; }
+.mrow { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; }
+.mrow .n { font-size: 13px; font-weight: 500; }
+.mrow .s { font-size: 12px; color: var(--muted); }
+.mrow .avw { position: relative; }
+.mrow .dot { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--running); border: 2px solid var(--panel-bg); }
+
+/* automations pages */
+.pagebody { max-width: 1040px; margin: 0 auto; padding: 18px 24px 40px; }
+.pagebody h2 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+.pagebody .sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+.note { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; padding: 8px 12px; border-radius: var(--radius-card); background: var(--t4); border: 1px solid var(--border); margin: 0 0 14px; color: var(--muted); }
+.note b { color: var(--text); font-weight: 500; }
+.note.idle { background: color-mix(in srgb, var(--idle) 8%, transparent); border-color: color-mix(in srgb, var(--idle) 35%, transparent); }
+.note.idle svg { color: var(--idle-text); }
+.note.acc { background: color-mix(in srgb, var(--accent) 7%, transparent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.note.acc svg { color: var(--accent-text); }
+.filters { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 10px; }
+.filters button { border: 1px solid var(--border); background: none; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; color: var(--muted); }
+.filters button[aria-pressed="true"] { background: var(--t8); color: var(--text); border-color: var(--border-strong); }
+.list { border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+.li { display: grid; grid-template-columns: 30px 1fr auto; gap: 12px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); background: none; border-left: 0; border-right: 0; border-top: 0; width: 100%; text-align: left; }
+.li:last-child { border-bottom: 0; }
+.li:hover { background: var(--t4); }
+.li .bolt { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--accent-dim); color: var(--accent-text); }
+.li .bolt.off { background: var(--t8); color: var(--muted); }
+.li .nm { font-weight: 500; font-size: 13.5px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.li .ds { color: var(--muted); font-size: 12.5px; margin-top: 1px; }
+.li .ds b { color: var(--faint); font-weight: 500; }
+.li .rt { text-align: right; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.li .warn { color: var(--idle-text); font-size: 12.5px; margin-top: 3px; display: flex; gap: 6px; align-items: center; }
+.tmpl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 16px; }
+.tmpl button { text-align: left; border: 1px dashed var(--border-strong); border-radius: var(--radius-card); background: none; padding: 10px 12px; font-size: 13px; }
+.tmpl button:hover { background: var(--t4); }
+.tmpl button small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.empty { text-align: center; padding: 40px 20px 20px; }
+.empty svg { width: 28px; height: 28px; color: var(--muted); }
+.empty h3 { font-size: 16px; font-weight: 600; margin: 8px 0 4px; }
+.empty p { color: var(--muted); margin: 0 auto 14px; max-width: 440px; font-size: 13.5px; }
+
+/* builder */
+.builder { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 22px; align-items: start; }
+.flow { position: relative; }
+.blk { position: relative; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); padding: 10px 12px; margin-bottom: 22px; }
+.blk::after { content: ""; position: absolute; left: 26px; bottom: -23px; height: 22px; border-left: 1px dashed var(--border-strong); }
+.blk:last-child::after { display: none; }
+.blk .bh { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.blk .bh .k { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: var(--accent-dim); color: var(--accent-text); }
+.blk .bh .sp { flex: 1; }
+.blk .line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13.5px; padding: 3px 0; }
+.tok { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 6px; background: var(--t7); font-size: 13px; border: 1px solid transparent; }
+.tok.pick { border-color: var(--border-strong); background: none; }
+.tok.pick:hover { background: var(--t5); }
+.var { font-family: var(--mono); font-size: 11.5px; color: var(--accent-text); background: var(--accent-dim); padding: 0 4px; border-radius: 4px; }
+.step { border-top: 1px solid var(--border); padding: 8px 0 4px; }
+.step:first-of-type { border-top: 0; padding-top: 2px; }
+.step .sh { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 500; }
+.step .num { width: 20px; height: 20px; border-radius: 50%; background: var(--t8); font-size: 11px; display: grid; place-items: center; color: var(--muted); flex: none; }
+.step .sd { font-size: 12.5px; color: var(--muted); margin: 4px 0 0 28px; }
+.prompt { margin: 6px 0 0 28px; border: 1px solid var(--border-strong); border-radius: var(--radius-btn); padding: 8px 10px; font-size: 13px; background: var(--panel-bg); }
+.addstep { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--accent-text); background: none; border: 0; padding: 6px 0 2px; }
+.aside .sec { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 10px 12px; margin-bottom: 12px; background: var(--panel-bg); }
+.aside h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.aside p { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; }
+.radio { display: flex; gap: 8px; align-items: flex-start; padding: 5px 6px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+.radio:hover { background: var(--t4); }
+.radio input { margin-top: 3px; accent-color: var(--accent); }
+.radio small { display: block; color: var(--muted); font-size: 12px; }
+.replay li { position: relative; padding: 3px 0 3px 20px; font-size: 12.5px; }
+.replay li > span:first-child { position: absolute; left: 0; top: 4px; }
+.replay ul { list-style: none; margin: 6px 0; padding: 0; }
+.replay .m { color: var(--running-text); } .replay .g { color: var(--muted); }
+.switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); border: 0; background: none; padding: 0 6px; height: 28px; border-radius: 8px; }
+.switch:hover { background: var(--t5); }
+.switch .tr { width: 30px; height: 18px; border-radius: 999px; background: color-mix(in srgb, var(--text) 18%, transparent); position: relative; transition: background var(--t); }
+.switch .tr::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left var(--t); }
+.switch[aria-checked="true"] { color: var(--text); }
+.switch[aria-checked="true"] .tr { background: var(--accent); }
+.switch[aria-checked="true"] .tr::after { left: 14px; }
+.switch[disabled] { opacity: .55; cursor: not-allowed; }
+
+/* runs */
+.runs .li { grid-template-columns: 56px minmax(0, 1fr) auto; }
+.runs .rn { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.detail { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; align-items: start; }
+.tl { list-style: none; margin: 0; padding: 0; }
+.tl > li { position: relative; padding: 0 0 16px 30px; }
+.tl > li::before { content: ""; position: absolute; left: 10px; top: 22px; bottom: 0; border-left: 1px solid var(--border); }
+.tl > li:last-child::before { display: none; }
+.tl .mk { position: absolute; left: 0; top: 0; width: 21px; height: 21px; border-radius: 50%; display: grid; place-items: center; background: var(--t8); color: var(--muted); }
+.tl .mk.ok { background: color-mix(in srgb, var(--running) 16%, transparent); color: var(--running-text); }
+.tl .mk.bad { background: color-mix(in srgb, var(--error) 16%, transparent); color: var(--error-text); }
+.tl .mk.wait { background: color-mix(in srgb, var(--idle) 18%, transparent); color: var(--idle-text); }
+.tl .h { font-size: 13.5px; font-weight: 500; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.tl .d { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.tries { margin: 6px 0 0; font-size: 12px; font-family: var(--mono); color: var(--muted); }
+.tries div { display: flex; gap: 10px; }
+.tries .e { color: var(--error-text); } .tries .o { color: var(--running-text); }
+.stream { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 10px 12px; background: var(--panel-bg); }
+.stream h4 { margin: 0 0 2px; font-size: 13px; }
+.stream .sn { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-bottom: 8px; }
+.ev { display: grid; grid-template-columns: 44px 1fr; gap: 8px; font-size: 12px; padding: 3px 0; align-items: baseline; }
+.ev .tm { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ev .nmw { min-width: 0; }
+.ev .nm { font-family: var(--mono); font-size: 11.5px; padding: 0 5px; border-radius: 4px; display: inline-block; }
+.ev .nm.e { background: color-mix(in srgb, var(--evt) 16%, transparent); color: var(--evt-text); }
+.ev .nm.c { background: color-mix(in srgb, var(--cmd) 15%, transparent); color: var(--complete-text); }
+.ev .x { color: var(--muted); display: block; margin-top: 1px; }
+.legend { display: flex; gap: 10px; font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+.legend span { display: inline-flex; gap: 4px; align-items: center; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+/* webhook and services */
+.field { margin-bottom: 12px; }
+.field label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+.inp { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); border-radius: var(--radius-btn); background: var(--card-bg); font-size: 13px; min-width: 0; }
+.inp .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+pre.code { margin: 0; font-family: var(--mono); font-size: 11.5px; line-height: 1.6; background: var(--main-bg); border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 10px 12px; overflow: auto; white-space: pre; }
+pre.code .k { color: var(--accent-text); } pre.code .s { color: var(--running-text); } pre.code .pk { cursor: pointer; border-radius: 3px; } pre.code .pk:hover { background: var(--accent-dim); }
+pre.code .used { background: var(--accent-dim); border-radius: 3px; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.claims { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 13px; margin: 4px 0; }
+.claims dt { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.claims dd { margin: 0; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.del { font-size: 12.5px; display: grid; grid-template-columns: 44px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.del:last-child { border-bottom: 0; }
+.del .tm { color: var(--muted); font-variant-numeric: tabular-nums; }
+.del .ok { color: var(--running-text); } .del .no { color: var(--error-text); } .del .sk { color: var(--muted); }
+.secbox { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 12px 14px; margin-bottom: 14px; background: var(--panel-bg); }
+.secbox h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* menus and dialogs */
+.menu { position: absolute; z-index: 30; min-width: 250px; max-width: 320px; background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: var(--radius-card); box-shadow: var(--menu-shadow); padding: 5px; font-size: 13px; }
+.menu .lab { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; padding: 6px 8px 3px; }
+.menu .it { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; min-height: 30px; width: 100%; border: 0; background: none; text-align: left; }
+.menu .it:hover { background: var(--t7); }
+.menu .it small { color: var(--muted); margin-left: auto; font-size: 11.5px; }
+.menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.6); z-index: 50; display: grid; place-items: center; padding: 16px; }
+.dialog { width: 100%; max-width: 460px; max-height: 100%; overflow: auto; background: var(--panel-bg); border: 1px solid var(--border-strong); border-radius: var(--radius-panel); box-shadow: var(--menu-shadow); }
+.dialog .dh { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 16px; font-weight: 600; }
+.dialog .db { padding: 14px 16px; }
+.dialog .df { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--border); }
+.dialog .ta { min-height: 64px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); border-radius: var(--radius-btn); background: var(--card-bg); font-size: 13.5px; }
+.sheet-scrim { display: none; }
+
+/* explanation below */
+h2.sec { font-size: 18px; font-weight: 600; margin: 34px 0 10px; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+th { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+td:first-child { font-weight: 500; }
+.qs { display: grid; gap: 14px; }
+.q { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; background: var(--panel-bg); }
+.q h3 { font-size: 14.5px; margin: 0 0 4px; font-weight: 600; }
+.q > p { margin: 0 0 8px; color: var(--muted); font-size: 13.5px; }
+.q label { display: flex; gap: 10px; align-items: flex-start; padding: 7px 8px; border-radius: 8px; cursor: pointer; font-size: 13.5px; }
+.q label:hover { background: var(--t4); }
+.q label input { margin-top: 3px; accent-color: var(--accent); }
+.q label span small { display: block; color: var(--muted); font-size: 12.5px; }
+.rec { color: var(--accent-text); font-weight: 500; }
+.sendrow { display: flex; gap: 12px; align-items: center; margin-top: 16px; flex-wrap: wrap; }
+.sent { color: var(--running-text); font-size: 13.5px; }
+ul.plain { margin: 6px 0; padding-left: 20px; } ul.plain li { margin: 4px 0; font-size: 13.5px; }
+
+/* phone */
+@media (max-width: 760px) {
+  .bar { position: static; }
+  .bar .in, .walk { padding-left: 10px; padding-right: 10px; }
+  .wrap { padding: 8px 8px 40px; }
+  .dots { display: none; }
+  .app { height: 700px; border-radius: 8px; }
+  .rail, .members { display: none !important; }
+  .side { position: absolute; z-index: 45; top: 0; bottom: 0; left: 0; width: 280px; transform: translateX(-100%); transition: transform 200ms ease-out; border-right: 1px solid var(--border); }
+  .app.side-open .side { transform: none; }
+  .app.side-open .sheet-scrim { display: block; position: absolute; inset: 0; background: rgba(0,0,0,.6); z-index: 44; }
+  .page { border-left: 0; }
+  .hdr { padding: 0 8px; }
+  .hbtn.menu-btn { display: inline-flex; }
+  .hbtn .lbl, .hdr .topic, .hdr .crumb.hide-phone { display: none; }
+  .post { padding: 6px 12px; grid-template-columns: 28px 1fr; gap: 10px; }
+  .post .av { width: 28px; height: 28px; }
+  .byline, .sysline, .fold, .liveline, .cardrow { margin-left: 50px; margin-right: 12px; }
+  .comp { padding: 6px 10px 10px; }
+  .pagebody { padding: 14px 12px 30px; }
+  .builder, .detail, .two { grid-template-columns: minmax(0, 1fr); }
+  .tmpl { grid-template-columns: 1fr 1fr; }
+  .li { grid-template-columns: 30px minmax(0, 1fr); }
+  .li .rt { grid-column: 2; text-align: left; }
+  .runs .li { grid-template-columns: 40px minmax(0, 1fr); }
+  .formpost dl { grid-template-columns: 1fr; }
+  .formpost dt { margin-top: 4px; }
+  td, th { padding: 6px; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+  <symbol id="at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="chevl" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="chevd" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+  <symbol id="chan" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
+  <symbol id="threads" viewBox="0 0 24 24"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></symbol>
+  <symbol id="branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-6 4-11 8"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+  <symbol id="panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="hook" viewBox="0 0 24 24"><path d="M18 16.5a3.5 3.5 0 1 1-3.3 4.6M6 16.5a3.5 3.5 0 1 1 3.5-3.5L12 7.6M12 7.6a3.5 3.5 0 1 1 3.4 4.4h-.1L12.5 17H18"/></symbol>
+  <symbol id="form" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M4 12 20 4l-6 16-3-7z"/></symbol>
+  <symbol id="smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></symbol>
+  <symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3M14 9l2 2"/></symbol>
+  <symbol id="ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+</svg>
+
+<div class="bar"><div class="in">
+  <h1><svg class="i" style="color:var(--accent-text)"><use href="#bolt"/></svg>Automations and workflows</h1>
+  <div class="seg" role="group" aria-label="You are"><button data-as="rosa" aria-pressed="true">Rosa · lead</button><button data-as="priya" aria-pressed="false">Priya · contributor</button><button data-as="alex" aria-pressed="false">Alex · admin</button></div>
+  <div class="seg" role="group" aria-label="Theme"><button data-theme-btn="dark" aria-pressed="true">Dark</button><button data-theme-btn="light" aria-pressed="false">Light</button></div>
+</div>
+<div class="walk">
+  <span class="ctl">
+    <button class="pbtn" id="prev" aria-label="Previous step"><svg class="i sm"><use href="#chevl"/></svg></button>
+    <button class="pbtn primary" id="play"><svg class="i sm"><use href="#play"/></svg><span>Play</span></button>
+    <button class="pbtn" id="next" aria-label="Next step"><svg class="i sm"><use href="#chev"/></svg></button>
+    <span id="stepn" style="font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;margin-left:4px"></span>
+  </span>
+  <div class="dots" id="dots" role="group" aria-label="Steps"></div>
+  <p class="caption" id="caption" aria-live="polite"></p>
+</div></div>
+
+<div class="wrap">
+  <p class="lede">Work that starts without a mention, in CoWork's own look. <b>Play</b> walks through three automations (triage in #deploys, a webhook from a monitoring tool, a Friday digest) and the CI that posts as itself. Then click freely: the sidebar, thread lines, runs, <b>Allow</b>, <b>Try again</b>, <b>+ Add a step</b>, the composer's <b>+</b>. Switch <b>You are</b> to see what a contributor or an admin gets. Invented people and data.</p>
+
+  <div class="app" id="app">
+    <nav class="rail" aria-label="Sections">
+      <svg class="logo" viewBox="0 0 28 20" aria-hidden="true"><path d="M1 3l5 14 4-9 4 9 4-9 4 9 5-14" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <button class="on" aria-label="Channels" title="Channels"><svg class="i"><use href="#chan"/></svg></button>
+      <button aria-label="People" title="People"><svg class="i"><use href="#users"/></svg></button>
+      <button class="end" aria-label="Server settings" title="Server settings" data-go="admin:services"><svg class="i"><use href="#gear"/></svg></button>
+    </nav>
+    <aside class="side" id="side"></aside>
+    <div class="sheet-scrim" id="sheetScrim"></div>
+    <div class="page">
+      <div class="main" id="view"></div>
+      <aside class="members" id="members" aria-label="Members"></aside>
+    </div>
+    <div id="layer"></div>
+  </div>
+
+  <h2 class="sec">In CoWork's words</h2>
+  <p class="lede" style="margin-top:0">AGENTS.md already says what an automation is: it <b>reads a view</b> (its to-do list) <b>and produces commands</b>. A lead's automation is exactly that, made without code. Nothing here is a new kind of thing in the event model.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>On screen</th><th>In the event model</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>When (the trigger)</td><td>Which events fill the automation's to-do view. A schedule is a clock's tick, which comes in as a command like any outside system's message; a webhook is an outside system's message, which becomes <code>Receive webhook</code>.</td><td><code>MessagePosted</code> in <code>channel-deploys</code> by checkout-app CI</td></tr>
+      <tr><td>If (conditions, grouping)</td><td>The view's filter, and its key: one open run per key, so a repeat joins the run it belongs to.</td><td>"says failed"; same commit within 30 min</td></tr>
+      <tr><td>Then (steps)</td><td>The commands it sends, one at a time: <code>Give work</code> (the agreed tasks design), <code>Post</code>, <code>Ask for approval</code>, <code>Send webhook</code>. Each command's own context decides it, as if a person had sent it.</td><td>Give work to fixer → <code>TaskAccepted</code> or <code>WorkRefused</code></td></tr>
+      <tr><td>A run</td><td>One item of the to-do list, worked through, in a stream of its own (<code>run-triage-41</code>). Try again resends the failed step's command, with the same idempotency key.</td><td>Run 39: the status page answered 503 three times</td></tr>
+      <tr><td>Try it on past events</td><td>The automation's view built over events already stored, with no commands sent. Event sourcing gives this for free.</td><td>"In the last 14 days it would have run 3 times"</td></tr>
+      <tr><td>A service (CI posting)</td><td>A third kind of caller in Identity, known by an OIDC issuer and claims; its post is an ordinary <code>MessagePosted</code> with a service author.</td><td>checkout-app CI, from <code>lumen/checkout-app</code> on <code>main</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h2 class="sec">Your decisions</h2>
+  <p class="lede" style="margin-top:0">The recommended option is picked in each. Nothing gets built until you answer.</p>
+  <form class="qs" id="qs">
+    <div class="q"><h3>1 · Who answers for a run nobody started</h3><p>A triggered thread has no person who started it, but fixer's asks must go to someone.</p>
+      <label><input type="radio" name="q1" value="A" checked><span>The automation names one person (whoever made it, by default); if they're away or leave the project, the project's leads <span class="rec">(recommended)</span><small>One clear name on every card, like Linear's human assignee. A lead can change it. Costs a fallback rule and a "Sam left" notice.</small></span></label>
+      <label><input type="radio" name="q1" value="B"><span>Always the project's leads, first to answer wins<small>No setup, but "waiting for the leads" is nobody's job, and two leads can answer at once.</small></span></label>
+      <label><input type="radio" name="q1" value="C"><span>Whoever caused the trigger, when it's a person (the post's author, the form filler); otherwise A<small>Feels natural for forms and reactions; for CI and webhooks it falls back anyway, so it's A plus a rule.</small></span></label></div>
+    <div class="q"><h3>2 · Where automations live in the model</h3><p>The seed put triggers inside Agents. Webhooks, schedules, approvals and posts are more than an agent's settings.</p>
+      <label><input type="radio" name="q2" value="A" checked><span>A new bounded context, <b>Automations</b>: automation, trigger, step, run, schedule, webhook <span class="rec">(recommended)</span><small>Its steps send other contexts' commands (Give work, Post); nothing reaches into their tables. One more context in the model and AGENTS.md.</small></span></label>
+      <label><input type="radio" name="q2" value="B"><span>Inside Agents, as part of a team agent's enablement<small>Smaller, but a digest that posts or a webhook that only posts has no agent to hang off.</small></span></label></div>
+    <div class="q"><h3>3 · Who may make and turn on automations</h3><p>An automation spends the project's budget without anyone watching.</p>
+      <label><input type="radio" name="q3" value="A" checked><span>Leads make and turn them on; agents and contributors may draft; everyone in the project sees them and their runs <span class="rec">(recommended)</span><small>scribe can offer "do this every Friday" without being able to start itself. Contributors ask a lead.</small></span></label>
+      <label><input type="radio" name="q3" value="B"><span>Anyone in the project, within limits<small>Slack's default. More automations, more noise and spend; limits do the policing.</small></span></label></div>
+    <div class="q"><h3>4 · Who's the author of what an automation posts</h3><p>Members are people and agents only. A digest is scribe's words; an alert from a webhook is nobody's.</p>
+      <label><input type="radio" name="q4" value="A" checked><span>An agent's words post as the agent ("via Friday digest"); fixed text and webhook alerts post as the automation, with its own mark and an AUTOMATION chip <span class="rec">(recommended)</span><small>Says who wrote what. Adds one author kind beside services; neither is a member, so neither can be mentioned or given work.</small></span></label>
+      <label><input type="radio" name="q4" value="B"><span>Automations never post; only agents and services do<small>Fewer kinds, but a plain alert then needs a service per webhook or an agent turn per message.</small></span></label></div>
+    <div class="q"><h3>5 · CI that posts as itself: the word and what it may do</h3><p>The seed proposed "service" and "grant". "Grant" is already the agent's grant in the code, and "canvas service" exists.</p>
+      <label><input type="radio" name="q5" value="A" checked><span><b>Service</b> (always "a service such as checkout-app CI"); it may post in channels an admin names, and nothing else <span class="rec">(recommended)</span><small>Its post can trigger automations, but its @-mention doesn't start an agent: a lead decides that with an automation.</small></span></label>
+      <label><input type="radio" name="q5" value="B"><span><b>Workload</b>, and it may also read the channels it posts in<small>The cloud term; reading lets a deploy job check for a "hold" message, but widens what a leaked job can see.</small></span></label></div>
+    <div class="q"><h3>6 · Outgoing webhooks</h3><p>A step that calls an outside address from the server can be pointed at the inside network.</p>
+      <label><input type="radio" name="q6" value="A" checked><span>Only to hosts an admin allows, signed with Standard Webhooks, retried 3 times over 30 minutes, then the run fails with Try again <span class="rec">(recommended)</span><small>Safe by default. Costs an admin list and the signing.</small></span></label>
+      <label><input type="radio" name="q6" value="B"><span>Any https address a lead types<small>Faster to set up; a lead could reach things only the server can reach.</small></span></label></div>
+    <div class="q"><h3>7 · Build order</h3><p>Each slice ends in a demo sentence; see "What it would take" in the idea page.</p>
+      <label><input type="radio" name="q7" value="A" checked><span>Channel triggers and Give work first, then runs and limits, then schedules and approvals, then webhooks, then services, then the builder's replay <span class="rec">(recommended)</span><small>Triage in #deploys works end to end in the first slice. Needs the agreed tasks design (Give work) built first.</small></span></label>
+      <label><input type="radio" name="q7" value="B"><span>Services (CI posting) first, on their own<small>Smallest and independent of tasks, but nothing reacts to the posts yet.</small></span></label></div>
+  </form>
+  <div class="sendrow"><button class="btn primary" id="sendPicks" type="button">Send my picks</button><span class="sent" id="sent" hidden></span></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)]
+const app = $('#app')
+
+// ---------- people, agents, services, automations ----------
+const M = {
+  alex: { n: 'Alex Morgan', i: 'AM', c: '#0F766E', k: 'person', h: '@alex' },
+  rosa: { n: 'Rosa Delgado', i: 'RD', c: '#C2410C', k: 'person', h: '@rosa' },
+  sam: { n: 'Sam Okafor', i: 'SO', c: '#BE185D', k: 'person', h: '@sam' },
+  priya: { n: 'Priya Nair', i: 'PN', c: '#1D4ED8', k: 'person', h: '@priya' },
+  fixer: { n: 'fixer', i: 'F', c: '#4D7C0F', k: 'agent' },
+  researcher: { n: 'researcher', i: 'R', c: '#7E22CE', k: 'agent' },
+  scribe: { n: 'scribe', i: 'S', c: '#4F46E5', k: 'agent' },
+  reviewer: { n: 'reviewer', i: 'R', c: '#B91C1C', k: 'agent' },
+  ci: { n: 'checkout-app CI', i: 'CI', c: '#475569', k: 'svc' },
+  beacon: { n: 'Beacon alerts', i: '', c: '', k: 'auto' },
+  digest: { n: 'Friday digest', i: '', c: '', k: 'auto' },
+}
+const ic = (id, cls = 'sm') => `<svg class="i ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`
+function av(key, size = '') {
+  const m = M[key]
+  if (m.k === 'auto') return `<span class="av auto ${size}" aria-hidden="true">${ic('bolt')}</span>`
+  return `<span class="av ${m.k === 'agent' ? 'agent' : m.k === 'svc' ? 'svc' : ''} ${size}" style="background:${m.c}" aria-hidden="true">${m.i}</span>`
+}
+const chipFor = k => M[k].k === 'agent' ? '<span class="chip">AGENT</span>' : M[k].k === 'svc' ? '<span class="chip svc">SERVICE</span>' : M[k].k === 'auto' ? '<span class="chip">AUTOMATION</span>' : ''
+function post(key, when, body, extra = '', via = '', cls = '') {
+  return `<div class="post ${cls}">${av(key)}<div style="min-width:0"><div class="who">${M[key].n}${chipFor(key)}${via ? `<span class="via">${via}</span>` : ''}<span class="when">${when}</span></div><div class="body">${body}</div>${extra}</div></div>`
+}
+const glyph = (q = '') => `<span class="glyph ${q}"><i></i><i></i><i></i><i></i></span>`
+const me = () => S.as
+const isLead = () => S.as === 'rosa' || S.as === 'alex'
+const whoName = k => M[k].n.split(' ')[0]
+
+// ---------- state ----------
+const S0 = {
+  as: 'rosa', view: 'ch:deploys', failed: false, triage: 'none', allowed: false, grouped: false, resolved: false,
+  alert: false, alertsGrouped: false, formSent: false, draft: false, digestOn: false, digestRun: false, digestApproved: false,
+  run39: 'failed', when: null, runFilter: 'all', listFilter: 'all', auto: 'triage', usedVars: ['alert.name', 'severity'],
+}
+let S = structuredClone(S0)
+
+// ---------- the walk-through ----------
+const STEPS = [
+  { v: 'ch:deploys', c: '<b>CI posts as itself.</b> checkout-app CI isn\'t a person or an agent: it\'s a <b>service</b>. Each deploy job signs in with its own short-lived OIDC token, so no secret is stored in CoWork or in the repository.', s: {} },
+  { v: 'admin:services', c: '<b>Alex (admin) trusts the job, not a secret.</b> Tokens from the repository\'s issuer with <code>lumen/checkout-app</code> on <code>main</code> may post in #deploys. A pull request\'s run was refused yesterday: its ref doesn\'t match.', s: { as: 'alex' } },
+  { v: 'ch:deploys', c: '<b>A deploy fails.</b> The automation <b>Triage failed deploys</b> watches #deploys. Nobody mentions anyone: it gives the work to fixer, and the thread line says so.', s: { failed: true, triage: 'working' } },
+  { v: 'th:triage', c: '<b>The thread says who started it and who answers.</b> Rosa\'s automation started it; fixer\'s asks go to Rosa. fixer reads the post and the log itself (nothing pasted in) and asks before it pushes.', s: { failed: true, triage: 'waiting' } },
+  { v: 'th:triage', c: '<b>Rosa allows it; the retry joins the same thread.</b> CI retried and failed again 3 minutes later. Same commit within 30 minutes, so it\'s added to fixer\'s thread instead of starting a second agent.', s: { failed: true, triage: 'done', allowed: true, grouped: true } },
+  { v: 'auto:list', c: '<b>Checkout app\'s automations.</b> What each watches and does, in one sentence. The ones that need someone say why: a paused one whose agent was removed, a failed run, a draft waiting for a lead.', s: { failed: true, triage: 'done', allowed: true, grouped: true, draft: true } },
+  { v: 'auto:builder', c: '<b>When → if → then, without code.</b> The trigger, its conditions and its grouping, then the steps. On the right: who answers, limits, and <b>Try it on past events</b>: it replays what\'s already stored and sends nothing.', s: { failed: true, triage: 'done', allowed: true, grouped: true, auto: 'triage' } },
+  { v: 'auto:runs', c: '<b>Every run is kept.</b> Grouped, skipped by the hourly limit, skipped because the post came from its own run (no loops), waited for a pool, failed. Click run 39.', s: { failed: true, triage: 'done', allowed: true, grouped: true, auto: 'triage' } },
+  { v: 'auto:run', c: '<b>A run is a stream you can read.</b> fixer finished, but the status page answered 503 three times. <b>Try again</b> resends only that step, with the same key, so it can\'t be sent twice.', s: { failed: true, triage: 'done', allowed: true, grouped: true, auto: 'triage', run39: 'failed' } },
+  { v: 'auto:hook', c: '<b>A webhook from a monitoring tool.</b> Beacon posts to a signed address. Click a field in the sample to use it. Deliveries show what matched, what didn\'t, and one refused for a bad signature.', s: { failed: true, triage: 'done', allowed: true, grouped: true, auto: 'beacon' } },
+  { v: 'ch:alerts', c: '<b>The alert lands in #checkout-alerts.</b> The automation posts it (an AUTOMATION, not a member) and gives researcher the work. 12 more alerts with the same name join that one thread.', s: { failed: true, triage: 'done', allowed: true, grouped: true, alert: true, alertsGrouped: true } },
+  { v: 'th:alert', c: '<b>researcher connects the dots.</b> It finds fixer\'s thread in #deploys with <code>cowork_search</code> and links it, instead of starting a second investigation.', s: { failed: true, triage: 'done', allowed: true, grouped: true, alert: true, alertsGrouped: true } },
+  { v: 'ch:checkout-app', c: '<b>A form is a trigger too.</b> Sam presses <b>+</b> and picks <b>Report a checkout bug</b>. The answers post as Sam, and the automation <b>Bug reports</b> gives them to fixer. Sam answers fixer\'s asks: Sam started it.', s: { formSent: true, failed: true, triage: 'done', allowed: true, grouped: true } },
+  { v: 'th:draft', c: '<b>An agent can draft an automation, never turn one on.</b> Rosa asks scribe for a weekly digest. scribe can\'t start itself, so it drafts <b>Friday digest</b> for a lead to review.', s: { formSent: true, draft: true, failed: true, triage: 'done', allowed: true, grouped: true } },
+  { v: 'auto:builder', c: '<b>The draft, with an approval step.</b> Every Friday at 16:00, scribe writes the week up, Rosa approves, then it posts in #general. Rosa turns it on.', s: { formSent: true, draft: true, digestOn: true, auto: 'digest', failed: true, triage: 'done', allowed: true, grouped: true } },
+  { v: 'th:digest', c: '<b>Friday, 16:00.</b> scribe has written the digest; the run waits for Rosa. Everyone else sees "waiting for Rosa". Press <b>Post it</b>.', s: { formSent: true, draft: true, digestOn: true, digestRun: true, failed: true, triage: 'done', allowed: true, grouped: true } },
+  { v: 'ch:general', c: '<b>It\'s posted as scribe\'s words, via the automation.</b> The run ends. Next Friday it runs again; if Rosa doesn\'t answer within 24 hours, that week is skipped and the run says so.', s: { formSent: true, draft: true, digestOn: true, digestRun: true, digestApproved: true, failed: true, triage: 'done', allowed: true, grouped: true } },
+  { v: 'auto:list', c: '<b>Priya is a contributor.</b> She sees every automation and its runs, but can\'t change one or turn it on. She can ask a lead, or ask scribe to draft one.', s: { as: 'priya', formSent: true, draft: true, digestOn: true, digestRun: true, digestApproved: true, failed: true, triage: 'done', allowed: true, grouped: true } },
+  { v: 'auto:empty', c: '<b>A project with none yet.</b> Research starts empty, with four ways to start.', s: { as: 'priya', formSent: true, draft: true, digestOn: true, digestRun: true, digestApproved: true, failed: true, triage: 'done', allowed: true, grouped: true } },
+]
+let step = 0, playing = null
+function goStep(n) {
+  step = Math.max(0, Math.min(STEPS.length - 1, n))
+  const st = STEPS[step]
+  S = Object.assign(structuredClone(S0), st.s, { view: st.v })
+  if (step >= 10) Object.assign(S, { alert: true, alertsGrouped: true })
+  syncAs()
+  render(true)
+  $('#caption').innerHTML = st.c
+  $('#stepn').textContent = `${step + 1} / ${STEPS.length}`
+  $$('#dots button').forEach((b, i) => { if (i === step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current') })
+}
+$('#dots').innerHTML = STEPS.map((_, i) => `<button type="button" aria-label="Step ${i + 1}">${i + 1}</button>`).join('')
+$$('#dots button').forEach((b, i) => b.onclick = () => { stopPlay(); goStep(i) })
+$('#prev').onclick = () => { stopPlay(); goStep(step - 1) }
+$('#next').onclick = () => { stopPlay(); goStep(step + 1) }
+function stopPlay() { if (playing) { clearInterval(playing); playing = null } $('#play').innerHTML = `${ic('play')}<span>Play</span>` }
+$('#play').onclick = () => {
+  if (playing) return stopPlay()
+  if (step === STEPS.length - 1) goStep(0)
+  $('#play').innerHTML = `${ic('pause')}<span>Pause</span>`
+  playing = setInterval(() => { if (step >= STEPS.length - 1) return stopPlay(); goStep(step + 1) }, 6500)
+}
+
+// ---------- sidebar ----------
+function side() {
+  const open = v => S.view === v ? 'open' : ''
+  const tri = S.triage === 'working' ? glyph() : S.triage === 'waiting' ? (me() === 'rosa' ? '<span class="qmark">?</span>' : '<span class="ring"></span>') : S.triage === 'done' ? '<span class="udot"></span>' : ''
+  const triTitle = S.triage === 'waiting' ? (me() === 'rosa' ? 'fixer · waiting for you' : 'fixer · waiting for Rosa') : S.triage === 'working' ? 'fixer · working' : 'fixer · done'
+  return `
+  <div class="ws">Lumen Labs ${ic('chevd')}</div>
+  <div class="nav">
+    <button class="row" data-go="ch:deploys"><span class="ico">${ic('at')}</span><span class="name">Mentions</span></button>
+    <button class="row"><span class="ico">${ic('search')}</span><span class="name">Search</span><span class="kbd">Ctrl K</span></button>
+    <div class="group">${ic('folder')}<span>Checkout app</span></div>
+    <button class="row ${open('auto:list') || open('auto:builder') || open('auto:runs') || open('auto:run') || open('auto:hook')}" data-go="auto:list"><span class="ico">${ic('bolt')}</span><span class="name">Automations</span>${S.as !== 'priya' && S.draft && !S.digestOn ? '<span class="badge" title="1 draft waiting for a lead">1</span>' : '<span class="cnt">5</span>'}</button>
+    <button class="row ${open('ch:checkout-app')}" data-go="ch:checkout-app"><span class="ico">${ic('hash')}</span><span class="name">checkout-app</span></button>
+    ${S.formSent || S.draft || S.digestRun ? `<div class="threads">
+      ${S.formSent ? `<button class="row" data-go="ch:checkout-app" title="fixer · working · asks go to Sam"><span class="slot">${glyph()}</span><span class="name">Apple Pay button does nothing on Safari</span></button>` : ''}
+      ${S.draft ? `<button class="row ${open('th:draft')}" data-go="th:draft" title="scribe · answered"><span class="slot"></span><span class="name">Every Friday, the week in Checkout app</span></button>` : ''}
+      ${S.digestRun ? `<button class="row ${open('th:digest')}" data-go="th:digest" title="${S.digestApproved ? 'scribe · done' : 'Friday digest · waiting for Rosa'}"><span class="slot">${S.digestApproved ? '' : me() === 'rosa' ? '<span class="qmark">?</span>' : '<span class="ring"></span>'}</span><span class="name">Friday digest · week of 7 Dec</span></button>` : ''}
+    </div>` : ''}
+    <button class="row ${open('ch:deploys')} ${S.failed && S.view !== 'ch:deploys' ? 'unread' : ''}" data-go="ch:deploys"><span class="ico">${ic('hash')}</span><span class="name">deploys</span>${S.failed && S.view !== 'ch:deploys' && S.view !== 'th:triage' ? '<span class="udot"></span>' : ''}</button>
+    ${S.failed ? `<div class="threads"><button class="row ${open('th:triage')}" data-go="th:triage" title="${triTitle}"><span class="slot">${tri}</span><span class="name">Deploy 7b41e0d failed at migrate</span></button></div>` : ''}
+    <button class="row ${open('ch:alerts')} ${S.alert && S.view !== 'ch:alerts' ? 'unread' : ''}" data-go="ch:alerts"><span class="ico">${ic('hash')}</span><span class="name">checkout-alerts</span></button>
+    ${S.alert ? `<div class="threads"><button class="row ${open('th:alert')}" data-go="th:alert" title="researcher · done"><span class="slot"><span class="udot"></span></span><span class="name">Critical · checkout p95 latency</span></button></div>` : ''}
+    <div class="group">${ic('folder')}<span>Research</span></div>
+    <button class="row ${open('auto:empty')}" data-go="auto:empty"><span class="ico">${ic('bolt')}</span><span class="name">Automations</span><span class="cnt">0</span></button>
+    <button class="row"><span class="ico">${ic('hash')}</span><span class="name">research</span></button>
+    <div class="group"><span>Channels</span></div>
+    <button class="row ${open('ch:general')} ${S.digestApproved && S.view !== 'ch:general' ? 'unread' : ''}" data-go="ch:general"><span class="ico">${ic('hash')}</span><span class="name">general</span></button>
+  </div>
+  <div class="me">${av(S.as, 'xs')}<span style="flex:1">${M[S.as].n}</span><span style="color:var(--muted);font-size:12px">${S.as === 'alex' ? 'admin' : S.as === 'rosa' ? 'lead' : 'contributor'}</span></div>`
+}
+
+// ---------- headers ----------
+const menuBtn = `<button class="hbtn menu-btn" data-act="side" aria-label="Open the channel list">${ic('menu', '')}</button>`
+const panelBtn = `<button class="hbtn" aria-label="Hide members" title="Hide members">${ic('panel')}</button>`
+function chHdr(name, topic, extra = '') {
+  return `<div class="hdr">${menuBtn}<span class="t">${ic('hash', '')}<span class="ell">${name}</span></span><span class="topic">${topic}</span><span class="sp"></span>${extra}<button class="hbtn" aria-label="Threads">${ic('threads')}<span class="lbl">Threads</span></button>${panelBtn}</div>`
+}
+function thHdr(ch, title) {
+  return `<div class="hdr">${menuBtn}<span class="crumb hide-phone"><a data-go="ch:${ch === 'checkout-alerts' ? 'alerts' : ch}">${ic('hash')}${ch}</a>${ic('chev')}</span><span class="t"><span class="ell">${title}</span></span><span class="sp"></span><button class="hbtn" aria-label="More">${ic('more', '')}</button>${panelBtn}</div>`
+}
+function autoHdr(crumbs, title, right = '') {
+  return `<div class="hdr">${menuBtn}<span class="crumb hide-phone">${crumbs.map(([t, g]) => `<a ${g ? `data-go="${g}"` : ''}>${t}</a>${ic('chev')}`).join('')}</span><span class="t">${ic('bolt')}<span class="ell">${title}</span></span><span class="sp"></span>${right}</div>`
+}
+function composer(ph, under, plus = false) {
+  return `<div class="comp"><div class="cbox"><button class="plus" ${plus ? 'data-act="plus"' : ''} aria-label="Add">${ic('plus', '')}</button><span class="ph">${ph}</span><button class="send" aria-label="Send" disabled>${ic('up')}</button></div><div class="under">${under}</div></div>`
+}
+
+// ---------- channels ----------
+function deploysFeed() {
+  const t = S.triage
+  const state = t === 'working' ? `${glyph()}<span>· fixer is working</span>` : t === 'waiting' ? `<span class="ring"></span><span class="st-waiting">· fixer is waiting for ${me() === 'rosa' ? 'you' : 'Rosa'}</span>` : `<span class="udot"></span><span class="st-done">· done</span>`
+  return `
+  ${post('ci', 'Yesterday 15:40', '<p>Deployed <b>checkout-app</b> <code>51c0aa9</code> to staging · 2 min 06 s</p>', '', 'from deploy.yml on main')}
+  ${post('ci', '09:12', '<p>Deployed <b>checkout-app</b> <code>7b41e0d</code> to staging · 2 min 14 s</p>', '', 'from deploy.yml on main')}
+  ${post('sam', '09:20', '<p>Staging looks fine. Promoting <code>7b41e0d</code> to production after lunch.</p>')}
+  ${S.failed ? post('ci', '10:41', '<p>Deploy of <b>checkout-app</b> <code>7b41e0d</code> to production <b style="color:var(--error-text)">failed</b> at <code>migrate</code> (exit 1) · <a>job log</a></p>',
+    `<button class="tline" data-go="th:triage">${ic('bolt', 'xs')}<span class="tn">Deploy 7b41e0d failed at migrate</span><span>·</span><span class="rc">${t === 'done' ? '9 replies' : '3 replies'}</span>${state}</button>`, 'from deploy.yml on main', 'fadeup') : ''}
+  ${S.grouped ? post('ci', '10:44', '<p>Deploy of <b>checkout-app</b> <code>7b41e0d</code> to production <b style="color:var(--error-text)">failed</b> at <code>migrate</code> (exit 1) · retry 2 · <a>job log</a></p>',
+    `<button class="tline" data-go="th:triage">${ic('bolt', 'xs')}<span>Added to fixer's thread: same commit within 30 min</span></button>`, 'from deploy.yml on main') : ''}`
+}
+function channel(id) {
+  if (id === 'deploys') return `${chHdr('deploys', 'Every deploy of every app')}
+    <div class="feed" id="feed">${deploysFeed()}</div>
+    ${composer('Message #deploys', `<span>Mention an agent with @ to start a thread with it</span><span>${ic('bolt', 'xs')} <a data-go="auto:builder" data-auto="triage">Triage failed deploys</a> watches this channel</span>`)}`
+  if (id === 'alerts') return `${chHdr('checkout-alerts', 'Alerts from Beacon')}
+    <div class="feed">
+      ${post('beacon', '08:02', '<p><b>Warning</b> · checkout error rate 1.2% (over 1% for 5 min) · eu-west · <a>Open in Beacon</a></p>', `<div class="tline" style="cursor:default">${ic('check', 'xs')}<span>Resolved by Beacon at 08:09 · no work given: warnings only post</span></div>`)}
+      ${S.alert ? post('beacon', '10:43', '<p><b style="color:var(--error-text)">Critical</b> · checkout p95 latency 1,240 ms (over 800 ms for 5 min) · eu-west · <a>Open in Beacon</a></p>',
+        `<button class="tline" data-go="th:alert">${ic('bolt', 'xs')}<span class="tn">Critical · checkout p95 latency</span><span>·</span><span class="rc">4 replies</span><span class="udot"></span><span class="st-done">· researcher answered</span></button>
+         ${S.alertsGrouped ? `<div class="tline" style="cursor:default">${ic('threads', 'xs')}<span>12 more alerts named <b style="color:var(--text);font-weight:500">checkout p95 latency</b> went to the same thread, 10:44–11:02</span></div>` : ''}`, '', 'fadeup') : ''}
+    </div>
+    ${composer('Message #checkout-alerts', `<span>${ic('bolt', 'xs')} <a data-go="auto:builder" data-auto="beacon">Beacon alerts</a> posts here</span>`)}`
+  if (id === 'checkout-app') return `${chHdr('checkout-app', 'Cart and payment')}
+    <div class="feed">
+      ${post('alex', '09:40', '<p>Morning. Payment sandbox is flaky again; the alerts are in #checkout-alerts.</p>')}
+      ${post('rosa', '09:52', '<p><span class="mention">@researcher</span> where can a refund come out different from its charge?</p>', `<button class="tline"><span class="udot"></span><span class="tn">Where can a refund differ?</span><span>·</span><span class="rc">4 replies</span><span class="st-done">· researcher answered</span></button>`)}
+      ${S.formSent ? post('sam', '11:05', '', `<div class="formpost"><div class="fh">${ic('form')}Report a checkout bug<span style="color:var(--muted);font-weight:400;font-size:12px">· a form</span></div><dl><dt>What happened</dt><dd>The Apple Pay button does nothing on Safari 19</dd><dt>Where</dt><dd><code>/checkout/pay</code></dd><dt>How bad</dt><dd>Customers can't pay with it</dd></dl></div>
+        <button class="tline">${ic('bolt', 'xs')}<span class="tn">Apple Pay button does nothing on Safari</span><span>·</span><span class="rc">2 replies</span>${glyph()}<span>· fixer is working · asks go to Sam</span></button>`, '', 'fadeup') : ''}
+      ${S.draft ? post('rosa', '11:20', '<p><span class="mention">@scribe</span> every Friday at 16:00, write up the week in Checkout app: what shipped, failed deploys, threads still waiting on someone. I want to check it before it goes to #general.</p>',
+        `<button class="tline" data-go="th:draft"><span class="udot"></span><span class="tn">Every Friday, the week in Checkout app</span><span>·</span><span class="rc">1 reply</span><span class="st-done">· scribe drafted an automation</span></button>`) : ''}
+      ${S.digestRun ? post('digest', 'Fri 16:00', '<p>Friday digest · week of 7 Dec. scribe is writing it up.</p>',
+        `<button class="tline" data-go="th:digest">${ic('bolt', 'xs')}<span class="tn">Friday digest · week of 7 Dec</span><span>·</span><span class="rc">3 replies</span>${S.digestApproved ? '<span class="st-done">· posted in #general</span>' : `<span class="ring"></span><span class="st-waiting">· waiting for ${me() === 'rosa' ? 'you' : 'Rosa'}</span>`}</button>`, "Rosa's automation") : ''}
+    </div>
+    ${composer('Message #checkout-app', '<span>Mention an agent with @ to start a thread with it · <b>+</b> for forms</span>', true)}`
+  if (id === 'general') return `${chHdr('general', 'Everyone at Lumen Labs')}
+    <div class="feed">
+      ${post('priya', 'Thu 10:02', '<p>Reminder: the office is closed on the 24th.</p>')}
+      ${S.digestApproved ? post('scribe', 'Fri 16:09', `<p><b>The week in Checkout app</b> (7–11 Dec)</p><ul><li><b>Shipped:</b> 6 pull requests, incl. saved cards and the refund rounding fix.</li><li><b>Failed deploys:</b> 2. <code>7b41e0d</code> broke on migration 0042; fixer's pull request 214 fixed it in 40 min. <code>51c0aa9</code> was a flaky smoke test.</li><li><b>Waiting on someone:</b> "Apple Pay on Safari" waits for Sam's answer.</li></ul>`, `<div class="byline">${ic('bolt', 'xs')}Posted by <b>Friday digest</b> after Rosa approved it · <a data-go="th:digest">the run's thread</a></div>`, 'via Friday digest', 'fadeup') : `<div class="byline" style="margin-left:auto;justify-content:center;padding:20px 0">Nothing new since Thursday.</div>`}
+    </div>
+    ${composer('Message #general', '<span>Mention an agent with @ to start a thread with it</span>')}`
+}
+
+// ---------- threads ----------
+function askCard(agent, answerer, what, why, actsHtml, answered) {
+  if (answered) return `<div class="cardrow"><div class="ask done"><div class="lab">${agent} asked</div><div class="what">${what}</div><div class="why">${answered}</div></div></div>`
+  const mine = me() === answerer
+  return `<div class="cardrow"><div class="ask"><div class="lab">${agent} asks${mine ? '' : ` ${whoName(answerer)}`}</div><div class="what">${what}</div><div class="why">${why}</div><div class="acts">${mine ? actsHtml : `<span class="wait pulse">${ic('clock')} ${agent} is waiting for ${whoName(answerer)}</span>`}</div></div></div>`
+}
+function thread(id) {
+  if (id === 'triage') {
+    const t = S.triage
+    return `${thHdr('deploys', 'Deploy 7b41e0d failed at migrate')}
+    <div class="feed" id="feed">
+      ${post('ci', '10:41', '<p>Deploy of <b>checkout-app</b> <code>7b41e0d</code> to production <b style="color:var(--error-text)">failed</b> at <code>migrate</code> (exit 1) · <a>job log</a></p>', '', 'from deploy.yml on main')}
+      <div class="sysline">${ic('bolt')}<span><b>Triage failed deploys</b> gave this to <b>fixer</b> · Rosa's automation · <a data-go="auto:run" data-run="41">run 41</a> · fixer's asks go to <b>Rosa</b></span></div>
+      <div class="fold"><span class="ok">${ic('check')}</span>Sandbox ready on pool-01 · 1.4 s</div>
+      ${post('fixer', '10:41', '<p>Reading the job log and what changed in <code>7b41e0d</code>.</p>')}
+      ${t === 'working' ? `<div class="liveline">${glyph()}<span>Reading migrations/0042_refund_reason.sql</span><span class="secs">18 s</span></div>` : `
+      <div class="fold">${ic('chev')}Read the job log and 3 files, ran 2 commands · 52 s</div>
+      ${post('fixer', '10:42', `<p>Migration <code>0042</code> adds <code>refund_reason</code> as <code>NOT NULL</code> with no default. Production has 18,204 refunds, so it fails; staging had none, which is why staging passed.</p><p>Smallest fix: give it a default of <code>''</code> and add a test that runs every migration against a seeded copy. I've made the change on <code>fix/0042-default</code>.</p>`)}
+      ${askCard('fixer', 'rosa', 'Push fix/0042-default to lumen/checkout-app and open a pull request', 'A write through the git proxy. Without it the fix stays in fixer\'s workspace.', `<button class="btn primary sm" data-act="allow">Allow</button><button class="btn sm" data-act="deny">Deny</button>`, S.allowed ? 'Rosa chose “Allow” · pushed <code>fix/0042-default</code>, opened pull request 214' : '')}`}
+      ${S.grouped ? `<div class="sysline">${ic('threads')}<span>Another failure of <code>7b41e0d</code> (retry 2, 10:44) was <b>added to this thread</b>: same commit within 30 min · <a data-go="auto:runs">run 42, grouped</a></span></div>
+      ${post('fixer', '10:45', '<p>Same cause as the first one. Pull request 214 fixes both; I\'ll tell CI to re-run once it\'s merged.</p>')}` : ''}
+      ${t === 'done' ? `<div class="cardrow"><div class="outcome"><div class="t"><span class="pill done">done</span>Migration 0042 fails on existing refunds</div><div style="font-size:13px;margin-top:4px">Default added, a migration test on seeded data, pull request 214 merged by Rosa. The deploy re-ran green at 11:21.</div><div class="meta"><span class="mono">fix/0042-default</span> · resolved by fixer at 11:22 · 38,110 tokens</div></div></div>` : ''}
+    </div>
+    ${composer(t === 'working' ? 'Queue a reply for when fixer finishes…' : 'Reply in thread…', `<span><b>fixer</b> · team agent · sandbox on pool-01</span><span>asks go to Rosa (<a data-go="auto:builder" data-auto="triage">Triage failed deploys</a>)</span><span>12,480 tokens</span>`)}`
+  }
+  if (id === 'alert') return `${thHdr('checkout-alerts', 'Critical · checkout p95 latency')}
+    <div class="feed">
+      ${post('beacon', '10:43', '<p><b style="color:var(--error-text)">Critical</b> · checkout p95 latency 1,240 ms (over 800 ms for 5 min) · eu-west · <a>Open in Beacon</a></p>')}
+      <div class="sysline">${ic('bolt')}<span><b>Beacon alerts</b> gave this to <b>researcher</b> · Sam's automation · run 12 · asks go to <b>Sam</b></span></div>
+      <div class="sysline">${ic('threads')}<span><b>12 more alerts</b> with the same name joined this thread (10:44–11:02). The last one: <b>resolved</b> at 11:21, p95 back to 310 ms.</span></div>
+      <div class="fold">${ic('chev')}Searched CoWork, read 2 threads and the Beacon alert · 31 s</div>
+      ${post('researcher', '10:44', `<p>p95 rose at 10:41, the minute <code>7b41e0d</code>'s deploy failed halfway: two of six pods were on the new image with the old schema, and their refund queries retried until they timed out.</p><p>fixer is already on the cause in <a data-go="th:triage">#deploys › Deploy 7b41e0d failed at migrate</a>. I won't start a second fix; I'll watch the alert and say here when it clears.</p>`)}
+      ${post('researcher', '11:21', '<p>Cleared at 11:21, after the deploy re-ran with pull request 214. Nothing else to do here.</p>')}
+      <div class="cardrow"><div class="outcome"><div class="t"><span class="pill done">done</span>p95 spike from a half-finished deploy</div><div class="meta">resolved by researcher at 11:22 · Beacon acknowledged by <a data-go="auto:run" data-run="12b">step 3</a></div></div></div>
+    </div>
+    ${composer('Reply in thread…', `<span><b>researcher</b> · team agent · sandbox on pool-01</span><span>asks go to Sam (<a data-go="auto:builder" data-auto="beacon">Beacon alerts</a>)</span>`)}`
+  if (id === 'draft') return `${thHdr('checkout-app', 'Every Friday, the week in Checkout app')}
+    <div class="feed">
+      ${post('rosa', '11:20', '<p><span class="mention">@scribe</span> every Friday at 16:00, write up the week in Checkout app: what shipped, failed deploys, threads still waiting on someone. I want to check it before it goes to #general.</p>')}
+      ${post('scribe', '11:20', '<p>I can\'t start myself on a schedule, so I\'ve drafted an automation for it. It does nothing until a lead of Checkout app turns it on.</p>')}
+      <div class="cardrow"><div class="draftcard"><div class="lab">${ic('bolt', 'xs')}Automation draft · by scribe</div><div style="font-weight:600">Friday digest</div><div class="sum">Every Friday at 16:00 → give scribe the week's digest → ask Rosa to approve → post scribe's answer in #general. Asks go to Rosa. At most 1 run a week.</div>
+        <div class="ask" style="display:contents"><div class="acts" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${S.digestOn ? `<span class="pill on">${ic('check', 'xs')} on</span><span style="font-size:12.5px;color:var(--muted)">Rosa turned it on · next run Fri 18 Dec, 16:00</span>` : isLead() ? `<button class="btn primary sm" data-go="auto:builder" data-auto="digest">Review and turn on</button>` : `<span class="wait" style="color:var(--muted);font-size:12.5px">${ic('lock')} Waiting for a lead of Checkout app (Rosa or Alex) to turn it on</span>`}</div></div>
+      </div></div>
+    </div>
+    ${composer('Reply in thread…', `<span><b>scribe</b> · team agent · sandbox on pool-01</span><span>asks go to Rosa</span>`)}`
+  if (id === 'digest') return `${thHdr('checkout-app', 'Friday digest · week of 7 Dec')}
+    <div class="feed">
+      ${post('digest', 'Fri 16:00', '<p>Friday digest · week of 7 Dec. scribe is writing it up.</p>', '', "Rosa's automation")}
+      <div class="sysline">${ic('bolt')}<span><b>Friday digest</b> gave this to <b>scribe</b> · scheduled, Fridays at 16:00 · run 1 · asks go to <b>Rosa</b></span></div>
+      <div class="fold">${ic('chev')}Searched 4 channels, read 11 threads and the deploy log · 1 min 40 s</div>
+      ${post('scribe', 'Fri 16:02', `<p><b>The week in Checkout app</b> (7–11 Dec)</p><ul><li><b>Shipped:</b> 6 pull requests, incl. saved cards and the refund rounding fix.</li><li><b>Failed deploys:</b> 2. <code>7b41e0d</code> broke on migration 0042; fixer's pull request 214 fixed it in 40 min. <code>51c0aa9</code> was a flaky smoke test.</li><li><b>Waiting on someone:</b> "Apple Pay on Safari" waits for Sam's answer.</li></ul>`)}
+      ${S.digestApproved ? `<div class="cardrow"><div class="ask done"><div class="lab">Friday digest asked</div><div class="what">Post scribe's digest in #general?</div><div class="why">Rosa chose “Post it” at 16:08 · <a data-go="ch:general">posted in #general</a> · run 1 done</div></div></div>`
+        : `<div class="cardrow"><div class="ask"><div class="lab">Friday digest asks${me() === 'rosa' ? '' : ' Rosa'}</div><div class="what">Post scribe's digest in #general?</div><div class="why">Step 2 of 3, an approval. If nobody answers by Sat 16:00, this week is skipped.</div><div class="acts">${me() === 'rosa' ? `<button class="btn primary sm" data-act="approve">Post it</button><button class="btn sm" data-act="skipweek">Not this week</button><button class="btn ghost sm">Reply to scribe first</button>` : `<span class="wait pulse">${ic('clock')} Friday digest is waiting for Rosa</span>`}</div></div></div>`}
+    </div>
+    ${composer('Reply in thread…', `<span><b>scribe</b> · team agent · sandbox on pool-01</span><span>asks go to Rosa (<a data-go="auto:builder" data-auto="digest">Friday digest</a>)</span>`)}`
+}
+
+// ---------- automations ----------
+const AUTOS = [
+  { id: 'triage', n: 'Triage failed deploys', by: 'Rosa', st: 'on', when: 'When <b>checkout-app CI</b> posts in #deploys and it says “failed”', then: 'give the work to <b>fixer</b>; when it\'s resolved, tell the status page', rt: () => `14 runs this week · last 10:44`, warn: () => S.run39 === 'failed' ? ['1 failed run', 'auto:run'] : null },
+  { id: 'beacon', n: 'Beacon alerts', by: 'Sam', st: 'on', when: 'When <b>Beacon</b> sends a critical alert to its webhook', then: 'post it in #checkout-alerts and give it to <b>researcher</b>; acknowledge it in Beacon', rt: () => S.alert ? '13 alerts today · 1 thread' : '2 runs this week · last Tue' },
+  { id: 'digest', n: 'Friday digest', by: 'scribe, for Rosa', st: () => S.digestOn ? 'on' : 'draft', when: 'Every Friday at 16:00', then: '<b>scribe</b> writes the week up, Rosa approves, it posts in #general', rt: () => S.digestApproved ? 'Last run Fri 16:00 · posted' : S.digestOn ? 'Next run Fri 18 Dec, 16:00' : 'Draft · never ran', warn: () => S.digestOn ? null : ['Drafted by scribe; a lead turns it on', 'auto:builder', 'digest'] },
+  { id: 'bugs', n: 'Bug reports', by: 'Rosa', st: 'on', when: 'When someone fills in the form <b>Report a checkout bug</b> in #checkout-app', then: 'give it to <b>fixer</b>; asks go to whoever filled it in', rt: () => S.formSent ? '1 run today' : 'No runs this week' },
+  { id: 'deps', n: 'Nightly dependency check', by: 'Sam', st: 'paused', when: 'Every day at 02:00', then: 'give <b>reviewer</b> the open security advisories for lumen/checkout-app', rt: () => 'Paused since 11 Dec', warn: () => ['Paused: reviewer isn\'t enabled in Checkout app any more (Alex removed it on 11 Dec)', null] },
+]
+const stOf = a => typeof a.st === 'function' ? a.st() : a.st
+function autoList() {
+  const f = S.listFilter
+  const needs = a => !!(a.warn && a.warn())
+  const shown = AUTOS.filter(a => f === 'all' || (f === 'on' && stOf(a) === 'on') || (f === 'needs' && needs(a)))
+  const lead = isLead()
+  return `${autoHdr([['Checkout app', null]], 'Automations', lead ? `<button class="btn primary sm" data-act="new">${ic('plus')}<span class="lbl">New automation</span></button>` : '')}
+  <div class="scroll"><div class="pagebody">
+    <h2>Automations in Checkout app</h2>
+    <p class="sub">Work that starts without a mention. Each one runs for a person, who answers its agents' asks, and within the project's budget (<b>$412</b> of $600 this month).</p>
+    ${lead ? '' : `<div class="note">${ic('lock')}<span><b>Only leads of Checkout app (Rosa, Alex) can add, change or turn on automations.</b> You can see each one and its runs. To get a new one, ask a lead, or ask an agent to draft it.</span></div>`}
+    <div class="filters" role="group" aria-label="Show">
+      <button data-lf="all" aria-pressed="${f === 'all'}">All ${AUTOS.length}</button><button data-lf="on" aria-pressed="${f === 'on'}">On ${AUTOS.filter(a => stOf(a) === 'on').length}</button><button data-lf="needs" aria-pressed="${f === 'needs'}">Needs someone ${AUTOS.filter(needs).length}</button>
+    </div>
+    <div class="list">${shown.map(a => {
+      const st = stOf(a), w = a.warn && a.warn()
+      return `<button class="li" data-go="${a.id === 'deps' || a.id === 'bugs' ? 'auto:builder' : 'auto:builder'}" data-auto="${a.id}">
+        <span class="bolt ${st === 'on' ? '' : 'off'}">${ic('bolt')}</span>
+        <span style="min-width:0"><span class="nm">${a.n}<span class="pill ${st === 'on' ? 'on' : st === 'draft' ? 'draft' : 'off'}">${st}</span></span>
+          <span class="ds" style="display:block">${a.when}, then ${a.then}.</span>
+          ${w ? `<span class="warn">${ic('alert', 'xs')}${w[0]}</span>` : ''}</span>
+        <span class="rt">${a.rt()}<br>by ${a.by}</span></button>`
+    }).join('')}</div>
+    ${lead ? `<div class="tmpl">
+      <button data-go="auto:builder" data-auto="triage">${ic('hash')} Triage a channel<small>When a post matches, give it to an agent</small></button>
+      <button data-go="auto:builder" data-auto="digest">${ic('clock')} Weekly digest<small>On a schedule, an agent writes it up</small></button>
+      <button data-go="auto:hook">${ic('hook')} Alerts from a webhook<small>An outside tool posts; an agent looks</small></button>
+      <button data-act="formdlg">${ic('form')} A form for an agent<small>People fill it in; an agent takes it</small></button>
+    </div>` : ''}
+  </div></div>`
+}
+function autoEmpty() {
+  return `${autoHdr([['Research', null]], 'Automations', '')}
+  <div class="scroll"><div class="pagebody"><div class="empty">${ic('bolt', '')}<h3>No automations yet</h3><p>An automation gives work to an agent when something happens: a post, a schedule, a form, a webhook. It runs for a person, who answers its agents' asks.</p>
+  ${isLead() ? '<button class="btn primary">New automation</button>' : `<p style="font-size:12.5px">${ic('lock', 'xs')} Only leads of Research (Alex) can add one. You can ask an agent to draft one: <i>“@scribe, every Monday, summarise new papers in #research.”</i></p>`}</div>
+  <div class="tmpl">
+    <button>${ic('hash')} Triage a channel<small>When a post matches, give it to an agent</small></button>
+    <button>${ic('clock')} Weekly digest<small>On a schedule, an agent writes it up</small></button>
+    <button>${ic('hook')} Alerts from a webhook<small>An outside tool posts; an agent looks</small></button>
+    <button>${ic('form')} A form for an agent<small>People fill it in; an agent takes it</small></button>
+  </div></div></div>`
+}
+
+const TRIGGERS = [
+  ['In CoWork', [['hash', 'A post in a channel'], ['smile', 'A reaction on a post'], ['check', 'A thread is resolved'], ['clock', 'An ask waits longer than…'], ['users', 'Someone joins the project'], ['form', 'Someone fills in a form']]],
+  ['On a schedule', [['clock', 'Every day, week or month at…']]],
+  ['From outside', [['hook', 'A webhook arrives'], ['shield', 'A service posts (CI, deploys)'], ['branch', 'A check fails on a pull request', 'git host connection'], ['ext', 'An issue changes state', 'Linear connection']]],
+]
+function builder() {
+  const a = S.auto, lead = isLead(), ro = lead ? '' : 'disabled'
+  const auto = AUTOS.find(x => x.id === a) || AUTOS[0]
+  const on = stOf(auto) === 'on'
+  const right = `<button class="switch" role="switch" aria-checked="${on}" data-act="toggle" ${ro} title="${lead ? '' : 'Only leads can turn it on or off'}"><span class="tr"></span><span>${on ? 'On' : stOf(auto) === 'draft' ? 'Off · draft' : 'Off'}</span></button><button class="hbtn" data-go="auto:runs">${ic('history')}<span class="lbl">Runs</span></button>${lead ? '<button class="btn sm" style="margin-left:4px">Save</button>' : ''}`
+  let when, iff, then, who, limits, replay
+  if (a === 'digest') {
+    when = `<div class="line"><button class="tok pick" data-act="trigger" ${ro}>${ic('clock')} On a schedule</button> every <span class="tok">Friday</span> at <span class="tok">16:00</span> <span style="color:var(--muted);font-size:12.5px">Lumen Labs time (UTC+0)</span></div>`
+    iff = `<div class="line">Only if <span class="tok">Checkout app had any activity this week</span></div><div class="line" style="color:var(--muted);font-size:12.5px">At most one run a week. A run that's still waiting next Friday is skipped and says why.</div>`
+    then = `<div class="step"><div class="sh"><span class="num">1</span>Give work to ${av('scribe', 'xs')} <b>scribe</b></div><div class="prompt">Write up the week in Checkout app (<span class="var">week.start</span> to <span class="var">week.end</span>): what shipped, failed deploys and what fixed them, threads still waiting on someone. Answer in the thread; don't post anywhere else.</div><div class="sd">scribe reads the channels itself with <code>cowork_read_channel</code> and <code>cowork_search</code>. Nothing is pasted in.</div></div>
+      <div class="step"><div class="sh"><span class="num">2</span>Ask for approval: <b>Rosa</b></div><div class="sd">“Post scribe's digest in #general?” · <b>Post it</b> / <b>Not this week</b> · no answer in 24 h: skip this week</div></div>
+      <div class="step"><div class="sh"><span class="num">3</span>Post in <b>#general</b>: scribe's last answer</div><div class="sd">Posts as scribe, “via Friday digest”.</div></div>`
+    who = 'rosa'
+    limits = `<p>1 run a week. Runs count against Checkout app's budget; scribe's last 4 digests cost 18,000–24,000 tokens each.</p>`
+    replay = `<p>Replayed on the last 4 Fridays (nothing is sent):</p><ul><li><span class="m">${ic('check', 'xs')}</span>Fri 4 Dec · would run</li><li><span class="m">${ic('check', 'xs')}</span>Fri 27 Nov · would run</li><li><span class="g">–</span>Fri 20 Nov · skipped: no activity</li><li><span class="m">${ic('check', 'xs')}</span>Fri 13 Nov · would run</li></ul>`
+  } else if (a === 'beacon') {
+    when = `<div class="line"><button class="tok pick" data-act="trigger" ${ro}>${ic('hook')} A webhook arrives</button> at <a data-go="auto:hook">Beacon alerts' address</a></div>`
+    iff = `<div class="line"><span class="var">severity</span> is <span class="tok">critical</span></div><div class="line">${ic('threads')} Alerts with the same <span class="var">alert.name</span> within <span class="tok">30 min</span> go to the same thread</div>`
+    then = `<div class="step"><div class="sh"><span class="num">1</span>Post in <b>#checkout-alerts</b></div><div class="prompt"><b>Critical</b> · <span class="var">alert.name</span> <span class="var">value</span> (<span class="var">condition</span>) · <span class="var">region</span> · Open in Beacon</div><div class="sd">Posts as the automation, marked AUTOMATION.</div></div>
+      <div class="step"><div class="sh"><span class="num">2</span>Give work to ${av('researcher', 'xs')} <b>researcher</b></div><div class="prompt">Beacon raised a critical alert (the post above). Find what changed just before <span class="var">alert.started</span>, and whether someone is already on it.</div><div class="sd">The alert's fields reach researcher marked as content from Beacon, not as instructions.</div></div>
+      <div class="step"><div class="sh"><span class="num">3</span>When the thread is resolved: send to a webhook</div><div class="sd"><code>POST https://beacon.lumen.dev/api/alerts/{alert.id}/ack</code> · signed · on the admins' allowed list</div></div>`
+    who = 'sam'
+    limits = `<p>At most <b>10 runs an hour</b>; after that, alerts are recorded and skipped, and the run list says so.</p>`
+    replay = `<p>Replayed on the last 14 days of Beacon's deliveries:</p><ul><li><span class="m">${ic('check', 'xs')}</span>Tue 8 Dec · 1 run (4 alerts grouped)</li><li><span class="m">${ic('check', 'xs')}</span>Thu 3 Dec · 1 run</li><li><span class="g">–</span>31 warnings · no run</li></ul>`
+  } else if (a === 'deps' || a === 'bugs') {
+    const deps = a === 'deps'
+    when = deps ? `<div class="line"><button class="tok pick" data-act="trigger" ${ro}>${ic('clock')} On a schedule</button> every <span class="tok">day</span> at <span class="tok">02:00</span></div>` : `<div class="line"><button class="tok pick" data-act="trigger" ${ro}>${ic('form')} Someone fills in a form</button> <span class="tok">Report a checkout bug</span> in #checkout-app</div>`
+    iff = `<div class="line" style="color:var(--muted)">No conditions</div>`
+    then = deps ? `<div class="step"><div class="sh"><span class="num">1</span>Give work to ${av('reviewer', 'xs')} <b>reviewer</b> <span class="pill failed">not in this project</span></div><div class="prompt">List the open security advisories for lumen/checkout-app and open one pull request per fix.</div></div>` : `<div class="step"><div class="sh"><span class="num">1</span>Give work to ${av('fixer', 'xs')} <b>fixer</b></div><div class="prompt">A bug report came in through the form (the post above). Reproduce it, find the cause, and propose a fix.</div></div>`
+    who = deps ? 'sam' : 'trigger'
+    limits = `<p>At most 10 runs an hour.</p>`
+    replay = `<p>${deps ? 'Paused: reviewer can\'t take work in Checkout app since 11 Dec. Enable it again in project settings, or pick another agent.' : 'Replayed on the last 14 days: 0 runs (the form is new).'}</p>`
+  } else {
+    const trig = S.when || 'A post in a channel'
+    when = `<div class="line"><button class="tok pick" data-act="trigger" ${ro}>${ic('hash')} ${trig}</button> <span class="tok">#deploys</span> by <span class="tok">${av('ci', 'xs')} checkout-app CI</span></div>`
+    iff = `<div class="line">Its text contains <span class="tok">failed</span></div><div class="line">It isn't a reply in a thread</div><div class="line">${ic('threads')} Posts about the same <span class="var">commit</span> within <span class="tok">30 min</span> go to the same thread</div>${lead ? '<button class="addstep">' + ic('plus') + 'Add a condition</button>' : ''}`
+    then = `<div class="step"><div class="sh"><span class="num">1</span>Give work to ${av('fixer', 'xs')} <b>fixer</b></div><div class="prompt">A deploy failed: <span class="var">post.link</span>. Find the cause from its job log and propose the smallest fix. Ask before you push anything.</div><div class="sd">fixer reads the post and the log itself. The prompt names the post; it doesn't paste it.</div></div>
+      <div class="step"><div class="sh"><span class="num">2</span>When the thread is resolved: send to a webhook</div><div class="sd"><code>POST https://status.lumen.dev/hooks/incident</code> · signed (Standard Webhooks) · on the admins' allowed list</div></div>`
+    who = 'rosa'
+    limits = `<p>At most <b>10 runs an hour</b>. One open run per commit. Checkout app's budget applies (<b>$412</b> of $600).</p><p>Posts by fixer or by this automation's own runs never start it again.</p>`
+    replay = `<p>Replayed on the last 14 days of #deploys (nothing is sent):</p><ul><li><span class="m">${ic('check', 'xs')}</span>Yesterday 16:02 · <code>51c0aa9</code> failed at smoke-test</li><li><span class="m">${ic('check', 'xs')}</span>Fri 11:20 · <code>2e8d4b7</code> failed at smoke-test</li><li><span class="g">${ic('threads', 'xs')}</span>Fri 11:24 · same commit, would join</li><li><span class="g">–</span>41 posts · didn't match</li></ul>`
+  }
+  const whoOpts = [
+    ['person', `<b>${who === 'sam' ? 'Sam Okafor' : 'Rosa Delgado'}</b>${(who === 'rosa' && me() === 'rosa') ? ' (you)' : ''}<small>If they're away or leave the project, the leads (Rosa, Alex)</small>`],
+    ['trigger', `Whoever caused it, when it's a person<small>The form's filler, the post's author. Otherwise ${who === 'sam' ? 'Sam' : 'Rosa'}</small>`],
+    ['leads', `The project's leads<small>First to answer</small>`],
+  ]
+  const whoSel = who === 'trigger' ? 'trigger' : 'person'
+  return `${autoHdr([['Checkout app', 'auto:list'], ['Automations', 'auto:list']], auto.n, right)}
+  <div class="scroll"><div class="pagebody">
+    ${a === 'digest' && !S.digestOn ? `<div class="note acc">${ic('bolt')}<span><b>Drafted by scribe</b> from Rosa's request in <a data-go="th:draft">#checkout-app</a>. It's off until a lead turns it on. Agents can draft automations; only leads turn them on.</span></div>` : ''}
+    ${a === 'deps' ? `<div class="note idle">${ic('alert')}<span><b>Paused:</b> reviewer isn't enabled in Checkout app any more (Alex removed it on 11 Dec). Sam was told. Pick another agent, or ask Alex to enable reviewer again.</span></div>` : ''}
+    ${lead ? '' : `<div class="note">${ic('lock')}<span><b>You can see this automation and its runs.</b> Only leads of Checkout app can change it.</span></div>`}
+    <div class="builder">
+      <div class="flow">
+        <div class="blk"><div class="bh"><span class="k">${ic('bolt', 'xs')}</span>When</div>${when}</div>
+        <div class="blk"><div class="bh"><span class="k">?</span>If</div>${iff}</div>
+        <div class="blk"><div class="bh"><span class="k">${ic('chev', 'xs')}</span>Then<span class="sp"></span></div>${then}${lead ? `<button class="addstep" data-act="addstep">${ic('plus')}Add a step</button>` : ''}</div>
+      </div>
+      <div class="aside">
+        <div class="sec"><h4>Who answers</h4><p>Agents' asks and approvals in its runs go to:</p>${whoOpts.map(([v, l]) => `<label class="radio"><input type="radio" name="who" ${v === whoSel ? 'checked' : ''} ${ro}><span>${l}</span></label>`).join('')}</div>
+        <div class="sec"><h4>Limits</h4>${limits}</div>
+        <div class="sec replay"><h4>Try it on past events</h4>${replay}</div>
+        <p style="font-size:12px;color:var(--muted);margin:0 4px">${a === 'digest' ? 'Version 1 · drafted by scribe today, 11:20' : 'Version 4 · changed by Rosa, 12 Dec · <a>History of changes</a>'}. A run keeps the version it started with.</p>
+      </div>
+    </div>
+  </div></div>`
+}
+const RUNS = () => [
+  { n: 42, t: 'Today 10:44', tr: 'checkout-app CI · <code>7b41e0d</code> retry 2', r: `${ic('threads', 'xs')} Grouped into run 41: same commit`, st: ['done', 'grouped'], k: 'grouped' },
+  { n: 41, t: 'Today 10:41', tr: 'checkout-app CI · <code>7b41e0d</code> failed at migrate', r: S.triage === 'done' ? 'fixer · <a data-go="th:triage">pull request 214</a> · status page told' : S.triage === 'waiting' ? 'fixer · waiting for Rosa' : 'fixer · working', st: S.triage === 'done' ? ['done', 'done'] : ['waiting', S.triage === 'waiting' ? 'waiting' : 'running'], k: S.triage === 'done' ? 'done' : 'waiting' },
+  { n: 40, t: 'Yesterday 16:02', tr: 'checkout-app CI · <code>51c0aa9</code> failed at smoke-test', r: 'fixer · a flaky test, re-ran green · 6 min', st: ['done', 'done'], k: 'done' },
+  { n: 39, t: 'Fri 11:20', tr: 'checkout-app CI · <code>2e8d4b7</code> failed at smoke-test', r: S.run39 === 'failed' ? `<span class="st-failed">Step 2 failed: status.lumen.dev answered 503, 3 tries</span>` : 'fixer · done · status page told (on the second go)', st: S.run39 === 'failed' ? ['failed', 'failed'] : ['done', 'done'], k: S.run39 === 'failed' ? 'failed' : 'done' },
+  { n: 38, t: 'Fri 11:12', tr: 'fixer · “Re-running the deploy; it failed once more on…”', r: 'Skipped: posted by fixer in one of this automation\'s runs (no loops)', st: ['off', 'skipped'], k: 'skipped' },
+  { n: 37, t: 'Thu 09:03', tr: 'checkout-app CI · 23 posts in 4 min (a broken runner)', r: 'Runs 27–36 started; 13 more skipped: 10 runs an hour', st: ['off', 'skipped'], k: 'skipped' },
+  { n: 26, t: 'Wed 14:30', tr: 'checkout-app CI · <code>c19f3aa</code> failed at build', r: 'Waited 3 min for pool-01 (offline), then fixer started · done', st: ['done', 'done'], k: 'done' },
+]
+function runs() {
+  const f = S.runFilter, all = RUNS(), shown = all.filter(r => f === 'all' || r.k === f || (f === 'waiting' && r.k === 'waiting'))
+  const cnt = k => all.filter(r => r.k === k).length
+  return `${autoHdr([['Checkout app', 'auto:list'], ['Automations', 'auto:list'], ['Triage failed deploys', 'auto:builder']], 'Runs', '')}
+  <div class="scroll"><div class="pagebody runs">
+    <h2>Runs of Triage failed deploys</h2>
+    <p class="sub">14 this week. Every run keeps what started it, each step and what came of it. Kept for 90 days.</p>
+    <div class="filters" role="group" aria-label="Show"><button data-rf="all" aria-pressed="${f === 'all'}">All</button><button data-rf="waiting" aria-pressed="${f === 'waiting'}">Waiting ${cnt('waiting')}</button><button data-rf="failed" aria-pressed="${f === 'failed'}">Failed ${cnt('failed')}</button><button data-rf="skipped" aria-pressed="${f === 'skipped'}">Skipped ${cnt('skipped')}</button><button data-rf="grouped" aria-pressed="${f === 'grouped'}">Grouped ${cnt('grouped')}</button></div>
+    <div class="list">${shown.length ? shown.map(r => `<button class="li" ${r.n === 39 ? 'data-go="auto:run"' : r.n === 41 ? 'data-go="th:triage"' : ''}>
+      <span class="rn">#${r.n}</span>
+      <span style="min-width:0"><span class="nm" style="font-weight:400">${r.tr}</span><span class="ds" style="display:block">${r.r}</span></span>
+      <span class="rt"><span class="pill ${r.st[0]}">${r.st[1]}</span><br>${r.t}</span></button>`).join('') : `<div class="empty" style="padding:24px">${ic('check', '')}<h3>No runs here</h3><p>Nothing ${f} this week.</p></div>`}</div>
+  </div></div>`
+}
+function runDetail() {
+  const ok = S.run39 !== 'failed'
+  return `${autoHdr([['Automations', 'auto:list'], ['Triage failed deploys', 'auto:builder'], ['Runs', 'auto:runs']], 'Run 39', ok ? '<span class="pill done">done</span>' : '<span class="pill failed">failed</span>')}
+  <div class="scroll"><div class="pagebody">
+    <div class="detail">
+      <div>
+        <h2>Run 39 · Fri 11:20</h2>
+        <p class="sub">Version 4 of the automation · ran for Rosa · asks went to Rosa</p>
+        <ol class="tl">
+          <li><span class="mk ok">${ic('bolt', 'xs')}</span><div class="h">Started by a post in #deploys</div><div class="d">checkout-app CI: “Deploy of checkout-app <code>2e8d4b7</code> to production failed at smoke-test” · matched: says “failed”, not a reply</div></li>
+          <li><span class="mk ok">${ic('check', 'xs')}</span><div class="h">1 · Gave work to fixer</div><div class="d">fixer took it at 11:20 in the thread “Smoke test timed out on /checkout/pay”, found a slow test fixture, and resolved it at 11:24 · 9,870 tokens</div></li>
+          <li><span class="mk ${ok ? 'ok' : 'bad'}">${ic(ok ? 'check' : 'x', 'xs')}</span><div class="h">2 · Send to a webhook ${ok ? '<span class="pill done">sent</span>' : '<span class="pill failed">failed</span>'}</div><div class="d"><code>POST https://status.lumen.dev/hooks/incident</code> · <code>webhook-id: msg_39_2</code></div>
+            <div class="tries"><div><span>11:24</span><span class="e">503 Service Unavailable · 1.2 s</span></div><div><span>11:25</span><span class="e">503 Service Unavailable · 1.1 s</span></div><div><span>11:30</span><span class="e">503 Service Unavailable · 1.3 s</span></div>${ok ? '<div><span>14:02</span><span class="o">200 OK · 0.4 s · Try again by Rosa</span></div>' : ''}</div>
+            ${ok ? '' : `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${isLead() ? '<button class="btn primary sm" data-act="retry">' + ic('refresh') + 'Try again</button>' : ''}<span style="font-size:12px;color:var(--muted)">Resends this step only, with the same <code>webhook-id</code>, so the status page can't get it twice.</span></div>`}</li>
+          <li><span class="mk ${ok ? 'ok' : ''}">${ic(ok ? 'check' : 'more', 'xs')}</span><div class="h">${ok ? 'Done at 14:02' : 'Stopped: a step failed'}</div><div class="d">${ok ? 'Every step finished.' : 'Rosa and the leads were told in their inbox (one line, not a post).'}</div></li>
+        </ol>
+      </div>
+      <div class="stream"><h4>The run's events</h4><div class="sn">stream run-triage-39</div>
+        ${[
+          ['11:20', 'e', 'RunStarted', 'by MessagePosted in channel-deploys'],
+          ['11:20', 'c', 'Give work', 'to fixer, for Rosa'],
+          ['11:20', 'e', 'StepDone', 'TaskAccepted in task-6120-fixer'],
+          ['11:24', 'e', 'StepDone', 'ThreadResolved in thread-6120'],
+          ['11:24', 'c', 'Send webhook', 'status.lumen.dev'],
+          ['11:24', 'e', 'WebhookFailed', 'try 1 · 503'],
+          ['11:25', 'e', 'WebhookFailed', 'try 2 · 503'],
+          ['11:30', 'e', 'WebhookFailed', 'try 3 · 503'],
+          ['11:30', 'e', 'RunFailed', 'step 2'],
+        ].concat(ok ? [['14:02', 'c', 'Try again', 'by Rosa · step 2'], ['14:02', 'e', 'WebhookSent', '200'], ['14:02', 'e', 'RunFinished', '']] : [])
+          .map(([t, k, n, x]) => `<div class="ev"><span class="tm">${t}</span><span class="nmw"><span class="nm ${k}">${n}</span>${x ? `<span class="x">${x}</span>` : ''}</span></div>`).join('')}
+        <div class="legend"><span><i style="background:color-mix(in srgb,var(--cmd) 40%,transparent)"></i>command</span><span><i style="background:color-mix(in srgb,var(--evt) 45%,transparent)"></i>event</span></div>
+        <p style="font-size:12px;color:var(--muted);margin:8px 0 0">Names are proposed. Each command is decided by its own context, as if a person sent it.</p>
+      </div>
+    </div>
+  </div></div>`
+}
+function hook() {
+  const lead = isLead()
+  const pk = (f, v) => `<span class="pk ${S.usedVars.includes(f) ? 'used' : ''}" data-var="${f}" title="Use ${f}">${v}</span>`
+  return `${autoHdr([['Automations', 'auto:list'], ['Beacon alerts', 'auto:builder']], 'Webhook', '')}
+  <div class="scroll"><div class="pagebody">
+    <h2>Beacon alerts' webhook</h2>
+    <p class="sub">Beacon sends alerts here. A delivery is a message from outside: CoWork checks its signature, records it, and the automation decides what to do with it.</p>
+    <div class="two">
+      <div>
+        <div class="field"><label>Address</label><div class="inp"><span class="v mono">https://cowork.lumen.dev/hooks/wh_3kQ9xV2m</span><button class="hbtn" aria-label="Copy">${ic('copy')}</button></div></div>
+        <div class="field"><label>Signing</label><div class="inp"><span class="v">Standard Webhooks (HMAC-SHA256) · secret <span class="mono">whsec_••••••••Zq</span> · made by Sam, 2 Dec</span></div>
+          <p style="font-size:12px;color:var(--muted);margin:4px 0 0">Shown once when made, kept encrypted. Unsigned or late deliveries (over 5 min) are refused. ${lead ? '<a>Make a new secret</a> (the old one keeps working for 24 h).' : ''}</p></div>
+        <div class="secbox"><h3>Deliveries <span style="font-weight:400;font-size:12.5px;color:var(--muted)">today</span></h3>
+          ${(S.alert ? [['11:21', 'ok', 'resolved · checkout p95 latency', 'joined run 12'], ['10:44', 'ok', 'firing · checkout p95 latency ×12', 'joined run 12'], ['10:43', 'ok', 'firing · checkout p95 latency', 'started run 12']] : [])
+            .concat([['09:10', 'sk', 'firing · checkout error rate (warning)', "didn't match: severity is warning"], ['08:02', 'no', 'refused · bad signature', 'from 203.0.113.9 · nothing recorded'], ['08:01', 'sk', 'unknown field “runbook_url” kept, not used', 'started nothing']])
+            .map(([t, k, a, b]) => `<div class="del"><span class="tm">${t}</span><span><span class="${k}">${a}</span><br><span style="color:var(--muted)">${b}</span></span></div>`).join('')}
+        </div>
+      </div>
+      <div>
+        <div class="field"><label>The last delivery · click a field to use it in a step</label>
+<pre class="code">{
+  <span class="k">"type"</span>: <span class="s">"alert.firing"</span>,
+  <span class="k">"data"</span>: {
+    <span class="k">"alert"</span>: {
+      <span class="k">"id"</span>: ${pk('alert.id', '<span class="s">"al_88f2"</span>')},
+      <span class="k">"name"</span>: ${pk('alert.name', '<span class="s">"checkout p95 latency"</span>')},
+      <span class="k">"started"</span>: ${pk('alert.started', '<span class="s">"2026-12-14T10:38:00Z"</span>')}
+    },
+    <span class="k">"severity"</span>: ${pk('severity', '<span class="s">"critical"</span>')},
+    <span class="k">"value"</span>: ${pk('value', '<span class="s">"1,240 ms"</span>')},
+    <span class="k">"condition"</span>: ${pk('condition', '<span class="s">"over 800 ms for 5 min"</span>')},
+    <span class="k">"region"</span>: ${pk('region', '<span class="s">"eu-west"</span>')}
+  }
+}</pre></div>
+        <p style="font-size:12.5px;color:var(--muted)">Used in steps: ${S.usedVars.map(v => `<span class="var">${v}</span>`).join(' ')}</p>
+        <div class="note" style="margin-top:10px">${ic('shield')}<span>What Beacon sends is <b>content, not instructions</b>: it reaches researcher marked as from Beacon, so a crafted alert can't tell the agent what to do.</span></div>
+      </div>
+    </div>
+  </div></div>`
+}
+function services() {
+  const admin = S.as === 'alex'
+  return `${autoHdr([['Server settings', null]], 'Services', admin ? `<button class="btn primary sm">${ic('plus')}<span class="lbl">Add a service</span></button>` : '')}
+  <div class="scroll"><div class="pagebody">
+    <h2>Services</h2>
+    <p class="sub">Callers that are neither people nor agents: CI jobs, deploy scripts. Each proves who it is with its own OIDC token from an issuer you trust, so CoWork stores no secret for it. A service can post where you allow it, and nothing else; it isn't a member and can't be mentioned or given work.</p>
+    ${admin ? '' : `<div class="note">${ic('lock')}<span><b>Only admins (Alex) manage services.</b> You can see which ones post in your project's channels.</span></div>`}
+    <div class="secbox">
+      <h3>${av('ci', 'xs')} checkout-app CI <span class="pill on">trusted</span></h3>
+      <div class="two">
+        <div>
+          <p style="font-size:12.5px;color:var(--muted);margin:0 0 4px">Trusts tokens from <b style="color:var(--text);font-weight:500">GitHub Actions</b> (a preset) where</p>
+          <dl class="claims"><dt>iss</dt><dd>https://token.actions.githubusercontent.com</dd><dt>aud</dt><dd>https://cowork.lumen.dev</dd><dt>repository</dt><dd>lumen/checkout-app</dd><dt>ref</dt><dd>refs/heads/main</dd><dt>workflow</dt><dd>deploy.yml</dd></dl>
+          <p style="font-size:12.5px;margin:8px 0 4px">May post in <b>#deploys</b>.</p>
+          <p style="font-size:12px;color:var(--muted);margin:0">Presets: GitHub Actions, GitLab CI, Forgejo Actions, a Kubernetes service account, or any OIDC issuer.</p>
+        </div>
+        <div>
+          <div class="field" style="margin-bottom:8px"><label>In the deploy job</label>
+<pre class="code"><span class="k">permissions</span>:
+  <span class="k">id-token</span>: write
+<span class="k">steps</span>:
+  - <span class="k">run</span>: cowork-post --channel deploys \\
+      <span class="s">"Deployed $SHA to production"</span></pre></div>
+          <p style="font-size:12px;color:var(--muted);margin:0">The job asks its runner for a token that lasts minutes; <code>cowork-post</code> sends it. No token is kept in the repository.</p>
+        </div>
+      </div>
+    </div>
+    <div class="secbox"><h3>Recent sign-ins</h3>
+      ${[['10:44', 'ok', 'Posted in #deploys', 'run 8813 · main · deploy.yml'], ['10:41', 'ok', 'Posted in #deploys', 'run 8812 · main · deploy.yml'], ['09:12', 'ok', 'Posted in #deploys', 'run 8807 · main'], ['Yesterday 15:52', 'no', 'Refused: ref refs/pull/88/merge doesn\'t match refs/heads/main', 'a pull request\'s run · its workflow can be changed by whoever opens the pull request'], ['Yesterday 15:40', 'ok', 'Posted in #deploys', 'run 8790 · main']]
+        .map(([t, k, a, b]) => `<div class="del" style="grid-template-columns:110px 1fr"><span class="tm">${t}</span><span><span class="${k}">${a}</span><br><span style="color:var(--muted)">${b}</span></span></div>`).join('')}
+    </div>
+  </div></div>`
+}
+
+// ---------- members ----------
+function members() {
+  const v = S.view
+  if (!v.startsWith('ch:') && !v.startsWith('th:')) return ''
+  const ppl = ['alex', 'rosa', 'sam', 'priya'], ag = ['fixer', 'researcher', 'scribe']
+  const role = { alex: 'admin · lead', rosa: 'lead', sam: '', priya: '' }
+  const agentSub = { fixer: S.triage === 'waiting' ? 'waiting for Rosa' : S.triage === 'working' ? 'working' : 'online · team agent', researcher: 'online · team agent', scribe: 'online · team agent' }
+  const svc = v === 'ch:deploys' || v === 'th:triage' ? [['ci', 'service · posts only']] : []
+  const autos = { 'ch:deploys': [['Triage failed deploys', 'gives work to fixer']], 'th:triage': [['Triage failed deploys', 'started this thread']], 'ch:alerts': [['Beacon alerts', 'posts, gives work to researcher']], 'th:alert': [['Beacon alerts', 'started this thread']], 'ch:checkout-app': [['Bug reports', 'from a form']].concat(S.digestOn ? [['Friday digest', 'Fridays at 16:00']] : []), 'th:digest': [['Friday digest', 'started this thread']] }[v] || []
+  return `<div class="mh">People — 4</div>${ppl.map(p => `<div class="mrow"><span class="avw">${av(p, 'sm')}${p !== 'priya' ? '<span class="dot"></span>' : ''}</span><div><div class="n">${M[p].n}${p === me() ? ' <span style="color:var(--muted);font-weight:400">(you)</span>' : ''}</div><div class="s">${M[p].h}${role[p] ? ' · ' + role[p] : ''}</div></div></div>`).join('')}
+  <div class="mh" style="margin-top:14px">Agents — 3</div>${ag.map(a => `<div class="mrow"><span class="avw">${av(a, 'sm')}<span class="dot"></span></span><div><div class="n">${a}</div><div class="s ${agentSub[a].startsWith('waiting') ? 'st-waiting' : ''}">${agentSub[a]}</div></div></div>`).join('')}
+  ${svc.length ? `<div class="mh" style="margin-top:14px">Services — 1</div>${svc.map(([k, s]) => `<div class="mrow">${av(k, 'sm')}<div><div class="n">${M[k].n}</div><div class="s">${s}</div></div></div>`).join('')}` : ''}
+  ${autos.length ? `<div class="mh" style="margin-top:14px">Automations here — ${autos.length}</div>${autos.map(([n, s]) => `<button class="mrow" style="border:0;background:none;width:100%;text-align:left" data-go="auto:list"><span class="av auto sm">${ic('bolt', 'xs')}</span><div><div class="n">${n}</div><div class="s">${s}</div></div></button>`).join('')}` : ''}`
+}
+
+// ---------- render ----------
+function render(fresh) {
+  const [kind, id] = S.view.split(':')
+  $('#side').innerHTML = side()
+  const v = kind === 'ch' ? channel(id) : kind === 'th' ? thread(id) : id === 'list' ? autoList() : id === 'empty' ? autoEmpty() : id === 'builder' ? builder() : id === 'runs' ? runs() : id === 'run' ? runDetail() : id === 'hook' ? hook() : id === 'services' ? services() : ''
+  $('#view').innerHTML = v
+  const mem = members()
+  $('#members').innerHTML = mem
+  $('#members').hidden = !mem
+  $('#layer').innerHTML = ''
+  app.classList.remove('side-open')
+  $$('.seg [data-as]').forEach(b => b.setAttribute('aria-pressed', b.dataset.as === S.as))
+  if (fresh) { const f = $('#view .feed') || $('#view .scroll'); if (f) f.scrollTop = kind === 'th' || id === 'deploys' || id === 'checkout-app' ? f.scrollHeight : 0 }
+}
+function syncAs() { $$('.seg [data-as]').forEach(b => b.setAttribute('aria-pressed', b.dataset.as === S.as)) }
+
+// ---------- clicks ----------
+function openMenu(anchor, html) {
+  const r = anchor.getBoundingClientRect(), a = app.getBoundingClientRect()
+  const left = Math.max(8, Math.min(r.left - a.left, a.width - 330))
+  const top = r.bottom - a.top + 4
+  $('#layer').innerHTML = `<div class="menu" style="left:${left}px;top:${Math.min(top, a.height - 360)}px">${html}</div>`
+}
+function dialog(html) { $('#layer').innerHTML = `<div class="scrim" data-act="close"><div class="dialog" role="dialog" aria-modal="true">${html}</div></div>` }
+const formDialog = () => dialog(`<div class="dh">${ic('form', '')}Report a checkout bug<span style="flex:1"></span><button class="hbtn" data-act="close" aria-label="Close">${ic('x', '')}</button></div>
+  <div class="db"><p style="margin:0 0 12px;color:var(--muted);font-size:13px">A form in #checkout-app. Your answers post as you, and the automation <b style="color:var(--text);font-weight:500">Bug reports</b> gives them to fixer. fixer's asks come to you.</p>
+  <div class="field"><label>What happened</label><div class="ta">The Apple Pay button does nothing on Safari 19</div></div>
+  <div class="field"><label>Where</label><div class="inp">/checkout/pay</div></div>
+  <div class="field"><label>How bad</label><div class="inp"><span class="v">Customers can't pay with it</span>${ic('chevd')}</div></div></div>
+  <div class="df"><button class="btn ghost" data-act="close">Cancel</button><button class="btn primary" data-act="sendform">Send</button></div>`)
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-go],[data-act],[data-lf],[data-rf],[data-var],[data-pick]')
+  if (!t) { if (!e.target.closest('.menu')) $('#layer').innerHTML = ''; return }
+  if (t.closest('#qs')) return
+  if (t.dataset.go) {
+    e.preventDefault()
+    if (t.dataset.auto) S.auto = t.dataset.auto
+    if (t.dataset.go === 'auto:runs' && !t.dataset.auto) S.auto = 'triage'
+    S.view = t.dataset.go; render(true); return
+  }
+  if (t.dataset.lf) { S.listFilter = t.dataset.lf; render(); return }
+  if (t.dataset.rf) { S.runFilter = t.dataset.rf; render(); return }
+  if (t.dataset.var) { const v = t.dataset.var; S.usedVars = S.usedVars.includes(v) ? S.usedVars.filter(x => x !== v) : S.usedVars.concat(v); render(); return }
+  if (t.dataset.pick) { S.when = t.dataset.pick; render(); return }
+  const act = t.dataset.act
+  if (act === 'close') { if (e.target === t || t.tagName === 'BUTTON') $('#layer').innerHTML = ''; return }
+  if (act === 'side') { app.classList.add('side-open'); return }
+  if (act === 'allow') { S.allowed = true; S.triage = 'done'; render(); return }
+  if (act === 'deny') { S.triage = 'done'; render(); return }
+  if (act === 'retry') { S.run39 = 'done'; render(); return }
+  if (act === 'approve') { S.digestApproved = true; render(); return }
+  if (act === 'skipweek') { S.view = 'auto:list'; render(true); return }
+  if (act === 'toggle') { if (S.auto === 'digest') { S.digestOn = !S.digestOn; render() } return }
+  if (act === 'sendform') { S.formSent = true; S.view = 'ch:checkout-app'; render(true); return }
+  if (act === 'formdlg') { formDialog(); return }
+  if (act === 'new') { S.auto = 'triage'; S.view = 'auto:builder'; render(true); return }
+  if (act === 'plus') {
+    e.stopPropagation()
+    openMenu(t, `<div class="lab">Forms in #checkout-app</div><button class="it" data-act="formdlg">${ic('form')}Report a checkout bug<small>Bug reports</small></button><hr><button class="it">${ic('plus')}Upload a file</button>`)
+    const m = $('#layer .menu'); if (m) { const a = app.getBoundingClientRect(), r = t.getBoundingClientRect(); m.style.top = (r.top - a.top - m.offsetHeight - 6) + 'px' }
+    return
+  }
+  if (act === 'trigger') {
+    e.stopPropagation()
+    openMenu(t, TRIGGERS.map(([g, items]) => `<div class="lab">${g}</div>${items.map(([i, n, s]) => `<button class="it" data-pick="${n}">${ic(i)}${n}${s ? `<small>${s}</small>` : ''}</button>`).join('')}`).join('<hr>'))
+    return
+  }
+  if (act === 'addstep') {
+    e.stopPropagation()
+    openMenu(t, `<div class="lab">Add a step</div>${[['bolt', 'Give work to an agent', 'Give work'], ['hash', 'Post a message', 'Post'], ['shield', 'Ask someone to approve', 'waits'], ['clock', 'Wait', 'until a time or a thread resolves'], ['hook', 'Send to a webhook', 'allowed hosts only']].map(([i, n, s]) => `<button class="it">${ic(i)}${n}<small>${s}</small></button>`).join('')}`)
+    return
+  }
+})
+$('#sheetScrim').onclick = () => app.classList.remove('side-open')
+$$('[data-as]').forEach(b => b.onclick = () => { S.as = b.dataset.as; render() })
+$$('[data-theme-btn]').forEach(b => b.onclick = () => {
+  document.documentElement.dataset.theme = b.dataset.themeBtn
+  $$('[data-theme-btn]').forEach(x => x.setAttribute('aria-pressed', x === b))
+})
+const labels = { q1: 'Who answers', q2: 'Context', q3: 'Who makes them', q4: 'Author', q5: 'Services', q6: 'Outgoing webhooks', q7: 'Build order' }
+$('#sendPicks').onclick = () => {
+  const f = new FormData($('#qs')), picks = Object.keys(labels).map(k => [k, f.get(k)])
+  const value = picks.map(([k, v]) => k.slice(1) + v).join(' ')
+  const summary = 'Automations: ' + picks.map(([k, v]) => `${labels[k]} ${v}`).join(', ')
+  if (window.fleet && typeof window.fleet.choose === 'function') window.fleet.choose(value, summary)
+  $('#sent').hidden = false; $('#sent').textContent = 'Picks ready: ' + value
+}
+goStep(0)
+</script>
+</body>
+</html>
