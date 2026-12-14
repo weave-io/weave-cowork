@@ -14,6 +14,7 @@ public sealed class PreviewBrowserTests : IAsyncDisposable
     readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     readonly CancellationTokenSource _stop = new();
     int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+    static readonly TimeSpan SlowPage = TimeSpan.FromSeconds(3);
 
     const string Checkout = """
         <!doctype html><title>Lumen shop</title>
@@ -21,6 +22,7 @@ public sealed class PreviewBrowserTests : IAsyncDisposable
         <button id="pay" onclick="document.querySelector('h1').textContent = 'Paid'">Pay $71.40</button>
         <a href="/orders">Your orders</a>
         """;
+    const string Account = """<!doctype html><title>Your account</title><a href="/slow-orders">Your orders</a>""";
     const string Orders = "<!doctype html><title>Orders</title><h1>Your orders</h1><p>Order 1042 · $71.40</p>";
 
     public PreviewBrowserTests() { _listener.Start(); _ = Serve(); }
@@ -38,8 +40,11 @@ public sealed class PreviewBrowserTests : IAsyncDisposable
                     var s = c.GetStream(); var head = new StringBuilder(); var b = new byte[1];
                     while (!head.ToString().EndsWith("\r\n\r\n") && await s.ReadAsync(b) == 1) head.Append((char)b[0]);
                     var path = head.ToString().Split(' ').ElementAtOrDefault(1) ?? "/";
-                    var body = Encoding.UTF8.GetBytes(path.StartsWith("/orders") ? Orders : path == "/favicon.ico" ? "" : Checkout);
+                    var body = Encoding.UTF8.GetBytes(path.StartsWith("/orders") || path.StartsWith("/slow-orders") ? Orders : path == "/account" ? Account : path == "/favicon.ico" ? "" : Checkout);
                     await s.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {(path == "/favicon.ico" ? "404 Not Found" : "200 OK")}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));
+                    await s.FlushAsync();
+                    // a dev server that takes its time: the page's address is known (its headers are in) well before the page is
+                    if (path.StartsWith("/slow-orders")) await Task.Delay(SlowPage, _stop.Token);
                     await s.WriteAsync(body);
                 }
             });
@@ -82,6 +87,14 @@ public sealed class PreviewBrowserTests : IAsyncDisposable
         var page = await Act("click", "your orders");
 
         Assert.Equal(("Orders", $"http://localhost:{Port}/orders"), (page.Title, page.Url));
+    }
+
+    [ChromiumFact]
+    public async Task Click_ALinkToAPageThatTakesItsTime_GivesThatPageOnceItHasLoaded()
+    {
+        var page = await Act("click", "your orders", path: "/account");
+
+        Assert.Equal(("Orders", $"http://localhost:{Port}/slow-orders"), (page.Title, page.Url));
     }
 
     [ChromiumFact]
