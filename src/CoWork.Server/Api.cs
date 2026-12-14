@@ -16,13 +16,13 @@ public record PostBody(string Body, long? ThreadId, QuoteBody? Quote = null, str
 public record QuoteBody(long? ArtifactId, int Version, long? CanvasId = null);
 public record AnswerBody(string? OptionId);
 public record RoleBody(string Role);
-public record AgentEditBody(string? DisplayName, string? About, string? Instructions, string? HarnessCommand, string? AgentFolder, bool? RecordToolOutput = null, string? Image = null, string? Model = null, long? ModelProviderId = null)
+public record AgentEditBody(string? DisplayName, string? About, string? Instructions, string? HarnessCommand, string? AgentFolder, bool? RecordToolOutput = null, string? Image = null, string? Model = null, long? ModelProviderId = null, string? HarnessProfile = null)
 {
     /// <summary>The agent folder's name before 3 December 2026; only read to say it's <c>agentFolder</c> now.</summary>
     public JsonElement? Workspace { get; init; }
 }
 /// <param name="Placement">runner: a personal agent: its owner connects a runner; pool: a team agent, a sandbox per thread on a pool.</param>
-public record AgentBody(string Handle, string? DisplayName, string? About, string? Instructions, string? HarnessCommand, string? AgentFolder, string? Placement = null, string? Image = null, string? Model = null, long? ModelProviderId = null)
+public record AgentBody(string Handle, string? DisplayName, string? About, string? Instructions, string? HarnessCommand, string? AgentFolder, string? Placement = null, string? Image = null, string? Model = null, long? ModelProviderId = null, string? HarnessProfile = null)
 {
     /// <summary>The agent folder's name before 3 December 2026; only read to say it's <c>agentFolder</c> now.</summary>
     public JsonElement? Workspace { get; init; }

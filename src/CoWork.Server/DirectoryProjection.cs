@@ -79,10 +79,12 @@ public sealed class DirectoryProjection : IInlineProjection
             case "AgentCreated":
                 x.Execute("INSERT INTO members(id, kind, handle, display_name, created_at) VALUES (@id,'agent',@h,@n,@at)",
                     new { id = e.Long("agentId"), h = e.Str("handle"), n = e.Str("displayName"), at = e.OccurredAt });
-                x.Execute(@"INSERT INTO agents(member_id, owner_id, about, instructions, harness_command, workspace, record_tool_output, placement, image, model)
-                            VALUES (@id,@owner,@about,@ins,@cmd,@ws,@rec,@placement,@image,@model)",
+                x.Execute(@"INSERT INTO agents(member_id, owner_id, about, instructions, harness_command, workspace, record_tool_output, placement, image, model, harness_profile)
+                            VALUES (@id,@owner,@about,@ins,@cmd,@ws,@rec,@placement,@image,@model,@profile)",
                     new { id = e.Long("agentId"), owner = e.Long("ownerId"), about = e.Str("about") ?? "", ins = e.Str("instructions") ?? "", cmd = e.Data.GetProperty("harnessCommand").GetRawText(),
-                          ws = e.Str("workspace") ?? "", rec = e.Bool("recordToolOutput") ? 1 : 0, placement = e.Str("placement") ?? "runner", image = e.Str("image"), model = e.Str("model") });
+                          ws = e.Str("workspace") ?? "", rec = e.Bool("recordToolOutput") ? 1 : 0, placement = e.Str("placement") ?? "runner", image = e.Str("image"), model = e.Str("model"),
+                          // a team agent from before profiles: the one its image says (stored names stay)
+                          profile = e.Str("placement") == "pool" ? HarnessProfiles.Of(e.Str("harnessProfile"), e.Str("image")).Id : null });
                 break;
             case "AgentEdited":
             {
@@ -94,6 +96,7 @@ public sealed class DirectoryProjection : IInlineProjection
                 if (!string.IsNullOrWhiteSpace(e.Str("displayName"))) x.Execute("UPDATE members SET display_name=@n WHERE id=@id", new { n = e.Str("displayName"), id });
                 if (e.Str("image") is { } image) x.Execute("UPDATE agents SET image=@image WHERE member_id=@id", new { image, id });       // a team agent's image and model
                 if (e.Str("model") is { } model) x.Execute("UPDATE agents SET model=@model WHERE member_id=@id", new { model, id });
+                if (e.Str("harnessProfile") is { } profile) x.Execute("UPDATE agents SET harness_profile=@profile WHERE member_id=@id", new { profile, id });
                 break;
             }
             case "EnrolmentCodeIssued":
