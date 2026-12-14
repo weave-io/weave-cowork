@@ -1,0 +1,931 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knowledge and answers · CoWork prototype</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+:root {
+  --rail-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20; --main-bg: #0d0d10;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --error: #ef4444; --error-text: #EF5E5F;
+  --hover: rgba(255,255,255,.045); --active: rgba(255,255,255,.08);
+  --side: #141418; --page: #0d0d10;
+  --radius-card: 10px; --radius-btn: 8px; --radius-panel: 12px; --radius-composer: 14px;
+  --t: 150ms cubic-bezier(.4,0,.2,1);
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --alex: #0f9b8e; --rosa: #d9541e; --sam: #c42b6e; --priya: #2563eb; --jun: #64748b;
+  --reviewer: #7c3aed; --scribe: #4d7c0f; --fixer: #b45309; --researcher: #0e7490;
+  --decision: #a78bfa; --decision-dim: rgba(167,139,250,.13);
+}
+:root[data-theme="light"] {
+  --rail-bg: #ffffff; --panel-bg: #ffffff; --card-bg: #ffffff; --main-bg: #F3F2EF;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --error: #dc2626; --error-text: #B92323;
+  --hover: rgba(26,25,24,.045); --active: rgba(26,25,24,.075);
+  --side: #F3F2EF; --page: #ffffff;
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+  --decision: #6d28d9; --decision-dim: rgba(109,40,217,.08);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+code { background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 14px; height: 14px; }
+.muted { color: var(--muted); }
+
+/* ---------- the page around the prototype ---------- */
+.bar { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1480px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 3px 11px; border-radius: 999px; font-size: 13px; color: var(--muted); cursor: pointer; transition: background var(--t), color var(--t); white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--active); color: var(--text); font-weight: 500; }
+.pbtn { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 3px 12px; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.pbtn:hover { background: var(--hover); }
+.pbtn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.stepn { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 42px; text-align: center; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 14px 20px 60px; }
+.lede { color: var(--muted); max-width: 900px; margin: 0 0 10px; font-size: 14px; }
+.lede b { color: var(--text); font-weight: 600; }
+.caption { display: flex; gap: 10px; align-items: baseline; font-size: 14px; margin: 0 2px 10px; min-height: 24px; }
+.caption .k { flex: none; font-size: 11.5px; font-weight: 600; color: var(--accent-text); background: var(--accent-dim); border-radius: 999px; padding: 0 8px; line-height: 20px; }
+
+/* ---------- the app shell (refresh look) ---------- */
+.app { height: 760px; display: flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--side); position: relative; }
+.rail { width: 56px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; background: var(--rail-bg); }
+.rail .logo { width: 28px; height: 20px; margin-bottom: 8px; }
+.rail button { width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.rail button.on { background: var(--active); color: var(--text); }
+.rail .end { margin-top: auto; }
+.side { width: 244px; flex: none; display: flex; flex-direction: column; min-width: 0; background: var(--side); }
+.ws { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 10px 10px; font-weight: 600; font-size: 14px; }
+.nav { flex: 1; overflow: auto; padding: 0 8px 8px 0; }
+.row { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; border-radius: 8px; font-size: 13px; color: var(--faint); cursor: pointer; white-space: nowrap; min-width: 0; border: 0; background: none; width: 100%; text-align: left; transition: background var(--t); }
+.row:hover { background: var(--hover); }
+.row.open { background: var(--active); color: var(--text); }
+.row.unread { color: var(--text); }
+.row .ico { color: var(--muted); display: grid; place-items: center; width: 16px; flex: none; }
+.row .name { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.row .kbd { font-size: 12px; color: var(--muted); }
+.row .newtag { font-size: 10.5px; font-weight: 600; color: var(--accent-text); background: var(--accent-dim); border-radius: 4px; padding: 0 5px; }
+.badge { height: 18px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; }
+.udot { width: 7px; height: 7px; border-radius: 50%; background: var(--complete); flex: none; }
+.qmark { width: 14px; height: 14px; border-radius: 50%; background: color-mix(in srgb, var(--idle) 20%, transparent); color: var(--idle-text); font-size: 10px; font-weight: 700; display: grid; place-items: center; flex: none; }
+.group { display: flex; align-items: center; gap: 6px; padding: 14px 8px 4px 8px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.threads { position: relative; margin-left: 14px; }
+.threads::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 6px; border-left: 1px solid var(--border); }
+.threads .row { margin-left: 10px; width: calc(100% - 10px); }
+.me { display: flex; align-items: center; gap: 10px; padding: 10px 14px 12px 10px; font-size: 13px; }
+.av { width: 32px; height: 32px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; }
+.av.sm { width: 22px; height: 22px; font-size: 9.5px; }
+.av.xs { width: 18px; height: 18px; font-size: 8.5px; }
+.av.agent { border-radius: 8px; }
+.av.sm.agent { border-radius: 6px; } .av.xs.agent { border-radius: 5px; }
+.guest { font-size: 10px; font-weight: 600; letter-spacing: .03em; color: var(--idle-text); background: color-mix(in srgb, var(--idle) 15%, transparent); border-radius: 4px; padding: 0 5px; line-height: 16px; }
+
+.card { flex: 1; display: flex; min-width: 0; background: var(--page); border-left: 1px solid var(--border); position: relative; }
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.hdr { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--border); height: 48px; flex: none; min-width: 0; }
+.hdr .t { font-weight: 500; font-size: 14px; display: flex; align-items: center; gap: 6px; white-space: nowrap; min-width: 0; }
+.hdr .t .tt { overflow: hidden; text-overflow: ellipsis; }
+.hdr .topic { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hdr .crumb { color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; cursor: pointer; border: 0; background: none; padding: 0; }
+.hdr .sp { flex: 1; }
+.hbtn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; cursor: pointer; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.hbtn:hover { background: var(--hover); color: var(--text); }
+.hbtn.on { color: var(--accent-text); background: var(--accent-dim); }
+.phone-only { display: none !important; }
+.body { flex: 1; overflow: auto; padding: 16px 0 24px; }
+.body > .col { max-width: 860px; margin: 0 auto; padding: 0 20px; }
+.feed { flex: 1; overflow: auto; padding: 14px 0; }
+.feed > * { max-width: 860px; margin-left: auto; margin-right: auto; }
+.post { display: flex; gap: 12px; padding: 6px 20px; position: relative; border-radius: 8px; }
+.post:hover { background: color-mix(in srgb, var(--text) 2.5%, transparent); }
+.post .who { font-weight: 600; font-size: 13.5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.post .when { color: var(--muted); font-size: 12px; font-weight: 400; }
+.post .chip-ag { font-size: 9.5px; font-weight: 700; letter-spacing: .05em; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); }
+.post .text { font-size: 14px; }
+.post .text p { margin: 2px 0; }
+.post .pm { position: absolute; right: 18px; top: 4px; opacity: 0; transition: opacity var(--t); border: 1px solid var(--border-strong); background: var(--card-bg); border-radius: 8px; width: 30px; height: 26px; display: grid; place-items: center; cursor: pointer; color: var(--muted); }
+.post:hover .pm, .post .pm[aria-expanded="true"], .post .pm:focus-visible { opacity: 1; }
+.tprev { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 4px 0 0 -6px; padding: 4px 8px 4px 6px; border: 0; border-radius: 6px; background: none; cursor: pointer; font-size: 13px; color: var(--muted); text-align: left; max-width: 100%; }
+.tprev:hover { background: var(--hover); }
+.tprev b { font-weight: 500; color: var(--text); }
+.mention { background: var(--accent-dim); color: var(--accent-text); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.comp { padding: 6px 16px 10px; max-width: 860px; width: 100%; margin: 0 auto; flex: none; }
+.cbox { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-composer); min-height: 44px; padding: 6px 8px 6px 14px; background: var(--card-bg); }
+.cbox .ph { flex: 1; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cbox .send { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; opacity: .55; flex: none; }
+.under { display: flex; gap: 12px; flex-wrap: wrap; padding: 6px 8px 0; font-size: 12.5px; color: var(--muted); }
+
+/* shared bits */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-btn); border: 1px solid var(--border-strong); background: none; cursor: pointer; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.sm { height: 26px; padding: 0 9px; font-size: 12.5px; }
+.btn.ghost { border-color: transparent; color: var(--muted); }
+.btn.ghost:hover { color: var(--text); }
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 18px; white-space: nowrap; }
+.pill.working { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
+.pill.done { color: var(--complete-text); background: color-mix(in srgb, var(--complete) 14%, transparent); }
+.pill.waiting { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 15%, transparent); }
+.pill.err { color: var(--error-text); background: color-mix(in srgb, var(--error) 14%, transparent); }
+.pill.dec { color: var(--decision); background: var(--decision-dim); }
+.pill.old { color: var(--muted); background: var(--active); text-decoration: line-through; }
+.h3 { font-size: 12.5px; font-weight: 500; color: var(--muted); margin: 22px 0 8px; display: flex; align-items: center; gap: 8px; }
+.h3 .n { color: var(--faint); font-variant-numeric: tabular-nums; }
+.banner { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-card); background: color-mix(in srgb, var(--accent) 6%, var(--page)); font-size: 13.5px; flex-wrap: wrap; }
+.banner .grow { flex: 1; min-width: 200px; }
+.banner.warn { background: color-mix(in srgb, var(--idle) 8%, var(--page)); }
+.banner.err { background: color-mix(in srgb, var(--error) 7%, var(--page)); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; cursor: pointer; color: var(--muted); white-space: nowrap; }
+.chip[aria-pressed="true"] { background: var(--active); color: var(--text); border-color: transparent; }
+.chip:hover { color: var(--text); }
+
+/* catch-up */
+.item { display: flex; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); margin-bottom: 8px; align-items: flex-start; }
+.item .bd { flex: 1; min-width: 0; }
+.item .l1 { font-size: 13.5px; }
+.item .l2 { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.item .acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+.item.ask { border-color: color-mix(in srgb, var(--idle) 45%, transparent); }
+.item.flat { background: none; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 8px 2px; margin: 0; }
+.item a, .lnk { color: var(--accent-text); cursor: pointer; text-decoration: none; background: none; border: 0; padding: 0; font-size: inherit; }
+.item a:hover, .lnk:hover { text-decoration: underline; }
+.dicon { width: 22px; height: 22px; border-radius: 6px; background: var(--decision-dim); color: var(--decision); display: grid; place-items: center; flex: none; }
+.oicon { width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--complete) 14%, transparent); color: var(--complete-text); display: grid; place-items: center; flex: none; }
+.more { font-size: 12.5px; color: var(--muted); padding: 6px 2px; border: 0; background: none; cursor: pointer; }
+.more:hover { color: var(--text); }
+
+/* answer */
+.qbox { display: flex; align-items: center; gap: 8px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: var(--radius-composer); min-height: 44px; padding: 4px 6px 4px 12px; background: var(--card-bg); }
+.qbox input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 14.5px; padding: 6px 0; }
+.qbox .k { font-size: 11.5px; color: var(--muted); border: 1px solid var(--border-strong); border-radius: 5px; padding: 0 5px; white-space: nowrap; }
+.ans { margin-top: 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-panel); background: var(--card-bg); overflow: hidden; }
+.ans .ah { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 13px; flex-wrap: wrap; }
+.ans .ah b { font-weight: 600; }
+.ans .ab { padding: 12px 16px 6px; font-size: 14.5px; line-height: 1.6; }
+.ans .ab p { margin: 0 0 8px; }
+.cite { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; margin-left: 2px; border-radius: 5px; font-size: 10.5px; font-weight: 600; background: var(--accent-dim); color: var(--accent-text); vertical-align: 2px; cursor: pointer; border: 0; line-height: 1; }
+.cite:hover, .cite.on { background: var(--accent); color: #fff; }
+.srcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; padding: 8px 16px 12px; }
+.src { display: flex; gap: 8px; align-items: flex-start; text-align: left; border: 1px solid var(--border); border-radius: 8px; background: var(--page); padding: 7px 9px; cursor: pointer; min-width: 0; font-size: 12.5px; }
+.src:hover, .src.on { border-color: var(--border-strong); background: var(--hover); }
+.src .num { font-size: 10.5px; font-weight: 600; color: var(--accent-text); min-width: 14px; }
+.src .st { display: block; font-weight: 500; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src .sm2 { display: block; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src > span:last-child { min-width: 0; flex: 1; }
+.kico { width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; flex: none; font-size: 9.5px; font-weight: 700; color: #fff; }
+.k-thread { background: color-mix(in srgb, var(--complete) 18%, transparent); color: var(--complete-text); }
+.k-decision { background: var(--decision-dim); color: var(--decision); }
+.k-linear { background: #5e6ad2; }
+.k-github { background: #24292f; }
+:root[data-theme="light"] .k-github { background: #1f2328; }
+.k-page { background: color-mix(in srgb, var(--scribe) 22%, transparent); color: var(--running-text); }
+.k-artifact { background: var(--active); color: var(--text); }
+.af { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--muted); }
+.af .sp { flex: 1; }
+.reading { padding: 14px 16px; font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
+.reading div { display: flex; gap: 8px; align-items: center; }
+.spin { width: 11px; height: 11px; border: 1.5px solid var(--muted); border-right-color: transparent; border-radius: 50%; flex: none; }
+@media (prefers-reduced-motion: no-preference) { .spin { animation: rot .9s linear infinite; } @keyframes rot { to { transform: rotate(360deg); } } .fadeup { animation: fadeup 240ms ease-out; } @keyframes fadeup { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } } }
+.how { margin: 0 16px 12px; border: 1px dashed var(--border-strong); border-radius: 8px; padding: 8px 12px; font-size: 12.5px; }
+.how dl { display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; margin: 6px 0 0; }
+.how dt { color: var(--muted); } .how dd { margin: 0; }
+.res { display: flex; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--border); align-items: flex-start; cursor: pointer; border-radius: 6px; }
+.res:hover { background: var(--hover); }
+.res .bd { flex: 1; min-width: 0; }
+.res .t1 { font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.res .t2 { font-size: 12.5px; color: var(--muted); }
+mark { background: color-mix(in srgb, var(--idle) 30%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+
+/* decision card in a thread */
+.dcard { margin: 4px 20px 6px 64px; border: 1px solid color-mix(in srgb, var(--decision) 40%, transparent); background: var(--decision-dim); border-radius: var(--radius-card); padding: 10px 12px; display: flex; gap: 10px; align-items: flex-start; }
+.dcard .bd { flex: 1; min-width: 0; }
+.dcard .l0 { font-size: 11.5px; font-weight: 600; color: var(--decision); letter-spacing: .02em; }
+.dcard .l1 { font-size: 14px; font-weight: 600; margin: 1px 0 2px; }
+.dcard .l2 { font-size: 12.5px; color: var(--muted); }
+.dcard .acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+.dcard.suggest { border-style: dashed; }
+.ocard { margin: 4px 20px 6px 64px; border: 1px solid var(--border-strong); border-radius: var(--radius-card); padding: 10px 12px; background: var(--card-bg); }
+.feed > .dcard, .feed > .ocard { width: calc(min(860px, 100%) - 84px); margin-left: max(64px, calc((100% - 860px) / 2 + 64px)); margin-right: auto; }
+.ocard .l0 { font-size: 11.5px; font-weight: 600; color: var(--complete-text); display: flex; gap: 6px; align-items: center; }
+.ocard .l1 { font-weight: 600; font-size: 14px; margin: 2px 0; }
+.ocard .l2 { font-size: 13px; color: var(--faint); }
+
+/* library */
+.lib { display: flex; flex: 1; min-height: 0; }
+.lnav { width: 230px; flex: none; border-right: 1px solid var(--border); overflow: auto; padding: 10px 8px; }
+.lnav .lh { font-size: 12.5px; font-weight: 500; color: var(--muted); padding: 10px 8px 4px; }
+.lmain { flex: 1; overflow: auto; padding: 18px 0 30px; min-width: 0; }
+.lmain > .col { max-width: 760px; margin: 0 auto; padding: 0 22px; }
+.doc h2 { font-size: 22px; font-weight: 600; margin: 4px 0 6px; letter-spacing: -.01em; }
+.doc .by { font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.doc p { font-size: 14.5px; line-height: 1.65; margin: 0 0 12px; }
+.doc h4 { font-size: 15px; margin: 18px 0 6px; }
+.para { position: relative; padding-left: 12px; border-left: 2px solid transparent; transition: border-color var(--t); }
+.para:hover { border-left-color: var(--border-strong); }
+.para .from { display: block; font-size: 11.5px; color: var(--muted); margin-top: -8px; margin-bottom: 10px; }
+.hist { border: 1px solid var(--border); border-radius: var(--radius-card); margin-top: 20px; }
+.hist .hr { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12.5px; flex-wrap: wrap; }
+.hist .hr:last-child { border-bottom: 0; }
+.hist .v { font-family: var(--mono); font-size: 11.5px; color: var(--muted); width: 22px; }
+.tablewrap { overflow-x: auto; }
+table.dt { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.dt th, table.dt td { text-align: left; vertical-align: top; padding: 8px 8px; border-bottom: 1px solid var(--border); }
+table.dt th { color: var(--muted); font-weight: 500; font-size: 12px; }
+table.dt tr.old td { color: var(--muted); }
+.empty { text-align: center; padding: 40px 20px; color: var(--muted); font-size: 13.5px; }
+.empty b { display: block; color: var(--text); font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+
+/* scribe profile */
+.prof { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+.prof .av { width: 48px; height: 48px; border-radius: 12px; font-size: 18px; }
+.bound { display: grid; grid-template-columns: 22px 1fr; gap: 8px 8px; font-size: 13.5px; margin: 0; padding: 0; list-style: none; }
+.bound .y { color: var(--running-text); } .bound .n { color: var(--error-text); }
+.kv { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; font-size: 13px; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; }
+.meter { height: 6px; border-radius: 3px; background: var(--active); overflow: hidden; margin-top: 4px; max-width: 260px; }
+.meter i { display: block; height: 100%; background: var(--running); }
+
+/* peek panel and menus */
+.peek { width: 320px; flex: none; border-left: 1px solid var(--border); background: var(--page); display: flex; flex-direction: column; min-height: 0; }
+.peek .ph { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--muted); flex: none; }
+.peek .pb { padding: 14px; overflow: auto; font-size: 13.5px; }
+.peek .pt { font-size: 15px; font-weight: 600; margin: 6px 0 4px; }
+.peek .pm2 { font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
+.peek .quote { border-left: 2px solid var(--border-strong); padding: 2px 0 2px 10px; margin: 10px 0; color: var(--faint); }
+.menu { position: absolute; z-index: 30; min-width: 220px; background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--menu-shadow); padding: 4px; font-size: 13px; }
+.menu button { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; width: 100%; border: 0; background: none; text-align: left; }
+.menu button:hover { background: var(--hover); }
+.menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.45); z-index: 50; display: grid; place-items: center; padding: 16px; }
+.modal { width: min(520px, 100%); max-height: 100%; overflow: auto; background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: var(--radius-panel); box-shadow: var(--menu-shadow); }
+.modal .mh { display: flex; align-items: center; gap: 8px; padding: 14px 16px 6px; font-size: 15px; font-weight: 600; }
+.modal .mb { padding: 6px 16px 10px; display: grid; gap: 12px; }
+.modal label { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.modal input[type=text], .modal textarea, .modal select { border: 1px solid var(--border-strong); background: var(--page); border-radius: 8px; padding: 7px 10px; font-size: 14px; color: var(--text); width: 100%; }
+.modal textarea { min-height: 70px; resize: vertical; }
+.modal .mf { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 16px 14px; flex-wrap: wrap; align-items: center; }
+.pchips { display: flex; gap: 6px; flex-wrap: wrap; }
+.pchip { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px 10px 2px 3px; font-size: 13px; color: var(--text); }
+.flash { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+
+/* the notes under the prototype */
+h2.sec { font-size: 18px; font-weight: 600; margin: 34px 0 10px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.note { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; background: var(--panel-bg); font-size: 13.5px; }
+.note h3 { font-size: 14.5px; margin: 0 0 6px; font-weight: 600; }
+.note p, .note li { color: var(--faint); }
+.note ul { padding-left: 18px; margin: 6px 0; }
+.note .rec { color: var(--accent-text); font-weight: 500; }
+
+/* phone */
+@media (max-width: 760px) {
+  .wrap { padding: 10px 8px 40px; }
+  .bar .in { padding: 8px 10px; gap: 6px 8px; }
+  .bar h1 { flex-basis: 100%; }
+  .app { height: 700px; }
+  .rail, .peek-desk { display: none !important; }
+  .phone-only { display: inline-flex !important; }
+  .side { position: absolute; inset: 0 auto 0 0; z-index: 45; width: 86%; max-width: 300px; box-shadow: var(--menu-shadow); transform: translateX(-102%); transition: transform var(--t); }
+  .app.navopen .side { transform: none; }
+  .side .row { min-height: 38px; }
+  .card { border-left: 0; }
+  .hdr { padding: 0 6px 0 6px; }
+  .hdr .topic, .hdr .crumb, .desk-only { display: none !important; }
+  .body > .col { padding: 0 12px; }
+  .post { padding: 6px 12px; }
+  .feed > .dcard, .feed > .ocard, .dcard, .ocard { margin-left: 12px; margin-right: 12px; width: auto; }
+  .post .pm { opacity: 1; right: 8px; }
+  .peek { position: absolute; inset: 0; width: auto; z-index: 44; }
+  .lib { flex-direction: column; }
+  .lnav { width: auto; border-right: 0; border-bottom: 1px solid var(--border); display: flex; gap: 4px; overflow-x: auto; padding: 6px 8px; flex: none; }
+  .lnav .lh { display: none; }
+  .lnav .row { width: auto; flex: none; }
+  .lmain > .col { padding: 0 14px; }
+  .srcs { grid-template-columns: 1fr; padding: 8px 12px 12px; }
+  .ans .ab { padding: 12px 12px 6px; }
+  .how dl, .kv { grid-template-columns: 1fr; gap: 0 0; }
+  .how dd, .kv dd { margin-bottom: 6px; }
+  .doc h2 { font-size: 19px; }
+  table.dt .hide-ph { display: none; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+  <symbol id="at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="chevd" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="chan" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
+  <symbol id="threads" viewBox="0 0 24 24"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M9 7h6"/></symbol>
+  <symbol id="spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></symbol>
+  <symbol id="catch" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/></symbol>
+  <symbol id="diamond" viewBox="0 0 24 24"><path d="M12 3 21 12 12 21 3 12z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="share" viewBox="0 0 24 24"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v14"/></symbol>
+  <symbol id="quote" viewBox="0 0 24 24"><path d="M7 7h4v4c0 3-2 5-4 6M15 7h4v4c0 3-2 5-4 6"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8"/><path d="M20 3v5h-5"/></symbol>
+  <symbol id="plug" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></symbol>
+</svg>
+
+<div class="bar"><div class="in">
+  <h1>Knowledge and answers</h1>
+  <div class="seg" role="group" aria-label="Signed in as" id="who">
+    <button data-p="rosa" aria-pressed="true">Rosa · lead</button><button data-p="sam" aria-pressed="false">Sam</button><button data-p="jun" aria-pressed="false">Jun · guest</button>
+  </div>
+  <div class="seg" role="group" aria-label="Theme"><button data-th="dark" aria-pressed="true">Dark</button><button data-th="light" aria-pressed="false">Light</button></div>
+  <span style="display:inline-flex;gap:6px;align-items:center">
+    <button class="pbtn" id="prev" aria-label="Previous step">◀</button><span class="stepn" id="stepn">1 / 19</span><button class="pbtn" id="next" aria-label="Next step">▶</button>
+    <button class="pbtn primary" id="play">▶ Play</button>
+  </span>
+</div></div>
+
+<div class="wrap">
+  <p class="lede">Finding and remembering in CoWork, with invented data from Lumen Labs. <b>Play</b> walks through it: a decision recorded as it happens, Rosa back from a week away, Sam asking <i>"what did we decide about refunds?"</i>, a guest who gets a smaller answer, the library scribe keeps, and outside tools in search. Click anything in between; switch who's signed in at the top.</p>
+  <p class="caption" id="cap"><span class="k" id="capk">Step 1</span><span id="capt"></span></p>
+  <div class="app" id="app"></div>
+
+  <h2 class="sec">What's new here, and the rule under all of it</h2>
+  <div class="grid2">
+    <div class="note"><h3>Answers read as the person asking</h3><p>scribe is an ordinary team agent. When Sam asks, scribe's harness session gets a thread token that <b>reads as Sam</b>: CoWork's tools (<code>cowork_search</code>, <code>cowork_read_channel</code>, decisions, the library) return only what Sam may see, and outside tools only the resources Sam's projects have standing access to. A sentence shows only if every source it cites is one the reader may see. The answer never says that something was left out.</p></div>
+    <div class="note"><h3>Facts first, prose second</h3><p>Catch-up is a view built from events CoWork already has: asks and requests waiting on you, decisions, outcomes, open threads, mentions. It needs no model and is always right. scribe's recap on top is the optional part, with citations into those same facts.</p></div>
+    <div class="note"><h3>Decisions as they happen</h3><p>Anyone who can see a post records it as a decision; scribe may only <b>suggest</b> one from an outcome, and the suggestion waits for whoever answers for scribe in that thread (who started it, then a lead). A decision can replace an older one; both stay findable, the old one marked.</p></div>
+    <div class="note"><h3>The library is artifacts, kept by scribe</h3><p>A project's library holds pages (versioned artifacts), its decision log and topics. scribe changes a page only from a decision or an outcome, says which in every paragraph, and anyone in the project can undo it. Writing a page together is the <b>MultiPlayer Document Authoring</b> work (<code>writing-together.html</code>), not this one.</p></div>
+  </div>
+</div>
+
+<script>
+/* ================= data (invented) ================= */
+const P = {
+  alex: { n: 'Alex Morgan', i: 'AM', c: 'var(--alex)', role: 'admin' },
+  rosa: { n: 'Rosa Delgado', i: 'RD', c: 'var(--rosa)', role: 'lead of Checkout app' },
+  sam: { n: 'Sam Okafor', i: 'SO', c: 'var(--sam)', role: 'contributor in Checkout app' },
+  priya: { n: 'Priya Nair', i: 'PN', c: 'var(--priya)', role: 'design' },
+  jun: { n: 'Jun Park', i: 'JP', c: 'var(--jun)', role: 'guest from Northwind Studio', guest: true },
+};
+const A = { scribe: 'var(--scribe)', fixer: 'var(--fixer)', reviewer: 'var(--reviewer)', researcher: 'var(--researcher)' };
+// what each person may see: channels, and the outside resources their projects have standing access to
+const SEES = {
+  rosa: ['checkout-app', 'checkout-design', 'checkout-alerts', 'general', 'payments', 'lin-CHK', 'gh-checkout', 'gh-payments'],
+  sam: ['checkout-app', 'checkout-design', 'checkout-alerts', 'general', 'lin-CHK', 'gh-checkout'],
+  jun: ['checkout-design'],
+};
+const SRC = {
+  d1: { k: 'decision', t: 'Partial refunds round each line half-even', w: 'Decision · Checkout app', m: 'recorded by Sam Okafor · 9 Dec', need: 'checkout-app',
+        b: 'Round each refunded line half-even to the cent, then add the lines up. The refund total is never rounded on its own.', q: 'Decided by Sam Okafor and Rosa Delgado in "Refunds drift by a cent". Replaces "Round the refund total half-up" (3 Nov).' },
+  d0: { k: 'decision', old: true, t: 'Round the refund total half-up', w: 'Decision · Checkout app · replaced', m: 'recorded by Rosa Delgado · 3 Nov · replaced 9 Dec', need: 'checkout-app',
+        b: 'Round the refund total half-up after adding the lines.', q: 'Replaced on 9 Dec by "Partial refunds round each line half-even".' },
+  t1: { k: 'thread', t: 'Refunds drift by a cent', w: '#checkout-app', m: 'fixer · done · 14 replies · started by Sam', need: 'checkout-app', go: 'thread-refunds',
+        b: 'Outcome: refunds on orders with three or more lines came out up to 2 cents off, because the total was rounded after the lines. Each line now rounds half-even.' },
+  t3: { k: 'thread', t: 'Backfill rounded refunds', w: '#checkout-app', m: 'fixer · waiting for Rosa · started by Rosa', need: 'checkout-app',
+        b: 'fixer wants to run db:migrate on staging to correct 312 refunds made before the fix. The ask is waiting for Rosa, who started the thread.' },
+  lin231: { k: 'linear', t: 'CHK-231 Refunds drift by a cent on multi-line orders', w: 'Linear · team CHK', m: 'Done · read through Lumen Labs\' Linear connection', need: 'lin-CHK',
+        b: 'Filed by Sam from support ticket 8841. Moved to Done on 10 Dec when lumen/checkout #240 merged.' },
+  gh240: { k: 'github', t: 'lumen/checkout #240 Round refund lines half-even', w: 'GitHub · lumen/checkout', m: 'merged 10 Dec · by fixer, asked by Sam', need: 'gh-checkout',
+        b: '+48 −12 in src/refunds/round.ts and its test. Commit says "Asked by Sam Okafor in #checkout-app · done by fixer".' },
+  tpay: { k: 'thread', t: 'Payout rounding follows refunds', w: '#payments · Payments API', m: 'reviewer · working · started by Rosa', need: 'payments',
+        b: 'Payouts convert currency, then round. reviewer is moving them to the refunds rule; planned for the January release.' },
+  tdes: { k: 'thread', t: 'Refund screen: per-line amounts', w: '#checkout-design', m: 'Priya Nair · design v2 · Jun reviewed', need: 'checkout-design',
+        b: 'The refund screen shows each line\'s rounded amount, so a customer sees where every cent went. Jun\'s copy notes are in v2.' },
+  d2: { k: 'decision', t: 'Use Tallyrate for EU tax', w: 'Decision · Checkout app · suggested by scribe', m: 'waiting for Rosa to record it', need: 'checkout-app',
+        b: 'Use Tallyrate for EU VAT on orders and refunds.', q: 'Suggested by scribe from the outcome of "Compare tax APIs". Not recorded until Rosa, who started the thread, says so.' },
+  ttax: { k: 'thread', t: 'Compare tax APIs', w: '#checkout-app', m: 'researcher · done · started by Rosa', need: 'checkout-app', go: 'thread-tax',
+        b: 'Outcome: Tallyrate fits; Levy.io was dropped because its API can\'t issue credit notes; Taxwise costs twice as much at our volume.' },
+  atax: { k: 'artifact', t: 'Tax APIs compared · v3', w: 'Artifact in "Compare tax APIs"', m: 'researcher · 3 versions', need: 'checkout-app',
+        b: 'A comparison of Tallyrate, Levy.io and Taxwise: refunds, credit notes, rounding, price.' },
+  pg1: { k: 'page', t: 'Refund policy 2027 (draft)', w: 'Library · Checkout app', m: 'Priya Nair · draft', need: 'checkout-app',
+        b: 'Proposes refunds within 5 working days. Marked as a draft: nobody has recorded it as a decision.' },
+  d3: { k: 'decision', t: 'Guest checkout stays behind a flag until January', w: 'Decision · #general', m: 'recorded by Alex Morgan · 12 Dec', need: 'general',
+        b: 'Guest checkout ships behind a flag; it turns on in January once support has a runbook.' },
+  d4: { k: 'decision', t: 'Payouts stay in EUR until settlement', w: 'Decision · Payments API', m: 'recorded by Rosa Delgado · 8 Dec', need: 'payments',
+        b: 'Convert currency only at settlement.' },
+};
+const ANSWERS = {
+  refunds: { q: 'what did we decide about refunds?', parts: [
+    { t: 'Partial refunds round <b>each line half-even</b>, then add the lines up; the refund total is never rounded on its own.', c: ['d1', 't1'] },
+    { t: p => `Sam recorded it on 9 Dec, after fixer found refunds drifting by up to 2 cents on orders with three or more lines.`, c: ['t1', 'lin231'] },
+    { t: 'It replaces the 3 Nov decision to round the refund total half-up.', c: ['d0'] },
+    { t: p => `The fix is merged, and the backfill of 312 older refunds is waiting for ${p === 'rosa' ? 'you' : 'Rosa'} to allow a migration on staging.`, c: ['gh240', 't3'] },
+    { t: 'Payments API will use the same rule for payouts from the January release.', c: ['tpay'] },
+    { t: 'The refund screen shows each line\'s rounded amount, in Priya\'s design v2.', c: ['tdes'] },
+  ] },
+  tax: { q: 'who decided to use Tallyrate?', parts: [
+    { t: 'researcher compared three tax APIs for Rosa and recommended Tallyrate; Levy.io was dropped because it can\'t issue credit notes.', c: ['ttax', 'atax'] },
+    { t: p => `It isn't a decision yet: scribe suggested recording it, and it's waiting for ${p === 'rosa' ? 'you' : 'Rosa'}.`, c: ['d2'] },
+  ] },
+  sla: { q: 'what\'s our refund SLA?', parts: [], closest: ['pg1'] },
+};
+const SUGGEST = ['what did we decide about refunds?', 'who decided to use Tallyrate?', 'what\'s our refund SLA?'];
+
+/* ================= state ================= */
+const S = {
+  p: 'rosa', theme: 'dark', view: 'channel', peek: null, nav: false, menu: null, modal: null,
+  recorded: true, tax: 'waiting', migrate: 'waiting', payReq: 'waiting',
+  q: '', ans: null, phase: 'idle', linearDown: false, showHow: false, filter: 'all',
+  scope: 'all', doneMore: false, libPage: 'refunds', step: 0, flash: null,
+};
+const sees = k => SEES[S.p].includes(k);
+const okSrc = id => sees(SRC[id].need) && !(S.linearDown && SRC[id].k === 'linear');
+
+/* ================= helpers ================= */
+const I = (id, cls = '') => `<svg class="i ${cls}"><use href="#${id}"/></svg>`;
+const av = (who, size = '') => { if (A[who]) return `<span class="av ${size} agent" style="background:${A[who]}">${who[0].toUpperCase()}</span>`; const x = P[who]; return `<span class="av ${size}" style="background:${x.c}">${x.i}</span>`; };
+const kico = k => ({ thread: `<span class="kico k-thread">${I('threads', 'sm')}</span>`, decision: `<span class="kico k-decision">${I('diamond', 'sm')}</span>`, linear: '<span class="kico k-linear">L</span>', github: '<span class="kico k-github">GH</span>', page: `<span class="kico k-page">${I('book', 'sm')}</span>`, artifact: `<span class="kico k-artifact">${I('file', 'sm')}</span>` })[k];
+const me = () => P[S.p];
+
+/* ================= sidebar ================= */
+function side() {
+  const r = (view, icon, name, extra = '', cls = '') => `<button class="row ${S.view === view ? 'open' : ''} ${cls}" data-go="${view}"><span class="ico">${icon}</span><span class="name">${name}</span>${extra}</button>`;
+  const ch = (name, view, extra = '') => r(view, I('hash', 'sm'), name, extra);
+  let h = `<div class="ws">Lumen Labs ${I('chevd', 'sm')}</div><div class="nav">`;
+  h += r('mentions', I('at', 'sm'), 'Mentions');
+  h += r('catchup', I('catch', 'sm'), 'Catch up', S.p === 'rosa' ? '<span class="badge">3</span>' : '<span class="newtag">new</span>', S.p === 'rosa' ? 'unread' : '');
+  h += r('search', I('search', 'sm'), 'Search and ask', '<span class="kbd">Ctrl K</span>');
+  if (S.p !== 'jun') {
+    h += `<div class="group">${I('folder', 'sm')}Checkout app</div>`;
+    h += r('library', I('book', 'sm'), 'Library', S.p === 'rosa' ? '<span class="udot"></span>' : '', S.p === 'rosa' ? 'unread' : '');
+    h += ch('checkout-alerts', 'alerts', '<span class="udot"></span>');
+    h += ch('checkout-app', 'channel', S.p === 'rosa' ? '<span class="badge">214</span>' : '');
+    h += `<div class="threads">
+      ${r('thread-refunds', '<span class="udot" style="background:var(--complete)"></span>', 'Refunds drift by a cent')}
+      ${r('thread-tax', S.tax === 'waiting' && S.p === 'rosa' ? '<span class="qmark">?</span>' : '<span class="udot" style="background:var(--complete)"></span>', 'Compare tax APIs', '', S.tax === 'waiting' && S.p === 'rosa' ? 'unread' : '')}
+      ${r('thread-backfill', S.migrate === 'waiting' ? '<span class="qmark">?</span>' : '<span class="udot" style="background:var(--running)"></span>', 'Backfill rounded refunds')}
+    </div>`;
+    h += ch('checkout-design', 'design');
+    if (S.p === 'rosa') { h += `<div class="group">${I('folder', 'sm')}Payments API</div>`; h += r('library-pay', I('book', 'sm'), 'Library'); h += ch('payments', 'payments'); }
+    h += `<div class="group">Channels</div>` + ch('general', 'general');
+    h += `<div class="group">Agents</div>` + r('scribe', `<span class="av xs agent" style="background:var(--scribe)">S</span>`, 'scribe', '<span class="newtag">team</span>');
+  } else {
+    h += `<div class="group">${I('folder', 'sm')}Checkout app <span class="guest">GUEST</span></div>`;
+    h += r('library', I('book', 'sm'), 'Library');
+    h += ch('checkout-design', 'design');
+  }
+  h += `</div><div class="me">${av(S.p, 'sm')}<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${me().n}</span>${me().guest ? '<span class="guest">GUEST</span>' : I('gear', 'sm')}</div>`;
+  return h;
+}
+
+/* ================= views ================= */
+function hdr(inner) { return `<div class="hdr"><button class="hbtn phone-only" data-act="nav" aria-label="Open the channel list">${I('menu')}</button>${inner}</div>`; }
+
+function vChannel() {
+  const away = S.p === 'rosa';
+  let h = hdr(`<span class="t">${I('hash')}checkout-app</span><span class="topic">Cart and payment</span><span class="sp"></span>
+    <button class="hbtn" data-go="catchup">${I('catch', 'sm')}<span class="desk-only">Catch up</span></button><button class="hbtn">${I('threads', 'sm')}<span class="desk-only">Threads</span></button>`);
+  h += `<div class="feed">`;
+  if (away) h += `<div style="padding:0 20px 8px"><div class="banner ${S.flash === 'away' ? 'flash' : ''}">${I('catch')}<span class="grow"><b>You were away 7 days.</b> 214 new posts here, 9 threads done, 3 things waiting on you.</span><button class="btn sm primary" data-go="catchup">Catch up</button><button class="btn sm ghost">Jump to unread</button></div></div>`;
+  h += post('alex', 'Mon 9:40', '<p>The payment sandbox is flaky again; the alerts are in #checkout-alerts.</p>');
+  h += post('rosa', 'Tue 18:05', '<p><span class="mention">@researcher</span> compare Tallyrate, Levy.io and Taxwise for EU tax, refunds and credit notes included.</p>' + tprev('Compare tax APIs', '9 replies · researcher is done', 'thread-tax'));
+  h += post('sam', 'Wed 10:12', '<p><span class="mention">@fixer</span> support says refunds drift by a cent on some orders (CHK-231). Can you find out why?</p>' + tprev('Refunds drift by a cent', '14 replies · fixer is done', 'thread-refunds'));
+  h += post('sam', 'Wed 16:30', '<p>Recorded: <b>round each refunded line half-even</b>. It replaces the old half-up rule.</p>');
+  h += `<div class="dcard" style="margin-top:-2px"><span class="dicon">${I('diamond', 'sm')}</span><div class="bd"><div class="l0">DECISION</div><div class="l1">Partial refunds round each line half-even</div><div class="l2">Recorded by Sam Okafor · replaces "Round the refund total half-up"</div></div></div>`;
+  h += post('priya', 'Thu 11:02', '<p>Refund screen v2 is up in #checkout-design, with per-line amounts.</p>');
+  h += `</div><div class="comp"><div class="cbox"><span class="ph">Message #checkout-app</span><button class="send" aria-label="Send">${I('up', 'sm')}</button></div><div class="under">Mention an agent with @ to start a thread with it</div></div>`;
+  return h;
+}
+function post(who, when, body, id = '') {
+  const isAg = !!A[who];
+  return `<div class="post" ${id ? `id="p-${id}"` : ''}>${av(who)}<div style="min-width:0;flex:1"><div class="who">${isAg ? who : P[who].n}${isAg ? '<span class="chip-ag">AGENT</span>' : ''}${P[who]?.guest ? '<span class="guest">GUEST</span>' : ''}<span class="when">${when}</span></div><div class="text">${body}</div></div>${id ? `<button class="pm" data-act="pmenu" data-id="${id}" aria-label="More actions" aria-expanded="${S.menu === id}">${I('more')}</button>` : ''}${S.menu === id ? postMenu() : ''}</div>`;
+}
+function tprev(t, s, go) { return `<button class="tprev" data-go="${go}"><span class="udot"></span><b>${t}</b><span>${s}</span></button>`; }
+
+function vThread(id) {
+  if (id === 'thread-backfill') return vBackfill();
+  const refunds = id === 'thread-refunds';
+  let h = hdr(`<button class="crumb" data-go="channel">${I('hash', 'sm')}checkout-app${I('chev', 'sm')}</button><span class="t"><span class="tt">${refunds ? 'Refunds drift by a cent' : 'Compare tax APIs'}</span></span><span class="pill done">done</span><span class="sp"></span><button class="hbtn" data-act="recap-thread">${I('spark', 'sm')}<span class="desk-only">Recap</span></button>`);
+  h += `<div class="feed">`;
+  if (refunds) {
+    h += post('sam', 'Wed 10:12', '<p><span class="mention">@fixer</span> support says refunds drift by a cent on some orders (CHK-231). Can you find out why?</p>', 'p1');
+    h += post('fixer', 'Wed 10:31', '<p>Found it. <code>refundTotal()</code> adds the lines, then rounds the total half-up. With three or more lines at odd tax rates it drifts by up to 2 cents from what was charged. Two options: round each line half-even and add them (matches the charge), or keep half-up on the total and accept the drift.</p>', 'p2');
+    h += post('rosa', 'Wed 15:58', '<p>Per line, half-even. That\'s how we charge, so a refund should mirror it.</p>', 'p3');
+    h += post('sam', 'Wed 16:20', '<p>Agreed: <b>each refunded line rounds half-even, then we add the lines. Never round the total on its own.</b> <span class="mention">@fixer</span> go ahead.</p>', 'p4');
+    if (S.recorded) h += `<div class="dcard ${S.flash === 'dcard' ? 'flash' : ''}"><span class="dicon">${I('diamond', 'sm')}</span><div class="bd"><div class="l0">DECISION · CHECKOUT APP</div><div class="l1">Partial refunds round each line half-even</div><div class="l2">Recorded by Sam Okafor from this post · decided by Sam and Rosa · replaces <span class="pill old">Round the refund total half-up</span></div><div class="acts"><button class="btn sm" data-go="library" data-lib="decisions">${I('book', 'sm')}In the decision log</button><button class="btn sm ghost">${I('pencil', 'sm')}Edit</button><span class="muted" style="font-size:12px">Anyone who sees #checkout-app sees it.</span></div></div></div>`;
+    h += `<div class="ocard"><div class="l0">${I('check', 'sm')}OUTCOME · fixer</div><div class="l1">Refunds round each line half-even</div><div class="l2">PR lumen/checkout #240 merged; CHK-231 done. 18 min · 41k tokens · $0.09</div></div>`;
+  } else {
+    h += post('rosa', 'Tue 18:05', '<p><span class="mention">@researcher</span> compare Tallyrate, Levy.io and Taxwise for EU tax, refunds and credit notes included.</p>');
+    h += post('researcher', 'Wed 09:14', '<p>Shown: <b>Tax APIs compared</b> v3. Tallyrate handles refunds per line and issues credit notes; Levy.io can\'t issue credit notes; Taxwise is about twice the price at your volume.</p>');
+    h += `<div class="ocard"><div class="l0">${I('check', 'sm')}OUTCOME · researcher</div><div class="l1">Tallyrate fits EU tax, refunds and credit notes</div><div class="l2">Levy.io dropped (no credit notes); Taxwise too expensive. 26 min · 63k tokens · $0.14</div></div>`;
+    h += taxSuggestion();
+  }
+  h += `</div><div class="comp"><div class="cbox"><span class="ph">Reply in thread</span><button class="send" aria-label="Send">${I('up', 'sm')}</button></div></div>`;
+  return h;
+}
+function taxSuggestion(inCatch) {
+  if (S.tax === 'dismissed') return inCatch ? '' : `<div class="post"><span style="width:32px"></span><div class="muted" style="font-size:12.5px">${S.p === 'rosa' ? 'You' : 'Rosa'} said this isn't a decision. scribe won't suggest it again.</div></div>`;
+  if (S.tax === 'recorded') return `<div class="dcard ${inCatch ? '' : ''}" style="${inCatch ? 'margin:0' : ''}"><span class="dicon">${I('diamond', 'sm')}</span><div class="bd"><div class="l0">DECISION · CHECKOUT APP</div><div class="l1">Use Tallyrate for EU tax</div><div class="l2">Recorded by Rosa Delgado from scribe's suggestion · from the outcome of "Compare tax APIs"</div></div></div>`;
+  const rosa = S.p === 'rosa';
+  return `<div class="dcard suggest ${S.flash === 'suggest' ? 'flash' : ''}" style="${inCatch ? 'margin:0' : ''}">${av('scribe', 'sm')}<div class="bd"><div class="l0">SCRIBE SUGGESTS A DECISION</div><div class="l1">Use Tallyrate for EU tax</div><div class="l2">From researcher's outcome. Nothing is recorded until the person who answers for scribe here says so: Rosa, who started the thread.</div>
+    <div class="acts">${rosa ? `<button class="btn sm primary" data-act="tax-record">${I('diamond', 'sm')}Record as decision</button><button class="btn sm" data-act="tax-edit">Edit first</button><button class="btn sm ghost" data-act="tax-no">Not a decision</button>` : `<span class="pill waiting">waiting for Rosa</span><span class="muted" style="font-size:12px">since Wed 09:20 · Rosa is away until Monday 14 Dec</span>`}</div></div></div>`;
+}
+function vBackfill() {
+  let h = hdr(`<button class="crumb" data-go="channel">${I('hash', 'sm')}checkout-app${I('chev', 'sm')}</button><span class="t"><span class="tt">Backfill rounded refunds</span></span>${S.migrate === 'waiting' ? '<span class="pill waiting">waiting</span>' : '<span class="pill working">working</span>'}<span class="sp"></span>`);
+  h += `<div class="feed">` + post('rosa', 'Wed 08:30', '<p><span class="mention">@fixer</span> once #240 is merged, correct the refunds made before it on staging.</p>');
+  h += post('fixer', 'Thu 14:02', '<p>312 refunds need correcting. I need to run <code>db:migrate</code> on staging.</p>');
+  h += `<div style="padding:0 20px 0 64px">${askItem(true)}</div></div>`;
+  return h;
+}
+function askItem(inline) {
+  const rosa = S.p === 'rosa';
+  if (S.migrate !== 'waiting') return `<div class="item ${inline ? '' : 'flat'}"><span class="oicon">${I('check', 'sm')}</span><div class="bd"><div class="l1">${S.migrate === 'allowed' ? 'Allowed once' : 'Denied'}: <code>db:migrate</code> on staging</div><div class="l2">${rosa ? 'You' : 'Rosa'} answered · fixer ${S.migrate === 'allowed' ? 'is working' : 'was told no'}</div></div></div>`;
+  return `<div class="item ask">${av('fixer', 'sm')}<div class="bd"><div class="l1"><b>fixer</b> asks to run <code>db:migrate</code> on staging</div><div class="l2">Backfill rounded refunds · #checkout-app · since Thu 14:02</div>
+    <div class="acts">${rosa ? `<button class="btn sm primary" data-act="mig-allow">Allow once</button><button class="btn sm" data-act="mig-deny">Deny</button><span class="muted" style="font-size:12px">You started the thread, so it asks you.</span>` : `<span class="pill waiting">waiting for Rosa</span>`}</div></div></div>`;
+}
+
+/* ---------- catch-up ---------- */
+const DONE = [
+  { t: 'Refunds drift by a cent', s: 't1', who: 'fixer', by: 'Sam', ch: 'checkout-app' },
+  { t: 'Compare tax APIs', s: 'ttax', who: 'researcher', by: 'Rosa', ch: 'checkout-app' },
+  { t: 'Payment sandbox: retries on 502s', who: 'fixer', by: 'Alex', ch: 'checkout-alerts' },
+  { t: 'Review guest checkout copy', who: 'reviewer', by: 'Priya', ch: 'checkout-design' },
+  { t: 'Refund screen: per-line amounts', s: 'tdes', who: 'reviewer', by: 'Priya', ch: 'checkout-design' },
+  { t: 'Cart totals: drop the legacy tax path', who: 'fixer', by: 'Sam', ch: 'checkout-app' },
+  { t: 'Upgrade the payment SDK to 9.2', who: 'fixer', by: 'Alex', ch: 'checkout-app' },
+  { t: 'Payout file format for the bank', who: 'researcher', by: 'Rosa', ch: 'payments' },
+  { t: 'Read the new PSD3 draft', who: 'researcher', by: 'Alex', ch: 'general' },
+];
+function vCatchup() {
+  const p = S.p, rosa = p === 'rosa';
+  const inScope = ch => (S.scope === 'all' || S.scope === ch) && sees(ch);
+  let h = hdr(`<span class="t">${I('catch')}Catch up</span><span class="topic">${rosa ? 'since you left on Mon 7 Dec · 7 days' : p === 'sam' ? 'since you last read · 2 hours' : 'since you last read · 3 days'}</span><span class="sp"></span><button class="hbtn">${I('check', 'sm')}<span class="desk-only">Mark all as caught up</span></button>`);
+  h += `<div class="body"><div class="col">`;
+  const scopes = [['all', 'Everything'], ['checkout-app', '#checkout-app'], ['checkout-design', '#checkout-design'], ['general', '#general'], ['payments', 'Payments API']].filter(s => s[0] === 'all' || sees(s[0]));
+  h += `<div class="chips" role="group" aria-label="What to catch up on">${scopes.map(s => `<button class="chip" data-scope="${s[0]}" aria-pressed="${S.scope === s[0]}">${s[1]}</button>`).join('')}</div>`;
+
+  // scribe's recap
+  if (rosa) {
+    const rc = recapParts().filter(x => x.c.every(okSrc) && x.c.some(id => inScope(SRC[id].need)));
+    h += `<div class="ans ${S.flash === 'recap' ? 'flash' : ''}" style="margin-top:14px"><div class="ah">${av('scribe', 'sm')}<b>scribe's recap</b><span class="muted">read as you · from 41 threads in 5 channels</span></div><div class="ab"><p>${rc.map(x => withCites(x.t, x.c)).join(' ')}</p></div>${srcGrid(uniq(rc.flatMap(x => x.c)))}
+      <div class="af">${I('eye', 'sm')}Written from the facts below, which need no model. 2,140 tokens · $0.01 of scribe's $10 a week<span class="sp"></span><button class="btn sm ghost">${I('refresh', 'sm')}Write again</button><button class="btn sm ghost">Not right</button></div></div>`;
+  }
+
+  // facts
+  const waiting = rosa ? [
+    S.migrate === 'waiting' ? askItem() : '',
+    S.payReq === 'waiting' ? `<div class="item ask">${av('sam', 'sm')}<div class="bd"><div class="l1"><b>Sam</b> requests: give Checkout app read access to <b>Linear team PAY</b></div><div class="l2">So its agents can see payout issues next to refunds. A request, because only a lead can change standing access. · since Fri</div><div class="acts"><button class="btn sm primary" data-act="pay-add">Add to standing access</button><button class="btn sm" data-act="pay-no">Not now</button></div></div></div>` : `<div class="item flat"><span class="oicon">${I('check', 'sm')}</span><div class="bd"><div class="l1">${S.payReq === 'added' ? 'Linear team PAY added to Checkout app\'s standing access' : 'You said not now to Linear team PAY'}</div></div></div>`,
+    taxSuggestion(true),
+  ].filter(Boolean) : [];
+  h += `<div class="h3">Waiting on you <span class="n">${rosa ? [S.migrate, S.payReq, S.tax].filter(x => x === 'waiting').length : 0}</span></div>`;
+  h += waiting.length ? `<div style="display:grid;gap:8px" class="${S.flash === 'waiting' ? 'flash' : ''}">${waiting.join('')}</div>` : `<div class="muted" style="font-size:13px">Nothing is waiting on you.</div>`;
+
+  const decs = ['d1', 'd3', 'd4'].filter(id => inScope(SRC[id].need));
+  h += `<div class="h3">Decided <span class="n">${decs.length + (S.tax === 'recorded' && inScope('checkout-app') ? 1 : 0)}</span></div><div class="${S.flash === 'facts' ? 'flash' : ''}">`;
+  h += decs.length ? decs.map(id => `<div class="item flat"><span class="dicon">${I('diamond', 'sm')}</span><div class="bd"><div class="l1"><a data-peek="${id}">${SRC[id].t}</a></div><div class="l2">${SRC[id].w.replace('Decision · ', '')} · ${SRC[id].m}${id === 'd1' ? ' · replaces "Round the refund total half-up"' : ''}</div></div></div>`).join('') : `<div class="muted" style="font-size:13px">No decisions here in this time.</div>`;
+  h += `</div>`;
+
+  const done = DONE.filter(d => inScope(d.ch));
+  const shown = S.doneMore ? done : done.slice(0, 3);
+  h += `<div class="h3">Done <span class="n">${done.length}</span></div>`;
+  h += shown.map(d => `<div class="item flat"><span class="oicon">${I('check', 'sm')}</span><div class="bd"><div class="l1">${d.s ? `<a data-peek="${d.s}">${d.t}</a>` : d.t}</div><div class="l2">#${d.ch} · ${d.who} for ${d.by}</div></div></div>`).join('') || `<div class="muted" style="font-size:13px">Nothing finished here.</div>`;
+  if (done.length > 3) h += `<button class="more" data-act="donemore">${S.doneMore ? 'Show fewer' : `Show ${done.length - 3} more`}</button>`;
+
+  const open = [
+    { t: 'Guest checkout spike', l: 'researcher · working for 3 days · started by Alex', ch: 'checkout-app', pill: '<span class="pill working">working</span>' },
+    { t: 'Payment sandbox alerts', l: '23 alerts since Monday, nobody has picked them up', ch: 'checkout-alerts', pill: '<span class="pill err">nobody on it</span>' },
+    { t: 'Payout rounding follows refunds', l: 'reviewer · working · started by you', ch: 'payments', pill: '<span class="pill working">working</span>' },
+  ].filter(o => inScope(o.ch));
+  h += `<div class="h3">Still open <span class="n">${open.length}</span></div>`;
+  h += open.map(o => `<div class="item flat"><span class="qmark" style="margin-top:3px;background:var(--active);color:var(--muted)">·</span><div class="bd"><div class="l1">${o.t} ${o.pill}</div><div class="l2">#${o.ch} · ${o.l}</div></div></div>`).join('') || `<div class="muted" style="font-size:13px">Nothing open.</div>`;
+  h += `</div></div>`;
+  return h;
+}
+function recapParts() {
+  return [
+    { t: 'A week mostly about refunds. fixer found why refunds drifted by a cent, and Sam recorded the new rule: <b>each line rounds half-even</b>, replacing the old half-up rule.', c: ['t1', 'd1'] },
+    { t: 'The fix is merged; correcting 312 older refunds waits for you.', c: ['gh240', 't3'] },
+    { t: 'researcher recommends Tallyrate for EU tax; scribe suggested recording that, and it waits for you too.', c: ['ttax', 'd2'] },
+    { t: 'Payouts will follow the refunds rule in January.', c: ['tpay'] },
+    { t: 'Alex put guest checkout behind a flag until January.', c: ['d3'] },
+  ];
+}
+let citeMap = [];
+function withCites(text, ids) { const i = text.lastIndexOf(' '); return text.slice(0, i + 1) + `<span style="white-space:nowrap">${text.slice(i + 1)}${cites(ids)}</span>`; }
+function cites(ids) { return ids.map(id => { let n = citeMap.indexOf(id); if (n < 0) { citeMap.push(id); n = citeMap.length - 1; } return `<button class="cite ${S.peek === id ? 'on' : ''}" data-peek="${id}" aria-label="Source ${n + 1}: ${SRC[id].t}">${n + 1}</button>`; }).join(''); }
+const uniq = a => [...new Set(a)];
+function srcGrid(ids) { return `<div class="srcs">${ids.map(id => `<button class="src ${S.peek === id ? 'on' : ''}" data-peek="${id}"><span class="num">${citeMap.indexOf(id) + 1}</span>${kico(SRC[id].k)}<span><span class="st">${SRC[id].t}</span><span class="sm2">${SRC[id].w}</span></span></button>`).join('')}</div>`; }
+
+/* ---------- search and ask ---------- */
+function vSearch() {
+  citeMap = [];
+  let h = hdr(`<span class="t">${I('search')}Search and ask</span><span class="topic">only what you may see</span><span class="sp"></span>`);
+  h += `<div class="body"><div class="col">`;
+  h += `<form class="qbox" id="qform">${I('search')}<input id="qin" aria-label="Search or ask a question" placeholder="Search, or ask a question…" value="${S.q.replace(/"/g, '&quot;')}" autocomplete="off"><span class="k desk-only">Enter to ask</span><button class="btn sm primary" type="submit">Ask</button></form>`;
+  if (!S.ans) {
+    h += `<div class="h3">Try</div><div class="chips">${SUGGEST.map(q => `<button class="chip" data-ask="${q}">${q}</button>`).join('')}</div>`;
+    h += `<div class="h3">What answers come from</div><div class="muted" style="font-size:13px">Decisions, outcomes, threads, messages and library pages in the channels you're in, and the GitHub and Linear resources your projects have standing access to. scribe reads them as you, and every sentence links where it came from.</div>`;
+    return h + `</div></div>`;
+  }
+  const a = ANSWERS[S.ans];
+  h += `<div class="ans fadeup">`;
+  h += `<div class="ah">${av('scribe', 'sm')}<b>scribe</b><span class="muted">team agent · read as ${S.p === 'rosa' ? 'you' : me().n.split(' ')[0]}</span><span style="flex:1"></span>${S.phase === 'done' ? `<button class="btn sm ghost" data-act="how" aria-expanded="${S.showHow}">${I('eye', 'sm')}How this was answered</button>` : ''}</div>`;
+  if (S.phase === 'reading') {
+    h += `<div class="reading"><div><span class="spin"></span>Searching decisions and outcomes you can see…</div><div><span class="spin"></span>Reading 3 threads${sees('lin-CHK') ? ', asking Linear team CHK' : ''}…</div></div></div>`;
+    return h + `</div></div>`;
+  }
+  const parts = a.parts.filter(x => x.c.every(id => sees(SRC[id].need)));
+  const shownParts = parts.map(x => ({ ...x, c: x.c.filter(okSrc) })).filter(x => x.c.length);
+  if (S.linearDown && sees('lin-CHK')) h += `<div style="padding:10px 16px 0"><div class="banner warn">${I('plug', 'sm')}<span class="grow">Linear didn't answer within 5 s, so this answer is from CoWork and GitHub only.</span><button class="btn sm" data-act="linear-retry">${I('refresh', 'sm')}Try again</button></div></div>`;
+  if (!shownParts.length) {
+    const close = (a.closest || []).filter(okSrc);
+    h += `<div class="ab"><p>I didn't find a decision, outcome or page about a refund SLA in what you can see.</p>${close.length ? `<p class="muted" style="font-size:13.5px">Closest: a draft page proposes refunds within 5 working days, but nobody has recorded it as a decision${cites(close)}.</p>` : ''}</div>${close.length ? srcGrid(close) : ''}`;
+    h += `<div class="af"><button class="btn sm primary">${I('threads', 'sm')}Ask in #checkout-app</button><button class="btn sm">Start a thread with researcher</button><span class="sp"></span><span>Nothing recorded is not the same as nothing decided.</span></div></div>`;
+    return h + `</div></div>`;
+  }
+  h += `<div class="ab"><p>${shownParts.map(x => withCites(typeof x.t === 'function' ? x.t(S.p) : x.t, x.c)).join(' ')}</p>${S.p === 'jun' ? '' : ''}</div>`;
+  h += srcGrid(citeMap);
+  if (S.showHow) {
+    const ch = SEES[S.p].filter(x => !x.includes('-') || x.startsWith('checkout') || x === 'general').filter(x => !x.startsWith('lin') && !x.startsWith('gh'));
+    const out = SEES[S.p].filter(x => x.startsWith('lin') || x.startsWith('gh'));
+    h += `<div class="how fadeup"><b>How this was answered</b><dl>
+      <dt>Read as</dt><dd>${me().n}${me().guest ? ' (guest)' : ''}: scribe's harness session had a token that reads only what ${S.p === 'rosa' ? 'you' : me().n.split(' ')[0]} may see.</dd>
+      <dt>Channels</dt><dd>${ch.map(c => '#' + c).join(', ')}</dd>
+      <dt>Outside tools</dt><dd>${out.length ? out.map(o => o.startsWith('lin') ? 'Linear team ' + o.slice(4) : 'GitHub lumen/' + o.slice(3)).join(', ') + ', through Lumen Labs\' connections, standing access only' : 'none'}</dd>
+      <dt>Tool calls</dt><dd>cowork_search ×2, cowork_decisions ×1, cowork_read_thread ×${S.p === 'jun' ? 1 : 3}${out.length ? ', linear.get_issue ×1, github.get_pull ×1' : ''}</dd>
+      <dt>Kept</dt><dd>Only you see this answer. It's kept for 30 days in your history; share it to post it.</dd>
+      <dt>Cost</dt><dd>${S.p === 'jun' ? '640' : '1,240'} tokens · under $0.01</dd></dl></div>`;
+  }
+  h += `<div class="af"><button class="btn sm">${I('share', 'sm')}Share in a channel</button><button class="btn sm">${I('threads', 'sm')}Ask a follow-up</button><span class="sp"></span><span>${shownParts.length < a.parts.length && S.p !== 'rosa' ? '' : ''}${citeMap.length} sources</span><button class="btn sm ghost">Not right</button></div></div>`;
+
+  // results under the answer: search as it works today, plus outside tools
+  const res = [
+    { id: 'd1', h: 'Partial <mark>refunds</mark> round each line half-even' }, { id: 'd0', h: 'Round the <mark>refund</mark> total half-up' },
+    { id: 't1', h: '<mark>Refunds</mark> drift by a cent' }, { id: 'tdes', h: '<mark>Refund</mark> screen: per-line amounts' }, { id: 'tpay', h: 'Payout rounding follows <mark>refunds</mark>' },
+    { id: 'lin231', h: 'CHK-231 <mark>Refunds</mark> drift by a cent on multi-line orders' }, { id: 'gh240', h: 'lumen/checkout #240 Round <mark>refund</mark> lines half-even' },
+    { id: 'pg1', h: '<mark>Refund</mark> policy 2027 (draft)' },
+  ].filter(r => okSrc(r.id));
+  const tabs = [['all', 'All'], ['decision', 'Decisions'], ['thread', 'Threads'], ['page', 'Library'], ['github', 'GitHub'], ['linear', 'Linear']];
+  const list = res.filter(r => S.filter === 'all' || SRC[r.id].k === S.filter);
+  h += `<div class="h3">Results <span class="n">${res.length}</span></div><div class="chips" role="group" aria-label="Filter results">${tabs.map(t => `<button class="chip" data-filter="${t[0]}" aria-pressed="${S.filter === t[0]}">${t[1]}</button>`).join('')}</div><div style="margin-top:6px" class="${S.flash === 'results' ? 'flash' : ''}">`;
+  if (S.filter === 'linear' && S.linearDown && sees('lin-CHK')) h += `<div class="banner err" style="margin:6px 0">${I('plug', 'sm')}<span class="grow">Linear didn't answer within 5 s.</span><button class="btn sm" data-act="linear-retry">Try again</button></div>`;
+  const outside = (S.filter === 'linear' || S.filter === 'github') && !sees(S.filter === 'linear' ? 'lin-CHK' : 'gh-checkout');
+  h += list.length ? list.map(r => `<div class="res" data-peek="${r.id}">${kico(SRC[r.id].k)}<div class="bd"><div class="t1">${r.h}</div><div class="t2">${SRC[r.id].w} · ${SRC[r.id].m}</div></div></div>`).join('')
+    : outside ? `<div class="empty"><b>No ${S.filter === 'linear' ? 'Linear' : 'GitHub'} here</b>Your projects have no standing access to ${S.filter === 'linear' ? 'a Linear team' : 'a repository'}${me().guest ? ', and guests don\'t search outside tools' : ''}.</div>`
+    : S.filter === 'linear' && S.linearDown ? '' : `<div class="empty"><b>Nothing of this kind</b>Try All.</div>`;
+  if (S.p !== 'jun' && (S.filter === 'all' || S.filter === 'linear')) {
+    h += S.p === 'rosa'
+      ? `<div class="item flat"><span class="kico k-linear">L</span><div class="bd"><div class="l1">Linear team PAY isn't searched for Checkout app</div><div class="l2">${S.payReq === 'added' ? 'Added to standing access: next search includes it.' : 'Payments API has it; Checkout app doesn\'t. Sam has requested it.'}</div>${S.payReq === 'waiting' ? `<div class="acts"><button class="btn sm" data-act="pay-add">Add to standing access</button></div>` : ''}</div></div>`
+      : `<div class="item flat"><span class="kico k-linear">L</span><div class="bd"><div class="l1">Only Linear team CHK is searched</div><div class="l2">Checkout app's standing access. Need another team? ${S.payReq === 'waiting' ? '<span class="pill waiting">requested from Rosa</span>' : '<a>Request it from Rosa</a>'}</div></div></div>`;
+    h += `<div class="item flat"><span class="kico" style="background:var(--active);color:var(--muted)">N</span><div class="bd"><div class="l1">Notion isn't connected</div><div class="l2">An admin adds connections. Its pages would be searched under the same rule.</div></div></div>`;
+  }
+  h += `</div></div></div>`;
+  return h;
+}
+
+/* ---------- library ---------- */
+function vLibrary(pay) {
+  if (pay) return hdr(`<span class="t">${I('book')}Library</span><span class="topic">Payments API</span><span class="sp"></span>`) + `<div class="body"><div class="col"><div class="empty"><b>Nothing kept here yet</b>A library fills as threads in Payments API are resolved and decisions are recorded. scribe isn't added to this project, so it won't keep pages here; an admin can add it.<div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn sm">${I('plus', 'sm')}New page</button><button class="btn sm" data-go="scribe">About scribe</button></div></div></div></div>`;
+  const jun = S.p === 'jun';
+  const pages = jun ? [['refund-screen', 'Refund screen copy', 'Priya']] : [['refunds', 'How refunds are rounded', 'scribe'], ['sandbox', 'Runbook: flaky payment sandbox', 'Alex'], ['policy', 'Refund policy 2027 (draft)', 'Priya'], ['refund-screen', 'Refund screen copy', 'Priya']];
+  if (jun && !['refund-screen'].includes(S.libPage)) S.libPage = 'refund-screen';
+  let h = hdr(`<span class="t">${I('book')}Library</span><span class="topic">Checkout app${jun ? ' · what you can see' : ''}</span><span class="sp"></span>${jun ? '' : `<button class="hbtn">${I('plus', 'sm')}<span class="desk-only">New page</span></button>`}`);
+  h += `<div class="lib"><nav class="lnav" aria-label="Library"><div class="lh">Pages</div>`;
+  h += pages.map(p => `<button class="row ${S.libPage === p[0] ? 'open' : ''}" data-lib="${p[0]}"><span class="ico">${p[2] === 'scribe' ? `<span class="av xs agent" style="background:var(--scribe)">S</span>` : I('file', 'sm')}</span><span class="name">${p[1]}</span></button>`).join('');
+  if (!jun) h += `<div class="lh">Kept by scribe</div><button class="row ${S.libPage === 'decisions' ? 'open' : ''}" data-lib="decisions"><span class="ico">${I('diamond', 'sm')}</span><span class="name">Decision log</span><span class="kbd">7</span></button><button class="row ${S.libPage === 'topics' ? 'open' : ''}" data-lib="topics"><span class="ico">${I('threads', 'sm')}</span><span class="name">Topics</span><span class="kbd">4</span></button>`;
+  h += `</nav><div class="lmain"><div class="col">`;
+  if (jun) h += `<div class="banner" style="margin-bottom:14px">${I('lock', 'sm')}<span class="grow">You're a guest in #checkout-design, so the library shows the one page whose sources are all there.</span></div>`;
+  if (S.libPage === 'refunds') {
+    h += `<div class="doc ${S.flash === 'page' ? 'flash' : ''}"><h2>How refunds are rounded</h2><div class="by"><span class="av xs agent" style="background:var(--scribe)">S</span>Kept by scribe · version 4 · changed 9 Dec from a decision · <button class="lnk">Edit together</button></div><div style="height:14px"></div>`;
+    const para = (t, from) => `<div class="para"><p>${t}</p><span class="from">${from}</span></div>`;
+    h += para('A refund is worked out per line. Each refunded line is rounded <b>half-even</b> to the cent, and the refund is the sum of those lines. The total is never rounded on its own.', `From the decision <a class="lnk" data-peek="d1">Partial refunds round each line half-even</a> · 9 Dec`);
+    h += para('This is how charges are rounded too, so a full refund always equals the charge. Before 9 Dec the total was rounded half-up, which drifted by up to 2 cents on orders with three or more lines.', `From the outcome of <a class="lnk" data-peek="t1">Refunds drift by a cent</a> and <a class="lnk" data-peek="lin231">CHK-231</a>`);
+    h += para('The code is <code>src/refunds/round.ts</code>; its test covers three-line orders at 7%, 19% and 21% VAT.', `From <a class="lnk" data-peek="gh240">lumen/checkout #240</a>`);
+    h += `<h4>Still open</h4>` + para('Refunds made before 10 Dec are being corrected on staging (312 of them).', `From <a class="lnk" data-peek="t3">Backfill rounded refunds</a> · ${S.migrate === 'waiting' ? 'waiting for Rosa' : 'working'}`);
+    h += `<div class="hist"><div class="hr"><span class="v">v4</span><span style="flex:1;min-width:160px">scribe rewrote the first two paragraphs from the decision of 9 Dec</span><span class="muted">9 Dec</span><button class="btn sm ghost">Compare</button><button class="btn sm ghost">Undo</button></div>
+      <div class="hr"><span class="v">v3</span><span style="flex:1;min-width:160px">Rosa added the test's VAT rates</span><span class="muted">2 Dec</span><button class="btn sm ghost">Compare</button></div>
+      <div class="hr"><span class="v">v1</span><span style="flex:1;min-width:160px">scribe started the page from "Round the refund total half-up"</span><span class="muted">3 Nov</span><button class="btn sm ghost">Compare</button></div></div>`;
+    h += `<p class="muted" style="font-size:12.5px;margin-top:12px">scribe changes a page only from a decision or an outcome, and says which. "Edit together" opens the page in the shared editor from MultiPlayer Document Authoring.</p></div>`;
+  } else if (S.libPage === 'decisions') {
+    const rows = [
+      ['Use Tallyrate for EU tax', S.tax === 'recorded' ? 'current' : S.tax === 'waiting' ? 'suggested' : null, 'Rosa · from scribe', '10 Dec', 'ttax'],
+      ['Partial refunds round each line half-even', S.recorded ? 'current' : null, 'Sam, Rosa', '9 Dec', 'd1'],
+      ['Guest checkout stays behind a flag until January', 'current', 'Alex', '12 Dec', 'd3'],
+      ['Payment sandbox retries 502s three times', 'current', 'Alex', '8 Dec', null],
+      ['Refund screen shows per-line amounts', 'current', 'Priya', '11 Dec', 'tdes'],
+      ['Round the refund total half-up', S.recorded ? 'replaced' : 'current', 'Rosa', '3 Nov', 'd0'],
+      ['Guests reach staging only after a lead allows it', 'current', 'Rosa', '18 Nov', null],
+    ].filter(r => r[1]);
+    h += `<div class="doc ${S.flash === 'log' ? 'flash' : ''}"><h2>Decision log</h2><div class="by">Checkout app · ${rows.length} decisions · recorded by people, suggested by scribe</div></div><div class="chips" style="margin:12px 0 6px"><button class="chip" aria-pressed="true">Current and replaced</button><button class="chip" aria-pressed="false">Current only</button></div>`;
+    h += `<div class="tablewrap"><table class="dt"><thead><tr><th>Decision</th><th>State</th><th class="hide-ph">Who decided</th><th>When</th></tr></thead><tbody>${rows.map(r => `<tr class="${r[1] === 'replaced' ? 'old' : ''}"><td>${r[4] ? `<a class="lnk" data-peek="${r[4]}" style="color:inherit;font-weight:500">${r[0]}</a>` : `<span style="font-weight:500">${r[0]}</span>`}</td><td>${r[1] === 'current' ? '<span class="pill dec">current</span>' : r[1] === 'replaced' ? '<span class="pill old">replaced</span>' : '<span class="pill waiting">waiting for Rosa</span>'}</td><td class="hide-ph">${r[2]}</td><td style="white-space:nowrap">${r[3]}</td></tr>`).join('')}</tbody></table></div>`;
+  } else if (S.libPage === 'topics') {
+    h += `<div class="doc"><h2>Topics</h2><div class="by">scribe groups threads, decisions and pages that are about the same thing</div></div><div style="margin-top:12px">`;
+    h += [['Refunds and rounding', '14 threads · 3 decisions · 1 page', 'Also in Payments API (you see it because you\'re in both)'], ['EU tax', '6 threads · 1 decision suggested', ''], ['Guest checkout', '4 threads · 2 decisions', ''], ['Payment sandbox', '9 threads · 1 decision · 1 runbook', '']]
+      .map(t => `<div class="item flat"><span class="kico k-thread">${I('threads', 'sm')}</span><div class="bd"><div class="l1">${t[0]}</div><div class="l2">${t[1]}${t[2] && S.p === 'rosa' ? ' · ' + t[2] : ''}</div></div></div>`).join('') + `</div>`;
+  } else if (S.libPage === 'refund-screen') {
+    h += `<div class="doc"><h2>Refund screen copy</h2><div class="by">${av('priya', 'xs')}Priya Nair · version 2 · Jun reviewed</div><div style="height:14px"></div><div class="para"><p>The refund screen lists every refunded line with its own rounded amount, then the total. Copy: "Refunded per item, to the cent."</p><span class="from">From <a class="lnk" data-peek="tdes">Refund screen: per-line amounts</a></span></div></div>`;
+  } else {
+    h += `<div class="doc"><h2>${pages.find(p => p[0] === S.libPage)[1]}</h2><div class="by">${S.libPage === 'policy' ? av('priya', 'xs') + 'Priya Nair · draft · not a decision' : av('alex', 'xs') + 'Alex Morgan · version 6'}</div><div style="height:14px"></div><p class="muted">${S.libPage === 'policy' ? 'Proposes refunds within 5 working days and a refund screen that shows each line. Waiting for a decision in #checkout-app.' : 'When the payment sandbox returns 502s: check status.lumen.example, then retry three times. fixer added the retries on 8 Dec.'}</p></div>`;
+  }
+  h += `</div></div></div>`;
+  return h;
+}
+
+/* ---------- scribe ---------- */
+function vScribe() {
+  let h = hdr(`<span class="t">${av('scribe', 'xs')}scribe</span><span class="topic">team agent</span><span class="sp"></span>`);
+  h += `<div class="body"><div class="col"><div class="prof">${av('scribe')}<div><div style="font-size:18px;font-weight:600">scribe</div><div class="muted" style="font-size:13px">Team agent made by Alex Morgan · in Checkout app and #general · Claude Code, claude-haiku through the gateway</div></div></div>`;
+  h += `<div class="${S.flash === 'bound' ? 'flash' : ''}"><div class="h3" style="margin-top:6px">What scribe may do</div><ul class="bound">
+    <li class="y">${I('check', 'sm')}</li><li>Read, <b>as the person it answers</b>: decisions, outcomes, threads, messages and library pages in the channels that person is in, within the projects scribe is added to.</li>
+    <li class="y">${I('check', 'sm')}</li><li>Read outside tools only through Lumen Labs' connections, only the resources in a project's standing access, and only for someone who can see that project.</li>
+    <li class="y">${I('check', 'sm')}</li><li>Write library pages and topics, each change from a decision or an outcome, and say which.</li>
+    <li class="y">${I('check', 'sm')}</li><li>Suggest a decision from an outcome, which waits for whoever answers for scribe in that thread.</li>
+    <li class="n">${I('x', 'sm')}</li><li>Record a decision itself, or change one a person recorded.</li>
+    <li class="n">${I('x', 'sm')}</li><li>Read as anyone other than who asked: no answer mixes two people's views, and it never says what it left out.</li>
+    <li class="n">${I('x', 'sm')}</li><li>Read projects it isn't added to (Payments API), private lines, or other people's answers.</li>
+    <li class="n">${I('x', 'sm')}</li><li>Write to GitHub, Linear or any outside tool. No repository, no network beyond CoWork.</li></ul></div>`;
+  h += `<div class="h3">Who answers for scribe</div><dl class="kv"><dt>Your question</dt><dd>You. The answer is yours until you share it.</dd><dt>In a thread</dt><dd>Whoever started the thread, then a lead of the project.</dd><dt>A library page</dt><dd>Anyone in the project may undo a change; a lead may turn scribe off for a page.</dd></dl>`;
+  h += `<div class="h3">This week</div><dl class="kv"><dt>Answered</dt><dd>38 questions from 6 people</dd><dt>Recaps</dt><dd>11</dd><dt>Suggested decisions</dt><dd>3 · 1 recorded, 1 waiting, 1 not a decision</dd><dt>Spent</dt><dd>$3.10 of $10<div class="meter"><i style="width:31%"></i></div></dd></dl>`;
+  h += `</div></div>`;
+  return h;
+}
+function vOther(name) {
+  return hdr(`<span class="t">${I('hash')}${name}</span><span class="sp"></span>`) + `<div class="body"><div class="col"><div class="empty"><b>#${name}</b>Not part of this prototype. Try Catch up, Search and ask, or the Library.</div></div></div>`;
+}
+
+/* ---------- peek ---------- */
+function peek() {
+  const s = SRC[S.peek];
+  if (!s || !okSrc(S.peek)) return '';
+  return `<aside class="peek" aria-label="Source"><div class="ph">${kico(s.k)}<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${s.w}</span><button class="hbtn" data-act="unpeek" aria-label="Close">${I('x')}</button></div>
+    <div class="pb"><div class="pt">${s.t}${s.old ? ' <span class="pill old">replaced</span>' : ''}</div><div class="pm2">${s.m}</div><div>${s.b}</div>${s.q ? `<div class="quote">${s.q}</div>` : ''}
+    <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap">${s.go ? `<button class="btn sm" data-go="${s.go}">Open thread</button>` : s.k === 'linear' || s.k === 'github' ? `<button class="btn sm">Open in ${s.k === 'linear' ? 'Linear' : 'GitHub'}</button>` : `<button class="btn sm">Open</button>`}<button class="btn sm ghost">${I('quote', 'sm')}Quote in a thread</button></div>
+    <p class="muted" style="font-size:12px;margin-top:14px">${s.k === 'linear' || s.k === 'github' ? 'Read just now through Lumen Labs\' connection, under Checkout app\'s standing access. CoWork keeps only what it cites.' : 'You see this because you can see ' + (s.need.startsWith('check') || s.need === 'general' || s.need === 'payments' ? '#' + s.need : s.need) + '.'}</p></div></aside>`;
+}
+
+/* ---------- modal ---------- */
+function modal() {
+  if (S.modal === 'record') return `<div class="scrim" data-act="close-modal-bg"><div class="modal fadeup" role="dialog" aria-label="Record as decision">
+    <div class="mh"><span class="dicon">${I('diamond', 'sm')}</span>Record as decision</div>
+    <div class="mb"><label>Decision<input type="text" value="Partial refunds round each line half-even"></label>
+    <label>What was decided<textarea>Round each refunded line half-even to the cent, then add the lines up. The refund total is never rounded on its own.</textarea></label>
+    <label>Decided by<div class="pchips"><span class="pchip">${av('sam', 'xs')}Sam Okafor</span><span class="pchip">${av('rosa', 'xs')}Rosa Delgado</span><button class="chip">${I('plus', 'sm')}</button></div></label>
+    <label>Replaces<select><option>Round the refund total half-up · 3 Nov</option><option>Nothing</option></select></label>
+    <div class="muted" style="font-size:12.5px">Seen by everyone who can see #checkout-app. It goes in Checkout app's decision log, and scribe updates the pages that cite the old one.</div></div>
+    <div class="mf"><button class="btn" data-act="close-modal">Cancel</button><button class="btn primary" data-act="record">${I('diamond', 'sm')}Record</button></div></div></div>`;
+  return '';
+}
+function postMenu() {
+  return `<div class="menu" style="right:18px;top:32px" role="menu"><button data-act="open-record" role="menuitem">${I('diamond', 'sm')}Record as decision</button><button role="menuitem">${I('quote', 'sm')}Quote in a reply</button><button role="menuitem">${I('link', 'sm')}Copy link</button></div>`;
+}
+
+/* ================= render ================= */
+const app = document.getElementById('app');
+function render() {
+  document.documentElement.dataset.theme = S.theme;
+  document.querySelectorAll('#who button').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === S.p));
+  document.querySelectorAll('[data-th]').forEach(b => b.setAttribute('aria-pressed', b.dataset.th === S.theme));
+  let main;
+  citeMap = [];
+  switch (S.view) {
+    case 'channel': main = vChannel(); break;
+    case 'catchup': main = vCatchup(); break;
+    case 'search': main = vSearch(); break;
+    case 'library': main = vLibrary(false); break;
+    case 'library-pay': main = vLibrary(true); break;
+    case 'scribe': main = vScribe(); break;
+    case 'thread-refunds': case 'thread-tax': case 'thread-backfill': main = vThread(S.view); break;
+    case 'design': main = vOther('checkout-design'); break;
+    case 'payments': main = vOther('payments'); break;
+    case 'general': main = vOther('general'); break;
+    case 'alerts': main = vOther('checkout-alerts'); break;
+    default: main = vOther('mentions');
+  }
+  const scroll = app.querySelector('.feed, .body, .lmain');
+  const keep = scroll && app.dataset.view === S.view ? scroll.scrollTop : 0;
+  app.className = 'app' + (S.nav ? ' navopen' : '');
+  app.dataset.view = S.view;
+  app.innerHTML = `<nav class="rail" aria-label="Sections"><svg class="logo" viewBox="0 0 28 20" aria-hidden="true"><path d="M1 3l5 14 4-9 4 9 4-9 4 9 5-14" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg><button class="on" aria-label="Channels">${I('chan')}</button><button aria-label="People">${I('users')}</button><button class="end" aria-label="Settings">${I('gear')}</button></nav>
+    <aside class="side">${side()}</aside><div class="card"><div class="main" style="position:relative">${main}</div>${peek()}</div>${modal()}`;
+  const sc = app.querySelector('.feed, .body, .lmain');
+  if (sc && keep) sc.scrollTop = keep;
+  if (S.flash) { const f = app.querySelector('.flash'); if (f && f.scrollIntoView) f.scrollIntoView({ block: 'nearest' }); }
+  const qf = document.getElementById('qform');
+  if (qf) qf.addEventListener('submit', e => { e.preventDefault(); ask(document.getElementById('qin').value); });
+}
+
+let askTimer;
+function ask(q, instant) {
+  q = (q || '').trim(); if (!q) return;
+  S.q = q; S.view = 'search'; S.filter = 'all'; S.showHow = false; S.peek = null;
+  S.ans = /tallyrate|tax/i.test(q) ? 'tax' : /sla|how (long|fast)|within/i.test(q) ? 'sla' : /refund|decid|round/i.test(q) ? 'refunds' : 'sla';
+  clearTimeout(askTimer);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (instant || reduce) { S.phase = 'done'; render(); return; }
+  S.phase = 'reading'; render();
+  askTimer = setTimeout(() => { S.phase = 'done'; render(); }, 900);
+}
+
+/* ================= events ================= */
+app.addEventListener('click', e => {
+  const t = e.target.closest('[data-go],[data-act],[data-peek],[data-scope],[data-ask],[data-filter],[data-lib]');
+  if (!t) { if (S.menu) { S.menu = null; render(); } return; }
+  if (S.menu && t.dataset.act !== 'open-record') S.menu = null;
+  S.flash = null;
+  if (t.dataset.go) { S.view = t.dataset.go; S.nav = false; S.peek = null; if (t.dataset.lib) S.libPage = t.dataset.lib; else if (t.dataset.go === 'library') S.libPage = S.p === 'jun' ? 'refund-screen' : 'refunds'; return render(); }
+  if (t.dataset.lib) { S.libPage = t.dataset.lib; S.peek = null; return render(); }
+  if (t.dataset.peek) { S.peek = S.peek === t.dataset.peek ? null : t.dataset.peek; return render(); }
+  if (t.dataset.scope) { S.scope = t.dataset.scope; return render(); }
+  if (t.dataset.filter) { S.filter = t.dataset.filter; return render(); }
+  if (t.dataset.ask) return ask(t.dataset.ask);
+  const a = t.dataset.act;
+  if (a === 'close-modal-bg' && e.target !== t) return;
+  const acts = {
+    nav: () => S.nav = !S.nav,
+    unpeek: () => S.peek = null,
+    pmenu: () => S.menu = S.menu === t.dataset.id ? null : t.dataset.id,
+    'open-record': () => { S.menu = null; S.modal = 'record'; },
+    'close-modal': () => S.modal = null, 'close-modal-bg': () => S.modal = null,
+    record: () => { S.modal = null; S.recorded = true; S.flash = 'dcard'; },
+    'tax-record': () => S.tax = 'recorded', 'tax-edit': () => S.tax = 'recorded', 'tax-no': () => S.tax = 'dismissed',
+    'mig-allow': () => S.migrate = 'allowed', 'mig-deny': () => S.migrate = 'denied',
+    'pay-add': () => S.payReq = 'added', 'pay-no': () => S.payReq = 'notnow',
+    donemore: () => S.doneMore = !S.doneMore,
+    how: () => S.showHow = !S.showHow,
+    'linear-retry': () => S.linearDown = false,
+    'recap-thread': () => { S.view = 'catchup'; S.scope = 'checkout-app'; },
+  };
+  if (acts[a]) { acts[a](); render(); }
+});
+app.addEventListener('keydown', e => { if (e.key === 'Escape') { S.modal = null; S.menu = null; S.peek = null; S.nav = false; render(); } });
+document.getElementById('who').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; S.p = b.dataset.p; S.peek = null; S.flash = null; if (S.view === 'search' && S.ans) { ask(S.q, true); return; } if (S.p === 'jun' && !['catchup', 'search', 'library', 'design'].includes(S.view)) S.view = 'catchup'; render(); });
+document.querySelectorAll('[data-th]').forEach(b => b.addEventListener('click', () => { S.theme = b.dataset.th; render(); }));
+
+/* ================= the walkthrough ================= */
+const base = { recorded: true, tax: 'waiting', migrate: 'waiting', payReq: 'waiting', peek: null, modal: null, menu: null, linearDown: false, showHow: false, filter: 'all', scope: 'all', doneMore: false, nav: false };
+const STEPS = [
+  { k: '9 Dec', c: 'Wednesday 9 December. Sam, fixer and Rosa settle how refunds round, in a thread. The agreement is one post.', s: { p: 'sam', view: 'thread-refunds', recorded: false } },
+  { k: '9 Dec', c: 'Sam picks "Record as decision" on that post: a title, what was decided, who decided, and the older decision it replaces.', s: { p: 'sam', view: 'thread-refunds', recorded: false, modal: 'record' } },
+  { k: '9 Dec', c: 'The decision sits under the post, in the project\'s decision log and in search. No agent was needed; a person recorded it.', s: { p: 'sam', view: 'thread-refunds', recorded: true, flash: 'dcard' } },
+  { k: 'An agent waits', c: 'When researcher resolves "Compare tax APIs", scribe only suggests a decision. It waits for Rosa, who started the thread; she\'s away, so Sam sees "waiting for Rosa".', s: { p: 'sam', view: 'thread-tax', flash: 'suggest' } },
+  { k: '14 Dec', c: 'Monday 14 December. Rosa is back after a week. #checkout-app has 214 new posts; CoWork offers to catch her up.', s: { p: 'rosa', view: 'channel', flash: 'away' } },
+  { k: 'Catch up', c: 'Catch up starts with what waits on Rosa: fixer\'s ask, Sam\'s request for access, scribe\'s suggested decision. She can answer each here.', s: { p: 'rosa', view: 'catchup', flash: 'waiting' } },
+  { k: 'Facts', c: 'Then what was decided, what\'s done and what\'s still open, straight from CoWork\'s events. This part needs no model and can\'t be wrong.', s: { p: 'rosa', view: 'catchup', flash: 'facts' } },
+  { k: 'Recap', c: 'On top, scribe\'s recap, read as Rosa: every sentence cites where it came from. Click a number to see the source beside it.', s: { p: 'rosa', view: 'catchup', flash: 'recap', peek: 'd1' } },
+  { k: 'Ask', c: 'Sam asks "what did we decide about refunds?" in the search box. scribe answers with the decision, the thread, the Linear issue and the PR.', s: { p: 'sam' }, ask: 'what did we decide about refunds?' },
+  { k: 'Read as Sam', c: '"How this was answered": scribe read as Sam, so only Sam\'s channels and Checkout app\'s standing access. The answer is private until he shares it.', s: { p: 'sam', showHow: true }, ask: 'what did we decide about refunds?', instant: true },
+  { k: 'Rosa asks', c: 'Rosa asks the same and gets one more sentence: she\'s in Payments API, Sam isn\'t. Sam\'s answer never hinted it existed.', s: { p: 'rosa' }, ask: 'what did we decide about refunds?', instant: true },
+  { k: 'A guest', c: 'Jun, a guest in #checkout-design only, asks too. One sentence, from the one channel Jun can see, and no "some results are hidden".', s: { p: 'jun' }, ask: 'what did we decide about refunds?', instant: true },
+  { k: 'An outage', c: 'If Linear doesn\'t answer in time, the answer says so, leaves Linear out, and offers Try again. It never guesses.', s: { p: 'sam', linearDown: true }, ask: 'what did we decide about refunds?', instant: true },
+  { k: 'No answer', c: 'Nothing recorded about a refund SLA: scribe says so, shows the closest thing (a draft page) and offers to ask the channel.', s: { p: 'sam' }, ask: 'what\'s our refund SLA?', instant: true },
+  { k: 'Across tools', c: 'Under the answer, ordinary search results, now with GitHub and Linear through Lumen Labs\' connections. Rosa, a lead, can add Linear team PAY here.', s: { p: 'rosa', filter: 'all', flash: 'results' }, ask: 'what did we decide about refunds?', instant: true },
+  { k: 'Library', c: 'Checkout app\'s library: "How refunds are rounded" is kept by scribe. Each paragraph says which decision or outcome it came from; any change can be undone.', s: { p: 'rosa', view: 'library', libPage: 'refunds', flash: 'page' } },
+  { k: 'Decision log', c: 'The decision log: current, replaced, and the one waiting for Rosa. A replaced decision stays findable, marked.', s: { p: 'rosa', view: 'library', libPage: 'decisions', flash: 'log' } },
+  { k: 'Guest library', c: 'Jun\'s library has one page: an entry shows only when every source it came from is one Jun may see.', s: { p: 'jun', view: 'library', libPage: 'refund-screen' } },
+  { k: 'scribe', c: 'scribe\'s boundary, in sentences: it reads as whoever it answers, writes only the library, suggests but never records decisions, and never writes outside.', s: { p: 'rosa', view: 'scribe', flash: 'bound' } },
+];
+function go(n) {
+  S.step = Math.max(0, Math.min(STEPS.length - 1, n));
+  const st = STEPS[S.step];
+  Object.assign(S, base, { flash: null }, st.s);
+  document.getElementById('capk').textContent = `${S.step + 1} · ${st.k}`;
+  document.getElementById('capt').textContent = st.c;
+  document.getElementById('stepn').textContent = `${S.step + 1} / ${STEPS.length}`;
+  if (st.ask) { ask(st.ask, st.instant); Object.assign(S, st.s); render(); }
+  else { S.ans = null; S.q = ''; S.phase = 'idle'; render(); }
+}
+let playing = null;
+const playBtn = document.getElementById('play');
+function stop() { clearInterval(playing); playing = null; playBtn.textContent = '▶ Play'; }
+playBtn.addEventListener('click', () => {
+  if (playing) return stop();
+  if (S.step >= STEPS.length - 1) go(0); else go(S.step + 1);
+  playBtn.textContent = '❚❚ Pause';
+  playing = setInterval(() => { if (S.step >= STEPS.length - 1) return stop(); go(S.step + 1); }, 5200);
+});
+document.getElementById('next').addEventListener('click', () => { stop(); go(S.step + 1); });
+document.getElementById('prev').addEventListener('click', () => { stop(); go(S.step - 1); });
+go(0);
+</script>
+</body>
+</html>
