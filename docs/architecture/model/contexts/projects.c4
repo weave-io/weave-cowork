@@ -34,6 +34,10 @@ model {
           #command
           description 'a lead (or an admin) turns an installed canvas package on or off for the project; the same as now records nothing. GET /api/projects/{id}/canvases, PUT /api/projects/{id}/canvas-packages/{package} (ProjectCanvases.cs)'
         }
+        projectTools = part 'Project tools' {
+          #command
+          description "a lead (or an admin) picks resources of the company's tool connections for the project (Linear's Checkout team), read by default, and turns Agents may write on or off: ProjectToolAdded, ProjectToolWritesChanged, ProjectToolRemoved in project-{id}; the same as now records nothing (ProjectTools.cs). A project has no accounts of its own"
+        }
       }
       budgets = part 'Budgets' {
         description 'per month and per thread, tokens and dollars (Budgets.cs, Api.Locked.cs)'
@@ -92,4 +96,10 @@ model {
     description 'A lead or an admin; then canvas-kinds-changed to every browser.'
   }
   cowork.projects.projectList.enablePackage -> cowork.events 'CanvasPackageEnabled, CanvasPackageDisabled, in project-{id}'
+
+  cowork.web.projectScreens -[contract]-> cowork.projects.projectList.projectTools 'the Tools card' {
+    technology 'HTTP GET /api/projects/{id}/tools, GET /api/projects/{id}/tools/available, POST /api/projects/{id}/tools { connectionId, resource }, PUT /api/projects/{id}/tools/{connection}/{resource}/writes { writes }, DELETE /api/projects/{id}/tools/{connection}/{resource}'
+    description 'Anyone in the project sees it; leads and admins change it.'
+  }
+  cowork.projects.projectList.projectTools -> cowork.events 'ProjectToolAdded, ProjectToolWritesChanged, ProjectToolRemoved, in project-{id}'
 }
