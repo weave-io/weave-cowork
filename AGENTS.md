@@ -169,7 +169,9 @@ before using it.
     **connection** is the company's account in an outside service, added once by an admin and connected as the company
     (an app install or a company token), never through one person's login; agents act through it as CoWork. It is of
     one **connection kind** (a git host kind, GitHub first; one MCP kind for Linear, Notion, HubSpot). A **resource** is
-    one thing a connection reaches: a repository, a Linear team, a Notion teamspace. A project has no accounts of its
+    one thing a connection reaches: a repository, a Linear team, a Notion teamspace; for tools, each connection kind
+    knows how calls name their resource (decided 14 December 2026: tool scope is per team, per tool kind; for Linear,
+    team ids, team keys, and issue identifiers like LUM-142, which carry the team key). A project has no accounts of its
     own: a lead picks which resources it gets, its **standing access**, which its agents use without asking. **Access**
     is one task's permission to use one resource, read or write, through one connection, until the task ends. The
     **credential broker** hands out short-lived credentials, never the secret; the **git proxy** and the **tool

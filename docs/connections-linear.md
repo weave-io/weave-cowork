@@ -1,0 +1,73 @@
+# Connecting Linear, and the check against the real Linear
+
+CoWork connects to Linear as the company, through an OAuth application the company makes once and installs in its
+workspace, where it acts as itself (Linear's `actor=app`), never as the person who connected it (Connections, decided
+13 December 2026). In Linear, CoWork is the author of what agents write; CoWork records who asked, and the tool gateway
+adds a line saying so to each comment and new issue. Agents reach Linear's hosted MCP server through CoWork's tool
+gateway, which checks each call against the task's access for the team it touches and adds a short-lived token on the
+way out; a sandbox never holds one. The application's client secret, and the refresh token Linear hands back when it is
+installed, stay on the server, encrypted under the server's key ring.
+
+The live checks run against a stand-in for Linear on the dev machine (`tests/live/linear-standin.mjs`). This page is
+for the check against the real Linear, with a throwaway workspace and application made for it. It needs a person with a
+Linear account; nothing here is done by an agent.
+
+## 1. A throwaway workspace
+
+1. In Linear, open the workspace menu → **Create or join a workspace**, and make a new one with an invented name that
+   is clearly a test, for example `Lumen Labs CoWork test`. The free plan is enough.
+2. Make a team named **Checkout** with the key **LUM**, and a second team, **Payments**, with the key **PAY**.
+3. In Checkout, make an issue titled `Refunds round the whole order instead of each line`. Note its identifier
+   (`LUM-1` in a new team; the check takes it as `LINEAR_ISSUE`). In Payments, make any issue and note its identifier
+   too (`LINEAR_OTHER_ISSUE`).
+
+## 2. The OAuth application
+
+In the workspace: **Settings → API → OAuth applications → Create new** (linear.app/settings/api/applications/new).
+
+| Field | What to put |
+|-------|-------------|
+| Application name | `CoWork Lumen test`: it is the name Linear shows as the author of what agents write |
+| Developer name and URL | anything; your CoWork server's address will do |
+| Callback URLs | `<your CoWork address>/api/connections/callback`, for example `http://127.0.0.1:5884/api/connections/callback`. CoWork's Connections dialog shows this address too. A local address works: Linear sends the browser there, not a request of its own. |
+| Public | leave off: only this workspace installs it |
+| Client credentials | leave off: CoWork installs the application with the authorize page, so it gets a refresh token |
+| Webhooks | leave off: CoWork doesn't use them |
+
+Press **Create**. On the application's page, note the **Client ID** and the **Client secret**. Keep the secret
+somewhere only you can read, and rotate it once the check is done.
+
+CoWork asks Linear for the scopes `read,write` and for `actor=app`. What an agent may do with them in a task is decided
+by CoWork, team by team: reading the project's own teams without asking, writing only when a lead lets agents write or
+someone allows it, and nothing in a team the task wasn't given or allowed.
+
+## 3. Where the application's details go
+
+Nowhere in configuration: an admin enters them in CoWork, once.
+
+1. Start CoWork without `COWORK_LINEAR__WEBURL`, `COWORK_LINEAR__APIURL` and `COWORK_LINEAR__MCPURL` (they default to
+   `https://linear.app`, `https://api.linear.app` and `https://mcp.linear.app/mcp`; set them only for the stand-in).
+2. Sign in as the admin, open the server menu → **Connections → Connect a service → Linear**.
+3. Enter the **Client ID** and the **Client secret**, and press **Save and install on Linear**.
+4. On Linear's page, check it says the application will act as itself, choose the test workspace, and press
+   **Authorize**. Linear sends you back to CoWork, which says **Linear is connected** and how many teams it reaches.
+
+The client secret and the refresh token are encrypted in the server's secrets (like the model provider's key) and are
+never in an event or a sandbox. Linear replaces the refresh token each time CoWork uses it, and CoWork keeps the new
+one. If the key ring is lost, connect Linear again.
+
+## 4. What the real check proves that the stand-in can't
+
+The stand-in is built from Linear's documentation, so these are the things only the real Linear can confirm:
+
+- the authorize page with `actor=app` and the token endpoint's `authorization_code` and `refresh_token` grants;
+- that Linear's hosted MCP server (`https://mcp.linear.app/mcp`) accepts the application's OAuth token as
+  `Authorization: Bearer`, as its documentation says;
+- the names and arguments of Linear's MCP tools that CoWork's Linear kind reads (`get_issue`, `list_issues`,
+  `list_comments`, `create_comment`, `save_issue`, …), whether they carry `readOnlyHint`, and the shape of their results;
+- that a comment made through the application shows CoWork's application as its author, with the line saying who asked.
+
+## 5. Cleaning up
+
+Delete the comments the check made, revoke the application's authorization in the workspace (**Settings →
+Applications**), delete the application (which revokes its tokens), and, when you no longer need it, the workspace.

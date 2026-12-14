@@ -22,6 +22,9 @@ model {
   repoHost = external 'Repository host' {
     description 'GitHub and the like: clone and fetch'
   }
+  outsideTools = external 'Outside tools' {
+    description 'Linear, Notion, HubSpot …: each runs a hosted MCP server, and connects with OAuth'
+  }
 
   cowork = system 'Weave CoWork' {
     web = part 'Web app' {

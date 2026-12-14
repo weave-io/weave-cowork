@@ -9,7 +9,8 @@
 // connections, the connection kinds' interface with GitHub's app, and the Connections screen; access per task (request, standing access, the ask
 // through the Ask contract, decide, end) with cowork_find_resources and cowork_request_access; the credential broker, the git proxy, the runner's
 // insteadOf and a repository's "Start threads with it" (decision 10, git on demand: contexts/connections.c4, runners.c4, projects.c4).
-// What's left is slice 4: the tool gateway and outside tools (Linear first), and the pool's mirror behind the git proxy (decision 6, later).
+// Slice 4 so far: the MCP kind with Linear's specifics (contexts/connections.c4, outsideTools in cowork.c4).
+// What's left is the rest of slice 4: the tool gateway (Linear first), and the pool's mirror behind the git proxy (decision 6, later).
 
 diff accessOnDemand 'Access on demand: a task asks for what it needs' {
   description '''
@@ -26,6 +27,9 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
     cowork_find_resources and cowork_request_access; 6 the git proxy on the server, the pool's mirror a cache later;
     7 connection kinds built in behind one interface (a git host kind, GitHub first; one MCP-with-OAuth kind);
     8 the pool host adds the thread token; 9 the podman pool defaults to gVisor; 10 git on demand first, then Linear.
+    Decided on 14 December 2026: 11 tool scope is per team, per tool kind: each tool's connection kind knows how its calls name a
+    resource (for Linear: team ids, team keys, and issue identifiers like LUM-142, which carry the team key), and the tool gateway checks
+    each call against the task's access for that team, read or write, standing or granted.
     Built already: 8 and 9.
   '''
 
@@ -35,13 +39,6 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
   }
 
   add {
-    extend cowork.connections.connectionList.kinds {
-      mcpKind = part 'MCP kind' {
-        #proposed
-        description 'one kind for every tool with a hosted MCP server and OAuth, by configuration: Linear with CoWork’s app acting as itself, Notion with a workspace owner’s MCP token, HubSpot'
-      }
-    }
-
     extend cowork.connections {
         toolGateway = part 'Tool gateway' {
           #proposed
@@ -51,16 +48,6 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
             description 'OutsideToolCalled: agent, on whose behalf, task, tool; no secrets'
           }
         }
-    }
-
-    outsideTools = external 'Outside tools' {
-      #proposed
-      description 'Linear, Notion, HubSpot …: each runs a hosted MCP server with OAuth'
-    }
-
-    // Connecting an outside tool
-    cowork.connections.connectionList.kinds -[contract]-> outsideTools 'MCP with OAuth (proposed)' {
-      technology 'OAuth 2.1 code + PKCE, refresh, resource indicators (RFC 8707); MCP over HTTP'
     }
 
     // Outside tools, on demand
@@ -75,9 +62,6 @@ diff accessOnDemand 'Access on demand: a task asks for what it needs' {
       technology "MCP over HTTP to the tool's hosted server, with the short-lived token"
     }
     cowork.connections.toolGateway.recordCall -> cowork.events 'OutsideToolCalled'
-
-    // The broker, for an outside tool
-    cowork.connections.broker -> cowork.connections.connectionList.secrets 'the refresh token'
 
     // Later (decision 6): the pool's mirror as a cache behind the git proxy, for big repositories. Until then a thread that starts with
     // its repository ("Start threads with it") is copied from the mirror the pool fetches with its own login, as before.

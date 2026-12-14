@@ -1,7 +1,7 @@
 // Connections: what CoWork may act on outside, for whom, and for how long (AGENTS.md, the Connections words; decided 13 December 2026,
 // docs/architecture/event-model/access-on-demand.html). Built so far: the company's connections, each of one connection kind behind one
-// interface (GitHub's app first), access per task with its asks, the credential broker and the git proxy. The tool gateway and outside tools
-// are still the planned change proposals/access-on-demand.c4.
+// interface (GitHub's app first; the MCP kind for tools, Linear first), access per task with its asks, the credential broker and the git
+// proxy. The tool gateway is still the planned change proposals/access-on-demand.c4.
 
 model {
   extend cowork {
@@ -19,14 +19,17 @@ model {
           description 'admins only: the browser goes to the kind’s connect page and comes back to the connect callback with a state only this server can make; ConnectionAdded, ConnectionRemoved in connection-{id}: who, which kind, which account; never the secret (Connections.cs)'
         }
         kinds = part 'Connection kinds' {
-          description 'one interface, IConnectionKind, so no vendor in the server: a git host kind, GitHub first (CoWork’s app on an organisation, GitHubConnections.cs), its API and web addresses from configuration (COWORK_GITHUB__APIURL, __WEBURL)'
+          description 'one interface, IConnectionKind, so no vendor in the server: a git host kind, GitHub first (CoWork’s app on an organisation, GitHubConnections.cs), its API and web addresses from configuration (COWORK_GITHUB__APIURL, __WEBURL); and the MCP kind for tools'
+          mcpKind = part 'MCP kind' {
+            description 'one kind for every tool with a hosted MCP server and OAuth, its addresses from configuration (McpConnectionKind.cs): the company’s OAuth application installed in the workspace, acting as itself; the refresh token the tool hands back is the connection’s own secret, encrypted (ConnectionSecrets.cs). A tool’s specifics are its own (IToolSpecifics): Linear’s (LinearTool.cs, COWORK_LINEAR__WEBURL, __APIURL, __MCPURL) say its resources are teams and how its calls and results name one, by a team’s id, key or name or an issue identifier like LUM-142 (decided 14 December 2026: tool scope per team, per tool kind)'
+          }
         }
         reach = part 'What connections reach' {
           #projection
           description 'Connections (connections, connection_kinds; ConnectionProjection, inline): each live connection; what its kind says it reaches, asked and kept a minute (ConnectionReach)'
         }
         secrets = store 'Connection secrets' {
-          description "a kind's private key, in server_secrets, encrypted under the server's key ring like the model provider's key (ServerSecrets.cs)"
+          description "a kind's secret (an app's private key, an OAuth application's client secret) and a connection's own (a tool's refresh token), in server_secrets, encrypted under the server's key ring like the model provider's key (ServerSecrets.cs, ConnectionSecrets.cs)"
         }
       }
 
@@ -103,6 +106,11 @@ model {
     technology 'GitHub: GET /app/installations/{id}, POST /app/installations/{id}/access_tokens, GET /installation/repositories, with a token signed by the app’s key'
     description 'Other hosts (GitLab, Azure DevOps) are other kinds behind the same interface.'
   }
+  cowork.connections.connectionList.kinds.mcpKind -[contract]-> outsideTools 'a tool kind: connect as the company, what it reaches' {
+    technology 'OAuth 2: the authorize page (Linear: actor=app), the token endpoint (authorization_code, refresh_token); Linear’s GraphQL for its workspace and teams'
+    description 'The refresh token is replaced each time it is used; one refresh at a time per connection.'
+  }
+  cowork.connections.connectionList.kinds.mcpKind -> cowork.connections.connectionList.secrets 'the refresh token, replaced each time'
 
   cowork.tools.findResources -> cowork.connections.connectionList.reach 'which connections, and what they reach'
   cowork.tools.findResources -> cowork.connections.access.perTask 'what this task may use already'
