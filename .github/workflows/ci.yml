@@ -29,6 +29,7 @@ jobs:
     outputs:
       code: ${{ steps.filter.outputs.code }}
       canvas: ${{ steps.canvas.outputs.canvas }}
+      image: ${{ steps.image.outputs.image }}
     steps:
       - uses: actions/checkout@v7
       - id: filter
@@ -71,6 +72,21 @@ jobs:
               - 'src/CoWork.Contracts/**'
               - 'tests/e2e/**'
               - 'tests/live/lib.mjs'
+              - '.github/workflows/ci.yml'
+
+      # What goes into the server's image (deploy/Dockerfile): a pull request touching any of these builds it.
+      - id: image
+        uses: dorny/paths-filter@v4
+        with:
+          filters: |
+            image:
+              - 'deploy/Dockerfile'
+              - '.dockerignore'
+              - 'CoWork.slnx'
+              - 'src/*'
+              - 'src/CoWork.Contracts/**'
+              - 'src/CoWork.Server/**'
+              - 'web/**'
               - '.github/workflows/ci.yml'
 
   # The architecture model (docs/architecture/model) must always parse and resolve, on docs-only pull requests too.
@@ -253,3 +269,17 @@ jobs:
             ~/.cache/cowork-e2e-canvas-*/*.log
           if-no-files-found: ignore
           retention-days: 14
+
+  # The server's image builds (deploy/Dockerfile): nothing else builds it, so a file the build needs and the
+  # Dockerfile doesn't copy would otherwise go unnoticed until someone deploys.
+  image:
+    name: Server image
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: docker build --file deploy/Dockerfile --tag cowork-server:ci .
