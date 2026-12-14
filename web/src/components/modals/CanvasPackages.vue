@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { Check, ChevronLeft, FileArchive, Info, MoreHorizontal, Plus, ShieldCheck, Trash2, Upload, X } from 'lucide-vue-next'
-import { get, del, upload, ApiError } from '../../api'
+import { Check, ChevronLeft, Copy, FileArchive, Info, KeyRound, MoreHorizontal, Plus, ShieldCheck, Trash2, Upload, X } from 'lucide-vue-next'
+import { get, del, post, upload, ApiError } from '../../api'
 import { confirmAction } from '@/components/ui/confirm'
 import { store, closeModal } from '../../store'
 import AppDialog from '../AppDialog.vue'
@@ -13,18 +13,26 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 
 // Canvas packages (mockups/cowork/canvas-kinds.html, step 1): an admin's list of the kinds of canvas agents can open beside a thread, on top of
 // what CoWork draws itself. Plan and Diagram ship with CoWork; an admin installs others from a .zip, after seeing what its canvas.json declares
-// (Install canvas package), and removes them (Remove canvas package). A lead turns each on per project, in project settings.
+// (Install canvas package), and removes them (Remove canvas package). A lead turns each on per project, in project settings. A package
+// whose kind is drawn by its own process (a canvas service, like forge-service) gets a one-time code when it's installed: the service enrols
+// with it, like a pool, and its row says whether it has connected, is online or is offline.
+interface ServiceState { name: string; status: 'waiting' | 'online' | 'offline'; since: number | null; host: string | null; codeExpires: number | null }
 interface Pkg {
   id: string; version: string; title: string; publisher: string | null; summary: string | null; icon: string | null
   kinds: string[]; reads: string[]; shipsWithCoWork: boolean; enabledIn: number; installedBy: string | null; installedAt: number | null
+  service: ServiceState | null
 }
 interface Declares {
   id: string; version: string; title: string; publisher: string | null; description: string; summary: string | null; icon: string | null
-  kinds: { id: string; drawn: string }[]; reads: string[]; actions: { name: string; asks: boolean }[]; files: number; size: number; manifest: string
+  kinds: { id: string; drawn: string }[]; reads: string[]; actions: { name: string; description: string; asks: boolean }[]; files: number; size: number; manifest: string
+  service: string | null
 }
+interface ServiceCode { name: string; code: string; expiresInMinutes: number; server: string }
 const list = ref<Pkg[] | null>(null), error = ref('')
 const installing = ref<null | { file: File | null; declares: Declares | null; problems: string[]; error: string; busy: boolean }>(null)
 const justInstalled = ref<string | null>(null), dragging = ref(false)
+// the one-time code a service package's service enrols with: shown once, after the install or when an admin asks for a new one
+const code = ref<(ServiceCode & { packageId: string }) | null>(null), copiedCode = ref(false)
 const input = ref<HTMLInputElement | null>(null)
 
 async function load() { try { list.value = await get('/canvas-packages') } catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' } }
@@ -36,6 +44,18 @@ const projects = (n: number) => n === 0 ? 'no projects yet' : n === 1 ? '1 proje
 const size = (b: number) => b < 1024 ? `${b} B` : `${Math.max(1, Math.round(b / 1024))} KB`
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 const fresh = computed(() => list.value?.find(p => p.id === justInstalled.value) ?? null)
+const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+const serviceLine = (s: ServiceState) => s.status === 'online' ? `${s.name} is online${s.host ? ` · on ${s.host}` : ''}`
+  : s.status === 'offline' ? `${s.name} offline${s.since ? ` since ${time(s.since)}` : ''}` : `${s.name} hasn't connected yet`
+async function newCode(p: Pkg) {
+  try { code.value = { ...(await post<ServiceCode>(`/canvas-packages/${p.id}/code`, {})), packageId: p.id }; copiedCode.value = false }
+  catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' }
+}
+async function copyCode() {
+  if (!code.value) return
+  try { await navigator.clipboard.writeText(code.value.code) } catch { /* no clipboard: the code is on screen */ }
+  copiedCode.value = true; setTimeout(() => { copiedCode.value = false }, 1600)
+}
 
 function startInstall() { justInstalled.value = null; installing.value = { file: null, declares: null, problems: [], error: '', busy: false } }
 /** what CoWork reads from the package, checked as installing would; nothing is installed yet */
@@ -50,7 +70,12 @@ function dropped(e: DragEvent) { dragging.value = false; void pick(e.dataTransfe
 async function install() {
   const i = installing.value; if (!i?.file || !i.declares) return
   i.busy = true; i.error = ''
-  try { await upload('/canvas-packages', i.file, i.file.name); justInstalled.value = i.declares.id; installing.value = null; await load() }
+  try {
+    const r = await upload<{ service: ServiceCode | null }>('/canvas-packages', i.file, i.file.name)
+    justInstalled.value = i.declares.id; installing.value = null
+    code.value = r?.service ? { ...r.service, packageId: i.declares.id } : null; copiedCode.value = false
+    await load()
+  }
   catch (e) { i.error = e instanceof ApiError ? e.message : 'Try again.'; i.problems = e instanceof ApiError ? e.problems : [] }
   finally { i.busy = false }
 }
@@ -67,6 +92,14 @@ async function remove(p: Pkg) {
     <Spinner v-if="!list && !error" />
     <template v-if="list">
       <p v-if="fresh" class="okline" data-testid="package-installed"><Check :size="15" class="text-running-text" aria-hidden="true" />{{ fresh.title }} is installed. <span>A lead turns it on per project.</span></p>
+      <div v-if="code" class="codebox" data-testid="service-code" :data-package="code.packageId">
+        <div class="flex items-center gap-2 text-[13px] font-semibold"><KeyRound :size="14" class="text-muted" aria-hidden="true" />Start {{ code.name }} with this one-time code</div>
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          <code class="code" data-testid="service-code-value">{{ code.code }}</code>
+          <Button size="sm" variant="outline" :aria-label="copiedCode ? 'Code copied' : 'Copy the code'" data-testid="service-code-copy" @click="copyCode"><Check v-if="copiedCode" :size="14" class="text-running-text" /><Copy v-else :size="14" />{{ copiedCode ? 'Copied' : 'Copy' }}</Button>
+        </div>
+        <p class="m-0 mt-2 text-[12.5px] text-muted">Give it this server's address, <span class="font-mono text-text">{{ code.server }}</span>, and the code. It works once, for {{ code.expiresInMinutes }} minutes; then the service keeps a token of its own.</p>
+      </div>
       <div class="mb-1 flex items-center gap-2">
         <h3 class="m-0 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">Installed — {{ list.length }}</h3>
         <Button size="sm" variant="outline" class="ml-auto" data-testid="install-package" @click="startInstall"><Plus :size="14" />Install a package</Button>
@@ -77,11 +110,13 @@ async function remove(p: Pkg) {
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px]">
               <b class="font-semibold">{{ p.title }}</b><span class="font-mono text-[12px] text-muted">{{ p.version }}</span>
-              <span v-if="p.shipsWithCoWork" class="pill">Built in</span><span v-else class="pill acc">Custom</span>
+              <span v-if="p.shipsWithCoWork" class="pill">Built in</span><span v-else class="pill acc">Custom</span><span v-if="p.service" class="pill">Service</span>
             </div>
             <div class="l2">Declares <template v-for="(k, i) in p.kinds" :key="k"><span v-if="i">, </span><span class="font-mono text-[11.5px] text-text">{{ k }}</span></template>
               · reads: {{ reads(p.reads) }} · enabled in {{ projects(p.enabledIn) }}</div>
             <div class="l2" data-testid="package-from">{{ p.shipsWithCoWork ? 'Ships with CoWork' : `${p.publisher ? `${p.publisher} · ` : ''}installed by ${p.installedBy ?? 'an admin'}${p.installedAt ? ` on ${day(p.installedAt)}` : ''}` }}</div>
+            <div v-if="p.service" class="l2 flex items-center gap-1.5" :class="p.service.status === 'online' ? 'text-running-text' : 'text-idle-text'" data-testid="package-service" :data-status="p.service.status">
+              <span v-if="p.service.status === 'online'" class="size-2 shrink-0 rounded-full bg-running" aria-hidden="true" /><span v-else class="size-2 shrink-0 rounded-full border-[1.5px] border-idle" aria-hidden="true" />{{ serviceLine(p.service) }}</div>
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
@@ -90,7 +125,8 @@ async function remove(p: Pkg) {
             <DropdownMenuContent align="end" class="w-64">
               <DropdownMenuItem v-if="p.shipsWithCoWork" disabled><Trash2 />Remove</DropdownMenuItem>
               <p v-if="p.shipsWithCoWork" class="m-0 px-2 pt-0.5 pb-1.5 text-[12px] text-muted">Ships with CoWork, so it stays. A lead turns it off per project.</p>
-              <DropdownMenuItem v-else variant="destructive" :data-testid="`remove-package-${p.id}`" @select="remove(p)"><Trash2 />Remove {{ p.title }}…</DropdownMenuItem>
+              <DropdownMenuItem v-if="p.service" :data-testid="`service-code-${p.id}`" @select="newCode(p)"><KeyRound />New code for {{ p.service.name }}</DropdownMenuItem>
+              <DropdownMenuItem v-if="!p.shipsWithCoWork" variant="destructive" :data-testid="`remove-package-${p.id}`" @select="remove(p)"><Trash2 />Remove {{ p.title }}…</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </li>
@@ -126,9 +162,12 @@ async function remove(p: Pkg) {
         <div class="k">Title</div><div class="flex items-center gap-2"><CanvasKindIcon :icon="installing.declares.icon" :size="14" />{{ installing.declares.title }}<span v-if="installing.declares.publisher" class="text-muted">· from {{ installing.declares.publisher }}</span></div>
         <div class="k">Description, for agents</div><div>{{ installing.declares.description }}</div>
         <div class="k">Kinds</div><div class="flex flex-wrap items-center gap-1.5"><template v-for="k in installing.declares.kinds" :key="k.id"><span class="font-mono">{{ k.id }}</span><span class="pill">{{ k.drawn }}</span></template></div>
+        <template v-if="installing.declares.actions.length"><div class="k">Actions</div><div class="flex flex-wrap items-center gap-1.5" data-testid="package-actions">
+          <template v-for="a in installing.declares.actions" :key="a.name"><span class="font-mono" :title="a.description">{{ a.name }}</span><span v-if="a.asks" class="pill warn">asks</span></template></div></template>
         <div class="k">Reads</div><div>{{ installing.declares.reads.length ? installing.declares.reads.join(', ') + ', from the thread' : 'nothing from the thread' }}</div>
       </div>
-      <p class="note-line"><ShieldCheck :size="14" class="shrink-0" aria-hidden="true" /><span>Its view runs sandboxed on the artifact origin and can't reach the network. It changes only its own canvas's state, checked against its schema.</span></p>
+      <p v-if="installing.declares.service" class="note-line" data-testid="package-service-note"><ShieldCheck :size="14" class="shrink-0" aria-hidden="true" /><span>Its view runs sandboxed on the artifact origin and can't reach the network. Its service is its own process: it connects out to CoWork like a pool and keeps its own tokens for what it shows.<template v-for="a in installing.declares.actions.filter(x => x.asks)" :key="a.name">{{ ' ' }}<b class="font-medium text-text">{{ a.name }}</b> asks whoever answers for the agent before it runs.</template> You get a one-time code for {{ installing.declares.service }} when you install it.</span></p>
+      <p v-else class="note-line"><ShieldCheck :size="14" class="shrink-0" aria-hidden="true" /><span>Its view runs sandboxed on the artifact origin and can't reach the network. It changes only its own canvas's state, checked against its schema.</span></p>
       <details class="raw"><summary>Show canvas.json</summary><pre data-testid="package-manifest">{{ installing.declares.manifest }}</pre></details>
       <ErrorNote v-if="installing.error" :message="installing.error" class="mt-3" />
     </template>
@@ -148,6 +187,9 @@ async function remove(p: Pkg) {
 .l2 { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 .pill { display: inline-flex; align-items: center; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 20px; white-space: nowrap; color: var(--muted); background: color-mix(in srgb, var(--text) 7%, transparent); }
 .pill.acc { color: var(--accent-text); background: var(--accent-dim); }
+.pill.warn { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 16%, transparent); }
+.codebox { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); }
+.codebox .code { font: 600 16px/1 var(--font-mono-stack); letter-spacing: .08em; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius-btn); background: var(--main-bg); }
 .note-line { font-size: 12.5px; color: var(--muted); display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; }
 .note-line svg { margin-top: 2px; }
 .okline { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin: 0 0 10px; padding: 8px 10px; border-radius: var(--radius-btn); background: color-mix(in srgb, var(--running) 9%, transparent); }

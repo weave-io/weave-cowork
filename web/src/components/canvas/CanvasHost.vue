@@ -73,6 +73,7 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
         :class="tabKey(t) === canvas.active ? 'border-border bg-card-bg text-text' : 'border-transparent text-muted hover:text-text'"
         @click="canvas.active = tabKey(t)" @keydown.enter="canvas.active = tabKey(t)">
         <KindChip :label="tabName(t).chip" /><span class="min-w-0 truncate">{{ tabName(t).title }}</span>
+        <span v-if="tabName(t).waiting" class="size-2 shrink-0 rounded-full border-[1.5px] border-idle" :title="tabName(t).waiting" :aria-label="tabName(t).waiting" data-testid="canvas-tab-waiting" />
         <span v-if="attention[tabKey(t)]" class="size-1.5 shrink-0 rounded-full bg-accent" :aria-label="attention[tabKey(t)]" data-testid="canvas-tab-attention" />
         <button type="button" class="ml-0.5 grid size-4 cursor-pointer place-items-center rounded-[4px] border-0 bg-transparent p-0 text-muted opacity-70 hover:bg-text/8 hover:opacity-100" :aria-label="`Close ${tabName(t).title}`" data-testid="canvas-tab-close" @click.stop="closeTab(tabKey(t))"><X :size="12" /></button>
       </div>
@@ -84,7 +85,8 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
         <select v-else v-model.number="picked" class="h-7 rounded-[7px] border border-border bg-main-bg px-2 text-[12px] text-text" aria-label="Version" data-testid="canvas-version">
           <option v-for="x in view.versions" :key="x.version" :value="x.version">{{ x.label }}</option>
         </select>
-        <span class="whitespace-nowrap" data-testid="canvas-byline">{{ view.byline ?? `by ${view.by}` }}</span>
+        <span v-if="view.offline" class="inline-flex items-center gap-1.5 whitespace-nowrap text-idle-text" data-testid="canvas-byline"><span class="size-2 shrink-0 rounded-full border-[1.5px] border-idle" aria-hidden="true" />{{ view.offline }}</span>
+        <span v-else class="whitespace-nowrap" data-testid="canvas-byline">{{ view.byline ?? `by ${view.by}` }}</span>
         <span class="ml-auto flex items-center gap-1">
           <Button v-if="!isPhone" variant="outline" size="toolbar" :aria-label="canvas.full ? 'Leave full screen' : 'Full screen'" :title="canvas.full ? 'Leave full screen' : 'Full screen'" data-testid="canvas-full" @click="canvas.full = !canvas.full">
             <Minimize2 v-if="canvas.full" :size="14" /><Maximize2 v-else :size="14" /></Button>

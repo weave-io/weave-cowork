@@ -3,9 +3,40 @@ import { artifacts } from '@/artifacts'
 import type { Artifact, ArtifactVersion } from '@/artifacts'
 import { canvasKind, declaredCanvasKinds, declaredViewers, viewerFor, type CanvasTab } from '@/canvas'
 import { frameKind, type ServerCanvasKind } from '@/canvas/frame-kind'
-import { canvases, type CanvasData } from '@/canvases'
+import { canvases, canvasServices, type CanvasData } from '@/canvases'
 import { store } from '@/store'
 import type { Member } from '@/types'
+
+describe('a service kind', () => {
+  // the Forge, whose state forge-service gives; canvas 31, "PR 42", opened by researcher (member 5), its state from forge-service since version 2
+  const FORGE: ServerCanvasKind = { id: 'forge', label: 'Forge', description: 'A pull request', drawn: 'service', inputSchema: {}, stateSchema: {}, key: '/number', maxStateBytes: 65536,
+    package: { id: 'forge', version: '0.2.0', shipsWithCoWork: false }, service: 'forge-service' }
+  const aPullRequest = (): CanvasData => ({
+    id: 31, kind: 'forge', threadId: 1, channelId: 2, title: 'PR 42', key: '42', input: { repo: 'lumen/checkout-app', number: 42 }, state: { status: 'open' }, version: 2, latest: 2,
+    status: 'open', openedBy: 5, behalf: 3, by: 0, byService: 'forge-service', at: 0, can: { write: false }, frame: '/a/canvas/forge~0.2.0~9~sig/index.html', postId: 40,
+    versions: [{ version: 2, change: 'changed', by: 0, behalf: null, at: 0, byService: 'forge-service' }, { version: 1, change: 'opened', by: 5, behalf: 3, at: 0 }],
+  })
+  const prTab: CanvasTab = { kind: 'forge', id: 31, version: null }
+  beforeEach(() => {
+    for (const k of Object.keys(canvases.byKey)) delete canvases.byKey[k]
+    canvases.byKey['31@latest'] = { data: aPullRequest(), at: Date.now() }
+    store.members = [{ id: 5, kind: 'agent', handle: 'researcher', displayName: 'researcher' }] as Member[]
+    canvasServices.byKind.forge = { name: 'forge-service', status: 'online', since: 0 }
+  })
+
+  it('says its versions were made by its service', () => {
+    expect(frameKind(FORGE).view(prTab, IN_THE_THREAD)!.versions.map(v => v.label)).toEqual(['v2 · by forge-service', 'v1 · by researcher'])
+  })
+
+  it('says it comes from its service while the service is online', () => {
+    expect(frameKind(FORGE).view(prTab, IN_THE_THREAD)).toMatchObject({ byline: 'from forge-service', offline: undefined })
+  })
+
+  it('rings its tab and says its service is offline while it is', () => {
+    canvasServices.byKind.forge = { name: 'forge-service', status: 'offline', since: 1 }
+    expect([frameKind(FORGE).tab(prTab).waiting, frameKind(FORGE).view(prTab, IN_THE_THREAD)!.offline]).toEqual(['waiting for forge-service', 'forge-service offline'])
+  })
+})
 
 // The canvas registries with the built-in declarations: which viewer shows an artifact's kind, and the artifact canvas kind the host asks.
 // Artifact 7 is "Tax APIs compared", shown in thread 1 of channel 2.

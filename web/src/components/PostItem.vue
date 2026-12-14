@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { Check, X, FileText, Pencil, Search, Terminal, Wrench, Globe, Trash2, Brain, MessageSquare, ShieldQuestion, Link2, ListChecks } from 'lucide-vue-next'
 import type { Component } from 'vue'
 import type { Post } from '../types'
@@ -20,6 +21,8 @@ import ThreadStatusPill from './ThreadStatusPill.vue'
 import ThreadDot from './threads/ThreadDot.vue'
 import PrivateLine from './PrivateLine.vue'
 import { accessAskAnswered, accessAskWhy, accessItems, accessLine } from './threads/access'
+import { canvas as canvasState, openInCanvas } from '../artifacts'
+import { threadPath } from '../threads'
 
 const props = defineProps<{ post: Post; inThread?: boolean }>()
 const emit = defineEmits<{ 'open-thread': [id: number] }>()
@@ -62,6 +65,19 @@ const via = computed(() => {
   const hit = items.find(i => props.post.body.toLowerCase().includes(i.resource.toLowerCase())) ?? (items.length === 1 ? items[0] : null)
   return hit ? accessLine(hit).split(' · ')[0] : null
 })
+// Artifacts: an agent's action on a canvas that asks first (merge a pull request through the Forge's canvas). Whoever answers for the agent
+// gets Allow and Deny, and can open the canvas; everyone else sees whom it waits for; once answered, the card says what came of it.
+const router = useRouter()
+const canvasAsk = computed(() => props.post.kind === 'ask' && meta.value.about === 'canvas-action')
+const askDetails = computed(() => (meta.value.details ?? {}) as { canvasId?: number; canvas?: string; kind?: string; kindLabel?: string; action?: string; input?: string | null })
+const askWhy = computed(() => [meta.value.why, askDetails.value.input].filter(Boolean).join(' · '))
+const askOutcome = computed(() => meta.value.outcome === 'acted' ? meta.value.outcomeText : meta.value.outcome ? `it didn't happen: ${meta.value.outcomeText}` : null)
+function openAskedCanvas() {
+  const root = props.post.threadId!, d = askDetails.value
+  if (d.canvasId == null) return
+  if (canvasState.host === root) openInCanvas(root, d.canvasId, null, d.kind ?? 'canvas')
+  else router.push({ path: threadPath(props.post.channelId, root), query: { canvas: String(d.canvasId) } })
+}
 // an agent this person mentioned here didn't take it: the line only they see, under the post
 const lines = computed(() => store.privateLines.filter(l => l.postId === props.post.id))
 </script>
@@ -102,6 +118,23 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
       <span v-else class="text-[12.5px] text-muted"><span class="pulse" data-testid="ask-waiting">{{ author?.displayName }} is waiting for {{ owner?.displayName }}</span><template v-if="accessLater"> · {{ accessLater }}</template></span>
     </div>
     <div v-else class="mt-1 text-[12.5px] text-muted" data-testid="access-ask-answered">{{ accessAskAnswered(meta, answeredBy, author?.displayName ?? 'the agent') }}</div>
+  </div>
+
+  <!-- Artifacts: an agent's action on a canvas asks first; only whoever answers for the agent can allow it -->
+  <div v-else-if="canvasAsk" class="my-1.5 ml-[54px] max-w-[560px] rounded-card border px-3 py-2 text-[13px]"
+    style="border-color: color-mix(in srgb, var(--idle) 45%, var(--border)); background: color-mix(in srgb, var(--idle) 8%, transparent)" data-testid="canvas-action-ask" :data-status="meta.status">
+    <div class="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.05em] text-idle-text uppercase"><ShieldQuestion :size="13" aria-hidden="true" />{{ author?.displayName }} asks</div>
+    <div class="mt-0.5"><b data-testid="canvas-action-ask-title">{{ post.body }}</b><template v-if="askDetails.canvas"> (from the <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-[13px] text-accent-text hover:underline" data-testid="canvas-action-ask-canvas" @click="openAskedCanvas">{{ askDetails.canvas }} canvas</button>)</template></div>
+    <div class="text-[12.5px] text-muted" data-testid="canvas-action-ask-why"><span class="font-mono text-[12px]">{{ askDetails.action }}</span><template v-if="askWhy"> · {{ askWhy }}</template></div>
+    <div v-if="meta.status === 'pending'" class="mt-2 flex flex-wrap items-center gap-2">
+      <template v-if="isOwner">
+        <Button size="sm" data-answer="allow" @click="answer('allow')">Allow</Button>
+        <Button size="sm" variant="outline" data-answer="deny" @click="answer('deny')">Deny</Button>
+        <Button size="sm" variant="ghost" data-testid="canvas-action-ask-open" @click="openAskedCanvas">Open the canvas</Button>
+      </template>
+      <span v-else class="pulse text-[12.5px] text-muted" data-testid="ask-waiting">{{ author?.displayName }} is waiting for {{ owner?.displayName }}<template v-if="leadLater"> · {{ leadLater }}</template></span>
+    </div>
+    <div v-else class="mt-1 text-[12.5px] text-muted" data-testid="canvas-action-ask-answered">{{ meta.status === 'answered' ? `${answeredBy} chose “Allow”` : `${answeredBy} denied this` }}<template v-if="askOutcome"> · {{ askOutcome }}</template></div>
   </div>
 
   <!-- the agent asks permission: only its owner can answer -->
