@@ -13,6 +13,7 @@ and automations a flow has. The diff shows which parts and contracts change. Eac
 | [access-on-demand.html](access-on-demand.html) | builder needs a repository it doesn't have: it asks, Rosa allows it, it clones and pushes, and the access ends with the task | `accessOnDemand` | decided 13 December 2026, tool scope 14 December 2026; built: git on demand (slice 3) and outside tools (slice 4); the pool's mirror later |
 | [version-and-updates.html](version-and-updates.html) | main moves, the single-host updater fails and goes back, Alex sees why; the server starts on a new version; Rosa's runner and pool-01 say theirs | `versionAndUpdates` | decided 14 December 2026, not built |
 | [model-providers.html](model-providers.html) | Alex adds Lumen Labs' Anthropic key, makes reviewer a team agent on Claude Code with it, and Rosa reads its answer, the call counted against her thread | `modelProviders` (applied, removed) | built 14 December 2026 (slice 1 of harness sign-in) |
+| [writing-together.html](writing-together.html) | Rosa writes the split payments spec and Alex follows her; researcher suggests edge cases and Rosa accepts them; LUM-142 changes in Linear while it's open and Alex brings it in before saving | `writingTogether` | decided 14 December 2026, not built |
 
 ## How a board is laid out
 

@@ -130,7 +130,7 @@ before using it.
 | **Sandboxing** | where a thread's harness runs | pool (its kind: podman, Kubernetes, …; online or offline), pool protocol, sandbox (offline, lost), sandbox template, thread token, egress proxy, start afresh |
 | **Connections** | what CoWork may act on outside, for whom, and for how long | connection, connection kind, resource, access, standing access, credential broker, git proxy, tool gateway |
 | **Runners** | running harness sessions | runner (the process, on a machine or in a sandbox), machine, harness session, workspace (a thread's), adapter (ACP) |
-| **Artifacts** | what agents show | artifact, version, page, canvas, canvas kind, canvas package, viewer, canvas service, action |
+| **Artifacts** | what agents show | artifact, version, page, canvas, canvas kind, canvas package, viewer, canvas service, action, document, source, shared state, presence, follow, suggestion |
 | **Voice** | talking live | voice channel, call, room |
 | **Hosting** | what this installation runs | version, updater, update, follows main |
 
@@ -179,6 +179,12 @@ before using it.
     gateway** check a task's access and add them on the way out. A sandbox never holds a repository or tool credential.
     In outside tools CoWork is the author; CoWork records who asked, and commits and comments name them. People's own
     accounts are not in the first version (decided 13 December 2026).
+  - **Writing-together words** (settled 14 December 2026, `mockups/cowork/writing-together-plan.html`): a **document** is a
+    canvas kind that people and agents write in at the same time, one per **source** (where it lives and is saved back
+    to: CoWork, an artifact, a repository file, an issue). **Shared state** is a canvas kind's state that merges
+    everyone's edits (a CRDT) instead of refusing a stale change. **Presence** is who has a canvas open and where they are
+    in it; it is never stored. To **follow** someone is to have your view go where theirs goes, across the thread's
+    canvases, until you move. A **suggestion** is a change someone proposes, which a person accepts or rejects.
   - **Hosting words** (settled 14 December 2026, `mockups/cowork/updates-decisions.html`): a **version** is one build of
     CoWork, named by its commit's date and short id ("14 Dec 2026 · 4f2c9e1"); no numbered releases. An **updater** is
     whatever replaces the server's build with a newer one and reports to the server what it did (the single-host script

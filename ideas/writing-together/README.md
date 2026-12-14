@@ -1,6 +1,6 @@
 # Writing together: documents with presence and follow
 
-**Status:** prototype · **Contexts:** Artifacts, Conversation, Connections, Agents · **Updated:** 2026-12-14
+**Status:** agreed · **Contexts:** Artifacts, Conversation, Connections, Agents · **Updated:** 2026-12-14
 
 **In one line:** a Document canvas kind that people and agents write in at the same time, with everyone's cursor in
 their colour and **follow** (your view goes where someone else's goes, across the thread's canvases), for documents
@@ -42,21 +42,33 @@ Three layers, so it's a foundation for any kind of document:
    read and write its documents.
 
 Agents use `cowork_doc_read`, `cowork_doc_edit` and `cowork_doc_suggest`, which name text by quote, never by offset.
-Runners and Sandboxing don't change. The planned change in the architecture model follows once decisions 1, 2 and 10
-are made.
+Runners and Sandboxing don't change.
 
 ## New words
 
-Proposed, none settled: **document** (a canvas kind written in together; one per source, which fits the meaning
-proposed in [documents through connections](../documents-and-connections/README.md)), **source**, **presence**,
-**follow**, **suggestion**, **shared state**.
+Settled 14 December 2026 and in AGENTS.md: **document** (a canvas kind written in together; one per source, which fits
+the meaning proposed in [documents through connections](../documents-and-connections/README.md)), **source**,
+**presence**, **follow**, **suggestion**, **shared state**.
 
-## Unknowns
+## Decided
 
-Eleven, each with options, costs and a recommendation, on `mockups/cowork/writing-together-plan.html`: how edits merge
-(recommended: Yjs, with its .NET bindings not tried yet), what's recorded as an event, how agents change a document,
-how far follow reaches, "bring everyone here", changes at the source, Word files, Google Docs and Notion, shared state
-for packages, the order of the slices, and the words.
+The user took all eleven recommendations on `mockups/cowork/writing-together-plan.html` (14 December 2026): edits merge
+as a CRDT (Yjs; its .NET bindings are tried first in the build), one `DocumentEdited` per author every couple of seconds,
+agents suggest unless a person lets one write directly, follow crosses the thread's canvases, "bring everyone here" for
+people, a source changed outside is brought in before saving, Word files and Google Docs or Notion pages read only,
+shared state for packages after slice 1, the slices below, and the words.
+
+The planned change is `docs/architecture/model/proposals/writing-together.c4`; its board is
+`docs/architecture/event-model/writing-together.html`.
+
+Slices: **1** presence and follow on every canvas, and the Document kind in CoWork and from artifacts; **2** repository
+files; **3** Linear and GitHub issues; then shared state for canvas packages.
+
+## Still open
+
+- **Where a commit from a document goes (before slice 2).** The git proxy lets agents push only to `cowork/<thread>`;
+  the prototype's "Commit to branch" commits to the branch the file came from, as CoWork for a person. To put to the
+  user before slice 2.
 
 ## Where it came from
 
@@ -69,3 +81,4 @@ for packages, the order of the slices, and the words.
 ## History
 
 - 2026-12-14 · prototype · prototype and decisions page written.
+- 2026-12-14 · agreed · the user took all eleven recommendations; planned change and board drawn.
