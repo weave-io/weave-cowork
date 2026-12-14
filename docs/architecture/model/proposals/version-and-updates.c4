@@ -1,4 +1,5 @@
-// Decided with the user on 14 December 2026 (all nine recommendations in mockups/cowork/updates-decisions.html), not built yet.
+// Decided with the user on 14 December 2026 (all nine recommendations in mockups/cowork/updates-decisions.html). Built so far, and so no
+// longer in the diff: the Hosting context and its Version, shown at the bottom of the server menu (contexts/hosting.c4).
 // A diff changes nothing until it is applied: apply it part by part in the pull requests that build it.
 // Its board is docs/architecture/event-model/version-and-updates.html; the idea is ideas/version-and-updates/.
 // Hosting is a new context, and its words (version, updater, update, "follows main") are settled in AGENTS.md. Event names
@@ -27,45 +28,37 @@ diff versionAndUpdates 'Which version runs, and how its updates went' {
       description "whatever replaces the server's build with a newer one: the single-host script's auto-update (deploy/single-host/cowork-host.sh) follows main, builds, restarts and goes back when the new build isn't healthy; never the server itself"
     }
 
-    extend cowork {
-      hosting = context 'Hosting' {
+    extend cowork.hosting {
+      startServer = part 'Start server' {
+        #proposed #command
+        description 'at start: ServerVersionChanged when this version is not the one the stream last recorded'
+      }
+      updaterToken = part 'Updater token' {
         #proposed
-        description 'what this installation runs: its version, its updater, and its updates; one stream, hosting'
-        version = part 'Version' {
-          #proposed
-          description "this build's commit and its date, stamped at build time (InformationalVersion, the web bundle's define, the image's build argument and labels); GET /api/version for anyone signed in"
-        }
-        startServer = part 'Start server' {
-          #proposed #command
-          description 'at start: ServerVersionChanged when this version is not the one the stream last recorded'
-        }
-        updaterToken = part 'Updater token' {
-          #proposed
-          description "the updater's own token: the server writes it to its data folder, readable only by the server's machine user, and keeps its hash"
-        }
-        reportUpdate = part 'Report update' {
-          #proposed #command
-          description 'what an updater did: UpdateStarted (from, to, step), ServerUpdated (from, to, took), UpdateFailed (from, to, step, the last lines of output, went back, healthy)'
-        }
-        reportMain = part 'Report what main has' {
-          #proposed #command
-          description 'N commits behind, M of them passed their checks, the newest; NewerVersionsSeen only when it changed'
-        }
-        updates = part 'Updates' {
-          #proposed #projection
-          description 'admins: the version and since when, the updater and when it last reported, up to date, behind or failing, recent updates'
-        }
-        trouble = part 'Update trouble' {
-          #proposed #projection
-          description "admins: failing since, still on, tries: the bar across the app and the server menu's dot"
-        }
+        description "the updater's own token: the server writes it to its data folder, readable only by the server's machine user, and keeps its hash"
+      }
+      reportUpdate = part 'Report update' {
+        #proposed #command
+        description 'what an updater did: UpdateStarted (from, to, step), ServerUpdated (from, to, took), UpdateFailed (from, to, step, the last lines of output, went back, healthy)'
+      }
+      reportMain = part 'Report what main has' {
+        #proposed #command
+        description 'N commits behind, M of them passed their checks, the newest; NewerVersionsSeen only when it changed'
+      }
+      updates = part 'Updates' {
+        #proposed #projection
+        description 'admins: the version and since when, the updater and when it last reported, up to date, behind or failing, recent updates'
+      }
+      trouble = part 'Update trouble' {
+        #proposed #projection
+        description "admins: failing since, still on, tries: the bar across the app and the server menu's dot"
       }
     }
 
     extend cowork.web {
       updatesScreen = part 'Updates screen' {
         #proposed
-        description "the server menu's version line (everyone), Updates and the failing bar (admins) (components/modals/Updates.vue, shell/UpdateBar.vue)"
+        description "admins: Updates from the server menu, and the failing bar (components/modals/Updates.vue, shell/UpdateBar.vue)"
       }
     }
 
@@ -86,9 +79,6 @@ diff versionAndUpdates 'Which version runs, and how its updates went' {
     cowork.hosting.startServer -> cowork.events 'ServerVersionChanged'
     cowork.events.inlineProjections -> cowork.hosting.updates "Hosting's events"
     cowork.events.inlineProjections -> cowork.hosting.trouble 'UpdateFailed since the last ServerUpdated'
-    cowork.web.updatesScreen -[contract]-> cowork.hosting.version 'which version' {
-      technology 'HTTP GET /api/version (signed in)'
-    }
     cowork.web.updatesScreen -[contract]-> cowork.hosting.updates 'Updates (admins)' {
       technology 'HTTP GET /api/hosting/updates; the app hub says when it changes'
     }

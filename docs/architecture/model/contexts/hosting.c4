@@ -1,0 +1,19 @@
+// Hosting: what this installation runs (settled 14 December 2026, AGENTS.md). Built so far: which version the server is, which everyone signed
+// in sees. The rest (the updater's reports, Updates, the bar) is the planned change proposals/version-and-updates.c4.
+
+model {
+  extend cowork {
+    hosting = context 'Hosting' {
+      description 'what this installation runs: its version, its updater, and its updates'
+
+      version = part 'Version' {
+        description "this build's commit and its date, stamped at build time (src/Directory.Build.targets: git, or -p:CoWorkCommit and -p:CoWorkCommitDate, the image's build arguments); read by BuildVersion (CoWork.Contracts)"
+      }
+    }
+  }
+
+  cowork.web.frame -[contract]-> cowork.hosting.version 'which version' {
+    technology 'HTTP GET /api/bootstrap (server.version), GET /api/version; signed in only'
+    description 'The bottom of the server menu, for everyone: "CoWork 14 Dec 2026 · 4f2c9e1", and a copy with the whole commit for bug reports (Sidebar.vue, version.ts).'
+  }
+}
