@@ -21,6 +21,17 @@ public class DecideAccessTests
         return (w, t, w.LastAsk());
     }
 
+    /// <summary>Rosa allowed the researcher write access to lumen-labs/payments-api for this task, and the researcher has been told: its new turn
+    /// is open. Tools that work only in a turn (resolving the thread) can be called from here; just after AccessGranted they can't yet, because
+    /// the turn that gives the agent the news opens after the grant is recorded.</summary>
+    static async Task<(AccessWorld W, ResearcherThread T)> WriteAccessToPaymentsApiTheResearcherWasToldOf()
+    {
+        var (w, t, ask) = await AnAskForPaymentsApi();
+        await w.Answer(w.W.Rosa, ask, "task");
+        await t.Box.NextDelivery();
+        return (w, t);
+    }
+
     [Fact]
     public async Task Answer_AllowForThisTask_GrantsWriteAccessUntilTheTaskEnds()
     {
@@ -118,10 +129,8 @@ public class DecideAccessTests
     [Fact]
     public async Task ResolveThread_WithAccessGranted_EndsIt()
     {
-        var (w, t, ask) = await AnAskForPaymentsApi();
+        var (w, t) = await WriteAccessToPaymentsApiTheResearcherWasToldOf();
         await using var _w = w;
-        await w.Answer(w.W.Rosa, ask, "task");
-        await w.Recorded("AccessGranted");
 
         await McpCall.Tool(w.App, t.Token, "cowork_resolve_thread", new { summary = "Refunds round per line now." });
 
@@ -131,10 +140,8 @@ public class DecideAccessTests
     [Fact]
     public async Task ResolveThread_WithAccessGranted_SaysInTheThreadThatItEnded()
     {
-        var (w, t, ask) = await AnAskForPaymentsApi();
+        var (w, t) = await WriteAccessToPaymentsApiTheResearcherWasToldOf();
         await using var _w = w;
-        await w.Answer(w.W.Rosa, ask, "task");
-        await w.Recorded("AccessGranted");
 
         await McpCall.Tool(w.App, t.Token, "cowork_resolve_thread", new { summary = "Refunds round per line now." });
 
@@ -145,10 +152,8 @@ public class DecideAccessTests
     [Fact]
     public async Task RequestAccess_InAThreadReopenedAfterItsAccessEnded_AsksAgain()
     {
-        var (w, t, ask) = await AnAskForPaymentsApi();
+        var (w, t) = await WriteAccessToPaymentsApiTheResearcherWasToldOf();
         await using var _w = w;
-        await w.Answer(w.W.Rosa, ask, "task");
-        await w.Recorded("AccessGranted");
         await McpCall.Tool(w.App, t.Token, "cowork_resolve_thread", new { summary = "Refunds round per line now." });
         await w.Recorded("AccessEnded");
         (await w.W.Rosa.Http.PostAsync($"/api/threads/{t.Thread}/reopen", null)).EnsureSuccessStatusCode();
