@@ -43,7 +43,7 @@ diff modelProviders 'Model providers: several, and a gateway for each harness' {
         description 'any number, each of one kind, in model-provider-{id}; replaces the one ModelProviderSet in the "server" stream'
         addProvider = part 'Add, check, remove' {
           #proposed #command
-          description 'admins only. ModelProviderAdded (kind, name, address, a reference to its key), ModelProviderChecked (works, its models), ModelProviderRemoved; refused while a team agent uses it'
+          description 'admins only. ModelProviderAdded (kind, name, address, a reference to its key), ModelProviderEdited (name, address, whether the key was replaced), ModelProviderChecked (works, its models), ModelProviderRemoved; an add or an edit is checked first and saved only when the check passes; a remove is refused while a team agent uses it'
         }
         modelsSettings = part 'Models settings' {
           #proposed #projection
@@ -85,8 +85,8 @@ diff modelProviders 'Model providers: several, and a gateway for each harness' {
     // From the browser
     cowork.web.adminScreens -[contract]-> cowork.sandboxing.gateway.providers.addProvider 'model providers' {
       #proposed
-      technology 'HTTP GET, POST /api/settings/models/providers; POST …/{id}/check; DELETE …/{id}; PUT /api/settings/models kept as an alias'
-      description 'ModelProviderAdded, ModelProviderChecked, ModelProviderRemoved. The key goes in once and never comes back.'
+      technology 'HTTP GET, POST /api/settings/models/providers; POST …/check (the dialog, nothing saved); PUT …/{id}; POST …/{id}/check; DELETE …/{id}; PUT /api/settings/models kept as an alias'
+      description 'ModelProviderAdded, ModelProviderEdited, ModelProviderChecked, ModelProviderRemoved. The key goes in once and never comes back; the list shows only its last four characters.'
     }
     cowork.web.adminScreens -> cowork.sandboxing.gateway.providers.modelsSettings 'Server settings → Models'
     cowork.web.adminScreens -> cowork.sandboxing.gateway.providers.forHarness 'Add a team agent: harness, provider, model'
@@ -95,7 +95,7 @@ diff modelProviders 'Model providers: several, and a gateway for each harness' {
     // Commands, events, views
     cowork.sandboxing.gateway.providers.addProvider -> cowork.sandboxing.gateway.kinds 'Check(), Models()'
     cowork.sandboxing.gateway.providers.addProvider -> cowork.sandboxing.gateway.secrets 'its key, encrypted, in the same transaction'
-    cowork.sandboxing.gateway.providers.addProvider -> cowork.events 'ModelProviderAdded, ModelProviderChecked, ModelProviderRemoved'
+    cowork.sandboxing.gateway.providers.addProvider -> cowork.events 'ModelProviderAdded, ModelProviderEdited, ModelProviderChecked, ModelProviderRemoved'
     cowork.events.inlineProjections -> cowork.sandboxing.gateway.providers.modelsSettings 'model-provider-{id}'
     cowork.events.inlineProjections -> cowork.sandboxing.gateway.providers.forHarness 'model-provider-{id}'
     cowork.events.inlineProjections -> cowork.sandboxing.gateway.providers.agentModels 'AgentCreated, AgentEdited, AgentRemoved'

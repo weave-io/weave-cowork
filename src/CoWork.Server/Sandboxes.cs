@@ -9,7 +9,7 @@ namespace CoWork.Server;
 
 /// <summary>
 /// The inline projection of pools (`pool-{id}`), sandboxes (the Sandbox* events in a thread's stream), the model gateway's usage and the
-/// server's provider and idle settings. A sandbox's starting card in the thread is a post of kind `sandbox` whose meta holds its rows; every
+/// server's sandbox settings (model providers are <see cref="ModelProviderProjection"/>'s). A sandbox's starting card in the thread is a post of kind `sandbox` whose meta holds its rows; every
 /// later event of that start rewrites them (docs/architecture/provisioning.html, step 4 of mockups/cowork/projects.html).
 /// </summary>
 public sealed class SandboxProjection : IInlineProjection
@@ -20,10 +20,6 @@ public sealed class SandboxProjection : IInlineProjection
         switch (e.Type)
         {
             // ---- the server's settings for sandboxes and models ----
-            case "ModelProviderSet":
-                x.Execute("INSERT OR REPLACE INTO settings VALUES ('model_provider', @k)", new { k = e.Str("kind") });
-                x.Execute("INSERT OR REPLACE INTO settings VALUES ('model_base_url', @u)", new { u = e.Str("baseUrl") ?? "" });
-                break;
             case "ServerIdAssigned":
                 x.Execute("INSERT OR REPLACE INTO settings VALUES ('server_id', @s)", new { s = e.Str("serverId") });
                 break;

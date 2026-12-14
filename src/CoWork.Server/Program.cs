@@ -30,6 +30,7 @@ builder.Services.AddSingleton<IInlineProjection, CanvasActionProjection>();
 builder.Services.AddSingleton<IInlineProjection, CanvasServiceProjection>();
 builder.Services.AddSingleton<IInlineProjection, ConnectionProjection>();
 builder.Services.AddSingleton<IInlineProjection, AccessProjection>();
+builder.Services.AddSingleton<IInlineProjection, ModelProviderProjection>();
 builder.Services.AddSingleton<IEventStore, SqliteEventStore>();
 builder.Services.AddSingleton<IAsyncProjection, AuditProjection>();          // async projections: after the commit, from a checkpoint, rebuildable from zero
 builder.Services.AddSingleton<IAsyncProjection, UnreadProjection>();
@@ -48,6 +49,11 @@ builder.Services.AddSingleton<SandboxRegistry>();
 builder.Services.AddSingleton<Sandboxes>();
 builder.Services.AddHostedService<SandboxReaper>();
 if (int.TryParse(builder.Configuration["COWORK_POOL_GRACE_SECONDS"], out var graceSeconds) && graceSeconds > 0) Sandboxes.PoolGrace = TimeSpan.FromSeconds(graceSeconds);
+// model providers: any number, each of one kind behind IModelProviderKind; the gateway forwards a team agent's calls to its own provider
+builder.Services.AddSingleton(sp => new ModelProviderKinds(ModelProviderKinds.BuiltIn(
+    new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan },
+    sp.GetRequiredService<ILoggerFactory>().CreateLogger("CoWork.Server.ModelProviders"), builder.Configuration)));
+builder.Services.AddSingleton<ModelProviders>();
 builder.Services.AddSingleton<Gateway>();
 builder.Services.AddSingleton<Mcp>();
 // files beside the database: under the data directory (beside the database when only COWORK_DB is given)

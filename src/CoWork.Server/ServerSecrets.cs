@@ -13,13 +13,16 @@ public sealed record SecretRead(string? Value, bool Unreadable)
 }
 
 /// <summary>
-/// The server's own secrets that it has to read back, unlike tokens and codes (kept as hashes): the model provider's key. Each is encrypted with
+/// The server's own secrets that it has to read back, unlike tokens and codes (kept as hashes): each model provider's key, and connections'. Each is encrypted with
 /// ASP.NET Core Data Protection, whose key ring is files under the data folder (<see cref="KeyRing"/>) and never in the database, so the database
 /// or a copy of it alone gives nothing away. Each secret is bound to its name, so one can't be copied over another.
 /// </summary>
 public sealed class ServerSecrets(IDataProtectionProvider dataProtection, ILogger<ServerSecrets> log)
 {
     public const string ModelApiKey = "model_api_key";
+
+    /// <summary>A model provider's key. Provider 1, the one set before there were several, keeps the name its key was saved under.</summary>
+    public static string ProviderKey(long providerId) => providerId == ModelProviderProjection.FirstProvider ? ModelApiKey : $"model_provider_{providerId}";
 
     static readonly Dictionary<string, string> WhereToEnterIt = new() { [ModelApiKey] = "the model provider's key, in Server settings → Models" };
 
@@ -71,7 +74,7 @@ public sealed class ServerSecrets(IDataProtectionProvider dataProtection, ILogge
             if (Read(c, key).Unreadable)
                 log.LogError("A server secret can't be read with the key ring in {KeyRing}: the key ring it was saved with was lost or replaced. " +
                     "Put that key ring back from a backup, or enter the secret again: {Secret}.", keyRing,
-                    WhereToEnterIt.GetValueOrDefault(key, key.StartsWith("connection_kind_") ? $"the secret of {key[16..]}'s app, in Connections" : key.StartsWith("connection_") ? $"connection {key[11..]}'s token: connect it again in Connections" : key));
+                    WhereToEnterIt.GetValueOrDefault(key, key.StartsWith("model_provider_") ? $"model provider {key[15..]}'s key, in Server settings → Models" : key.StartsWith("connection_kind_") ? $"the secret of {key[16..]}'s app, in Connections" : key.StartsWith("connection_") ? $"connection {key[11..]}'s token: connect it again in Connections" : key));
     }
 }
 
