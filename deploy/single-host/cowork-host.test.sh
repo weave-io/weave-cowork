@@ -515,12 +515,83 @@ reports_go_with_the_token_the_server_wrote() {
 an_update_reports_that_it_started_and_then_that_it_updated() {
   a_host_on aaaaaaa; a_server_listening_for_reports
   update_to aaaaaaa bbbbbbb >/dev/null
-  [ "$(reports)" = "started updated" ] || { echo "reports: $(reports)"; return 1; }
+  [ "$(reports)" = "started step updated" ] || { echo "reports: $(reports)"; return 1; }
+}
+
+# A build that gets through its four steps, saying each as build does.
+a_build_that_says_its_steps() {
+  build_commit() {
+    printf '\n== [1/4] Building the web app from %s\n' "$REPO"; echo "vite v6 building for production…"
+    printf '\n== [2/4] Building the server and the runner\n'
+    printf '\n== [3/4] Building the sandbox image (OpenCode 2.4.1 from npm, checked)\n'
+    printf '\n== [4/4] Installing gVisor (runsc), which the pool runs sandboxes under\n'
+    the_new_build "$1"
+  }
+}
+steps_reported() {   # each step report: "<step> <number>/<of>"
+  python3 -c '
+import json, sys
+for l in open(sys.argv[1]):
+    o = json.loads(l)
+    if o["report"] == "step": print(o["step"], "%s/%s" % (o.get("number"), o.get("of")))' "$HOME/reports.log"
+}
+
+an_update_reports_each_step_of_its_build_as_it_reaches_it() {
+  a_host_on aaaaaaa; a_server_listening_for_reports; a_build_that_says_its_steps
+  update_to aaaaaaa bbbbbbb >/dev/null
+  [ "$(steps_reported | head -4)" = "Building the web app 1/5
+Building the server and the runner 2/5
+Building the sandbox image 3/5
+Installing gVisor 4/5" ] || { echo "step reports:"; steps_reported; return 1; }
+}
+
+an_update_s_last_step_is_the_switch_to_the_new_version() {
+  a_host_on aaaaaaa; a_server_listening_for_reports; a_build_that_says_its_steps
+  update_to aaaaaaa bbbbbbb >/dev/null
+  [ "$(steps_reported | tail -1)" = "Switching to the new version 5/5" ] || { echo "step reports:"; steps_reported; return 1; }
+}
+
+an_update_reports_the_switch_before_the_server_stops() {
+  a_host_on aaaaaaa; a_build_that_says_its_steps
+  report() { echo "report $*" >> "$HOME/order.log"; }
+  systemctl() { [ "$*" != "--user stop cowork-server.service" ] || echo "the server stopped" >> "$HOME/order.log"; }
+  update_to aaaaaaa bbbbbbb >/dev/null
+  grep -B1 -xF "the server stopped" "$HOME/order.log" | head -1 | grep -qF "step=Switching to the new version" || { cat "$HOME/order.log"; return 1; }
+}
+
+an_update_whose_build_says_no_numbers_reports_its_switch_without_one() {
+  a_host_on aaaaaaa; a_server_listening_for_reports
+  update_to aaaaaaa bbbbbbb >/dev/null
+  [ "$(steps_reported)" = "Switching to the new version None/None" ] || { echo "step reports:"; steps_reported; return 1; }
+}
+
+an_update_goes_on_when_its_steps_cant_be_told() {
+  a_host_on aaaaaaa; a_server_listening_for_reports; a_build_that_says_its_steps
+  REPORTS_FAIL=1 update_to aaaaaaa bbbbbbb >/dev/null 2>&1
+  [ "$(built_commit)" = bbbbbbb ] || { echo "running $(built_commit)"; return 1; }
+}
+
+an_update_keeps_its_build_s_output_in_its_log() {
+  a_host_on aaaaaaa; a_build_that_says_its_steps
+  update_to aaaaaaa bbbbbbb >/dev/null
+  grep -qxF "vite v6 building for production…" "$DATA/update-build.log" || { cat "$DATA/update-build.log"; return 1; }
+}
+
+a_build_says_each_of_its_four_steps_with_its_number() {
+  configure --url https://cowork.example.com
+  a_repo_whose_build_steps_are_recorded
+  dotnet() { mkdir -p "${@: -4:1}"; }   # dotnet publish … -o <folder> --nologo -v quiet
+  packages_installed_except
+  build > "$HOME/build.out" 2>&1
+  [ "$(grep '^== ' "$HOME/build.out" | cut -c1-11)" = "== [1/4] Bu
+== [2/4] Bu
+== [3/4] Bu
+== [4/4] In" ] || { cat "$HOME/build.out"; return 1; }
 }
 
 an_update_whose_build_fails_reports_the_step_it_failed_at() {
   a_host_on aaaaaaa; a_server_listening_for_reports
-  build_commit() { printf '== Building the sandbox image (OpenCode 2.4.1 from npm, checked)\ntar (child): bzip2: Cannot exec\n'; return 1; }
+  build_commit() { printf '== [3/4] Building the sandbox image (OpenCode 2.4.1 from npm, checked)\ntar (child): bzip2: Cannot exec\n'; return 1; }
   update_to aaaaaaa bbbbbbb >/dev/null 2>&1 || true
   expect_report step "Building the sandbox image"
 }
@@ -652,6 +723,13 @@ check "fetch-gvisor without bzip2 says to install it" fetch_gvisor_without_bzip2
 
 check "Reports go with the token the server wrote" reports_go_with_the_token_the_server_wrote
 check "An update reports that it started, and then that it updated" an_update_reports_that_it_started_and_then_that_it_updated
+check "An update reports each step of its build as it reaches it" an_update_reports_each_step_of_its_build_as_it_reaches_it
+check "An update's last step is the switch to the new version" an_update_s_last_step_is_the_switch_to_the_new_version
+check "An update reports the switch before the server stops" an_update_reports_the_switch_before_the_server_stops
+check "An update whose build says no numbers reports its switch without one" an_update_whose_build_says_no_numbers_reports_its_switch_without_one
+check "An update goes on when its steps can't be told" an_update_goes_on_when_its_steps_cant_be_told
+check "An update keeps its build's output in its log" an_update_keeps_its_build_s_output_in_its_log
+check "A build says each of its four steps with its number" a_build_says_each_of_its_four_steps_with_its_number
 check "An update whose build fails reports the step it failed at" an_update_whose_build_fails_reports_the_step_it_failed_at
 check "An update whose build fails reports the last lines of its output" an_update_whose_build_fails_reports_the_last_lines_of_its_output
 check "An update whose build fails reports that the server was left alone" an_update_whose_build_fails_reports_that_the_server_was_left_alone
