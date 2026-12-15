@@ -436,6 +436,7 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
         var body = JsonSerializer.Serialize(new { type = "automation.run", automation = new { id = run.AutomationId, name }, run = run.N, step = k, threadId = run.ThreadId, payload });
         var ts = time.GetUtcNow().ToUnixTimeSeconds();
         var attempt = at.Tries + 1;
+        var number = store.ReadStream(stream).Count(e => e.Type is "WebhookSent" or "WebhookFailed" && e.LongOrNull("k") == k) + 1;      // tries so far, Try again's too
         int? status = null; string? error = null;
         try
         {
@@ -450,13 +451,13 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
         if (status is >= 200 and < 300)
         {
             store.Append([
-                new NewEvent(stream, "WebhookSent", new { automationId = run.AutomationId, n = run.N, k, @try = attempt, status, webhookId, host = uri.Authority }, run.AutomationId, run.ForId),
+                new NewEvent(stream, "WebhookSent", new { automationId = run.AutomationId, n = run.N, k, @try = attempt, number, status, webhookId, host = uri.Authority }, run.AutomationId, run.ForId),
                 new NewEvent(stream, "StepDone", new { automationId = run.AutomationId, n = run.N, k }, run.AutomationId, run.ForId),
             ]);
             return true;
         }
-        store.Append([new NewEvent(stream, "WebhookFailed", new { automationId = run.AutomationId, n = run.N, k, @try = attempt, status, error, webhookId, host = uri.Authority }, run.AutomationId, run.ForId)]);
-        if (attempt >= WebhookTries) Fail(run, k, $"{uri.Authority} {(status is { } s ? $"answered {s}" : error)}, {attempt} tries");
+        store.Append([new NewEvent(stream, "WebhookFailed", new { automationId = run.AutomationId, n = run.N, k, @try = attempt, number, status, error, webhookId, host = uri.Authority }, run.AutomationId, run.ForId)]);
+        if (attempt >= WebhookTries) Fail(run, k, $"{uri.Authority} {(status is { } s ? $"answered {s}" : error)}, {number} tries");
         return false;
     }
 

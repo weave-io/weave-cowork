@@ -220,7 +220,7 @@ public static class AutomationsApi
                     kind = "command"; name = "Send webhook"; detail = $"{e.Str("url")} · webhook-id {e.Str("webhookId")}";
                     break;
                 case "WebhookSent" or "WebhookFailed":
-                    detail = $"try {e.LongOrNull("try")} · {(e.LongOrNull("status") is { } st ? st.ToString() : e.Str("error"))}";
+                    detail = $"try {e.LongOrNull("number") ?? e.LongOrNull("try")} · {(e.LongOrNull("status") is { } st ? st.ToString() : e.Str("error"))}";
                     break;
                 case "StepRetried":
                     kind = "command"; name = "Try again"; detail = $"by {Name(c, e.ActorId)} · step {e.LongOrNull("k")}";
