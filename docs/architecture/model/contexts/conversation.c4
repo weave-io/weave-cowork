@@ -24,7 +24,7 @@ model {
           description 'Post(): the post, who joins and each delivery in one append; a mention no agent takes opens no thread and is recorded for whoever asked (WorkRefused, MentionUnreachable)'
         }
         grant = part 'Who it takes work from' {
-          description "Refusal(): the agent's owner only, or the project's members"
+          description "Refusal(): the agent's owner only, or the project's members, read from Agents' view of who it takes work from"
         }
         wrap = part "Say who's speaking" {
           description 'Wrap(): <cowork-message from=… >, with the artifact or canvas for a reply written under the canvas; stored with the delivery'

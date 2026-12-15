@@ -4,7 +4,7 @@
 
 model {
   // Conversation reaching into Projects and Agents
-  cowork.conversation.dispatcher.grant -[crossing]-> cowork.projects.projectList.grants 'reads project_agents, project_members'
+  cowork.conversation.dispatcher.grant -[crossing]-> cowork.agents.grantsView 'calls WhoAgentsTakeWorkFrom: reads work_grants, work_grant_people, work_runners'
   cowork.conversation.dispatcher.pump -[crossing]-> cowork.projects.projectList.folders 'reads workspaces, setup_command, paused_at'
   cowork.conversation.dispatcher.asks -[crossing]-> cowork.projects.projectList.roles 'Answerers() reads project_members for the leads'
   cowork.conversation.refusals -[crossing]-> cowork.projects.projectList.roles 'Refusals reads project_members for the leads it names, projects for their names'

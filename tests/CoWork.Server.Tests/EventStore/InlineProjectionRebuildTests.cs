@@ -40,6 +40,7 @@ public class InlineProjectionRebuildTests
 
         Assert.Contains("channels: ", tables); Assert.Contains("posts: ", tables); Assert.Contains("[redacted]", tables);
         Assert.Contains("projects: ", tables); Assert.Contains("project_agents: ", tables); Assert.Contains("workspaces: ", tables);
+        Assert.Contains("work_grants: ", tables); Assert.Contains("work_grant_people: ", tables); Assert.Contains("work_runners: ", tables);
         Assert.Contains("What the repository does", tables);
         Assert.Contains("pools: ", tables); Assert.Contains("sandboxes: ", tables); Assert.Contains("model_usage: ", tables); Assert.Contains("| sandbox |", tables);
     }
@@ -84,7 +85,7 @@ public class InlineProjectionRebuildTests
         var before = ServerSnapshot.Tables(w.App.DbPath);
         using var fresh = new AnEmptyDatabaseWithTheEventsOf(w.App);
 
-        new SqliteEventStore(fresh.Db, new IInlineProjection[] { new DirectoryProjection(), new ProjectProjection(), new ThreadProjection(), new SandboxProjection(), new ArtifactProjection(), new ModelProviderProjection(), new HostingProjection() }).RebuildProjections();
+        new SqliteEventStore(fresh.Db, new IInlineProjection[] { new DirectoryProjection(), new ProjectProjection(), new WhoAgentsTakeWorkFrom(), new ThreadProjection(), new SandboxProjection(), new ArtifactProjection(), new ModelProviderProjection(), new HostingProjection() }).RebuildProjections();
 
         Assert.Equal(before, ServerSnapshot.Tables(fresh.Path));
     }
