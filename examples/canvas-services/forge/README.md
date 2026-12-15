@@ -62,7 +62,9 @@ The service's name, as people see it, is the package's id and `-service`: `forge
 ## The canvas protocol
 
 The service connects out to CoWork (no open port), with SignalR, to `/hubs/canvas`. The messages are in
-`src/CoWork.Contracts/CanvasProtocol.cs`; this is what a service does with them.
+`src/CoWork.Contracts/CanvasProtocol.cs`; this is what a service does with them. Staying connected needs nothing from
+you: CoWork drops a service it hasn't heard from in 30 s, and every SignalR client pings by itself every 15 s, unless
+you change its keep-alive interval (keep it under 15 s if you do).
 
 1. **Enrol, once.** `POST /api/canvas-services/enrol` with `{ code, host }` answers `{ packageId, name, token }`.
    CoWork keeps only the token's hash; keep the token safe, and start with it from then on. A code works once, for

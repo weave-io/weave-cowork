@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -138,15 +139,19 @@ builder.Services.AddSignalR().AddHubOptions<RunnerHub>(o =>
     o.KeepAliveInterval = TimeSpan.FromSeconds(3);
     o.ClientTimeoutInterval = TimeSpan.FromSeconds(10);
     o.MaximumReceiveMessageSize = 1024 * 1024;       // a tool's output (up to 64 kB) rides on one message
+    o.AddFilter<DroppedConnectionLog>();
 }).AddHubOptions<PoolHub>(o =>
 {
     o.KeepAliveInterval = TimeSpan.FromSeconds(3);
     o.ClientTimeoutInterval = TimeSpan.FromSeconds(10);
+    o.AddFilter<DroppedConnectionLog>();
 }).AddHubOptions<CanvasHub>(o =>
 {
+    // a canvas service is anyone's process on any SignalR client, pinging at its client's default (every 15 s): the hub waits twice that
     o.KeepAliveInterval = TimeSpan.FromSeconds(3);
-    o.ClientTimeoutInterval = TimeSpan.FromSeconds(10);
+    o.ClientTimeoutInterval = CoWork.Contracts.CanvasProtocol.ClientTimeout;
     o.MaximumReceiveMessageSize = 2 * 1024 * 1024;      // a state, up to a kind's most (1 MB), rides on one message
+    o.AddFilter<DroppedConnectionLog>();
 });
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase);
 builder.Services.AddAuthorization();

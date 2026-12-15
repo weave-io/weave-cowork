@@ -38,6 +38,11 @@ public static class CanvasProtocol
     public const string Revoked = "Revoked";
 
     public static readonly string[] Features = ["open", "act", "close", "push-state"];
+
+    /// <summary>How long the hub waits to hear from a service before it drops the connection. A service needn't do anything to stay
+    /// connected: every SignalR client pings by itself every 15 s unless told otherwise, half of this. A service that lowers its client's
+    /// server timeout should know the hub pings it every 3 s.</summary>
+    public static readonly TimeSpan ClientTimeout = TimeSpan.FromSeconds(30);
 }
 
 /// <summary>A canvas service trades its one-time code for a token. <see cref="Host"/> is where it runs, for the admin's list.</summary>
