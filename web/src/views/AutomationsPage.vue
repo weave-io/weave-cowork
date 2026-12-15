@@ -24,7 +24,9 @@ const router = useRouter()
 const project = computed(() => store.projects.find(p => p.id === props.projectId) ?? null)
 const list = ref<{ canManage: boolean; leads: string[]; automations: AutomationView[] } | null>(null)
 const error = ref(''), notFound = ref(false)
-const filter = ref<'all' | 'on' | 'off' | 'draft'>('all')
+const filter = ref<'all' | 'on' | 'off' | 'needs'>('all')
+// what needs someone: paused, a draft waiting for a lead, a failed run this week
+const needs = (a: AutomationView) => a.state === 'paused' || a.state === 'draft' || a.failedRuns > 0
 
 async function load() {
   try { list.value = await get(`/projects/${props.projectId}/automations`); notFound.value = false }
@@ -42,8 +44,8 @@ async function saveHosts() {
 // someone else saved or turned one on: the list follows (the bootstrap changes for everyone)
 watch(() => store.automations.map(a => `${a.id}:${a.state}:${a.displayName}`).join(), () => { if (props.automation == null) load() })
 
-const shown = computed(() => (list.value?.automations ?? []).filter(a => filter.value === 'all' || a.state === filter.value))
-const count = (state: 'on' | 'off' | 'draft') => (list.value?.automations ?? []).filter(a => a.state === state).length
+const shown = computed(() => (list.value?.automations ?? []).filter(a => filter.value === 'all' || (filter.value === 'needs' ? needs(a) : a.state === filter.value)))
+const count = (f: 'on' | 'off' | 'needs') => (list.value?.automations ?? []).filter(a => f === 'needs' ? needs(a) : a.state === f).length
 const leadsLine = computed(() => list.value?.leads.join(', ') ?? '')
 
 async function toggle(a: AutomationView, on: boolean) {
@@ -52,7 +54,7 @@ async function toggle(a: AutomationView, on: boolean) {
   catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' }
 }
 const open = (id: number | 'new') => router.push(`/p/${props.projectId}/automations/${id}`)
-const lastLine = (a: AutomationView) => [a.runsThisWeek === 1 ? '1 run this week' : a.runsThisWeek ? `${a.runsThisWeek} runs this week` : 'No runs this week', a.lastRunAt ? `last ${formatTime(a.lastRunAt)}` : ''].filter(Boolean).join(' · ')
+const lastLine = (a: AutomationView) => a.state === 'paused' && a.pausedAt ? `Paused since ${new Date(a.pausedAt).toLocaleDateString([], { day: 'numeric', month: 'short' })}` : [a.runsThisWeek === 1 ? '1 run this week' : a.runsThisWeek ? `${a.runsThisWeek} runs this week` : 'No runs this week', a.lastRunAt ? `last ${formatTime(a.lastRunAt)}` : ''].filter(Boolean).join(' · ')
 </script>
 
 <template>
@@ -79,8 +81,8 @@ const lastLine = (a: AutomationView) => [a.runsThisWeek === 1 ? '1 run this week
 
           <template v-if="list.automations.length">
             <div class="mb-3 flex gap-1.5" role="tablist" aria-label="Show">
-              <button v-for="f in (['all', 'on', 'off', 'draft'] as const).filter(f => f !== 'draft' || count('draft'))" :key="f" type="button" role="tab" class="tab" :aria-selected="filter === f" :data-filter="f" @click="filter = f">
-                {{ f === 'all' ? 'All' : f === 'on' ? 'On' : f === 'off' ? 'Off' : 'Drafts' }} {{ f === 'all' ? list.automations.length : count(f) }}</button>
+              <button v-for="f in (['all', 'on', 'off', 'needs'] as const)" :key="f" type="button" role="tab" class="tab" :aria-selected="filter === f" :data-filter="f" @click="filter = f">
+                {{ f === 'all' ? 'All' : f === 'on' ? 'On' : f === 'off' ? 'Off' : 'Needs someone' }} {{ f === 'all' ? list.automations.length : count(f) }}</button>
             </div>
             <div class="alist" data-testid="automation-list">
               <div v-for="a in shown" :key="a.id" class="arow" :data-automation="a.name" :data-state="a.state">
@@ -89,6 +91,7 @@ const lastLine = (a: AutomationView) => [a.runsThisWeek === 1 ? '1 run this week
                   <div class="flex flex-wrap items-center gap-2"><button type="button" class="name" data-testid="automation-name" @click="open(a.id)">{{ a.name }}</button>
                     <span class="pill" :class="a.state" data-testid="automation-state">{{ a.state }}</span></div>
                   <div class="text-[13px] text-muted" data-testid="automation-sentence">{{ sentence(a) }}</div>
+                  <div v-if="a.state === 'paused'" class="mt-0.5 flex items-center gap-1 text-[12.5px] text-idle-text" data-testid="automation-paused"><TriangleAlert :size="13" aria-hidden="true" />Paused: {{ a.pausedWhy }}<template v-if="a.pausedAt"> (since {{ new Date(a.pausedAt).toLocaleDateString([], { day: 'numeric', month: 'short' }) }})</template></div>
                   <div v-if="a.state === 'draft'" class="mt-0.5 flex items-center gap-1 text-[12.5px] text-idle-text" data-testid="automation-draft"><TriangleAlert :size="13" aria-hidden="true" />Drafted by {{ a.draftedBy ?? 'an agent' }}; a lead turns it on</div>
                   <div v-if="a.failedRuns" class="mt-0.5 flex items-center gap-1 text-[12.5px] text-idle-text" data-testid="automation-failed"><TriangleAlert :size="13" aria-hidden="true" />{{ a.failedRuns === 1 ? '1 failed run' : `${a.failedRuns} failed runs` }} this week</div>
                 </div>
@@ -134,6 +137,8 @@ const lastLine = (a: AutomationView) => [a.runsThisWeek === 1 ? '1 run this week
 .pill { display: inline-flex; align-items: center; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 19px; }
 .pill.on { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
 .pill.off { color: var(--muted); background: color-mix(in srgb, var(--text) 8%, transparent); }
+.pill.paused { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 16%, transparent); }
+.arow[data-state="paused"] .ic { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--muted); }
 .pill.draft { color: var(--queued-text, var(--accent-text)); background: color-mix(in srgb, var(--queued, var(--accent)) 16%, transparent); }
 .arow[data-state="draft"] .ic { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--muted); }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 16px; border: 1px dashed var(--border); border-radius: var(--radius-card); font-size: 13px; color: var(--muted); text-align: center; }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Check, ChevronRight, CircleHelp, ClipboardList, Clock, Copy, Hash, History, Lock, Menu, MessagesSquare, MinusCircle, Plus, ShieldCheck, Webhook, X, Zap } from 'lucide-vue-next'
+import { Check, ChevronRight, CircleHelp, ClipboardList, Clock, Copy, Hash, History, Lock, Menu, MessagesSquare, MinusCircle, Plus, ShieldCheck, Webhook, X, Zap, TriangleAlert } from 'lucide-vue-next'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { get, post, put, ApiError } from '../../api'
 import { store, memberById } from '../../store'
@@ -170,7 +170,7 @@ async function copy(text: string) { try { await navigator.clipboard.writeText(te
       <span class="ml-auto flex shrink-0 items-center gap-2">
         <RouterLink v-if="automationId != null" :to="`/p/${projectId}/automations/${automationId}/runs`" class="inline-flex h-7 items-center gap-1.5 rounded-btn px-2 text-[13px] text-muted no-underline hover:bg-text/5 hover:text-text" data-testid="builder-runs"><History :size="14" aria-hidden="true" /><span class="max-sm:hidden">Runs</span></RouterLink>
         <label class="flex items-center gap-2 text-[13px] text-muted" :title="readOnly ? 'Only leads can turn it on or off' : ''">
-          <Switch :model-value="on" :disabled="readOnly" aria-label="On" data-testid="builder-on" @update:model-value="toggle" />{{ on ? 'On' : saved?.state === 'draft' ? 'Off · draft' : 'Off' }}</label>
+          <Switch :model-value="on" :disabled="readOnly" aria-label="On" data-testid="builder-on" @update:model-value="toggle" />{{ on ? 'On' : saved?.state === 'draft' ? 'Off · draft' : saved?.state === 'paused' ? 'Off · paused' : 'Off' }}</label>
         <Button v-if="canManage" size="sm" :disabled="saving" data-testid="builder-save" @click="save">{{ automationId == null ? 'Save' : 'Save changes' }}</Button>
       </span>
     </header>
@@ -178,6 +178,8 @@ async function copy(text: string) { try { await navigator.clipboard.writeText(te
       <Spinner v-if="!loaded" />
       <div v-else class="mx-auto grid max-w-[1040px] gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div class="min-w-0">
+          <div v-if="saved?.state === 'paused' && !on" class="note warn" data-testid="builder-paused"><TriangleAlert :size="15" class="mt-0.5 shrink-0" aria-hidden="true" />
+            <span><b>Paused: {{ saved.pausedWhy }}.</b> It starts no runs. Put that right (or give the work to another agent and save it), then turn it on again.</span></div>
           <div v-if="saved?.state === 'draft' && !on" class="note acc" data-testid="builder-draft"><Zap :size="15" class="mt-0.5 shrink-0" aria-hidden="true" />
             <span><b>Drafted by {{ saved.draftedBy ?? 'an agent' }}.</b> It does nothing until a lead of {{ project?.name }} turns it on.<template v-if="canManage"> Review it, change what you like, then turn it on.</template></span></div>
           <div v-if="readOnly" class="note" data-testid="builder-read-only"><Lock :size="15" class="mt-0.5 shrink-0" aria-hidden="true" />
@@ -331,7 +333,7 @@ async function copy(text: string) { try { await navigator.clipboard.writeText(te
               <span class="min-w-0 flex-1"><Select v-model="whoValue" :disabled="readOnly || form.whoAnswers.kind === 'leads'">
                 <SelectTrigger size="sm" class="w-full" aria-label="Who answers" data-testid="who-answers"><SelectValue placeholder="a person" /></SelectTrigger>
                 <SelectContent><SelectItem v-for="p in people" :key="p!.id" :value="String(p!.id)">{{ p!.displayName }}{{ p!.id === store.meId ? ' (you)' : '' }}</SelectItem></SelectContent></Select>
-                <small>If they leave the project, the leads ({{ leads.join(', ') }}).</small></span></label>
+                <small>If they leave the project, it isn't paused: the leads ({{ leads.join(', ') }}) answer instead.</small></span></label>
             <label v-if="form.trigger.kind === 'form' || form.trigger.kind === 'post'" class="radio"><input v-model="form.whoAnswers.kind" type="radio" value="caused" data-testid="who-caused" />
               <span>Whoever caused it, when it's a person<small>{{ form.trigger.kind === 'form' ? "The form's filler" : "The post's author" }}. Otherwise {{ people.find(p => p!.id === form.whoAnswers.personId)?.displayName ?? 'the person above' }}</small></span></label>
             <label class="radio"><input v-model="form.whoAnswers.kind" type="radio" value="leads" data-testid="who-leads" />
@@ -380,6 +382,8 @@ async function copy(text: string) { try { await navigator.clipboard.writeText(te
 <style scoped>
 .note { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; padding: 8px 12px; border-radius: var(--radius-card); background: color-mix(in srgb, var(--text) 4%, transparent); border: 1px solid var(--border); margin: 0 0 14px; color: var(--muted); }
 .note b { color: var(--text); font-weight: 500; }
+.note.warn { background: color-mix(in srgb, var(--idle) 8%, transparent); border-color: color-mix(in srgb, var(--idle) 35%, transparent); }
+.note.warn svg { color: var(--idle-text); }
 .note.acc { background: color-mix(in srgb, var(--accent) 7%, transparent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
 .note.acc svg { color: var(--accent-text); }
 fieldset { margin: 0; min-width: 0; }

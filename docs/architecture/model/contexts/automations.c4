@@ -38,6 +38,10 @@ model {
         #projection
         description 'each run and each of its steps: automation_runs, automation_run_steps (AutomationProjection.cs). What the thread line, the composer and the list read'
       }
+      pauses = part 'Pauses' {
+        #automation
+        description 'AutomationRuns.Pause: an automation that is on whose Give work agent can no longer take work in the project (taken out of it, or removed; read from Agents’ Who it takes work from) is paused: AutomationPaused, with why. It starts no runs, its running runs stop (RunFailed “the automation was paused”), who answers is told in Activity, and a lead turns it on again once it’s fixed (Turn on is refused while the cause holds). Who answers leaving the project doesn’t pause it: the leads answer'
+      }
       schedules = part 'Schedules' {
         #automation
         description 'the clock (AutomationRuns.Tick, by TimeProvider): when an automation’s time comes (its days and time, in the server’s time zone or its own), Tick: ScheduleDue in automation-{id}, once for its latest due time since it was last due or turned on, so a time missed while the server was down runs once when it starts. A due time is a to-do item with no post: its run opens a thread with a post of its own, as the automation, in the schedule’s channel'
@@ -132,4 +136,6 @@ model {
   cowork.web.conversationScreens -> cowork.automations.forms 'Fill in form'
   cowork.automations.forms -> cowork.events 'MessagePosted (as the person), FormFilledIn'
   cowork.events.inlineProjections -> cowork.automations.toDo 'FormFilledIn'
+  cowork.automations.pauses -> cowork.agents.grantsView 'can its agent still take work in the project?'
+  cowork.automations.pauses -> cowork.events 'AutomationPaused'
 }

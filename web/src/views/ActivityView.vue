@@ -36,6 +36,7 @@ const due = ref<Due[]>([]), dueDone = ref<Record<string, string>>({}), notSent =
 const mentions = ref<Mention[]>([]), requests = ref<FixRequest[]>([]), asks = ref<Ask[]>([]), replies = ref<Reply[]>([]), reacted = ref<Reacted[]>([]), waiting = ref<Waiting[]>([])
 const done = ref<{ request: FixRequest; text: string }[]>([])
 const failedRuns = ref<FailedRun[]>([])
+const paused = ref<{ automationId: number; projectId: number; name: string; why: string | null; at: number | null }[]>([])
 /** An automation's approval waiting for this person (Automations): answered here, like an ask. */
 interface Approval { postId: number; threadId: number | null; channelId: number; channelName: string; question: string; at: number; threadTitle: string | null; approval: ApprovalMeta }
 const approvals = ref<Approval[]>([]), approvalDone = ref<Record<number, string>>({})
@@ -45,9 +46,9 @@ async function answerApproval(a: Approval, yes: boolean) {
 const answered = ref<Record<number, string>>({})
 const loaded = ref(false)
 async function load() {
-  const [m, r, a] = await Promise.all([get<Mention[]>('/mentions'), get<FixRequest[]>('/requests'), get<{ asks: Ask[]; replies: Reply[]; reactions: Reacted[]; waiting: Waiting[]; reminders: Due[]; notSent: ScheduledMessage[]; failedRuns?: FailedRun[]; approvals?: Approval[] }>('/activity')])
+  const [m, r, a] = await Promise.all([get<Mention[]>('/mentions'), get<FixRequest[]>('/requests'), get<{ asks: Ask[]; replies: Reply[]; reactions: Reacted[]; waiting: Waiting[]; reminders: Due[]; notSent: ScheduledMessage[]; failedRuns?: FailedRun[]; approvals?: Approval[]; pausedAutomations?: { automationId: number; projectId: number; name: string; why: string | null; at: number | null }[] }>('/activity')])
   mentions.value = m; requests.value = r.filter(x => !done.value.some(d => d.request.id === x.id))
-  asks.value = a.asks; due.value = a.reminders; notSent.value = a.notSent; replies.value = a.replies; reacted.value = a.reactions; waiting.value = a.waiting; failedRuns.value = a.failedRuns ?? []; approvals.value = a.approvals ?? []; loaded.value = true
+  asks.value = a.asks; due.value = a.reminders; notSent.value = a.notSent; replies.value = a.replies; reacted.value = a.reactions; waiting.value = a.waiting; failedRuns.value = a.failedRuns ?? []; paused.value = a.pausedAutomations ?? []; approvals.value = a.approvals ?? []; loaded.value = true
 }
 onMounted(load)
 watch(() => [store.viewsVersion, store.unread.reminders], load)    // a reminder coming due is the clock, not an event: the count says so
@@ -56,8 +57,8 @@ const needsCount = computed(() => asks.value.filter(a => !answered.value[a.postI
 const counts = computed(() => ({ needs: needsCount.value, mentions: mentions.value.filter(m => m.unread).length, replies: replies.value.length, reactions: 0 }))
 const show = (f: Filter) => filter.value === 'all' || filter.value === f
 const empty = computed(() => loaded.value && (
-  filter.value === 'all' ? !asks.value.length && !approvals.value.length && !due.value.length && !notSent.value.length && !requests.value.length && !done.value.length && !waiting.value.length && !failedRuns.value.length && !mentions.value.length && !replies.value.length && !reacted.value.length
-  : filter.value === 'needs' ? !asks.value.length && !approvals.value.length && !due.value.length && !notSent.value.length && !requests.value.length && !done.value.length && !waiting.value.length && !failedRuns.value.length
+  filter.value === 'all' ? !asks.value.length && !approvals.value.length && !due.value.length && !notSent.value.length && !requests.value.length && !done.value.length && !waiting.value.length && !failedRuns.value.length && !paused.value.length && !mentions.value.length && !replies.value.length && !reacted.value.length
+  : filter.value === 'needs' ? !asks.value.length && !approvals.value.length && !due.value.length && !notSent.value.length && !requests.value.length && !done.value.length && !waiting.value.length && !failedRuns.value.length && !paused.value.length
   : filter.value === 'mentions' ? !mentions.value.length : filter.value === 'replies' ? !replies.value.length : !reacted.value.length))
 const emptyText = computed(() => ({ all: 'Asks, requests, mentions, replies in your threads and reactions to your posts show here.', needs: 'Asks you answer and requests only you can do show here.',
   mentions: 'When someone writes @you, it shows here.', replies: 'Replies in threads you started or wrote in show here.', reactions: 'Reactions to your posts show here.' }[filter.value]))
@@ -167,8 +168,13 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
         </section>
 
         <!-- Automations: a run that failed this week, one line each, for who answered for it and the project's leads (a view, not a post) -->
-        <section v-if="show('needs') && failedRuns.length" data-testid="failed-runs">
+        <section v-if="show('needs') && (failedRuns.length || paused.length)" data-testid="failed-runs">
           <h3 class="m-0 px-1 pt-2 pb-1.5 text-[12.5px] font-medium text-muted">Automations</h3>
+          <button v-for="p in paused" :key="`p${p.automationId}`" type="button" class="flex w-full items-center gap-2.5 rounded-btn border-0 bg-transparent px-1 py-2 text-left text-text hover:bg-text/5" data-testid="paused-automation" @click="router.push(`/p/${p.projectId}/automations/${p.automationId}`)">
+            <span class="grid size-[26px] shrink-0 place-items-center rounded-btn bg-accent text-white"><Zap :size="13" aria-hidden="true" /></span>
+            <span class="min-w-0 flex-1 truncate text-[13.5px]"><b class="font-medium">{{ p.name }}</b> <span class="text-idle-text">is paused</span><span class="text-muted"> · {{ p.why }}</span></span>
+            <span v-if="p.at" class="shrink-0 text-xs text-muted"><RelativeTime :at="p.at" compact /></span>
+          </button>
           <button v-for="f in failedRuns" :key="`${f.automationId}-${f.n}`" type="button" class="flex w-full items-center gap-2.5 rounded-btn border-0 bg-transparent px-1 py-2 text-left text-text hover:bg-text/5" data-testid="failed-run" @click="router.push(`/p/${f.projectId}/automations/${f.automationId}/runs/${f.n}`)">
             <span class="grid size-[26px] shrink-0 place-items-center rounded-btn bg-accent text-white"><Zap :size="13" aria-hidden="true" /></span>
             <span class="min-w-0 flex-1 truncate text-[13.5px]"><b class="font-medium">{{ f.name }}</b> <span class="text-error-text">run {{ f.n }} failed</span><span class="text-muted"> · step {{ f.step?.k ?? '?' }}: {{ refusalLine(f.why, f.step?.agent ?? null) }}</span></span>
