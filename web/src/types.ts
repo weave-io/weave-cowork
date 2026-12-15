@@ -44,6 +44,8 @@ export interface Post {
   reactions?: Reaction[]
   /** when its author last edited it (its versions: GET /api/posts/{id}/history) */
   editedAt?: number | null
+  /** who pinned it to its channel, if anyone */
+  pinnedBy?: number | null
 }
 export interface Reaction { emoji: string; memberIds: number[] }
 export interface TurnUsage { harness: string | null; model: string | null; tokens: number }

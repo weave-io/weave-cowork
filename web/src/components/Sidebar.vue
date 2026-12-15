@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, Bell, ScrollText, Search, Settings2, FolderPlus, Folder, Boxes, SlidersHorizontal, Shapes, Link2, Hexagon, Copy, ArrowUp } from 'lucide-vue-next'
+import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, Bell, ScrollText, Search, Settings2, FolderPlus, Folder, Boxes, SlidersHorizontal, Shapes, Link2, Hexagon, Copy, ArrowUp, Bookmark } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { searchShortcut } from '../search'
 import { versionForReport, versionLabel } from '../version'
@@ -35,11 +35,13 @@ const route = useRoute(), router = useRouter()
 const searching = computed(() => route.path === '/search')
 const activity = computed(() => route.path === '/activity')
 function openActivity() { navOpen.value = false; if (!activity.value) router.push('/activity') }
+const laterOpen = computed(() => route.path === '/later')
+function openLater() { navOpen.value = false; if (!laterOpen.value) router.push('/later') }
 function openSearch() { navOpen.value = false; if (!searching.value) router.push('/search') }
 const themeLabel = computed(() => selection.value === 'system' ? 'System' : themes.find(t => t.id === selection.value)?.label)
 // Activity (everyday conversation, slice 4): unread mentions, requests (something only this person can do so an agent can take work it
 // couldn't) and asks they answer; reactions never count
-const inbox = computed(() => store.unread.mentions + (store.unread.requests ?? 0) + (store.unread.asks ?? 0))
+const inbox = computed(() => store.unread.mentions + (store.unread.requests ?? 0) + (store.unread.asks ?? 0) + (store.unread.reminders ?? 0))
 const inboxLabel = computed(() => [store.unread.mentions ? `${store.unread.mentions} unread mentions` : '', (store.unread.requests ?? 0) + (store.unread.asks ?? 0) ? `${(store.unread.requests ?? 0) + (store.unread.asks ?? 0)} waiting for you` : ''].filter(Boolean).join(', '))
 // which version of CoWork the server runs, for everyone at the bottom of the server menu; the copy is for a bug report
 const version = computed(() => versionLabel(store.serverVersion))
@@ -82,6 +84,10 @@ async function copyVersion() {
       <button type="button" class="chan mt-1" :class="{ unread: inbox > 0, active: activity }" :aria-current="activity ? 'page' : undefined" data-testid="activity" @click="openActivity">
         <Bell :size="14" class="shrink-0" aria-hidden="true" /><span class="truncate">Activity</span>
         <span v-if="inbox > 0" class="count" data-testid="activity-badge" :aria-label="inboxLabel">{{ inbox }}</span>
+      </button>
+      <button type="button" class="chan" :class="{ active: laterOpen }" :aria-current="laterOpen ? 'page' : undefined" data-testid="later" @click="openLater">
+        <Bookmark :size="14" class="shrink-0" aria-hidden="true" /><span class="truncate">Later</span>
+        <span v-if="store.unread.later" class="ml-auto text-[12px] text-muted" data-testid="later-count">{{ store.unread.later }}</span>
       </button>
       <button type="button" class="chan" :class="{ active: searching }" :aria-current="searching ? 'page' : undefined" data-testid="search-nav" @click="openSearch">
         <Search :size="14" class="shrink-0" aria-hidden="true" /><span class="truncate">Search</span>
