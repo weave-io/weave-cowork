@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Dapper" Version="2.1.*" />
+    <PackageReference Include="Markdig" Version="1.6.0" />
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.*" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.*" />
@@ -28,6 +29,10 @@
     <None Remove="Canvas\Packages\**" />
     <Content Remove="Connections\Packages\**" />
     <None Remove="Connections\Packages\**" />
+    <PackageReference Include="YDotNet" Version="0.7.0" />
+    <PackageReference Include="YDotNet.Native.Linux" Version="0.7.0" />
+    <PackageReference Include="YDotNet.Native.MacOS" Version="0.7.0" />
+    <PackageReference Include="YDotNet.Native.Win32" Version="0.7.0" />
     <ProjectReference Include="..\CoWork.Contracts\CoWork.Contracts.csproj" />
   </ItemGroup>
   <Import Project="..\OneNewline.props" />
