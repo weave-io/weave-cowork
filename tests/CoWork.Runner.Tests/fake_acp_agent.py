@@ -3,6 +3,7 @@
 # prompt text containing PERMISSION makes it ask for permission and report the outcome; ECHO makes it echo the prompt.
 # SERVE:<file> starts a program that listens on a port, in a session of its own (as OpenCode runs a dev server), and writes
 # "<pid> <port>" of it to <file>; QUIT makes the harness exit by itself in the middle of the turn, as a crash would.
+# WAIT works until the runner sends session/cancel for its session, then says STOPPED and ends the prompt as cancelled.
 # CLAUDE_READ replays the updates Claude Code's ACP adapter (@agentclientprotocol/claude-agent-acp 0.117.1) sent for one Read, as captured
 # on 14 Dec 2026: a bare pending tool_call, an update with the detail, one with only _meta, then the completion, whose rawOutput is a string.
 import json, subprocess, sys, time
@@ -48,6 +49,15 @@ for line in sys.stdin:
         upd = lambda u: send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
         import os
         if "QUIT" in text: os._exit(1)
+        if "WAIT" in text:                     # works until the runner cancels the session (ACP session/cancel), then ends the prompt as cancelled
+            upd({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "WORKING "}})
+            while True:
+                m2 = json.loads(sys.stdin.readline())
+                if m2.get("method") == "session/cancel" and m2["params"]["sessionId"] == sid: break
+                if "method" not in m2: pending[m2.get("id")] = m2
+            upd({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "STOPPED"}})
+            send({"jsonrpc": "2.0", "id": m["id"], "result": {"stopReason": "cancelled"}})
+            continue
         if "SERVE:" in text:
             ready = text.split("SERVE:")[1].split()[0]
             subprocess.Popen([sys.executable, "-I", "-c", PROGRAM, ready], start_new_session=True,

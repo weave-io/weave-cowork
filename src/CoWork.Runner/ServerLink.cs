@@ -11,7 +11,7 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
     private readonly string _host;
     private readonly AcpAdapter _adapter;
     private readonly HubConnection _hub;
-    private readonly Dictionary<string, TaskCompletionSource<string?>> _asks = new();
+    private readonly Dictionary<string, (long Thread, TaskCompletionSource<string?> Answer)> _asks = new();
     private readonly HttpClient _http;
     private readonly LocalMcp? _relay;
     private readonly Func<HttpMessageHandler>? _handler;
@@ -54,7 +54,13 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
         _hub.On<DeliverMessage>("Deliver", m => { _ = Task.Run(() => _adapter.Deliver(m)); });
         _hub.On<PermissionAnswerMsg>("PermissionAnswer", a =>
         {
-            lock (_asks) if (_asks.Remove(a.RequestId, out var t)) t.TrySetResult(a.OptionId);
+            lock (_asks) if (_asks.Remove(a.RequestId, out var t)) t.Answer.TrySetResult(a.OptionId);
+        });
+        // a 🛑 from whoever answers for the agent: its open asks in that thread are cancelled, then its harness session is
+        _hub.On<StopTurn>("StopTurn", s =>
+        {
+            lock (_asks) foreach (var (id, ask) in _asks.Where(kv => kv.Value.Thread == s.ThreadId).ToList()) { _asks.Remove(id); ask.Answer.TrySetResult(null); }
+            _ = Task.Run(() => _adapter.Stop(s.ThreadId));
         });
         _hub.On("Revoked", () => Revoked?.Invoke());
         _http = new HttpClient(handler?.Invoke() ?? new SocketsHttpHandler()) { Timeout = TimeSpan.FromMinutes(5) };
@@ -140,7 +146,7 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
     public async Task<string?> AskPermission(PermissionRequestMsg r)
     {
         var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        lock (_asks) _asks[r.RequestId] = tcs;
+        lock (_asks) _asks[r.RequestId] = (r.ThreadId, tcs);
         await _hub.InvokeAsync("RequestPermission", r);
         return await tcs.Task;      // waits for the owner, as long as it takes
     }

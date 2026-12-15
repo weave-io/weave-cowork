@@ -128,6 +128,20 @@ public sealed class AcpAdapter : IAsyncDisposable
         }
     }
 
+    /// <summary>Stops the thread's turn: asks its harness to cancel the session's prompt (ACP session/cancel). The harness then ends the prompt
+    /// with stopReason "cancelled", and the turn ends as any turn does. Returns false when this runner has no running session for the thread.</summary>
+    public async Task<bool> Stop(long threadId)
+    {
+        if (!_sessions.TryGetValue(threadId, out var session) || !_procOf.TryGetValue(threadId, out var key)) return false;
+        AcpAgentProcess? proc;
+        await _spawn.WaitAsync();
+        try { _procs.TryGetValue(key, out proc); } finally { _spawn.Release(); }
+        if (proc is null || !proc.IsRunning) return false;
+        await proc.Client.Notify("session/cancel", new JsonObject { ["sessionId"] = session });
+        Log?.Invoke($"thread {threadId}: asked the harness to stop its turn");
+        return true;
+    }
+
     /// <summary>Where a sandbox remembers that its thread's setup ran: in its home, on the thread's volume.</summary>
     public string SetupMarker { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cowork", "setup.json");
     public const string SetupToolId = "cowork-setup";

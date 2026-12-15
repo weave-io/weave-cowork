@@ -119,7 +119,8 @@ model {
   cowork.runners.runner.serverLink -[contract]-> cowork.runners.runnerHub 'runner link' {
     technology 'SignalR /hubs/runner (a runner token, or a thread token); CoWork.Contracts'
     description '''
-      Server to runner: Deliver (DeliverMessage), PermissionAnswer (PermissionAnswerMsg), CollectArtifact, Revoked; and, answered by the runner
+      Server to runner: Deliver (DeliverMessage), PermissionAnswer (PermissionAnswerMsg), StopTurn (a 🛑: the adapter sends ACP session/cancel;
+      a runner from before ignores it and the turn runs to its end), CollectArtifact, Revoked; and, answered by the runner
       (a client result), the Workspace view: ReadWorkspaceChanges → WorkspaceChanges (version 1), OpenPreviewTunnel → PreviewTunnelOpened
       (version 2), then the tunnel's WebSocket at /api/runner/tunnels/{id}; PreviewAct → PreviewActed (version 3). A runner from before has no
       handler, and the server says it needs updating.
