@@ -20,3 +20,12 @@ export function frameTheme() {
 }
 /** The theme for a frame's address fragment (#theme=…), read by the canvas SDK before the first paint. */
 export const encodeTheme = (o: unknown) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+
+/** What a kind's view may tell presence (PresenceStage): more about where this person is than the host can see (a caret and selection, what
+ *  they're doing: "typing in Who pays what"), and how to go where someone else is (to their caret) when this person follows them: `goTo`
+ *  returns false when it can't, and the host scrolls to their window instead. */
+export interface CanvasPresenceBridge {
+  report(more: Record<string, unknown> | null): void
+  goTo(f: ((position: Record<string, unknown>) => boolean) | null): void
+}
+export const CANVAS_PRESENCE: InjectionKey<CanvasPresenceBridge> = Symbol('canvas-presence')

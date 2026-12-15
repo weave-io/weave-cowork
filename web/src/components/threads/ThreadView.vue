@@ -20,6 +20,8 @@ import WorkspaceButton from './WorkspaceButton.vue'
 import AccessChip from './AccessChip.vue'
 import MembersButton from '../shell/MembersButton.vue'
 import CanvasHost from '../canvas/CanvasHost.vue'
+import OpenDocument from '../canvas/document/OpenDocument.vue'
+import { documentDialog } from '../../documents'
 import { ResizeHandle } from '@/components/ui/resize-handle'
 import { CANVAS, useElementWidth, usePanelWidth } from '../../panels'
 
@@ -107,6 +109,7 @@ function showAll() {
       <div v-else class="grid flex-1 place-items-center"><Spinner /></div>
     </main>
     <ResizeHandle v-if="open && t && channel && !isPhone && !canvas.full" :panel="canvasWidth" />
+    <OpenDocument v-if="t && documentDialog.threadId === t.rootId" :thread-id="t.rootId" @close="documentDialog.threadId = null" />
     <CanvasHost v-if="open && t && channel" :channel-id="channel.id" :thread-id="t.rootId"
       class="border-border" :class="isPhone ? 'fixed inset-0 z-40 w-full' : canvas.full ? 'min-w-0 flex-1' : 'w-(--canvas-w) shrink-0 border-l'" />
   </div>

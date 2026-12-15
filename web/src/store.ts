@@ -9,6 +9,7 @@ import { loadSaved, loadScheduled } from './later'
 import { loadFolded, patchSummary, toggleFolded } from './threads'
 import { artifactPostArrived, canvas } from './artifacts'
 import { connectPresence, followMeArrived, presenceArrived, presenceReconnected } from './presence'
+import { connectDocuments, documentUpdateArrived, documentsReconnected } from './documents'
 import { toast } from './toast'
 import { canvasArrived, loadCanvasKinds, loadCanvasServices, type CanvasUpdate } from './canvases'
 import { workspaceTouched } from './workspace-canvases'
@@ -287,6 +288,8 @@ function startHub() {
   for (const evt of ['post-created', 'post-updated', 'post-deleted', 'post-delta', 'thread-updated', 'canvas-updated'])
     hub.on(evt, (p: any) => applyLive(evt, p))
   connectPresence((method, ...args) => hubInvoke(method, ...args))
+  connectDocuments((method, ...args) => hubInvoke(method, ...args))
+  hub.on('canvas-update', (p: { canvasId: number; update: string }) => documentUpdateArrived(p))     // someone else's change to a shared document
   hub.on('canvas-presence', (p: any) => presenceArrived(p))            // who is where in a thread's canvases (never stored)
   hub.on('follow-me', (p: { threadId: number; memberId: number; on: boolean }) => {
     const showing = canvas.host === p.threadId && canvas.threadId === p.threadId && canvas.tabs.length ? p.threadId : null
@@ -319,6 +322,7 @@ function startHub() {
     loadThreadList()
     for (const f of onReconnect) f()
     void presenceReconnected()
+    documentsReconnected()
   })
   hub.onreconnecting(() => { store.live = false })
   hub.onclose(() => { store.live = false })

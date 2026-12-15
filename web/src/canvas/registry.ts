@@ -51,6 +51,8 @@ export interface CanvasView {
   byline?: string
   /** what it waits for, in place of the byline, with a ring ("forge-service offline") */
   offline?: string
+  /** more in the canvas's ⋯ menu, for this kind ("Show who wrote what") */
+  menu?: { testid: string; label: string; run: () => unknown }[]
 }
 
 /** A canvas kind as the web app draws it: built-in kinds (native views, declared in ./builtins.ts), and frame kinds (a package's page in the
