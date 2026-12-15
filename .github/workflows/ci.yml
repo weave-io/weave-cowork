@@ -104,13 +104,52 @@ jobs:
       - name: Validate
         run: bunx likec4@1.61.1 validate docs/architecture/model
 
-  dotnet:
-    name: .NET build and test
+  # The server's tests, split by bounded context into shards that run side by side (tests/server-test-shards.sh says
+  # which namespaces each takes; its last shard, "rest", takes every test the others don't, so none is left out). Each
+  # test starts a server, so they don't run in parallel inside one process: 1,879 of them took 27 to 35 minutes in one
+  # job on 15 December 2026, and a slow runner hit the job's limit. Four shards take about 7 to 9 minutes each.
+  server-tests:
+    name: Server tests (${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    # the server's tests alone take 15 to 19 minutes on a hosted runner (1,362 of them, a server each): 20 cut the runner's tests off
-    timeout-minutes: 35
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [conversation, artifacts, sandboxing, rest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        run: dotnet build tests/CoWork.Server.Tests --configuration Release
+
+      # Each test's name and time in the log, and a test that hangs is named and stopped after 3 minutes instead of eating the job's timeout.
+      - name: Test the server (${{ matrix.shard }})
+        run: >-
+          dotnet test tests/CoWork.Server.Tests --configuration Release --no-build
+          --filter "$(bash tests/server-test-shards.sh ${{ matrix.shard }})"
+          --blame-hang-timeout 3m --blame-hang-dump-type none
+          --logger "console;verbosity=normal" --logger "trx;LogFileName=server-${{ matrix.shard }}.trx" --results-directory test-results
+
+      - name: Keep the server tests' results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: server-test-results-${{ matrix.shard }}
+          path: test-results
+          retention-days: 7
+
+  runner-tests:
+    name: Runner tests and scripts
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -123,23 +162,9 @@ jobs:
       - name: Check python3
         run: python3 --version
 
+      # The whole solution, so every project still builds in Release.
       - name: Build
         run: dotnet build CoWork.slnx --configuration Release
-
-      # Each test's name and time in the log, and a test that hangs is named and stopped after 3 minutes instead of eating the job's timeout.
-      - name: Test the server
-        run: >-
-          dotnet test tests/CoWork.Server.Tests --configuration Release --no-build
-          --blame-hang-timeout 3m --blame-hang-dump-type none
-          --logger "console;verbosity=normal" --logger "trx;LogFileName=server.trx" --results-directory test-results
-
-      - name: Keep the server tests' results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: server-test-results
-          path: test-results
-          retention-days: 7
 
       - name: Test the runner
         run: dotnet test tests/CoWork.Runner.Tests --configuration Release --no-build
@@ -151,6 +176,31 @@ jobs:
       # The sandbox image's build script, run with podman and dotnet stubbed out (it builds nothing).
       - name: Check the sandbox build script
         run: bash deploy/sandbox/build.test.sh
+
+  # The check main requires (branch protection, and the single-host updater's UPDATE_CHECKS), under its old name: it
+  # passes only when every shard of the server's tests and the runner's tests passed, or when the change is docs only and
+  # they were skipped. It runs always(), even when the run was cancelled or `changes` failed, because a skipped required
+  # check counts as passed: a cancelled run fails it instead.
+  dotnet:
+    name: .NET build and test
+    needs: [changes, server-tests, runner-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every .NET job passed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          SERVER: ${{ needs.server-tests.result }}
+          RUNNER: ${{ needs.runner-tests.result }}
+        run: |
+          echo "changes: $CHANGES (code: ${CODE:-none}), server tests: $SERVER, runner tests: $RUNNER"
+          if [ "$CHANGES" != success ]; then echo "::error::The changes job didn't pass ($CHANGES), so nothing was tested."; exit 1; fi
+          if [ "$CODE" != true ]; then echo "Docs only: nothing to build or test."; exit 0; fi
+          if [ "$SERVER" != success ] || [ "$RUNNER" != success ]; then
+            echo "::error::Server tests: $SERVER, runner tests: $RUNNER. Both must pass."; exit 1
+          fi
 
   web:
     name: Web type check, test and build
