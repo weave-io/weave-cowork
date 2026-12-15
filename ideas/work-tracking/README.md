@@ -55,7 +55,7 @@ work from you; an issue filed by an agent; an import that partly failed; nothing
   issue made in the tracker posts its first message in a channel the project's lead picks. Work reads `ThreadResolved`
   and posts through Conversation's contracts. It never touches posts' tables.
 - **Agents does the agent part, through the agreed contract.** Giving an issue to an agent sends `GiveWork(agent,
-  thread, from)` from [tasks from mentions](../../docs/architecture/model/proposals/tasks-from-mentions.c4) and gets
+  thread, from)` from [tasks from mentions](../../docs/architecture/event-model/mention-becomes-a-task.html) and gets
   `TaskAccepted` or `WorkRefused`. The task's states (offered, accepted, refused, working, waiting on an ask, done) are
   what the issue's rows show. **Work tracking needs tasks from mentions built first.** It builds on that state machine
   and doesn't add a second one.

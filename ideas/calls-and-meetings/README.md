@@ -67,7 +67,7 @@ server, so voice looks like it depends on an outside service (the user asked why
   tension today).
 - **Conversation** gets the call post, the agenda thread and the notes post. **Agents**: bringing an agent in, a
   heard request turned into a typed one, and filing a follow-up as "give work" (needs tasks from mentions,
-  `proposals/tasks-from-mentions.c4`).
+  `docs/architecture/event-model/mention-becomes-a-task.html, built`).
 - **A call bridge** next to the server (a LiveKit Agents worker) brings agents into calls: speech to text and back
   through the **model gateway**, so neither the server nor a sandbox holds a speech vendor's key, and the harness never
   touches audio. Its turns go to the agent's harness session through the runner as today. A sandbox's browser frames

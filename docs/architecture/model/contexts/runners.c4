@@ -80,6 +80,18 @@ model {
         description 'the server’s end of a preview tunnel: asks the runner serving the agent in the thread to open one (OpenPreviewTunnel), then takes its WebSocket at /api/runner/tunnels/{id}, once, with the runner’s token for that thread; a stream to the dev server (PreviewTunnels.cs)'
       }
 
+      delivery = part 'Delivery' {
+        description 'Runners/Delivery.cs and Runners/Deliveries.cs: what an agent is sent, and when'
+        promptsToSend = part 'Prompts to send' {
+          #projection
+          description "Deliveries.cs, a query on the log: replies a task took (TaskTookReply) that no turn has started for yet, per agent and thread, and MessageDelivered from before tasks or from the system; a runner's position; also redaction"
+        }
+        sendPrompt = part 'Send prompt' {
+          #automation
+          description "Delivery.SendPrompts(): when the runner or the thread's sandbox is connected and the agent is idle in that thread (and its project isn't paused), the oldest waiting reply, wrapped with who's speaking (PromptOf()); TurnStarted holds the exact prompt, then Deliver. No sandbox connected: Ensure(). WorkspaceOf(): where the thread works"
+        }
+      }
+
       workspaceViews = part 'Workspace views' {
         description 'the server’s side of the Workspace view: asks the runner serving an agent in a thread (its own, or its sandbox’s) and keeps the last answer in memory, shared by everyone looking and shown while the runner is away, with who it’s waiting for. Nothing is recorded (WorkspaceViews.cs)'
       }
@@ -132,7 +144,13 @@ model {
     '''
     link https://github.com/weave-io/weave-cowork/blob/main/src/CoWork.Contracts/Protocol.cs 'Protocol.cs'
   }
-  cowork.conversation.dispatcher.pump -> cowork.runners.runnerHub 'Deliver'
+  cowork.runners.delivery.sendPrompt -> cowork.runners.runnerHub 'Deliver'
+  cowork.runners.delivery.sendPrompt -> cowork.runners.delivery.promptsToSend 'the oldest, per idle thread'
+  cowork.runners.delivery.sendPrompt -> cowork.conversation.dispatcher.wrap "says who's speaking"
+  cowork.runners.delivery.sendPrompt -> cowork.conversation.dispatcher.route 'which connection?'
+  cowork.runners.delivery.sendPrompt -> cowork.events 'TurnStarted, with the exact prompt'
+  cowork.runners.delivery.promptsToSend -> cowork.events 'queries the log: TaskTookReply, MessageDelivered, TurnStarted'
+  cowork.runners.workspaceViews -> cowork.runners.delivery.sendPrompt 'Delivery.WorkspaceOf(): where the thread works, as a prompt says'
   cowork.conversation.dispatcher.asks -> cowork.runners.runnerHub 'PermissionAnswer'
   cowork.runners.runnerHub -> cowork.conversation.dispatcher.stream 'Stream'
   cowork.runners.runnerHub -> cowork.conversation.dispatcher.asks 'RequestPermission'

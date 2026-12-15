@@ -103,7 +103,7 @@ Following the event model in AGENTS.md:
   `FocusStarted`/`FocusEnded`, `QuietHoursSet` and `StatusTextSet`.
 - **Presence and typing aren't events.** Like `VoicePresence`, they're kept in memory from connections and sent only to
   the connections that show that person. "Away" is worked out from the last activity on any of their devices.
-  Agents' presence is a view of the task states (agreed 13 December 2026, `proposals/tasks-from-mentions.c4`). Until
+  Agents' presence is a view of the task states (agreed 13 December 2026, `docs/architecture/event-model/mention-becomes-a-task.html, built`). Until
   tasks are built, it comes from the thread's working/waiting state.
 - **Web Push needs no vendor.** The server makes a VAPID key pair (RFC 8292) and keeps it in the Data Protection key
   ring, as it keeps other secrets (#47). Each device's push subscription is stored, and payloads are encrypted

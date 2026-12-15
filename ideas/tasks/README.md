@@ -62,5 +62,5 @@ agents working in one project need that.
 
 - 2026-12-03 · seed · written down from the comparison with Vercel board.
 - 2026-12-13 · seed · the word **task** settled (AGENTS.md): one agent's work in one thread, followed by a state machine
-  in Agents. A mention is the first way a task starts (`docs/architecture/model/proposals/tasks-from-mentions.c4`). The
+  in Agents. A mention is the first way a task starts (`docs/architecture/event-model/mention-becomes-a-task.html, built`). The
   queue, labels and dependencies here are still undecided.

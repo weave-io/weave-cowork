@@ -141,7 +141,7 @@ model {
   cowork.events.inlineProjections -> cowork.sandboxing.sandboxes.cards 'sandbox events, model usage'
 
   // Between Sandboxing and Conversation
-  cowork.conversation.dispatcher.pump -> cowork.sandboxing.sandboxes.scheduler 'no sandbox connected: Ensure()'
+  cowork.runners.delivery.sendPrompt -> cowork.sandboxing.sandboxes.scheduler 'no sandbox connected: Ensure()'
   cowork.conversation.dispatcher.route -> cowork.sandboxing.sandboxes 'which sandbox is connected (SandboxRegistry)'
   cowork.sandboxing.sandboxes.offline -> cowork.conversation.dispatcher.connections 'Lost: the turn waits or retries'
   cowork.sandboxing.sandboxes.networkAsks -> cowork.conversation.dispatcher.asks 'a refused host: ask whoever answers'
