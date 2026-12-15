@@ -46,7 +46,15 @@ function measure() {
 // a kind may say more (a caret, what they're doing) and go to someone's caret itself (./bridge)
 const more = ref<Record<string, unknown> | null>(null)
 let goTo: ((position: Record<string, unknown>) => boolean) | null = null
-provide(CANVAS_PRESENCE, { report(m) { more.value = m; say() }, goTo(f) { goTo = f } })
+type Locate = (position: Record<string, unknown>) => { edge: 'above' | 'below' | 'in'; at: number } | null
+const locate = ref<Locate | null>(null)
+provide(CANVAS_PRESENCE, { report(m) { more.value = m; say() }, goTo(f) { goTo = f }, locate(f) { locate.value = f } })
+/** Where someone is against this person's view: their caret, if the kind can tell, else their window. */
+function placeOf(p: PresencePosition | null): { edge: 'above' | 'below' | 'in' | null; at: number | null } {
+  const found = p && locate.value ? locate.value(p) : null
+  if (found) return found
+  return { edge: edgeOf(p, mine.value), at: p?.scroll != null ? p.scroll + (p.view ?? 0) / 2 : null }
+}
 function say() { if (props.tab) reportWhere(props.threadId, props.tab, more.value ? { ...mine.value, ...more.value } : mine.value, following.value) }
 function onScroll(e: Event) {
   if (e.target instanceof HTMLElement && scrollable(e.target) && body.value?.contains(e.target)) scroller = e.target
@@ -62,7 +70,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => { ro?.disconnect(); mo?.disconnect(); cancelAnimationFrame(frame) })        // leaving the canvas is the host's to say: a tab that loads unmounts this for a moment
 // a new tab: its own scroller, once it has drawn (and again as it loads)
-watch(() => props.tab, () => { scroller = null; mine.value = null; more.value = null; goTo = null; say(); void nextTick(() => requestAnimationFrame(() => { measure(); say(); goWhereTheyAre(true) })) }, { immediate: true })
+watch(() => props.tab, () => { scroller = null; mine.value = null; more.value = null; goTo = null; locate.value = null; say(); void nextTick(() => requestAnimationFrame(() => { measure(); say(); goWhereTheyAre(true) })) }, { immediate: true })
 watch(following, say)
 
 // ---- following: go where they are ----
@@ -100,11 +108,13 @@ watch(followed, (now, was) => { if (!now && was && following.value === was.membe
 
 // ---- who's out of sight, and the ticks ----
 const here = computed(() => othersOn(props.threadId, props.tab, store.meId).flatMap(e => { const m = memberById(e.memberId); return m ? [{ e, m }] : [] }))
-const above = computed(() => here.value.filter(x => x.m.id !== following.value && edgeOf(x.e.position, mine.value) === 'above'))
-const below = computed(() => here.value.filter(x => x.m.id !== following.value && edgeOf(x.e.position, mine.value) === 'below'))
-const ticks = computed(() => mine.value && mine.value.view! < 1 ? here.value.filter(x => x.e.position?.scroll != null)
-  .map(x => ({ x, top: Math.min(96, Math.max(0, (x.e.position!.scroll! + (x.e.position!.view ?? 0) / 2) * 100)) })) : [])
+const placed = computed(() => { void mine.value; return here.value.map(x => ({ ...x, place: placeOf(x.e.position) })) })
+const above = computed(() => placed.value.filter(x => x.m.id !== following.value && x.place.edge === 'above'))
+const below = computed(() => placed.value.filter(x => x.m.id !== following.value && x.place.edge === 'below'))
+const ticks = computed(() => mine.value && mine.value.view! < 1 ? placed.value.filter(x => x.place.at != null)
+  .map(x => ({ x, top: Math.min(96, Math.max(0, x.place.at! * 100)) })) : [])
 function jump(p: PresencePosition | null) {
+  if (p && goTo?.(p)) return
   const s = findScroller()
   if (s && p?.scroll != null) s.scrollTo({ top: scrollToShow(p, s.clientHeight / s.scrollHeight) * s.scrollHeight, behavior: 'smooth' })
 }

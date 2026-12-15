@@ -27,5 +27,8 @@ export const encodeTheme = (o: unknown) => btoa(String.fromCharCode(...new TextE
 export interface CanvasPresenceBridge {
   report(more: Record<string, unknown> | null): void
   goTo(f: ((position: Record<string, unknown>) => boolean) | null): void
+  /** where someone's caret is against this person's view (above, below, in it) and how far down the whole it is (0–1), for the pills and
+   *  ticks; null when the kind can't tell (the host uses their window instead) */
+  locate(f: ((position: Record<string, unknown>) => { edge: 'above' | 'below' | 'in'; at: number } | null) | null): void
 }
 export const CANVAS_PRESENCE: InjectionKey<CanvasPresenceBridge> = Symbol('canvas-presence')

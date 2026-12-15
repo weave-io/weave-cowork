@@ -12,7 +12,7 @@ import { othersOn } from '@/presence'
 import { memberById, store } from '@/store'
 import { avatarColor } from '@/avatarColors'
 import { CANVAS_PRESENCE } from '../bridge'
-import { light, localAwareness, mirrorCarets, ownCaret, type CaretUser } from './awareness'
+import { light, localAwareness, mirrorCarets, type CaretUser } from './awareness'
 import { CODE_TEXT, languageOf, lineLabel } from './code'
 import { runsOf } from './authors'
 
@@ -63,24 +63,43 @@ const authors = ViewPlugin.fromClass(class { decorations = tints(); update() { t
 watch(() => documentView.authors, () => view?.dispatch({}))
 
 let typedAt = 0
+// this person's caret, from the editor's own selection while it has focus (y-codemirror's needs the window's focus too, which a browser
+// window in the background doesn't have while someone types in it)
+function caret() {
+  if (!view?.hasFocus) return null
+  const sel = view.state.selection.main
+  const at = (i: number) => Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(ytext, i))
+  return { anchor: at(sel.anchor), head: at(sel.head) }
+}
 function sayWhere() {
   if (!view || !presence) return
-  const cursor = ownCaret(awareness)
+  const cursor = caret()
   const line = view.state.doc.lineAt(view.state.selection.main.head).number
   presence.report(cursor ? { cursor, label: lineLabel(props.title, line, Date.now() - typedAt < 4000) } : null)
 }
-awareness.on('update', (_: unknown, origin: unknown) => { if (origin === 'local') sayWhere() })
 
 const others = computed(() => othersOn(props.threadId, props.tab, store.meId))
 watch(others, entries => mirrorCarets(awareness, entries, user), { deep: true })
 
-function goTo(position: Record<string, unknown>): boolean {
+function indexOf(position: Record<string, unknown>) {
   const cursor = position.cursor as { head?: unknown } | undefined
-  if (!view || !cursor?.head) return false
+  if (!view || !cursor?.head) return null
   const abs = Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(cursor.head), props.shared.doc)
-  if (!abs || abs.type !== ytext) return false
-  view.dispatch({ effects: EditorView.scrollIntoView(Math.min(abs.index, view.state.doc.length), { y: 'center' }) })
+  return abs && abs.type === ytext ? Math.min(abs.index, view.state.doc.length) : null
+}
+function goTo(position: Record<string, unknown>): boolean {
+  const i = indexOf(position)
+  if (i == null || !view) return false
+  view.dispatch({ effects: EditorView.scrollIntoView(i, { y: 'center' }) })
   return true
+}
+function locate(position: Record<string, unknown>) {
+  const i = indexOf(position)
+  const scroller = host.value?.closest('[data-doc-scroller]') as HTMLElement | null
+  if (i == null || !view || !scroller) return null
+  const block = view.lineBlockAt(i), top = view.documentTop + block.top, box = scroller.getBoundingClientRect()
+  const edge = top + block.height < box.top + 4 ? 'above' as const : top > box.bottom - 4 ? 'below' as const : 'in' as const
+  return { edge, at: (top - box.top + scroller.scrollTop) / scroller.scrollHeight }
 }
 
 onMounted(() => {
@@ -95,15 +114,16 @@ onMounted(() => {
         keymap.of([...yUndoManagerKeymap, ...defaultKeymap, indentWithTab]),
         yCollab(ytext, awareness, { undoManager }), authors,
         editable.of(EditorView.editable.of(props.editable)),
-        EditorView.updateListener.of(u => { if (u.docChanged && u.transactions.some(tr => tr.isUserEvent('input') || tr.isUserEvent('delete'))) typedAt = Date.now(); if (u.selectionSet || u.docChanged) sayWhere() }),
+        EditorView.updateListener.of(u => { if (u.docChanged && u.transactions.some(tr => tr.isUserEvent('input') || tr.isUserEvent('delete'))) typedAt = Date.now(); if (u.selectionSet || u.docChanged || u.focusChanged) sayWhere() }),
         EditorView.contentAttributes.of({ 'data-testid': 'document-code' }),
       ],
     }),
   })
   presence?.goTo(goTo)
+  presence?.locate(locate)
   mirrorCarets(awareness, others.value, user)
 })
-onBeforeUnmount(() => { presence?.goTo(null); presence?.report(null); view?.destroy(); view = null; awareness.destroy() })
+onBeforeUnmount(() => { presence?.goTo(null); presence?.locate(null); presence?.report(null); view?.destroy(); view = null; awareness.destroy() })
 watch(() => props.editable, on => view?.dispatch({ effects: editable.reconfigure(EditorView.editable.of(on)) }))
 </script>
 <template>

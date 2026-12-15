@@ -73,17 +73,28 @@ const others = computed(() => othersOn(props.threadId, props.tab, store.meId))
 watch(others, entries => mirrorCarets(awareness, entries, user), { deep: true })
 
 // ---- following someone: to their caret ----
-function goTo(position: Record<string, unknown>): boolean {
+/** Where someone's caret is on screen, and the scroller it's in. */
+function caretBox(position: Record<string, unknown>) {
   const cursor = position.cursor as { head?: unknown } | undefined
-  if (!view || !cursor?.head) return false
+  if (!view || view.isDestroyed || !cursor?.head) return null
   const ystate = ySyncPluginKey.getState(view.state)
+  if (!ystate?.binding) return null
   const pos = relativePositionToAbsolutePosition(props.shared.doc, type, Y.createRelativePositionFromJSON(cursor.head), ystate.binding.mapping)
-  if (pos == null) return false
   const scroller = view.dom.closest('[data-doc-scroller]') as HTMLElement | null
-  if (!scroller) return false
-  const at = view.coordsAtPos(Math.min(pos, view.state.doc.content.size)), box = scroller.getBoundingClientRect()
-  if (at.top < box.top + 70 || at.bottom > box.bottom - 60) scroller.scrollTo({ top: scroller.scrollTop + (at.top - box.top) - box.height * 0.38, behavior: 'smooth' })
+  if (pos == null || !scroller) return null
+  return { at: view.coordsAtPos(Math.min(pos, view.state.doc.content.size)), scroller, box: scroller.getBoundingClientRect() }
+}
+function goTo(position: Record<string, unknown>): boolean {
+  const c = caretBox(position)
+  if (!c) return false
+  if (c.at.top < c.box.top + 70 || c.at.bottom > c.box.bottom - 60) c.scroller.scrollTo({ top: c.scroller.scrollTop + (c.at.top - c.box.top) - c.box.height * 0.38, behavior: 'smooth' })
   return true
+}
+function locate(position: Record<string, unknown>) {
+  const c = caretBox(position)
+  if (!c) return null
+  const edge = c.at.bottom < c.box.top + 4 ? 'above' as const : c.at.top > c.box.bottom - 4 ? 'below' as const : 'in' as const
+  return { edge, at: (c.at.top - c.box.top + c.scroller.scrollTop) / c.scroller.scrollHeight }
 }
 
 function refreshActive() {
@@ -115,9 +126,10 @@ onMounted(() => {
     },
   })
   presence?.goTo(goTo)
+  presence?.locate(locate)
   mirrorCarets(awareness, others.value, user)
 })
-onBeforeUnmount(() => { clearInterval(quiet); presence?.goTo(null); presence?.report(null); view?.destroy(); view = null; awareness.destroy() })
+onBeforeUnmount(() => { clearInterval(quiet); presence?.goTo(null); presence?.locate(null); presence?.report(null); view?.destroy(); view = null; awareness.destroy() })
 watch(() => props.editable, () => view?.setProps({ editable: () => props.editable }))
 
 // ---- the toolbar ----
