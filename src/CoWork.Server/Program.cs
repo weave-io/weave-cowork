@@ -20,6 +20,7 @@ builder.Services.AddSingleton(db);
 builder.Services.AddSingleton<Realtime>();
 builder.Services.AddSingleton(CoWork.Contracts.BuildVersion.Of(typeof(Program).Assembly));   // which version this server is (Hosting)
 builder.Services.AddSingleton<VoicePresence>();
+builder.Services.AddSingleton<CanvasPresence>();
 builder.Services.AddSingleton(VoiceOptions.From(builder.Configuration));
 builder.Services.AddSingleton<IInlineProjection, DirectoryProjection>();        // projections run in this order, inside the transaction that appended the event
 builder.Services.AddSingleton<IInlineProjection, ProjectProjection>();

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using CoWork.Contracts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
@@ -14,7 +15,9 @@ public sealed class AppHub : Hub
     private readonly VoicePresence _voice;
     private readonly VoiceOptions _vo;
     private readonly IEventStore _store;
-    public AppHub(Realtime rt, Db db, VoicePresence voice, VoiceOptions vo, IEventStore store) { _rt = rt; _db = db; _voice = voice; _vo = vo; _store = store; }
+    private readonly CanvasPresence _presence;
+    public AppHub(Realtime rt, Db db, VoicePresence voice, VoiceOptions vo, IEventStore store, CanvasPresence presence)
+    { _rt = rt; _db = db; _voice = voice; _vo = vo; _store = store; _presence = presence; }
 
     /// <summary>The most events one catch-up replays; further behind than that, the browser reloads what it shows.</summary>
     public const int MaxCatchUp = 5000;
@@ -60,6 +63,7 @@ public sealed class AppHub : Hub
     {
         _rt.Disconnected(MemberId(Context.User!), Context.ConnectionId);
         await Announce(_voice.Leave(Context.ConnectionId));
+        await AnnouncePresence(_presence.Leave(Context.ConnectionId));
         await base.OnDisconnectedAsync(exception);
     }
 
@@ -79,6 +83,49 @@ public sealed class AppHub : Hub
 
     private Task Announce(IEnumerable<long> channels) =>
         Task.WhenAll(channels.Select(ch => _rt.ToChannel(ch, "voice-presence", new { channelId = ch, memberIds = _voice.Members(ch) })));
+
+    // ---- presence in a thread's canvases (writing together, slice 1): in memory, never recorded ----
+
+    /// <summary>Who is in a thread's canvases now, for a canvas host that opens. Refused unless the caller sees the thread.</summary>
+    public object Presence(long threadId)
+    {
+        using var c = _db.Open();
+        if (CanvasPresence.Place(c, threadId, MemberId(Context.User!), null) is null) throw new HubException("You can't see that thread.");
+        return _presence.Payload(threadId);
+    }
+
+    /// <summary>The browser says where its person is in a thread's canvases: the tab (<c>kind:id</c>; null when they close the canvas), where
+    /// in it (what the kind reports; at most 4 KB), and whom they follow. Everyone who sees the thread hears it. Refused unless the caller sees
+    /// the thread and the tab is one of its canvases.</summary>
+    public async Task Where(long threadId, string? tab, JsonElement? position, long? following)
+    {
+        if (tab is null) { await AnnouncePresence(_presence.Leave(Context.ConnectionId)); return; }
+        if (!CanvasPresence.IsTab(tab)) throw new HubException("That isn't a canvas.");
+        if (position is { } p && p.ValueKind != JsonValueKind.Null && p.GetRawText().Length > CanvasPresence.MaxPosition) throw new HubException("That position is too big.");
+        var me = MemberId(Context.User!);
+        long channel;
+        using (var c = _db.Open())
+        {
+            var place = CanvasPresence.Place(c, threadId, me, tab) ?? throw new HubException("You can't see that thread.");
+            if (!place.TabInThread) throw new HubException("That canvas isn't in this thread.");
+            channel = place.Channel;
+        }
+        var at = position is { ValueKind: not JsonValueKind.Null and not JsonValueKind.Undefined } ? position : null;
+        await AnnouncePresence(_presence.Where(Context.ConnectionId, me, threadId, channel, tab, at, following == me ? null : following));
+    }
+
+    /// <summary>"Bring everyone here": asks the people in a thread's canvases to follow the caller (<paramref name="on"/>), or lets them go.
+    /// Each can stop at any time. Agents aren't asked: they have no browser.</summary>
+    public async Task FollowMe(long threadId, bool on)
+    {
+        var me = MemberId(Context.User!);
+        using (var c = _db.Open())
+            if (CanvasPresence.Place(c, threadId, me, null) is null) throw new HubException("You can't see that thread.");
+        await Clients.Clients(_presence.SourcesIn(threadId, me)).SendAsync("follow-me", new { threadId, memberId = me, on });
+    }
+
+    private Task AnnouncePresence(IEnumerable<(long Thread, long Channel)> threads) =>
+        Task.WhenAll(threads.Distinct().Select(t => _rt.ToChannel(t.Channel, "canvas-presence", _presence.Payload(t.Thread))));
 
     /// <summary>Ask to hear a channel. Refused unless the caller may see it.</summary>
     public async Task Subscribe(long channelId)
