@@ -11,15 +11,16 @@ import { confirmAction } from '@/components/ui/confirm'
 
 // An agent's page › Where it runs: a team agent's harness and sandbox image, and for admins the pools and how many of its sandboxes run now; a
 // personal agent's machine, harness command and agent folder, and Disconnect for its owner or an admin (its runner's token stops working).
-interface Pool { id: number; name: string; online: boolean; sandboxes: { agent: string; state: string }[] }
+interface Pool { id: number; name: string; online: boolean; enrolled: boolean; sandboxes: { agent: string; state: string }[] }
 const props = defineProps<{ agent: Member }>()
 const router = useRouter()
 const team = computed(() => props.agent.placement === 'pool')
 const owner = computed(() => memberById(props.agent.ownerId ?? 0)?.displayName ?? 'its owner')
 const mayAdmin = computed(() => store.isAdmin || props.agent.ownerId === store.meId)
 const command = computed(() => (props.agent.harnessCommand ?? []).map(a => /\s/.test(a) ? `"${a}"` : a).join(' '))
+// the pools that have connected, as its boundary counts them
 const pools = ref<Pool[] | null>(null), error = ref('')
-async function load() { if (team.value && store.isAdmin) { try { pools.value = (await get('/where')).pools } catch { /* the row stays out */ } } }
+async function load() { if (team.value && store.isAdmin) { try { pools.value = ((await get('/where')).pools as Pool[]).filter(p => p.enrolled) } catch { /* the row stays out */ } } }
 onMounted(load)
 watch(() => store.viewsVersion, load)
 const running = computed(() => (pools.value ?? []).flatMap(p => p.sandboxes).filter(s => s.agent === props.agent.handle && ['starting', 'resuming', 'running', 'suspending'].includes(s.state)).length)
@@ -41,7 +42,7 @@ async function disconnect() {
           <span class="k">Pools</span>
           <span class="flex flex-wrap items-center gap-1.5" data-testid="agent-pools">
             <span v-for="p in pools" :key="p.id" class="chip" :class="p.online ? 'ok' : 'warn'"><StatusDot :state="p.online ? 'online' : 'offline'" />{{ p.name }}</span>
-            <span v-if="!pools.length" class="text-muted">None yet.</span>
+            <span v-if="!pools.length" class="text-muted">None connected yet.</span>
             <button type="button" class="lnk" data-testid="agent-where-agents-run" @click="router.push('/settings/where-agents-run')">Where agents run</button>
           </span>
           <span class="k">Sandboxes now</span><span data-testid="agent-sandboxes">{{ running }} running</span>

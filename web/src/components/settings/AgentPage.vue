@@ -48,10 +48,8 @@ const crumb = { label: 'Agents', path: '/settings/agents' }
         <MemberAvatar :member="agent" size="lg" status />
         <div class="min-w-0">
           <h1 class="m-0 flex flex-wrap items-center gap-2 text-[19px] font-[650] tracking-[-0.01em]">@{{ agent.handle }} <AgentBadge /></h1>
-          <p class="m-0 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted" data-testid="agent-kind">
-            <span>{{ team ? 'Team agent' : `${owner}'s personal agent` }}</span><template v-if="agent.about"><span aria-hidden="true">·</span><span>{{ agent.about }}</span></template>
-            <span aria-hidden="true">·</span><span class="inline-flex items-center gap-1"><StatusDot :state="agent.online ? 'online' : 'offline'" />{{ state }}</span>
-          </p>
+          <p class="m-0 text-[13px] text-muted" data-testid="agent-kind">{{ team ? 'Team agent' : `${owner}'s personal agent` }}<template v-if="agent.about"> · {{ agent.about }}</template> ·
+            <span class="inline-flex items-center gap-1 align-middle"><StatusDot :state="agent.online ? 'online' : 'offline'" />{{ state }}</span></p>
         </div>
       </div>
       <ErrorNote v-if="error" :message="error" class="mb-3" />

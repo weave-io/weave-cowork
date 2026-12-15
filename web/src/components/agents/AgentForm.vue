@@ -36,7 +36,7 @@ async function save() {
 </script>
 <template>
   <form v-if="loaded" data-testid="agent-form" @submit.prevent="save">
-    <p class="mt-0 text-[13px] text-muted">Changes apply to new threads. Threads that already have a session keep the settings they started with.</p>
+    <p class="mt-0 mb-3 text-[13px] text-muted">Changes apply to new threads. Threads that already have a session keep the settings they started with.</p>
     <Field name="displayName" label="Display name" v-model="displayName" />
     <Field name="about" label="About" v-model="about" />
     <Field name="instructions" label="Instructions" v-model="instructions" textarea />

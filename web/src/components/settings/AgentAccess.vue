@@ -74,7 +74,7 @@ async function enable(projectId: number) {
     <section v-for="p in projects ?? []" :key="p.id" class="pcard" :data-project="p.name" data-enabled="true" :aria-label="p.name">
       <div class="hd"><Folder :size="16" aria-hidden="true" /><b>{{ p.name }}</b><span class="chip ok">enabled</span>
         <span v-if="p.leads.length" class="text-xs text-muted">{{ p.leads.join(', ') }} {{ p.leads.length === 1 ? 'leads' : 'lead' }}</span>
-        <Button v-if="mayOpen(p.id)" size="sm" variant="ghost" class="ml-auto" data-testid="agent-project-settings" @click="router.push(projectSettingsPath(p.id))">Project settings</Button></div>
+        <button v-if="mayOpen(p.id)" type="button" class="lnk ml-auto" data-testid="agent-project-settings" @click="router.push(projectSettingsPath(p.id))">Project settings</button></div>
       <div class="bd pt-3 pb-3"><AgentBoundary :boundary="p.boundary" /></div>
     </section>
     <section v-for="p in projects ? notIn : []" :key="p.id" class="pcard off" :data-project="p.name" data-enabled="false" :aria-label="p.name">
@@ -93,6 +93,8 @@ async function enable(projectId: number) {
 .pcard.off .hd { border-bottom: 0; }
 .chip { display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 500; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--muted); white-space: nowrap; }
 .chip.ok { background: color-mix(in srgb, var(--running) 14%, transparent); color: var(--running-text); }
+.lnk { border: 0; background: none; padding: 0; color: var(--muted); font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.lnk:hover { color: var(--text); }
 .perm { display: grid; grid-template-columns: 24px 140px 1fr; gap: 4px 10px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 13px; align-items: start; }
 .perm:first-child { border-top: 0; }
 .perm .i { color: var(--muted); margin-top: 3px; }
