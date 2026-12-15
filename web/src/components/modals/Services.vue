@@ -39,6 +39,11 @@ const preset = computed(() => d.value?.presets.find(p => p.id === form.value.pre
 const textChannels = computed(() => store.channels.filter(c => c.kind === 'text'))
 const author = (s: Service): ServiceAuthor => ({ id: s.id, kind: 'service', displayName: s.name, removed: false, channelIds: s.channelIds })
 const hash = (names: string[]) => names.map(n => `#${n}`).join(', ')
+// the presets are the server's data (no issuer is named in the web app): "GitHub Actions, …, or any OIDC issuer"
+const presetNames = computed(() => {
+  const names = (d.value?.presets ?? []).map(p => /^(A|Any) /.test(p.name) ? p.name[0].toLowerCase() + p.name.slice(1) : p.name)
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')}, or ${names[names.length - 1]}` : names.join('')
+})
 // what goes in the job: the preset's example, with this service's first channel and audience
 const job = (s: Service) => (d.value?.presets.find(p => p.id === s.preset)?.job ?? '').replaceAll('{channel}', s.channels[0] ?? 'deploys').replaceAll('{audience}', s.audience)
 // "run 8813 · main · deploy.yml": what a sign-in's token said about its job
@@ -124,7 +129,7 @@ const description = computed(() => step.value === 'list'
             <span v-if="said(r)" class="block text-muted">{{ said(r) }}</span></span>
         </div>
       </section>
-      <p class="note-line"><Shield :size="14" class="shrink-0" aria-hidden="true" /><span>Presets are GitHub Actions, GitLab CI, Forgejo Actions, a Kubernetes service account, or any OIDC issuer. A pull request's run carries its own ref, so a service that matches a branch never trusts one.</span></p>
+      <p class="note-line"><Shield :size="14" class="shrink-0" aria-hidden="true" /><span>Presets: {{ presetNames }}. A pull request's run carries its own ref, so a service that matches a branch never trusts one.</span></p>
     </template>
 
     <form v-if="d && step === 'edit'" data-testid="service-form" @submit.prevent="save">
