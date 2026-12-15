@@ -1,5 +1,6 @@
 // Decided with the user on 14 December 2026 (all eleven recommendations in mockups/cowork/writing-together-plan.html; the
-// prototype is mockups/cowork/writing-together.html). Built so far: presence and follow (now in the model, contexts/artifacts.c4 and cowork.c4).
+// prototype is mockups/cowork/writing-together.html). Built so far, now in the model (contexts/artifacts.c4, cowork.c4): presence and follow; shared
+// state, the Document kind (from CoWork and from artifacts), its editors and named versions.
 // A diff changes nothing until it is applied: apply it part by part in the pull requests that build it.
 // Its board is docs/architecture/event-model/writing-together.html; the idea is ideas/writing-together/.
 // The words (document, source, presence, follow, suggestion, shared state) are settled in AGENTS.md. Event names below are proposed.
@@ -23,18 +24,7 @@ diff writingTogether 'Writing together: documents with presence and follow' {
   '''
 
   add {
-    extend cowork.artifacts {
-      documents = part 'Documents' {
-        #proposed
-        description 'the Document kind’s streams, canvas-{id} as for any canvas: its shared state, suggestions, named versions and its source'
-        sharedState = part 'Shared state' {
-          #proposed
-          description 'a canvas kind that declares its state shared gets a CRDT document (Yjs) instead of a JSON Patch with an expected version: the server relays each browser’s and agent’s changes to the others at once, and reads, applies and compacts them with Yjs’s Rust core through YDotNet'
-        }
-        editDocument = part 'Edit document' {
-          #proposed #command
-          description 'a batch of one author’s changes, at most every 2 s while they type and when they leave; a change is accepted whatever the state (that’s what a CRDT is for), so it refuses only someone who may not see the thread or a document that’s closed or read only'
-        }
+    extend cowork.artifacts.documents {
         suggestChange = part 'Suggest change' {
           #proposed #command
           description 'an agent’s change (or a person’s, in suggesting mode): the text to change named by a quote with what’s around it, never an offset; unless a person let that agent write directly in this document'
@@ -42,10 +32,6 @@ diff writingTogether 'Writing together: documents with presence and follow' {
         decideSuggestion = part 'Accept or reject suggestion' {
           #proposed #command
           description 'anyone who may edit the document; accepting applies it as an edit by the agent, accepted by the person'
-        }
-        nameVersion = part 'Name version' {
-          #proposed #command
-          description 'a version someone can go back to and link in the thread; for an artifact’s document, it is the artifact’s next version'
         }
         writeBack = part 'Write back to source' {
           #proposed #command
@@ -55,10 +41,6 @@ diff writingTogether 'Writing together: documents with presence and follow' {
           #proposed #command
           description 'the source moved: a new commit on the branch, an issue edited in its own app; recorded once per new revision'
         }
-        documentText = part 'Document text' {
-          #proposed #projection
-          description 'per document: its text (Markdown for rich text), who wrote what, open suggestions, named versions; for the canvas’s card, the search index and cowork_doc_read'
-        }
         behindSource = part 'Documents behind their source' {
           #proposed #projection
           description 'open documents from outside, the revision each was opened or last written back at, and any newer one seen: the canvas’s "Changed in Linear at 11:05"'
@@ -67,21 +49,6 @@ diff writingTogether 'Writing together: documents with presence and follow' {
           #proposed #automation
           description 'whenever a document from outside is open, ask its connection for the source’s revision (every 30 s, or on its webhook), producing Note outside change'
         }
-      }
-    }
-
-    extend cowork.artifacts.canvasRegistry.builtinKinds {
-      documentKind = part 'Document kind' {
-        #proposed
-        description 'a built-in kind with shared state: rich text that reads and writes Markdown, and code in its language, one editor per file type; its input names its source: CoWork, an artifact’s version, a repository file on a branch, an issue through a connection. A Word file or a Google Doc stays read only (decisions 7 and 8)'
-      }
-    }
-
-    extend cowork.web.canvas {
-      documentEditors = part 'Document editors' {
-        #proposed
-        description 'rich text (ProseMirror) and code (CodeMirror 6), each bound to the shared state with Yjs, showing others’ carets and selections in their colours, suggestions, and who wrote what'
-      }
     }
 
     extend cowork.tools {
@@ -95,19 +62,10 @@ diff writingTogether 'Writing together: documents with presence and follow' {
       }
     }
 
-    cowork.web.canvas.canvasHost -[contract]-> cowork.conversation.live.appHub 'shared state (proposed)' {
-      technology 'SignalR /hubs/app: OpenDocument(canvasId), Edit(canvasId, update); server → browser: canvas-update'
-      description 'Every call checks that the person sees the thread. An update is a Yjs update, relayed at once to the others who see the thread.'
-    }
-    cowork.conversation.live.appHub -> cowork.artifacts.documents.editDocument 'Edit document, batched'
-    cowork.artifacts.documents.editDocument -> cowork.artifacts.documents.sharedState 'merges, relays at once'
-    cowork.artifacts.documents.editDocument -> cowork.events 'DocumentEdited, in canvas-{id}'
     cowork.artifacts.documents.suggestChange -> cowork.events 'SuggestionMade'
     cowork.artifacts.documents.decideSuggestion -> cowork.events 'SuggestionAccepted (and DocumentEdited), SuggestionRejected'
-    cowork.artifacts.documents.nameVersion -> cowork.events 'DocumentVersionNamed'
     cowork.artifacts.documents.writeBack -> cowork.events 'DocumentWrittenBack, WriteBackFailed'
     cowork.artifacts.documents.noteOutsideChange -> cowork.events 'SourceChanged'
-    cowork.events.inlineProjections -> cowork.artifacts.documents.documentText 'CanvasOpened, DocumentEdited, Suggestion…, DocumentVersionNamed'
     cowork.events.inlineProjections -> cowork.artifacts.documents.behindSource 'CanvasOpened, SourceChanged, DocumentWrittenBack'
     cowork.artifacts.documents.checkSources -> cowork.artifacts.documents.behindSource 'reads: open documents from outside'
     cowork.artifacts.documents.checkSources -> cowork.artifacts.documents.noteOutsideChange 'a newer revision'
@@ -117,9 +75,6 @@ diff writingTogether 'Writing together: documents with presence and follow' {
     cowork.artifacts.documents.writeBack -> cowork.connections.broker 'a write credential for the repository, for a commit'
     cowork.artifacts.documents.writeBack -> repoHost 'commits to the branch, naming every editor (Co-authored-by)'
     cowork.artifacts.documents.writeBack -> cowork.connections.access.standing 'may this project write there?'
-    cowork.artifacts.canvasRegistry.builtinKinds.documentKind -> cowork.artifacts.documents.sharedState 'its state is shared'
-    cowork.web.canvas.documentEditors -> cowork.web.canvas.canvasHost 'Yjs updates and carets'
-    cowork.web.canvas.kindRegistry -> cowork.web.canvas.documentEditors 'the Document kind, by file type'
     cowork.tools.docReadTool -> cowork.artifacts.documents.documentText 'reads'
     cowork.tools.docEditTool -> cowork.artifacts.documents.suggestChange 'Suggest change'
     cowork.tools.docEditTool -> cowork.artifacts.documents.editDocument 'Edit document, when a person let it'
@@ -180,7 +135,7 @@ views {
     include
       cowork.artifacts.presence,
       cowork.artifacts.documents.*,
-      cowork.artifacts.canvasRegistry.builtinKinds.documentKind,
+      cowork.artifacts.canvasRegistry.builtinKinds,
       cowork.web.canvas.*,
       cowork.web.packageFrame.canvasSdk,
       cowork.conversation.live.appHub,

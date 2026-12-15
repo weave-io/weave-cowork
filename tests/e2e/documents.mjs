@@ -1,0 +1,193 @@
+// Documents written together, end to end (writing together, slice 1): three people signed in through Dex, a real runner and the scripted
+// harness (scripted_canvas_agent.py, no model).
+// The demo: Alex sets up Lumen Labs and researcher; Rosa and Sam join → researcher shows the split payments spec (a markdown artifact) in
+// Alex's thread → Rosa opens it as a document ("Open a document", from this thread): it opens by itself for Alex, who started the thread, and
+// Sam opens its card → Rosa types in "Who pays what" and Sam in "Rounding": each sees the other's words at once, and Alex sees both carets with
+// their names → "Show who wrote what" tints their words in their colours → Alex follows Rosa to her caret → Rosa saves it as the artifact's
+// version 2, "Ready for review": the artifact's card says v2, and the document's picker lists it, read-only → Sam opens a code document,
+// split.ts, and Rosa writes in it with him → a phone. Screenshots dark and light, and a recording of Alex's view.
+//   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/documents.mjs
+//   PORT (default 5886), SHOTS_DIR (default docs/screens/writing-together/), VIDEO_DIR (set: Alex's view is recorded there as documents.webm),
+//   COWORK_CONFIGURATION (default Debug); build web/ and the server and runner first.
+import { launch, person, expect, ok, setUp, ssoJoin, newAgent } from '../live/lib.mjs'
+import { scratch, REPO, toFullView } from './scratch.mjs'
+import { mkdirSync, renameSync, readdirSync } from 'node:fs'
+
+const cw = scratch('documents', 5886)
+const { BASE } = cw
+const SHOTS = (process.env.SHOTS_DIR ?? `${REPO}/docs/screens/writing-together/`).replace(/\/?$/, '/')
+const VIDEO = process.env.VIDEO_DIR
+const HARNESS = 'scripted-canvas-agent'
+mkdirSync(SHOTS, { recursive: true })
+const clean = (t) => (t ?? '').replace(/\s+/g, ' ').trim()
+
+const browser = await launch()
+const A = await person(browser, VIDEO ? { recordVideo: { dir: VIDEO, size: { width: 1440, height: 860 } } } : {})
+const R = await person(browser), S = await person(browser)
+const a = A.page, r = R.page, s = S.page
+
+const threadView = '[data-testid=thread-view]'
+const canvas = '[data-testid=canvas]'
+const rich = `${canvas} [data-testid=document-rich]`
+const code = `${canvas} [data-testid=document-code]`
+const answered = (p, words) => p.waitForSelector(`${threadView} [data-post]:has-text("${words}")`, { timeout: 60000 })
+const published = (thread) => cw.sql(`select data from events where type='ArtifactPublished' and stream_id='thread-${thread}' order by position`).map(([d]) => JSON.parse(d))
+const shot = (p, name) => p.screenshot({ path: `${SHOTS}${name}.png` })
+const idOf = (handle) => cw.sql(`select id from members where handle='${handle}'`)[0][0]
+const pause = (p, ms) => p.waitForTimeout(ms)       // only to let a recording show a move; nothing waits on it
+/** Puts the caret at the end of the paragraph that has `words`, and types `text` there, as a person does. */
+async function typeAfter(p, words, text) {
+  const para = p.locator(`${rich} p:has-text("${words}")`)
+  await para.click()
+  // the end of the paragraph, not of the line the click landed on (End goes to the end of a wrapped line)
+  await para.evaluate(el => { const last = el.lastChild; getSelection().collapse(last, last.nodeType === Node.TEXT_NODE ? last.length : last.childNodes.length) })
+  await p.waitForTimeout(50)
+  await p.keyboard.type(text, { delay: 25 })
+}
+const caretOf = (p, name) => p.waitForSelector(`${canvas} .doc-caret-flag:text-is("${name}"), ${canvas} .cm-ySelectionInfo:text-is("${name}")`)
+
+let passed = false
+try {
+  await cw.startServer()
+
+  // --- Alex sets up Lumen Labs, #checkout-app and researcher; Rosa and Sam join ---
+  await a.goto(BASE)
+  await setUp(a, 'alex', 'Alex')
+  await a.click('[data-testid=create-channel]'); await a.fill('[name=name]', 'checkout-app'); await a.fill('[name=topic]', 'Cart, payment and order confirmation'); await a.click('button:has-text("Create channel")')
+  await a.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")')
+  for (const [p, handle, name] of [[r, 'rosa', 'Rosa'], [s, 'sam', 'Sam']]) {
+    const invite = await a.evaluate(async () => (await (await fetch('/api/invites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json()).code)
+    await p.goto(`${BASE}/invite/${invite}`)
+    await ssoJoin(p, handle, name)
+    await p.waitForSelector('[data-channel=checkout-app]')
+  }
+  await newAgent(a, {
+    kind: 'personal', handle: 'researcher', about: 'Researches and writes specs', harness: HARNESS, folder: `${cw.DIR}/agent`, channels: ['checkout-app'],
+    instructions: 'You are researcher, on the Lumen Labs checkout app.',
+    connect: async command => { cw.startRunner(command.split(' ').at(-1), { harness: [HARNESS, 'tests/e2e/scripted_canvas_agent.py'], host: 'build-01' }) },
+  })
+  await a.waitForSelector('[data-agent=researcher]:has-text("online")')
+  ok('Alex, Rosa and Sam are in #checkout-app; researcher runs on a real runner with the scripted harness')
+
+  // --- the spec, as researcher's artifact; Rosa opens it as a document ---
+  await a.click('[data-channel=checkout-app]')
+  await a.fill('[data-testid=composer]', '@researcher Draft the split payments spec, and we\'ll finish it together (canvas:show-spec)')
+  await a.keyboard.press('Enter')
+  await toFullView(a)
+  const [, channel, thread] = /\/c\/(\d+)\/threads\/(\d+)/.exec(new URL(a.url()).pathname)
+  await answered(a, 'The spec is beside the thread')
+  const spec = published(thread)[0]
+  for (const p of [r, s]) { await p.goto(`${BASE}/c/${channel}/threads/${thread}`); await p.waitForSelector(threadView) }
+  await r.click(`${threadView} [data-testid=thread-more]`)
+  await r.click('[data-testid=open-a-document]')
+  await r.click(`[data-testid=open-document-artifact][data-artifact="${spec.artifactId}"]`)
+  await shot(r, 'document-open-dark')
+  await r.click('[data-testid=open-document-open]')
+  await r.waitForSelector(`${rich} h1:has-text("Split payments")`)
+  const doc = cw.sql(`select id from canvases where thread_id=${thread} and kind='document'`)[0][0]
+  expect(clean(await r.textContent(`${canvas} [data-testid=canvas-byline]`)) === 'from split-payments.md v1',
+    `Rosa opens split-payments.md v1 as a document (canvas ${doc}): the spec's text, "from split-payments.md v1"`)
+  await a.waitForSelector(`${canvas}[data-canvas="${doc}"] ${'[data-testid=document-rich]'} h1:has-text("Split payments")`)
+  ok('it opens by itself for Alex, who started the thread')
+  await s.click(`${threadView} [data-testid=canvas-card][data-canvas="${doc}"] [data-testid=canvas-card-open]`)
+  await s.waitForSelector(`${rich} h1:has-text("Split payments")`)
+  ok('Sam opens its card')
+
+  // --- Rosa and Sam write at once; everyone sees it, and the carets ---
+  await typeAfter(r, 'The buyer types the amount', ' Each card shows its share beside its form.')
+  await s.waitForSelector(`${rich} p:has-text("Each card shows its share beside its form.")`)
+  ok('Rosa types in "Who pays what": Sam sees her words as she types')
+  await typeAfter(s, 'one cent has to go somewhere', ' The cent goes on the card with the larger share.')
+  await r.waitForSelector(`${rich} p:has-text("The cent goes on the card with the larger share.")`)
+  ok('Sam types in "Rounding" at the same time: Rosa sees his')
+  await a.waitForSelector(`${rich} p:has-text("Each card shows its share")`)
+  await a.waitForSelector(`${rich} p:has-text("The cent goes on the card")`)
+  await caretOf(a, 'Rosa'); await caretOf(a, 'Sam')
+  ok('Alex sees both changes, and Rosa\'s and Sam\'s carets with their names')
+  await pause(a, 800)
+  await shot(a, 'document-carets-dark')
+
+  // --- who wrote what ---
+  await a.click(`${canvas} [data-testid=canvas-more]`)
+  await a.click('[data-testid=document-authors]')
+  const [rosa, sam] = [idOf('rosa'), idOf('sam')]
+  await a.waitForSelector(`${rich} .doc-author[data-author="${rosa}"]`)
+  await a.waitForSelector(`${rich} .doc-author[data-author="${sam}"]`)
+  expect(clean(await a.textContent(`${rich} .doc-author[data-author="${rosa}"]`)).includes('Each card shows its share'),
+    '"Show who wrote what": Rosa\'s words tinted in her colour, Sam\'s in his')
+  await pause(a, 800)
+  await shot(a, 'document-who-wrote-what-dark')
+  await a.click(`${canvas} [data-testid=canvas-more]`)
+  await a.click('[data-testid=document-authors]')
+
+  // --- Alex follows Rosa to her caret ---
+  await a.click(`${canvas} [data-testid=canvas-face][data-member="${rosa}"]`)
+  await a.waitForSelector(`${canvas} [data-testid=canvas-followbar-text]:has-text("Following Rosa")`)
+  await typeAfter(r, 'newest card first', ' A refund never splits a cent.')
+  await a.waitForSelector(`${canvas} [data-testid=canvas-followbar-text]:has-text("in “Refunds”")`)
+  const inView = await a.$eval(`${rich} p:has-text("A refund never splits a cent.")`, el => { const b = el.getBoundingClientRect(), s = el.closest('[data-doc-scroller]').getBoundingClientRect(); return b.top >= s.top && b.bottom <= s.bottom })
+  expect(inView, `Alex follows Rosa: "${clean(await a.textContent(`${canvas} [data-testid=canvas-followbar-text]`))}", and her caret in "Refunds" is in his view`)
+  await pause(a, 1000)
+  await shot(a, 'document-following-dark')
+  await a.keyboard.press('Escape')
+
+  // --- Rosa saves it as the artifact's version 2 ---
+  await r.click(`${canvas} [data-testid=document-name-version]`)
+  await r.fill('[data-testid=document-version-name]', 'Ready for review')
+  await r.click('[data-testid=document-version-save]')
+  await r.waitForSelector('[data-testid=toast]:has-text("Saved v2 of split-payments.md")')
+  await a.waitForSelector(`${threadView} [data-testid=artifact-meta]:has-text("v2")`)
+  await r.waitForSelector(`${canvas} [data-testid=canvas-byline]:has-text("split-payments.md · saved as v2")`)
+  expect(published(thread).at(-1)?.version === 2, 'Rosa saves it, "Ready for review": the artifact\'s version 2, by Rosa; its card says v2, and the document "split-payments.md · saved as v2"')
+  await a.selectOption(`${canvas} [data-testid=canvas-version]`, '1')
+  await a.waitForSelector(`${canvas} [data-testid=document-named]`)
+  expect(clean(await a.textContent(`${canvas} [data-testid=document-text]`)).includes('Each card shows its share'), 'the document\'s picker lists v1, "Ready for review": read-only, as it was saved')
+  await shot(a, 'document-named-version-dark')
+  await a.selectOption(`${canvas} [data-testid=canvas-version]`, '0')
+
+  // --- a code document ---
+  await s.click(`${canvas} [data-testid=canvas-open-document]`)
+  await s.click('[data-testid=open-document-code]')
+  await s.fill('[data-testid=open-document-file]', 'split.ts')
+  await s.click('[data-testid=open-document-open]')
+  await s.waitForSelector(code)
+  await s.click(code)
+  await s.keyboard.type('export function split(total: number, first: number) {\n  return [first, total - first]\n', { delay: 15 })
+  const ts = cw.sql(`select id from canvases where thread_id=${thread} and kind='document' and id<>${doc}`)[0][0]
+  await r.click(`${threadView} [data-testid=canvas-card][data-canvas="${ts}"] [data-testid=canvas-card-open]`)
+  await r.waitForSelector(`${code}:has-text("export function split")`)
+  await r.click(`${code} .cm-line:has-text("return")`)
+  await r.keyboard.press('End')
+  await r.keyboard.type(' // the cent goes first', { delay: 20 })
+  await s.waitForSelector(`${code}:has-text("the cent goes first")`)
+  ok('Sam opens split.ts as a code document and writes it; Rosa opens its card and writes in it with him')
+  await pause(s, 800)
+  await shot(s, 'document-code-dark')
+
+  // --- light, and a phone ---
+  await s.evaluate(t => localStorage.setItem('weave:theme', t), 'light')
+  await s.setViewportSize({ width: 390, height: 844 })
+  await s.goto(`${BASE}/c/${channel}/threads/${thread}?canvas=${doc}`)
+  await s.waitForSelector(`${canvas} [data-testid=document]`, { timeout: 40000 })
+  await s.waitForSelector(`${rich} h1:has-text("Split payments")`, { timeout: 40000 })
+  await pause(s, 600)
+  await shot(s, 'document-phone-light')
+  // split.ts opened by itself for Alex, who started the thread: back to the spec, in light
+  await a.evaluate(t => localStorage.setItem('weave:theme', t), 'light'); await a.goto(`${BASE}/c/${channel}/threads/${thread}?canvas=${doc}`)
+  await a.waitForSelector(`${rich} h1:has-text("Split payments")`)
+  await pause(a, 600)
+  await shot(a, 'document-light')
+  ok('the same in light, and on a phone')
+  passed = true
+} catch (e) {
+  console.log(e.message)
+  for (const [p, n] of [[a, 'alex'], [r, 'rosa'], [s, 'sam']]) await p.screenshot({ path: `${SHOTS}failed-${n}.png` }).catch(() => {})
+  console.log('server:\n' + cw.tail(cw.server, 40))
+} finally {
+  await A.ctx.close(); await R.ctx.close(); await S.ctx.close()
+  if (VIDEO) { const f = readdirSync(VIDEO).find(x => x.endsWith('.webm') && x !== 'documents.webm'); if (f) renameSync(`${VIDEO}/${f}`, `${VIDEO}/documents.webm`) }
+  await browser.close()
+  await cw.stop()
+}
+console.log(passed ? 'PASSED' : 'FAILED')
+process.exit(passed ? 0 : 1)
