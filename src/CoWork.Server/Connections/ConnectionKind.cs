@@ -76,8 +76,11 @@ public sealed record ToolCall(string Tool, System.Text.Json.Nodes.JsonObject Arg
 
 /// <summary>What a tool call touches, as its kind reads it: the resources it names as the call wrote them (a team's key, name or id; LUM from
 /// LUM-142), whether it writes, and whether it names something the kind can't place (an issue by its internal id), so it can't tell which
-/// resource it is in.</summary>
-public sealed record ToolCallScope(IReadOnlyList<string> Named, bool Writes, bool Unclear = false);
+/// resource it is in.
+/// <see cref="PlacedByService"/>: the kind can't tell from the call, and its connection service says which resources it touches (Place).
+/// <see cref="AlwaysAsks"/>: the tool asks whoever answers for the agent even where the project may use it (a connection service's tool
+/// declared with <c>asks</c>): only access allowed in this task lets it through.</summary>
+public sealed record ToolCallScope(IReadOnlyList<string> Named, bool Writes, bool Unclear = false, bool PlacedByService = false, bool AlwaysAsks = false);
 
 /// <summary>What a tool's result showed, after the gateway left out what the task may not read: the text, how many items were left out, and
 /// the resources a whole result was about when it was about one the task can't read (asking for it is then the answer).</summary>
