@@ -3,7 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Bookmark, Menu, Clock } from 'lucide-vue-next'
 import { get } from '../api'
-import { store, memberById, loadUnread } from '../store'
+import { store, memberById, loadUnread, channelLabel } from '../store'
 import { isPhone, navOpen } from '../layout'
 import type { Post } from '../types'
 import { dueLabel, presets, reminderDone, moveReminder, cancelReminder, toggleSaved, remind } from '../later'
@@ -47,7 +47,7 @@ const setBy = (r: Reminder) => r.setBy === store.meId ? 'set by you' : `set by $
           <div v-for="s in saved" :key="s.post.id" class="flex items-start gap-2.5 rounded-btn px-1 py-2 hover:bg-text/4" data-testid="later-saved">
             <MemberAvatar :member="memberById(s.post.authorId)" size="sm" />
             <div class="grid min-w-0 flex-1 gap-0.5">
-              <div class="flex items-center gap-1.5 text-[13px]"><b class="shrink-0 font-semibold whitespace-nowrap">{{ memberById(s.post.authorId)?.displayName }}</b><span class="truncate text-muted">in #{{ s.channelName }}</span></div>
+              <div class="flex items-center gap-1.5 text-[13px]"><b class="shrink-0 font-semibold whitespace-nowrap">{{ memberById(s.post.authorId)?.displayName }}</b><span class="truncate text-muted">in {{ channelLabel(s.post.channelId, s.channelName) }}</span></div>
               <div class="text-[13.5px] break-words text-muted">{{ excerpt(s.post.body) }}</div>
               <div class="mt-1 flex flex-wrap gap-1.5">
                 <Button size="sm" variant="outline" @click="go({ channelId: s.post.channelId, threadId: s.post.threadId, id: s.post.id })">Open</Button>
@@ -66,7 +66,7 @@ const setBy = (r: Reminder) => r.setBy === store.meId ? 'set by you' : `set by $
             <div class="grid min-w-0 flex-1 gap-0.5">
               <div class="flex flex-wrap items-center gap-1.5 text-[13px]">
                 <span class="rounded-[4px] px-1.5 text-[11px] leading-[18px] font-semibold" :class="r.due ? 'text-idle-text' : 'text-complete-text'" :style="{ background: `color-mix(in srgb, var(${r.due ? '--idle' : '--complete'}) 14%, transparent)` }">{{ r.due ? 'Due' : dueLabel(r.dueAt, new Date()) }}</span>
-                <b class="shrink-0 font-semibold whitespace-nowrap">{{ memberById(r.authorId)?.displayName }}</b><span class="truncate text-muted">in #{{ r.channelName }} · {{ setBy(r) }}</span>
+                <b class="shrink-0 font-semibold whitespace-nowrap">{{ memberById(r.authorId)?.displayName }}</b><span class="truncate text-muted">in {{ channelLabel(r.channelId, r.channelName) }} · {{ setBy(r) }}</span>
               </div>
               <div v-if="r.note" class="text-[13.5px]">{{ r.note }}</div>
               <div class="text-[13.5px] break-words text-muted">{{ r.excerpt }}</div>

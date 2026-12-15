@@ -7,6 +7,9 @@ model {
 
       posts = part 'Channels and posts' {
         description 'HTTP /api; every route checks Access'
+        directMessages = part 'Direct messages' {
+          description "Api.Direct.cs: POST /api/direct starts a conversation between members (a private channel of kind direct, no project, its members fixed) or opens the one those people have; nobody else sees it, admins included"
+        }
         channelsApi = part 'Channels API' {
           description 'Api.Channels.cs: create, change, delete channels and their members'
         }
@@ -161,6 +164,10 @@ model {
     technology 'HTTP PUT, DELETE /api/posts/{id}/reactions/{emoji}'
     description 'One emoji per call; adding one twice or taking away one that is not there records nothing. A post carries reactions: [{emoji, memberIds}], each emoji once in the order first added.'
   }
+  cowork.web.frame -[contract]-> cowork.conversation.posts.directMessages 'starts a direct or group message' {
+    technology 'HTTP POST /api/direct {memberIds}'
+    description 'Returns {id, created}. A channel of kind direct in /api/bootstrap, named by its people on screens.'
+  }
   cowork.web.conversationScreens -[contract]-> cowork.conversation.posts.channelsApi 'channels' {
     technology 'HTTP /api/channels'
   }
@@ -212,6 +219,8 @@ model {
   cowork.conversation.posts.postsApi -> cowork.conversation.dispatcher.asks 'Answer()'
   cowork.conversation.posts -> cowork.identity.access 'may this person see or change it?'
   cowork.conversation.posts.channelsApi -> cowork.events 'ChannelCreated, MemberAdded …'
+  cowork.conversation.posts.directMessages -> cowork.events 'ChannelCreated (kind direct), MemberAdded'
+  cowork.conversation.posts.directMessages -> cowork.conversation.live.realtime 'who may hear changed'
   cowork.conversation.posts.channelsApi -> cowork.conversation.live.realtime 'who may hear changed'
   cowork.conversation.posts.threadsApi -> cowork.conversation.threads.threadList 'lists'
   cowork.conversation.posts.threadsApi -> cowork.events 'ThreadRenamed, ThreadRead, ThreadReopened'

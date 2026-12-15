@@ -11,7 +11,7 @@ export interface ServiceAuthor { id: number; kind: 'service'; displayName: strin
 /** Who wrote a post: a member (a person or an agent) or a service. */
 export type Author = Member | ServiceAuthor
 export interface Channel {
-  id: number; name: string; kind: 'text' | 'voice'; topic: string; isPrivate: boolean; creatorId: number; memberIds: number[]; canManage: boolean
+  id: number; name: string; kind: 'text' | 'voice' | 'direct'; topic: string; isPrivate: boolean; creatorId: number; memberIds: number[]; canManage: boolean
   /** the project the channel is in, or null outside any project */
   projectId: number | null
 }

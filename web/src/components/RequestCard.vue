@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { Check } from 'lucide-vue-next'
 import { api, post } from '../api'
-import { memberById } from '../store'
+import { memberById, channelLabel } from '../store'
 import { fix, headline, why, type FixRequest } from '../refusals'
 import { Button } from '@/components/ui/button'
 import { RelativeTime } from '@/components/ui/relative-time'
@@ -32,7 +32,7 @@ async function notNow() {
   <div class="request mb-2 grid gap-1.5 rounded-card border px-3 py-2.5" :data-reason="request.reason" data-testid="request">
     <div class="flex items-center gap-2 text-[13px]">
       <MemberAvatar :member="asker" size="sm" /><b class="font-semibold">{{ asker?.displayName }}</b>
-      <span v-if="request.channelName" class="truncate text-muted">in #{{ request.channelName }}</span>
+      <span v-if="request.channelName" class="truncate text-muted">in {{ channelLabel(request.channelId, request.channelName) }}</span>
       <span class="ml-auto shrink-0 text-xs text-muted"><RelativeTime :at="request.at" compact /></span>
     </div>
     <div class="text-[13.5px]" data-testid="request-headline">{{ headline(request, asker?.displayName ?? 'Someone', agent) }}</div>

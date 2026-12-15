@@ -1,6 +1,6 @@
 // Agreed with the user on 15 December 2026 ("build it", every recommendation in ideas/everyday-conversation/), built in
 // slices (docs/build/everyday-conversation.md). A diff changes nothing until it is applied; each slice applies its part.
-// Applied so far: reactions (slice 1, contexts/conversation.c4), signals (slice 2, contexts/agents.c4), edits (slice 3), Activity (slice 4), pins and Later (slice 5).
+// Applied so far: reactions (slice 1, contexts/conversation.c4), signals (slice 2, contexts/agents.c4), edits (slice 3), Activity (slice 4), pins and Later (slice 5), direct messages (slice 6).
 // Its board is docs/architecture/event-model/everyday-conversation.html. Event names below are proposed.
 
 diff everydayConversation 'Everyday conversation: reactions, edits, Later, direct messages, Activity, forums' {
@@ -19,10 +19,6 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
 
   add {
     extend cowork.conversation {
-      directMessages = part 'Direct messages' {
-        #proposed #command
-        description 'Start a direct message: ChannelCreated with kind direct, no project, its members fixed'
-      }
       forums = part 'Forum channels' {
         #proposed
         description 'ChannelCreated with kind forum; a post needs a tag (ForumPostTagged); the list sorted by latest activity'
@@ -60,7 +56,6 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
     cowork.conversation.later.scheduleCommand -> cowork.events 'MessageScheduled, ScheduledMessageCancelled'
     cowork.conversation.later.sendDue -> cowork.conversation.later.laterView 'what is due'
     cowork.conversation.later.sendDue -> cowork.conversation.dispatcher.onPost 'Post() as the author'
-    cowork.conversation.directMessages -> cowork.events 'ChannelCreated (kind direct), MemberAdded'
     cowork.identity.status -> cowork.events 'StatusSet, StatusCleared'
     cowork.tools.openTurn -> cowork.tools.remindTool 'in a turn'
     cowork.tools.remindTool -> cowork.events 'ReminderSet, set by the agent'
@@ -103,7 +98,6 @@ views {
     include
       cowork.conversation.reactions,
       cowork.conversation.later.*,
-      cowork.conversation.directMessages,
       cowork.conversation.forums,
       cowork.identity.status,
       cowork.tools.remindTool,
