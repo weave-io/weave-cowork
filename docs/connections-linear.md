@@ -60,15 +60,19 @@ one. If the key ring is lost, connect Linear again.
 ## 4. Running the real check
 
 The end-to-end check of outside tools, `tests/live/tools-on-demand.mjs`, runs against the stand-in by default. Against
-the real Linear it sets the application up from these variables and opens Linear's authorize page in a browser window
-you can use (`HEADED=1`, so it needs a display): sign in to Linear there and press **Authorize**; the check waits five
-minutes for it. It then gives Checkout app your Checkout team, and builder reads and comments on your issue.
+the real Linear it sets the application up from these variables, connects Linear as the admin (one of the two routes
+below), then gives Checkout app your Checkout team, and builder reads and comments on your issue.
 
 - `LINEAR_ISSUE` is the issue in Checkout (`LUM-1`), `LINEAR_OTHER_ISSUE` the one in Payments (`PAY-1`).
 - The check needs what every live check needs (AGENTS.md, the dev machine): Dex for sign-in, rootless podman with
   gVisor, a sandbox image with this checkout's runner (`TAG=cowork-sandbox-opencode:aod CTX=$HOME/.cache/cowork-aod-sandbox-build
   deploy/sandbox/build.sh`, then `COWORK_SANDBOX_IMAGE=cowork-sandbox-opencode:aod`), and the GitHub Copilot sign-in
   for the model.
+
+### A machine with a display: a window
+
+With `HEADED=1` the check opens Linear's authorize page in a browser window you can use: sign in to Linear there and
+press **Authorize**; the check waits five minutes for it.
 
 ```sh
 LINEAR=real HEADED=1 \
@@ -77,6 +81,36 @@ LINEAR_ISSUE=LUM-1 LINEAR_OTHER_ISSUE=PAY-1 \
 COWORK_SANDBOX_IMAGE=cowork-sandbox-opencode:aod \
 PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/tools-on-demand.mjs
 ```
+
+### A headless machine: the paste route
+
+Without `HEADED`, nobody can see the check's browser, so it asks you to authorize in your own browser and paste back
+where Linear sent you (`tests/live/connect-by-paste.mjs`; a Google package will use the same route):
+
+1. The check prints Linear's authorize address (it holds only the application's client id and CoWork's state) and the
+   file to paste into: `CALLBACK_FILE`, or `$TMPDIR/cowork-callback-<port>.url` (`/tmp/cowork-callback-5884.url` when
+   `TMPDIR` isn't set).
+2. Open that address in your own browser, on any computer, sign in to Linear and press **Authorize**.
+3. Linear sends your browser to `http://127.0.0.1:5884/api/connections/callback?code=…&state=…`, which it can't load
+   (CoWork runs on the other machine). That's expected: copy the whole address from the address bar.
+4. On the machine running the check, put it in the file, on one line, for example `cat > /tmp/cowork-callback-5884.url`,
+   paste, Enter, Ctrl-D.
+
+The check waits 15 minutes for the file, opens the address in the admin's own browser context (the callback needs the
+admin's sign-in and the state CoWork made, and Linear's code is used once, by CoWork), deletes the file and carries on.
+It never prints the address you pasted: it holds the code.
+
+```sh
+LINEAR=real \
+LINEAR_CLIENT_ID=… LINEAR_CLIENT_SECRET=… \
+LINEAR_ISSUE=LUM-1 LINEAR_OTHER_ISSUE=PAY-1 \
+COWORK_SANDBOX_IMAGE=cowork-sandbox-opencode:aod \
+PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/tools-on-demand.mjs
+```
+
+The paste route is checked against the stand-in with `PASTE=1`, and `tests/live/paste-callback-standin.mjs` playing
+the person: it reads the authorize address from the check's log, follows the stand-in's Install link and writes the
+callback into the file.
 
 The server listens on port 5884 unless `PORT` says otherwise; the callback URL in step 2 must match it. Afterwards,
 look at the issue in Linear: the comment is by the application (`CoWork Lumen test`), and ends with
