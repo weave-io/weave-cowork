@@ -76,6 +76,7 @@ public static class Effects
                     list.Add(new Effect(e.Long("channelId"), EffectKind.PostDeleted, e.Long("postId"), e.Position));
                     if (e.LongOrNull("threadId") is { } inThread) Thread(inThread, e.Position);        // the thread's reply count changed
                     break;
+                case "ReactionAdded": case "ReactionRemoved":
                 case "ToolCallDetailed": case "ToolCallFinished": case "MessageRedacted":
                     Post(EffectKind.PostUpdated, e.Long("postId"), e.Position); break;
                 case "PermissionGranted": case "PermissionDenied":        // the thread stops waiting for someone
