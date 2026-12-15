@@ -65,8 +65,12 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
                     var setup = agent.IsTeamAgent && project is { } sp ? ctx.Scalar<string?>("SELECT setup_command FROM projects WHERE id=@sp", new { sp }) : null;
                     // a team agent's outside tools: each tool connection its project has, through the tool gateway (Connections)
                     var tools = agent.IsTeamAgent && project is { } tp ? ToolGateway.ServersFor(ctx, tp, _kinds) : null;
+                    // files sent with the message: the runner fetches them into the workspace before the prompt
+                    var attached = r.PostId is { } pid ? ctx.Query<PostFile>("SELECT id, name, size, type FROM files WHERE post_id=@pid ORDER BY created_at", new { pid })
+                        .Select(f => new AttachedFile(f.Id, Files.SafeName(f.Name), f.Size)).ToArray() : [];
                     sends.Add((r, turn, new DeliverMessage(r.Position, r.ThreadId, agentId, agent.Handle, agent.Instructions ?? "",
-                        JsonSerializer.Deserialize<string[]>(agent.HarnessCommand!)!, agent.AgentFolder ?? "", prompt, record, project, where, string.IsNullOrWhiteSpace(setup) ? null : setup, tools), to));
+                        JsonSerializer.Deserialize<string[]>(agent.HarnessCommand!)!, agent.AgentFolder ?? "", prompt, record, project, where, string.IsNullOrWhiteSpace(setup) ? null : setup, tools,
+                        attached.Length > 0 ? attached : null), to));
                 }
                 return evs;
             });
@@ -105,7 +109,9 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
         var post = ctx.Query<PostRow>("SELECT * FROM posts WHERE id=@id", new { id = r.PostId }).First();
         // its author may be a person, an agent or a service (a CI job's post an automation gave work on): a service has a row in members only
         var author = ctx.Query<(string Handle, string DisplayName)>("SELECT handle, display_name FROM members WHERE id=@a", new { a = post.AuthorId }).First();
-        return (Dispatcher.Wrap(author.Handle, author.DisplayName, agent.OwnerId == post.AuthorId, channel, r.ThreadId, post.Body, QuoteOf(post.Meta)), new[] { post.Id });
+        // files sent with it: the agent is told where they are in its workspace (its runner fetches them first)
+        var files = ctx.Query<PostFile>("SELECT id, name, size, type FROM files WHERE post_id=@id ORDER BY created_at", new { id = post.Id }).ToList();
+        return (Dispatcher.Wrap(author.Handle, author.DisplayName, agent.OwnerId == post.AuthorId, channel, r.ThreadId, post.Body + Files.ForTheAgent(files), QuoteOf(post.Meta)), new[] { post.Id });
     }
 
     /// <summary>The artifact or canvas a post quotes (a reply written under the canvas), from its meta.</summary>
