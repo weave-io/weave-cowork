@@ -95,6 +95,14 @@ public static partial class Api
             await runner.CatchUpAsync();
             return Results.Ok(new { ok = true });
         });
+        // Activity (everyday conversation, slice 4): with /mentions and /requests, everything that needs this person or concerns them
+        authed.MapGet("/activity", async (HttpContext ctx, Db db, ProjectionRunner runner) =>
+        {
+            var me = Me(ctx);
+            await runner.CatchUpAsync();
+            using var c = db.Open();
+            return Results.Ok(new { asks = Activity.AsksFor(c, me, Db.Now()), replies = Activity.RepliesFor(c, me), reactions = Activity.ReactionsFor(c, me), waiting = Activity.WaitingOnOthers(c, me) });
+        });
         authed.MapGet("/requests", async (HttpContext ctx, Db db, ProjectionRunner runner) =>
         {
             var me = Me(ctx);
@@ -197,7 +205,7 @@ public static partial class Api
         var mentions = c.Query<(long ChannelId, long N)>($@"SELECT X.channel_id, COUNT(*) FROM unread_mentions X
             WHERE X.person_id=@me AND X.position > {UnreadProjection.Effective} GROUP BY X.channel_id", new { me })
             .Where(r => visible.Contains(r.ChannelId)).ToDictionary(r => r.ChannelId.ToString(), r => r.N);
-        return new { channels = counts, mentions = mentions.Values.Sum(), mentionsIn = mentions, requests = Refusals.RequestsFor(c, me).Count };
+        return new { channels = counts, mentions = mentions.Values.Sum(), mentionsIn = mentions, requests = Refusals.RequestsFor(c, me).Count, asks = Activity.AsksFor(c, me, Db.Now()).Count };
     }
 
     sealed class AuditRow { public long Id { get; set; } public string Kind { get; set; } = ""; public long OccurredAt { get; set; } public string Sentence { get; set; } = ""; public long? ChannelId { get; set; } public long? ThreadId { get; set; } }

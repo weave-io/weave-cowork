@@ -112,7 +112,7 @@ try {
 
   // --- 1. Rosa opens Search: the entry under Mentions, and Ctrl+K from anywhere ---
   const navY = async (sel) => (await r.locator(sel).boundingBox()).y
-  expect(await navY('[data-testid=search-nav]') > await navY('[data-testid=mentions]') && await navY('[data-testid=search-nav]') < await navY('[data-channel=general]'), 'the Search entry sits under Mentions, above the channels')
+  expect(await navY('[data-testid=search-nav]') > await navY('[data-testid=activity]') && await navY('[data-testid=search-nav]') < await navY('[data-channel=general]'), 'the Search entry sits under Mentions, above the channels')
   await r.click('[data-testid=search-nav]')
   await r.waitForSelector('[data-testid=search-view] [data-testid=search-empty]')
   expect(new URL(r.url()).pathname === '/search' && await r.evaluate(() => document.activeElement?.dataset.testid) === 'search-input', 'Search opens in the main area with the box focused, and says what it can do')

@@ -32,7 +32,7 @@ import InviteAgent from '../components/modals/InviteAgent.vue'
 import EditAgent from '../components/modals/EditAgent.vue'
 import People from '../components/modals/People.vue'
 import Audit from '../components/modals/Audit.vue'
-import Mentions from '../components/modals/Mentions.vue'
+import ActivityView from './ActivityView.vue'
 import AgentActivity from '../components/modals/AgentActivity.vue'
 import SearchView from './SearchView.vue'
 import { searchFocus } from '../search'
@@ -60,6 +60,7 @@ const projectPage = computed(() => { const m = /^\/p\/(\d+)/.exec(route.path); r
 const artifactPage = computed(() => { const m = /^\/artifacts\/(\d+)\/?$/.exec(route.path); return m ? Number(m[1]) : null })
 const scroller = ref<HTMLElement | null>(null)
 const searching = computed(() => route.path === '/search')
+const activityPage = computed(() => route.path === '/activity')
 // back from connecting a service (a GitHub App's install page): the Connections dialog says it's connected, or why it isn't
 const connected = route.query.connected, connectionError = route.query['connection-error']
 if (typeof connected === 'string' || typeof connectionError === 'string')
@@ -97,7 +98,7 @@ watch(() => [route.query.post, ids.value.channel, ids.value.thread] as const, ([
 
 // the URL is the source of truth for what's open; the channel list decides what you may open
 watch([ids, () => store.channels.length], async () => {
-  if (searching.value) return
+  if (searching.value || activityPage.value) return
   const want = ids.value.channel
   const ok = want != null && store.channels.some(c => c.id === want)
   if (!ok) {
@@ -113,10 +114,10 @@ watch([ids, () => store.channels.length], async () => {
 }, { immediate: true })
 
 // a thread that is open (beside the channel or in full) is a thread that is read: when it opens, and as replies arrive
-watch(() => [searching.value ? null : store.feed.thread?.rootId ?? null, store.feed.thread?.replies.length ?? 0] as const, ([id]) => { if (id != null) markThreadRead(id) }, { immediate: true })
+watch(() => [searching.value || activityPage.value ? null : store.feed.thread?.rootId ?? null, store.feed.thread?.replies.length ?? 0] as const, ([id]) => { if (id != null) markThreadRead(id) }, { immediate: true })
 
 // a channel that is open is a channel that is read: when it has unread messages (it was just opened, or something arrived), say so
-watch(() => [searching.value ? null : store.feed.channelId, store.unread.channels[String(store.feed.channelId)] ?? 0] as const, ([id, n]) => { if (id != null && n > 0) markRead(id) }, { immediate: true })
+watch(() => [searching.value || activityPage.value ? null : store.feed.channelId, store.unread.channels[String(store.feed.channelId)] ?? 0] as const, ([id, n]) => { if (id != null && n > 0) markRead(id) }, { immediate: true })
 
 const posts = computed(() => store.feed.posts)
 const outgoing = computed(() => outgoingIn(store.feed.channelId, null))
@@ -163,18 +164,19 @@ async function send(text: string) {
            the phone moves them behind the menu button -->
       <template v-if="!isPhone">
         <Rail />
-        <div class="flex w-[244px] min-w-0 shrink-0 flex-col pt-1.5 pb-1 pr-1.5"><Sidebar :channel-id="searching ? null : store.feed.channelId" :project-id="projectPage" :thread-id="view === 'full' || view === 'panel' ? ids.thread : null" @go="goChannel" @project="goProject" /></div>
+        <div class="flex w-[244px] min-w-0 shrink-0 flex-col pt-1.5 pb-1 pr-1.5"><Sidebar :channel-id="searching || activityPage ? null : store.feed.channelId" :project-id="projectPage" :thread-id="view === 'full' || view === 'panel' ? ids.thread : null" @go="goChannel" @project="goProject" /></div>
       </template>
       <template v-else-if="navOpen">
         <div class="fixed inset-0 z-40 bg-black/60" @click="navOpen = false" />
         <div class="fixed inset-y-0 left-0 z-50 flex w-[min(340px,calc(100%-56px))] border-r border-border bg-main-bg" data-testid="phone-nav">
-          <Rail /><div class="flex min-w-0 flex-1 flex-col"><Sidebar :channel-id="searching ? null : store.feed.channelId" :project-id="projectPage" :thread-id="view === 'full' || view === 'panel' ? ids.thread : null" @go="goChannel" @project="goProject" /></div>
+          <Rail /><div class="flex min-w-0 flex-1 flex-col"><Sidebar :channel-id="searching || activityPage ? null : store.feed.channelId" :project-id="projectPage" :thread-id="view === 'full' || view === 'panel' ? ids.thread : null" @go="goChannel" @project="goProject" /></div>
         </div>
       </template>
 
       <div ref="area" class="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-panel-bg" :class="!isPhone && 'border-l border-border'"
         :style="{ '--thread-panel-w': `${panelWidth.width.value}px`, '--members-w': `${membersWidth.width.value}px` }">
         <SearchView v-if="searching" />
+        <ActivityView v-else-if="activityPage" />
         <ProjectSettings v-else-if="projectPage != null" :key="projectPage" :project-id="projectPage" class="min-h-0 min-w-0 flex-1" />
         <ArtifactPage v-else-if="artifactPage != null" :id="artifactPage" />
         <template v-else>
@@ -228,7 +230,6 @@ async function send(text: string) {
       <EditAgent v-if="store.modal?.name === 'edit-agent'" :agent-id="store.modal.props.id" />
       <People v-if="store.modal?.name === 'people'" />
       <Audit v-if="store.modal?.name === 'audit'" />
-      <Mentions v-if="store.modal?.name === 'mentions'" />
       <AgentActivity v-if="store.modal?.name === 'agent-activity'" :agent-id="store.modal.props.id" />
       <SettingsDialog v-if="store.modal?.name === 'settings'" />
       <AppDialog v-if="store.modal?.name === 'new-project'" title="New project" wide @close="closeModal"><NewProject /></AppDialog>

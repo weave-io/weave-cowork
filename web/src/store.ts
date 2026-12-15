@@ -41,7 +41,7 @@ export const store = reactive({
   position: 0,
   modal: null as null | { name: string; props?: any },
   /** unread messages per channel and mentions not yet seen: from the server's `unread` projection */
-  unread: { channels: {} as Record<string, number>, mentions: 0, mentionsIn: {} as Record<string, number>, requests: 0 },
+  unread: { channels: {} as Record<string, number>, mentions: 0, mentionsIn: {} as Record<string, number>, requests: 0, asks: 0 },
   /** the open channel's private lines: under this person's own posts, where an agent they mentioned didn't take it (refusals.ts) */
   privateLines: [] as PrivateLine[],
   /** counts up when the server says a projection moved, so an open screen asks again */
