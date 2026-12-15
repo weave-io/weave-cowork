@@ -4,7 +4,9 @@
 // It builds on tasksFromMentions: a run's "Give work" step is that diff's Give work command, sent for the person who answers.
 // Event names below are proposed.
 // Built and applied: services (slice 5, 15 December 2026): ciJob, ciIssuer, cowork.identity.services and their relations are in
-// contexts/identity.c4 now. The flows below still name them.
+// contexts/identity.c4 now. Slice 1 (channel triggers and Give work, 15 December 2026): the Automations context and its parts Automations, the
+// API, the to-do, Start runs, Runs, Run states and Run steps, the web app's screens, and their relations are in contexts/automations.c4. The
+// flows below still name them.
 
 diff automations 'Automations: work that starts without a mention' {
   description '''
@@ -34,70 +36,31 @@ diff automations 'Automations: work that starts without a mention' {
       description 'a status page, a monitoring tool’s acknowledge route; on the admins’ allowed list of hosts'
     }
 
-    extend cowork {
-      automations = context 'Automations' {
-        #proposed
-        description 'work that starts without a mention: automations, their runs, schedules, webhooks in and out, forms and approvals (proposed: src/CoWork.Server/Automations/*.cs, streams automation-{id} and run-{automation}-{n})'
-
-        automationList = part 'Automations' {
-          #proposed #command
-          description 'Draft, Save (a new version), Turn on, Turn off, Pause. Leads only, but drafts. AutomationDrafted, AutomationSaved, AutomationTurnedOn, AutomationTurnedOff, AutomationPaused (its agent can no longer take work in the project; its person left)'
-        }
-        automationsApi = part 'Automations API' {
-          #proposed
-          description 'GET/POST /api/projects/{id}/automations, PUT …/{id}, POST …/{id}/on, …/off; GET …/{id}/runs, …/runs/{n}; POST …/runs/{n}/steps/{k}/again; POST …/{id}/replay'
-        }
-        toDo = part 'Automation to-do' {
-          #proposed #projection
-          description 'events that match an automation that is on (its trigger and conditions), each with its grouping key, that no run has taken yet; built from MessagePosted, ReactionAdded, ThreadResolved, FormFilledIn, ScheduleDue, WebhookReceived'
-        }
-        startRun = part 'Start runs' {
-          #proposed #automation
-          description 'works through the to-do: Start run, or join the open run for the same key, or skip (the hourly limit; a post from one of its own runs)'
-        }
-        runs = part 'Runs' {
-          #proposed #command
-          description 'Start run, Record step, Try again. RunStarted (with the version and who answers), RunGrouped, RunSkipped, StepSent, StepDone, StepFailed, RunFinished, RunFailed, StepRetried, in run-{automation}-{n}'
-        }
-        runStates = part 'Run states' {
-          #proposed #projection
-          description 'each run: its next step, what it waits on (a task, an approval, a webhook try), how it ended. What the Runs screen and the thread line read'
-        }
-        runSteps = part 'Run steps' {
-          #proposed #automation
-          description 'sends a run’s next step as the command of the context it belongs to: Give work (Agents), Post (Conversation), Ask for approval, Send webhook; records what came of it'
-        }
-        approvals = part 'Approvals' {
-          #proposed #command
-          description 'Ask for approval, Answer approval: ApprovalAsked, ApprovalGiven, ApprovalDeclined, ApprovalExpired (no answer in 24 h). Only who answers for the run may answer; the card looks like an ask'
-        }
-        schedules = part 'Schedules' {
-          #proposed #automation
-          description 'a clock: when an automation’s next time comes (in the server’s time zone, or its own), Tick: ScheduleDue in automation-{id}. A missed tick while the server was down runs once when it starts'
-        }
-        hooksIn = part 'Incoming webhooks' {
-          #proposed #command
-          description 'Receive webhook: checks the Standard Webhooks signature (secret kept encrypted, shown once), the timestamp (5 min) and the webhook-id (seen before: the first answer). WebhookReceived with the payload, or WebhookRefused (no payload kept)'
-        }
-        hooksOut = part 'Outgoing webhooks' {
-          #proposed #automation
-          description 'Send webhook to an allowed host, signed, the same webhook-id on every try; 3 tries over 30 minutes. WebhookSent, WebhookFailed'
-        }
-        forms = part 'Forms' {
-          #proposed #command
-          description 'a lead puts a form in a channel; Fill in form posts the answers as the person (MessagePosted with the form’s answers) and FormFilledIn'
-        }
-        replay = part 'Try it on past events' {
-          #proposed #projection
-          description 'the to-do view built over stored events for the last 14 days, in memory, for an automation not yet saved; sends nothing'
-        }
+    // built and applied: the context and its slice 1 parts (contexts/automations.c4). What's left of each part, and the parts still to build:
+    extend cowork.automations {
+      approvals = part 'Approvals' {
+        #proposed #command
+        description 'Ask for approval, Answer approval: ApprovalAsked, ApprovalGiven, ApprovalDeclined, ApprovalExpired (no answer in 24 h). Only who answers for the run may answer; the card looks like an ask'
       }
-    }
-
-    extend cowork.web {
-      automationScreens = part 'Automations screens' {
-        #proposed
-        description 'a project’s Automations: the list, when → if → then, who answers, limits, Try it on past events, Runs and a run’s steps and events, a webhook’s address and deliveries; Server settings › Services'
+      schedules = part 'Schedules' {
+        #proposed #automation
+        description 'a clock: when an automation’s next time comes (in the server’s time zone, or its own), Tick: ScheduleDue in automation-{id}. A missed tick while the server was down runs once when it starts'
+      }
+      hooksIn = part 'Incoming webhooks' {
+        #proposed #command
+        description 'Receive webhook: checks the Standard Webhooks signature (secret kept encrypted, shown once), the timestamp (5 min) and the webhook-id (seen before: the first answer). WebhookReceived with the payload, or WebhookRefused (no payload kept)'
+      }
+      hooksOut = part 'Outgoing webhooks' {
+        #proposed #automation
+        description 'Send webhook to an allowed host, signed, the same webhook-id on every try; 3 tries over 30 minutes. WebhookSent, WebhookFailed'
+      }
+      forms = part 'Forms' {
+        #proposed #command
+        description 'a lead puts a form in a channel; Fill in form posts the answers as the person (MessagePosted with the form’s answers) and FormFilledIn'
+      }
+      replay = part 'Try it on past events' {
+        #proposed #projection
+        description 'the to-do view built over stored events for the last 14 days, in memory, for an automation not yet saved; sends nothing'
       }
     }
 
@@ -109,38 +72,26 @@ diff automations 'Automations: work that starts without a mention' {
     }
 
     // Screens
-    cowork.web.automationScreens -[contract]-> cowork.automations.automationsApi 'automations and runs (proposed)' {
-      technology 'routes /api/projects/{id}/automations…'
-    }
-    cowork.automations.automationsApi -> cowork.identity.access.projectRoles 'a lead of the project?'
-    cowork.automations.automationsApi -> cowork.automations.automationList 'Draft, Save, Turn on/off'
     cowork.automations.automationsApi -> cowork.automations.runs 'Try again'
     cowork.automations.automationsApi -> cowork.automations.replay 'try it on past events'
-    cowork.automations.automationsApi -> cowork.automations.runStates 'runs and their steps'
-    cowork.automations.automationList -> cowork.events 'AutomationDrafted, AutomationSaved, AutomationTurnedOn, AutomationTurnedOff, AutomationPaused'
     cowork.tools.draftTool -> cowork.automations.automationList 'Draft'
     cowork.automations.replay -> cowork.events 'reads the last 14 days'
 
     // A trigger fills the to-do; a run starts
-    cowork.events.inlineProjections -> cowork.automations.toDo 'MessagePosted, ReactionAdded, ThreadResolved, FormFilledIn, ScheduleDue, WebhookReceived'
-    cowork.automations.startRun -> cowork.automations.toDo 'the next item, its key'
-    cowork.automations.startRun -> cowork.automations.runs 'Start run'
-    cowork.automations.runs -> cowork.events 'RunStarted, RunGrouped, RunSkipped'
-    cowork.events.inlineProjections -> cowork.automations.runStates 'run streams, and the tasks, approvals and webhooks they wait on'
+    cowork.events.inlineProjections -> cowork.automations.toDo 'ReactionAdded, ThreadResolved, FormFilledIn, ScheduleDue, WebhookReceived'
+    cowork.automations.automationsApi -> cowork.automations.automationList 'Draft, Pause'
+    cowork.automations.automationList -> cowork.events 'AutomationDrafted, AutomationPaused'
+    cowork.automations.startRun -> cowork.automations.runStates 'the open run for the key'
+    cowork.automations.runs -> cowork.events 'RunGrouped, RunSkipped'
+    cowork.events.inlineProjections -> cowork.automations.runStates 'the tasks, approvals and webhooks runs wait on'
 
     // Steps are other contexts' commands
-    cowork.automations.runSteps -> cowork.automations.runStates 'next step'
-    cowork.automations.runSteps -[contract]-> cowork.agents 'Give work (tasksFromMentions)' {
-      technology 'command GiveWork(agent, post, for, cause), CoWork.Contracts'
-      description 'for the person who answers for the run, caused by the run; answered by TaskAccepted or WorkRefused'
-    }
     cowork.automations.runSteps -[contract]-> cowork.conversation.posts 'Post as the automation, or as the agent via it (proposed)' {
       technology 'command Post(channel, text, author: automation | agent via automation, cause)'
     }
     cowork.automations.runSteps -> cowork.automations.approvals 'Ask for approval'
     cowork.automations.runSteps -> cowork.automations.hooksOut 'Send webhook'
-    cowork.automations.runSteps -> cowork.automations.runs 'Record step'
-    cowork.automations.runs -> cowork.events 'StepSent, StepDone, StepFailed, RunFinished, RunFailed, StepRetried'
+    cowork.automations.runs -> cowork.events 'StepRetried'
     cowork.automations.approvals -> cowork.events 'ApprovalAsked, ApprovalGiven, ApprovalDeclined, ApprovalExpired'
     cowork.web.conversationScreens -> cowork.automations.approvals 'Answer approval (who answers only)'
 

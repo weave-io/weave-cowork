@@ -61,7 +61,7 @@
 <main>
 
 <header style="display:grid;gap:10px">
-  <span class="eyebrow">Event model · agreed 15 December 2026 · built: services, CI posting as itself (slice 5, the board’s first step, 15 December 2026; applied to contexts/identity.c4); the rest not yet</span>
+  <span class="eyebrow">Event model · agreed 15 December 2026 · built: services, CI posting as itself (slice 5, the board’s first step, 15 December 2026; applied to contexts/identity.c4); a run starts and fixer gets the work (slice 1, channel triggers and Give work, 15 December 2026; applied to contexts/automations.c4); the rest not yet</span>
   <h1>Automations: work that starts without a mention</h1>
   <p class="lede">checkout-app CI posts a failed deploy as itself; Rosa's automation <i>Triage failed deploys</i> starts a run and gives fixer the work, for Rosa. Then the two other ways a run starts (a webhook from Beacon, Friday's clock), and the Friday digest's approval step: Rosa says "Post it", and scribe's answer posts in #general via the automation. Time runs left to right. Screens, automations and outside systems are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same change in the architecture model is <code>proposals/automations.c4</code> (diff <code>automations</code>); the idea and its prototype are <code>ideas/automations/</code> and <code>mockups/cowork/automations.html</code>. It builds on <code>tasksFromMentions</code>: a run's "Give work" is that design's command.</p>
 </header>
@@ -94,13 +94,14 @@
   <ul>
     <li><b>Work given for someone who didn't ask.</b> Give work was designed for a mention: the person posted. Here the post is CI's and the person is Rosa. The command carries both (<code>for</code> and <code>cause</code>), and the task's stream says "for Rosa, caused by run 41"; the grant is checked against Rosa.</li>
     <li><b>An author who didn't post.</b> "Authors come from the caller, never from the body" (AGENTS.md). A digest posts as scribe though scribe didn't call Post; it's allowed only for the agent whose answer it is, in that run's thread, and the post says "via Friday digest".</li>
-    <li><b>Loops need the cause.</b> A post made in one of an automation's runs must never start it again, so <code>MessagePosted</code> carries its cause (a run) and the to-do leaves those out. Agent-to-agent turns still stop after 3 without a person.</li>
+    <li><b>Loops need the cause.</b> A post made in one of an automation's runs must never start it again, so <code>MessagePosted</code> carries its cause (a run) and the to-do leaves those out. Agent-to-agent turns still stop after 3 without a person. Built in slice 1: a run's post carries <code>run</code>, any automation's post never matches, and neither counts as a person speaking.</li>
+    <li><b>Give work's first half is written by the run</b> (built, slice 1). The run posts its step's instruction in the trigger post's thread as the automation (an author that isn't a member), and opens the thread for who answers, so a team agent's asks go to them; then it sends Give work on that post. Writing Conversation's <code>MessagePosted</code> itself, as Post as a service does, is recorded as a crossing until Conversation has a Post command others send.</li>
     <li><b>Until tasks are built, posting decides everything</b> (<code>Dispatcher.Post</code>, a tension already marked in <code>mention-becomes-a-task.html</code>). Automations wait for Give work rather than add to it.</li>
   </ul>
   <h3>Notes</h3>
   <ul>
     <li><b>Inline is an optimisation.</b> The to-do and Start runs may run in the post's own transaction, so fixer is visibly working within a second; the webhook route answers 2xx once <code>WebhookReceived</code> is stored and the run starts after.</li>
-    <li><b>Names</b> are proposed: the Automations events, <code>ServiceAdded</code>, <code>ServiceChanged</code>, <code>ServiceRemoved</code>, <code>ServiceRefused</code>, <code>FormFilledIn</code>, <code>ScheduleDue</code>, <code>WebhookReceived</code>/<code>Refused</code>, <code>WebhookSent</code>/<code>Failed</code>, the Approval events.</li>
+    <li><b>Names</b> are stored now for <code>AutomationSaved</code>, <code>AutomationTurnedOn</code>, <code>AutomationTurnedOff</code>, <code>RunStarted</code>, <code>StepSent</code>, <code>StepDone</code>, <code>StepFailed</code>, <code>RunFinished</code> and <code>RunFailed</code>; proposed for the rest of the Automations events, <code>ServiceAdded</code>, <code>ServiceChanged</code>, <code>ServiceRemoved</code>, <code>ServiceRefused</code>, <code>FormFilledIn</code>, <code>ScheduleDue</code>, <code>WebhookReceived</code>/<code>Refused</code>, <code>WebhookSent</code>/<code>Failed</code>, the Approval events.</li>
     <li><b>Not here:</b> triggers from outside tools (a failed check, a Linear issue's state), which wait for connection packages to say how a connection kind reports events.</li>
   </ul>
 </section>
@@ -127,20 +128,20 @@
     ['e0r', 'event', 1, row.id + 4, 'ServiceRefused', 'a pull request’s run: ref doesn’t match', W, 64, true],
     ['e0', 'event', 0, row.cv, 'MessagePosted', 'channel-deploys · author: checkout-app CI'],
 
-    ['v1', 'view', 1, row.mid, 'Automation to-do', 'matches Triage failed deploys · key 7b41e0d · not from a run'],
-    ['a1', 'auto', 1, row.top, 'Start runs', 'the next item: start, join, or skip'],
-    ['c2', 'command', 2, row.mid, 'Start run', 'Triage failed deploys, version 4, for Rosa'],
-    ['e2', 'event', 2, row.au, 'RunStarted', 'run-triage-41 · who answers: Rosa'],
+    ['v1', 'view', 1, row.mid, 'Automation to-do', 'built · matches Triage failed deploys · not from a run (key: slice 2)'],
+    ['a1', 'auto', 1, row.top, 'Start runs', 'built · the next item: start (join or skip: slice 2)'],
+    ['c2', 'command', 2, row.mid, 'Start run', 'built · Triage failed deploys, version 4, for Rosa'],
+    ['e2', 'event', 2, row.au, 'RunStarted', 'built · run-triage-41 · who answers: Rosa'],
     ['e2b', 'event', 2, row.au2 + 4, 'RunGrouped · RunSkipped', 'same key open · the hourly limit · its own post', W, H, true],
 
-    ['v3', 'view', 3, row.mid, 'Run states', 'run 41: step 1 next'],
-    ['a3', 'auto', 3, row.top, 'Run steps', 'send the next step as its context’s command'],
-    ['c4', 'command', 4, row.mid, 'Give work', 'fixer · the post · for Rosa · cause run 41'],
-    ['e4', 'event', 4, row.ag, 'TaskAccepted', 'task-6188-fixer · for Rosa'],
-    ['e4b', 'event', 5, row.ag + 4, 'WorkRefused', 'not in the project; takes work only from Alex', W, 64, true],
+    ['v3', 'view', 3, row.mid, 'Run states', 'built · run 41: step 1 next'],
+    ['a3', 'auto', 3, row.top, 'Run steps', 'built · send the next step as its context’s command'],
+    ['c4', 'command', 4, row.mid, 'Give work', 'built · fixer · the instruction · for Rosa · cause run 41'],
+    ['e4', 'event', 4, row.ag, 'TaskAccepted', 'built · task-6188-fixer · for Rosa'],
+    ['e4b', 'event', 5, row.ag + 4, 'WorkRefused', 'built · takes work only from Alex: StepFailed, RunFailed', W, 64, true],
     ['h4', 'hot', 3, row.ag + 8, 'Work given for someone who didn’t post it', '', W, 70],
-    ['c5', 'command', 5, row.mid, 'Record step', 'step 1: task accepted'],
-    ['e5', 'event', 5, row.au, 'StepDone', 'run-triage-41 · step 1'],
+    ['c5', 'command', 5, row.mid, 'Record step', 'built · step 1: task accepted'],
+    ['e5', 'event', 5, row.au, 'StepDone', 'built · run-triage-41 · step 1'],
 
     ['x6', 'ext', 6, row.top, 'Beacon', 'POST /hooks/wh_3kQ9, signed'],
     ['c6', 'command', 6, row.mid, 'Receive webhook', 'signature, timestamp, webhook-id'],
