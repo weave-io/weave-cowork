@@ -61,6 +61,7 @@ public class DatabaseUpgradeTests
         var boot = await p.Http.GetFromJsonAsync<JsonObject>("/api/bootstrap");
         boot!["server"]!.AsObject().Remove("version");      // which version the server is (Hosting, 14 December 2026) wasn't in the old server's answers
         boot.AsObject().Remove("updates");                   // nor were failing updates (Hosting's Update trouble)
+        boot.AsObject().Remove("services");                  // nor were services (Identity, 15 December 2026): callers that aren't members
         var feeds = new JsonObject(); var threads = new JsonObject();
         foreach (var ch in boot!["channels"]!.AsArray().Where(c => (string?)c!["kind"] == "text"))
         {

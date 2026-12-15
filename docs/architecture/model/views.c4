@@ -526,6 +526,21 @@ views {
     cowork.tools.canvasActTool -> harness 'the tool result: "Merged pull request 42 into main."'
   }
 
+  dynamic view postAsAService {
+    title 'A deploy job posts in #deploys as checkout-app CI'
+    description 'Alex added the service checkout-app CI (Server settings › Services); its deploy job posts with its own token, and nothing is stored for it. A pull request’s run is refused, and the admin reads why.'
+    person -> cowork.web.adminScreens 'Alex: Add a service, lumen/checkout-app’s deploy.yml on refs/heads/main, #deploys'
+    cowork.web.adminScreens -> cowork.identity.services 'POST /api/services'
+    cowork.identity.services -> cowork.events 'ServiceAdded, in service-7'
+    ciJob -> ciIssuer 'a token for this job, audience: the server'
+    ciJob -> cowork.identity.services 'cowork-post: POST /api/services/posts, Bearer token'
+    cowork.identity.services -> ciIssuer 'its keys (cached): the signature, then audience, repository, ref, workflow'
+    cowork.identity.services -> cowork.conversation.posts 'MessagePosted in #deploys, author checkout-app CI, from deploy.yml on main'
+    ciJob -> cowork.identity.services 'a pull request’s run: ref refs/pull/88/merge'
+    cowork.identity.services -> cowork.events 'ServiceRefused: ref doesn’t match (never the token)'
+    cowork.web.adminScreens -> cowork.identity.services 'Recent sign-ins'
+  }
+
   dynamic view addModelProvider {
     title 'Alex adds a model provider'
     description 'Alex adds Lumen Labs’ Anthropic key in Server settings → Models; CoWork checks it and lists its models.'

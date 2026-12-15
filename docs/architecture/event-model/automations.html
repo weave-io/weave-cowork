@@ -61,7 +61,7 @@
 <main>
 
 <header style="display:grid;gap:10px">
-  <span class="eyebrow">Event model · agreed 15 December 2026, not built</span>
+  <span class="eyebrow">Event model · agreed 15 December 2026 · built: services, CI posting as itself (slice 5, the board’s first step, 15 December 2026; applied to contexts/identity.c4); the rest not yet</span>
   <h1>Automations: work that starts without a mention</h1>
   <p class="lede">checkout-app CI posts a failed deploy as itself; Rosa's automation <i>Triage failed deploys</i> starts a run and gives fixer the work, for Rosa. Then the two other ways a run starts (a webhook from Beacon, Friday's clock), and the Friday digest's approval step: Rosa says "Post it", and scribe's answer posts in #general via the automation. Time runs left to right. Screens, automations and outside systems are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same change in the architecture model is <code>proposals/automations.c4</code> (diff <code>automations</code>); the idea and its prototype are <code>ideas/automations/</code> and <code>mockups/cowork/automations.html</code>. It builds on <code>tasksFromMentions</code>: a run's "Give work" is that design's command.</p>
 </header>
@@ -123,7 +123,7 @@
   const row = { top: 62, mid: 202, id: 332, cv: 448, au: 564, au2: 660, ag: 780 };
   const S = [
     ['x0', 'ext', 0, row.top, 'CI job · deploy.yml', 'deploy of 7b41e0d failed; a token from its issuer'],
-    ['c0', 'command', 0, row.mid, 'Post as a service', 'in #deploys; issuer, repository, ref checked'],
+    ['c0', 'command', 0, row.mid, 'Post as a service', 'built · in #deploys; issuer, repository, ref checked'],
     ['e0r', 'event', 1, row.id + 4, 'ServiceRefused', 'a pull request’s run: ref doesn’t match', W, 64, true],
     ['e0', 'event', 0, row.cv, 'MessagePosted', 'channel-deploys · author: checkout-app CI'],
 

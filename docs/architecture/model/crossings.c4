@@ -15,6 +15,8 @@ model {
   // Identity holding other contexts' rules and rows
   cowork.identity.access.projectRoles -[crossing]-> cowork.projects.projectList.roles 'reads project_members'
   cowork.identity.directory -[crossing]-> cowork.conversation.threads.threadProjection 'deletes threads, posts and open turns when a channel goes'
+  cowork.identity.services -[crossing]-> cowork.conversation.posts "Post as a service appends Conversation's MessagePosted itself (not through Dispatcher.Post, whose mentions would start agents), and reads channels for a channel's name and kind"
+  cowork.identity.services -[crossing]-> cowork.identity.directory 'a service has a row in members (kind service), which ServiceProjection writes, so posts.author_id holds'
 
   // Projects writing Conversation's events
   cowork.projects.projectList.createProject -[crossing]-> cowork.conversation.posts.channelsApi "appends ChannelCreated, MemberAdded for the project's channels"

@@ -3,6 +3,8 @@
 // applied: apply it part by part in the pull requests that build it. Its board is docs/architecture/event-model/automations.html.
 // It builds on tasksFromMentions: a run's "Give work" step is that diff's Give work command, sent for the person who answers.
 // Event names below are proposed.
+// Built and applied: services (slice 5, 15 December 2026): ciJob, ciIssuer, cowork.identity.services and their relations are in
+// contexts/identity.c4 now. The flows below still name them.
 
 diff automations 'Automations: work that starts without a mention' {
   description '''
@@ -25,12 +27,6 @@ diff automations 'Automations: work that starts without a mention' {
   '''
 
   add {
-  ciJob = external 'CI job' {
-      description 'a deploy or build job that asks its own issuer for a short-lived OIDC token (for example a repository host’s workflow runner); nothing is stored for it'
-    }
-    ciIssuer = external 'OIDC issuer of a service' {
-      description 'publishes the keys its tokens are signed with (/.well-known/openid-configuration, jwks); presets are data, not code'
-    }
     hookSender = external 'Outside system that sends webhooks' {
       description 'a monitoring tool, a payment service: POSTs signed messages (Standard Webhooks) to an incoming webhook’s address'
     }
@@ -98,13 +94,6 @@ diff automations 'Automations: work that starts without a mention' {
       }
     }
 
-    extend cowork.identity {
-      services = part 'Services' {
-        #proposed #command
-        description 'a service such as checkout-app CI: an OIDC issuer, the claims to match (repository, ref, workflow, audience) and the channels it may post in. Admins: Add service, Change service, Remove service: ServiceAdded, ServiceChanged, ServiceRemoved. Each sign-in is checked against them; a refusal is kept (ServiceRefused) for the admin to read'
-      }
-    }
-
     extend cowork.web {
       automationScreens = part 'Automations screens' {
         #proposed
@@ -168,15 +157,6 @@ diff automations 'Automations: work that starts without a mention' {
     cowork.web.conversationScreens -> cowork.automations.forms 'Fill in form'
     cowork.automations.forms -> cowork.events 'MessagePosted (as the person), FormFilledIn'
 
-    // Services post as themselves
-    ciJob -> ciIssuer 'a token for this job (audience: the CoWork server)'
-    ciJob -[contract]-> cowork.identity.services 'Post as a service (proposed)' {
-      technology 'POST /api/services/posts, Authorization: Bearer <OIDC token>'
-    }
-    cowork.identity.services -> ciIssuer 'signing keys (cached)'
-    cowork.identity.services -> cowork.conversation.posts 'Post, with a service author'
-    cowork.identity.services -> cowork.events 'ServiceAdded, ServiceChanged, ServiceRemoved, ServiceRefused'
-    cowork.web.adminScreens -> cowork.identity.services 'Services (admins)'
   }
 
   views {

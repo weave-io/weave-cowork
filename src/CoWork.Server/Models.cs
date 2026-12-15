@@ -64,11 +64,13 @@ public class PostRow
 
 public static class Q
 {
+    /// <summary>Members: people and agents, nothing else. A service has a row in `members` only so its posts have an author (039_services.sql);
+    /// it is left out here, so no member list, mention, channel or project membership or grant ever sees it.</summary>
     public const string MemberSelect = @"
         SELECT m.id, m.kind, m.handle, m.display_name, m.created_at, m.removed,
                p.role AS role, a.owner_id, a.about, a.instructions, a.harness_command, a.workspace AS agent_folder, a.runner_host,
                (rs.token_hash IS NOT NULL) AS has_token, COALESCE(a.placement,'runner') AS placement, a.image, a.model, a.harness_profile
-        FROM members m LEFT JOIN people p ON p.member_id = m.id LEFT JOIN agents a ON a.member_id = m.id LEFT JOIN runner_secrets rs ON rs.agent_id = m.id";
+        FROM (SELECT * FROM members WHERE kind IN ('person','agent')) m LEFT JOIN people p ON p.member_id = m.id LEFT JOIN agents a ON a.member_id = m.id LEFT JOIN runner_secrets rs ON rs.agent_id = m.id";
 
     public static MemberRow? Member(SqliteConnection c, long id) =>
         c.QueryFirstOrDefault<MemberRow>(MemberSelect + " WHERE m.id=@id", new { id });

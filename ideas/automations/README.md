@@ -153,3 +153,4 @@ Thin slices, in order. Slice 1 needs the agreed tasks design (Give work) built f
 - 2026-12-14 · prototype · clickable prototype and unknowns, from the Fleet session "CoWork: automations and workflows
   (prototype)", started by "The Future".
 - 2026-12-15 · agreed · the user said "build it" (all seven recommendations); planned change and board drawn; tasks from mentions started in its own session, as slice 1 needs Give work.
+- 2026-12-15 · building · slice 5 built: services (CI posting with its own OIDC token), `docs/services.md`; the services part of the planned change applied to `contexts/identity.c4`.

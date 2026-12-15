@@ -4,7 +4,7 @@ import type { UpdateTrouble } from './updates'
 import * as signalR from '@microsoft/signalr'
 import { get, post, ApiError } from './api'
 import { applyEvent } from './reducer'
-import type { Channel, ChannelThreads, FeedState, Member, PoolNotice, Post, Project, ThreadState, ThreadSummary } from './types'
+import type { Author, Channel, ChannelThreads, FeedState, Member, PoolNotice, Post, Project, ServiceAuthor, ThreadState, ThreadSummary } from './types'
 import { loadFolded, patchSummary, toggleFolded } from './threads'
 import { artifactPostArrived } from './artifacts'
 import { canvasArrived, loadCanvasKinds, loadCanvasServices, type CanvasUpdate } from './canvases'
@@ -28,6 +28,8 @@ export const store = reactive({
   /** goes up when the updater reported something new (updates-changed), so an open Updates dialog asks again */
   updatesVersion: 0,
   members: [] as Member[],
+  /** services such as checkout-app CI (Identity): not members, but the authors of their posts, with the channels they may post in */
+  services: [] as ServiceAuthor[],
   channels: [] as Channel[],
   projects: [] as Project[],
   feed: { channelId: null, posts: [], thread: null } as FeedState,
@@ -90,6 +92,11 @@ export function markThreadRead(rootId: number | null) {
 }
 
 export const memberById = (id: number) => store.members.find(m => m.id === id)
+export const serviceById = (id: number) => store.services.find(s => s.id === id)
+/** Who wrote a post: a member, or a service (which is never a member). */
+export const authorById = (id: number): Author | undefined => memberById(id) ?? serviceById(id)
+/** The services that may post in a channel, for its member list ("Services — 1 · posts only"). */
+export const channelServices = (channelId: number | null | undefined) => store.services.filter(s => !s.removed && channelId != null && s.channelIds.includes(channelId))
 export const me = computed(() => memberById(store.meId))
 export const currentChannel = computed(() => store.channels.find(c => c.id === store.feed.channelId) ?? null)
 export const handles = computed(() => new Set(store.members.filter(m => !m.removed).map(m => m.handle.toLowerCase())))
@@ -127,6 +134,8 @@ export async function loadBootstrap() {
   store.pools = b.pools ?? null
   store.updates = b.updates ?? null
   store.members = b.members
+  store.services = (b.services ?? []).map((s: { id: number; name: string; removed: boolean; channelIds: number[] }) =>
+    ({ id: s.id, kind: 'service' as const, displayName: s.name, removed: s.removed, channelIds: s.channelIds }))
   store.channels = b.channels
   store.projects = b.projects ?? []
   store.voice = b.voice ?? { enabled: false, url: null }

@@ -5,6 +5,11 @@ export interface Member {
   /** agents: 'runner' (a personal agent: its owner's runner on their machine) or 'pool' (a team agent: a sandbox per thread on a pool); stored names */
   placement?: 'runner' | 'pool' | null; image?: string | null; model?: string | null
 }
+/** A service such as checkout-app CI (Identity): a caller that is neither a person nor an agent. It posts in the channels an admin named and
+ *  nothing else; it isn't a member, so it is never in member lists, @-autocomplete or grants. The web app needs it to show its posts. */
+export interface ServiceAuthor { id: number; kind: 'service'; displayName: string; removed: boolean; channelIds: number[] }
+/** Who wrote a post: a member (a person or an agent) or a service. */
+export type Author = Member | ServiceAuthor
 export interface Channel {
   id: number; name: string; kind: 'text' | 'voice'; topic: string; isPrivate: boolean; creatorId: number; memberIds: number[]; canManage: boolean
   /** the project the channel is in, or null outside any project */

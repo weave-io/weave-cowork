@@ -1,0 +1,132 @@
+{
+  "//": "Issuer presets for services (Identity). Data, not code: the server reads the fields a preset names and matches them, and knows no issuer by name. Each field is a claim in the job's token; a pattern (one group) takes the part that is matched and shown. `run` is the claim shown as the run in Recent sign-ins.",
+  "presets": [
+    {
+      "id": "github-actions",
+      "name": "GitHub Actions",
+      "issuer": "https://token.actions.githubusercontent.com",
+      "issuerFixed": true,
+      "fields": {
+        "repository": {
+          "claim": "repository",
+          "example": "lumen/checkout-app"
+        },
+        "ref": {
+          "claim": "ref",
+          "example": "refs/heads/main"
+        },
+        "workflow": {
+          "claim": "workflow_ref",
+          "pattern": "^[^@]*/([^/@]+)@",
+          "example": "deploy.yml"
+        },
+        "environment": {
+          "claim": "environment",
+          "example": "production"
+        }
+      },
+      "run": "run_id",
+      "job": "permissions:\n  id-token: write\nsteps:\n  - run: cowork-post --channel {channel} \"Deployed $GITHUB_SHA to production\"\n    env:\n      COWORK_URL: {audience}"
+    },
+    {
+      "id": "gitlab-ci",
+      "name": "GitLab CI",
+      "issuer": "https://gitlab.com",
+      "issuerFixed": false,
+      "fields": {
+        "repository": {
+          "claim": "project_path",
+          "example": "lumen/checkout-app"
+        },
+        "ref": {
+          "claim": "ref",
+          "example": "main"
+        },
+        "workflow": {
+          "claim": "ci_config_ref_uri",
+          "pattern": "^[^@]*/([^/@]+)@",
+          "example": ".gitlab-ci.yml"
+        },
+        "environment": {
+          "claim": "environment",
+          "example": "production"
+        }
+      },
+      "run": "pipeline_id",
+      "job": "deploy:\n  id_tokens:\n    COWORK_TOKEN:\n      aud: {audience}\n  variables:\n    COWORK_URL: {audience}\n  script:\n    - cowork-post --channel {channel} \"Deployed $CI_COMMIT_SHORT_SHA to production\""
+    },
+    {
+      "id": "forgejo-actions",
+      "name": "Forgejo Actions",
+      "issuer": "",
+      "issuerPlaceholder": "https://code.lumen.dev/api/actions",
+      "issuerFixed": false,
+      "fields": {
+        "repository": {
+          "claim": "repository",
+          "example": "lumen/checkout-app"
+        },
+        "ref": {
+          "claim": "ref",
+          "example": "refs/heads/main"
+        },
+        "workflow": {
+          "claim": "workflow_ref",
+          "pattern": "^[^@]*/([^/@]+)@",
+          "example": "deploy.yml"
+        },
+        "environment": {
+          "claim": "environment",
+          "example": "production"
+        }
+      },
+      "run": "run_id",
+      "job": "permissions:\n  id-token: write\nsteps:\n  - run: cowork-post --channel {channel} \"Deployed $GITHUB_SHA to production\"\n    env:\n      COWORK_URL: {audience}"
+    },
+    {
+      "id": "kubernetes",
+      "name": "A Kubernetes service account",
+      "issuer": "",
+      "issuerPlaceholder": "https://kubernetes.default.svc.cluster.local",
+      "issuerFixed": false,
+      "fields": {
+        "sub": {
+          "claim": "sub",
+          "example": "system:serviceaccount:deploys:checkout-deployer"
+        }
+      },
+      "job": "# a projected service account token with audience {audience}\ncowork-post --server {audience} --token-file /var/run/secrets/cowork/token \\\n  --channel {channel} \"Rolled out checkout-app\""
+    },
+    {
+      "id": "any",
+      "name": "Any OIDC issuer",
+      "issuer": "",
+      "issuerPlaceholder": "https://ci.lumen.dev",
+      "issuerFixed": false,
+      "fields": {
+        "repository": {
+          "claim": "repository",
+          "example": "lumen/checkout-app"
+        },
+        "ref": {
+          "claim": "ref",
+          "example": "refs/heads/main"
+        },
+        "workflow": {
+          "claim": "workflow",
+          "example": "deploy.yml"
+        },
+        "environment": {
+          "claim": "environment",
+          "example": "production"
+        },
+        "sub": {
+          "claim": "sub",
+          "example": "ci:checkout-app:deploy"
+        }
+      },
+      "run": "run_id",
+      "job": "cowork-post --server {audience} --token \"$OIDC_TOKEN\" \\\n  --channel {channel} \"Deployed checkout-app\""
+    }
+  ]
+}

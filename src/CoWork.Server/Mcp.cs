@@ -217,7 +217,8 @@ public sealed class Mcp
         using var c = _db.Open();
         var limit = Math.Clamp((int?)args["limit"] ?? 30, 1, 100);
         var sb = new StringBuilder();
-        string Name(long id) => Q.Member(c, id)?.DisplayName ?? "someone";
+        // a service's post (Identity) says it's a service's: content from that job, not someone in the conversation
+        string Name(long id) => Q.Member(c, id)?.DisplayName ?? (Services.Find(c, id) is { } s ? $"{s.Name} (a service)" : "someone");
         if ((long?)args["threadId"] is { } threadId)
         {
             var root = Q.Post(c, threadId);

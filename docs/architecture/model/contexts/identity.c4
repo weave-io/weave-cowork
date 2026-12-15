@@ -1,6 +1,14 @@
-// Identity: who someone is and what they may join.
+// Identity: who someone is and what they may join. Services (a caller that is neither a person nor an agent) are built: the services part
+// of the planned change automations (ideas/automations slice 5, 15 December 2026) is applied here.
 
 model {
+  ciJob = external 'CI job' {
+    description 'a deploy or build job that asks its own issuer for a short-lived OIDC token (for example a repository host’s workflow runner) and posts with deploy/cowork-post.sh; nothing is stored for it'
+  }
+  ciIssuer = external 'OIDC issuer of a service' {
+    description 'publishes the keys its tokens are signed with (/.well-known/openid-configuration, jwks); presets are data, not code (Identity/service-presets.json)'
+  }
+
   extend cowork {
     identity = context 'Identity' {
       description 'who someone is and what they may join'
@@ -54,7 +62,10 @@ model {
         }
       }
       directory = part 'Directory' {
-        description 'inline projection: the server, people, members, agents, invites, channels (DirectoryProjection.cs)'
+        description 'inline projection: the server, people, members, agents, invites, channels (DirectoryProjection.cs); a member is a person or an agent (Q.MemberSelect leaves services out)'
+      }
+      services = part 'Services' {
+        description 'a service such as checkout-app CI: an OIDC issuer, the claims to match (audience, plus any of repository, ref, workflow, environment, sub) and the channels it may post in. Admins: Add service, Change service, Remove service: ServiceAdded, ServiceChanged, ServiceRemoved in service-{id}. Post as a service checks a token against them; a near miss is kept (ServiceRefused) for the admin to read, never the token. Not a member: a row in members of kind service only so its posts have an author (Identity/Services.cs, ServiceTokens.cs, ServiceProjection.cs, ServicesApi.cs)'
       }
     }
   }
@@ -101,4 +112,19 @@ model {
   cowork.identity.people -> cowork.events 'RoleChanged, PersonRemoved'
   cowork.events.inlineProjections -> cowork.identity.directory 'server, person, channel, agent streams'
   cowork.identity.access -> cowork.identity.directory 'people, roles, channels'
+
+  // Services post as themselves (built 15 December 2026, from the planned change automations)
+  ciJob -> ciIssuer 'a token for this job (audience: the CoWork server)'
+  ciJob -[contract]-> cowork.identity.services 'Post as a service' {
+    technology 'POST /api/services/posts, Authorization: Bearer <OIDC token>, { channel, body }'
+  }
+  cowork.identity.services -> ciIssuer 'signing keys (discovery, then JWKS; cached)'
+  cowork.identity.services -> cowork.conversation.posts 'MessagePosted, with the service as the author; its mentions start no agent'
+  cowork.identity.services -> cowork.events 'ServiceAdded, ServiceChanged, ServiceRemoved, ServiceRefused'
+  cowork.web.adminScreens -[contract]-> cowork.identity.services 'Server settings › Services (admins)' {
+    technology 'GET/POST /api/services, PUT/DELETE /api/services/{id}'
+  }
+  cowork.web.frame -[contract]-> cowork.identity.services 'the services there are, and where each may post (the bootstrap)' {
+    technology 'GET /api/bootstrap: services'
+  }
 }
