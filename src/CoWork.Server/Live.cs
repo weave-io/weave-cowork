@@ -45,6 +45,7 @@ public static class Effects
             switch (e.Type)
             {
                 case "CanvasOpened": case "CanvasStateChanged": case "CanvasClosed": case "DocumentVersionNamed":
+                case "SuggestionMade": case "SuggestionAccepted": case "SuggestionRejected": case "DocumentWriterAllowed": case "DocumentWriterDisallowed":
                     if (c.ExecuteScalar<string?>("SELECT kind FROM canvases WHERE id=@id", new { id = e.Long("canvasId") }) is { } kind) Canvas(kind, e.Long("canvasId"), e.Position);
                     break;
                 case "ArtifactPublished": case "ArtifactRedacted": Canvas(ArtifactCanvas.Id, e.Long("artifactId"), e.Position); break;

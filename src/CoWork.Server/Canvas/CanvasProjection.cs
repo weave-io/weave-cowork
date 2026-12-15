@@ -70,6 +70,24 @@ public sealed class CanvasProjection : IInlineProjection
                 Listed(x, e, id, "UPDATE thread_canvases SET version=@v, by_id=@by, updated_at=@at, position=@pos WHERE kind<>'artifact' AND canvas_id=@id");
                 break;
             }
+            case "SuggestionMade":
+                x.Execute(@"INSERT INTO document_suggestions(canvas_id, number, by_id, behalf, find, replace, before, after, note, status, at)
+                    VALUES (@id,@n,@by,@behalf,@find,@replace,@before,@after,@note,'open',@at)",
+                    new { id = e.Long("canvasId"), n = e.Long("number"), by = e.ActorId ?? 0, behalf = e.OnBehalfOf, find = e.Str("find"), replace = e.Str("replace"),
+                        before = e.Str("before"), after = e.Str("after"), note = e.Str("note"), at = e.OccurredAt });
+                break;
+            case "SuggestionAccepted":
+            case "SuggestionRejected":
+                x.Execute("UPDATE document_suggestions SET status=@status, decided_by=@by, decided_at=@at WHERE canvas_id=@id AND number=@n",
+                    new { id = e.Long("canvasId"), n = e.Long("number"), status = e.Type == "SuggestionAccepted" ? "accepted" : "rejected", by = e.ActorId, at = e.OccurredAt });
+                break;
+            case "DocumentWriterAllowed":
+                x.Execute("INSERT OR IGNORE INTO document_writers(canvas_id, agent_id, allowed_by, at) VALUES (@id,@agent,@by,@at)",
+                    new { id = e.Long("canvasId"), agent = e.Long("agentId"), by = e.ActorId ?? 0, at = e.OccurredAt });
+                break;
+            case "DocumentWriterDisallowed":
+                x.Execute("DELETE FROM document_writers WHERE canvas_id=@id AND agent_id=@agent", new { id = e.Long("canvasId"), agent = e.Long("agentId") });
+                break;
             case "CanvasClosed":
             {
                 var id = e.Long("canvasId");
@@ -105,6 +123,8 @@ public sealed class CanvasProjection : IInlineProjection
                 x.Execute("DELETE FROM canvas_documents WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
                 x.Execute("DELETE FROM document_authors WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
                 x.Execute("DELETE FROM document_versions WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
+                x.Execute("DELETE FROM document_suggestions WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
+                x.Execute("DELETE FROM document_writers WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
                 x.Execute("DELETE FROM canvases WHERE channel_id=@ch", new { ch });
                 x.Execute("DELETE FROM thread_canvases WHERE channel_id=@ch", new { ch });
                 break;

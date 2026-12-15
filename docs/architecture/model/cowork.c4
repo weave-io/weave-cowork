@@ -132,6 +132,12 @@ model {
       canvasActTool = part 'cowork_canvas_act' {
         description '{ canvasId, action, input }: sends Request action, in this thread, then waits on Actions to run for the outcome (COWORK_CANVAS_ACT_WAIT_SECONDS, 60 s); still waiting, it says for whom'
       }
+      docReadTool = part 'cowork_doc_read' {
+        description '{ canvasId }: a document’s text (Markdown, or the code), its open suggestions, who is in it and whether this agent may write directly, marked as canvas content (Canvas/DocumentTools.cs)'
+      }
+      docEditTool = part 'cowork_doc_edit, cowork_doc_suggest' {
+        description '{ canvasId, find, replace, before?, after? }: the text named by a quote with what’s around it, never an offset; a suggestion unless a person let this agent write directly in that document (cowork_doc_edit suggests then); in its turn, in its own thread. The agent shows in the document while it writes, its caret where it wrote'
+      }
       findResources = part 'cowork_find_resources' {
         description "what the company's connections reach, and whether this task may use each, is waiting, or would ask (Connections/AccessTools.cs)"
       }

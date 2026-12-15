@@ -170,6 +170,32 @@ def show_spec(turn):
     turn.write("specs/split-payments.md", SPEC)
     turn.show("specs/split-payments.md", "Split payments spec", "The spec is beside the thread.")
 
+# ---- writing together: a document people write in, through cowork_doc_read, _suggest and _edit (the document's canvas id in the prompt) ----
+
+def document_of(turn):
+    return int((re.search(r"document (\d+)", turn.prompt) or [None, 0])[1])
+
+@scenario("doc-suggest")
+def doc_suggest(turn):
+    """Reads the spec, then suggests an edge case after the last one, and a sentence in Rounding."""
+    doc = document_of(turn)
+    text, error = turn.tool("cowork_doc_read", {"canvasId": doc})
+    if error: turn.say(f"I couldn't read the document: {text}"); return
+    last = "- The buyer changes the cart while the split form is open."
+    if last not in text: turn.say("The edge cases aren't where I expected them; I left the document as it is."); return
+    turn.tool("cowork_doc_suggest", {"canvasId": doc, "find": last, "replace": last + "\n- A card's currency isn't the order's: the share is converted first."})
+    turn.tool("cowork_doc_suggest", {"canvasId": doc, "find": "it goes on the first card", "replace": "it goes on the card with the larger share"})
+    turn.say("I suggested an edge case and a change to Rounding; accept or reject them in the document.")
+
+@scenario("doc-edit")
+def doc_edit(turn):
+    """Reads the spec and adds a line to Rollout, directly (a person let it write here)."""
+    doc = document_of(turn)
+    text, error = turn.tool("cowork_doc_read", {"canvasId": doc})
+    if error: turn.say(f"I couldn't read the document: {text}"); return
+    edited, error = turn.tool("cowork_doc_edit", {"canvasId": doc, "find": "then everyone.", "replace": "then everyone. Support gets the runbook a week before."})
+    turn.say("I added the support runbook to Rollout." if not error else f"I couldn't change it: {edited}")
+
 @scenario("show-table")
 def show_table(turn):
     turn.write("data/refunds.csv", "order,customer,amount,tax\nLL-1042,Rosa Delgado,€48.00,€8.33\nLL-1043,Sam Okafor,€12.50,€2.17\n"

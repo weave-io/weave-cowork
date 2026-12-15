@@ -150,7 +150,7 @@ function stopBringing() {
       <button v-for="x in above" :key="x.m.id" type="button" class="edgepill" :style="{ '--c': avatarColor(x.m.id) }" :data-member="x.m.id" data-testid="canvas-edge-pill" @click="jump(x.e.position)">
         <MemberAvatar :member="x.m" size="xs" />{{ x.m.kind === 'agent' ? x.m.handle : x.m.displayName.split(' ')[0] }} ↑</button>
     </div>
-    <div v-if="below.length" data-presence-chrome class="absolute bottom-3 left-1/2 z-[5] flex -translate-x-1/2 gap-1.5" data-testid="canvas-edge-bottom">
+    <div v-if="below.length" data-presence-chrome class="absolute bottom-12 left-1/2 z-[5] flex -translate-x-1/2 gap-1.5" data-testid="canvas-edge-bottom">
       <button v-for="x in below" :key="x.m.id" type="button" class="edgepill" :style="{ '--c': avatarColor(x.m.id) }" :data-member="x.m.id" data-testid="canvas-edge-pill" @click="jump(x.e.position)">
         <MemberAvatar :member="x.m" size="xs" />{{ x.m.kind === 'agent' ? x.m.handle : x.m.displayName.split(' ')[0] }} ↓</button>
     </div>

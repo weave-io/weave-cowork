@@ -91,3 +91,4 @@ html.panel-resizing iframe { pointer-events: none; }
 .doc-caret-agent { font-size: 9px; font-weight: 700; letter-spacing: .04em; opacity: .85; }
 .cm-ySelectionInfo { font: 600 11px/16px var(--font-sans-stack) !important; padding: 0 5px !important; border-radius: 4px 4px 4px 0; opacity: 1 !important; }
 .doc-author { background: color-mix(in srgb, var(--c) 20%, transparent); border-radius: 2px; }
+.doc-suggested { text-decoration: underline; text-decoration-color: var(--c); text-decoration-thickness: 2px; text-underline-offset: 3px; background: color-mix(in srgb, var(--c) 9%, transparent); }

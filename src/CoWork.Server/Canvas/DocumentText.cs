@@ -130,7 +130,7 @@ public static class DocumentText
         return Encode(doc);
     }
 
-    static Doc Load(byte[] state)
+    internal static Doc Load(byte[] state)
     {
         var doc = new Doc();
         if (state.Length == 0) return doc;
@@ -145,7 +145,7 @@ public static class DocumentText
         return tx.StateDiffV1(null!);
     }
 
-    static DocNode ReadElement(Doc doc, Transaction tx, XmlElement el)
+    internal static DocNode ReadElement(Doc doc, Transaction tx, XmlElement el)
     {
         var type = el.Tag(tx) ?? "paragraph";
         var attrs = new Dictionary<string, object?>();
@@ -188,7 +188,7 @@ public static class DocumentText
         _ => null,
     };
 
-    static void WriteElement(Transaction tx, XmlElement el, DocNode node)
+    internal static void WriteElement(Transaction tx, XmlElement el, DocNode node)
     {
         foreach (var (name, value) in node.Attrs)
             if (value is not null) YjsAttributes.Set(el, tx, name, value);       // as y-prosemirror does: a null attribute isn't set

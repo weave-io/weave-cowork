@@ -15,10 +15,12 @@ import { CANVAS_PRESENCE } from '../bridge'
 import { light, localAwareness, mirrorCarets, type CaretUser } from './awareness'
 import { CODE_TEXT, languageOf, lineLabel } from './code'
 import { runsOf } from './authors'
+import { placeOf } from './suggestions'
+import type { DocumentSuggestion } from '@/canvas/document-kind'
 
 // A code document: CodeMirror 6 on the shared Yjs text (y-codemirror.next), highlighted by its language, with others' carets and selections in
 // their colours; this person's caret ("in split.ts, line 14") goes out as presence, and following someone goes to their line.
-const props = defineProps<{ shared: SharedDocument; threadId: number; tab: string; title: string; language: string | null; editable: boolean }>()
+const props = defineProps<{ shared: SharedDocument; threadId: number; tab: string; title: string; language: string | null; editable: boolean; suggestions?: DocumentSuggestion[] }>()
 const host = ref<HTMLElement | null>(null)
 const presence = inject(CANVAS_PRESENCE, null)
 const awareness = localAwareness(props.shared.doc)
@@ -61,6 +63,13 @@ const tints = (): DecorationSet => !documentView.authors ? Decoration.none : Dec
 }))
 const authors = ViewPlugin.fromClass(class { decorations = tints(); update() { this.decorations = tints() } }, { decorations: v => v.decorations })
 watch(() => documentView.authors, () => view?.dispatch({}))
+// agents' suggestions: the code each changes, underlined in the agent's colour where it's found once
+const marks = (): DecorationSet => Decoration.set((props.suggestions ?? []).flatMap(s => {
+  const at = placeOf(ytext.toString(), s.find, false)
+  return at && at.to > at.from ? [Decoration.mark({ attributes: { class: 'doc-suggested', style: `--c: ${avatarColor(s.by)}`, 'data-suggestion': String(s.number) } }).range(at.from, at.to)] : []
+}), true)
+const suggested = ViewPlugin.fromClass(class { decorations = marks(); update() { this.decorations = marks() } }, { decorations: v => v.decorations })
+watch(() => JSON.stringify(props.suggestions ?? []), () => view?.dispatch({}))
 
 let typedAt = 0
 // this person's caret, from the editor's own selection while it has focus (y-codemirror's needs the window's focus too, which a browser
@@ -112,7 +121,7 @@ onMounted(() => {
         lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), drawSelection(), highlightActiveLine(), indentOnInput(), bracketMatching(),
         syntaxHighlighting(highlight), theme, ...languageOf(props.language),
         keymap.of([...yUndoManagerKeymap, ...defaultKeymap, indentWithTab]),
-        yCollab(ytext, awareness, { undoManager }), authors,
+        yCollab(ytext, awareness, { undoManager }), authors, suggested,
         editable.of(EditorView.editable.of(props.editable)),
         EditorView.updateListener.of(u => { if (u.docChanged && u.transactions.some(tr => tr.isUserEvent('input') || tr.isUserEvent('delete'))) typedAt = Date.now(); if (u.selectionSet || u.docChanged || u.focusChanged) sayWhere() }),
         EditorView.contentAttributes.of({ 'data-testid': 'document-code' }),
