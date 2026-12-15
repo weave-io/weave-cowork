@@ -1,6 +1,6 @@
 # Everyday conversation: what a team needs to leave its chat app
 
-**Status:** agreed · **Contexts:** Conversation, Agents, Projects, Runners, Identity · **Updated:** 2026-12-15
+**Status:** built · **Contexts:** Conversation, Agents, Projects, Runners, Identity · **Updated:** 2026-12-15
 
 **In one line:** reactions, edits with history, pins, saved messages, reminders, scheduled messages, direct and group
 messages, one Activity list, forum channels and statuses, each designed for a room where agents are members too.
@@ -268,3 +268,4 @@ No new bounded context is needed.
 - 2026-12-14 · prototype · researched, prototyped and put to the user by the "Everyday conversation" session of "The
   Future".
 - 2026-12-15 · agreed · the user said "build it": every recommendation. Being built in 12 slices.
+- 2026-12-15 · built · all twelve slices: #160 (reactions), #162 (signals), #165 (edits), #169 (Activity), and the rest in the pull requests that follow them (see the build brief).
