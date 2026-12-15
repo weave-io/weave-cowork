@@ -4,8 +4,9 @@ import { Copy, Check, Plus, Server, Boxes, Hash, Clock, Trash2, TriangleAlert } 
 import { get, post, del, ApiError } from '../../api'
 import { confirmAction } from '@/components/ui/confirm'
 import { formatTime } from '@/lib/format'
-import { store, closeModal } from '../../store'
-import AppDialog from '../AppDialog.vue'
+import { store } from '../../store'
+import SettingsPage from './SettingsPage.vue'
+import SandboxTimes from './SandboxTimes.vue'
 import StatusDot from '../StatusDot.vue'
 import RunnerVersionLine from '../RunnerVersionLine.vue'
 import { sandboxImageAdvice, type RunnerVersion } from '../../version'
@@ -14,8 +15,9 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorNote } from '@/components/ui/error-note'
 import { Spinner } from '@/components/ui/spinner'
 
-// Where agents run: the machines people connected for their personal agents (a row per agent's runner) and the pools that start a sandbox per thread for team agents.
-// Admins add a pool here: a one-time code and the command to run on the pool's machine.
+// Settings › Where agents run: the machines people connected for their personal agents (a row per agent's runner) and the pools that start a sandbox per thread for team agents.
+// Admins add a pool here: a one-time code and the command to run on the pool's machine. How long a pool's idle sandbox runs, and how long a done
+// thread's volume is kept, are here too (they were in Server settings).
 interface Where {
   // version: what its runner said it was when it last connected, beside the server's (null: it never connected)
   runners: { agentId: number; handle: string; host: string | null; online: boolean; connected: boolean; owner: string | null; ownerId: number | null; version: RunnerVersion | null }[]
@@ -77,7 +79,7 @@ function imageAdvice(p: PoolInfo) {
 const memory = (mb: number | null) => mb == null ? '' : mb >= 1024 && mb % 1024 === 0 ? `${mb / 1024} GB` : `${mb} MB`
 </script>
 <template>
-  <AppDialog title="Where agents run" description="Machines people connect for their personal agents, and pools that start a sandbox per thread for team agents." wide @close="closeModal">
+  <SettingsPage title="Where agents run" description="Team agents run in sandboxes on the server's pools, one sandbox per thread. Personal agents run on their owners' machines. Both connect out to CoWork; nothing needs to reach them.">
     <Spinner v-if="!w && !error" />
     <template v-if="w">
       <div class="mb-1 flex items-center gap-2">
@@ -127,8 +129,10 @@ const memory = (mb: number | null) => mb == null ? '' : mb >= 1024 && mb % 1024 
         </li>
       </ul>
 
+      <SandboxTimes class="mb-5" />
+
       <h3 class="m-0 mb-1 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">Machines — {{ w.runners.length }}</h3>
-      <EmptyState v-if="!w.runners.length" compact bordered title="No machines" description="Someone connects their machine for a personal agent of their own (Invite an agent)." />
+      <EmptyState v-if="!w.runners.length" compact bordered title="No machines" description="Someone connects their machine for a personal agent of their own (New agent)." />
       <ul class="m-0 list-none p-0" data-testid="runners">
         <li v-for="r in w.runners" :key="r.agentId" class="border-b border-border py-2" :data-runner="r.handle">
           <div class="flex items-center gap-2.5">
@@ -142,5 +146,5 @@ const memory = (mb: number | null) => mb == null ? '' : mb >= 1024 && mb % 1024 
       </ul>
     </template>
     <ErrorNote v-if="error" :message="error" class="mt-3" />
-  </AppDialog>
+  </SettingsPage>
 </template>

@@ -2,6 +2,10 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { store, currentChannel, openChannel, openThread, openModal, closeModal, markRead, markThreadRead, directPeople, channelLabel, channelAutomations } from '../store'
+import { parseSettingsPath, projectSettingsPath, returnTo, settingsRedirect } from '../settings'
+import SettingsNav from '../components/settings/SettingsNav.vue'
+import SettingsView from './SettingsView.vue'
+import { leaveSettings } from '../components/settings/leave'
 import MemberAvatar from '../components/MemberAvatar.vue'
 import { send as sendMessage, outgoingIn } from '../sending'
 import OutgoingPost from '../components/OutgoingPost.vue'
@@ -23,7 +27,6 @@ import Rail from '../components/shell/Rail.vue'
 import PoolBar from '../components/shell/PoolBar.vue'
 import UpdateBar from '../components/shell/UpdateBar.vue'
 import AppDialog from '../components/AppDialog.vue'
-import SettingsDialog from '../components/modals/SettingsDialog.vue'
 import { isPhone, isWide, navOpen, membersOpen, membersHidden } from '../layout'
 import MembersButton from '../components/shell/MembersButton.vue'
 import CreateChannel from '../components/modals/CreateChannel.vue'
@@ -31,8 +34,6 @@ import ChannelSettings from '../components/modals/ChannelSettings.vue'
 import InvitePeople from '../components/modals/InvitePeople.vue'
 import InviteAgent from '../components/modals/InviteAgent.vue'
 import EditAgent from '../components/modals/EditAgent.vue'
-import People from '../components/modals/People.vue'
-import Audit from '../components/modals/Audit.vue'
 import ActivityView from './ActivityView.vue'
 import ForumView from '../components/threads/ForumView.vue'
 import NewMessage from '../components/modals/NewMessage.vue'
@@ -46,15 +47,8 @@ import SearchView from './SearchView.vue'
 import { searchFocus } from '../search'
 import NewProject from '../components/modals/NewProject.vue'
 import AddAgentToProject from '../components/modals/AddAgentToProject.vue'
-import ProjectSettings from './ProjectSettings.vue'
 import AutomationsPage from './AutomationsPage.vue'
-import WhereAgentsRun from '../components/modals/WhereAgentsRun.vue'
-import CanvasPackages from '../components/modals/CanvasPackages.vue'
-import Connections from '../components/modals/Connections.vue'
-import Services from '../components/modals/Services.vue'
-import ServerSettings from '../components/modals/ServerSettings.vue'
 import ModelProviderDialog from '../components/modals/ModelProviderDialog.vue'
-import Updates from '../components/modals/Updates.vue'
 import ArtifactPage from '../components/artifacts/ArtifactPage.vue'
 import { canvasOpenFor } from '../artifacts'
 import { ResizeHandle } from '@/components/ui/resize-handle'
@@ -64,7 +58,8 @@ const route = useRoute(), router = useRouter()
 // /c/:id the channel, /c/:id/t/:root a thread's quick look beside it, /c/:id/threads All threads, /c/:id/threads/:root a thread's full view
 const ids = computed(() => parseChannelPath(route.path))
 const view = computed(() => ids.value.view)
-const projectPage = computed(() => { const m = /^\/p\/(\d+)\/?$/.exec(route.path); return m ? Number(m[1]) : null })
+// /settings/<section>: Settings beside the rail, in place of the channel list (docs/build/settings.md); a project's settings are there too
+const settingsPlace = computed(() => parseSettingsPath(route.path))
 // /p/:id/automations a project's automations, /p/:id/automations/new a new one, /p/:id/automations/:aid one of them (Automations)
 const automationsPage = computed(() => { const m = /^\/p\/(\d+)\/automations(?:\/(new|\d+))?\/?$/.exec(route.path); return m ? { projectId: Number(m[1]), automation: m[2] ?? null } : null })
 // /artifacts/:id: an artifact on its own page ("Open full view" in the canvas)
@@ -72,6 +67,8 @@ const artifactPage = computed(() => { const m = /^\/artifacts\/(\d+)\/?$/.exec(r
 const scroller = ref<HTMLElement | null>(null)
 const searching = computed(() => route.path === '/search')
 const activityPage = computed(() => route.path === '/activity' || route.path === '/later')
+// a page that isn't a channel: whatever channel was open stays loaded, but isn't read while you're away from it
+const away = computed(() => searching.value || activityPage.value || settingsPlace.value != null)
 const laterPage = computed(() => route.path === '/later')
 // a direct message with one agent and nobody else (slice 7): every message goes to it, each its own thread
 const directAgent = computed(() => { const c = currentChannel.value; if (c?.kind !== 'direct') return null; const others = directPeople(c); return others.length === 1 && others[0].kind === 'agent' ? others[0] : null })
@@ -84,13 +81,20 @@ const directNote = computed(() => {
   const own = agents.filter(a => a.ownerId != null && a.ownerId !== store.meId).map(a => `${a.displayName} runs on ${store.members.find(m => m.id === a.ownerId)?.displayName.split(' ')[0] ?? 'its owner'}'s machine, so they can read its threads`)
   return [agents.map(a => a.displayName).join(', ') + ' ' + where, ...own].join(' · ')
 })
-// back from connecting a service (a GitHub App's install page): the Connections dialog says it's connected, or why it isn't
-const connected = route.query.connected, connectionError = route.query['connection-error']
-if (typeof connected === 'string' || typeof connectionError === 'string')
-  openModal('connections', { justAdded: typeof connected === 'string' ? connected : null, error: typeof connectionError === 'string' ? connectionError : null })
+// older addresses now in Settings: a project's /p/<id>, and the return from connecting a service (a GitHub App's install page), which
+// Settings › Connections reads to say it's connected, or why it isn't
+const redirect = computed(() => settingsRedirect(route.path, route.query))
+watch(redirect, r => { if (r) router.replace(r) }, { immediate: true })
+// Settings on a computer always shows a section: the list alone is a phone's first step
+watch([settingsPlace, isPhone], ([p, phone]) => { if (p && p.section == null && !phone) router.replace('/settings/agents') }, { immediate: true })
+// "← <server name>" goes back to wherever you were before Settings
+watch(() => route.fullPath, path => { if (!path.startsWith('/settings') && !redirect.value) returnTo.value = path }, { immediate: true })
 
 // Ctrl+K / ⌘K: search, from anywhere
 function onKey(e: KeyboardEvent) {
+  // Escape leaves Settings, as it closed the dialogs Settings replaced; not while a dialog, a menu or a list is open over it (that closes first)
+  if (e.key === 'Escape' && settingsPlace.value && !e.defaultPrevented && !store.modal
+    && !document.querySelector('[role=dialog], [role=alertdialog], [role=menu], [role=listbox]')) { leaveSettings(router); return }
   if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k' || e.altKey || e.shiftKey) return
   e.preventDefault(); navOpen.value = false
   if (searching.value) searchFocus.value++; else router.push('/search')
@@ -121,12 +125,12 @@ watch(() => [route.query.post, ids.value.channel, ids.value.thread] as const, ([
 
 // the URL is the source of truth for what's open; the channel list decides what you may open
 watch([ids, () => store.channels.length], async () => {
-  if (searching.value || activityPage.value) return
+  if (away.value || redirect.value) return
   const want = ids.value.channel
   const ok = want != null && store.channels.some(c => c.id === want)
   if (!ok) {
     const first = store.channels.find(c => c.name === 'general') ?? store.channels[0]
-    if (projectPage.value != null || automationsPage.value != null) { await openChannel(null); return }          // a project's settings or automations: no channel open
+    if (automationsPage.value != null) { await openChannel(null); return }          // a project's automations: no channel open
     if (artifactPage.value != null) return                                       // an artifact's own page keeps whatever was open
     if (first && (want != null || route.path === '/' || route.path === '')) router.replace(`/c/${first.id}`)
     else if (!first) await openChannel(null)
@@ -137,10 +141,10 @@ watch([ids, () => store.channels.length], async () => {
 }, { immediate: true })
 
 // a thread that is open (beside the channel or in full) is a thread that is read: when it opens, and as replies arrive
-watch(() => [searching.value || activityPage.value ? null : store.feed.thread?.rootId ?? null, store.feed.thread?.replies.length ?? 0] as const, ([id]) => { if (id != null) markThreadRead(id) }, { immediate: true })
+watch(() => [away.value ? null : store.feed.thread?.rootId ?? null, store.feed.thread?.replies.length ?? 0] as const, ([id]) => { if (id != null) markThreadRead(id) }, { immediate: true })
 
 // a channel that is open is a channel that is read: when it has unread messages (it was just opened, or something arrived), say so
-watch(() => [searching.value || activityPage.value ? null : store.feed.channelId, store.unread.channels[String(store.feed.channelId)] ?? 0] as const, ([id, n]) => { if (id != null && n > 0) markRead(id) }, { immediate: true })
+watch(() => [away.value ? null : store.feed.channelId, store.unread.channels[String(store.feed.channelId)] ?? 0] as const, ([id, n]) => { if (id != null && n > 0) markRead(id) }, { immediate: true })
 
 const posts = computed(() => store.feed.posts)
 const outgoing = computed(() => outgoingIn(store.feed.channelId, null))
@@ -162,7 +166,7 @@ const membersWidth = usePanelWidth(MEMBERS, () => areaWidth.value - (panelShown.
 const panelWidth = usePanelWidth(THREAD_PANEL, () => areaWidth.value - (membersShown.value ? membersWidth.width.value : 0), () => 400)
 
 const goChannel = (id: number) => { navOpen.value = false; router.push(`/c/${id}`) }
-const goProject = (id: number) => { navOpen.value = false; router.push(`/p/${id}`) }
+const goProject = (id: number) => { navOpen.value = false; router.push(projectSettingsPath(id)) }
 const openT = (rootId: number) => router.push(`/c/${store.feed.channelId}/t/${rootId}`)
 const closeT = () => router.push(`/c/${store.feed.channelId}`)
 
@@ -187,21 +191,25 @@ async function send(text: string, fileIds: string[] = []) {
            the phone moves them behind the menu button -->
       <template v-if="!isPhone">
         <Rail />
-        <div class="flex w-[244px] min-w-0 shrink-0 flex-col pt-1.5 pb-1 pr-1.5"><Sidebar :channel-id="searching || activityPage ? null : store.feed.channelId" :project-id="projectPage" :thread-id="view === 'full' || view === 'panel' ? ids.thread : null" @go="goChannel" @project="goProject" /></div>
+        <div v-if="settingsPlace" class="flex w-[244px] min-w-0 shrink-0 flex-col"><SettingsNav :place="settingsPlace" /></div>
+        <div v-else class="flex w-[244px] min-w-0 shrink-0 flex-col pt-1.5 pb-1 pr-1.5"><Sidebar :channel-id="away ? null : store.feed.channelId" :project-id="null" :thread-id="view === 'full' || view === 'panel' ? ids.thread : null" @go="goChannel" @project="goProject" /></div>
       </template>
       <template v-else-if="navOpen">
         <div class="fixed inset-0 z-40 bg-black/60" @click="navOpen = false" />
         <div class="fixed inset-y-0 left-0 z-50 flex w-[min(340px,calc(100%-56px))] border-r border-border bg-main-bg" data-testid="phone-nav">
-          <Rail /><div class="flex min-w-0 flex-1 flex-col"><Sidebar :channel-id="searching || activityPage ? null : store.feed.channelId" :project-id="projectPage" :thread-id="view === 'full' || view === 'panel' ? ids.thread : null" @go="goChannel" @project="goProject" /></div>
+          <Rail /><div class="flex min-w-0 flex-1 flex-col"><Sidebar :channel-id="away ? null : store.feed.channelId" :project-id="null" :thread-id="view === 'full' || view === 'panel' ? ids.thread : null" @go="goChannel" @project="goProject" /></div>
         </div>
       </template>
 
       <div ref="area" class="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-panel-bg" :class="!isPhone && 'border-l border-border'"
         :style="{ '--thread-panel-w': `${panelWidth.width.value}px`, '--members-w': `${membersWidth.width.value}px` }">
-        <SearchView v-if="searching" />
+        <template v-if="settingsPlace">
+          <SettingsNav v-if="isPhone && settingsPlace.section == null" :place="settingsPlace" class="bg-main-bg" />
+          <SettingsView v-else :place="settingsPlace" />
+        </template>
+        <SearchView v-else-if="searching" />
         <LaterView v-else-if="laterPage" />
         <ActivityView v-else-if="activityPage" />
-        <ProjectSettings v-else-if="projectPage != null" :key="projectPage" :project-id="projectPage" class="min-h-0 min-w-0 flex-1" />
         <AutomationsPage v-else-if="automationsPage != null" :key="`${automationsPage.projectId}-${automationsPage.automation}`" :project-id="automationsPage.projectId" :automation="automationsPage.automation" class="min-h-0 min-w-0 flex-1" />
         <ArtifactPage v-else-if="artifactPage != null" :id="artifactPage" />
         <template v-else>
@@ -267,19 +275,10 @@ async function send(text: string, fileIds: string[] = []) {
       <InvitePeople v-if="store.modal?.name === 'invite-people'" />
       <InviteAgent v-if="store.modal?.name === 'invite-agent'" />
       <EditAgent v-if="store.modal?.name === 'edit-agent'" :agent-id="store.modal.props.id" />
-      <People v-if="store.modal?.name === 'people'" />
-      <Audit v-if="store.modal?.name === 'audit'" />
       <AgentActivity v-if="store.modal?.name === 'agent-activity'" :agent-id="store.modal.props.id" />
-      <SettingsDialog v-if="store.modal?.name === 'settings'" />
       <AppDialog v-if="store.modal?.name === 'new-project'" title="New project" wide @close="closeModal"><NewProject /></AppDialog>
       <AddAgentToProject v-if="store.modal?.name === 'add-agent-to-project'" :project-id="store.modal.props.projectId" />
-      <WhereAgentsRun v-if="store.modal?.name === 'where-agents-run'" />
-      <CanvasPackages v-if="store.modal?.name === 'canvas-packages'" />
-      <Connections v-if="store.modal?.name === 'connections'" :just-added="store.modal.props?.justAdded" :error="store.modal.props?.error" />
-      <Services v-if="store.modal?.name === 'services'" />
-      <ServerSettings v-if="store.modal?.name === 'server-settings'" />
       <ModelProviderDialog v-if="store.modal?.name === 'model-provider'" :id="store.modal.props?.id" />
-      <Updates v-if="store.modal?.name === 'updates'" />
     </div>
     </div>
   </TooltipProvider>

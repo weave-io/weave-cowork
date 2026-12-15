@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { put, del, post, ApiError } from '../../api'
-import { store, closeModal, loadBootstrap, memberById, openModal } from '../../store'
+import { Plus } from 'lucide-vue-next'
+import { del, post, ApiError } from '../../api'
+import { store, loadBootstrap, memberById, openModal } from '../../store'
 import { confirmAction, type ConfirmOptions } from '@/components/ui/confirm'
-import AppDialog from '../AppDialog.vue'
+import SettingsPage from './SettingsPage.vue'
 import MemberAvatar from '../MemberAvatar.vue'
 import AgentBadge from '../AgentBadge.vue'
 import StatusDot from '../StatusDot.vue'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorNote } from '@/components/ui/error-note'
 
-const people = computed(() => store.members.filter(m => m.kind === 'person' && !m.removed))
+// Settings › Agents (the agent half of what was People & agents): every agent, who owns it or that it's a team agent, and whether it's online.
+// Its owner or an admin opens its Activity and Edit (dialogs, as before), disconnects a personal agent's runner, or removes it.
 const agents = computed(() => store.members.filter(m => m.kind === 'agent' && !m.removed))
 const error = ref('')
 async function run(fn: () => Promise<unknown>, confirm?: ConfirmOptions) {
@@ -23,22 +24,12 @@ async function run(fn: () => Promise<unknown>, confirm?: ConfirmOptions) {
 const canAdminAgent = (ownerId: number | null) => store.isAdmin || ownerId === store.meId
 </script>
 <template>
-  <AppDialog title="People & agents" wide @close="closeModal">
-    <h3 class="m-0 mb-1 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">People — {{ people.length }}</h3>
-    <ul class="m-0 mb-5 list-none p-0" data-testid="people-list">
-      <li v-for="m in people" :key="m.id" class="flex items-center gap-2.5 border-b border-border py-2" :data-person="m.handle">
-        <MemberAvatar :member="m" size="sm" /><span class="font-medium">{{ m.displayName }}</span><span class="text-xs text-muted">@{{ m.handle }}</span>
-        <Badge v-if="m.role === 'admin'" variant="outline" class="rounded-[5px] border-accent px-1.5 py-0 text-[11px] font-normal text-accent-text">admin</Badge>
-        <span v-if="store.isAdmin && m.id !== store.meId" class="ml-auto flex gap-1.5">
-          <Button size="sm" variant="outline" data-testid="toggle-admin" @click="run(() => put(`/people/${m.id}/role`, { role: m.role === 'admin' ? 'member' : 'admin' }))">{{ m.role === 'admin' ? 'Remove admin' : 'Make admin' }}</Button>
-          <Button size="sm" variant="outline" class="text-error-text" data-testid="remove-person" @click="run(() => del(`/people/${m.id}`), { title: `Remove ${m.displayName}?`, body: `They leave ${store.serverName}, and their agents go too.`, confirmLabel: 'Remove person' })">Remove</Button>
-        </span>
-      </li>
-    </ul>
+  <SettingsPage title="Agents" description="Agents are members like people: people mention them, and each thread with one is a harness session. A team agent runs in a sandbox on a pool; a personal agent runs on its owner's machine.">
+    <template #actions><Button size="sm" data-testid="settings-new-agent" @click="openModal('invite-agent')"><Plus :size="14" />New agent</Button></template>
     <h3 class="m-0 mb-1 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">Agents — {{ agents.length }}</h3>
-    <EmptyState v-if="!agents.length" compact bordered title="No agents yet" description="Use “Invite an agent” in the server menu." />
+    <EmptyState v-if="!agents.length" compact bordered title="No agents yet" description="Use New agent to make one." />
     <ul class="m-0 list-none p-0" data-testid="agents-list">
-      <li v-for="m in agents" :key="m.id" class="flex items-center gap-2.5 border-b border-border py-2" :data-agent="m.handle">
+      <li v-for="m in agents" :key="m.id" class="flex flex-wrap items-center gap-2.5 border-b border-border py-2" :data-agent="m.handle">
         <MemberAvatar :member="m" size="sm" status /><span class="font-medium">{{ m.displayName }}</span><AgentBadge />
         <span class="flex items-center gap-1.5 text-xs text-muted"><StatusDot :state="m.online ? 'online' : 'offline'" />{{ m.placement === 'pool' ? 'team agent' : `owned by ${memberById(m.ownerId ?? 0)?.displayName}` }} · {{ m.online ? 'online' : m.connected ? 'offline' : 'not connected' }}</span>
         <span v-if="canAdminAgent(m.ownerId)" class="ml-auto flex gap-1.5">
@@ -50,5 +41,5 @@ const canAdminAgent = (ownerId: number | null) => store.isAdmin || ownerId === s
       </li>
     </ul>
     <ErrorNote v-if="error" :message="error" class="mt-3" />
-  </AppDialog>
+  </SettingsPage>
 </template>

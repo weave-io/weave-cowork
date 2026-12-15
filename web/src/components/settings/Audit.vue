@@ -2,8 +2,8 @@
 import { onMounted, ref, watch } from 'vue'
 import { Loader2, RotateCw } from 'lucide-vue-next'
 import { get, post, ApiError } from '../../api'
-import { store, closeModal } from '../../store'
-import AppDialog from '../AppDialog.vue'
+import { store } from '../../store'
+import SettingsPage from './SettingsPage.vue'
 import Sentence from '../Sentence.vue'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -48,7 +48,7 @@ watch([person, agent, channel], () => load())
 watch(() => store.viewsVersion, () => load())
 </script>
 <template>
-  <AppDialog title="Audit" description="What people and agents did, in plain words, from the event log." wide @close="closeModal">
+  <SettingsPage title="Audit" description="What people and agents did, in plain words, from the event log.">
     <div class="mb-3 grid grid-cols-3 gap-2" data-testid="audit-filters">
       <Select v-model="person"><SelectTrigger aria-label="Person" data-testid="audit-person"><SelectValue /></SelectTrigger>
         <SelectContent><SelectItem value="all">Everyone</SelectItem><SelectItem v-for="p in people" :key="p.id" :value="String(p.id)">{{ p.name }}</SelectItem></SelectContent></Select>
@@ -78,5 +78,5 @@ watch(() => store.viewsVersion, () => load())
       </li>
     </ul>
     <p v-if="rebuilt" class="mt-2 mb-0 text-[13px] text-running-text" role="status" data-testid="rebuilt">{{ rebuilt }}</p>
-  </AppDialog>
+  </SettingsPage>
 </template>

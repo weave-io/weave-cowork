@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { GitBranch, Folder, NotebookText, Hash, Volume2, KeyRound, X } from 'lucide-vue-next'
 import { post, ApiError } from '../../api'
 import { store, me, closeModal, loadBootstrap } from '../../store'
+import { projectSettingsPath } from '../../settings'
 import FormField from '../FormField.vue'
 import MemberAvatar from '../MemberAvatar.vue'
 import { Button } from '@/components/ui/button'
@@ -13,6 +14,8 @@ import { Spinner } from '@/components/ui/spinner'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 // A project holds channels and owns what isn't conversation: its people, a repository or folder for agents to work on, and later its sources and budget.
+// page: Settings › New project, where there's nothing to cancel (the quick action's dialog has Cancel)
+defineProps<{ page?: boolean }>()
 const router = useRouter()
 const name = ref(''), about = ref('')
 const start = ref<'repository' | 'folder' | 'none'>('repository')
@@ -44,7 +47,7 @@ async function create() {
     const folder = start.value === 'repository' ? { kind: 'repository', name: 'app', url: url.value, branch: branch.value }
       : start.value === 'folder' ? { kind: 'folder', name: path.value.trim().split('/').filter(Boolean).pop() ?? 'folder', path: path.value, host: host.value } : { kind: 'none' }
     const { id } = await post('/projects', { name: name.value, about: about.value, folder, memberIds: people.value, channels: channels.value })
-    await loadBootstrap(); closeModal(); router.push(`/p/${id}`)
+    await loadBootstrap(); closeModal(); router.push(projectSettingsPath(id))
   } catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' } finally { busy.value = false }
 }
 const starts = [
@@ -117,7 +120,7 @@ const starts = [
     <ErrorNote v-if="error" :message="error" class="mt-3" data-testid="form-error" />
     <div class="mt-4 flex items-center justify-end gap-2 border-t border-border pt-3">
       <span class="mr-auto text-xs text-muted">You can change all of this later.</span>
-      <Button variant="outline" type="button" @click="closeModal">Cancel</Button>
+      <Button v-if="!page" variant="outline" type="button" @click="closeModal">Cancel</Button>
       <Button type="submit" :disabled="busy || !ready" data-testid="create-project"><Spinner v-if="busy" size="sm" />Create project</Button>
     </div>
   </form>

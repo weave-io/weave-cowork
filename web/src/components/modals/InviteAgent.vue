@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { get, post, put, ApiError } from '../../api'
 import { store, closeModal, loadBootstrap, openModal } from '../../store'
 import { Copy, Check, Hash, Lock } from 'lucide-vue-next'
@@ -11,6 +12,10 @@ import { ErrorNote } from '@/components/ui/error-note'
 import { Spinner } from '@/components/ui/spinner'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { profileHints, whyNot, type HarnessProfile, type ModelProvider } from '../../modelProviders'
+
+// no model provider yet: Settings › Models, with Add a model provider open over it (closing it leaves you on the list)
+const router = useRouter()
+function addProvider() { router.push('/settings/models'); openModal('model-provider') }
 
 const handle = ref(''), about = ref(''), instructions = ref(''), harness = ref('opencode acp'), agentFolder = ref('')
 // what kind: a personal agent (its owner's runner on their machine) or a team agent (a sandbox per thread on a pool; admins only, it spends the server's models)
@@ -95,7 +100,7 @@ async function join() {
           <Field name="image" label="Sandbox image" v-model="image" mono hint="What each thread's sandbox starts from: the runner and the harness at a pinned version." />
         </template>
         <div v-if="!providers.length && profiles.length" class="mb-3 rounded-btn border border-dashed border-border px-3 py-2 text-[13px] text-muted" data-testid="no-provider">
-          A team agent needs a model provider. <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-[13px] text-accent-text hover:underline" @click="openModal('model-provider')">Add one in Server settings → Models</button>.
+          A team agent needs a model provider. <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-[13px] text-accent-text hover:underline" @click="addProvider">Add one in Settings › Models</button>.
         </div>
         <div v-else class="grid gap-x-3 sm:grid-cols-2">
           <div class="mb-3">

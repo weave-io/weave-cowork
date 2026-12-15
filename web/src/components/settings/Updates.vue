@@ -4,10 +4,10 @@ import { ArrowUp, Check, Copy, Minus, Undo2, X } from 'lucide-vue-next'
 import { get, ApiError } from '../../api'
 import { formatDateTime } from '@/lib/format'
 import { useRelativeTime } from '@/composables/use-relative-time'
-import { store, closeModal } from '../../store'
+import { store } from '../../store'
 import { versionForReport, versionLabel } from '../../version'
 import { afterFailure, historyText, stateText, type UpdatesView } from '../../updates'
-import AppDialog from '../AppDialog.vue'
+import SettingsPage from './SettingsPage.vue'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
 import { Spinner } from '@/components/ui/spinner'
@@ -39,7 +39,7 @@ async function copy(what: string, text: string) {
 }
 </script>
 <template>
-  <AppDialog title="Updates" description="Which version of CoWork this server runs, and what its updater has done." wide @close="closeModal">
+  <SettingsPage title="Updates" description="Which version of CoWork this server runs, and what its updater has done.">
     <Spinner v-if="!v && !error" />
     <ErrorNote v-if="error" :message="error" />
     <template v-if="v">
@@ -97,7 +97,7 @@ async function copy(what: string, text: string) {
         <p v-if="v.earlier > 0" class="mt-0 mb-0 pt-1.5 text-[12.5px] text-muted">{{ v.earlier }} earlier</p>
       </section>
     </template>
-  </AppDialog>
+  </SettingsPage>
 </template>
 <style scoped>
 .cmd { background: none; padding: 0; }      /* a command to copy, not inline code in a sentence */

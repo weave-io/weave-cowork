@@ -2,10 +2,10 @@
 import { computed, onMounted, ref } from 'vue'
 import { Check, Folder, GitBranch, Globe, Info, ListChecks, MoreHorizontal, Plus, Puzzle, Shield, Trash2, ArrowLeft } from 'lucide-vue-next'
 import { get, put, del, ApiError } from '../../api'
-import { store, closeModal } from '../../store'
+import { store } from '../../store'
 import { confirmAction } from '@/components/ui/confirm'
 import { formatDate } from '@/lib/format'
-import AppDialog from '../AppDialog.vue'
+import SettingsPage from './SettingsPage.vue'
 import CanvasKindIcon from '../canvas/CanvasKindIcon.vue'
 import ConnectionPackagesTab from './ConnectionPackagesTab.vue'
 import Field from '../FormField.vue'
@@ -29,7 +29,7 @@ interface Dialog {
 }
 const props = defineProps<{ justAdded?: string | null; error?: string | null }>()
 const d = ref<Dialog | null>(null), error = ref(props.error ?? ''), busy = ref(false)
-// what the dialog shows: the company's connections, the kinds to connect, or a kind's app to set up first
+// what the page shows: the company's connections, the kinds to connect, or a kind's app to set up first
 const step = ref<'list' | 'pick' | 'setup'>('list'), tab = ref<'connections' | 'packages'>('connections')
 const setting = ref<Kind | null>(null), values = ref<Record<string, string>>({})
 async function load() { try { d.value = await get('/connections') } catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' } }
@@ -76,7 +76,7 @@ const description = computed(() => step.value === 'list' ? `${company.value}' ac
   : step.value === 'pick' ? "The company's account in a service. Leads then pick what each project gets from it." : `CoWork connects to ${setting.value?.name} as an app the company makes once.`)
 </script>
 <template>
-  <AppDialog :title="title" :description="description" wide @close="closeModal">
+  <SettingsPage :title="title" :description="description">
     <Spinner v-if="!d && !error" />
     <div v-if="d && step === 'list'" class="tabs" role="tablist" aria-label="Connections or packages">
       <button type="button" role="tab" :aria-selected="tab === 'connections'" data-testid="tab-connections" @click="tab = 'connections'">Connections</button>
@@ -144,7 +144,7 @@ const description = computed(() => step.value === 'list' ? `${company.value}' ac
       <Button variant="outline" class="mr-auto" @click="step = step === 'setup' ? 'pick' : 'list'; error = ''"><ArrowLeft :size="14" />Back</Button>
       <Button v-if="step === 'setup'" data-testid="save-and-install" :disabled="busy || setting?.fields.some(f => !values[f.id]?.trim())" @click="saveAndConnect">Save and install on {{ setting?.name }}</Button>
     </template>
-  </AppDialog>
+  </SettingsPage>
 </template>
 <style scoped>
 .tabs { display: flex; gap: 2px; margin: -6px 0 14px; border-bottom: 1px solid var(--border); }

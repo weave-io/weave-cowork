@@ -1,0 +1,45 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import { store } from '../store'
+import type { SettingsPlace } from '../settings'
+import SettingsPage from '../components/settings/SettingsPage.vue'
+import ProfilePage from '../components/settings/ProfilePage.vue'
+import AgentsPage from '../components/settings/AgentsPage.vue'
+import WhereAgentsRun from '../components/settings/WhereAgentsRun.vue'
+import ModelsPage from '../components/settings/ModelsPage.vue'
+import PeoplePage from '../components/settings/PeoplePage.vue'
+import Services from '../components/settings/Services.vue'
+import Connections from '../components/settings/Connections.vue'
+import CanvasPackages from '../components/settings/CanvasPackages.vue'
+import GeneralPage from '../components/settings/GeneralPage.vue'
+import Updates from '../components/settings/Updates.vue'
+import Audit from '../components/settings/Audit.vue'
+import NewProject from '../components/modals/NewProject.vue'
+import ProjectSettings from './ProjectSettings.vue'
+
+// The page beside Settings' list: one section (docs/build/settings.md, slice 1). Sections for admins only say so to anyone else, as the server would.
+const props = defineProps<{ place: SettingsPlace }>()
+const route = useRoute()
+const adminOnly = ['where-agents-run', 'models', 'connections', 'canvas-packages', 'general', 'updates', 'audit']
+const allowed = computed(() => store.isAdmin || !adminOnly.includes(props.place.section ?? ''))
+const query = (k: string) => typeof route.query[k] === 'string' ? route.query[k] as string : null
+</script>
+<template>
+  <SettingsPage v-if="!allowed" title="Only admins see this" description="An admin of this server sets it up." />
+  <ProfilePage v-else-if="place.section === 'profile'" />
+  <AgentsPage v-else-if="place.section === 'agents'" />
+  <WhereAgentsRun v-else-if="place.section === 'where-agents-run'" />
+  <ModelsPage v-else-if="place.section === 'models'" />
+  <PeoplePage v-else-if="place.section === 'people'" />
+  <Services v-else-if="place.section === 'services'" />
+  <Connections v-else-if="place.section === 'connections'" :key="route.fullPath" :just-added="query('connected')" :error="query('connection-error')" />
+  <CanvasPackages v-else-if="place.section === 'canvas-packages'" />
+  <GeneralPage v-else-if="place.section === 'general'" />
+  <Updates v-else-if="place.section === 'updates'" />
+  <Audit v-else-if="place.section === 'audit'" />
+  <SettingsPage v-else-if="place.section === 'new-project'" title="New project" description="A project groups channels, its repositories and folders, and what its agents may use. Its lead decides the rest.">
+    <NewProject page />
+  </SettingsPage>
+  <ProjectSettings v-else-if="place.section === 'project' && place.projectId != null" :key="place.projectId" :project-id="place.projectId" class="min-h-0 min-w-0 flex-1" />
+</template>

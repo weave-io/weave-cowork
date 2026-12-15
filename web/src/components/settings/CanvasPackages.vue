@@ -3,8 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { Check, ChevronLeft, Copy, FileArchive, Info, KeyRound, MoreHorizontal, Plus, ShieldCheck, Trash2, Upload, X } from 'lucide-vue-next'
 import { get, del, post, upload, ApiError } from '../../api'
 import { confirmAction } from '@/components/ui/confirm'
-import { store, closeModal } from '../../store'
-import AppDialog from '../AppDialog.vue'
+import { store } from '../../store'
+import SettingsPage from './SettingsPage.vue'
 import CanvasKindIcon from '../canvas/CanvasKindIcon.vue'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
@@ -88,7 +88,7 @@ async function remove(p: Pkg) {
 }
 </script>
 <template>
-  <AppDialog v-if="!installing" title="Canvas packages" description="Kinds of canvas agents can open beside a thread, on top of what CoWork shows itself. A lead turns them on per project." wide @close="closeModal">
+  <SettingsPage v-if="!installing" title="Canvas packages" description="Kinds of canvas agents can open beside a thread, on top of what CoWork shows itself. A lead turns them on per project.">
     <Spinner v-if="!list && !error" />
     <template v-if="list">
       <p v-if="fresh" class="okline" data-testid="package-installed"><Check :size="15" class="text-running-text" aria-hidden="true" />{{ fresh.title }} is installed. <span>A lead turns it on per project.</span></p>
@@ -134,9 +134,9 @@ async function remove(p: Pkg) {
       <p class="note-line"><ShieldCheck :size="14" class="shrink-0" aria-hidden="true" /><span>A package's view runs sandboxed on the artifact origin and can't reach the network. It sees only its own canvas, and from the thread only what it says it reads.</span></p>
     </template>
     <ErrorNote v-if="error" :message="error" class="mt-3" />
-  </AppDialog>
+  </SettingsPage>
 
-  <AppDialog v-else title="Install a package" :description="installing.declares ? 'This is what the package declares. Check it before you install it.' : 'A .zip with a canvas.json at its root.'" wide @close="installing = null">
+  <SettingsPage v-else title="Install a package" heading="Canvas packages › Install a package" :description="installing.declares ? 'This is what the package declares. Check it before you install it.' : 'A .zip with a canvas.json at its root.'">
     <template v-if="!installing.declares">
       <div class="drop" :class="dragging && 'over'" data-testid="package-drop" @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="dropped">
         <Spinner v-if="installing.busy" />
@@ -176,7 +176,7 @@ async function remove(p: Pkg) {
       <Button variant="outline" @click="installing = null">Cancel</Button>
       <Button v-if="installing.declares" data-testid="do-install" :disabled="installing.busy" @click="install">{{ installing.busy ? 'Installing…' : 'Install' }}</Button>
     </template>
-  </AppDialog>
+  </SettingsPage>
 </template>
 <style scoped>
 .pkg { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
