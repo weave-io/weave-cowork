@@ -123,7 +123,7 @@ before using it.
 
 | Context | What it owns | Its words |
 |---------|--------------|-----------|
-| **Identity** | who someone is and what they may join | person, sign-in (OIDC issuer + subject), sign-in provider, invite, admin |
+| **Identity** | who someone is and what they may join | person, sign-in (OIDC issuer + subject), sign-in provider, invite, admin, service |
 | **Conversation** | what people and agents say | member (a person or an agent, nothing else), channel, post, thread, reply, mention, client id (the id a browser gives a message before sending it: the same client id from the same author is the same post), private line (what only the person who mentioned an agent sees under their post when the agent didn't take it), request (something only a person can do, in their inbox with one button, that would let an agent take work it couldn't; never "ask") |
 | **Agents** | who an agent is and who answers for it | agent, team agent, personal agent, owner (a personal agent's), who answers, instructions, harness command, agent folder, ask, task |
 | **Projects** | the work an agent may touch | project, lead, contributor, repository, folder, branch, network list, budget |
@@ -132,6 +132,7 @@ before using it.
 | **Runners** | running harness sessions | runner (the process, on a machine or in a sandbox), machine, harness session, workspace (a thread's), adapter (ACP) |
 | **Artifacts** | what agents show | artifact, version, page, canvas, canvas kind, canvas package, viewer, canvas service, action, document, source, shared state, presence, follow, suggestion |
 | **Voice** | talking live | voice channel, call, room |
+| **Automations** | work that starts without a mention | automation, trigger, step, run, approval, schedule, incoming webhook, outgoing webhook, form |
 | **Hosting** | what this installation runs | version, updater, update, follows main |
 
 - **Contexts talk through their own contracts** (events, `CoWork.Contracts`), not by reaching into each other's tables
@@ -202,6 +203,19 @@ before using it.
     request) and **scheduled messages**. **Activity** is the one list that replaces Mentions. A **forum channel** is a
     channel of posts, each with at least one **tag**. A **status** (Identity) is what a person says about themselves; for
     an agent, CoWork shows what it knows.
+  - **Automations words** (settled 15 December 2026, `mockups/cowork/automations.html`, `ideas/automations/`): an
+    **automation** is the event model's automation, made on screen by a lead: its **trigger** (a post, a reaction, a
+    form, a **schedule**, an **incoming webhook**, a service's post) and conditions fill its to-do, and its **steps** are
+    the commands it sends (give work, post, ask for **approval**, call an **outgoing webhook**). A **run** is one item
+    of that to-do worked through, in a stream of its own; a repeat with the same grouping key joins the open run. An
+    automation runs for one named person, who answers its agents' asks and its approvals (by default whoever made it;
+    the project's leads when they're away or leave). Leads make and turn on automations; agents and contributors may
+    draft them. An agent's words post as the agent "via" the automation; fixed text posts as the automation, which is
+    not a member. A **form** is a set of questions in a channel; filling it in posts as you. Webhooks are always
+    "incoming" or "outgoing".
+  - **service** (Identity, settled 15 December 2026): a caller that is neither a person nor an agent, such as
+    checkout-app CI, known by an OIDC issuer and the claims to match; it may post in channels an admin names and
+    nothing else, and isn't a member. Always "a service such as …", never bare: a **canvas service** is Artifacts'.
   - **Hosting words** (settled 14 December 2026, `mockups/cowork/updates-decisions.html`): a **version** is one build of
     CoWork, named by its commit's date and short id ("14 Dec 2026 · 4f2c9e1"); no numbered releases. An **updater** is
     whatever replaces the server's build with a newer one and reports to the server what it did (the single-host script

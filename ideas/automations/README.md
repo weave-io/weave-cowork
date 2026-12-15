@@ -1,9 +1,11 @@
 # Automations: work that starts without a mention
 
-**Status:** prototype · **Contexts:** Automations (new), Agents, Conversation, Identity, Connections · **Updated:** 2026-12-14
+**Status:** agreed · **Contexts:** Automations, Agents, Conversation, Identity, Connections · **Updated:** 2026-12-14
 
 **In one line:** a lead says "whenever this happens, give that work to this agent" (on a post, a reaction, a form, a
 schedule, a webhook or a service's post), and every run is kept, can be read step by step, and can be tried again.
+
+Agreed on 15 December 2026: the user said "build it", taking all seven recommendations below. Planned change: `docs/architecture/model/proposals/automations.c4`; board: `docs/architecture/event-model/automations.html`.
 
 Prototype: [`mockups/cowork/automations.html`](../../mockups/cowork/automations.html) (a 19-step walk-through you can
 also click through freely: dark and light, desktop and phone). Research: [`research.md`](research.md). It fleshes out two
@@ -76,7 +78,7 @@ agreed.
 
 ## New words
 
-Proposed, none settled:
+Settled on 15 December 2026 (in AGENTS.md):
 
 - **automation**: already the event model's word (reads a view, produces commands); a lead's automation is one, made
   on screen. One meaning.
@@ -150,3 +152,4 @@ Thin slices, in order. Slice 1 needs the agreed tasks design (Give work) built f
 
 - 2026-12-14 · prototype · clickable prototype and unknowns, from the Fleet session "CoWork: automations and workflows
   (prototype)", started by "The Future".
+- 2026-12-15 · agreed · the user said "build it" (all seven recommendations); planned change and board drawn; tasks from mentions started in its own session, as slice 1 needs Give work.
