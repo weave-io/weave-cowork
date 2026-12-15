@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { Zap } from 'lucide-vue-next'
+import { runLine, type AutomationPostMeta } from '../automations'
+import AutomationBadge from './AutomationBadge.vue'
 import { Check, X, FileText, Pencil, Search, Terminal, Wrench, Globe, Trash2, Brain, MessageSquare, ShieldQuestion, Link2, ListChecks, SmilePlus } from 'lucide-vue-next'
 import type { Component } from 'vue'
 import type { Post } from '../types'
@@ -110,6 +113,10 @@ async function react(emoji: string) {
   try { props.post.reactions = (await (mine ? del : put)(`/posts/${props.post.id}/reactions/${encodeURIComponent(emoji)}`)).reactions }
   catch { props.post.reactions = before }
 }
+// an automation's instruction (Automations): the line that says which automation gave the work to which agent, for whom, then the instruction
+const automation = computed(() => (author.value?.kind === 'automation' ? meta.value.automation : null) as AutomationPostMeta | null)
+const automationAgent = computed(() => automation.value?.agentId != null ? memberById(automation.value.agentId)?.handle ?? null : null)
+const automationRoute = computed(() => automation.value ? `/p/${store.automations.find(a => a.id === automation.value!.id)?.projectId ?? 0}/automations/${automation.value.id}` : '')
 // an agent this person mentioned here didn't take it: the line only they see, under the post
 const lines = computed(() => store.privateLines.filter(l => l.postId === props.post.id))
 </script>
@@ -197,6 +204,16 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
   <div v-else-if="post.kind === 'notice'" class="my-1 ml-[54px] text-[12.5px] text-muted italic" data-testid="notice" :data-budget="meta.budget ? meta.scope : undefined">{{ author?.displayName }}: {{ post.body }}
     <Button v-if="canRaise" size="sm" variant="outline" class="ml-1.5 h-6 px-2 text-xs not-italic" data-testid="raise-cap" @click="raise">Raise this thread's cap</Button></div>
 
+  <!-- an automation's instruction: which automation gave the work to which agent, whose it is, the run and where asks go; then what it said -->
+  <div v-else-if="automation" class="my-1.5 ml-[54px] mr-2 max-w-[640px]" :data-post="post.id" data-testid="automation-line">
+    <div class="automation-line">
+      <Zap :size="14" class="shrink-0 text-accent-text" aria-hidden="true" />
+      <span class="min-w-0"><RouterLink :to="automationRoute" class="font-medium text-text hover:underline" data-testid="automation-line-name">{{ automation.name }}</RouterLink> gave this to <b class="font-medium text-text">{{ automationAgent ?? 'an agent' }}</b>
+        · <span data-testid="automation-line-run">{{ runLine(automation, automationAgent) }}</span></span>
+    </div>
+    <div class="mt-1 ml-[18px] text-[13px] whitespace-pre-wrap text-text/90" data-testid="automation-instruction">{{ post.body }}</div>
+  </div>
+
   <div v-else class="group relative grid grid-cols-[32px_minmax(0,1fr)] gap-3 rounded-btn px-2.5 py-1.5 transition-colors hover:bg-text/4" :data-post="post.id">
     <MemberAvatar :member="author" class="mt-0.5" />
     <div class="min-w-0">
@@ -204,6 +221,7 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
         <b class="text-[13.5px] font-semibold">{{ author?.displayName ?? 'Someone' }}</b>
         <AgentBadge v-if="author?.kind === 'agent'" />
         <ServiceBadge v-else-if="author?.kind === 'service'" />
+        <AutomationBadge v-else-if="author?.kind === 'automation'" />
         <span v-if="from" class="text-xs text-muted" data-testid="service-from">{{ from }}</span>
         <span class="text-xs text-muted">{{ time }}</span>
         <span v-if="pinnedBy" class="inline-flex items-center gap-0.5 text-xs text-muted" data-testid="post-pinned"><Pin :size="11" aria-hidden="true" />pinned by {{ pinnedBy }}</span>
@@ -231,6 +249,7 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
       <button v-if="!inThread && (post.hasThread || post.replyCount > 0)"
         class="-ml-1.5 mt-1 flex max-w-full cursor-pointer items-center gap-1.5 rounded-[6px] border-0 bg-transparent py-0.5 pr-2 pl-1 text-left text-[13px] text-muted transition-colors hover:bg-text/5" data-testid="thread-card"
         @click="emit('open-thread', post.id)">
+        <Zap v-if="post.threadAutomation" :size="13" class="shrink-0 text-accent-text" :aria-label="`Started by ${post.threadAutomation.name}`" data-testid="thread-card-automation" />
         <ThreadDot :status="post.threadStatus" />
         <!-- the thread's title; when it is the outcome's, it is also the outcome beside "done" -->
         <span v-if="post.threadTitle" class="min-w-0 truncate font-medium text-text" :data-card-title="post.threadTitle"
@@ -253,3 +272,8 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
   </div>
   <PrivateLine v-for="l in lines" :key="l.id" :line="l" />
 </template>
+<style scoped>
+/* an automation's line in a thread (the prototype's sysline): an accent rule on the left, a faint accent wash */
+.automation-line { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12.5px; color: var(--muted); border-left: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 0 6px 6px 0; }
+</style>

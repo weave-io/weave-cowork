@@ -49,7 +49,7 @@ public class DatabaseUpgradeTests
             // and brief 8 added (a thread's summary for the channel list, its title on its post, and whether the caller may rename it), and a post's client id
             // (the id its author's browser sent it with, 3 December 2026), the admins' pool notice and a thread agent's queued posts (brief 1.1)
             // and a team agent's access in a thread (Connections, 13 December 2026) weren't in the old server's answers
-            case JsonObject o: foreach (var k in o.Where(kv => kv.Key is "position" or "at" or "projects" or "projectId" or "placement" or "image" or "model" or "sandbox" or "pausedBy" or "usage" or "threadStatus" or "thread" or "threadTitle" or "canRename" or "clientId" or "pools" or "queuedPosts" or "access" or "turnUsage" or "reactions" or "editedAt" or "pinnedBy" or "tags" or "answeredBy" or "personStatus" or "customEmoji" || kv.Key == "workspace" && kv.Value is null).Select(kv => kv.Key).ToList()) o.Remove(k); foreach (var kv in o.ToList()) Strip(kv.Value); break;
+            case JsonObject o: foreach (var k in o.Where(kv => kv.Key is "position" or "at" or "projects" or "projectId" or "placement" or "image" or "model" or "sandbox" or "pausedBy" or "usage" or "threadStatus" or "thread" or "threadTitle" or "canRename" or "clientId" or "pools" or "queuedPosts" or "access" or "turnUsage" or "reactions" or "editedAt" or "pinnedBy" or "tags" or "answeredBy" or "personStatus" or "customEmoji" or "threadAutomation" || kv.Key == "workspace" && kv.Value is null).Select(kv => kv.Key).ToList()) o.Remove(k); foreach (var kv in o.ToList()) Strip(kv.Value); break;
             case JsonArray a: foreach (var x in a) Strip(x); break;
         }
         return n!;
@@ -62,6 +62,7 @@ public class DatabaseUpgradeTests
         boot!["server"]!.AsObject().Remove("version");      // which version the server is (Hosting, 14 December 2026) wasn't in the old server's answers
         boot.AsObject().Remove("updates");                   // nor were failing updates (Hosting's Update trouble)
         boot.AsObject().Remove("services");                  // nor were services (Identity, 15 December 2026): callers that aren't members
+        boot.AsObject().Remove("automations");               // nor were automations (Automations, 15 December 2026): what they post has them as its author
         var feeds = new JsonObject(); var threads = new JsonObject();
         foreach (var ch in boot!["channels"]!.AsArray().Where(c => (string?)c!["kind"] == "text"))
         {

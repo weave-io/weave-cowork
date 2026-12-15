@@ -1,0 +1,97 @@
+using System.Text.Json;
+
+namespace CoWork.Server;
+
+/// <summary>
+/// Automations' inline projections: <c>automations</c> and <c>automation_versions</c> from <c>automation-{id}</c> (with the automation's row in
+/// <c>members</c>, of kind 'automation', so what it posts has an author); the Automation to-do (<c>automation_todo</c>), each post that matches
+/// an automation that is on and that no run has taken yet; and Run states (<c>automation_runs</c>, <c>automation_run_steps</c>) from the run
+/// streams. The to-do and the run that takes an item are in the same log, so a rebuild gives the same to-do.
+/// </summary>
+public sealed class AutomationProjection : IInlineProjection
+{
+    public void Apply(ProjectionContext x, StoredEvent e)
+    {
+        switch (e.Type)
+        {
+            case "AutomationSaved":
+            {
+                var id = e.Long("automationId");
+                var version = (int)e.Long("version");
+                var def = Definition(e);
+                var channel = def.Trigger.ChannelId;
+                if (version == 1)
+                {
+                    x.Execute("INSERT INTO members(id, kind, handle, display_name, created_at) VALUES (@id,'automation',@h,@name,@at)",
+                        new { id, h = Automations.Handle(id), name = e.Str("name"), at = e.OccurredAt });
+                    x.Execute(@"INSERT INTO automations(member_id, project_id, name, version, definition, channel_id, made_by, made_at, saved_by, saved_at)
+                                VALUES (@id,@p,@name,@version,@def,@channel,@by,@at,@by,@at)",
+                        new { id, p = e.Long("projectId"), name = e.Str("name"), version, def = def.ToJson(), channel, by = e.ActorId ?? 0, at = e.OccurredAt });
+                }
+                else
+                {
+                    x.Execute("UPDATE members SET display_name=@name WHERE id=@id", new { id, name = e.Str("name") });
+                    x.Execute("UPDATE automations SET name=@name, version=@version, definition=@def, channel_id=@channel, saved_by=@by, saved_at=@at WHERE member_id=@id",
+                        new { id, name = e.Str("name"), version, def = def.ToJson(), channel, by = e.ActorId ?? 0, at = e.OccurredAt });
+                }
+                x.Execute("INSERT OR REPLACE INTO automation_versions(automation_id, version, definition, saved_by, saved_at) VALUES (@id,@version,@def,@by,@at)",
+                    new { id, version, def = def.ToJson(), by = e.ActorId ?? 0, at = e.OccurredAt });
+                break;
+            }
+            case "AutomationTurnedOn":
+                x.Execute("UPDATE automations SET state='on' WHERE member_id=@id", new { id = e.Long("automationId") });
+                break;
+            case "AutomationTurnedOff":
+                x.Execute("UPDATE automations SET state='off' WHERE member_id=@id", new { id = e.Long("automationId") });
+                break;
+
+            // the to-do: a post that matches an automation that is on, watching its channel
+            case "MessagePosted":
+            {
+                var channelId = e.Long("channelId");
+                var on = x.Query<(long Id, string Definition)>("SELECT member_id, definition FROM automations WHERE channel_id=@channelId AND state='on'", new { channelId }).ToList();
+                if (on.Count == 0) break;
+                var authorKind = x.Scalar<string?>("SELECT kind FROM members WHERE id=@a", new { a = e.ActorId });
+                var causedByARun = e.Data.TryGetProperty("run", out var run) && run.ValueKind == JsonValueKind.String;
+                foreach (var (id, json) in on)
+                    if (AutomationDefinition.Parse(json).Trigger.Matches(channelId, e.LongOrNull("threadId"), e.Str("body") ?? "", e.ActorId, authorKind, causedByARun))
+                        x.Execute("INSERT OR IGNORE INTO automation_todo(automation_id, post_id, position, channel_id, author_id) VALUES (@id,@post,@pos,@channelId,@a)",
+                            new { id, post = e.Long("postId"), pos = e.Position, channelId, a = e.ActorId });
+                break;
+            }
+
+            // run states
+            case "RunStarted":
+            {
+                var (a, n) = (e.Long("automationId"), e.Long("n"));
+                x.Execute("DELETE FROM automation_todo WHERE automation_id=@a AND post_id=@post", new { a, post = e.LongOrNull("postId") });
+                x.Execute(@"INSERT INTO automation_runs(automation_id, n, version, state, post_id, thread_id, for_id, answers, started_at)
+                            VALUES (@a,@n,@version,'running',@post,@thread,@for,@answers,@at)",
+                    new { a, n, version = e.Long("version"), post = e.LongOrNull("postId"), thread = e.LongOrNull("threadId"), @for = e.LongOrNull("forId"), answers = e.Str("answers") ?? "person", at = e.OccurredAt });
+                x.Execute("UPDATE automations SET runs=MAX(runs, @n) WHERE member_id=@a", new { a, n });
+                break;
+            }
+            case "StepSent":
+                x.Execute(@"INSERT OR REPLACE INTO automation_run_steps(automation_id, n, k, kind, state, post_id, agent_id, at) VALUES (@a,@n,@k,@kind,'sent',@post,@agent,@at)",
+                    new { a = e.Long("automationId"), n = e.Long("n"), k = e.Long("k"), kind = e.Str("kind"), post = e.LongOrNull("postId"), agent = e.LongOrNull("agentId"), at = e.OccurredAt });
+                break;
+            case "StepDone":
+            case "StepFailed":
+                x.Execute("UPDATE automation_run_steps SET state=@state, why=@why, at=@at WHERE automation_id=@a AND n=@n AND k=@k",
+                    new { a = e.Long("automationId"), n = e.Long("n"), k = e.Long("k"), state = e.Type == "StepDone" ? "done" : "failed", why = e.Str("reason"), at = e.OccurredAt });
+                break;
+            case "RunFinished":
+            case "RunFailed":
+                x.Execute("UPDATE automation_runs SET state=@state, ended_at=@at, why=@why WHERE automation_id=@a AND n=@n",
+                    new { a = e.Long("automationId"), n = e.Long("n"), state = e.Type == "RunFinished" ? "finished" : "failed", at = e.OccurredAt, why = e.Str("reason") });
+                break;
+        }
+    }
+
+    static AutomationDefinition Definition(StoredEvent e) => new(
+        e.Data.GetProperty("trigger").Deserialize<Trigger>(JsonOptions)!,
+        e.Data.GetProperty("steps").Deserialize<Step[]>(JsonOptions)!,
+        e.Data.GetProperty("whoAnswers").Deserialize<WhoAnswers>(JsonOptions)!);
+
+    static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+}

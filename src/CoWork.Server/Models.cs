@@ -103,7 +103,7 @@ public static class Q
     public static string StreamOf(PostRow p) => p.ThreadId is { } t ? $"thread-{t}" : $"channel-{p.ChannelId}";
 
     public static object PostDto(PostRow p, IReadOnlyList<string>? threadAgents = null, ThreadStatus.Status? threadStatus = null, string? threadTitle = null,
-        IReadOnlyList<Reactions.OnPost>? reactions = null) => new
+        IReadOnlyList<Reactions.OnPost>? reactions = null, object? threadAutomation = null) => new
     {
         id = p.Id, channelId = p.ChannelId, threadId = p.ThreadId, authorId = p.AuthorId, body = p.Body, kind = p.Kind,
         meta = string.IsNullOrEmpty(p.Meta) ? null : JsonNode.Parse(p.Meta), streaming = p.Streaming, createdAt = p.CreatedAt, position = p.Position,
@@ -112,6 +112,7 @@ public static class Q
         threadAgents,
         threadStatus,           // a thread's root: where its work stands (starting, working, waiting, done)
         threadTitle,            // a thread's root: the thread's title (brief 8)
+        threadAutomation,       // a thread's root: the automation whose run started the thread, its run and who answers for it
         // the reply that ends a team agent's turn: which harness answered, with which model, and what the turn used ("Claude Code · claude-sonnet-5-5 · 41k tokens")
         turnUsage = p.TurnTokens is > 0 ? new { harness = HarnessProfiles.Find(p.AuthorProfile)?.Harness, model = p.TurnModel, tokens = p.TurnTokens } : null,
         reactions = reactions ?? Array.Empty<Reactions.OnPost>(),
@@ -127,7 +128,8 @@ public static class Q
     {
         var p = Post(c, id)!;
         return PostDto(p, p.ThreadId is null ? ThreadAgentHandles(c, p.Id) : null, p.ThreadId is null && p.HasThread ? ThreadStatus.Of(c, p.Id) : null,
-            p.ThreadId is null && p.HasThread ? ThreadList.TitleFor(c, p.Id) : null, Reactions.Of(c, [p.Id]).GetValueOrDefault(p.Id));
+            p.ThreadId is null && p.HasThread ? ThreadList.TitleFor(c, p.Id) : null, Reactions.Of(c, [p.Id]).GetValueOrDefault(p.Id),
+            p.ThreadId is null && p.HasThread ? AutomationRuns.ThreadStartedBy(c, p.Id) : null);
     }
 
     public static object MemberDto(MemberRow m, bool online) => new

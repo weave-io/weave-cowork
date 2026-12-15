@@ -62,4 +62,10 @@ model {
 
   // CoWork tools
   cowork.tools.channelCheck -[crossing]-> cowork.projects.projectList 'the channel_audience view'
+
+  // Automations (slice 1): Give work's first half, the instruction in the trigger post's thread, is written by the run itself, as a service's post is
+  cowork.automations.runSteps -[crossing]-> cowork.conversation.threads.threadProjection "writes MessagePosted (the automation's instruction) and Open thread (ThreadCommands) in the trigger post's thread, not through a Post command"
+  cowork.automations.automationList -[crossing]-> cowork.agents.grantsView 'reads work_grants: is each agent enabled in the project'
+  cowork.automations.automationList -[crossing]-> cowork.conversation.posts "reads channel_audience, service_channels: can each agent see the channel, does the service post there"
+  cowork.automations.startRun -[crossing]-> cowork.projects.projectList.roles 'reads project_members: is who answers still in the project, and its leads'
 }

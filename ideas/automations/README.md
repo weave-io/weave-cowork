@@ -69,6 +69,8 @@ thing, made without code, so the event model needs nothing new:
 - **Services** (CI) belong to Identity: a third kind of caller, known by an OIDC issuer and claims, with presets
   (GitHub Actions, GitLab CI, Forgejo, a Kubernetes service account, any issuer) kept as data, not code. A service's post
   is an ordinary `MessagePosted` with a service author. It isn't a member: it can't be mentioned or given work.
+  Decided on 15 December 2026: a service's @-mention of a person does reach that person's mentions (Activity); it still
+  starts no agent.
 - **Events from outside tools** ("a check fails on a pull request", "a Linear issue changes state") come through
   connections; they wait for the connection packages proposal (in flight) to say how a connection kind reports events.
 
@@ -154,3 +156,5 @@ Thin slices, in order. Slice 1 needs the agreed tasks design (Give work) built f
   (prototype)", started by "The Future".
 - 2026-12-15 · agreed · the user said "build it" (all seven recommendations); planned change and board drawn; tasks from mentions started in its own session, as slice 1 needs Give work.
 - 2026-12-15 · building · slice 5 built: services (CI posting with its own OIDC token), `docs/services.md`; the services part of the planned change applied to `contexts/identity.c4`.
+- 2026-12-15 · decided · a service's @-mention of a person reaches that person's mentions; it still starts no agent.
+- 2026-12-15 · building · slice 1 built: channel triggers and Give work (the Automations context, `src/CoWork.Server/Automations/`), the list, the builder and the thread line; applied to `contexts/automations.c4`.

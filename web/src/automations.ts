@@ -1,0 +1,85 @@
+// Automations: what the web app says about an automation. An automation is never a member; it is the author of what it posts (store.authorById).
+
+/** An automation as the bootstrap gives it: the author of what it posts, the channel it watches and the agents it gives work to. */
+export interface AutomationAuthor {
+  id: number; kind: 'automation'; displayName: string; removed: boolean
+  projectId: number; channelId: number | null; state: 'on' | 'off'; agentIds: number[]
+}
+
+/** The automation whose run started a thread (a thread root's threadAutomation): its run and who answers its agents' asks. */
+export interface ThreadAutomation { automationId: number; name: string; n: number; forId: number | null; forName: string | null; answers: 'person' | 'leads' }
+
+/** An automation's post (its meta.automation): which automation, its run, who answers, and the agent its step gave the work to. */
+export interface AutomationPostMeta { id: number; name: string; n: number; forId: number | null; forName: string | null; answers: 'person' | 'leads'; agentId: number | null }
+
+/** An automation as a project's list and the builder read it. */
+export interface AutomationView {
+  id: number; name: string; state: 'on' | 'off'; version: number
+  trigger: {
+    kind: 'post'; channelId: number; channel: string | null
+    author: { kind: 'anyone' | 'person' | 'service'; id: number | null; name: string | null }
+    contains: string | null; notAReply: boolean
+  }
+  steps: { kind: 'giveWork'; agentId: number; agent: string | null; instruction: string }[]
+  whoAnswers: { kind: 'person' | 'leads'; personId: number | null; name: string | null }
+  madeBy: number; madeByName: string | null; savedAt: number
+  runsThisWeek: number; lastRunAt: number | null; failedRuns: number
+}
+
+/** What the builder sends: Save automation. */
+export interface AutomationBody {
+  name: string
+  trigger: { kind: 'post'; channelId: number | null; author: { kind: 'anyone' | 'person' | 'service'; id: number | null }; contains: string | null; notAReply: boolean }
+  steps: { kind: 'giveWork'; agentId: number | null; instruction: string }[]
+  whoAnswers: { kind: 'person' | 'leads'; personId: number | null }
+}
+
+/** The variables an instruction may use: each names something about the trigger post, never pastes it. */
+export const variables = [
+  { key: 'post.link', says: 'the post this thread hangs off' },
+  { key: 'post.author', says: 'who wrote it' },
+  { key: 'post.channel', says: 'where' },
+] as const
+
+/** "When checkout-app CI posts in #deploys and it says “failed”" */
+export function whenLine(a: Pick<AutomationView, 'trigger'>): string {
+  const t = a.trigger
+  const who = t.author.kind === 'anyone' ? 'someone' : t.author.name ?? (t.author.kind === 'service' ? 'a service' : 'someone')
+  const verb = t.notAReply ? 'posts' : 'posts or replies'
+  return `When ${who} ${verb} in #${t.channel ?? 'a channel'}${t.contains ? ` and it says “${t.contains}”` : ''}`
+}
+
+/** "then give the work to fixer" (and to each agent after) */
+export function thenLine(a: Pick<AutomationView, 'steps'>): string {
+  const agents = a.steps.map(s => s.agent ?? 'an agent')
+  if (agents.length === 0) return 'then nothing'
+  return `then give the work to ${agents.length === 1 ? agents[0] : `${agents.slice(0, -1).join(', ')} and ${agents[agents.length - 1]}`}`
+}
+
+/** The automation in one sentence, as its project's list reads it. */
+export const sentence = (a: Pick<AutomationView, 'trigger' | 'steps'>) => `${whenLine(a)}, ${thenLine(a)}.`
+
+/** Whom a run's asks go to, said short: "Rosa", or "the leads" when the automation names them (or the person it named has left). */
+export const answersName = (t: { forName: string | null; answers: 'person' | 'leads' }) => t.answers === 'leads' ? (t.forName ? `the leads (${t.forName})` : 'the leads') : t.forName ?? 'nobody'
+
+/** "Rosa's automation", or "the leads' automation" when it names them; a name's possessive in English. */
+export const whose = (name: string | null) => name ? `${name}${name.endsWith('s') ? '’' : '’s'} automation` : 'an automation'
+
+/** The instruction with its variables marked, to show them as chips: [text, false] runs and [variable, true] ones. */
+export function instructionParts(text: string): [string, boolean][] {
+  const parts: [string, boolean][] = []
+  const rx = /\{\s*(post\.link|post\.author|post\.channel)\s*\}/g
+  let at = 0
+  for (const m of text.matchAll(rx)) {
+    if (m.index! > at) parts.push([text.slice(at, m.index), false])
+    parts.push([m[1], true])
+    at = m.index! + m[0].length
+  }
+  if (at < text.length) parts.push([text.slice(at), false])
+  return parts
+}
+
+/** The run line on a thread an automation started: "Rosa's automation · run 41 · fixer's asks go to Rosa". */
+export function runLine(m: { name: string; n: number; forName: string | null; answers: 'person' | 'leads' }, agent: string | null): string {
+  return `${m.answers === 'leads' ? 'the leads’ automation' : whose(m.forName)} · run ${m.n} · ${agent ? `${agent}’s asks` : 'asks'} go to ${answersName(m)}`
+}

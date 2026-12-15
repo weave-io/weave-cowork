@@ -52,11 +52,12 @@ public sealed class TaskStates : IInlineProjection
                 // an agent's reply that a task took is an agent turn (a stored MessageDelivered says chained)
                 if (e.Bool("chained") || e.LongOrNull("byAgent") is not null) Turns(x, ThreadProjection.ThreadOf(e), 1, "agent_turns+1");
                 break;
-            // a person spoke in the thread: the agent turns in a row start again (an imported thread says where it stood)
+            // a person spoke in the thread: the agent turns in a row start again (an imported thread says where it stood). A post a run made (an
+            // automation's) isn't a person speaking.
             case "ThreadStarted":
                 Turns(x, e.Long("rootId"), e.LongOrNull("agentChain") ?? 0);
                 break;
-            case "MessagePosted" when e.LongOrNull("threadId") is { } inThread:
+            case "MessagePosted" when e.LongOrNull("threadId") is { } inThread && !e.Data.TryGetProperty("run", out _):
                 Turns(x, inThread, e.LongOrNull("agentChain") ?? 0);
                 break;
         }

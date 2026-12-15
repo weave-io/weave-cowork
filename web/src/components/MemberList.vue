@@ -2,7 +2,7 @@
 import { statusLine } from '../status'
 import { computed } from 'vue'
 import { Activity, Pencil, Plus } from 'lucide-vue-next'
-import { store, currentChannel, channelMembers, channelServices, memberById, openModal } from '../store'
+import { store, currentChannel, channelMembers, channelServices, channelAutomations, memberById, openModal } from '../store'
 import { Button } from '@/components/ui/button'
 import MemberAvatar from './MemberAvatar.vue'
 import AgentBadge from './AgentBadge.vue'
@@ -12,6 +12,10 @@ const people = computed(() => members.value.filter(m => m.kind === 'person'))
 const agents = computed(() => members.value.filter(m => m.kind === 'agent'))
 // services that may post here (a CI job): not members, listed apart and only where they post
 const services = computed(() => channelServices(currentChannel.value?.id))
+// automations that watch this channel (Automations): not members either; what each does, or that it started the open thread
+const automations = computed(() => channelAutomations(currentChannel.value?.id))
+const startedHere = computed(() => store.feed.thread?.root.threadAutomation?.automationId ?? null)
+const givesTo = (agentIds: number[]) => `gives work to ${agentIds.map(id => memberById(id)?.handle ?? 'an agent').join(', ') || 'an agent'}`
 </script>
 <template>
   <aside class="thin-scrollbar min-h-0 overflow-auto bg-panel-bg px-2 py-3" aria-label="Members" data-testid="member-list">
@@ -41,6 +45,14 @@ const services = computed(() => channelServices(currentChannel.value?.id))
         <span class="min-w-0"><span class="block truncate text-[13px] font-medium">{{ s.displayName }}</span>
           <span class="block truncate text-[12px] text-muted">service · posts only</span></span>
       </div>
+    </template>
+    <template v-if="automations.length">
+      <div class="px-2 pt-4 pb-1 text-[12.5px] font-medium text-muted" data-testid="member-list-automations">Automations here — {{ automations.length }}</div>
+      <RouterLink v-for="a in automations" :key="a.id" :to="`/p/${a.projectId}/automations/${a.id}`" class="flex items-center gap-2 rounded-btn px-2 py-1 text-text no-underline hover:bg-text/5" :data-automation="a.displayName">
+        <MemberAvatar :member="a" size="sm" />
+        <span class="min-w-0"><span class="block truncate text-[13px] font-medium">{{ a.displayName }}</span>
+          <span class="block truncate text-[12px] text-muted">{{ startedHere === a.id ? 'started this thread' : givesTo(a.agentIds) }}</span></span>
+      </RouterLink>
     </template>
     <Button variant="toolbar-icon" size="sm" class="mx-1 mt-3 h-7 gap-1 px-2 text-[12.5px] font-normal text-accent-text hover:text-accent-text" @click="openModal('invite-agent')"><Plus :size="14" />Invite an agent</Button>
   </aside>

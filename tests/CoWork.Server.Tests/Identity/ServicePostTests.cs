@@ -21,6 +21,18 @@ public class ServicePostTests
         Assert.Equal(("Deployed checkout-app 7b41e0d to staging", w.CheckoutAppCi), (post.GetProperty("body").GetString(), post.GetProperty("authorId").GetInt64()));
     }
 
+    /// <summary>Decided 15 December 2026: a service's @-mention of a person reaches that person's mentions (it still starts no agent).</summary>
+    [Fact]
+    public async Task PostAsAService_MentioningAPerson_IsAnUnreadMentionForThem()
+    {
+        using var w = await ServicesWorld.CheckoutAppCiPostingInDeploys();
+
+        (await w.Post(w.MainBranchToken(), "deploys", "Deploy of checkout-app 7b41e0d failed at migrate @rosa")).EnsureSuccessStatusCode();
+
+        await w.App.SettleViews();
+        Assert.Equal(1, (await w.Rosa.Http.GetFromJsonAsync<JsonElement>("/api/unread")).GetProperty("mentions").GetInt64());
+    }
+
     [Fact]
     public async Task PostAsAService_WithADeployJobsToken_SaysWhichWorkflowAndRefItCameFrom()
     {

@@ -51,6 +51,6 @@ async function send(text: string, fileIds: string[] = []) {
     </div>
     <ThreadConversation :thread="t" />
     <PoolWaitHint :agents="t.agents" />
-    <Composer :placeholder="replyPlaceholder(t.agents)" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" /></template></Composer>
+    <Composer :placeholder="replyPlaceholder(t.agents)" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" :automation="t.root.threadAutomation" /></template></Composer>
   </aside>
 </template>

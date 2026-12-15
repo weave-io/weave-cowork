@@ -1,3 +1,4 @@
+import type { AutomationAuthor, ThreadAutomation } from './automations'
 export interface Member {
   id: number; kind: 'person' | 'agent'; handle: string; displayName: string; removed: boolean
   role: 'admin' | 'member' | null; ownerId: number | null; about: string | null; online: boolean
@@ -10,8 +11,8 @@ export interface Member {
 /** A service such as checkout-app CI (Identity): a caller that is neither a person nor an agent. It posts in the channels an admin named and
  *  nothing else; it isn't a member, so it is never in member lists, @-autocomplete or grants. The web app needs it to show its posts. */
 export interface ServiceAuthor { id: number; kind: 'service'; displayName: string; removed: boolean; channelIds: number[] }
-/** Who wrote a post: a member (a person or an agent) or a service. */
-export type Author = Member | ServiceAuthor
+/** Who wrote a post: a member (a person or an agent), a service, or an automation (Automations: what a lead's automation posts). */
+export type Author = Member | ServiceAuthor | AutomationAuthor
 export interface Channel {
   id: number; name: string; kind: 'text' | 'voice' | 'direct' | 'forum';
   /** a forum (slice 11): its tags, and the agent that answers every new post first */
@@ -38,6 +39,8 @@ export interface Post {
   threadStatus?: ThreadStatus | null
   /** a thread's root: the thread's title (its name, its outcome's, or the first words of its opening post) */
   threadTitle?: string | null
+  /** a thread's root: the automation whose run started the thread, its run and who answers for it */
+  threadAutomation?: ThreadAutomation | null
   /** the position of the last event that changed this post: of two copies, the higher one is newer */
   position?: number
   /** the id its author's browser gave it before sending it (sending.ts): the same post however often it was sent */

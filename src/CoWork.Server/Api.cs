@@ -97,7 +97,8 @@ public static partial class Api
                 .Select(p => new { id = p.Id, name = p.Name, about = p.About, role = Access.ProjectRole(c, p.Id, me), canEdit = Access.CanEditProject(c, p.Id, me) }).ToList();
             var presence = voice.Snapshot().Where(kv => visible.Contains(kv.Key)).ToDictionary(kv => kv.Key.ToString(), kv => kv.Value);
             var services = ServicesApi.Bootstrap(c, visible);          // not members: the authors of services' posts, and where each may post
-            return Results.Ok(new { position, server = new { name = server, version = VersionDto(version) }, meId = me, isAdmin, members, channels, projects, services,
+            var automations = AutomationsApi.Bootstrap(c, me);          // not members either: the authors of what automations post, and what each watches
+            return Results.Ok(new { position, server = new { name = server, version = VersionDto(version) }, meId = me, isAdmin, members, channels, projects, services, automations,
                 voice = new { enabled = vo.Enabled, url = vo.Url }, voicePresence = presence,
                 customEmoji = CustomEmoji.Names(c),       // the server's own emoji (slice 12), each at /api/emoji/{name}
                 pools = Sandboxes.PoolNotice(c, isAdmin),          // admins: pools offline, none online, threads waiting (null for everyone else)

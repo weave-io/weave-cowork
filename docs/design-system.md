@@ -100,7 +100,8 @@ A member's colour is picked by their id from eight fills in [`avatarColors.ts`](
 (`#4F46E5 #0F766E #C2410C #BE185D #1D4ED8 #7E22CE #4D7C0F #B91C1C`). The fill is the same in every theme and each one
 holds white initials at 4.5:1. **A person is a circle, an agent a rounded square**, so you can tell them apart without
 colour. A **service** (a CI job, not a member) is a **hexagon** in one slate for every service (`serviceAvatarColor`,
-`#475569`), with its acronym ("CI") when its name ends in one. An agent's avatar can carry an 11px status dot (`--running` online, 60% `--muted` offline) ringed in
+`#475569`), with its acronym ("CI") when its name ends in one. An **automation** (not a member either) is a bolt (`Zap`) on
+`--accent`, in an agent's rounded square. An agent's avatar can carry an 11px status dot (`--running` online, 60% `--muted` offline) ringed in
 `--panel-bg`.
 
 ### Code
@@ -267,6 +268,8 @@ tokens) and `web/src/components/`.
 | `RelativeTime`, `ResizeHandle` | Times that keep themselves current; a panel's resize grip. |
 | `MemberAvatar` | Sizes xs 20, sm 26, md 32, lg 56; initials at 40% of the size. |
 | `AgentBadge` | The `AGENT` chip after an agent's name. |
+| `AutomationBadge` | The `AUTOMATION` chip after an automation's name, styled as `AGENT` (`--accent-dim`, `--accent-text`). |
+| The automation line | An automation's instruction in a thread (`PostItem`): a 2px `--accent` rule on the left, a 6% `--accent` wash, 12.5px `--muted` with the names in `--text` ("**Triage failed deploys** gave this to **fixer** · Rosa's automation · run 41 · fixer's asks go to Rosa"), and the instruction under it in 13px. A thread a run started has a 13px `Zap` in `--accent-text` at the start of its thread line. |
 | `ServiceBadge` | The `SERVICE` chip after a service's name: quieter than `AGENT` (`text/8` with `--muted`), since a service only posts. Its post then says which job it came from in 12px `--muted` ("from deploy.yml on main"). |
 | `StatusDot` | An 8px dot: online, working (pulses), waiting (amber, pulses), offline. |
 | `ThreadStatusPill` | A thread's state as a pill (All threads, search) or as plain coloured words (a post's thread line). |
@@ -373,7 +376,9 @@ accent link on the right (`PoolBar`).
 ### The member list
 
 Flat on `--panel-bg` beside the page, with sentence-case labels ("People — 4", "Agents — 2") and 26px avatars. Services
-that may post in the channel come last, apart ("Services — 1", "service · posts only"): they aren't members. A
+that may post in the channel come last, apart ("Services — 1", "service · posts only"): they aren't members. So do the
+automations that watch it ("Automations here — 1", "gives work to fixer", or "started this thread"), and the composer says
+"⚡ Triage failed deploys watches this channel" under its hint. A
 personal agent with no runner says "no runner yet", in `--idle-text` with "connect one" for its owner. An
 agent's Activity and Edit buttons show over the end of its row on hover (in the row on touch screens). The header's
 panel button hides and shows it, kept per browser under `weave:members-hidden`.

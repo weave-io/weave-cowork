@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { store, currentChannel, openChannel, openThread, openModal, closeModal, markRead, markThreadRead, directPeople, channelLabel } from '../store'
+import { store, currentChannel, openChannel, openThread, openModal, closeModal, markRead, markThreadRead, directPeople, channelLabel, channelAutomations } from '../store'
 import MemberAvatar from '../components/MemberAvatar.vue'
 import { send as sendMessage, outgoingIn } from '../sending'
 import OutgoingPost from '../components/OutgoingPost.vue'
@@ -12,7 +12,7 @@ import Composer from '../components/Composer.vue'
 import ThreadPanel from '../components/ThreadPanel.vue'
 import VoiceRoom from '../components/VoiceRoom.vue'
 import MemberList from '../components/MemberList.vue'
-import { Hash, Lock, Volume2, Menu, Users, Settings as SettingsIcon, MessageSquareText, MessagesSquare } from 'lucide-vue-next'
+import { Hash, Lock, Volume2, Menu, Users, Settings as SettingsIcon, MessageSquareText, MessagesSquare, Zap } from 'lucide-vue-next'
 import ThreadView from '../components/threads/ThreadView.vue'
 import ThreadsView from '../components/threads/ThreadsView.vue'
 import { parseChannelPath, threadsPath } from '../threads'
@@ -47,6 +47,7 @@ import { searchFocus } from '../search'
 import NewProject from '../components/modals/NewProject.vue'
 import AddAgentToProject from '../components/modals/AddAgentToProject.vue'
 import ProjectSettings from './ProjectSettings.vue'
+import AutomationsPage from './AutomationsPage.vue'
 import WhereAgentsRun from '../components/modals/WhereAgentsRun.vue'
 import CanvasPackages from '../components/modals/CanvasPackages.vue'
 import Connections from '../components/modals/Connections.vue'
@@ -63,7 +64,9 @@ const route = useRoute(), router = useRouter()
 // /c/:id the channel, /c/:id/t/:root a thread's quick look beside it, /c/:id/threads All threads, /c/:id/threads/:root a thread's full view
 const ids = computed(() => parseChannelPath(route.path))
 const view = computed(() => ids.value.view)
-const projectPage = computed(() => { const m = /^\/p\/(\d+)/.exec(route.path); return m ? Number(m[1]) : null })
+const projectPage = computed(() => { const m = /^\/p\/(\d+)\/?$/.exec(route.path); return m ? Number(m[1]) : null })
+// /p/:id/automations a project's automations, /p/:id/automations/new a new one, /p/:id/automations/:aid one of them (Automations)
+const automationsPage = computed(() => { const m = /^\/p\/(\d+)\/automations(?:\/(new|\d+))?\/?$/.exec(route.path); return m ? { projectId: Number(m[1]), automation: m[2] ?? null } : null })
 // /artifacts/:id: an artifact on its own page ("Open full view" in the canvas)
 const artifactPage = computed(() => { const m = /^\/artifacts\/(\d+)\/?$/.exec(route.path); return m ? Number(m[1]) : null })
 const scroller = ref<HTMLElement | null>(null)
@@ -123,7 +126,7 @@ watch([ids, () => store.channels.length], async () => {
   const ok = want != null && store.channels.some(c => c.id === want)
   if (!ok) {
     const first = store.channels.find(c => c.name === 'general') ?? store.channels[0]
-    if (projectPage.value != null) { await openChannel(null); return }          // a project's settings page: no channel open
+    if (projectPage.value != null || automationsPage.value != null) { await openChannel(null); return }          // a project's settings or automations: no channel open
     if (artifactPage.value != null) return                                       // an artifact's own page keeps whatever was open
     if (first && (want != null || route.path === '/' || route.path === '')) router.replace(`/c/${first.id}`)
     else if (!first) await openChannel(null)
@@ -199,6 +202,7 @@ async function send(text: string, fileIds: string[] = []) {
         <LaterView v-else-if="laterPage" />
         <ActivityView v-else-if="activityPage" />
         <ProjectSettings v-else-if="projectPage != null" :key="projectPage" :project-id="projectPage" class="min-h-0 min-w-0 flex-1" />
+        <AutomationsPage v-else-if="automationsPage != null" :key="`${automationsPage.projectId}-${automationsPage.automation}`" :project-id="automationsPage.projectId" :automation="automationsPage.automation" class="min-h-0 min-w-0 flex-1" />
         <ArtifactPage v-else-if="artifactPage != null" :id="artifactPage" />
         <template v-else>
         <ThreadsView v-if="view === 'threads' && currentChannel" :key="'threads' + currentChannel.id" :channel-id="currentChannel.id" />
@@ -235,7 +239,9 @@ async function send(text: string, fileIds: string[] = []) {
               <OutgoingPost v-for="m in outgoing" :key="m.clientId" :message="m" :on-sent="opened" />
             </div>
             <Composer v-if="currentChannel.kind !== 'voice'" :placeholder="directAgent ? `Message ${directAgent.displayName}: each message starts a thread` : currentChannel.kind === 'direct' ? `Message ${channelLabel(currentChannel.id)}` : `Message #${currentChannel.name}`" :channel-id="currentChannel.id" :thread-id="null" @send="send">
-              <template #under><p class="m-0 px-2 pt-1.5 text-[12.5px] text-muted" data-testid="composer-hint">{{ directAgent ? `Each message you send ${directAgent.displayName} is its own thread` : 'Mention an agent with @ to start a thread with it' }}</p></template>
+              <template #under><p class="m-0 flex flex-wrap gap-x-4 gap-y-0.5 px-2 pt-1.5 text-[12.5px] text-muted"><span data-testid="composer-hint">{{ directAgent ? `Each message you send ${directAgent.displayName} is its own thread` : 'Mention an agent with @ to start a thread with it' }}</span>
+                <!-- Automations: what watches this channel, so nobody is surprised when a post starts a thread by itself -->
+                <span v-for="a in channelAutomations(currentChannel.id)" :key="a.id" class="inline-flex items-center gap-1" data-testid="composer-automation"><Zap :size="12" class="text-accent-text" aria-hidden="true" /><RouterLink :to="`/p/${a.projectId}/automations/${a.id}`" class="text-accent-text hover:underline">{{ a.displayName }}</RouterLink> watches this channel</span></p></template>
             </Composer>
           </template>
           <EmptyState v-else :icon="Hash" title="Pick a channel" description="Or create one with +." class="flex-1" />

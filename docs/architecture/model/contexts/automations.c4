@@ -1,0 +1,65 @@
+// Automations: work that starts without a mention (ideas/automations, agreed 15 December 2026). A lead's automation is the event model's
+// automation, made on screen: its trigger and conditions define its to-do view, its steps are the commands it sends. Built so far: slice 1,
+// channel triggers and Give work (src/CoWork.Server/Automations/*.cs). The rest of the planned change is in proposals/automations.c4.
+
+model {
+  extend cowork {
+    automations = context 'Automations' {
+      description 'work that starts without a mention: automations and their runs (src/CoWork.Server/Automations/*.cs, streams automation-{id} and run-{automation}-{n}). An automation has a members row of kind automation (handle automation:{id}) so what it posts has an author; Q.MemberSelect leaves it out, as a service'
+
+      automationList = part 'Automations' {
+        #command
+        description 'Save (a new version each time), Turn on, Turn off (Automations.cs). Leads of the project only; saving checks that the channel is the project’s, that each agent is enabled in the project and can see the channel (Give work doesn’t), and that who answers is in the project. AutomationSaved, AutomationTurnedOn, AutomationTurnedOff'
+      }
+      automationsApi = part 'Automations API' {
+        description 'GET/POST /api/projects/{id}/automations, GET/PUT …/{id}, POST …/{id}/on, …/off; the bootstrap’s automations (AutomationsApi.cs). Everyone in the project reads them'
+      }
+      toDo = part 'Automation to-do' {
+        #projection
+        description 'each post that matches an automation that is on (a post in the channel it watches, by its author, containing its words, not a reply) that no run has taken yet: automation_todo, from MessagePosted, emptied by RunStarted (AutomationProjection.cs). A post a run made, or any automation’s, never matches (the loop guard)'
+      }
+      startRun = part 'Start runs' {
+        #automation
+        description 'works through the to-do: Start run, with the version and who answers (the named person; the project’s leads when it names them or the person left) (AutomationRuns.cs, AutomationWork wakes on MessagePosted)'
+      }
+      runs = part 'Runs' {
+        #command
+        description 'RunStarted, StepSent, StepDone, StepFailed, RunFinished, RunFailed in run-{automation}-{n} (AutomationRuns.cs)'
+      }
+      runStates = part 'Run states' {
+        #projection
+        description 'each run and each of its steps: automation_runs, automation_run_steps (AutomationProjection.cs). What the thread line, the composer and the list read'
+      }
+      runSteps = part 'Run steps' {
+        #automation
+        description 'sends a running run’s next step: Give work posts the step’s instruction in the trigger post’s thread as the automation (the thread opened for who answers), then sends Agents’ Give work on that post, for them, caused by the run (AutomationRuns.cs)'
+      }
+    }
+  }
+
+  extend cowork.web {
+    automationScreens = part 'Automations screens' {
+      description 'a project’s Automations (the sidebar row, the list in one sentence each, when → if → then and who answers; read only for contributors), the thread line and the composer’s “asks go to Rosa (Triage failed deploys)”, “watches this channel” and Automations here (views/AutomationsPage.vue, components/automations/*, automations.ts)'
+    }
+  }
+
+  cowork.web.automationScreens -[contract]-> cowork.automations.automationsApi 'automations' {
+    technology 'routes /api/projects/{id}/automations…'
+  }
+  cowork.automations.automationsApi -> cowork.identity.access.projectRoles 'a lead of the project?'
+  cowork.automations.automationsApi -> cowork.automations.automationList 'Save, Turn on, Turn off'
+  cowork.automations.automationsApi -> cowork.automations.runStates 'runs this week, the latest runs'
+  cowork.automations.automationList -> cowork.events 'AutomationSaved, AutomationTurnedOn, AutomationTurnedOff'
+  cowork.events.inlineProjections -> cowork.automations.toDo 'MessagePosted'
+  cowork.automations.startRun -> cowork.automations.toDo 'the next item'
+  cowork.automations.startRun -> cowork.automations.runs 'Start run'
+  cowork.automations.runs -> cowork.events 'RunStarted'
+  cowork.events.inlineProjections -> cowork.automations.runStates 'run streams'
+  cowork.automations.runSteps -> cowork.automations.runStates 'next step'
+  cowork.automations.runSteps -[contract]-> cowork.agents.tasks.giveWork 'Give work, for who answers, caused by the run' {
+    technology 'Dispatcher.GiveWork(post, agent, for, WorkCause(event, run)), CoWork.Contracts GiveWork'
+    description 'answered by WorkGiven: TaskAccepted, or WorkRefused with why (owner, members, runner)'
+  }
+  cowork.automations.runSteps -> cowork.automations.runs 'Record step'
+  cowork.automations.runs -> cowork.events 'StepSent, StepDone, StepFailed, RunFinished, RunFailed'
+}
