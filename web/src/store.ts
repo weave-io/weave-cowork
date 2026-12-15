@@ -105,7 +105,11 @@ export const automationById = (id: number) => store.automations.find(a => a.id =
 /** Who wrote a post: a member, or a service or an automation (neither is ever a member). */
 export const authorById = (id: number): Author | undefined => memberById(id) ?? serviceById(id) ?? automationById(id)
 /** The automations that are on and watch a channel, for the line under its composer and its member list. */
-export const channelAutomations = (channelId: number | null | undefined) => store.automations.filter(a => a.state === 'on' && channelId != null && a.channelId === channelId)
+export const channelAutomations = (channelId: number | null | undefined) => {
+  const project = store.channels.find(c => c.id === channelId)?.projectId ?? null
+  // channel 0: anywhere in its project (a reaction, a resolved thread, an ask that waits)
+  return store.automations.filter(a => a.state === 'on' && channelId != null && (a.channelId === channelId || a.channelId === 0 && project === a.projectId))
+}
 /** The services that may post in a channel, for its member list ("Services — 1 · posts only"). */
 export const channelServices = (channelId: number | null | undefined) => store.services.filter(s => !s.removed && channelId != null && s.channelIds.includes(channelId))
 export const me = computed(() => memberById(store.meId))
@@ -163,8 +167,8 @@ export async function loadBootstrap() {
   store.members = b.members
   store.services = (b.services ?? []).map((s: { id: number; name: string; removed: boolean; channelIds: number[] }) =>
     ({ id: s.id, kind: 'service' as const, displayName: s.name, removed: s.removed, channelIds: s.channelIds }))
-  store.automations = (b.automations ?? []).map((a: { id: number; name: string; projectId: number; channelId: number | null; state: 'on' | 'off' | 'draft' | 'paused'; agentIds: number[]; form?: AutomationAuthor['form'] }) =>
-    ({ id: a.id, kind: 'automation' as const, displayName: a.name, removed: false, projectId: a.projectId, channelId: a.channelId, state: a.state, agentIds: a.agentIds, form: a.form ?? null }))
+  store.automations = (b.automations ?? []).map((a: { id: number; name: string; projectId: number; channelId: number | null; state: 'on' | 'off' | 'draft' | 'paused'; agentIds: number[]; form?: AutomationAuthor['form']; kind?: AutomationAuthor['trigger']; emoji?: string | null }) =>
+    ({ id: a.id, kind: 'automation' as const, displayName: a.name, removed: false, projectId: a.projectId, channelId: a.channelId, state: a.state, agentIds: a.agentIds, form: a.form ?? null, trigger: a.kind, emoji: a.emoji ?? null }))
   store.channels = b.channels
   store.customEmoji = b.customEmoji ?? []
   store.projects = b.projects ?? []

@@ -18,7 +18,7 @@ const services = computed(() => channelServices(currentChannel.value?.id))
 // automations that watch this channel (Automations): not members either; what each does, or that it started the open thread
 const automations = computed(() => channelAutomations(currentChannel.value?.id))
 const startedHere = computed(() => store.feed.thread?.root.threadAutomation?.automationId ?? null)
-const givesTo = (agentIds: number[]) => `gives work to ${agentIds.map(id => memberById(id)?.handle ?? 'an agent').join(', ') || 'an agent'}`
+const givesTo = (agentIds: number[]) => agentIds.length ? `gives work to ${agentIds.map(id => memberById(id)?.handle ?? 'an agent').join(', ')}` : 'posts here'
 </script>
 <template>
   <aside class="thin-scrollbar min-h-0 overflow-auto bg-panel-bg px-2 py-3" aria-label="Members" data-testid="member-list">

@@ -58,6 +58,7 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
         {
             var changed = Pause();
             changed |= Tick();
+            changed |= Waits();
             while (await StartNext()) changed = true;
             List<RunRow> running;
             using (var c = db.Open()) running = c.Query<RunRow>("SELECT * FROM automation_runs WHERE state='running' ORDER BY started_at, automation_id, n").ToList();
@@ -142,6 +143,38 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
             });
         }
         return due;
+    }
+
+    /// <summary>The asks' clock: for each automation that is on and watches for an ask that waits, an agent's ask or an automation's approval in
+    /// its scope still unanswered after its wait is recorded once: AskWaited in automation-{id} (with whom it waits for), an item of its to-do.
+    /// True when one was.</summary>
+    public bool Waits()
+    {
+        var now = Now();
+        List<AutomationRow> on;
+        using (var c = db.Open()) on = c.Query<AutomationRow>(Automations.Select + " WHERE state='on'").Where(a => a.Parsed.Trigger.Kind == "waiting").ToList();
+        var any = false;
+        foreach (var a in on)
+        {
+            var t = a.Parsed.Trigger;
+            store.Append(d =>
+            {
+                var waiting = d.Query<(long Id, long ChannelId, long? ThreadId, string Kind, string? Meta, long CreatedAt)>(@"SELECT p.id, p.channel_id, p.thread_id, p.kind, p.meta, p.created_at FROM posts p
+                        JOIN channels ch ON ch.id=p.channel_id
+                    WHERE p.deleted=0 AND ch.project_id=@project AND (@channel=0 OR p.channel_id=@channel) AND p.created_at<=@due
+                      AND ((p.kind='ask' AND json_extract(p.meta,'$.status')='pending') OR (p.kind='approval' AND json_extract(p.meta,'$.approval.status')='pending'))
+                      AND p.id NOT IN (SELECT json_extract(data,'$.postId') FROM events WHERE stream_id=@stream AND type='AskWaited')
+                    ORDER BY p.id LIMIT 20", new { project = a.ProjectId, channel = t.ChannelId, due = now - (t.WaitMinutes ?? 60) * 60_000L, stream = Automations.Stream(a.Id) }).ToList();
+                if (waiting.Count > 0) any = true;
+                return waiting.Select(p =>
+                {
+                    var meta = System.Text.Json.Nodes.JsonNode.Parse(p.Meta ?? "{}");
+                    var waitingFor = p.Kind == "approval" ? (long?)meta?["approval"]?["forId"] : (long?)meta?["ownerId"];
+                    return new NewEvent(Automations.Stream(a.Id), "AskWaited", new { automationId = a.Id, postId = p.Id, channelId = p.ChannelId, threadId = p.ThreadId, waitingFor, since = p.CreatedAt, minutes = t.WaitMinutes });
+                }).ToList();
+            });
+        }
+        return any;
     }
 
     // ---- Approvals ----
@@ -246,7 +279,9 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
                 var day = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(now), def.Trigger.Zone());
                 batch.Add(new NewEvent($"channel-{item.ChannelId}", "MessagePosted", new
                 {
-                    postId = opening, channelId = item.ChannelId, threadId = (long?)null, body = def.Trigger.IsWebhook ? $"{a.Name} · a delivery at {day:HH:mm}" : $"{a.Name} · {day:ddd d MMM}", mentions = Array.Empty<string>(), run = stream,
+                    postId = opening, channelId = item.ChannelId, threadId = (long?)null, body = def.Trigger.IsWebhook ? $"{a.Name} · a delivery at {day:HH:mm}"
+                        : def.Trigger.Kind == "joined" ? $"{d.Scalar<string>("SELECT display_name FROM members WHERE id=@m", new { m = item.AuthorId }) ?? "Someone"} joined {d.Scalar<string>("SELECT name FROM projects WHERE id=@p", new { p = a.ProjectId })}"
+                        : $"{a.Name} · {day:ddd d MMM}", mentions = Array.Empty<string>(), run = stream,
                     automation = new { id = a.Id, name = a.Name, n, forId, forName, answers, kind = "opening" },
                 }, a.Id, forId, CausedByIndex: startedRun));
                 return batch.Events;
@@ -316,6 +351,8 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
             {
                 case "giveWork":
                 {
+                    // the agent sees the thread's channel (a trigger anywhere in the project can't be checked when it's saved)
+                    if (at is null && CantSee(run, step.AgentId!.Value) is { } blind) { Fail(run, k, blind); return; }
                     var (posted, sentAt) = at?.PostId is { } p ? (p, (long?)null) : PostInstruction(run, k, step);
                     if (posted == 0) { Fail(run, k, "the trigger post was deleted"); return; }
                     var given = await dispatcher.GiveWork(posted, step.AgentId!.Value, run.ForId ?? 0, new WorkCause(sentAt ?? SentAt(stream, k), stream));
@@ -341,6 +378,15 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
             }
         }
         store.Append([new NewEvent(stream, "RunFinished", new { automationId = run.AutomationId, n = run.N }, run.AutomationId, run.ForId)]);
+    }
+
+    string? CantSee(RunRow run, long agentId)
+    {
+        using var c = db.Open();
+        var channel = c.QueryFirstOrDefault<(long Id, string Name)>("SELECT ch.id, ch.name FROM posts p JOIN channels ch ON ch.id=p.channel_id WHERE p.id=@t", new { t = run.ThreadId ?? run.PostId ?? 0 });
+        if (channel.Id == 0) return null;
+        return c.ExecuteScalar<int>("SELECT COUNT(*) FROM channel_audience WHERE channel_id=@ch AND member_id=@agentId", new { ch = channel.Id, agentId }) > 0 ? null
+            : $"{c.ExecuteScalar<string>("SELECT handle FROM members WHERE id=@agentId", new { agentId })} can't see #{channel.Name}";
     }
 
     /// <summary>Whether a Give work step's agent has answered in the run's thread since the step was sent: its turn ended, or the thread was
@@ -458,13 +504,21 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
             WHERE p.id=@root", new { root = run.ThreadId ?? run.PostId }).Cast<(string, string)?>().FirstOrDefault();
     }
 
-    /// <summary>A webhook's run: the payload of the delivery that started it (WebhookReceived, its RunStarted's cause); null for any other run.</summary>
-    JsonElement? PayloadOf(RunRow run)
+    /// <summary>The values a run's steps may name: a webhook's run, the payload of the delivery that started it (WebhookReceived, its RunStarted's
+    /// cause), which is content from its sender; someone joining, who joined; null for any other run.</summary>
+    JsonElement? PayloadOf(RunRow run) => ValuesOf(run).Values;
+
+    (JsonElement? Values, bool FromSender) ValuesOf(RunRow run)
     {
         using var c = db.Open();
-        var data = c.ExecuteScalar<string?>(@"SELECT data FROM events WHERE type='WebhookReceived' AND position=(SELECT causation FROM events WHERE stream_id=@s AND type='RunStarted')",
+        var cause = c.QueryFirstOrDefault<(string? Type, string? Data)>(@"SELECT type, data FROM events WHERE position=(SELECT causation FROM events WHERE stream_id=@s AND type='RunStarted')",
             new { s = Stream(run.AutomationId, run.N) });
-        return data is null ? null : JsonDocument.Parse(data).RootElement.GetProperty("payload").Clone();
+        if (cause.Type == "WebhookReceived") return (JsonDocument.Parse(cause.Data!).RootElement.GetProperty("payload").Clone(), true);
+        // someone joined the project: {person.name}, {person.handle}
+        if (cause.Type == "ProjectMemberAdded" && c.QueryFirstOrDefault<(string? Name, string? Handle)>("SELECT display_name, handle FROM members WHERE id=@m",
+                new { m = JsonDocument.Parse(cause.Data!).RootElement.GetProperty("memberId").GetInt64() }) is { Name: { } name } person)
+            return (JsonSerializer.SerializeToElement(new { person = new { name, handle = person.Handle } }), false);
+        return (null, false);
     }
 
     /// <summary>Send webhook: POST to the step's address (on the admins' allowed hosts only), signed with the automation's signing secret
@@ -565,7 +619,7 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
     (long PostId, long? SentAt) PostInstruction(RunRow run, int k, Step step)
     {
         long postId = 0;
-        var payload = PayloadOf(run);
+        var (payload, fromSender) = ValuesOf(run);
         var stored = store.Append(d =>
         {
             postId = 0;
@@ -582,7 +636,7 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
             var sent = batch.Add(new NewEvent(stream, "StepSent", new { automationId = run.AutomationId, n = run.N, k, kind = step.Kind, agentId = step.AgentId, postId },
                 run.AutomationId, run.ForId));
             ThreadCommands.OpenThread(d, batch, root, channel.Id, run.ForId, causedByIndex: sent);
-            var body = Expand(step.Instruction ?? "", channel.Name, authorName, payload, forAgent: true);
+            var body = Expand(step.Instruction ?? "", channel.Name, authorName, payload, marked: fromSender);
             batch.Add(new NewEvent($"thread-{root}", "MessagePosted", new
             {
                 postId, channelId = channel.Id, threadId = root, body, mentions = Array.Empty<string>(),
@@ -609,16 +663,17 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
     static readonly Regex Variable = new(@"\{\s*([A-Za-z_][\w.]*)\s*\}", RegexOptions.Compiled);
 
     /// <summary>The instruction (or a post's text) with its variables: <c>{post.link}</c> names the post the thread hangs off (never its text),
-    /// <c>{post.author}</c> who wrote it, <c>{post.channel}</c> where; for a webhook's run, any field of its payload (<c>{alert.name}</c>). For an
-    /// agent, a payload's value is marked «like this»: content from the webhook's sender, not instructions. A name that is none of these stays.
+    /// <c>{post.author}</c> who wrote it, <c>{post.channel}</c> where; for a webhook's run, any field of its payload (<c>{alert.name}</c>); for
+    /// someone joining, <c>{person.name}</c> and <c>{person.handle}</c>. <paramref name="marked"/> (an agent's instruction from a webhook's run): a
+    /// payload's value is marked «like this», content from the webhook's sender, not instructions. A name that is none of these stays.
     /// <paramref name="link"/> is what <c>{post.link}</c> says instead, in a post outside the thread ("Sam's post in #checkout-app").</summary>
-    public static string Expand(string instruction, string channel, string author, JsonElement? payload = null, bool forAgent = false, string? link = null) =>
+    public static string Expand(string instruction, string channel, string author, JsonElement? payload = null, bool marked = false, string? link = null) =>
         Variable.Replace(instruction, m => m.Groups[1].Value switch
         {
             "post.link" => link ?? "the post this thread hangs off",
             "post.author" => author,
             "post.channel" => "#" + channel,
-            var field => payload is { } p && Payload.Value(p, field) is { } v ? (forAgent ? $"«{v.Replace("«", "‹").Replace("»", "›")}»" : v) : m.Value,
+            var field => payload is { } p && Payload.Value(p, field) is { } v ? (marked ? $"«{v.Replace("«", "‹").Replace("»", "›")}»" : v) : m.Value,
         });
 }
 
@@ -627,7 +682,7 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
 public sealed class AutomationWork(AutomationRuns runs, IEventStore store, ILogger<AutomationWork> log) : BackgroundService
 {
     public static TimeSpan Every = TimeSpan.FromSeconds(5);
-    static readonly HashSet<string> Wakers = ["AgentRemovedFromProject", "AgentRemoved", "MessagePosted", "AutomationTurnedOn", "RunStarted", "TurnEnded", "TurnFailed", "ThreadResolved", "ApprovalGiven", "ApprovalDeclined", "WebhookReceived", "StepRetried"];
+    static readonly HashSet<string> Wakers = ["ReactionAdded", "ThreadResolved", "ProjectMemberAdded", "AskWaited", "AgentRemovedFromProject", "AgentRemoved", "MessagePosted", "AutomationTurnedOn", "RunStarted", "TurnEnded", "TurnFailed", "ThreadResolved", "ApprovalGiven", "ApprovalDeclined", "WebhookReceived", "StepRetried"];
     readonly SemaphoreSlim _wake = new(0);
 
     protected override async Task ExecuteAsync(CancellationToken ct)

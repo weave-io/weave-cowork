@@ -6,6 +6,19 @@ export interface AutomationAuthor {
   projectId: number; channelId: number | null; state: 'on' | 'off' | 'draft' | 'paused'; agentIds: number[]
   /** a form (its trigger): in the composer's + of its channel while it's on */
   form?: FormSpec | null
+  /** what starts it, and a reaction's emoji: what the line under a channel's composer says it watches */
+  trigger?: TriggerKind; emoji?: string | null
+}
+
+/** What an automation does in a channel, said under its composer: "watches this channel", "watches 🐛 reactions here", "posts here". */
+export function watchesLine(a: Pick<AutomationAuthor, 'trigger' | 'emoji'>): string {
+  switch (a.trigger) {
+    case 'reaction': return `watches ${a.emoji ?? ''} reactions here`
+    case 'resolved': return 'watches resolved threads here'
+    case 'waiting': return 'watches asks that wait here'
+    case 'post': case undefined: return 'watches this channel'
+    default: return 'posts here'
+  }
 }
 
 /** The automation whose run started a thread (a thread root's threadAutomation): its run and who answers its agents' asks. */
@@ -32,7 +45,9 @@ export interface AutomationView {
   /** a schedule's next due time */
   nextDue?: number | null
   trigger: {
-    kind: 'post' | 'schedule' | 'webhook' | 'form'; channelId: number; channel: string | null
+    kind: TriggerKind; channelId: number; channel: string | null
+    /** a reaction: its emoji; an ask that waits: how long, in minutes */
+    emoji?: string | null; waitMinutes?: number | null
     form?: FormSpec | null
     author: { kind: 'anyone' | 'person' | 'service'; id: number | null; name: string | null }
     contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | null; windowMinutes: number
@@ -58,12 +73,21 @@ export interface StepView {
 /** What the builder sends: Save automation. */
 export interface AutomationBody {
   name: string
-  trigger: { kind: 'post' | 'schedule' | 'webhook' | 'form'; form: FormSpec;  channelId: number | null; author: { kind: 'anyone' | 'person' | 'service'; id: number | null }; contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | 'field' | null; windowMinutes: number
+  trigger: { kind: TriggerKind; form: FormSpec; channelId: number | null; emoji: string; waitMinutes: number; author: { kind: 'anyone' | 'person' | 'service'; id: number | null }; contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | 'field' | null; windowMinutes: number
     days: number[]; at: string; timeZone: string | null; where: { field: string; equalTo: string }[]; groupField: string | null }
   runsAnHour: number
   steps: { kind: 'giveWork' | 'approval' | 'post' | 'webhook'; agentId?: number | null; instruction?: string; question?: string; yes?: string; no?: string; channelId?: number | null; text?: string | null; answerOf?: number | null
     url?: string; whenResolved?: boolean }[]
   whoAnswers: { kind: 'person' | 'leads' | 'caused'; personId: number | null }
+}
+/** What starts an automation. A reaction, a resolved thread and an ask that waits may watch one channel or the whole project (channel 0). */
+export type TriggerKind = 'post' | 'schedule' | 'webhook' | 'form' | 'reaction' | 'resolved' | 'waiting' | 'joined'
+/** The triggers that may watch the whole project rather than one channel. */
+export const projectWide = (k: TriggerKind) => k === 'reaction' || k === 'resolved' || k === 'waiting'
+/** "1 hour", "90 minutes", "2 days" */
+export function waitLine(minutes: number): string {
+  const [n, unit] = minutes % 1440 === 0 ? [minutes / 1440, 'day'] : minutes % 60 === 0 ? [minutes / 60, 'hour'] : [minutes, 'minute']
+  return `${n} ${unit}${n === 1 ? '' : 's'}`
 }
 /** A form: its title and its questions. */
 export interface FormSpec { title: string; questions: { label: string; long: boolean; required: boolean }[] }
@@ -78,6 +102,11 @@ export const variables = [
   { key: 'post.link', says: 'the post this thread hangs off' },
   { key: 'post.author', says: 'who wrote it' },
   { key: 'post.channel', says: 'where' },
+] as const
+/** When someone joins the project there's no post: the variables name who joined. */
+export const personVariables = [
+  { key: 'person.name', says: 'who joined' },
+  { key: 'person.handle', says: 'their handle' },
 ] as const
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -94,6 +123,11 @@ export function whenLine(a: Pick<AutomationView, 'trigger'>): string {
   const t = a.trigger
   if (t.kind === 'schedule') { const s = scheduleLine(t.days ?? [], t.at ?? ''); return s[0].toUpperCase() + s.slice(1) }
   if (t.kind === 'form') return `When someone fills in the form “${t.form?.title ?? 'a form'}” in #${t.channel ?? 'a channel'}`
+  const where = t.channelId ? `in #${t.channel ?? 'a channel'}` : 'anywhere in the project'
+  if (t.kind === 'reaction') return `When someone reacts ${t.emoji ?? ''} to a post ${where}`
+  if (t.kind === 'resolved') return `When a thread is resolved ${where}`
+  if (t.kind === 'waiting') return `When an ask waits longer than ${waitLine(t.waitMinutes ?? 60)} ${where}`
+  if (t.kind === 'joined') return 'When someone joins the project'
   if (t.kind === 'webhook') return `When its webhook gets a delivery${(t.where ?? []).length ? ` with ${(t.where ?? []).map(w => `${w.field} “${w.equalTo}”`).join(' and ')}` : ''}`
   const who = t.author.kind === 'anyone' ? 'someone' : t.author.name ?? (t.author.kind === 'service' ? 'a service' : 'someone')
   const verb = t.notAReply ? 'posts' : 'posts or replies'
@@ -131,7 +165,7 @@ export const whose = (name: string | null) => name ? `${name}${name.endsWith('s'
 /** The instruction with its variables marked, to show them as chips: [text, false] runs and [variable, true] ones. */
 export function instructionParts(text: string): [string, boolean][] {
   const parts: [string, boolean][] = []
-  const rx = /\{\s*(post\.link|post\.author|post\.channel)\s*\}/g
+  const rx = /\{\s*(post\.link|post\.author|post\.channel|person\.name|person\.handle)\s*\}/g
   let at = 0
   for (const m of text.matchAll(rx)) {
     if (m.index! > at) parts.push([text.slice(at, m.index), false])

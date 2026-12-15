@@ -1,9 +1,11 @@
 // Agreed with the user on 15 December 2026 ("build it", taking all seven recommendations of
-// mockups/cowork/automations.html and ideas/automations/README.md). Not built yet. A diff changes nothing until it is
+// mockups/cowork/automations.html and ideas/automations/README.md). Built, all but slice 7. A diff changes nothing until it is
 // applied: apply it part by part in the pull requests that build it. Its board is docs/architecture/event-model/automations.html.
 // It builds on tasksFromMentions: a run's "Give work" step is that diff's Give work command, sent for the person who answers.
 // Event names below are proposed.
-// Built and applied: services (slice 5, 15 December 2026): ciJob, ciIssuer, cowork.identity.services and their relations are in
+// What's left in this diff: slice 7, triggers from outside tools' events (a failed check on a pull request gives fixer the work), which waits
+// until connection packages say how a connection kind reports events. Nothing of it is drawn yet; draw it here when that is decided.
+// Built and applied: CoWork's other triggers (a reaction, a resolved thread, an ask that waits, someone joining; 15 December 2026), Pause, services (slice 5, 15 December 2026): ciJob, ciIssuer, cowork.identity.services and their relations are in
 // contexts/identity.c4 now. Slice 6 (Try it on past events, forms), slice 4 (webhooks in and out), slice 3 (schedules, approvals, the Post step and agents' drafts), slice 2's runs, and slice 1 (channel triggers and Give work, 15 December 2026): the Automations context and its parts Automations, the
 // API, the to-do, Start runs, Runs, Run states and Run steps, the web app's screens, and their relations are in contexts/automations.c4. The
 // flows below still name them.
@@ -29,20 +31,9 @@ diff automations 'Automations: work that starts without a mention' {
   '''
 
   add {
-    // built and applied: slices 1 to 6 (contexts/automations.c4). What's left: triggers on a reaction or a resolved thread, and slice 7 (outside tools' events).
+    // built and applied: slices 1 to 6 and CoWork's other triggers (contexts/automations.c4). What's left: slice 7 (outside tools' events).
     extend cowork.automations {
     }
-
-
-    // Screens
-
-    // A trigger fills the to-do; a run starts
-    cowork.events.inlineProjections -> cowork.automations.toDo 'ReactionAdded, ThreadResolved'
-
-    // Steps are other contexts' commands
-
-    // Schedules and webhooks
-
   }
 
   views {

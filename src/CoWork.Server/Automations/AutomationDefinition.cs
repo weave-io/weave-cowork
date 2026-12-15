@@ -11,7 +11,8 @@ public record AutomationBody(string? Name, TriggerBody? Trigger, StepBody[]? Ste
 /// <summary>When: "a post in a channel of the project" (kind "post"), optionally by a given author, whose text contains some words, that isn't a
 /// reply in a thread.</summary>
 public record TriggerBody(string? Kind, long? ChannelId, AuthorBody? Author, string? Contains, bool? NotAReply, string? GroupBy = null, int? WindowMinutes = null,
-    int[]? Days = null, string? At = null, string? TimeZone = null, Condition[]? Where = null, string? GroupField = null, FormSpec? Form = null);
+    int[]? Days = null, string? At = null, string? TimeZone = null, Condition[]? Where = null, string? GroupField = null, FormSpec? Form = null,
+    string? Emoji = null, int? WaitMinutes = null);
 
 /// <summary>A form (a trigger of kind "form"): its title and its questions, in a channel; filling it in posts the answers as the person.</summary>
 public record FormSpec(string Title, FormQuestion[] Questions);
@@ -60,9 +61,16 @@ public sealed record AutomationDefinition(Trigger Trigger, Step[] Steps, WhoAnsw
 /// <see cref="ChannelId"/>.</summary>
 /// A form (<see cref="Kind"/> "form") is <see cref="Form"/> in <see cref="ChannelId"/>: filling it in posts the answers as the person, and that
 /// post is the work.</summary>
+/// The rest of CoWork's own: "reaction" (someone reacts with <see cref="Emoji"/> to a post), "resolved" (a thread is resolved), "waiting" (an
+/// agent's ask or an automation's approval waits longer than <see cref="WaitMinutes"/>), each in <see cref="ChannelId"/> or, when it is 0, in
+/// any channel of the project; and "joined" (someone joins the project; its runs post in <see cref="ChannelId"/>).</summary>
 public sealed record Trigger(string Kind, long ChannelId, string Author, long? AuthorId, string? Contains, bool NotAReply, string? GroupBy = null, int WindowMinutes = Trigger.DefaultWindow,
-    int[]? Days = null, string? At = null, string? TimeZone = null, Condition[]? Where = null, string? GroupField = null, FormSpec? Form = null)
+    int[]? Days = null, string? At = null, string? TimeZone = null, Condition[]? Where = null, string? GroupField = null, FormSpec? Form = null,
+    string? Emoji = null, int? WaitMinutes = null)
 {
+    /// <summary>Whether something in <paramref name="channelId"/> (of <paramref name="projectId"/>) is in its scope: its channel, or any of the
+    /// project's when it names none.</summary>
+    public bool InScope(long channelId, long? channelProject, long projectId) => ChannelId == 0 ? channelProject == projectId : channelId == ChannelId;
     public bool IsForm => Kind == "form";
     public const int DefaultWindow = 30;
     public bool IsSchedule => Kind == "schedule";

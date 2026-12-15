@@ -1,7 +1,8 @@
 // Automations: work that starts without a mention (ideas/automations, agreed 15 December 2026). A lead's automation is the event model's
 // automation, made on screen: its trigger and conditions define its to-do view, its steps are the commands it sends. Built so far: slice 1,
-// channel triggers and Give work; slice 2, runs, grouping and limits; and slice 3, schedules, approvals, the Post step and agents' drafts; slice 4, webhooks in and out; slice 6, Try it on past events and forms
-// (src/CoWork.Server/Automations/*.cs). The rest of the planned change is in proposals/automations.c4.
+// channel triggers and Give work; slice 2, runs, grouping and limits; and slice 3, schedules, approvals, the Post step and agents' drafts; slice 4, webhooks in and out; slice 6, Try it on past events and forms; and
+// CoWork's other triggers (a reaction, a resolved thread, an ask that waits, someone joining) (src/CoWork.Server/Automations/*.cs). What's left of the
+// planned change (slice 7, outside tools' events) is in proposals/automations.c4.
 
 model {
   hookSender = external 'Outside system that sends webhooks' {
@@ -24,7 +25,7 @@ model {
       }
       toDo = part 'Automation to-do' {
         #projection
-        description 'each post that matches an automation that is on (a post in the channel it watches, by its author, containing its words, not a reply) that no run has taken yet, with its grouping key (its first commit-like word, or its author): automation_todo, from MessagePosted, emptied by RunStarted, RunGrouped or RunSkipped (AutomationProjection.cs). A post one of its own runs made is an item marked to skip (the loop guard says so); another automation’s never matches'
+        description 'each post that matches an automation that is on (a post in the channel it watches, by its author, containing its words, not a reply) that no run has taken yet, with its grouping key (its first commit-like word, or its author): automation_todo, from MessagePosted, emptied by RunStarted, RunGrouped or RunSkipped (AutomationProjection.cs). A post one of its own runs made is an item marked to skip (the loop guard says so); another automation’s never matches. CoWork’s other triggers, in one channel or anywhere in the project: a person’s reaction with its emoji (ReactionAdded; the reacted post, one open run per post; 👀 ✅ 🛑 are Agents’ signals and refused), a resolved thread (ThreadResolved; its root, skipped when one of its own runs worked in it), an ask that waited (AskWaited), and a person joining the project (ProjectMemberAdded, not a new role: an item with no post, its run opens “Jo joined Checkout app”). “Whoever caused it” is who reacted, resolved, is waited for or joined'
       }
       startRun = part 'Start runs' {
         #automation
@@ -41,6 +42,10 @@ model {
       pauses = part 'Pauses' {
         #automation
         description 'AutomationRuns.Pause: an automation that is on whose Give work agent can no longer take work in the project (taken out of it, or removed; read from Agents’ Who it takes work from) is paused: AutomationPaused, with why. It starts no runs, its running runs stop (RunFailed “the automation was paused”), who answers is told in Activity, and a lead turns it on again once it’s fixed (Turn on is refused while the cause holds). Who answers leaving the project doesn’t pause it: the leads answer'
+      }
+      asksThatWait = part 'Asks that wait' {
+        #automation
+        description 'the clock (AutomationRuns.Waits, by TimeProvider): an agent’s ask or an automation’s approval still pending longer than an automation’s time (1 minute to 7 days) in its scope: AskWaited in automation-{id}, once per ask, with whom it waits for. Its run works in the ask’s thread; a step there that gives work to an agent who can’t see the channel fails, saying so'
       }
       schedules = part 'Schedules' {
         #automation
@@ -138,4 +143,6 @@ model {
   cowork.events.inlineProjections -> cowork.automations.toDo 'FormFilledIn'
   cowork.automations.pauses -> cowork.agents.grantsView 'can its agent still take work in the project?'
   cowork.automations.pauses -> cowork.events 'AutomationPaused'
+  cowork.events.inlineProjections -> cowork.automations.toDo 'ReactionAdded, ThreadResolved, ProjectMemberAdded, AskWaited'
+  cowork.automations.asksThatWait -> cowork.events 'AskWaited'
 }

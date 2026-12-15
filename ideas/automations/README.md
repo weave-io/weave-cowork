@@ -1,6 +1,6 @@
 # Automations: work that starts without a mention
 
-**Status:** agreed · **Contexts:** Automations, Agents, Conversation, Identity, Connections · **Updated:** 2026-12-14
+**Status:** built, all but slice 7 (triggers from outside tools, waiting for connection packages) · **Contexts:** Automations, Agents, Conversation, Identity, Connections · **Updated:** 2026-12-15
 
 **In one line:** a lead says "whenever this happens, give that work to this agent" (on a post, a reaction, a form, a
 schedule, a webhook or a service's post), and every run is kept, can be read step by step, and can be tried again.
@@ -164,3 +164,4 @@ Thin slices, in order. Slice 1 needs the agreed tasks design (Give work) built f
 - 2026-12-15 · building · slice 4 built: incoming webhooks (POST /hooks/{id}, Standard Webhooks, secrets shown once and kept encrypted, deliveries and the last payload's fields) and outgoing webhooks (admins' allowed hosts, signed, 3 tries over 30 minutes, Try again).
 - 2026-12-15 · building · slice 6 built: Try it on past events (the to-do replayed over 14 days, sending nothing) and forms (in the composer's +, posting as the person; "whoever caused it" answers). Slices 1 to 6 are built; slice 7 waits for connection packages.
 - 2026-12-15 · building · Pause built: an automation whose agent can't take work in the project any more is paused with why (the list's Needs someone, the builder, Activity) until a lead turns it on again.
+- 2026-12-15 · built · CoWork's other triggers from the prototype's menu: a reaction on a post (any emoji but Agents' signals 👀 ✅ 🛑), a thread resolved, an ask or approval that waits longer than a time, and someone joining the project; each in one channel or anywhere in the project, each in Try it on past events. Everything agreed is built except slice 7, which waits for connection packages.
