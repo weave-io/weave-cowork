@@ -268,4 +268,6 @@ No new bounded context is needed.
 - 2026-12-14 · prototype · researched, prototyped and put to the user by the "Everyday conversation" session of "The
   Future".
 - 2026-12-15 · agreed · the user said "build it": every recommendation. Being built in 12 slices.
-- 2026-12-15 · built · all twelve slices: #160 (reactions), #162 (signals), #165 (edits), #169 (Activity), and the rest in the pull requests that follow them (see the build brief).
+- 2026-12-15 · built · all twelve slices: #160 (reactions), #162 (signals), #165 (edits), #169 (Activity), #170 (Later and
+  pins), #172 (direct messages), #175 (direct messages with agents), #177 (scheduled messages), #178 (reminders from agents),
+  #179 (files), #182 (forums), #184 (status), and custom emoji with this record.
