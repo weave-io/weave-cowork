@@ -4,7 +4,7 @@
 // It builds on tasksFromMentions: a run's "Give work" step is that diff's Give work command, sent for the person who answers.
 // Event names below are proposed.
 // Built and applied: services (slice 5, 15 December 2026): ciJob, ciIssuer, cowork.identity.services and their relations are in
-// contexts/identity.c4 now. Slice 1 (channel triggers and Give work, 15 December 2026): the Automations context and its parts Automations, the
+// contexts/identity.c4 now. Slice 3's schedules, approvals and Post step, slice 2's runs, and slice 1 (channel triggers and Give work, 15 December 2026): the Automations context and its parts Automations, the
 // API, the to-do, Start runs, Runs, Run states and Run steps, the web app's screens, and their relations are in contexts/automations.c4. The
 // flows below still name them.
 
@@ -38,14 +38,6 @@ diff automations 'Automations: work that starts without a mention' {
 
     // built and applied: the context and its slice 1 parts (contexts/automations.c4). What's left of each part, and the parts still to build:
     extend cowork.automations {
-      approvals = part 'Approvals' {
-        #proposed #command
-        description 'Ask for approval, Answer approval: ApprovalAsked, ApprovalGiven, ApprovalDeclined, ApprovalExpired (no answer in 24 h). Only who answers for the run may answer; the card looks like an ask'
-      }
-      schedules = part 'Schedules' {
-        #proposed #automation
-        description 'a clock: when an automation’s next time comes (in the server’s time zone, or its own), Tick: ScheduleDue in automation-{id}. A missed tick while the server was down runs once when it starts'
-      }
       hooksIn = part 'Incoming webhooks' {
         #proposed #command
         description 'Receive webhook: checks the Standard Webhooks signature (secret kept encrypted, shown once), the timestamp (5 min) and the webhook-id (seen before: the first answer). WebhookReceived with the payload, or WebhookRefused (no payload kept)'
@@ -78,23 +70,16 @@ diff automations 'Automations: work that starts without a mention' {
     cowork.automations.replay -> cowork.events 'reads the last 14 days'
 
     // A trigger fills the to-do; a run starts
-    cowork.events.inlineProjections -> cowork.automations.toDo 'ReactionAdded, ThreadResolved, FormFilledIn, ScheduleDue, WebhookReceived'
+    cowork.events.inlineProjections -> cowork.automations.toDo 'ReactionAdded, ThreadResolved, FormFilledIn, WebhookReceived'
     cowork.automations.automationsApi -> cowork.automations.automationList 'Draft, Pause'
     cowork.automations.automationList -> cowork.events 'AutomationDrafted, AutomationPaused'
-    cowork.events.inlineProjections -> cowork.automations.runStates 'the tasks, approvals and webhooks runs wait on'
+    cowork.events.inlineProjections -> cowork.automations.runStates 'the webhooks runs wait on'
 
     // Steps are other contexts' commands
-    cowork.automations.runSteps -[contract]-> cowork.conversation.posts 'Post as the automation, or as the agent via it (proposed)' {
-      technology 'command Post(channel, text, author: automation | agent via automation, cause)'
-    }
-    cowork.automations.runSteps -> cowork.automations.approvals 'Ask for approval'
     cowork.automations.runSteps -> cowork.automations.hooksOut 'Send webhook'
     cowork.automations.runs -> cowork.events 'StepRetried'
-    cowork.automations.approvals -> cowork.events 'ApprovalAsked, ApprovalGiven, ApprovalDeclined, ApprovalExpired'
-    cowork.web.conversationScreens -> cowork.automations.approvals 'Answer approval (who answers only)'
 
     // Schedules and webhooks
-    cowork.automations.schedules -> cowork.events 'ScheduleDue'
     hookSender -[contract]-> cowork.automations.hooksIn 'Incoming webhook (proposed)' {
       technology 'POST /hooks/{id}, Standard Webhooks (webhook-id, webhook-timestamp, webhook-signature)'
     }

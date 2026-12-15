@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronRight, CircleHelp, History, Lock, Menu, MessagesSquare, Plus, X, Zap } from 'lucide-vue-next'
+import { ChevronRight, CircleHelp, Clock, Hash, History, Lock, Menu, MessagesSquare, Plus, ShieldCheck, X, Zap } from 'lucide-vue-next'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { get, post, put, ApiError } from '../../api'
 import { store, memberById } from '../../store'
 import { isPhone, navOpen } from '../../layout'
@@ -28,7 +29,7 @@ const on = ref(true)
 const channels = computed(() => store.channels.filter(c => c.projectId === props.projectId && c.kind === 'text'))
 const form = reactive<AutomationBody>({
   name: '',
-  trigger: { kind: 'post', channelId: null, author: { kind: 'anyone', id: null }, contains: null, notAReply: true, groupBy: null, windowMinutes: 30 },
+  trigger: { kind: 'post', channelId: null, author: { kind: 'anyone', id: null }, contains: null, notAReply: true, groupBy: null, windowMinutes: 30, days: [5], at: '16:00', timeZone: null },
   runsAnHour: 10,
   steps: [{ kind: 'giveWork', agentId: null, instruction: '' }],
   whoAnswers: { kind: 'person', personId: store.meId },
@@ -52,10 +53,11 @@ onMounted(async () => {
 
 function fill(a: AutomationView) {
   form.name = a.name
-  form.trigger = { kind: 'post', channelId: a.trigger.channelId, author: { kind: a.trigger.author.kind, id: a.trigger.author.id }, contains: a.trigger.contains, notAReply: a.trigger.notAReply,
-    groupBy: a.trigger.groupBy, windowMinutes: a.trigger.windowMinutes }
+  form.trigger = { kind: a.trigger.kind, channelId: a.trigger.channelId, author: { kind: a.trigger.author.kind, id: a.trigger.author.id }, contains: a.trigger.contains, notAReply: a.trigger.notAReply,
+    groupBy: a.trigger.groupBy, windowMinutes: a.trigger.windowMinutes, days: a.trigger.days ?? [5], at: a.trigger.at ?? '16:00', timeZone: a.trigger.timeZone ?? null }
   form.runsAnHour = a.runsAnHour
-  form.steps = a.steps.map(s => ({ kind: 'giveWork', agentId: s.agentId, instruction: s.instruction }))
+  form.steps = a.steps.map(s => ({ kind: s.kind, agentId: s.agentId ?? null, instruction: s.instruction ?? '', question: s.question ?? '', yes: s.yes ?? '', no: s.no ?? '',
+    channelId: s.channelId ?? null, text: s.text ?? null, answerOf: s.answerOf ?? null }))
   form.whoAnswers = { kind: a.whoAnswers.kind, personId: a.whoAnswers.personId }
   on.value = a.state === 'on'
 }
@@ -76,9 +78,21 @@ const whoValue = computed({
 const readOnly = computed(() => !canManage.value)
 const groupValue = computed({ get: () => form.trigger.groupBy ?? 'none', set: (v: string) => { form.trigger.groupBy = v === 'none' ? null : v as 'commit' | 'author' } })
 
-function addStep() { form.steps.push({ kind: 'giveWork', agentId: null, instruction: '' }) }
+function addStep(kind: 'giveWork' | 'approval' | 'post') {
+  const lastGive = form.steps.map((s, i) => s.kind === 'giveWork' ? i + 1 : 0).filter(Boolean).pop() ?? null
+  form.steps.push(kind === 'giveWork' ? { kind, agentId: null, instruction: '' }
+    : kind === 'approval' ? { kind, question: '', yes: 'Approve', no: 'Decline' }
+    : { kind, channelId: form.trigger.channelId, text: lastGive ? null : '', answerOf: lastGive })
+}
+// where a Post step may post: the project's channels and the public ones outside any project
+const postChannels = computed(() => store.channels.filter(c => c.kind === 'text' && (c.projectId === props.projectId || (c.projectId == null && !c.isPrivate))))
+const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+function toggleDay(d: number) { form.trigger.days = form.trigger.days.includes(d) ? form.trigger.days.filter(x => x !== d) : [...form.trigger.days, d].sort() }
+const serverZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+const giveSteps = computed(() => form.steps.map((s, i) => ({ s, k: i + 1 })).filter(x => x.s.kind === 'giveWork'))
+const agentOf = (k: number | null | undefined) => k ? agents.value.find(a => a.id === form.steps[k - 1]?.agentId)?.handle ?? 'the agent' : null
 function removeStep(i: number) { form.steps.splice(i, 1) }
-function useVariable(i: number, key: string) { const s = form.steps[i]; s.instruction = `${s.instruction}${s.instruction && !s.instruction.endsWith(' ') ? ' ' : ''}{${key}}` }
+function useVariable(i: number, key: string) { const s = form.steps[i]; const t = s.instruction ?? ''; s.instruction = `${t}${t && !t.endsWith(' ') ? ' ' : ''}{${key}}` }
 
 async function save() {
   error.value = ''; saving.value = true
@@ -134,7 +148,21 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
           <fieldset class="blk" :disabled="readOnly">
             <legend class="sr-only">When</legend>
             <div class="bh"><span class="k"><Zap :size="13" aria-hidden="true" /></span>When</div>
-            <div class="line">A post in
+            <div class="mb-1 flex gap-1.5" role="radiogroup" aria-label="What starts it">
+              <button type="button" class="kind" role="radio" :aria-checked="form.trigger.kind === 'post'" data-testid="builder-kind-post" @click="form.trigger.kind = 'post'"><Hash :size="13" aria-hidden="true" />A post in a channel</button>
+              <button type="button" class="kind" role="radio" :aria-checked="form.trigger.kind === 'schedule'" data-testid="builder-kind-schedule" @click="form.trigger.kind = 'schedule'"><Clock :size="13" aria-hidden="true" />A schedule</button>
+            </div>
+            <template v-if="form.trigger.kind === 'schedule'">
+              <div class="line">Every
+                <span class="flex flex-wrap gap-1"><button v-for="(d, i) in DAY" :key="i" type="button" class="day" :aria-pressed="form.trigger.days.includes(i)" :data-day="i" @click="toggleDay(i)">{{ d }}</button></span>
+                at <Input v-model="form.trigger.at" type="time" :disabled="readOnly" class="h-8 w-36" aria-label="Time" data-testid="builder-at" /></div>
+              <div class="line">Time zone <Input :model-value="form.trigger.timeZone ?? ''" :disabled="readOnly" class="h-8 w-52" :placeholder="`the server's (${serverZone})`" aria-label="Time zone" data-testid="builder-zone" @update:model-value="v => form.trigger.timeZone = String(v).trim() || null" /></div>
+              <div class="line">Its runs start a thread in
+                <Select :model-value="form.trigger.channelId != null ? String(form.trigger.channelId) : ''" :disabled="readOnly" @update:model-value="v => form.trigger.channelId = Number(v)">
+                  <SelectTrigger size="sm" aria-label="Channel" data-testid="builder-channel"><SelectValue placeholder="a channel" /></SelectTrigger>
+                  <SelectContent><SelectItem v-for="c in channels" :key="c.id" :value="String(c.id)">#{{ c.name }}</SelectItem></SelectContent></Select></div>
+            </template>
+            <div v-else class="line">A post in
               <Select :model-value="form.trigger.channelId != null ? String(form.trigger.channelId) : ''" :disabled="readOnly" @update:model-value="v => { form.trigger.channelId = Number(v); form.trigger.author = { kind: 'anyone', id: null } }">
                 <SelectTrigger size="sm" aria-label="Channel" data-testid="builder-channel"><SelectValue placeholder="a channel" /></SelectTrigger>
                 <SelectContent><SelectItem v-for="c in channels" :key="c.id" :value="String(c.id)">#{{ c.name }}</SelectItem></SelectContent></Select>
@@ -147,7 +175,7 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
             </div>
           </fieldset>
 
-          <fieldset class="blk" :disabled="readOnly">
+          <fieldset v-if="form.trigger.kind === 'post'" class="blk" :disabled="readOnly">
             <legend class="sr-only">If</legend>
             <div class="bh"><span class="k"><CircleHelp :size="13" aria-hidden="true" /></span>If</div>
             <div class="line">Its text contains <Input :model-value="form.trigger.contains ?? ''" :disabled="readOnly" class="h-8 w-56" placeholder="any words (optional)" data-testid="builder-contains" @update:model-value="v => form.trigger.contains = String(v)" /></div>
@@ -163,7 +191,27 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
           <fieldset class="blk" :disabled="readOnly">
             <legend class="sr-only">Then</legend>
             <div class="bh"><span class="k"><ChevronRight :size="13" aria-hidden="true" /></span>Then</div>
-            <div v-for="(s, i) in form.steps" :key="i" class="step" data-testid="builder-step">
+            <div v-for="(s, i) in form.steps" :key="i" class="step" data-testid="builder-step" :data-kind="s.kind">
+              <template v-if="s.kind === 'approval'">
+                <div class="sh"><span class="num">{{ i + 1 }}</span><ShieldCheck :size="14" class="text-muted" aria-hidden="true" />Ask {{ form.whoAnswers.kind === 'leads' ? "the project's leads" : people.find(p => p!.id === form.whoAnswers.personId)?.displayName ?? 'who answers' }} to approve
+                  <Button v-if="!readOnly" variant="toolbar-icon" size="toolbar" class="ml-auto" :aria-label="`Remove step ${i + 1}`" @click="removeStep(i)"><X :size="14" /></Button></div>
+                <Input v-model="s.question" :disabled="readOnly" class="prompt h-9" placeholder="Post scribe's digest in #general?" data-testid="builder-question" />
+                <div class="sd flex flex-wrap items-center gap-1.5"><Input v-model="s.yes" :disabled="readOnly" class="h-7 w-32" aria-label="Yes" data-testid="builder-yes" /> / <Input v-model="s.no" :disabled="readOnly" class="h-7 w-32" aria-label="No" data-testid="builder-no" />
+                  · no answer in 24 h: the run ends there, and says so</div>
+              </template>
+              <template v-else-if="s.kind === 'post'">
+                <div class="sh"><span class="num">{{ i + 1 }}</span>Post in
+                  <Select :model-value="s.channelId != null ? String(s.channelId) : ''" :disabled="readOnly" @update:model-value="v => s.channelId = Number(v)">
+                    <SelectTrigger size="sm" aria-label="Post in" data-testid="builder-post-channel"><SelectValue placeholder="a channel" /></SelectTrigger>
+                    <SelectContent><SelectItem v-for="c in postChannels" :key="c.id" :value="String(c.id)">#{{ c.name }}</SelectItem></SelectContent></Select>:
+                  <Select :model-value="s.answerOf ? String(s.answerOf) : 'text'" :disabled="readOnly" @update:model-value="v => { s.answerOf = v === 'text' ? null : Number(v); s.text = v === 'text' ? (s.text ?? '') : null }">
+                    <SelectTrigger size="sm" aria-label="What it posts" data-testid="builder-post-what"><SelectValue /></SelectTrigger>
+                    <SelectContent><SelectItem v-for="g in giveSteps" :key="g.k" :value="String(g.k)">{{ agentOf(g.k) }}'s last answer</SelectItem><SelectItem value="text">these words</SelectItem></SelectContent></Select>
+                  <Button v-if="!readOnly" variant="toolbar-icon" size="toolbar" class="ml-auto" :aria-label="`Remove step ${i + 1}`" @click="removeStep(i)"><X :size="14" /></Button></div>
+                <Textarea v-if="!s.answerOf" :model-value="s.text ?? ''" @update:model-value="v => s.text = String(v)" :disabled="readOnly" class="prompt" placeholder="Standup in 5 minutes." data-testid="builder-post-text" />
+                <div class="sd">{{ s.answerOf ? `Posts as ${agentOf(s.answerOf)}, “via ${form.name || 'this automation'}”.` : 'Posts as the automation, marked AUTOMATION.' }}</div>
+              </template>
+              <template v-else>
               <div class="sh"><span class="num">{{ i + 1 }}</span>Give work to
                 <Select :model-value="s.agentId != null ? String(s.agentId) : ''" :disabled="readOnly" @update:model-value="v => s.agentId = Number(v)">
                   <SelectTrigger size="sm" aria-label="Agent" data-testid="builder-agent"><SelectValue placeholder="an agent" /></SelectTrigger>
@@ -174,9 +222,17 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
               <Textarea v-model="s.instruction" :disabled="readOnly" class="prompt" placeholder="A deploy failed: {post.link}. Find the cause from its job log and propose the smallest fix." data-testid="builder-instruction" />
               <div class="sd">
                 <template v-if="!readOnly">Use: <button v-for="v in variables" :key="v.key" type="button" class="var" :title="v.says" @click="useVariable(i, v.key)">{{ v.key }}</button> · </template>
-                {{ agents.find(a => a.id === s.agentId)?.handle ?? 'The agent' }} reads the post itself. The instruction names the post; it doesn't paste it.</div>
+                {{ agents.find(a => a.id === s.agentId)?.handle ?? 'The agent' }} reads the post itself. The instruction names the post; it doesn't paste it.<template v-if="i < form.steps.length - 1"> The next step waits for its answer.</template></div>
+              </template>
             </div>
-            <button v-if="!readOnly" type="button" class="addstep" data-testid="builder-add-step" @click="addStep"><Plus :size="14" aria-hidden="true" />Add a step</button>
+            <DropdownMenu v-if="!readOnly">
+              <DropdownMenuTrigger as-child><button type="button" class="addstep" data-testid="builder-add-step"><Plus :size="14" aria-hidden="true" />Add a step</button></DropdownMenuTrigger>
+              <DropdownMenuContent align="start" class="w-64">
+                <DropdownMenuItem data-testid="add-give-work" @select="addStep('giveWork')"><Zap />Give work to an agent</DropdownMenuItem>
+                <DropdownMenuItem data-testid="add-approval" @select="addStep('approval')"><ShieldCheck />Ask someone to approve</DropdownMenuItem>
+                <DropdownMenuItem data-testid="add-post" @select="addStep('post')"><Hash />Post a message</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </fieldset>
         </div>
 
@@ -209,6 +265,10 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
 .note { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; padding: 8px 12px; border-radius: var(--radius-card); background: color-mix(in srgb, var(--text) 4%, transparent); border: 1px solid var(--border); margin: 0 0 14px; color: var(--muted); }
 .note b { color: var(--text); font-weight: 500; }
 fieldset { margin: 0; min-width: 0; }
+.kind { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 3px 10px; border-radius: var(--radius-btn); border: 1px solid var(--border); background: none; color: var(--muted); cursor: pointer; }
+.kind[aria-checked="true"] { border-color: var(--accent); color: var(--accent-text); background: var(--accent-dim); }
+.day { font-size: 12.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: none; color: var(--muted); cursor: pointer; }
+.day[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-text); background: var(--accent-dim); }
 .blk { position: relative; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); padding: 10px 12px; margin-bottom: 22px; }
 .blk::after { content: ""; position: absolute; left: 26px; bottom: -23px; height: 22px; border-left: 1px dashed var(--border-strong, var(--border)); }
 .blk:last-child::after { display: none; }

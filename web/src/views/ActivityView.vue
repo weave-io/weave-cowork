@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { refusalLine } from '../automations'
+import { refusalLine, type ApprovalMeta } from '../automations'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Bell, Menu, Check, Zap } from 'lucide-vue-next'
@@ -36,22 +36,28 @@ const due = ref<Due[]>([]), dueDone = ref<Record<string, string>>({}), notSent =
 const mentions = ref<Mention[]>([]), requests = ref<FixRequest[]>([]), asks = ref<Ask[]>([]), replies = ref<Reply[]>([]), reacted = ref<Reacted[]>([]), waiting = ref<Waiting[]>([])
 const done = ref<{ request: FixRequest; text: string }[]>([])
 const failedRuns = ref<FailedRun[]>([])
+/** An automation's approval waiting for this person (Automations): answered here, like an ask. */
+interface Approval { postId: number; threadId: number | null; channelId: number; channelName: string; question: string; at: number; threadTitle: string | null; approval: ApprovalMeta }
+const approvals = ref<Approval[]>([]), approvalDone = ref<Record<number, string>>({})
+async function answerApproval(a: Approval, yes: boolean) {
+  try { await postApi(`/approvals/${a.postId}/answer`, { answer: yes ? 'yes' : 'no' }); approvalDone.value = { ...approvalDone.value, [a.postId]: yes ? a.approval.yes : a.approval.no }; loadUnread() } catch { /* stays */ }
+}
 const answered = ref<Record<number, string>>({})
 const loaded = ref(false)
 async function load() {
-  const [m, r, a] = await Promise.all([get<Mention[]>('/mentions'), get<FixRequest[]>('/requests'), get<{ asks: Ask[]; replies: Reply[]; reactions: Reacted[]; waiting: Waiting[]; reminders: Due[]; notSent: ScheduledMessage[]; failedRuns?: FailedRun[] }>('/activity')])
+  const [m, r, a] = await Promise.all([get<Mention[]>('/mentions'), get<FixRequest[]>('/requests'), get<{ asks: Ask[]; replies: Reply[]; reactions: Reacted[]; waiting: Waiting[]; reminders: Due[]; notSent: ScheduledMessage[]; failedRuns?: FailedRun[]; approvals?: Approval[] }>('/activity')])
   mentions.value = m; requests.value = r.filter(x => !done.value.some(d => d.request.id === x.id))
-  asks.value = a.asks; due.value = a.reminders; notSent.value = a.notSent; replies.value = a.replies; reacted.value = a.reactions; waiting.value = a.waiting; failedRuns.value = a.failedRuns ?? []; loaded.value = true
+  asks.value = a.asks; due.value = a.reminders; notSent.value = a.notSent; replies.value = a.replies; reacted.value = a.reactions; waiting.value = a.waiting; failedRuns.value = a.failedRuns ?? []; approvals.value = a.approvals ?? []; loaded.value = true
 }
 onMounted(load)
 watch(() => [store.viewsVersion, store.unread.reminders], load)    // a reminder coming due is the clock, not an event: the count says so
 
-const needsCount = computed(() => asks.value.filter(a => !answered.value[a.postId]).length + requests.value.length + due.value.filter(d => !dueDone.value[d.id]).length + notSent.value.length)
+const needsCount = computed(() => asks.value.filter(a => !answered.value[a.postId]).length + approvals.value.filter(a => !approvalDone.value[a.postId]).length + requests.value.length + due.value.filter(d => !dueDone.value[d.id]).length + notSent.value.length)
 const counts = computed(() => ({ needs: needsCount.value, mentions: mentions.value.filter(m => m.unread).length, replies: replies.value.length, reactions: 0 }))
 const show = (f: Filter) => filter.value === 'all' || filter.value === f
 const empty = computed(() => loaded.value && (
-  filter.value === 'all' ? !asks.value.length && !due.value.length && !notSent.value.length && !requests.value.length && !done.value.length && !waiting.value.length && !failedRuns.value.length && !mentions.value.length && !replies.value.length && !reacted.value.length
-  : filter.value === 'needs' ? !asks.value.length && !due.value.length && !notSent.value.length && !requests.value.length && !done.value.length && !waiting.value.length && !failedRuns.value.length
+  filter.value === 'all' ? !asks.value.length && !approvals.value.length && !due.value.length && !notSent.value.length && !requests.value.length && !done.value.length && !waiting.value.length && !failedRuns.value.length && !mentions.value.length && !replies.value.length && !reacted.value.length
+  : filter.value === 'needs' ? !asks.value.length && !approvals.value.length && !due.value.length && !notSent.value.length && !requests.value.length && !done.value.length && !waiting.value.length && !failedRuns.value.length
   : filter.value === 'mentions' ? !mentions.value.length : filter.value === 'replies' ? !replies.value.length : !reacted.value.length))
 const emptyText = computed(() => ({ all: 'Asks, requests, mentions, replies in your threads and reactions to your posts show here.', needs: 'Asks you answer and requests only you can do show here.',
   mentions: 'When someone writes @you, it shows here.', replies: 'Replies in threads you started or wrote in show here.', reactions: 'Reactions to your posts show here.' }[filter.value]))
@@ -92,7 +98,7 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
         </div>
 
         <!-- needs you: asks you answer, requests only you can do -->
-        <section v-if="show('needs') && (asks.length || due.length || notSent.length || requests.length || done.length)" data-testid="needs-you">
+        <section v-if="show('needs') && (asks.length || approvals.length || due.length || notSent.length || requests.length || done.length)" data-testid="needs-you">
           <h3 class="m-0 flex items-center gap-2 px-1 pt-1 pb-1.5 text-[12.5px] font-medium text-muted">Needs you
             <span v-if="needsCount" class="rounded-full bg-text/8 px-1.5 text-[11px]">{{ needsCount }}</span></h3>
           <div v-for="a in asks" :key="a.postId" class="mb-2 grid gap-1.5 rounded-card border px-3 py-2.5" style="border-color: color-mix(in srgb, var(--idle) 40%, var(--border)); background: color-mix(in srgb, var(--idle) 6%, transparent)" data-testid="activity-ask">
@@ -109,6 +115,20 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
                 <Button v-for="o in a.options.filter(o => o.kind.startsWith('allow'))" :key="o.id" size="sm" :variant="o.kind === 'allow_always' ? 'outline' : 'default'" :data-answer="o.id" @click="answer(a, o.id, o.name)">{{ o.name }}</Button>
                 <Button size="sm" variant="ghost" data-answer="deny" @click="answer(a, a.options.find(o => o.kind.startsWith('reject'))?.id ?? null, 'Denied')">Deny</Button>
               </template>
+              <Button size="sm" variant="ghost" @click="go(a)">Open the thread</Button>
+            </div>
+          </div>
+          <div v-for="a in approvals" :key="a.postId" class="mb-2 grid gap-1.5 rounded-card border px-3 py-2.5" style="border-color: color-mix(in srgb, var(--idle) 40%, var(--border)); background: color-mix(in srgb, var(--idle) 6%, transparent)" data-testid="activity-approval">
+            <div class="flex flex-wrap items-center gap-1.5 text-[13px]">
+              <span class="rounded-[4px] px-1.5 text-[11px] leading-[18px] font-semibold text-idle-text" style="background: color-mix(in srgb, var(--idle) 14%, transparent)">Approval</span>
+              <span class="grid size-5 place-items-center rounded-[6px] bg-accent text-white"><Zap :size="11" aria-hidden="true" /></span><b class="font-semibold">{{ a.approval.name }}</b>
+              <span class="min-w-0 truncate text-muted">in {{ channelLabel(a.channelId, a.channelName) }}<template v-if="a.threadTitle"> · {{ a.threadTitle }}</template></span>
+              <span class="ml-auto shrink-0 text-xs text-muted"><RelativeTime :at="a.at" compact /></span>
+            </div>
+            <div class="text-[13.5px] break-words">{{ a.question }}</div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span v-if="approvalDone[a.postId]" class="inline-flex items-center gap-1 text-[12.5px] text-running-text"><Check :size="13" aria-hidden="true" />{{ approvalDone[a.postId] }}</span>
+              <template v-else><Button size="sm" data-answer="yes" @click="answerApproval(a, true)">{{ a.approval.yes }}</Button><Button size="sm" variant="outline" data-answer="no" @click="answerApproval(a, false)">{{ a.approval.no }}</Button></template>
               <Button size="sm" variant="ghost" @click="go(a)">Open the thread</Button>
             </div>
           </div>

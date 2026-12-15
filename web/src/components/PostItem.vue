@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Zap, MessagesSquare } from 'lucide-vue-next'
-import { runLine, type AutomationPostMeta } from '../automations'
+import { runLine, type AutomationPostMeta, type ApprovalMeta } from '../automations'
+import { ShieldCheck as ApprovalIcon, Clock as ClockIcon } from 'lucide-vue-next'
 import AutomationBadge from './AutomationBadge.vue'
 import { Check, X, FileText, Pencil, Search, Terminal, Wrench, Globe, Trash2, Brain, MessageSquare, ShieldQuestion, Link2, ListChecks, SmilePlus } from 'lucide-vue-next'
 import type { Component } from 'vue'
@@ -114,7 +115,19 @@ async function react(emoji: string) {
   catch { props.post.reactions = before }
 }
 // an automation's instruction (Automations): the line that says which automation gave the work to which agent, for whom, then the instruction
-const automation = computed(() => (author.value?.kind === 'automation' ? meta.value.automation : null) as AutomationPostMeta | null)
+const automation = computed(() => (author.value?.kind === 'automation' && meta.value.automation && !meta.value.automation.kind ? meta.value.automation : null) as AutomationPostMeta | null)
+// an automation's approval (Automations): only who answers for the run answers; everyone else sees whom it waits for
+const approval = computed(() => (props.post.kind === 'approval' ? meta.value.approval : null) as ApprovalMeta | null)
+const approving = ref(false)
+async function answerApproval(answer: 'yes' | 'no') {
+  approving.value = true
+  try { await postApi(`/approvals/${props.post.id}/answer`, { answer }) } catch (e) { toast(e instanceof Error ? e.message : 'Try again.') }
+  approving.value = false
+}
+const approvalRoute = computed(() => approval.value ? `/p/${store.automations.find(a => a.id === approval.value!.automationId)?.projectId ?? 0}/automations/${approval.value.automationId}` : '')
+// an agent's answer an automation posted: "via Friday digest"
+const viaAutomation = computed(() => (props.post.kind === 'text' && author.value?.kind === 'agent' ? meta.value.via : undefined) as { automationId: number; name: string; n: number } | undefined)
+const viaRoute = computed(() => viaAutomation.value ? `/p/${store.automations.find(a => a.id === viaAutomation.value!.automationId)?.projectId ?? 0}/automations/${viaAutomation.value.automationId}/runs/${viaAutomation.value.n}` : '')
 const automationAgent = computed(() => automation.value?.agentId != null ? memberById(automation.value.agentId)?.handle ?? null : null)
 const grouped = computed(() => automation.value?.grouped ?? null)
 const groupedBy = computed(() => grouped.value?.authorId != null ? authorById(grouped.value.authorId)?.displayName ?? 'Someone' : 'Someone')
@@ -207,6 +220,26 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
     <Button v-if="canRaise" size="sm" variant="outline" class="ml-1.5 h-6 px-2 text-xs not-italic" data-testid="raise-cap" @click="raise">Raise this thread's cap</Button></div>
 
   <!-- an automation's instruction: which automation gave the work to which agent, whose it is, the run and where asks go; then what it said -->
+  <!-- an automation's approval: it looks like an ask; the automation asks, not an agent -->
+  <div v-else-if="approval" class="my-1.5 ml-[54px] max-w-[560px] rounded-card border px-3 py-2 text-[13px]" :data-post="post.id"
+    style="border-color: color-mix(in srgb, var(--idle) 45%, var(--border)); background: color-mix(in srgb, var(--idle) 8%, transparent)" data-testid="approval-card" :data-status="approval.status">
+    <div class="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.05em] text-idle-text uppercase"><ApprovalIcon :size="13" aria-hidden="true" />{{ approval.name }} asks{{ approval.forId === store.meId ? '' : ` ${approval.forName ?? ''}` }}</div>
+    <div class="mt-0.5"><b data-testid="approval-question">{{ post.body }}</b></div>
+    <template v-if="approval.status === 'pending'">
+      <div class="text-[12.5px] text-muted">Step {{ approval.k }}<template v-if="approval.steps"> of {{ approval.steps }}</template>, an approval<template v-if="approval.expiresAt">. If nobody answers by {{ new Date(approval.expiresAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) }}, this run ends there.</template></div>
+      <div class="mt-2 flex flex-wrap items-center gap-1.5">
+        <template v-if="approval.forId === store.meId">
+          <Button size="sm" :disabled="approving" data-answer="yes" @click="answerApproval('yes')">{{ approval.yes }}</Button>
+          <Button size="sm" variant="outline" :disabled="approving" data-answer="no" @click="answerApproval('no')">{{ approval.no }}</Button>
+        </template>
+        <span v-else class="pulse inline-flex items-center gap-1 text-[12.5px] text-muted" data-testid="approval-waiting"><ClockIcon :size="13" aria-hidden="true" />{{ approval.name }} is waiting for {{ approval.forName ?? 'who answers' }}</span>
+      </div>
+    </template>
+    <div v-else class="mt-1 text-[12.5px] text-muted" data-testid="approval-answered">
+      {{ approval.status === 'expired' ? 'Nobody answered in 24 hours, so this run ended here' : `${memberById(approval.answeredBy ?? 0)?.displayName ?? approval.forName} chose “${approval.status === 'given' ? approval.yes : approval.no}”` }}<template v-if="approval.answeredAt"> at {{ formatTime(approval.answeredAt) }}</template>
+      · <RouterLink :to="`${approvalRoute}/runs/${approval.n}`" class="text-accent-text hover:underline">run {{ approval.n }}</RouterLink></div>
+  </div>
+
   <!-- a post that joined this thread's run (the same commit within the window): one line, no prompt to show -->
   <div v-else-if="automation && grouped" class="my-1.5 ml-[54px] mr-2 max-w-[640px]" :data-post="post.id" data-testid="automation-grouped">
     <div class="automation-line">
@@ -233,6 +266,7 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
         <AgentBadge v-if="author?.kind === 'agent'" />
         <ServiceBadge v-else-if="author?.kind === 'service'" />
         <AutomationBadge v-else-if="author?.kind === 'automation'" />
+        <span v-if="viaAutomation" class="text-xs text-muted" data-testid="post-via">via <RouterLink :to="viaRoute" class="text-accent-text hover:underline">{{ viaAutomation.name }}</RouterLink></span>
         <span v-if="from" class="text-xs text-muted" data-testid="service-from">{{ from }}</span>
         <span class="text-xs text-muted">{{ time }}</span>
         <span v-if="pinnedBy" class="inline-flex items-center gap-0.5 text-xs text-muted" data-testid="post-pinned"><Pin :size="11" aria-hidden="true" />pinned by {{ pinnedBy }}</span>

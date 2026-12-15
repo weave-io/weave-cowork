@@ -1,6 +1,7 @@
 // Automations: work that starts without a mention (ideas/automations, agreed 15 December 2026). A lead's automation is the event model's
 // automation, made on screen: its trigger and conditions define its to-do view, its steps are the commands it sends. Built so far: slice 1,
-// channel triggers and Give work, and slice 2, runs, grouping and limits (src/CoWork.Server/Automations/*.cs). The rest of the planned change is in proposals/automations.c4.
+// channel triggers and Give work; slice 2, runs, grouping and limits; and slice 3's schedules, approvals and the Post step
+// (src/CoWork.Server/Automations/*.cs). The rest of the planned change is in proposals/automations.c4.
 
 model {
   extend cowork {
@@ -30,9 +31,17 @@ model {
         #projection
         description 'each run and each of its steps: automation_runs, automation_run_steps (AutomationProjection.cs). What the thread line, the composer and the list read'
       }
+      schedules = part 'Schedules' {
+        #automation
+        description 'the clock (AutomationRuns.Tick, by TimeProvider): when an automation’s time comes (its days and time, in the server’s time zone or its own), Tick: ScheduleDue in automation-{id}, once for its latest due time since it was last due or turned on, so a time missed while the server was down runs once when it starts. A due time is a to-do item with no post: its run opens a thread with a post of its own, as the automation, in the schedule’s channel'
+      }
+      approvals = part 'Approvals' {
+        #command
+        description 'Ask for approval (a run step) and Answer approval (POST /api/approvals/{post}/answer, AutomationRuns.Answer): ApprovalAsked, ApprovalGiven, ApprovalDeclined, ApprovalExpired (no answer in 24 h). Only who answers for the run may answer; the card (a post of kind approval in the run’s thread) looks like an ask; everyone else sees “waiting for Rosa”. In Activity, counted with the asks'
+      }
       runSteps = part 'Run steps' {
         #automation
-        description 'sends a running run’s next step: Give work posts the step’s instruction in the trigger post’s thread as the automation (the thread opened for who answers), then sends Agents’ Give work on that post, for them, caused by the run (AutomationRuns.cs)'
+        description 'sends a running run’s next step (AutomationRuns.cs): Give work posts the step’s instruction in the trigger post’s thread as the automation (the thread opened for who answers), then sends Agents’ Give work on that post, for them, caused by the run; a step after it waits for that agent’s answer (its turn ended). Ask for approval waits for who answers. Post posts fixed text as the automation, or the last message of an agent’s answer as the agent, via the automation'
       }
     }
   }
@@ -67,4 +76,11 @@ model {
   }
   cowork.automations.runSteps -> cowork.automations.runs 'Record step'
   cowork.automations.runs -> cowork.events 'StepSent, StepDone, StepFailed, RunFinished, RunFailed'
+  cowork.automations.schedules -> cowork.events 'ScheduleDue'
+  cowork.events.inlineProjections -> cowork.automations.toDo 'ScheduleDue'
+  cowork.automations.runSteps -> cowork.automations.approvals 'Ask for approval'
+  cowork.automations.approvals -> cowork.events 'ApprovalAsked, ApprovalGiven, ApprovalDeclined, ApprovalExpired'
+  cowork.web.conversationScreens -> cowork.automations.approvals 'Answer approval (who answers only)'
+  cowork.events.inlineProjections -> cowork.automations.runStates 'the tasks (TurnEnded) and approvals runs wait on'
+  cowork.automations.runSteps -> cowork.conversation.posts 'Post: as the automation, or an agent’s answer as the agent, via the automation'
 }
