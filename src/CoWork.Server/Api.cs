@@ -135,6 +135,7 @@ public static partial class Api
 
         MapChannels(authed);
         MapPosts(authed);
+        MapReactions(authed);
         MapThreads(authed);
         MapPeople(authed);
         MapAgents(api, authed);

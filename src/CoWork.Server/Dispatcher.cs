@@ -205,6 +205,11 @@ public sealed class Dispatcher
                     toPump.Add(a.Id);
                 }
 
+                // each agent a mention gave the work to says it took it with 👀 on the post, instead of an "on it" (everyday conversation, slice 1)
+                foreach (var a in mentioned.Where(a => a.Id != author.Id))
+                    evs.Add(new NewEvent(threadId is null ? $"channel-{channelId}" : $"thread-{root}", "ReactionAdded",
+                        new { postId, channelId, threadId, emoji = Reactions.TookIt }, a.Id, authorId, CausedByIndex: causeIdx));
+
                 // after the agents that took it have joined, so a thread they opened is seen to have them
                 foreach (var (a, reason, reply) in unreachable)
                     evs.Add(new NewEvent($"thread-{root}", "MentionUnreachable", new

@@ -91,7 +91,8 @@ public static class Q
     /// <summary>The stream a post's events are in: a top-level post in its channel's, a reply in its thread's.</summary>
     public static string StreamOf(PostRow p) => p.ThreadId is { } t ? $"thread-{t}" : $"channel-{p.ChannelId}";
 
-    public static object PostDto(PostRow p, IReadOnlyList<string>? threadAgents = null, ThreadStatus.Status? threadStatus = null, string? threadTitle = null) => new
+    public static object PostDto(PostRow p, IReadOnlyList<string>? threadAgents = null, ThreadStatus.Status? threadStatus = null, string? threadTitle = null,
+        IReadOnlyList<Reactions.OnPost>? reactions = null) => new
     {
         id = p.Id, channelId = p.ChannelId, threadId = p.ThreadId, authorId = p.AuthorId, body = p.Body, kind = p.Kind,
         meta = string.IsNullOrEmpty(p.Meta) ? null : JsonNode.Parse(p.Meta), streaming = p.Streaming, createdAt = p.CreatedAt, position = p.Position,
@@ -102,6 +103,7 @@ public static class Q
         threadTitle,            // a thread's root: the thread's title (brief 8)
         // the reply that ends a team agent's turn: which harness answered, with which model, and what the turn used ("Claude Code · claude-sonnet-5-5 · 41k tokens")
         turnUsage = p.TurnTokens is > 0 ? new { harness = HarnessProfiles.Find(p.AuthorProfile)?.Harness, model = p.TurnModel, tokens = p.TurnTokens } : null,
+        reactions = reactions ?? Array.Empty<Reactions.OnPost>(),   // each emoji once, in the order it was first added, with who added it
     };
 
     public static List<string> ThreadAgentHandles(SqliteConnection c, long threadId) =>
@@ -112,7 +114,7 @@ public static class Q
     {
         var p = Post(c, id)!;
         return PostDto(p, p.ThreadId is null ? ThreadAgentHandles(c, p.Id) : null, p.ThreadId is null && p.HasThread ? ThreadStatus.Of(c, p.Id) : null,
-            p.ThreadId is null && p.HasThread ? ThreadList.TitleFor(c, p.Id) : null);
+            p.ThreadId is null && p.HasThread ? ThreadList.TitleFor(c, p.Id) : null, Reactions.Of(c, [p.Id]).GetValueOrDefault(p.Id));
     }
 
     public static object MemberDto(MemberRow m, bool online) => new

@@ -1,5 +1,6 @@
 // Agreed with the user on 15 December 2026 ("build it", every recommendation in ideas/everyday-conversation/), built in
 // slices (docs/build/everyday-conversation.md). A diff changes nothing until it is applied; each slice applies its part.
+// Applied so far: reactions (slice 1, contexts/conversation.c4).
 // Its board is docs/architecture/event-model/everyday-conversation.html. Event names below are proposed.
 
 diff everydayConversation 'Everyday conversation: reactions, edits, Later, direct messages, Activity, forums' {
@@ -18,10 +19,6 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
 
   add {
     extend cowork.conversation {
-      reactions = part 'Reactions' {
-        #proposed #command
-        description 'React, Unreact: ReactionAdded, ReactionRemoved in the post\'s channel or thread stream'
-      }
       edits = part 'Edits' {
         #proposed
         description 'Edit message (MessageEdited, with whether to tell the agents in the thread) and its history'
@@ -93,9 +90,6 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
       }
     }
 
-    cowork.web.conversationScreens -[contract]-> cowork.conversation.reactions 'reacts' {
-      technology 'HTTP PUT, DELETE /api/posts/{id}/reactions/{emoji}'
-    }
     cowork.web.conversationScreens -[contract]-> cowork.conversation.edits.editCommand 'edits' {
       technology 'HTTP PUT /api/posts/{id}, GET /api/posts/{id}/history'
     }
@@ -108,7 +102,6 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
     cowork.web.frame -[contract]-> cowork.conversation.activity 'reads Activity' {
       technology 'HTTP GET /api/activity'
     }
-    cowork.conversation.reactions -> cowork.events 'ReactionAdded, ReactionRemoved'
     cowork.conversation.edits.editCommand -> cowork.events 'MessageEdited'
     cowork.events.inlineProjections -> cowork.conversation.edits.editHistory 'MessagePosted, MessageEdited'
     cowork.conversation.edits.tellAgents -> cowork.conversation.dispatcher.pump 'the new text, queued as a reply'

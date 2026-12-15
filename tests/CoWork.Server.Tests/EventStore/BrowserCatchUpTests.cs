@@ -60,7 +60,8 @@ public class BrowserCatchUpTests
         await hub.DisposeAsync();
         var (first, payload) = got[0];
         Assert.Equal("post-created", first);
-        Assert.True(payload.GetProperty("at").GetInt64() > 0 && payload.GetProperty("position").GetInt64() == payload.GetProperty("at").GetInt64());
+        // the post's position is the last event that changed it: here reviewer's 👀, recorded in the same append, so at least the post's own event
+        Assert.True(payload.GetProperty("at").GetInt64() > 0 && payload.GetProperty("position").GetInt64() >= payload.GetProperty("at").GetInt64());
     }
 
     [Fact]

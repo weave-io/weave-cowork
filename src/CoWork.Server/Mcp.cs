@@ -224,9 +224,11 @@ public sealed class Mcp
             if (root is null || root.ThreadId is not null || Visible(c, who.AgentId, root.ChannelId) is not { } tch)
                 return ($"{who.Handle} can't read thread {threadId}: it isn't in a channel {who.Handle} takes part in.", true, new { threadId });
             sb.Line($"Thread {threadId} in #{tch.Name}, oldest first:");
-            sb.Line($"[{When(root.CreatedAt)}] {Name(root.AuthorId)}: {root.Body}");
-            foreach (var p in c.Query<PostRow>(Q.PostSelect + " WHERE p.thread_id=@threadId AND p.kind IN ('text','outcome','artifact','canvas') ORDER BY p.id", new { threadId }))
-                sb.Line($"[{When(p.CreatedAt)}] {Name(p.AuthorId)}: {p.Kind switch { "outcome" => "(outcome) " + p.Body, "artifact" => Shown(p), "canvas" => Opened(p), _ => p.Body }}");
+            var replies = c.Query<PostRow>(Q.PostSelect + " WHERE p.thread_id=@threadId AND p.kind IN ('text','outcome','artifact','canvas') ORDER BY p.id", new { threadId }).ToList();
+            var threadReactions = Reactions.Of(c, replies.Select(p => p.Id).Append(root.Id));
+            sb.Line($"[{When(root.CreatedAt)}] {Name(root.AuthorId)}: {root.Body}{Reacted(threadReactions.GetValueOrDefault(root.Id), Name)}");
+            foreach (var p in replies)
+                sb.Line($"[{When(p.CreatedAt)}] {Name(p.AuthorId)}: {p.Kind switch { "outcome" => "(outcome) " + p.Body, "artifact" => Shown(p), "canvas" => Opened(p), _ => p.Body }}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
             return (sb.ToString().TrimEnd(), false, new { threadId, channel = tch.Name });
         }
         var asked = ((string?)args["channel"])?.Trim().TrimStart('#').ToLowerInvariant();
@@ -237,14 +239,19 @@ public sealed class Mcp
         var posts = c.Query<PostRow>(Q.PostSelect + " WHERE p.channel_id=@channelId AND p.thread_id IS NULL AND p.kind='text' ORDER BY p.id DESC LIMIT @limit", new { channelId, limit }).Reverse().ToList();
         var project = ch.ProjectId is { } pid ? Projects.Get(c, pid)?.Name : null;
         sb.Line($"#{ch.Name}{(project is null ? "" : $" ({project})")}, the last {posts.Count} messages, oldest first:");
+        var reactions = Reactions.Of(c, posts.Select(p => p.Id));
         foreach (var p in posts)
         {
-            sb.Append($"[{When(p.CreatedAt)}] {Name(p.AuthorId)}: {p.Body}");
+            sb.Append($"[{When(p.CreatedAt)}] {Name(p.AuthorId)}: {p.Body}{Reacted(reactions.GetValueOrDefault(p.Id), Name)}");
             if (p.ReplyCount > 0 || p.HasThread) sb.Append($"  (thread {p.Id}, {p.ReplyCount} {(p.ReplyCount == 1 ? "reply" : "replies")}{(ThreadStatus.Of(c, p.Id)?.State is "done" ? ", done" : "")})");
             sb.Line();
         }
         return (sb.ToString().TrimEnd(), false, new { channel = ch.Name, count = posts.Count });
     }
+
+    /// <summary>A post's reactions at the end of its line: "  (reactions: 👍 Rosa, Sam; 👀 reviewer)".</summary>
+    static string Reacted(IReadOnlyList<Reactions.OnPost>? on, Func<long, string> name) =>
+        on is not { Count: > 0 } ? "" : $"  (reactions: {string.Join("; ", on.Select(r => $"{r.Emoji} {string.Join(", ", r.MemberIds.Select(name))}"))})";
 
     /// <summary>An artifact's card, as a line of the thread: what was shown, which version, from where.</summary>
     static string Shown(PostRow p)

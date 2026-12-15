@@ -26,6 +26,16 @@ public sealed class ThreadProjection : IInlineProjection
                 if (thread is not null) x.Execute("UPDATE threads SET agent_chain=@chain WHERE root_id=@thread", new { thread, chain = e.LongOrNull("agentChain") ?? 0 });      // a person spoke: the agent-to-agent count starts again (an imported thread says where it stood)
                 break;
             }
+            // a reaction on a post (an agent's 👀 too): the post changed, so its position moves on and browsers get it again
+            case "ReactionAdded":
+                x.Execute("INSERT OR IGNORE INTO reactions(post_id, member_id, emoji, created_at) VALUES (@p,@m,@emoji,@at)",
+                    new { p = e.Long("postId"), m = e.ActorId, emoji = e.Str("emoji"), at = e.OccurredAt });
+                x.Execute("UPDATE posts SET position=@pos WHERE id=@p", new { p = e.Long("postId"), pos = e.Position });
+                break;
+            case "ReactionRemoved":
+                x.Execute("DELETE FROM reactions WHERE post_id=@p AND member_id=@m AND emoji=@emoji", new { p = e.Long("postId"), m = e.ActorId, emoji = e.Str("emoji") });
+                x.Execute("UPDATE posts SET position=@pos WHERE id=@p", new { p = e.Long("postId"), pos = e.Position });
+                break;
             // a canvas's card in its thread, from Artifacts' CanvasOpened (with the post id Open canvas gave it); its version follows the canvas
             case "CanvasOpened" when e.LongOrNull("postId") is { } card:
             {

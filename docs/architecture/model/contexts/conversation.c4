@@ -99,6 +99,10 @@ model {
         description 'async projection; /api/unread, /api/mentions, read markers (UnreadProjection.cs)'
       }
 
+      reactions = part 'Reactions' {
+        description 'Api.Reactions.cs, Reactions.cs: anyone who sees a post adds an emoji or takes theirs away; ReactionAdded, ReactionRemoved in the post\'s stream; an agent a mention gives the work to adds 👀'
+      }
+
       refusals = part 'Private lines and requests' {
         description 'async projection of WorkRefused and MentionUnreachable (RefusalProjection.cs): a private line for whoever asked, a request for whoever may fix it, read from who may do the fix now (Refusals.cs)'
       }
@@ -109,6 +113,10 @@ model {
   cowork.web.conversationScreens -[contract]-> cowork.conversation.posts.postsApi 'posts and reads' {
     technology 'HTTP /api/channels/{id}/posts, /api/threads/{rootId}, /api/posts/{id}'
     description 'POST {body, threadId, clientId, quote}. The same client id from the same author is the same post.'
+  }
+  cowork.web.conversationScreens -[contract]-> cowork.conversation.reactions 'reacts' {
+    technology 'HTTP PUT, DELETE /api/posts/{id}/reactions/{emoji}'
+    description 'One emoji per call; adding one twice or taking away one that is not there records nothing. A post carries reactions: [{emoji, memberIds}], each emoji once in the order first added.'
   }
   cowork.web.conversationScreens -[contract]-> cowork.conversation.posts.channelsApi 'channels' {
     technology 'HTTP /api/channels'
@@ -155,6 +163,7 @@ model {
   cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.grant 'may they give it work?'
   cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.wrap 'wraps each delivery'
   cowork.conversation.dispatcher.onPost -> cowork.events 'MessagePosted, ThreadStarted, AgentJoinedThread, MessageDelivered, WorkRefused, MentionUnreachable'
+  cowork.conversation.dispatcher.onPost -> cowork.conversation.reactions 'an agent a mention gives the work to: ReactionAdded 👀, in the same append'
   cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.pump 'then pumps'
   cowork.conversation.dispatcher.pump -> cowork.conversation.deliveries 'the next queued message'
   cowork.conversation.dispatcher.pump -> cowork.conversation.dispatcher.route 'which connection?'
@@ -171,6 +180,9 @@ model {
   cowork.conversation.dispatcher.connections -> cowork.conversation.live.realtime 'thread-updated, outside the ordered line'
   cowork.conversation.dispatcher.recovery -> cowork.events 'TurnInterrupted'
 
+  cowork.conversation.reactions -> cowork.identity.access 'may this person see the post?'
+  cowork.conversation.reactions -> cowork.events 'ReactionAdded, ReactionRemoved'
+  cowork.events.inlineProjections -> cowork.conversation.threads.threadProjection 'reactions on posts'
   cowork.conversation.deliveries -> cowork.events 'queries the log'
   cowork.events.inlineProjections -> cowork.conversation.threads.threadProjection 'thread and channel streams'
   cowork.events.asyncProjections -> cowork.conversation.search.searchIndex 'after commit'

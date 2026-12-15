@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { Check, X, FileText, Pencil, Search, Terminal, Wrench, Globe, Trash2, Brain, MessageSquare, ShieldQuestion, Link2, ListChecks } from 'lucide-vue-next'
+import { Check, X, FileText, Pencil, Search, Terminal, Wrench, Globe, Trash2, Brain, MessageSquare, ShieldQuestion, Link2, ListChecks, SmilePlus } from 'lucide-vue-next'
 import type { Component } from 'vue'
 import type { Post } from '../types'
 import { memberById, handles, store } from '../store'
 import { renderBody } from '../render'
-import { post as postApi } from '../api'
+import { post as postApi, put, del } from '../api'
+import { toggled } from '../reactions'
+import ReactionBar from './ReactionBar.vue'
+import ReactionPicker from './ReactionPicker.vue'
 import { formatTime } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -78,6 +81,14 @@ function openAskedCanvas() {
   if (d.canvasId == null) return
   if (canvasState.host === root) openInCanvas(root, d.canvasId, null, d.kind ?? 'canvas')
   else router.push({ path: threadPath(props.post.channelId, root), query: { canvas: String(d.canvasId) } })
+}
+// reactions (everyday conversation, slice 1): shown at once, then as the server recorded them; the live update follows for everyone else
+async function react(emoji: string) {
+  const before = props.post.reactions ?? []
+  const mine = before.find(r => r.emoji === emoji)?.memberIds.includes(store.meId)
+  props.post.reactions = toggled(before, emoji, store.meId)
+  try { props.post.reactions = (await (mine ? del : put)(`/posts/${props.post.id}/reactions/${encodeURIComponent(emoji)}`)).reactions }
+  catch { props.post.reactions = before }
 }
 // an agent this person mentioned here didn't take it: the line only they see, under the post
 const lines = computed(() => store.privateLines.filter(l => l.postId === props.post.id))
@@ -178,6 +189,7 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
       <div class="body" :class="{ streaming: post.streaming }" v-html="html" />
       <!-- the reply that ends a team agent's turn: which harness answered and whose models it used, in small type -->
       <div v-if="post.turnUsage" class="mt-0.5 text-[12px] text-muted" data-testid="turn-usage">{{ turnUsageLine(post.turnUsage) }}</div>
+      <ReactionBar :post="post" @react="react" />
       <!-- the refresh: a post's thread is one quiet line (its status in the same slot as in the channel list), tinted on hover -->
       <button v-if="!inThread && (post.hasThread || post.replyCount > 0)"
         class="-ml-1.5 mt-1 flex max-w-full cursor-pointer items-center gap-1.5 rounded-[6px] border-0 bg-transparent py-0.5 pr-2 pl-1 text-left text-[13px] text-muted transition-colors hover:bg-text/5" data-testid="thread-card"
@@ -190,7 +202,13 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
         <span v-if="post.threadAgents?.length" class="shrink-0 truncate whitespace-nowrap max-sm:hidden">· {{ post.threadAgents.map(h => '@' + h).join(', ') }}</span>
         <ThreadStatusPill :status="post.threadStatus" plain class="shrink-0" />
       </button>
-      <Button v-if="!inThread && !post.hasThread && post.replyCount === 0" variant="outline" size="sm" class="absolute top-1 right-2 hidden h-7 gap-1 px-2 text-[12px] group-hover:inline-flex focus-visible:inline-flex" @click="emit('open-thread', post.id)"><MessageSquare :size="12" aria-hidden="true" />Reply in thread</Button>
+      <!-- the post's tools on hover: react, and reply in a thread when it has none yet -->
+      <div class="absolute top-1 right-2 hidden items-center gap-1 group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex" data-testid="post-tools">
+        <ReactionPicker @pick="react">
+          <Button variant="outline" size="sm" class="h-7 w-7 px-0" aria-label="Add a reaction" data-testid="post-react"><SmilePlus :size="13" aria-hidden="true" /></Button>
+        </ReactionPicker>
+        <Button v-if="!inThread && !post.hasThread && post.replyCount === 0" variant="outline" size="sm" class="h-7 gap-1 px-2 text-[12px]" @click="emit('open-thread', post.id)"><MessageSquare :size="12" aria-hidden="true" />Reply in thread</Button>
+      </div>
     </div>
   </div>
   <PrivateLine v-for="l in lines" :key="l.id" :line="l" />
