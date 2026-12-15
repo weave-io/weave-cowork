@@ -327,13 +327,17 @@ public sealed class Dispatcher
         return RunnerTokens.Find(c, tokenHash) == agentId;
     }
 
-    /// <summary>The runner inside a sandbox connected with its thread token: the thread's queued message can go.</summary>
-    public async Task SandboxConnected(long sandboxId, long agentId, long threadId, HubCallerContext context)
+    /// <summary>The runner inside a sandbox connected with its thread token: the thread's queued message can go. Its version, if it says one (the
+    /// sandbox image's runner build; one from before says none), goes in SandboxConnected for Where agents run.</summary>
+    public async Task SandboxConnected(long sandboxId, long agentId, long threadId, HubCallerContext context, RunnerVersion? version = null)
     {
         _store.Append(ctx =>
         {
             var s = ctx.Query<SandboxRow>("SELECT * FROM sandboxes WHERE id=@sandboxId", new { sandboxId }).FirstOrDefault();
-            return s is null ? Array.Empty<NewEvent>() : new[] { new NewEvent($"thread-{threadId}", "SandboxConnected", new { sandboxId, agentId, postId = s.PostId }, agentId, s.RequestedBy) };
+            if (s is null) return Array.Empty<NewEvent>();
+            // the version is an added field: a runner from before says none, and the event keeps its old shape
+            object data = version is null ? new { sandboxId, agentId, postId = s.PostId } : new { sandboxId, agentId, postId = s.PostId, version = RunnerVersions.ForEvent(version) };
+            return new[] { new NewEvent($"thread-{threadId}", "SandboxConnected", data, agentId, s.RequestedBy) };
         });
         FailInFlight(agentId, "the sandbox's runner reconnected during this turn", threadId);
         _sandboxConns.Returned(sandboxId);

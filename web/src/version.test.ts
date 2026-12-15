@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RUNNERS_SAY_THEIR_VERSION_SINCE, runnerVersionAdvice, runnerVersionLine, versionForReport, versionLabel, type RunnerVersion } from './version'
+import { RUNNERS_SAY_THEIR_VERSION_SINCE, runnerVersionAdvice, runnerVersionLine, sandboxImageAdvice, versionForReport, versionLabel, type RunnerVersion } from './version'
 
 const commit = '4f2c9e1a7b3d5c8e9f0a1b2c3d4e5f6a7b8c9d0e'
 const built = { commit, shortCommit: '4f2c9e1', date: Date.UTC(2026, 11, 14, 18, 41, 5) }
@@ -49,5 +49,23 @@ describe('a runner’s version', () => {
   })
   it('the same as the server, has nothing to do', () => {
     expect(runnerVersionAdvice({ ...older, compared: 'same', stops: null }, { host: 'rosa-laptop', owner: 'Rosa' })).toBeNull()
+  })
+})
+
+const same: RunnerVersion = { ...built, compared: 'same', stops: null }
+const image = { image: 'cowork-sandbox-opencode:2.4.1', host: 'build-box' }
+
+describe('a sandbox’s runner’s version', () => {
+  it('older than the server, says what it stops and to update the image on the pool’s machine', () => {
+    expect(sandboxImageAdvice([older], image)).toBe('Preview’s actions need a newer runner. Update cowork-sandbox-opencode:2.4.1 on build-box: sandboxes pick it up as they start or resume.')
+  })
+  it('that doesn’t say its version, says only to update the image', () => {
+    expect(sandboxImageAdvice([unsaid], image)).toBe('Update cowork-sandbox-opencode:2.4.1 on build-box: sandboxes pick it up as they start or resume.')
+  })
+  it('the same as the server in every sandbox from the image, has nothing to do', () => {
+    expect(sandboxImageAdvice([same, same], image)).toBeNull()
+  })
+  it('older in one of the image’s sandboxes, says it once for the image', () => {
+    expect(sandboxImageAdvice([same, older], image)).toBe('Preview’s actions need a newer runner. Update cowork-sandbox-opencode:2.4.1 on build-box: sandboxes pick it up as they start or resume.')
   })
 })

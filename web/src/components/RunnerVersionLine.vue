@@ -6,10 +6,11 @@ import { runnerVersionAdvice, runnerVersionFlagged, runnerVersionLine, type Runn
 
 // A runner's or a pool's version beside the server's (ideas/version-and-updates, decision 7), under its row in Where agents run and in a personal
 // agent's activity: "Runner 2 Dec 2026 · 1b7d3e0 · older than the server", and when it's flagged, what that stops and who updates it where.
-const props = defineProps<{ version: RunnerVersion; host: string | null; owner?: string | null; isYou?: boolean; class?: string }>()
+// noAdvice: the line alone, for a sandbox's runner, whose pool says once per image what to do (Where agents run)
+const props = defineProps<{ version: RunnerVersion; host: string | null; owner?: string | null; isYou?: boolean; noAdvice?: boolean; class?: string }>()
 const line = computed(() => runnerVersionLine(props.version))
 const flagged = computed(() => runnerVersionFlagged(props.version))
-const advice = computed(() => runnerVersionAdvice(props.version, { host: props.host, owner: props.owner, isYou: props.isYou }))
+const advice = computed(() => props.noAdvice ? null : runnerVersionAdvice(props.version, { host: props.host, owner: props.owner, isYou: props.isYou }))
 // the short commit in the line reads in the mono face, as commits do elsewhere
 const parts = computed(() => {
   const c = props.version.shortCommit
