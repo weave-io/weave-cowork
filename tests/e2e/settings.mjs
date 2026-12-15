@@ -2,9 +2,12 @@
 // Agents › Where agents run, with the sandboxes' idle and retention times beside them; "← Lumen Labs" and Escape go back to the channel Alex
 // was in. Every section opens as a page; the server menu keeps its quick actions and Settings; a project's gear, its old address and the return
 // from connecting a service land in Settings. Rosa, who isn't an admin, sees only what she could open before. On a phone, the list comes first,
-// then a page with a back button. No runner. Screenshots, dark and light and on a phone, to docs/screens/settings/ (SHOTS_DIR changes where).
+// then a page with a back button. An agent's page (slice 2): Alex opens @reviewer, a team agent, from Agents, enables it in Checkout app and
+// reads what it may do there; Rosa, who leads Docs site, sees @reviewer's card for Checkout app but can't enable Alex's agent in Docs site, and
+// enables Rosa's own @scribe there. No runner (scribe's stand-in only enrols). Screenshots, dark and light and on a phone, to docs/screens/settings/
+// (SHOTS_DIR changes where).
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/settings.mjs     # PORT defaults to 5883
-import { launch, person, expect, ok, setUp, ssoJoin, openSettings, leaveSettings } from '../live/lib.mjs'
+import { launch, person, expect, ok, setUp, ssoJoin, openSettings, leaveSettings, openAgent, setModels } from '../live/lib.mjs'
 import { scratch } from './scratch.mjs'
 import { mkdirSync } from 'node:fs'
 
@@ -137,7 +140,60 @@ try {
   ok('Rosa, at Audit’s address, is told only admins see it')
   await openSettings(r, 'agents'); await shot(r, 'rosa-agents-dark')
 
-  // --- 10. on a phone: the list, then a page with a back button ---
+  // --- 10. an agent's page: what it may do, project by project ---
+  await setModels(a)
+  const reviewer = await api(a, 'POST', '/agents', { handle: 'reviewer', about: 'Reviews pull requests for the checkout app', instructions: 'You review code. Be concise, and say what you checked.',
+    harnessCommand: 'opencode acp', placement: 'pool', image: 'cowork-sandbox-opencode:2.4.1', model: 'claude-haiku-4.5' })
+  const docs = await api(r, 'POST', '/projects', { name: 'Docs site', about: 'The public docs', memberIds: [] })
+  const scribeCode = (await api(r, 'POST', '/agents', { handle: 'scribe', about: 'Keeps notes from my threads', instructions: 'Keep short notes.', harnessCommand: 'opencode acp', agentFolder: '/home/rosa/notes' })).body.code
+  const enrolled = await fetch(`${cw.BASE}/api/runner/enrol`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: scribeCode, host: 'rosa-laptop' }) })
+  expect(reviewer.status === 200 && docs.status === 200 && enrolled.ok, `Alex made the team agent @reviewer, Rosa made Docs site (Rosa leads it) and Rosa's own @scribe on rosa-laptop`)
+  await openAgent(a, 'reviewer')
+  expect(path(a) === '/settings/agents/reviewer' && await a.getAttribute('[data-testid=settings-nav] [data-section=agents]', 'aria-current') === 'page'
+    && clean(await a.textContent('[data-testid=agent-kind]')).startsWith('Team agent · Reviews pull requests for the checkout app'),
+    'Alex opens @reviewer from Agents: its page, under Agents, says it’s a team agent and what it’s for')
+  const tabs = await a.$$eval('[role=tablist] [role=tab]', els => els.map(e => e.textContent.trim()))
+  expect(JSON.stringify(tabs) === JSON.stringify(['What it may do', 'Where it runs', 'Who it is', 'Activity']) && await a.getAttribute('[data-tab=access]', 'aria-selected') === 'true',
+    'its tabs: ' + tabs.join(', ') + ', What it may do first')
+  expect(clean(await a.textContent('[data-testid=agent-everywhere] [data-perm=models]')).includes('claude-haiku-4.5') && await a.$('[data-project="Checkout app"][data-enabled=false]') !== null,
+    'an Everywhere card (its model through the gateway), and Checkout app, which it isn’t in yet')
+  await a.click('[data-project="Checkout app"] [data-testid=enable-in-project]')
+  await a.waitForSelector('[data-project="Checkout app"][data-enabled=true] [data-testid=boundary]')
+  const sees = clean(await a.textContent('[data-project="Checkout app"] [data-line=asks]'))
+  expect(cw.sql(`select takes_work_from from project_agents where project_id=${projectId} and agent_id=${reviewer.body.agentId ?? reviewer.body.id}`)[0]?.[0] === 'members' && sees.startsWith('Whoever started the thread; Alex'),
+    `"Enable in Checkout app" enables it there, and its card says what it may do, from its boundary: asks go to "${sees}"`)
+  for (const t of ['dark', 'light']) {
+    await theme(a, t); await a.waitForSelector('[data-project="Checkout app"] [data-testid=boundary]'); await shot(a, `agent-access-${t}`)
+    for (const tab of ['where', 'profile', 'activity']) {
+      await a.click(`[role=tablist] [data-tab=${tab}]`)
+      await a.waitForSelector({ where: '[data-testid=agent-where]', profile: '[data-testid=agent-form]', activity: '[data-testid=activity-summary]' }[tab])
+      await shot(a, `agent-${tab}-${t}`)
+    }
+    await a.click('[role=tablist] [data-tab=access]')
+  }
+  expect(new URL(a.url()).search === '', 'each tab is in the address (?tab=), What it may do without one')
+  await a.click('[data-testid=settings-crumb]'); await a.waitForURL(u => new URL(u).pathname === '/settings/agents')
+  ok('the crumb "Agents /" goes back to the list')
+
+  // Rosa: Checkout app's card (Rosa is in it); Docs site, which Rosa leads, but Alex's team agent isn't Rosa's to add, so no button
+  await openAgent(r, 'reviewer')
+  await r.waitForSelector('[data-project="Checkout app"][data-enabled=true] [data-testid=boundary]')
+  expect(await r.$('[data-project="Docs site"][data-enabled=false]') !== null && await r.$('[data-project="Docs site"] [data-testid=enable-in-project]') === null && await r.$('[data-testid=remove-agent]') === null,
+    'Rosa sees @reviewer in Checkout app, and Docs site without "Enable": a lead adds their own agents, an admin any (and no Remove: it isn’t Rosa’s)')
+  await r.click('[role=tablist] [data-tab=profile]'); await r.waitForSelector('[data-testid=agent-profile-readonly]')
+  ok('its Who it is is read only for Rosa')
+  await openAgent(r, 'scribe')
+  expect(await r.$('[data-project="Checkout app"] [data-testid=enable-in-project]') === null, 'Rosa’s own @scribe can’t be enabled in Checkout app, which Rosa doesn’t lead')
+  await r.click('[data-project="Docs site"] [data-testid=enable-in-project]')
+  await r.waitForSelector('[data-project="Docs site"][data-enabled=true] [data-testid=boundary-warning]')
+  ok('Rosa enables @scribe in Docs site, which Rosa leads; its card warns it runs unsandboxed on rosa-laptop')
+  await shot(r, 'rosa-scribe-access-dark')
+  await openAgent(a, 'scribe')
+  await a.waitForSelector('[data-project="Docs site"][data-enabled=true]')
+  ok('Alex, an admin, sees @scribe in Docs site too, without being in it')
+  await openAgent(r, 'scribe', 'where'); await shot(r, 'rosa-scribe-where-dark')
+
+  // --- 11. on a phone: the list, then a page with a back button ---
   for (const t of ['dark', 'light']) {
     await a.setViewportSize(PHONE); await theme(a, t)
     await a.goto(`${cw.BASE}${general}`); await a.waitForSelector('[data-testid=phone-menu]')
@@ -151,6 +207,11 @@ try {
     await a.click('[data-testid=settings-list-back]'); await a.waitForSelector('[data-testid=settings-nav]')
     await leaveSettings(a)
     expect(path(a) === general, 'its back button goes to the list, and "← Lumen Labs" to #general')
+    await openAgent(a, 'reviewer'); await a.waitForSelector('[data-project="Checkout app"] [data-testid=boundary]'); await shot(a, `phone-agent-access-${t}`)
+    await a.click('[data-testid=settings-list-back]'); await a.waitForURL(u => new URL(u).pathname === '/settings/agents')
+    ok(`on a phone (${t}), an agent's page goes back to Agents`)
+    await a.click('[data-testid=settings-list-back]'); await a.waitForSelector('[data-testid=settings-nav]')
+    await leaveSettings(a)
   }
   await a.setViewportSize(DESKTOP)
 } catch (e) {

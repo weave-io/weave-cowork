@@ -1,6 +1,6 @@
 // Journey steps 7-10 with a REAL runner and a REAL harness (OpenCode 2 under a scratch HOME).
 //   BASE=http://127.0.0.1:5882 DB=~/.cache/cowork-scratch/p2/cowork.db node tests/live/phase2.mjs
-import { launch, person, BASE, SHOTS, expect, ok, freshHarnessHome, setUp, ssoJoin, threadMenuText, openSettings } from './lib.mjs'
+import { launch, person, BASE, SHOTS, expect, ok, freshHarnessHome, setUp, ssoJoin, threadMenuText, openSettings, openAgent } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
@@ -159,15 +159,13 @@ try {
   await a.keyboard.press('Escape'); await a.waitForSelector('[data-agent=reviewer]')
   await openSettings(a, 'agents')
   await shot(a, 'people-agents')
-  await a.click('[data-testid=agents-list] [data-testid=edit-agent]')
+  await openAgent(a, 'reviewer', 'profile')
   await a.waitForSelector('[name=instructions]')
-  expect((await a.inputValue('[name=instructions]')).startsWith('You are reviewer'), 'the edit dialog shows the agent\'s instructions')
+  expect((await a.inputValue('[name=instructions]')).startsWith('You are reviewer'), 'Who it is, on the agent\'s page, shows its instructions')
   await a.fill('[name=about]', 'Reviews the checkout app, read only'); await shot(a, 'edit-agent')
   await a.click('[data-testid=save-agent]'); await a.waitForSelector('[data-testid=agent-saved]')
   expect(sql("select about from agents").includes('read only'), 'Alex edited the agent; the change is saved')
-  await a.keyboard.press('Escape')
-  await openSettings(a, 'agents')
-  await a.click('[data-testid=agents-list] [data-testid=remove-agent]'); await a.click('[data-testid=confirm-action]')
+  await a.click('[data-testid=remove-agent]'); await a.click('[data-testid=confirm-action]')
   await a.waitForSelector('[data-testid=agents-list] [data-agent=reviewer]', { state: 'detached' })
   ok('Alex removes reviewer entirely')
   await new Promise(res => setTimeout(res, 3000))

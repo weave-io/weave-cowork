@@ -27,6 +27,9 @@ model {
           description 'Template(): pools, network list, budget'
         }
       }
+      agentProjects = part "An agent's projects" {
+        description "the projects an agent is enabled in, each with who leads it, its grant and its boundary, for the agent's page; an admin and its owner see them all, anyone else the ones they're in (AgentProjects.cs)"
+      }
       activity = part 'Activity' {
         description 'turns, tool calls, failures, connections; async projection (ActivityProjection.cs)'
       }
@@ -73,6 +76,9 @@ model {
   cowork.web.projectScreens -[contract]-> cowork.agents.boundary "an agent's boundary, in sentences" {
     technology 'HTTP GET /api/projects/{id}/agents/{agentId}/boundary'
   }
+  cowork.web.settingsScreens -[contract]-> cowork.agents.agentProjects "an agent's projects, each with its boundary" {
+    technology 'HTTP GET /api/agents/{id}/projects'
+  }
 
   cowork.agents.agentList -> cowork.events 'AgentCreated, AgentEdited, AgentRemoved'
   cowork.agents.agentList -> cowork.identity.access 'its owner or an admin?'
@@ -96,6 +102,8 @@ model {
   }
   cowork.conversation.dispatcher.onPost -> cowork.agents.agentList 'which agents are mentioned or in the thread'
   cowork.agents.boundary -> cowork.projects.projectList "the project's channels, people, folders, grant"
+  cowork.agents.agentProjects -> cowork.agents.boundary "each project's boundary, in sentences"
+  cowork.agents.agentProjects -> cowork.identity.access 'an admin, its owner, or in the project?'
   cowork.agents.boundary -> cowork.projects.budgets 'what it may spend'
 
   cowork.conversation.reactions -> cowork.agents.signals 'a ✅ or 🛑 on an agent\'s answer'

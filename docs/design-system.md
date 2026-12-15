@@ -260,7 +260,7 @@ tokens) and `web/src/components/`.
 | `Tooltip` | `--card-bg`, 12px, `rounded-btn`, `--menu-shadow`; the shell waits 300ms before showing one. |
 | `AppDialog` (on `ui/dialog`) | Every dialog: a title row with `border-b`, a scrolling body (`px-5 py-4`), an optional footer with `border-t`. `max-w-md`, or `max-w-2xl` when `wide`. |
 | `Input`, `Select`, `Textarea`, `Switch` | Fields on `--card-bg` with `border-input` and `rounded-btn`: 36px high (a textarea from 64px). A `SelectItem`'s `detail` slot is said beside it in the list at 12px and 60% (so it reads on a highlighted row too), and never in the box once picked (a provider's kind, or why it can't be picked: "only OpenAI's API"); a disabled item is greyed to 50%. |
-| `SettingsPage` (`components/settings/`) | Every page in Settings: a 48px header with the page's name and its own buttons on the right (a back chevron first on a phone), then the title (19px, 650), what it's for (13.5px `--muted`, up to 680px) and the content, up to 820px, padded 22px by 28px (16px on a phone). What was a dialog's footer ends the content. |
+| `SettingsPage` (`components/settings/`) | Every page in Settings: a 48px header with the page's name and its own buttons on the right (a back chevron first on a phone), then the title (19px, 650), what it's for (13.5px `--muted`, up to 680px) and the content, up to 820px, padded 22px by 28px (16px on a phone). What was a dialog's footer ends the content. A page inside a section (an agent's) has a `crumb`: "Agents /" in `--muted` before its name on a computer, and the phone's back chevron goes there; its `head` slot can replace the title and description. |
 | `EmptyState` | The one empty state: optional icon (28px, 20px `compact`), a title, one line, an optional action. Words: "No … yet" for a list that fills over time, "No … found" for a search. |
 | `ErrorNote` | The one inline error: `--error-text` on a 10% `--error` tint with a 30% border, an optional reason, "Try again" when the caller can retry. `compact` for a line under a field. |
 | `Spinner` | Four sizes: xs 12, sm 14, md 16, lg 20. |
@@ -337,8 +337,15 @@ channel list's place and the page takes the feed's. The rail's gear opens it and
 - **On a phone** the list fills the screen first; a section opens as a page whose header starts with a back chevron
   to the list.
 - **Escape** leaves Settings, as it closed the dialogs Settings replaced, unless a dialog or menu is open over the page.
+- **An agent's page** (`/settings/agents/<handle>`, Agents stays the open row): a 56px avatar, "@handle" and AGENT at
+  19px, and "Team agent · about · ● online" at 13px `--muted`; then tabs (13px, `--muted`, the open one `--text` at 500
+  over a 2px `--accent` line), the open tab in the address (`?tab=`). What it may do is cards (`--card-bg`, 1px
+  `--border`, `--radius-card`): a header row (16px icon, the name at 14px, a pill chip: `running/14` "enabled" or
+  `text/7` "not enabled") over rows of icon, a 12.5px `--muted` key and the value, with its explanation at 12px `--muted`.
+  A project's card holds `AgentBoundary`.
 - **Dialogs stay for what you do, not where you go:** the server menu's quick actions (Invite people, New agent, New
-  project), and Edit agent, an agent's Activity and a model provider, which open over their page.
+  project) and a model provider, which open over their page. Edit agent and an agent's Activity stay dialogs only from a
+  channel's member list; in Settings they're an agent's Who it is and Activity tabs.
 
 ### Posts
 

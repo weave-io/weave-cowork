@@ -4,7 +4,7 @@
 // Starts its own server (default port 5886) and a REAL runner with a scripted ACP agent (tests/live/scripted_acp_agent.py: it
 // waits for gate files so the test decides when it speaks). Real harnesses are covered by phase2.mjs.
 //   node tests/live/phase5.mjs
-import { launch, person, SHOTS, expect, ok, setUp, ssoJoin, SSO_ENV, openSettings } from './lib.mjs'
+import { launch, person, SHOTS, expect, ok, setUp, ssoJoin, SSO_ENV, openSettings, openAgent } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
@@ -144,13 +144,11 @@ try {
   expect(sql("select count(*) from events where type='AgentReplied' and data like '%offset%'")[0][0] === 0, 'streamed deltas are not stored')
 
   // --- the per-agent switch ---
-  await openSettings(a, 'agents')
-  await a.click('[data-testid=agents-list] [data-testid=edit-agent]')
+  await openAgent(a, 'reviewer', 'profile')
   await a.waitForSelector('[data-testid=record-tool-output]')
   expect(await a.getAttribute('[data-testid=record-tool-output]', 'aria-checked') === 'false', 'the switch "Record full tool output" is off by default')
   await a.click('[data-testid=record-tool-output]'); await shot(a, '4-switch'); await a.click('[data-testid=save-agent]'); await a.waitForSelector('[data-testid=agent-saved]')
-  await a.keyboard.press('Escape'); await a.keyboard.press('Escape')
-  await a.waitForSelector('[role=dialog]', { state: 'detached' })
+  await a.keyboard.press('Escape'); await a.waitForSelector('[data-testid=settings-nav]', { state: 'detached' })
   await a.fill('[data-testid=composer]', '@reviewer SCENARIO-A once more, with output'); await a.keyboard.press('Enter')
   await a.waitForSelector('[data-testid=ask-card] button:has-text("Allow once")', { timeout: 40000 }); await a.click('[data-testid=ask-card] button:has-text("Allow once")')
   await until('the second turn to end', () => sql("select count(*) from events where type='TurnEnded'")[0][0] === 2)

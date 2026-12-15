@@ -15,7 +15,7 @@
 //   PORT (default 5884), SHOTS_DIR (default docs/screens/version-and-updates/), COWORK_CONFIGURATION (default Debug); build web/, the server
 //   and the runner first. The pool's data is under ~/.cache/cw-rv-<port> (a sandbox socket's path has a length limit). The sandboxes' harness
 //   uses the server's models: GitHub Copilot signed in on this machine (Server settings → Models).
-import { launch, person, expect, setUp, ssoJoin, setModels, openSettings } from '../live/lib.mjs'
+import { launch, person, expect, setUp, ssoJoin, setModels, openSettings, openAgent } from '../live/lib.mjs'
 import { scratch, REPO, until } from './scratch.mjs'
 import { mkdirSync, rmSync, createWriteStream } from 'node:fs'
 import { spawn, execFileSync } from 'node:child_process'
@@ -83,9 +83,8 @@ async function openWhere(p) {
   await p.waitForSelector(whereRow('[data-runner=helper] [data-testid=runner-version]'))
 }
 async function openNotesActivity(p) {
-  await openSettings(p, 'agents')
-  await p.click('[data-testid=agents-list] [data-agent=notes] [data-testid=agent-activity]')
-  await p.waitForSelector('[role=dialog] [data-testid=runner-version]')
+  await openAgent(p, 'notes', 'activity')
+  await p.waitForSelector('[data-testid=agent-activity-body] [data-testid=runner-version]')
 }
 async function openWhereWithSandboxes(p) {
   await openWhere(p)
@@ -204,7 +203,7 @@ try {
 
   // --- Rosa sees the same about her own agent's runner; Sam, who isn't its owner or an admin, doesn't ---
   await openNotesActivity(r)
-  const own = clean(await r.textContent('[role=dialog] [data-testid=runner-version]'))
+  const own = clean(await r.textContent('[data-testid=agent-activity-body] [data-testid=runner-version]'))
   expect(own.startsWith('Runner 2 Dec 2026 · 1b7d3e0 · older than the server') && own.includes('Preview’s actions need a newer runner. Update cowork-runner on rosa-laptop.'), `Rosa, in @notes's activity: "${own}"`)
   const notesId = cw.sql("select id from members where handle='notes'")[0][0]
   expect((await api(s, 'GET', `/agents/${notesId}/activity`)).body.runnerVersion === null, "Sam, who doesn't answer for @notes, isn't shown its runner's version")

@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, createWriteStream } from 'node:fs'
 import { SSO_ENV } from '../live/lib.mjs'
 // Settings › <section>, and back out: the live checks' helpers, for the end-to-end checks too
-export { openSettings, leaveSettings } from '../live/lib.mjs'
+export { openSettings, leaveSettings, openAgent } from '../live/lib.mjs'
 
 export const REPO = new URL('../../', import.meta.url).pathname.replace(/\/$/, '')
 /** Which build to run: COWORK_CONFIGURATION=Release in CI, Debug (`dotnet build`'s default) on the dev machine. */

@@ -99,6 +99,16 @@ public static partial class Api
                 recordToolOutput = c.ExecuteScalar<int>("SELECT record_tool_output FROM agents WHERE member_id=@id", new { id }) == 1 });
         });
 
+        // the projects an agent is enabled in, each with its boundary, for its page in Settings: everyone sees the ones they're in; an admin and its
+        // owner see them all
+        authed.MapGet("/agents/{id:long}/projects", (long id, HttpContext ctx, Db db, RunnerRegistry runners, Sandboxes sandboxes) =>
+        {
+            using var c = db.Open();
+            var agent = Q.Member(c, id);
+            if (agent is null || agent.Kind != "agent" || agent.Removed) return Err(404, "No such agent.");
+            return Results.Ok(AgentProjects.For(c, agent, Me(ctx), runners.IsOnline(id), sandboxes.IdleSeconds()));
+        });
+
         // edit an agent; new threads use the new settings, running sessions keep theirs
         authed.MapPut("/agents/{id:long}", async (long id, AgentEditBody b, HttpContext ctx, Db db, Realtime rt, IEventStore store, ModelProviderKinds kinds) =>
         {
