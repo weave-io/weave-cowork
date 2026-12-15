@@ -137,7 +137,10 @@ export async function ssoSignIn(page, handle) {
  *  `section` is the list's name for it: profile, agents, where-agents-run, models, new-project, people, services, connections, canvas-packages,
  *  general, updates, audit, or project-<id>. Escape (or "← <server name>") goes back to where the page was. */
 export async function openSettings(page, section) {
-  if (await page.isVisible('[data-testid=settings-list-back]')) await page.click('[data-testid=settings-list-back]')   // a phone, on a section: its list first
+  // a phone, on a section: back to its list first (from an agent's page that's Agents, then the list)
+  while (await page.isVisible('[data-testid=settings-list-back]')) {
+    const from = page.url(); await page.click('[data-testid=settings-list-back]'); await page.waitForURL(u => u.href !== from)
+  }
   if (!(await page.$('[data-testid=settings-nav]'))) {
     if (!(await page.isVisible('[data-testid=rail-settings]')) && await page.isVisible('[data-testid=phone-menu]')) await page.click('[data-testid=phone-menu]')
     await page.click('[data-testid=rail-settings]')
@@ -146,6 +149,14 @@ export async function openSettings(page, section) {
   const path = section.startsWith('project-') ? `/settings/projects/${section.slice(8)}` : `/settings/${section}`
   await page.waitForURL(u => new URL(u).pathname === path)
   await page.waitForSelector('[data-testid=settings-page], [data-testid=project-settings-page]')
+}
+/** An agent's page in Settings (Agents, then its row), on one of its tabs: access (What it may do, the first), where, profile (Who it is) or activity. */
+export async function openAgent(page, handle, tab = 'access') {
+  await openSettings(page, 'agents')
+  await page.click(`[data-testid=agents-list] [data-agent="${handle}"] [data-testid=open-agent]`)
+  await page.waitForURL(u => new URL(u).pathname === `/settings/agents/${handle}`)
+  if (tab !== 'access') await page.click(`[role=tablist] [data-tab=${tab}]`)
+  await page.waitForSelector(`[role=tab][data-tab=${tab}][aria-selected=true]`)
 }
 /** Out of Settings, back to where the page was before it. A dialog that is still closing over the page (Add an agent waits for the server
  *  before it goes) closes first. */

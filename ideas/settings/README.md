@@ -111,3 +111,5 @@ The user, 15 December 2026, in a Fleet session ("improve the user experience her
 - 2026-12-15 · agreed · the user took every recommendation.
 - 2026-12-15 · agreed · slice 1 built: the Settings page and its sections (`/settings/<section>`); the server menu keeps its
   quick actions and Settings.
+- 2026-12-15 · agreed · slice 2 built: an agent's page (`/settings/agents/<handle>`) says what it may do, everywhere and project by
+  project, from `GET /api/agents/{id}/projects`.
