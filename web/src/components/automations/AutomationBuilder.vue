@@ -171,7 +171,11 @@ async function toggle(v: boolean) {
   on.value = v
   if (props.automationId == null) return             // a new one: turned on when it's saved
   error.value = ''
-  try { await post(`/projects/${props.projectId}/automations/${props.automationId}/${v ? 'on' : 'off'}`) }
+  try {
+    const r = await post(`/projects/${props.projectId}/automations/${props.automationId}/${v ? 'on' : 'off'}`)
+    // an agent's draft of a webhook gets its address and secret when it's turned on: the secret shown once, here
+    if (r?.secrets) { shownSecrets.value = r.secrets; loadDeliveries() }
+  }
   catch (e) { on.value = !v; error.value = e instanceof ApiError ? e.message : 'Try again.' }
 }
 // Try it on past events: what this automation, as it stands in the builder, would have done in the last 14 days; nothing is sent
