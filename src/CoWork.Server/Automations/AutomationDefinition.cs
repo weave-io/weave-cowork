@@ -12,7 +12,7 @@ public record AutomationBody(string? Name, TriggerBody? Trigger, StepBody[]? Ste
 /// reply in a thread.</summary>
 public record TriggerBody(string? Kind, long? ChannelId, AuthorBody? Author, string? Contains, bool? NotAReply, string? GroupBy = null, int? WindowMinutes = null,
     int[]? Days = null, string? At = null, string? TimeZone = null, Condition[]? Where = null, string? GroupField = null, FormSpec? Form = null,
-    string? Emoji = null, int? WaitMinutes = null);
+    string? Emoji = null, int? WaitMinutes = null, long? ResolvedBy = null);
 
 /// <summary>A form (a trigger of kind "form"): its title and its questions, in a channel; filling it in posts the answers as the person.</summary>
 public record FormSpec(string Title, FormQuestion[] Questions);
@@ -66,7 +66,7 @@ public sealed record AutomationDefinition(Trigger Trigger, Step[] Steps, WhoAnsw
 /// any channel of the project; and "joined" (someone joins the project; its runs post in <see cref="ChannelId"/>).</summary>
 public sealed record Trigger(string Kind, long ChannelId, string Author, long? AuthorId, string? Contains, bool NotAReply, string? GroupBy = null, int WindowMinutes = Trigger.DefaultWindow,
     int[]? Days = null, string? At = null, string? TimeZone = null, Condition[]? Where = null, string? GroupField = null, FormSpec? Form = null,
-    string? Emoji = null, int? WaitMinutes = null)
+    string? Emoji = null, int? WaitMinutes = null, long? ResolvedBy = null)
 {
     /// <summary>Whether something in <paramref name="channelId"/> (of <paramref name="projectId"/>) is in its scope: its channel, or any of the
     /// project's when it names none.</summary>

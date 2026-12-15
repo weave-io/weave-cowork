@@ -60,7 +60,7 @@ try {
   const make = async body => { const { id } = await api(r, 'POST', `/projects/${project}/automations`, body); await api(r, 'POST', `/projects/${project}/automations/${id}/on`); return id }
   const nudge = await make({ name: 'Nudge', trigger: { kind: 'waiting', channelId: null, waitMinutes: 1 }, whoAnswers: { kind: 'person', personId: rosa },
     steps: [{ kind: 'post', channelId: checkout, text: 'An approval has waited over a minute: have a look when you can.' }] })
-  const notes = await make({ name: 'Resolved notes', trigger: { kind: 'resolved', channelId: checkout }, whoAnswers: { kind: 'person', personId: rosa },
+  const notes = await make({ name: 'Resolved notes', trigger: { kind: 'resolved', channelId: checkout, resolvedBy: w.agentId }, whoAnswers: { kind: 'person', personId: rosa },
     steps: [{ kind: 'post', channelId: general, text: 'A thread in #checkout-app was resolved.' }] })
   const welcome = await make({ name: 'Welcome', trigger: { kind: 'joined', channelId: checkout }, whoAnswers: { kind: 'person', personId: rosa },
     steps: [{ kind: 'giveWork', agentId: w.agentId, instruction: 'Welcome {person.name} to Checkout app in one friendly sentence. Do nothing else.' }] })
@@ -68,7 +68,7 @@ try {
   await r.waitForSelector('[data-automation=Welcome]')
   const list = (await r.textContent('body')).replace(/\s+/g, ' ')
   expect(list.includes('When someone reacts 🐛 to a post anywhere in the project') && list.includes('When an ask waits longer than 1 minute anywhere in the project')
-    && list.includes('When a thread is resolved in #checkout-app') && list.includes('When someone joins the project'), 'the list says each in a sentence')
+    && list.includes('When fixer resolves a thread in #checkout-app') && list.includes('When someone joins the project'), 'the list says each in a sentence')
   await snap(r, 'trigger-list')
 
   // Sam reacts 🐛 to a post in #checkout-app
@@ -98,9 +98,14 @@ try {
   await phone(s, 'trigger-reaction-thread')
   await s.click('[data-testid=approval-card] [data-answer=yes]')
   await until('the run to finish', () => runsOf(bugs)[0]?.[1] === 'finished', 30000)
+  // the loop guard: a 🐛 on the post its own run made (the instruction in the thread) starts nothing, and says so
+  const instruction = sql(`select id from posts where thread_id=${bug} and author_id=${bugs} and kind='text' order by id limit 1`)[0][0]
+  await react(s, instruction, '🐛')
+  await until('the reaction on its own post to be skipped', () => runsOf(bugs)[1]?.[1] === 'skipped', 30000)
+  ok("Sam reacts 🐛 to the instruction Bugs to fixer posted: run 2 is skipped (posted in one of its own runs)")
   await react(s, answer[0], '✅')
   const resolved = await until('Resolved notes to post in #general', () => sql(`select body from posts where channel_id=${general} and author_id=${notes}`)[0]?.[0], 30000)
-  expect(resolved === 'A thread in #checkout-app was resolved.', `Sam resolves the thread with ✅: Resolved notes posts "${resolved}" in #general`)
+  expect(resolved === 'A thread in #checkout-app was resolved.', `Sam resolves the thread with ✅ on fixer's answer (fixer's outcome): Resolved notes, by fixer only, posts "${resolved}" in #general`)
   expect(sql(`select json_extract(data,'$.postId') from events where stream_id='run-${notes}-1' and type='RunStarted'`)[0][0] === bug, "its run is about the thread's root")
 
   // Sam leaves Checkout app and joins it again; a new role isn't joining
@@ -127,6 +132,13 @@ try {
   const summary = (await r.textContent('[data-testid=replay-summary]')).replace(/\s+/g, ' ')
   expect(summary.includes('in Checkout app: 1 run') && (await r.textContent('[data-testid=replay]')).includes("2 reactions didn't match"), `Try it on past events: "${summary}"; Sam's ✅ and Rosa's 👍 didn't match`)
   await snap(r, 'trigger-reaction-replay')
+
+  // the resolved builder: by fixer
+  await r.goto(`${BASE}/p/${project}/automations/${notes}`)
+  await r.waitForSelector('[data-testid=builder-resolved-by]')
+  expect((await r.textContent('[data-testid=builder-resolved-by]')).includes('fixer'), 'the builder shows Resolved notes is for threads fixer resolves')
+  await snap(r, 'trigger-resolved-builder')
+  await phone(r, 'trigger-resolved-builder')
 
   // the waiting builder, for its screenshot
   await r.goto(`${BASE}/p/${project}/automations/${nudge}`)

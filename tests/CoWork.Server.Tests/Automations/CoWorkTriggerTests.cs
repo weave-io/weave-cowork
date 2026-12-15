@@ -92,6 +92,65 @@ public class CoWorkTriggerTests
         Assert.Equal(new Dictionary<long, string> { [1] = "finished", [2] = "skipped" }, await w.RunStates(again, 2));
     }
 
+    /// <summary>scout: a second agent, enrolled and connected, enabled in Checkout app when <paramref name="enabled"/>.</summary>
+    static async Task<FakeRunner> Scout(AutomationsWorld w, bool enabled = true)
+    {
+        var scout = await FakeRunner.Enrol(w.App, w.Alex, "scout");
+        await scout.Connect();
+        if (enabled) (await w.Alex.Http.PutAsJsonAsync($"/api/projects/{w.Project}/agents/{scout.AgentId}", new { takesWorkFrom = "members" })).EnsureSuccessStatusCode();
+        return scout;
+    }
+
+    [Fact]
+    public async Task AThreadResolvedByTheAgentItNames_StartsARun()
+    {
+        await using var w = await AutomationsWorld.CheckoutApp();
+        var notes = await w.RosaTurnsOnTriage(Automation(w, new { kind = "resolved", resolvedBy = w.Fixer.AgentId }, [new { kind = "post", channelId = w.Deploys, text = "Fixed" }], name: "Fixes"));
+
+        await FixerResolvesAThread(w);
+
+        Assert.Contains(await w.RunsOf(notes), e => e.Type == "RunStarted");
+    }
+
+    [Fact]
+    public async Task AThreadResolvedByAnotherAgent_StartsNothing()
+    {
+        await using var w = await AutomationsWorld.CheckoutApp();
+        await using var scout = await Scout(w);
+        var notes = await w.RosaTurnsOnTriage(Automation(w, new { kind = "resolved", resolvedBy = scout.AgentId }, [new { kind = "post", channelId = w.Deploys, text = "Scouted" }], name: "Scouted"));
+
+        await FixerResolvesAThread(w);
+
+        await w.Work();
+        Assert.Equal(0, w.RunCount(notes));
+    }
+
+    [Fact]
+    public async Task Save_AThreadResolvedByAnAgentNotInTheProject_IsRefused()
+    {
+        await using var w = await AutomationsWorld.CheckoutApp();
+        await using var scout = await Scout(w, enabled: false);
+
+        var r = await w.Save(w.Rosa, Automation(w, new { kind = "resolved", resolvedBy = scout.AgentId }, [new { kind = "post", channelId = w.Deploys, text = "Scouted" }]));
+
+        Assert.Equal("Pick an agent enabled in this project, or any agent.", (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task AReactionOnAPostItsOwnRunMade_IsSkipped()
+    {
+        await using var w = await AutomationsWorld.CheckoutApp();
+        var flag = await w.RosaTurnsOnTriage(Automation(w, new { kind = "reaction", emoji = "🐛" }, [new { kind = "post", channelId = w.CheckoutAppChannel, text = "Someone flagged a bug." }], name: "Flag"));
+        var post = (await w.Sam.Post(w.CheckoutAppChannel, "Refunds come out a cent short")).GetProperty("id").GetInt64();
+        await React(w.Sam, post, "🐛");
+        await w.RunsOf(flag);
+        var flagged = w.App.Sql().ExecuteScalar<long>("SELECT id FROM posts WHERE author_id=@flag", new { flag });
+
+        await React(w.Sam, flagged, "🐛");
+
+        Assert.Equal(new Dictionary<long, string> { [1] = "finished", [2] = "skipped" }, await w.RunStates(flag, 2));
+    }
+
     [Fact]
     public async Task AnApprovalThatWaitsLongerThanItsTime_StartsARun_ForWhoItWaitsFor()
     {

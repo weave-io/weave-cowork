@@ -141,6 +141,7 @@ public static class AutomationsApi
         c.Query<string>("SELECT m.display_name FROM project_members pm JOIN members m ON m.id=pm.member_id WHERE pm.project_id=@projectId AND pm.role='lead' AND m.removed=0 ORDER BY pm.rowid", new { projectId }).ToList();
 
     static string? Name(SqliteConnection c, long? id) => id is { } m ? c.ExecuteScalar<string?>("SELECT display_name FROM members WHERE id=@m", new { m }) : null;
+    static string? Handle(SqliteConnection c, long? id) => id is { } m ? c.ExecuteScalar<string?>("SELECT handle FROM members WHERE id=@m", new { m }) : null;
 
     /// <summary>An automation as its project's list and the builder show it: what it watches and does (with the names a sentence needs), who
     /// answers, who made it, and its runs this week.</summary>
@@ -157,7 +158,7 @@ public static class AutomationsApi
                 author = new { kind = def.Trigger.Author, id = def.Trigger.AuthorId, name = Name(c, def.Trigger.AuthorId) },
                 contains = def.Trigger.Contains, notAReply = def.Trigger.NotAReply, groupBy = def.Trigger.GroupBy, windowMinutes = def.Trigger.WindowMinutes,
                 days = def.Trigger.Days, at = def.Trigger.At, timeZone = def.Trigger.TimeZone, where = def.Trigger.Where, groupField = def.Trigger.GroupField, form = def.Trigger.Form,
-                emoji = def.Trigger.Emoji, waitMinutes = def.Trigger.WaitMinutes,
+                emoji = def.Trigger.Emoji, waitMinutes = def.Trigger.WaitMinutes, resolvedBy = def.Trigger.ResolvedBy, resolvedByHandle = Handle(c, def.Trigger.ResolvedBy),
             },
             runsAnHour = def.RunsAnHour,
             steps = def.Steps.Select(s => new
