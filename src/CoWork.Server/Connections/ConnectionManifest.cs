@@ -30,7 +30,7 @@ public sealed record PackageResultRule(IReadOnlyList<string> Fields, Regex? Patt
 /// resources are listed, what a name may match (id, key, name, in that order), and how calls and results name one.
 /// <see cref="AccountWide"/>, when the package declares it, says what the connection's account-wide resource stands for: everything in the
 /// account that names no resource of this kind (Linear's projects and documents).</summary>
-public sealed record PackageResource(string Kind, string One, string Many, string? Example, PackageListRule List, IReadOnlyList<string> MatchedBy,
+public sealed record PackageResource(string Kind, string One, string Many, string? Example, PackageListRule? List, IReadOnlyList<string> MatchedBy,
     IReadOnlyList<PackageNamedRule> Named, IReadOnlyList<PackageResultRule> InResults, Regex? InText, string? AccountWide = null);
 
 /// <summary>Where who asked goes in a call people read: the argument it is added to, and, for a call that changes something rather than making
@@ -40,15 +40,26 @@ public sealed record PackageWhoAsked(string Into, string? Editing);
 /// <summary>What a call would do and what it did, for asks and the thread's rows: the first pair whose arguments the call has.</summary>
 public sealed record PackageWords(IReadOnlyList<(string Now, string Past)> Choices);
 
+/// <summary>One tool a service package declares, which its connection service carries out: its name, what it's for (for agents), the JSON
+/// schema of its arguments, how a call names its resource (an argument, <see cref="Resource"/>, a JSON pointer like /book; or the service says,
+/// <see cref="PlacedByService"/>; or neither: it names none), whether it writes, and whether it <see cref="Asks"/> whoever answers for the agent
+/// every task, even where the project may write.</summary>
+public sealed record PackageTool(string Name, string Description, JsonObject Input, string? Resource, bool PlacedByService, bool Writes, bool Asks);
+
 /// <summary>
 /// A connection package (Connections; ideas/connection-packages): one connection kind, declared in <c>connection.json</c>. Everything in it is
-/// data CoWork's own code reads (<see cref="PackageRules"/>, <see cref="PackageKind"/>); no package code runs on the server.
+/// data CoWork's own code reads (<see cref="PackageRules"/>, <see cref="PackageKind"/>); no package code runs on the server. A package over a
+/// hosted MCP server has <see cref="OAuth"/>, <see cref="Mcp"/> and <see cref="Account"/>; a <see cref="Service"/> package has none of them and
+/// declares its <see cref="Tools"/>, which its connection service carries out (<see cref="ServiceKind"/>).
 /// </summary>
 public sealed record ConnectionPackage(string Id, string Version, string Title, string? Publisher, string? Summary, string Says, string SetupNote,
-    string Connected, PackageOAuth OAuth, IReadOnlyList<PackageMcpServer> Mcp, PackageAccountRule Account, PackageResource Resource,
+    string Connected, PackageOAuth? OAuth, IReadOnlyList<PackageMcpServer> Mcp, PackageAccountRule? Account, PackageResource Resource,
     bool UnknownWrites, IReadOnlyDictionary<string, PackageWhoAsked> WhoAsked, IReadOnlyDictionary<string, PackageWords> Words, string? Icon,
-    bool ShipsWithCoWork)
+    bool ShipsWithCoWork, bool Service = false, IReadOnlyList<PackageTool>? Tools = null)
 {
+    /// <summary>How people see a service package's connection service: its id and "-service" (ledger-service).</summary>
+    public string ServiceName => $"{Id}-service";
+
     /// <summary>Its icon as a data address, for an image or a mask (never run as a document), or null.</summary>
     public string? IconData => Icon is null ? null : "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(Icon));
 
@@ -60,7 +71,7 @@ public sealed record ConnectionPackage(string Id, string Version, string Title, 
         string Move(string url) { var u = new Uri(url); return new Uri(o, u.PathAndQuery.TrimStart('/')).ToString(); }
         return this with
         {
-            OAuth = OAuth with { Authorize = Move(OAuth.Authorize), Token = Move(OAuth.Token) },
+            OAuth = OAuth is null ? null : OAuth with { Authorize = Move(OAuth.Authorize), Token = Move(OAuth.Token) },
             Mcp = Mcp.Select(m => m with { Url = Move(m.Url) }).ToList(),
         };
     }
@@ -121,12 +132,15 @@ public static class ConnectionManifest
         if (summary is { Length: > 120 }) problems.Add("\"summary\" is one line for people, at most 120 characters");
         var publisher = Str("publisher");
         if (publisher is { Length: > 60 }) problems.Add("\"publisher\" is at most 60 characters");
+        // a package with its own connection service: no OAuth, MCP server or account tool; it declares its tools, and its service says the rest
+        var service = m?["service"] is JsonValue sv && sv.TryGetValue<bool>(out var isService) && isService;
 
         // connect: as the company
         var connect = m?["connect"] as JsonObject;
         var oauth = connect?["oauth"] as JsonObject;
         PackageOAuth? auth = null;
-        if (oauth is null) problems.Add("\"connect.oauth\" says how CoWork connects as the company: its \"authorize\" page, \"token\" endpoint and \"scopes\"");
+        if (service) { if (oauth is not null) problems.Add("a package with \"service\": true has no \"connect.oauth\": its service keeps its own credential"); }
+        else if (oauth is null) problems.Add("\"connect.oauth\" says how CoWork connects as the company: its \"authorize\" page, \"token\" endpoint and \"scopes\"");
         else
         {
             var (a, t) = (S(oauth, "authorize"), S(oauth, "token"));
@@ -139,13 +153,15 @@ public static class ConnectionManifest
                     else problems.Add($"\"connect.oauth.extras.{k}\" is a string");
             auth = new PackageOAuth(a ?? "", t ?? "", S(oauth, "scopes") ?? "", extras);
         }
-        var says = S(connect, "says") ?? "Connects as the company; agents act through it as CoWork";
-        var setupNote = S(connect, "setupNote") ?? $"Make an OAuth application in {title} first, with {{callback}} as its callback URL. Then enter its client ID and secret here.";
-        var connected = S(connect, "connected") ?? "{account} · acts as CoWork";
+        var says = S(connect, "says") ?? (service ? $"Through {id}-service, which holds its own credential" : "Connects as the company; agents act through it as CoWork");
+        var setupNote = S(connect, "setupNote") ?? (service ? $"{id}-service holds its own credential, so there's nothing to enter here."
+            : $"Make an OAuth application in {title} first, with {{callback}} as its callback URL. Then enter its client ID and secret here.");
+        var connected = S(connect, "connected") ?? (service ? $"Through {id}-service · {{account}}" : "{account} · acts as CoWork");
 
         // its MCP servers
         var mcp = new List<PackageMcpServer>();
-        if (m?["mcp"] is not JsonArray servers || servers.Count == 0) problems.Add("\"mcp\" lists the service's hosted MCP servers: [{ \"name\", \"url\" }]");
+        if (service) { if (m?["mcp"] is not null) problems.Add("a package with \"service\": true has no \"mcp\": its service carries out its tools"); }
+        else if (m?["mcp"] is not JsonArray servers || servers.Count == 0) problems.Add("\"mcp\" lists the service's hosted MCP servers: [{ \"name\", \"url\" }]");
         else
             foreach (var s in servers)
             {
@@ -158,7 +174,7 @@ public static class ConnectionManifest
         // the account
         var account = m?["account"] as JsonObject;
         var accountRule = new PackageAccountRule(S(account, "tool") ?? "", S(account, "name") ?? "", S(account, "id") ?? "");
-        if (account is null || accountRule.Tool.Length == 0 || !Pointer(accountRule.Name) || !Pointer(accountRule.Id))
+        if (!service && (account is null || accountRule.Tool.Length == 0 || !Pointer(accountRule.Name) || !Pointer(accountRule.Id)))
             problems.Add("\"account\" names the tool that says which account CoWork acts in, and where its answer has the account's \"name\" and \"id\" (JSON pointers, like /name)");
 
         // its resource
@@ -172,7 +188,7 @@ public static class ConnectionManifest
             var list = r["list"] as JsonObject;
             var listRule = new PackageListRule(S(list, "tool") ?? "", list?["arguments"] as JsonObject is { } la ? (JsonObject)la.DeepClone() : new JsonObject(),
                 S(list, "items") ?? "", S(list, "id") ?? "", S(list, "name") ?? "", S(list, "key"), S(list, "next"), S(list, "cursor"));
-            if (list is null || listRule.Tool.Length == 0 || !Pointer(listRule.Items) || !Pointer(listRule.Id) || !Pointer(listRule.Name))
+            if (!service && (list is null || listRule.Tool.Length == 0 || !Pointer(listRule.Items) || !Pointer(listRule.Id) || !Pointer(listRule.Name)))
                 problems.Add($"\"resources.{kind}.list\" names the tool that lists them, and where its answer has the list (\"items\") and each one's \"id\" and \"name\" (JSON pointers)");
             if ((listRule.Next is null) != (listRule.Cursor is null)) problems.Add($"\"resources.{kind}.list\" has both \"next\" (where the next page's cursor is) and \"cursor\" (the argument that takes it), or neither");
             var matchedBy = Strings(r["matchedBy"]);
@@ -183,8 +199,8 @@ public static class ConnectionManifest
             {
                 var args = Strings(n?["arguments"]);
                 if (args.Count == 0) { problems.Add($"\"resources.{kind}.named[{i}]\" lists the \"arguments\" that name a {one}"); continue; }
-                var tools = n?["tools"] is null ? null : Strings(n["tools"]);
-                named.Add(new PackageNamedRule(tools, args, Pattern(S(n, "pattern"), $"\"resources.{kind}.named[{i}].pattern\"")));
+                var only = n?["tools"] is null ? null : Strings(n["tools"]);
+                named.Add(new PackageNamedRule(only, args, Pattern(S(n, "pattern"), $"\"resources.{kind}.named[{i}].pattern\"")));
             }
             var inResults = new List<PackageResultRule>();
             foreach (var (n, i) in (r["inResults"] as JsonArray ?? []).Select((n, i) => (n, i)))
@@ -195,7 +211,7 @@ public static class ConnectionManifest
             }
             var accountWide = m?["resources"]?["accountWide"];
             if (accountWide is not null && S(accountWide, "says") is null) problems.Add("\"resources.accountWide.says\" says what the account-wide resource stands for: what names no " + one);
-            resource = new PackageResource(kind, one, many, S(r, "example"), listRule, matchedBy, named, inResults, Pattern(S(r, "inText"), $"\"resources.{kind}.inText\""),
+            resource = new PackageResource(kind, one, many, S(r, "example"), service ? null : listRule, matchedBy, named, inResults, Pattern(S(r, "inText"), $"\"resources.{kind}.inText\""),
                 S(accountWide, "says"));
         }
 
@@ -222,6 +238,49 @@ public static class ConnectionManifest
             words[tool] = new PackageWords(choices.Select(c => c!.Value).ToList());
         }
 
+        // a service package's tools: each says how a call names its resource, whether it writes, where who asked goes and its words
+        var tools = new List<PackageTool>();
+        if (!service && m?["tools"] is not null) problems.Add("only a package with \"service\": true declares \"tools\": a hosted MCP server lists its own");
+        if (service && (m?["tools"] is not JsonArray declared || declared.Count == 0)) problems.Add("\"tools\" lists what its service carries out: [{ \"name\", \"description\", \"input\", \"resource\", \"writes\" }]");
+        foreach (var (n, i) in (service ? m?["tools"] as JsonArray ?? [] : []).Select((n, i) => (n, i)))
+        {
+            var name = S(n, "name");
+            var at = $"\"tools[{i}]\"";
+            if (name is null || !Regex.IsMatch(name, "^[a-z][a-z0-9_]{0,63}$")) { problems.Add($"{at} has a \"name\" in lower case, like find_invoices"); continue; }
+            at = $"\"tools.{name}\"";
+            if (tools.Any(x => x.Name == name)) { problems.Add($"{at} is declared twice"); continue; }
+            var description = S(n, "description");
+            if (description is null) problems.Add($"{at} has a \"description\": what it does, for agents");
+            var input = n?["input"] as JsonObject;
+            if (input is null) problems.Add($"{at} has an \"input\": the JSON schema of its arguments");
+            else if (input.ContainsKey("$ref")) problems.Add($"{at}.input is the schema itself: a schema in another file isn't supported yet");
+            string? pointer = null; var placed = false;
+            switch (n?["resource"])
+            {
+                case null: break;
+                case JsonValue v when v.TryGetValue<string>(out var ptr) && Pointer(ptr) && ptr.Length > 1 && ptr.IndexOf('/', 1) < 0: pointer = ptr[1..]; break;
+                case JsonObject o when S(o, "lookup") == "service": placed = true; break;
+                default: problems.Add($"{at}.resource is the argument that names its {resource?.One ?? "resource"} (\"/book\"), or {{ \"lookup\": \"service\" }}"); break;
+            }
+            if (n?["writes"] is not JsonValue wv || !wv.TryGetValue<bool>(out var writesTool)) { problems.Add($"{at}.writes is true or false"); writesTool = true; }
+            var asks = n?["asks"] is JsonValue av && av.TryGetValue<bool>(out var a) && a;
+            if (asks && !writesTool) problems.Add($"{at} asks, so it writes: say \"writes\": true");
+            if (n?["whoAsked"] is { } wa)
+            {
+                var into = S(new JsonObject { ["v"] = wa.DeepClone() }, "v");
+                if (!Pointer(into) || into!.Length < 2 || into.IndexOf('/', 1) > 0) problems.Add($"{at}.whoAsked is the argument who asked goes into, like \"/reason\"");
+                else whoAsked[name] = new PackageWhoAsked(into[1..], null);
+            }
+            if (n?["words"] is { } tw)
+            {
+                static (string, string)? Pair(JsonNode? p) => p is JsonArray { Count: 2 } a && a[0] is JsonValue x && x.TryGetValue<string>(out var now) && a[1] is JsonValue y && y.TryGetValue<string>(out var past) ? (now, past) : null;
+                var choices = Pair(tw) is { } single ? [single] : (tw as JsonArray ?? []).Select(Pair).ToList();
+                if (choices.Count == 0 || choices.Any(c => c is null)) problems.Add($"{at}.words is [\"what it would do\", \"what it did\"], or a list of them");
+                else words[name] = new PackageWords(choices.Select(c => c!.Value).ToList());
+            }
+            tools.Add(new PackageTool(name, description ?? "", (JsonObject?)input?.DeepClone() ?? new JsonObject(), pointer, placed, writesTool, asks));
+        }
+
         string? icon = null;
         if (files.TryGetValue("icon.svg", out var svg))
         {
@@ -230,8 +289,8 @@ public static class ConnectionManifest
         }
 
         if (problems.Count > 0) throw new ConnectionManifestException(id ?? "?", problems);
-        return new ConnectionPackage(id!, version, title!, publisher, summary, says, setupNote, connected, auth!, mcp, accountRule, resource!,
-            unknown == "write", whoAsked, words, icon, shipsWithCoWork);
+        return new ConnectionPackage(id!, version, title!, publisher, summary, says, setupNote, connected, auth, mcp, service ? null : accountRule, resource!,
+            unknown == "write", whoAsked, words, icon, shipsWithCoWork, service, tools);
     }
 
     /// <summary>Reads connection.json's bytes.</summary>

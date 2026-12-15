@@ -15,7 +15,7 @@ namespace CoWork.Server;
 /// used. Which account it is and what it reaches come through the service's own MCP tools, as the package says (Linear: get_workspace,
 /// list_teams).
 /// </summary>
-public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets secrets, IHttpClientFactory? http = null) : IToolKind
+public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets secrets, IHttpClientFactory? http = null) : IPackageKind
 {
     /// <summary>The most pages of resources a list is read to.</summary>
     public const int MostPages = 20;
@@ -27,6 +27,9 @@ public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets sec
     readonly ConcurrentDictionary<long, SemaphoreSlim> _refreshing = new();
 
     readonly PackageRules _rules = new(package);
+    readonly PackageOAuth _oauth = package.OAuth ?? throw new ArgumentException($"{package.Id} has its own connection service: it is a ServiceKind.");
+    readonly PackageAccountRule _account = package.Account!;
+    readonly PackageListRule _list = package.Resource.List!;
 
     public ConnectionPackage Package => package;
     public string Id => package.Id;
@@ -60,10 +63,10 @@ public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets sec
     {
         var q = new Dictionary<string, string>
         {
-            ["client_id"] = setup.Settings[ClientId], ["redirect_uri"] = callback, ["response_type"] = "code", ["scope"] = package.OAuth.Scopes, ["state"] = state,
+            ["client_id"] = setup.Settings[ClientId], ["redirect_uri"] = callback, ["response_type"] = "code", ["scope"] = _oauth.Scopes, ["state"] = state,
         };
-        foreach (var (k, v) in package.OAuth.Extras) q[k] = v;
-        return package.OAuth.Authorize + "?" + string.Join("&", q.Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value)}"));
+        foreach (var (k, v) in _oauth.Extras) q[k] = v;
+        return _oauth.Authorize + "?" + string.Join("&", q.Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value)}"));
     }
 
     public async Task<ConnectedAccount> CompleteAsync(KindSetup setup, IReadOnlyDictionary<string, string> callback, CancellationToken ct)
@@ -83,7 +86,7 @@ public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets sec
     /// <summary>The account <paramref name="token"/> acts in, from the package's account tool: its name and the service's id for it.</summary>
     async Task<(string Account, string ExternalId)> AccountAsync(string token, CancellationToken ct)
     {
-        var rule = package.Account;
+        var rule = _account;
         JsonNode? answer;
         try { answer = await McpClient.CallToolAsync(Http, McpUrl, Name, token, rule.Tool, new JsonObject(), ct); }
         catch (UnauthorizedAccessException) { throw new ConnectionException($"{Name} refused the token it just gave."); }
@@ -100,7 +103,7 @@ public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets sec
     /// <summary>What <paramref name="token"/> reaches, from the package's list tool, page by page: each resource's id, name and key.</summary>
     async Task<IReadOnlyList<Resource>> ListAsync(string token, CancellationToken ct)
     {
-        var rule = package.Resource.List;
+        var rule = _list;
         var found = new List<Resource>();
         var args = (JsonObject)rule.Arguments.DeepClone();
         for (var page = 0; page < MostPages; page++)
@@ -151,7 +154,7 @@ public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets sec
         if (setup.Secret is null) throw new ConnectionException($"The {Name} application's client secret can't be read on this server. An admin sets {Name} up again in Connections.");
         form["client_id"] = setup.Settings[ClientId]; form["client_secret"] = setup.Secret;
         HttpResponseMessage res;
-        try { res = await Http.PostAsync(package.OAuth.Token, new FormUrlEncodedContent(form), ct); }
+        try { res = await Http.PostAsync(_oauth.Token, new FormUrlEncodedContent(form), ct); }
         catch (HttpRequestException e) { throw new ConnectionException($"{Name} couldn't be reached ({e.Message})."); }
         using (res)
         {

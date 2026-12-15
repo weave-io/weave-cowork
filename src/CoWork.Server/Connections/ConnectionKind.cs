@@ -176,7 +176,8 @@ public sealed class ConnectionKinds(IEnumerable<IConnectionKind> builtIn, Connec
     public KindSetup? Setup(SqliteConnection c, IConnectionKind kind)
     {
         var json = c.ExecuteScalar<string?>("SELECT settings FROM connection_kinds WHERE kind=@id", new { id = kind.Id });
-        if (json is null) return null;
+        // a kind with nothing to set up (a connection service keeps its own credential) is always set up
+        if (json is null) return kind.SetupFields.Count == 0 ? new KindSetup(kind.Id, new Dictionary<string, string>(), "") : null;
         var settings = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? new();
         return new KindSetup(kind.Id, settings, secrets.Read(c, SecretKey(kind.Id)).Value);
     }

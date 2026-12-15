@@ -9,7 +9,7 @@ public static class Projections
         "canvas_actions", "canvas_services", "canvas_versions", "canvas_documents", "document_authors", "document_versions", "document_suggestions", "document_writers", "canvases", "thread_canvases", "canvas_package_files", "canvas_packages", "project_canvas_packages", "artifact_files", "artifact_versions", "artifacts", "open_turns", "runner_positions", "thread_agents", "threads", "reactions", "posts", "channel_members", "channels",
         "invites", "agents", "people", "service_sign_ins", "service_channels", "services", "members", "settings", "projects", "project_members", "project_agents", "workspaces", "work_grants", "work_grant_people", "work_runners", "tasks", "task_threads",
         "pools", "sandboxes", "model_usage", "project_network", "thread_egress", "budgets", "thread_budgets", "project_usage",
-        "model_providers", "agent_models", "connections", "connection_kinds", "connection_packages", "task_access", "standing_access", "task_pushes", "standing_tools",
+        "model_providers", "agent_models", "connections", "connection_kinds", "connection_packages", "connection_services", "task_access", "standing_access", "task_pushes", "standing_tools",
         "hosting_updates", "hosting", "saved_posts", "reminders", "pins", "direct_allowed", "scheduled_messages", "files", "thread_labels", "custom_emoji",
         "automation_run_steps", "automation_runs", "automation_todo", "automation_versions", "automations",
     };

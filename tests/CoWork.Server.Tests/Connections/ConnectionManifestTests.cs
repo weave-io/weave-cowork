@@ -106,4 +106,50 @@ public class ConnectionManifestTests
 
         Assert.Contains(Problems(manifest), p => p.StartsWith("\"resources.accountWide.says\""));
     }
+
+    static ConnectionPackage ReadLedger(System.Text.Json.Nodes.JsonObject manifest) => Read(manifest);
+
+    [Fact]
+    public void Read_APackageWithItsOwnService_DeclaresItsToolsAndNoMcpServer()
+    {
+        var ledger = ReadLedger(LedgerPackage.Manifest());
+
+        Assert.Equal((true, 0), (ledger.Service, ledger.Mcp.Count));
+        Assert.Equal(["find_invoices", "get_invoice", "issue_credit_note", "add_note"], ledger.Tools!.Select(t => t.Name));
+    }
+
+    [Fact]
+    public void Read_AToolThatAsks_AsksAndWrites()
+    {
+        var credit = ReadLedger(LedgerPackage.Manifest()).Tools!.Single(t => t.Name == "issue_credit_note");
+
+        Assert.Equal((true, true, true), (credit.Asks, credit.Writes, credit.PlacedByService));
+    }
+
+    [Fact]
+    public void Read_APackageWithItsOwnServiceAndAnOAuthApplication_IsRefused()
+    {
+        var manifest = LedgerPackage.Manifest();
+        manifest["connect"] = new JsonObject { ["oauth"] = new JsonObject { ["authorize"] = "https://ledger.example/a", ["token"] = "https://ledger.example/t" } };
+
+        Assert.Contains(Problems(manifest), p => p.Contains("its service keeps its own credential"));
+    }
+
+    [Fact]
+    public void Read_AToolThatAsksButDoesNotWrite_IsRefused()
+    {
+        var manifest = LedgerPackage.Manifest();
+        manifest["tools"]![0]!["asks"] = true;
+
+        Assert.Contains("\"tools.find_invoices\" asks, so it writes: say \"writes\": true", Problems(manifest));
+    }
+
+    [Fact]
+    public void Read_AToolWhoseInputIsInAnotherFile_SaysThatIsntSupportedYet()
+    {
+        var manifest = LedgerPackage.Manifest();
+        manifest["tools"]![0]!["input"] = new JsonObject { ["$ref"] = "./find_invoices.schema.json" };
+
+        Assert.Contains(Problems(manifest), p => p.StartsWith("\"tools.find_invoices\".input"));
+    }
 }

@@ -24,7 +24,13 @@ model {
   }
   outsideTools = external 'Outside tools' {
     description 'Linear, Notion, HubSpot …: each runs a hosted MCP server, and connects with OAuth'
+  }  connectionService = external 'Connection service' {
+    description 'a service connection package’s own process (ledger-service, examples/connection-services/ledger): an admin runs it where it can reach its system; connects out to /hubs/connections; answers Account, Reach, Place and Call; keeps its own credential for what it reaches, which never reaches CoWork or a sandbox'
   }
+  connectionOutside = external 'Outside system without MCP' {
+    description 'what a connection service reaches: an in-house system (Lumen Labs’ Ledger), an on-premises tracker'
+  }
+
   canvasService = external 'Canvas service' {
     description 'a canvas package’s own process (forge-service, examples/canvas-services/forge): answers Open and Act, pushes state, keeps its own credentials for what it shows; connects out to /hubs/canvas'
   }

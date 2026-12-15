@@ -36,6 +36,7 @@ builder.Services.AddSingleton<IInlineProjection, ArtifactProjection>();
 builder.Services.AddSingleton<IInlineProjection, CanvasProjection>();
 builder.Services.AddSingleton<IInlineProjection, CanvasPackageProjection>();
 builder.Services.AddSingleton<IInlineProjection, ConnectionPackageProjection>();
+builder.Services.AddSingleton<IInlineProjection, ConnectionServiceProjection>();
 builder.Services.AddSingleton<IInlineProjection, CanvasActionProjection>();
 builder.Services.AddSingleton<IInlineProjection, CanvasServiceProjection>();
 builder.Services.AddSingleton<IInlineProjection, ConnectionProjection>();
@@ -129,8 +130,15 @@ builder.Services.AddHttpClient();
 builder.Services.AddSingleton<ConnectionSecrets>();
 builder.Services.AddSingleton(GitHubOptions.From(builder.Configuration));
 builder.Services.AddSingleton<IConnectionKind, GitHubConnections>();
+// connection services (connection packages, slice 2): a service package's own process, which connects out to /hubs/connections (the connection
+// protocol, CoWork.Contracts/ConnectionProtocol.cs)
+builder.Services.AddSingleton<ConnectionServices>();
+builder.Services.AddHostedService<ConnectionServiceGrace>();
+if (int.TryParse(builder.Configuration["COWORK_CONNECTION_SERVICE_GRACE_SECONDS"], out var connectionServiceGrace) && connectionServiceGrace > 0)
+    ConnectionServices.Grace = TimeSpan.FromSeconds(connectionServiceGrace);
 builder.Services.AddSingleton(sp => new ConnectionPackages(ConnectionPackages.ReadShipped(), sp.GetRequiredService<ConnectionSecrets>(),
-    sp.GetRequiredService<IHttpClientFactory>(), builder.Configuration, sp.GetRequiredService<Db>(), sp.GetRequiredService<IEventStore>()));
+    sp.GetRequiredService<IHttpClientFactory>(), builder.Configuration, sp.GetRequiredService<Db>(), sp.GetRequiredService<IEventStore>(),
+    sp.GetRequiredService<ConnectionServices>()));
 builder.Services.AddSingleton<ConnectionPackageCommands>();
 builder.Services.AddSingleton<ConnectionKinds>();
 builder.Services.AddSingleton<ConnectionReach>();
@@ -176,6 +184,13 @@ builder.Services.AddSignalR().AddHubOptions<AppHub>(o =>
 {
     o.KeepAliveInterval = TimeSpan.FromSeconds(3);
     o.ClientTimeoutInterval = TimeSpan.FromSeconds(10);
+    o.AddFilter<DroppedConnectionLog>();
+}).AddHubOptions<ConnectionHub>(o =>
+{
+    // a connection service is anyone's process on any SignalR client, pinging at its client's default (every 15 s): the hub waits twice that
+    o.KeepAliveInterval = TimeSpan.FromSeconds(3);
+    o.ClientTimeoutInterval = CoWork.Contracts.ConnectionProtocol.ClientTimeout;
+    o.MaximumReceiveMessageSize = 2 * 1024 * 1024;      // a call's answer rides on one message
     o.AddFilter<DroppedConnectionLog>();
 }).AddHubOptions<CanvasHub>(o =>
 {
@@ -266,7 +281,8 @@ app.Use(async (ctx, next) =>
     var runner = ctx.Request.Path.StartsWithSegments("/hubs/runner");
     var pool = ctx.Request.Path.StartsWithSegments("/hubs/pool");
     var canvasService = ctx.Request.Path.StartsWithSegments(CoWork.Contracts.CanvasProtocol.Hub);
-    if (runner || pool || canvasService)
+    var connectionService = ctx.Request.Path.StartsWithSegments(CoWork.Contracts.ConnectionProtocol.Hub);
+    if (runner || pool || canvasService || connectionService)
     {
         var h = ctx.Request.Headers.Authorization.ToString();
         var token = h.StartsWith("Bearer ") ? h[7..] : ctx.Request.Query["access_token"].ToString();
@@ -281,6 +297,11 @@ app.Use(async (ctx, next) =>
                 { ctx.Items["agentId"] = agentId; ctx.Items["runnerTokenHash"] = hash; ok = true; }
                 else if (ThreadTokens.Find(c, hash) is { } t)
                 { ctx.Items["agentId"] = t.AgentId; ctx.Items["threadId"] = t.ThreadId; ctx.Items["sandboxId"] = t.SandboxId; ok = true; }
+            }
+            else if (connectionService)
+            {
+                if (c.QueryFirstOrDefault<string?>("SELECT s.package_id FROM connection_service_secrets s JOIN connection_packages p ON p.id=s.package_id WHERE s.token_hash=@hash AND p.status='installed'", new { hash }) is { } package)
+                { ctx.Items["connectionPackage"] = package; ok = true; }
             }
             else if (canvasService)
             {
@@ -310,6 +331,7 @@ app.MapHub<AppHub>("/hubs/app");
 app.MapHub<RunnerHub>("/hubs/runner");
 app.MapHub<PoolHub>("/hubs/pool");
 app.MapHub<CanvasHub>(CoWork.Contracts.CanvasProtocol.Hub);
+app.MapHub<ConnectionHub>(CoWork.Contracts.ConnectionProtocol.Hub);
 Gateway.Map(app);
 Mcp.Map(app);
 Artifacts.Map(app);

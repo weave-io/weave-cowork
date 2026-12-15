@@ -2,8 +2,9 @@
 // recommendation below, so the diff draws what was decided. Being built in slices; what's built is applied to contexts/connections.c4:
 // 15 December 2026, Linear as a connection package that ships with CoWork (Connection packages, the package kind over MCP; LinearTool.cs,
 // IToolSpecifics and Linear's GraphQL gone); an admin installs and removes packages (Install connection package, the API, Package kinds).
-// The account-wide resource, a lead grants it (standing, read; writes always ask). Still planned: lookups, connection services (and a
-// service package's one-time code). A diff changes nothing until it is
+// The account-wide resource, a lead grants it (standing, read; writes always ask). Slice 2, first part: a connection service enrols,
+// connects out to /hubs/connections, and connecting its kind asks it Account and Reach (the connection hub, the service kind). Still
+// planned: the tool gateway's calls through a connection service (Place, Call), and lookups. A diff changes nothing until it is
 // applied: apply it in the pull request that builds it. Its board is docs/architecture/event-model/connection-packages.html; its
 // prototype mockups/cowork/connection-packages.html, its decisions mockups/cowork/connection-packages-decisions.html.
 // It builds on accessOnDemand, as built: the company's connections, access per task, standing access, the ask, the credential broker
@@ -48,66 +49,12 @@ diff connectionPackages 'Connection packages: any outside service, without chang
   '''
 
   add {
-    connectionService = external 'Connection service' {
-      #proposed
-      description 'a service connection package’s own process (ledger-service): an admin runs it where it can reach its system; connects out to /hubs/connections; answers Account, Reach, Place and Call; keeps its own credential for what it reaches, which never reaches CoWork or a sandbox'
-    }
-    connectionOutside = external 'Outside system without MCP' {
-      #proposed
-      description 'what a connection service reaches: an in-house system (Lumen Labs’ Ledger), an on-premises tracker'
-    }
-
-    extend cowork.connections {
-      connectionHub = part 'Connection hub' {
-        #proposed
-        description '/hubs/connections: where connection services connect out, with a token stored only as a hash and good for its own package, like /hubs/canvas and /hubs/pool; CoWork’s side of the connection protocol'
-        enrolService = part 'Enrol connection service' {
-          #proposed #command
-          description 'installing a service package issues a one-time code (ConnectionServiceCodeIssued; an admin can ask for a new one); POST /api/connection-services/enrol trades it for a token (ConnectionServiceEnrolled), in connection-service-{package}'
-        }
-        connectService = part 'Connect connection service' {
-          #proposed #command
-          description 'Declare: a protocol version this server speaks, and its installed package’s connection.json exactly; ConnectionServiceConnected. Its connection dropping is ConnectionServiceDisconnected, and the calls it was carrying out fail'
-        }
-        serviceGrace = part 'Connection service grace' {
-          #proposed #automation
-          description 'an enrolled service gone longer than 30 s is offline: ConnectionServiceWentOffline'
-        }
-        servicesView = part 'Connection services' {
-          #proposed #projection
-          description 'per service package: its service’s name, whether it hasn’t connected yet, is online or offline since when; Connections shows it, and a call to an offline one fails with a sentence that says so'
-        }
-      }
-    }
-
-    extend cowork.connections.connectionList.kinds {
-      serviceKind = part 'Service kind' {
-        #proposed
-        description 'one kind for every package with "service": true: its tools as the package declares them (input schema, the argument naming its resource or lookup by the service, writes, whoAsked, words, asks); its account, resources, places and calls from its connection service over the connection protocol'
-      }
-    }
-
     // A package kind over MCP
     cowork.connections.connectionList.kinds.packageKind -> outsideTools 'a lookup, as the company, before a call that names only a file (get_file_metadata → driveId)' { #proposed }
     cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.serviceKind 'the same, from the package’s tool declarations, or Place'
 
-    // A service kind and its connection service
-    cowork.connections.connectionPackages.installPackage -> cowork.connections.connectionHub.enrolService 'a service package: its service’s one-time code'
-    cowork.connections.connectionHub.enrolService -> cowork.events 'ConnectionServiceCodeIssued, ConnectionServiceEnrolled, in connection-service-{package}'
-    cowork.connections.connectionHub.connectService -> cowork.connections.connectionPackages.packageKinds 'is it the installed connection.json?'
-    cowork.connections.connectionHub.connectService -> cowork.events 'ConnectionServiceConnected, ConnectionServiceDisconnected'
-    cowork.connections.connectionHub.serviceGrace -> cowork.connections.connectionHub.servicesView 'enrolled, gone longer than 30 s'
-    cowork.connections.connectionHub.serviceGrace -> cowork.events 'ConnectionServiceWentOffline'
-    cowork.events.inlineProjections -> cowork.connections.connectionHub.servicesView 'ConnectionServiceCodeIssued, ConnectionServiceEnrolled, ConnectionServiceConnected, ConnectionServiceDisconnected, ConnectionServiceWentOffline, ConnectionPackageRemoved'
-    cowork.web.connectionsScreen -> cowork.connections.connectionHub.servicesView 'a service package’s row: waiting for its service, online, offline since'
-    cowork.connections.connectionList.kinds.serviceKind -> cowork.connections.connectionHub 'Account, Reach, Place, Call'
-    cowork.connections.connectionList.kinds.serviceKind -> cowork.connections.connectionHub.servicesView 'online? An offline service’s call fails with a sentence'
-    connectionService -[contract]-> cowork.connections.connectionHub 'connection protocol' {
-      #proposed
-      technology 'SignalR /hubs/connections, version 1 (CoWork.Contracts/ConnectionProtocol.cs, proposed); enrols at POST /api/connection-services/enrol with a one-time code'
-      description 'service → server: Declare { protocol, manifest } → { ok, problem, protocol, features }. Server → service: Account → { name, id }; Reach → [{ id, name, key }]; Place { tool, arguments } → [resource]; Call { tool, arguments (who asked already added), task, onBehalfOf } → { content, items: [{ resource, … }] }, so the gateway leaves out what the task can’t read. Events in (sync) are not in version 1.'
-    }
-    connectionService -> connectionOutside 'with its own credential, which never reaches CoWork or a sandbox'
+    // A service kind's calls go to its connection service
+    cowork.connections.connectionList.kinds.serviceKind -> cowork.connections.connectionHub 'Place, Call' { #proposed }
 
   }
 

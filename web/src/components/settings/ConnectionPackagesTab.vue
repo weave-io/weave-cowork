@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { Check, ChevronLeft, FileArchive, Info, MoreHorizontal, Plus, Puzzle, Trash2, Upload, X } from 'lucide-vue-next'
-import { get, del, upload, ApiError } from '../../api'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { Check, ChevronLeft, Copy, FileArchive, Info, KeyRound, MoreHorizontal, Plus, Puzzle, Trash2, Upload, X } from 'lucide-vue-next'
+import { get, del, post, upload, ApiError } from '../../api'
 import { confirmAction } from '@/components/ui/confirm'
 import CanvasKindIcon from '../canvas/CanvasKindIcon.vue'
 import { Button } from '@/components/ui/button'
@@ -14,8 +14,12 @@ import { type PackageDeclares, packageRows } from './connection-packages'
 // Connections → Packages (mockups/cowork/connection-packages.html, step 1): the connection packages this server has. Each declares one kind of
 // service: how CoWork connects to it as the company, what its resources are and how a call names one. Linear's ships with CoWork; an admin
 // installs others from a .zip after seeing what its connection.json declares (Install connection package), and removes them while nothing is
-// connected through them (Remove connection package). No package code runs on the server.
-interface Row { package: PackageDeclares; installedBy: string | null; installedAt: number | null; connections: number }
+// connected through them (Remove connection package). No package code runs on the server. A package for a service with no MCP server brings
+// its own process, a connection service (ledger-service): installing it gives a one-time code the service enrols with, like a pool, and its
+// row says whether it has connected, is online or is offline.
+interface ServiceState { name: string; status: 'waiting' | 'online' | 'offline'; since: number | null; host: string | null; codeExpires: number | null }
+interface Row { package: PackageDeclares; installedBy: string | null; installedAt: number | null; connections: number; service: ServiceState | null }
+interface ServiceCode { name: string; code: string; expiresInMinutes: number; server: string }
 interface Checked { package: PackageDeclares; files: number; size: number; manifest: string }
 const emit = defineEmits<{ installed: [title: string] }>()
 const list = ref<Row[] | null>(null), error = ref('')
@@ -24,11 +28,29 @@ const justInstalled = ref<string | null>(null), dragging = ref(false)
 const input = ref<HTMLInputElement | null>(null)
 
 async function load() { try { list.value = await get('/connection-packages') } catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' } }
+// a service's state changes without anyone here doing anything (it connects, it drops): read the list again every few seconds while one has a service
+const poll = setInterval(() => { if (!installing.value && list.value?.some(r => r.service)) void load() }, 4000)
 onMounted(load)
+onUnmounted(() => clearInterval(poll))
+
+// the one-time code a service package's service enrols with: shown once, after the install or when an admin asks for a new one
+const code = ref<(ServiceCode & { packageId: string }) | null>(null), copiedCode = ref(false)
+async function newCode(r: Row) {
+  try { code.value = { ...(await post<ServiceCode>(`/connection-packages/${r.package.id}/code`, {})), packageId: r.package.id }; copiedCode.value = false }
+  catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' }
+}
+async function copyCode() {
+  if (!code.value) return
+  try { await navigator.clipboard.writeText(code.value.code) } catch { /* no clipboard: the code is on screen */ }
+  copiedCode.value = true; setTimeout(() => { copiedCode.value = false }, 1600)
+}
+const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+const serviceLine = (s: ServiceState) => s.status === 'online' ? `${s.name} online${s.host ? ` · on ${s.host}` : ''}`
+  : s.status === 'offline' ? `${s.name} offline${s.since ? ` since ${time(s.since)}` : ''}` : `waiting for ${s.name}`
 
 const fresh = computed(() => list.value?.find(r => r.package.id === justInstalled.value) ?? null)
 const size = (b: number) => b < 1024 ? `${b} B` : `${Math.max(1, Math.round(b / 1024))} KB`
-const through = (p: PackageDeclares) => `Through ${p.reaches.join(' and ')} · a resource is a ${p.resource.one}`
+const through = (p: PackageDeclares) => `Through ${p.service ? `${p.service}, its own process` : p.reaches.join(' and ')} · a resource is a ${p.resource.one}`
 
 function startInstall() { justInstalled.value = null; installing.value = { file: null, checked: null, problems: [], error: '', busy: false } }
 /** what CoWork reads from the package, checked as installing would; nothing is installed yet */
@@ -44,8 +66,9 @@ async function install() {
   const i = installing.value; if (!i?.file || !i.checked) return
   i.busy = true; i.error = ''
   try {
-    await upload('/connection-packages', i.file, i.file.name)
+    const r = await upload<{ service: ServiceCode | null }>('/connection-packages', i.file, i.file.name)
     justInstalled.value = i.checked.package.id; installing.value = null
+    code.value = r?.service ? { ...r.service, packageId: i.checked.package.id } : null; copiedCode.value = false
     await load()
     emit('installed', fresh.value?.package.title ?? '')
   }
@@ -66,7 +89,15 @@ async function remove(r: Row) {
     <template v-if="!installing">
       <Spinner v-if="!list && !error" />
       <template v-if="list">
-        <p v-if="fresh" class="okline" data-testid="package-installed"><Check :size="15" class="mt-[2px] shrink-0 text-running-text" aria-hidden="true" /><span><b>{{ fresh.package.title }} is installed.</b> <span>Connect it in Connections, then leads can give their projects parts of it.</span></span></p>
+        <p v-if="fresh" class="okline" data-testid="package-installed"><Check :size="15" class="mt-[2px] shrink-0 text-running-text" aria-hidden="true" /><span><b>{{ fresh.package.title }} is installed.</b> <span>{{ fresh.service ? `Start ${fresh.service.name} with its one-time code, then connect it in Connections.` : 'Connect it in Connections, then leads can give their projects parts of it.' }}</span></span></p>
+        <div v-if="code" class="codebox" data-testid="connection-service-code" :data-package="code.packageId">
+          <div class="flex items-center gap-2 text-[13px] font-semibold"><KeyRound :size="14" class="text-muted" aria-hidden="true" />Start {{ code.name }} with this one-time code</div>
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <code class="code" data-testid="connection-service-code-value">{{ code.code }}</code>
+            <Button size="sm" variant="outline" :aria-label="copiedCode ? 'Code copied' : 'Copy the code'" @click="copyCode"><Check v-if="copiedCode" :size="14" class="text-running-text" /><Copy v-else :size="14" />{{ copiedCode ? 'Copied' : 'Copy' }}</Button>
+          </div>
+          <p class="m-0 mt-2 text-[12.5px] text-muted">Give it this server's address, <span class="font-mono text-text">{{ code.server }}</span>, and the code. It works once, for {{ code.expiresInMinutes }} minutes; then {{ code.name }} keeps a token of its own, and its own credential for what it reaches.</p>
+        </div>
         <div class="mb-1 flex items-center gap-2">
           <h3 class="m-0 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">Connection packages — {{ list.length }}</h3>
           <Button size="sm" variant="outline" class="ml-auto" data-testid="install-connection-package" @click="startInstall"><Plus :size="14" />Install a package</Button>
@@ -80,6 +111,8 @@ async function remove(r: Row) {
                 <span v-if="r.package.shipsWithCoWork" class="pill">Ships with CoWork</span><span v-else-if="r.package.publisher" class="pill">by {{ r.package.publisher }}</span>
               </div>
               <div class="l2">{{ through(r.package) }}</div>
+              <div v-if="r.service" class="l2 flex items-center gap-1.5" :class="r.service.status === 'online' ? 'text-running-text' : 'text-idle-text'" data-testid="connection-service" :data-status="r.service.status">
+                <span v-if="r.service.status === 'online'" class="size-2 shrink-0 rounded-full bg-running" aria-hidden="true" /><span v-else class="size-2 shrink-0 rounded-full border-[1.5px] border-idle" aria-hidden="true" />{{ serviceLine(r.service) }}</div>
               <div class="l2" data-testid="package-from">{{ r.package.shipsWithCoWork ? '' : `Installed by ${r.installedBy ?? 'an admin'}${r.installedAt ? ` on ${formatDate(r.installedAt)}` : ''} · ` }}{{ r.connections === 0 ? 'not connected' : r.connections === 1 ? '1 connection' : `${r.connections} connections` }}</div>
             </div>
             <DropdownMenu>
@@ -87,6 +120,7 @@ async function remove(r: Row) {
                 <Button variant="toolbar-icon" size="toolbar" :aria-label="`More for ${r.package.title}`" :data-testid="`connection-package-menu-${r.package.id}`"><MoreHorizontal :size="15" /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" class="w-64">
+                <DropdownMenuItem v-if="r.service" :data-testid="`connection-service-code-${r.package.id}`" @select="newCode(r)"><KeyRound />New code for {{ r.service.name }}</DropdownMenuItem>
                 <template v-if="r.package.shipsWithCoWork">
                   <DropdownMenuItem disabled><Trash2 />Remove</DropdownMenuItem>
                   <p class="m-0 px-2 pt-0.5 pb-1.5 text-[12px] text-muted">Ships with CoWork, so it stays.</p>
@@ -100,7 +134,7 @@ async function remove(r: Row) {
             </DropdownMenu>
           </li>
         </ul>
-        <p class="note-line"><Puzzle :size="14" class="shrink-0" aria-hidden="true" /><span>A package declares one kind of service: how CoWork connects to it as the company, what its resources are, and how a call names one. No package code runs on this server.</span></p>
+        <p class="note-line"><Puzzle :size="14" class="shrink-0" aria-hidden="true" /><span>A package declares one kind of service: how CoWork connects to it as the company, what its resources are, and how a call names one. No package code runs on this server. A service without an MCP server brings its own process, a connection service, which connects out to CoWork like a pool.</span></p>
       </template>
       <ErrorNote v-if="error" :message="error" class="mt-3" />
     </template>
@@ -153,6 +187,8 @@ async function remove(r: Row) {
 .l2 { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 .pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 20px; white-space: nowrap; color: var(--muted); background: color-mix(in srgb, var(--text) 7%, transparent); }
 .pill.ok { color: var(--running-text); background: color-mix(in srgb, var(--running) 12%, transparent); }
+.codebox { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); }
+.codebox .code { font: 600 16px/1 var(--font-mono-stack); letter-spacing: .08em; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius-btn); background: var(--main-bg); }
 .okline { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--running) 9%, transparent); }
 .okline b { font-weight: 600; }
 .okline span span { color: var(--muted); }

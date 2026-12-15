@@ -60,7 +60,7 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
         foreach (var (id, kind) in ctx.Query<(long Id, string Kind)>(@"SELECT DISTINCT k.id, k.kind FROM standing_tools s JOIN connections k ON k.id=s.connection_id
                 WHERE s.project_id=@project AND k.removed_at IS NULL ORDER BY k.id", new { project }))
         {
-            if (kinds.Find(kind) is not IToolKind k) continue;
+            if (kinds.Find(kind) is not IToolKind k || k is ServiceKind) continue;      // a connection service's tools: not through the gateway yet
             var name = k.Id; var n = 2;
             while (servers.Any(s => s.Name == name)) name = $"{k.Id}-{n++}";
             servers.Add(new ToolServer(name, $"/connections/{id}/mcp"));
