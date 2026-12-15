@@ -22,10 +22,9 @@ public sealed class ThreadProjection : IInlineProjection
             {
                 var thread = e.LongOrNull("threadId");
                 // a reply about an artifact (written under the canvas) quotes it and its version
-                var meta = e.Data.TryGetProperty("quote", out var q) && q.ValueKind == JsonValueKind.Object ? new JsonObject { ["quote"] = JsonNode.Parse(q.GetRawText()) }.ToJsonString()
+                var metaNode = e.Data.TryGetProperty("quote", out var q) && q.ValueKind == JsonValueKind.Object ? new JsonObject { ["quote"] = JsonNode.Parse(q.GetRawText()) }
                     // a service's post (Identity): what its token said about the job, shown after its name ("from deploy.yml on main")
-                    : e.Data.TryGetProperty("service", out var svc) && svc.ValueKind == JsonValueKind.Object ? new JsonObject { ["service"] = JsonNode.Parse(svc.GetRawText()) }.ToJsonString() : null;
-                var metaNode = e.Data.TryGetProperty("quote", out var q) && q.ValueKind == JsonValueKind.Object ? new JsonObject { ["quote"] = JsonNode.Parse(q.GetRawText()) } : null;
+                    : e.Data.TryGetProperty("service", out var svc) && svc.ValueKind == JsonValueKind.Object ? new JsonObject { ["service"] = JsonNode.Parse(svc.GetRawText()) } : null;
                 // files sent with it (slice 10): the post shows them, to download
                 if (e.Data.TryGetProperty("files", out var fs) && fs.ValueKind == JsonValueKind.Array && fs.GetArrayLength() > 0) (metaNode ??= new JsonObject())["files"] = JsonNode.Parse(fs.GetRawText());
                 var meta = metaNode?.ToJsonString();
