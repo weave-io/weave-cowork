@@ -140,6 +140,9 @@ model {
       forums = part 'Forum channels' {
         description "Forums.cs: a channel of kind forum (ChannelCreated with tags and answeredBy); each post is its own thread with a title (ThreadRenamed) and at least one tag from the forum's list, a label on the thread (ThreadLabelled, ThreadUnlabelled, key tag); the agent that answers first gets each new post as if mentioned (Dispatcher.Post)"
       }
+      customEmoji = part 'Custom emoji' {
+        description "CustomEmoji.cs: an admin adds a small image with a name (CustomEmojiAdded, CustomEmojiRemoved in the server stream; the bytes in the artifacts store); a reaction may be \":name:\" when it exists; /api/bootstrap lists them"
+      }
       files = part 'Files' {
         description 'Files.cs: POST /api/channels/{id}/files uploads one file (FileUploaded in person-{id}; the bytes in the artifacts store, 25 MB at most), sent with a post (MessagePosted files); GET /api/files/{id} for whoever sees the channel (images shown, anything else downloaded, nosniff); GET /api/runner/files/{id} for the agent of a post in its thread (FileProjection)'
       }
@@ -165,6 +168,9 @@ model {
   }
   cowork.web.conversationScreens -[contract]-> cowork.conversation.forums 'forum posts and tags' {
     technology 'HTTP POST /api/channels {kind: forum, tags, answeredBy}; POST /api/channels/{id}/posts {title, tags}; PUT, DELETE /api/threads/{id}/tags/{tag}; GET /api/channels/{id}/threads (each with its tags)'
+  }
+  cowork.web.adminScreens -[contract]-> cowork.conversation.customEmoji 'adds and removes the server\'s emoji' {
+    technology 'HTTP POST /api/emoji (a form: name, file), DELETE /api/emoji/{name}, GET /api/emoji/{name}'
   }
   cowork.web.conversationScreens -[contract]-> cowork.conversation.files 'sends files' {
     technology 'HTTP POST /api/channels/{id}/files (a form), GET /api/files/{id}; POST /api/channels/{id}/posts {fileIds}'
@@ -281,6 +287,8 @@ model {
   cowork.conversation.activity -> cowork.conversation.threads.threadList 'unread replies'
   cowork.conversation.activity -> cowork.conversation.refusals 'private lines still waiting'
   cowork.conversation.files -> cowork.events 'FileUploaded'
+  cowork.conversation.customEmoji -> cowork.events 'CustomEmojiAdded, CustomEmojiRemoved'
+  cowork.conversation.reactions -> cowork.conversation.customEmoji 'is :name: one of the server\'s?'
   cowork.conversation.forums -> cowork.events 'ThreadLabelled, ThreadUnlabelled'
   cowork.conversation.dispatcher.onPost -> cowork.conversation.forums 'a forum post: ThreadStarted, ThreadRenamed, ThreadLabelled; its answering agent asked'
   cowork.tools.openTurn -> cowork.conversation.forums 'cowork_tag_post: tags the forum post it works on, from the list'
