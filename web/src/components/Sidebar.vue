@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, Bell, ScrollText, Search, Settings2, FolderPlus, Folder, Boxes, SlidersHorizontal, Shapes, Link2, Hexagon, Copy, ArrowUp, Bookmark } from 'lucide-vue-next'
+import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, Bell, Smile, ScrollText, Search, Settings2, FolderPlus, Folder, Boxes, SlidersHorizontal, Shapes, Link2, Hexagon, Copy, ArrowUp, Bookmark } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { searchShortcut } from '../search'
 import { versionForReport, versionLabel } from '../version'
@@ -16,6 +16,7 @@ import {
 import MemberAvatar from './MemberAvatar.vue'
 import StatusDot from './StatusDot.vue'
 import DirectEntry from './DirectEntry.vue'
+import { statusLine } from '../status'
 import ChannelEntry from './threads/ChannelEntry.vue'
 
 defineProps<{ channelId: number | null; projectId?: number | null; threadId?: number | null }>()
@@ -159,12 +160,14 @@ async function copyVersion() {
       <DropdownMenuTrigger as-child>
         <button type="button" class="mx-1 mb-1 flex items-center gap-2.5 rounded-btn border-0 bg-transparent px-2.5 py-2 text-left text-[13px] text-text transition-colors hover:bg-text/5" data-testid="user-menu">
           <MemberAvatar :member="me" size="sm" />
-          <span class="min-w-0 flex-1 truncate font-medium" data-testid="me-name">{{ me?.displayName }}</span>
+          <span class="min-w-0 flex-1"><span class="block truncate font-medium" data-testid="me-name">{{ me?.displayName }}</span>
+            <span class="block truncate text-[11.5px] text-muted" data-testid="me-status">{{ statusLine(me) || 'Set a status' }}</span></span>
           <ChevronDown :size="14" class="shrink-0 text-muted" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" class="w-56">
         <DropdownMenuLabel>Signed in as @{{ me?.handle }}</DropdownMenuLabel>
+        <DropdownMenuItem data-testid="menu-status" @select="openModal('status')"><Smile />{{ me?.personStatus ? 'Change your status' : 'Set a status' }}</DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger data-testid="theme-menu"><Palette />Theme<span class="ml-auto pr-1 text-xs text-muted">{{ themeLabel }}</span></DropdownMenuSubTrigger>
           <DropdownMenuSubContent class="w-48">

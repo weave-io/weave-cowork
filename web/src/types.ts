@@ -4,6 +4,8 @@ export interface Member {
   harnessCommand: string[] | null; agentFolder: string | null; runnerHost: string | null; connected: boolean
   /** agents: 'runner' (a personal agent: its owner's runner on their machine) or 'pool' (a team agent: a sandbox per thread on a pool); stored names */
   placement?: 'runner' | 'pool' | null; image?: string | null; model?: string | null
+  /** a person's status (slice 12), while it lasts */
+  personStatus?: { emoji: string | null; text: string; until: number | null } | null
 }
 /** A service such as checkout-app CI (Identity): a caller that is neither a person nor an agent. It posts in the channels an admin named and
  *  nothing else; it isn't a member, so it is never in member lists, @-autocomplete or grants. The web app needs it to show its posts. */

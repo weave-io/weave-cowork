@@ -15,6 +15,7 @@ import EditHistory from './EditHistory.vue'
 import PostMenu from './PostMenu.vue'
 import { Pin } from 'lucide-vue-next'
 import { toast } from '../toast'
+import { statusLine } from '../status'
 
 import { formatTime } from '@/lib/format'
 import { Button } from '@/components/ui/button'
@@ -146,7 +147,7 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
       <template v-if="isOwner">
         <Button v-for="o in accessButtons" :key="o.id" size="sm" :variant="o.id === 'task' ? 'default' : 'outline'" :data-answer="o.id" @click="answer(o.id)">{{ o.name }}</Button>
       </template>
-      <span v-else class="text-[12.5px] text-muted"><span class="pulse" data-testid="ask-waiting">{{ author?.displayName }} is waiting for {{ owner?.displayName }}</span><template v-if="accessLater"> · {{ accessLater }}</template></span>
+      <span v-else class="text-[12.5px] text-muted"><span class="pulse" data-testid="ask-waiting">{{ author?.displayName }} is waiting for {{ owner?.displayName }}<template v-if="statusLine(owner)"> ({{ statusLine(owner) }})</template></span><template v-if="accessLater"> · {{ accessLater }}</template></span>
     </div>
     <div v-else class="mt-1 text-[12.5px] text-muted" data-testid="access-ask-answered">{{ accessAskAnswered(meta, answeredBy, author?.displayName ?? 'the agent') }}</div>
   </div>
@@ -163,7 +164,7 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
         <Button size="sm" variant="outline" data-answer="deny" @click="answer('deny')">Deny</Button>
         <Button size="sm" variant="ghost" data-testid="canvas-action-ask-open" @click="openAskedCanvas">Open the canvas</Button>
       </template>
-      <span v-else class="pulse text-[12.5px] text-muted" data-testid="ask-waiting">{{ author?.displayName }} is waiting for {{ owner?.displayName }}<template v-if="leadLater"> · {{ leadLater }}</template></span>
+      <span v-else class="pulse text-[12.5px] text-muted" data-testid="ask-waiting">{{ author?.displayName }} is waiting for {{ owner?.displayName }}<template v-if="statusLine(owner)"> ({{ statusLine(owner) }})</template><template v-if="leadLater"> · {{ leadLater }}</template></span>
     </div>
     <div v-else class="mt-1 text-[12.5px] text-muted" data-testid="canvas-action-ask-answered">{{ meta.status === 'answered' ? `${answeredBy} chose “Allow”` : `${answeredBy} denied this` }}<template v-if="askOutcome"> · {{ askOutcome }}</template></div>
   </div>
@@ -180,7 +181,7 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
         <Button v-for="o in allow" :key="o.id" size="sm" :variant="o.kind === 'allow_always' ? 'outline' : 'default'" :data-answer="o.id" @click="answer(o.id)">{{ o.name }}</Button>
         <Button size="sm" variant="outline" @click="answer(reject?.id ?? null)">Deny</Button>
       </template>
-      <span v-else class="pulse text-[12.5px] text-muted" data-testid="ask-waiting">{{ author?.displayName }} is waiting for {{ owner?.displayName }}<template v-if="leadLater"> · {{ leadLater }}</template></span>
+      <span v-else class="pulse text-[12.5px] text-muted" data-testid="ask-waiting">{{ author?.displayName }} is waiting for {{ owner?.displayName }}<template v-if="statusLine(owner)"> ({{ statusLine(owner) }})</template><template v-if="leadLater"> · {{ leadLater }}</template></span>
     </div>
     <div v-else class="mt-1 text-[12.5px] text-muted" data-testid="ask-answered">{{ meta.status === 'answered' ? `${owner?.displayName} chose “${answered ?? 'allow'}”` : meta.stopped ? `${owner?.displayName} stopped ${author?.displayName}'s turn` : `${owner?.displayName} denied this` }}</div>
   </div>
