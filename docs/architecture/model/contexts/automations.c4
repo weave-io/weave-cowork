@@ -118,7 +118,7 @@ model {
 
   extend cowork.tools {
     draftTool = part 'cowork_draft_automation' {
-      description 'an agent drafts an automation for the project of its thread (DraftTool.cs): channels and agents named as people say them, who answers is whoever gave it the work; it stays a draft until a lead turns it on'
+      description 'an agent drafts an automation for the project of its thread (DraftTool.cs), with any trigger (a post, a schedule, a reaction, a resolved thread, an ask that waits, someone joining, a form, a webhook): channels and agents named as people say them, who answers is whoever gave it the work; it stays a draft until a lead turns it on. A drafted webhook gets its address and signing secret when a lead turns it on (AutomationTurnedOn with its hookId), the secret shown once to that lead'
     }
   }
   cowork.tools.draftTool -> cowork.automations.automationList 'Draft'
