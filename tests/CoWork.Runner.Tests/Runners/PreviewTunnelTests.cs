@@ -63,12 +63,56 @@ public sealed class PreviewTunnelTests : IAsyncDisposable
     [Fact]
     public async Task Open_ToAPortNothingListensOn_SaysSo()
     {
-        var port = DevPort;
-        _dev.Stop();
+        using var nothing = new APortNothingListensOn();
 
-        var opened = await PreviewTunnel.Open(new OpenPreviewTunnel("t2", 11, port), Server, "a-token", workspace: null, harnessPid: null, sandbox: true, handler: null, log: _ => { });
+        var opened = await PreviewTunnel.Open(new OpenPreviewTunnel("t2", 11, nothing.Port), Server, "a-token", workspace: null, harnessPid: null, sandbox: true, handler: null, log: _ => { });
 
-        Assert.Equal((false, $"Nothing is listening on localhost:{port} in the thread's workspace."), (opened.Ok, opened.Problem));
+        Assert.Equal((false, $"Nothing is listening on localhost:{nothing.Port} in the thread's workspace."), (opened.Ok, opened.Problem));
+    }
+
+    /// <summary>Other tests start listeners on port 0 at the same time, and the system may give one of them a port another test has just
+    /// freed: that made Open_ToAPortNothingListensOn_SaysSo find something listening on its port now and then.</summary>
+    [Fact]
+    public void APortNothingListensOn_CannotBeTakenByAnotherTestsListener()
+    {
+        using var nothing = new APortNothingListensOn();
+        var another = new TcpListener(IPAddress.Loopback, nothing.Port);
+
+        var e = Record.Exception(another.Start);
+
+        another.Stop();
+        Assert.IsType<SocketException>(e);
+    }
+
+    /// <summary>A port nothing listens on, held until disposed: bound on loopback, IPv4 and IPv6 (the tunnel tries both), but never listening.
+    /// A connection to it is refused, and while it is held no other listener can have it.</summary>
+    sealed class APortNothingListensOn : IDisposable
+    {
+        readonly List<Socket> _held = [];
+        public int Port { get; }
+
+        public APortNothingListensOn()
+        {
+            for (var tries = 0; tries < 20; tries++)
+            {
+                var v4 = Unshared(AddressFamily.InterNetwork);
+                v4.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+                var port = ((IPEndPoint)v4.LocalEndPoint!).Port;
+                if (!Socket.OSSupportsIPv6) { _held.Add(v4); Port = port; return; }
+                var v6 = Unshared(AddressFamily.InterNetworkV6);
+                try { v6.Bind(new IPEndPoint(IPAddress.IPv6Loopback, port)); _held.AddRange([v4, v6]); Port = port; return; }
+                catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressNotAvailable) { v6.Dispose(); _held.Add(v4); Port = port; return; } // no ::1 here
+                catch (SocketException) { v6.Dispose(); v4.Dispose(); } // something listens on [::1] at that port: try another
+            }
+            throw new InvalidOperationException("No loopback port was free on both IPv4 and IPv6.");
+        }
+
+        /// <summary>A TCP socket without SO_REUSEADDR, so no other socket can bind its port while it is bound but not listening. .NET sets
+        /// SO_REUSEADDR as it binds any socket made with ProtocolType.Tcp on Linux; one made with Unspecified is still TCP (a stream socket,
+        /// protocol 0) but is left alone.</summary>
+        static Socket Unshared(AddressFamily family) => new(family, SocketType.Stream, ProtocolType.Unspecified);
+
+        public void Dispose() { foreach (var s in _held) s.Dispose(); }
     }
 
     public async ValueTask DisposeAsync() { _dev.Stop(); await _server.DisposeAsync(); }
