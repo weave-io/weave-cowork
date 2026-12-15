@@ -91,12 +91,13 @@ public sealed class ThreadProjection : IInlineProjection
                 // the agent's grant doesn't let this person give it work, or the mention can't reach it: only whoever asked is told, in a private
                 // line (RefusalProjection), so nothing is written in the channel (decided 12 December 2026). Before that, a mention nobody took
                 // opened a thread just for the notice: a thread that holds nothing, with no agent in it, was only that, and goes (an agent joining
-                // it or a reply in it later brings it back, see Restore).
+                // it or a reply in it later brings it back, see Restore). A thread with a name holds that: a forum post's, which is a thread of its own
+                // whoever answers it, stays.
                 var t = e.StreamId.StartsWith("thread-") ? ThreadOf(e) : 0;       // a refusal in a task's stream never opened a thread
                 if (t != 0 && e.Long("askedIn") == t
                     && x.Scalar<int>("SELECT COUNT(*) FROM thread_agents WHERE thread_id=@t", new { t }) == 0
                     && x.Scalar<int>("SELECT COUNT(*) FROM posts WHERE thread_id=@t", new { t }) == 0)
-                    x.Execute("DELETE FROM threads WHERE root_id=@t", new { t });
+                    x.Execute("DELETE FROM threads WHERE root_id=@t AND title IS NULL", new { t });
                 break;
             }
             case "MessageDelivered":

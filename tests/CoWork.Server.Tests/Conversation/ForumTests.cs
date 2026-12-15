@@ -127,4 +127,16 @@ public class ForumTests
 
         Assert.Contains("Why do refunds take three days?\n\nA customer asked.", (await w.Reviewer.NextDelivery()).Text);
     }
+
+    [Fact]
+    public async Task NewPost_InAForumWhoseAnsweringAgentLeftIt_IsStillAThreadWithItsTitle()
+    {
+        await using var w = await PersonalAgentWorld.ReviewerInCheckoutApp();
+        var forum = await Forum(w.Alex, "checkout-questions", ["refunds"], w.Reviewer.AgentId);
+        (await w.Alex.Http.DeleteAsync($"/api/channels/{forum}/members/{w.Reviewer.AgentId}")).EnsureSuccessStatusCode();
+
+        (await NewPost(w.Alex, forum, "Why do refunds take three days?", "A customer asked.", "refunds")).EnsureSuccessStatusCode();
+
+        Assert.Equal("Why do refunds take three days?", (await Threads(w.Alex, forum)).EnumerateArray().Single().GetProperty("title").GetString());
+    }
 }
