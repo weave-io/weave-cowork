@@ -2,7 +2,7 @@
 // (github-standin.mjs) with lumen-labs' repositories, Dex for sign-in, a real pool (`cowork-runner pool`, rootless podman under gVisor) and the
 // sandbox image with real OpenCode 2.4.1 (its model through the gateway: GitHub Copilot signed in on this machine). Alex (admin, lead of
 // Checkout app), Rosa and Sam (contributors) in three browsers. Alex connects lumen-labs on GitHub through the stand-in, and makes builder,
-// a team agent, in Checkout app, a project with no repository: its threads start with an empty workspace. With `linear`, Alex also connects
+// a team agent (or `agent`), in Checkout app, a project with no repository: its threads start with an empty workspace. With `linear`, Alex also connects
 // the company's Linear through the Linear stand-in (linear-standin.mjs): CoWork's OAuth application installed in the workspace, as itself.
 //
 // The image: SANDBOX_IMAGE (lib.mjs) unless COWORK_SANDBOX_IMAGE says otherwise; build one with this checkout's runner:
@@ -15,7 +15,7 @@ import { rmSync, mkdirSync, readFileSync } from 'node:fs'
 
 export const REFUNDS_TS = '// A refund rounds the total once, not each line.\nexport function refundTotal(lines: number[]): number {\n  return Math.round(lines.reduce((a, b) => a + b, 0) * 100) / 100\n}\n'
 
-export async function lumenLabsWorld({ dir, port, shots, instructions, linear: withLinear = false, repo = process.env.REPO ?? new URL('../../', import.meta.url).pathname.replace(/\/$/, '') }) {
+export async function lumenLabsWorld({ dir, port, shots, instructions, linear: withLinear = false, agent = 'builder', about = 'Fixes things in the code', env = {}, repo = process.env.REPO ?? new URL('../../', import.meta.url).pathname.replace(/\/$/, '') }) {
   const BASE = `http://127.0.0.1:${port}`
   const DB = `${dir}/data/cowork.db`
   const config = process.env.CONFIGURATION ?? 'Release'
@@ -45,7 +45,7 @@ export async function lumenLabsWorld({ dir, port, shots, instructions, linear: w
 
   const server = spawn('dotnet', [`${repo}/src/CoWork.Server/bin/${config}/net10.0/CoWork.Server.dll`], {
     cwd: `${repo}/src/CoWork.Server`, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, ...SSO_ENV, COWORK_DB: DB, ASPNETCORE_URLS: BASE, ...(real ? {} : { COWORK_GITHUB__APIURL: github.url, COWORK_GITHUB__WEBURL: github.url }), ...linearEnv },
+    env: { ...process.env, ...SSO_ENV, COWORK_DB: DB, ASPNETCORE_URLS: BASE, ...(real ? {} : { COWORK_GITHUB__APIURL: github.url, COWORK_GITHUB__WEBURL: github.url }), ...linearEnv, ...env },
   })
   server.log = ''; server.stdout.on('data', d => server.log += d); server.stderr.on('data', d => server.log += d)
   let pool = null
@@ -110,7 +110,7 @@ export async function lumenLabsWorld({ dir, port, shots, instructions, linear: w
     pool = startPool([...command.split(' ').slice(1), '--host', 'build-02'])
     await until('the pool to connect', () => /labels cowork\.pool=(\S+);/.test(pool.log), 60000)
     await api(a, 'PUT', '/settings/models', { kind: 'github-copilot' })
-    const { agentId } = await api(a, 'POST', '/agents', { handle: 'builder', about: 'Fixes things in the code', instructions, harnessCommand: 'opencode acp', placement: 'pool', image, model: 'claude-haiku-4.5' })
+    const { agentId } = await api(a, 'POST', '/agents', { handle: agent, about, instructions, harnessCommand: 'opencode acp', placement: 'pool', image, model: 'claude-haiku-4.5' })
     const rosaId = sql("select id from members where handle='rosa'")[0][0], samId = sql("select id from members where handle='sam'")[0][0]
     const project = await api(a, 'POST', '/projects', { name: 'Checkout app', about: 'Cart, payment and refunds', memberIds: [rosaId, samId], folder: { kind: 'none' }, channels: [{ name: 'checkout-app', kind: 'text' }] })
     await api(a, 'PUT', `/projects/${project.id}/agents/${agentId}`, { takesWorkFrom: 'members' })

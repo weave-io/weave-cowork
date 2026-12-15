@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, Bell, Smile, ScrollText, Search, Settings2, FolderPlus, Folder, Boxes, SlidersHorizontal, Shapes, Link2, Hexagon, Copy, ArrowUp, Bookmark } from 'lucide-vue-next'
+import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, Bell, Smile, ScrollText, Search, Settings2, FolderPlus, Folder, Boxes, SlidersHorizontal, Shapes, Link2, Hexagon, Copy, ArrowUp, Bookmark, Zap } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { searchShortcut } from '../search'
 import { versionForReport, versionLabel } from '../version'
@@ -36,6 +36,10 @@ const groups = computed(() => store.projects.map(p => ({
   channels: store.channels.filter(c => c.projectId === p.id && c.kind !== 'direct').sort((a, b) => Number(a.kind === 'voice') - Number(b.kind === 'voice') || a.name.localeCompare(b.name)),
 })))
 const route = useRoute(), router = useRouter()
+// Automations: each project's row, with how many it has; open while its list or one of them is showing
+const automationsIn = (projectId: number) => store.automations.filter(a => a.projectId === projectId).length
+const automationsOpen = (projectId: number) => route.path.startsWith(`/p/${projectId}/automations`)
+function openAutomations(projectId: number) { navOpen.value = false; if (route.path !== `/p/${projectId}/automations`) router.push(`/p/${projectId}/automations`) }
 const searching = computed(() => route.path === '/search')
 const activity = computed(() => route.path === '/activity')
 function openActivity() { navOpen.value = false; if (!activity.value) router.push('/activity') }
@@ -108,6 +112,10 @@ async function copyVersion() {
             <Button variant="toolbar-icon" size="toolbar" class="size-6" :aria-label="`Create a channel in ${g.project.name}`" title="Create a channel" @click="openModal('create-channel', { projectId: g.project.id })"><Plus :size="14" /></Button>
           </span>
         </div>
+        <button type="button" class="chan" :class="{ active: automationsOpen(g.project.id) }" :aria-current="automationsOpen(g.project.id) ? 'page' : undefined" data-testid="project-automations" @click="openAutomations(g.project.id)">
+          <Zap :size="14" class="shrink-0" aria-hidden="true" /><span class="truncate">Automations</span>
+          <span class="ml-auto text-[12px] text-muted" data-testid="project-automations-count">{{ automationsIn(g.project.id) }}</span>
+        </button>
         <template v-for="c in g.channels" :key="c.id">
           <ChannelEntry v-if="c.kind !== 'voice'" :channel="c" :active="c.id === channelId" :active-thread="c.id === channelId ? threadId ?? null : null" @go="emit('go', $event)" />
           <button v-else type="button" class="chan" :class="{ active: c.id === channelId }" :data-channel="c.name" :data-kind="c.kind" :aria-current="c.id === channelId ? 'true' : undefined" @click="emit('go', c.id)">

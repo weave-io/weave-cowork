@@ -12,6 +12,7 @@ import { canvasArrived, loadCanvasKinds, loadCanvasServices, type CanvasUpdate }
 import { workspaceTouched } from './workspace-canvases'
 import { clearOutgoing, settle, whenSent } from './sending'
 import type { PrivateLine } from './refusals'
+import type { AutomationAuthor } from './automations'
 
 export const store = reactive({
   phase: 'loading' as 'loading' | 'setup' | 'signin' | 'app',
@@ -33,6 +34,8 @@ export const store = reactive({
   members: [] as Member[],
   /** services such as checkout-app CI (Identity): not members, but the authors of their posts, with the channels they may post in */
   services: [] as ServiceAuthor[],
+  /** automations (Automations) in projects this person sees: not members, but the authors of what they post, with what they watch */
+  automations: [] as AutomationAuthor[],
   channels: [] as Channel[],
   projects: [] as Project[],
   feed: { channelId: null, posts: [], thread: null } as FeedState,
@@ -96,8 +99,11 @@ export function markThreadRead(rootId: number | null) {
 
 export const memberById = (id: number) => store.members.find(m => m.id === id)
 export const serviceById = (id: number) => store.services.find(s => s.id === id)
-/** Who wrote a post: a member, or a service (which is never a member). */
-export const authorById = (id: number): Author | undefined => memberById(id) ?? serviceById(id)
+export const automationById = (id: number) => store.automations.find(a => a.id === id)
+/** Who wrote a post: a member, or a service or an automation (neither is ever a member). */
+export const authorById = (id: number): Author | undefined => memberById(id) ?? serviceById(id) ?? automationById(id)
+/** The automations that are on and watch a channel, for the line under its composer and its member list. */
+export const channelAutomations = (channelId: number | null | undefined) => store.automations.filter(a => a.state === 'on' && channelId != null && a.channelId === channelId)
 /** The services that may post in a channel, for its member list ("Services — 1 · posts only"). */
 export const channelServices = (channelId: number | null | undefined) => store.services.filter(s => !s.removed && channelId != null && s.channelIds.includes(channelId))
 export const me = computed(() => memberById(store.meId))
@@ -155,6 +161,8 @@ export async function loadBootstrap() {
   store.members = b.members
   store.services = (b.services ?? []).map((s: { id: number; name: string; removed: boolean; channelIds: number[] }) =>
     ({ id: s.id, kind: 'service' as const, displayName: s.name, removed: s.removed, channelIds: s.channelIds }))
+  store.automations = (b.automations ?? []).map((a: { id: number; name: string; projectId: number; channelId: number | null; state: 'on' | 'off'; agentIds: number[] }) =>
+    ({ id: a.id, kind: 'automation' as const, displayName: a.name, removed: false, projectId: a.projectId, channelId: a.channelId, state: a.state, agentIds: a.agentIds }))
   store.channels = b.channels
   store.customEmoji = b.customEmoji ?? []
   store.projects = b.projects ?? []

@@ -102,7 +102,7 @@ function showAll() {
           </span>
         </header>
         <ThreadConversation :thread="t" :wide="!open" />
-        <div :class="!isPhone && !open && 'mx-auto w-full max-w-[944px]'"><PoolWaitHint :agents="t.agents" /><Composer :placeholder="replyPlaceholder(t.agents)" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" /></template></Composer></div>
+        <div :class="!isPhone && !open && 'mx-auto w-full max-w-[944px]'"><PoolWaitHint :agents="t.agents" /><Composer :placeholder="replyPlaceholder(t.agents)" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" :automation="t.root.threadAutomation" /></template></Composer></div>
       </template>
       <div v-else class="grid flex-1 place-items-center"><Spinner /></div>
     </main>
