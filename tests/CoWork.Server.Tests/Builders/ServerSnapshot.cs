@@ -15,7 +15,9 @@ public static class ServerSnapshot
         var sb = new StringBuilder();
         foreach (var t in Projections.Tables.OrderBy(t => t, StringComparer.Ordinal))
         {
-            using var cmd = c.CreateCommand(); cmd.CommandText = $"SELECT * FROM {t} ORDER BY 1, 2";
+            using var count = c.CreateCommand(); count.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{t}')";
+            var columns = Convert.ToInt32(count.ExecuteScalar());
+            using var cmd = c.CreateCommand(); cmd.CommandText = $"SELECT * FROM {t} ORDER BY {(columns > 1 ? "1, 2" : "1")}";
             using var r = cmd.ExecuteReader();
             while (r.Read()) sb.Append(t).Append(": ").AppendLine(string.Join(" | ", Enumerable.Range(0, r.FieldCount).Select(i => r.IsDBNull(i) ? "∅" : r.GetValue(i).ToString())));
         }

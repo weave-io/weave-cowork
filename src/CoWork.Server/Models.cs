@@ -126,7 +126,4 @@ public static class Q
         agentFolder = m.AgentFolder, runnerHost = m.IsTeamAgent ? null : m.RunnerHost, connected = m.HasToken || m.IsTeamAgent,
         placement = m.Kind == "agent" ? m.Placement : null, image = m.Image, model = m.Model,
     };
-
-    /// <summary>An agent that can be given work: a personal agent whose runner enrolled, or a team agent (a pool starts it). As SQL on `m`, `rs`, `a`.</summary>
-    public const string CanWork = "(rs.token_hash IS NOT NULL OR a.placement='pool')";
 }

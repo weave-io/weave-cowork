@@ -85,10 +85,10 @@ public sealed class Dispatcher
     private static string? Refusal(IDecisionContext ctx, ChannelRow channel, MemberRow agent, long? personId)
     {
         if (channel.ProjectId is not { } project) return null;
-        var grant = ctx.Scalar<string>("SELECT takes_work_from FROM project_agents WHERE project_id=@project AND agent_id=@a", new { project, a = agent.Id });
+        var grant = WhoAgentsTakeWorkFrom.Grant(ctx, project, agent.Id);      // Agents' own view, not Projects' tables
         if (grant is null || personId == agent.OwnerId) return null;          // not in the project (added to the channel by hand): as before
         if (grant == "owner") return "owner";
-        return ctx.Scalar<int>("SELECT COUNT(*) FROM project_members WHERE project_id=@project AND member_id=@personId", new { project, personId }) > 0 ? null : "members";
+        return personId is { } person && WhoAgentsTakeWorkFrom.InProject(ctx, project, person) ? null : "members";
     }
 
     /// <summary>The short reply the event keeps (its stored shape). Nobody reads it in a channel any more: whoever asked sees a private line (Refusals).</summary>
@@ -107,7 +107,7 @@ public sealed class Dispatcher
     {
         var inAudience = ctx.Scalar<int>("SELECT COUNT(*) FROM channel_audience WHERE channel_id=@ch AND member_id=@a", new { ch = channel.Id, a = agent.Id }) > 0;
         if (!inAudience && channel.ProjectId is { } project
-            && ctx.Scalar<int>("SELECT COUNT(*) FROM project_agents WHERE project_id=@project AND agent_id=@a", new { project, a = agent.Id }) == 0)
+            && WhoAgentsTakeWorkFrom.Grant(ctx, project, agent.Id) is null)
         {
             var name = ctx.Scalar<string>("SELECT name FROM projects WHERE id=@project", new { project }) ?? "this project";
             return (agent, "project", $"{agent.Handle} isn't in {name}. A lead can add it in the project's settings.");
@@ -145,7 +145,7 @@ public sealed class Dispatcher
                 var channel = ctx.Query<ChannelRow>("SELECT * FROM channels WHERE id=@channelId", new { channelId }).First();
                 postId = ctx.NextId("posts");
                 var mentions = Mentions(body).ToArray();
-                var mentioned = ctx.Query<MemberRow>(Q.MemberSelect + @" WHERE m.kind='agent' AND m.removed=0 AND " + Q.CanWork + @"
+                var mentioned = ctx.Query<MemberRow>(Q.MemberSelect + @" WHERE m.kind='agent' AND m.removed=0 AND " + WhoAgentsTakeWorkFrom.HasRunner + @"
                     AND m.id IN (SELECT member_id FROM channel_audience WHERE channel_id=@channelId)", new { channelId })
                     .Where(a => a.Id != author.Id && mentions.Contains(a.Handle.ToLowerInvariant())).ToList();
                 object posted = quote is null ? new { postId, channelId, threadId, body = body, mentions, clientId }
@@ -187,7 +187,7 @@ public sealed class Dispatcher
                 var targets = new Dictionary<long, MemberRow>();
                 if (threadId is not null)
                     foreach (var a in ctx.Query<MemberRow>(Q.MemberSelect + @" JOIN thread_agents ta ON ta.agent_id = m.id AND ta.thread_id=@root
-                        WHERE m.removed=0 AND " + Q.CanWork + @" AND m.id IN (SELECT member_id FROM channel_audience WHERE channel_id=@channelId)", new { root, channelId }))
+                        WHERE m.removed=0 AND " + WhoAgentsTakeWorkFrom.HasRunner + @" AND m.id IN (SELECT member_id FROM channel_audience WHERE channel_id=@channelId)", new { root, channelId }))
                         if (Refusal(ctx, channel, a, authorId) is null) targets[a.Id] = a;      // a reply from someone the grant doesn't allow isn't passed on (only a mention gets the short reply)
                 foreach (var a in mentioned) targets[a.Id] = a;
                 targets.Remove(author.Id);
@@ -711,7 +711,7 @@ public sealed class Dispatcher
                 var channel = ctx.Query<ChannelRow>("SELECT * FROM channels WHERE id=@channelId", new { channelId }).First();
                 var lastPost = ctx.Scalar<long?>("SELECT MAX(id) FROM posts WHERE thread_id=@threadId AND author_id=@agentId AND kind='text' AND deleted=0", new { threadId, agentId }) ?? 0;
                 var wanted = Mentions(said).ToHashSet();
-                var targets = ctx.Query<MemberRow>(Q.MemberSelect + @" WHERE m.kind='agent' AND m.removed=0 AND " + Q.CanWork + @"
+                var targets = ctx.Query<MemberRow>(Q.MemberSelect + @" WHERE m.kind='agent' AND m.removed=0 AND " + WhoAgentsTakeWorkFrom.HasRunner + @"
                     AND m.id IN (SELECT member_id FROM channel_audience WHERE channel_id=@channelId)", new { channelId })
                     .Where(a => a.Id != agentId && wanted.Contains(a.Handle.ToLowerInvariant()));
                 var chain = ctx.Scalar<int>("SELECT agent_chain FROM threads WHERE root_id=@threadId", new { threadId });

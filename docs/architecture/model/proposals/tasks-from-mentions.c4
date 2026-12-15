@@ -1,4 +1,5 @@
-// Agreed with the user on 13 December 2026, not built yet. A diff changes nothing until it is applied.
+// Agreed with the user on 13 December 2026, built in slices. A diff changes nothing until it is applied; each slice applies its part.
+// Built so far: Agents' view "Who it takes work from" (cowork.agents.grantsView, 15 December 2026).
 // It resolves the four tensions in "a person mentions an agent", drawn as an event model (AGENTS.md, "Designing with an
 // event model"): each context decides only what it knows, and a state machine in Agents follows each task.
 // Its board is docs/architecture/event-model/mention-becomes-a-task.html. Event names below are proposed; stored names (MessageDelivered, WorkRefused, MentionUnreachable) never change and are
@@ -21,7 +22,7 @@ diff tasksFromMentions 'Tasks: each context decides what it knows' {
   '''
 
   remove {
-    cowork.conversation.dispatcher.grant -[crossing]-> cowork.projects.projectList.grants 'reads project_agents, project_members'
+    cowork.conversation.dispatcher.grant -[crossing]-> cowork.agents.grantsView 'calls WhoAgentsTakeWorkFrom: reads work_grants, work_grant_people, work_runners'
     cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.grant 'may they give it work?'
     cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.wrap 'wraps each delivery'
     cowork.conversation.dispatcher.onPost -> cowork.events 'MessagePosted, ThreadStarted, AgentJoinedThread, MessageDelivered, WorkRefused, MentionUnreachable'
@@ -65,10 +66,6 @@ diff tasksFromMentions 'Tasks: each context decides what it knows' {
           description 'offered, accepted, refused, working, waiting on an ask, done. What private lines, requests and "researcher is working" read'
         }
       }
-      grantsView = part 'Who it takes work from' {
-        #proposed #projection
-        description "built from Projects' and Runners' events: AgentAddedToProject, AgentGrantsChanged, ProjectMemberAdded and Removed, RunnerEnrolled, TokenRevoked"
-      }
     }
 
     extend cowork.runners {
@@ -100,7 +97,6 @@ diff tasksFromMentions 'Tasks: each context decides what it knows' {
     cowork.conversation.mentionPolicy -[contract]-> cowork.agents.tasks.takeReply 'Take reply (proposed)' {
       technology 'command TakeReply(task, post, from, cause), CoWork.Contracts'
     }
-    cowork.events.inlineProjections -> cowork.agents.grantsView "Projects' and Runners' events"
     cowork.agents.tasks.giveWork -> cowork.agents.grantsView 'takes work from this person? in the project? a runner?'
     cowork.agents.tasks.takeReply -> cowork.agents.grantsView 'takes work from this person?'
     cowork.agents.tasks.takeReply -> cowork.agents.tasks.taskStates 'agent turns in a row'

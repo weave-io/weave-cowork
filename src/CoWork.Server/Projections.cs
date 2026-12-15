@@ -7,7 +7,7 @@ public static class Projections
     public static readonly string[] Tables =
     {
         "canvas_actions", "canvas_services", "canvas_versions", "canvases", "thread_canvases", "canvas_package_files", "canvas_packages", "project_canvas_packages", "artifact_files", "artifact_versions", "artifacts", "open_turns", "runner_positions", "thread_agents", "threads", "reactions", "posts", "channel_members", "channels",
-        "invites", "agents", "people", "members", "settings", "projects", "project_members", "project_agents", "workspaces",
+        "invites", "agents", "people", "members", "settings", "projects", "project_members", "project_agents", "workspaces", "work_grants", "work_grant_people", "work_runners",
         "pools", "sandboxes", "model_usage", "project_network", "thread_egress", "budgets", "thread_budgets", "project_usage",
         "model_providers", "agent_models", "connections", "connection_kinds", "connection_packages", "task_access", "standing_access", "task_pushes", "standing_tools",
         "hosting_updates", "hosting",
