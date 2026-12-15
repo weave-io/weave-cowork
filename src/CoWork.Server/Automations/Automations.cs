@@ -185,8 +185,22 @@ public sealed class Automations(Db db, IEventStore store, ServerSecrets secrets)
         }
         if (on ? row.On : row.State == "off") return new(200, null, id);
         if (on && Unrunnable(projectId, row.Parsed) is { } why) return new(400, why);       // what changed since it was saved (an agent taken out)
-        store.Append([new NewEvent(Stream(id), on ? "AutomationTurnedOn" : "AutomationTurnedOff", new { automationId = id, version = row.Version }, by)]);
-        return new(200, null, id);
+        // an agent's draft of a webhook has no address and no secret: the lead who turns it on gets them, the secret shown once (as Save does)
+        var incoming = StandardWebhooks.NewSecret();
+        Dictionary<string, string> made = new();
+        store.Append(d =>
+        {
+            made = new();
+            string? hookId = null;
+            if (on && row.Parsed.Trigger.IsWebhook && d.Scalar<string?>("SELECT hook_id FROM automations WHERE member_id=@id", new { id }) is null)
+            {
+                hookId = "wh_" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
+                ServerSecrets.Write(d, HookSecret(id), secrets.Protect(HookSecret(id), incoming));
+                made["incoming"] = incoming;
+            }
+            return [new NewEvent(Stream(id), on ? "AutomationTurnedOn" : "AutomationTurnedOff", hookId is null ? new { automationId = id, version = row.Version } : new { automationId = id, version = row.Version, hookId }, by)];
+        });
+        return new(200, null, id, made.Count > 0 ? made : null);
     }
 
     // ---- checks ----

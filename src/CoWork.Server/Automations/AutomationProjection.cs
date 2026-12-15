@@ -46,6 +46,7 @@ public sealed class AutomationProjection : IInlineProjection
             }
             case "AutomationTurnedOn":
                 x.Execute("UPDATE automations SET state='on', on_at=@at, paused_why=NULL, paused_at=NULL WHERE member_id=@id", new { id = e.Long("automationId"), at = e.OccurredAt });
+                if (e.Str("hookId") is { } turnedOnHook) x.Execute("UPDATE automations SET hook_id=@hook WHERE member_id=@id", new { id = e.Long("automationId"), hook = turnedOnHook });   // a drafted webhook's address
                 break;
             case "WebhookSecretChanged":
                 x.Execute("UPDATE automations SET old_secret_until=@until WHERE member_id=@id", new { id = e.Long("automationId"), until = e.LongOrNull("oldWorksUntil") });
