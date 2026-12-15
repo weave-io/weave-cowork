@@ -159,3 +159,5 @@ Thin slices, in order. Slice 1 needs the agreed tasks design (Give work) built f
 - 2026-12-15 · decided · a service's @-mention of a person reaches that person's mentions; it still starts no agent.
 - 2026-12-15 · building · slice 1 built: channel triggers and Give work (the Automations context, `src/CoWork.Server/Automations/`), the list, the builder and the thread line; applied to `contexts/automations.c4`.
 - 2026-12-15 · building · slice 2 built: grouping keys and windows (RunGrouped), the hourly limit and the loop guard's skips (RunSkipped), runs kept 90 days, Runs and a run's page, a failed run's line in Activity.
+- 2026-12-15 · building · slice 3, part 1 built: schedules (ScheduleDue; a missed time runs once), approval steps (who answers only; 24 hours), and the Post step (fixed text as the automation, or an agent's answer as the agent, via the automation).
+- 2026-12-15 · building · slice 3 built: agents draft automations (`cowork_draft_automation`); a draft does nothing until a lead turns it on (its card in the thread, "Review and turn on").

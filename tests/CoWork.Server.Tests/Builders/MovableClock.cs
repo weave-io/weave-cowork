@@ -7,4 +7,5 @@ public sealed class MovableClock : TimeProvider
     DateTimeOffset _at = DateTimeOffset.UtcNow;
     public override DateTimeOffset GetUtcNow() => _at;
     public void Pass(TimeSpan by) => _at += by;
+    public long Ms => _at.ToUnixTimeMilliseconds();
 }

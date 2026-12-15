@@ -24,8 +24,9 @@ public sealed class Mcp
     private readonly Artifacts _artifacts;
     private readonly CanvasTools _canvas;
     private readonly AccessTools _access;
-    public Mcp(Db db, IEventStore store, ProjectionRunner views, Artifacts artifacts, CanvasTools canvas, AccessTools access, ILogger<Mcp> log)
-    { _db = db; _store = store; _views = views; _artifacts = artifacts; _canvas = canvas; _access = access; _log = log; }
+    private readonly Automations _automations;
+    public Mcp(Db db, IEventStore store, ProjectionRunner views, Artifacts artifacts, CanvasTools canvas, AccessTools access, Automations automations, ILogger<Mcp> log)
+    { _automations = automations; _db = db; _store = store; _views = views; _artifacts = artifacts; _canvas = canvas; _access = access; _log = log; }
 
     public sealed record Caller(long AgentId, long ThreadId, string Handle);
 
@@ -114,6 +115,7 @@ public sealed class Mcp
         "says which kinds you may open here and the input and state each takes; cowork_canvas_open({ kind, input, title?, state? }) opens one; cowork_canvas_read({ canvasId }) reads one, with what people " +
         "changed since you last read it; cowork_canvas_write({ canvasId, patch, ifVersion }) changes its state with a JSON Patch; cowork_canvas_act({ canvasId, action, input? }) " +
         "runs an action its kind declares (one that asks waits for whoever answers for you). " +
+        "Work that should start by itself (\"every Friday at 16:00\", \"whenever a deploy fails\"): you can't start yourself, so draft it with cowork_draft_automation; it does nothing until a lead of the project turns it on. " +
         "Repositories: use plain git with the repository's https address (`git clone https://<host>/<owner>/<repo>`); you hold no credential and need none, CoWork adds one for what " +
         "this task may use. The project's own repositories need no asking; cowork_find_resources({ query? }) lists what the company's connections " +
         "reach, and cowork_request_access({ resource, level, why }) asks for one (read to clone, write to push). A clone or push without access asks " +
@@ -134,6 +136,7 @@ public sealed class Mcp
         Tool("cowork_design_guide", "How to design a page you show with cowork_show so it looks chosen for its subject: how much design it needs, palette, type from " +
             "CoWork's font kit, layout, light and dark themes, phone width and copy. Read it before you write a page's HTML or CSS.", new JsonObject()),
         RemindTool.Definition(),
+        DraftTool.Definition(),
         Forums.ToolDefinition(),
         .. CanvasTools.Definitions(), .. AccessTools.Definitions()]);
 
@@ -162,9 +165,10 @@ public sealed class Mcp
             {
                 case "cowork_read_channel": r = Read(who, args); break;
                 case "cowork_search": await _views.CatchUpAsync(); r = SearchFor(who, args); break;
-                case "cowork_resolve_thread" or "cowork_show" or RemindTool.Name or Forums.ToolName or CanvasTools.OpenTool or CanvasTools.WriteTool or CanvasTools.ActTool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
+                case "cowork_resolve_thread" or "cowork_show" or RemindTool.Name or DraftTool.Name or Forums.ToolName or CanvasTools.OpenTool or CanvasTools.WriteTool or CanvasTools.ActTool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
                 case "cowork_resolve_thread": r = Resolve(who, args); break;
                 case RemindTool.Name: r = RemindTool.Remind(_db, _store, who, args); break;
+                case DraftTool.Name: r = DraftTool.Draft(_db, _automations, who, args); break;
                 case Forums.ToolName: r = Forums.TagTool(_db, _store, who, args); break;
                 case "cowork_show": r = await _artifacts.Show(who, args); break;
                 case "cowork_design_guide": r = (Skills.Design.Body, false, new { skill = Skills.Design.Name }); break;

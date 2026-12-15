@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answersName, instructionParts, runLine, runOutcome, runRows, sentence, whose, type RunView } from './automations'
+import { answersName, instructionParts, runLine, runOutcome, runRows, scheduleLine, sentence, whose, type RunView } from './automations'
 
 const triage = {
   trigger: { kind: 'post' as const, channelId: 3, channel: 'deploys', author: { kind: 'service' as const, id: 20, name: 'checkout-app CI' }, contains: 'failed', notAReply: true, groupBy: null, windowMinutes: 30 },
@@ -70,5 +70,20 @@ describe('the Runs screen', () => {
   it("keeps a run skipped for a loop on its own row", () => {
     const rows = runRows([run(38, 'skipped', { why: 'posted in one of its own runs' }), run(37, 'skipped', { why: 'the hourly limit' })])
     expect(rows.map(r => r.kind)).toEqual(['run', 'run'])
+  })
+})
+
+describe('a schedule in words', () => {
+  it('says the one day it runs on', () => { expect(scheduleLine([5], '16:00')).toBe('every Friday at 16:00') })
+  it('says every day and every weekday', () => { expect([scheduleLine([0, 1, 2, 3, 4, 5, 6], '09:00'), scheduleLine([5, 4, 3, 2, 1], '09:00')]).toEqual(['every day at 09:00', 'every weekday at 09:00']) })
+})
+
+describe('an automation with an approval in one sentence', () => {
+  it('says who approves and where it posts whose answer', () => {
+    expect(sentence({
+      trigger: { kind: 'schedule', channelId: 3, channel: 'checkout-app', author: { kind: 'anyone', id: null, name: null }, contains: null, notAReply: false, groupBy: null, windowMinutes: 30, days: [5], at: '16:00' },
+      steps: [{ kind: 'giveWork', agentId: 7, agent: 'scribe', instruction: 'Write up the week.' }, { kind: 'approval', question: 'Post it?' }, { kind: 'post', channelId: 1, channel: 'general', answerOf: 1 }],
+      whoAnswers: { name: 'Rosa' },
+    })).toBe("Every Friday at 16:00, then give the work to scribe, Rosa approves and post scribe's answer in #general.")
   })
 })

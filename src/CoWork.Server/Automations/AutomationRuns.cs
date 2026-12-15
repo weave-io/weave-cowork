@@ -48,7 +48,7 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
         await _one.WaitAsync();
         try
         {
-            var changed = false;
+            var changed = Tick();
             while (await StartNext()) changed = true;
             List<RunRow> running;
             using (var c = db.Open()) running = c.Query<RunRow>("SELECT * FROM automation_runs WHERE state='running' ORDER BY started_at, automation_id, n").ToList();
@@ -67,6 +67,57 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
             WHERE r.thread_id=@threadId AND r.state NOT IN ('grouped','skipped') ORDER BY r.started_at, r.n LIMIT 1", new { threadId })
             .Select(r => new { automationId = r.Id, name = r.Name, n = r.N, forId = r.ForId, forName = r.ForName, answers = r.Answers }).FirstOrDefault();
 
+    // ---- Schedules ----
+
+    /// <summary>The schedules' clock: for each automation that is on and runs on a schedule, Tick when its time has come: ScheduleDue in
+    /// automation-{id}, once for its latest due time since it was last due (or turned on). A server that was down when it was due runs it once,
+    /// when it starts. True when something came due.</summary>
+    public bool Tick()
+    {
+        var now = Now();
+        List<AutomationRow> on;
+        using (var c = db.Open()) on = c.Query<AutomationRow>(Automations.Select + " WHERE state='on'").Where(a => a.Parsed.Trigger.IsSchedule).ToList();
+        var due = false;
+        foreach (var a in on)
+        {
+            var trigger = a.Parsed.Trigger;
+            store.Append(d =>
+            {
+                var since = d.Query<(long? LastDue, long? OnAt)>("SELECT last_due, on_at FROM automations WHERE member_id=@id AND state='on'", new { id = a.Id }).FirstOrDefault();
+                if (since == default) return [];
+                if (trigger.LatestDue(Math.Max(since.LastDue ?? 0, since.OnAt ?? now), now) is not { } at) return [];
+                due = true;
+                return [new NewEvent(Automations.Stream(a.Id), "ScheduleDue", new { automationId = a.Id, due = at, channelId = trigger.ChannelId })];
+            });
+        }
+        return due;
+    }
+
+    // ---- Approvals ----
+
+    public sealed record ApprovalAnswered(int Status, string? Refused);
+
+    /// <summary>Answer approval: only who answers for the run may, while it waits. ApprovalGiven or ApprovalDeclined in the run's stream; Run steps
+    /// then goes on (or ends the run, saying it was declined).</summary>
+    public ApprovalAnswered Answer(long cardId, long by, bool yes)
+    {
+        string? refused = null; var status = 200;
+        store.Append(d =>
+        {
+            refused = null; status = 200;
+            var step = d.Query<(long AutomationId, long N, long K, string State)>("SELECT automation_id, n, k, state FROM automation_run_steps WHERE post_id=@cardId AND kind='approval'", new { cardId }).FirstOrDefault();
+            var channel = d.Scalar<long?>("SELECT channel_id FROM posts WHERE id=@cardId", new { cardId });
+            if (step.AutomationId == 0 || channel is null || d.Scalar<int>("SELECT COUNT(*) FROM channels ch WHERE ch.id=@ch AND " + Access.SeesChannel, new { ch = channel, m = by }) == 0)
+            { (status, refused) = (404, "No such approval."); return []; }
+            var run = d.Query<RunRow>("SELECT * FROM automation_runs WHERE automation_id=@a AND n=@n", new { a = step.AutomationId, n = step.N }).Single();
+            if (run.ForId != by) { (status, refused) = (403, $"Only {d.Scalar<string>("SELECT display_name FROM members WHERE id=@f", new { f = run.ForId }) ?? "who answers for the run"} can answer this."); return []; }
+            if (step.State != "waiting") { (status, refused) = (409, "It was already answered."); return []; }
+            return [new NewEvent(Stream(step.AutomationId, step.N), yes ? "ApprovalGiven" : "ApprovalDeclined",
+                new { automationId = step.AutomationId, n = step.N, k = step.K, postId = cardId, threadId = run.ThreadId }, by, by)];
+        });
+        return new(status, refused);
+    }
+
     // ---- Start runs ----
 
     /// <summary>RunSkipped's reasons.</summary>
@@ -83,7 +134,7 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
         store.Append(d =>
         {
             started = false; told = null;
-            var item = d.Query<(long AutomationId, long PostId, long Position, long ChannelId, long? AuthorId, string? Key, string? Skip)>(
+            var item = d.Query<(long AutomationId, long? PostId, long Position, long ChannelId, long? AuthorId, string? Key, string? Skip)>(
                 "SELECT automation_id, post_id, position, channel_id, author_id, key, skip FROM automation_todo ORDER BY position, automation_id LIMIT 1").FirstOrDefault();
             if (item.AutomationId == 0) return [];
             started = true;
@@ -125,6 +176,24 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
             if (d.Scalar<int>("SELECT COUNT(*) FROM automation_runs WHERE automation_id=@a AND state IN ('running','finished','failed') AND started_at>=@since",
                     new { a = a.Id, since = now - 3_600_000L }) >= def.RunsAnHour)
                 return [new NewEvent(stream, "RunSkipped", new { common.automationId, common.n, common.version, common.postId, common.channelId, common.key, reason = HourlyLimit, limit = def.RunsAnHour }, a.Id, forId, Causation: item.Position)];
+            if (item.PostId is null)
+            {
+                // a schedule's run has no post: it opens its thread with one of its own, as the automation, in the schedule's channel
+                var batch = new Batch();
+                var opening = d.NextId("posts");
+                var startedRun = batch.Add(new NewEvent(stream, "RunStarted", new
+                {
+                    common.automationId, common.n, common.version, postId = (long?)null, common.channelId, common.key, threadId = opening, forId, answers, due = item.Position,
+                }, a.Id, forId, Causation: item.Position));
+                var forName = forId is { } f ? d.Scalar<string>("SELECT display_name FROM members WHERE id=@f", new { f }) : null;
+                var day = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(now), def.Trigger.Zone());
+                batch.Add(new NewEvent($"channel-{item.ChannelId}", "MessagePosted", new
+                {
+                    postId = opening, channelId = item.ChannelId, threadId = (long?)null, body = $"{a.Name} · {day:ddd d MMM}", mentions = Array.Empty<string>(), run = stream,
+                    automation = new { id = a.Id, name = a.Name, n, forId, forName, answers, kind = "opening" },
+                }, a.Id, forId, CausedByIndex: startedRun));
+                return batch.Events;
+            }
             return [new NewEvent(stream, "RunStarted", new
             {
                 common.automationId, common.n, common.version, common.postId, common.channelId, common.key, threadId = post.ThreadId ?? item.PostId, forId, answers,
@@ -160,6 +229,11 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
 
     // ---- Run steps ----
 
+    /// <summary>How long an approval waits for who answers before the run gives up on it (decided 15 December 2026).</summary>
+    public static TimeSpan ApprovalWaits = TimeSpan.FromHours(24);
+
+    /// <summary>Run steps for one running run: each step in turn, as its context's command. A Give work step followed by another step waits until
+    /// its agent has answered (its turn ended) or the thread is resolved; an approval waits for who answers (or 24 hours); then the next.</summary>
     async Task Step(RunRow run)
     {
         string? def;
@@ -170,16 +244,137 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
         {
             (string State, long? PostId)? at;
             using (var c = db.Open()) at = c.Query<(string, long?)>("SELECT state, post_id FROM automation_run_steps WHERE automation_id=@a AND n=@n AND k=@k", new { a = run.AutomationId, n = run.N, k }).Cast<(string, long?)?>().FirstOrDefault();
-            if (at?.State == "done") continue;
-            if (at?.State == "failed") return;           // RunFailed was recorded with it
             var step = steps[k - 1];
-            var (posted, sentAt) = at?.PostId is { } p ? (p, (long?)null) : PostInstruction(run, k, step);
-            if (posted == 0) { Fail(run, k, "the trigger post was deleted"); return; }
-            var given = await dispatcher.GiveWork(posted, step.AgentId!.Value, run.ForId ?? 0, new WorkCause(sentAt ?? SentAt(stream, k), stream));
-            if (given.Refused is { } why) { Fail(run, k, why.ToString().ToLowerInvariant()); return; }
-            store.Append([new NewEvent(stream, "StepDone", new { automationId = run.AutomationId, n = run.N, k, agentId = step.AgentId, threadId = run.ThreadId }, run.AutomationId, run.ForId)]);
+            if (at?.State == "failed") return;           // RunFailed was recorded with it
+            if (at?.State == "done")
+            {
+                // a Give work step's agent answers before the next step goes (an approval of its answer, a post of it)
+                if (step.Kind == "giveWork" && k < steps.Length && !Answered(run, k, step.AgentId!.Value)) return;
+                continue;
+            }
+            switch (step.Kind)
+            {
+                case "giveWork":
+                {
+                    var (posted, sentAt) = at?.PostId is { } p ? (p, (long?)null) : PostInstruction(run, k, step);
+                    if (posted == 0) { Fail(run, k, "the trigger post was deleted"); return; }
+                    var given = await dispatcher.GiveWork(posted, step.AgentId!.Value, run.ForId ?? 0, new WorkCause(sentAt ?? SentAt(stream, k), stream));
+                    if (given.Refused is { } why) { Fail(run, k, why.ToString().ToLowerInvariant()); return; }
+                    store.Append([new NewEvent(stream, "StepDone", new { automationId = run.AutomationId, n = run.N, k, agentId = step.AgentId, threadId = run.ThreadId }, run.AutomationId, run.ForId)]);
+                    if (k < steps.Length) return;                    // its agent answers first
+                    break;
+                }
+                case "approval":
+                    if (at is null) { AskForApproval(run, k, step, steps.Length); return; }
+                    if (!Approval(run, k, at.Value.PostId)) return;      // still waiting, or the run ended with it
+                    break;
+                case "post":
+                    if (Post(run, k, step, steps) is { } failed) { Fail(run, k, failed); return; }
+                    break;
+            }
         }
         store.Append([new NewEvent(stream, "RunFinished", new { automationId = run.AutomationId, n = run.N }, run.AutomationId, run.ForId)]);
+    }
+
+    /// <summary>Whether a Give work step's agent has answered in the run's thread since the step was sent: its turn ended, or the thread was
+    /// resolved.</summary>
+    bool Answered(RunRow run, int k, long agentId)
+    {
+        using var c = db.Open();
+        var since = SentAt(Stream(run.AutomationId, run.N), k) ?? 0;
+        return c.ExecuteScalar<int>(@"SELECT COUNT(*) FROM events WHERE stream_id=@s AND position>@since
+            AND (type='ThreadResolved' OR (type IN ('TurnEnded','TurnFailed') AND json_extract(data,'$.agentId')=@agentId AND (type='TurnEnded' OR json_extract(data,'$.ended')=1)))",
+            new { s = $"thread-{run.ThreadId}", since, agentId }) > 0;
+    }
+
+    /// <summary>Ask for approval: StepSent and ApprovalAsked, whose card (a post in the run's thread) asks who answers for the run, and only them.</summary>
+    void AskForApproval(RunRow run, int k, Step step, int of)
+    {
+        var stream = Stream(run.AutomationId, run.N);
+        store.Append(d =>
+        {
+            var a = d.Query<AutomationRow>(Automations.Select + " WHERE member_id=@id", new { id = run.AutomationId }).Single();
+            var channelId = d.Scalar<long>("SELECT channel_id FROM posts WHERE id=@t", new { t = run.ThreadId });
+            var forName = run.ForId is { } f ? d.Scalar<string>("SELECT display_name FROM members WHERE id=@f", new { f }) : null;
+            var card = d.NextId("posts");
+            var batch = new Batch();
+            var sent = batch.Add(new NewEvent(stream, "StepSent", new { automationId = run.AutomationId, n = run.N, k, kind = "approval", postId = card }, run.AutomationId, run.ForId));
+            batch.Add(new NewEvent(stream, "ApprovalAsked", new
+            {
+                automationId = run.AutomationId, n = run.N, k, steps = of, postId = card, channelId, threadId = run.ThreadId, name = a.Name, question = step.Question,
+                yes = step.Yes, no = step.No, forId = run.ForId, forName, expiresAt = Now() + (long)ApprovalWaits.TotalMilliseconds,
+            }, run.AutomationId, run.ForId, CausedByIndex: sent));
+            return batch.Events;
+        });
+    }
+
+    /// <summary>Where an approval stands: answered yes (the step is done: true), answered no or unanswered for 24 hours (the run ends there, saying
+    /// so), or still waiting (false).</summary>
+    bool Approval(RunRow run, int k, long? card)
+    {
+        var stream = Stream(run.AutomationId, run.N);
+        StoredEvent? answer = store.ReadStream(stream).LastOrDefault(e => e.Type is "ApprovalGiven" or "ApprovalDeclined" or "ApprovalExpired" && e.LongOrNull("k") == k);
+        if (answer is null)
+        {
+            var asked = store.ReadStream(stream).LastOrDefault(e => e.Type == "ApprovalAsked" && e.LongOrNull("k") == k);
+            if (asked is null || Now() < (asked.LongOrNull("expiresAt") ?? long.MaxValue)) return false;
+            store.Append(d => store.ReadStream(stream).Any(e => e.Type is "ApprovalGiven" or "ApprovalDeclined" or "ApprovalExpired" && e.LongOrNull("k") == k) ? []
+                : [new NewEvent(stream, "ApprovalExpired", new { automationId = run.AutomationId, n = run.N, k, postId = card, threadId = run.ThreadId }, run.AutomationId, run.ForId)]);
+            answer = store.ReadStream(stream).Last(e => e.Type is "ApprovalGiven" or "ApprovalDeclined" or "ApprovalExpired" && e.LongOrNull("k") == k);
+        }
+        if (answer.Type == "ApprovalGiven")
+        {
+            store.Append([new NewEvent(stream, "StepDone", new { automationId = run.AutomationId, n = run.N, k, outcome = "given", by = answer.ActorId }, run.AutomationId, run.ForId)]);
+            return true;
+        }
+        var outcome = answer.Type == "ApprovalDeclined" ? "declined" : "expired";
+        store.Append([
+            new NewEvent(stream, "StepDone", new { automationId = run.AutomationId, n = run.N, k, outcome, by = answer.ActorId }, run.AutomationId, run.ForId),
+            new NewEvent(stream, "RunFinished", new { automationId = run.AutomationId, n = run.N, reason = outcome == "declined" ? "declined at the approval" : "no answer to the approval in 24 hours" }, run.AutomationId, run.ForId),
+        ]);
+        return false;
+    }
+
+    /// <summary>Post: fixed text as the automation, or the last answer (the last message of its last turn) of a Give work step's agent as that agent, "via" the automation (only that
+    /// agent, only its answer in this run's thread). Conversation's MessagePosted, caused by the run, so it starts no agent and no automation.
+    /// Returns why it couldn't, or null.</summary>
+    string? Post(RunRow run, int k, Step step, Step[] steps)
+    {
+        var stream = Stream(run.AutomationId, run.N);
+        string? why = null;
+        store.Append(d =>
+        {
+            why = null;
+            var a = d.Query<AutomationRow>(Automations.Select + " WHERE member_id=@id", new { id = run.AutomationId }).Single();
+            var channel = d.Query<ChannelRow>("SELECT * FROM channels WHERE id=@id", new { id = step.ChannelId }).FirstOrDefault();
+            if (channel is null) { why = "the channel was deleted"; return []; }
+            long author = a.Id; string body; object? via = null;
+            if (step.AnswerOf is { } of)
+            {
+                var agent = steps[of - 1].AgentId!.Value;
+                var turn = d.Scalar<string?>(@"SELECT correlation FROM events WHERE stream_id=@s AND type='TurnEnded' AND json_extract(data,'$.agentId')=@agent ORDER BY position DESC LIMIT 1",
+                    new { s = $"thread-{run.ThreadId}", agent });
+                // its answer: the last message of its last turn (what it said before and between tool calls is how it got there)
+                body = turn is null ? "" : d.Scalar<string?>(@"SELECT p.body FROM posts p WHERE p.thread_id=@t AND p.author_id=@agent AND p.kind='text' AND p.deleted=0
+                    AND p.id IN (SELECT json_extract(data,'$.postId') FROM events WHERE stream_id=@s AND type='AgentReplied' AND correlation=@turn) ORDER BY p.id DESC LIMIT 1",
+                    new { t = run.ThreadId, agent, s = $"thread-{run.ThreadId}", turn }) ?? "";
+                if (body.Trim().Length == 0) { why = "the agent had no answer to post"; return []; }
+                author = agent;
+                via = new { automationId = a.Id, name = a.Name, n = run.N };
+            }
+            else body = Expand(step.Text ?? "", channel.Name, a.Name);
+            var postId = d.NextId("posts");
+            var batch = new Batch();
+            var sent = batch.Add(new NewEvent(stream, "StepSent", new { automationId = run.AutomationId, n = run.N, k, kind = "post", postId, channelId = channel.Id, agentId = via is null ? (long?)null : author }, run.AutomationId, run.ForId));
+            batch.Add(new NewEvent($"channel-{channel.Id}", "MessagePosted", via is null
+                ? new { postId, channelId = channel.Id, threadId = (long?)null, body, mentions = Array.Empty<string>(), run = stream, via = (object?)null,
+                        automation = (object?)new { id = a.Id, name = a.Name, n = run.N, forId = run.ForId, answers = run.Answers, kind = "post" } }
+                : new { postId, channelId = channel.Id, threadId = (long?)null, body, mentions = Array.Empty<string>(), run = stream, via = (object?)via, automation = (object?)null },
+                author, run.ForId, CausedByIndex: sent));
+            batch.Add(new NewEvent(stream, "StepDone", new { automationId = run.AutomationId, n = run.N, k, posted = postId }, run.AutomationId, run.ForId));
+            return batch.Events;
+        });
+        return why;
     }
 
     long? SentAt(string stream, int k)
@@ -259,7 +454,7 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
 public sealed class AutomationWork(AutomationRuns runs, IEventStore store, ILogger<AutomationWork> log) : BackgroundService
 {
     public static TimeSpan Every = TimeSpan.FromSeconds(5);
-    static readonly HashSet<string> Wakers = ["MessagePosted", "AutomationTurnedOn", "RunStarted"];
+    static readonly HashSet<string> Wakers = ["MessagePosted", "AutomationTurnedOn", "RunStarted", "TurnEnded", "TurnFailed", "ThreadResolved", "ApprovalGiven", "ApprovalDeclined"];
     readonly SemaphoreSlim _wake = new(0);
 
     protected override async Task ExecuteAsync(CancellationToken ct)

@@ -3,7 +3,7 @@
 /** An automation as the bootstrap gives it: the author of what it posts, the channel it watches and the agents it gives work to. */
 export interface AutomationAuthor {
   id: number; kind: 'automation'; displayName: string; removed: boolean
-  projectId: number; channelId: number | null; state: 'on' | 'off'; agentIds: number[]
+  projectId: number; channelId: number | null; state: 'on' | 'off' | 'draft'; agentIds: number[]
 }
 
 /** The automation whose run started a thread (a thread root's threadAutomation): its run and who answers its agents' asks. */
@@ -14,29 +14,46 @@ export interface AutomationPostMeta {
   id: number; name: string; n: number; forId: number | null; forName: string | null; answers: 'person' | 'leads'; agentId?: number | null
   /** a post that joined this thread's run: which run it joined, the post, its key, who wrote it and when, and the window */
   grouped?: { joined: number; postId: number; key: string | null; authorId: number | null; at: number; window: number } | null
+  /** an automation's own post rather than an instruction: the post a scheduled run opens its thread with, or a Post step's words */
+  kind?: 'opening' | 'post' | 'draft'
+  /** a draft's card: the agent that drafted it, and the project */
+  draftedBy?: number; projectId?: number
 }
 
 /** An automation as a project's list and the builder read it. */
 export interface AutomationView {
-  id: number; name: string; state: 'on' | 'off'; version: number
+  id: number; name: string; state: 'on' | 'off' | 'draft'; version: number
+  /** an agent's draft: the agent that drafted it, and the thread it drafted it in */
+  draftedBy?: string | null; draftedIn?: number | null
+  /** a schedule's next due time */
+  nextDue?: number | null
   trigger: {
-    kind: 'post'; channelId: number; channel: string | null
+    kind: 'post' | 'schedule'; channelId: number; channel: string | null
     author: { kind: 'anyone' | 'person' | 'service'; id: number | null; name: string | null }
     contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | null; windowMinutes: number
+    /** a schedule: its days (0 Sunday … 6 Saturday), its time ("16:00") and its time zone (null: the server's) */
+    days?: number[] | null; at?: string | null; timeZone?: string | null
   }
   runsAnHour: number
-  steps: { kind: 'giveWork'; agentId: number; agent: string | null; instruction: string }[]
+  steps: StepView[]
   whoAnswers: { kind: 'person' | 'leads'; personId: number | null; name: string | null }
   madeBy: number; madeByName: string | null; savedAt: number
   runsThisWeek: number; lastRunAt: number | null; failedRuns: number
 }
 
+/** A step as the list and the builder read it: Give work (an agent, an instruction), an approval (a question, its answers' words) or a post
+ *  (a channel, and fixed text or the answer of an earlier Give work step's agent). */
+export interface StepView {
+  kind: 'giveWork' | 'approval' | 'post'; agentId?: number | null; agent?: string | null; instruction?: string | null
+  question?: string | null; yes?: string | null; no?: string | null; channelId?: number | null; channel?: string | null; text?: string | null; answerOf?: number | null
+}
 /** What the builder sends: Save automation. */
 export interface AutomationBody {
   name: string
-  trigger: { kind: 'post'; channelId: number | null; author: { kind: 'anyone' | 'person' | 'service'; id: number | null }; contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | null; windowMinutes: number }
+  trigger: { kind: 'post' | 'schedule'; channelId: number | null; author: { kind: 'anyone' | 'person' | 'service'; id: number | null }; contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | null; windowMinutes: number
+    days: number[]; at: string; timeZone: string | null }
   runsAnHour: number
-  steps: { kind: 'giveWork'; agentId: number | null; instruction: string }[]
+  steps: { kind: 'giveWork' | 'approval' | 'post'; agentId?: number | null; instruction?: string; question?: string; yes?: string; no?: string; channelId?: number | null; text?: string | null; answerOf?: number | null }[]
   whoAnswers: { kind: 'person' | 'leads'; personId: number | null }
 }
 
@@ -47,23 +64,39 @@ export const variables = [
   { key: 'post.channel', says: 'where' },
 ] as const
 
-/** "When checkout-app CI posts in #deploys and it says “failed”" */
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+/** "every Friday at 16:00", "every day at 09:00", "every weekday at 09:00", "on Monday and Thursday at 10:00" */
+export function scheduleLine(days: number[], at: string): string {
+  const d = [...new Set(days)].sort()
+  const when = d.length === 7 ? 'every day' : d.join() === '1,2,3,4,5' ? 'every weekday' : d.length === 1 ? `every ${DAYS[d[0]]}`
+    : `on ${d.slice(0, -1).map(x => DAYS[x]).join(', ')} and ${DAYS[d[d.length - 1]]}`
+  return `${when} at ${at}`
+}
+
+/** "When checkout-app CI posts in #deploys and it says “failed”", or "Every Friday at 16:00" */
 export function whenLine(a: Pick<AutomationView, 'trigger'>): string {
   const t = a.trigger
+  if (t.kind === 'schedule') { const s = scheduleLine(t.days ?? [], t.at ?? ''); return s[0].toUpperCase() + s.slice(1) }
   const who = t.author.kind === 'anyone' ? 'someone' : t.author.name ?? (t.author.kind === 'service' ? 'a service' : 'someone')
   const verb = t.notAReply ? 'posts' : 'posts or replies'
   return `When ${who} ${verb} in #${t.channel ?? 'a channel'}${t.contains ? ` and it says “${t.contains}”` : ''}`
 }
 
-/** "then give the work to fixer" (and to each agent after) */
-export function thenLine(a: Pick<AutomationView, 'steps'>): string {
-  const agents = a.steps.map(s => s.agent ?? 'an agent')
-  if (agents.length === 0) return 'then nothing'
-  return `then give the work to ${agents.length === 1 ? agents[0] : `${agents.slice(0, -1).join(', ')} and ${agents[agents.length - 1]}`}`
+/** "then give the work to fixer", "then scribe writes it up, Rosa approves, it posts in #general" */
+export function thenLine(a: Pick<AutomationView, 'steps'>, approver = 'who answers'): string {
+  if (a.steps.length === 0) return 'then nothing'
+  if (a.steps.every(s => s.kind === 'giveWork')) {
+    const agents = a.steps.map(s => s.agent ?? 'an agent')
+    return `then give the work to ${agents.length === 1 ? agents[0] : `${agents.slice(0, -1).join(', ')} and ${agents[agents.length - 1]}`}`
+  }
+  const parts = a.steps.map(s => s.kind === 'giveWork' ? `give the work to ${s.agent ?? 'an agent'}`
+    : s.kind === 'approval' ? `${approver} approves`
+    : s.answerOf ? `post ${a.steps[s.answerOf - 1]?.agent ?? 'the agent'}'s answer in #${s.channel ?? 'a channel'}` : `post in #${s.channel ?? 'a channel'}`)
+  return `then ${parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`}`
 }
 
 /** The automation in one sentence, as its project's list reads it. */
-export const sentence = (a: Pick<AutomationView, 'trigger' | 'steps'>) => `${whenLine(a)}, ${thenLine(a)}.`
+export const sentence = (a: Pick<AutomationView, 'trigger' | 'steps'> & { whoAnswers?: { name: string | null } }) => `${whenLine(a)}, ${thenLine(a, a.whoAnswers?.name ?? 'who answers')}.`
 
 /** Whom a run's asks go to, said short: "Rosa", or "the leads" when the automation names them (or the person it named has left). */
 export const answersName = (t: { forName: string | null; answers: 'person' | 'leads' }) => t.answers === 'leads' ? (t.forName ? `the leads (${t.forName})` : 'the leads') : t.forName ?? 'nobody'
@@ -140,4 +173,10 @@ export function runRows(runs: RunView[]): RunRow[] {
     else rows.push({ kind: 'run', run: r })
   }
   return rows
+}
+
+/** An approval's card (a post of kind 'approval'): the automation asks who answers for its run. */
+export interface ApprovalMeta {
+  automationId: number; name: string; n: number; k: number; steps: number | null; yes: string; no: string
+  forId: number | null; forName: string | null; expiresAt: number | null; status: 'pending' | 'given' | 'declined' | 'expired'; answeredBy?: number | null; answeredAt?: number | null
 }

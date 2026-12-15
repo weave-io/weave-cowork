@@ -57,7 +57,7 @@ public sealed class TaskStates : IInlineProjection
             case "ThreadStarted":
                 Turns(x, e.Long("rootId"), e.LongOrNull("agentChain") ?? 0);
                 break;
-            case "MessagePosted" when e.LongOrNull("threadId") is { } inThread && !e.Data.TryGetProperty("run", out _):
+            case "MessagePosted" when e.LongOrNull("threadId") is { } inThread && !e.Data.TryGetProperty("run", out _) && !(e.Data.TryGetProperty("automation", out var auto) && auto.ValueKind == System.Text.Json.JsonValueKind.Object):
                 Turns(x, inThread, e.LongOrNull("agentChain") ?? 0);
                 break;
         }
