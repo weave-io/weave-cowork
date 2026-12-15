@@ -64,7 +64,7 @@ model {
         }
         standing = part 'Standing access' {
           #projection
-          description "the repositories a lead picked for the project, granted without asking: standing_access, built from Projects' WorkspaceAdded and WorkspaceRemoved; and its tools (Linear's Checkout team: read, and write where Agents may write is on): standing_tools, built from Projects' ProjectToolAdded, ProjectToolWritesChanged and ProjectToolRemoved, and emptied of a removed connection's (AccessProjection, inline)"
+          description "the repositories a lead picked for the project, granted without asking: standing_access, built from Projects' WorkspaceAdded and WorkspaceRemoved; and its tools (Linear's Checkout team: read, and write where Agents may write is on; a connection's account-wide resource, what names no team, read only: writes there always ask): standing_tools, built from Projects' ProjectToolAdded, ProjectToolWritesChanged and ProjectToolRemoved, and emptied of a removed connection's (AccessProjection, inline)"
         }
         perTask = part 'Access per task' {
           #projection
@@ -101,7 +101,7 @@ model {
       }
 
       toolGateway = part 'Tool gateway' {
-        description "each of the company's tool connections as an MCP server at /connections/{connection}/mcp, through server.sock, in front of the tool's hosted MCP server: per call, the teams it names and whether it writes (its kind says), checked against the task's access, standing or granted; a miss is Request access (cause gateway) and an MCP tool error saying whom CoWork asked; a write it can't place in a team is refused, a read that names none is filtered; who asked goes into what people read; the company's short-lived token on the way out; never a 401 (ToolGateway.cs)"
+        description "each of the company's tool connections as an MCP server at /connections/{connection}/mcp, through server.sock, in front of the tool's hosted MCP server: per call, the teams it names and whether it writes (its kind says), checked against the task's access, standing or granted; a call that names no team is about the connection's account-wide resource, when its package declares one (decided 15 December 2026); a miss is Request access (cause gateway) and an MCP tool error saying whom CoWork asked; a write it can't place is refused, and a read of an item CoWork can't place goes through only when the task may read some team, filtered; who asked goes into what people read; the company's short-lived token on the way out; never a 401 (ToolGateway.cs)"
         recordCall = part 'Record tool call' {
           #command
           description 'OutsideToolCalled: agent, on whose behalf, task, tool, teams, level and outcome (done, failed, asked, refused); never its arguments; what it did is a row in the thread'
@@ -144,6 +144,7 @@ model {
   cowork.connections.connectionPackages.installPackage -> cowork.events 'ConnectionPackageInstalled, ConnectionPackageRemoved, in connection-package-{id}'
   cowork.events.inlineProjections -> cowork.connections.connectionPackages.packageKinds 'ConnectionPackageInstalled, ConnectionPackageRemoved'
   cowork.web.connectionsScreen -> cowork.connections.connectionPackages.packageKinds 'Connect a service: every kind, with its set-up fields'
+  cowork.connections.access.standing -> cowork.connections.connectionPackages.packageKinds 'does the kind have an account-wide resource?'
 
   cowork.tools.findResources -> cowork.connections.connectionList.reach 'which connections, and what they reach'
   cowork.tools.findResources -> cowork.connections.access.perTask 'what this task may use already'

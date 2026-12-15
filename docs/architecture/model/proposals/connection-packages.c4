@@ -2,7 +2,8 @@
 // recommendation below, so the diff draws what was decided. Being built in slices; what's built is applied to contexts/connections.c4:
 // 15 December 2026, Linear as a connection package that ships with CoWork (Connection packages, the package kind over MCP; LinearTool.cs,
 // IToolSpecifics and Linear's GraphQL gone); an admin installs and removes packages (Install connection package, the API, Package kinds).
-// Still planned: account-wide, lookups, connection services (and a service package's one-time code). A diff changes nothing until it is
+// The account-wide resource, a lead grants it (standing, read; writes always ask). Still planned: lookups, connection services (and a
+// service package's one-time code). A diff changes nothing until it is
 // applied: apply it in the pull request that builds it. Its board is docs/architecture/event-model/connection-packages.html; its
 // prototype mockups/cowork/connection-packages.html, its decisions mockups/cowork/connection-packages-decisions.html.
 // It builds on accessOnDemand, as built: the company's connections, access per task, standing access, the ask, the credential broker
@@ -108,8 +109,6 @@ diff connectionPackages 'Connection packages: any outside service, without chang
     }
     connectionService -> connectionOutside 'with its own credential, which never reaches CoWork or a sandbox'
 
-    // Standing access: a connection's account-wide resource
-    cowork.connections.access.standing -> cowork.connections.connectionPackages.packageKinds 'does the kind have an account-wide resource?'
   }
 
   views {

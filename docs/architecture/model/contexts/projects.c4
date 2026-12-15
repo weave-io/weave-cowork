@@ -36,7 +36,7 @@ model {
         }
         projectTools = part 'Project tools' {
           #command
-          description "a lead (or an admin) picks resources of the company's tool connections for the project (Linear's Checkout team), read by default, and turns Agents may write on or off: ProjectToolAdded, ProjectToolWritesChanged, ProjectToolRemoved in project-{id}; the same as now records nothing (ProjectTools.cs). A project has no accounts of its own"
+          description "a lead (or an admin) picks resources of the company's tool connections for the project (Linear's Checkout team, or Linear account-wide: what names no team), read by default, and turns Agents may write on or off (never for account-wide: writes there always ask); a server that had projects with tools before account-wide gives each of them account-wide once (migration 039): ProjectToolAdded, ProjectToolWritesChanged, ProjectToolRemoved in project-{id}; the same as now records nothing (ProjectTools.cs). A project has no accounts of its own"
         }
       }
       budgets = part 'Budgets' {
