@@ -158,4 +158,19 @@ public class SaveAutomationTests
 
         Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
     }
+
+    /// <summary>The builder saves back what it read: an automation's view says everything its definition holds (a schedule's days, time and
+    /// zone; an approval's words; a post step's channel and whose answer).</summary>
+    [Fact]
+    public async Task Save_WhatTheViewSays_KeepsTheDefinitionAsItWas()
+    {
+        await using var w = await AutomationsWorld.CheckoutApp();
+        var digest = await w.RosaTurnsOnTriage(w.Digest("16:00"));
+        var before = w.App.Sql().ExecuteScalar<string>("SELECT definition FROM automations");
+        var view = (await w.Rosa.Http.GetFromJsonAsync<JsonElement>($"/api/projects/{w.Project}/automations/{digest}")).GetProperty("automation");
+
+        (await w.Rosa.Http.PutAsJsonAsync($"/api/projects/{w.Project}/automations/{digest}", view)).EnsureSuccessStatusCode();
+
+        Assert.Equal(before, w.App.Sql().ExecuteScalar<string>("SELECT definition FROM automations"));
+    }
 }

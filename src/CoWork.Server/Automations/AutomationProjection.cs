@@ -15,6 +15,7 @@ public sealed class AutomationProjection : IInlineProjection
         switch (e.Type)
         {
             case "AutomationSaved":
+            case "AutomationDrafted":
             {
                 var id = e.Long("automationId");
                 var version = (int)e.Long("version");
@@ -24,9 +25,12 @@ public sealed class AutomationProjection : IInlineProjection
                 {
                     x.Execute("INSERT INTO members(id, kind, handle, display_name, created_at) VALUES (@id,'automation',@h,@name,@at)",
                         new { id, h = Automations.Handle(id), name = e.Str("name"), at = e.OccurredAt });
-                    x.Execute(@"INSERT INTO automations(member_id, project_id, name, version, definition, channel_id, made_by, made_at, saved_by, saved_at)
-                                VALUES (@id,@p,@name,@version,@def,@channel,@by,@at,@by,@at)",
-                        new { id, p = e.Long("projectId"), name = e.Str("name"), version, def = def.ToJson(), channel, by = e.ActorId ?? 0, at = e.OccurredAt });
+                    // a draft (an agent's) is made by whoever it answers to, drafted by the agent; it is a draft until a lead turns it on
+                    var draft = e.Type == "AutomationDrafted";
+                    x.Execute(@"INSERT INTO automations(member_id, project_id, name, version, state, definition, channel_id, made_by, made_at, saved_by, saved_at, drafted_by, drafted_in)
+                                VALUES (@id,@p,@name,@version,@state,@def,@channel,@by,@at,@by,@at,@drafter,@thread)",
+                        new { id, p = e.Long("projectId"), name = e.Str("name"), version, state = draft ? "draft" : "off", def = def.ToJson(), channel, by = (draft ? e.OnBehalfOf : e.ActorId) ?? 0, at = e.OccurredAt,
+                              drafter = draft ? e.ActorId : null, thread = e.LongOrNull("threadId") });
                 }
                 else
                 {

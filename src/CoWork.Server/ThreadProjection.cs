@@ -35,7 +35,7 @@ public sealed class ThreadProjection : IInlineProjection
                 x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position, client_id) VALUES (@id,@ch,@t,@by,@body,'text',@meta,@at,@pos,@client)",
                     new { id = e.Long("postId"), ch = e.Long("channelId"), t = thread, by = e.ActorId, body = e.Str("body"), meta, at = e.OccurredAt, pos = e.Position, client = e.Str("clientId") });
                 if (thread is not null) Restore(x, thread.Value);
-                if (thread is not null && !e.Data.TryGetProperty("run", out _)) x.Execute("UPDATE threads SET agent_chain=@chain WHERE root_id=@thread", new { thread, chain = e.LongOrNull("agentChain") ?? 0 });      // a person spoke: the agent-to-agent count starts again (an imported thread says where it stood)
+                if (thread is not null && !e.Data.TryGetProperty("run", out _) && !(e.Data.TryGetProperty("automation", out var byAutomation) && byAutomation.ValueKind == JsonValueKind.Object)) x.Execute("UPDATE threads SET agent_chain=@chain WHERE root_id=@thread", new { thread, chain = e.LongOrNull("agentChain") ?? 0 });      // a person spoke: the agent-to-agent count starts again (an imported thread says where it stood)
                 break;
             }
             // a reaction on a post (an agent's 👀 too): the post changed, so its position moves on and browsers get it again

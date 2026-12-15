@@ -18,6 +18,8 @@ public sealed class AutomationRow
     public long SavedBy { get; set; }
     public long SavedAt { get; set; }
     public int Runs { get; set; }
+    public long? DraftedBy { get; set; }
+    public long? DraftedIn { get; set; }
 
     public bool On => State == "on";
     public AutomationDefinition Parsed => AutomationDefinition.Parse(Definition);
@@ -32,7 +34,7 @@ public sealed class AutomationRow
 public sealed class Automations(Db db, IEventStore store)
 {
     public const int MaxName = 60, MaxContains = 200, MaxInstruction = 4000, MaxSteps = 10;
-    public const string Select = @"SELECT member_id AS Id, project_id, name, version, state, definition, channel_id, made_by, made_at, saved_by, saved_at, runs FROM automations";
+    public const string Select = @"SELECT member_id AS Id, project_id, name, version, state, definition, channel_id, made_by, made_at, saved_by, saved_at, runs, drafted_by, drafted_in FROM automations";
 
     public static string Stream(long id) => $"automation-{id}";
     /// <summary>The handle of an automation's row in members: one no person or agent can have, so no mention can name it.</summary>
@@ -68,6 +70,36 @@ public sealed class Automations(Db db, IEventStore store)
             {
                 automationId = saved, projectId, version, name, trigger = def!.Trigger, steps = def.Steps, whoAnswers = def.WhoAnswers, runsAnHour = def.RunsAnHour,
             }, by)];
+        });
+        return refused is not null ? new(409, refused) : new(200, null, saved);
+    }
+
+    /// <summary>Draft automation: an agent drafts one for the project of the thread it works in (cowork_draft_automation). The same checks as
+    /// Save; it stays a draft, doing nothing, until a lead turns it on. AutomationDrafted, and a card in the thread as the automation.</summary>
+    public Outcome Draft(long projectId, AutomationBody b, long agentId, long threadId, long forPerson)
+    {
+        var (name, def, error) = Checked(projectId, b);
+        if (error is not null) return new(400, error);
+        long saved = 0; string? refused = null;
+        store.Append(d =>
+        {
+            refused = d.Scalar<int>("SELECT COUNT(*) FROM automations WHERE project_id=@projectId AND name=@name COLLATE NOCASE", new { projectId, name }) > 0
+                ? $"There's already an automation called {name} in this project." : null;
+            if (refused is not null) return [];
+            saved = d.NextId("members");
+            var root = d.Query<PostRow>("SELECT * FROM posts WHERE id=@threadId", new { threadId }).Single();
+            var batch = new Batch();
+            var drafted = batch.Add(new NewEvent(Stream(saved), "AutomationDrafted", new
+            {
+                automationId = saved, projectId, version = 1, name, trigger = def!.Trigger, steps = def.Steps, whoAnswers = def.WhoAnswers, runsAnHour = def.RunsAnHour, draftedBy = agentId, threadId,
+            }, agentId, forPerson));
+            // its card in the thread, by the automation (an author that never starts anything)
+            batch.Add(new NewEvent($"thread-{threadId}", "MessagePosted", new
+            {
+                postId = d.NextId("posts"), channelId = root.ChannelId, threadId, body = name, mentions = Array.Empty<string>(),
+                automation = new { id = saved, name, kind = "draft", draftedBy = agentId, projectId },
+            }, saved, forPerson, CausedByIndex: drafted));
+            return batch.Events;
         });
         return refused is not null ? new(409, refused) : new(200, null, saved);
     }
