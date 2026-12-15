@@ -19,6 +19,8 @@ export interface CanvasData {
   /** the version shown was made by a canvas service (forge-service), not a member */
   byService?: string | null
   can: { write: boolean }
+  /** its kind's state is shared: a Yjs document written through the app hub (the Document kind, a package that declares state shared) */
+  shared?: boolean
   /** a frame kind's page, at a signed address on the artifact origin (30 minutes) */
   frame: string | null
   postId: number | null

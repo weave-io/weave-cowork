@@ -5,18 +5,26 @@ import { memberById, store } from '@/store'
 import { resolved } from '@/theme'
 import { loadCanvas, type CanvasData, type CanvasService } from '@/canvases'
 import { pickVersion } from '@/artifacts'
-import { CANVAS_HOST, encodeTheme as encode, frameTheme as theme } from './bridge'
+import { CANVAS_HOST, CANVAS_PRESENCE, encodeTheme as encode, frameTheme as theme } from './bridge'
+import * as Y from 'yjs'
+import { fromBase64, holdDocument, releaseDocument, toBase64, type SharedDocument } from '@/documents'
+import { othersOn } from '@/presence'
+import { avatarColor } from '@/avatarColors'
 
 // A frame kind's view: the package's page in a frame with sandbox="allow-scripts" (no allow-same-origin), from a signed address on the artifact
 // origin served with a CSP sandbox and connect-src 'none', so it reaches nothing but this host. This is the host's end of the canvas SDK: it
 // answers only messages from its own frame, checks each (its type, the patch's shape and size), and acts with the person's own sign-in:
 // connect, write (PATCH /api/canvases/{id}/state against the version the frame read), reply (into the ask box below; the person sends it)
 // and attention (a dot on the tab). Theme colours go in the address's fragment before the first paint, and as a message when they change.
+// A kind whose state is shared gets it as a Yjs document's updates instead, and every kind gets presence: the frame says where its person is,
+// and hears where everyone else on the canvas is (writing together, decision 9).
 // A service kind's frame is drawn the same way; while its canvas service is away, a band over it says so, and it shows its last state, dimmed.
 const props = defineProps<{ canvas: CanvasData; label: string; waiting?: CanvasService | null }>()
 const host = inject(CANVAS_HOST, null)
 const frame = ref<HTMLIFrameElement | null>(null)
 const MAX_PATCH = 256 * 1024
+/** the most one shared update or one position may weigh, as the server takes them */
+const MAX_UPDATE = 256 * 1024, MAX_WHERE = 2 * 1024
 
 // the address is fixed for the frame's life: a new signed address (every 20 minutes) or a new state doesn't reload the page
 const src = ref(props.canvas.frame ? `${props.canvas.frame}#theme=${encode(theme())}` : null)
@@ -47,18 +55,70 @@ async function write(id: unknown, patch: unknown, ifVersion: unknown) {
   }
 }
 
+// ---- shared state (decision 9): a kind whose state is shared is a Yjs document. The frame keeps its own copy (it bundles Yjs); this host keeps
+// the canvas's shared document (@/documents, as the Document kind does), relays the frame's updates into it, which sends them to the app hub
+// (Edit), and relays everyone else's (canvas-update) back into the frame. Updates cross postMessage as base64. ----
+const FROM_FRAME = Symbol('frame')
+let shared: SharedDocument | null = null, offShared: (() => void) | null = null
+function whenReady(d: SharedDocument) {
+  return new Promise<void>((resolve, reject) => {
+    if (d.ready) return resolve()
+    const off = d.onChange(() => { if (d.ready) { off(); resolve() } else if (d.error) { off(); reject(new Error(d.error)) } })
+  })
+}
+async function connect(id: unknown) {
+  const c = props.canvas
+  const value: Record<string, unknown> = {
+    input: c.input, state: c.state, version: c.version, me: me.value, theme: theme(), can: c.can,
+    canvas: { id: c.id, kind: c.kind, title: c.title, openedBy: opener.value }, shared: null,
+  }
+  if (c.shared) {
+    try {
+      shared ??= holdDocument(c.id)
+      await whenReady(shared)
+    } catch (e) { return answer(id, false, { error: e instanceof Error ? e.message : 'Couldn\'t open its shared state. Try again.' }) }
+    value.shared = toBase64(Y.encodeStateAsUpdate(shared.doc))
+    if (!offShared) {
+      const relay = (update: Uint8Array, origin: unknown) => { if (origin !== FROM_FRAME) post({ type: 'shared-update', update: toBase64(update) }) }
+      shared.doc.on('update', relay)
+      offShared = () => shared?.doc.off('update', relay)
+    }
+  }
+  answer(id, true, { value })
+  sendPresence()
+}
+function sharedUpdate(update: unknown) {
+  const c = props.canvas
+  if (!shared || !c.can.write || typeof update !== 'string' || update.length > MAX_UPDATE * 4 / 3 + 4) return
+  try { Y.applyUpdate(shared.doc, fromBase64(update), FROM_FRAME) } catch { /* not a Yjs update: dropped */ }
+}
+onBeforeUnmount(() => { offShared?.(); if (shared) releaseDocument(props.canvas.id) })
+
+// ---- presence: where this person is in the page (whatever the page reports: a selected note, a pointer), into the host's presence; and where
+// everyone else on this canvas is, for the page to draw ----
+const presence = inject(CANVAS_PRESENCE, null)
+function where(position: unknown) {
+  if (position != null && (typeof position !== 'object' || JSON.stringify(position).length > MAX_WHERE)) return
+  presence?.report(position == null ? null : { frame: position })
+}
+const others = computed(() => othersOn(props.canvas.threadId, `${props.canvas.kind}:${props.canvas.id}`, store.meId).flatMap(e => {
+  const m = memberById(e.memberId)
+  return m ? [{ id: m.id, handle: m.handle, name: m.displayName, agent: m.kind === 'agent', colour: avatarColor(m.id), position: (e.position as { frame?: unknown } | null)?.frame ?? null }] : []
+}))
+function sendPresence() { post({ type: 'presence', members: others.value }) }
+watch(others, sendPresence, { deep: true })
+onBeforeUnmount(() => presence?.report(null))
+
 function onMessage(e: MessageEvent) {
   if (!frame.value || e.source !== frame.value.contentWindow) return          // only this frame's own messages
   const m = e.data
   if (!m || typeof m !== 'object' || m.cowork !== 'canvas' || m.v !== 1) return
   const c = props.canvas
   switch (m.type) {
-    case 'connect':
-      return answer(m.id, true, { value: {
-        input: c.input, state: c.state, version: c.version, me: me.value, theme: theme(), can: c.can,
-        canvas: { id: c.id, kind: c.kind, title: c.title, openedBy: opener.value },
-      } })
+    case 'connect': return void connect(m.id)
     case 'write': return void write(m.id, m.patch, m.ifVersion)
+    case 'shared-update': return sharedUpdate(m.update)
+    case 'where': return where(m.position)
     case 'reply': if (typeof m.text === 'string' && m.text.trim()) host?.reply(m.text.slice(0, 4000)); return
     case 'attention': host?.attention(m.label == null ? null : String(m.label).slice(0, 80)); return
   }
