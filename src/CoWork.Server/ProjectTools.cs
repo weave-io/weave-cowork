@@ -44,6 +44,15 @@ public static class ProjectTools
     public static NewEvent Added(long project, long connection, Resource r, bool writes, long? by) =>
         new($"project-{project}", "ProjectToolAdded", new { projectId = project, connectionId = connection, resource = r.Id, name = r.Name, key = r.Key, writes }, by);
 
+    /// <summary>Decided 15 December 2026: a server that had projects with tools before account-wide existed gives each of them its connections'
+    /// account-wide resource, read, once, so nothing that worked stops (what names no team was readable then). A lead can remove it.</summary>
+    public static void GiveAccountWideToProjectsWithTools(IEventStore store, ConnectionKinds kinds) => store.Append(d =>
+        d.Query<(long Project, long Connection, string Kind)>(@"SELECT DISTINCT s.project_id, s.connection_id, k.kind FROM standing_tools s JOIN connections k ON k.id=s.connection_id
+                WHERE k.removed_at IS NULL AND NOT EXISTS (SELECT 1 FROM standing_tools w WHERE w.project_id=s.project_id AND w.connection_id=s.connection_id AND w.resource=@wide)
+                ORDER BY s.project_id, s.connection_id", new { wide = Resource.AccountWideId })
+            .Where(x => kinds.Find(x.Kind) is IToolKind { AccountWide: not null })
+            .Select(x => Added(x.Project, x.Connection, Resource.AccountWide, false, null)).ToArray());
+
     public static NewEvent WritesChanged(long project, long connection, string resource, bool writes, long? by) =>
         new($"project-{project}", "ProjectToolWritesChanged", new { projectId = project, connectionId = connection, resource, writes }, by);
 
@@ -66,10 +75,12 @@ public static class ProjectTools
                 tools = Of(c, id).Where(t => live.ContainsKey(t.ConnectionId)).Select(t =>
                 {
                     var kind = kinds.Find(live[t.ConnectionId].Kind);
+                    var wide = t.Resource == Resource.AccountWideId;
                     return new
                     {
                         connectionId = t.ConnectionId, resource = t.Resource, name = t.Name, key = t.ResourceKey, writes = t.Writes == 1,
-                        kind = kind?.Id, kindName = kind?.Name, noun = kind?.ResourceNoun.One, through = $"{Possessive(company)} {kind?.Name}",
+                        kind = kind?.Id, kindName = kind?.Name, noun = wide ? null : kind?.ResourceNoun.One, through = $"{Possessive(company)} {kind?.Name}",
+                        accountWide = wide, says = wide ? (kind as IToolKind)?.AccountWide : null,
                     };
                 }),
             });
@@ -89,7 +100,8 @@ public static class ProjectTools
                 if (kinds.Find(con.Kind) is not IToolKind kind) continue;
                 var (resources, error) = await reach.Get(c, kind, con, ctx.RequestAborted);
                 if (resources is null) { errors.Add($"{kind.Name} · {con.Account}: {error}"); continue; }
-                list.AddRange(resources.Select(r => new { connectionId = con.Id, resource = r.Id, name = r.Name, key = r.Key, noun = kind.ResourceNoun.One,
+                list.AddRange(kind.WithAccountWide(resources).Select(r => new { connectionId = con.Id, resource = r.Id, name = r.Name, key = r.Key,
+                    noun = r.IsAccountWide ? null : kind.ResourceNoun.One, accountWide = r.IsAccountWide, says = r.IsAccountWide ? kind.AccountWide : null,
                     connection = $"{kind.Name} · {con.Account}", kindName = kind.Name, inProject = have.Contains((con.Id, r.Id)) }));
             }
             return Results.Ok(new { tools = list, errors });
@@ -106,7 +118,7 @@ public static class ProjectTools
                 if (ConnectionKinds.Get(c, b.ConnectionId) is not { RemovedAt: null } con || kinds.Find(con.Kind) is not IToolKind kind) return Err(404, "There's no such tool connection.");
                 var (resources, error) = await reach.Get(c, kind, con, ctx.RequestAborted);
                 if (resources is null) return Err(502, $"CoWork couldn't ask {kind.Name} what it reaches: {error}");
-                found = resources.FirstOrDefault(r => r.Id == b.Resource);
+                found = kind.WithAccountWide(resources).FirstOrDefault(r => r.Id == b.Resource);
                 if (found is null) return Err(404, $"{kind.Name} · {con.Account} doesn't reach that {kind.ResourceNoun.One}.");
             }
             store.Append(d => d.Scalar<int>("SELECT COUNT(*) FROM standing_tools WHERE project_id=@id AND connection_id=@c AND resource=@r", new { id, c = b.ConnectionId, r = found.Id }) > 0
@@ -124,6 +136,8 @@ public static class ProjectTools
                 if (!Access.CanSeeProject(c, id, me)) return Err(404, "No such project.");
                 if (!Access.CanEditProject(c, id, me)) return Err(403, "Only the project's leads or an admin can change that.");
             }
+            // decided 15 December 2026: writes to what names no team always ask
+            if (resource == Resource.AccountWideId && b.Writes) return Err(400, "Writes to account-wide always ask, so agents can't be let write there.");
             var found = true;
             store.Append(d =>
             {

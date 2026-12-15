@@ -154,10 +154,11 @@ async function setStart(w: Settings['folders'][number], on: boolean) {
   catch (e) { w.startsThreads = was; error.value = e instanceof ApiError ? e.message : 'Try again.' }
 }
 // the project's tools (Connections): teams a lead picks from the company's tool connections, its standing access for tools. Agents read them
-// without asking, and write without asking only where "Agents may write" is on; anything else is an ask
-interface ProjectTool { connectionId: number; resource: string; name: string; key: string | null; writes: boolean; kind: string | null; kindName: string | null; noun: string | null; through: string }
+// without asking, and write without asking only where "Agents may write" is on; anything else is an ask. A connection's account-wide resource
+// (what names no team: Linear's projects and documents) is picked the same way, read only: writes there always ask (decided 15 December 2026)
+interface ProjectTool { connectionId: number; resource: string; name: string; key: string | null; writes: boolean; kind: string | null; kindName: string | null; noun: string | null; through: string; accountWide: boolean; says: string | null }
 interface ProjectToolsCard { canEdit: boolean; company: string; connections: number; tools: ProjectTool[] }
-interface AvailableTools { tools: { connectionId: number; resource: string; name: string; key: string | null; noun: string; connection: string; kindName: string; inProject: boolean }[]; errors: string[] }
+interface AvailableTools { tools: { connectionId: number; resource: string; name: string; key: string | null; noun: string | null; connection: string; kindName: string; inProject: boolean; accountWide: boolean; says: string | null }[]; errors: string[] }
 const tc = ref<ProjectToolsCard | null>(null), toolPicking = ref(false), availableTools = ref<AvailableTools | null>(null), savedTool = ref<string | null>(null)
 async function loadTools() { try { tc.value = await get(`/projects/${props.projectId}/tools`) } catch { /* the page says why when the project can't load */ } }
 onMounted(loadTools)
@@ -189,7 +190,9 @@ const toolsFoot = computed(() => {
   const writes = !writing.length ? 'A write (a comment, a state change) is an ask to whoever answers for the agent.'
     : writing.length === tools.length ? `Agents write to ${list(writing.map(toolName))} as CoWork without asking.`
     : `Agents write to ${list(writing.map(toolName))} as CoWork without asking; a write anywhere else is an ask to whoever answers for the agent.`
-  return `${tools.length ? writes + ' ' : ''}Anything else in ${possessive.value} connections, an agent asks for.`
+  const nouns = [...new Set(tools.filter(t => !t.accountWide && t.noun).map(t => t.noun as string))]
+  const wide = tools.some(t => t.accountWide) ? ` Account-wide reads cover what names no ${nouns.length ? list(nouns).replace(/ and ([^ ]+)$/, ' or $1') : 'other resource'}; writes there always ask.` : ''
+  return `${tools.length ? writes + wide + ' ' : ''}Anything else in ${possessive.value} connections, an agent asks for.`
 })
 async function removeFolder(w: Settings['folders'][number]) {
   if (!(await confirmAction({ title: `Remove ${w.name}?`, body: 'New threads won’t work on it. Clones and worktrees on machines stay where they are.', confirmLabel: 'Remove', destructive: true }))) return
@@ -288,9 +291,11 @@ async function removeFolder(w: Settings['folders'][number]) {
             <span class="icon"><ListChecks :size="15" /></span>
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-1.5 text-[13.5px]"><b>{{ t.kindName }} · {{ t.name }} {{ t.noun }}</b><span class="pill acc" data-testid="tool-level">{{ t.writes ? 'Read and write' : 'Read' }}</span></div>
-              <p class="m-0 text-xs text-muted">{{ t.through }} · agents {{ t.writes ? 'read and write it' : 'read it' }} without asking, as CoWork</p>
+              <p v-if="t.accountWide" class="m-0 text-xs text-muted" data-testid="tool-says">{{ t.through }} · {{ t.says }} · agents read it without asking, as CoWork</p>
+              <p v-else class="m-0 text-xs text-muted">{{ t.through }} · agents {{ t.writes ? 'read and write it' : 'read it' }} without asking, as CoWork</p>
             </div>
-            <span class="flex shrink-0 items-center gap-2 self-center">
+            <span v-if="t.accountWide" class="shrink-0 self-center text-[12.5px] text-muted" data-testid="writes-always-ask">Writes always ask</span>
+            <span v-else class="flex shrink-0 items-center gap-2 self-center">
               <span v-if="savedTool === toolKey(t)" class="text-[12.5px] text-running-text" data-testid="tool-saved">Saved.</span>
               <span class="text-[12.5px] text-muted max-sm:hidden">Agents may write</span>
               <Switch :model-value="t.writes" :disabled="!tc.canEdit" :aria-label="`Agents may write to ${toolName(t)}`" :title="tc.canEdit ? undefined : 'Only a lead can change this'"
@@ -305,8 +310,8 @@ async function removeFolder(w: Settings['folders'][number]) {
             <template v-else>
               <p v-if="!availableTools.tools.length" class="m-0 text-[13px] text-muted">The company's tool connections reach nothing yet.</p>
               <div v-for="t in availableTools.tools" :key="toolKey(t)" class="flex items-center gap-2 border-t border-border py-1.5 text-[13px]" :data-available-tool="t.key ?? t.name">
-                <ListChecks :size="14" class="shrink-0 text-muted" aria-hidden="true" /><b class="min-w-0 truncate font-medium">{{ t.name }} {{ t.noun }}</b>
-                <span v-if="t.key" class="code">{{ t.key }}</span><span class="truncate text-xs text-muted">{{ t.connection }}</span>
+                <ListChecks :size="14" class="shrink-0 text-muted" aria-hidden="true" /><b class="shrink-0 font-medium">{{ t.accountWide ? 'Account-wide' : `${t.name} ${t.noun ?? ''}` }}</b>
+                <span v-if="t.key" class="code">{{ t.key }}</span><span class="min-w-0 truncate text-xs text-muted" :title="t.says ?? undefined">{{ t.accountWide ? `${t.connection} · ${t.says}` : t.connection }}</span>
                 <span v-if="t.inProject" class="pill ml-auto">In the project</span>
                 <Button v-else size="sm" variant="outline" class="ml-auto h-7" :data-testid="`pick-tool-${t.key ?? t.name}`" @click="pickTool(t)"><Plus :size="13" />Add</Button>
               </div>

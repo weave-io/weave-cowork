@@ -184,7 +184,7 @@ public static class Connections
                     .Where(a => kinds.ForGitHost(a.Host) is { } k && live.Any(l => l.Kind == k.Id && a.Path.StartsWith(l.Account + "/", StringComparison.OrdinalIgnoreCase)))
                     .Select(a => a.Path)
                     .Concat(ProjectTools.Of(c, p.Id).Select(t => (t, kind: live.FirstOrDefault(l => l.Id == t.ConnectionId) is { } l ? kinds.Find(l.Kind) : null))
-                        .Where(x => x.kind is not null).Select(x => $"{ProjectTools.Possessive(x.kind!.Name)} {x.t.Name} {x.kind.ResourceNoun.One}"))
+                        .Where(x => x.kind is IToolKind).Select(x => $"{ProjectTools.Possessive(x.kind!.Name)} {((IToolKind)x.kind).Named(x.t.Resource, x.t.Name)}"))
                     .ToList(),
             })
             .Where(p => p.resources.Count > 0);

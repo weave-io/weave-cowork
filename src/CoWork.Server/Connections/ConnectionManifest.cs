@@ -27,9 +27,11 @@ public sealed record PackageNamedRule(IReadOnlyList<string>? Tools, IReadOnlyLis
 public sealed record PackageResultRule(IReadOnlyList<string> Fields, Regex? Pattern);
 
 /// <summary>A package's one resource kind (Linear's team): its nouns, an example of how an agent names something in one, how the connection's
-/// resources are listed, what a name may match (id, key, name, in that order), and how calls and results name one.</summary>
+/// resources are listed, what a name may match (id, key, name, in that order), and how calls and results name one.
+/// <see cref="AccountWide"/>, when the package declares it, says what the connection's account-wide resource stands for: everything in the
+/// account that names no resource of this kind (Linear's projects and documents).</summary>
 public sealed record PackageResource(string Kind, string One, string Many, string? Example, PackageListRule List, IReadOnlyList<string> MatchedBy,
-    IReadOnlyList<PackageNamedRule> Named, IReadOnlyList<PackageResultRule> InResults, Regex? InText);
+    IReadOnlyList<PackageNamedRule> Named, IReadOnlyList<PackageResultRule> InResults, Regex? InText, string? AccountWide = null);
 
 /// <summary>Where who asked goes in a call people read: the argument it is added to, and, for a call that changes something rather than making
 /// it (it has the <see cref="Editing"/> argument), only when the call sets that argument.</summary>
@@ -191,7 +193,10 @@ public static class ConnectionManifest
                 if (fields.Count == 0) { problems.Add($"\"resources.{kind}.inResults[{i}]\" lists the \"fields\" that name a {one}"); continue; }
                 inResults.Add(new PackageResultRule(fields, Pattern(S(n, "pattern"), $"\"resources.{kind}.inResults[{i}].pattern\"")));
             }
-            resource = new PackageResource(kind, one, many, S(r, "example"), listRule, matchedBy, named, inResults, Pattern(S(r, "inText"), $"\"resources.{kind}.inText\""));
+            var accountWide = m?["resources"]?["accountWide"];
+            if (accountWide is not null && S(accountWide, "says") is null) problems.Add("\"resources.accountWide.says\" says what the account-wide resource stands for: what names no " + one);
+            resource = new PackageResource(kind, one, many, S(r, "example"), listRule, matchedBy, named, inResults, Pattern(S(r, "inText"), $"\"resources.{kind}.inText\""),
+                S(accountWide, "says"));
         }
 
         // writes, who asked, words

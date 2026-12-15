@@ -145,6 +145,7 @@ public class ToolGatewayTests
     {
         var (w, t) = await RosasThread();
         await using var _ = w;
+        (await w.AddAccountWide(w.W.Alex)).EnsureSuccessStatusCode();
 
         var (text, _) = await w.CallTool(t, "list_issues", new { });
 

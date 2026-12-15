@@ -23,7 +23,30 @@ public sealed record ConnectedAccount(string Account, string ExternalId, string?
 
 /// <summary>One thing a connection reaches: for a git host, a repository (<c>lumen-labs/checkout-app</c>) and its default branch; for a tool, one
 /// of its resources (a Linear team: its id, its name, and the <see cref="Key"/> its issue identifiers start with, LUM in LUM-142).</summary>
-public sealed record Resource(string Id, string Name, string? DefaultBranch, bool Private, string? Key = null);
+public sealed record Resource(string Id, string Name, string? DefaultBranch, bool Private, string? Key = null)
+{
+    /// <summary>The id of a tool connection's account-wide resource: everything in its account that names no other resource (Linear's projects
+    /// and documents), when its package declares one. No service gives a resource this id.</summary>
+    public const string AccountWideId = "account-wide";
+    public static readonly Resource AccountWide = new(AccountWideId, "account-wide", null, false);
+    public bool IsAccountWide => Id == AccountWideId;
+}
+
+/// <summary>How people read a tool's resources: "Linear · Checkout team", "Linear · account-wide".</summary>
+public static class ToolResources
+{
+    /// <summary>What <paramref name="kind"/>'s connection reaches, with its account-wide resource last when its package declares one.</summary>
+    public static IReadOnlyList<Resource> WithAccountWide(this IToolKind kind, IReadOnlyList<Resource> reach) =>
+        kind.AccountWide is null || reach.Any(r => r.IsAccountWide) ? reach : [.. reach, Resource.AccountWide];
+
+    /// <summary>"Checkout team", or "account-wide".</summary>
+    public static string Named(this IToolKind kind, string resource, string? name) =>
+        resource == Resource.AccountWideId ? "account-wide" : $"{name ?? resource} {kind.ResourceNoun.One}";
+
+    /// <summary>"the Checkout team", or "what names no team in Linear", for "read …", "write to …".</summary>
+    public static string The(this IToolKind kind, string resource, string? name) =>
+        resource == Resource.AccountWideId ? $"what names no {kind.ResourceNoun.One} in {kind.Name}" : $"the {name ?? resource} {kind.ResourceNoun.One}";
+}
 
 /// <summary>Read or write. Write includes read.</summary>
 public enum AccessLevel { Read, Write }
@@ -71,6 +94,8 @@ public interface IToolKind : IConnectionKind
     Uri McpUrl { get; }
     /// <summary>How an agent names something in one of its resources, for the gateway's instructions ("an issue like LUM-142"), or null.</summary>
     string? Example { get; }
+    /// <summary>What its account-wide resource stands for ("projects, documents …: what names no team"), or null when it has none.</summary>
+    string? AccountWide { get; }
     /// <summary>A token for the connection, as the company (an app acting as itself), for the MCP server's <c>Authorization: Bearer</c>.
     /// <paramref name="renew"/>: the last one was refused, so get a new one.</summary>
     Task<ShortLivedCredential> TokenAsync(KindSetup setup, ConnectionRow connection, bool renew, CancellationToken ct);

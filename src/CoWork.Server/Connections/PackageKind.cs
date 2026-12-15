@@ -40,6 +40,7 @@ public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets sec
     public Uri McpUrl => new(package.Mcp[0].Url);
     /// <summary>How an agent names something in a resource, for the gateway's instructions: "an issue like LUM-142".</summary>
     public string? Example => package.Resource.Example;
+    public string? AccountWide => package.Resource.AccountWide;
 
     public IReadOnlyList<KindField> SetupFields { get; } =
     [

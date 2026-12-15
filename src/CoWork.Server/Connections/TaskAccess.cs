@@ -38,9 +38,10 @@ public sealed class TaskAccess(Db db, IEventStore store, ConnectionKinds kinds, 
         public string Label => Labelled(Kind, Resource.Id, Resource.Name);
     }
 
-    /// <summary>A resource as people read it: a repository by its id, a tool's by its kind and name (Linear · Checkout team).</summary>
+    /// <summary>A resource as people read it: a repository by its id, a tool's by its kind and name (Linear · Checkout team, Linear ·
+    /// account-wide).</summary>
     public static string Labelled(IConnectionKind? kind, string resource, string? name) =>
-        kind is IToolKind && name is not null ? $"{kind.Name} · {name} {kind.ResourceNoun.One}" : resource;
+        kind is IToolKind tool && (name is not null || resource == Resource.AccountWideId) ? $"{kind.Name} · {tool.Named(resource, name)}" : resource;
 
     /// <summary>Which live connection reaches the resource (<c>lumen-labs/checkout-app</c>, or its address), asking each candidate's kind what
     /// it reaches. Null with a reason when none does or one couldn't be asked.</summary>
@@ -84,7 +85,7 @@ public sealed class TaskAccess(Db db, IEventStore store, ConnectionKinds kinds, 
             IReadOnlyList<Resource>? list; string? error;
             using (var c = db.Open()) (list, error) = await reach.Get(c, kind, con, ct);
             if (list is null) return (null, null, $"CoWork couldn't ask {kind.Name} what {con.Account} reaches ({error}).");
-            if (kind.Resolve(named, list) is { } found) return (new Reached(con, kind, found), null, null);
+            if (kind.Resolve(named, kind.WithAccountWide(list)) is { } found) return (new Reached(con, kind, found), null, null);
         }
         return (null, live.Count == 0 ? $"The company has no {kind.Name} connection: an admin connects it in Connections."
             : $"{string.Join(" and ", live.Select(l => $"{l.Account}'s {kind.Name}"))} reaches no {kind.ResourceNoun.One} {named}.", null);
@@ -166,7 +167,7 @@ public sealed class TaskAccess(Db db, IEventStore store, ConnectionKinds kinds, 
                 : ctx.Scalar<int>("SELECT COUNT(*) FROM standing_access WHERE project_id=@project AND host=@host AND resource=@res COLLATE NOCASE", new { project, host = found.Kind.GitHost, res }) > 0);
             if (standing)
             {
-                outcome = new("granted", $"Granted: {level} access to {label} until this task ends, as the project's own {found.Kind.ResourceNoun.One}. {how}", null, con, res);
+                outcome = new("granted", $"Granted: {level} access to {label} until this task ends, as the project's own {(found.Resource.IsAccountWide ? "account-wide access" : found.Kind.ResourceNoun.One)}. {how}", null, con, res);
                 return new[]
                 {
                     requested(con, res),
@@ -177,13 +178,16 @@ public sealed class TaskAccess(Db db, IEventStore store, ConnectionKinds kinds, 
             var handle = Handle(ctx, a);
             var company = ctx.Scalar<string?>("SELECT value FROM settings WHERE key='server_name'") ?? "the company";
             var through = $"{Possessive(company)} {found.Kind.Name}";
+            // an account-wide write always asks: it can't be allowed for the project
+            var forProject = !(found.Resource.IsAccountWide && level == "write");
             var ask = Asks.Ask(ctx, new Ask(t, a, requestId, title ?? $"{handle} wants to {(found.IsTool ? (level == "write" ? "write to" : "read") : level == "write" ? "push to" : "read")} {label}", why,
-                [new("task", "Allow for this task", "allow_once"), new("project", "Allow for the project", "allow_always"), new("deny", "Deny", "reject_once")],
+                forProject ? [new("task", "Allow for this task", "allow_once"), new("project", "Allow for the project", "allow_always"), new("deny", "Deny", "reject_once")]
+                    : [new("task", "Allow for this task", "allow_once"), new("deny", "Deny", "reject_once")],
                 About: "access", LeadsOnly: "project",
                 Details: new Dictionary<string, object?>
                 {
                     ["resource"] = label, ["level"] = level, ["through"] = through, ["requestId"] = requestId,
-                    ["what"] = found.IsTool ? $"the {found.Resource.Name} {found.Kind.ResourceNoun.One}" : null, ["tool"] = found.IsTool,
+                    ["what"] = found.Kind is IToolKind tk ? tk.The(found.Resource.Id, found.Resource.Name) : null, ["tool"] = found.IsTool,
                 }), behalf, turn.Turn);
             var answerer = Name(ctx, Dispatcher.Answerers(ctx, a, t, ctx.Scalar<long>("SELECT owner_id FROM agents WHERE member_id=@a", new { a })).Answerer);
             outcome = new("asking", $"CoWork asked {answerer} for {level} access to {label}; try again once they allow it.", answerer, con, res);
@@ -272,8 +276,9 @@ public sealed class TaskAccess(Db db, IEventStore store, ConnectionKinds kinds, 
                 && ctx.Scalar<long?>("SELECT ch.project_id FROM threads th JOIN channels ch ON ch.id=th.channel_id WHERE th.root_id=@t", new { t = row.ThreadId }) is { } toolProject)
             {
                 var writes = ctx.Scalar<long?>("SELECT writes FROM standing_tools WHERE project_id=@toolProject AND connection_id=@c AND resource=@r", new { toolProject, c = con.Id, r = row.Resource });
-                if (writes is null) evs.Add(ProjectTools.Added(toolProject, con.Id, new Resource(row.Resource, row.ResourceName ?? row.Resource, null, false, row.ResourceKey), row.Level == "write", by));
-                else if (writes == 0 && row.Level == "write") evs.Add(ProjectTools.WritesChanged(toolProject, con.Id, row.Resource, true, by));
+                var mayWrite = row.Level == "write" && row.Resource != Resource.AccountWideId;      // account-wide writes always ask
+                if (writes is null) evs.Add(ProjectTools.Added(toolProject, con.Id, new Resource(row.Resource, row.ResourceName ?? row.Resource, null, false, row.ResourceKey), mayWrite, by));
+                else if (writes == 0 && mayWrite) evs.Add(ProjectTools.WritesChanged(toolProject, con.Id, row.Resource, true, by));
             }
             var how = kind is null || con is null ? "" : " " + HowToUse(ctx, row.ThreadId, row.AgentId, new Reached(con, kind, new Resource(row.Resource, row.ResourceName ?? row.Resource, null, true, row.ResourceKey)), row.Behalf);
             evs.Add(deliver($"{who} allowed {row.Level} access to {label} {(scope == "project" ? "for the project" : "for this task")}. Try again.{how}"));

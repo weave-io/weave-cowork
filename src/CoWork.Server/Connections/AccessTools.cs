@@ -28,14 +28,14 @@ public sealed class AccessTools(Db db, ConnectionKinds kinds, ConnectionReach re
         {
             ["name"] = RequestTool,
             ["description"] = "Ask for access to a repository for this task: read to clone and fetch, write to push your branch; or to a team in an outside tool, " +
-                "as <tool>:<team> (linear:PAY): read, or write to comment and change issues. The project's own repositories are granted at once; anything else " +
+                "as <tool>:<team> (linear:PAY), or <tool>:account-wide for what names no team: read, or write to comment and change issues. The project's own repositories are granted at once; anything else " +
                 "asks whoever answers for you, and you get a message when they answer. A tool call that needs access asks by itself too. Access lasts until this thread is resolved.",
             ["inputSchema"] = new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["resource"] = new JsonObject { ["type"] = "string", ["description"] = "The repository: owner/name, like lumen-labs/checkout-app, or its address; or a tool's team as <tool>:<team>, like linear:PAY." },
+                    ["resource"] = new JsonObject { ["type"] = "string", ["description"] = "The repository: owner/name, like lumen-labs/checkout-app, or its address; or a tool's team as <tool>:<team>, like linear:PAY, or <tool>:account-wide for what names no team." },
                     ["level"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("read", "write"), ["description"] = "read (clone, fetch) or write (push your branch)." },
                     ["why"] = new JsonObject { ["type"] = "string", ["description"] = "Why this task needs it, in a sentence: whoever answers reads it." },
                 },
@@ -88,7 +88,7 @@ public sealed class AccessTools(Db db, ConnectionKinds kinds, ConnectionReach re
             IReadOnlyList<Resource>? list; string? error;
             using (var c = db.Open()) (list, error) = await reach.Get(c, kind, con, ct);
             if (list is null) { sb.Line($"{con.Account} on {kind.Name}: couldn't ask what it reaches ({error})"); continue; }
-            foreach (var r in list.Where(r => query.Length == 0 || r.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || string.Equals(r.Key, query, StringComparison.OrdinalIgnoreCase)))
+            foreach (var r in kind.WithAccountWide(list).Where(r => query.Length == 0 || r.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || string.Equals(r.Key, query, StringComparison.OrdinalIgnoreCase)))
             {
                 count++;
                 var has = mine.Where(m => m.ConnectionId == con.Id && m.Resource == r.Id).ToList();
@@ -96,8 +96,8 @@ public sealed class AccessTools(Db db, ConnectionKinds kinds, ConnectionReach re
                 var state = has.FirstOrDefault(m => m.State == "granted") is { } g ? $"granted: {g.Level}, until this task ends"
                     : has.FirstOrDefault(m => m.State == "asking") is { } w ? $"{w.Level}: asked, waiting for an answer"
                     : own is not null ? (own.Writes == 1 ? "the project's own: read and write without asking" : "the project's own: read without asking; a write asks")
-                    : $"ask for it by using it, or with cowork_request_access (resource {kind.Id}:{r.Key ?? r.Name})";
-                sb.Line($"- {kind.Name} · {r.Name} {kind.ResourceNoun.One}{(r.Key is { } k ? $" ({k})" : "")}: {state}");
+                    : $"ask for it by using it, or with cowork_request_access (resource {kind.Id}:{(r.IsAccountWide ? r.Id : r.Key ?? r.Name)})";
+                sb.Line($"- {kind.Name} · {kind.Named(r.Id, r.Name)}{(r.Key is { } k ? $" ({k})" : r.IsAccountWide ? $" ({kind.AccountWide})" : "")}: {state}");
             }
         }
         if (count == 0 && sb.Length == 0)

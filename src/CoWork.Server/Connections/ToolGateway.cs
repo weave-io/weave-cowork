@@ -129,7 +129,9 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
         $"{kind.Name}'s tools, through CoWork and as CoWork (the company's app): you hold no token and need none. The project's own {kind.ResourceNoun.Many} " +
         $"you read without asking; a write, or any other {kind.ResourceNoun.One}, asks whoever answers for you, and the call fails until they allow it: then end " +
         $"your turn, and you get a message when they answer. Name what you work on by its identifier{(kind.Example is { } e ? $" ({e})" : "")} or its " +
-        $"{kind.ResourceNoun.One}, so CoWork can check it. CoWork adds a line saying who asked to what you write.";
+        $"{kind.ResourceNoun.One}, so CoWork can check it." +
+        (kind.AccountWide is { } wide ? $" A call that names no {kind.ResourceNoun.One} is about {kind.Name}'s account-wide resource ({wide}): the project may read it, and writes there always ask." : "") +
+        " CoWork adds a line saying who asked to what you write.";
 
     static JsonObject ToolError(string text) => new() { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }), ["isError"] = true };
 
@@ -157,6 +159,7 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
         IReadOnlyList<Resource>? reachable; string? error;
         using (var c = db.Open()) (reachable, error) = await reach.Get(c, kind, con, ct);
         if (reachable is null) return Refuse($"CoWork couldn't ask {kind.Name} which {kind.ResourceNoun.Many} it reaches ({error}). Try again in a minute.");
+        reachable = kind.WithAccountWide(reachable);
 
         // the teams the call names: each one the connection reaches, and this task's access to it
         var teams = new List<Resource>();
@@ -165,6 +168,8 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
             if (kind.Resolve(named, reachable) is { } r) { if (!teams.Contains(r)) teams.Add(r); continue; }
             return Refuse($"{through} reaches no {kind.ResourceNoun.One} {named}, so nothing can reach it and CoWork didn't ask for it.");
         }
+        // a call that names no team, and nothing CoWork can't place, is about the connection's account-wide resource (its projects, documents …)
+        if (teams.Count == 0 && !scope.Unclear && kind.AccountWide is not null) teams.Add(Resource.AccountWide);
         if (scope.Writes && (teams.Count == 0 || scope.Unclear))
             return Refuse($"CoWork can't tell which {kind.Name} {kind.ResourceNoun.One} this would write to, so it didn't send it. Name the {kind.ResourceNoun.One}, " +
                 $"or what you change by its identifier{(kind.Example is { } e ? $" ({e})" : "")}, so CoWork can check this task's access to it.", teams);
@@ -197,8 +202,8 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
                 var shown = kind.Filter((string?)item["text"] ?? "", reachable, id => May(task, con.Id, id, "read"));
                 if (shown.RefusedFor.Count > 0 && reachable.FirstOrDefault(r => r.Id == shown.RefusedFor[0]) is { } other)
                 {
-                    var outcome = access.RequestForCall(task.ThreadId, task.AgentId, new TaskAccess.Reached(con, kind, other), "read", "", $"{handle} wants to read the {other.Name} {kind.ResourceNoun.One} in {kind.Name}");
-                    var said = $"That is in {kind.Name}'s {other.Name} {kind.ResourceNoun.One}, which this task can't read. ";
+                    var outcome = access.RequestForCall(task.ThreadId, task.AgentId, new TaskAccess.Reached(con, kind, other), "read", "", $"{handle} wants to read {kind.The(other.Id, other.Name)} in {kind.Name}");
+                    var said = $"That is in {kind.Name}'s {kind.Named(other.Id, other.Name)}, which this task can't read. ";
                     return Refuse(said + (outcome.State == "asking" ? outcome.Text + " End your turn now rather than waiting: you get a message when they answer." : outcome.Text),
                         [.. teams, other], outcome.State == "asking" ? "asked" : "refused");
                 }
