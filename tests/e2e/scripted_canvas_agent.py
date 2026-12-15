@@ -127,6 +127,49 @@ def show_document(turn):
                "| Case | Lines | Off by |\n|------|-------|--------|\n| Full refund | 3 | €0.00 |\n| Partial refund | 2 of 3 | €0.01 |\n")
     turn.show("reviews/tax/review.md", "Review of src/tax.ts", "The review is beside the thread.")
 
+SPEC = """# Split payments
+
+Lumen Labs · checkout-app · draft
+
+## Summary
+
+Let a buyer pay for one order with two cards, choosing how much goes on each. It replaces the "use another card" retry we show today when the first card is declined for the full amount, which loses about one order in forty at checkout.
+
+## Who pays what
+
+On the payment step, "Split between two cards" opens a second card form under the first. The buyer types the amount for the first card; the second takes the rest.
+
+Both cards are checked before we show the split as possible: a card that can't take its share says so beside its form, not after the buyer presses Pay.
+
+## Rounding
+
+Shares are in the order's currency, to its smallest unit. A share of a third of 10.00 is 3.33, so one cent has to go somewhere: it goes on the first card, and the receipt shows both shares exactly.
+
+## Refunds
+
+A refund goes back to the cards in the same proportions, newest card first when the amount doesn't split evenly. A partial refund of one line never touches the other card when one card can take it alone.
+
+## Edge cases
+
+- One card expires between the check and the charge.
+- The second card is declined after the first was charged: we release the first and say so.
+- The buyer changes the cart while the split form is open.
+
+## Rollout
+
+Behind the `split-payments` flag, for Lumen Labs staff first, then five percent of buyers in the EU for two weeks, then everyone.
+
+## Open questions
+
+- Do we let a gift card be one of the two?
+- Who answers the support tickets in the first week?
+"""
+
+@scenario("show-spec")
+def show_spec(turn):
+    turn.write("specs/split-payments.md", SPEC)
+    turn.show("specs/split-payments.md", "Split payments spec", "The spec is beside the thread.")
+
 @scenario("show-table")
 def show_table(turn):
     turn.write("data/refunds.csv", "order,customer,amount,tax\nLL-1042,Rosa Delgado,€48.00,€8.33\nLL-1043,Sam Okafor,€12.50,€2.17\n"
