@@ -55,6 +55,7 @@ describe('Settings addresses', () => {
   it.each([
     ['/settings/where-agents-run', { section: 'where-agents-run', projectId: null }],
     ['/settings/projects/3', { section: 'project', projectId: 3 }],
+    ['/settings/agents/reviewer', { section: 'agent', projectId: null, agentHandle: 'reviewer' }],
     ['/settings', { section: null, projectId: null }],
     ['/settings/', { section: null, projectId: null }],
     ['/settings/nothing-here', { section: null, projectId: null }],

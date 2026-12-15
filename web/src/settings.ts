@@ -63,20 +63,28 @@ export function settingsGroups(w: WhoAndWhat): SettingsGroup[] {
 export const projectSettingsPath = (id: number) => `/settings/projects/${id}`
 
 export interface SettingsPlace {
-  /** null: the list on its own (a phone's first step) */
-  section: SettingsSection | 'project' | null
+  /** null: the list on its own (a phone's first step); `agent`: one agent's page, under Agents */
+  section: SettingsSection | 'project' | 'agent' | null
   projectId: number | null
+  /** the agent's handle, on its page */
+  agentHandle?: string
 }
+
+/** An agent's page (slice 2): what it may do, where it runs, who it is and its activity. */
+export const agentSettingsPath = (handle: string) => `/settings/agents/${encodeURIComponent(handle)}`
 
 const SECTIONS: readonly string[] = ['profile', 'agents', 'where-agents-run', 'models', 'new-project', 'people', 'services', 'connections', 'canvas-packages', 'general', 'emoji', 'updates', 'audit']
 
-/** Where a path is in Settings: /settings, /settings/<section>, /settings/projects/<id>; null when it isn't Settings. An unknown section is the list. */
+/** Where a path is in Settings: /settings, /settings/<section>, /settings/projects/<id>, /settings/agents/<handle>; null when it isn't Settings. An
+ *  unknown section is the list. */
 export function parseSettingsPath(path: string): SettingsPlace | null {
   const m = /^\/settings(?:\/(.*?))?\/?$/.exec(path)
   if (!m) return null
   const rest = m[1] ?? ''
   const project = /^projects\/(\d+)$/.exec(rest)
   if (project) return { section: 'project', projectId: Number(project[1]) }
+  const agent = /^agents\/([^/]+)$/.exec(rest)
+  if (agent) return { section: 'agent', projectId: null, agentHandle: decodeURIComponent(agent[1]) }
   return { section: SECTIONS.includes(rest) ? rest as SettingsSection : null, projectId: null }
 }
 
