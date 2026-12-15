@@ -87,3 +87,13 @@ describe('an automation with an approval in one sentence', () => {
     })).toBe("Every Friday at 16:00, then give the work to scribe, Rosa approves and post scribe's answer in #general.")
   })
 })
+
+describe("a form's automation in one sentence", () => {
+  it('names the form and its channel', () => {
+    expect(sentence({
+      trigger: { kind: 'form', channelId: 3, channel: 'checkout-app', author: { kind: 'anyone', id: null, name: null }, contains: null, notAReply: false, groupBy: null, windowMinutes: 30,
+        form: { title: 'Report a checkout bug', questions: [{ label: 'What happened', long: true, required: true }] } },
+      steps: [{ kind: 'giveWork', agentId: 7, agent: 'fixer', instruction: 'Reproduce it.' }],
+    })).toBe('When someone fills in the form “Report a checkout bug” in #checkout-app, then give the work to fixer.')
+  })
+})

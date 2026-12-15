@@ -71,5 +71,6 @@ model {
   cowork.automations.startRun -[crossing]-> cowork.projects.projectList.roles 'reads project_members: is who answers still in the project, and its leads'
   // Automations (slice 3): the Post step writes Conversation's MessagePosted itself (as the automation, or as the agent via it), and an approval's card is a post AutomationProjection inserts
   cowork.automations.runSteps -[crossing]-> cowork.conversation.posts "writes MessagePosted for a Post step, as the automation or as an agent via it (the agent didn't call Post); reads the agent's last answer from posts and AgentReplied"
+  cowork.automations.forms -[crossing]-> cowork.conversation.posts "Fill in form writes Conversation's MessagePosted (as the person, with the answers) itself, not through Post"
   cowork.automations.approvals -[crossing]-> cowork.conversation.threads.threadProjection "AutomationProjection inserts an approval's card into posts, and updates its meta when it's answered"
 }

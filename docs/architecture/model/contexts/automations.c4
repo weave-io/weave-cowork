@@ -1,6 +1,6 @@
 // Automations: work that starts without a mention (ideas/automations, agreed 15 December 2026). A lead's automation is the event model's
 // automation, made on screen: its trigger and conditions define its to-do view, its steps are the commands it sends. Built so far: slice 1,
-// channel triggers and Give work; slice 2, runs, grouping and limits; and slice 3, schedules, approvals, the Post step and agents' drafts; slice 4, webhooks in and out
+// channel triggers and Give work; slice 2, runs, grouping and limits; and slice 3, schedules, approvals, the Post step and agents' drafts; slice 4, webhooks in and out; slice 6, Try it on past events and forms
 // (src/CoWork.Server/Automations/*.cs). The rest of the planned change is in proposals/automations.c4.
 
 model {
@@ -53,6 +53,14 @@ model {
       hooksOut = part 'Outgoing webhooks' {
         #automation
         description 'Send webhook (a run step, AutomationRuns.Webhook): POST to an address on the admins’ allowed hosts (WebhookHostsChanged), signed with the automation’s signing secret, the same webhook-id on every try, never following a redirect; 3 tries over 30 minutes (WebhookSent, WebhookFailed), then StepFailed and RunFailed; Try again (leads: StepRetried) sends it once more. “When the thread is resolved”: not before'
+      }
+      forms = part 'Forms' {
+        #command
+        description 'Fill in form (Forms.cs, POST /api/automations/{id}/form): a form is an automation’s trigger, its title and questions in a channel, in that channel’s composer under + while it’s on. The answers post as the person (MessagePosted with the form’s answers) and FormFilledIn; that post is the work. “Whoever caused it, when it’s a person” answers its agents’ asks'
+      }
+      replay = part 'Try it on past events' {
+        #projection
+        description 'the to-do view built over the last 14 days of stored events, in memory, with Start runs’ rules (the loop guard, grouping, the hourly limit), for an automation that may not be saved (AutomationReplay.cs, POST …/automations/replay); it reads, sends nothing and records nothing'
       }
       runSteps = part 'Run steps' {
         #automation
@@ -119,4 +127,9 @@ model {
   cowork.automations.automationsApi -> cowork.automations.runs 'Try again'
   cowork.automations.runs -> cowork.events 'StepRetried'
   cowork.automations.automationList -> cowork.events 'WebhookSecretChanged, WebhookHostsChanged'
+  cowork.automations.automationsApi -> cowork.automations.replay 'try it on past events'
+  cowork.automations.replay -> cowork.events 'reads the last 14 days'
+  cowork.web.conversationScreens -> cowork.automations.forms 'Fill in form'
+  cowork.automations.forms -> cowork.events 'MessagePosted (as the person), FormFilledIn'
+  cowork.events.inlineProjections -> cowork.automations.toDo 'FormFilledIn'
 }

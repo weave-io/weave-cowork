@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { ClipboardList } from 'lucide-vue-next'
+import FormDialog from './automations/FormDialog.vue'
+import type { AutomationAuthor } from '../automations'
 import { ArrowUp, Clock, Plus, FileText, X, Bold, Italic, Strikethrough, Code, SquareCode, Link, List, Type } from 'lucide-vue-next'
 import { upload } from '../api'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -15,6 +18,9 @@ import { sending } from '../sending'
 const props = defineProps<{ placeholder: string; busy?: boolean; channelId?: number | null; threadId?: number | null }>()
 const emit = defineEmits<{ send: [text: string, fileIds: string[]] }>()
 const text = ref('')
+// the forms in this channel (a top-level composer only): each an automation that's on, whose trigger is a form here
+const forms = computed(() => props.threadId == null ? store.automations.filter(a => a.state === 'on' && a.form && a.channelId === props.channelId) : [])
+const filling = ref<AutomationAuthor | null>(null)
 const el = ref<HTMLTextAreaElement | null>(null)
 const pick = ref(0)
 
@@ -130,7 +136,17 @@ const sendAtCustom = () => { const at = new Date(custom.value).getTime(); if (at
     </div>
     <div class="flex min-h-11 items-end gap-2 py-[7px] pr-2 pl-2">
       <input ref="picker" type="file" multiple class="hidden" data-testid="composer-file-input" @change="pickFiles" />
-      <Button v-if="channelId != null" variant="toolbar-icon" size="icon-sm" class="size-7 rounded-full" aria-label="Add a file" title="Add a file (25 MB at most)" data-testid="composer-attach" @click="picker?.click()"><Plus :size="15" /></Button>
+      <!-- + adds a file; in a channel with forms (Automations) it's a menu: a file, or one of its forms -->
+      <DropdownMenu v-if="channelId != null && forms.length">
+        <DropdownMenuTrigger as-child><Button variant="toolbar-icon" size="icon-sm" class="size-7 rounded-full" aria-label="Add" title="Add a file or fill in a form" data-testid="composer-plus"><Plus :size="15" /></Button></DropdownMenuTrigger>
+        <DropdownMenuContent align="start" class="w-64">
+          <DropdownMenuItem data-testid="composer-attach" @select="picker?.click()"><FileText />Add a file</DropdownMenuItem>
+          <DropdownMenuSeparator /><DropdownMenuLabel class="text-[12px] text-muted">Forms</DropdownMenuLabel>
+          <DropdownMenuItem v-for="f in forms" :key="f.id" :data-form="f.form!.title" @select="filling = f"><ClipboardList />{{ f.form!.title }}</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Button v-else-if="channelId != null" variant="toolbar-icon" size="icon-sm" class="size-7 rounded-full" aria-label="Add a file" title="Add a file (25 MB at most)" data-testid="composer-attach" @click="picker?.click()"><Plus :size="15" /></Button>
+      <FormDialog v-if="filling" :form="filling" @close="filling = null" />
       <textarea ref="el" v-model="text" rows="1" :placeholder="placeholder" aria-label="Message" data-testid="composer"
         class="max-h-40 min-h-[24px] flex-1 resize-none border-0 bg-transparent py-[3px] text-sm text-text outline-none placeholder:text-muted" style="field-sizing: content" @keydown="onKey" />
       <Button variant="toolbar-icon" size="icon-sm" class="size-7 rounded-full max-sm:hidden" :class="formatting && 'text-text'" aria-label="Formatting" title="Formatting" :aria-pressed="formatting" data-testid="composer-format" @click="formatting = !formatting"><Type :size="14" /></Button>
