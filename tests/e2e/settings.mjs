@@ -4,12 +4,15 @@
 // from connecting a service land in Settings. Rosa, who isn't an admin, sees only what she could open before. On a phone, the list comes first,
 // then a page with a back button. An agent's page (slice 2): Alex opens @reviewer, a team agent, from Agents, enables it in Checkout app and
 // reads what it may do there; Rosa, who leads Docs site, sees @reviewer's card for Checkout app but can't enable Alex's agent in Docs site, and
-// enables Rosa's own @scribe there. No runner (scribe's stand-in only enrols). Screenshots, dark and light and on a phone, to docs/screens/settings/
+// enables Rosa's own @scribe there. New agent, guided (slice 3): with no pool and no model provider, Alex adds a pool (a real one connects), a
+// model provider (a stand-in checks out) and enables @reviewer in Checkout app without leaving it; Rosa's @scribe can't be a team agent and can't
+// be enabled in Checkout app, which Alex leads. No runner (scribe's stand-in only enrols). Screenshots, dark and light and on a phone, to docs/screens/settings/
 // (SHOTS_DIR changes where).
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/settings.mjs     # PORT defaults to 5883
-import { launch, person, expect, ok, setUp, ssoJoin, openSettings, leaveSettings, openAgent, setModels } from '../live/lib.mjs'
+import { launch, person, expect, ok, setUp, ssoJoin, openSettings, leaveSettings, openAgent, newAgent } from '../live/lib.mjs'
 import { scratch } from './scratch.mjs'
 import { mkdirSync } from 'node:fs'
+import { createServer } from 'node:http'
 
 const SHOTS = process.env.SHOTS_DIR ? process.env.SHOTS_DIR.replace(/\/?$/, '/') : new URL('../../docs/screens/settings/', import.meta.url).pathname
 mkdirSync(SHOTS, { recursive: true })
@@ -23,6 +26,20 @@ const api = (p, method, url, body) => p.evaluate(async ([m, u, b]) => {
 async function theme(p, id) {
   await p.evaluate(t => localStorage.setItem('weave:theme', t), id)
   await p.reload(); await p.waitForSelector('[data-testid=settings-nav], [data-testid=settings-page], [data-testid=composer]')
+}
+/** A theme without reloading (New agent's draft lives in the page), then a screenshot in each. */
+const flip = (p, t) => p.evaluate(t => { localStorage.setItem('weave:theme', t); document.documentElement.dataset.theme = t; document.documentElement.style.colorScheme = t }, t)
+async function shots(p, name) { for (const t of ['dark', 'light']) { await flip(p, t); await shot(p, `${name}-${t}`) } await flip(p, 'dark') }
+/** A stand-in for an Anthropic-compatible model provider, as a check of it sees one: it lists two models and answers a message. */
+function aStandInProvider() {
+  const seen = { messages: 0, url: '' }
+  const srv = createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json')
+    if (req.url.startsWith('/v1/models')) return res.end(JSON.stringify({ data: [{ id: 'claude-sonnet-4.5' }, { id: 'claude-haiku-4.5' }] }))
+    if (req.url.startsWith('/v1/messages')) { seen.messages++; return res.end(JSON.stringify({ id: 'msg_1', type: 'message', role: 'assistant', content: [{ type: 'text', text: 'hi' }] })) }
+    res.statusCode = 404; res.end('{}')
+  })
+  return new Promise(ok => srv.listen(0, '127.0.0.1', () => { seen.url = `http://127.0.0.1:${srv.address().port}`; srv.unref(); ok(seen) }))
 }
 async function shot(p, name) {
   await p.mouse.move(1, 1); await p.evaluate(() => document.activeElement?.blur())
@@ -140,28 +157,69 @@ try {
   ok('Rosa, at Audit’s address, is told only admins see it')
   await openSettings(r, 'agents'); await shot(r, 'rosa-agents-dark')
 
-  // --- 10. an agent's page: what it may do, project by project ---
-  await setModels(a)
-  const reviewer = await api(a, 'POST', '/agents', { handle: 'reviewer', about: 'Reviews pull requests for the checkout app', instructions: 'You review code. Be concise, and say what you checked.',
-    harnessCommand: 'opencode acp', placement: 'pool', image: 'cowork-sandbox-opencode:2.4.1', model: 'claude-haiku-4.5' })
+  // --- 10. New agent, guided (slice 3): on a server with no pool and no model provider, Alex makes the team agent @reviewer without leaving it ---
+  const provider = await aStandInProvider()
   const docs = await api(r, 'POST', '/projects', { name: 'Docs site', about: 'The public docs', memberIds: [] })
-  const scribeCode = (await api(r, 'POST', '/agents', { handle: 'scribe', about: 'Keeps notes from my threads', instructions: 'Keep short notes.', harnessCommand: 'opencode acp', agentFolder: '/home/rosa/notes' })).body.code
-  const enrolled = await fetch(`${cw.BASE}/api/runner/enrol`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: scribeCode, host: 'rosa-laptop' }) })
-  expect(reviewer.status === 200 && docs.status === 200 && enrolled.ok, `Alex made the team agent @reviewer, Rosa made Docs site (Rosa leads it) and Rosa's own @scribe on rosa-laptop`)
-  await openAgent(a, 'reviewer')
-  expect(path(a) === '/settings/agents/reviewer' && await a.getAttribute('[data-testid=settings-nav] [data-section=agents]', 'aria-current') === 'page'
-    && clean(await a.textContent('[data-testid=agent-kind]')).startsWith('Team agent · Reviews pull requests for the checkout app'),
-    'Alex opens @reviewer from Agents: its page, under Agents, says it’s a team agent and what it’s for')
+  expect(docs.status === 200 && cw.sql('select count(*) from model_providers')[0][0] === 0 && cw.sql('select count(*) from pools where enrolled_at is not null')[0][0] === 0,
+    'Rosa made Docs site (Rosa leads it); the server has no pool connected and no model provider')
+  await newAgent(a, {
+    kind: 'team', handle: 'reviewer', about: 'Reviews pull requests for the checkout app', instructions: 'You review code. Be concise, and say what you checked.',
+    provider: 'Lumen proxy', model: 'claude-sonnet-4.5', projects: ['Checkout app'], stay: true,
+    async onStep(step) {
+      if (step === 'Kind') {
+        expect(path(a) === '/settings/agents/new' && await a.getAttribute('[data-testid=settings-nav] [data-section=agents]', 'aria-current') === 'page'
+          && clean(await a.textContent('[data-testid=settings-page-title]')) === 'New agent', 'Settings › Agents › New agent opens New agent at /settings/agents/new, under Agents')
+        await a.click('[data-testid=new-agent] [data-kind=team]'); await shots(a, 'new-agent-kind')
+      }
+      if (step === 'Where it runs') {
+        await a.keyboard.press('Escape')
+        expect(path(a) === '/settings/agents/new' && await a.$('[data-testid=no-pool]') !== null, 'with a name typed, Escape keeps the draft; Where it runs says there’s no pool yet')
+        expect(clean(await a.textContent('[data-testid=new-agent-summary] [data-line=runs]')).includes('Needs a pool') && await a.$('[data-testid=still-needed] [data-fix="Where it runs"]') !== null,
+          'the summary, “How @reviewer will work”, has the pool, the models and a project in amber, each a link to its step')
+        await a.click('[data-testid=add-pool]')
+        const command = clean(await a.textContent('[data-testid=pool-command]'))
+        await shots(a, 'new-agent-add-pool')
+        cw.startPool([...command.split(' ').slice(1), '--host', 'build-02'])
+        await a.waitForSelector('[data-testid=pool-connected]', { timeout: 60000 }); await a.waitForSelector('[data-testid=pools-online]')
+        expect(path(a) === '/settings/agents/new' && clean(await a.textContent('[data-testid=new-agent-summary] h5')) === 'How @reviewer will work', 'Add a pool, inside New agent: the command, then waiting until the pool connects; it connects, and the draft is still there')
+        expect(clean(await a.textContent('[data-testid=new-agent-summary] [data-line=runs] .v')).startsWith('A fresh sandbox per thread, on pool-'), 'the summary now says where it runs')
+      }
+      if (step === 'Models') {
+        await a.waitForSelector('[data-testid=no-provider]'); await a.click('[data-testid=add-provider]')
+        await a.click('[data-testid=inline-provider] [data-kind=anthropic-compatible]')
+        await a.fill('[name=providerName]', 'Lumen proxy'); await a.fill('[name=providerUrl]', provider.url); await a.fill('[name=providerKey]', 'sk-lumen-test')
+        await shots(a, 'new-agent-add-provider')
+        await a.click('[data-testid=check-and-add-provider]')
+        await a.waitForSelector('[role=radio][data-provider="Lumen proxy"][aria-checked=true]')
+        expect(cw.sql('select name from model_providers')[0]?.[0] === 'Lumen proxy' && provider.messages > 0,
+          'Add a model provider, inside New agent: it checks it (one message to the stand-in), adds it and picks it')
+      }
+      if (step === 'What it may do') {
+        await a.click('[data-project="Checkout app"] [role=switch]'); await a.waitForSelector('[data-project="Checkout app"] [data-perm=budget]')
+        await shots(a, 'new-agent-what-it-may-do')
+      }
+      if (step === 'Review') {
+        await a.waitForSelector('[data-testid=ready-to-create]'); await shots(a, 'new-agent-review')
+      }
+    },
+  })
+  const reviewerId = cw.sql("select id from members where handle='reviewer'")[0][0]
+  expect(cw.sql(`select a.placement, am.model, p.name from agents a join agent_models am on am.agent_id=a.member_id join model_providers p on p.id=am.provider_id where a.member_id=${reviewerId}`)[0]?.join() === 'pool,claude-sonnet-4.5,Lumen proxy'
+    && cw.sql(`select takes_work_from from project_agents where project_id=${projectId} and agent_id=${reviewerId}`)[0]?.[0] === 'members',
+    'Create @reviewer: a team agent with claude-sonnet-4.5 from Lumen proxy, enabled in Checkout app')
+  expect(clean(await a.textContent('[data-testid=agent-ready]')).includes('@reviewer is ready') && clean(await a.textContent('[data-testid=ready-go-channel]')) === 'Go to #checkout-app',
+    '“@reviewer is ready”, with a link to Checkout app’s channel and its page')
+  await shots(a, 'new-agent-ready')
+  await a.click('[data-testid=ready-open-agent]'); await a.waitForURL(u => new URL(u).pathname === '/settings/agents/reviewer')
+  expect(clean(await a.textContent('[data-testid=agent-kind]')).startsWith('Team agent · Reviews pull requests for the checkout app'), 'Open its page: @reviewer’s page, under Agents')
   const tabs = await a.$$eval('[role=tablist] [role=tab]', els => els.map(e => e.textContent.trim()))
   expect(JSON.stringify(tabs) === JSON.stringify(['What it may do', 'Where it runs', 'Who it is', 'Activity']) && await a.getAttribute('[data-tab=access]', 'aria-selected') === 'true',
     'its tabs: ' + tabs.join(', ') + ', What it may do first')
-  expect(clean(await a.textContent('[data-testid=agent-everywhere] [data-perm=models]')).includes('claude-haiku-4.5') && await a.$('[data-project="Checkout app"][data-enabled=false]') !== null,
-    'an Everywhere card (its model through the gateway), and Checkout app, which it isn’t in yet')
-  await a.click('[data-project="Checkout app"] [data-testid=enable-in-project]')
   await a.waitForSelector('[data-project="Checkout app"][data-enabled=true] [data-testid=boundary]')
   const sees = clean(await a.textContent('[data-project="Checkout app"] [data-line=asks]'))
-  expect(cw.sql(`select takes_work_from from project_agents where project_id=${projectId} and agent_id=${reviewer.body.agentId ?? reviewer.body.id}`)[0]?.[0] === 'members' && sees.startsWith('Whoever started the thread; Alex'),
-    `"Enable in Checkout app" enables it there, and its card says what it may do, from its boundary: asks go to "${sees}"`)
+  expect(clean(await a.textContent('[data-testid=agent-everywhere] [data-perm=models]')).includes('claude-sonnet-4.5') && sees.startsWith('Whoever started the thread; Alex')
+    && await a.$('[data-project="Docs site"][data-enabled=false] [data-testid=enable-in-project]') !== null,
+    `an Everywhere card (its model through the gateway), its card for Checkout app from its boundary (asks go to "${sees}"), and Enable in Docs site`)
   for (const t of ['dark', 'light']) {
     await theme(a, t); await a.waitForSelector('[data-project="Checkout app"] [data-testid=boundary]'); await shot(a, `agent-access-${t}`)
     for (const tab of ['where', 'profile', 'activity']) {
@@ -182,6 +240,22 @@ try {
     'Rosa sees @reviewer in Checkout app, and Docs site without "Enable": a lead adds their own agents, an admin any (and no Remove: it isn’t Rosa’s)')
   await r.click('[role=tablist] [data-tab=profile]'); await r.waitForSelector('[data-testid=agent-profile-readonly]')
   ok('its Who it is is read only for Rosa')
+  // Rosa makes her own @scribe with New agent: a team agent is an admin's; Checkout app, which Alex leads, says so
+  const { command: scribeCommand } = await newAgent(r, {
+    kind: 'personal', handle: 'scribe', about: 'Keeps notes from my threads', instructions: 'Keep short notes.', folder: '/home/rosa/notes', stay: true,
+    async onStep(step) {
+      if (step === 'Kind') expect(clean(await r.textContent('[data-testid=new-agent] [data-kind=team] .who')) === 'Only an admin makes one. Ask Alex.' && await r.getAttribute('[data-kind=team]', 'aria-disabled') === 'true',
+        'for Rosa, a team agent says only an admin makes one: ask Alex')
+      if (step === 'What it may do') {
+        expect(clean(await r.textContent('[data-project="Checkout app"] [data-testid=lead-adds-agents]')) === 'Alex adds agents here' && await r.$('[data-project="Checkout app"] [role=switch]') === null
+          && await r.$('[data-project="Docs site"] [role=switch]') !== null, 'What it may do: Docs site, which Rosa leads, has a switch; Checkout app says “Alex adds agents here”')
+        await shots(r, 'new-agent-personal-what-it-may-do')
+      }
+    },
+  })
+  await r.waitForSelector('[data-testid=connect-runner]'); await shots(r, 'new-agent-connect-runner')
+  const enrolled = await fetch(`${cw.BASE}/api/runner/enrol`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: scribeCommand.split(' ').pop(), host: 'rosa-laptop' }) })
+  expect(enrolled.ok, `Create @scribe: “Connect @scribe” gives the enrol command as before (${scribeCommand.replace(/--code \S+/, '--code …')}), and its code enrols rosa-laptop`)
   await openAgent(r, 'scribe')
   expect(await r.$('[data-project="Checkout app"] [data-testid=enable-in-project]') === null, 'Rosa’s own @scribe can’t be enabled in Checkout app, which Rosa doesn’t lead')
   await r.click('[data-project="Docs site"] [data-testid=enable-in-project]')
@@ -210,6 +284,14 @@ try {
     await openAgent(a, 'reviewer'); await a.waitForSelector('[data-project="Checkout app"] [data-testid=boundary]'); await shot(a, `phone-agent-access-${t}`)
     await a.click('[data-testid=settings-list-back]'); await a.waitForURL(u => new URL(u).pathname === '/settings/agents')
     ok(`on a phone (${t}), an agent's page goes back to Agents`)
+    await a.click('[data-testid=settings-list-back]'); await a.waitForSelector('[data-testid=settings-nav]')
+    // New agent on a phone: the steps scroll sideways, and the summary comes after the step
+    await a.click('[data-testid=settings-nav] [data-section=agents]'); await a.click('[data-testid=settings-new-agent]'); await a.waitForSelector('[data-current=Kind]')
+    await a.click('[data-testid=new-agent] [data-kind=team]'); await shot(a, `phone-new-agent-kind-${t}`)
+    await a.click('[data-testid=new-agent-next]'); await a.fill('[name=handle]', 'triage'); await a.click('[data-testid=new-agent-next]'); await a.waitForSelector('[data-current="Where it runs"]')
+    expect(await a.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `New agent fits a phone (${t}): nothing wider than the screen`)
+    await shot(a, `phone-new-agent-where-${t}`)
+    await a.click('[data-testid=new-agent-cancel]'); await a.waitForURL(u => new URL(u).pathname === '/settings/agents')
     await a.click('[data-testid=settings-list-back]'); await a.waitForSelector('[data-testid=settings-nav]')
     await leaveSettings(a)
   }

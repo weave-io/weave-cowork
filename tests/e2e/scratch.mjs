@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, createWriteStream } from 'node:fs'
 import { SSO_ENV } from '../live/lib.mjs'
 // Settings › <section>, and back out: the live checks' helpers, for the end-to-end checks too
-export { openSettings, leaveSettings, openAgent } from '../live/lib.mjs'
+export { openSettings, leaveSettings, openAgent, newAgent } from '../live/lib.mjs'
 
 export const REPO = new URL('../../', import.meta.url).pathname.replace(/\/$/, '')
 /** Which build to run: COWORK_CONFIGURATION=Release in CI, Debug (`dotnet build`'s default) on the dev machine. */
@@ -66,6 +66,14 @@ export function scratch(name, port) {
         env.PATH = `${DIR}/bin:${process.env.PATH}`
       }
       this.runner = start('runner', [RUNNER, 'connect', BASE, '--code', code, ...(host ? ['--host', host] : [])], env)
+    },
+    /** A real pool (`cowork-runner pool …`, rootless podman under gVisor), with its own config and a short data folder: the sandboxes' sockets live
+     *  under it, and a unix socket's path can't pass 108 characters. `args` are what follows cowork-runner, e.g. Add a pool's command. */
+    startPool(args) {
+      const data = `${homedir()}/.cache/cw-${name}-${PORT}`
+      rmSync(data, { recursive: true, force: true })
+      this.pool = start('pool', [RUNNER, ...args], { ...process.env, COWORK_RUNNER_CONFIG: `${DIR}/pool-config`, COWORK_RUNNER_DATA: data })
+      return this.pool
     },
     /** Stops the runner (SIGTERM to its group, as a person's Ctrl+C), so the server sees it leave. */
     async stopRunner() { await stopGroup(this.runner) },
