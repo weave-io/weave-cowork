@@ -1,0 +1,223 @@
+using System.Collections.Concurrent;
+using Dapper;
+using YDotNet.Document;
+using YDotNet.Document.Transactions;
+
+namespace CoWork.Server;
+
+/// <summary>An edit refused: nothing was relayed or recorded. <see cref="Status"/> is as for a canvas command (404: no such canvas, 400: anything else).</summary>
+public sealed class EditRefusedException(int status, string why) : Exception(why)
+{
+    public int Status { get; } = status;
+}
+
+/// <summary>
+/// Shared state (writing together): the canvases of a shared kind (<see cref="CanvasKindDeclaration.Shared"/>, the Document kind) are Yjs
+/// documents everyone writes in at once. Edit document takes one author's change (a Yjs update), whatever the state, since a CRDT merges it with
+/// everyone else's: it refuses only a canvas that's closed, read only (its package removed) or not shared, and a change too big. Whoever sends it
+/// has been checked (the app hub: the person sees the thread; later the tools, for an agent).
+/// <list type="bullet">
+/// <item>It is merged at once into the canvas's live document, kept in memory while anyone edits it, and relayed at once to everyone who sees the
+/// thread but the connection it came from (<c>canvas-update</c> on the app hub).</item>
+/// <item>It is recorded in batches: one DocumentEdited per author (and whoever an agent acts for), in canvas-{id}, with that author's updates
+/// since their last, at most every <see cref="BatchEvery"/> while they type, when they leave and when the server stops. Typing every key
+/// would be an event per key.</item>
+/// <item>Its document's state is the Shared documents view (<c>canvas_documents</c>, inline from DocumentEdited): every update recorded, merged
+/// into one Yjs state, which is the snapshot a document opens from and what an agent reads.</item>
+/// </list>
+/// </summary>
+public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry registry, Realtime rt, TimeProvider time, ILogger<SharedDocuments> log)
+{
+    public const int MaxUpdateBytes = 256 * 1024;
+    public const int MaxStateBytes = 4 * 1024 * 1024;
+    public static TimeSpan BatchEvery = TimeSpan.FromSeconds(2);
+    /// <summary>A live document nobody has edited for this long, with nothing waiting to be recorded, leaves memory.</summary>
+    public static TimeSpan KeepIdle = TimeSpan.FromMinutes(10);
+
+    sealed class Batch
+    {
+        public required CanvasActor By;
+        public readonly List<byte[]> Updates = [];
+        /// <summary>The Yjs clients whose writing these updates carried first: theirs, for who wrote what.</summary>
+        public readonly HashSet<ulong> Clients = [];
+        public DateTimeOffset Since;
+    }
+
+    sealed class Live(Doc doc, long threadId, long channelId, long bytes)
+    {
+        public readonly Doc Doc = doc;
+        public readonly long ThreadId = threadId, ChannelId = channelId;
+        /// <summary>At least the size of its state: the snapshot it loaded and every update since (counted again when it would pass the most).</summary>
+        public long Bytes = bytes;
+        public DateTimeOffset Touched;
+        public readonly Dictionary<(long Member, long? Behalf), Batch> Pending = [];
+        /// <summary>Who wrote what: the member each Yjs client in it is (recorded, and waiting to be).</summary>
+        public readonly Dictionary<ulong, long> Authors = [];
+    }
+
+    readonly ConcurrentDictionary<long, Live> _live = new();
+    readonly object _loading = new();
+
+    /// <summary>The DocumentEdited event for one author's updates (Open canvas records a document's first state with it, too).</summary>
+    /// <summary>The DocumentEdited event for one author's updates (Open canvas records a document's first state with it, too): the Yjs clients
+    /// whose writing they carried first are the author's, or <paramref name="writtenBy"/>'s when someone else wrote the text (an artifact's).</summary>
+    public static NewEvent Edited(long canvasId, long threadId, long channelId, IReadOnlyList<byte[]> updates, CanvasActor by, IEnumerable<ulong> clients, long? writtenBy = null) =>
+        new(Canvases.Stream(canvasId), "DocumentEdited", new { canvasId, threadId, channelId, updates = updates.Select(Convert.ToBase64String).ToArray(), clients = clients.Order().ToArray(), writtenBy },
+            by.MemberId, by.OnBehalfOf, by.Correlation);
+
+    /// <summary>A document's whole state now (everything recorded and everything still waiting to be), its canvas's version, and who wrote what
+    /// (the member each Yjs client in it is).</summary>
+    public (byte[] State, int Version, IReadOnlyDictionary<ulong, long> Authors) Open(long canvasId)
+    {
+        var live = Load(canvasId, forWriting: false);
+        int version;
+        using (var c = db.Open()) version = c.ExecuteScalar<int>("SELECT version FROM canvases WHERE id=@canvasId", new { canvasId });
+        lock (live) return (Encode(live.Doc), version, new Dictionary<ulong, long>(live.Authors));
+    }
+
+    /// <summary>Edit document: merges one author's update, relays it at once to everyone else who sees the thread (all but
+    /// <paramref name="fromConnection"/>), and keeps it for the author's next DocumentEdited.</summary>
+    public async Task Edit(long canvasId, CanvasActor by, byte[] update, string? fromConnection)
+    {
+        if (update.Length == 0) throw new EditRefusedException(400, "That edit is empty.");
+        if (update.Length > MaxUpdateBytes) throw new EditRefusedException(400, $"One edit is at most {MaxUpdateBytes / 1024} KB; that one is {update.Length / 1024} KB.");
+        var live = Load(canvasId, forWriting: true);
+        IReadOnlyList<ulong> clients;
+        Monitor.Enter(live);
+        while (!_live.TryGetValue(canvasId, out var current) || current != live)
+        {
+            // it left memory between loading and now (idle for KeepIdle): load it again
+            Monitor.Exit(live);
+            live = Load(canvasId, forWriting: true);
+            Monitor.Enter(live);
+        }
+        try
+        {
+            if (live.Bytes + update.Length > MaxStateBytes)
+            {
+                live.Bytes = Encode(live.Doc).Length;
+                if (live.Bytes + update.Length > MaxStateBytes) throw new EditRefusedException(400, $"A document holds at most {MaxStateBytes / 1024 / 1024} MB.");
+            }
+            var before = YjsStateVector.Of(live.Doc);
+            using (var tx = live.Doc.WriteTransaction())
+                if (tx.ApplyV1(update) != TransactionUpdateResult.Ok) throw new EditRefusedException(400, "That isn't an edit of this document (a Yjs update).");
+            // the clients whose writing this edit brought first are this author's (a client written in before stays whoever's it was)
+            clients = YjsStateVector.Advanced(before, YjsStateVector.Of(live.Doc)).Where(cl => live.Authors.TryAdd(cl, by.MemberId)).ToList();
+            live.Bytes += update.Length;
+            var now = time.GetUtcNow();
+            live.Touched = now;
+            var key = (by.MemberId, by.OnBehalfOf);
+            if (!live.Pending.TryGetValue(key, out var batch)) live.Pending[key] = batch = new Batch { By = by, Since = now };
+            batch.Updates.Add(update);
+            batch.Clients.UnionWith(clients);
+        }
+        finally { Monitor.Exit(live); }
+        var payload = new { canvasId, threadId = live.ThreadId, update = Convert.ToBase64String(update), by = by.MemberId, clients };
+        await (fromConnection is null ? rt.ToChannel(live.ChannelId, "canvas-update", payload) : rt.ToChannelExcept(live.ChannelId, fromConnection, "canvas-update", payload));
+    }
+
+    /// <summary>Records every batch waiting at least <see cref="BatchEvery"/>, and lets go of documents idle for <see cref="KeepIdle"/>. Returns how many
+    /// DocumentEdited it recorded.</summary>
+    public int FlushDue()
+    {
+        var now = time.GetUtcNow();
+        var n = 0;
+        foreach (var (id, live) in _live)
+        {
+            n += Record(id, live, b => now - b.Since >= BatchEvery);
+            lock (live) if (live.Pending.Count == 0 && now - live.Touched >= KeepIdle && _live.TryRemove(new(id, live))) live.Doc.Dispose();
+        }
+        return n;
+    }
+
+    /// <summary>Records every batch waiting (the server stops).</summary>
+    public int FlushAll() => _live.Sum(kv => Record(kv.Key, kv.Value, _ => true));
+
+    /// <summary>Records a member's batches, in every document (they left: their connection closed).</summary>
+    public int FlushFor(long memberId) => _live.Sum(kv => Record(kv.Key, kv.Value, b => b.By.MemberId == memberId));
+
+    int Record(long canvasId, Live live, Func<Batch, bool> due)
+    {
+        List<Batch> ready;
+        lock (live)
+        {
+            ready = live.Pending.Values.Where(due).ToList();
+            foreach (var b in ready) live.Pending.Remove((b.By.MemberId, b.By.OnBehalfOf));
+        }
+        foreach (var b in ready)
+        {
+            try
+            {
+                store.Append(ctx =>
+                {
+                    // gone with its channel: there's nothing to record it in
+                    if (ctx.Query<long>("SELECT id FROM canvases WHERE id=@canvasId", new { canvasId }).Count == 0) return [];
+                    return [Edited(canvasId, live.ThreadId, live.ChannelId, b.Updates, b.By, b.Clients)];
+                });
+            }
+            catch (Exception e) { log.LogError(e, "Couldn't record {Count} edits by member {Member} in document {Canvas}", b.Updates.Count, b.By.MemberId, canvasId); }
+        }
+        return ready.Count;
+    }
+
+    Live Load(long canvasId, bool forWriting)
+    {
+        if (!forWriting && _live.TryGetValue(canvasId, out var have)) return have;
+        using var c = db.Open();
+        var row = Canvases.Find(c, canvasId) ?? throw new EditRefusedException(404, $"There's no canvas {canvasId}.");
+        var k = registry.Find(row.Kind);
+        if (k?.Declaration.Shared != true) throw new EditRefusedException(400, $"\"{row.Title}\" isn't a document: its state isn't shared.");
+        if (forWriting && row.Status != "open") throw new EditRefusedException(400, $"\"{row.Title}\" is closed, so it can't change.");
+        if (forWriting && k.Declaration.Package is { Removed: true }) throw new EditRefusedException(400, $"{k.Declaration.Label} was removed from this server, so \"{row.Title}\" is read-only now.");
+        if (_live.TryGetValue(canvasId, out have)) return have;
+        lock (_loading)
+        {
+            if (_live.TryGetValue(canvasId, out have)) return have;
+            var state = c.ExecuteScalar<byte[]?>("SELECT state FROM canvas_documents WHERE canvas_id=@canvasId", new { canvasId }) ?? [];
+            var doc = new Doc();
+            if (state.Length > 0)
+                using (var tx = doc.WriteTransaction()) tx.ApplyV1(state);
+            var live = new Live(doc, row.ThreadId, row.ChannelId, state.Length) { Touched = time.GetUtcNow() };
+            foreach (var (client, member) in c.Query<(long Client, long Member)>("SELECT client_id, member_id FROM document_authors WHERE canvas_id=@canvasId", new { canvasId }))
+                live.Authors[(ulong)client] = member;
+            _live[canvasId] = live;
+            return live;
+        }
+    }
+
+    static byte[] Encode(Doc doc)
+    {
+        using var tx = doc.ReadTransaction();
+        return tx.StateDiffV1(null!);
+    }
+
+    /// <summary>The Shared documents view: a document's state, every recorded update merged (DocumentEdited, in CanvasProjection).</summary>
+    public static byte[] Merge(byte[]? state, IEnumerable<byte[]> updates)
+    {
+        using var doc = new Doc();
+        using (var tx = doc.WriteTransaction())
+        {
+            if (state is { Length: > 0 }) tx.ApplyV1(state);
+            foreach (var u in updates) tx.ApplyV1(u);
+        }
+        return Encode(doc);
+    }
+}
+
+/// <summary>Records shared documents' edits in batches: every half second, what's been waiting <see cref="SharedDocuments.BatchEvery"/>; all of it when
+/// the server stops.</summary>
+public sealed class SharedDocumentsRecorder(SharedDocuments docs) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
+        try { while (await timer.WaitForNextTickAsync(ct)) docs.FlushDue(); }
+        catch (OperationCanceledException) { }
+    }
+
+    public override async Task StopAsync(CancellationToken ct)
+    {
+        await base.StopAsync(ct);
+        docs.FlushAll();
+    }
+}

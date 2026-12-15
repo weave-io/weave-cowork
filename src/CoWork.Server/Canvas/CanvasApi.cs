@@ -17,6 +17,7 @@ public static class CanvasApi
     public static void Map(WebApplication app)
     {
         var api = app.MapGroup("/api").RequireAuthorization();
+        DocumentApi.Map(api);
         // the kinds this server has (to draw any canvas), or those a project's threads may open
         // the kinds this server has (to draw any canvas, a removed package's too), or those a project's threads may open (the Canvas kinds view)
         api.MapGet("/canvas-kinds", (long? projectId, HttpContext ctx, Db db, CanvasRegistry registry, CanvasKinds kinds) =>
@@ -111,11 +112,15 @@ public static class CanvasApi
             version = shown, latest = row.Version, status = row.Status, openedBy = row.OpenedBy, behalf = row.Behalf, by = at?.ById ?? row.ChangedBy, at = at?.At ?? row.UpdatedAt,
             byService = (at is null ? row.ChangedByService : at.ByService) is { } made ? CanvasServices.NameOf(made) : null,
             versions = versions.Select(x => new { version = x.Version, change = x.Change, by = x.ById, behalf = x.Behalf, at = x.At, byService = x.ByService is { } s ? CanvasServices.NameOf(s) : null }).Reverse(),
-            can = new { write = row.Status == "open" && shown == row.Version && kind?.Declaration.StateSchema is not null && kind.Declaration.Package is not { Removed: true }
-                && kind is not ServiceCanvas },
+            // a shared kind's canvas is written by edits (Edit document on the app hub), whatever version it's at
+            can = new { write = row.Status == "open" && kind?.Declaration.Package is not { Removed: true }
+                && (kind?.Declaration.Shared == true || shown == row.Version && kind?.Declaration.StateSchema is not null && kind is not ServiceCanvas) },
+            shared = kind?.Declaration.Shared == true,
             removed = kind?.Declaration.Package is { Removed: true },
             // a frame kind's page, at a signed address on the artifact origin (30 minutes; asked for again before then)
             frame = kind is null ? null : frames.Address(kind.Declaration), postId = row.PostId,
+            // a document's source, format and named versions (a version asked for is a named version's number: its text comes with it)
+            document = row.Kind == DocumentCanvas.Id ? DocumentApi.Info(c, row, version) : null,
         };
     });
 
@@ -135,7 +140,7 @@ public static class CanvasApi
     {
         id = d.Id, label = d.Label, description = d.Description, drawn = d.Drawn, inputSchema = d.InputSchema, stateSchema = d.StateSchema, key = d.Key, service = d.Service,
         maxStateBytes = d.StateSchema is null ? (int?)null : d.MaxStateBytes,
-        summary = d.Summary,
+        summary = d.Summary, shared = d.Shared,
         package = d.Package is { } p ? new { id = p.Id, version = p.Version, shipsWithCoWork = p.ShipsWithCoWork, publisher = p.Publisher, reads = p.Reading, removed = p.Removed } : null,
         actions = d.Actions.Select(a => new { name = a.Name, description = a.Description, inputSchema = a.InputSchema, asks = a.Asks }),
         viewers = d.Viewers.Select(v => new { id = v.Id, words = v.Words, extensions = v.Extensions }),

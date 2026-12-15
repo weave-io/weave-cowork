@@ -31,12 +31,14 @@ public sealed record CanvasPackageRef(string Id, string Version, bool ShipsWithC
 /// <param name="Frame">A frame kind's page, a path in its package.</param>
 /// <param name="Summary">One line about it for people (project settings); <see cref="Description"/> is written for agents.</param>
 /// <param name="Icon">A path in its package to an SVG icon, shown beside it in CoWork's screens.</param>
+/// <param name="Shared">Its state is shared (writing together): a Yjs document that merges everyone's edits as they type, which the server relays
+/// and records (Edit document, <see cref="SharedDocuments"/>), instead of a JSON state changed by a patch against a version. It has no state schema.</param>
 public sealed record CanvasKindDeclaration(
     string Id, string Label, string Description, string Drawn,
     JsonObject InputSchema, JsonObject? StateSchema,
     IReadOnlyList<CanvasActionDeclaration> Actions, IReadOnlyList<ViewerDeclaration> Viewers,
     string? Key = null, JsonNode? InitialState = null, int MaxStateBytes = CanvasKindDeclaration.DefaultMaxStateBytes,
-    CanvasPackageRef? Package = null, string? Frame = null, string? Summary = null, string? Icon = null)
+    CanvasPackageRef? Package = null, string? Frame = null, string? Summary = null, string? Icon = null, bool Shared = false)
 {
     public const string BuiltIn = "built-in";
     public const string FrameDrawn = "frame";

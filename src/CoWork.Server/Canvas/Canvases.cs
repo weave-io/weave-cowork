@@ -96,17 +96,28 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
                 result = new(same.Id, same.Kind, same.Title, same.Version, Existing: true);
                 return [];
             }
-            var first = state?.DeepClone() ?? k.Declaration.InitialState?.DeepClone();
+            // a shared kind has no JSON state: it starts from what its source holds (an artifact's text, say), recorded as its first edit
+            var shared = k as ISharedCanvasKind;
+            if (shared is not null && state is not null) throw new CanvasRefusedException(400, $"{Cap(k.Declaration.ALabel)}'s state is shared: it starts from its input, not a state.");
+            var seed = shared?.Seed(ctx, threadId, input);
+            if (seed?.Input is { } filledIn) input = filledIn;
+            var first = shared is not null ? null : state?.DeepClone() ?? k.Declaration.InitialState?.DeepClone();
             CheckState(k, first);
             var id = ctx.NextId("canvases");
             var postId = ctx.NextId("posts");          // its card in the thread (Conversation's thread view builds it from CanvasOpened)
-            var named = Title(title) ?? (workspace is not null ? Title(workspace.TitleFor(input!, branch)) : key) ?? k.Declaration.Label;
-            result = new(id, kind, named, 1, Existing: false);
-            return [new NewEvent(Stream(id), "CanvasOpened", new
+            var named = Title(title) ?? (workspace is not null ? Title(workspace.TitleFor(input!, branch)) : Title(seed?.Title) ?? key) ?? k.Declaration.Label;
+            NewEvent opened = new(Stream(id), "CanvasOpened", new
             {
                 canvasId = id, threadId, channelId = place.Channel, projectId = place.Project, kind, key, title = named, postId,
                 input = input?.DeepClone() ?? new JsonObject(), state = first,
-            }, by.MemberId, by.OnBehalfOf, by.Correlation, ExpectedVersion: 0)];
+            }, by.MemberId, by.OnBehalfOf, by.Correlation, ExpectedVersion: 0);
+            if (seed is not { State.Length: > 0 })
+            {
+                result = new(id, kind, named, 1, Existing: false);
+                return [opened];
+            }
+            result = new(id, kind, named, 2, Existing: false);
+            return [opened, SharedDocuments.Edited(id, threadId, place.Channel, [seed.State], by, YjsStateVector.ClientsOf(seed.State), seed.WrittenBy)];
         });
         return result!;
     }
@@ -125,6 +136,7 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
                 var k = registry.Find(row.Kind) ?? throw new CanvasRefusedException(400, $"\"{row.Title}\" is a {row.Kind}, a kind this server no longer has.", row.Version);
                 if (k.Declaration.Package is { Removed: true })
                     throw new CanvasRefusedException(400, $"{k.Declaration.Label} was removed from this server, so \"{row.Title}\" is read-only now.", row.Version);
+                if (k.Declaration.Shared) throw new CanvasRefusedException(400, $"A {k.Declaration.Label.ToLowerInvariant()}'s state is shared: it changes by edits, not by a patch.", row.Version);
                 if (k.Declaration.StateSchema is null) throw new CanvasRefusedException(400, $"A {k.Declaration.Label.ToLowerInvariant()} has no state to change.", row.Version);
                 // a service kind's state is its service's to give: people and agents change it through its actions
                 if (k is ServiceCanvas sk && by.Service != sk.PackageId)

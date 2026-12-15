@@ -16,8 +16,9 @@ public sealed class AppHub : Hub
     private readonly VoiceOptions _vo;
     private readonly IEventStore _store;
     private readonly CanvasPresence _presence;
-    public AppHub(Realtime rt, Db db, VoicePresence voice, VoiceOptions vo, IEventStore store, CanvasPresence presence)
-    { _rt = rt; _db = db; _voice = voice; _vo = vo; _store = store; _presence = presence; }
+    private readonly SharedDocuments _docs;
+    public AppHub(Realtime rt, Db db, VoicePresence voice, VoiceOptions vo, IEventStore store, CanvasPresence presence, SharedDocuments docs)
+    { _rt = rt; _db = db; _voice = voice; _vo = vo; _store = store; _presence = presence; _docs = docs; }
 
     /// <summary>The most events one catch-up replays; further behind than that, the browser reloads what it shows.</summary>
     public const int MaxCatchUp = 5000;
@@ -62,6 +63,7 @@ public sealed class AppHub : Hub
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         _rt.Disconnected(MemberId(Context.User!), Context.ConnectionId);
+        _docs.FlushFor(MemberId(Context.User!));             // what they typed last is recorded now, not in a couple of seconds
         await Announce(_voice.Leave(Context.ConnectionId));
         await AnnouncePresence(_presence.Leave(Context.ConnectionId));
         await base.OnDisconnectedAsync(exception);
@@ -126,6 +128,42 @@ public sealed class AppHub : Hub
 
     private Task AnnouncePresence(IEnumerable<(long Thread, long Channel)> threads) =>
         Task.WhenAll(threads.Distinct().Select(t => _rt.ToChannel(t.Channel, "canvas-presence", _presence.Payload(t.Thread))));
+
+    // ---- shared state (writing together, slice 1) ----
+
+    /// <summary>A shared document's whole state (a Yjs update, base64), its canvas's version, and who wrote what (Yjs client id → member), to open
+    /// it with; edits since reach the browser as <c>canvas-update</c>, with the clients they brought. Refused unless the caller sees the canvas's thread.</summary>
+    public object OpenDocument(long canvasId)
+    {
+        SeesCanvas(canvasId);
+        try
+        {
+            var (state, version, authors) = _docs.Open(canvasId);
+            return new { canvasId, state = Convert.ToBase64String(state), version, authors = authors.ToDictionary(a => a.Key.ToString(), a => a.Value) };
+        }
+        catch (EditRefusedException e) { throw new HubException(e.Message); }
+    }
+
+    /// <summary>Edit document: the caller's change to a shared document (a Yjs update, base64), merged and relayed at once to everyone else who sees
+    /// the thread, and recorded with their next DocumentEdited. Refused unless the caller sees the canvas's thread.</summary>
+    public async Task Edit(long canvasId, string update)
+    {
+        var me = SeesCanvas(canvasId);
+        byte[] bytes;
+        try { bytes = Convert.FromBase64String(update); }
+        catch (FormatException) { throw new HubException("An edit is a Yjs update, in base64."); }
+        try { await _docs.Edit(canvasId, new CanvasActor(me), bytes, Context.ConnectionId); }
+        catch (EditRefusedException e) { throw new HubException(e.Message); }
+    }
+
+    /// <summary>The caller, if they see the canvas's thread; a canvas they can't see is refused as one that doesn't exist.</summary>
+    private long SeesCanvas(long canvasId)
+    {
+        var me = MemberId(Context.User!);
+        using var c = _db.Open();
+        if (Canvases.Find(c, canvasId) is not { } row || !Access.CanSee(c, row.ChannelId, me)) throw new HubException($"There's no canvas {canvasId}.");
+        return me;
+    }
 
     /// <summary>Ask to hear a channel. Refused unless the caller may see it.</summary>
     public async Task Subscribe(long channelId)

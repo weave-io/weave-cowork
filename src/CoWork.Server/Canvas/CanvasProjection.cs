@@ -8,7 +8,8 @@ namespace CoWork.Server;
 /// screen at once): Canvas state (<c>canvases</c>, and who changed what in <c>canvas_versions</c>) from a canvas's own stream, and Canvases in a
 /// thread (<c>thread_canvases</c>) from it and from Artifacts' own events, ArtifactPublished and ArtifactRedacted, so an artifact is a canvas
 /// without a second set of events. A canvas opened by an agent, and an artifact shown with open "canvas", is new for whoever started the
-/// thread: <c>opens</c> and <c>fresh_at</c> say so, and the canvas host opens it.
+/// thread: <c>opens</c> and <c>fresh_at</c> say so, and the canvas host opens it. A shared kind's edits (DocumentEdited) build Shared documents
+/// (<c>canvas_documents</c>, <see cref="SharedDocuments"/>).
 /// </summary>
 public sealed class CanvasProjection : IInlineProjection
 {
@@ -38,6 +39,34 @@ public sealed class CanvasProjection : IInlineProjection
                 x.Execute("UPDATE canvases SET state=@state, version=@v, changed_by=@by, changed_by_service=@service, updated_at=@at WHERE id=@id",
                     new { id, state = next?.ToJsonString(), v = e.Version, by = e.ActorId ?? 0, service = e.Str("service"), at = e.OccurredAt });
                 Version(x, e, id, "changed", patch);
+                Listed(x, e, id, "UPDATE thread_canvases SET version=@v, by_id=@by, updated_at=@at, position=@pos WHERE kind<>'artifact' AND canvas_id=@id");
+                break;
+            }
+            case "DocumentEdited":
+            {
+                // a shared kind's edits: merged into its state; the canvas moves to the stream's version, and nothing else changes (its card and
+                // the thread's canvases wait for a named version: an edit every couple of seconds would make them churn)
+                var id = e.Long("canvasId");
+                var old = x.Scalar<byte[]?>("SELECT state FROM canvas_documents WHERE canvas_id=@id", new { id });
+                var state = SharedDocuments.Merge(old, e.Data.GetProperty("updates").EnumerateArray().Select(u => Convert.FromBase64String(u.GetString()!)));
+                x.Execute(@"INSERT INTO canvas_documents(canvas_id, state, edits, updated_at) VALUES (@id,@state,1,@at)
+                    ON CONFLICT(canvas_id) DO UPDATE SET state=excluded.state, edits=canvas_documents.edits+1, updated_at=excluded.updated_at",
+                    new { id, state, at = e.OccurredAt });
+                x.Execute("UPDATE canvases SET version=@v, changed_by=@by, changed_by_service=NULL, updated_at=@at WHERE id=@id", new { id, v = e.Version, by = e.ActorId ?? 0, at = e.OccurredAt });
+                // who wrote what: the clients whose writing it carried first are its author's, or whoever wrote the text it started from (an
+                // artifact's); the first author of a client keeps it
+                var writer = e.LongOrNull("writtenBy") ?? e.ActorId ?? 0;
+                if (e.Data.TryGetProperty("clients", out var clients))
+                    foreach (var cl in clients.EnumerateArray())
+                        x.Execute("INSERT OR IGNORE INTO document_authors(canvas_id, client_id, member_id) VALUES (@id,@client,@writer)", new { id, client = cl.GetInt64(), writer });
+                break;
+            }
+            case "DocumentVersionNamed":
+            {
+                // a document's named version: its text then, to go back to; its card and the thread's canvases say it
+                var id = e.Long("canvasId");
+                x.Execute(@"INSERT INTO document_versions(canvas_id, number, name, text, by_id, at, artifact_version) VALUES (@id,@n,@name,@text,@by,@at,@av)",
+                    new { id, n = e.Long("number"), name = e.Str("name"), text = e.Str("text"), by = e.ActorId ?? 0, at = e.OccurredAt, av = e.LongOrNull("artifactVersion") });
                 Listed(x, e, id, "UPDATE thread_canvases SET version=@v, by_id=@by, updated_at=@at, position=@pos WHERE kind<>'artifact' AND canvas_id=@id");
                 break;
             }
@@ -73,6 +102,9 @@ public sealed class CanvasProjection : IInlineProjection
             {
                 var ch = e.Long("channelId");
                 x.Execute("DELETE FROM canvas_versions WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
+                x.Execute("DELETE FROM canvas_documents WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
+                x.Execute("DELETE FROM document_authors WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
+                x.Execute("DELETE FROM document_versions WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
                 x.Execute("DELETE FROM canvases WHERE channel_id=@ch", new { ch });
                 x.Execute("DELETE FROM thread_canvases WHERE channel_id=@ch", new { ch });
                 break;

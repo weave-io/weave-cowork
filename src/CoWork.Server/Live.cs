@@ -44,7 +44,7 @@ public static class Effects
             // a canvas in a thread: opened, changed, closed; an artifact (a canvas kind built from Artifacts' own events) shown or redacted
             switch (e.Type)
             {
-                case "CanvasOpened": case "CanvasStateChanged": case "CanvasClosed":
+                case "CanvasOpened": case "CanvasStateChanged": case "CanvasClosed": case "DocumentVersionNamed":
                     if (c.ExecuteScalar<string?>("SELECT kind FROM canvases WHERE id=@id", new { id = e.Long("canvasId") }) is { } kind) Canvas(kind, e.Long("canvasId"), e.Position);
                     break;
                 case "ArtifactPublished": case "ArtifactRedacted": Canvas(ArtifactCanvas.Id, e.Long("artifactId"), e.Position); break;
@@ -57,7 +57,7 @@ public static class Effects
             switch (e.Type)
             {
                 case "CanvasOpened" when e.LongOrNull("postId") is { } card: Post(EffectKind.PostCreated, card, e.Position); Thread(e.Long("threadId"), e.Position); break;
-                case "CanvasStateChanged": case "CanvasClosed":
+                case "CanvasStateChanged": case "CanvasClosed": case "DocumentVersionNamed":
                     if (c.ExecuteScalar<long?>("SELECT post_id FROM canvases WHERE id=@id", new { id = e.Long("canvasId") }) is { } changed) Post(EffectKind.PostUpdated, changed, e.Position);
                     break;
             }

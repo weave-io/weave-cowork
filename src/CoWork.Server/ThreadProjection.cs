@@ -65,6 +65,11 @@ public sealed class ThreadProjection : IInlineProjection
                 if (CardOf(x, e.Long("canvasId")) is { } changed)
                     Meta(x, changed, e.Position, m => { m["version"] = e.Version; m["by"] = e.ActorId; m["byService"] = e.Str("service"); m["at"] = e.OccurredAt; if (e.Type == "CanvasClosed") m["status"] = "closed"; });
                 break;
+            // a document's named version: its card says the newest ("v2 · Ready for review")
+            case "DocumentVersionNamed":
+                if (CardOf(x, e.Long("canvasId")) is { } named)
+                    Meta(x, named, e.Position, m => { m["named"] = e.Long("number"); m["name"] = e.Str("name"); m["by"] = e.ActorId; m["at"] = e.OccurredAt; });
+                break;
             case "ThreadStarted":
                 x.Execute("INSERT OR IGNORE INTO threads(root_id, channel_id, started_by, agent_chain, slug, last_at, last_position) VALUES (@r,@ch,@by,@chain,@slug,@at,@pos)",
                     new { r = e.Long("rootId"), ch = e.Long("channelId"), by = e.Long("startedBy"), chain = e.LongOrNull("agentChain") ?? 0, slug = e.Str("slug"), at = e.OccurredAt, pos = e.Position });      // agentChain: only an imported thread starts with a count
