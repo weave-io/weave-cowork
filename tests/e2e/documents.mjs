@@ -160,7 +160,8 @@ try {
   await r.keyboard.press('End')
   await r.keyboard.type(' // the cent goes first', { delay: 20 })
   await s.waitForSelector(`${code}:has-text("the cent goes first")`)
-  ok('Sam opens split.ts as a code document and writes it; Rosa opens its card and writes in it with him')
+  await caretOf(s, 'Rosa')
+  ok('Sam opens split.ts as a code document and writes it; Rosa opens its card and writes in it with him, her caret named in his')
   await pause(s, 800)
   await shot(s, 'document-code-dark')
 
