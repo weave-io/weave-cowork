@@ -45,6 +45,10 @@ describe('the access ask card', () => {
     expect(accessAskWhy({ why: "Fixed on cowork/482.", details: { level: 'write', what: 'the Checkout team', through: "Lumen Labs' Linear" } }))
       .toBe("“Fixed on cowork/482.” · write to the Checkout team, until this task ends · as CoWork, through Lumen Labs' Linear")
   })
+  it("says a read of a tool's resource as reading it, not reading to it", () => {
+    expect(accessAskWhy({ why: '', details: { level: 'read', what: 'what names no team in Linear', through: "Lumen Labs' Linear" } }))
+      .toBe("read what names no team in Linear, until this task ends · as CoWork, through Lumen Labs' Linear")
+  })
   it('says a denied ask was told to the agent', () => {
     expect(accessAskAnswered({ status: 'denied' }, 'Rosa', 'builder')).toBe('Rosa denied it · builder was told')
   })
