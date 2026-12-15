@@ -1,6 +1,6 @@
 // Agreed with the user on 15 December 2026 ("build it", every recommendation in ideas/everyday-conversation/), built in
 // slices (docs/build/everyday-conversation.md). A diff changes nothing until it is applied; each slice applies its part.
-// Applied so far: reactions (slice 1, contexts/conversation.c4), signals (slice 2, contexts/agents.c4), edits (slice 3), Activity (slice 4).
+// Applied so far: reactions (slice 1, contexts/conversation.c4), signals (slice 2, contexts/agents.c4), edits (slice 3), Activity (slice 4), pins and Later (slice 5).
 // Its board is docs/architecture/event-model/everyday-conversation.html. Event names below are proposed.
 
 diff everydayConversation 'Everyday conversation: reactions, edits, Later, direct messages, Activity, forums' {
@@ -19,26 +19,6 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
 
   add {
     extend cowork.conversation {
-      pins = part 'Pins' {
-        #proposed #command
-        description 'Pin, Unpin: MessagePinned, MessageUnpinned in the channel stream; a view of each channel\'s pins'
-      }
-      later = part 'Later' {
-        #proposed
-        description "one person's saved messages, reminders and scheduled messages, in person-{id}"
-        laterCommands = part 'Save, Remind, Schedule' {
-          #proposed #command
-          description 'MessageSaved, MessageUnsaved, ReminderSet, ReminderDone, ReminderCancelled, MessageScheduled, ScheduledMessageCancelled'
-        }
-        laterView = part 'Later view' {
-          #proposed #projection
-          description 'saved, reminders (due is read from the clock, not recorded), scheduled'
-        }
-        sendDue = part "Send what's due" {
-          #proposed #automation
-          description 'works through scheduled messages whose time has come: the ordinary Post command as the author, with the scheduled message\'s client id'
-        }
-      }
       directMessages = part 'Direct messages' {
         #proposed #command
         description 'Start a direct message: ChannelCreated with kind direct, no project, its members fixed'
@@ -46,6 +26,17 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
       forums = part 'Forum channels' {
         #proposed
         description 'ChannelCreated with kind forum; a post needs a tag (ForumPostTagged); the list sorted by latest activity'
+      }
+    }
+
+    extend cowork.conversation.later {
+      sendDue = part "Send what's due" {
+        #proposed #automation
+        description 'works through scheduled messages whose time has come: the ordinary Post command as the author, with the scheduled message\'s client id'
+      }
+      scheduleCommand = part 'Schedule' {
+        #proposed #command
+        description 'MessageScheduled, ScheduledMessageCancelled in person-{id}'
       }
     }
 
@@ -63,15 +54,10 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
       }
     }
 
-    cowork.web.conversationScreens -[contract]-> cowork.conversation.pins 'pins' {
-      technology 'HTTP PUT, DELETE /api/posts/{id}/pin, GET /api/channels/{id}/pins'
+    cowork.web.frame -[contract]-> cowork.conversation.later.scheduleCommand 'schedules' {
+      technology 'HTTP /api/scheduled'
     }
-    cowork.web.frame -[contract]-> cowork.conversation.later.laterCommands 'saves, reminds, schedules' {
-      technology 'HTTP /api/later'
-    }
-    cowork.conversation.pins -> cowork.events 'MessagePinned, MessageUnpinned'
-    cowork.conversation.later.laterCommands -> cowork.events 'MessageSaved, ReminderSet, MessageScheduled …'
-    cowork.events.asyncProjections -> cowork.conversation.later.laterView 'person streams'
+    cowork.conversation.later.scheduleCommand -> cowork.events 'MessageScheduled, ScheduledMessageCancelled'
     cowork.conversation.later.sendDue -> cowork.conversation.later.laterView 'what is due'
     cowork.conversation.later.sendDue -> cowork.conversation.dispatcher.onPost 'Post() as the author'
     cowork.conversation.directMessages -> cowork.events 'ChannelCreated (kind direct), MemberAdded'
@@ -102,8 +88,8 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
       title 'A scheduled message is sent (proposed)'
       description 'Rosa scheduled "@scribe summarise this week" for Friday 4 PM.'
       person -> cowork.web.frame 'Rosa schedules it'
-      cowork.web.frame -> cowork.conversation.later.laterCommands 'Schedule'
-      cowork.conversation.later.laterCommands -> cowork.events 'MessageScheduled'
+      cowork.web.frame -> cowork.conversation.later.scheduleCommand 'Schedule'
+      cowork.conversation.later.scheduleCommand -> cowork.events 'MessageScheduled'
       cowork.conversation.later.sendDue -> cowork.conversation.later.laterView 'Friday 4 PM: due'
       cowork.conversation.later.sendDue -> cowork.conversation.dispatcher.onPost 'Post() as Rosa'
     }
@@ -116,7 +102,6 @@ views {
     description 'The parts the everyday-conversation change adds. Pick the diff and To-be to see them.'
     include
       cowork.conversation.reactions,
-      cowork.conversation.pins,
       cowork.conversation.later.*,
       cowork.conversation.directMessages,
       cowork.conversation.forums,
