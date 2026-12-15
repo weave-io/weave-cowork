@@ -23,7 +23,11 @@ public sealed class AutomationReplay(Db db, Automations automations, TimeProvide
         var (_, def, error) = automations.Check(projectId, b with { Name = string.IsNullOrWhiteSpace(b.Name) ? "Try it" : b.Name });
         if (error is not null) return new(400, error);
         var trigger = def!.Trigger;
-        if (!Access.CanSee(c, trigger.ChannelId, by)) return new(404, "No such channel.");
+        if (trigger.ChannelId != 0 && !Access.CanSee(c, trigger.ChannelId, by)) return new(404, "No such channel.");
+        var visible = Access.VisibleChannelIds(c, by).ToHashSet();
+        bool InScope(long channel) => visible.Contains(channel) && trigger.InScope(channel, Q.Channel(c, channel)?.ProjectId, projectId);
+        string? Name(long? id) => id is { } m ? c.ExecuteScalar<string?>("SELECT display_name FROM members WHERE id=@m", new { m }) : null;
+        string? Body(long post) => c.ExecuteScalar<string?>("SELECT body FROM posts WHERE id=@post AND deleted=0", new { post }) is { } b ? Excerpt(b) : null;
         var now = time.GetUtcNow().ToUnixTimeMilliseconds();
         var since = now - (long)Window.TotalMilliseconds;
         var saved = savedId is { } sid && Automations.Find(c, sid) is { } a && a.ProjectId == projectId ? a : null;
@@ -32,7 +36,7 @@ public sealed class AutomationReplay(Db db, Automations automations, TimeProvide
         var notMatched = 0;
         var started = new List<(long At, string? Key, int N)>();
         // its first words, as read (no markdown's stars and backticks)
-        string Excerpt(string body) { var plain = body.Replace("**", "").Replace("`", "").Replace("\n", " "); return plain.Length > 120 ? plain[..120] + "…" : plain; }
+        static string Excerpt(string body) { var plain = body.Replace("**", "").Replace("`", "").Replace("\n", " "); return plain.Length > 120 ? plain[..120] + "…" : plain; }
         void Take(long at, long? postId, string? author, string? excerpt, string? key, string? what = null)
         {
             if (key is not null && started.LastOrDefault(s => s.Key == key && s.At >= at - trigger.WindowMinutes * 60_000L) is { N: > 0 } open)
@@ -75,6 +79,47 @@ public sealed class AutomationReplay(Db db, Automations automations, TimeProvide
                     Take(d.At, null, null, null, trigger.KeyOf(payload), "a delivery");
                 }
                 break;
+            case "reaction":
+                foreach (var e in c.Query<(long At, long? By, string Data)>("SELECT occurred_at, actor_id, data FROM events WHERE type='ReactionAdded' AND occurred_at>=@since ORDER BY position", new { since }))
+                {
+                    var d = JsonDocument.Parse(e.Data).RootElement;
+                    var channel = d.GetProperty("channelId").GetInt64();
+                    if (!InScope(channel) || c.ExecuteScalar<string?>("SELECT kind FROM members WHERE id=@b", new { b = e.By }) != "person") continue;
+                    if (d.GetProperty("emoji").GetString() != trigger.Emoji) { notMatched++; continue; }
+                    var post = d.GetProperty("postId").GetInt64();
+                    Take(e.At, post, Name(e.By), Body(post), $"post:{post}", $"{trigger.Emoji} by {Name(e.By)}");
+                }
+                break;
+            case "resolved":
+                foreach (var e in c.Query<(long At, long? By, string Stream, string Data)>("SELECT occurred_at, actor_id, stream_id, data FROM events WHERE type='ThreadResolved' AND occurred_at>=@since ORDER BY position", new { since }))
+                {
+                    var root = long.Parse(e.Stream["thread-".Length..]);
+                    if (c.ExecuteScalar<long?>("SELECT channel_id FROM posts WHERE id=@root", new { root }) is not { } channel || !InScope(channel)) continue;
+                    if (saved is not null && c.ExecuteScalar<int>("SELECT COUNT(*) FROM automation_runs WHERE automation_id=@id AND thread_id=@root", new { id = saved.Id, root }) > 0)
+                    { items.Add(new(e.At, "skip", root, Name(e.By), Body(root), null, null, "one of its own runs worked in it")); continue; }
+                    Take(e.At, root, Name(e.By), Body(root), null, "resolved");
+                }
+                break;
+            case "waiting":
+                var wait = (trigger.WaitMinutes ?? 60) * 60_000L;
+                foreach (var p in c.Query<(long Id, long ChannelId, long CreatedAt)>("SELECT id, channel_id, created_at FROM posts WHERE kind IN ('ask','approval') AND deleted=0 AND created_at>=@since ORDER BY id", new { since }))
+                {
+                    if (!InScope(p.ChannelId)) continue;
+                    var answered = c.ExecuteScalar<long?>(@"SELECT MIN(occurred_at) FROM events WHERE json_extract(data,'$.postId')=@id
+                        AND type IN ('PermissionGranted','PermissionDenied','ApprovalGiven','ApprovalDeclined','ApprovalExpired','EgressAllowed','EgressDenied')", new { id = p.Id });
+                    if ((answered ?? now) - p.CreatedAt < wait || p.CreatedAt + wait > now) { notMatched++; continue; }
+                    Take(p.CreatedAt + wait, p.Id, null, Body(p.Id), null, "an ask that waited");
+                }
+                break;
+            case "joined":
+                foreach (var e in c.Query<(long Position, long At, string Data)>("SELECT position, occurred_at, data FROM events WHERE type='ProjectMemberAdded' AND occurred_at>=@since AND json_extract(data,'$.projectId')=@projectId ORDER BY position",
+                             new { since, projectId }))
+                {
+                    var member = JsonDocument.Parse(e.Data).RootElement.GetProperty("memberId").GetInt64();
+                    if (!AutomationProjection.Joins(c, e.Position, projectId, member)) { notMatched++; continue; }
+                    Take(e.At, null, Name(member), null, null, $"{Name(member)} joined");
+                }
+                break;
             case "form" when saved is not null:
                 foreach (var f in c.Query<(long At, long PostId, long? By)>(@"SELECT occurred_at, json_extract(data,'$.postId'), actor_id FROM events
                              WHERE stream_id=@s AND type='FormFilledIn' AND occurred_at>=@since ORDER BY position", new { s = Automations.Stream(saved.Id), since }))
@@ -83,7 +128,7 @@ public sealed class AutomationReplay(Db db, Automations automations, TimeProvide
         }
         return new(200, null, new
         {
-            since, channel = Q.Channel(c, trigger.ChannelId)?.Name, kind = trigger.Kind,
+            since, channel = trigger.ChannelId == 0 ? null : Q.Channel(c, trigger.ChannelId)?.Name, kind = trigger.Kind,
             runs = items.Count(i => i.Outcome == "start"), joined = items.Count(i => i.Outcome == "join"), skipped = items.Count(i => i.Outcome == "skip"), didntMatch = notMatched,
             items = items.OrderByDescending(i => i.At).Take(MaxShown).Select(i => new { at = i.At, outcome = i.Outcome, postId = i.PostId, author = i.Author, excerpt = i.Excerpt, key = i.Key, joins = i.Joins, what = i.What }),
         });

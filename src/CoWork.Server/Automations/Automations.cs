@@ -199,7 +199,22 @@ public sealed class Automations(Db db, IEventStore store, ServerSecrets secrets)
         var name = (b.Name ?? "").Trim();
         if (name.Length == 0) return (null, null, "Give the automation a name, like Triage failed deploys.");
         if (name.Length > MaxName) return (null, null, $"That name is too long ({MaxName} characters at most).");
-        if (b.Trigger is not { } t || t.Kind is not ("post" or "schedule" or "webhook" or "form")) return (null, null, "Pick what starts it: a post in a channel, a schedule, a webhook or a form.");
+        if (b.Trigger is not { } t || t.Kind is not ("post" or "schedule" or "webhook" or "form" or "reaction" or "resolved" or "waiting" or "joined"))
+            return (null, null, "Pick what starts it: a post, a reaction, a resolved thread, an ask that waits, someone joining, a form, a schedule or a webhook.");
+        // a reaction, a resolved thread or an ask that waits may be anywhere in the project (no channel: 0)
+        if (t.Kind is "reaction" or "resolved" or "waiting" && t.ChannelId is null) t = t with { ChannelId = 0 };
+        string? emoji = null; int? wait = null;
+        if (t.Kind == "reaction")
+        {
+            emoji = (t.Emoji ?? "").Trim();
+            if (emoji.Length is 0 or > 16) return (null, null, "Pick the emoji it watches for.");
+            if (emoji is Reactions.TookIt or Signals.Resolve or Signals.Stop) return (null, null, "👀, ✅ and 🛑 are signals agents act on. Pick another emoji.");
+        }
+        if (t.Kind == "waiting")
+        {
+            wait = t.WaitMinutes ?? 60;
+            if (wait is < 1 or > 10080) return (null, null, "An ask waits 1 minute to 7 days.");
+        }
         FormSpec? form = null;
         if (t.Kind == "form")
         {
@@ -230,9 +245,10 @@ public sealed class Automations(Db db, IEventStore store, ServerSecrets secrets)
             zone = string.IsNullOrWhiteSpace(t.TimeZone) ? null : t.TimeZone.Trim();
             if (zone is not null && !TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _)) return (null, null, $"{zone} isn't a time zone this server knows (like Europe/Amsterdam).");
         }
-        var author = schedule || webhook || form is not null ? "anyone" : t.Author?.Kind ?? "anyone";
+        var own = t.Kind is "reaction" or "resolved" or "waiting" or "joined";
+        var author = schedule || webhook || form is not null || own ? "anyone" : t.Author?.Kind ?? "anyone";
         if (author is not ("anyone" or "person" or "service")) return (null, null, "A post's author is anyone, a person or a service.");
-        if (!schedule && !webhook && form is null && author != "anyone" && t.Author?.Id is null) return (null, null, author == "person" ? "Pick whose posts it watches." : "Pick the service whose posts it watches.");
+        if (!schedule && !webhook && form is null && !own && author != "anyone" && t.Author?.Id is null) return (null, null, author == "person" ? "Pick whose posts it watches." : "Pick the service whose posts it watches.");
         var contains = string.IsNullOrWhiteSpace(t.Contains) ? null : t.Contains.Trim();
         if (contains is { Length: > MaxContains }) return (null, null, $"Those words are too long ({MaxContains} characters at most).");
         var groupBy = string.IsNullOrWhiteSpace(t.GroupBy) || t.GroupBy == "none" ? null : t.GroupBy;
@@ -291,7 +307,9 @@ public sealed class Automations(Db db, IEventStore store, ServerSecrets secrets)
         var who = b.WhoAnswers?.Kind ?? "person";
         if (who is not ("person" or "leads" or "caused")) return (null, null, "Who answers is a person, whoever caused it, or the project's leads.");
         if (who is "person" or "caused" && b.WhoAnswers?.PersonId is null) return (null, null, who == "caused" ? "Pick who answers when whoever caused it isn't a person." : "Pick who answers its agents' asks.");
-        var def = new AutomationDefinition(form is not null
+        var def = new AutomationDefinition(own
+                ? new Trigger(t.Kind, channelId, "anyone", null, null, false, null, window, Emoji: emoji, WaitMinutes: wait)
+            : form is not null
                 ? new Trigger("form", channelId, "anyone", null, null, false, Form: form)
             : webhook
                 ? new Trigger("webhook", channelId, "anyone", null, null, false, groupField is null ? null : "field", window, Where: where, GroupField: groupField)
@@ -307,14 +325,15 @@ public sealed class Automations(Db db, IEventStore store, ServerSecrets secrets)
     string? Unrunnable(long projectId, AutomationDefinition def)
     {
         using var c = db.Open();
-        var ch = Q.Channel(c, def.Trigger.ChannelId);
-        if (ch is null || ch.ProjectId != projectId) return "Pick a channel of this project.";
-        if (ch.Kind != "text") return $"#{ch.Name} has no posts.";
+        // a trigger anywhere in the project: its agents' channels are checked when a run gives them the work
+        var ch = def.Trigger.ChannelId == 0 ? null : Q.Channel(c, def.Trigger.ChannelId);
+        if (def.Trigger.ChannelId != 0 && (ch is null || ch.ProjectId != projectId)) return "Pick a channel of this project.";
+        if (ch is not null && ch.Kind != "text") return $"#{ch.Name} has no posts.";
         if (def.Trigger.Author == "person" && Access.ProjectRole(c, projectId, def.Trigger.AuthorId!.Value) is null && !Access.IsActivePerson(c, def.Trigger.AuthorId.Value))
             return "That person isn't here.";
         if (def.Trigger.Author == "service"
-            && c.ExecuteScalar<int>("SELECT COUNT(*) FROM service_channels sc JOIN services s ON s.member_id=sc.service_id WHERE s.removed=0 AND sc.service_id=@s AND sc.channel_id=@ch", new { s = def.Trigger.AuthorId, ch = ch.Id }) == 0)
-            return $"That service doesn't post in #{ch.Name}.";
+            && c.ExecuteScalar<int>("SELECT COUNT(*) FROM service_channels sc JOIN services s ON s.member_id=sc.service_id WHERE s.removed=0 AND sc.service_id=@s AND sc.channel_id=@ch", new { s = def.Trigger.AuthorId, ch = ch!.Id }) == 0)
+            return $"That service doesn't post in #{ch!.Name}.";
         var allowed = AllowedHosts(c);
         foreach (var s in def.Steps.Where(s => s.Kind == "webhook"))
         {
@@ -332,7 +351,7 @@ public sealed class Automations(Db db, IEventStore store, ServerSecrets secrets)
             if (agent is null || agent.Kind != "agent" || agent.Removed) return "That agent doesn't exist.";
             if (c.ExecuteScalar<int>("SELECT COUNT(*) FROM work_grants WHERE project_id=@projectId AND agent_id=@a", new { projectId, a = agent.Id }) == 0)
                 return $"{agent.Handle} isn't enabled in this project. A lead can add it in the project's settings.";
-            if (c.ExecuteScalar<int>("SELECT COUNT(*) FROM channel_audience WHERE channel_id=@ch AND member_id=@a", new { ch = ch.Id, a = agent.Id }) == 0)
+            if (ch is not null && c.ExecuteScalar<int>("SELECT COUNT(*) FROM channel_audience WHERE channel_id=@ch AND member_id=@a", new { ch = ch.Id, a = agent.Id }) == 0)
                 return $"{agent.Handle} can't see #{ch.Name}. Whoever manages #{ch.Name} can add it in the channel's settings.";
         }
         if (def.WhoAnswers.Kind is "person" or "caused" && Access.ProjectRole(c, projectId, def.WhoAnswers.PersonId!.Value) is null)

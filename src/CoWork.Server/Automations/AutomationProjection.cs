@@ -1,3 +1,4 @@
+using Dapper;
 using System.Text.Json;
 
 namespace CoWork.Server;
@@ -64,6 +65,42 @@ public sealed class AutomationProjection : IInlineProjection
                 var trigger = AutomationDefinition.Parse(a.Definition).Trigger;
                 x.Execute("INSERT OR IGNORE INTO automation_todo(automation_id, post_id, position, channel_id, author_id, key, skip) VALUES (@id,NULL,@pos,@ch,NULL,@key,NULL)",
                     new { id, pos = e.Position, ch = trigger.ChannelId, key = trigger.KeyOf(e.Data.GetProperty("payload")) });
+                break;
+            }
+            // CoWork's own triggers: a reaction (by a person, the emoji it watches for), a thread resolved, an ask that waited (recorded by the
+            // clock: AskWaited), someone joining the project. Each in the automation's channel, or anywhere in its project
+            case "ReactionAdded":
+            {
+                var channelId = e.Long("channelId");
+                if (x.Scalar<string?>("SELECT kind FROM members WHERE id=@a", new { a = e.ActorId }) != "person") break;
+                foreach (var (id, t) in OnIn(x, "reaction", channelId))
+                    if (t.Emoji == e.Str("emoji"))
+                        ToDo(x, id, e.Long("postId"), e.Position, channelId, e.ActorId, $"post:{e.Long("postId")}", null);
+                break;
+            }
+            case "ThreadResolved":
+            {
+                var root = ThreadProjection.ThreadOf(e);
+                var channelId = e.LongOrNull("channelId") ?? x.Scalar<long>("SELECT channel_id FROM posts WHERE id=@root", new { root });
+                foreach (var (id, _) in OnIn(x, "resolved", channelId))
+                {
+                    // a thread one of its own runs works in: resolving it never starts it again (the loop guard), and says so
+                    var own = x.Scalar<int>("SELECT COUNT(*) FROM automation_runs WHERE automation_id=@id AND thread_id=@root", new { id, root }) > 0;
+                    ToDo(x, id, root, e.Position, channelId, e.ActorId, null, own ? AutomationRuns.OwnRun : null);
+                }
+                break;
+            }
+            case "AskWaited":
+                if (x.Scalar<string?>("SELECT state FROM automations WHERE member_id=@id", new { id = e.Long("automationId") }) == "on")
+                    ToDo(x, e.Long("automationId"), e.Long("postId"), e.Position, e.Long("channelId"), e.LongOrNull("waitingFor"), null, null);
+                break;
+            case "ProjectMemberAdded":
+            {
+                var (project, member) = (e.Long("projectId"), e.Long("memberId"));
+                if (!Joins(x.Conn, e.Position, project, member, x.Tx)) break;
+                foreach (var (id, def) in x.Query<(long Id, string Definition)>("SELECT member_id, definition FROM automations WHERE project_id=@project AND state='on'", new { project }))
+                    if (AutomationDefinition.Parse(def).Trigger is { Kind: "joined" } t)
+                        ToDo(x, id, null, e.Position, t.ChannelId, member, null, null);
                 break;
             }
             // a form filled in: the post with its answers is an item of the to-do, by whoever filled it in
@@ -198,4 +235,27 @@ public sealed class AutomationProjection : IInlineProjection
         e.Data.TryGetProperty("runsAnHour", out var limit) && limit.ValueKind == JsonValueKind.Number ? limit.GetInt32() : AutomationDefinition.DefaultRunsAnHour);
 
     static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    /// <summary>The automations that are on, of a trigger kind, whose scope holds the channel (theirs, or any of their project's).</summary>
+    /// <summary>Whether a person added to a project at a position joins it, rather than getting a new role (how a role changes): no earlier add
+    /// since they last left.</summary>
+    public static bool Joins(System.Data.IDbConnection c, long position, long project, long member, System.Data.IDbTransaction? tx = null)
+    {
+        var args = new { position, project, member };
+        var added = c.ExecuteScalar<long?>(@"SELECT MAX(position) FROM events WHERE type='ProjectMemberAdded' AND position<@position AND json_extract(data,'$.projectId')=@project AND json_extract(data,'$.memberId')=@member", args, tx);
+        var left = c.ExecuteScalar<long?>(@"SELECT MAX(position) FROM events WHERE type='ProjectMemberRemoved' AND position<@position AND json_extract(data,'$.projectId')=@project AND json_extract(data,'$.memberId')=@member", args, tx);
+        return added is null || left is not null && left > added;
+    }
+
+    static IEnumerable<(long Id, Trigger Trigger)> OnIn(ProjectionContext x, string kind, long channelId)
+    {
+        var project = x.Scalar<long?>("SELECT project_id FROM channels WHERE id=@channelId", new { channelId });
+        if (project is null) return [];
+        return x.Query<(long Id, string Definition)>("SELECT member_id, definition FROM automations WHERE project_id=@project AND state='on'", new { project })
+            .Select(a => (a.Id, AutomationDefinition.Parse(a.Definition).Trigger)).Where(a => a.Trigger.Kind == kind && a.Trigger.InScope(channelId, project, project.Value)).ToList();
+    }
+
+    static void ToDo(ProjectionContext x, long id, long? postId, long position, long channelId, long? authorId, string? key, string? skip) =>
+        x.Execute("INSERT OR IGNORE INTO automation_todo(automation_id, post_id, position, channel_id, author_id, key, skip) VALUES (@id,@postId,@position,@channelId,@authorId,@key,@skip)",
+            new { id, postId, position, channelId, authorId, key, skip });
 }

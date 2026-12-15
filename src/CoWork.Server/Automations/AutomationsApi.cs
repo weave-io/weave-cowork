@@ -157,6 +157,7 @@ public static class AutomationsApi
                 author = new { kind = def.Trigger.Author, id = def.Trigger.AuthorId, name = Name(c, def.Trigger.AuthorId) },
                 contains = def.Trigger.Contains, notAReply = def.Trigger.NotAReply, groupBy = def.Trigger.GroupBy, windowMinutes = def.Trigger.WindowMinutes,
                 days = def.Trigger.Days, at = def.Trigger.At, timeZone = def.Trigger.TimeZone, where = def.Trigger.Where, groupField = def.Trigger.GroupField, form = def.Trigger.Form,
+                emoji = def.Trigger.Emoji, waitMinutes = def.Trigger.WaitMinutes,
             },
             runsAnHour = def.RunsAnHour,
             steps = def.Steps.Select(s => new
@@ -314,6 +315,7 @@ public static class AutomationsApi
             id = a.Id, name = a.Name, projectId = a.ProjectId, state = a.State, channelId = a.ChannelId,
             agentIds = a.Parsed.Steps.Where(s => s.AgentId is not null).Select(s => s.AgentId!.Value).Distinct().ToList(),
             form = a.Parsed.Trigger.Form,                       // a form: its questions, for the composer's + in its channel
+            kind = a.Parsed.Trigger.Kind, emoji = a.Parsed.Trigger.Emoji,  // what it watches, for the line under a channel's composer
         }).ToList();
 }
 
