@@ -7,7 +7,9 @@ import { applyEvent } from './reducer'
 import type { Author, Channel, ChannelThreads, FeedState, Member, PoolNotice, Post, Project, ServiceAuthor, ThreadState, ThreadSummary } from './types'
 import { loadSaved, loadScheduled } from './later'
 import { loadFolded, patchSummary, toggleFolded } from './threads'
-import { artifactPostArrived } from './artifacts'
+import { artifactPostArrived, canvas } from './artifacts'
+import { connectPresence, followMeArrived, presenceArrived, presenceReconnected } from './presence'
+import { toast } from './toast'
 import { canvasArrived, loadCanvasKinds, loadCanvasServices, type CanvasUpdate } from './canvases'
 import { workspaceTouched } from './workspace-canvases'
 import { clearOutgoing, settle, whenSent } from './sending'
@@ -284,6 +286,15 @@ function startHub() {
   void loadCanvasKinds()             // the canvas kinds this server has: frame kinds are declared from them
   for (const evt of ['post-created', 'post-updated', 'post-deleted', 'post-delta', 'thread-updated', 'canvas-updated'])
     hub.on(evt, (p: any) => applyLive(evt, p))
+  connectPresence((method, ...args) => hubInvoke(method, ...args))
+  hub.on('canvas-presence', (p: any) => presenceArrived(p))            // who is where in a thread's canvases (never stored)
+  hub.on('follow-me', (p: { threadId: number; memberId: number; on: boolean }) => {
+    const showing = canvas.host === p.threadId && canvas.threadId === p.threadId && canvas.tabs.length ? p.threadId : null
+    const name = memberById(p.memberId)?.displayName.split(' ')[0] ?? 'Someone'
+    const did = followMeArrived(p, showing)
+    if (did === 'following') toast(`${name} brought everyone here. Press Esc to stop following.`)
+    if (did === 'released') toast(`${name} stopped bringing everyone here`)
+  })
   hub.on('voice-presence', (p: { channelId: number; memberIds: number[] }) => { store.voicePresence = { ...store.voicePresence, [p.channelId]: p.memberIds } })
   hub.on('views-changed', () => {
     store.viewsVersion++
@@ -307,6 +318,7 @@ function startHub() {
     loadUnread()
     loadThreadList()
     for (const f of onReconnect) f()
+    void presenceReconnected()
   })
   hub.onreconnecting(() => { store.live = false })
   hub.onclose(() => { store.live = false })
