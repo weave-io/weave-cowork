@@ -1,6 +1,12 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { canvas, closeCanvas } from './artifacts'
-import { canvasArrived, canvasThreadLink, type CanvasUpdate } from './canvases'
+import { canvasArrived, canvasData, canvasThreadLink, loadCanvas, type CanvasData, type CanvasUpdate } from './canvases'
+
+// the server's answers to GET /api/canvases/{id}, in the order the test gives them
+const server = vi.hoisted(() => ({ asked: [] as { path: string; answer: (c: unknown) => void }[] }))
+vi.mock('./api', () => ({
+  get: (path: string) => new Promise(answer => { server.asked.push({ path, answer }) }),
+}))
 
 // Rosa (member 3) started thread 1; Alex is member 4. researcher opened the plan "Q1 launch", canvas 12, in it. Who a new canvas opens for is
 // the Canvases in a thread view's to say (opensFor, fresh), not the web app's.
@@ -68,6 +74,41 @@ describe('canvasArrived, looking at another thread', () => {
     canvas.host = 8
 
     expect([canvasArrived(thePlan(), ROSA), canvas.tabs]).toEqual([false, []])
+  })
+})
+
+// forge-service's pull request, canvas 30 onwards (each test its own, as the browser remembers what it has read): v1 as researcher opened it,
+// v2 once forge-service answered Open
+const thePullRequest = (id: number, version: number) => ({ id, kind: 'forge', threadId: THREAD, channelId: 2, title: 'PR 42', version, latest: version } as CanvasData)
+const itChanged = (id: number, version: number) => thePlan({ kind: 'forge', id, version, fresh: false, opensFor: null })
+const answer = (n: number, c: CanvasData) => server.asked[n]!.answer(c)
+
+describe('reading a canvas while it changes', () => {
+  beforeEach(() => { server.asked.length = 0 })
+
+  it('reads it again when it changes while the first read is under way', () => {
+    loadCanvas(30)
+    canvasArrived(itChanged(30, 2), ROSA)
+
+    expect(server.asked.map(x => x.path)).toEqual(['/canvases/30', '/canvases/30'])
+  })
+
+  it('keeps the newer read when an older one answers last', async () => {
+    const older = loadCanvas(31)
+    const newer = loadCanvas(31, null, true)
+    answer(1, thePullRequest(31, 2)); await newer
+    answer(0, thePullRequest(31, 1)); await older
+
+    expect(canvasData(31)?.version).toBe(2)
+  })
+
+  it('gives whoever waits on the older read the newer canvas', async () => {
+    const older = loadCanvas(32)
+    loadCanvas(32, null, true)
+    answer(1, thePullRequest(32, 2))
+    answer(0, thePullRequest(32, 1))
+
+    expect((await older)?.version).toBe(2)
   })
 })
 
