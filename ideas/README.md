@@ -41,6 +41,7 @@ stages are in `mockups/cowork/foundations-roadmap.html`, and agreed work becomes
 | [Knowledge and answers: catch up, ask, and find what was decided](knowledge-and-answers/README.md) | prototype | Conversation, Agents, Artifacts, Connections, Runners | The whole-product map, 14 Dec 2026 |
 | [Work tracking, built in: issues, triage, cycles, goals](work-tracking/README.md) | prototype | Work (new), Agents, Conversation, Projects | The whole-product map, 14 Dec 2026 |
 | [Packaged and operated: editions, installs, backups, health, hosted](packaged-and-operated/README.md) | prototype | Hosting, Sandboxing, Identity, Agents | The whole-product map, 14 Dec 2026 |
+| [Settings: one page to set up agents, projects, people and the server](settings/README.md) | agreed | Agents, Sandboxing, Projects, Identity, Connections, Hosting | The user, 15 Dec 2026 |
 
 Research behind several ideas is in [`sources/`](sources/).
 
