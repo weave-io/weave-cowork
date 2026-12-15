@@ -19,7 +19,9 @@ public sealed class ThreadProjection : IInlineProjection
             {
                 var thread = e.LongOrNull("threadId");
                 // a reply about an artifact (written under the canvas) quotes it and its version
-                var meta = e.Data.TryGetProperty("quote", out var q) && q.ValueKind == JsonValueKind.Object ? new JsonObject { ["quote"] = JsonNode.Parse(q.GetRawText()) }.ToJsonString() : null;
+                var meta = e.Data.TryGetProperty("quote", out var q) && q.ValueKind == JsonValueKind.Object ? new JsonObject { ["quote"] = JsonNode.Parse(q.GetRawText()) }.ToJsonString()
+                    // a service's post (Identity): what its token said about the job, shown after its name ("from deploy.yml on main")
+                    : e.Data.TryGetProperty("service", out var svc) && svc.ValueKind == JsonValueKind.Object ? new JsonObject { ["service"] = JsonNode.Parse(svc.GetRawText()) }.ToJsonString() : null;
                 x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position, client_id) VALUES (@id,@ch,@t,@by,@body,'text',@meta,@at,@pos,@client)",
                     new { id = e.Long("postId"), ch = e.Long("channelId"), t = thread, by = e.ActorId, body = e.Str("body"), meta, at = e.OccurredAt, pos = e.Position, client = e.Str("clientId") });
                 if (thread is not null) Restore(x, thread.Value);

@@ -35,6 +35,7 @@ builder.Services.AddSingleton<IInlineProjection, ConnectionProjection>();
 builder.Services.AddSingleton<IInlineProjection, AccessProjection>();
 builder.Services.AddSingleton<IInlineProjection, ModelProviderProjection>();
 builder.Services.AddSingleton<IInlineProjection, HostingProjection>();
+builder.Services.AddSingleton<IInlineProjection, ServiceProjection>();
 builder.Services.AddSingleton<IEventStore, SqliteEventStore>();
 builder.Services.AddSingleton<IAsyncProjection, AuditProjection>();          // async projections: after the commit, from a checkpoint, rebuildable from zero
 builder.Services.AddSingleton<IAsyncProjection, UnreadProjection>();
@@ -122,6 +123,11 @@ builder.Services.AddSingleton<GitProxy>();
 builder.Services.AddSingleton<ToolGateway>();
 builder.Services.AddSingleton<AccessTools>();
 builder.Services.AddHostedService<AccessAutomations>();
+// Identity: services, callers that are neither people nor agents (CI jobs), known by an OIDC issuer and the claims to match
+builder.Services.AddHttpClient(ServiceTokens.HttpClientName, h => h.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddSingleton<ServicePresets>();
+builder.Services.AddSingleton<ServiceTokens>();
+builder.Services.AddSingleton<Services>();
 var sso = SsoOptions.From(builder.Configuration);
 builder.Services.AddSingleton(sso);
 builder.Services.AddSignalR().AddHubOptions<RunnerHub>(o =>
@@ -271,6 +277,7 @@ ProjectTools.Map(app);
 GitProxy.Map(app);
 ToolGateway.Map(app);
 HostingApi.Map(app);
+ServicesApi.Map(app);
 Api.Map(app);
 app.MapFallback(async ctx =>
 {

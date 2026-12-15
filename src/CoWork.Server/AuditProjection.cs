@@ -30,7 +30,7 @@ public sealed class AuditProjection : IAsyncProjection
     // ---- names ----
     private static string? NameOf(ProjectionContext x, string kind, long? id) =>
         id is null ? null : x.Scalar<string>("SELECT name FROM audit_names WHERE kind=@kind AND id=@id", new { kind, id });
-    private static string Person(ProjectionContext x, long? id) => NameOf(x, "person", id) ?? NameOf(x, "agent", id) ?? "Someone";
+    private static string Person(ProjectionContext x, long? id) => NameOf(x, "person", id) ?? NameOf(x, "agent", id) ?? (NameOf(x, "service", id) is { } s ? $"{s} (a service)" : "Someone");
     private static string Channel(ProjectionContext x, long? id) => NameOf(x, "channel", id) is { } n ? "#" + n : "a channel";
     private static string Project(ProjectionContext x, long? id) => NameOf(x, "project", id) ?? "a project";
     private static string AgentName(ProjectionContext x, long? id) => id is null ? "an agent" : NameOf(x, "agent", id) ?? "an agent";
@@ -130,6 +130,21 @@ public sealed class AuditProjection : IAsyncProjection
         {
             // names: kept from the events, in order
             case "ServerSetUp": Add(x, e, "event", $"{e.Str("serverName")} was set up."); break;       // the first person joins in the next event, so there is no name to give yet
+            // ---- services (Identity): callers that are neither people nor agents ----
+            case "ServiceAdded":
+            {
+                var id = e.Long("serviceId");
+                x.Execute("INSERT OR REPLACE INTO audit_names(kind, id, name) VALUES ('service',@id,@name)", new { id, name = e.Str("name") });
+                Add(x, e, "event", $"{Actor(x, e)} added the service {e.Str("name")}, trusting tokens from {e.Str("issuer")}.");
+                break;
+            }
+            case "ServiceChanged":
+                x.Execute("INSERT OR REPLACE INTO audit_names(kind, id, name) VALUES ('service',@id,@name)", new { id = e.Long("serviceId"), name = e.Str("name") });
+                Add(x, e, "event", $"{Actor(x, e)} changed the service {e.Str("name")}.");
+                break;
+            case "ServiceRemoved":
+                Add(x, e, "event", $"{Actor(x, e)} removed the service {NameOf(x, "service", e.Long("serviceId")) ?? "a service"}.");
+                break;
             case "PersonJoined":
             {
                 var id = e.Long("memberId");

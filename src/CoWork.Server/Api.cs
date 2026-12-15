@@ -89,7 +89,8 @@ public static partial class Api
             var projects = c.Query<ProjectRow>("SELECT * FROM projects ORDER BY name").Where(p => Access.CanSeeProject(c, p.Id, me))
                 .Select(p => new { id = p.Id, name = p.Name, about = p.About, role = Access.ProjectRole(c, p.Id, me), canEdit = Access.CanEditProject(c, p.Id, me) }).ToList();
             var presence = voice.Snapshot().Where(kv => visible.Contains(kv.Key)).ToDictionary(kv => kv.Key.ToString(), kv => kv.Value);
-            return Results.Ok(new { position, server = new { name = server, version = VersionDto(version) }, meId = me, isAdmin, members, channels, projects,
+            var services = ServicesApi.Bootstrap(c, visible);          // not members: the authors of services' posts, and where each may post
+            return Results.Ok(new { position, server = new { name = server, version = VersionDto(version) }, meId = me, isAdmin, members, channels, projects, services,
                 voice = new { enabled = vo.Enabled, url = vo.Url }, voicePresence = presence,
                 pools = Sandboxes.PoolNotice(c, isAdmin),          // admins: pools offline, none online, threads waiting (null for everyone else)
                 updates = HostingApi.Trouble(c, isAdmin, version) });   // admins: updates failing since, still on, tries (null otherwise)
