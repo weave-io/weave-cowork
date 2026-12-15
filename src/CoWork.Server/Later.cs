@@ -32,6 +32,7 @@ public static class Later
         {
             saved = saved.Select(p => new { post = Q.PostDto(p), channelName = Q.Channel(c, p.ChannelId)?.Name }),
             reminders = Reminders(c, me).Select(r => Shown(c, r, now)),
+            scheduled = SendWhatsDue.For(c, me),
         };
     }
 

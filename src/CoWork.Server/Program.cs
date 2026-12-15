@@ -133,6 +133,8 @@ builder.Services.AddHttpClient(ServiceTokens.HttpClientName, h => h.Timeout = Ti
 builder.Services.AddSingleton<ServicePresets>();
 builder.Services.AddSingleton<ServiceTokens>();
 builder.Services.AddSingleton<Services>();
+builder.Services.AddSingleton<SendWhatsDue>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SendWhatsDue>());
 var sso = SsoOptions.From(builder.Configuration);
 builder.Services.AddSingleton(sso);
 builder.Services.AddSignalR().AddHubOptions<RunnerHub>(o =>
