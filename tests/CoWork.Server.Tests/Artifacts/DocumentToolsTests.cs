@@ -234,6 +234,18 @@ public class DocumentToolsTests
     }
 
     [Fact]
+    public async Task DocEdit_InACodeDocument_ShowsTheAgentsCaretOnTheLineItChanged()
+    {
+        await using var w = await SpecWithResearcher.Open("export const a = 1\nexport const split = (total: number) => [total / 2, total / 2]\n", "code");
+        (await w.LetResearcherWrite()).EnsureSuccessStatusCode();
+
+        await w.Edit("[total / 2, total / 2]", "[Math.ceil(total / 2), Math.floor(total / 2)]");
+
+        var researcher = Assert.Single(w.App.Services.GetRequiredService<CanvasPresence>().In(w.T.Thread), e => e.MemberId == w.Researcher);
+        Assert.Equal(("writing in line 2", JsonValueKind.Object), (researcher.Position!.Value.GetProperty("label").GetString(), researcher.Position.Value.GetProperty("cursor").GetProperty("head").ValueKind));
+    }
+
+    [Fact]
     public async Task DocEdit_ShowsTheAgentInTheDocument_WithItsCaret()
     {
         await using var w = await SpecWithResearcher.Open();

@@ -89,15 +89,12 @@ public static class DocumentChanges
         // Yjs counts a text's length in UTF-16 code units, as .NET's strings do
         var (start, length) = ((uint)at, (uint)change.Find.Length);
         JsonObject? caret;
+        // yrs makes a sticky index only in a read-write transaction (in a read one it panics, which can't unwind: the process ends)
         using (var tx = doc.WriteTransaction())
         {
             if (length > 0) text.RemoveRange(tx, start, length);
             if (change.Replace.Length > 0) text.Insert(tx, start, change.Replace);
-        }
-        using (var tx = doc.ReadTransaction())
-        {
-            using var sticky = text.StickyIndex(tx, start + (uint)change.Replace.Length, StickyAssociationType.Before);
-            caret = Caret(sticky);
+            caret = StickyAt(text.StickyIndex(tx, start + (uint)change.Replace.Length, StickyAssociationType.Before));
         }
         var line = now[..at].Count(ch => ch == '\n') + 1;
         return (caret, $"line {line}");
