@@ -6,7 +6,9 @@
 // reads what it may do there; Rosa, who leads Docs site, sees @reviewer's card for Checkout app but can't enable Alex's agent in Docs site, and
 // enables Rosa's own @scribe there. New agent, guided (slice 3): with no pool and no model provider, Alex adds a pool (a real one connects), a
 // model provider (a stand-in checks out) and enables @reviewer in Checkout app without leaving it; Rosa's @scribe can't be a team agent and can't
-// be enabled in Checkout app, which Alex leads. No runner (scribe's stand-in only enrols). Screenshots, dark and light and on a phone, to docs/screens/settings/
+// be enabled in Checkout app, which Alex leads. No runner (scribe's stand-in only enrols). Get started and the words explained (slice 4): on the
+// fresh server Settings opens on Get started, 1 of 5, and "pool" explains itself by click and by keyboard; it counts what Alex does after. Rosa sees
+// the team agents in her projects and her own, and Your machines. Screenshots, dark and light and on a phone, to docs/screens/settings/
 // (SHOTS_DIR changes where).
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/settings.mjs     # PORT defaults to 5883
 import { launch, person, expect, ok, setUp, ssoJoin, openSettings, leaveSettings, openAgent, newAgent } from '../live/lib.mjs'
@@ -59,6 +61,34 @@ try {
   const a = A.page, r = R.page
   await a.goto(cw.BASE)
   await setUp(a)
+
+  // --- 0. a fresh server: Settings opens on Get started, and its words explain themselves ---
+  await a.click('[data-testid=rail-settings]')
+  await a.waitForSelector('[data-testid=get-started] [data-item=agent]')
+  expect(path(a) === '/settings/get-started' && clean(await a.textContent('[data-testid=settings-nav] [data-section=get-started]')) === 'Get started1 of 5',
+    'on a fresh server the rail’s Settings opens on Get started, at the top of the list with “1 of 5”')
+  const ticked = await a.$$eval('[data-testid=get-started] [data-item]', els => els.map(e => `${e.dataset.item}${e.classList.contains('done') ? ' ✓' : ''}`))
+  expect(JSON.stringify(ticked) === JSON.stringify(['server ✓', 'agent', 'project', 'people', 'git-host']), 'its five: ' + ticked.join(', '))
+  expect(await a.isVisible('[data-testid=how-team-agents-run]') && await a.isVisible('[data-testid=how-personal-agents-run]'), 'under them, how a team agent and a personal agent run')
+  for (const t of ['dark', 'light']) { await flip(a, t); await shot(a, `get-started-${t}`) }
+  await a.click('[data-testid=get-started] [data-term=pool]'); await a.waitForSelector('[data-testid=term-card]')
+  expect(clean(await a.textContent('[data-testid=term-card]')).startsWith('PoolA machine (or a cloud service) that starts a sandbox') && clean(await a.textContent('[data-testid=term-link]')) === 'Where agents run',
+    'click “pool”: a card says what a pool is, with a link to Where agents run')
+  for (const t of ['light', 'dark']) { await flip(a, t); await a.screenshot({ path: `${SHOTS}term-pool-${t}.png` }) }
+  await a.keyboard.press('Escape'); await a.waitForSelector('[data-testid=term-card]', { state: 'detached' })
+  expect(path(a) === '/settings/get-started' && await a.evaluate(() => document.activeElement?.dataset.term) === 'pool', 'Escape closes the card only, and focus goes back to “pool”')
+  await a.keyboard.press('Enter'); await a.waitForSelector('[data-testid=term-card]')
+  ok('Enter on the word opens it again')
+  await a.click('[data-testid=term-link]'); await a.waitForURL(u => new URL(u).pathname === '/settings/where-agents-run')
+  ok('its link opens Where agents run')
+  await a.setViewportSize(PHONE)
+  for (const t of ['dark', 'light']) {
+    await flip(a, t); await a.goto(`${cw.BASE}/settings/get-started`); await a.waitForSelector('[data-testid=get-started] [data-item=agent]')
+    expect(await a.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `Get started fits a phone (${t})`)
+    await shot(a, `phone-get-started-${t}`)
+  }
+  await a.setViewportSize(DESKTOP); await flip(a, 'dark')
+  await leaveSettings(a)
   const code = (await api(a, 'POST', '/invites', {})).body.code
   await r.goto(`${cw.BASE}/invite/${code}`); await ssoJoin(r, 'rosa', 'Rosa'); await r.waitForSelector('[data-channel=general]')
   const rosaId = (await api(a, 'GET', '/bootstrap')).body.members.find(m => m.handle === 'rosa').id
@@ -71,11 +101,12 @@ try {
 
   // --- 1. the rail's Settings opens Settings beside the rail, in place of the channel list ---
   await a.click('[data-testid=rail-settings]')
-  await a.waitForSelector('[data-testid=settings-nav]')
-  expect(path(a) === '/settings/agents' && await a.$('[data-testid=server-menu]') === null && await a.getAttribute('[data-testid=rail-settings]', 'aria-current') === 'page',
-    'the rail’s Settings opens Settings on Agents, its list in place of the channel list')
+  await a.waitForSelector('[data-testid=get-started] [data-item=people].done')
+  expect(path(a) === '/settings/get-started' && await a.$('[data-testid=server-menu]') === null && await a.getAttribute('[data-testid=rail-settings]', 'aria-current') === 'page',
+    'the rail’s Settings opens Settings on Get started while it isn’t done, its list in place of the channel list')
+  expect(clean(await a.textContent('[data-testid=get-started-count]')) === '3 of 5', 'with Rosa invited and Checkout app made, Get started is 3 of 5')
   expect(JSON.stringify(await groups(a)) === JSON.stringify([
-    'You: Profile and appearance', 'Agents: Agents, Where agents run, Models', 'Projects: Checkout app, New project', 'People: People, Services',
+    ': Get started', 'You: Profile and appearance', 'Agents: Agents, Where agents run, Models', 'Projects: Checkout app, New project', 'People: People, Services',
     'Outside services: Connections, Canvas packages', 'Server: General, Emoji, Updates, Audit']), 'Alex’s list: ' + (await groups(a)).join(' · '))
 
   // --- 2. Agents › Where agents run: pools, Add a pool, the sandboxes' times, machines ---
@@ -122,8 +153,8 @@ try {
   const items = await a.$$eval('[role=menu] [role=menuitem]', els => els.map(e => e.textContent.trim()).filter(t => !t.startsWith('CoWork')))
   expect(JSON.stringify(items) === JSON.stringify(['Invite people', 'New agent', 'New project', 'Settings']), 'the server menu keeps Invite people, New agent, New project and Settings: ' + items.join(', '))
   await shot(a, 'server-menu-light')
-  await a.click('[data-testid=menu-settings]'); await a.waitForURL(u => new URL(u).pathname === '/settings/agents')
-  ok('its Settings opens Settings')
+  await a.click('[data-testid=menu-settings]'); await a.waitForURL(u => new URL(u).pathname === '/settings/get-started')
+  ok('its Settings opens Settings, on Get started')
   await leaveSettings(a)
 
   // --- 6. a project's settings show under Projects: from its gear, and from its old address ---
@@ -151,11 +182,12 @@ try {
 
   // --- 9. Rosa, not an admin: only what she could open before ---
   await openSettings(r, 'profile')
-  expect(JSON.stringify(await groups(r)) === JSON.stringify(['You: Profile and appearance', 'Agents: Agents', 'Projects: Checkout app, New project', 'People: People, Services']),
-    'Rosa’s list: ' + (await groups(r)).join(' · '))
+  expect(JSON.stringify(await groups(r)) === JSON.stringify(['You: Profile and appearance', 'Agents: Agents, Your machines', 'Projects: Checkout app, New project', 'People: People']),
+    'Rosa’s list, no Get started and no Services: ' + (await groups(r)).join(' · '))
+  await r.goto(`${cw.BASE}/settings/services`); await r.waitForSelector('[data-testid=settings-page-title]:has-text("Only admins see this")')
+  ok('Services is an admin’s now')
   await r.goto(`${cw.BASE}/settings/audit`); await r.waitForSelector('[data-testid=settings-page-title]:has-text("Only admins see this")')
   ok('Rosa, at Audit’s address, is told only admins see it')
-  await openSettings(r, 'agents'); await shot(r, 'rosa-agents-dark')
 
   // --- 10. New agent, guided (slice 3): on a server with no pool and no model provider, Alex makes the team agent @reviewer without leaving it ---
   const provider = await aStandInProvider()
@@ -266,6 +298,25 @@ try {
   await a.waitForSelector('[data-project="Docs site"][data-enabled=true]')
   ok('Alex, an admin, sees @scribe in Docs site too, without being in it')
   await openAgent(r, 'scribe', 'where'); await shot(r, 'rosa-scribe-where-dark')
+
+  // Rosa's Agents: the team agents in her projects and her own; Your machines: the machine her agents' runners connect from
+  await openSettings(r, 'agents'); await r.waitForSelector('[data-agent=reviewer]')
+  const rosaSees = await r.$$eval('[data-testid=agents-list] [data-agent]', els => els.map(e => e.dataset.agent))
+  expect(JSON.stringify(rosaSees) === JSON.stringify(['reviewer', 'scribe']), 'Rosa’s Agents: @reviewer, a team agent in Checkout app, and her own @scribe: ' + rosaSees.join(', '))
+  await r.click('[data-testid=agent-filters] [data-filter=yours]')
+  expect(JSON.stringify(await r.$$eval('[data-testid=agents-list] [data-agent]', els => els.map(e => e.dataset.agent))) === '["scribe"]', 'Yours: only @scribe')
+  await r.click('[data-testid=agent-filters] [data-filter=all]')
+  for (const t of ['dark', 'light']) { await flip(r, t); await shot(r, `rosa-agents-${t}`) }
+  await openSettings(r, 'where-agents-run'); await r.waitForSelector('[data-testid=your-machines] [data-machine=rosa-laptop]')
+  expect(clean(await r.textContent('[data-testid=settings-page-title]')) === 'Your machines' && clean(await r.textContent('[data-machine=rosa-laptop]')).includes('Runs @scribe')
+    && await r.$('[data-testid=pools]') === null, 'Rosa’s Your machines: rosa-laptop runs @scribe, and no pools')
+  for (const t of ['dark', 'light']) { await flip(r, t); await shot(r, `rosa-your-machines-${t}`) }
+  await r.setViewportSize(PHONE)
+  for (const t of ['dark', 'light']) { await flip(r, t); await r.reload(); await r.waitForSelector('[data-testid=your-machines]'); await shot(r, `phone-rosa-your-machines-${t}`) }
+  await r.setViewportSize(DESKTOP); await flip(r, 'dark')
+  await openAgent(a, 'reviewer')
+  expect(clean(await a.textContent('[data-testid=agent-access] .pd')).includes('standing access') && await a.$('[data-testid=agent-access] [data-term=standing]') !== null && await a.$('[data-testid=agent-access] [data-term=answers]') !== null,
+    'an agent’s page explains “standing access” and “whoever answers”')
 
   // --- 11. on a phone: the list, then a page with a back button ---
   for (const t of ['dark', 'light']) {

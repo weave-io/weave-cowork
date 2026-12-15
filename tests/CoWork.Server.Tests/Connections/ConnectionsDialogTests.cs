@@ -44,6 +44,17 @@ public class ConnectionsDialogTests
     }
 
     [Fact]
+    public async Task Dialog_WithoutReach_SaysWhichKindOfServiceEachConnectionIsWithoutAskingWhatItReaches()
+    {
+        await using var w = await ConnectionsWorld.LumenLabs();
+        await w.LumenLabsOnGitHub();
+
+        var c = Assert.Single((await w.Alex.Http.GetFromJsonAsync<JsonElement>("/api/connections?reach=false")).GetProperty("connections").EnumerateArray());
+
+        Assert.Equal(("repository-host", JsonValueKind.Null, JsonValueKind.Null), (c.GetProperty("group").GetString(), c.GetProperty("reaches").ValueKind, c.GetProperty("error").ValueKind));
+    }
+
+    [Fact]
     public async Task Dialog_ForSomeoneWhoIsNotAnAdmin_IsRefused()
     {
         await using var w = await ConnectionsWorld.LumenLabs();

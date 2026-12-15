@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentSettingsPath, parseSettingsPath, settingsGroups, settingsRedirect, type WhoAndWhat } from './settings'
+import { agentSettingsPath, parseSettingsPath, settingsGroups, settingsHome, settingsRedirect, type WhoAndWhat } from './settings'
 
 // Invented data: Lumen Labs, with the projects Checkout app (Alex leads it) and Docs site.
 const checkout = { id: 3, name: 'Checkout app', role: 'lead' as const }
@@ -20,13 +20,30 @@ describe('the Settings list', () => {
     ])
   })
 
-  it('shows someone who isn’t an admin only what they could open before: no pools, models, connections or server', () => {
+  it('shows someone who isn’t an admin only what they can use: their own machines, no pools, models, services, connections or server', () => {
     expect(labels(sam())).toEqual([
       'You: Profile and appearance',
-      'Agents: Agents',
+      'Agents: Agents, Your machines',
       'Projects: Docs site, New project',
-      'People: People, Services',
+      'People: People',
     ])
+  })
+
+  it('puts Get started first for an admin until all five are done, with how many are', () => {
+    const first = settingsGroups(alex({ started: 1 }))[0]!
+    expect(first.items.map(i => [i.label, i.progress, i.path])).toEqual([['Get started', '1 of 5', '/settings/get-started']])
+  })
+
+  it('leaves Get started out once all five are done', () => {
+    expect(labels(alex({ started: 5 }))[0]).toBe('You: Profile and appearance')
+  })
+
+  it('leaves Get started out while how far along it is isn’t known yet', () => {
+    expect(labels(alex({ started: null }))[0]).toBe('You: Profile and appearance')
+  })
+
+  it('never shows Get started to someone who isn’t an admin', () => {
+    expect(labels(sam({ started: 1 }))[0]).toBe('You: Profile and appearance')
   })
 
   it('says which projects you lead', () => {
@@ -54,6 +71,7 @@ describe('the Settings list', () => {
 describe('Settings addresses', () => {
   it.each([
     ['/settings/where-agents-run', { section: 'where-agents-run', projectId: null }],
+    ['/settings/get-started', { section: 'get-started', projectId: null }],
     ['/settings/projects/3', { section: 'project', projectId: 3 }],
     ['/settings/agents/reviewer', { section: 'agent', projectId: null, agentHandle: 'reviewer' }],
     ['/settings/agents/new', { section: 'new-agent', projectId: null }],
@@ -92,5 +110,23 @@ describe('Settings addresses', () => {
 
   it('leaves a channel’s address alone', () => {
     expect(settingsRedirect('/c/1', { post: '4' })).toBeNull()
+  })
+})
+
+describe('where Settings opens on a computer', () => {
+  it('opens on Get started for an admin while it isn’t done', () => {
+    expect(settingsHome(true, 1)).toBe('/settings/get-started')
+  })
+
+  it('opens on Agents for an admin once Get started is done', () => {
+    expect(settingsHome(true, 5)).toBe('/settings/agents')
+  })
+
+  it('waits while an admin’s Get started isn’t known yet', () => {
+    expect(settingsHome(true, null)).toBeNull()
+  })
+
+  it('opens on Agents for someone who isn’t an admin', () => {
+    expect(settingsHome(false, null)).toBe('/settings/agents')
   })
 })

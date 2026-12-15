@@ -10,6 +10,7 @@ import NewProject from '../../modals/NewProject.vue'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
+import { Term } from '@/components/ui/term'
 
 // New agent › What it may do (the prototype's steps 8 and 11): turn it on per project and see there what that gives it, the project's standing
 // access, network list and budget, and who answers its asks. Only what PUT /api/projects/{id}/agents/{agentId} accepts is offered: a project's lead
@@ -29,7 +30,7 @@ const channels = computed(() => store.channels.filter(c => c.projectId == null &
 <template>
   <h1 class="pt">What it may do</h1>
   <p class="pd">
-    <template v-if="team">Turn it on in the projects where it should work. In each one, anyone there can mention it, and it uses that project's standing access. For anything else it asks, and whoever answers decides, for that task only.</template>
+    <template v-if="team">Turn it on in the projects where it should work. In each one, anyone there can mention it, and it uses that project's <Term term="standing">standing access</Term>. For anything else it asks, and <Term term="answers">whoever answers</Term> decides, for that task only.</template>
     <template v-else>Where people can reach it, and who may give it work. Its asks always come to you.</template>
   </p>
   <template v-if="!team">
@@ -67,7 +68,7 @@ const channels = computed(() => store.channels.filter(c => c.projectId == null &
             <span class="v">{{ reaches[p.id]!.network.length ? `${reaches[p.id]!.network.length} host${reaches[p.id]!.network.length === 1 ? '' : 's'}` : 'Only the server and its model gateway' }}<span v-if="reaches[p.id]!.network.length" class="s">{{ reaches[p.id]!.network.join(', ') }}</span></span></div>
           <div class="perm" data-perm="budget"><Coins :size="14" class="i" aria-hidden="true" /><span class="k">Budget</span><span class="v">{{ reaches[p.id]!.budget }}</span></div>
         </template>
-        <p class="m-0 mt-1.5 mb-1 text-xs text-muted">This is {{ p.name }}'s standing access: every agent there uses it without asking. Anything else, it asks for.
+        <p class="m-0 mt-1.5 mb-1 text-xs text-muted">This is {{ p.name }}'s <Term term="standing">standing access</Term>: every agent there uses it without asking. Anything else, it asks for.
           <button v-if="p.canEdit" type="button" class="lnk text-xs" @click="router.push(projectSettingsPath(p.id))">Change in {{ p.name }}</button></p>
       </template>
     </div>

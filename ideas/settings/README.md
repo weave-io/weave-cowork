@@ -1,6 +1,6 @@
 # Settings: one page to set up agents, projects, people and the server
 
-**Status:** agreed · **Contexts:** Agents, Sandboxing, Projects, Identity, Connections, Hosting (screens only) · **Updated:** 2026-12-15
+**Status:** built · **Contexts:** Agents, Sandboxing, Projects, Identity, Connections, Hosting (screens only) · **Updated:** 2026-12-15
 
 **In one line:** Settings becomes one page beside the rail, grouped by what you're setting up. New agent is a guided flow
 that sets up what it's missing on the way, and every agent's page says what it may do.
@@ -115,3 +115,7 @@ The user, 15 December 2026, in a Fleet session ("improve the user experience her
   project, from `GET /api/agents/{id}/projects`.
 - 2026-12-15 · agreed · slice 3 built: New agent, guided (`/settings/agents/new`), sets up a pool, a model provider and a project
   without leaving it; the old Invite an agent dialog is gone.
+- 2026-12-15 · built · slice 4 built: Get started (`/settings/get-started`, admins, until all five are done), the shared `Term` part explaining the
+  settled words, and what people who aren't admins see (their projects' team agents and their own, Your machines, no Services). The brief is
+  built, in [#183](https://github.com/weave-io/weave-cowork/pull/183), [#190](https://github.com/weave-io/weave-cowork/pull/190),
+  [#194](https://github.com/weave-io/weave-cowork/pull/194) and [#197](https://github.com/weave-io/weave-cowork/pull/197).

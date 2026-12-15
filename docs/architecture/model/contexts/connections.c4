@@ -114,6 +114,10 @@ model {
     technology 'HTTP GET /api/connections, GET /api/connections/{kind}/authorize, GET /api/connections/callback, DELETE /api/connections/{id}'
     description 'Admins only. The browser does the app install; the server keeps what it needs and records ConnectionAdded.'
   }
+  cowork.web.settingsScreens -[contract]-> cowork.connections.connectionList 'Get started: is a git host connected?' {
+    technology 'HTTP GET /api/connections?reach=false'
+    description 'Admins only. Each connection and its kind’s group (repository-host), without asking the service what it reaches.'
+  }
   cowork.web.connectionsScreen -[contract]-> cowork.connections.connectionList.setUpKind 'Set a kind up' {
     technology 'HTTP PUT /api/connections/kinds/{kind}'
     description 'Admins only: the app’s id, name and private key.'

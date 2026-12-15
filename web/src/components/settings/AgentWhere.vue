@@ -8,6 +8,7 @@ import StatusDot from '../StatusDot.vue'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
 import { confirmAction } from '@/components/ui/confirm'
+import { Term } from '@/components/ui/term'
 
 // An agent's page › Where it runs: a team agent's harness and sandbox image, and for admins the pools and how many of its sandboxes run now; a
 // personal agent's machine, harness command and agent folder, and Disconnect for its owner or an admin (its runner's token stops working).
@@ -33,7 +34,7 @@ async function disconnect() {
 <template>
   <div data-testid="agent-where">
     <template v-if="team">
-      <p class="pd">Each thread gets its own sandbox on whichever pool has a free slot. It never runs on anyone's machine.</p>
+      <p class="pd">Each thread gets its own <Term term="sandbox">sandbox</Term> on whichever <Term term="pool">pool</Term> has a free slot. It never runs on anyone's machine.</p>
       <div class="kv">
         <span class="k">Harness command</span><code>{{ command }}</code>
         <span class="k">Sandbox image</span><code>{{ agent.image ?? 'the harness’s own' }}</code>
@@ -50,7 +51,7 @@ async function disconnect() {
       </div>
     </template>
     <template v-else>
-      <p class="pd">{{ owner }}'s machine runs it, through cowork-runner. The runner connects out to CoWork, so the machine doesn't need to be reachable.</p>
+      <p class="pd">{{ owner }}'s <Term term="machine">machine</Term> runs it, through cowork-runner. The runner connects out to CoWork, so the machine doesn't need to be reachable.</p>
       <div class="kv">
         <span class="k">Machine</span>
         <span class="flex items-center gap-1.5" data-testid="agent-machine"><StatusDot :state="agent.online ? 'online' : 'offline'" />{{ agent.runnerHost ?? 'not connected yet' }}<template v-if="agent.runnerHost"> · {{ agent.online ? 'online' : 'offline' }}</template></span>
