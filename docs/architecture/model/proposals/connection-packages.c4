@@ -1,9 +1,10 @@
-// Proposed on 14 December 2026 (ideas/connection-packages/README.md). Not decided, not built. A diff changes nothing until it is
+// Proposed on 14 December 2026 (ideas/connection-packages/README.md). Decided on 15 December 2026: the user took every
+// recommendation below, so the diff draws what was decided. Not built. A diff changes nothing until it is
 // applied: apply it in the pull request that builds it. Its board is docs/architecture/event-model/connection-packages.html; its
 // prototype mockups/cowork/connection-packages.html, its decisions mockups/cowork/connection-packages-decisions.html.
 // It builds on accessOnDemand, as built: the company's connections, access per task, standing access, the ask, the credential broker
 // and the tool gateway don't change. What changes is how the gateway learns what a call touches, and where the call goes.
-// The unknowns, put to the user with options; this diff draws the recommendation for each:
+// The unknowns, put to the user with options; decided as drawn (the recommendation for each):
 //   1 how a new service is added: a declarative connection package, a connection service, or both (drawn: both, as canvas packages);
 //   2 Linear's specifics: move them into a package that ships with CoWork (drawn), or keep LinearTool.cs built in;
 //   3 calls that don't name their resource (Google, by file id): a lookup the package declares (drawn), only through a connection
@@ -14,7 +15,7 @@
 //     to shared drives (untested with Google's MCP servers), or people's own Google logins;
 //   6 a connection service's credential: the service keeps it (drawn), or CoWork keeps it and hands one with each call;
 //   7 events in from a service: not in this (drawn), or in the connection protocol now;
-//   8 the new words: connection package, connection service, connection protocol, account-wide (used below as plain descriptions).
+//   8 the new words: connection package, connection service, connection protocol, account-wide (settled, in AGENTS.md).
 // Event names below are proposed. Stored names never change: ConnectionKindSetUp, ConnectionAdded (its kind "linear" is the Linear
 // package's id), ProjectToolAdded, AccessRequested, OutsideToolCalled.
 // Facts it rests on (checked 14 December 2026): Linear's MCP server answers get_workspace { id, name, url } and list_teams { teams:

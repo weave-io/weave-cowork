@@ -128,7 +128,7 @@ before using it.
 | **Agents** | who an agent is and who answers for it | agent, team agent, personal agent, owner (a personal agent's), who answers, instructions, harness command, agent folder, ask, task |
 | **Projects** | the work an agent may touch | project, lead, contributor, repository, folder, branch, network list, budget |
 | **Sandboxing** | where a thread's harness runs | pool (its kind: podman, Kubernetes, …; online or offline), pool protocol, sandbox (offline, lost), sandbox template, thread token, egress proxy, start afresh |
-| **Connections** | what CoWork may act on outside, for whom, and for how long | connection, connection kind, resource, access, standing access, credential broker, git proxy, tool gateway |
+| **Connections** | what CoWork may act on outside, for whom, and for how long | connection, connection kind, connection package, connection service, connection protocol, resource, account-wide, access, standing access, credential broker, git proxy, tool gateway |
 | **Runners** | running harness sessions | runner (the process, on a machine or in a sandbox), machine, harness session, workspace (a thread's), adapter (ACP) |
 | **Artifacts** | what agents show | artifact, version, page, canvas, canvas kind, canvas package, viewer, canvas service, action, document, source, shared state, presence, follow, suggestion |
 | **Voice** | talking live | voice channel, call, room |
@@ -179,6 +179,14 @@ before using it.
     gateway** check a task's access and add them on the way out. A sandbox never holds a repository or tool credential.
     In outside tools CoWork is the author; CoWork records who asked, and commits and comments name them. People's own
     accounts are not in the first version (decided 13 December 2026).
+  - **Connection package words** (settled 14 December 2026, `mockups/cowork/connection-packages-decisions.html`): a
+    **connection package** is an installable folder (`connection.json`) that declares one connection kind: how CoWork
+    connects to the service as the company, what its resources are, how a call names one, which calls write and where
+    who asked goes. Some ship with CoWork (Linear); an admin installs others. A **connection service** is a package's
+    own process, for a service with no hosted MCP server; it connects out like a pool and keeps its own credential.
+    Never "connector" or "provider". It speaks the **connection protocol**. **account-wide** is the resource that
+    stands for everything in a connection's account that names no other resource (Linear's projects and documents,
+    Google files outside shared drives); never "workspace", which is a thread's.
   - **Writing-together words** (settled 14 December 2026, `mockups/cowork/writing-together-plan.html`): a **document** is a
     canvas kind that people and agents write in at the same time, one per **source** (where it lives and is saved back
     to: CoWork, an artifact, a repository file, an issue). **Shared state** is a canvas kind's state that merges
