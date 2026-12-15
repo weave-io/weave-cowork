@@ -144,8 +144,9 @@ builder.Services.AddSignalR().AddHubOptions<RunnerHub>(o =>
     o.ClientTimeoutInterval = TimeSpan.FromSeconds(10);
 }).AddHubOptions<CanvasHub>(o =>
 {
+    // a canvas service is anyone's process on any SignalR client, pinging at its client's default (every 15 s): the hub waits twice that
     o.KeepAliveInterval = TimeSpan.FromSeconds(3);
-    o.ClientTimeoutInterval = TimeSpan.FromSeconds(10);
+    o.ClientTimeoutInterval = CoWork.Contracts.CanvasProtocol.ClientTimeout;
     o.MaximumReceiveMessageSize = 2 * 1024 * 1024;      // a state, up to a kind's most (1 MB), rides on one message
 });
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase);

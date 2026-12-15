@@ -1,6 +1,8 @@
 using CoWork.Contracts;
 using Dapper;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace CoWork.Server.Tests.Artifacts;
 
@@ -95,5 +97,16 @@ public class ConnectCanvasServiceTests
         app.Services.GetRequiredService<CanvasServices>().CheckGone(Db.Now());
 
         Assert.DoesNotContain("CanvasServiceWentOffline", Stream(app));
+    }
+
+    [Fact]
+    public void TheCanvasHub_WaitsTwiceASignalRClientsDefaultKeepAlive_BeforeDroppingAQuietService()
+    {
+        using var app = new TestApp();
+
+        var hub = app.Services.GetRequiredService<IOptions<HubOptions<CanvasHub>>>().Value;
+
+        // every SignalR client (JavaScript, .NET, Java) pings every 15 s unless its author changes it: a service that sets nothing stays connected
+        Assert.True(hub.ClientTimeoutInterval >= TimeSpan.FromSeconds(30), $"the canvas hub drops a service it hasn't heard from in {hub.ClientTimeoutInterval}");
     }
 }
