@@ -147,9 +147,13 @@ export async function openSettings(page, section) {
   await page.waitForURL(u => new URL(u).pathname === path)
   await page.waitForSelector('[data-testid=settings-page], [data-testid=project-settings-page]')
 }
-/** Out of Settings, back to where the page was before it. */
+/** Out of Settings, back to where the page was before it. A dialog that is still closing over the page (Add an agent waits for the server
+ *  before it goes) closes first. */
 export async function leaveSettings(page) {
-  await page.click('[data-testid=settings-back]'); await page.waitForSelector('[data-testid=settings-nav]', { state: 'detached' })
+  await page.waitForSelector('[role=dialog]', { state: 'detached' })
+  await page.click('[data-testid=settings-back]')
+  await page.waitForURL(u => !new URL(u).pathname.startsWith('/settings'))
+  await page.waitForSelector('[data-testid=settings-nav]', { state: 'detached' })
 }
 
 /** Settings › Models for a check: the one provider as the screen before there were several set it (PUT /api/settings/models, kept as an
