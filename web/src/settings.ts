@@ -126,5 +126,21 @@ export function settingsHome(isAdmin: boolean, started: number | null): string |
   return started < 5 ? '/settings/get-started' : '/settings/agents'
 }
 
+export interface RailDot {
+  /** `attention`: amber, something needs an admin; `get-started`: the accent, Get started isn't done */
+  tone: 'attention' | 'get-started'
+  /** what it means, for the dot's aria-label: "Get started: 2 of 5 done", "A pool is offline" */
+  label: string
+}
+/** The dot on the rail's Settings gear, for admins only (mockups/cowork/settings.html, a fresh server): amber when a pool is offline or updates
+ *  are failing, else the accent while Get started isn't done; none once it's done, or while that isn't known. Its words say everything it stands for. */
+export function railDot(w: Pick<WhoAndWhat, 'isAdmin' | 'poolOffline' | 'updatesFailing' | 'started'>): RailDot | null {
+  if (!w.isAdmin) return null
+  const attention = [w.poolOffline && 'A pool is offline', w.updatesFailing && 'Updates are failing'].filter((x): x is string => !!x)
+  const started = w.started != null && w.started < 5 ? `Get started: ${w.started} of 5 done` : null
+  const label = [...attention, ...(started ? [started] : [])].join('; ')
+  return label ? { tone: attention.length ? 'attention' : 'get-started', label } : null
+}
+
 /** Where "← <server name>" goes: the last place outside Settings (a channel, a thread, Activity…), or the start. */
 export const returnTo = ref<string | null>(null)

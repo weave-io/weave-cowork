@@ -339,6 +339,9 @@ channel list's place and the page takes the feed's. The rail's gear opens it and
   At the end, quietly: a count (agents, people) or a word ("lead") at 12px `--muted`, or the amber 8px dot when
   something there needs an admin (a pool offline, updates failing), which the rail's gear and the server menu's
   Settings carry too.
+- **The rail's gear** carries an 8px dot at its top right (a 2px `--main-bg` ring), for admins only: amber (`--idle`) when
+  something needs them, otherwise `--accent` while Get started isn't done. The button's name stays "Settings"; the dot's
+  words describe it ("Get started: 2 of 5 done", "A pool is offline").
 - **On a phone** the list fills the screen first; a section opens as a page whose header starts with a back chevron
   to the list.
 - **Escape** leaves Settings, as it closed the dialogs Settings replaced, unless a dialog or menu is open over the page.

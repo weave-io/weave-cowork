@@ -8,12 +8,14 @@
 // model provider (a stand-in checks out) and enables @reviewer in Checkout app without leaving it; Rosa's @scribe can't be a team agent and can't
 // be enabled in Checkout app, which Alex leads. No runner (scribe's stand-in only enrols). Get started and the words explained (slice 4): on the
 // fresh server Settings opens on Get started, 1 of 5, and "pool" explains itself by click and by keyboard; it counts what Alex does after. Rosa sees
-// the team agents in her projects and her own, and Your machines. Screenshots, dark and light and on a phone, to docs/screens/settings/
+// the team agents in her projects and her own, and Your machines. The rail's gear carries an accent dot for Alex until Get started is done, which
+// connecting lumen-labs on GitHub (the GitHub stand-in, tests/live/github-standin.mjs) finishes. Screenshots, dark and light and on a phone, to docs/screens/settings/
 // (SHOTS_DIR changes where).
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/settings.mjs     # PORT defaults to 5883
 import { launch, person, expect, ok, setUp, ssoJoin, openSettings, leaveSettings, openAgent, newAgent } from '../live/lib.mjs'
 import { scratch } from './scratch.mjs'
-import { mkdirSync } from 'node:fs'
+import { startGitHubStandIn, seedRepository } from '../live/github-standin.mjs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 
 const SHOTS = process.env.SHOTS_DIR ? process.env.SHOTS_DIR.replace(/\/?$/, '/') : new URL('../../docs/screens/settings/', import.meta.url).pathname
@@ -55,14 +57,22 @@ const groups = (p) => p.$$eval('[data-testid=settings-nav] [data-settings-group]
 const cw = scratch('settings', 5883)
 const browser = await launch()
 let failed = false
+const github = await startGitHubStandIn({ dir: `${cw.DIR}/github`, setupUrl: `${cw.BASE}/api/connections/callback` })
+seedRepository(`${cw.DIR}/github`, 'checkout-app', { 'README.md': '# checkout-app\n' })
 try {
-  await cw.startServer()
+  await cw.startServer({ COWORK_GITHUB__APIURL: github.url, COWORK_GITHUB__WEBURL: github.url })
   const A = await person(browser), R = await person(browser)
   const a = A.page, r = R.page
   await a.goto(cw.BASE)
   await setUp(a)
 
-  // --- 0. a fresh server: Settings opens on Get started, and its words explain themselves ---
+  // --- 0. a fresh server: the rail's gear has a dot, Settings opens on Get started, and its words explain themselves ---
+  await a.waitForSelector('[data-testid=rail-settings-dot]')
+  expect(await a.getAttribute('[data-testid=rail-settings-dot]', 'data-tone') === 'get-started' && await a.getAttribute('[data-testid=rail-settings-dot]', 'aria-label') === 'Get started: 1 of 5 done'
+    && await a.getAttribute('[data-testid=rail-settings]', 'aria-describedby') === 'rail-settings-dot' && await a.getAttribute('[data-testid=rail-settings]', 'aria-label') === 'Settings',
+    'on a fresh server the rail’s Settings carries the accent dot, “Get started: 1 of 5 done”, which describes the button')
+  for (const t of ['dark', 'light']) { await flip(a, t); await shot(a, `rail-get-started-${t}`); await a.screenshot({ path: `${SHOTS}rail-get-started-close-${t}.png`, clip: { x: 0, y: 560, width: 300, height: 300 } }) }
+  await flip(a, 'dark')
   await a.click('[data-testid=rail-settings]')
   await a.waitForSelector('[data-testid=get-started] [data-item=agent]')
   expect(path(a) === '/settings/get-started' && clean(await a.textContent('[data-testid=settings-nav] [data-section=get-started]')) === 'Get started1 of 5',
@@ -347,6 +357,21 @@ try {
     await leaveSettings(a)
   }
   await a.setViewportSize(DESKTOP)
+
+  // --- 12. Get started done: with @reviewer, Checkout app and Rosa, connecting a git host is the last of five, and the rail's dot goes ---
+  await a.goto(`${cw.BASE}${general}`); await a.waitForSelector('[data-testid=rail-settings-dot]')
+  expect(await a.getAttribute('[data-testid=rail-settings-dot]', 'aria-label') === 'Get started: 4 of 5 done',
+    'with @reviewer, Checkout app and Rosa, the dot says “Get started: 4 of 5 done”')
+  expect(await r.$('[data-testid=rail-settings-dot]') === null, 'Rosa, who isn’t an admin, has no dot on her rail')
+  await api(a, 'PUT', '/connections/kinds/github', { settings: { appId: '4242', appName: 'cowork-lumen' }, secret: readFileSync(`${cw.DIR}/github/app.pem`, 'utf8') })
+  await a.goto(`${cw.BASE}/api/connections/github/authorize`); await a.click('#install')
+  await a.waitForSelector('[data-testid=connection-added]')
+  await a.waitForSelector('[data-testid=settings-nav] [data-section=get-started]', { state: 'detached' })
+  expect(await a.$('[data-testid=rail-settings-dot]') === null && await a.$('[data-testid=rail-settings]') !== null,
+    'Alex connects lumen-labs on GitHub, the last of the five: Get started leaves the list and the rail’s dot goes')
+  await leaveSettings(a); await a.click('[data-testid=rail-settings]'); await a.waitForURL(u => new URL(u).pathname === '/settings/agents')
+  expect(await a.$('[data-testid=rail-settings-dot]') === null, 'and with it done, the rail’s Settings opens on Agents, with no dot')
+  for (const t of ['dark', 'light']) { await flip(a, t); await a.screenshot({ path: `${SHOTS}rail-done-close-${t}.png`, clip: { x: 0, y: 560, width: 300, height: 300 } }) }
 } catch (e) {
   failed = true
   console.error(e.message)
@@ -354,5 +379,6 @@ try {
 } finally {
   await browser.close()
   await cw.stop()
+  await github.close()
 }
 process.exit(failed ? 1 : 0)

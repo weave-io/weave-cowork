@@ -50,10 +50,10 @@ export function scratch(name, port) {
 
   return {
     BASE, DIR, DB,
-    /** The server, signed in through the live checks' Dex (SSO_ENV); resolves once it answers. */
-    async startServer() {
+    /** The server, signed in through the live checks' Dex (SSO_ENV), with `env` added to its environment; resolves once it answers. */
+    async startServer(env = {}) {
       if (execFileSync('ss', ['-ltnH', `sport = :${PORT}`]).toString().trim()) throw new Error(`FAILED: something already listens on port ${PORT}; pass PORT=<a free one in 5880–5889>`)
-      this.server = start('server', [SERVER], { ...process.env, ...SSO_ENV, COWORK_DB: DB, ASPNETCORE_URLS: BASE })
+      this.server = start('server', [SERVER], { ...process.env, ...SSO_ENV, COWORK_DB: DB, ASPNETCORE_URLS: BASE, ...env })
       await until('the server to listen', async () => { try { return (await fetch(BASE + '/api/setup/status')).ok } catch { return false } }, 60000)
     },
     /** A real runner for a personal agent, enrolled with the one-time code, in a scratch HOME and XDG folders under DIR. `harness: [name, script]`

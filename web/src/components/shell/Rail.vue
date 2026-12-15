@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Server, Users, Settings } from 'lucide-vue-next'
 import weaveLogo from '@/assets/weave_logo.png'
@@ -7,6 +7,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { store } from '../../store'
 import { navOpen } from '../../layout'
 import { leaveSettings } from '../settings/leave'
+import { loadStartFacts, startProgress } from '../../getStarted'
+import { railDot } from '../../settings'
 import type { Component } from 'vue'
 
 
@@ -19,8 +21,12 @@ const items = computed<{ id: string; label: string; icon: Component; active?: bo
   { id: 'server', label: store.serverName, icon: Server, active: !inSettings.value, run: () => { if (inSettings.value) leaveSettings(router); else navOpen.value = !navOpen.value } },
   { id: 'people', label: 'People', icon: Users, run: () => go('/settings/people') },
 ])
-// admins: a pool is offline, or updates are failing; Settings says where
-const dot = computed(() => store.isAdmin ? [(store.pools?.offline.length ?? 0) > 0 ? 'A pool is offline' : '', store.updates != null ? 'Updates are failing' : ''].filter(Boolean).join('; ') : '')
+// admins: a pool is offline, or updates are failing (amber); else Get started isn't done yet (the accent). Settings says where. The dot's words
+// describe the button, whose name stays "Settings".
+const dot = computed(() => railDot({ isAdmin: store.isAdmin, poolOffline: (store.pools?.offline.length ?? 0) > 0, updatesFailing: store.updates != null, started: startProgress.value }))
+// how far Get started is: read once an admin is known, and again when a dialog closes (Invite people, New agent, New project from the server menu)
+watch(() => store.isAdmin, admin => { if (admin) loadStartFacts() }, { immediate: true })
+watch(() => store.modal, (now, before) => { if (before && !now && store.isAdmin) loadStartFacts() })
 </script>
 <template>
   <aside class="flex w-12 min-w-12 flex-col items-center py-2" aria-label="Primary navigation">
@@ -37,9 +43,10 @@ const dot = computed(() => store.isAdmin ? [(store.pools?.offline.length ?? 0) >
     </nav>
     <Tooltip>
       <TooltipTrigger as-child>
-        <button type="button" aria-label="Settings" data-testid="rail-settings" class="rail-item relative" :class="{ active: inSettings }" :aria-current="inSettings ? 'page' : undefined" @click="go('/settings')">
+        <button type="button" aria-label="Settings" data-testid="rail-settings" class="rail-item relative" :class="{ active: inSettings }" :aria-current="inSettings ? 'page' : undefined"
+          :aria-describedby="dot ? 'rail-settings-dot' : undefined" @click="go('/settings')">
           <Settings :size="18" aria-hidden="true" />
-          <span v-if="dot" class="pip" role="img" :aria-label="dot" data-testid="rail-settings-dot" />
+          <span v-if="dot" id="rail-settings-dot" class="pip" :data-tone="dot.tone" role="img" :aria-label="dot.label" data-testid="rail-settings-dot" />
         </button>
       </TooltipTrigger>
       <TooltipContent side="right">Settings</TooltipContent>
@@ -51,4 +58,5 @@ const dot = computed(() => store.isAdmin ? [(store.pools?.offline.length ?? 0) >
 .rail-item:hover, .rail-item:focus-visible { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
 .rail-item.active { color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); }
 .rail-item .pip { position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--idle); box-shadow: 0 0 0 2px var(--main-bg); }
+.rail-item .pip[data-tone=get-started] { background: var(--accent); }
 </style>

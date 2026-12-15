@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentSettingsPath, parseSettingsPath, settingsGroups, settingsHome, settingsRedirect, type WhoAndWhat } from './settings'
+import { agentSettingsPath, parseSettingsPath, railDot, settingsGroups, settingsHome, settingsRedirect, type WhoAndWhat } from './settings'
 
 // Invented data: Lumen Labs, with the projects Checkout app (Alex leads it) and Docs site.
 const checkout = { id: 3, name: 'Checkout app', role: 'lead' as const }
@@ -128,5 +128,31 @@ describe('where Settings opens on a computer', () => {
 
   it('opens on Agents for someone who isn’t an admin', () => {
     expect(settingsHome(false, null)).toBe('/settings/agents')
+  })
+})
+
+describe('the dot on the rail’s Settings gear', () => {
+  it('is the accent for an admin while Get started isn’t done, saying how far it is', () => {
+    expect(railDot(alex({ started: 2 }))).toEqual({ tone: 'get-started', label: 'Get started: 2 of 5 done' })
+  })
+
+  it('goes once Get started is done', () => {
+    expect(railDot(alex({ started: 5 }))).toBeNull()
+  })
+
+  it('waits while an admin’s Get started isn’t known yet', () => {
+    expect(railDot(alex({ started: null }))).toBeNull()
+  })
+
+  it('isn’t there for someone who isn’t an admin', () => {
+    expect(railDot(sam({ started: 1, poolOffline: true }))).toBeNull()
+  })
+
+  it('is amber when a pool is offline, and says Get started too', () => {
+    expect(railDot(alex({ started: 2, poolOffline: true }))).toEqual({ tone: 'attention', label: 'A pool is offline; Get started: 2 of 5 done' })
+  })
+
+  it('is amber when updates are failing once Get started is done', () => {
+    expect(railDot(alex({ started: 5, updatesFailing: true }))).toEqual({ tone: 'attention', label: 'Updates are failing' })
   })
 })
