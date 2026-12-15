@@ -1,6 +1,6 @@
 // Automations: work that starts without a mention (ideas/automations, agreed 15 December 2026). A lead's automation is the event model's
 // automation, made on screen: its trigger and conditions define its to-do view, its steps are the commands it sends. Built so far: slice 1,
-// channel triggers and Give work; slice 2, runs, grouping and limits; and slice 3's schedules, approvals and the Post step
+// channel triggers and Give work; slice 2, runs, grouping and limits; and slice 3, schedules, approvals, the Post step and agents' drafts
 // (src/CoWork.Server/Automations/*.cs). The rest of the planned change is in proposals/automations.c4.
 
 model {
@@ -10,7 +10,7 @@ model {
 
       automationList = part 'Automations' {
         #command
-        description 'Save (a new version each time), Turn on, Turn off (Automations.cs). Leads of the project only; saving checks that the channel is the project’s, that each agent is enabled in the project and can see the channel (Give work doesn’t), and that who answers is in the project. AutomationSaved, AutomationTurnedOn, AutomationTurnedOff'
+        description 'Save (a new version each time), Turn on, Turn off, Draft (Automations.cs). Leads of the project only, but an agent drafts (cowork_draft_automation): a draft does nothing until a lead turns it on, and its card in the thread says so; saving checks that the channel is the project’s, that each agent is enabled in the project and can see the channel (Give work doesn’t), and that who answers is in the project. AutomationSaved, AutomationTurnedOn, AutomationTurnedOff, AutomationDrafted'
       }
       automationsApi = part 'Automations API' {
         description 'GET/POST /api/projects/{id}/automations, GET/PUT …/{id}, POST …/{id}/on, …/off, GET …/{id}/runs (the last 90 days), …/runs/{n} (a run’s steps and its stream’s events); the bootstrap’s automations; failed runs for Activity (AutomationsApi.cs). Everyone in the project reads them'
@@ -83,4 +83,12 @@ model {
   cowork.web.conversationScreens -> cowork.automations.approvals 'Answer approval (who answers only)'
   cowork.events.inlineProjections -> cowork.automations.runStates 'the tasks (TurnEnded) and approvals runs wait on'
   cowork.automations.runSteps -> cowork.conversation.posts 'Post: as the automation, or an agent’s answer as the agent, via the automation'
+
+  extend cowork.tools {
+    draftTool = part 'cowork_draft_automation' {
+      description 'an agent drafts an automation for the project of its thread (DraftTool.cs): channels and agents named as people say them, who answers is whoever gave it the work; it stays a draft until a lead turns it on'
+    }
+  }
+  cowork.tools.draftTool -> cowork.automations.automationList 'Draft'
+  cowork.automations.automationList -> cowork.events 'AutomationDrafted'
 }

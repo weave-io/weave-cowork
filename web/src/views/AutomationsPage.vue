@@ -23,7 +23,7 @@ const router = useRouter()
 const project = computed(() => store.projects.find(p => p.id === props.projectId) ?? null)
 const list = ref<{ canManage: boolean; leads: string[]; automations: AutomationView[] } | null>(null)
 const error = ref(''), notFound = ref(false)
-const filter = ref<'all' | 'on' | 'off'>('all')
+const filter = ref<'all' | 'on' | 'off' | 'draft'>('all')
 
 async function load() {
   try { list.value = await get(`/projects/${props.projectId}/automations`); notFound.value = false }
@@ -34,7 +34,7 @@ onMounted(load)
 watch(() => store.automations.map(a => `${a.id}:${a.state}:${a.displayName}`).join(), () => { if (props.automation == null) load() })
 
 const shown = computed(() => (list.value?.automations ?? []).filter(a => filter.value === 'all' || a.state === filter.value))
-const count = (state: 'on' | 'off') => (list.value?.automations ?? []).filter(a => a.state === state).length
+const count = (state: 'on' | 'off' | 'draft') => (list.value?.automations ?? []).filter(a => a.state === state).length
 const leadsLine = computed(() => list.value?.leads.join(', ') ?? '')
 
 async function toggle(a: AutomationView, on: boolean) {
@@ -70,8 +70,8 @@ const lastLine = (a: AutomationView) => [a.runsThisWeek === 1 ? '1 run this week
 
           <template v-if="list.automations.length">
             <div class="mb-3 flex gap-1.5" role="tablist" aria-label="Show">
-              <button v-for="f in (['all', 'on', 'off'] as const)" :key="f" type="button" role="tab" class="tab" :aria-selected="filter === f" :data-filter="f" @click="filter = f">
-                {{ f === 'all' ? 'All' : f === 'on' ? 'On' : 'Off' }} {{ f === 'all' ? list.automations.length : count(f) }}</button>
+              <button v-for="f in (['all', 'on', 'off', 'draft'] as const).filter(f => f !== 'draft' || count('draft'))" :key="f" type="button" role="tab" class="tab" :aria-selected="filter === f" :data-filter="f" @click="filter = f">
+                {{ f === 'all' ? 'All' : f === 'on' ? 'On' : f === 'off' ? 'Off' : 'Drafts' }} {{ f === 'all' ? list.automations.length : count(f) }}</button>
             </div>
             <div class="alist" data-testid="automation-list">
               <div v-for="a in shown" :key="a.id" class="arow" :data-automation="a.name" :data-state="a.state">
@@ -80,6 +80,7 @@ const lastLine = (a: AutomationView) => [a.runsThisWeek === 1 ? '1 run this week
                   <div class="flex flex-wrap items-center gap-2"><button type="button" class="name" data-testid="automation-name" @click="open(a.id)">{{ a.name }}</button>
                     <span class="pill" :class="a.state" data-testid="automation-state">{{ a.state }}</span></div>
                   <div class="text-[13px] text-muted" data-testid="automation-sentence">{{ sentence(a) }}</div>
+                  <div v-if="a.state === 'draft'" class="mt-0.5 flex items-center gap-1 text-[12.5px] text-idle-text" data-testid="automation-draft"><TriangleAlert :size="13" aria-hidden="true" />Drafted by {{ a.draftedBy ?? 'an agent' }}; a lead turns it on</div>
                   <div v-if="a.failedRuns" class="mt-0.5 flex items-center gap-1 text-[12.5px] text-idle-text" data-testid="automation-failed"><TriangleAlert :size="13" aria-hidden="true" />{{ a.failedRuns === 1 ? '1 failed run' : `${a.failedRuns} failed runs` }} this week</div>
                 </div>
                 <div class="shrink-0 text-right text-[12px] text-muted max-sm:hidden"><RouterLink :to="`/p/${projectId}/automations/${a.id}/runs`" class="block text-muted hover:text-text" data-testid="automation-runs-link">{{ lastLine(a) }}</RouterLink><div>by {{ a.madeByName }}</div></div>
@@ -116,6 +117,8 @@ const lastLine = (a: AutomationView) => [a.runsThisWeek === 1 ? '1 run this week
 .pill { display: inline-flex; align-items: center; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 19px; }
 .pill.on { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
 .pill.off { color: var(--muted); background: color-mix(in srgb, var(--text) 8%, transparent); }
+.pill.draft { color: var(--queued-text, var(--accent-text)); background: color-mix(in srgb, var(--queued, var(--accent)) 16%, transparent); }
+.arow[data-state="draft"] .ic { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--muted); }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 16px; border: 1px dashed var(--border); border-radius: var(--radius-card); font-size: 13px; color: var(--muted); text-align: center; }
 .empty b { color: var(--text); font-weight: 600; font-size: 14px; }
 .tpl { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-card); background: none; font-size: 12.5px; color: var(--muted); cursor: pointer; }

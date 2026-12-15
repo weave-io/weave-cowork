@@ -4,7 +4,7 @@
 // It builds on tasksFromMentions: a run's "Give work" step is that diff's Give work command, sent for the person who answers.
 // Event names below are proposed.
 // Built and applied: services (slice 5, 15 December 2026): ciJob, ciIssuer, cowork.identity.services and their relations are in
-// contexts/identity.c4 now. Slice 3's schedules, approvals and Post step, slice 2's runs, and slice 1 (channel triggers and Give work, 15 December 2026): the Automations context and its parts Automations, the
+// contexts/identity.c4 now. Slice 3 (schedules, approvals, the Post step and agents' drafts), slice 2's runs, and slice 1 (channel triggers and Give work, 15 December 2026): the Automations context and its parts Automations, the
 // API, the to-do, Start runs, Runs, Run states and Run steps, the web app's screens, and their relations are in contexts/automations.c4. The
 // flows below still name them.
 
@@ -56,23 +56,16 @@ diff automations 'Automations: work that starts without a mention' {
       }
     }
 
-    extend cowork.tools {
-      draftTool = part 'cowork_draft_automation' {
-        #proposed
-        description 'an agent drafts an automation for the project of its thread; it stays off until a lead turns it on'
-      }
-    }
 
     // Screens
     cowork.automations.automationsApi -> cowork.automations.runs 'Try again'
     cowork.automations.automationsApi -> cowork.automations.replay 'try it on past events'
-    cowork.tools.draftTool -> cowork.automations.automationList 'Draft'
     cowork.automations.replay -> cowork.events 'reads the last 14 days'
 
     // A trigger fills the to-do; a run starts
     cowork.events.inlineProjections -> cowork.automations.toDo 'ReactionAdded, ThreadResolved, FormFilledIn, WebhookReceived'
-    cowork.automations.automationsApi -> cowork.automations.automationList 'Draft, Pause'
-    cowork.automations.automationList -> cowork.events 'AutomationDrafted, AutomationPaused'
+    cowork.automations.automationsApi -> cowork.automations.automationList 'Pause'
+    cowork.automations.automationList -> cowork.events 'AutomationPaused'
     cowork.events.inlineProjections -> cowork.automations.runStates 'the webhooks runs wait on'
 
     // Steps are other contexts' commands

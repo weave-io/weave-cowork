@@ -3,7 +3,7 @@
 /** An automation as the bootstrap gives it: the author of what it posts, the channel it watches and the agents it gives work to. */
 export interface AutomationAuthor {
   id: number; kind: 'automation'; displayName: string; removed: boolean
-  projectId: number; channelId: number | null; state: 'on' | 'off'; agentIds: number[]
+  projectId: number; channelId: number | null; state: 'on' | 'off' | 'draft'; agentIds: number[]
 }
 
 /** The automation whose run started a thread (a thread root's threadAutomation): its run and who answers its agents' asks. */
@@ -15,12 +15,18 @@ export interface AutomationPostMeta {
   /** a post that joined this thread's run: which run it joined, the post, its key, who wrote it and when, and the window */
   grouped?: { joined: number; postId: number; key: string | null; authorId: number | null; at: number; window: number } | null
   /** an automation's own post rather than an instruction: the post a scheduled run opens its thread with, or a Post step's words */
-  kind?: 'opening' | 'post'
+  kind?: 'opening' | 'post' | 'draft'
+  /** a draft's card: the agent that drafted it, and the project */
+  draftedBy?: number; projectId?: number
 }
 
 /** An automation as a project's list and the builder read it. */
 export interface AutomationView {
-  id: number; name: string; state: 'on' | 'off'; version: number
+  id: number; name: string; state: 'on' | 'off' | 'draft'; version: number
+  /** an agent's draft: the agent that drafted it, and the thread it drafted it in */
+  draftedBy?: string | null; draftedIn?: number | null
+  /** a schedule's next due time */
+  nextDue?: number | null
   trigger: {
     kind: 'post' | 'schedule'; channelId: number; channel: string | null
     author: { kind: 'anyone' | 'person' | 'service'; id: number | null; name: string | null }

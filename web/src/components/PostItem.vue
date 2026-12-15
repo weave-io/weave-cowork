@@ -5,6 +5,7 @@ import { Zap, MessagesSquare } from 'lucide-vue-next'
 import { runLine, type AutomationPostMeta, type ApprovalMeta } from '../automations'
 import { ShieldCheck as ApprovalIcon, Clock as ClockIcon } from 'lucide-vue-next'
 import AutomationBadge from './AutomationBadge.vue'
+import DraftCard from './automations/DraftCard.vue'
 import { Check, X, FileText, Pencil, Search, Terminal, Wrench, Globe, Trash2, Brain, MessageSquare, ShieldQuestion, Link2, ListChecks, SmilePlus } from 'lucide-vue-next'
 import type { Component } from 'vue'
 import type { Post } from '../types'
@@ -117,6 +118,7 @@ async function react(emoji: string) {
 // an automation's instruction (Automations): the line that says which automation gave the work to which agent, for whom, then the instruction
 const automation = computed(() => (author.value?.kind === 'automation' && meta.value.automation && !meta.value.automation.kind ? meta.value.automation : null) as AutomationPostMeta | null)
 // an automation's approval (Automations): only who answers for the run answers; everyone else sees whom it waits for
+const draft = computed(() => (author.value?.kind === 'automation' && meta.value.automation?.kind === 'draft' ? meta.value.automation : null) as AutomationPostMeta | null)
 const approval = computed(() => (props.post.kind === 'approval' ? meta.value.approval : null) as ApprovalMeta | null)
 const approving = ref(false)
 async function answerApproval(answer: 'yes' | 'no') {
@@ -220,6 +222,8 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
     <Button v-if="canRaise" size="sm" variant="outline" class="ml-1.5 h-6 px-2 text-xs not-italic" data-testid="raise-cap" @click="raise">Raise this thread's cap</Button></div>
 
   <!-- an automation's instruction: which automation gave the work to which agent, whose it is, the run and where asks go; then what it said -->
+  <DraftCard v-else-if="draft" :post-id="post.id" :meta="draft" />
+
   <!-- an automation's approval: it looks like an ask; the automation asks, not an agent -->
   <div v-else-if="approval" class="my-1.5 ml-[54px] max-w-[560px] rounded-card border px-3 py-2 text-[13px]" :data-post="post.id"
     style="border-color: color-mix(in srgb, var(--idle) 45%, var(--border)); background: color-mix(in srgb, var(--idle) 8%, transparent)" data-testid="approval-card" :data-status="approval.status">

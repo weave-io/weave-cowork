@@ -131,7 +131,7 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
       <span class="ml-auto flex shrink-0 items-center gap-2">
         <RouterLink v-if="automationId != null" :to="`/p/${projectId}/automations/${automationId}/runs`" class="inline-flex h-7 items-center gap-1.5 rounded-btn px-2 text-[13px] text-muted no-underline hover:bg-text/5 hover:text-text" data-testid="builder-runs"><History :size="14" aria-hidden="true" /><span class="max-sm:hidden">Runs</span></RouterLink>
         <label class="flex items-center gap-2 text-[13px] text-muted" :title="readOnly ? 'Only leads can turn it on or off' : ''">
-          <Switch :model-value="on" :disabled="readOnly" aria-label="On" data-testid="builder-on" @update:model-value="toggle" />{{ on ? 'On' : 'Off' }}</label>
+          <Switch :model-value="on" :disabled="readOnly" aria-label="On" data-testid="builder-on" @update:model-value="toggle" />{{ on ? 'On' : saved?.state === 'draft' ? 'Off · draft' : 'Off' }}</label>
         <Button v-if="canManage" size="sm" :disabled="saving" data-testid="builder-save" @click="save">{{ automationId == null ? 'Save' : 'Save changes' }}</Button>
       </span>
     </header>
@@ -139,6 +139,8 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
       <Spinner v-if="!loaded" />
       <div v-else class="mx-auto grid max-w-[1040px] gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div class="min-w-0">
+          <div v-if="saved?.state === 'draft' && !on" class="note acc" data-testid="builder-draft"><Zap :size="15" class="mt-0.5 shrink-0" aria-hidden="true" />
+            <span><b>Drafted by {{ saved.draftedBy ?? 'an agent' }}.</b> It does nothing until a lead of {{ project?.name }} turns it on.<template v-if="canManage"> Review it, change what you like, then turn it on.</template></span></div>
           <div v-if="readOnly" class="note" data-testid="builder-read-only"><Lock :size="15" class="mt-0.5 shrink-0" aria-hidden="true" />
             <span><b>You can see this automation and its runs.</b> Only leads of {{ project?.name }} ({{ leads.join(', ') }}) can change it.</span></div>
           <ErrorNote v-if="error" :message="error" class="mb-3" data-testid="builder-error" />
@@ -264,6 +266,8 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
 <style scoped>
 .note { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; padding: 8px 12px; border-radius: var(--radius-card); background: color-mix(in srgb, var(--text) 4%, transparent); border: 1px solid var(--border); margin: 0 0 14px; color: var(--muted); }
 .note b { color: var(--text); font-weight: 500; }
+.note.acc { background: color-mix(in srgb, var(--accent) 7%, transparent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.note.acc svg { color: var(--accent-text); }
 fieldset { margin: 0; min-width: 0; }
 .kind { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 3px 10px; border-radius: var(--radius-btn); border: 1px solid var(--border); background: none; color: var(--muted); cursor: pointer; }
 .kind[aria-checked="true"] { border-color: var(--accent); color: var(--accent-text); background: var(--accent-dim); }
