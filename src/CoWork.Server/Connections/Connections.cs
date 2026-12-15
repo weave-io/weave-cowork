@@ -27,8 +27,9 @@ public static class Connections
     {
         var api = app.MapGroup("/api/connections").RequireAuthorization();
 
-        // the Connections dialog: the kinds an admin can connect, the company's connections and what each reaches, and the projects using them
-        api.MapGet("", async (HttpContext ctx, Db db, ConnectionKinds kinds, ConnectionReach reach) =>
+        // the Connections dialog: the kinds an admin can connect, the company's connections and what each reaches, and the projects using them.
+        // ?reach=false leaves out what each reaches, which asks the service itself: Settings › Get started only needs to know a git host is connected.
+        api.MapGet("", async (HttpContext ctx, Db db, ConnectionKinds kinds, ConnectionReach reach, [Microsoft.AspNetCore.Mvc.FromQuery(Name = "reach")] bool? askReach) =>
         {
             using var c = db.Open();
             if (!Access.IsAdmin(c, Me(ctx))) return Err(403, "Only admins can do that.");
@@ -37,7 +38,8 @@ public static class Connections
             foreach (var con in live)
             {
                 var kind = kinds.Find(con.Kind);
-                var (resources, error) = kind is null ? (null, "This server doesn't know this kind of connection any more.") : await reach.Get(c, kind, con, ctx.RequestAborted);
+                var (resources, error) = kind is null ? (null, "This server doesn't know this kind of connection any more.")
+                    : askReach == false ? (null, null) : await reach.Get(c, kind, con, ctx.RequestAborted);
                 rows.Add(new
                 {
                     id = con.Id, kind = con.Kind, kindName = kind?.Name ?? con.Kind, group = kind?.Group, icon = (kind as PackageKind)?.Package.IconData, account = con.Account, addedAt = con.AddedAt,
