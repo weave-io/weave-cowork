@@ -23,6 +23,26 @@ model {
         }
       }
 
+      connectionHub = part 'Connection hub' {
+        description '/hubs/connections (ConnectionServices.cs, ConnectionHub): where connection services connect out, with a token stored only as a hash and good for its own package, like /hubs/canvas and /hubs/pool; CoWork’s side of the connection protocol (CoWork.Contracts/ConnectionProtocol.cs): it asks a service Account and Reach (client results, with a time limit); a service that isn’t connected answers nothing, and what was asked fails with a sentence saying since when'
+        enrolService = part 'Enrol connection service' {
+          #command
+          description 'installing a service package issues a one-time code (ConnectionServiceCodeIssued; an admin asks for a new one with POST /api/connection-packages/{id}/code); POST /api/connection-services/enrol trades it for a token (ConnectionServiceEnrolled), in connection-service-{package}; removing the package revokes it'
+        }
+        connectService = part 'Connect connection service' {
+          #command
+          description 'Declare: a protocol version this server speaks, and its installed package’s connection.json exactly; ConnectionServiceConnected. Its connection dropping is ConnectionServiceDisconnected'
+        }
+        serviceGrace = part 'Connection service grace' {
+          #automation
+          description 'every second (ConnectionServiceGrace): an enrolled service gone longer than 30 s (COWORK_CONNECTION_SERVICE_GRACE_SECONDS) is offline: ConnectionServiceWentOffline'
+        }
+        servicesView = part 'Connection services' {
+          #projection
+          description 'per service package (connection_services; ConnectionServiceProjection, inline): its service’s name and where it runs, whether it hasn’t connected yet, is online or offline since when; Connections → Packages shows it'
+        }
+      }
+
       connectionList = part 'Connections' {
         description "the company's account in an outside service, added once by an admin and connected as the company (an app install); agents act through it as CoWork. Its events in connection-{id}"
         setUpKind = part 'Set a kind up' {
@@ -35,6 +55,9 @@ model {
         }
         kinds = part 'Connection kinds' {
           description 'one interface, IConnectionKind, so no vendor in the server: a git host kind built in, GitHub first (CoWork’s app on an organisation, GitHubConnections.cs), its API and web addresses from configuration (COWORK_GITHUB__APIURL, __WEBURL); and a kind for each connection package (ConnectionKinds)'
+          serviceKind = part 'Service kind' {
+            description 'one kind for every package with "service": true (ServiceKind.cs): its tools as the package declares them (input schema, the argument naming its resource or lookup by the service, writes, whoAsked, words, asks); nothing to set up, since its service keeps its own credential: connecting asks the service Account, and what a connection reaches is what it says to Reach'
+          }
           packageKind = part 'Package kind over MCP' {
             description "one kind for every connection package (PackageKind.cs), everything about its service from its connection.json: its OAuth application installed in the company’s account, acting as itself (the package’s extras: Linear’s actor=app); the refresh token the service hands back is the connection’s own secret, encrypted (ConnectionSecrets.cs); its account and resources through the service’s own MCP tools (Linear: get_workspace, list_teams; McpClient.cs). For each call, the package’s rules (PackageRules.cs): named (arguments, and patterns like LUM-142 → LUM; matched by id, key or name), writes (readOnlyHint, else what the package says), whoAsked (save_comment → body), words (for asks and rows), inResults and inText (to leave out what the task can’t read). Decided 14 December 2026: tool scope per team, per tool kind"
           }
@@ -149,6 +172,23 @@ model {
   cowork.events.inlineProjections -> cowork.connections.connectionPackages.packageKinds 'ConnectionPackageInstalled, ConnectionPackageRemoved'
   cowork.web.connectionsScreen -> cowork.connections.connectionPackages.packageKinds 'Connect a service: every kind, with its set-up fields'
   cowork.connections.access.standing -> cowork.connections.connectionPackages.packageKinds 'does the kind have an account-wide resource?'
+
+  // A service kind and its connection service
+  cowork.connections.connectionPackages.installPackage -> cowork.connections.connectionHub.enrolService 'a service package: its service’s one-time code'
+  cowork.connections.connectionHub.enrolService -> cowork.events 'ConnectionServiceCodeIssued, ConnectionServiceEnrolled, in connection-service-{package}'
+  cowork.connections.connectionHub.connectService -> cowork.connections.connectionPackages.packageKinds 'is it the installed connection.json?'
+  cowork.connections.connectionHub.connectService -> cowork.events 'ConnectionServiceConnected, ConnectionServiceDisconnected'
+  cowork.connections.connectionHub.serviceGrace -> cowork.connections.connectionHub.servicesView 'enrolled, gone longer than 30 s'
+  cowork.connections.connectionHub.serviceGrace -> cowork.events 'ConnectionServiceWentOffline'
+  cowork.events.inlineProjections -> cowork.connections.connectionHub.servicesView 'ConnectionServiceCodeIssued, ConnectionServiceEnrolled, ConnectionServiceConnected, ConnectionServiceDisconnected, ConnectionServiceWentOffline, ConnectionPackageRemoved'
+  cowork.web.connectionsScreen -> cowork.connections.connectionHub.servicesView 'a service package’s row: waiting for its service, online, offline since'
+  cowork.connections.connectionList.kinds.serviceKind -> cowork.connections.connectionHub 'Account, Reach'
+  cowork.connections.connectionList.kinds.serviceKind -> cowork.connections.connectionHub.servicesView 'online? If not, since when'
+  connectionService -[contract]-> cowork.connections.connectionHub 'connection protocol' {
+    technology 'SignalR /hubs/connections, version 1 (CoWork.Contracts/ConnectionProtocol.cs); enrols at POST /api/connection-services/enrol with a one-time code'
+    description 'service → server: Declare { protocol, manifest } → { ok, problem, protocol, features }. Server → service: Account → { name, id }; Reach → { resources: [{ id, name, key }] }; Place { tool, arguments } → { resources }; Call { tool, arguments (who asked already added), task, agent, onBehalfOf } → { ok, text, items: [{ resource, … }] }. Events in are not in version 1.'
+  }
+  connectionService -> connectionOutside 'with its own credential, which never reaches CoWork or a sandbox'
 
   cowork.tools.findResources -> cowork.connections.connectionList.reach 'which connections, and what they reach'
   cowork.tools.findResources -> cowork.connections.access.perTask 'what this task may use already'

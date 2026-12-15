@@ -1,0 +1,59 @@
+{
+  "id": "ledger",
+  "version": "1.2.0",
+  "engines": { "cowork-connections": "^1" },
+  "title": "Ledger",
+  "publisher": "Lumen Labs Finance",
+  "summary": "Invoices and credit notes in Lumen Labs' own invoicing system",
+  "service": true,
+  "connect": {
+    "says": "Through ledger-service, which holds its own credential",
+    "connected": "Through ledger-service · {account}"
+  },
+  "resources": {
+    "book": { "one": "book", "many": "books", "example": "an invoice like INV-2041" }
+  },
+  "tools": [
+    {
+      "name": "find_invoices",
+      "description": "Find invoices in one book (EU or US), by customer, or only those with a rounding difference",
+      "input": { "type": "object", "properties": {
+        "book": { "type": "string", "description": "The book: EU or US" },
+        "customer": { "type": "string", "description": "Part of the customer's name" },
+        "roundingDifference": { "type": "boolean", "description": "Only invoices whose refund was rounded on the total instead of each line" }
+      }, "required": ["book"] },
+      "resource": "/book",
+      "writes": false,
+      "words": ["find invoices in the {book} book", "Found invoices in the {book} book"]
+    },
+    {
+      "name": "get_invoice",
+      "description": "Read one invoice by its number, like INV-2041",
+      "input": { "type": "object", "properties": { "invoice": { "type": "string" } }, "required": ["invoice"] },
+      "resource": { "lookup": "service" },
+      "writes": false,
+      "words": ["read {invoice}", "Read {invoice}"]
+    },
+    {
+      "name": "issue_credit_note",
+      "description": "Issue a credit note against an invoice, for an amount in the invoice's currency, with the reason the customer reads",
+      "input": { "type": "object", "properties": {
+        "invoice": { "type": "string" }, "amount": { "type": "number" }, "reason": { "type": "string" }
+      }, "required": ["invoice", "amount", "reason"] },
+      "resource": { "lookup": "service" },
+      "writes": true,
+      "asks": true,
+      "whoAsked": "/reason",
+      "words": ["issue a credit note for {invoice}", "Issued a credit note for {invoice}"]
+    },
+    {
+      "name": "add_note",
+      "description": "Add a note to an invoice, for the finance team",
+      "input": { "type": "object", "properties": { "invoice": { "type": "string" }, "text": { "type": "string" } }, "required": ["invoice", "text"] },
+      "resource": { "lookup": "service" },
+      "writes": true,
+      "whoAsked": "/text",
+      "words": ["add a note to {invoice}", "Added a note to {invoice}"]
+    }
+  ]
+}

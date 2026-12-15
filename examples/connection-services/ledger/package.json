@@ -1,0 +1,13 @@
+{
+  "name": "ledger-service",
+  "private": true,
+  "type": "module",
+  "description": "The Ledger connection package's service: Lumen Labs' invoicing system, through CoWork's tool gateway",
+  "scripts": {
+    "service": "node service.mjs",
+    "stub-ledger": "node stub-ledger.mjs"
+  },
+  "dependencies": {
+    "@microsoft/signalr": "^11.0.0"
+  }
+}
