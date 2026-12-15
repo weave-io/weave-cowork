@@ -231,6 +231,54 @@ public sealed class Dispatcher
         return elsewhere ? null : postId;
     }
 
+    /// <summary>
+    /// Its author edits a post (everyday conversation, slice 3): MessageEdited, with the new words, in the post's stream. With
+    /// <paramref name="tellAgents"/>, each agent this post was given to (that still takes work from its author here) gets the new words as a
+    /// reply marked as an edit, so it doesn't go on from the old ones. Returns why not, or null.
+    /// </summary>
+    public async Task<string?> Edit(long authorId, long postId, string body, bool tellAgents)
+    {
+        string? error = null; var toPump = new List<long>();
+        await _lock.WaitAsync();
+        try
+        {
+            _store.Append(ctx =>
+            {
+                error = null; toPump.Clear();
+                var p = ctx.Query<PostRow>("SELECT * FROM posts WHERE id=@postId AND deleted=0", new { postId }).FirstOrDefault();
+                if (p is null) { error = "not found"; return Array.Empty<NewEvent>(); }
+                if (p.AuthorId != authorId) { error = "forbidden"; return Array.Empty<NewEvent>(); }
+                if (p.Kind != "text") { error = "kind"; return Array.Empty<NewEvent>(); }
+                if (p.Body == body) return Array.Empty<NewEvent>();
+                var author = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@authorId", new { authorId }).First();
+                var channel = ctx.Query<ChannelRow>("SELECT * FROM channels WHERE id=@ch", new { ch = p.ChannelId }).First();
+                var root = p.ThreadId ?? p.Id;
+                var told = new List<MemberRow>();
+                if (tellAgents)
+                    foreach (var agentId in ctx.Query<long>("SELECT DISTINCT json_extract(data,'$.agentId') FROM events WHERE stream_id=@s AND type='MessageDelivered' AND json_extract(data,'$.postId')=@postId",
+                        new { s = $"thread-{root}", postId }))
+                        if (ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@agentId AND m.removed=0 AND " + Q.CanWork, new { agentId }).FirstOrDefault() is { } a
+                            && Refusal(ctx, channel, a, authorId) is null) told.Add(a);
+                var evs = new List<NewEvent>
+                {
+                    new(p.ThreadId is null ? $"channel-{p.ChannelId}" : $"thread-{p.ThreadId}", "MessageEdited",
+                        new { postId, channelId = p.ChannelId, threadId = p.ThreadId, body, mentions = Mentions(body).ToArray(), toldAgentIds = told.Select(a => a.Id).ToArray() }, authorId),
+                };
+                foreach (var a in told)
+                {
+                    var text = Wrap(author.Handle, author.DisplayName, a.OwnerId == author.Id, channel.Name, root,
+                        $"I edited the message I gave you. It now says:\n\n{body}").Replace("<cowork-message ", "<cowork-message edited=\"true\" ");
+                    evs.Add(new NewEvent($"thread-{root}", "MessageDelivered", new { agentId = a.Id, postId, chained = false, edit = true, text }, null, authorId, NewTurn(), CausedByIndex: 0));
+                    toPump.Add(a.Id);
+                }
+                return evs;
+            });
+        }
+        finally { _lock.Release(); }
+        foreach (var a in toPump) await Pump(a);
+        return error;
+    }
+
     /// <summary>Sends each agent's next queued delivery per thread, if the runner is connected and that thread's agent is idle.</summary>
     public async Task Pump(long agentId)
     {

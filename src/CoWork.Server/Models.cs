@@ -49,6 +49,7 @@ public class PostRow
     public string Body { get; set; } = "";
     public string Kind { get; set; } = "text";
     public string? Meta { get; set; }
+    public long? EditedAt { get; set; }
     public bool Streaming { get; set; }
     public long CreatedAt { get; set; }
     public long Position { get; set; }
@@ -103,7 +104,8 @@ public static class Q
         threadTitle,            // a thread's root: the thread's title (brief 8)
         // the reply that ends a team agent's turn: which harness answered, with which model, and what the turn used ("Claude Code · claude-sonnet-5-5 · 41k tokens")
         turnUsage = p.TurnTokens is > 0 ? new { harness = HarnessProfiles.Find(p.AuthorProfile)?.Harness, model = p.TurnModel, tokens = p.TurnTokens } : null,
-        reactions = reactions ?? Array.Empty<Reactions.OnPost>(),   // each emoji once, in the order it was first added, with who added it
+        reactions = reactions ?? Array.Empty<Reactions.OnPost>(),
+        editedAt = p.EditedAt,      // when its author last edited it (its versions: GET /api/posts/{id}/history)   // each emoji once, in the order it was first added, with who added it
     };
 
     public static List<string> ThreadAgentHandles(SqliteConnection c, long threadId) =>

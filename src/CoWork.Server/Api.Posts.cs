@@ -68,6 +68,39 @@ public static partial class Api
                 thread = ThreadList.Of(c, rootId), canRename = ThreadList.CanRename(c, rootId, Me(ctx)) });
         });
 
+        // edit a message (everyday conversation, slice 3): only its author, only a message; the agents it was given to are told unless tellAgents is false
+        authed.MapPut("/posts/{id:long}", async (long id, EditBody b, HttpContext ctx, Db db, Dispatcher d) =>
+        {
+            var me = Me(ctx);
+            var body = (b.Body ?? "").Trim();
+            if (body.Length == 0) return Err(400, "Write something first. To take a message back, delete it.");
+            if (body.Length > 8000) return Err(400, "That's too long (8,000 characters at most).");
+            using (var c = db.Open())
+                if (Q.Post(c, id) is not { } p || !Access.CanSee(c, p.ChannelId, me)) return Err(404, "No such message.");
+            var error = await d.Edit(me, id, body, b.TellAgents != false);
+            if (error == "forbidden") return Err(403, "Only its author can edit a message.");
+            if (error == "kind") return Err(400, "Only messages can be edited.");
+            if (error is not null) return Err(404, "No such message.");
+            using var c2 = db.Open();
+            return Results.Ok(Q.FullPostDto(c2, id));
+        });
+
+        // a message's versions, oldest first: anyone who can see it can see what it said before (decided 15 December 2026)
+        authed.MapGet("/posts/{id:long}/history", (long id, HttpContext ctx, Db db) =>
+        {
+            using var c = db.Open();
+            if (Q.Post(c, id) is not { } p || !Access.CanSee(c, p.ChannelId, Me(ctx))) return Err(404, "No such message.");
+            var versions = c.Query<(string Type, string Data, long? ActorId, long OccurredAt)>(
+                "SELECT type, data, actor_id, occurred_at FROM events WHERE type IN ('MessagePosted','MessageEdited') AND json_extract(data,'$.postId')=@id ORDER BY position", new { id })
+                .Select(v =>
+                {
+                    var data = System.Text.Json.JsonDocument.Parse(v.Data).RootElement;
+                    var told = v.Type == "MessageEdited" && data.TryGetProperty("toldAgentIds", out var t) ? t.EnumerateArray().Select(x => x.GetInt64()).ToArray() : [];
+                    return new { edited = v.Type == "MessageEdited", body = data.TryGetProperty("body", out var bd) ? bd.GetString() : "", at = v.OccurredAt, by = v.ActorId, toldAgentIds = told };
+                }).ToList();
+            return Results.Ok(new { postId = id, versions });
+        });
+
         // delete a message: the projections hide it, the events keep the fact. The author may, an admin may, an agent's owner may for its posts.
         authed.MapDelete("/posts/{id:long}", (long id, HttpContext ctx, Db db, IEventStore store) =>
         {

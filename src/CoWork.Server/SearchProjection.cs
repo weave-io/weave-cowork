@@ -23,6 +23,10 @@ public sealed class SearchProjection : IAsyncProjection
                 if (id is not null) x.Execute("INSERT INTO search_fts(rowid, title, body) VALUES (@id,'',@body)", new { id, body = e.Str("body") ?? "" });
                 break;
             }
+            // an edit: the message is found by its new words, not its old ones
+            case "MessageEdited":
+                x.Execute("UPDATE search_fts SET body=@body WHERE rowid=(SELECT id FROM search_docs WHERE kind='message' AND ref_id=@post AND gone=0)", new { body = e.Str("body") ?? "", post = e.Long("postId") });
+                break;
             case "AgentReplied":
             {
                 var post = e.Long("postId"); var text = e.Str("text") ?? "";

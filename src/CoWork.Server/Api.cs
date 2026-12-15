@@ -15,6 +15,8 @@ public record PostBody(string Body, long? ThreadId, QuoteBody? Quote = null, str
 /// <summary>A reply written under the canvas quotes what the person was looking at, and its version: an artifact, or another canvas.</summary>
 public record QuoteBody(long? ArtifactId, int Version, long? CanvasId = null);
 public record AnswerBody(string? OptionId);
+/// <summary>An edit: the new words, and whether the agents this message was given to get them (on unless false).</summary>
+public record EditBody(string? Body, bool? TellAgents);
 public record RoleBody(string Role);
 public record AgentEditBody(string? DisplayName, string? About, string? Instructions, string? HarnessCommand, string? AgentFolder, bool? RecordToolOutput = null, string? Image = null, string? Model = null, long? ModelProviderId = null, string? HarnessProfile = null)
 {

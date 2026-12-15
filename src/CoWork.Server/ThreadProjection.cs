@@ -177,6 +177,10 @@ public sealed class ThreadProjection : IInlineProjection
             case "MessageDeleted":
                 x.Execute("UPDATE posts SET deleted=1, position=@pos WHERE id=@id", new { pos = e.Position, id = e.Long("postId") });
                 break;
+            // an edit: the post says the new words; its versions stay in the events (Edit history)
+            case "MessageEdited":
+                x.Execute("UPDATE posts SET body=@body, edited_at=@at, position=@pos WHERE id=@id", new { body = e.Str("body"), at = e.OccurredAt, pos = e.Position, id = e.Long("postId") });
+                break;
             case "MessageRedacted":
                 x.Execute("UPDATE posts SET body=@r, position=@pos WHERE id=@id", new { r = Redaction.Text, pos = e.Position, id = e.Long("postId") });
                 Redaction.RewriteEvents(x, e.Long("postId"));
