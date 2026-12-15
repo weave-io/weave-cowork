@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Check, X, FileText, Pencil, Search, Terminal, Wrench, Globe, Trash2, Brain, MessageSquare, ShieldQuestion, Link2, ListChecks, SmilePlus } from 'lucide-vue-next'
 import type { Component } from 'vue'
@@ -10,6 +10,9 @@ import { post as postApi, put, del } from '../api'
 import { toggled } from '../reactions'
 import ReactionBar from './ReactionBar.vue'
 import ReactionPicker from './ReactionPicker.vue'
+import PostEditor from './PostEditor.vue'
+import EditHistory from './EditHistory.vue'
+
 import { formatTime } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -86,6 +89,11 @@ function openAskedCanvas() {
   if (canvasState.host === root) openInCanvas(root, d.canvasId, null, d.kind ?? 'canvas')
   else router.push({ path: threadPath(props.post.channelId, root), query: { canvas: String(d.canvasId) } })
 }
+// edits (slice 3): your own message, edited in place; "edited" opens its history
+const mine = computed(() => props.post.authorId === store.meId && props.post.kind === 'text')
+const editing = ref(false)
+const history = ref(false)
+const channelName = computed(() => store.channels.find(c => c.id === props.post.channelId)?.name ?? '')
 // an agent's answer in a thread: ✅ and 🛑 are signals it acts on (slice 2)
 const agentAnswer = computed(() => author.value?.kind === 'agent' && props.post.threadId != null && props.post.kind === 'text')
 // reactions (everyday conversation, slice 1): shown at once, then as the server recorded them; the live update follows for everyone else
@@ -192,9 +200,11 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
         <ServiceBadge v-else-if="author?.kind === 'service'" />
         <span v-if="from" class="text-xs text-muted" data-testid="service-from">{{ from }}</span>
         <span class="text-xs text-muted">{{ time }}</span>
+        <button v-if="post.editedAt" type="button" class="cursor-pointer border-0 bg-transparent p-0 text-xs text-muted underline decoration-dotted underline-offset-3 hover:text-text" data-testid="post-edited" @click="history = true">edited</button>
       </div>
       <QuoteLine v-if="meta.quote" :post="post" />
-      <div class="body" :class="{ streaming: post.streaming }" v-html="html" />
+      <PostEditor v-if="editing" :post="post" @done="editing = false" />
+      <div v-else class="body" :class="{ streaming: post.streaming }" v-html="html" />
       <!-- the reply that ends a team agent's turn: which harness answered and whose models it used, in small type -->
       <div v-if="post.turnUsage" class="mt-0.5 text-[12px] text-muted" data-testid="turn-usage">{{ turnUsageLine(post.turnUsage) }}</div>
       <ReactionBar :post="post" :signals="agentAnswer" @react="react" />
@@ -212,11 +222,13 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
       </button>
       <!-- the post's tools on hover: react, and reply in a thread when it has none yet -->
       <div class="absolute top-1 right-2 hidden items-center gap-1 group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex" data-testid="post-tools">
+        <Button v-if="mine && !editing" variant="outline" size="sm" class="h-7 w-7 px-0" aria-label="Edit" title="Edit" data-testid="post-edit" @click="editing = true"><Pencil :size="12" aria-hidden="true" /></Button>
         <ReactionPicker :signals="agentAnswer" @pick="react">
           <Button variant="outline" size="sm" class="h-7 w-7 px-0" aria-label="Add a reaction" data-testid="post-react"><SmilePlus :size="13" aria-hidden="true" /></Button>
         </ReactionPicker>
         <Button v-if="!inThread && !post.hasThread && post.replyCount === 0" variant="outline" size="sm" class="h-7 gap-1 px-2 text-[12px]" @click="emit('open-thread', post.id)"><MessageSquare :size="12" aria-hidden="true" />Reply in thread</Button>
       </div>
+      <EditHistory v-if="history" :post-id="post.id" :author="author?.displayName ?? 'Someone'" :channel="channelName" @close="history = false" />
     </div>
   </div>
   <PrivateLine v-for="l in lines" :key="l.id" :line="l" />

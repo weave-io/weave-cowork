@@ -99,6 +99,19 @@ model {
         description 'async projection; /api/unread, /api/mentions, read markers (UnreadProjection.cs)'
       }
 
+      edits = part 'Edits' {
+        description 'Edit message and its history'
+        editCommand = part 'Edit message' {
+          description 'PUT /api/posts/{id} (Api.Posts.cs, Dispatcher.Edit): the author only, text posts only; MessageEdited with the new words and which agents were told'
+        }
+        editHistory = part 'Edit history' {
+          description 'GET /api/posts/{id}/history: every version from MessagePosted and MessageEdited, oldest first, for anyone who sees the post; redaction rewrites every version'
+        }
+        tellAgents = part 'Tell the agent about an edit' {
+          description 'in the same append (Dispatcher.Edit): each agent the post was given to, that still takes work from its author, gets the new words as a MessageDelivered marked as an edit'
+        }
+      }
+
       reactions = part 'Reactions' {
         description 'Api.Reactions.cs, Reactions.cs: anyone who sees a post adds an emoji or takes theirs away; ReactionAdded, ReactionRemoved in the post\'s stream; an agent a mention gives the work to adds 👀'
       }
@@ -113,6 +126,10 @@ model {
   cowork.web.conversationScreens -[contract]-> cowork.conversation.posts.postsApi 'posts and reads' {
     technology 'HTTP /api/channels/{id}/posts, /api/threads/{rootId}, /api/posts/{id}'
     description 'POST {body, threadId, clientId, quote}. The same client id from the same author is the same post.'
+  }
+  cowork.web.conversationScreens -[contract]-> cowork.conversation.edits.editCommand 'edits' {
+    technology 'HTTP PUT /api/posts/{id} {body, tellAgents}, GET /api/posts/{id}/history'
+    description 'tellAgents is on unless false. A post carries editedAt; its history is [{edited, body, at, by, toldAgentIds}], oldest first.'
   }
   cowork.web.conversationScreens -[contract]-> cowork.conversation.reactions 'reacts' {
     technology 'HTTP PUT, DELETE /api/posts/{id}/reactions/{emoji}'
@@ -180,6 +197,11 @@ model {
   cowork.conversation.dispatcher.connections -> cowork.conversation.live.realtime 'thread-updated, outside the ordered line'
   cowork.conversation.dispatcher.recovery -> cowork.events 'TurnInterrupted'
 
+  cowork.conversation.edits.editCommand -> cowork.events 'MessageEdited'
+  cowork.conversation.edits.editCommand -> cowork.conversation.edits.tellAgents 'with tellAgents'
+  cowork.conversation.edits.tellAgents -> cowork.events 'MessageDelivered (edit)'
+  cowork.conversation.edits.tellAgents -> cowork.conversation.dispatcher.pump 'then pumps'
+  cowork.conversation.edits.editHistory -> cowork.events 'reads MessagePosted, MessageEdited'
   cowork.conversation.reactions -> cowork.identity.access 'may this person see the post?'
   cowork.conversation.reactions -> cowork.events 'ReactionAdded, ReactionRemoved'
   cowork.events.inlineProjections -> cowork.conversation.threads.threadProjection 'reactions on posts'

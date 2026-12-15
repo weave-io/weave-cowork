@@ -58,7 +58,7 @@ public static class Redaction
     public static void RewriteEvents(ProjectionContext x, long postId)
     {
         var args = new { postId, r = Text };
-        x.Execute("UPDATE events SET data=json_set(data,'$.body',@r,'$.redacted',json('true')) WHERE type='MessagePosted' AND json_extract(data,'$.postId')=@postId", args);
+        x.Execute("UPDATE events SET data=json_set(data,'$.body',@r,'$.redacted',json('true')) WHERE type IN ('MessagePosted','MessageEdited') AND json_extract(data,'$.postId')=@postId", args);
         x.Execute("UPDATE events SET data=json_set(data,'$.text',@r,'$.redacted',json('true')) WHERE type IN ('MessageDelivered','AgentReplied') AND json_extract(data,'$.postId')=@postId", args);
     }
 }

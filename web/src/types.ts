@@ -42,6 +42,8 @@ export interface Post {
   turnUsage?: TurnUsage | null
   /** each emoji once, in the order it was first added, with who added it (an agent's 👀: it took the work) */
   reactions?: Reaction[]
+  /** when its author last edited it (its versions: GET /api/posts/{id}/history) */
+  editedAt?: number | null
 }
 export interface Reaction { emoji: string; memberIds: number[] }
 export interface TurnUsage { harness: string | null; model: string | null; tokens: number }
