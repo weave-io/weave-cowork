@@ -11,7 +11,7 @@ import { createSign, generateKeyPairSync, randomUUID } from 'node:crypto'
 import { mkdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { launch, person, ok, expect, SSO_ENV, setUp, ssoJoin } from './lib.mjs'
+import { launch, person, ok, expect, SSO_ENV, setUp, ssoJoin, openSettings } from './lib.mjs'
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5886'
 const ISSUER = process.env.CI_ISSUER ?? 'http://127.0.0.1:5887'
@@ -81,7 +81,7 @@ try {
   ok('Rosa joins')
 
   // Server settings › Services: Alex trusts the deploy job, not a secret
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-services]')
+  await openSettings(a, 'services')
   await a.waitForSelector('text=No services yet')
   await a.click('[data-testid=add-service]')
   await a.fill('[name=name]', 'checkout-app CI')
@@ -137,16 +137,16 @@ try {
   // Rosa's screens: dark, light, and a phone
   for (const t of ['dark', 'light']) { await setTheme(r, t); await shot(r, `deploys-${t}`) }
   // Rosa isn't an admin: Services, read only, with no Recent sign-ins
-  await r.click('[data-testid=server-menu]'); await r.click('[data-testid=menu-services]')
+  await openSettings(r, 'services')
   await r.waitForSelector('[data-testid=services-read-only]')
   expect((await r.textContent('[data-testid=services-read-only]')).includes('Only admins (Alex Morgan) manage services.'), 'Rosa reads Services: "Only admins (Alex Morgan) manage services."')
-  expect(await r.locator('[role=dialog] [data-service="checkout-app CI"]').count() === 1 && await r.locator('[data-testid=add-service], [data-testid=service-menu], [data-testid=service-sign-in]').count() === 0,
+  expect(await r.locator('[data-testid=settings-page] [data-service="checkout-app CI"]').count() === 1 && await r.locator('[data-testid=add-service], [data-testid=service-menu], [data-testid=service-sign-in]').count() === 0,
     'she sees checkout-app CI, with nothing to change and no Recent sign-ins')
   for (const t of ['dark', 'light']) { await setTheme(r, t); await shot(r, `services-read-only-${t}`) }
   await r.keyboard.press('Escape'); await setTheme(r, 'dark')
   // Alex reads Recent sign-ins
   await setTheme(a, 'dark')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-services]')
+  await openSettings(a, 'services')
   await a.waitForSelector('[data-testid=service-sign-in]')
   const signIns = await a.locator('[data-testid=service-sign-in]').allTextContents()
   expect(signIns.length === 6 && signIns.filter(s => s.includes('Posted in #deploys')).length === 3, `Recent sign-ins: 3 posts and 3 refusals (${signIns.length})`)

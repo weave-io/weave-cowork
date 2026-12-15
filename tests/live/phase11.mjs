@@ -8,7 +8,7 @@
 // thread's volume is deleted (no changes), and one with a changed file is kept.
 // Starts its own server (default port 5884). Everything in podman carries the pool's label and is removed by it at the end.
 //   node tests/live/phase11.mjs          (screenshots go to docs/screens/brief7/)
-import { launch, person, expect, ok, freshHarnessHome, MODEL, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage } from './lib.mjs'
+import { launch, person, expect, ok, freshHarnessHome, MODEL, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
@@ -92,12 +92,12 @@ try {
   await a.waitForSelector('[data-channel=general]')
   await join(r, 'rosa', 'Rosa'); await join(s, 'sam', 'Sam')
   // a pool, Copilot, short idle and retention times, the researcher team agent
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-where]'); await a.click('[data-testid=add-pool]')
+  await openSettings(a, 'where-agents-run'); await a.click('[data-testid=add-pool]')
   const command = clean(await a.textContent('[data-testid=pool-command]'))
   pool = spawnLogged([...command.split(' ').slice(1), '--host', 'build-02'], { ...process.env, COWORK_RUNNER_CONFIG: `${DIR}/pool/config`, COWORK_RUNNER_DATA: `${DIR}/pool/data` }, 'pool')
   await a.waitForSelector('[data-testid=pool-connected]', { timeout: 30000 }); await a.keyboard.press('Escape')
   poolKey = /labels cowork\.pool=(\S+);/.exec(pool.log)?.[1]
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
+  await openSettings(a, 'where-agents-run')
   await setModels(a)
   await a.fill('[name=idleSeconds]', String(IDLE)); await a.fill('[name=retentionSeconds]', String(KEEP)); await a.click('[data-testid=save-idle]'); await a.waitForSelector('[data-testid=idle-saved]')
   expect(sql("select value from settings where key='sandbox_retention_seconds'")[0][0] === String(KEEP), `Server settings: a done thread's volume is kept ${KEEP} seconds (short for the check)`)

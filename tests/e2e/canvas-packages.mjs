@@ -10,7 +10,7 @@
 // Rosa moved → screenshots of all of it, dark and light, and on a phone.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas-packages.mjs
 //   PORT (default 5887), SHOTS_DIR (default docs/screens/canvas/), COWORK_CONFIGURATION (default Debug); build web/ and the server first.
-import { launch, person, expect, ok, setUp, ssoJoin } from '../live/lib.mjs'
+import { launch, person, expect, ok, setUp, ssoJoin, openSettings } from '../live/lib.mjs'
 import { scratch, REPO, toFullView } from './scratch.mjs'
 import { mkdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -49,7 +49,7 @@ const api = (p, method, path, body) => p.evaluate(async ([method, path, body]) =
   return { status: res.status, body: await res.json().catch(() => null) }
 }, [method, path, body])
 async function openPackages() {
-  await s.click('[data-testid=server-menu]'); await s.click('[data-testid=menu-canvas-packages]')
+  await openSettings(s, 'canvas-packages')
   await s.waitForSelector('[data-testid=canvas-packages] [data-package=plan]')
 }
 const threadView = '[data-testid=thread-view]'

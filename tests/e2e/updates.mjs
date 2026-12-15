@@ -8,7 +8,7 @@
 // automatic updates are turned off: the bar goes, and Updates says how to turn them on. Screenshots of each, dark and light, and on a phone.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/updates.mjs
 //   PORT (default 5886), SHOTS_DIR (default docs/screens/version-and-updates/), COWORK_CONFIGURATION (default Debug); build web/ and the server first.
-import { launch, person, expect, ok, setUp, ssoJoin, ssoSignIn } from '../live/lib.mjs'
+import { launch, person, expect, ok, setUp, ssoJoin, ssoSignIn, openSettings } from '../live/lib.mjs'
 import { scratch, REPO } from './scratch.mjs'
 import { mkdirSync, symlinkSync, existsSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -52,7 +52,7 @@ async function inTheme(p, theme) {
 const stateOf = async (p, kind) => clean(await (await p.waitForSelector(`[data-testid=updates-state][data-state="${kind}"]`)).textContent())
 async function openUpdates(p) {
   if (await p.$('[data-testid=updates-state]')) return
-  await p.click('[data-testid=server-menu]'); await p.click('[data-testid=menu-updates]')
+  await openSettings(p, 'updates')
   await p.waitForSelector('[data-testid=updates-state]')
 }
 /** Each of Alex's browsers shows Updates in `kind`, and both are photographed: `updates-<name>-dark` and `-light`. */
@@ -115,11 +115,12 @@ try {
   expect(bar.startsWith('Updates have failed since') && bar.includes(`still on`) && bar.includes(running.slice(0, 7)), `Alex sees the bar without a reload: "${bar}"`)
   for (const [p, theme] of [[ad, 'dark'], [al, 'light']]) {
     await p.waitForSelector('[data-testid=update-bar]:has-text("2 tries")')
-    await p.click('[data-testid=server-menu]'); await p.waitForSelector('[data-testid=menu-updates-dot]')
+    await p.click('[data-testid=server-menu]'); await p.waitForSelector('[data-testid=menu-settings-dot]')
     await shot(p, `update-bar-${theme}`)
     await p.keyboard.press('Escape')
+    await openSettings(p, 'profile'); await p.waitForSelector('[data-testid=settings-updates-dot]'); await p.keyboard.press('Escape')
   }
-  ok('the server menu and its Updates item carry a dot while updates fail')
+  ok('the server menu, its Settings item and Settings › Updates carry a dot while updates fail')
   for (const p of [ad, al]) { await p.click('[data-testid=update-bar-open]'); await p.waitForSelector('[data-testid=updates-output]') }
   const failing = await stateOf(ad, 'failing')
   expect(failing.includes('failed while building the sandbox image') && failing.includes('bzip2: Cannot exec'), `Updates says which step failed, with its output: "${failing.slice(0, 160)}…"`)
@@ -135,7 +136,7 @@ try {
   await r.reload(); await r.waitForSelector('[data-channel=general]')
   expect(!(await r.$('[data-testid=update-bar]')), 'Rosa sees no bar')
   await r.click('[data-testid=server-menu]'); await r.waitForSelector('[data-testid=server-version]')
-  expect(!(await r.$('[data-testid=menu-updates]')) && !(await r.$('[data-testid=server-menu-updates-dot]')), 'Rosa’s server menu has no Updates and no dot')
+  expect(!(await r.$('[data-testid=menu-settings-dot]')) && !(await r.$('[data-testid=server-menu-updates-dot]')), 'Rosa’s server menu has no dot')
   await shot(r, 'menu-rosa-while-failing-dark')
   await r.keyboard.press('Escape')
   const rosaAsks = await r.evaluate(async () => (await fetch('/api/hosting/updates')).status)
@@ -173,6 +174,6 @@ try {
 /** On a phone the server menu sits behind the menu button. */
 async function openUpdatesOnPhone(p) {
   await p.click('[data-testid=phone-menu]'); await p.waitForSelector('[data-testid=phone-nav] [data-testid=server-menu]')
-  await p.click('[data-testid=server-menu]'); await p.click('[data-testid=menu-updates]')
+  await openSettings(p, 'updates')
   await p.waitForSelector('[data-testid=updates-state]')
 }

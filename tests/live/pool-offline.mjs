@@ -7,7 +7,7 @@
 // while it's away: the resume says it started afresh. Starts its own server (default port 5889) in ~/.cache/cowork-pool-offline, with a
 // 15 s grace period (COWORK_POOL_GRACE_SECONDS; 30 s unless set) so the run stays short.
 //   node tests/live/pool-offline.mjs        (screenshots go to docs/screens/pool-offline/; REPO=<another checkout> runs that checkout's build)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -85,12 +85,12 @@ try {
     await pg.goto(`${BASE}/invite/${code}`); await ssoJoin(pg, handle, name); await pg.waitForSelector('[data-channel=general]')
   }
 
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-where]'); await a.click('[data-testid=add-pool]')
+  await openSettings(a, 'where-agents-run'); await a.click('[data-testid=add-pool]')
   const command = (await a.textContent('[data-testid=pool-command]')).replace(/\s+/g, ' ').trim()
   startPool('pool-01', [...command.split(' ').slice(1), '--host', 'build-02'])
   await a.waitForSelector('[data-testid=pool-connected]', { timeout: 30000 }); await connected('pool-01')
   await a.keyboard.press('Escape')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
+  await openSettings(a, 'models')
   await setModels(a)
   await a.keyboard.press('Escape')
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]')
@@ -173,7 +173,7 @@ try {
   await r.fill(`${panel} [data-testid=composer]`, '@researcher Which of the two files rounds per line?')
   await r.keyboard.press('Enter')
   await r.waitForSelector(`${card}[data-offline=true]`, { timeout: 20000 })
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-where]')
+  await openSettings(a, 'where-agents-run')
   await a.click('[data-testid=remove-pool-pool-01]')
   await a.waitForSelector('[role=alertdialog]')
   await shots(a, '5-alex-remove-pool')

@@ -2,7 +2,7 @@
 // real LiveKit, driven the way phase2 and phase4 drive them. Invented data only.
 //   BASE=http://127.0.0.1:5884 DB=~/.cache/cowork-scratch/mk/cowork.db node tests/live/makeover.mjs
 // (the server needs LIVEKIT_API_KEY / LIVEKIT_API_SECRET / LIVEKIT_URL and a LiveKit running; see ~/.cache/cowork-scratch/mk.sh)
-import { launch, person, BASE, expect, ok, ssoJoin, setUp } from './lib.mjs'
+import { launch, person, BASE, expect, ok, ssoJoin, setUp, openSettings } from './lib.mjs'
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { mkdirSync } from 'node:fs'
@@ -87,7 +87,7 @@ try {
 
   // dialogs
   await a.click('[data-testid=channel-settings]'); await a.waitForSelector('[data-testid=channel-members]'); await shot(a, 'channel-settings-dark'); await a.keyboard.press('Escape'); await a.waitForSelector('[role=dialog]', { state: 'detached' })
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-people]'); await a.waitForSelector('[data-testid=agents-list]'); await shot(a, 'people-dark'); await a.keyboard.press('Escape'); await a.waitForSelector('[role=dialog]', { state: 'detached' })
+  await openSettings(a, 'agents'); await a.waitForSelector('[data-testid=agents-list]'); await shot(a, 'people-dark'); await a.keyboard.press('Escape'); await a.waitForSelector('[role=dialog]', { state: 'detached' })
 
   // voice
   await r.keyboard.press('Escape')

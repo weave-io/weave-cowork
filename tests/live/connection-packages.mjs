@@ -7,7 +7,7 @@
 //   PORT=5886 SHOTS_DIR=… PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/connection-packages.mjs
 import { execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
-import { expect, ok } from './lib.mjs'
+import { expect, ok, openSettings } from './lib.mjs'
 import { lumenLabsWorld } from './connections-world.mjs'
 import { CLIENT_ID, CLIENT_SECRET } from './linear-standin.mjs'
 
@@ -47,7 +47,7 @@ try {
   expect(rosaSees === 403, 'Rosa, who is not an admin, can\'t list connection packages')
 
   // --- Alex: Connections → Packages; Linear ships with CoWork ---
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-connections]')
+  await openSettings(a, 'connections')
   await a.click('[data-testid=tab-packages]'); await a.waitForSelector('[data-testid=connection-packages] [data-package=linear]')
   expect(clean(await a.textContent('[data-package=linear]')).includes('Ships with CoWork'), 'Packages lists Linear as shipping with CoWork')
   await snap(a, 'packages')
@@ -90,7 +90,7 @@ try {
   expect(refused === 409, 'removing a package that is connected is refused')
   const connection = sql("select id from connections where kind='tracker' and removed_at is null")[0][0]
   await a.evaluate(async id => { await fetch(`/api/connections/${id}`, { method: 'DELETE' }) }, connection)
-  await a.reload(); await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-connections]')
+  await a.reload(); await openSettings(a, 'connections')
   await a.click('[data-testid=tab-packages]'); await a.click('[data-testid=connection-package-menu-tracker]')
   await a.click('[data-testid=remove-connection-package-tracker]'); await a.click('[role=alertdialog] button:has-text("Remove Tracker")')
   await until('the package to be removed', () => events('ConnectionPackageRemoved', "stream_id='connection-package-tracker'") === 1)

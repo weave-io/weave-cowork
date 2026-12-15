@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process'
 import { mkdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { launch, person, ok, expect, SSO_ENV, setUp, setModels } from './lib.mjs'
+import { launch, person, ok, expect, SSO_ENV, setUp, setModels, openSettings } from './lib.mjs'
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5885'
 const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/[\\/]$/, '')
@@ -50,7 +50,7 @@ try {
   let list = (await api('GET', '/settings/models/providers')).body.providers
   expect(list.length === 1 && list[0].id === 1 && list[0].kind === 'openai-compatible' && list[0].name === 'openrouter.ai' && list[0].keyEnding === 'a21c',
     'the provider set through the old route is the first model provider, named from its address')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
+  await openSettings(a, 'models')
   await a.waitForSelector('[data-provider="openrouter.ai"]'); await a.waitForSelector('[data-testid=provider-from-before]')
   ok('Server settings → Models lists it, and says it is the setting from before')
   await a.keyboard.press('Escape')

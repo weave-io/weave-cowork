@@ -4,7 +4,7 @@
 // again (`cowork-runner pool run`) and says hello with nothing running → the server asks it to create the sandbox again with a new thread
 // token → one container runs and researcher answers her message. Starts its own server (default port 5882) in ~/.cache/cowork-pool-restart.
 //   node tests/live/pool-restart.mjs        (screenshots go to docs/screens/pool-restart/; REPO=<another checkout> runs that checkout's build)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -67,13 +67,13 @@ try {
   const code = await a.evaluate(async () => (await (await fetch('/api/invites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json()).code)
   await r.goto(`${BASE}/invite/${code}`); await ssoJoin(r, 'rosa', 'Rosa'); await r.waitForSelector('[data-channel=general]')
 
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-where]'); await a.click('[data-testid=add-pool]')
+  await openSettings(a, 'where-agents-run'); await a.click('[data-testid=add-pool]')
   const command = (await a.textContent('[data-testid=pool-command]')).replace(/\s+/g, ' ').trim()
   startPool([...command.split(' ').slice(1), '--host', 'build-02'])
   await a.waitForSelector('[data-testid=pool-connected]', { timeout: 30000 })
   poolKey = /labels cowork\.pool=(\S+);/.exec(pool.log)?.[1]
   await a.keyboard.press('Escape')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
+  await openSettings(a, 'models')
   await setModels(a)
   await a.keyboard.press('Escape')
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]')

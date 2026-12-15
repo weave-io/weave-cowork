@@ -133,7 +133,26 @@ export async function ssoSignIn(page, handle) {
   await atDex(page, handle)
 }
 
-/** Server settings → Models for a check: the one provider as the screen before there were several set it (PUT /api/settings/models, kept as an
+/** Settings › <section> (docs/build/settings.md): through the rail's Settings, then the section in Settings' list; on a phone, through the menu first.
+ *  `section` is the list's name for it: profile, agents, where-agents-run, models, new-project, people, services, connections, canvas-packages,
+ *  general, updates, audit, or project-<id>. Escape (or "← <server name>") goes back to where the page was. */
+export async function openSettings(page, section) {
+  if (await page.isVisible('[data-testid=settings-list-back]')) await page.click('[data-testid=settings-list-back]')   // a phone, on a section: its list first
+  if (!(await page.$('[data-testid=settings-nav]'))) {
+    if (!(await page.isVisible('[data-testid=rail-settings]')) && await page.isVisible('[data-testid=phone-menu]')) await page.click('[data-testid=phone-menu]')
+    await page.click('[data-testid=rail-settings]')
+  }
+  await page.click(`[data-testid=settings-nav] [data-section="${section}"]`)
+  const path = section.startsWith('project-') ? `/settings/projects/${section.slice(8)}` : `/settings/${section}`
+  await page.waitForURL(u => new URL(u).pathname === path)
+  await page.waitForSelector('[data-testid=settings-page], [data-testid=project-settings-page]')
+}
+/** Out of Settings, back to where the page was before it. */
+export async function leaveSettings(page) {
+  await page.click('[data-testid=settings-back]'); await page.waitForSelector('[data-testid=settings-nav]', { state: 'detached' })
+}
+
+/** Settings › Models for a check: the one provider as the screen before there were several set it (PUT /api/settings/models, kept as an
  *  alias), by default GitHub Copilot on this machine, which the dev machine is signed in to and the Add dialog doesn't offer. */
 export async function setModels(page, body = { kind: 'github-copilot' }) {
   const status = await page.evaluate(async b => (await fetch('/api/settings/models', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })).status, body)

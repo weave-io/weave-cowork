@@ -12,7 +12,7 @@
 // it → pool-01 runs again and Sam's sandbox resumes there. Starts its own server (default port 5884). Everything it makes in podman carries the pool's
 // label and is removed by that label at the end.
 //   node tests/live/phase9.mjs          (screenshots go to docs/screens/brief7/)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, threadMenuText, setModels, ownImage } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, threadMenuText, setModels, ownImage, openSettings } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
@@ -105,7 +105,7 @@ try {
   ok('Alex (admin) set up Lumen Labs; Rosa and Sam joined')
 
   // --- 1. Where agents run → Add a pool: a one-time code and the command; the real pool enrols and pool-01 shows online with 2 slots ---
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-where]')
+  await openSettings(a, 'where-agents-run')
   await a.click('[data-testid=add-pool]')
   const command = clean(await a.textContent('[data-testid=pool-command]'))
   expect(/^cowork-runner pool connect http:\/\/127\.0\.0\.1:\d+ --code [A-Z0-9]{4}-[A-Z0-9]{4} --slots 2 --memory 1500M$/.test(command), 'the dialog gives the command: ' + command.replace(/--code \S+/, '--code …'))
@@ -125,7 +125,7 @@ try {
   await a.keyboard.press('Escape')
 
   // --- 2. Server settings → Models: GitHub Copilot signed in on this machine; a short idle time for the check ---
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
+  await openSettings(a, 'where-agents-run')
   await setModels(a)
   await a.fill('[name=idleSeconds]', String(IDLE)); await a.click('[data-testid=save-idle]'); await a.waitForSelector('[data-testid=idle-saved]')
   expect(sql("select kind from model_providers where id=1")[0][0] === 'github-copilot' && sql("select value from settings where key='sandbox_idle_seconds'")[0][0] === String(IDLE),

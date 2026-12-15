@@ -3,7 +3,7 @@
 // to run `git log -3`. Alex allowed it once. It ran on build-01." from the causation chain, with its filters; agent activity on reviewer's
 // profile; a rebuild of each view from zero that changes nothing. Starts its own server (default port 5887).
 //   node tests/live/phase6.mjs          (screenshots go to docs/screens/round3/)
-import { launch, person, expect, ok, freshHarnessHome, setUp, ssoJoin, SSO_ENV } from './lib.mjs'
+import { launch, person, expect, ok, freshHarnessHome, setUp, ssoJoin, SSO_ENV, openSettings } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync } from 'node:fs'
@@ -117,11 +117,11 @@ try {
   await a.keyboard.press('Escape')
   await a.click('[aria-label="Close thread"]')       // the thread shows what a real harness wrote about this repository: keep it out of the pictures
   expect(await r.locator('[data-testid=server-menu]').count() === 1, 'Rosa has the server menu') 
-  await r.click('[data-testid=server-menu]')
-  expect(await r.locator('[data-testid=menu-audit]').count() === 0, 'Rosa (not an admin) has no Audit entry in the server menu')
+  await openSettings(r, 'profile')
+  expect(await r.locator('[data-testid=settings-nav] [data-section=audit]').count() === 0, 'Rosa (not an admin) has no Audit in Settings')
   await r.keyboard.press('Escape')
   expect(await r.evaluate(async () => (await fetch('/api/audit')).status) === 403, 'and the server refuses her the audit (403)')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-audit]')
+  await openSettings(a, 'audit')
   const demo = /Rosa asked reviewer \(Alex's agent\) to run git log -3\. Alex allowed it once\. It ran on build-01\./
   const row = await until('the audit to tell the story', async () => (await a.locator('[data-testid=audit-entry]').allTextContents()).map(clean).find(t => demo.test(t)), 30000)
   expect(demo.test(row), 'Audit says: ' + row.replace(/ \S+$/, ''))
@@ -151,7 +151,7 @@ try {
 
   // --- rebuild each view from zero: the same answers afterwards ---
   await a.keyboard.press('Escape')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-audit]')
+  await openSettings(a, 'audit')
   await a.waitForSelector('[data-testid=projections] [data-projection]')
   const before = await texts()
   expect((await a.locator('[data-testid=projections] [data-testid=checkpoint]').allTextContents()).length === 4, 'the Audit lists the four views (search too) with their place in the log')
@@ -183,7 +183,7 @@ try {
   await r.click('[data-channel=general]'); await r.waitForSelector('[data-testid=channel-title]:has-text("general")')
   await a.fill('[data-testid=composer]', '@rosa one more thing: please add a test for the coupon.'); await a.keyboard.press('Enter')
   await r.waitForSelector('[data-channel=checkout-app] [data-testid=mention-badge]'); await r.waitForSelector('[data-testid=activity-badge]')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-audit]')
+  await openSettings(a, 'audit')
   await a.click('[data-rebuild=unread]'); await a.waitForSelector('[data-testid=rebuilt]')
   await a.keyboard.press('Escape')
   await r.waitForTimeout(800)
