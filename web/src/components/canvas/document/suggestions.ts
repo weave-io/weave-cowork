@@ -20,6 +20,11 @@ function words(s: Pick<DocumentSuggestion, 'find' | 'replace'>): ChangePart[] {
   while (p < find.length && p < replace.length && find[p] === replace[p]) p++
   let q = 0
   while (q < find.length - p && q < replace.length - p && find[find.length - 1 - q] === replace[replace.length - 1 - q]) q++
+  // words replaced are whole words: what's kept stops at a space, so "newest" → "oldest" reads as that, not "new" → "old"
+  if (p + q < find.length && p + q < replace.length) {
+    while (p > 0 && /\S/.test(find[p - 1])) p--
+    while (q > 0 && /\S/.test(find[find.length - q])) q--
+  }
   const gone = find.slice(p, find.length - q), come = replace.slice(p, replace.length - q)
   const kept = (text: string): ChangePart[] => text.trim() ? [{ kind: 'same', text: short(text.trim(), 40) }] : []
   if (!gone && come) return [...kept(find.slice(0, p)), { kind: 'new', text: short(come) }, ...kept(find.slice(find.length - q))]

@@ -102,3 +102,8 @@ Nothing. The last open question is decided:
   from a document goes is still to be put to the user before slice 2.
 - 2026-12-15 · built (decision 9) · canvas packages get shared state and presence through the canvas SDK, the host relaying
   over postMessage; the Notes example uses both.
+- 2026-12-15 · slice 1's gaps closed · Markdown tables are edited as tables (prosemirror-tables' nodes, read and written as GFM pipe tables in
+  the browser and on the server); a suggestion that spans paragraphs is underlined in each; people have a suggesting mode. Decided by
+  recommendation, 15 Dec 2026: suggesting mode is a draft of one's own (the document as it was when they started; others' changes show when they
+  leave it), sent as one suggestion quoting the blocks it changed; someone else accepts or rejects it, and its author may withdraw it but not
+  accept it; a table cell holds one line of text (as in a pipe table), Enter and Tab go to the next cell.

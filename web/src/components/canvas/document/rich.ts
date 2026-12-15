@@ -10,6 +10,7 @@ import { inputRules, textblockTypeInputRule, wrappingInputRule } from 'prosemirr
 import { TextSelection, type Command, type Plugin } from 'prosemirror-state'
 import { addColumnAfter, addRowAfter, deleteColumn, deleteRow, deleteTable, goToNextCell, isInTable, tableEditing } from 'prosemirror-tables'
 import { redo, undo } from 'y-prosemirror'
+import { history, redo as draftRedo, undo as draftUndo } from 'prosemirror-history'
 
 export { schema, toMarkdown, fromMarkdown }
 export const FRAGMENT = 'prosemirror'
@@ -41,7 +42,25 @@ export const commands = {
     dispatch(tr.scrollIntoView())
     return true
   }) as Command,
-  addRow: addRowAfter, addColumn: addColumnAfter, deleteRow, deleteColumn, deleteTable,
+  /** a row below this one, the caret in its first cell */
+  addRow: ((state, dispatch) => isInTable(state) && addRowAfter(state, tr => {
+    const $at = tr.doc.resolve(tr.mapping.map(state.selection.from))
+    let d = $at.depth
+    while (d > 0 && $at.node(d).type !== n.table_row) d--
+    if (d > 0) {
+      // the new row's cells take their column's alignment (the header's), as a pipe table has it
+      const rowStart = $at.after(d), header = $at.node(d - 1).firstChild
+      let pos = rowStart + 1, i = 0
+      tr.doc.nodeAt(rowStart)?.forEach(cell => {
+        const align = header?.maybeChild(i)?.attrs.align ?? null
+        if (align !== cell.attrs.align) tr.setNodeMarkup(pos, undefined, { ...cell.attrs, align })
+        pos += cell.nodeSize; i++
+      })
+      tr.setSelection(TextSelection.create(tr.doc, rowStart + 2))
+    }
+    dispatch?.(tr.scrollIntoView())
+  })) as Command,
+  addColumn: addColumnAfter, deleteRow, deleteColumn, deleteTable,
   link: (href: string | null): Command => (state, dispatch) => {
     const { from, to, empty } = state.selection
     if (empty) return false
@@ -57,8 +76,10 @@ export const inTable = isInTable
 // in a table a cell is one line: Enter goes to the next cell, as Tab does (after the last one, a new row)
 const enterInTable: Command = (state, dispatch) => isInTable(state) ? goToNextCell(1)(state, dispatch) || true : false
 
-export function editorPlugins(): Plugin[] {
+/** The editor's keys and rules. A draft (suggesting mode: not the shared document) keeps its own undo history; the shared document's is Yjs's. */
+export function editorPlugins(draft = false): Plugin[] {
   return [
+    ...(draft ? [history()] : []),
     tableEditing(),
     inputRules({ rules: [
       textblockTypeInputRule(/^(#{1,3})\s$/, n.heading, match => ({ level: match[1].length })),
@@ -68,7 +89,7 @@ export function editorPlugins(): Plugin[] {
       textblockTypeInputRule(/^```$/, n.code_block),
     ] }),
     keymap({
-      'Mod-z': undo, 'Mod-y': redo, 'Mod-Shift-z': redo,
+      'Mod-z': draft ? draftUndo : undo, 'Mod-y': draft ? draftRedo : redo, 'Mod-Shift-z': draft ? draftRedo : redo,
       'Mod-b': commands.bold, 'Mod-i': commands.italic, 'Mod-`': commands.code,
       'Shift-Enter': hardBreak,
       Enter: chainCommands(enterInTable, splitListItem(n.list_item)), 'Mod-[': liftListItem(n.list_item), 'Mod-]': sinkListItem(n.list_item),

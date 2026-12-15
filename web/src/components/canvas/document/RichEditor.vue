@@ -5,28 +5,36 @@ import { EditorState, Plugin } from 'prosemirror-state'
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
 import * as Y from 'yjs'
 import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition, ySyncPlugin, ySyncPluginKey, yCursorPlugin, yUndoPlugin } from 'y-prosemirror'
-import { Bold, Heading, Italic, Link2, List, ListOrdered } from 'lucide-vue-next'
+import { BetweenHorizontalEnd, BetweenVerticalEnd, Bold, Heading, Italic, Link2, List, ListOrdered, PenLine, Table2, TableColumnsSplit, TableRowsSplit } from 'lucide-vue-next'
+import 'prosemirror-tables/style/tables.css'
+import type { Node as PMNode } from 'prosemirror-model'
+import { post } from '@/api'
+import { loadCanvas } from '@/canvases'
+import { Button } from '@/components/ui/button'
 import { documentView, type SharedDocument } from '@/documents'
 import { othersOn } from '@/presence'
 import { memberById, store } from '@/store'
 import { avatarColor } from '@/avatarColors'
 import { CANVAS_PRESENCE } from '../bridge'
 import { light, localAwareness, mirrorCarets, ownCaret, type CaretUser } from './awareness'
-import { commands, doingAt, editorPlugins, FRAGMENT, schema } from './rich'
+import { commands, doingAt, editorPlugins, FRAGMENT, inTable, schema } from './rich'
+import { changeBetween } from './markdown'
 import { richRuns } from './authors'
 import { placesIn } from './suggestions'
 import type { DocumentSuggestion } from '@/canvas/document-kind'
 
 // A document's rich text: ProseMirror on the shared Yjs document (y-prosemirror), in the prosemirror-markdown schema, so it reads and writes
 // Markdown. Others' carets and selections in their colours, with a flag naming them (an agent's says so); this person's caret, and what
-// they're doing ("typing in “Who pays what”"), go out as presence. Following someone goes to their caret.
-const props = defineProps<{ shared: SharedDocument; threadId: number; tab: string; title: string; editable: boolean; suggestions?: DocumentSuggestion[] }>()
+// they're doing ("typing in “Who pays what”"), go out as presence. Following someone goes to their caret. Tables are edited as tables (Tab
+// between cells). In suggesting mode, what this person types changes a draft of their own, not the document: "Send suggestion" makes the
+// blocks they changed one suggestion (POST /api/canvases/{id}/suggestions), which someone else accepts or rejects.
+const props = defineProps<{ shared: SharedDocument; threadId: number; tab: string; title: string; editable: boolean; suggestions?: DocumentSuggestion[]; canvasId: number }>()
 const host = ref<HTMLElement | null>(null)
 const presence = inject(CANVAS_PRESENCE, null)
 const awareness = localAwareness(props.shared.doc)
 const type = props.shared.doc.getXmlFragment(FRAGMENT)
 let view: EditorView | null = null
-const active = ref({ bold: false, italic: false, heading: false, bullet: false, ordered: false, link: false })
+const active = ref({ bold: false, italic: false, heading: false, bullet: false, ordered: false, link: false, table: false })
 
 const user = (id: number): CaretUser | null => {
   const m = memberById(id)
@@ -120,18 +128,28 @@ function refreshActive() {
   const has = (mark: typeof schema.marks.strong) => empty ? !!mark.isInSet(s.storedMarks ?? $from.marks()) : s.doc.rangeHasMark(from, to, mark)
   const inList = (t: typeof schema.nodes.bullet_list) => { for (let d = $from.depth; d > 0; d--) if ($from.node(d).type === t) return true; return false }
   active.value = { bold: has(schema.marks.strong), italic: has(schema.marks.em), heading: $from.parent.type === schema.nodes.heading,
-    bullet: inList(schema.nodes.bullet_list), ordered: inList(schema.nodes.ordered_list), link: has(schema.marks.link) }
+    bullet: inList(schema.nodes.bullet_list), ordered: inList(schema.nodes.ordered_list), link: has(schema.marks.link), table: inTable(s) }
 }
 
-onMounted(() => {
-  const state = EditorState.create({ schema, plugins: [
+// ---- suggesting mode: a draft of this person's own, from the document as it was when they started ----
+// the document as it was when they started: a plain variable, never reactive (a Vue proxy around a ProseMirror node isn't that node to its schema)
+let draftFrom: PMNode | null = null
+const suggesting = ref(false), changed = ref(false), sending = ref(false), suggestError = ref('')
+
+function plugins() {
+  return suggesting.value ? [suggested, ...editorPlugins(true)] : [
     ySyncPlugin(type), yCursorPlugin(awareness, { cursorBuilder: caretFlag, selectionBuilder: (u: CaretUser) => ({ style: `background-color: ${u.colorLight}`, class: 'doc-selection' }) }),
     yUndoPlugin(), authors, suggested, ...editorPlugins(),
-  ] })
+  ]
+}
+
+function mount() {
+  if (view) { view.destroy(); view = null }
+  const state = EditorState.create({ schema, doc: suggesting.value ? draftFrom ?? undefined : undefined, plugins: plugins() })
   view = new EditorView(host.value!, {
     state,
     editable: () => props.editable,
-    attributes: { class: 'doc doc-prose', 'data-testid': 'document-rich', spellcheck: 'true' },
+    attributes: { class: `doc doc-prose${suggesting.value ? ' suggesting' : ''}`, 'data-testid': 'document-rich', spellcheck: 'true' },
     // `this`, not `view`: y-prosemirror draws the document from inside the constructor, before `view` is set
     dispatchTransaction(this: EditorView, tr) {
       if (this.isDestroyed) return            // y-prosemirror may still answer a Yjs change while the editor goes
@@ -139,9 +157,35 @@ onMounted(() => {
       this.updateState(this.state.apply(tr))
       if (!view) return
       refreshActive()
-      if (tr.docChanged || tr.selectionSet) sayWhere()
+      if (suggesting.value && tr.docChanged) changed.value = !!draftFrom && !this.state.doc.eq(draftFrom)
+      if (!suggesting.value && (tr.docChanged || tr.selectionSet)) sayWhere()
     },
   })
+}
+
+function startSuggesting() {
+  if (!view) return
+  draftFrom = view.state.doc
+  suggesting.value = true; changed.value = false; suggestError.value = ''
+  presence?.report(null)
+  mount(); view?.focus()
+}
+function stopSuggesting() { suggesting.value = false; draftFrom = null; changed.value = false; suggestError.value = ''; mount() }
+async function sendSuggestion() {
+  if (!view || !draftFrom || sending.value) return
+  sending.value = true; suggestError.value = ''
+  try {
+    const change = changeBetween(draftFrom, view.state.doc)
+    if (!change) { stopSuggesting(); return }
+    await post(`/canvases/${props.canvasId}/suggestions`, change)
+    void loadCanvas(props.canvasId, null, true)
+    stopSuggesting()
+  } catch (e) { suggestError.value = e instanceof Error ? e.message : 'Couldn\'t send it. Try again.' }
+  finally { sending.value = false }
+}
+
+onMounted(() => {
+  mount()
   presence?.goTo(goTo)
   presence?.locate(locate)
   mirrorCarets(awareness, others.value, user)
@@ -169,10 +213,26 @@ defineExpose({ relativeHere: () => view ? absolutePositionToRelativePosition(vie
       <button type="button" class="dtool" :class="active.bullet && 'on'" aria-label="List" title="List" @mousedown.prevent @click="run(commands.bulletList)"><List :size="14" /></button>
       <button type="button" class="dtool" :class="active.ordered && 'on'" aria-label="Numbered list" title="Numbered list" @mousedown.prevent @click="run(commands.orderedList)"><ListOrdered :size="14" /></button>
       <button type="button" class="dtool" :class="active.link && 'on'" aria-label="Link" title="Link" @mousedown.prevent @click="link"><Link2 :size="14" /></button>
+      <span class="mx-1 h-[18px] w-px shrink-0 bg-border" aria-hidden="true" />
+      <button type="button" class="dtool" aria-label="Table" title="Table" data-testid="document-table" @mousedown.prevent @click="run(commands.insertTable)"><Table2 :size="14" /></button>
+      <template v-if="active.table">
+        <button type="button" class="dtool" aria-label="Add a row below" title="Add a row below" data-testid="document-table-row" @mousedown.prevent @click="run(commands.addRow)"><BetweenHorizontalEnd :size="14" /></button>
+        <button type="button" class="dtool" aria-label="Add a column to the right" title="Add a column to the right" data-testid="document-table-column" @mousedown.prevent @click="run(commands.addColumn)"><BetweenVerticalEnd :size="14" /></button>
+        <button type="button" class="dtool" aria-label="Delete this row" title="Delete this row" @mousedown.prevent @click="run(commands.deleteRow)"><TableRowsSplit :size="14" /></button>
+        <button type="button" class="dtool" aria-label="Delete this column" title="Delete this column" @mousedown.prevent @click="run(commands.deleteColumn)"><TableColumnsSplit :size="14" /></button>
+      </template>
+      <button type="button" class="dtool ml-auto items-center gap-1" style="display: inline-flex" :class="suggesting && 'on'" :aria-pressed="suggesting" title="Suggesting: what you type becomes a suggestion others accept or reject"
+        data-testid="document-suggesting" @mousedown.prevent @click="suggesting ? stopSuggesting() : startSuggesting()"><PenLine :size="14" /><span class="max-sm:hidden">Suggesting</span></button>
       <form v-if="linking" class="ml-1 flex items-center gap-1" @submit.prevent="addLink">
         <input v-model="href" class="h-6 w-56 rounded-[6px] border border-border bg-main-bg px-2 text-[12px] text-text outline-none focus:border-accent/60" placeholder="Address, e.g. lumen.example/spec" aria-label="Link address" autofocus @keydown.esc.prevent="linking = false" />
         <button type="submit" class="dtool">Add</button>
       </form>
+    </div>
+    <div v-if="suggesting" class="mb-2 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] border border-accent/45 bg-accent-dim px-2.5 py-1.5 text-[12.5px]" role="status" data-testid="document-draft">
+      <PenLine :size="14" class="text-accent-text" />
+      <span class="min-w-0 flex-1">{{ suggestError || (changed ? 'Your changes are a draft: send them as a suggestion, or discard them.' : 'Suggesting: what you type stays yours until you send it. Others\' changes show when you leave.') }}</span>
+      <Button size="sm" class="h-6 px-2 text-[12px]" :disabled="!changed || sending" data-testid="document-draft-send" @click="sendSuggestion">Send suggestion</Button>
+      <Button variant="ghost" size="sm" class="h-6 px-2 text-[12px]" data-testid="document-draft-discard" @click="stopSuggesting">Discard</Button>
     </div>
     <div class="thin-scrollbar min-h-0 flex-1 overflow-auto" data-doc-scroller>
       <div class="doc-sheet mx-auto my-4 max-w-[720px] rounded-card border border-border px-9 pt-7 pb-14" :class="!editable && 'read-only'"><div ref="host" /></div>
@@ -180,7 +240,7 @@ defineExpose({ relativeHere: () => view ? absolutePositionToRelativePosition(vie
   </div>
 </template>
 <style scoped>
-.dtool { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 12.5px; cursor: pointer; }
+.dtool { display: inline-grid; place-items: center; min-width: 26px; white-space: nowrap; flex: none; height: 26px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 12.5px; cursor: pointer; }
 .dtool:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
 .dtool.on { background: var(--accent-dim); color: var(--accent-text); }
 </style>
