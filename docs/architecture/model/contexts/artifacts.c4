@@ -186,7 +186,7 @@ model {
   cowork.artifacts.canvasKinds -> cowork.artifacts.canvasRegistry 'the built-in kinds, and the frame kinds'
 
   // Canvas packages: an admin installs or removes one; a lead turns it on or off for a project (Projects); the Canvas kinds view reads both
-  cowork.web.adminScreens -[contract]-> cowork.artifacts.canvasPackages.packagesApi 'canvas packages' {
+  cowork.web.settingsScreens -[contract]-> cowork.artifacts.canvasPackages.packagesApi 'canvas packages' {
     technology 'HTTP GET /api/canvas-packages, POST /api/canvas-packages/check, POST /api/canvas-packages (a .zip as a form’s file), DELETE /api/canvas-packages/{id}'
     description 'Admins only. A refused package says each problem with its canvas.json.'
   }

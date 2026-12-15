@@ -63,11 +63,11 @@ model {
     }
   }
 
-  cowork.web.adminScreens -[contract]-> cowork.agents.agentList 'adds, changes, removes agents' {
+  cowork.web.settingsScreens -[contract]-> cowork.agents.agentList 'adds, changes, removes agents' {
     technology 'HTTP /api/agents, /api/agents/{id}'
     description 'AgentCreated, AgentEdited, AgentRemoved.'
   }
-  cowork.web.adminScreens -[contract]-> cowork.agents.activity 'what an agent did' {
+  cowork.web.settingsScreens -[contract]-> cowork.agents.activity 'what an agent did' {
     technology 'HTTP GET /api/agents/{id}/activity'
   }
   cowork.web.projectScreens -[contract]-> cowork.agents.boundary "an agent's boundary, in sentences" {

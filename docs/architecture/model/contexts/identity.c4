@@ -86,11 +86,11 @@ model {
   cowork.web.signInScreens -[contract]-> cowork.identity.invites.join 'joins with an invite' {
     technology 'HTTP /api/invites/{code}, /api/invites/{code}/accept, /api/auth/pending'
   }
-  cowork.web.adminScreens -[contract]-> cowork.identity.invites.inviteLinks 'invite links' {
+  cowork.web.settingsScreens -[contract]-> cowork.identity.invites.inviteLinks 'invite links' {
     technology 'HTTP /api/invites'
     description 'InviteCreated, InviteRevoked.'
   }
-  cowork.web.adminScreens -[contract]-> cowork.identity.people 'roles, removing people' {
+  cowork.web.settingsScreens -[contract]-> cowork.identity.people 'roles, removing people' {
     technology 'HTTP PUT /api/people/{id}/role, DELETE /api/people/{id}'
     description 'RoleChanged, PersonRemoved.'
   }
@@ -124,7 +124,7 @@ model {
   cowork.identity.services -> ciIssuer 'signing keys (discovery, then JWKS; cached)'
   cowork.identity.services -> cowork.conversation.posts 'MessagePosted, with the service as the author; its mentions start no agent'
   cowork.identity.services -> cowork.events 'ServiceAdded, ServiceChanged, ServiceRemoved, ServiceRefused'
-  cowork.web.adminScreens -[contract]-> cowork.identity.services 'Server settings › Services (admins manage; everyone else reads the ones posting where they can see)' {
+  cowork.web.settingsScreens -[contract]-> cowork.identity.services 'Settings › Services (admins manage; everyone else reads the ones posting where they can see)' {
     technology 'GET /api/services (everyone signed in; Recent sign-ins for admins only), POST /api/services, PUT/DELETE /api/services/{id} (admins)'
   }
   cowork.web.frame -[contract]-> cowork.identity.services 'the services there are, and where each may post (the bootstrap)' {

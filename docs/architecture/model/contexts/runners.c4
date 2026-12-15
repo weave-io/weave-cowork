@@ -115,7 +115,7 @@ model {
   }
 
   // Enrolment
-  cowork.web.adminScreens -[contract]-> cowork.runners.enrolment 'one-time codes, disconnect' {
+  cowork.web.settingsScreens -[contract]-> cowork.runners.enrolment 'one-time codes, disconnect' {
     technology 'HTTP POST /api/agents/{id}/code, /api/agents/{id}/disconnect'
   }
   cowork.runners.runner -[contract]-> cowork.runners.enrolment.enrol 'enrols' {

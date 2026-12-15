@@ -113,7 +113,7 @@ model {
   }
 
   // From the browser
-  cowork.web.adminScreens -[contract]-> cowork.sandboxing.pools.poolAdmin 'pools, where agents run' {
+  cowork.web.settingsScreens -[contract]-> cowork.sandboxing.pools.poolAdmin 'pools, where agents run' {
     technology 'HTTP /api/pools, /api/pools/{id}/code, /api/where, PUT /api/settings/sandboxes'
   }
   cowork.web.conversationScreens -[contract]-> cowork.sandboxing.sandboxes.offline 'start afresh' {
