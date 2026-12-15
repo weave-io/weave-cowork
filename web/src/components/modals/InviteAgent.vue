@@ -132,7 +132,7 @@ async function join() {
 
     <div v-else-if="created.teamAgent" data-testid="team-agent-created">
       <p class="mt-0 flex items-center gap-2 font-semibold"><StatusDot :state="online ? 'online' : 'offline'" /> {{ created.handle }} is a team agent</p>
-      <p class="text-[13px] text-muted">Enable it in a project's settings (Add an agent). From then on, mentioning <b>@{{ created.handle }}</b> in that project starts a sandbox for the thread on {{ online ? 'a pool' : 'a pool, once one is connected (Where agents run → Add a pool)' }}.</p>
+      <p class="text-[13px] text-muted">Enable it in a project's settings (Add an agent). From then on, mentioning <b>@{{ created.handle }}</b> in that project starts a sandbox for the thread on {{ online ? 'a pool' : 'a pool, once one is connected (Settings › Where agents run › Add a pool)' }}.</p>
       <div class="flex justify-end"><Button @click="closeModal">Close</Button></div>
     </div>
 

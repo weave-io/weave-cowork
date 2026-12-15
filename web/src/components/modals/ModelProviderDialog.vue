@@ -10,7 +10,7 @@ import { ErrorNote } from '@/components/ui/error-note'
 import { Spinner } from '@/components/ui/spinner'
 import { addableKinds, checkSentence, kindHints, type HarnessProfile, type ModelProvider, type ProviderCheck, type ProviderKind } from '../../modelProviders'
 
-// Add (or edit) a model provider, from Server settings → Models: its kind, a name, an address when the kind needs one, and its key. CoWork
+// Add (or edit) a model provider, from Settings › Models: its kind, a name, an address when the kind needs one, and its key. CoWork
 // checks it (lists its models, sends one tiny message) and saves nothing until a check passes; a failed check says what the provider answered.
 const props = defineProps<{ id?: number }>()
 const kinds = ref<ProviderKind[]>([]), profiles = ref<HarnessProfile[]>([]), editing = ref<ModelProvider | null>(null)

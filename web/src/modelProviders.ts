@@ -1,4 +1,4 @@
-// Model providers and harness profiles, as Server settings → Models and the team agent dialog show them (docs/build/model-providers.md).
+// Model providers and harness profiles, as Settings › Models and the team agent dialog show them (docs/build/model-providers.md).
 // A provider speaks gateway APIs (Anthropic's messages API, OpenAI's chat API); a harness speaks some of them. No translation between the two:
 // a provider that speaks none of a harness's APIs is shown, greyed, with the reason.
 

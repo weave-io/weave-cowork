@@ -45,7 +45,7 @@ async function add() {
 <template>
   <AppDialog :title="`Add an agent to ${project?.name ?? 'the project'}`" wide @close="closeModal">
     <Spinner v-if="loading" />
-    <EmptyState v-else-if="!candidates.length" compact bordered title="No agents to add" description="Invite an agent from the server menu first, or every agent you own is here already." />
+    <EmptyState v-else-if="!candidates.length" compact bordered title="No agents to add" description="Make one with New agent in the server menu first, or every agent you own is here already." />
     <template v-else>
       <div v-if="candidates.length > 1" class="mb-3 inline-flex flex-wrap gap-0.5 rounded-btn border border-border p-0.5" role="tablist" aria-label="Which agent">
         <button v-for="m in candidates" :key="m.id" type="button" role="tab" :aria-selected="m.id === pickedId" class="rounded-[6px] px-2.5 py-1 text-[12.5px]" :class="m.id === pickedId ? 'bg-panel-bg font-medium shadow-sm' : 'text-muted hover:text-text'" :data-pick-agent="m.handle" @click="pickedId = m.id">
