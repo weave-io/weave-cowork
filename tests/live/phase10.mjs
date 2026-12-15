@@ -8,7 +8,7 @@
 // and Rosa's message waits; resume, and it's answered → inside a container: no network but the two sockets; a listed host passes, any other
 // is refused. Starts its own server (default port 5884). Everything in podman carries the pool's label and is removed by it at the end.
 //   node tests/live/phase10.mjs          (screenshots go to docs/screens/brief7/)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings, leaveSettings } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
@@ -132,6 +132,7 @@ try {
     'the Budget card counts tokens (GitHub Copilot reports no cost): 0 of 2,000,000 so far')
 
   // --- 2. Rosa asks for a page off the list: the setup runs first, the proxy refuses example.com, and Rosa is asked ---
+  await leaveSettings(a)                 // out of Checkout app's settings (in Settings), back to the channels
   for (const p of [r, s, a]) { await p.click('[data-channel=checkout-app]'); await p.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")') }
   await r.fill('[data-testid=composer]', '@researcher Fetch https://example.com with your webfetch tool and tell me the page title.')
   await r.keyboard.press('Enter')

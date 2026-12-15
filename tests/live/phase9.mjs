@@ -12,7 +12,7 @@
 // it → pool-01 runs again and Sam's sandbox resumes there. Starts its own server (default port 5884). Everything it makes in podman carries the pool's
 // label and is removed by that label at the end.
 //   node tests/live/phase9.mjs          (screenshots go to docs/screens/brief7/)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, threadMenuText, setModels, ownImage, openSettings } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, threadMenuText, setModels, ownImage, openSettings, leaveSettings } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
@@ -168,6 +168,7 @@ try {
   await shots(a, '9-project-agents')
 
   // --- 4 and 5. Rosa and Sam ask researcher at the same moment: two containers. Alex's third thread waits for room on pool-01 ---
+  await leaveSettings(a)                 // out of Checkout app's settings (in Settings), back to the channels
   for (const p of [r, s, a]) { await p.click('[data-channel=checkout-app]'); await p.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")') }
   await r.fill('[data-testid=composer]', '@researcher What is the function in src/tax.ts called, and how does it round? Read the file first.')
   await s.fill('[data-testid=composer]', '@researcher What does README.md say the checkout app is for? Read the file first.')
