@@ -101,7 +101,9 @@ export async function lumenLabsWorld({ dir, port, shots, instructions, linear: w
       await a.goto(`${BASE}/api/connections/linear/authorize`)
       if (realLinear) { console.log(`  Authorize CoWork in the Linear window (${a.url()}) …`); await a.waitForURL(u => u.toString().startsWith(BASE), { timeout: 300000 }) }
       else await a.click('#install')
-      await a.waitForSelector('[data-testid=connection-added]:has-text("Linear is connected")'); await a.keyboard.press('Escape')
+      await a.waitForSelector('[data-testid=connection-added]:has-text("Linear is connected")')
+      await snap(a, 'connections-linear')                  // the Connections dialog: Linear's package kind, its account and teams read through its MCP server
+      await a.keyboard.press('Escape')
     }
     // a pool under gVisor, Copilot through the gateway, builder the team agent
     const { command } = await api(a, 'POST', '/pools', {})
