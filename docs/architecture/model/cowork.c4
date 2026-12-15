@@ -105,6 +105,9 @@ model {
       showTool = part 'cowork_show' {
         description 'Artifacts.Show(): a file from the workspace'
       }
+      remindTool = part 'cowork_remind' {
+        description "RemindTool.cs: in a turn, sets a reminder for whoever gave the agent the work (the turn's behalf) and nobody else; ReminderSet in that person's stream, set by the agent"
+      }
       designGuide = part 'cowork_design_guide' {
         description 'the design guide (Skills.Design, CoWork.Contracts)'
       }
@@ -160,6 +163,8 @@ model {
   cowork.tools.channelCheck -> cowork.tools.readChannel 'allowed'
   cowork.tools.channelCheck -> cowork.tools.searchTool 'allowed'
   cowork.tools.openTurn -> cowork.tools.resolve 'in a turn'
+  cowork.tools.openTurn -> cowork.tools.remindTool 'in a turn'
+  cowork.tools.remindTool -> cowork.events 'ReminderSet, set by the agent, in person-{id}'
   cowork.tools.openTurn -> cowork.tools.showTool 'in a turn'
   cowork.tools.openTurn -> cowork.tools.canvasOpenTool 'in a turn'
   cowork.tools.openTurn -> cowork.tools.canvasWriteTool 'in a turn'
