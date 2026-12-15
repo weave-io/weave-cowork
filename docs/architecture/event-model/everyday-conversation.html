@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Everyday conversation: signals, edits, Later and direct messages</title>
+<style>
+  :root {
+    --bg: var(--fleet-bg, #f6f7f9); --surface: var(--fleet-surface, #fff); --text: var(--fleet-text, #1c2230);
+    --muted: var(--fleet-muted, #5d6678); --border: var(--fleet-border, #dde1e8); --accent: var(--fleet-accent, #3b5bdb);
+    --accent-surface: var(--fleet-accent-surface, #e8edfc); --radius: var(--fleet-radius, 8px);
+    --sans: var(--fleet-font-sans, system-ui, -apple-system, "Segoe UI", sans-serif); --mono: var(--fleet-font-mono, ui-monospace, Menlo, monospace);
+    --s-event: #ffb565; --s-command: #8ec5ff; --s-view: #a8e6a1; --s-auto: #d4b5f7; --s-ui: #ffffff; --s-ext: #f1e7c8; --s-hot: #ff9db5;
+    --s-ink: #1d1b16; --lane: rgba(60, 80, 140, .05); --lane-line: rgba(60, 80, 140, .18); --wire: #6b7590;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: var(--fleet-bg, #14171d); --surface: var(--fleet-surface, #1c2029); --text: var(--fleet-text, #e4e7ee);
+      --muted: var(--fleet-muted, #9aa3b5); --border: var(--fleet-border, #2c323e); --accent: var(--fleet-accent, #7c95f5);
+      --accent-surface: var(--fleet-accent-surface, #232b45);
+      --s-event: #e59a4c; --s-command: #6fa9e6; --s-view: #86c97e; --s-auto: #b796de; --s-ui: #e9ecf3; --s-ext: #d8cca4; --s-hot: #e27f99;
+      --lane: rgba(140, 160, 220, .05); --lane-line: rgba(140, 160, 220, .2); --wire: #8f9ab4;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); padding: 28px 16px 64px; }
+  main { max-width: 1120px; margin: 0 auto; display: grid; gap: 36px; }
+  h1, h2, h3 { text-wrap: balance; line-height: 1.25; margin: 0; }
+  h1 { font-size: 28px; } h2 { font-size: 20px; } h3 { font-size: 15px; }
+  p { margin: 0; max-width: 72ch; }
+  .lede { color: var(--muted); font-size: 16px; }
+  section { display: grid; gap: 14px; }
+  .eyebrow { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  code { font-family: var(--mono); font-size: .88em; background: var(--accent-surface); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 14px; height: 14px; border-radius: 2px; display: inline-block; border: 1px solid rgba(0,0,0,.15); }
+  .board-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  svg { display: block; }
+  .st { color: var(--s-ink); font: 12px/1.3 var(--sans); padding: 7px 9px; height: 100%; overflow: hidden; }
+  .st b { display: block; font-size: 12.5px; margin-bottom: 2px; }
+  .st span { opacity: .82; }
+  .lane-label { font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; fill: var(--muted); }
+  .slice-label { font: 600 11px var(--sans); fill: var(--muted); }
+
+  .rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+  .card p { font-size: 14px; }
+  .chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+  .chip { color: var(--s-ink); padding: 3px 8px; border-radius: 2px; font-weight: 600; }
+  .chain .to { color: var(--muted); }
+  .c-ui { background: var(--s-ui); border: 1px solid #9aa3b5; } .c-cmd { background: var(--s-command); } .c-ev { background: var(--s-event); }
+  .c-view { background: var(--s-view); } .c-auto { background: var(--s-auto); } .c-ext { background: var(--s-ext); }
+  .answer { background: var(--accent-surface); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 8px; }
+  ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 76ch; }
+  li { font-size: 14.5px; }
+</style>
+</head>
+<body>
+<main>
+
+<header style="display:grid;gap:10px">
+  <span class="eyebrow">Event model · decided 15 December 2026, built in slices (docs/build/everyday-conversation.md)</span>
+  <h1>Everyday conversation: signals, edits, Later and direct messages</h1>
+  <p class="lede">Rosa reacts ✅ on reviewer's answer and the thread resolves; Rosa edits a message reviewer is working on and reviewer is told; Rosa's scheduled message to scribe is sent on Friday; reviewer sets Rosa a reminder; Rosa sends reviewer a direct message, which becomes a thread of its own. Time runs left to right. The same change in the architecture model is <code>proposals/everyday-conversation.c4</code> (<code>everydayConversation</code>); the idea is <code>ideas/everyday-conversation/</code> and the prototype <code>mockups/cowork/everyday-conversation.html</code>.</p>
+</header>
+
+<section>
+  <div class="legend">
+    <span><i style="background:var(--s-ui)"></i>screen</span>
+    <span><i style="background:var(--s-auto)"></i>automation</span>
+    <span><i style="background:var(--s-ext)"></i>outside system</span>
+    <span><i style="background:var(--s-command)"></i>command</span>
+    <span><i style="background:var(--s-view)"></i>view</span>
+    <span><i style="background:var(--s-event)"></i>event</span>
+    <span><i style="background:var(--s-hot)"></i>tension</span>
+  </div>
+  <div class="board-wrap"><svg id="board" role="img" aria-label="Event model: everyday conversation"></svg></div>
+  <p style="color:var(--muted);font-size:13.5px">Scroll sideways to follow it. Dashed boxes are the other answers, and dashed arrows feed a screen.</p>
+</section>
+
+<section>
+  <span class="eyebrow">What it adds</span>
+  <h2>Mostly Conversation, with one automation in Agents</h2>
+  <ul>
+    <li><b>A reaction is a fact in the post's own stream</b> (<code>ReactionAdded</code>, <code>ReactionRemoved</code>, in <code>channel-{id}</code> or <code>thread-{root}</code>). An agent's 👀 is the same fact, added when Dispatcher gives it the work.</li>
+    <li><b>A signal is an automation, not a special reaction.</b> <i>Signals</i> reads ✅ and 🛑 on agents' posts and, when the person who reacted answers for that agent (or started the thread, for ✅), sends <b>Resolve thread</b> or <b>Stop turn</b>. Anyone else's ✅ stays a reaction.</li>
+    <li><b>An edit is <code>MessageEdited</code></b>, with the new text and whether to tell the agents. <i>Tell the agent about an edit</i> queues the new text to each agent working in the thread, as a reply marked as an edit. Redacting a message also redacts its edits.</li>
+    <li><b>Later lives in the person's stream</b> (<code>person-{id}</code>): <code>MessageSaved</code>, <code>ReminderSet</code>, <code>MessageScheduled</code> and their undoing. A reminder being due is read from the clock in the view; it isn't recorded (notifications are views). <i>Send what's due</i> sends a scheduled message with the ordinary Post command, as its author, with its own client id, so it can't be sent twice.</li>
+    <li><b>A direct message is a channel of kind <code>direct</code></b>, with no project and fixed members. Each top-level message to an agent there is a mention: it gives the agent work and opens a thread.</li>
+  </ul>
+  <h3>Tensions</h3>
+  <ul>
+    <li><b>Who answers is decided in Conversation today.</b> <code>Dispatcher.Answerers()</code> holds the rule asks use; <i>Signals</i> belongs to Agents but reads that rule where it is until tasks move it (<code>tasksFromMentions</code>).</li>
+    <li><b>An agent's reminder is a fact in a person's stream written by an agent.</b> <code>cowork_remind</code> may only write to the stream of whoever gave it the work in this thread, and the event says who set it.</li>
+    <li><b>Forums need tasks.</b> "Answered first by scribe" gives an agent work on every new post, which is the <code>agents-that-start-themselves</code> idea; it waits for tasks.</li>
+  </ul>
+  <h3>Notes</h3>
+  <ul>
+    <li><b>Inline is an optimisation.</b> Signals run in the transaction of the reaction, so the thread shows resolved within 100 ms of the ✅.</li>
+    <li><b>Stored names stay.</b> Nothing already stored changes name or shape; existing channels are <code>text</code> or <code>voice</code> as before.</li>
+  </ul>
+</section>
+
+</main>
+
+<script>
+(() => {
+  const W = 176, H = 86;
+  const lanes = [
+    { label: 'Screens, automations, outside', y: 34, h: 142 },
+    { label: 'Commands and views', y: 176, h: 136 },
+    { label: 'Conversation', y: 312, h: 200 },
+    { label: 'Agents', y: 512, h: 124 },
+  ];
+  const LX = 150;
+  const col = i => LX + i * 204;
+  const row = { top: 62, mid: 202, c1: 332, c2: 420, ag: 530 };
+  const S = [
+    ['u0', 'ui', 0, row.top, 'Rosa · the thread', "reacts ✅ on reviewer's answer"],
+    ['c0', 'command', 0, row.mid, 'React', 'post 77, ✅'],
+    ['e0', 'event', 0, row.c1, 'ReactionAdded', 'thread-42 · ✅ by Rosa'],
+    ['a1', 'auto', 1, row.top, 'Signals', "a ✅ on an agent's post from who answers for it"],
+    ['c1', 'command', 1, row.mid, 'Resolve thread', 'thread 42, by Rosa'],
+    ['e1', 'event', 1, row.c1, 'ThreadResolved', 'thread-42'],
+    ['h1', 'hot', 1, row.ag, "Who answers is Dispatcher's rule, read from Agents", '', W, 70],
+
+    ['u2', 'ui', 2, row.top, 'Rosa · the post', 'saves the edit, "Tell reviewer" ticked'],
+    ['c2', 'command', 2, row.mid, 'Edit message', 'post 76, new text, tell: yes'],
+    ['e2', 'event', 2, row.c1, 'MessageEdited', 'channel-3 · text, tell'],
+    ['a3', 'auto', 3, row.top, 'Tell the agent about an edit', 'reviewer is working in the thread'],
+    ['e3', 'event', 3, row.c1, 'MessageDelivered', 'thread-42 · the edit, as a reply'],
+
+    ['u4', 'ui', 4, row.top, 'Rosa · the composer', 'Send later: Friday 4 PM'],
+    ['c4', 'command', 4, row.mid, 'Schedule message', '#checkout-app, "@scribe summarise this week"'],
+    ['e4', 'event', 4, row.c1, 'MessageScheduled', 'person-rosa · when, channel, client id'],
+    ['v5', 'view', 5, row.mid, 'Due messages', 'Friday 4 PM has come'],
+    ['a5', 'auto', 5, row.top, "Send what's due", 'as Rosa, if Rosa still sees the channel'],
+    ['c6', 'command', 6, row.mid, 'Post', 'as Rosa, the scheduled client id'],
+    ['e6', 'event', 6, row.c1, 'MessagePosted', 'channel-3 · scribe is mentioned'],
+
+    ['x7', 'ext', 7, row.top, 'reviewer · its harness', 'cowork_remind: Monday 9 AM, merge once CI is green'],
+    ['c7', 'command', 7, row.mid, 'Set reminder', 'for Rosa, set by reviewer'],
+    ['e7', 'event', 7, row.c1, 'ReminderSet', 'person-rosa · set by reviewer'],
+    ['e7b', 'event', 7, row.c2 + 4, 'Refused', 'Sam gave it no work here', W, 64, true],
+    ['v8', 'view', 8, row.mid, 'Later, Activity', 'reminders; due ones under Needs you'],
+    ['u8', 'ui', 8, row.top, 'Rosa · Activity', 'Monday 9 AM: the reminder is due'],
+
+    ['u9', 'ui', 9, row.top, 'Rosa · direct message', 'to reviewer: "Which tests are slowest?"'],
+    ['c9', 'command', 9, row.mid, 'Post', 'in the direct channel with reviewer'],
+    ['e9', 'event', 9, row.c1, 'MessagePosted, ThreadStarted', 'channel-9 · a thread per message'],
+    ['e9b', 'event', 9, row.ag, 'Work given', 'reviewer takes work from its owner here', W, 64],
+  ];
+  const A = [
+    ['u0', 'c0'], ['c0', 'e0'], ['e0', 'a1'], ['a1', 'c1'], ['c1', 'e1'],
+    ['u2', 'c2'], ['c2', 'e2'], ['e2', 'a3'], ['a3', 'e3'],
+    ['u4', 'c4'], ['c4', 'e4'], ['e4', 'v5'], ['v5', 'a5'], ['a5', 'c6'], ['c6', 'e6'],
+    ['x7', 'c7'], ['c7', 'e7'], ['c7', 'e7b', true], ['e7', 'v8'], ['v8', 'u8', true],
+    ['u9', 'c9'], ['c9', 'e9'], ['c9', 'e9b'],
+  ];
+  const fill = { ui: 'var(--s-ui)', command: 'var(--s-command)', event: 'var(--s-event)', view: 'var(--s-view)', auto: 'var(--s-auto)', ext: 'var(--s-ext)', hot: 'var(--s-hot)' };
+  const width = col(10) - 10, height = 650;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.getElementById('board');
+  svg.setAttribute('width', width); svg.setAttribute('height', height); svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  const el = (n, attrs, parent = svg) => { const e = document.createElementNS(ns, n); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+  const defs = el('defs', {});
+  const m = el('marker', { id: 'arr', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+  el('path', { d: 'M0,0 L10,5 L0,10 z', fill: 'var(--wire)' }, m);
+
+  lanes.forEach((l, i) => {
+    el('rect', { x: 0, y: l.y, width, height: l.h, fill: i % 2 ? 'transparent' : 'var(--lane)' });
+    el('line', { x1: 0, x2: width, y1: l.y, y2: l.y, stroke: 'var(--lane-line)' });
+    const t = el('text', { x: 14, y: l.y + 20, class: 'lane-label' }); t.textContent = l.label;
+  });
+  const slices = [[0, 1, 'A ✅ resolves'], [2, 3, 'An edit reaches the agent'], [4, 6, 'A scheduled message is sent'], [7, 8, 'An agent sets a reminder'], [9, 9, 'A direct message']];
+  slices.forEach(([a, b, label], i) => {
+    const x = col(a) - 12;
+    const t = el('text', { x: x + 2, y: 22, class: 'slice-label' }); t.textContent = `${i + 1} · ${label}`;
+    if (i > 0) el('line', { x1: x, x2: x, y1: 8, y2: height - 6, stroke: 'var(--lane-line)', 'stroke-dasharray': '4 4' });
+  });
+
+  const box = {};
+  for (const [id, kind, c, y, title, detail, w = W, h = H, alt] of S) box[id] = { x: col(c), y, w, h, kind, title, detail, alt };
+
+  const edge = (b, tx, ty) => {     // where the line from b's centre towards (tx, ty) leaves b
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2, dx = tx - cx, dy = ty - cy;
+    const s = Math.min(Math.abs((b.w / 2) / (dx || 1e-9)), Math.abs((b.h / 2) / (dy || 1e-9)));
+    return [cx + dx * s, cy + dy * s];
+  };
+  for (const [f, t, faint] of A) {
+    const a = box[f], b = box[t];
+    const [x1, y1] = edge(a, b.x + b.w / 2, b.y + b.h / 2);
+    const [x2, y2] = edge(b, a.x + a.w / 2, a.y + a.h / 2);
+    el('line', { x1, y1, x2, y2, stroke: 'var(--wire)', 'stroke-width': 1.4, 'marker-end': 'url(#arr)', 'stroke-dasharray': faint ? '5 4' : '', opacity: faint ? .7 : 1 });
+  }
+  for (const id in box) {
+    const b = box[id];
+    const g = el('g', b.kind === 'hot' ? { transform: `rotate(-1.5 ${b.x + b.w / 2} ${b.y + b.h / 2})` } : {});
+    el('rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: b.kind === 'ui' ? 6 : 2, fill: fill[b.kind], stroke: b.kind === 'ui' ? '#9aa3b5' : (b.alt ? '#1d1b16' : 'rgba(0,0,0,.12)'), 'stroke-dasharray': b.alt ? '4 3' : '', opacity: b.alt ? .85 : 1 }, g);
+    const fo = el('foreignObject', { x: b.x, y: b.y, width: b.w, height: b.h }, g);
+    const d = document.createElement('div'); d.className = 'st';
+    if (b.kind === 'hot') d.textContent = b.title;
+    else { const t = document.createElement('b'); t.textContent = (b.kind === 'auto' ? '⚙ ' : '') + b.title; d.appendChild(t); if (b.detail) { const s = document.createElement('span'); s.textContent = b.detail; d.appendChild(s); } }
+    fo.appendChild(d);
+  }
+})();
+</script>
+</body>
+</html>

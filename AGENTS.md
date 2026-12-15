@@ -185,6 +185,15 @@ before using it.
     everyone's edits (a CRDT) instead of refusing a stale change. **Presence** is who has a canvas open and where they are
     in it; it is never stored. To **follow** someone is to have your view go where theirs goes, across the thread's
     canvases, until you move. A **suggestion** is a change someone proposes, which a person accepts or rejects.
+  - **Everyday conversation words** (settled 15 December 2026, `mockups/cowork/everyday-conversation.html`): a **reaction**
+    is an emoji a member adds to a post; a **signal** (Agents) is a reaction an agent acts on: 👀 it took the work, ✅
+    resolve, 🛑 stop its turn. A **direct message** is a conversation between two members and a **group message** one
+    between several; neither is a channel to people, though both are stored as a channel of kind `direct`. **Edit
+    history** is every version of a post. A **pin** marks a post in its channel. **Later** is one person's saved messages,
+    **reminders** (a time to bring a post back to one person, set by them or by an agent they gave work to; never a
+    request) and **scheduled messages**. **Activity** is the one list that replaces Mentions. A **forum channel** is a
+    channel of posts, each with at least one **tag**. A **status** (Identity) is what a person says about themselves; for
+    an agent, CoWork shows what it knows.
   - **Hosting words** (settled 14 December 2026, `mockups/cowork/updates-decisions.html`): a **version** is one build of
     CoWork, named by its commit's date and short id ("14 Dec 2026 · 4f2c9e1"); no numbered releases. An **updater** is
     whatever replaces the server's build with a newer one and reports to the server what it did (the single-host script
