@@ -2,6 +2,7 @@ using CoWork.Contracts;
 using Dapper;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace CoWork.Server.Tests.Artifacts;
@@ -11,9 +12,9 @@ namespace CoWork.Server.Tests.Artifacts;
 /// longer than the grace period the service is offline (Canvas service grace: CanvasServiceWentOffline).</summary>
 public class ConnectCanvasServiceTests
 {
-    static async Task<(TestApp App, string Code)> ATrackerInstalled()
+    static async Task<(TestApp App, string Code)> ATrackerInstalled(CapturedLog? log = null)
     {
-        var app = new TestApp();
+        var app = new TestApp(services: log is null ? null : log.Into);
         var alex = await app.Setup();
         return (app, await TrackerPackage.Install(alex));
     }
@@ -108,5 +109,34 @@ public class ConnectCanvasServiceTests
 
         // every SignalR client (JavaScript, .NET, Java) pings every 15 s unless its author changes it: a service that sets nothing stays connected
         Assert.True(hub.ClientTimeoutInterval >= TimeSpan.FromSeconds(30), $"the canvas hub drops a service it hasn't heard from in {hub.ClientTimeoutInterval}");
+    }
+
+    [Fact]
+    public async Task AServiceWhoseNetworkGoesAway_IsLoggedAsAWarningNamingTheService()
+    {
+        var log = new CapturedLog();
+        var (app, code) = await ATrackerInstalled(log);
+        using var _ = app;
+        await using var service = await FakeTrackerService.Enrol(app, code, connect: false);
+        Assert.True((await service.ConnectOverWebSockets()).Ok);
+
+        service.LoseTheNetwork();
+        await Wait.Until(() => !app.Services.GetRequiredService<CanvasServices>().IsOnline(TrackerPackage.Id), "the tracker's service to drop");
+
+        Assert.Contains(log.At(LogLevel.Warning), m => m.StartsWith("The server dropped canvas service tracker-service's connection"));
+    }
+
+    [Fact]
+    public async Task AServiceThatStops_IsNotLoggedAsAWarning()
+    {
+        var log = new CapturedLog();
+        var (app, code) = await ATrackerInstalled(log);
+        using var _ = app;
+        var service = await FakeTrackerService.Enrol(app, code, connect: false);
+        Assert.True((await service.ConnectOverWebSockets()).Ok);
+
+        await service.Stop();
+
+        Assert.DoesNotContain(log.At(LogLevel.Warning), m => m.StartsWith("The server dropped"));
     }
 }

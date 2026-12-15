@@ -82,20 +82,47 @@ public sealed class FakeTrackerService : IAsyncDisposable
     public async Task<CanvasServiceDeclared> Connect(string? manifest = null, int protocol = CanvasProtocol.Version)
     {
         Conn = FakePool.HubFor(_app, CanvasProtocol.Hub, Token);
-        Conn.On<CanvasServiceOpen, CanvasServiceState>(CanvasProtocol.Open, async o =>
+        return await Declare(manifest, protocol);
+    }
+
+    /// <summary>Connects over a WebSocket, as a real service does, and declares.</summary>
+    public async Task<CanvasServiceDeclared> ConnectOverWebSockets()
+    {
+        Conn = new HubConnectionBuilder().WithUrl(new Uri(_app.Server.BaseAddress, CanvasProtocol.Hub), o =>
+        {
+            o.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.WebSockets;
+            o.SkipNegotiation = true;
+            o.WebSocketFactory = async (context, ct) =>
+            {
+                var ws = _app.Server.CreateWebSocketClient();
+                ws.ConfigureRequest = r => r.Headers["Authorization"] = "Bearer " + Token;
+                return _socket = await ws.ConnectAsync(context.Uri, ct);
+            };
+        }).Build();
+        return await Declare(null, CanvasProtocol.Version);
+    }
+
+    /// <summary>Its network goes away: the socket is cut without closing it, as when its machine loses its connection.</summary>
+    public void LoseTheNetwork() => _socket!.Abort();
+    private System.Net.WebSockets.WebSocket? _socket;
+
+    async Task<CanvasServiceDeclared> Declare(string? manifest, int protocol)
+    {
+        var conn = Conn!;
+        conn.On<CanvasServiceOpen, CanvasServiceState>(CanvasProtocol.Open, async o =>
         {
             Opens.Writer.TryWrite(o);
             if (HoldOpen is { } held) await held.Task;
             return State(o) is { } state ? new CanvasServiceState(JsonDocument.Parse(state.ToJsonString()).RootElement.Clone()) : new CanvasServiceState(null, "There's no such issue.");
         });
-        Conn.On<CanvasServiceAct>(CanvasProtocol.Act, a =>
+        conn.On<CanvasServiceAct>(CanvasProtocol.Act, a =>
         {
             Acts.Writer.TryWrite(a);
             if (Answer) _ = Task.Run(() => CarryOut(a));
         });
-        Conn.On<CanvasServiceClose>(CanvasProtocol.Close, c => Closes.Writer.TryWrite(c));
-        await Conn.StartAsync();
-        try { return await Conn.InvokeAsync<CanvasServiceDeclared>(CanvasProtocol.Declare, new CanvasServiceDeclare(protocol, JsonDocument.Parse(manifest ?? TrackerPackage.Manifest()).RootElement.Clone())); }
+        conn.On<CanvasServiceClose>(CanvasProtocol.Close, c => Closes.Writer.TryWrite(c));
+        await conn.StartAsync();
+        try { return await conn.InvokeAsync<CanvasServiceDeclared>(CanvasProtocol.Declare, new CanvasServiceDeclare(protocol, JsonDocument.Parse(manifest ?? TrackerPackage.Manifest()).RootElement.Clone())); }
         catch (Exception e) when (e is not Xunit.Sdk.XunitException) { return new CanvasServiceDeclared(false, e.Message, 0, []); }
     }
 
