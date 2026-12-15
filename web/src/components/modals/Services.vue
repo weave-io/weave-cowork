@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ArrowLeft, MoreHorizontal, Pencil, Plus, Shield, Trash2 } from 'lucide-vue-next'
+import { ArrowLeft, Lock, MoreHorizontal, Pencil, Plus, Shield, Trash2 } from 'lucide-vue-next'
 import { get, post, put, del, ApiError } from '../../api'
 import { store, closeModal } from '../../store'
 import { confirmAction } from '@/components/ui/confirm'
@@ -19,14 +19,15 @@ import type { ServiceAuthor } from '../../types'
 
 // Server settings › Services (admins): callers that are neither people nor agents, such as checkout-app CI. Each one trusts tokens from an
 // OIDC issuer whose claims match, and may post in the channels named here, and nothing else. Its job signs in with its own short-lived token,
-// so nothing is stored for it. Recent sign-ins are its posts and the tokens it refused (never the token).
+// so nothing is stored for it. Recent sign-ins are its posts and the tokens it refused (never the token). Everyone else reads the services
+// that may post in channels they can see, and nothing more: no changing them, no Recent sign-ins (a refusal names repositories and refs).
 interface Preset { id: string; name: string; issuer: string; issuerPlaceholder: string | null; issuerFixed: boolean; job: string | null; fields: { key: string; claim: string; example: string | null }[] }
 interface SignIn { at: number; ok: boolean; channel: string | null; reason: string | null; said: Record<string, string> | null }
 interface Service {
   id: number; name: string; preset: string; presetName: string; issuer: string; audience: string; claims: Record<string, string>
-  channelIds: number[]; channels: string[]; addedBy: string | null; addedAt: number; recent: SignIn[]
+  channelIds: number[]; channels: string[]; addedBy: string | null; addedAt: number; recent: SignIn[] | null; job: string | null
 }
-interface Dialog { audience: string; presets: Preset[]; services: Service[] }
+interface Dialog { canManage: boolean; admins?: string[]; audience?: string; presets: Preset[]; services: Service[] }
 const d = ref<Dialog | null>(null), error = ref(''), busy = ref(false)
 const step = ref<'list' | 'edit'>('list')
 const editing = ref<number | null>(null)
@@ -45,7 +46,8 @@ const presetNames = computed(() => {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')}, or ${names[names.length - 1]}` : names.join('')
 })
 // what goes in the job: the preset's example, with this service's first channel and audience
-const job = (s: Service) => (d.value?.presets.find(p => p.id === s.preset)?.job ?? '').replaceAll('{channel}', s.channels[0] ?? 'deploys').replaceAll('{audience}', s.audience)
+const job = (s: Service) => (s.job ?? d.value?.presets.find(p => p.id === s.preset)?.job ?? '').replaceAll('{channel}', s.channels[0] ?? 'deploys').replaceAll('{audience}', s.audience)
+const admins = computed(() => (d.value?.admins ?? []).join(', ') || 'an admin')
 // "run 8813 · main · deploy.yml": what a sign-in's token said about its job
 const said = (r: SignIn) => [r.said?.run && `run ${r.said.run}`, r.said?.ref && shortRef(r.said.ref), r.said?.workflow].filter(Boolean).join(' · ')
 
@@ -95,12 +97,13 @@ const description = computed(() => step.value === 'list'
     <template v-if="d && step === 'list'">
       <div class="mb-2 flex items-center gap-2">
         <h3 class="m-0 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">Services — {{ d.services.length }}</h3>
-        <Button size="sm" variant="outline" class="ml-auto" data-testid="add-service" @click="add"><Plus :size="14" />Add a service</Button>
+        <Button v-if="d.canManage" size="sm" variant="outline" class="ml-auto" data-testid="add-service" @click="add"><Plus :size="14" />Add a service</Button>
       </div>
-      <EmptyState v-if="!d.services.length" compact bordered title="No services yet" description="Add your CI's deploy job, so it can post in #deploys as itself." />
+      <p v-if="!d.canManage" class="note" data-testid="services-read-only"><Lock :size="14" class="mt-[2px] shrink-0" aria-hidden="true" /><span><b>Only admins ({{ admins }}) manage services.</b> You can see which ones post in your project's channels.</span></p>
+      <EmptyState v-if="!d.services.length" compact bordered title="No services yet" :description="d.canManage ? 'Add your CI\'s deploy job, so it can post in #deploys as itself.' : 'None posts in a channel you can see.'" />
       <section v-for="s in d.services" :key="s.id" class="secbox" :data-service="s.name">
         <h4 class="flex items-center gap-2"><MemberAvatar :member="author(s)" size="xs" /><span class="min-w-0 truncate">{{ s.name }}</span><span class="pill">trusted</span>
-          <DropdownMenu>
+          <DropdownMenu v-if="d.canManage">
             <DropdownMenuTrigger as-child><Button variant="toolbar-icon" size="toolbar" class="ml-auto" :aria-label="`More for ${s.name}`" data-testid="service-menu"><MoreHorizontal :size="15" /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem data-testid="change-service" @select="change(s)"><Pencil />Change…</DropdownMenuItem>
@@ -121,6 +124,7 @@ const description = computed(() => step.value === 'list'
             <p class="m-0 mt-1.5 text-xs text-muted">The job asks its runner for a token that lasts minutes; <code>cowork-post</code> sends it. No token is kept in the repository.</p>
           </div>
         </div>
+        <template v-if="s.recent">
         <h5>Recent sign-ins</h5>
         <p v-if="!s.recent.length" class="m-0 text-[12.5px] text-muted">None yet.</p>
         <div v-for="(r, i) in s.recent" :key="i" class="signin" :data-ok="r.ok" data-testid="service-sign-in">
@@ -128,8 +132,9 @@ const description = computed(() => step.value === 'list'
           <span class="min-w-0"><span :class="r.ok ? 'text-running-text' : 'text-error-text'">{{ r.ok ? `Posted in #${r.channel}` : `Refused: ${r.reason}` }}</span>
             <span v-if="said(r)" class="block text-muted">{{ said(r) }}</span></span>
         </div>
+        </template>
       </section>
-      <p class="note-line"><Shield :size="14" class="shrink-0" aria-hidden="true" /><span>Presets: {{ presetNames }}. A pull request's run carries its own ref, so a service that matches a branch never trusts one.</span></p>
+      <p v-if="d.canManage" class="note-line"><Shield :size="14" class="shrink-0" aria-hidden="true" /><span>Presets: {{ presetNames }}. A pull request's run carries its own ref, so a service that matches a branch never trusts one.</span></p>
     </template>
 
     <form v-if="d && step === 'edit'" data-testid="service-form" @submit.prevent="save">
@@ -177,6 +182,8 @@ code { font-family: var(--font-mono-stack); font-size: 12px; }
 .signin { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 12.5px; }
 .signin:last-child { border-bottom: 0; }
 .signin .tm { color: var(--muted); font-variant-numeric: tabular-nums; }
+.note { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; padding: 8px 12px; border-radius: var(--radius-card); background: color-mix(in srgb, var(--text) 4%, transparent); border: 1px solid var(--border); margin: 0 0 12px; color: var(--muted); }
+.note b { color: var(--text); font-weight: 600; }
 .note-line { font-size: 12.5px; color: var(--muted); display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; }
 .note-line svg { margin-top: 2px; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }

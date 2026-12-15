@@ -5,6 +5,10 @@ under **Server settings › Services** (the server menu → **Services**): which
 token must carry, and the channels it may post in. Its job then posts with its own short-lived OIDC token, which its
 CI system hands out for that job alone. CoWork stores no secret for it, and nothing goes in the repository.
 
+Everyone else can open **Services** from the server menu too, read only ("Only admins manage services"): they see the
+services that may post in channels they can see, what each trusts and which of those channels it posts in. Recent
+sign-ins stay with admins, since a refusal names repositories and refs.
+
 A service may post in the channels an admin named, and do nothing else. It isn't a member: it can't be mentioned or
 given work, and it isn't in member lists, @-autocomplete or grants. A channel's member list shows it apart, under
 "Services — 1 · posts only". An @-mention in its post starts no agent (that is for automations, later).
@@ -14,7 +18,10 @@ Agreed with the user on 15 December 2026 (`ideas/automations/`, unknown 5, slice
 
 ## What a token must say
 
-A job posts to `POST /api/services/posts` with `Authorization: Bearer <token>` and `{ "channel": "deploys", "body": "…" }`.
+A job posts to `POST /api/services/posts` with `Authorization: Bearer <token>` and `{ "channel": "deploys", "body": "…",
+"clientId": "8813-1-4f2c9e1a0b7d3e55" }`. The client id is optional (64 characters at most); as for people's posts, the
+same client id from the same service is the same post, so a retried job posts once and gets the first answer (`409` if
+it was sent to another channel, `410` if the post was deleted).
 CoWork:
 
 1. reads the token's issuer and finds the services that trust it (none: `401`);
@@ -65,7 +72,9 @@ cowork-post --server https://cowork.lumen.dev --channel deploys "Deployed checko
 
 It finds the token itself: `--token`, `--token-file`, `$COWORK_TOKEN`, or, on a runner that hands tokens out to a job
 (a repository host's workflow with `id-token: write`), one it asks for with the server's address as the audience.
-`$COWORK_URL` and `$COWORK_CHANNEL` can stand in for `--server` and `--channel`. It exits 0 with "Posted in #deploys.",
+`$COWORK_URL` and `$COWORK_CHANNEL` can stand in for `--server` and `--channel`. In a CI run it sends a client id made
+of the run's id, its attempt and a hash of the channel and text (`$COWORK_RUN_ID`/`$COWORK_RUN_ATTEMPT`, else the
+runner's own), and then retries a failed connection safely; `--client-id` sets one yourself. It exits 0 with "Posted in #deploys.",
 or 1 with what the server said.
 
 ### GitHub Actions

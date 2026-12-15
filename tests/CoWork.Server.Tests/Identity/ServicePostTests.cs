@@ -224,4 +224,59 @@ public class ServicePostTests
 
         Assert.Equal(HttpStatusCode.OK, r.StatusCode);
     }
+
+    [Fact]
+    public async Task PostAsAService_SentAgainWithTheSameClientId_IsTheSamePost()
+    {
+        using var w = await ServicesWorld.CheckoutAppCiPostingInDeploys();
+        var first = await (await w.Post(w.MainBranchToken(), "deploys", "Deployed checkout-app 7b41e0d", "8813-1-a1b2")).Content.ReadFromJsonAsync<JsonElement>();
+
+        var again = await (await w.Post(w.MainBranchToken(), "deploys", "Deployed checkout-app 7b41e0d", "8813-1-a1b2")).Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(first.GetProperty("postId").GetInt64(), again.GetProperty("postId").GetInt64());
+    }
+
+    [Fact]
+    public async Task PostAsAService_SentAgainWithTheSameClientId_PostsOnce()
+    {
+        using var w = await ServicesWorld.CheckoutAppCiPostingInDeploys();
+        await w.Post(w.MainBranchToken(), "deploys", "Deployed checkout-app 7b41e0d", "8813-1-a1b2");
+
+        await w.Post(w.MainBranchToken(), "deploys", "Deployed checkout-app 7b41e0d", "8813-1-a1b2");
+
+        Assert.Single(w.App.Events("MessagePosted"));
+    }
+
+    [Fact]
+    public async Task PostAsAService_WithAnotherClientId_IsAnotherPost()
+    {
+        using var w = await ServicesWorld.CheckoutAppCiPostingInDeploys();
+        await w.Post(w.MainBranchToken(), "deploys", "Deployed checkout-app 7b41e0d", "8813-1-a1b2");
+
+        await w.Post(w.MainBranchToken(), "deploys", "Deployed checkout-app 7b41e0d", "8813-2-a1b2");
+
+        Assert.Equal(2, w.App.Events("MessagePosted").Count);
+    }
+
+    [Fact]
+    public async Task PostAsAService_WithTheSameClientIdInAnotherChannel_IsAConflict()
+    {
+        using var w = await ServicesWorld.CheckoutAppCiPostingInDeploys();
+        (await w.Alex.Http.PutAsJsonAsync($"/api/services/{w.CheckoutAppCi}", ServicesWorld.CheckoutAppCiAsEntered("any", FakeCiIssuer.Address, w.Deploys, w.CheckoutApp))).EnsureSuccessStatusCode();
+        await w.Post(w.MainBranchToken(), "deploys", "Deployed checkout-app 7b41e0d", "8813-1-a1b2");
+
+        var r = await w.Post(w.MainBranchToken(), "checkout-app", "Deployed checkout-app 7b41e0d", "8813-1-a1b2");
+
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+    }
+
+    [Fact]
+    public async Task PostAsAService_WithAClientIdLongerThan64Characters_IsRefused()
+    {
+        using var w = await ServicesWorld.CheckoutAppCiPostingInDeploys();
+
+        var r = await w.Post(w.MainBranchToken(), "deploys", "Deployed checkout-app 7b41e0d", new string('a', 65));
+
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+    }
 }

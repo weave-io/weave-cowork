@@ -41,12 +41,15 @@ public sealed record ServicesWorld(TestApp App, FakeCiIssuer Ci, Person Alex, Pe
     public string PullRequestToken() => Ci.TokenFor(DeployOnMain("refs/pull/88/merge"), Audience);
 
     /// <summary>What <c>cowork-post</c> does: the job's token as a bearer token, the channel and the text.</summary>
-    public Task<HttpResponseMessage> Post(string? token, string channel, string body)
+    public Task<HttpResponseMessage> Post(string? token, string channel, string body, string? clientId = null)
     {
         var http = App.CreateClient();
         if (token is not null) http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return http.PostAsJsonAsync("/api/services/posts", new { channel, body });
+        return http.PostAsJsonAsync("/api/services/posts", new { channel, body, clientId });
     }
+
+    /// <summary>The services page as someone who isn't an admin sees it.</summary>
+    public async Task<JsonElement> AsSeenBy(Person p) => await p.Http.GetFromJsonAsync<JsonElement>("/api/services");
 
     /// <summary>The service as Server settings › Services shows it to Alex.</summary>
     public async Task<JsonElement> AsAdminSeesIt() =>
