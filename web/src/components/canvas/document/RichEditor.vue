@@ -14,11 +14,13 @@ import { CANVAS_PRESENCE } from '../bridge'
 import { light, localAwareness, mirrorCarets, ownCaret, type CaretUser } from './awareness'
 import { commands, doingAt, editorPlugins, FRAGMENT, schema } from './rich'
 import { richRuns } from './authors'
+import { placeOf } from './suggestions'
+import type { DocumentSuggestion } from '@/canvas/document-kind'
 
 // A document's rich text: ProseMirror on the shared Yjs document (y-prosemirror), in the prosemirror-markdown schema, so it reads and writes
 // Markdown. Others' carets and selections in their colours, with a flag naming them (an agent's says so); this person's caret, and what
 // they're doing ("typing in “Who pays what”"), go out as presence. Following someone goes to their caret.
-const props = defineProps<{ shared: SharedDocument; threadId: number; tab: string; title: string; editable: boolean }>()
+const props = defineProps<{ shared: SharedDocument; threadId: number; tab: string; title: string; editable: boolean; suggestions?: DocumentSuggestion[] }>()
 const host = ref<HTMLElement | null>(null)
 const presence = inject(CANVAS_PRESENCE, null)
 const awareness = localAwareness(props.shared.doc)
@@ -56,6 +58,23 @@ const authors = new Plugin({ props: { decorations(state) {
   }))
 } } })
 watch(() => documentView.authors, () => { if (view && !view.isDestroyed) view.dispatch(view.state.tr.setMeta('authors', documentView.authors)) })
+
+// ---- agents' suggestions: the words each changes, underlined in the agent's colour where they're found once ----
+const suggested = new Plugin({ props: { decorations(state) {
+  const list = props.suggestions ?? []
+  if (!list.length) return null
+  const marks: Decoration[] = []
+  state.doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true
+    for (const s of list) {
+      const at = placeOf(node.textContent, s.find)
+      if (at) marks.push(Decoration.inline(pos + 1 + at.from, pos + 1 + at.to, { class: 'doc-suggested', style: `--c: ${avatarColor(s.by)}`, 'data-suggestion': String(s.number) }))
+    }
+    return false
+  })
+  return DecorationSet.create(state.doc, marks)
+} } })
+watch(() => JSON.stringify(props.suggestions ?? []), () => { if (view && !view.isDestroyed) view.dispatch(view.state.tr.setMeta('suggestions', true)) })
 
 // ---- what this person is doing, out as presence ----
 let typedAt = 0
@@ -109,7 +128,7 @@ function refreshActive() {
 onMounted(() => {
   const state = EditorState.create({ schema, plugins: [
     ySyncPlugin(type), yCursorPlugin(awareness, { cursorBuilder: caretFlag, selectionBuilder: (u: CaretUser) => ({ style: `background-color: ${u.colorLight}`, class: 'doc-selection' }) }),
-    yUndoPlugin(), authors, ...editorPlugins(),
+    yUndoPlugin(), authors, suggested, ...editorPlugins(),
   ] })
   view = new EditorView(host.value!, {
     state,

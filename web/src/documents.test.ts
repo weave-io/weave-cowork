@@ -158,3 +158,33 @@ describe('a document\'s source, in words', () => {
     expect(sourceWords({ kind: 'cowork' })).toBe('In CoWork')
   })
 })
+
+describe('an agent\'s suggestion', () => {
+  it('that adds words says what it adds, and after what', async () => {
+    const { changeWords } = await import('./components/canvas/document/suggestions')
+    expect(changeWords({ find: 'two cards.', replace: 'two cards. Each card shows its share.' })).toEqual([{ kind: 'same', text: 'two cards.' }, { kind: 'new', text: ' Each card shows its share.' }])
+  })
+  it('that changes words says what goes and what comes', async () => {
+    const { changeWords } = await import('./components/canvas/document/suggestions')
+    expect(changeWords({ find: 'the first card', replace: 'the larger card' }).filter(p => p.kind !== 'same').map(p => [p.kind, p.text])).toEqual([['old', 'first'], ['new', 'larger']])
+  })
+  it('is found on screen without its Markdown', async () => {
+    const { placeOf } = await import('./components/canvas/document/suggestions')
+    expect(placeOf('Shares are in the order\'s currency.', 'Shares are in the **order\'s** currency')).toEqual({ from: 0, to: 34 })
+  })
+  it('isn\'t marked where its words are twice', async () => {
+    const { placeOf } = await import('./components/canvas/document/suggestions')
+    expect(placeOf('the card, the card', 'the card')).toBeNull()
+  })
+  it('in code is found as it is quoted', async () => {
+    const { placeOf } = await import('./components/canvas/document/suggestions')
+    expect(placeOf('const x = a * b * c', 'a * b', false)).toEqual({ from: 10, to: 15 })
+  })
+})
+
+describe('an agent\'s suggestion in rich text', () => {
+  it('reads without Markdown\'s marks', async () => {
+    const { changeWords } = await import('./components/canvas/document/suggestions')
+    expect(changeWords({ find: '- One card expires.', replace: '- One card expires.\n- A currency differs.' }, true)).toEqual([{ kind: 'same', text: 'One card expires.' }, { kind: 'new', text: 'A currency differs.' }])
+  })
+})

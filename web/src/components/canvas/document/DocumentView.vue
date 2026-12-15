@@ -13,9 +13,10 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import RichEditor from './RichEditor.vue'
 import CodeEditor from './CodeEditor.vue'
+import Suggestions from './Suggestions.vue'
 
 // The Document kind's body: the document everyone is writing (its shared state, held while this shows it), in the rich text or the code
-// editor; or one of its named versions, read-only. Under it: whether this person's changes have reached the server, and "Name a version"
+// editor, with agents' open suggestions over it; or one of its named versions, read-only. Under it: whether this person's changes have reached the server, and "Name a version"
 // (for an artifact's document, saving it as the artifact's next version).
 const props = defineProps<{ canvas: CanvasData; tab: string; threadId: number; named: NamedVersion | null }>()
 const doc = computed(() => props.canvas.document)
@@ -71,9 +72,10 @@ async function nameIt() {
       </div>
     </template>
     <template v-else>
+      <Suggestions :canvas-id="canvas.id" :suggestions="doc?.suggestions ?? []" :writers="doc?.writers ?? []" :editable="editable" :markdown="doc?.format !== 'code'" />
       <div v-if="!ready || !shared" class="grid flex-1 place-items-center"><Spinner /></div>
-      <CodeEditor v-else-if="doc?.format === 'code'" :shared="shared" :thread-id="threadId" :tab="tab" :title="canvas.title" :language="doc?.language ?? null" :editable="editable" class="min-h-0 flex-1" />
-      <RichEditor v-else :shared="shared" :thread-id="threadId" :tab="tab" :title="canvas.title" :editable="editable" class="min-h-0 flex-1" />
+      <CodeEditor v-else-if="doc?.format === 'code'" :shared="shared" :thread-id="threadId" :tab="tab" :title="canvas.title" :language="doc?.language ?? null" :editable="editable" :suggestions="doc?.suggestions ?? []" class="min-h-0 flex-1" />
+      <RichEditor v-else :shared="shared" :thread-id="threadId" :tab="tab" :title="canvas.title" :editable="editable" :suggestions="doc?.suggestions ?? []" class="min-h-0 flex-1" />
       <div class="mt-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-muted" data-testid="document-foot">
         <span v-if="error" class="text-error-text" data-testid="document-error">{{ error }}</span>
         <template v-else-if="ready">
