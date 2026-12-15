@@ -35,14 +35,25 @@ export const canvases = reactive({ byKey: {} as Record<string, { data: CanvasDat
 const inflight = new Map<string, Promise<CanvasData | null>>()
 const keyOf = (id: number, version: number | null) => `${id}@${version ?? 'latest'}`
 
+// A read asked for later sees the canvas at least as new as one asked for earlier, so only the latest read of a key is kept: an older one that
+// answers last (a forced read overtook it) gives its waiters the newer canvas instead of putting back what it read.
+let reads = 0
+const latestRead = new Map<string, number>()
+
 export function loadCanvas(id: number, version: number | null = null, force = false): Promise<CanvasData | null> {
   const key = keyOf(id, version), have = canvases.byKey[key]
   if (!force && have && Date.now() - have.at < REFRESH_MS) return Promise.resolve(have.data)
   const running = inflight.get(key)
   if (running && !force) return running
-  const p = get<CanvasData>(`/canvases/${id}${version != null ? `?version=${version}` : ''}`)
-    .then(c => { canvases.byKey[key] = { data: c, at: Date.now() }; return c })
-    .catch(() => { canvases.byKey[key] = { data: null, at: Date.now() }; return null })
+  const read = ++reads
+  latestRead.set(key, read)
+  const settle = (c: CanvasData | null): CanvasData | null | Promise<CanvasData | null> => {
+    if (latestRead.get(key) !== read) return inflight.get(key) ?? canvases.byKey[key]?.data ?? c
+    canvases.byKey[key] = { data: c, at: Date.now() }
+    return c
+  }
+  const p: Promise<CanvasData | null> = get<CanvasData>(`/canvases/${id}${version != null ? `?version=${version}` : ''}`)
+    .then(settle, () => settle(null))
     .finally(() => { if (inflight.get(key) === p) inflight.delete(key) })
   inflight.set(key, p)
   return p
@@ -81,7 +92,8 @@ export async function loadCanvasKinds(): Promise<ServerCanvasKind[]> {
  *  whether it opened (or asked to). */
 export function canvasArrived(u: CanvasUpdate, meId: number | null): boolean {
   if (u.kind === 'artifact') { if (canvas.tabs.some(t => t.kind === 'artifact' && t.id === u.id)) void loadArtifact(u.id, true) }
-  else if (canvases.byKey[keyOf(u.id, null)] || canvas.tabs.some(t => tabKey(t) === tabKey(u))) void loadCanvas(u.id, null, true)
+  // known, being read (an answer under way may be from before this change) or in a tab: read again
+  else if (canvases.byKey[keyOf(u.id, null)] || inflight.has(keyOf(u.id, null)) || canvas.tabs.some(t => tabKey(t) === tabKey(u))) void loadCanvas(u.id, null, true)
   if (!u.fresh || u.opensFor == null || u.opensFor !== meId) return false
   if (canvas.host === u.threadId) { openInCanvas(u.threadId, u.id, null, u.kind); return true }
   if (canvas.host == null && canvas.panel === u.threadId) { canvas.request = { threadId: u.threadId, kind: u.kind, id: u.id }; return true }
