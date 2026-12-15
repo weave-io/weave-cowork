@@ -1,6 +1,6 @@
 // Agreed with the user on 15 December 2026 ("build it", every recommendation in ideas/everyday-conversation/), built in
 // slices (docs/build/everyday-conversation.md). A diff changes nothing until it is applied; each slice applies its part.
-// Applied so far: reactions (slice 1, contexts/conversation.c4), signals (slice 2, contexts/agents.c4), edits (slice 3).
+// Applied so far: reactions (slice 1, contexts/conversation.c4), signals (slice 2, contexts/agents.c4), edits (slice 3), Activity (slice 4).
 // Its board is docs/architecture/event-model/everyday-conversation.html. Event names below are proposed.
 
 diff everydayConversation 'Everyday conversation: reactions, edits, Later, direct messages, Activity, forums' {
@@ -39,10 +39,6 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
           description 'works through scheduled messages whose time has come: the ordinary Post command as the author, with the scheduled message\'s client id'
         }
       }
-      activity = part 'Activity' {
-        #proposed #projection
-        description 'needs you (asks, requests, reminders that are due), mentions, replies, direct messages, reactions; replaces the Mentions dialog'
-      }
       directMessages = part 'Direct messages' {
         #proposed #command
         description 'Start a direct message: ChannelCreated with kind direct, no project, its members fixed'
@@ -73,15 +69,11 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
     cowork.web.frame -[contract]-> cowork.conversation.later.laterCommands 'saves, reminds, schedules' {
       technology 'HTTP /api/later'
     }
-    cowork.web.frame -[contract]-> cowork.conversation.activity 'reads Activity' {
-      technology 'HTTP GET /api/activity'
-    }
     cowork.conversation.pins -> cowork.events 'MessagePinned, MessageUnpinned'
     cowork.conversation.later.laterCommands -> cowork.events 'MessageSaved, ReminderSet, MessageScheduled …'
     cowork.events.asyncProjections -> cowork.conversation.later.laterView 'person streams'
     cowork.conversation.later.sendDue -> cowork.conversation.later.laterView 'what is due'
     cowork.conversation.later.sendDue -> cowork.conversation.dispatcher.onPost 'Post() as the author'
-    cowork.events.asyncProjections -> cowork.conversation.activity 'after commit'
     cowork.conversation.directMessages -> cowork.events 'ChannelCreated (kind direct), MemberAdded'
     cowork.identity.status -> cowork.events 'StatusSet, StatusCleared'
     cowork.tools.openTurn -> cowork.tools.remindTool 'in a turn'
@@ -126,7 +118,6 @@ views {
       cowork.conversation.reactions,
       cowork.conversation.pins,
       cowork.conversation.later.*,
-      cowork.conversation.activity,
       cowork.conversation.directMessages,
       cowork.conversation.forums,
       cowork.identity.status,

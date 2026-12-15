@@ -95,6 +95,10 @@ model {
         }
       }
 
+      activity = part 'Activity' {
+        description 'GET /api/activity (Activity.cs): the asks a person answers, unread replies in threads they take part in, reactions others added to their posts (not an agent\'s 👀), their private lines still waiting on someone; with /api/mentions and /api/requests, the Activity page that replaced the Mentions dialog. /api/unread counts asks too; reactions never count'
+      }
+
       unread = part 'Unread and mentions' {
         description 'async projection; /api/unread, /api/mentions, read markers (UnreadProjection.cs)'
       }
@@ -150,6 +154,10 @@ model {
   cowork.web.frame -[contract]-> cowork.conversation.unread 'unread and mentions' {
     technology 'HTTP /api/unread, /api/mentions, POST /api/channels/{id}/read, /api/threads/{id}/read'
   }
+  cowork.web.frame -[contract]-> cowork.conversation.activity 'reads Activity' {
+    technology 'HTTP GET /api/activity'
+    description '{asks: [{postId, threadId, channelId, agentId, title, options}], replies: [{threadId, unread, authorId, excerpt}], reactions: [{postId, reactions}], waiting: [{id, postId, agentId, asked}]}'
+  }
   cowork.web.frame -[contract]-> cowork.conversation.refusals 'private lines and requests' {
     technology 'HTTP GET /api/channels/{id}/private-lines, POST /api/private-lines/{id}/close, GET /api/requests, POST /api/requests/{id}/dismiss; /api/unread counts requests'
     description 'A line: why, who has been asked, what changed once fixed. A request: who asked which agent and why. Its button runs the settings screens own command (Projects: the grant, a contributor, an agent; Conversation: a channel member).'
@@ -202,6 +210,9 @@ model {
   cowork.conversation.edits.tellAgents -> cowork.events 'MessageDelivered (edit)'
   cowork.conversation.edits.tellAgents -> cowork.conversation.dispatcher.pump 'then pumps'
   cowork.conversation.edits.editHistory -> cowork.events 'reads MessagePosted, MessageEdited'
+  cowork.conversation.activity -> cowork.identity.access 'only channels they see'
+  cowork.conversation.activity -> cowork.conversation.threads.threadList 'unread replies'
+  cowork.conversation.activity -> cowork.conversation.refusals 'private lines still waiting'
   cowork.conversation.reactions -> cowork.identity.access 'may this person see the post?'
   cowork.conversation.reactions -> cowork.events 'ReactionAdded, ReactionRemoved'
   cowork.events.inlineProjections -> cowork.conversation.threads.threadProjection 'reactions on posts'
