@@ -14,13 +14,15 @@ public sealed record AutomationsWorld(TestApp App, FakeCiIssuer Ci, Person Alex,
 {
     /// <param name="fixerTakesWorkFrom">fixer's grant in the project: "members", or "owner" (Alex only).</param>
     /// <param name="clock">The automations' clock, when a test moves time on.</param>
-    public static async Task<AutomationsWorld> CheckoutApp(string fixerTakesWorkFrom = "members", MovableClock? clock = null)
+    /// <param name="outgoing">Where outgoing webhooks go (a stand-in for the status page).</param>
+    public static async Task<AutomationsWorld> CheckoutApp(string fixerTakesWorkFrom = "members", MovableClock? clock = null, HttpMessageHandler? outgoing = null)
     {
         var ci = new FakeCiIssuer();
         var app = new TestApp(services: s =>
         {
             s.AddHttpClient(ServiceTokens.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => ci);
             if (clock is not null) s.AddSingleton<TimeProvider>(clock);
+            if (outgoing is not null) s.AddHttpClient(AutomationRuns.OutgoingClient).ConfigurePrimaryHttpMessageHandler(() => outgoing);
         });
         var alex = await app.Setup(); var rosa = await app.Join(alex, "rosa", "Rosa"); var sam = await app.Join(alex, "sam", "Sam"); var jo = await app.Join(alex, "jo", "Jo");
         var fixer = await FakeRunner.Enrol(app, alex, "fixer");
@@ -112,6 +114,48 @@ public sealed record AutomationsWorld(TestApp App, FakeCiIssuer Ci, Person Alex,
 
     /// <summary>The automations' clock goes round once (as its background loop does every few seconds): schedules tick, runs start and step.</summary>
     public Task Work() => App.Services.GetRequiredService<AutomationRuns>().Work();
+
+    /// <summary>Rosa's Beacon alerts: when Beacon sends a critical alert to its webhook, post it in #checkout-app as the automation, give it to
+    /// fixer, then acknowledge it at status.lumen.test (which Alex allowed). Alerts with the same name within 30 minutes are the same work.
+    /// Returns its id, its webhook's address (hook id) and the secrets its save made.</summary>
+    public async Task<(long Id, string HookId, string Secret, string? Signing)> BeaconAlerts(bool ack = true, bool whenResolved = false)
+    {
+        (await Alex.Http.PutAsJsonAsync("/api/automations/allowed-hosts", new { hosts = new[] { "status.lumen.test" } })).EnsureSuccessStatusCode();
+        var steps = new List<object>
+        {
+            new { kind = "post", channelId = CheckoutAppChannel, text = "Critical · {alert.name} {value} ({condition})" },
+            new { kind = "giveWork", agentId = Fixer.AgentId, instruction = "Beacon raised a critical alert: {alert.name}. Find what changed just before it started." },
+        };
+        if (ack) steps.Add(new { kind = "webhook", url = "https://status.lumen.test/alerts/{alert.id}/ack", whenResolved });
+        var r = await Save(Rosa, new
+        {
+            name = "Beacon alerts",
+            trigger = new { kind = "webhook", channelId = CheckoutAppChannel, where = new[] { new { field = "severity", equalTo = "critical" } }, groupBy = "field", groupField = "alert.name" },
+            steps, whoAnswers = new { kind = "person", personId = Rosa.Id },
+        });
+        r.EnsureSuccessStatusCode();
+        var saved = await r.Content.ReadFromJsonAsync<JsonElement>();
+        var id = saved.GetProperty("id").GetInt64();
+        (await Rosa.Http.PostAsync($"/api/projects/{Project}/automations/{id}/on", null)).EnsureSuccessStatusCode();
+        var secrets = saved.GetProperty("secrets");
+        return (id, App.Sql().ExecuteScalar<string>("SELECT hook_id FROM automations WHERE member_id=@id", new { id })!, secrets.GetProperty("incoming").GetString()!,
+            secrets.TryGetProperty("outgoing", out var o) ? o.GetString() : null);
+    }
+
+    /// <summary>A critical alert as Beacon sends it.</summary>
+    public static string Alert(string name = "checkout-p95", string severity = "critical", string id = "al_7731") =>
+        JsonSerializer.Serialize(new { severity, alert = new { name, id, started = "2026-12-15T10:58:00Z" }, value = "2.4 s", condition = "p95 > 1.5 s for 5 min", region = "eu-west", runbook = "https://wiki.lumen.test/p95" });
+
+    /// <summary>Beacon delivers <paramref name="body"/> to the webhook, signed with <paramref name="secret"/> (Standard Webhooks).</summary>
+    public Task<HttpResponseMessage> Deliver(string hookId, string secret, string body, string webhookId = "msg_beacon_1", DateTimeOffset? at = null)
+    {
+        var ts = (at ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds();
+        var req = new HttpRequestMessage(HttpMethod.Post, $"/hooks/{hookId}") { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+        req.Headers.Add("webhook-id", webhookId);
+        req.Headers.Add("webhook-timestamp", ts.ToString());
+        req.Headers.Add("webhook-signature", StandardWebhooks.Sign(secret, webhookId, ts, body));
+        return App.CreateClient().SendAsync(req);
+    }
 
     public int RunCount(long automation) => App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM automation_runs WHERE automation_id=@automation", new { automation });
 

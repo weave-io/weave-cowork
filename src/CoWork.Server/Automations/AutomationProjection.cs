@@ -38,6 +38,7 @@ public sealed class AutomationProjection : IInlineProjection
                     x.Execute("UPDATE automations SET name=@name, version=@version, definition=@def, channel_id=@channel, saved_by=@by, saved_at=@at WHERE member_id=@id",
                         new { id, name = e.Str("name"), version, def = def.ToJson(), channel, by = e.ActorId ?? 0, at = e.OccurredAt });
                 }
+                if (e.Str("hookId") is { } hook) x.Execute("UPDATE automations SET hook_id=@hook WHERE member_id=@id", new { id, hook });
                 x.Execute("INSERT OR REPLACE INTO automation_versions(automation_id, version, definition, saved_by, saved_at) VALUES (@id,@version,@def,@by,@at)",
                     new { id, version, def = def.ToJson(), by = e.ActorId ?? 0, at = e.OccurredAt });
                 break;
@@ -45,6 +46,43 @@ public sealed class AutomationProjection : IInlineProjection
             case "AutomationTurnedOn":
                 x.Execute("UPDATE automations SET state='on', on_at=@at WHERE member_id=@id", new { id = e.Long("automationId"), at = e.OccurredAt });
                 break;
+            case "WebhookSecretChanged":
+                x.Execute("UPDATE automations SET old_secret_until=@until WHERE member_id=@id", new { id = e.Long("automationId"), until = e.LongOrNull("oldWorksUntil") });
+                break;
+            case "WebhookHostsChanged":
+                x.Execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('webhook_hosts', @hosts)", new { hosts = e.Data.GetProperty("hosts").GetRawText() });
+                break;
+            // a webhook's delivery: kept with its payload, and an item of the to-do when its conditions hold (and the automation is on)
+            case "WebhookReceived":
+            {
+                var id = e.Long("automationId");
+                var matched = e.Bool("matched");
+                x.Execute("INSERT OR IGNORE INTO automation_deliveries(position, automation_id, webhook_id, at, state, matched, payload) VALUES (@pos,@id,@wid,@at,'received',@matched,@payload)",
+                    new { pos = e.Position, id, wid = e.Str("webhookId"), at = e.OccurredAt, matched, payload = e.Data.GetProperty("payload").GetRawText() });
+                var a = x.Query<(string State, string Definition)>("SELECT state, definition FROM automations WHERE member_id=@id", new { id }).FirstOrDefault();
+                if (!matched || a.State != "on") break;
+                var trigger = AutomationDefinition.Parse(a.Definition).Trigger;
+                x.Execute("INSERT OR IGNORE INTO automation_todo(automation_id, post_id, position, channel_id, author_id, key, skip) VALUES (@id,NULL,@pos,@ch,NULL,@key,NULL)",
+                    new { id, pos = e.Position, ch = trigger.ChannelId, key = trigger.KeyOf(e.Data.GetProperty("payload")) });
+                break;
+            }
+            case "WebhookRefused":
+                x.Execute("INSERT OR IGNORE INTO automation_deliveries(position, automation_id, webhook_id, at, state, reason) VALUES (@pos,@id,@wid,@at,'refused',@reason)",
+                    new { pos = e.Position, id = e.Long("automationId"), wid = e.Str("webhookId"), at = e.OccurredAt, reason = e.Str("reason") });
+                break;
+            // an outgoing webhook's tries; Try again leaves it one more
+            case "WebhookSent":
+            case "WebhookFailed":
+                x.Execute("UPDATE automation_run_steps SET tries=@try, last_try_at=@at WHERE automation_id=@a AND n=@n AND k=@k",
+                    new { a = e.Long("automationId"), n = e.Long("n"), k = e.Long("k"), @try = e.Long("try"), at = e.OccurredAt });
+                break;
+            case "StepRetried":
+            {
+                var (a, n, k) = (e.Long("automationId"), e.Long("n"), e.Long("k"));
+                x.Execute("UPDATE automation_run_steps SET state='sent', why=NULL, tries=@last, last_try_at=NULL WHERE automation_id=@a AND n=@n AND k=@k", new { a, n, k, last = AutomationRuns.WebhookTries - 1 });
+                x.Execute("UPDATE automation_runs SET state='running', ended_at=NULL, why=NULL WHERE automation_id=@a AND n=@n", new { a, n });
+                break;
+            }
             // a schedule came due: an item of the to-do with no post (its runs start a thread in the schedule's channel)
             case "ScheduleDue":
             {
@@ -101,6 +139,9 @@ public sealed class AutomationProjection : IInlineProjection
                 x.Execute(@"INSERT OR REPLACE INTO automation_run_steps(automation_id, n, k, kind, state, post_id, agent_id, at) VALUES (@a,@n,@k,@kind,'sent',@post,@agent,@at)",
                     new { a = e.Long("automationId"), n = e.Long("n"), k = e.Long("k"), kind = e.Str("kind"), post = e.LongOrNull("postId"), agent = e.LongOrNull("agentId"), at = e.OccurredAt });
                 break;
+            case "StepDone" when e.Bool("opensThread"):
+                x.Execute("UPDATE automation_runs SET thread_id=@t WHERE automation_id=@a AND n=@n AND thread_id IS NULL", new { a = e.Long("automationId"), n = e.Long("n"), t = e.LongOrNull("posted") });
+                goto case "StepFailed";
             case "StepDone":
             case "StepFailed":
                 x.Execute("UPDATE automation_run_steps SET state=@state, why=@why, at=@at, post_id=COALESCE(@post, post_id) WHERE automation_id=@a AND n=@n AND k=@k",

@@ -142,6 +142,12 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<SendWhatsDue>());
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<Automations>();
 builder.Services.AddSingleton<AutomationRuns>();
+builder.Services.AddSingleton<Hooks>();
+if (builder.Configuration["COWORK_WEBHOOK_RETRY_MINUTES"] is { } retries && retries.Split(',') is [var first, var second]
+    && double.TryParse(first, System.Globalization.CultureInfo.InvariantCulture, out var f1) && double.TryParse(second, System.Globalization.CultureInfo.InvariantCulture, out var f2))
+    (AutomationRuns.FirstRetry, AutomationRuns.SecondRetry) = (TimeSpan.FromMinutes(f1), TimeSpan.FromMinutes(f2));
+// outgoing webhooks: never follow a redirect (it could lead off the allowed hosts)
+builder.Services.AddHttpClient(AutomationRuns.OutgoingClient, h => h.Timeout = TimeSpan.FromSeconds(10)).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHostedService<AutomationWork>();
 var sso = SsoOptions.From(builder.Configuration);
 builder.Services.AddSingleton(sso);
