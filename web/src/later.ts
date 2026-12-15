@@ -23,9 +23,10 @@ export function dueLabel(at: number, now: Date): string {
 
 /** The posts this person saved (Later), so a post can show its bookmark as on. */
 export interface ScheduledMessage { id: string; channelId: number; channelName: string | null; threadId: number | null; body: string; sendAt: number; state: 'waiting' | 'not-sent'; why: string | null }
-export const later = reactive({ saved: new Set<number>(), scheduled: [] as ScheduledMessage[] })
+export interface LaterReminder { id: string; postId: number; threadRoot: number; dueAt: number; due: boolean; setBy: number; note: string | null }
+export const later = reactive({ saved: new Set<number>(), scheduled: [] as ScheduledMessage[], reminders: [] as LaterReminder[] })
 export async function loadSaved() {
-  try { const r = await get<{ saved: { post: { id: number } }[] }>('/later'); later.saved = new Set(r.saved.map(s => s.post.id)) } catch { /* signed out */ }
+  try { const r = await get<{ saved: { post: { id: number } }[]; reminders: LaterReminder[] }>('/later'); later.saved = new Set(r.saved.map(s => s.post.id)); later.reminders = r.reminders } catch { /* signed out */ }
 }
 export async function toggleSaved(postId: number) {
   const on = later.saved.has(postId)

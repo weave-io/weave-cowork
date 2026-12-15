@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { memberById } from '../../store'
 import type { ThreadState, ThreadAgent } from '../../types'
 import PostItem from '../PostItem.vue'
+import AgentReminders from './AgentReminders.vue'
 import OutgoingPost from '../OutgoingPost.vue'
 import { outgoingIn } from '../../sending'
 import { poolWaits } from '../../threads'
@@ -65,6 +66,7 @@ const thinking = computed(() => {
       <div v-for="a in thinking" :key="'t' + a.id" class="my-0.5 ml-[54px] flex items-center gap-2 py-0.5 text-[13px] text-muted" data-testid="live-line">
         <span class="live-glyph" aria-hidden="true"><i /><i /><i /><i /></span>{{ thread.agents.length > 1 ? `${a.handle} is thinking` : 'Thinking' }}
       </div>
+      <AgentReminders :root-id="thread.rootId" />
       <OutgoingPost v-for="m in outgoing" :key="m.clientId" :message="m" />
       <template v-for="a in thread.agents" :key="'w' + a.id">
         <div v-if="a.placement !== 'pool' && !isOnline(a) && a.queued > 0" class="mx-2.5 my-1.5 rounded-card border border-dashed border-border px-2.5 py-1.5 text-[12.5px] text-muted" data-testid="waiting-runner">

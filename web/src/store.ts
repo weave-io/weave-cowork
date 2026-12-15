@@ -272,7 +272,7 @@ function startHub() {
     store.viewsVersion++
     scheduleThreadList()             // unread replies in threads moved
     if (unreadTimer) return
-    unreadTimer = setTimeout(() => { unreadTimer = null; loadUnread(); loadPrivateLines() }, 120)
+    unreadTimer = setTimeout(() => { unreadTimer = null; loadUnread(); loadPrivateLines(); loadSaved() }, 120)
   })
   hub.on('canvas-live', (p: { id: number }) => workspaceTouched(p))       // an agent worked in a thread: its workspace canvases ask again
   hub.on('canvas-kinds-changed', () => { store.canvasKindsVersion++; void loadCanvasKinds(); void loadCanvasServices() })
