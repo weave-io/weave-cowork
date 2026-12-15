@@ -2,7 +2,7 @@
 // real LiveKit, driven the way phase2 and phase4 drive them. Invented data only.
 //   BASE=http://127.0.0.1:5884 DB=~/.cache/cowork-scratch/mk/cowork.db node tests/live/makeover.mjs
 // (the server needs LIVEKIT_API_KEY / LIVEKIT_API_SECRET / LIVEKIT_URL and a LiveKit running; see ~/.cache/cowork-scratch/mk.sh)
-import { launch, person, BASE, expect, ok, ssoJoin, setUp, openSettings } from './lib.mjs'
+import { launch, person, BASE, expect, ok, ssoJoin, setUp, openSettings, newAgent } from './lib.mjs'
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { mkdirSync } from 'node:fs'
@@ -56,16 +56,15 @@ try {
   await a.waitForSelector('text=I can reproduce it')
 
   // the agent
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
-  await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reviews the checkout app')
-  await a.fill('[name=instructions]', 'You are reviewer, a code reviewer for the Lumen Labs checkout app. Answer in at most four short sentences. Only use your read, grep and glob tools, with paths inside the workspace; never run shell commands and never change anything.')
-  await a.fill('[name=harness]', HARNESS); await a.fill('[name=agentFolder]', REPO)
-  await a.click('button:has-text("Create agent")'); await a.waitForSelector('[data-testid=runner-command]')
-  await shot(a, 'invite-agent-dark')
-  const parts = (await a.textContent('[data-testid=runner-command]')).trim().split(' ')
-  startRunner(['connect', BASE, '--code', parts[parts.length - 1]])
-  await a.waitForSelector('[data-testid=agent-connected]', { timeout: 30000 })
-  await a.check('[data-pick=checkout-app]'); await a.click('[data-testid=join-channels]'); await a.keyboard.press('Escape')
+  await newAgent(a, {
+    kind: 'personal', handle: 'reviewer', about: 'Reviews the checkout app', harness: HARNESS, folder: REPO, channels: ['checkout-app'],
+    instructions: 'You are reviewer, a code reviewer for the Lumen Labs checkout app. Answer in at most four short sentences. Only use your read, grep and glob tools, with paths inside the workspace; never run shell commands and never change anything.',
+    connect: async command => {
+      await shot(a, 'invite-agent-dark')
+      const parts = command.split(' ')
+      startRunner(['connect', BASE, '--code', parts[parts.length - 1]])
+    },
+  })
   await a.waitForSelector('[data-agent=reviewer]:has-text("online")')
   ok('reviewer is online in #checkout-app')
   // reply in a thread on Alex's first post, mentioning the agent

@@ -8,7 +8,7 @@
 // that's too long says why, and Edit puts it back in the composer → reloading with a message that didn't send asks first.
 // Starts its own server (default port 5884, folder ~/.cache/cowork-sending). Screenshots go to docs/screens/sending/.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/sending.mjs
-import { launch, person, expect, ok, freshHarnessHome, MODEL, setUp, ssoJoin, SSO_ENV } from './lib.mjs'
+import { launch, person, expect, ok, freshHarnessHome, MODEL, setUp, ssoJoin, SSO_ENV, newAgent } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -78,16 +78,14 @@ try {
   await a.goto(BASE); await setUp(a)
   const code = await a.evaluate(async () => (await (await fetch('/api/invites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json()).code)
   await r.goto(`${BASE}/invite/${code}`); await ssoJoin(r, 'rosa', 'Rosa'); await r.waitForSelector('[data-channel=general]')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
-  await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reviews the checkout app')
-  await a.fill('[name=instructions]', 'You are reviewer, on the Lumen Labs checkout app. Answer in one short sentence. Use no tools.')
-  await a.fill('[name=harness]', HARNESS); await a.fill('[name=agentFolder]', `${SCRATCH.dir}/own-workspace`)
-  await a.click('button:has-text("Create agent")')
-  await a.waitForSelector('[data-testid=runner-command]')
-  const parts = (await a.textContent('[data-testid=runner-command]')).trim().split(' ')
-  startRunner(['connect', BASE, '--code', parts[parts.length - 1], '--host', 'build-01'])
-  await a.waitForSelector('[data-testid=agent-connected]', { timeout: 30000 })
-  await a.click('button:has-text("Skip")')
+  await newAgent(a, {
+    kind: 'personal', handle: 'reviewer', about: 'Reviews the checkout app', harness: HARNESS, folder: `${SCRATCH.dir}/own-workspace`,
+    instructions: 'You are reviewer, on the Lumen Labs checkout app. Answer in one short sentence. Use no tools.',
+    connect: async command => {
+      const parts = command.split(' ')
+      startRunner(['connect', BASE, '--code', parts[parts.length - 1], '--host', 'build-01'])
+    },
+  })
   const boot = await a.evaluate(async () => (await fetch('/api/bootstrap')).json())
   const general = boot.channels.find(c => c.name === 'general').id, reviewerId = boot.members.find(m => m.handle === 'reviewer').id
   const added = await a.evaluate(async ([ch, id]) => (await fetch(`/api/channels/${ch}/members/${id}`, { method: 'PUT' })).status, [general, reviewerId])

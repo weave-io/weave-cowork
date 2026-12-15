@@ -48,7 +48,7 @@ model {
         description 'views/SearchView.vue, search.ts, modals/Mentions.vue'
       }
       settingsScreens = part 'Settings' {
-        description '/settings/<section>: one page beside the rail with its own list of sections (You, Agents, Projects, People, Outside services, Server), in place of the channel list; the server menu keeps its quick actions and Settings (views/SettingsView.vue, components/settings/*: profile, agents, where agents run, models, people, services, canvas packages, general, emoji, updates, audit; settings.ts). The dialogs it opens stay dialogs: Invite people, Invite an agent, Edit agent, an agent’s Activity, a model provider (components/modals/*)'
+        description '/settings/<section>: one page beside the rail with its own list of sections (You, Agents, Projects, People, Outside services, Server), in place of the channel list; the server menu keeps its quick actions and Settings (views/SettingsView.vue, components/settings/*: profile, agents, where agents run, models, people, services, canvas packages, general, emoji, updates, audit; settings.ts). New agent, guided, at /settings/agents/new: kind, who it is, where it runs, models, what it may do, review, with a summary beside the steps, and a pool, a model provider and a project set up inline with the commands their own pages send (components/settings/NewAgent.vue, components/settings/new-agent/*, newAgent.ts). The dialogs it opens stay dialogs: Invite people, Edit agent, an agent’s Activity, a model provider (components/modals/*)'
       }
       projectScreens = part 'Project settings' {
         description 'inside Settings, under Projects: /settings/projects/<id> (/p/<id> lands there); views/ProjectSettings.vue (with its Canvases), modals/NewProject.vue (also Settings › New project), modals/AddAgentToProject.vue'
@@ -187,8 +187,8 @@ model {
     description 'ModelProviderAdded, ModelProviderEdited, ModelProviderChecked, ModelProviderRemoved. The key goes in once and never comes back; the list shows only its last four characters.'
   }
   cowork.web.settingsScreens -> cowork.sandboxing.gateway.providers.modelsSettings 'Settings › Models'
-  cowork.web.settingsScreens -> cowork.sandboxing.gateway.providers.forHarness 'Add a team agent: harness, provider, model'
-  cowork.web.settingsScreens -> cowork.agents.harnessProfiles 'Add a team agent: which harnesses'
+  cowork.web.settingsScreens -> cowork.sandboxing.gateway.providers.forHarness 'New agent, a team agent: harness, provider, model'
+  cowork.web.settingsScreens -> cowork.agents.harnessProfiles 'New agent, a team agent: which harnesses'
   cowork.sandboxing.gateway.providers.addProvider -> cowork.sandboxing.gateway.kinds 'Check(), Models()'
   cowork.sandboxing.gateway.providers.addProvider -> cowork.sandboxing.gateway.secrets 'its key, encrypted, in the same transaction'
   cowork.sandboxing.gateway.providers.addProvider -> cowork.events 'ModelProviderAdded, ModelProviderEdited, ModelProviderChecked, ModelProviderRemoved'

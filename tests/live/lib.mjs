@@ -212,8 +212,12 @@ export async function newAgent(page, o) {
     await step('Models')
     if (o.provider) await page.click(`[role=radio][data-provider="${o.provider}"]`)
     if (o.model) {
-      if (await page.$('[data-testid=model]')) { await page.click('[data-testid=model]'); await page.click(`[role=option]:has-text("${o.model}")`) }
-      else await page.fill('[name=model]', o.model)
+      // the provider's list when it has one (the model asked for, when the list has it), else the model typed
+      if (await page.$('[data-testid=model]')) {
+        await page.click('[data-testid=model]'); await page.waitForSelector('[role=option]')
+        const listed = page.locator(`[role=option]:has-text("${o.model}")`)
+        if (await listed.count()) await listed.first().click(); else await page.keyboard.press('Escape')
+      } else await page.fill('[name=model]', o.model)
     }
     await next()
   } else {

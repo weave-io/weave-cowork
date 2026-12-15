@@ -8,8 +8,8 @@ that sets up what it's missing on the way, and every agent's page says what it m
 The prototype is [`mockups/cowork/settings.html`](../../mockups/cowork/settings.html): twelve steps, from today's dialogs to a
 fresh server's first agent, Sam's personal agent and the phone layout. There's free clicking too, Alex or Sam, a fresh
 server or one that's set up, and dark or light. Screenshots are in
-[`docs/screens/ideas/settings/`](../../docs/screens/ideas/settings/). The planned change is `settings` in
-[`docs/architecture/model/proposals/settings.c4`](../../docs/architecture/model/proposals/settings.c4).
+[`docs/screens/ideas/settings/`](../../docs/screens/ideas/settings/). The planned change, `settings`, is fully applied: its
+parts are in the architecture model, and its flow is the view `newAgentGuided`.
 
 ## Why
 
@@ -113,3 +113,5 @@ The user, 15 December 2026, in a Fleet session ("improve the user experience her
   quick actions and Settings.
 - 2026-12-15 · agreed · slice 2 built: an agent's page (`/settings/agents/<handle>`) says what it may do, everywhere and project by
   project, from `GET /api/agents/{id}/projects`.
+- 2026-12-15 · agreed · slice 3 built: New agent, guided (`/settings/agents/new`), sets up a pool, a model provider and a project
+  without leaving it; the old Invite an agent dialog is gone.

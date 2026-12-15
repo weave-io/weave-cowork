@@ -19,7 +19,7 @@ import { homedir } from 'node:os'
 import { mkdirSync, symlinkSync, existsSync, writeFileSync, rmSync, createWriteStream } from 'node:fs'
 import { execFileSync, spawn } from 'node:child_process'
 import net from 'node:net'
-import { launch, person, expect, ok, setUp, ssoJoin, MODEL, chromiumPath } from './lib.mjs'
+import { launch, person, expect, ok, setUp, ssoJoin, MODEL, chromiumPath, newAgent } from './lib.mjs'
 import { scratch, REPO, toFullView } from '../e2e/scratch.mjs'
 
 process.env.COWORK_CHROMIUM ??= chromiumPath()        // researcher's runner drives this machine's Chromium (Playwright's, where no Chrome is on PATH)
@@ -210,15 +210,13 @@ try {
   expect(status === 200, 'Alex set up Lumen Labs; Rosa and Sam joined; Checkout app has its repository, checkout-app on main (a shop page and its dev server)')
 
   // --- researcher, Alex's personal agent, on a real runner with OpenCode ---
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
-  await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Works on the checkout app')
-  await a.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Keep answers short. Use CoWork\'s tools when people ask for something beside the thread.')
-  await a.fill('[name=harness]', HARNESS); await a.fill('[name=agentFolder]', `${cw.DIR}/agent`)
-  await a.click('button:has-text("Create agent")')
-  await a.waitForSelector('[data-testid=runner-command]')
-  cw.startRunner(clean(await a.textContent('[data-testid=runner-command]')).split(' ').at(-1), { host: 'alex-laptop' })
-  await a.waitForSelector('[data-testid=agent-connected]', { timeout: 30000 })
-  await a.keyboard.press('Escape')
+  await newAgent(a, {
+    kind: 'personal', handle: 'researcher', about: 'Works on the checkout app', harness: HARNESS, folder: `${cw.DIR}/agent`,
+    instructions: 'You are researcher, on the Lumen Labs checkout app. Keep answers short. Use CoWork\'s tools when people ask for something beside the thread.',
+    connect: async command => {
+      cw.startRunner(command.split(' ').at(-1), { host: 'alex-laptop' })
+    },
+  })
   expect((await api(a, 'PUT', `/projects/${project}/agents/${id('researcher')}`, { takesWorkFrom: 'members' })).status === 200,
     `researcher runs on alex-laptop with ${HARNESS.split('/').at(-1)}${MODEL.model ? `, model ${MODEL.model}` : ''}; its Preview actions use ${process.env.COWORK_CHROMIUM}`)
 

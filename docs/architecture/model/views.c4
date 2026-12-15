@@ -550,6 +550,17 @@ views {
     cowork.web.settingsScreens -> cowork.identity.services 'Recent sign-ins'
   }
 
+  dynamic view newAgentGuided {
+    title 'New agent on a fresh server'
+    description 'Alex makes the team agent reviewer on a server with no pool, no model provider and no project, without leaving New agent (/settings/agents/new). Each part sends the command its own page sends; the draft stays in the page.'
+    person -> cowork.web.settingsScreens 'Alex: New agent, a team agent'
+    cowork.web.settingsScreens -> cowork.sandboxing.pools.poolAdmin 'no pool yet: POST /api/pools, then wait for it to connect'
+    cowork.web.settingsScreens -> cowork.sandboxing.gateway.providers.addProvider 'no model provider yet: POST …/check, then POST /api/settings/models/providers'
+    cowork.web.settingsScreens -> cowork.projects.projectList.createProject 'no project yet: POST /api/projects, checkout-app'
+    cowork.web.settingsScreens -> cowork.agents.agentList.addAgent 'POST /api/agents'
+    cowork.web.settingsScreens -> cowork.projects.projectList.grants 'PUT /api/projects/{id}/agents/{agentId}: enable reviewer in checkout-app'
+  }
+
   dynamic view addModelProvider {
     title 'Alex adds a model provider'
     description 'Alex adds Lumen Labs’ Anthropic key in Settings › Models; CoWork checks it and lists its models.'

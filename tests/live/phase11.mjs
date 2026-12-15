@@ -8,7 +8,7 @@
 // thread's volume is deleted (no changes), and one with a changed file is kept.
 // Starts its own server (default port 5884). Everything in podman carries the pool's label and is removed by it at the end.
 //   node tests/live/phase11.mjs          (screenshots go to docs/screens/brief7/)
-import { launch, person, expect, ok, freshHarnessHome, MODEL, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings } from './lib.mjs'
+import { launch, person, expect, ok, freshHarnessHome, MODEL, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings, newAgent } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
@@ -103,19 +103,15 @@ try {
   expect(sql("select value from settings where key='sandbox_retention_seconds'")[0][0] === String(KEEP), `Server settings: a done thread's volume is kept ${KEEP} seconds (short for the check)`)
   await shots(a, '22-server-settings-retention')
   await a.keyboard.press('Escape')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]'); await ownImage(a, IMAGE)
-  await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Reads the code and the conversation, and finds out')
-  await a.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Answer in at most two short sentences. Use CoWork\'s tools (cowork_read_channel, cowork_search, cowork_resolve_thread) when asked to.')
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
   // Alex's own reviewer on his runner on build-01 (a personal agent)
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
-  await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reviews the checkout app')
-  await a.fill('[name=instructions]', 'You are reviewer, on the Lumen Labs checkout app. Answer in one short sentence. Use CoWork\'s tools (cowork_read_channel, cowork_resolve_thread) when asked to.')
-  await a.fill('[name=harness]', HARNESS); await a.fill('[name=agentFolder]', `${SCRATCH.dir}/own-workspace`)
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=runner-command]')
-  const parts = clean(await a.textContent('[data-testid=runner-command]')).split(' ')
-  runner = spawnLogged(['connect', BASE, '--code', parts[parts.length - 1], '--host', 'build-01'], SCRATCH.env, 'runner')
-  await a.waitForSelector('[data-testid=agent-connected]', { timeout: 30000 }); await a.click('button:has-text("Skip")')
+  await newAgent(a, {
+    kind: 'personal', handle: 'reviewer', about: 'Reviews the checkout app', harness: HARNESS, folder: `${SCRATCH.dir}/own-workspace`,
+    instructions: 'You are reviewer, on the Lumen Labs checkout app. Answer in one short sentence. Use CoWork\'s tools (cowork_read_channel, cowork_resolve_thread) when asked to.',
+    connect: async command => {
+      const parts = command.split(' ')
+      runner = spawnLogged(['connect', BASE, '--code', parts[parts.length - 1], '--host', 'build-01'], SCRATCH.env, 'runner')
+    },
+  })
   // Checkout app, with both agents; a private #leads that neither is in
   await a.click('[data-testid=new-project]')
   await a.fill('[name=projectName]', 'Checkout app'); await a.fill('[name=about]', 'Cart, payment and order confirmation')
@@ -123,11 +119,13 @@ try {
   for (const who of ['Rosa', 'Sam']) { await a.click('[data-testid=add-person]'); await a.click(`[role=option]:has-text("${who}")`) }
   await a.click('[data-testid=create-project]')
   await a.waitForSelector('[data-testid=project-settings-page] [data-testid=project-title]:has-text("Checkout app")')
-  for (const handle of ['researcher', 'reviewer']) {
+  for (const handle of ['reviewer']) {
     await a.click('[data-testid=add-agent]'); await a.waitForSelector('[data-testid=boundary] [data-line=stops]')
     if (await a.locator(`[data-pick-agent=${handle}]`).count()) { await a.click(`[data-pick-agent=${handle}]`); await a.waitForTimeout(400) }
     await a.click('[data-testid=add-agent-confirm]'); await a.waitForSelector(`[data-agent-row=${handle}]`)
   }
+  await newAgent(a, { kind: 'team', handle: 'researcher', about: 'Reads the code and the conversation, and finds out', image: IMAGE, model: 'claude-haiku-4.5', projects: ['Checkout app'],
+    instructions: 'You are researcher, on the Lumen Labs checkout app. Answer in at most two short sentences. Use CoWork\'s tools (cowork_read_channel, cowork_search, cowork_resolve_thread) when asked to.' })
   const leads = await a.evaluate(async () => (await (await fetch('/api/channels', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'leads', isPrivate: true }) })).json()).id)
   await a.evaluate(async (id) => fetch(`/api/channels/${id}/posts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: 'The Q4 refund budget is 40k, not for sharing yet.' }) }), leads)
   for (const p of [r, s, a]) { await p.goto(`${BASE}/c/${channel()}`); await p.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")') }

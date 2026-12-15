@@ -8,7 +8,7 @@
 // Build the image first (deploy/sandbox/build.sh --claude-code). ANTHROPIC_COMPATIBLE_URL (default
 // http://127.0.0.1:8317) and ANTHROPIC_COMPATIBLE_KEY (never printed); MODEL (default claude-haiku-4-5-20251001). Screenshots go to
 // docs/screens/model-providers/ (SHOTS_DIR moves them).
-import { launch, person, expect, ok, setUp, ssoJoin, setModels, SSO_ENV, openSettings } from './lib.mjs'
+import { launch, person, expect, ok, setUp, ssoJoin, setModels, SSO_ENV, openSettings, newAgent } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -107,25 +107,25 @@ try {
   await a.keyboard.press('Escape')
   const provider = { id: sql("select id from model_providers where name='Own proxy'")[0][0] }
 
-  // Add a team agent: Claude Code, its models from Own proxy (the provider from before is greyed: only OpenAI's API), one of its models
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]')
-  await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reviews the checkout app')
-  await a.fill('[name=instructions]', 'You are reviewer, on the Lumen Labs checkout app. Answer in one short sentence. Read files with your read tool; never run shell commands.')
-  await a.click('[data-testid=harness-claude-code]')
-  await a.click('[data-testid=model]'); await a.click(`[role=option]:has-text("${MODEL}")`)
-  await a.click('[data-testid=models-from]')
-  const greyed = await a.getAttribute('[role=option][data-provider="openrouter.ai"]', 'data-disabled')
-  expect(greyed !== null && /only OpenAI's API/.test(await a.textContent('[role=option][data-provider="openrouter.ai"]')), "the provider from before is shown greyed for Claude Code: only OpenAI's API")
-  await shots(a, 'team-agent-claude-code')
-  await a.click('[role=option][data-provider="Own proxy"]')
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
-  const agentId = sql("select id from members where handle='reviewer'")[0][0]
-  expect(sql(`select harness_profile, image from agents where member_id=${agentId}`)[0].join(' ') === 'claude-code cowork-sandbox-claude-code:2.1.341',
-    `reviewer is a team agent on Claude Code with ${MODEL} from Own proxy`)
-  const made = { body: { agentId } }
+  // Checkout app, then a team agent with New agent: Claude Code, its models from Own proxy (the provider from before is greyed: only OpenAI's
+  // API), one of its models, enabled in Checkout app
   const project = (await api('POST', '/projects', { name: 'Checkout app', about: 'Cart, payment and refunds', memberIds: [rosa],
     folder: { kind: 'repository', name: 'checkout-app', url: BARE, branch: 'main' }, channels: [{ name: 'checkout-app', kind: 'text' }] })).body
-  expect((await api('PUT', `/projects/${project.id}/agents/${made.body.agentId}`, { takesWorkFrom: 'members' })).status === 200, 'and enabled in Checkout app')
+  await newAgent(a, {
+    kind: 'team', handle: 'reviewer', about: 'Reviews the checkout app', profile: 'claude-code', provider: 'Own proxy', model: MODEL, projects: ['Checkout app'],
+    instructions: 'You are reviewer, on the Lumen Labs checkout app. Answer in one short sentence. Read files with your read tool; never run shell commands.',
+    async onStep(step) {
+      if (step !== 'Models') return
+      const greyed = '[role=radio][data-provider="openrouter.ai"]'
+      expect(await a.getAttribute(greyed, 'aria-disabled') === 'true' && /only OpenAI's API/.test(await a.textContent(greyed)), "the provider from before is shown greyed for Claude Code: only OpenAI's API")
+      await a.click('[role=radio][data-provider="Own proxy"]'); await a.click('[data-testid=model]'); await a.click(`[role=option]:has-text("${MODEL}")`)
+      await shots(a, 'team-agent-claude-code')
+    },
+  })
+  const agentId = sql("select id from members where handle='reviewer'")[0][0]
+  expect(sql(`select harness_profile, image from agents where member_id=${agentId}`)[0].join(' ') === 'claude-code cowork-sandbox-claude-code:2.1.341'
+    && sql(`select count(*) from project_agents where agent_id=${agentId} and project_id=${project.id}`)[0][0] === 1,
+    `reviewer is a team agent on Claude Code with ${MODEL} from Own proxy, enabled in Checkout app`)
 
   await r.reload(); await r.click('[data-channel=checkout-app]'); await r.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")')
   await r.fill('[data-testid=composer]', '@reviewer What is the function in src/refunds.ts called? Read the file first.')

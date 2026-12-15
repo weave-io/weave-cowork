@@ -26,7 +26,7 @@
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/showcase.mjs
 // It starts its own server (PORT, default 5886) and LiveKit (LIVEKIT_PORT, default 7980, with +1/tcp and +2/udp), keeps its data in
 // ~/.cache/cowork-showcase, and removes every container and volume it made (by its labels) when it's done. Takes 15 to 25 minutes.
-import { launch, person, expect, ok, freshHarnessHome, MODEL, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings } from './lib.mjs'
+import { launch, person, expect, ok, freshHarnessHome, MODEL, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings, newAgent } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir, hostname, userInfo, tmpdir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
@@ -213,19 +213,15 @@ try {
   await openSettings(a, 'where-agents-run')
   await setModels(a, MODELS_URL ? { kind: 'openai-compatible', baseUrl: MODELS_URL, apiKey: MODELS_KEY ?? '' } : undefined)
   await a.fill('[name=idleSeconds]', '60'); await a.click('[data-testid=save-idle]'); await a.waitForSelector('[data-testid=idle-saved]'); await a.keyboard.press('Escape')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]'); await ownImage(a, IMAGE)
-  await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Compares options and writes reports')
-  await a.fill('[name=instructions]', RESEARCHER)
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
-  await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reads the checkout app and explains it')
-  await a.fill('[name=instructions]', REVIEWER)
-  await a.fill('[name=harness]', 'opencode acp'); await a.fill('[name=agentFolder]', `${SCRATCH.dir}/own-workspace`)
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=runner-command]')
-  const parts = clean(await a.textContent('[data-testid=runner-command]')).split(' ')
-  runner = spawnLogged(['connect', BASE, '--code', parts[parts.length - 1], '--host', 'build-01'], { ...SCRATCH.env, PATH: `${dirname(OPENCODE)}:${process.env.PATH}` }, 'runner')
-  await a.waitForSelector('[data-testid=agent-connected]', { timeout: 30000 }); await a.click('button:has-text("Skip")')
-  ok('pool-01 on build-02 (4 slots), models through the gateway, researcher (a team agent) and reviewer (Alex\'s, on build-01)')
+  await newAgent(a, {
+    kind: 'personal', handle: 'reviewer', about: 'Reads the checkout app and explains it', harness: 'opencode acp', folder: `${SCRATCH.dir}/own-workspace`,
+    instructions: REVIEWER,
+    connect: async command => {
+      const parts = command.split(' ')
+      runner = spawnLogged(['connect', BASE, '--code', parts[parts.length - 1], '--host', 'build-01'], { ...SCRATCH.env, PATH: `${dirname(OPENCODE)}:${process.env.PATH}` }, 'runner')
+    },
+  })
+  ok('pool-01 on build-02 (4 slots), models through the gateway, and reviewer (Alex\'s, on build-01)')
 
   // --- projects: Checkout app from the repository, with its network list, setup and budget; Research with nothing yet ---
   await a.click('[data-testid=new-project]')
@@ -241,12 +237,9 @@ try {
   await a.fill('[name=monthTokens]', '5000000'); await a.fill('[name=threadTokens]', '400000'); await a.click('[data-testid=save-budget]'); await a.waitForSelector('[data-testid=budget-saved]')
   // 5. adding an agent: the boundary, in sentences
   await a.click('[data-testid=add-agent]'); await a.waitForSelector('[data-testid=boundary] [data-line=stops]')
-  await a.click('[data-pick-agent=reviewer]'); await a.waitForTimeout(400)
-  await a.click('[data-testid=add-agent-confirm]'); await a.waitForSelector('[data-agent-row=reviewer]')
-  await a.click('[data-testid=add-agent]'); await a.waitForSelector('[data-testid=boundary] [data-line=stops]')
-  if (await a.locator('[data-pick-agent=researcher]').count()) { await a.click('[data-pick-agent=researcher]'); await a.waitForTimeout(400) }
+  if (await a.locator('[data-pick-agent=reviewer]').count()) { await a.click('[data-pick-agent=reviewer]'); await a.waitForTimeout(400) }
   await shots(a, '05-add-agent')
-  await a.click('[data-testid=add-agent-confirm]'); await a.waitForSelector('[data-agent-row=researcher]')
+  await a.click('[data-testid=add-agent-confirm]'); await a.waitForSelector('[data-agent-row=reviewer]')
   await a.click('[data-testid=new-project]')
   await a.fill('[name=projectName]', 'Research'); await a.fill('[name=about]', 'Reading, comparisons and reports')
   if (await a.locator('[data-testid=start-none]').count()) await a.click('[data-testid=start-none]')
@@ -254,9 +247,8 @@ try {
   for (const who of ['Rosa', 'Sam', 'Priya']) { await a.click('[data-testid=add-person]'); await a.click(`[role=option]:has-text("${who}")`) }
   await a.click('[data-testid=create-project]')
   await a.waitForSelector('[data-testid=project-settings-page] [data-testid=project-title]:has-text("Research")')
-  await a.click('[data-testid=add-agent]'); await a.waitForSelector('[data-testid=boundary] [data-line=stops]')
-  if (await a.locator('[data-pick-agent=researcher]').count()) { await a.click('[data-pick-agent=researcher]'); await a.waitForTimeout(400) }
-  await a.click('[data-testid=add-agent-confirm]'); await a.waitForSelector('[data-agent-row=researcher]')
+  // researcher, a team agent, made with New agent and enabled in both projects there
+  await newAgent(a, { kind: 'team', handle: 'researcher', about: 'Compares options and writes reports', instructions: RESEARCHER, image: IMAGE, model: 'claude-haiku-4.5', projects: ['Checkout app', 'Research'] })
   ok('Checkout app (repository, #checkout-app, #checkout-alerts, 🔊 checkout-standup; reviewer and researcher) and Research (no repository, #research; researcher)')
 
   // --- people talk ---

@@ -10,7 +10,7 @@
 // Rosa moved → screenshots of all of it, dark and light, and on a phone.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas-packages.mjs
 //   PORT (default 5887), SHOTS_DIR (default docs/screens/canvas/), COWORK_CONFIGURATION (default Debug); build web/ and the server first.
-import { launch, person, expect, ok, setUp, ssoJoin, openSettings } from '../live/lib.mjs'
+import { launch, person, expect, ok, setUp, ssoJoin, openSettings, newAgent } from '../live/lib.mjs'
 import { scratch, REPO, toFullView, leaveSettings } from './scratch.mjs'
 import { mkdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -133,15 +133,13 @@ try {
 
   // --- researcher, Alex's personal agent, on a real runner with the scripted harness; it takes work from anyone in Checkout app ---
   await leaveSettings(a)                                    // out of Checkout app's settings, back to the channels
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
-  await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Plans the checkout work')
-  await a.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Keep boards beside threads when people ask.')
-  await a.fill('[name=harness]', HARNESS); await a.fill('[name=agentFolder]', `${cw.DIR}/agent`)
-  await a.click('button:has-text("Create agent")')
-  await a.waitForSelector('[data-testid=runner-command]')
-  cw.startRunner(clean(await a.textContent('[data-testid=runner-command]')).split(' ').at(-1), { harness: [HARNESS, 'tests/e2e/scripted_canvas_agent.py'], host: 'build-01' })
-  await a.waitForSelector('[data-testid=agent-connected]', { timeout: 30000 })
-  await a.keyboard.press('Escape')
+  await newAgent(a, {
+    kind: 'personal', handle: 'researcher', about: 'Plans the checkout work', harness: HARNESS, folder: `${cw.DIR}/agent`,
+    instructions: 'You are researcher, on the Lumen Labs checkout app. Keep boards beside threads when people ask.',
+    connect: async command => {
+      cw.startRunner(command.split(' ').at(-1), { harness: [HARNESS, 'tests/e2e/scripted_canvas_agent.py'], host: 'build-01' })
+    },
+  })
   const added = await api(a, 'PUT', `/projects/${project}/agents/${id('researcher')}`, { takesWorkFrom: 'members' })
   expect(added.status === 200, 'researcher, Alex\'s personal agent, runs on a real runner with the scripted harness and takes work from anyone in Checkout app')
 

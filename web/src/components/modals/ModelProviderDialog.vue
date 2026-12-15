@@ -32,7 +32,7 @@ const offered = computed(() => addableKinds.map(id => kinds.value.find(k => k.id
 watch([kind, baseUrl, apiKey], () => { check.value = null })
 const ready = computed(() => !!name.value.trim() && (!theKind.value?.needsAddress || !!baseUrl.value.trim()) && (!theKind.value?.keyRequired || !!apiKey.value.trim() || !!editing.value?.hasKey))
 const body = () => ({ kind: kind.value, name: name.value, baseUrl: baseUrl.value, apiKey: apiKey.value || undefined })
-// closing it goes back to whatever opened it (Settings › Models, or Invite an agent's link), with the list read again
+// closing it goes back to whatever opened it (Settings › Models), with the list read again
 const back = () => closeModal()
 
 async function checkIt() {

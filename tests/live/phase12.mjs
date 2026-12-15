@@ -10,7 +10,7 @@
 // the phone: threads in the drawer, a thread fills the screen. A private channel's threads are only in its members' lists.
 // Starts its own server (default port 5885). Everything in podman carries the pool's label and is removed by it at the end.
 //   node tests/live/phase12.mjs          (screenshots go to docs/screens/brief8/)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, ssoSignIn, SSO_ENV, threadMenuText, setModels, ownImage, openSettings } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, ssoSignIn, SSO_ENV, threadMenuText, setModels, ownImage, openSettings, newAgent } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -102,10 +102,6 @@ try {
   await setModels(a)
   await a.fill('[name=idleSeconds]', '120'); await a.click('[data-testid=save-idle]'); await a.waitForSelector('[data-testid=idle-saved]')
   await a.keyboard.press('Escape')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]'); await ownImage(a, IMAGE)
-  await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Reads the code and the conversation, and finds out')
-  await a.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Answer in one short sentence. Use your tools when asked to (read, webfetch, cowork_resolve_thread). Never ask questions back.')
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
   // Checkout app (a repository), with Rosa and researcher; Billing (nothing yet), with Rosa and without researcher; a private #leads for Alex
   await a.click('[data-testid=new-project]')
   await a.fill('[name=projectName]', 'Checkout app'); await a.fill('[name=about]', 'Cart, payment and order confirmation')
@@ -113,8 +109,8 @@ try {
   await a.click('[data-testid=add-person]'); await a.click('[role=option]:has-text("Rosa")')
   await a.click('[data-testid=create-project]')
   await a.waitForSelector('[data-testid=project-settings-page] [data-testid=project-title]:has-text("Checkout app")')
-  await a.click('[data-testid=add-agent]'); await a.waitForSelector('[data-testid=boundary] [data-line=stops]')
-  await a.click('[data-testid=add-agent-confirm]'); await a.waitForSelector('[data-agent-row=researcher]')
+  await newAgent(a, { kind: 'team', handle: 'researcher', about: 'Reads the code and the conversation, and finds out', image: IMAGE, model: 'claude-haiku-4.5', projects: ['Checkout app'],
+    instructions: 'You are researcher, on the Lumen Labs checkout app. Answer in one short sentence. Use your tools when asked to (read, webfetch, cowork_resolve_thread). Never ask questions back.' })
   const rosaId = sql("select id from members where handle='rosa'")[0][0]
   const billing = await api(a, 'POST', '/projects', { name: 'Billing', about: 'Invoices and payouts', memberIds: [rosaId], channels: [{ name: 'billing', kind: 'text' }] })
   const leads = (await api(a, 'POST', '/channels', { name: 'leads', isPrivate: true })).id

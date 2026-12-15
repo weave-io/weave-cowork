@@ -6,7 +6,7 @@
 // cowork/<slug> branch, a file written in one isn't in the other → the settings show the workspace, people, agents and rules → reviewer set to
 // take work from Alex only: only Rosa is told why, in a private line, instead of a turn. Starts its own server (default port 5883).
 //   node tests/live/phase7.mjs          (screenshots go to docs/screens/brief5/)
-import { launch, person, expect, ok, freshHarnessHome, MODEL, setUp, ssoJoin, SSO_ENV, leaveSettings } from './lib.mjs'
+import { launch, person, expect, ok, freshHarnessHome, MODEL, setUp, ssoJoin, SSO_ENV, leaveSettings, newAgent } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, existsSync, readlinkSync } from 'node:fs'
@@ -78,16 +78,14 @@ try {
   await setUp(a)
   await a.waitForSelector('[data-channel=general]')
   await join(r, 'rosa', 'Rosa'); await join(s, 'sam', 'Sam'); await join(j, 'jo', 'Jo')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
-  await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reviews and fixes the checkout app')
-  await a.fill('[name=instructions]', 'You are reviewer, a careful engineer on the Lumen Labs checkout app. Answer in at most two short sentences. You cannot run shell commands; to create a file, use your write tool with a path relative to the current folder.')
-  await a.fill('[name=harness]', HARNESS); await a.fill('[name=agentFolder]', `${SCRATCH.dir}/own-workspace`)
-  await a.click('button:has-text("Create agent")')
-  await a.waitForSelector('[data-testid=runner-command]')
-  const parts = (await a.textContent('[data-testid=runner-command]')).trim().split(' ')
-  startRunner(['connect', BASE, '--code', parts[parts.length - 1], '--host', HOST])
-  await a.waitForSelector('[data-testid=agent-connected]', { timeout: 30000 })
-  await a.click('button:has-text("Skip")')
+  await newAgent(a, {
+    kind: 'personal', handle: 'reviewer', about: 'Reviews and fixes the checkout app', harness: HARNESS, folder: `${SCRATCH.dir}/own-workspace`,
+    instructions: 'You are reviewer, a careful engineer on the Lumen Labs checkout app. Answer in at most two short sentences. You cannot run shell commands; to create a file, use your write tool with a path relative to the current folder.',
+    connect: async command => {
+      const parts = command.split(' ')
+      startRunner(['connect', BASE, '--code', parts[parts.length - 1], '--host', HOST])
+    },
+  })
   ok(`Alex (admin), Rosa, Sam and Jo are in; reviewer's real runner is online as ${HOST}`)
 
   // --- 1. New project: Checkout app, from a repository, with Rosa and Sam, #checkout-app and 🔊 checkout-standup ---
