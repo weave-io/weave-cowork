@@ -54,6 +54,13 @@ public static class AutomationsApi
             if (run is null) return Err(404, "No such run (runs are kept 90 days).");
             return Results.Ok(new { automation = new { id = a.Id, name = a.Name, state = a.State }, canManage = Access.IsLead(c, projectId, me), run = RunView(c, run), events = RunEvents(c, store, run) });
         });
+        // Answer approval: who answers for the run says yes or no on the card
+        app.MapPost("/api/approvals/{postId:long}/answer", (long postId, ApprovalAnswer b, HttpContext ctx, AutomationRuns runs) =>
+        {
+            if (b.Answer is not ("yes" or "no")) return Err(400, "Answer yes or no.");
+            var done = runs.Answer(postId, Me(ctx), b.Answer == "yes");
+            return done.Refused is null ? Results.Ok(new { ok = true }) : Err(done.Status, done.Refused);
+        }).RequireAuthorization();
         g.MapPost("", (long projectId, AutomationBody b, HttpContext ctx, Automations automations, Realtime rt) => Command(ctx, rt, me => automations.Save(projectId, null, b, me)));
         g.MapPut("/{id:long}", (long projectId, long id, AutomationBody b, HttpContext ctx, Automations automations, Realtime rt) => Command(ctx, rt, me => automations.Save(projectId, id, b, me)));
         g.MapPost("/{id:long}/on", (long projectId, long id, HttpContext ctx, Automations automations, Realtime rt) => Command(ctx, rt, me => automations.TurnOn(projectId, id, me)));
@@ -134,6 +141,9 @@ public static class AutomationsApi
             string kind = "event", name = e.Type, detail = "";
             switch (e.Type)
             {
+                case "RunStarted" when e.LongOrNull("postId") is null:
+                    detail = $"by ScheduleDue in automation-{run.AutomationId}";
+                    break;
                 case "RunStarted" or "RunGrouped" or "RunSkipped":
                     var cause = e.Causation is { } pos ? c.QueryFirstOrDefault<(string Type, string StreamId)>("SELECT type, stream_id FROM events WHERE position=@pos", new { pos }) : default;
                     detail = string.Join(" · ", new[]
@@ -144,9 +154,25 @@ public static class AutomationsApi
                         e.Str("key") is { } key ? $"key {key}" : null,
                     }.Where(x => x is not null));
                     break;
+                case "StepSent" when e.Str("kind") == "approval":
+                    kind = "command"; name = "Ask for approval"; detail = $"of {Name(c, run.ForId) ?? "who answers"}";
+                    break;
+                case "StepSent" when e.Str("kind") == "post":
+                    kind = "command"; name = "Post";
+                    detail = $"in #{Q.Channel(c, e.LongOrNull("channelId") ?? 0)?.Name}{(e.LongOrNull("agentId") is { } by ? $", as {c.ExecuteScalar<string?>("SELECT handle FROM members WHERE id=@by", new { by })} via the automation" : ", as the automation")}";
+                    break;
                 case "StepSent":
-                    kind = "command"; name = e.Str("kind") == "giveWork" ? "Give work" : e.Str("kind") ?? "Step";
+                    kind = "command"; name = "Give work";
                     detail = $"to {(e.LongOrNull("agentId") is { } ag ? c.ExecuteScalar<string?>("SELECT handle FROM members WHERE id=@ag", new { ag }) : "an agent")}{(Name(c, run.ForId) is { } f ? $", for {f}" : "")}";
+                    break;
+                case "ApprovalGiven" or "ApprovalDeclined": detail = $"by {Name(c, e.ActorId)}"; break;
+                case "ApprovalExpired": detail = "no answer in 24 hours"; break;
+                case "RunFinished" when e.Str("reason") is { } reason: detail = reason; break;
+                case "StepDone" when e.Str("outcome") is { } outcome:
+                    detail = $"step {e.LongOrNull("k")} · {(outcome == "given" ? "approved" : outcome)}";
+                    break;
+                case "StepDone" when e.LongOrNull("posted") is { } posted:
+                    detail = $"step {e.LongOrNull("k")} · MessagePosted, post {posted}";
                     break;
                 case "StepDone":
                     var accepted = c.QueryFirstOrDefault<string?>("SELECT stream_id FROM events WHERE type='TaskAccepted' AND json_extract(data,'$.run')=@stream AND json_extract(data,'$.agentId')=@agent ORDER BY position LIMIT 1",
@@ -177,6 +203,20 @@ public static class AutomationsApi
                 why = r.Why,
             }).ToList();
 
+    /// <summary>The approvals waiting for <paramref name="me"/>: cards in channels they see whose run they answer for. In their Activity, and
+    /// counted with the asks.</summary>
+    public static List<object> ApprovalsFor(SqliteConnection c, long me)
+    {
+        var visible = Access.VisibleChannelIds(c, me).ToHashSet();
+        return c.Query<PostRow>("SELECT * FROM posts WHERE kind='approval' AND deleted=0 AND json_extract(meta,'$.approval.status')='pending' AND json_extract(meta,'$.approval.forId')=@me ORDER BY id DESC LIMIT 50", new { me })
+            .Where(p => visible.Contains(p.ChannelId))
+            .Select(p => (object)new
+            {
+                postId = p.Id, threadId = p.ThreadId, channelId = p.ChannelId, channelName = Q.Channel(c, p.ChannelId)?.Name, question = p.Body, at = p.CreatedAt,
+                threadTitle = p.ThreadId is { } t ? ThreadList.TitleFor(c, t) : null, approval = JsonSerializer.Deserialize<JsonElement>(p.Meta ?? "{}").GetProperty("approval"),
+            }).ToList();
+    }
+
     /// <summary>The bootstrap's automations: those of projects the caller can see (their posts need an author's name; a channel says what
     /// watches it). Never their instructions.</summary>
     public static object Bootstrap(SqliteConnection c, long me) =>
@@ -186,3 +226,6 @@ public static class AutomationsApi
             agentIds = a.Parsed.Steps.Where(s => s.AgentId is not null).Select(s => s.AgentId!.Value).Distinct().ToList(),
         }).ToList();
 }
+
+/// <summary>An answer to an approval's card: "yes" or "no".</summary>
+public record ApprovalAnswer(string? Answer);

@@ -39,8 +39,18 @@ public sealed class AutomationProjection : IInlineProjection
                 break;
             }
             case "AutomationTurnedOn":
-                x.Execute("UPDATE automations SET state='on' WHERE member_id=@id", new { id = e.Long("automationId") });
+                x.Execute("UPDATE automations SET state='on', on_at=@at WHERE member_id=@id", new { id = e.Long("automationId"), at = e.OccurredAt });
                 break;
+            // a schedule came due: an item of the to-do with no post (its runs start a thread in the schedule's channel)
+            case "ScheduleDue":
+            {
+                var id = e.Long("automationId");
+                x.Execute("UPDATE automations SET last_due=MAX(COALESCE(last_due,0), @due) WHERE member_id=@id", new { id, due = e.Long("due") });
+                if (x.Scalar<string?>("SELECT state FROM automations WHERE member_id=@id", new { id }) != "on") break;
+                x.Execute("INSERT OR IGNORE INTO automation_todo(automation_id, post_id, position, channel_id, author_id, key, skip) VALUES (@id,NULL,@pos,@ch,NULL,NULL,NULL)",
+                    new { id, pos = e.Position, ch = e.Long("channelId") });
+                break;
+            }
             case "AutomationTurnedOff":
                 x.Execute("UPDATE automations SET state='off' WHERE member_id=@id", new { id = e.Long("automationId") });
                 break;
@@ -73,7 +83,8 @@ public sealed class AutomationProjection : IInlineProjection
             case "RunSkipped":
             {
                 var (a, n) = (e.Long("automationId"), e.Long("n"));
-                x.Execute("DELETE FROM automation_todo WHERE automation_id=@a AND post_id=@post", new { a, post = e.LongOrNull("postId") });
+                // the item the run took: found by the event that put it on the to-do (a post, or a schedule's due time)
+                x.Execute("DELETE FROM automation_todo WHERE automation_id=@a AND (position=@cause OR post_id=@post)", new { a, cause = e.Causation, post = e.LongOrNull("postId") });
                 var state = e.Type switch { "RunStarted" => "running", "RunGrouped" => "grouped", _ => "skipped" };
                 x.Execute(@"INSERT INTO automation_runs(automation_id, n, version, state, post_id, thread_id, for_id, answers, started_at, ended_at, why, key, joined)
                             VALUES (@a,@n,@version,@state,@post,@thread,@for,@answers,@at,@ended,@why,@key,@joined)",
@@ -88,8 +99,32 @@ public sealed class AutomationProjection : IInlineProjection
                 break;
             case "StepDone":
             case "StepFailed":
-                x.Execute("UPDATE automation_run_steps SET state=@state, why=@why, at=@at WHERE automation_id=@a AND n=@n AND k=@k",
-                    new { a = e.Long("automationId"), n = e.Long("n"), k = e.Long("k"), state = e.Type == "StepDone" ? "done" : "failed", why = e.Str("reason"), at = e.OccurredAt });
+                x.Execute("UPDATE automation_run_steps SET state=@state, why=@why, at=@at, post_id=COALESCE(@post, post_id) WHERE automation_id=@a AND n=@n AND k=@k",
+                    new { a = e.Long("automationId"), n = e.Long("n"), k = e.Long("k"), state = e.Type == "StepDone" ? "done" : "failed", why = e.Str("reason") ?? e.Str("outcome"), at = e.OccurredAt, post = e.LongOrNull("posted") });
+                break;
+            // an approval: its card is a post in the run's thread that looks like an ask, answered only by who answers for the run
+            case "ApprovalAsked":
+            {
+                var (a, n, k) = (e.Long("automationId"), e.Long("n"), e.Long("k"));
+                x.Execute("UPDATE automation_run_steps SET state='waiting', post_id=@post, at=@at WHERE automation_id=@a AND n=@n AND k=@k", new { a, n, k, post = e.Long("postId"), at = e.OccurredAt });
+                var meta = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["approval"] = new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["automationId"] = a, ["name"] = e.Str("name"), ["n"] = n, ["k"] = k, ["steps"] = e.LongOrNull("steps"), ["yes"] = e.Str("yes"), ["no"] = e.Str("no"),
+                        ["forId"] = e.LongOrNull("forId"), ["forName"] = e.Str("forName"), ["expiresAt"] = e.LongOrNull("expiresAt"), ["status"] = "pending",
+                    },
+                };
+                x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position) VALUES (@id,@ch,@t,@by,@body,'approval',@meta,@at,@pos)",
+                    new { id = e.Long("postId"), ch = e.Long("channelId"), t = e.Long("threadId"), by = a, body = e.Str("question"), meta = meta.ToJsonString(), at = e.OccurredAt, pos = e.Position });
+                break;
+            }
+            case "ApprovalGiven":
+            case "ApprovalDeclined":
+            case "ApprovalExpired":
+                x.Execute("UPDATE automation_run_steps SET state='answered' WHERE automation_id=@a AND n=@n AND k=@k AND state='waiting'", new { a = e.Long("automationId"), n = e.Long("n"), k = e.Long("k") });
+                x.Execute("UPDATE posts SET meta=json_set(meta, '$.approval.status', @status, '$.approval.answeredBy', @by, '$.approval.answeredAt', @at), position=@pos WHERE id=@post",
+                    new { post = e.Long("postId"), status = e.Type switch { "ApprovalGiven" => "given", "ApprovalDeclined" => "declined", _ => "expired" }, by = e.ActorId, at = e.OccurredAt, pos = e.Position });
                 break;
             case "RunFinished":
             case "RunFailed":

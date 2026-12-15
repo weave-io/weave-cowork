@@ -107,7 +107,8 @@ public static partial class Api
                 // a scheduled message that couldn't be sent, until its author dismisses it (decision 10)
                 notSent = SendWhatsDue.For(c, me).Where(s => s.State == "not-sent"),
                 // an automation's run that failed this week, for who answers for it and the project's leads (Automations: a view, not a post)
-                failedRuns = AutomationsApi.FailedRunsFor(c, me, now) });
+                failedRuns = AutomationsApi.FailedRunsFor(c, me, now),
+                approvals = AutomationsApi.ApprovalsFor(c, me) });
         });
         authed.MapGet("/requests", async (HttpContext ctx, Db db, ProjectionRunner runner) =>
         {
@@ -214,7 +215,7 @@ public static partial class Api
         var now = Db.Now();
         var reminders = Later.Reminders(c, me);
         // reminders that are due count; the next one's time lets the browser look again when it comes due
-        return new { channels = counts, mentions = mentions.Values.Sum(), mentionsIn = mentions, requests = Refusals.RequestsFor(c, me).Count, asks = Activity.AsksFor(c, me, now).Count,
+        return new { channels = counts, mentions = mentions.Values.Sum(), mentionsIn = mentions, requests = Refusals.RequestsFor(c, me).Count, asks = Activity.AsksFor(c, me, now).Count + AutomationsApi.ApprovalsFor(c, me).Count,
             reminders = reminders.Count(r => r.DueAt <= now), nextReminderAt = reminders.Where(r => r.DueAt > now).Select(r => (long?)r.DueAt).FirstOrDefault(),
             later = reminders.Count + c.ExecuteScalar<int>("SELECT COUNT(*) FROM saved_posts WHERE person_id=@me", new { me })
                 + c.ExecuteScalar<int>("SELECT COUNT(*) FROM scheduled_messages WHERE author_id=@me AND state='waiting'", new { me }),

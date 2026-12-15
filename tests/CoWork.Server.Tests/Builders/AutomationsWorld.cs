@@ -93,6 +93,26 @@ public sealed record AutomationsWorld(TestApp App, FakeCiIssuer Ci, Person Alex,
         return App.Sql().Query<(long N, string State)>("SELECT n, state FROM automation_runs WHERE automation_id=@automation ORDER BY n", new { automation }).ToDictionary(r => r.N, r => r.State);
     }
 
+    /// <summary>The digest Rosa wants: every day at <paramref name="at"/> (UTC), give fixer the week to write up, ask Rosa to approve, then post
+    /// fixer's answer in #general. Its runs start a thread in #checkout-app.</summary>
+    public object Digest(string at, object[]? steps = null, string name = "Friday digest") => new
+    {
+        name,
+        trigger = new { kind = "schedule", channelId = CheckoutAppChannel, days = new[] { 0, 1, 2, 3, 4, 5, 6 }, at, timeZone = "Etc/UTC" },
+        steps = steps ?? new object[]
+        {
+            new { kind = "giveWork", agentId = Fixer.AgentId, instruction = "Write up the week in Checkout app. Answer in the thread." },
+            new { kind = "approval", question = "Post fixer's digest in #general?", yes = "Post it", no = "Not this week" },
+            new { kind = "post", channelId = General, answerOf = 1 },
+        },
+        whoAnswers = new { kind = "person", personId = Rosa.Id },
+    };
+
+    public long General => App.Sql().ExecuteScalar<long>("SELECT id FROM channels WHERE name='general'");
+
+    /// <summary>The automations' clock goes round once (as its background loop does every few seconds): schedules tick, runs start and step.</summary>
+    public Task Work() => App.Services.GetRequiredService<AutomationRuns>().Work();
+
     public int RunCount(long automation) => App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM automation_runs WHERE automation_id=@automation", new { automation });
 
     public async ValueTask DisposeAsync() { await Fixer.DisposeAsync(); App.Dispose(); }

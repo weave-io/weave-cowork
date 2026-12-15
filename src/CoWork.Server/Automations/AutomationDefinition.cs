@@ -10,13 +10,17 @@ public record AutomationBody(string? Name, TriggerBody? Trigger, StepBody[]? Ste
 
 /// <summary>When: "a post in a channel of the project" (kind "post"), optionally by a given author, whose text contains some words, that isn't a
 /// reply in a thread.</summary>
-public record TriggerBody(string? Kind, long? ChannelId, AuthorBody? Author, string? Contains, bool? NotAReply, string? GroupBy = null, int? WindowMinutes = null);
+public record TriggerBody(string? Kind, long? ChannelId, AuthorBody? Author, string? Contains, bool? NotAReply, string? GroupBy = null, int? WindowMinutes = null,
+    int[]? Days = null, string? At = null, string? TimeZone = null);
 
 /// <summary>Who wrote the post: anyone, a person (by id) or a service (by id).</summary>
 public record AuthorBody(string? Kind, long? Id);
 
-/// <summary>Then: one command the run sends. "giveWork": give the trigger post's work to an agent, with an instruction.</summary>
-public record StepBody(string? Kind, long? AgentId, string? Instruction);
+/// <summary>Then: one command the run sends. "giveWork": give the trigger post's work to an agent, with an instruction. "approval": ask who
+/// answers <see cref="Question"/>, with the two answers' words. "post": post in <see cref="ChannelId"/> fixed <see cref="Text"/> as the automation,
+/// or (<see cref="AnswerOf"/>, a Give work step's number) that agent's last answer as the agent, via the automation.</summary>
+public record StepBody(string? Kind, long? AgentId, string? Instruction, string? Question = null, string? Yes = null, string? No = null,
+    long? ChannelId = null, string? Text = null, int? AnswerOf = null);
 
 /// <summary>Who answers its agents' asks: a named person ("person"), or the project's leads ("leads").</summary>
 public record WhoAnswersBody(string? Kind, long? PersonId);
@@ -41,9 +45,43 @@ public sealed record AutomationDefinition(Trigger Trigger, Step[] Steps, WhoAnsw
 /// <see cref="Contains"/> words its text must contain (any case), or null; <see cref="NotAReply"/>: only posts that start a conversation.
 /// <see cref="GroupBy"/>: what makes two posts the same work ("commit": the first commit-like word; "author"), or null; posts with the same key
 /// within <see cref="WindowMinutes"/> of the open run go to its thread.</summary>
-public sealed record Trigger(string Kind, long ChannelId, string Author, long? AuthorId, string? Contains, bool NotAReply, string? GroupBy = null, int WindowMinutes = Trigger.DefaultWindow)
+/// A schedule (<see cref="Kind"/> "schedule") is due on <see cref="Days"/> (0 Sunday … 6 Saturday) at <see cref="At"/> ("16:00") in
+/// <see cref="TimeZone"/> (an IANA zone; the server's own when null); its runs start a thread in <see cref="ChannelId"/>.</summary>
+public sealed record Trigger(string Kind, long ChannelId, string Author, long? AuthorId, string? Contains, bool NotAReply, string? GroupBy = null, int WindowMinutes = Trigger.DefaultWindow,
+    int[]? Days = null, string? At = null, string? TimeZone = null)
 {
     public const int DefaultWindow = 30;
+    public bool IsSchedule => Kind == "schedule";
+
+    /// <summary>The schedule's time zone: its own, or the server's.</summary>
+    public TimeZoneInfo Zone() => TimeZone is { } id && TimeZoneInfo.TryFindSystemTimeZoneById(id, out var z) ? z : TimeZoneInfo.Local;
+
+    /// <summary>The schedule's latest due time at or before <paramref name="now"/> and after <paramref name="after"/> (both Unix milliseconds),
+    /// or null when none fell between: what a clock that was away (the server down) runs once.</summary>
+    public long? LatestDue(long after, long now)
+    {
+        if (!IsSchedule || Days is not { Length: > 0 } days || !TimeOnly.TryParse(At, out var at)) return null;
+        var zone = Zone();
+        var local = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(now), zone);
+        for (var d = 0; d <= 7; d++)
+        {
+            var day = DateOnly.FromDateTime(local.Date).AddDays(-d);
+            if (!days.Contains((int)day.DayOfWeek)) continue;
+            var wall = day.ToDateTime(at);
+            var due = new DateTimeOffset(wall, zone.GetUtcOffset(wall)).ToUnixTimeMilliseconds();
+            if (due > now) continue;
+            return due > after ? due : null;
+        }
+        return null;
+    }
+
+    /// <summary>When the schedule is next due after <paramref name="now"/>, for the builder and the draft card.</summary>
+    public long? NextDue(long now)
+    {
+        for (var d = 1; d <= 8 * 24; d++)
+            if (LatestDue(now, now + d * 3_600_000L) is { } due) return due;
+        return null;
+    }
 
     /// <summary>Whether a post matches the trigger and its conditions. A post caused by a run (one an automation posted, or one a run's step
     /// made) never does: the loop guard, whatever the automation says.</summary>
@@ -54,7 +92,7 @@ public sealed record Trigger(string Kind, long ChannelId, string Author, long? A
     /// would have started a run, and didn't).</summary>
     public bool Fits(long channelId, long? threadId, string body, long? authorId, string? authorKind)
     {
-        if (channelId != ChannelId) return false;
+        if (IsSchedule || channelId != ChannelId) return false;
         if (NotAReply && threadId is not null) return false;
         if (Author != "anyone" && (authorId != AuthorId || authorKind != Author)) return false;
         return string.IsNullOrEmpty(Contains) || body.Contains(Contains, StringComparison.OrdinalIgnoreCase);
@@ -72,8 +110,11 @@ public sealed record Trigger(string Kind, long ChannelId, string Author, long? A
     };
 }
 
-/// <summary>A step: "giveWork" to <see cref="AgentId"/> with <see cref="Instruction"/>.</summary>
-public sealed record Step(string Kind, long? AgentId, string? Instruction);
+/// <summary>A step: "giveWork" to <see cref="AgentId"/> with <see cref="Instruction"/>; "approval" asking <see cref="Question"/> (answered
+/// <see cref="Yes"/> or <see cref="No"/>); "post" in <see cref="ChannelId"/>: <see cref="Text"/>, or the answer of the agent of Give work step
+/// <see cref="AnswerOf"/>.</summary>
+public sealed record Step(string Kind, long? AgentId, string? Instruction, string? Question = null, string? Yes = null, string? No = null,
+    long? ChannelId = null, string? Text = null, int? AnswerOf = null);
 
 /// <summary>"person" (<see cref="PersonId"/>) or "leads".</summary>
 public sealed record WhoAnswers(string Kind, long? PersonId);
