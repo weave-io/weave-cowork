@@ -275,7 +275,7 @@ model {
   cowork.conversation.activity -> cowork.conversation.threads.threadList 'unread replies'
   cowork.conversation.activity -> cowork.conversation.refusals 'private lines still waiting'
   cowork.conversation.files -> cowork.events 'FileUploaded'
-  cowork.conversation.dispatcher.pump -> cowork.conversation.files 'the files of the post it delivers (DeliverMessage.Files)'
+  cowork.runners.delivery.sendPrompt -> cowork.conversation.files 'the files of the post it sends (DeliverMessage.Files)'
   cowork.conversation.reactions -> cowork.identity.access 'may this person see the post?'
   cowork.conversation.reactions -> cowork.events 'ReactionAdded, ReactionRemoved'
   cowork.events.inlineProjections -> cowork.conversation.threads.threadProjection 'reactions on posts'
