@@ -64,6 +64,9 @@ model {
         kindRegistry = part 'Kind and viewer registry' {
           description 'canvas kinds and viewers by declaration: which kind draws a tab, which viewer shows which file type, its chip and words; frame kinds and package viewers (a package’s fileTypes) from the server’s declarations (canvas/registry.ts, canvas/builtins.ts, canvas/artifact-kind.ts, canvas/frame-kind.ts, canvases.ts)'
         }
+        followUi = part 'Presence and follow' {
+          description 'in the canvas host, for every kind: faces in the header (people circles, agents rounded squares), dots on the tabs, pills at the edges and ticks in the scrollbar for who is out of sight; follow (their tab and where they are in it, a frame and a bar in their colour, until you scroll, click, type or press Esc); "Bring everyone here" in the ⋯ menu, people only (presence.ts, components/canvas/CanvasFaces.vue, PresenceStage.vue)'
+        }
         nativeViews = part 'Native views' {
           description 'built-in kinds drawn in CoWork’s look: the artifact viewers for a page, document, image, table, data, PDF, else the download (components/canvas/viewers/*, components/artifacts/ArtifactView.vue)'
         }

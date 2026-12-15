@@ -231,8 +231,8 @@ jobs:
       - name: Build
         run: bun x vite build
 
-  # The canvas, end to end (tests/e2e/canvas.mjs, then canvas-packages.mjs, canvas-workspace.mjs and canvas-services.mjs, the Forge's forge-service
-  # against its stub forge): the server and a real runner built here, the web app built into the
+  # The canvas, end to end (tests/e2e/canvas.mjs, then canvas-packages.mjs, canvas-workspace.mjs, canvas-services.mjs (the Forge's forge-service
+  # against its stub forge) and presence.mjs (three people, presence and follow)): the server and a real runner built here, the web app built into the
   # server, Dex as the sign-in provider (in docker, with the config tests/live/lib.mjs writes), two people in Chromium,
   # and a scripted harness (tests/e2e/scripted_canvas_agent.py) that calls CoWork's tools for real. No model, no podman.
   # Its screenshots are uploaded with the server's and runner's logs, so a canvas pull request can use them.
@@ -309,6 +309,12 @@ jobs:
           SHOTS_DIR: ${{ runner.temp }}/canvas-shots/
         run: node tests/e2e/canvas-services.mjs
 
+      - name: Presence and follow end to end
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/playwright/node_modules/playwright/index.mjs
+          SHOTS_DIR: ${{ runner.temp }}/canvas-shots/
+        run: node tests/e2e/presence.mjs
+
       - name: Keep the screenshots and logs
         if: always()
         uses: actions/upload-artifact@v7
@@ -317,6 +323,7 @@ jobs:
           path: |
             ${{ runner.temp }}/canvas-shots/
             ~/.cache/cowork-e2e-canvas-*/*.log
+            ~/.cache/cowork-e2e-presence-*/*.log
           if-no-files-found: ignore
           retention-days: 14
 

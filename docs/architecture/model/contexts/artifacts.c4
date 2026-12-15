@@ -28,6 +28,11 @@ model {
         description 'per project: the built-in kinds, the packages that ship with CoWork unless a lead turned them off, and installed packages a lead turned on; a removed package is off everywhere (CanvasKinds in Canvas/CanvasKind.cs, project_canvas_packages)'
       }
 
+      presence = part 'Presence' {
+        #projection
+        description 'in memory, never recorded: who has which of a thread’s canvases open (its tab, kind:id), where they are in it (what the host or kind reports: a scroll window, later a caret) and whom they follow; sent only to those who see the thread, gone when they close the canvas or disconnect. Following someone and "bring everyone here" read it; nobody can look back at where someone was (Canvas/Presence.cs: CanvasPresence)'
+      }
+
       canvasPackages = part 'Canvas packages' {
         description 'canvas.json declarations and their files: those that ship with CoWork (Plan, Diagram), and those an admin installed, in canvas-package-{id}; read and checked in memory after each change (CanvasPackages in Canvas/FrameCanvas.cs, canvas_packages, CanvasPackageProjection.cs)'
         installPackage = part 'Install canvas package' {
@@ -172,6 +177,12 @@ model {
   cowork.web.canvas.kindRegistry -[contract]-> cowork.artifacts.canvasApi 'the kinds this server has' {
     technology 'HTTP GET /api/canvas-kinds'
   }
+  cowork.web.canvas.canvasHost -[contract]-> cowork.conversation.live.appHub 'presence' {
+    technology 'SignalR /hubs/app: Where(threadId, tab, position, following), Presence(threadId), FollowMe(threadId, on); server → browser: canvas-presence, follow-me'
+    description 'Every call checks that the person sees the thread (and that the tab is one of its canvases); a position is at most 4 KB. Presence goes to the thread’s channel group only; follow-me only to the people in the thread’s canvases.'
+  }
+  cowork.conversation.live.appHub -> cowork.artifacts.presence 'who is where, in memory'
+  cowork.web.canvas.followUi -> cowork.web.canvas.canvasHost 'which tab, where in it'
   cowork.conversation.live.realtime -> cowork.web.canvas.canvasHost 'canvas-updated: a new version for everyone who sees the thread; a canvas new for whoever started it opens for them'
   cowork.artifacts.canvasRegistry.frameKinds -> cowork.artifacts.origin.packageFiles 'a frame kind’s files'
   cowork.events.inlineProjections -> cowork.conversation.threads.threadProjection 'CanvasOpened, CanvasStateChanged, CanvasClosed: a canvas’s card in its thread'

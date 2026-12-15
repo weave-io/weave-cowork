@@ -1,22 +1,30 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { X, Maximize2, Minimize2, Link2, Check, ExternalLink, ChevronLeft, ArrowUp } from 'lucide-vue-next'
+import { X, Maximize2, Minimize2, Link2, Check, ExternalLink, ChevronLeft, ArrowUp, MoreHorizontal, Users } from 'lucide-vue-next'
 import { post } from '@/api'
 import { isPhone } from '@/layout'
-import { activeTab, canvas, closeCanvas, closeTab, tabKey } from '@/artifacts'
+import { activeTab, canvas, closeCanvas, closeTab, openInCanvas, tabKey } from '@/artifacts'
+import { memberById, store } from '@/store'
+import { avatarColor } from '@/avatarColors'
+import { toast } from '@/toast'
+import { bringEveryone, entryOf, follow, followingIn, loadPresence, othersOn, parseTab, presence, reportWhere, stopFollowing } from '@/presence'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { findCanvasKind, type CanvasTab } from '@/canvas'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { KindChip } from '@/components/ui/kind-chip'
 import { newClientId } from '../../sending'
 import { CANVAS_HOST } from './bridge'
+import CanvasFaces from './CanvasFaces.vue'
+import PresenceStage from './PresenceStage.vue'
 
 // The canvas host beside a thread's full view (mockup A), one for every canvas kind: a tab per open canvas (its identity is kind + id), its
 // version picker, full screen, its own page, copy link, close; and "Ask … to change this…", which posts the person's reply in the thread
 // quoting what they're looking at. The tab's canvas kind (@/canvas) gives its title, chip, body, its own buttons (an artifact's Download and
 // Redact) and what a reply quotes; a frame kind's view may put words in the ask box and mark its tab (./bridge). On a phone it fills the
-// screen, with a back button.
+// screen, with a back button. Presence and follow (writing together, slice 1) work the same on every kind: faces in the header, dots on the
+// tabs, and around the body (PresenceStage) pills, ticks, the follow bar and its frame; "Bring everyone here" is in the ⋯ menu.
 const props = defineProps<{ channelId: number; threadId: number }>()
 const router = useRouter()
 // a kind whose declaration hasn't arrived from the server yet draws nothing until it has
@@ -57,6 +65,39 @@ async function ask() {
   catch (e: any) { error.value = e?.message ?? 'Couldn\'t send it. Try again.' }
   finally { sending.value = false }
 }
+// ---- presence and follow ----
+const tabTitle = (key: string) => { const t = parseTab(key); return t ? tabName({ ...t, version: null }).title : '…' }
+const where = (key: string, label?: string) => label ?? `on ${tabTitle(key)}`
+const hereOn = (t: CanvasTab) => othersOn(props.threadId, tabKey(t), store.meId).flatMap(e => { const m = memberById(e.memberId); return m ? [m] : [] })
+const following = computed(() => followingIn(props.threadId))
+const bringing = computed(() => presence.bringing === props.threadId)
+watch(() => props.threadId, id => { void loadPresence(id); if (presence.following && presence.following.threadId !== id) stopFollowing() }, { immediate: true })
+onBeforeUnmount(() => {
+  reportWhere(props.threadId, null, null, null)
+  if (followingIn(props.threadId) != null) stopFollowing()
+  if (bringing.value) void bringEveryone(props.threadId, false)
+})
+function faceClicked(memberId: number) {
+  if (following.value === memberId) { stopFollowing(); toast(`Stopped following ${memberById(memberId)?.displayName.split(' ')[0] ?? 'them'}`); return }
+  if (bringing.value) void bringEveryone(props.threadId, false)
+  follow(props.threadId, memberId)
+}
+// following someone: their tab is yours, opened if you hadn't
+watch(() => following.value != null ? entryOf(props.threadId, following.value)?.tab ?? null : null, key => {
+  const t = key ? parseTab(key) : null
+  if (t && key !== canvas.active) openInCanvas(props.threadId, t.id, null, t.kind)
+}, { immediate: true })
+function pick(t: CanvasTab) {
+  const key = tabKey(t)
+  if (following.value != null && entryOf(props.threadId, following.value)?.tab !== key) { const id = following.value; stopFollowing(); toast(`Stopped following ${memberById(id)?.displayName.split(' ')[0] ?? 'them'}`) }
+  canvas.active = key
+}
+function bring() {
+  if (bringing.value) { void bringEveryone(props.threadId, false); toast('Stopped bringing everyone here'); return }
+  void bringEveryone(props.threadId, true)
+  toast('Everyone in these canvases now follows you. Each can stop at any time.')
+}
+
 function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && canvas.full) canvas.full = false }
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
@@ -71,9 +112,11 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
         :data-artifact="t.kind === 'artifact' ? t.id : undefined" :data-canvas="t.kind !== 'artifact' ? t.id : undefined" :title="attention[tabKey(t)]"
         class="-mb-px flex max-w-[240px] cursor-pointer items-center gap-1.5 rounded-t-[8px] border border-b-0 px-2.5 py-1.5 text-[12.5px] whitespace-nowrap"
         :class="tabKey(t) === canvas.active ? 'border-border bg-card-bg text-text' : 'border-transparent text-muted hover:text-text'"
-        @click="canvas.active = tabKey(t)" @keydown.enter="canvas.active = tabKey(t)">
+        @click="pick(t)" @keydown.enter="pick(t)">
         <KindChip :label="tabName(t).chip" /><span class="min-w-0 truncate">{{ tabName(t).title }}</span>
         <span v-if="tabName(t).waiting" class="size-2 shrink-0 rounded-full border-[1.5px] border-idle" :title="tabName(t).waiting" :aria-label="tabName(t).waiting" data-testid="canvas-tab-waiting" />
+        <span v-if="hereOn(t).length" class="flex items-center gap-0.5" data-testid="canvas-tab-here" :aria-label="`${hereOn(t).map(m => m.displayName).join(', ')} here`">
+          <i v-for="m in hereOn(t)" :key="m.id" class="size-1.5 shrink-0" :class="m.kind === 'agent' ? 'rounded-[2px]' : 'rounded-full'" :style="{ background: avatarColor(m.id) }" :title="m.displayName" /></span>
         <span v-if="attention[tabKey(t)]" class="size-1.5 shrink-0 rounded-full bg-accent" :aria-label="attention[tabKey(t)]" data-testid="canvas-tab-attention" />
         <button type="button" class="ml-0.5 grid size-4 cursor-pointer place-items-center rounded-[4px] border-0 bg-transparent p-0 text-muted opacity-70 hover:bg-text/8 hover:opacity-100" :aria-label="`Close ${tabName(t).title}`" data-testid="canvas-tab-close" @click.stop="closeTab(tabKey(t))"><X :size="12" /></button>
       </div>
@@ -88,6 +131,7 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
         <span v-if="view.offline" class="inline-flex items-center gap-1.5 whitespace-nowrap text-idle-text" data-testid="canvas-byline"><span class="size-2 shrink-0 rounded-full border-[1.5px] border-idle" aria-hidden="true" />{{ view.offline }}</span>
         <span v-else class="whitespace-nowrap" data-testid="canvas-byline">{{ view.byline ?? `by ${view.by}` }}</span>
         <span class="ml-auto flex items-center gap-1">
+          <CanvasFaces :thread-id="threadId" :tab="canvas.active" :where="where" @follow="faceClicked" />
           <Button v-if="!isPhone" variant="outline" size="toolbar" :aria-label="canvas.full ? 'Leave full screen' : 'Full screen'" :title="canvas.full ? 'Leave full screen' : 'Full screen'" data-testid="canvas-full" @click="canvas.full = !canvas.full">
             <Minimize2 v-if="canvas.full" :size="14" /><Maximize2 v-else :size="14" /></Button>
           <Button v-if="view.page" variant="outline" size="toolbar" aria-label="Open full view" title="Open full view: the artifact on its own page" data-testid="canvas-page" @click="page"><ExternalLink :size="14" /></Button>
@@ -97,10 +141,18 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
             <Button v-if="act.href" as="a" :href="act.href" variant="outline" size="toolbar" :aria-label="act.label" :title="act.label" :data-testid="act.testid"><component :is="act.icon" :size="14" /></Button>
             <Button v-else variant="outline" size="toolbar" :aria-label="act.label" :title="act.label" :data-testid="act.testid" @click="act.run?.()"><component :is="act.icon" :size="14" /></Button>
           </template>
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+              <Button variant="outline" size="toolbar" aria-label="More" title="More" data-testid="canvas-more"><MoreHorizontal :size="14" /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" class="min-w-[250px]">
+              <DropdownMenuItem data-testid="canvas-bring" @select="bring"><Users :size="14" />{{ bringing ? 'Stop bringing everyone here' : 'Bring everyone here' }}<small class="ml-auto text-[11.5px] text-muted">people only</small></DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button variant="outline" size="toolbar" aria-label="Close the canvas" title="Close" data-testid="canvas-close" @click="closeCanvas"><X :size="14" /></Button>
         </span>
       </div>
-      <div class="artifact-stage-bg min-h-0 flex-1 p-3"><component :is="view.body" :key="canvas.active ?? ''" v-bind="view.props" /></div>
+      <PresenceStage :thread-id="threadId" :tab="canvas.active" :where="where"><component :is="view.body" :key="canvas.active ?? ''" v-bind="view.props" /></PresenceStage>
       <form class="grid shrink-0 gap-1.5 border-t border-border px-3 py-2.5" @submit.prevent="ask">
         <!-- the refresh's slim composer, like the thread's: a pill with a neutral border, the accent only while typing, a round send -->
         <div class="flex min-h-11 items-center gap-2 rounded-composer border border-border-strong bg-card-bg py-[7px] pr-2 pl-4 transition-colors focus-within:border-accent/60">

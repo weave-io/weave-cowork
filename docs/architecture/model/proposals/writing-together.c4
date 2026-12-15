@@ -1,5 +1,5 @@
 // Decided with the user on 14 December 2026 (all eleven recommendations in mockups/cowork/writing-together-plan.html; the
-// prototype is mockups/cowork/writing-together.html). Nothing is built yet.
+// prototype is mockups/cowork/writing-together.html). Built so far: presence and follow (now in the model, contexts/artifacts.c4 and cowork.c4).
 // A diff changes nothing until it is applied: apply it part by part in the pull requests that build it.
 // Its board is docs/architecture/event-model/writing-together.html; the idea is ideas/writing-together/.
 // The words (document, source, presence, follow, suggestion, shared state) are settled in AGENTS.md. Event names below are proposed.
@@ -24,11 +24,6 @@ diff writingTogether 'Writing together: documents with presence and follow' {
 
   add {
     extend cowork.artifacts {
-      presence = part 'Presence' {
-        #proposed #projection
-        description 'in memory, never stored: who has which of a thread’s canvases open and where they are in it (what each kind reports: a caret and selection, a scroll position, a step), sent only to those who see the thread; gone when they close it or disconnect. Following someone and "bring everyone here" read it; nobody can look back at where someone was'
-      }
-
       documents = part 'Documents' {
         #proposed
         description 'the Document kind’s streams, canvas-{id} as for any canvas: its shared state, suggestions, named versions and its source'
@@ -83,10 +78,6 @@ diff writingTogether 'Writing together: documents with presence and follow' {
     }
 
     extend cowork.web.canvas {
-      followUi = part 'Presence and follow' {
-        #proposed
-        description 'in the canvas host, for every kind: faces in the header, dots on the tabs, pills at the edges, ticks in the scrollbar; follow (the followed member’s tab and position, until you scroll, click, type or press Esc); "Bring everyone here" (people only)'
-      }
       documentEditors = part 'Document editors' {
         #proposed
         description 'rich text (ProseMirror) and code (CodeMirror 6), each bound to the shared state with Yjs, showing others’ carets and selections in their colours, suggestions, and who wrote what'
@@ -104,11 +95,10 @@ diff writingTogether 'Writing together: documents with presence and follow' {
       }
     }
 
-    cowork.web.canvas.canvasHost -[contract]-> cowork.conversation.live.appHub 'presence and shared state (proposed)' {
-      technology 'SignalR /hubs/app: OpenCanvas(canvasId), Where(canvasId, position), Edit(canvasId, update), FollowMe(canvasId); server → browser: canvas-presence, canvas-update, follow-me'
-      description 'Every call checks that the person sees the thread. An update is a Yjs update, opaque to the hub; presence is sent only to those who see the thread.'
+    cowork.web.canvas.canvasHost -[contract]-> cowork.conversation.live.appHub 'shared state (proposed)' {
+      technology 'SignalR /hubs/app: OpenDocument(canvasId), Edit(canvasId, update); server → browser: canvas-update'
+      description 'Every call checks that the person sees the thread. An update is a Yjs update, relayed at once to the others who see the thread.'
     }
-    cowork.conversation.live.appHub -> cowork.artifacts.presence 'who is where'
     cowork.conversation.live.appHub -> cowork.artifacts.documents.editDocument 'Edit document, batched'
     cowork.artifacts.documents.editDocument -> cowork.artifacts.documents.sharedState 'merges, relays at once'
     cowork.artifacts.documents.editDocument -> cowork.events 'DocumentEdited, in canvas-{id}'
@@ -128,7 +118,6 @@ diff writingTogether 'Writing together: documents with presence and follow' {
     cowork.artifacts.documents.writeBack -> repoHost 'commits to the branch, naming every editor (Co-authored-by)'
     cowork.artifacts.documents.writeBack -> cowork.connections.access.standing 'may this project write there?'
     cowork.artifacts.canvasRegistry.builtinKinds.documentKind -> cowork.artifacts.documents.sharedState 'its state is shared'
-    cowork.web.canvas.followUi -> cowork.web.canvas.canvasHost 'which tab, where in it'
     cowork.web.canvas.documentEditors -> cowork.web.canvas.canvasHost 'Yjs updates and carets'
     cowork.web.canvas.kindRegistry -> cowork.web.canvas.documentEditors 'the Document kind, by file type'
     cowork.tools.docReadTool -> cowork.artifacts.documents.documentText 'reads'

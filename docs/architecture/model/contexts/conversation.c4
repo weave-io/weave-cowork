@@ -84,7 +84,7 @@ model {
       live = part 'Live updates' {
         description '/hubs/app: a connection hears a channel only if its person may see it'
         appHub = part 'App hub' {
-          description 'CatchUp, Subscribe, JoinVoice, LeaveVoice (Hubs.cs AppHub)'
+          description 'CatchUp, Subscribe, JoinVoice, LeaveVoice; Where, Presence, FollowMe for presence in a thread’s canvases (Hubs.cs AppHub)'
         }
         realtime = part 'Who may hear' {
           description "groups 'all' and 'ch:{id}' from Access.VisibleChannelIds (Realtime.cs)"
