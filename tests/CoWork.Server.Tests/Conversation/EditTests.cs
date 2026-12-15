@@ -187,4 +187,38 @@ public class EditTests
 
         await Wait.Until(async () => await Found() > 0, "search to find the edit's words");
     }
+
+    [Fact]
+    public async Task Edit_ThatMentionsAnAgentForTheFirstTime_GivesItTheWork()
+    {
+        await using var w = await PersonalAgentWorld.ReviewerInCheckoutApp();
+        var question = await Posts(w.Rosa, w.Channel, "how do refunds round?");
+
+        (await Edit(w.Rosa, question, "@reviewer how do refunds round?")).EnsureSuccessStatusCode();
+
+        Assert.Contains("@reviewer how do refunds round?", (await w.Reviewer.NextDelivery()).Text);
+    }
+
+    [Fact]
+    public async Task Edit_ThatMentionsAnAgentForTheFirstTime_OpensTheThreadOnThePost()
+    {
+        await using var w = await PersonalAgentWorld.ReviewerInCheckoutApp();
+        var question = await Posts(w.Rosa, w.Channel, "how do refunds round?");
+
+        (await Edit(w.Rosa, question, "@reviewer how do refunds round?")).EnsureSuccessStatusCode();
+
+        Assert.Equal(1, w.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM threads WHERE root_id=@question", new { question }));
+    }
+
+    [Fact]
+    public async Task Edit_ThatTakesAMentionAway_StopsNobody()
+    {
+        await using var w = await PersonalAgentWorld.ReviewerInCheckoutApp();
+        var asked = await Posts(w.Rosa, w.Channel, "@reviewer how do refunds round?");
+        await w.Reviewer.NextDelivery();
+
+        (await Edit(w.Rosa, asked, "how do refunds round?", tell: false)).EnsureSuccessStatusCode();
+
+        Assert.Equal(1, w.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM open_turns"));
+    }
 }
