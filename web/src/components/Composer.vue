@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ArrowUp, Clock } from 'lucide-vue-next'
+import { ArrowUp, Clock, Plus, FileText, X, Bold, Italic, Strikethrough, Code, SquareCode, Link, List, Type } from 'lucide-vue-next'
+import { upload } from '../api'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { later, schedule, sendLaterPresets, dueLabel } from '../later'
 import { toast } from '../toast'
@@ -12,7 +13,7 @@ import { sending } from '../sending'
 
 // channelId and threadId say which conversation this composer writes to: a message that didn't send comes back here to edit
 const props = defineProps<{ placeholder: string; busy?: boolean; channelId?: number | null; threadId?: number | null }>()
-const emit = defineEmits<{ send: [text: string] }>()
+const emit = defineEmits<{ send: [text: string, fileIds: string[]] }>()
 const text = ref('')
 const el = ref<HTMLTextAreaElement | null>(null)
 const pick = ref(0)
@@ -44,11 +45,45 @@ function onKey(e: KeyboardEvent) {
   if (options.value.length && e.key === 'ArrowDown') { e.preventDefault(); pick.value = (pick.value + 1) % options.value.length; return }
   if (options.value.length && e.key === 'ArrowUp') { e.preventDefault(); pick.value = (pick.value + options.value.length - 1) % options.value.length; return }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send() }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); wrap('**') }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'i') { e.preventDefault(); wrap('_') }
 }
 function send() {
   const t = text.value.trim()
-  if (!t) return
-  emit('send', t); text.value = ''
+  if (!t && !files.value.length) return
+  if (files.value.some(f => !f.id)) return                 // still uploading
+  emit('send', t, files.value.map(f => f.id!)); text.value = ''; files.value = []
+}
+// files (slice 10): uploaded into the channel as they're picked, sent with the message; an agent it goes to gets them in its workspace
+const files = ref<{ key: string; name: string; size: number; id: string | null; error: string | null }[]>([])
+const picker = ref<HTMLInputElement | null>(null)
+const sizeOf = (n: number) => n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
+async function pickFiles(e: Event) {
+  const list = Array.from((e.target as HTMLInputElement).files ?? []); (e.target as HTMLInputElement).value = ''
+  for (const f of list) {
+    const row = { key: Math.random().toString(36).slice(2), name: f.name, size: f.size, id: null as string | null, error: null as string | null }
+    files.value = [...files.value, row]
+    try { const r = await upload<{ id: string }>(`/channels/${props.channelId}/files`, f, f.name); files.value = files.value.map(x => x.key === row.key ? { ...x, id: r.id } : x) }
+    catch (err: any) { files.value = files.value.map(x => x.key === row.key ? { ...x, error: err?.message ?? "Couldn't upload it." } : x) }
+  }
+}
+const dropFile = (key: string) => { files.value = files.value.filter(f => f.key !== key) }
+const ready = computed(() => (text.value.trim() || files.value.length) && files.value.every(f => f.id))
+// formatting (slice 10): markdown around what's selected, from a row of buttons the Aa button shows
+const formatting = ref(false)
+function wrap(before: string, after = before, block = false) {
+  const t = el.value; if (!t) return
+  const [a, b] = [t.selectionStart, t.selectionEnd]
+  const picked = text.value.slice(a, b) || (block ? 'code' : 'text')
+  const open = block && a > 0 && text.value[a - 1] !== '\n' ? '\n' + before : before
+  text.value = text.value.slice(0, a) + open + picked + after + text.value.slice(b)
+  requestAnimationFrame(() => { t.focus(); t.setSelectionRange(a + open.length, a + open.length + picked.length) })
+}
+function listLine() {
+  const t = el.value; if (!t) return
+  const a = t.selectionStart, start = text.value.lastIndexOf('\n', a - 1) + 1
+  text.value = text.value.slice(0, start) + '- ' + text.value.slice(start)
+  requestAnimationFrame(() => { t.focus(); t.setSelectionRange(a + 2, a + 2) })
 }
 // Send later (slice 8): a mention in it gives the work when it's sent; only you see it until then
 const router = useRouter()
@@ -75,9 +110,30 @@ const sendAtCustom = () => { const at = new Date(custom.value).getTime(); if (at
       <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-[12.5px] font-medium text-accent-text" @click="router.push('/later?tab=scheduled')">See {{ waitingHere.length === 1 ? 'it' : 'them' }}</button>
     </div>
     <!-- the refresh's slim composer: a 44px pill that grows as you type, a neutral border tinted only while you type in it, a round send -->
-    <div class="flex min-h-11 items-end gap-2 rounded-composer border border-border-strong bg-card-bg py-[7px] pr-2 pl-4 transition-colors focus-within:border-accent/60" data-testid="composer-box">
+    <div class="rounded-composer border border-border-strong bg-card-bg transition-colors focus-within:border-accent/60" data-testid="composer-box">
+    <div v-if="formatting" class="flex flex-wrap gap-0.5 border-b border-border px-2 py-1" role="toolbar" aria-label="Formatting" data-testid="composer-formatting">
+      <Button variant="toolbar-icon" size="icon-sm" class="size-7" aria-label="Bold" title="Bold" @mousedown.prevent @click="wrap('**')"><Bold :size="14" /></Button>
+      <Button variant="toolbar-icon" size="icon-sm" class="size-7" aria-label="Italic" title="Italic" @mousedown.prevent @click="wrap('_')"><Italic :size="14" /></Button>
+      <Button variant="toolbar-icon" size="icon-sm" class="size-7" aria-label="Strikethrough" title="Strikethrough" @mousedown.prevent @click="wrap('~~')"><Strikethrough :size="14" /></Button>
+      <span class="mx-1 my-1.5 w-px bg-border" />
+      <Button variant="toolbar-icon" size="icon-sm" class="size-7" aria-label="Code" title="Code" @mousedown.prevent @click="wrap('`')"><Code :size="14" /></Button>
+      <Button variant="toolbar-icon" size="icon-sm" class="size-7" aria-label="Code block" title="Code block" @mousedown.prevent @click="wrap('```\n', '\n```', true)"><SquareCode :size="14" /></Button>
+      <Button variant="toolbar-icon" size="icon-sm" class="size-7" aria-label="Link" title="Link" @mousedown.prevent @click="wrap('[', '](https://)')"><Link :size="14" /></Button>
+      <Button variant="toolbar-icon" size="icon-sm" class="size-7" aria-label="List" title="List" @mousedown.prevent @click="listLine"><List :size="14" /></Button>
+    </div>
+    <div v-if="files.length" class="flex flex-wrap gap-1.5 px-2.5 pt-2" data-testid="composer-files">
+      <span v-for="f in files" :key="f.key" class="inline-flex max-w-full items-center gap-2 rounded-btn border border-border-strong px-2 py-1 text-[12.5px]" :data-file="f.name">
+        <span class="grid size-6 shrink-0 place-items-center rounded-[6px] bg-accent-dim text-accent-text"><FileText :size="13" aria-hidden="true" /></span>
+        <span class="grid min-w-0"><span class="truncate font-medium">{{ f.name }}</span><span class="text-[11.5px]" :class="f.error ? 'text-error-text' : 'text-muted'">{{ f.error ?? (f.id ? sizeOf(f.size) : 'Uploading…') }}</span></span>
+        <button type="button" class="grid size-5 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent text-muted hover:bg-text/7 hover:text-text" :aria-label="`Remove ${f.name}`" @click="dropFile(f.key)"><X :size="12" /></button>
+      </span>
+    </div>
+    <div class="flex min-h-11 items-end gap-2 py-[7px] pr-2 pl-2">
+      <input ref="picker" type="file" multiple class="hidden" data-testid="composer-file-input" @change="pickFiles" />
+      <Button v-if="channelId != null" variant="toolbar-icon" size="icon-sm" class="size-7 rounded-full" aria-label="Add a file" title="Add a file (25 MB at most)" data-testid="composer-attach" @click="picker?.click()"><Plus :size="15" /></Button>
       <textarea ref="el" v-model="text" rows="1" :placeholder="placeholder" aria-label="Message" data-testid="composer"
         class="max-h-40 min-h-[24px] flex-1 resize-none border-0 bg-transparent py-[3px] text-sm text-text outline-none placeholder:text-muted" style="field-sizing: content" @keydown="onKey" />
+      <Button variant="toolbar-icon" size="icon-sm" class="size-7 rounded-full max-sm:hidden" :class="formatting && 'text-text'" aria-label="Formatting" title="Formatting" :aria-pressed="formatting" data-testid="composer-format" @click="formatting = !formatting"><Type :size="14" /></Button>
       <DropdownMenu v-if="channelId != null">
         <DropdownMenuTrigger as-child>
           <Button variant="toolbar-icon" size="icon-sm" class="size-7 rounded-full" :disabled="!text.trim()" aria-label="Send later" title="Send later" data-testid="send-later"><Clock :size="14" /></Button>
@@ -93,7 +149,8 @@ const sendAtCustom = () => { const at = new Date(custom.value).getTime(); if (at
           <p class="m-0 px-2 pb-1.5 text-[12px] text-muted">A mention in it gives the work when it's sent. If the agent can't take it then, only you're told.</p>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button size="icon-sm" class="size-7 rounded-full" :disabled="!text.trim()" aria-label="Send" @click="send"><ArrowUp :size="15" /></Button>
+      <Button size="icon-sm" class="size-7 rounded-full" :disabled="!ready" aria-label="Send" @click="send"><ArrowUp :size="15" /></Button>
+    </div>
     </div>
     <slot name="under" />
   </div>

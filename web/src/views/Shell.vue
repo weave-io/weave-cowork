@@ -164,10 +164,10 @@ const closeT = () => router.push(`/c/${store.feed.channelId}`)
 const opened = (p: Post) => { if (p.hasThread && p.threadId == null && store.feed.channelId === p.channelId) openT(p.id) }
 
 // the composer is free at once: the message waits at the end of the channel until the server has it (sending.ts)
-async function send(text: string) {
+async function send(text: string, fileIds: string[] = []) {
   const ch = store.feed.channelId
   if (ch == null) return
-  const p = await sendMessage(ch, null, text)
+  const p = await sendMessage(ch, null, text, { fileIds })
   if (p) opened(p)
 }
 </script>

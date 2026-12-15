@@ -33,9 +33,9 @@ const t = computed(() => store.feed.thread)
 const channel = computed(() => store.channels.find(c => c.id === store.feed.channelId) ?? null)
 const toPost = () => { if (channel.value && t.value) router.push({ path: `/c/${channel.value.id}`, query: { post: String(t.value.rootId) } }) }
 // the reply waits at the end of the thread until the server has it (sending.ts)
-async function send(text: string) {
+async function send(text: string, fileIds: string[] = []) {
   if (!t.value || store.feed.channelId == null) return
-  await sendMessage(store.feed.channelId, t.value.rootId, text)
+  await sendMessage(store.feed.channelId, t.value.rootId, text, { fileIds })
 }
 
 // this thread's full view is on screen: the canvas may open here by itself (for whoever started it)
