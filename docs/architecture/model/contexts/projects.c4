@@ -89,7 +89,7 @@ model {
   cowork.events.inlineProjections -> cowork.projects.projectList 'project streams'
   cowork.projects.projectList.grants -> cowork.sandboxing.sandboxes 'StopAll() when an agent leaves'
   cowork.projects.pause -> cowork.sandboxing.sandboxes 'PauseProject()'
-  cowork.projects.pause -> cowork.conversation.dispatcher.pump 'resume: Pump()'
+  cowork.projects.pause -> cowork.runners.delivery.sendPrompt 'resume: SendPrompts()'
 
   cowork.web.projectScreens -[contract]-> cowork.projects.projectList.enablePackage 'canvases in a project' {
     technology 'HTTP GET /api/projects/{id}/canvases, PUT /api/projects/{id}/canvas-packages/{package} { enabled }'

@@ -124,7 +124,7 @@ public static partial class Api
             return Results.Ok(new { ok = true });
         });
 
-        authed.MapPost("/projects/{id:long}/resume", async (long id, HttpContext ctx, Db db, IEventStore store, Realtime rt, Dispatcher d) =>
+        authed.MapPost("/projects/{id:long}/resume", async (long id, HttpContext ctx, Db db, IEventStore store, Realtime rt, Dispatcher d, Delivery delivery) =>
         {
             var me = Me(ctx);
             List<long> agents;
@@ -137,7 +137,7 @@ public static partial class Api
                     JOIN channels ch ON ch.id=t.channel_id WHERE ch.project_id=@id", new { id }).ToList();
             }
             store.Append(new[] { new NewEvent($"project-{id}", "ProjectAgentsResumed", new { projectId = id }, me) });
-            foreach (var a in agents) await d.Pump(a);           // what waited goes out
+            foreach (var a in agents) await delivery.SendPrompts(a);           // what waited goes out
             await Threads(db, id, d);
             await rt.ToAll("bootstrap-changed");
             return Results.Ok(new { ok = true });

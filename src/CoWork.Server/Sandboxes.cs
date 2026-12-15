@@ -701,7 +701,7 @@ public sealed class Sandboxes
         var agent = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@agentId", new { agentId }).FirstOrDefault();
         if (agent is null || agent.Removed || !agent.IsTeamAgent) return Array.Empty<NewEvent>();
         var channelId = ctx.Scalar<long>("SELECT channel_id FROM threads WHERE root_id=@threadId", new { threadId });
-        var (project, where) = Dispatcher.WorkspaceOf(ctx, threadId, agent, forPool: true);
+        var (project, where) = Delivery.WorkspaceOf(ctx, threadId, agent, forPool: true);
         var id = row?.Id ?? ctx.NextId("sandboxes");
         var resume = row is not null && row.Starts > 0 && row.State is not ("deleted" or "lost");         // a deleted or lost workspace starts afresh
         var volumePool = resume ? row!.PoolId : null;
@@ -832,7 +832,7 @@ public sealed class Sandboxes
         {
             var agent = Q.Member(c, s.AgentId)!;
             var ctx = new ReadContext(c);
-            var (project, where) = Dispatcher.WorkspaceOf(ctx, s.ThreadId, agent, forPool: true);
+            var (project, where) = Delivery.WorkspaceOf(ctx, s.ThreadId, agent, forPool: true);
             var cmd = JsonSerializer.Deserialize<string[]>(agent.HarnessCommand ?? "[]") ?? Array.Empty<string>();
             spec = new SandboxSpec(Name(s.Id), s.ThreadId, s.AgentId, agent.Handle, project,
                 Template(c, agent, cmd),
@@ -931,7 +931,7 @@ public sealed class Sandboxes
                     case SandboxStates.Running when s.State is "starting" or "resuming":
                     {
                         pausedNow = s.ProjectId is { } sp && ctx.Scalar<long?>("SELECT paused_at FROM projects WHERE id=@sp", new { sp }) is not null;
-                        var (_, where) = Dispatcher.WorkspaceOf(ctx, s.ThreadId, ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@a", new { a = s.AgentId }).First(), forPool: true);
+                        var (_, where) = Delivery.WorkspaceOf(ctx, s.ThreadId, ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@a", new { a = s.AgentId }).First(), forPool: true);
                         var pool = ctx.Scalar<string>("SELECT name FROM pools WHERE id=@poolId", new { poolId });
                         return new[] { new NewEvent(stream, s.State == "resuming" ? "SandboxResumed" : "SandboxStarted", new
                         {

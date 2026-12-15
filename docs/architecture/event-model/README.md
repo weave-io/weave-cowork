@@ -6,7 +6,7 @@ and automations a flow has. The diff shows which parts and contracts change. Eac
 
 | Board | Flow | Planned change | State |
 |-------|------|----------------|-------|
-| [mention-becomes-a-task.html](mention-becomes-a-task.html) | Rosa mentions @researcher, to its first prompt and her reading the answer | `tasksFromMentions` | agreed 13 December 2026, not built |
+| [mention-becomes-a-task.html](mention-becomes-a-task.html) | Rosa mentions @researcher, to its first prompt and her reading the answer | `tasksFromMentions` (applied, removed) | built 15 December 2026 (#159, #167, #173, and the PR that applied it) |
 | [canvas-frame-kind.html](canvas-frame-kind.html) | A lead enables Plan, researcher opens a plan, Rosa ticks a step, researcher reads it | `pluggableCanvas` (applied, removed) | built 13 December 2026 (slices 2 and 3) |
 | [canvas-service-action.html](canvas-service-action.html) | researcher merges a pull request through a canvas service, after Alex allows it | `pluggableCanvas` (applied, removed) | built 14 December 2026 (slice 5) |
 | [canvas-workspace-kinds.html](canvas-workspace-kinds.html) | researcher opens Changes on its worktree and Preview of its dev server; Rosa and Sam see the diff follow its edits and use the running page; its runner stops | `pluggableCanvas` (slice 4) | built 13 December 2026 |

@@ -29,9 +29,6 @@ model {
         wrap = part "Say who's speaking" {
           description 'Wrap(): <cowork-message from=… >, with the artifact or canvas for a reply written under the canvas; when a prompt is sent; TurnStarted keeps it'
         }
-        pump = part 'Turn pump' {
-          description "Pump(): the oldest waiting prompt per idle thread, unless the project is paused; PromptOf() wraps the post a task took (or what an agent said in its turn); TurnStarted with the exact prompt, then Deliver"
-        }
         route = part 'Where it goes' {
           description "ConnectionFor(): a team agent's sandbox for that thread, else the agent's runner"
         }
@@ -59,10 +56,6 @@ model {
       threadCommands = part 'Open thread, Add to thread' {
         #command
         description 'ThreadCommands.cs, what an accepted task sends: ThreadStarted (post 42 now has a thread) and AgentJoinedThread (researcher takes part), two facts in thread-{root}, each once'
-      }
-
-      deliveries = part 'Deliveries' {
-        description "Prompts to send: what an agent's runner still has to be given, a query on the log (Deliveries.cs): replies a task took (TaskTookReply), and MessageDelivered from before tasks or from the system; also redaction"
       }
 
       threads = part 'Threads' {
@@ -236,18 +229,14 @@ model {
     description 'A reply in a thread with tasks, or the post that gave a task its work. Answered by TaskTookReply or ReplyNotTaken in task-{thread}-{agent}.'
   }
   cowork.conversation.threadCommands -> cowork.events 'ThreadStarted, AgentJoinedThread'
-  cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.pump 'then pumps'
-  cowork.conversation.dispatcher.pump -> cowork.conversation.deliveries 'the next waiting prompt'
-  cowork.conversation.dispatcher.pump -> cowork.conversation.dispatcher.wrap "says who's speaking"
-  cowork.conversation.dispatcher.pump -> cowork.conversation.dispatcher.route 'which connection?'
-  cowork.conversation.dispatcher.pump -> cowork.events 'TurnStarted, with the exact prompt'
+  cowork.conversation.dispatcher.onPost -> cowork.runners.delivery.sendPrompt 'then pumps'
   cowork.conversation.dispatcher.stream -> cowork.events 'AgentReplied, tool calls, TurnEnded'
   cowork.conversation.dispatcher.stream -> cowork.conversation.live.liveQueue 'text deltas'
   cowork.conversation.dispatcher.stream -> cowork.conversation.dispatcher.loopLimit 'at the end of a turn'
   cowork.conversation.dispatcher.loopLimit -> cowork.conversation.mentionPolicy 'what the agent said'
-  cowork.conversation.dispatcher.loopLimit -> cowork.conversation.dispatcher.pump 'then pumps'
+  cowork.conversation.dispatcher.loopLimit -> cowork.runners.delivery.sendPrompt 'then pumps'
   cowork.conversation.dispatcher.asks -> cowork.events 'PermissionRequested, granted, denied, EgressAllowed'
-  cowork.conversation.dispatcher.connections -> cowork.conversation.dispatcher.pump 'send what is queued'
+  cowork.conversation.dispatcher.connections -> cowork.runners.delivery.sendPrompt 'connected: send what is waiting'
   cowork.conversation.dispatcher.connections -> cowork.events 'RunnerConnected, TurnFailed, TurnInterrupted'
   cowork.conversation.dispatcher.connections -> cowork.conversation.live.realtime 'thread-updated, outside the ordered line'
   cowork.conversation.dispatcher.recovery -> cowork.events 'TurnInterrupted'
@@ -255,7 +244,7 @@ model {
   cowork.conversation.edits.editCommand -> cowork.events 'MessageEdited'
   cowork.conversation.edits.editCommand -> cowork.conversation.edits.tellAgents 'with tellAgents'
   cowork.conversation.edits.tellAgents -> cowork.events 'MessageDelivered (edit)'
-  cowork.conversation.edits.tellAgents -> cowork.conversation.dispatcher.pump 'then pumps'
+  cowork.conversation.edits.tellAgents -> cowork.runners.delivery.sendPrompt 'then pumps'
   cowork.conversation.edits.editCommand -> cowork.conversation.mentionPolicy 'an agent the edit mentions for the first time'
   cowork.conversation.edits.editHistory -> cowork.events 'reads MessagePosted, MessageEdited'
   cowork.conversation.pins -> cowork.events 'MessagePinned, MessageUnpinned'
@@ -268,7 +257,6 @@ model {
   cowork.conversation.reactions -> cowork.identity.access 'may this person see the post?'
   cowork.conversation.reactions -> cowork.events 'ReactionAdded, ReactionRemoved'
   cowork.events.inlineProjections -> cowork.conversation.threads.threadProjection 'reactions on posts'
-  cowork.conversation.deliveries -> cowork.events 'queries the log'
   cowork.events.inlineProjections -> cowork.conversation.threads.threadProjection 'thread and channel streams'
   cowork.events.asyncProjections -> cowork.conversation.search.searchIndex 'after commit'
   cowork.events.asyncProjections -> cowork.conversation.unread 'after commit'

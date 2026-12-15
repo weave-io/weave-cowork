@@ -6,7 +6,7 @@ model {
   // Conversation reaching into Projects and Agents
   cowork.conversation.edits.tellAgents -[crossing]-> cowork.agents.tasks.giveWork "calls Tasks.Refusal(): does the agent still take work from the post's author?"
   cowork.conversation.mentionPolicy -[crossing]-> cowork.agents.grantsView "Unreachable() calls WhoAgentsTakeWorkFrom.Grant(): is the agent in the channel's project? (MentionUnreachable's reason, project or channel)"
-  cowork.conversation.dispatcher.pump -[crossing]-> cowork.projects.projectList.folders 'reads workspaces, setup_command, paused_at'
+  cowork.runners.delivery.sendPrompt -[crossing]-> cowork.projects.projectList.folders 'reads workspaces, setup_command, paused_at'
   cowork.conversation.dispatcher.asks -[crossing]-> cowork.projects.projectList.roles 'Answerers() reads project_members for the leads'
   cowork.conversation.refusals -[crossing]-> cowork.projects.projectList.roles 'Refusals reads project_members for the leads it names, projects for their names'
   cowork.conversation.posts -[crossing]-> cowork.projects.projectList 'the channel_audience view joins project_members, project_agents'
@@ -27,7 +27,8 @@ model {
   cowork.agents.boundary -[crossing]-> cowork.projects.networkList 'reads project_network'
 
   // Sandboxing reaching into Conversation and Projects
-  cowork.sandboxing.sandboxes -[crossing]-> cowork.conversation.dispatcher 'calls Dispatcher.WorkspaceOf(), Answerers()'
+  cowork.sandboxing.sandboxes -[crossing]-> cowork.conversation.dispatcher 'calls Dispatcher.Answerers()'
+  cowork.sandboxing.sandboxes -[crossing]-> cowork.runners.delivery.sendPrompt 'calls Delivery.WorkspaceOf()'
   cowork.sandboxing.sandboxes -[crossing]-> cowork.projects.projectList.folders 'reads workspaces, setup_command, paused_at'
   cowork.sandboxing.sandboxes.cards -[crossing]-> cowork.conversation.threads.threadProjection 'SandboxProjection writes threads, posts for ThreadResolved, ThreadReopened'
   cowork.sandboxing.sandboxes.cards -[crossing]-> cowork.projects.budgets 'SandboxProjection writes project_network, budgets, the setup command and pause'
@@ -44,7 +45,6 @@ model {
   cowork.projects.projectList.enablePackage -[crossing]-> cowork.artifacts.canvasKinds 'calls CanvasPackages.Find(), CanvasKinds.Enabled() and the CanvasRegistry: is the package installed, is it on here now (ProjectCanvases.cs)'
 
   // Runners reaching into Conversation and Sandboxing (the Workspace view's server side)
-  cowork.runners.workspaceViews -[crossing]-> cowork.conversation.dispatcher.pump "calls Dispatcher.WorkspaceOf(): where the thread works, as a delivery says"
   cowork.runners.workspaceViews -[crossing]-> cowork.sandboxing.sandboxes "reads sandboxes, pools: who a team agent's workspace canvas waits for"
 
   // Connections reading Conversation's tables
@@ -52,7 +52,7 @@ model {
   cowork.connections.access.perTask -[crossing]-> cowork.conversation.threads.threadProjection "TaskAccessView reads posts: whom an ask waits for"
   cowork.connections.gitProxy -[crossing]-> cowork.conversation.threads.threadProjection "reads threads.slug: the thread's branch, the only one a push may update"
   cowork.sandboxing.sandboxes.scheduler -[crossing]-> cowork.connections.connectionList.reach "reads connections: the repository hosts a sandbox's git goes to through the git proxy"
-  cowork.conversation.dispatcher.pump -[crossing]-> cowork.connections.toolGateway "calls ToolGateway.ServersFor(): reads standing_tools, connections for a delivery's tool servers"
+  cowork.runners.delivery.sendPrompt -[crossing]-> cowork.connections.toolGateway "calls ToolGateway.ServersFor(): reads standing_tools, connections for a delivery's tool servers"
   cowork.connections.toolGateway.recordCall -[crossing]-> cowork.conversation.threads.threadProjection "OutsideToolCalled carries a post id: ThreadProjection inserts the row; the gateway reads threads, channels, open_turns for the task's channel, turn and who asked"
   cowork.projects.projectList.projectTools -[crossing]-> cowork.connections.access.standing "reads standing_tools (Connections' view) for the Tools card, and asks ConnectionReach what a tool connection reaches"
   cowork.connections.connectionList.connect -[crossing]-> cowork.projects.projectList "the Connections dialog's Used by projects reads projects and workspaces"

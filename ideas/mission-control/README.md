@@ -27,7 +27,7 @@ What exists today (facts from the code):
 - An agent's turns, tool calls, failures and runner connections (`ActivityProjection.cs`, the agent's Activity dialog).
 - `ThreadReopened` and `ThreadResolved` events, from which "redone" and "kept" can be read.
 - Agreed, not built: **tasks** from mentions, a state machine in Agents
-  (`docs/architecture/model/proposals/tasks-from-mentions.c4`). Mission control is a view over tasks, so it needs them.
+  (`docs/architecture/event-model/mention-becomes-a-task.html, built`). Mission control is a view over tasks, so it needs them.
 - Not there: any view across projects, a stop button for a turn, pausing one task or one agent, spend per agent or
   per person, agent caps, quality, guidance, per-agent policy, take over.
 
@@ -77,7 +77,7 @@ Mission control is **views**, plus a few **commands**. No new bounded context: A
 - **Who answers approves goes further.** GitHub's Agent HQ gates at the pull request, Linear sends questions back into
   the issue, and Slack Code adds no permission layer. CoWork routes each risky step to one named person with a fallback,
   and mission control lets **the same people** pause, take over and hand back.
-- Architecture: the task board and its commands extend `proposals/tasks-from-mentions.c4`. A planned change in
+- Architecture: the task board and its commands extend `docs/architecture/event-model/mention-becomes-a-task.html, built`. A planned change in
   `docs/architecture/model/proposals/` comes once the user agrees a direction.
 
 ## New words

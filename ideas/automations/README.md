@@ -57,7 +57,7 @@ thing, made without code, so the event model needs nothing new:
   per key; a repeat joins it). A schedule is a clock's tick coming in as a command; a webhook delivery is an outside
   system's message, recorded as `WebhookReceived` after its signature is checked.
 - **Then** is the commands it sends, one at a time, each decided by its own context as if a person had sent it:
-  `Give work` (Agents, from the agreed tasks design in `proposals/tasks-from-mentions.c4`), `Post` (Conversation),
+  `Give work` (Agents, from the agreed tasks design in `docs/architecture/event-model/mention-becomes-a-task.html, built`), `Post` (Conversation),
   `Ask for approval`, `Send webhook`. Give work checks the grant against the person the automation runs for, so a
   personal agent that takes work only from its owner can only be used by its owner's automations.
 - **A run** is a stream (`run-triage-41`): `RunStarted`, the commands, `StepDone`/`StepFailed`, `RunFinished`. Try

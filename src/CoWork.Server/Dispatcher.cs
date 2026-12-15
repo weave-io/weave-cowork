@@ -44,20 +44,25 @@ public sealed class Dispatcher
         public Timer? Timer; public bool Closed;
     }
 
-    private readonly ConnectionKinds _kinds;
+    private readonly Delivery _delivery;
 
     private sealed class InFlight { public long ThreadId { get; set; } public long ChannelId { get; set; } public string? Turn { get; set; } public long? Behalf { get; set; } public long? Cause { get; set; } }
 
     public Dispatcher(Db db, IEventStore store, Realtime rt, RunnerRegistry runners, IHubContext<RunnerHub> runnerHub, LiveQueue live, ThreadViews views,
-        SandboxRegistry sandboxConns, Sandboxes sandboxes, ConnectionKinds kinds)
+        SandboxRegistry sandboxConns, Sandboxes sandboxes, Delivery delivery)
     {
-        _kinds = kinds;
+        _delivery = delivery;
+        _delivery.NotSent += (threadId, agentId) => { if (_turns.TryRemove((threadId, agentId), out var st)) lock (st.Gate) Retire(st); };
         _db = db; _store = store; _rt = rt; _runners = runners; _runnerHub = runnerHub; _live = live; _views = views; _sandboxConns = sandboxConns; _sandboxes = sandboxes;
         _sandboxes.Lost += SandboxLost;
     }
 
     /// <summary>Where a message for this agent in this thread goes: a team agent's sandbox for that thread, else the agent's runner.</summary>
-    private string? ConnectionFor(MemberRow agent, long threadId) => agent.IsTeamAgent ? _sandboxConns.ConnectionOf(agent.Id, threadId) : _runners.ConnectionOf(agent.Id);
+    private string? ConnectionFor(MemberRow agent, long threadId) => ConnectionFor(agent, threadId, _runners, _sandboxConns);
+
+    /// <summary>Where it goes: the connection a message for this agent in this thread goes to.</summary>
+    internal static string? ConnectionFor(MemberRow agent, long threadId, RunnerRegistry runners, SandboxRegistry sandboxes) =>
+        agent.IsTeamAgent ? sandboxes.ConnectionOf(agent.Id, threadId) : runners.ConnectionOf(agent.Id);
 
     private static readonly Regex MentionRx = new(@"(?<![\w@])@([a-zA-Z0-9][a-zA-Z0-9_-]*)", RegexOptions.Compiled);
     private static string NewTurn() => "t-" + Guid.NewGuid().ToString("N")[..12];
@@ -153,7 +158,7 @@ public sealed class Dispatcher
             });
         }
         finally { _lock.Release(); }
-        if (given.Accepted) await Pump(agentId);
+        if (given.Accepted) await _delivery.SendPrompts(agentId);
         return given;
     }
 
@@ -217,7 +222,7 @@ public sealed class Dispatcher
             });
         }
         finally { _lock.Release(); }
-        foreach (var a in toPump.Distinct()) await Pump(a);
+        foreach (var a in toPump.Distinct()) await _delivery.SendPrompts(a);
         return elsewhere ? null : postId;
     }
 
@@ -280,7 +285,7 @@ public sealed class Dispatcher
             });
         }
         finally { _lock.Release(); }
-        foreach (var a in toPump.Distinct()) await Pump(a);
+        foreach (var a in toPump.Distinct()) await _delivery.SendPrompts(a);
         return error;
     }
 
@@ -288,115 +293,6 @@ public sealed class Dispatcher
     private static IEnumerable<long> AgentsGiven(IDecisionContext ctx, long root, long postId) =>
         ctx.Query<long>(@"SELECT DISTINCT json_extract(data,'$.agentId') FROM events WHERE json_extract(data,'$.postId')=@postId
             AND ((stream_id=@s AND type='MessageDelivered') OR (type='TaskTookReply' AND json_extract(data,'$.threadId')=@root))", new { s = $"thread-{root}", root, postId });
-
-    /// <summary>Sends each agent's next queued delivery per thread, if the runner is connected and that thread's agent is idle.</summary>
-    public async Task Pump(long agentId)
-    {
-        List<(long Thread, long? Behalf)> pendingSandboxes = new();
-        await _lock.WaitAsync();
-        try
-        {
-            bool teamAgent;
-            using (var c = _db.Open()) teamAgent = c.ExecuteScalar<string?>("SELECT placement FROM agents WHERE member_id=@agentId", new { agentId }) == "pool";
-            if (!teamAgent && _runners.ConnectionOf(agentId) is null) return;
-            var sends = new List<(Deliveries.Row Row, string Turn, DeliverMessage Msg, string Conn)>();
-            var needSandbox = new List<(long Thread, long? Behalf)>();
-            var stored = _store.Append(ctx =>
-            {
-                sends.Clear(); needSandbox.Clear();
-                var agent = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@agentId", new { agentId }).FirstOrDefault();
-                if (agent is null || agent.Removed) return Array.Empty<NewEvent>();
-                var record = ctx.Scalar<int>("SELECT record_tool_output FROM agents WHERE member_id=@agentId", new { agentId }) == 1;
-                var evs = new List<NewEvent>();
-                // the runner catches up from its position: what is queued after it, the oldest per thread, in threads where this agent is idle
-                var busy = ctx.Query<long>("SELECT thread_id FROM open_turns WHERE agent_id=@agentId", new { agentId }).ToHashSet();
-                // Pause all agents: a paused project's messages wait until its agents are resumed
-                busy.UnionWith(ctx.Query<long>(@"SELECT t.root_id FROM threads t JOIN channels c ON c.id=t.channel_id JOIN projects p ON p.id=c.project_id WHERE p.paused_at IS NOT NULL"));
-                var seen = new HashSet<long>();
-                foreach (var r in ctx.Query<Deliveries.Row>(Deliveries.Queued, new { agentId }))
-                {
-                    if (!seen.Add(r.ThreadId) || busy.Contains(r.ThreadId)) continue;
-                    var to = ConnectionFor(agent, r.ThreadId);
-                    if (to is null) { if (agent.IsTeamAgent) needSandbox.Add((r.ThreadId, r.Behalf)); continue; }      // a team agent's thread with no sandbox connected: ask for one
-                    var turn = r.Turn ?? NewTurn();
-                    var host = agent.IsTeamAgent ? ctx.Scalar<string?>("SELECT p.name FROM sandboxes s JOIN pools p ON p.id=s.pool_id WHERE s.thread_id=@t AND s.agent_id=@agentId", new { t = r.ThreadId, agentId }) : agent.RunnerHost;
-                    // Send prompt: the reply wrapped with who's speaking, and TurnStarted records exactly what the agent was sent
-                    var (prompt, about) = PromptOf(ctx, r, agent);
-                    evs.Add(new NewEvent($"thread-{r.ThreadId}", "TurnStarted", about.Length > 1
-                        ? new { agentId, deliveryId = r.Position, host, prompt, postIds = about }
-                        : new { agentId, deliveryId = r.Position, host, prompt, postId = about.FirstOrDefault() }, agentId, r.Behalf, turn, r.Position));
-                    var (project, where) = WorkspaceOf(ctx, r.ThreadId, agent, forPool: agent.IsTeamAgent);
-                    var setup = agent.IsTeamAgent && project is { } sp ? ctx.Scalar<string?>("SELECT setup_command FROM projects WHERE id=@sp", new { sp }) : null;
-                    // a team agent's outside tools: each tool connection its project has, through the tool gateway (Connections)
-                    var tools = agent.IsTeamAgent && project is { } tp ? ToolGateway.ServersFor(ctx, tp, _kinds) : null;
-                    sends.Add((r, turn, new DeliverMessage(r.Position, r.ThreadId, agentId, agent.Handle, agent.Instructions ?? "",
-                        JsonSerializer.Deserialize<string[]>(agent.HarnessCommand!)!, agent.AgentFolder ?? "", prompt, record, project, where, string.IsNullOrWhiteSpace(setup) ? null : setup, tools), to));
-                }
-                return evs;
-            });
-            for (var i = 0; i < sends.Count; i++)
-            {
-                var (r, turn, msg, conn) = sends[i];
-                long channelId;
-                using (var c = _db.Open()) channelId = c.ExecuteScalar<long>("SELECT channel_id FROM threads WHERE root_id=@t", new { t = r.ThreadId });
-                _turns[(r.ThreadId, agentId)] = new TurnState { ThreadId = r.ThreadId, AgentId = agentId, ChannelId = channelId, Turn = turn, Behalf = r.Behalf, StartedAt = stored[i].Position };
-                try { await _runnerHub.Clients.Client(conn).SendAsync("Deliver", msg); }
-                catch
-                {
-                    _turns.TryRemove((r.ThreadId, agentId), out _);
-                    _store.Append(new[] { new NewEvent($"thread-{r.ThreadId}", "TurnInterrupted", new { agentId, requeued = true, reason = "the runner couldn't be reached" }, agentId, r.Behalf, turn, stored[i].Position) });
-                }
-            }
-            pendingSandboxes = needSandbox.ToList();
-        }
-        finally { _lock.Release(); }
-        foreach (var (thread, behalf) in pendingSandboxes) await _sandboxes.Ensure(thread, agentId, behalf);
-    }
-
-    /// <summary>The prompt a waiting reply becomes, and the posts it is about: the text stored with a MessageDelivered, or else the post a task took
-    /// (a person's, wrapped with its author, and the artifact or canvas it quotes) or everything an agent said in its turn, wrapped with that agent.
-    /// Read when it's sent, so an edit or a redaction before then is what the agent sees.</summary>
-    private static (string Text, long[] PostIds) PromptOf(IDecisionContext ctx, Deliveries.Row r, MemberRow agent)
-    {
-        if (r.Text is { } stored) return (stored, r.PostId is { } p ? new[] { p } : Array.Empty<long>());
-        var channel = ctx.Scalar<string>("SELECT c.name FROM channels c JOIN threads t ON t.channel_id=c.id WHERE t.root_id=@t", new { t = r.ThreadId }) ?? "";
-        if (r.ByAgent is { } by)
-        {
-            var speaker = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@by", new { by }).First();
-            var said = ctx.Query<(long Id, string Body)>(@"SELECT p.id, p.body FROM posts p WHERE p.thread_id=@t AND p.author_id=@by AND p.kind='text'
-                AND p.id IN (SELECT json_extract(data,'$.postId') FROM events WHERE stream_id=@s AND type='AgentReplied' AND correlation=@turn) ORDER BY p.id",
-                new { t = r.ThreadId, by, s = $"thread-{r.ThreadId}", turn = r.SaidIn }).ToList();
-            return (Wrap(speaker.Handle, speaker.DisplayName, false, channel, r.ThreadId, string.Concat(said.Select(x => x.Body))), said.Select(x => x.Id).ToArray());
-        }
-        var post = ctx.Query<PostRow>("SELECT * FROM posts WHERE id=@id", new { id = r.PostId }).First();
-        // its author may be a person, an agent or a service (a CI job's post an automation gave work on): a service has a row in members only
-        var author = ctx.Query<(string Handle, string DisplayName)>("SELECT handle, display_name FROM members WHERE id=@a", new { a = post.AuthorId }).First();
-        return (Wrap(author.Handle, author.DisplayName, agent.OwnerId == post.AuthorId, channel, r.ThreadId, post.Body, QuoteOf(post.Meta)), new[] { post.Id });
-    }
-
-    /// <summary>The artifact or canvas a post quotes (a reply written under the canvas), from its meta.</summary>
-    private static Quote? QuoteOf(string? meta)
-    {
-        if (meta is null || JsonNode.Parse(meta)?["quote"] is not JsonObject q) return null;
-        return (long?)q["canvasId"] is { } canvas
-            ? new Quote(null, (int?)q["version"] ?? 0, (string?)q["title"] ?? "", null, canvas, (string?)q["kind"])
-            : new Quote((long?)q["artifactId"], (int?)q["version"] ?? 0, (string?)q["title"] ?? "", (string?)q["path"]);
-    }
-
-    /// <summary>Where a thread works: outside a project, the agent's own folder (null, null); inside one, the project's first workspace this agent
-    /// can reach (a repository anywhere, a folder only on its own machine), or none, with the thread's own branch.</summary>
-    internal static (long? Project, ThreadWorkspace? Where) WorkspaceOf(IDecisionContext ctx, long threadId, MemberRow agent, bool forPool = false)
-    {
-        var t = ctx.Query<(long ChannelId, string? Slug)>("SELECT channel_id, slug FROM threads WHERE root_id=@threadId", new { threadId }).FirstOrDefault();
-        var project = ctx.Scalar<long?>("SELECT project_id FROM channels WHERE id=@ch", new { ch = t.ChannelId });
-        if (project is null) return (null, null);
-        var slug = t.Slug ?? Projects.Slug(ctx.Scalar<string>("SELECT body FROM posts WHERE id=@threadId", new { threadId }) ?? "", threadId);
-        var ws = Projects.FolderFor(ctx.Query<ProjectFolderRow>("SELECT * FROM workspaces WHERE project_id=@project ORDER BY id", new { project }), forPool ? null : agent.RunnerHost);   // a pool's sandboxes reach repositories, not folders on someone's machine
-        var branch = Projects.Branch(slug);
-        return (project, ws is null
-            ? new ThreadWorkspace(null, "none", "none", null, null, null, branch)
-            : new ThreadWorkspace(ws.Id, ws.Name, ws.Kind, ws.Url, ws.Branch, ws.Path, branch));
-    }
 
     public async Task RunnerConnected(long agentId, string conn, string? host, string tokenHash, RunnerVersion? version = null)
     {
@@ -415,7 +311,7 @@ public sealed class Dispatcher
         }
         await _rt.ToAll("bootstrap-changed");
         await BroadcastAgentThreads(agentId);
-        await Pump(agentId);
+        await _delivery.SendPrompts(agentId);
     }
 
     bool StillOpens(long agentId, string tokenHash)
@@ -440,7 +336,7 @@ public sealed class Dispatcher
         _sandboxConns.Returned(sandboxId);
         _sandboxConns.Set(agentId, threadId, new SandboxRegistry.Entry(context.ConnectionId, sandboxId, context));
         await BroadcastThread(threadId);
-        await Pump(agentId);
+        await _delivery.SendPrompts(agentId);
     }
 
     /// <summary>The runner inside a sandbox dropped. Its pool may be going away (the turn then waits for the pool, decision 2 of
@@ -515,7 +411,7 @@ public sealed class Dispatcher
             if (st is not null) { Retire(st); _turns.TryRemove((threadId, agentId), out _); }
         }
         await BroadcastThread(threadId);
-        if (requeued) await Pump(agentId);
+        if (requeued) await _delivery.SendPrompts(agentId);
     }
 
     /// <summary>An agent went online or offline: every thread it's in shows its new status.</summary>
@@ -761,7 +657,7 @@ public sealed class Dispatcher
                     Retire(st); _turns.TryRemove(new KeyValuePair<(long, long), TurnState>((e.ThreadId, agentId), st));
                 }
                 await RouteAgentMentions(e.ThreadId, agentId, st.ChannelId, said, st.Behalf, endedAt, st.Turn);
-                await Pump(agentId);
+                await _delivery.SendPrompts(agentId);
                 break;
         }
         return true;
@@ -815,7 +711,7 @@ public sealed class Dispatcher
             });
         }
         finally { _lock.Release(); }
-        foreach (var a in pump) await Pump(a);
+        foreach (var a in pump) await _delivery.SendPrompts(a);
     }
 
     /// <summary>The runner asks permission during the agent's open turn; only whoever answers gets buttons (the client decides what to show from
@@ -915,7 +811,7 @@ public sealed class Dispatcher
         if (about is not null) return (true, null);
         if (egress is not null)
         {
-            if (scope is not null && sandboxId is { } sb) { await _sandboxes.AllowEgress(sb, egress, scope == "once"); await Pump(agentId); }
+            if (scope is not null && sandboxId is { } sb) { await _sandboxes.AllowEgress(sb, egress, scope == "once"); await _delivery.SendPrompts(agentId); }
             return (true, null);
         }
         string? conn;

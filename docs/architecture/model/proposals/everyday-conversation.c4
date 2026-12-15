@@ -77,7 +77,7 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
       person -> cowork.web.conversationScreens 'Rosa saves the edit'
       cowork.web.conversationScreens -> cowork.conversation.edits.editCommand 'PUT /api/posts/{id}'
       cowork.conversation.edits.editCommand -> cowork.events 'MessageEdited, tell: yes'
-      cowork.conversation.edits.tellAgents -> cowork.conversation.dispatcher.pump 'the new text, marked as an edit'
+      cowork.conversation.edits.tellAgents -> cowork.runners.delivery.sendPrompt 'the new text, marked as an edit'
     }
     dynamic view scheduledSends {
       title 'A scheduled message is sent (proposed)'
@@ -102,6 +102,6 @@ views {
       cowork.identity.status,
       cowork.tools.remindTool,
       cowork.conversation.dispatcher.onPost,
-      cowork.conversation.dispatcher.pump
+      cowork.runners.delivery.sendPrompt
   }
 }

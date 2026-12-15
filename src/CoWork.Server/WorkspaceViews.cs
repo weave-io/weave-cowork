@@ -77,7 +77,7 @@ public sealed class WorkspaceViews
         var agent = c.QueryFirstOrDefault<MemberRow>(Q.MemberSelect + " WHERE m.id=@agentId", new { agentId });
         if (agent is null || agent.Removed) return null;
         var conn = agent.IsTeamAgent ? _sandboxes.ConnectionOf(agentId, threadId) : _runners.ConnectionOf(agentId);
-        var (project, where) = Dispatcher.WorkspaceOf(new ReadOnlyDecision(c), threadId, agent, forPool: agent.IsTeamAgent);
+        var (project, where) = Delivery.WorkspaceOf(new ReadOnlyDecision(c), threadId, agent, forPool: agent.IsTeamAgent);
         return new Where(conn, WaitingWords(c, agent, threadId), new ReadWorkspaceChanges(threadId, project, where, agent.AgentFolder, where?.BaseBranch));
     }
 

@@ -61,9 +61,9 @@
 <main>
 
 <header style="display:grid;gap:10px">
-  <span class="eyebrow">Event model · agreed 13 December 2026 · not built yet</span>
+  <span class="eyebrow">Event model · agreed 13 December 2026 · built 15 December 2026 (#159, #167, #173 and the PR that applied the rest to the model)</span>
   <h1>A mention becomes a task</h1>
-  <p class="lede">Rosa mentions @researcher in #checkout-app, through to researcher's first prompt and Rosa reading its answer. Time runs left to right. Screens and automations are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same change in the architecture model is <code>proposals/tasks-from-mentions.c4</code>.</p>
+  <p class="lede">Rosa mentions @researcher in #checkout-app, through to researcher's first prompt and Rosa reading its answer. Time runs left to right. Screens and automations are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same change in the architecture model was <code>proposals/tasks-from-mentions.c4</code>, now applied: its flows are in <code>views.c4</code> (A mention becomes a task, A mention the agent refuses, A later reply in the thread, and the static view Tasks: who decides what).</p>
 </header>
 
 <section>
@@ -92,7 +92,8 @@
   <h3>Notes</h3>
   <ul>
     <li><b>Inline is an optimisation.</b> The mention policy, Give work, Open thread and Take reply can run in the post's own transaction, so Rosa's post, the task and the thread are one commit, as today. Send prompt stays on its own: it waits on a runner anyway.</li>
-    <li><b>Names.</b> The new event names (TaskAccepted, TaskTookReply, ReplyNotTaken) are proposed. Stored names never change: stored <code>MessageDelivered</code> events are read as TaskTookReply followed by a waiting prompt, and <code>WorkRefused</code> and <code>MentionUnreachable</code> keep their names.</li>
+    <li><b>Names.</b> TaskAccepted, TaskTookReply and ReplyNotTaken are written in <code>task-{thread}-{agent}</code>. Stored names never change: stored <code>MessageDelivered</code> events are read as replies taken and waiting (Prompts to send reads both), and <code>WorkRefused</code> (now with a <code>reason</code>, which can be runner) and <code>MentionUnreachable</code> keep their names. <code>MessageDelivered</code> is still written for what isn't a post: system notes and edit notices.</li>
+    <li><b>As built.</b> "Not in the project" stays a reason of MentionUnreachable, as before: an agent its owner brought into a project's channel by hand takes work there. Private lines and requests read the WorkRefused events themselves, which are the task's. Offered never outlives the append, so Task states never stores it. Give work is also <code>Dispatcher.GiveWork(post, agent, for, cause)</code>, for automations.</li>
     <li><b>Not decided here:</b> a queue of tasks that agents take, labels and dependencies. Those are <code>ideas/tasks</code>.</li>
   </ul>
 </section>

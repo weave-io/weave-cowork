@@ -308,17 +308,17 @@ views {
     cowork.conversation.dispatcher.onPost -> cowork.conversation.mentionPolicy 'a reply in a thread with a task'
     cowork.conversation.mentionPolicy -> cowork.agents.tasks.takeReply 'Take reply'
     cowork.agents.tasks.takeReply -> cowork.events 'TaskTookReply'
-    cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.pump 'then pumps'
-    cowork.conversation.dispatcher.pump -> cowork.sandboxing.sandboxes.scheduler 'no sandbox yet: Ensure()'
+    cowork.conversation.dispatcher.onPost -> cowork.runners.delivery.sendPrompt 'then pumps'
+    cowork.runners.delivery.sendPrompt -> cowork.sandboxing.sandboxes.scheduler 'no sandbox yet: Ensure()'
     cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.pools.poolHub 'CreateSandbox'
     cowork.sandboxing.pools.poolHub -> cowork.sandboxing.poolProcess.poolLink 'over the pool protocol'
     cowork.sandboxing.poolProcess.poolLink -> cowork.sandboxing.poolProcess.startSandbox 'volume, copy onto the branch, podman run'
     cowork.sandboxing.poolProcess.startSandbox -> cowork.runners.runner 'cowork-runner sandbox, no token inside'
     cowork.runners.runner -> cowork.runners.runnerHub 'connects through server.sock, which adds the thread token'
     cowork.runners.runnerHub -> cowork.conversation.dispatcher.connections 'sandbox connected'
-    cowork.conversation.dispatcher.connections -> cowork.conversation.dispatcher.pump 'send what is waiting'
-    cowork.conversation.dispatcher.pump -> cowork.conversation.dispatcher.wrap '<cowork-message from="@rosa" …>'
-    cowork.conversation.dispatcher.pump -> cowork.runners.runnerHub 'Deliver'
+    cowork.conversation.dispatcher.connections -> cowork.runners.delivery.sendPrompt 'send what is waiting'
+    cowork.runners.delivery.sendPrompt -> cowork.conversation.dispatcher.wrap '<cowork-message from="@rosa" …>'
+    cowork.runners.delivery.sendPrompt -> cowork.runners.runnerHub 'Deliver'
     cowork.runners.runnerHub -> cowork.runners.runner 'DeliverMessage'
     cowork.runners.runner -> cowork.runners.adapter 'a prompt'
     cowork.runners.adapter -> harness 'session/prompt'
@@ -342,9 +342,9 @@ views {
     cowork.conversation.mentionPolicy -> cowork.agents.tasks.giveWork 'Give work'
     cowork.agents.tasks.giveWork -> cowork.agents.grantsView 'does it take work from Rosa? yes'
     cowork.agents.tasks.giveWork -> cowork.events 'TaskAccepted; the thread opens; TaskTookReply'
-    cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.pump 'then pumps'
-    cowork.conversation.dispatcher.pump -> cowork.conversation.dispatcher.route "Alex's runner is connected"
-    cowork.conversation.dispatcher.pump -> cowork.runners.runnerHub 'Deliver'
+    cowork.conversation.dispatcher.onPost -> cowork.runners.delivery.sendPrompt 'then pumps'
+    cowork.runners.delivery.sendPrompt -> cowork.conversation.dispatcher.route "Alex's runner is connected"
+    cowork.runners.delivery.sendPrompt -> cowork.runners.runnerHub 'Deliver'
     cowork.runners.runnerHub -> cowork.runners.runner 'DeliverMessage'
     cowork.runners.runner -> cowork.runners.adapter 'a prompt'
     cowork.runners.adapter -> cowork.runners.workspaces 'a worktree on cowork/<slug>'
@@ -566,7 +566,7 @@ views {
   dynamic view teamAgentOnClaudeCode {
     title 'A reply to a team agent on Claude Code'
     description 'reviewer runs Claude Code with Lumen Labs’ Anthropic key; Rosa asks it in #checkout-app.'
-    cowork.conversation.dispatcher.pump -> cowork.sandboxing.sandboxes.scheduler 'no sandbox yet: Ensure()'
+    cowork.runners.delivery.sendPrompt -> cowork.sandboxing.sandboxes.scheduler 'no sandbox yet: Ensure()'
     cowork.sandboxing.sandboxes.scheduler -> cowork.agents.harnessProfiles 'claude-code: cowork-sandbox-claude-code:2.1.341, Anthropic messages'
     cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.pools.poolHub 'CreateSandbox, its template names the profile'
     cowork.sandboxing.pools.poolHub -> cowork.sandboxing.poolProcess.poolLink 'over the pool protocol'
@@ -600,6 +600,78 @@ views {
       cowork.sandboxing.sandboxes.scheduler,
       harness,
       modelProvider,
+      cowork.events.inlineProjections
+  }
+
+  // Tasks from mentions (docs/architecture/event-model/mention-becomes-a-task.html), built 15 December 2026
+  dynamic view mentionBecomesTask {
+    title 'A mention becomes a task'
+    description 'Rosa mentions @researcher in #checkout-app, and researcher takes work from anyone in the project.'
+    person -> cowork.web.conversationScreens 'Rosa mentions @researcher'
+    cowork.web.conversationScreens -> cowork.conversation.posts.postsApi 'POST /api/channels/{id}/posts'
+    cowork.conversation.posts.postsApi -> cowork.conversation.dispatcher.onPost 'Post()'
+    cowork.conversation.dispatcher.onPost -> cowork.events 'MessagePosted'
+    cowork.events.inlineProjections -> cowork.conversation.mentionPolicy 'a mention of researcher'
+    cowork.conversation.mentionPolicy -> cowork.agents.tasks.giveWork 'researcher is in the channel: Give work'
+    cowork.agents.tasks.giveWork -> cowork.agents.grantsView 'anyone in Checkout app; a runner: yes'
+    cowork.agents.tasks.giveWork -> cowork.events 'TaskAccepted'
+    cowork.events.inlineProjections -> cowork.agents.tasks.taskStates 'accepted, no thread yet'
+    cowork.agents.tasks.taskProcess -> cowork.conversation.threadCommands 'Open thread, Add to thread'
+    cowork.conversation.threadCommands -> cowork.events 'ThreadStarted, AgentJoinedThread'
+    cowork.agents.tasks.taskProcess -> cowork.agents.tasks.takeReply "Rosa's post is the first prompt"
+    cowork.agents.tasks.takeReply -> cowork.events 'TaskTookReply'
+    cowork.runners.delivery.promptsToSend -> cowork.events 'one prompt waiting'
+    cowork.runners.delivery.sendPrompt -> cowork.runners.delivery.promptsToSend "researcher's runner is connected"
+    cowork.runners.delivery.sendPrompt -> cowork.runners.runnerHub 'Deliver <cowork-message from="@rosa" …>'
+    cowork.runners.delivery.sendPrompt -> cowork.events 'TurnStarted, with the exact prompt'
+  }
+
+  dynamic view mentionRefusedTask {
+    title 'A mention the agent refuses'
+    description "researcher takes work from Alex only. The refusal is the agent's answer, in its task's stream; no thread opens."
+    person -> cowork.web.conversationScreens 'Rosa mentions @researcher'
+    cowork.web.conversationScreens -> cowork.conversation.posts.postsApi 'POST /api/channels/{id}/posts'
+    cowork.conversation.posts.postsApi -> cowork.conversation.dispatcher.onPost 'Post()'
+    cowork.conversation.dispatcher.onPost -> cowork.events 'MessagePosted'
+    cowork.events.inlineProjections -> cowork.conversation.mentionPolicy 'a mention of researcher'
+    cowork.conversation.mentionPolicy -> cowork.agents.tasks.giveWork 'Give work'
+    cowork.agents.tasks.giveWork -> cowork.agents.grantsView 'from Alex only: no'
+    cowork.agents.tasks.giveWork -> cowork.events 'WorkRefused, in task-{thread}-{agent}'
+    cowork.events.inlineProjections -> cowork.agents.tasks.taskStates 'refused'
+    cowork.events.asyncProjections -> cowork.conversation.refusals "WorkRefused: Rosa's private line; Alex's request"
+    cowork.web.frame -> cowork.conversation.refusals 'what Rosa and Alex see'
+  }
+
+  dynamic view replyToTask {
+    title 'A later reply in the thread'
+    description 'Sam replies in thread 42 while researcher is working on it.'
+    person -> cowork.web.conversationScreens 'Sam replies in the thread'
+    cowork.web.conversationScreens -> cowork.conversation.posts.postsApi 'POST /api/channels/{id}/posts'
+    cowork.conversation.posts.postsApi -> cowork.conversation.dispatcher.onPost 'Post()'
+    cowork.conversation.dispatcher.onPost -> cowork.events 'MessagePosted, in thread-42'
+    cowork.events.inlineProjections -> cowork.conversation.mentionPolicy 'a reply in a thread with a task'
+    cowork.conversation.mentionPolicy -> cowork.agents.tasks.takeReply 'Take reply'
+    cowork.agents.tasks.takeReply -> cowork.agents.grantsView 'does researcher take work from Sam? yes'
+    cowork.agents.tasks.takeReply -> cowork.events 'TaskTookReply'
+    cowork.runners.delivery.promptsToSend -> cowork.events 'waiting: researcher is mid-turn'
+    cowork.conversation.dispatcher.stream -> cowork.events 'TurnEnded'
+    cowork.runners.delivery.promptsToSend -> cowork.events 'researcher is idle'
+    cowork.runners.delivery.sendPrompt -> cowork.runners.runnerHub "Deliver Sam's reply"
+    cowork.runners.delivery.sendPrompt -> cowork.events 'TurnStarted, with the exact prompt'
+  }
+
+  view tasksParts {
+    title 'Tasks: who decides what'
+    description 'Who decides whether an agent takes work, and how a reply becomes its prompt: Conversation checks the channel, Agents decides the task, Runners sends the prompt (tasks-from-mentions, built 15 December 2026).'
+    include
+      cowork.conversation.dispatcher.onPost,
+      cowork.conversation.mentionPolicy,
+      cowork.conversation.threadCommands,
+      cowork.conversation.refusals,
+      cowork.agents.tasks.*,
+      cowork.agents.grantsView,
+      cowork.runners.delivery.*,
+      cowork.runners.runnerHub,
       cowork.events.inlineProjections
   }
 }

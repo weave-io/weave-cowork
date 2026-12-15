@@ -107,6 +107,7 @@ if (int.TryParse(builder.Configuration["COWORK_CANVAS_ACT_WAIT_SECONDS"], out va
 builder.Services.AddSingleton<CanvasTools>();
 builder.Services.AddSingleton<CanvasFrames>();
 builder.Services.AddSingleton<PackageViewers>();
+builder.Services.AddSingleton<Delivery>();          // Runners: Send prompt
 builder.Services.AddSingleton<Dispatcher>();
 // Connections: the company's accounts in outside services, every service a connection kind behind IConnectionKind (GitHub's app built in;
 // every other service a connection package's kind, Linear's shipping with CoWork)
