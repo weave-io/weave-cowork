@@ -32,10 +32,11 @@ public static class ThreadList
     static readonly Regex MentionRx = new(@"(?<![\w@])@[a-zA-Z0-9][a-zA-Z0-9_-]*", RegexOptions.Compiled);
     static readonly Regex Space = new(@"\s+", RegexOptions.Compiled);
 
-    /// <summary>The first words of the opening post, without its @mentions: at most 8 words and about 60 characters, with "…" when cut.</summary>
+    /// <summary>The first words of the opening post as it reads (<see cref="PlainText"/>: no markdown marks), without its @mentions: at most 8
+    /// words and about 60 characters, with "…" when cut. Made when the title is read, so every thread's, however old, reads the same way.</summary>
     public static string AutoTitle(string? body)
     {
-        var text = Space.Replace(MentionRx.Replace(body ?? "", " "), " ").Trim().TrimStart(',', ':', ';', '.', '-', '–', '—', ' ');
+        var text = Space.Replace(MentionRx.Replace(PlainText.OfMarkdown(body ?? ""), " "), " ").Trim().TrimStart(',', ':', ';', '.', '-', '–', '—', ' ');
         if (text.Length == 0) return "Untitled thread";
         var words = text.Split(' ');
         var title = "";
