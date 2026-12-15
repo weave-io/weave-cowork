@@ -105,6 +105,12 @@ model {
         laterCommands = part 'Save, Remind' {
           description 'MessageSaved, MessageUnsaved, ReminderSet, ReminderMoved, ReminderDone, ReminderCancelled'
         }
+        scheduleCommand = part 'Schedule' {
+          description 'Api.Scheduled.cs: MessageScheduled, ScheduledMessageChanged, ScheduledMessageCancelled in person-{id}; only its author sees or changes it'
+        }
+        sendDue = part "Send what's due" {
+          description "SendWhatsDue (Scheduled.cs), an automation: the scheduled messages whose time has come, each sent with the ordinary Post command as its author and with its own client id (so it is never sent twice); ScheduledMessageSent, or ScheduledMessageNotSent when its author can't see the channel any more"
+        }
         laterView = part 'Later view' {
           description 'GET /api/later: saved and open reminders; a reminder is due once its time has passed (read from the clock, never recorded): Activity lists it and /api/unread counts it, with nextReminderAt so the browser looks again then'
         }
@@ -179,6 +185,9 @@ model {
   cowork.web.frame -[contract]-> cowork.conversation.later.laterCommands 'saves, reminds' {
     technology 'HTTP PUT, DELETE /api/posts/{id}/saved; POST /api/posts/{id}/reminders {dueAt, note}; PUT /api/reminders/{id} {dueAt}; POST /api/reminders/{id}/done; DELETE /api/reminders/{id}'
   }
+  cowork.web.conversationScreens -[contract]-> cowork.conversation.later.scheduleCommand 'schedules' {
+    technology 'HTTP POST /api/channels/{id}/scheduled {body, sendAt, threadId}; GET /api/scheduled; PUT, DELETE /api/scheduled/{id}; POST /api/scheduled/{id}/send'
+  }
   cowork.web.frame -[contract]-> cowork.conversation.later.laterView 'reads Later' {
     technology 'HTTP GET /api/later'
   }
@@ -248,6 +257,10 @@ model {
   cowork.conversation.edits.editCommand -> cowork.conversation.mentionPolicy 'an agent the edit mentions for the first time'
   cowork.conversation.edits.editHistory -> cowork.events 'reads MessagePosted, MessageEdited'
   cowork.conversation.pins -> cowork.events 'MessagePinned, MessageUnpinned'
+  cowork.conversation.later.scheduleCommand -> cowork.events 'MessageScheduled …, in person-{id}'
+  cowork.conversation.later.sendDue -> cowork.conversation.later.laterView 'what is due'
+  cowork.conversation.later.sendDue -> cowork.conversation.dispatcher.onPost 'Post() as its author, with its client id'
+  cowork.conversation.later.sendDue -> cowork.events 'ScheduledMessageSent, ScheduledMessageNotSent'
   cowork.conversation.later.laterCommands -> cowork.events 'MessageSaved, ReminderSet …, in person-{id}'
   cowork.events.inlineProjections -> cowork.conversation.later.laterView 'saved_posts, reminders, pins'
   cowork.conversation.activity -> cowork.conversation.later.laterView 'reminders that are due'
