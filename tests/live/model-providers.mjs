@@ -1,6 +1,6 @@
 // Live check: model providers (docs/build/model-providers.md). Starts its own server (default port 5885) with Dex for sign-in. Alex sets a
 // provider as the screen before there were several did (PUT /api/settings/models, kept as an alias), and it's the first model provider, shown
-// in Server settings → Models as the one from before; then Alex adds a
+// in Settings › Models as the one from before; then Alex adds a
 // real Anthropic-compatible provider, which CoWork checks by listing its models and sending one tiny message, and a wrong key is refused with
 // what the provider said.
 //   ANTHROPIC_COMPATIBLE_KEY=… PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/model-providers.mjs
@@ -52,7 +52,7 @@ try {
     'the provider set through the old route is the first model provider, named from its address')
   await openSettings(a, 'models')
   await a.waitForSelector('[data-provider="openrouter.ai"]'); await a.waitForSelector('[data-testid=provider-from-before]')
-  ok('Server settings → Models lists it, and says it is the setting from before')
+  ok('Settings › Models lists it, and says it is the setting from before')
   await a.keyboard.press('Escape')
 
   // a wrong key: refused with what the provider said, and nothing saved
@@ -65,7 +65,7 @@ try {
   expect(added.status === 200 && added.body.check.works, `the real provider works: ${added.body?.check?.models?.length} models, a tiny message to ${added.body?.check?.model}`)
   list = (await api('GET', '/settings/models/providers')).body.providers
   const proxy = list.find(p => p.name === 'Own proxy')
-  expect(proxy.works && proxy.apis.includes('anthropic-messages') && proxy.models.length > 0, 'Server settings → Models lists it as working, speaking Anthropic\'s messages API')
+  expect(proxy.works && proxy.apis.includes('anthropic-messages') && proxy.models.length > 0, 'Settings › Models lists it as working, speaking Anthropic\'s messages API')
   expect(!JSON.stringify(list).includes(KEY), 'and never shows its key')
   const again = await api('POST', `/settings/models/providers/${proxy.id}/check`)
   expect(again.status === 200 && again.body.check.works, 'Check again works')

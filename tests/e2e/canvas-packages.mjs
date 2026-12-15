@@ -11,7 +11,7 @@
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas-packages.mjs
 //   PORT (default 5887), SHOTS_DIR (default docs/screens/canvas/), COWORK_CONFIGURATION (default Debug); build web/ and the server first.
 import { launch, person, expect, ok, setUp, ssoJoin, openSettings } from '../live/lib.mjs'
-import { scratch, REPO, toFullView } from './scratch.mjs'
+import { scratch, REPO, toFullView, leaveSettings } from './scratch.mjs'
 import { mkdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
@@ -132,6 +132,7 @@ try {
   expect(refused.status === 403, `and the server refuses her (${refused.status}: ${refused.body?.error})`)
 
   // --- researcher, Alex's personal agent, on a real runner with the scripted harness; it takes work from anyone in Checkout app ---
+  await leaveSettings(a)                                    // out of Checkout app's settings, back to the channels
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
   await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Plans the checkout work')
   await a.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Keep boards beside threads when people ask.')
@@ -145,6 +146,7 @@ try {
   expect(added.status === 200, 'researcher, Alex\'s personal agent, runs on a real runner with the scripted harness and takes work from anyone in Checkout app')
 
   // --- Rosa asks for a board: researcher finds Board among the project's kinds and opens it; it opens by itself for Rosa; Sam opens its card ---
+  await leaveSettings(r)
   await r.click('[data-channel=checkout-app]')
   await r.fill('[data-testid=composer]', '@researcher Keep a board for the launch, so Sam and I can move things along (canvas:open-board)')
   await r.keyboard.press('Enter')
