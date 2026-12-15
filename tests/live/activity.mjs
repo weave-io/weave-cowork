@@ -1,6 +1,6 @@
 // Live check: Activity (everyday conversation, slice 4). Starts its own server (BASE, default http://127.0.0.1:5884) and a real runner with a
 // real harness (OpenCode, bash asks). reviewer's ask goes to Alex's Activity, and Alex allows it there; Rosa's Activity has reviewer's reply in
-// her thread, Sam's mention of her and Sam's reaction to her post. Screenshots go to docs/screens/everyday-conversation/.
+// Rosa's thread, Sam's mention of Rosa and Sam's reaction to Rosa's post. Screenshots go to docs/screens/everyday-conversation/.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/activity.mjs
 import { spawn, execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -93,7 +93,7 @@ try {
 
   // 1. Rosa asks reviewer something that needs a shell command: the ask is Alex's (reviewer's owner), and Alex's Activity counts it
   await post(r, '@reviewer Run the shell command `ls src` with your bash tool, then tell me in one sentence what is in it.')
-  // Rosa goes on to #general: what reviewer says next in her thread arrives while she's away
+  // Rosa goes on to #general: what reviewer says next in Rosa's thread arrives while Rosa is away
   await r.click('[data-channel=general]'); await r.waitForSelector('[data-testid=channel-title]:has-text("general")')
   await until('reviewer to ask', () => sql("select count(*) n from posts where kind='ask'")[0].n === 1, LONG)
   await a.waitForSelector('[data-testid=activity-badge]:has-text("1")')
@@ -108,7 +108,7 @@ try {
   ok('Alex allows it from Activity; the badge goes')
   await until("reviewer's turn to end", () => turnsEnded() >= 1, LONG)
 
-  // 2. Sam mentions Rosa and reacts to her post; Rosa's Activity has the reply, the mention and the reaction
+  // 2. Sam mentions Rosa and reacts to Rosa's post; Rosa's Activity has the reply, the mention and the reaction
   await post(s, '@rosa can you cover the 3 PM review?')
   const rosas = sql(`select id from posts where author_id=${ids.rosa} and thread_id is null order by id limit 1`)[0].id
   await s.locator(`[data-post="${rosas}"]`).hover(); await s.locator(`[data-post="${rosas}"] [data-testid=post-react]`).click()
@@ -119,9 +119,9 @@ try {
   await r.waitForSelector('[data-testid=mention]')
   await r.waitForSelector('[data-testid=activity-reply]')
   await r.waitForSelector('[data-testid=activity-reaction]')
-  expect(clean(await r.innerText('[data-testid=activity-reply]')).includes('reviewer'), "Rosa's Activity has reviewer's reply in her thread")
+  expect(clean(await r.innerText('[data-testid=activity-reply]')).includes('reviewer'), "Rosa's Activity has reviewer's reply in Rosa's thread")
   expect(clean(await r.textContent('[data-testid=mention]')).includes('can you cover the 3 PM review'), "and Sam's mention")
-  expect(clean(await r.innerText('[data-testid=activity-reaction]')).includes('Sam Okafor reacted'), "and Sam's 🎉 on her post")
+  expect(clean(await r.innerText('[data-testid=activity-reaction]')).includes('Sam Okafor reacted'), "and Sam's 🎉 on Rosa's post")
   await r.mouse.move(1, 1); await shots(r, 'activity-2-rosa-all')
   await r.click('[data-filter=reactions]'); await r.waitForSelector('[data-testid=mention]', { state: 'detached' })
   await shots(r, 'activity-3-rosa-reactions')

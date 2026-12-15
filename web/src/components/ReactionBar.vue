@@ -6,6 +6,7 @@ import { memberById, store } from '../store'
 import { SIGNALS, onlyAgent, whoReacted } from '../reactions'
 import MemberAvatar from './MemberAvatar.vue'
 import ReactionPicker from './ReactionPicker.vue'
+import EmojiGlyph from './EmojiGlyph.vue'
 
 // A post's reactions (everyday conversation, slice 1): each emoji once, as a chip with how many; yours are tinted. A chip only an agent added
 // shows the agent instead of a count: its 👀 says it took the work.
@@ -25,7 +26,7 @@ const title = (r: { emoji: string; memberIds: number[] }) => {
       class="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-[7px] text-[12.5px] transition-colors"
       :class="r.memberIds.includes(store.meId) ? 'border-accent/55 bg-accent-dim' : 'border-border bg-text/4 hover:border-border-strong'"
       @click="emit('react', r.emoji)">
-      <span>{{ r.emoji }}</span>
+      <EmojiGlyph :emoji="r.emoji" />
       <MemberAvatar v-if="onlyAgent(r, memberById)" :member="onlyAgent(r, memberById)" size="xs" class="!size-[15px] !text-[7px]" data-testid="reaction-agent" />
       <span v-else class="text-[12px] tabular-nums" :class="r.memberIds.includes(store.meId) ? 'text-accent-text' : 'text-muted'">{{ r.memberIds.length }}</span>
     </button>

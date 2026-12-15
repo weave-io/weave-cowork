@@ -14,6 +14,7 @@ import { RelativeTime } from '@/components/ui/relative-time'
 import MemberAvatar from '../components/MemberAvatar.vue'
 import AgentBadge from '../components/AgentBadge.vue'
 import RequestCard from '../components/RequestCard.vue'
+import EmojiGlyph from '../components/EmojiGlyph.vue'
 
 // Activity (everyday conversation, slice 4): one list instead of the Mentions dialog. What needs you comes first (asks you answer, requests
 // only you can do), then what waits on others, then mentions, replies in your threads and reactions to your posts. Reactions never count in
@@ -184,11 +185,11 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
           <li v-for="x in reacted" :key="x.postId">
             <button type="button" class="flex w-full items-start gap-2.5 rounded-btn border-0 bg-transparent px-1 py-2 text-left text-text transition-colors hover:bg-text/5" data-testid="activity-reaction" @click="go(x)">
               <i class="mt-2 size-2 shrink-0" />
-              <span class="grid size-[26px] shrink-0 place-items-center text-[15px]" aria-hidden="true">{{ x.reactions[0]?.emoji }}</span>
+              <span class="grid size-[26px] shrink-0 place-items-center text-[15px]" aria-hidden="true"><EmojiGlyph v-if="x.reactions[0]" :emoji="x.reactions[0].emoji" /></span>
               <span class="min-w-0 flex-1">
                 <span class="flex items-center gap-1.5 text-[13px]"><b class="truncate font-semibold">{{ reactedBy(x) }}</b>
                   <span class="shrink-0 text-muted">reacted in {{ channelLabel(x.channelId, x.channelName) }}</span><span class="ml-auto shrink-0 text-xs text-muted"><RelativeTime :at="x.at" compact /></span></span>
-                <span class="mt-0.5 block text-[13px] break-words text-muted"><span v-for="r in x.reactions" :key="r.emoji" class="mr-1.5" :title="who(r.memberIds).join(', ')">{{ r.emoji }} {{ r.memberIds.length }}</span>· {{ x.excerpt }}</span>
+                <span class="mt-0.5 block text-[13px] break-words text-muted"><span v-for="r in x.reactions" :key="r.emoji" class="mr-1.5" :title="who(r.memberIds).join(', ')"><EmojiGlyph :emoji="r.emoji" :size="14" /> {{ r.memberIds.length }}</span>· {{ x.excerpt }}</span>
               </span>
             </button>
           </li>

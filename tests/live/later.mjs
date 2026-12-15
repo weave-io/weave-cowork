@@ -100,7 +100,7 @@ try {
   await r.mouse.move(1, 1); await shots(r, 'later-2-rosa-saved')
   await r.click('[data-tab=reminders]'); await r.waitForSelector('[data-testid=later-reminder]')
   await shots(r, 'later-3-rosa-reminders')
-  expect(await s.locator('[data-testid=later-count]').count() === 0, "Sam's Later is empty: Rosa's is hers only")
+  expect(await s.locator('[data-testid=later-count]').count() === 0, "Sam's Later is empty: Rosa's is Rosa's only")
 
   // 3. A reminder comes due by the clock: Rosa's Activity counts it without a reload, and Done takes it away
   const question = sql("select id from posts where body like 'Has anyone tried%'")[0].id

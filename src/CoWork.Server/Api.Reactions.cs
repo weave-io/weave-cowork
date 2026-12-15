@@ -15,10 +15,11 @@ public static partial class Api
 
     static async Task<IResult> React(long id, string emoji, bool add, long me, Db db, IEventStore store, Dispatcher d)
     {
-        if (!Reactions.IsEmoji(emoji)) return Err(400, "A reaction is one emoji.");
         PostRow? post;
         using (var c = db.Open())
         {
+            // one emoji, or one of the server's own (":shipit:")
+            if (!Reactions.IsEmoji(emoji) && !CustomEmoji.Exists(c, emoji)) return Err(400, "A reaction is one emoji.");
             post = Q.Post(c, id);
             if (post is null || !Access.CanSee(c, post.ChannelId, me)) return Err(404, "No such message.");
             if (!Reactions.Reactable.Contains(post.Kind)) return Err(400, "That can't take a reaction.");

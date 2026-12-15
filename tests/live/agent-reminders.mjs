@@ -1,5 +1,5 @@
 // Live check: reminders from agents (everyday conversation, slice 9). Starts its own server (BASE, default http://127.0.0.1:5884) and a real
-// runner with a real harness (OpenCode). Rosa asks reviewer to remind her tomorrow; reviewer calls cowork_remind. Rosa sees the reminder in the
+// runner with a real harness (OpenCode). Rosa asks reviewer for a reminder tomorrow; reviewer calls cowork_remind. Rosa sees the reminder in the
 // thread and in Later, set by reviewer; Sam sees nothing; Rosa cancels it. Screenshots go to docs/screens/everyday-conversation/.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/agent-reminders.mjs
 import { spawn, execFileSync } from 'node:child_process'
@@ -92,7 +92,7 @@ try {
   const turnsEnded = () => sql("select count(*) n from events where type in ('TurnEnded','TurnFailed')")[0].n
   const tomorrow = new Date(Date.now() + 86400000); tomorrow.setUTCHours(9, 0, 0, 0)
 
-  // 1. Rosa asks reviewer to remind her; reviewer calls cowork_remind (a real harness, a real model)
+  // 1. Rosa asks reviewer for a reminder; reviewer calls cowork_remind (a real harness, a real model)
   await post(r, `@reviewer I can't merge the refunds fix yet. Use your cowork_remind tool to remind me at ${tomorrow.toISOString()} to merge the refunds fix once CI on main is green. Then reply with one short sentence.`)
   await until("reviewer's turn", () => turnsEnded() >= 1, LONG)
   const set = sql("select stream_id, actor_id, data from events where type='ReminderSet'")

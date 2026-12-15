@@ -46,6 +46,13 @@ Activity.
     when.
 16. **Direct messages** sit in a group at the bottom of the sidebar.
 
+## Built
+
+All twelve slices were built on 15 December 2026, each with its tests, a live check with a real harness where an agent is
+involved (OpenCode 2.4.1), and screenshots under `docs/screens/everyday-conversation/`. The planned change is applied and
+removed. Two things were added on the way, both shown in the prototype: a mention added in an edit gives that agent the
+work (slice 3), and `cowork_tag_post` lets the agent answering a forum post tag it from the forum's list (slice 11).
+
 ## Pull requests, in order
 
 Each is one logical piece, with its tests, CI green, a live check and screenshots of the real app, as AGENTS.md says.

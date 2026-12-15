@@ -1,5 +1,5 @@
 // Live check: a richer composer and files (everyday conversation, slice 10). Starts its own server (BASE, default http://127.0.0.1:5884) and
-// a real runner with a real harness (OpenCode). Rosa opens the formatting row, sends reviewer a CSV with her message; reviewer finds it in its
+// a real runner with a real harness (OpenCode). Rosa opens the formatting row, sends reviewer a CSV with a message; reviewer finds it in its
 // workspace's attachments/ and reads it; Sam sees the file on the post and downloads it. Screenshots go to docs/screens/everyday-conversation/.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/files.mjs
 import { spawn, execFileSync } from 'node:child_process'

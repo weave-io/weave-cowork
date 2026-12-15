@@ -16,6 +16,8 @@ import type { PrivateLine } from './refusals'
 export const store = reactive({
   phase: 'loading' as 'loading' | 'setup' | 'signin' | 'app',
   serverName: '',
+  /** the server's own emoji (slice 12), each at /api/emoji/{name} */
+  customEmoji: [] as string[],
   /** which version of CoWork the server runs (version.ts); null until the bootstrap */
   serverVersion: null as ServerVersion | null,
   /** How people sign in here: whether the server has a single sign-on provider, and whether it is a server from before one whose accounts had passwords. */
@@ -154,6 +156,7 @@ export async function loadBootstrap() {
   store.services = (b.services ?? []).map((s: { id: number; name: string; removed: boolean; channelIds: number[] }) =>
     ({ id: s.id, kind: 'service' as const, displayName: s.name, removed: s.removed, channelIds: s.channelIds }))
   store.channels = b.channels
+  store.customEmoji = b.customEmoji ?? []
   store.projects = b.projects ?? []
   store.voice = b.voice ?? { enabled: false, url: null }
   store.voicePresence = b.voicePresence ?? {}

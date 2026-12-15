@@ -674,4 +674,55 @@ views {
       cowork.runners.runnerHub,
       cowork.events.inlineProjections
   }
+
+  // Everyday conversation (built 15 December 2026, slices 1 to 12; the planned change everydayConversation, applied and removed)
+  view everydayConversationParts {
+    title 'Everyday conversation: the parts'
+    description 'Reactions and signals, edits, pins, Later and scheduled messages, Activity, direct messages, files, forums, custom emoji and status.'
+    include
+      cowork.conversation.reactions,
+      cowork.conversation.edits.*,
+      cowork.conversation.pins,
+      cowork.conversation.later.*,
+      cowork.conversation.activity,
+      cowork.conversation.posts.directMessages,
+      cowork.conversation.files,
+      cowork.conversation.forums,
+      cowork.conversation.customEmoji,
+      cowork.agents.signals,
+      cowork.identity.status,
+      cowork.tools.remindTool,
+      cowork.conversation.dispatcher.onPost,
+      cowork.runners.delivery.sendPrompt
+  }
+  dynamic view checkResolves {
+    title 'A ✅ resolves the thread'
+    description "Rosa reacts ✅ on reviewer's answer. Rosa started the thread, so it resolves, in the reaction's own transaction; Sam's ✅ would only be a reaction."
+    person -> cowork.web.conversationScreens 'Rosa reacts ✅'
+    cowork.web.conversationScreens -> cowork.conversation.reactions 'PUT /api/posts/{id}/reactions/✅'
+    cowork.conversation.reactions -> cowork.events 'ReactionAdded'
+    cowork.conversation.reactions -> cowork.agents.signals "a ✅ on an agent's answer"
+    cowork.agents.signals -> cowork.conversation.dispatcher.asks 'does Rosa answer for reviewer, or did Rosa start the thread? yes'
+    cowork.agents.signals -> cowork.events 'ThreadResolved, with the signal'
+  }
+  dynamic view editTellsAgent {
+    title 'An edit while the agent works'
+    description 'Rosa edits the message reviewer is working on, with "Tell reviewer" ticked.'
+    person -> cowork.web.conversationScreens 'Rosa saves the edit'
+    cowork.web.conversationScreens -> cowork.conversation.edits.editCommand 'PUT /api/posts/{id}'
+    cowork.conversation.edits.editCommand -> cowork.events 'MessageEdited, toldAgentIds'
+    cowork.conversation.edits.editCommand -> cowork.conversation.edits.tellAgents 'with tellAgents'
+    cowork.conversation.edits.tellAgents -> cowork.events 'MessageDelivered (edit)'
+    cowork.conversation.edits.tellAgents -> cowork.runners.delivery.sendPrompt 'then pumps'
+  }
+  dynamic view scheduledSends {
+    title 'A scheduled message is sent'
+    description 'Rosa scheduled "@scribe summarise this week" for Friday 4 PM.'
+    person -> cowork.web.conversationScreens 'Rosa schedules it'
+    cowork.web.conversationScreens -> cowork.conversation.later.scheduleCommand 'POST /api/channels/{id}/scheduled'
+    cowork.conversation.later.scheduleCommand -> cowork.events 'MessageScheduled'
+    cowork.conversation.later.sendDue -> cowork.conversation.later.laterView 'Friday 4 PM: due'
+    cowork.conversation.later.sendDue -> cowork.conversation.dispatcher.onPost 'Post() as Rosa, with its client id'
+    cowork.conversation.later.sendDue -> cowork.events 'ScheduledMessageSent'
+  }
 }
