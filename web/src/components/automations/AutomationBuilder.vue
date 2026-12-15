@@ -30,7 +30,7 @@ const on = ref(true)
 const channels = computed(() => store.channels.filter(c => c.projectId === props.projectId && c.kind === 'text'))
 const form = reactive<AutomationBody>({
   name: '',
-  trigger: { kind: 'post', channelId: null, author: { kind: 'anyone', id: null }, contains: null, notAReply: true, groupBy: null, windowMinutes: 30, days: [5], at: '16:00', timeZone: null, where: [], groupField: null, emoji: '', waitMinutes: 60,
+  trigger: { kind: 'post', channelId: null, author: { kind: 'anyone', id: null }, contains: null, notAReply: true, groupBy: null, windowMinutes: 30, days: [5], at: '16:00', timeZone: null, where: [], groupField: null, emoji: '', waitMinutes: 60, resolvedBy: null,
     form: { title: '', questions: [{ label: 'What happened', long: true, required: true }] } },
   runsAnHour: 10,
   steps: [{ kind: 'giveWork', agentId: null, instruction: '' }],
@@ -59,7 +59,7 @@ function fill(a: AutomationView) {
   form.name = a.name
   form.trigger = { kind: a.trigger.kind, channelId: a.trigger.channelId, author: { kind: a.trigger.author.kind, id: a.trigger.author.id }, contains: a.trigger.contains, notAReply: a.trigger.notAReply,
     groupBy: a.trigger.groupBy, windowMinutes: a.trigger.windowMinutes, days: a.trigger.days ?? [5], at: a.trigger.at ?? '16:00', timeZone: a.trigger.timeZone ?? null,
-    where: (a.trigger.where ?? []).map(w => ({ ...w })), groupField: a.trigger.groupField ?? null, emoji: a.trigger.emoji ?? '', waitMinutes: a.trigger.waitMinutes ?? 60,
+    where: (a.trigger.where ?? []).map(w => ({ ...w })), groupField: a.trigger.groupField ?? null, emoji: a.trigger.emoji ?? '', waitMinutes: a.trigger.waitMinutes ?? 60, resolvedBy: a.trigger.resolvedBy ?? null,
     form: a.trigger.form ? { title: a.trigger.form.title, questions: a.trigger.form.questions.map(q => ({ ...q })) } : { title: '', questions: [{ label: 'What happened', long: true, required: true }] } }
   form.runsAnHour = a.runsAnHour
   form.steps = a.steps.map(s => ({ kind: s.kind, agentId: s.agentId ?? null, instruction: s.instruction ?? '', question: s.question ?? '', yes: s.yes ?? '', no: s.no ?? '',
@@ -231,7 +231,10 @@ async function copy(text: string) { try { await navigator.clipboard.writeText(te
             <template v-if="projectWide(form.trigger.kind)">
               <div class="line">
                 <template v-if="form.trigger.kind === 'reaction'">Someone reacts <Input v-model="form.trigger.emoji" :disabled="readOnly" class="h-8 w-16 text-center" placeholder="🐛" maxlength="16" aria-label="Emoji" data-testid="builder-emoji" /> to a post</template>
-                <template v-else-if="form.trigger.kind === 'resolved'">A thread is resolved</template>
+                <template v-else-if="form.trigger.kind === 'resolved'">A thread is resolved by
+                  <Select :model-value="form.trigger.resolvedBy != null ? String(form.trigger.resolvedBy) : 'any'" :disabled="readOnly" @update:model-value="v => form.trigger.resolvedBy = v === 'any' ? null : Number(v)">
+                    <SelectTrigger size="sm" aria-label="Resolved by" data-testid="builder-resolved-by"><SelectValue /></SelectTrigger>
+                    <SelectContent><SelectItem value="any">any agent</SelectItem><SelectItem v-for="a in details?.agents ?? []" :key="a.id" :value="String(a.id)">{{ a.handle }}</SelectItem></SelectContent></Select></template>
                 <template v-else>An agent's ask or an approval waits longer than
                   <Input v-model.number="waitN" type="number" min="1" :disabled="readOnly" class="h-8 w-20" aria-label="How long" data-testid="builder-wait" />
                   <Select :model-value="waitUnit" :disabled="readOnly" @update:model-value="v => setUnit(String(v))">

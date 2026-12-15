@@ -118,3 +118,12 @@ describe("CoWork's other triggers in one sentence", () => {
     expect(on('joined', { channelId: 3, channel: 'general' })).toBe('When someone joins the project, then give the work to fixer.')
   })
 })
+
+describe('a resolved thread, by one agent, in one sentence', () => {
+  it('names the agent that resolves it', () => {
+    expect(sentence({
+      trigger: { ...triage.trigger, kind: 'resolved', channelId: 3, channel: 'checkout-app', author: { kind: 'anyone', id: null, name: null }, contains: null, resolvedBy: 7, resolvedByHandle: 'fixer' },
+      steps: [{ kind: 'post', channelId: 1, channel: 'general', text: 'Fixed.' }],
+    })).toBe('When fixer resolves a thread in #checkout-app, then post in #general.')
+  })
+})

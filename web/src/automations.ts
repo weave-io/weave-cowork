@@ -48,6 +48,8 @@ export interface AutomationView {
     kind: TriggerKind; channelId: number; channel: string | null
     /** a reaction: its emoji; an ask that waits: how long, in minutes */
     emoji?: string | null; waitMinutes?: number | null
+    /** a resolved thread: only when this agent resolved it (null: any) */
+    resolvedBy?: number | null; resolvedByHandle?: string | null
     form?: FormSpec | null
     author: { kind: 'anyone' | 'person' | 'service'; id: number | null; name: string | null }
     contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | null; windowMinutes: number
@@ -73,7 +75,7 @@ export interface StepView {
 /** What the builder sends: Save automation. */
 export interface AutomationBody {
   name: string
-  trigger: { kind: TriggerKind; form: FormSpec; channelId: number | null; emoji: string; waitMinutes: number; author: { kind: 'anyone' | 'person' | 'service'; id: number | null }; contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | 'field' | null; windowMinutes: number
+  trigger: { kind: TriggerKind; form: FormSpec; channelId: number | null; emoji: string; waitMinutes: number; resolvedBy: number | null; author: { kind: 'anyone' | 'person' | 'service'; id: number | null }; contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | 'field' | null; windowMinutes: number
     days: number[]; at: string; timeZone: string | null; where: { field: string; equalTo: string }[]; groupField: string | null }
   runsAnHour: number
   steps: { kind: 'giveWork' | 'approval' | 'post' | 'webhook'; agentId?: number | null; instruction?: string; question?: string; yes?: string; no?: string; channelId?: number | null; text?: string | null; answerOf?: number | null
@@ -125,7 +127,7 @@ export function whenLine(a: Pick<AutomationView, 'trigger'>): string {
   if (t.kind === 'form') return `When someone fills in the form “${t.form?.title ?? 'a form'}” in #${t.channel ?? 'a channel'}`
   const where = t.channelId ? `in #${t.channel ?? 'a channel'}` : 'anywhere in the project'
   if (t.kind === 'reaction') return `When someone reacts ${t.emoji ?? ''} to a post ${where}`
-  if (t.kind === 'resolved') return `When a thread is resolved ${where}`
+  if (t.kind === 'resolved') return t.resolvedBy ? `When ${t.resolvedByHandle ?? 'an agent'} resolves a thread ${where}` : `When a thread is resolved ${where}`
   if (t.kind === 'waiting') return `When an ask waits longer than ${waitLine(t.waitMinutes ?? 60)} ${where}`
   if (t.kind === 'joined') return 'When someone joins the project'
   if (t.kind === 'webhook') return `When its webhook gets a delivery${(t.where ?? []).length ? ` with ${(t.where ?? []).map(w => `${w.field} “${w.equalTo}”`).join(' and ')}` : ''}`
