@@ -218,6 +218,7 @@ model {
   cowork.conversation.edits.editCommand -> cowork.conversation.edits.tellAgents 'with tellAgents'
   cowork.conversation.edits.tellAgents -> cowork.events 'MessageDelivered (edit)'
   cowork.conversation.edits.tellAgents -> cowork.conversation.dispatcher.pump 'then pumps'
+  cowork.conversation.edits.editCommand -> cowork.conversation.mentionPolicy 'an agent the edit mentions for the first time'
   cowork.conversation.edits.editHistory -> cowork.events 'reads MessagePosted, MessageEdited'
   cowork.conversation.reactions -> cowork.identity.access 'may this person see the post?'
   cowork.conversation.reactions -> cowork.events 'ReactionAdded, ReactionRemoved'

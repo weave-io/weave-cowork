@@ -213,87 +213,65 @@ public sealed class Dispatcher
             _store.Append(ctx =>
             {
                 error = null; toPump.Clear();
+                var batch = new Batch();
                 var p = ctx.Query<PostRow>("SELECT * FROM posts WHERE id=@postId AND deleted=0", new { postId }).FirstOrDefault();
-                if (p is null) { error = "not found"; return Array.Empty<NewEvent>(); }
-                if (p.AuthorId != authorId) { error = "forbidden"; return Array.Empty<NewEvent>(); }
-                if (p.Kind != "text") { error = "kind"; return Array.Empty<NewEvent>(); }
-                if (p.Body == body) return Array.Empty<NewEvent>();
+                if (p is null) { error = "not found"; return batch.Events; }
+                if (p.AuthorId != authorId) { error = "forbidden"; return batch.Events; }
+                if (p.Kind != "text") { error = "kind"; return batch.Events; }
+                if (p.Body == body) return batch.Events;
                 var author = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@authorId", new { authorId }).First();
                 var channel = ctx.Query<ChannelRow>("SELECT * FROM channels WHERE id=@ch", new { ch = p.ChannelId }).First();
                 var root = p.ThreadId ?? p.Id;
                 var told = new List<MemberRow>();
                 if (tellAgents)
-                    foreach (var agentId in ctx.Query<long>("SELECT DISTINCT json_extract(data,'$.agentId') FROM events WHERE stream_id=@s AND type='MessageDelivered' AND json_extract(data,'$.postId')=@postId",
-                        new { s = $"thread-{root}", postId }))
-                        if (ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@agentId AND m.removed=0 AND " + WhoAgentsTakeWorkFrom.HasRunner, new { agentId }).FirstOrDefault() is { } a
-                            && Refusal(ctx, channel, a, authorId) is null) told.Add(a);
-                var evs = new List<NewEvent>
-                {
-                    new(p.ThreadId is null ? $"channel-{p.ChannelId}" : $"thread-{p.ThreadId}", "MessageEdited",
-                        new { postId, channelId = p.ChannelId, threadId = p.ThreadId, body, mentions = Mentions(body).ToArray(), toldAgentIds = told.Select(a => a.Id).ToArray() }, authorId),
-                };
+                    foreach (var agentId in AgentsGiven(ctx, root, postId))
+                        if (ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@agentId AND m.removed=0", new { agentId }).FirstOrDefault() is { } a
+                            && Tasks.Refusal(ctx, a, channel.ProjectId, authorId) is null) told.Add(a);
+                var edited = batch.Add(new NewEvent(p.ThreadId is null ? $"channel-{p.ChannelId}" : $"thread-{p.ThreadId}", "MessageEdited",
+                    new { postId, channelId = p.ChannelId, threadId = p.ThreadId, body, mentions = Mentions(body).ToArray(), toldAgentIds = told.Select(a => a.Id).ToArray() }, authorId));
                 foreach (var a in told)
                 {
                     var text = Wrap(author.Handle, author.DisplayName, a.OwnerId == author.Id, channel.Name, root,
                         $"I edited the message I gave you. It now says:\n\n{body}").Replace("<cowork-message ", "<cowork-message edited=\"true\" ");
-                    evs.Add(new NewEvent($"thread-{root}", "MessageDelivered", new { agentId = a.Id, postId, chained = false, edit = true, text }, null, authorId, NewTurn(), CausedByIndex: 0));
+                    batch.Add(new NewEvent($"thread-{root}", "MessageDelivered", new { agentId = a.Id, postId, chained = false, edit = true, text }, null, authorId, NewTurn(), CausedByIndex: edited));
                     toPump.Add(a.Id);
                 }
-                // an agent mentioned for the first time in the edit gets the work, as a new post would give it; removing a mention stops nobody
-                var added = Mentions(body).Except(Mentions(p.Body)).ToArray();
-                if (added.Length > 0) GiveWorkForNewMentions(ctx, evs, author, channel, p, body, added, told.Select(a => a.Id).ToHashSet(), toPump);
-                return evs;
+                // an agent mentioned for the first time in the edit goes through the mention policy, as a new post's mention does; removing a
+                // mention stops nobody
+                var toldHandles = told.Select(a => a.Handle.ToLowerInvariant()).ToHashSet();
+                var added = Mentions(body).Except(Mentions(p.Body)).Where(h => !toldHandles.Contains(h)).ToArray();
+                if (added.Length > 0)
+                {
+                    batch.Posts[p.Id] = body;
+                    var unreachable = new List<(MemberRow Agent, string Reason, string Reply)>();
+                    foreach (var a in MentionPolicy(ctx, batch, channel, root, p.Id, added, authorId, authorId, new WorkCause(), edited, unreachable))
+                    {
+                        batch.Add(new NewEvent($"thread-{root}", "MessageDelivered", new
+                        {
+                            agentId = a.Id, postId = p.Id, chained = false,
+                            text = Wrap(author.Handle, author.DisplayName, a.OwnerId == author.Id, channel.Name, root, body),
+                        }, null, authorId, NewTurn(), CausedByIndex: edited));
+                        batch.Add(new NewEvent(Q.StreamOf(p), "ReactionAdded", new { postId = p.Id, channelId = channel.Id, threadId = p.ThreadId, emoji = Reactions.TookIt }, a.Id, authorId, CausedByIndex: edited));
+                        toPump.Add(a.Id);
+                    }
+                    foreach (var (a, reason, reply) in unreachable)
+                        batch.Add(new NewEvent($"thread-{root}", "MentionUnreachable", new
+                        {
+                            agentId = a.Id, ownerId = a.OwnerId, channelId = channel.Id, projectId = channel.ProjectId, postId = ctx.NextId("posts"), askedIn = p.Id, reason, reply,
+                        }, a.Id, authorId, CausedByIndex: edited));
+                }
+                return batch.Events;
             });
         }
         finally { _lock.Release(); }
-        foreach (var a in toPump) await Pump(a);
+        foreach (var a in toPump.Distinct()) await Pump(a);
         return error;
     }
 
-    /// <summary>The events for agents an edit mentions for the first time: as Post does for a mention, the agents in the channel that take
-    /// work from the author join the post's thread (opening it if need be), get the message and say 👀; one that won't or can't take it is
-    /// recorded for the author (WorkRefused, MentionUnreachable), so only they see why.</summary>
-    private static void GiveWorkForNewMentions(IDecisionContext ctx, List<NewEvent> evs, MemberRow author, ChannelRow channel, PostRow p, string body, string[] added,
-        HashSet<long> alreadyTold, List<long> toPump)
-    {
-        var mentioned = ctx.Query<MemberRow>(Q.MemberSelect + @" WHERE m.kind='agent' AND m.removed=0 AND " + WhoAgentsTakeWorkFrom.HasRunner + @"
-            AND m.id IN (SELECT member_id FROM channel_audience WHERE channel_id=@ch)", new { ch = channel.Id })
-            .Where(a => a.Id != author.Id && !alreadyTold.Contains(a.Id) && added.Contains(a.Handle.ToLowerInvariant())).ToList();
-        var refused = mentioned.Where(a => Refusal(ctx, channel, a, author.Id) is not null).ToList();
-        mentioned = mentioned.Except(refused).ToList();
-        var reached = mentioned.Concat(refused).Select(a => a.Id).ToHashSet();
-        var unreachable = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.kind='agent' AND m.removed=0")
-            .Where(a => a.Id != author.Id && !alreadyTold.Contains(a.Id) && !reached.Contains(a.Id) && added.Contains(a.Handle.ToLowerInvariant()))
-            .Select(a => Unreachable(ctx, channel, a)).ToList();
-        if (mentioned.Count == 0 && refused.Count == 0 && unreachable.Count == 0) return;
-        var root = p.ThreadId ?? p.Id;
-        if (mentioned.Count > 0 && ctx.Scalar<int>("SELECT COUNT(*) FROM threads WHERE root_id=@root", new { root }) == 0)
-            evs.Add(new NewEvent($"thread-{root}", "ThreadStarted", new { rootId = root, channelId = channel.Id, startedBy = author.Id, slug = Projects.Slug(body, root) }, null, author.Id, CausedByIndex: 0));
-        foreach (var a in mentioned)
-        {
-            var turn = NewTurn();
-            if (ctx.Scalar<int>("SELECT COUNT(*) FROM thread_agents WHERE thread_id=@root AND agent_id=@a", new { root, a = a.Id }) == 0)
-                evs.Add(new NewEvent($"thread-{root}", "AgentJoinedThread", new { agentId = a.Id, ownerId = a.OwnerId }, null, author.Id, turn, CausedByIndex: 0));
-            evs.Add(new NewEvent($"thread-{root}", "MessageDelivered", new
-            {
-                agentId = a.Id, postId = p.Id, chained = false,
-                text = Wrap(author.Handle, author.DisplayName, a.OwnerId == author.Id, channel.Name, root, body),
-            }, null, author.Id, turn, CausedByIndex: 0));
-            evs.Add(new NewEvent(Q.StreamOf(p), "ReactionAdded", new { postId = p.Id, channelId = channel.Id, threadId = p.ThreadId, emoji = Reactions.TookIt }, a.Id, author.Id, CausedByIndex: 0));
-            toPump.Add(a.Id);
-        }
-        foreach (var (a, reason, reply) in unreachable)
-            evs.Add(new NewEvent($"thread-{root}", "MentionUnreachable", new
-            {
-                agentId = a.Id, ownerId = a.OwnerId, channelId = channel.Id, projectId = channel.ProjectId, postId = ctx.NextId("posts"), askedIn = p.Id, reason, reply,
-            }, a.Id, author.Id, CausedByIndex: 0));
-        foreach (var a in refused)
-            evs.Add(new NewEvent($"thread-{root}", "WorkRefused", new
-            {
-                agentId = a.Id, ownerId = a.OwnerId, channelId = channel.Id, projectId = channel.ProjectId, postId = ctx.NextId("posts"), askedIn = p.Id,
-                grant = Refusal(ctx, channel, a, author.Id), reply = RefusalReply(ctx, channel, a, author.Id),
-            }, a.Id, author.Id, CausedByIndex: 0));
-    }
+    /// <summary>The agents a post was given to as a prompt (a stored MessageDelivered of it).</summary>
+    private static IEnumerable<long> AgentsGiven(IDecisionContext ctx, long root, long postId) =>
+        ctx.Query<long>("SELECT DISTINCT json_extract(data,'$.agentId') FROM events WHERE stream_id=@s AND type='MessageDelivered' AND json_extract(data,'$.postId')=@postId",
+            new { s = $"thread-{root}", postId });
 
     /// <summary>Sends each agent's next queued delivery per thread, if the runner is connected and that thread's agent is idle.</summary>
     public async Task Pump(long agentId)
