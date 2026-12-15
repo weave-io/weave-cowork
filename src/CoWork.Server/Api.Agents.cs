@@ -22,6 +22,11 @@ public static partial class Api
         return parts.ToArray();
     }
 
+    /// <summary>The words under /settings/agents/ that are Settings' own addresses (New agent's "new"), not an agent's page there: refused as a new
+    /// agent's handle. Keep it the same as web/src/settings.ts's reservedAgentHandles. An agent already called one keeps it (its page is at
+    /// /settings/agents/@&lt;handle&gt;).</summary>
+    static readonly HashSet<string> ReservedAgentHandles = ["new"];
+
     static void MapAgents(RouteGroupBuilder api, RouteGroupBuilder authed)
     {
         authed.MapPost("/agents", async (AgentBody b, HttpContext ctx, Db db, Realtime rt, IEventStore store, ModelProviderKinds kinds) =>
@@ -30,6 +35,7 @@ public static partial class Api
             var me = Me(ctx);
             var handle = (b.Handle ?? "").Trim().TrimStart('@').ToLowerInvariant();
             if (!HandleRx.IsMatch(handle)) return Err(400, "Agent names are 2–31 characters: lowercase letters, numbers, - and _.");
+            if (ReservedAgentHandles.Contains(handle)) return Err(400, $"@{handle} is the address of New agent in Settings. Pick another name.");
             var teamAgent = b.Placement == "pool";
             // a team agent runs one harness profile; one made without naming it (as before profiles) gets the one its image says
             var profile = teamAgent ? (b.HarnessProfile is { } named ? HarnessProfiles.Find(named) : HarnessProfiles.Of(null, b.Image)) : null;

@@ -64,6 +64,7 @@ describe('its name', () => {
     ['r', 'Its name: 2–31 lowercase letters, numbers, - and _'],
     ['code reviewer', 'Its name: 2–31 lowercase letters, numbers, - and _'],
     ['alex', '@alex is taken'],
+    ['new', '@new is the address of New agent in Settings'],
   ])('“%s” needs: %s', (handle, says) => {
     expect(missing(scribe({ handle }), aFreshServer())['Who it is']).toBe(says)
   })

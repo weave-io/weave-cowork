@@ -70,15 +70,22 @@ export interface SettingsPlace {
   agentHandle?: string
 }
 
-/** An agent's page (slice 2): what it may do, where it runs, who it is and its activity. */
-export const agentSettingsPath = (handle: string) => `/settings/agents/${encodeURIComponent(handle)}`
-
 /** New agent, guided (slice 3): kind, who it is, where it runs, models, what it may do, review. */
 export const newAgentPath = '/settings/agents/new'
 
+/** The words under /settings/agents/ that are Settings' own addresses, not agents' pages. The server refuses them as a new agent's handle (keep
+ *  this list and Api.Agents.cs's ReservedAgentHandles the same). */
+export const reservedAgentHandles: readonly string[] = ['new']
+
+/** An agent's page (slice 2): what it may do, where it runs, who it is and its activity. A handle can't start with @, so /settings/agents/@<handle>
+ *  is always the agent's page too: an agent made as @new before the server refused that word keeps its handle (stored names stay) and its page is
+ *  there. */
+export const agentSettingsPath = (handle: string) =>
+  reservedAgentHandles.includes(handle) ? `/settings/agents/@${encodeURIComponent(handle)}` : `/settings/agents/${encodeURIComponent(handle)}`
+
 const SECTIONS: readonly string[] = ['profile', 'agents', 'where-agents-run', 'models', 'new-project', 'people', 'services', 'connections', 'canvas-packages', 'general', 'emoji', 'updates', 'audit']
 
-/** Where a path is in Settings: /settings, /settings/<section>, /settings/projects/<id>, /settings/agents/new, /settings/agents/<handle>; null when
+/** Where a path is in Settings: /settings, /settings/<section>, /settings/projects/<id>, /settings/agents/new, /settings/agents/<handle> (or @<handle>); null when
  *  it isn't Settings. An unknown section is the list. */
 export function parseSettingsPath(path: string): SettingsPlace | null {
   const m = /^\/settings(?:\/(.*?))?\/?$/.exec(path)
@@ -86,9 +93,9 @@ export function parseSettingsPath(path: string): SettingsPlace | null {
   const rest = m[1] ?? ''
   const project = /^projects\/(\d+)$/.exec(rest)
   if (project) return { section: 'project', projectId: Number(project[1]) }
-  if (rest === 'agents/new') return { section: 'new-agent', projectId: null }     // before an agent's page: "new" is never a handle
+  if (rest === 'agents/new') return { section: 'new-agent', projectId: null }     // before an agent's page: @new's page is /settings/agents/@new
   const agent = /^agents\/([^/]+)$/.exec(rest)
-  if (agent) return { section: 'agent', projectId: null, agentHandle: decodeURIComponent(agent[1]) }
+  if (agent) return { section: 'agent', projectId: null, agentHandle: decodeURIComponent(agent[1]).replace(/^@/, '') }
   return { section: SECTIONS.includes(rest) ? rest as SettingsSection : null, projectId: null }
 }
 

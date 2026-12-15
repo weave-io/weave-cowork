@@ -62,7 +62,8 @@ desktop and phone), as AGENTS.md says. Screenshots go in `docs/screens/settings/
      lead or an admin, through the existing `PUT /api/projects/{id}/agents/{agentId}`.
    - Apply `agentProjects` to `contexts/agents.c4`.
 3. **New agent, guided.** On a fresh server Alex creates @reviewer without leaving New agent.
-   - `/settings/agents/new` replaces `InviteAgent.vue`: kind, who it is, where it runs, models (team agents),
+   - `/settings/agents/new` replaces `InviteAgent.vue` (so "new" is refused as a new agent's handle; an agent already called @new keeps it, and
+     its page is `/settings/agents/@new`): kind, who it is, where it runs, models (team agents),
      what it may do, review, and the summary beside it. Inline Add a pool (the command, then waiting for it to connect),
      Connect a machine, Add a model provider (check, then add), New project.
    - A personal agent's machine: pick one of yours that's connected, or connect another; the enrol code and the

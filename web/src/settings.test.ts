@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSettingsPath, settingsGroups, settingsRedirect, type WhoAndWhat } from './settings'
+import { agentSettingsPath, parseSettingsPath, settingsGroups, settingsRedirect, type WhoAndWhat } from './settings'
 
 // Invented data: Lumen Labs, with the projects Checkout app (Alex leads it) and Docs site.
 const checkout = { id: 3, name: 'Checkout app', role: 'lead' as const }
@@ -62,6 +62,16 @@ describe('Settings addresses', () => {
     ['/settings/nothing-here', { section: null, projectId: null }],
   ])('reads %s', (path, place) => {
     expect(parseSettingsPath(path)).toEqual(place)
+  })
+
+  // an agent's page is /settings/agents/<handle>, and New agent is /settings/agents/new: an agent made as @new before the server refused that
+  // name keeps it (stored names stay), so its page needs an address of its own
+  it.each(['reviewer', 'new'])('takes @%s’s page address back to its page', handle => {
+    expect(parseSettingsPath(agentSettingsPath(handle))).toEqual({ section: 'agent', projectId: null, agentHandle: handle })
+  })
+
+  it('reads an agent’s page by its handle with an @ in front', () => {
+    expect(parseSettingsPath('/settings/agents/@new')).toEqual({ section: 'agent', projectId: null, agentHandle: 'new' })
   })
 
   it('says a channel’s address isn’t Settings', () => {

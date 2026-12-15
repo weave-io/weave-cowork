@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { whyNot, type HarnessProfile, type ModelProvider } from './modelProviders'
+import { reservedAgentHandles } from './settings'
 
 // New agent, guided (docs/build/settings.md, slice 3; the prototype mockups/cowork/settings.html, steps 4–8 and 11): kind, who it is, where it
 // runs, models (team agents only), what it may do, review, with a summary beside the steps that says how the agent will work and what's still
@@ -102,6 +103,7 @@ export function missing(d: Draft, f: Facts): Partial<Record<StepName, string>> {
   const h = handleOf(d.handle)
   if (!h) m['Who it is'] = 'Give it a name'
   else if (!validHandle(h)) m['Who it is'] = 'Its name: 2–31 lowercase letters, numbers, - and _'
+  else if (reservedAgentHandles.includes(h)) m['Who it is'] = `@${h} is the address of New agent in Settings`
   else if (f.takenHandles.includes(h)) m['Who it is'] = `@${h} is taken`
   if (d.kind === 'team') {
     if (f.profile?.ownImage && (!d.image.trim() || !d.ownHarness.trim())) m['Where it runs'] = 'Add its harness command and sandbox image'
