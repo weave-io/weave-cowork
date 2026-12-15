@@ -10,7 +10,11 @@ export interface AutomationAuthor {
 export interface ThreadAutomation { automationId: number; name: string; n: number; forId: number | null; forName: string | null; answers: 'person' | 'leads' }
 
 /** An automation's post (its meta.automation): which automation, its run, who answers, and the agent its step gave the work to. */
-export interface AutomationPostMeta { id: number; name: string; n: number; forId: number | null; forName: string | null; answers: 'person' | 'leads'; agentId: number | null }
+export interface AutomationPostMeta {
+  id: number; name: string; n: number; forId: number | null; forName: string | null; answers: 'person' | 'leads'; agentId?: number | null
+  /** a post that joined this thread's run: which run it joined, the post, its key, who wrote it and when, and the window */
+  grouped?: { joined: number; postId: number; key: string | null; authorId: number | null; at: number; window: number } | null
+}
 
 /** An automation as a project's list and the builder read it. */
 export interface AutomationView {
@@ -18,8 +22,9 @@ export interface AutomationView {
   trigger: {
     kind: 'post'; channelId: number; channel: string | null
     author: { kind: 'anyone' | 'person' | 'service'; id: number | null; name: string | null }
-    contains: string | null; notAReply: boolean
+    contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | null; windowMinutes: number
   }
+  runsAnHour: number
   steps: { kind: 'giveWork'; agentId: number; agent: string | null; instruction: string }[]
   whoAnswers: { kind: 'person' | 'leads'; personId: number | null; name: string | null }
   madeBy: number; madeByName: string | null; savedAt: number
@@ -29,7 +34,8 @@ export interface AutomationView {
 /** What the builder sends: Save automation. */
 export interface AutomationBody {
   name: string
-  trigger: { kind: 'post'; channelId: number | null; author: { kind: 'anyone' | 'person' | 'service'; id: number | null }; contains: string | null; notAReply: boolean }
+  trigger: { kind: 'post'; channelId: number | null; author: { kind: 'anyone' | 'person' | 'service'; id: number | null }; contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | null; windowMinutes: number }
+  runsAnHour: number
   steps: { kind: 'giveWork'; agentId: number | null; instruction: string }[]
   whoAnswers: { kind: 'person' | 'leads'; personId: number | null }
 }
@@ -82,4 +88,56 @@ export function instructionParts(text: string): [string, boolean][] {
 /** The run line on a thread an automation started: "Rosa's automation · run 41 · fixer's asks go to Rosa". */
 export function runLine(m: { name: string; n: number; forName: string | null; answers: 'person' | 'leads' }, agent: string | null): string {
   return `${m.answers === 'leads' ? 'the leads’ automation' : whose(m.forName)} · run ${m.n} · ${agent ? `${agent}’s asks` : 'asks'} go to ${answersName(m)}`
+}
+
+/** A run as the Runs screen and the run page read it. */
+export interface RunView {
+  n: number; version: number; state: 'running' | 'finished' | 'failed' | 'grouped' | 'skipped'
+  postId: number | null; threadId: number | null; forId: number | null; forName: string | null; answers: 'person' | 'leads'
+  startedAt: number; endedAt: number | null; why: string | null; key: string | null; joined: number | null
+  trigger: { authorId: number; author: string | null; channelId: number; channel: string | null; excerpt: string | null; threadTitle: string | null } | null
+  steps: { k: number; kind: 'giveWork'; state: 'sent' | 'done' | 'failed'; agentId: number | null; agent: string | null; why: string | null; at: number }[]
+}
+/** One line of a run's stream on the run page: a command a step sent, or an event. */
+export interface RunEvent { at: number; kind: 'command' | 'event'; name: string; detail: string; position: number }
+
+/** A run's state as its pill says it. */
+export const runPill = (s: RunView['state']) => ({ running: 'running', finished: 'done', failed: 'failed', grouped: 'grouped', skipped: 'skipped' }[s])
+
+/** Why a step was refused, as people read it (Give work's refusals). */
+export function refusalLine(why: string | null, agent: string | null): string {
+  const a = agent ?? 'the agent'
+  switch (why) {
+    case 'owner': return `${a} takes work only from its owner here`
+    case 'members': return `${a} takes work only from the project's people`
+    case 'runner': return `${a} has no runner`
+    case 'noagent': return `${a} was removed`
+    case 'nopost': case 'the trigger post was deleted': return 'the post was deleted'
+    default: return why ?? 'it failed'
+  }
+}
+
+/** The line under a run on the Runs screen: what came of it. */
+export function runOutcome(r: RunView): string {
+  if (r.state === 'grouped') return `Grouped into run ${r.joined}: ${r.key?.startsWith('author:') ? 'same author' : `same commit ${r.key ?? ''}`.trim()}`
+  if (r.state === 'skipped') return r.why === 'posted in one of its own runs' ? 'Skipped: posted in one of its own runs (no loops)' : `Skipped: ${r.why ?? 'the hourly limit'}`
+  const failed = r.steps.find(s => s.state === 'failed')
+  if (r.state === 'failed') return `Step ${failed?.k ?? '?'} failed: ${refusalLine(failed?.why ?? r.why, failed?.agent ?? null)}`
+  const agents = r.steps.filter(s => s.state === 'done').map(s => s.agent).filter(Boolean)
+  if (r.state === 'running') return agents.length ? `${agents.join(', ')} · working` : 'Starting…'
+  return agents.length ? `${agents.join(', ')} took it${r.trigger?.threadTitle ? ` · “${r.trigger.threadTitle}”` : ''}` : 'Every step finished'
+}
+
+/** The Runs screen's rows: each run, with runs skipped for the hourly limit one after another folded into one row. */
+export type RunRow = { kind: 'run'; run: RunView } | { kind: 'skipped'; runs: RunView[] }
+export function runRows(runs: RunView[]): RunRow[] {
+  const rows: RunRow[] = []
+  for (const r of runs) {
+    const last = rows[rows.length - 1]
+    const limit = r.state === 'skipped' && r.why === 'the hourly limit'
+    if (limit && last?.kind === 'skipped') last.runs.push(r)
+    else if (limit && last?.kind === 'run' && last.run.state === 'skipped' && last.run.why === 'the hourly limit') rows[rows.length - 1] = { kind: 'skipped', runs: [last.run, r] }
+    else rows.push({ kind: 'run', run: r })
+  }
+  return rows
 }

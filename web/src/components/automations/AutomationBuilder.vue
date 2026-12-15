@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronRight, CircleHelp, Lock, Menu, Plus, X, Zap } from 'lucide-vue-next'
+import { ChevronRight, CircleHelp, History, Lock, Menu, MessagesSquare, Plus, X, Zap } from 'lucide-vue-next'
 import { get, post, put, ApiError } from '../../api'
 import { store, memberById } from '../../store'
 import { isPhone, navOpen } from '../../layout'
@@ -28,7 +28,8 @@ const on = ref(true)
 const channels = computed(() => store.channels.filter(c => c.projectId === props.projectId && c.kind === 'text'))
 const form = reactive<AutomationBody>({
   name: '',
-  trigger: { kind: 'post', channelId: null, author: { kind: 'anyone', id: null }, contains: null, notAReply: true },
+  trigger: { kind: 'post', channelId: null, author: { kind: 'anyone', id: null }, contains: null, notAReply: true, groupBy: null, windowMinutes: 30 },
+  runsAnHour: 10,
   steps: [{ kind: 'giveWork', agentId: null, instruction: '' }],
   whoAnswers: { kind: 'person', personId: store.meId },
 })
@@ -51,7 +52,9 @@ onMounted(async () => {
 
 function fill(a: AutomationView) {
   form.name = a.name
-  form.trigger = { kind: 'post', channelId: a.trigger.channelId, author: { kind: a.trigger.author.kind, id: a.trigger.author.id }, contains: a.trigger.contains, notAReply: a.trigger.notAReply }
+  form.trigger = { kind: 'post', channelId: a.trigger.channelId, author: { kind: a.trigger.author.kind, id: a.trigger.author.id }, contains: a.trigger.contains, notAReply: a.trigger.notAReply,
+    groupBy: a.trigger.groupBy, windowMinutes: a.trigger.windowMinutes }
+  form.runsAnHour = a.runsAnHour
   form.steps = a.steps.map(s => ({ kind: 'giveWork', agentId: s.agentId, instruction: s.instruction }))
   form.whoAnswers = { kind: a.whoAnswers.kind, personId: a.whoAnswers.personId }
   on.value = a.state === 'on'
@@ -71,6 +74,7 @@ const whoValue = computed({
   set: (v: string) => { form.whoAnswers.personId = Number(v) },
 })
 const readOnly = computed(() => !canManage.value)
+const groupValue = computed({ get: () => form.trigger.groupBy ?? 'none', set: (v: string) => { form.trigger.groupBy = v === 'none' ? null : v as 'commit' | 'author' } })
 
 function addStep() { form.steps.push({ kind: 'giveWork', agentId: null, instruction: '' }) }
 function removeStep(i: number) { form.steps.splice(i, 1) }
@@ -111,6 +115,7 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
       <Zap :size="15" class="shrink-0 text-muted" aria-hidden="true" />
       <h2 class="m-0 min-w-0 truncate text-[14px] font-medium" data-testid="builder-title">{{ saved?.name ?? (form.name || 'New automation') }}</h2>
       <span class="ml-auto flex shrink-0 items-center gap-2">
+        <RouterLink v-if="automationId != null" :to="`/p/${projectId}/automations/${automationId}/runs`" class="inline-flex h-7 items-center gap-1.5 rounded-btn px-2 text-[13px] text-muted no-underline hover:bg-text/5 hover:text-text" data-testid="builder-runs"><History :size="14" aria-hidden="true" /><span class="max-sm:hidden">Runs</span></RouterLink>
         <label class="flex items-center gap-2 text-[13px] text-muted" :title="readOnly ? 'Only leads can turn it on or off' : ''">
           <Switch :model-value="on" :disabled="readOnly" aria-label="On" data-testid="builder-on" @update:model-value="toggle" />{{ on ? 'On' : 'Off' }}</label>
         <Button v-if="canManage" size="sm" :disabled="saving" data-testid="builder-save" @click="save">{{ automationId == null ? 'Save' : 'Save changes' }}</Button>
@@ -147,6 +152,12 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
             <div class="bh"><span class="k"><CircleHelp :size="13" aria-hidden="true" /></span>If</div>
             <div class="line">Its text contains <Input :model-value="form.trigger.contains ?? ''" :disabled="readOnly" class="h-8 w-56" placeholder="any words (optional)" data-testid="builder-contains" @update:model-value="v => form.trigger.contains = String(v)" /></div>
             <label class="line cursor-pointer"><input v-model="form.trigger.notAReply" type="checkbox" :disabled="readOnly" data-testid="builder-not-a-reply" />It isn't a reply in a thread</label>
+            <div class="line"><MessagesSquare :size="14" class="text-muted" aria-hidden="true" />Posts about the same
+              <Select v-model="groupValue" :disabled="readOnly">
+                <SelectTrigger size="sm" aria-label="Same" data-testid="builder-group"><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="none">nothing (each its own thread)</SelectItem><SelectItem value="commit">commit</SelectItem><SelectItem value="author">author</SelectItem></SelectContent></Select>
+              <template v-if="form.trigger.groupBy">within <Input v-model.number="form.trigger.windowMinutes" type="number" min="1" max="1440" :disabled="readOnly" class="h-8 w-20" aria-label="Minutes" data-testid="builder-window" /> min go to the same thread</template>
+            </div>
           </fieldset>
 
           <fieldset class="blk" :disabled="readOnly">
@@ -184,7 +195,9 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
           </fieldset>
           <div class="sec">
             <h4>Limits</h4>
-            <p>Posts made by any automation's runs never start it again. An agent's turns in a thread still stop after 3 without a person.</p>
+            <p class="flex flex-wrap items-center gap-1.5">At most <Input v-model.number="form.runsAnHour" type="number" min="1" max="100" :disabled="readOnly" class="h-7 w-16" aria-label="Runs an hour" data-testid="builder-runs-an-hour" /> runs an hour; the rest are skipped, and say so.</p>
+            <p v-if="form.trigger.groupBy">One open run per {{ form.trigger.groupBy }}: a post about the same one joins its thread.</p>
+            <p>Posts made by its own runs never start it again. An agent's turns in a thread still stop after 3 without a person. Runs are kept 90 days.</p>
           </div>
         </aside>
       </div>

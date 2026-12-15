@@ -158,3 +158,4 @@ Thin slices, in order. Slice 1 needs the agreed tasks design (Give work) built f
 - 2026-12-15 · building · slice 5 built: services (CI posting with its own OIDC token), `docs/services.md`; the services part of the planned change applied to `contexts/identity.c4`.
 - 2026-12-15 · decided · a service's @-mention of a person reaches that person's mentions; it still starts no agent.
 - 2026-12-15 · building · slice 1 built: channel triggers and Give work (the Automations context, `src/CoWork.Server/Automations/`), the list, the builder and the thread line; applied to `contexts/automations.c4`.
+- 2026-12-15 · building · slice 2 built: grouping keys and windows (RunGrouped), the hourly limit and the loop guard's skips (RunSkipped), runs kept 90 days, Runs and a run's page, a failed run's line in Activity.

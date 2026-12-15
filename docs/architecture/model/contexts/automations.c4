@@ -1,6 +1,6 @@
 // Automations: work that starts without a mention (ideas/automations, agreed 15 December 2026). A lead's automation is the event model's
 // automation, made on screen: its trigger and conditions define its to-do view, its steps are the commands it sends. Built so far: slice 1,
-// channel triggers and Give work (src/CoWork.Server/Automations/*.cs). The rest of the planned change is in proposals/automations.c4.
+// channel triggers and Give work, and slice 2, runs, grouping and limits (src/CoWork.Server/Automations/*.cs). The rest of the planned change is in proposals/automations.c4.
 
 model {
   extend cowork {
@@ -12,19 +12,19 @@ model {
         description 'Save (a new version each time), Turn on, Turn off (Automations.cs). Leads of the project only; saving checks that the channel is the project’s, that each agent is enabled in the project and can see the channel (Give work doesn’t), and that who answers is in the project. AutomationSaved, AutomationTurnedOn, AutomationTurnedOff'
       }
       automationsApi = part 'Automations API' {
-        description 'GET/POST /api/projects/{id}/automations, GET/PUT …/{id}, POST …/{id}/on, …/off; the bootstrap’s automations (AutomationsApi.cs). Everyone in the project reads them'
+        description 'GET/POST /api/projects/{id}/automations, GET/PUT …/{id}, POST …/{id}/on, …/off, GET …/{id}/runs (the last 90 days), …/runs/{n} (a run’s steps and its stream’s events); the bootstrap’s automations; failed runs for Activity (AutomationsApi.cs). Everyone in the project reads them'
       }
       toDo = part 'Automation to-do' {
         #projection
-        description 'each post that matches an automation that is on (a post in the channel it watches, by its author, containing its words, not a reply) that no run has taken yet: automation_todo, from MessagePosted, emptied by RunStarted (AutomationProjection.cs). A post a run made, or any automation’s, never matches (the loop guard)'
+        description 'each post that matches an automation that is on (a post in the channel it watches, by its author, containing its words, not a reply) that no run has taken yet, with its grouping key (its first commit-like word, or its author): automation_todo, from MessagePosted, emptied by RunStarted, RunGrouped or RunSkipped (AutomationProjection.cs). A post one of its own runs made is an item marked to skip (the loop guard says so); another automation’s never matches'
       }
       startRun = part 'Start runs' {
         #automation
-        description 'works through the to-do: Start run, with the version and who answers (the named person; the project’s leads when it names them or the person left) (AutomationRuns.cs, AutomationWork wakes on MessagePosted)'
+        description 'works through the to-do (AutomationRuns.cs, AutomationWork wakes on MessagePosted): skips a post its own runs made; joins the open run for the same key within the window (RunGrouped: the post is added to that run’s thread, and its agents take the line as a reply); skips one over the hourly limit (10 by default); else Start run, with the version and who answers (the named person; the project’s leads when it names them or the person left). Runs leave Run states after 90 days (Forget), by the automations’ clock (TimeProvider)'
       }
       runs = part 'Runs' {
         #command
-        description 'RunStarted, StepSent, StepDone, StepFailed, RunFinished, RunFailed in run-{automation}-{n} (AutomationRuns.cs)'
+        description 'RunStarted, RunGrouped, RunSkipped (each a numbered run), StepSent, StepDone, StepFailed, RunFinished, RunFailed in run-{automation}-{n} (AutomationRuns.cs)'
       }
       runStates = part 'Run states' {
         #projection
@@ -39,7 +39,7 @@ model {
 
   extend cowork.web {
     automationScreens = part 'Automations screens' {
-      description 'a project’s Automations (the sidebar row, the list in one sentence each, when → if → then and who answers; read only for contributors), the thread line and the composer’s “asks go to Rosa (Triage failed deploys)”, “watches this channel” and Automations here (views/AutomationsPage.vue, components/automations/*, automations.ts)'
+      description 'a project’s Automations (the sidebar row, the list in one sentence each, when → if → then with grouping, who answers and limits; read only for contributors), Runs (skipped ones folded) and a run’s page (its steps, its stream’s events as command and event chips), the thread line, the grouped line and the composer’s “asks go to Rosa (Triage failed deploys)”, “watches this channel”, Automations here, and a failed run’s line in Activity (views/AutomationsPage.vue, components/automations/*, automations.ts)'
     }
   }
 
@@ -51,9 +51,14 @@ model {
   cowork.automations.automationsApi -> cowork.automations.runStates 'runs this week, the latest runs'
   cowork.automations.automationList -> cowork.events 'AutomationSaved, AutomationTurnedOn, AutomationTurnedOff'
   cowork.events.inlineProjections -> cowork.automations.toDo 'MessagePosted'
-  cowork.automations.startRun -> cowork.automations.toDo 'the next item'
+  cowork.automations.startRun -> cowork.automations.toDo 'the next item, its key'
+  cowork.automations.startRun -> cowork.automations.runStates 'the open run for the key; runs this hour'
   cowork.automations.startRun -> cowork.automations.runs 'Start run'
-  cowork.automations.runs -> cowork.events 'RunStarted'
+  cowork.automations.runs -> cowork.events 'RunStarted, RunGrouped, RunSkipped'
+  cowork.automations.startRun -[contract]-> cowork.agents.tasks.giveWork 'a grouped post: Give work to the open run’s agents (their tasks take it as a reply)' {
+    technology 'Dispatcher.GiveWork(post, agent, for, WorkCause(null, run))'
+  }
+  cowork.conversation.activity -> cowork.automations.automationsApi 'failed runs this week, for who answered and the leads'
   cowork.events.inlineProjections -> cowork.automations.runStates 'run streams'
   cowork.automations.runSteps -> cowork.automations.runStates 'next step'
   cowork.automations.runSteps -[contract]-> cowork.agents.tasks.giveWork 'Give work, for who answers, caused by the run' {

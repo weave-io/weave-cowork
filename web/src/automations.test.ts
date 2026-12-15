@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { answersName, instructionParts, runLine, sentence, whose } from './automations'
+import { answersName, instructionParts, runLine, runOutcome, runRows, sentence, whose, type RunView } from './automations'
 
 const triage = {
-  trigger: { kind: 'post' as const, channelId: 3, channel: 'deploys', author: { kind: 'service' as const, id: 20, name: 'checkout-app CI' }, contains: 'failed', notAReply: true },
+  trigger: { kind: 'post' as const, channelId: 3, channel: 'deploys', author: { kind: 'service' as const, id: 20, name: 'checkout-app CI' }, contains: 'failed', notAReply: true, groupBy: null, windowMinutes: 30 },
   steps: [{ kind: 'giveWork' as const, agentId: 7, agent: 'fixer', instruction: 'A deploy failed: {post.link}.' }],
 }
 
@@ -41,5 +41,34 @@ describe("a thread's run line", () => {
 describe("an instruction's variables", () => {
   it('are marked apart from the words around them', () => {
     expect(instructionParts('A deploy failed: {post.link}. Ask first.')).toEqual([['A deploy failed: ', false], ['post.link', true], ['. Ask first.', false]])
+  })
+})
+
+const run = (n: number, state: RunView['state'], extra: Partial<RunView> = {}): RunView => ({
+  n, version: 1, state, postId: n, threadId: n, forId: 2, forName: 'Rosa', answers: 'person', startedAt: n, endedAt: n, why: null, key: null, joined: null,
+  trigger: { authorId: 20, author: 'checkout-app CI', channelId: 3, channel: 'deploys', excerpt: 'failed', threadTitle: null }, steps: [], ...extra,
+})
+
+describe("what came of a run", () => {
+  it('says which run a grouped one joined, and why', () => {
+    expect(runOutcome(run(42, 'grouped', { joined: 41, key: '7b41e0d' }))).toBe('Grouped into run 41: same commit 7b41e0d')
+  })
+  it('says a run skipped for a loop was posted in one of its own runs', () => {
+    expect(runOutcome(run(38, 'skipped', { why: 'posted in one of its own runs' }))).toBe('Skipped: posted in one of its own runs (no loops)')
+  })
+  it('says which step failed and why, in words', () => {
+    expect(runOutcome(run(39, 'failed', { why: 'owner', steps: [{ k: 1, kind: 'giveWork', state: 'failed', agentId: 7, agent: 'fixer', why: 'owner', at: 1 }] })))
+      .toBe('Step 1 failed: fixer takes work only from its owner here')
+  })
+})
+
+describe('the Runs screen', () => {
+  it('folds runs skipped for the hourly limit, one after another, into one row', () => {
+    const rows = runRows([run(37, 'skipped', { why: 'the hourly limit' }), run(36, 'skipped', { why: 'the hourly limit' }), run(35, 'finished')])
+    expect(rows.map(r => r.kind === 'skipped' ? `skipped ${r.runs.length}` : `run ${r.run.n}`)).toEqual(['skipped 2', 'run 35'])
+  })
+  it("keeps a run skipped for a loop on its own row", () => {
+    const rows = runRows([run(38, 'skipped', { why: 'posted in one of its own runs' }), run(37, 'skipped', { why: 'the hourly limit' })])
+    expect(rows.map(r => r.kind)).toEqual(['run', 'run'])
   })
 })

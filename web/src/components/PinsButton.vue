@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { Pin } from 'lucide-vue-next'
 import type { Post } from '../types'
 import { get } from '../api'
-import { store, memberById } from '../store'
+import { store, memberById, authorById } from '../store'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import MemberAvatar from './MemberAvatar.vue'
@@ -30,8 +30,8 @@ const excerpt = (b: string) => b.length > 120 ? b.slice(0, 120) + '…' : b
       <div v-if="pins === null" class="px-2 py-1.5 text-[13px] text-muted">Loading…</div>
       <div v-else-if="!pins.length" class="px-2 py-1.5 text-[13px] text-muted" data-testid="pins-empty">Nothing pinned yet. Pin a message from its ⋯ menu.</div>
       <DropdownMenuItem v-for="p in pins ?? []" :key="p.id" class="items-start" data-testid="pin" @select="go(p)">
-        <MemberAvatar :member="memberById(p.authorId)" size="xs" class="mt-0.5" />
-        <span class="min-w-0"><b class="font-medium">{{ memberById(p.authorId)?.displayName }}</b><span class="block text-[12.5px] whitespace-normal text-muted">{{ excerpt(p.body) }}</span></span>
+        <MemberAvatar :member="authorById(p.authorId)" size="xs" class="mt-0.5" />
+        <span class="min-w-0"><b class="font-medium">{{ authorById(p.authorId)?.displayName }}</b><span class="block text-[12.5px] whitespace-normal text-muted">{{ excerpt(p.body) }}</span></span>
       </DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
