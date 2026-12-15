@@ -107,8 +107,8 @@ try {
   await shots(s, '2-sam-sees-nothing')
 
   // 3. Alex's request, in Mentions
-  await a.waitForSelector('[data-testid=mentions-badge]:has-text("1")')
-  await a.click('[data-testid=mentions]'); await a.waitForSelector('[data-testid=request]')
+  await a.waitForSelector('[data-testid=activity-badge]:has-text("1")')
+  await a.click('[data-testid=activity]'); await a.waitForSelector('[data-testid=request]')
   expect(clean(await a.textContent('[data-testid=request-fix]')) === 'Let anyone in Checkout app give it work' && clean(await a.textContent('[data-testid=request-why]')) === 'In Checkout app, reviewer only takes work from you.',
     'Alex\'s Mentions counts 1 and shows Rosa\'s request with "Let anyone in Checkout app give it work"')
   await shots(a, '3-alex-request')
@@ -120,7 +120,7 @@ try {
   expect(sql("select count(*) n from events where type='AgentGrantsChanged'")[0].n === 1, 'the button wrote AgentGrantsChanged, as the settings screen does')
   await shots(a, '4-alex-done')
   await a.keyboard.press('Escape')
-  await a.waitForSelector('[data-testid=mentions-badge]', { state: 'detached' })
+  await a.waitForSelector('[data-testid=activity-badge]', { state: 'detached' })
   ok('the count goes')
 
   // 5. Rosa's line says so

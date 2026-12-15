@@ -73,21 +73,21 @@ try {
 
   // --- unread badges and the Mentions inbox: Rosa is in #general while Alex writes in #checkout-app ---
   await r.click('[data-channel=general]'); await r.waitForSelector('[data-testid=channel-title]:has-text("general")')
-  expect(await r.locator('[data-testid=unread-badge], [data-testid=mention-badge], [data-testid=mentions-badge]').count() === 0, 'Rosa starts with nothing unread (what was written before she joined is not unread)')
+  expect(await r.locator('[data-testid=unread-badge], [data-testid=mention-badge], [data-testid=activity-badge]').count() === 0, 'Rosa starts with nothing unread (what was written before she joined is not unread)')
   await a.click('[data-channel=checkout-app]')
   await a.fill('[data-testid=composer]', 'Morning! The cart total is wrong when a coupon is applied.'); await a.keyboard.press('Enter')
   await a.fill('[data-testid=composer]', '@rosa could you take a look at the coupon code today?'); await a.keyboard.press('Enter')
   // session list B: a channel with something unread is in full colour, and shows a number only for mentions of you (else a blue dot)
   await r.waitForSelector('[data-channel=checkout-app] [data-testid=mention-badge]')
-  await r.waitForSelector('[data-testid=mentions-badge]')
+  await r.waitForSelector('[data-testid=activity-badge]')
   const badge = clean(await r.textContent('[data-channel=checkout-app] [data-testid=mention-badge]'))
   const unread = await r.evaluate(async () => (await (await fetch('/api/unread')).json()).channels)
-  expect(badge === '1' && await r.locator('[data-channel=checkout-app].unread').count() === 1 && clean(await r.textContent('[data-testid=mentions-badge]')) === '1' && Object.values(unread).includes(2),
+  expect(badge === '1' && await r.locator('[data-channel=checkout-app].unread').count() === 1 && clean(await r.textContent('[data-testid=activity-badge]')) === '1' && Object.values(unread).includes(2),
     `Rosa's channel list: #checkout-app in full colour with "${badge}", the mention of her (2 unread there), and 1 in Mentions`)
   await shot(r, '1-unread-badges')
   expect(await a.locator('[data-channel=checkout-app] [data-testid=unread-badge], [data-channel=checkout-app] [data-testid=mention-badge]').count() === 0, 'Alex has read his own channel: no badge for him')
 
-  await r.click('[data-testid=mentions]')
+  await r.click('[data-testid=activity]')
   await r.waitForSelector('[data-testid=mention]')
   const mention = clean(await r.textContent('[data-testid=mention]'))
   expect(mention.includes('Alex') && mention.includes('#checkout-app') && mention.includes('could you take a look at the coupon code') && await r.locator('[data-testid=mention][data-unread=true]').count() === 1, 'the Mentions inbox shows who, where and what, as unread: ' + mention.slice(0, 90))
@@ -95,7 +95,7 @@ try {
   await r.click('[data-testid=mention]')
   await r.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")')
   await r.waitForSelector('[data-channel=checkout-app] [data-testid=mention-badge]', { state: 'detached' })
-  await r.waitForSelector('[data-testid=mentions-badge]', { state: 'detached' })
+  await r.waitForSelector('[data-testid=activity-badge]', { state: 'detached' })
   ok('Rosa opens the mention: she is taken to the channel and the badges clear (it is read)')
   const reads = sql("select stream_id, actor_id, json_extract(data,'$.channelId'), json_extract(data,'$.position') from events where type='ChannelRead'")
   const rosaId = sql("select id from members where handle='rosa'")[0][0]
@@ -182,12 +182,12 @@ try {
   await r.keyboard.press('Escape')
   await r.click('[data-channel=general]'); await r.waitForSelector('[data-testid=channel-title]:has-text("general")')
   await a.fill('[data-testid=composer]', '@rosa one more thing: please add a test for the coupon.'); await a.keyboard.press('Enter')
-  await r.waitForSelector('[data-channel=checkout-app] [data-testid=mention-badge]'); await r.waitForSelector('[data-testid=mentions-badge]')
+  await r.waitForSelector('[data-channel=checkout-app] [data-testid=mention-badge]'); await r.waitForSelector('[data-testid=activity-badge]')
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-audit]')
   await a.click('[data-rebuild=unread]'); await a.waitForSelector('[data-testid=rebuilt]')
   await a.keyboard.press('Escape')
   await r.waitForTimeout(800)
-  expect(clean(await r.textContent('[data-channel=checkout-app] [data-testid=mention-badge]')) === '1' && clean(await r.textContent('[data-testid=mentions-badge]')) === '1', 'after rebuilding the unread view Rosa still has 1 unread and 1 mention')
+  expect(clean(await r.textContent('[data-channel=checkout-app] [data-testid=mention-badge]')) === '1' && clean(await r.textContent('[data-testid=activity-badge]')) === '1', 'after rebuilding the unread view Rosa still has 1 unread and 1 mention')
   await shot(r, '7-unread-after-rebuild')
   console.log('PHASE 6 LIVE CHECK PASSED')
 } catch (e) {
