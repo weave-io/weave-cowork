@@ -64,7 +64,7 @@ public class PostRow
 
 public static class Q
 {
-    /// <summary>Members: people and agents, nothing else. A service has a row in `members` only so its posts have an author (037_services.sql);
+    /// <summary>Members: people and agents, nothing else. A service has a row in `members` only so its posts have an author (038_services.sql);
     /// it is left out here, so no member list, mention, channel or project membership or grant ever sees it.</summary>
     public const string MemberSelect = @"
         SELECT m.id, m.kind, m.handle, m.display_name, m.created_at, m.removed,

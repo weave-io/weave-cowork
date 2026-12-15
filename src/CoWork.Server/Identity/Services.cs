@@ -58,7 +58,7 @@ public sealed class Services(Db db, IEventStore store, ServicePresets presets, S
         {
             refused = Taken(d, entry!.Name, null);
             if (refused is not null) return [];
-            id = d.NextId("members");             // its row in members, so its posts have an author (never a member: see 037_services.sql)
+            id = d.NextId("members");             // its row in members, so its posts have an author (never a member: see 038_services.sql)
             return [new NewEvent($"service-{id}", "ServiceAdded", Data(id, entry), by)];
         });
         return refused is not null ? new(409, refused) : new(200, null, id);
