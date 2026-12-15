@@ -1,5 +1,9 @@
 # Build brief: settings
 
+**Status:** built (15 December 2026), in four pull requests: [#183](https://github.com/weave-io/weave-cowork/pull/183) (the Settings page),
+[#190](https://github.com/weave-io/weave-cowork/pull/190) (an agent's page), [#194](https://github.com/weave-io/weave-cowork/pull/194) (New agent,
+guided) and [#197](https://github.com/weave-io/weave-cowork/pull/197) (Get started, and the words explained).
+
 [ideas/settings](../../ideas/settings/README.md), which the user agreed on 15 December 2026 ("I'll go with all of your
 recommendations"). That takes every recommendation in the idea's unknowns, listed below.
 
