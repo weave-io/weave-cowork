@@ -98,6 +98,17 @@ public sealed class PreviewBrowserTests : IClassFixture<ABrowserStartedOnce>, IA
         Assert.Equal(("Orders", $"http://localhost:{Port}/slow-orders"), (page.Title, page.Url));
     }
 
+    [UnixFact]
+    public async Task Click_WhenTheBrowserSaysTheFirstPageStoppedLoadingOnlyAfterTheClick_GivesThePageTheLinkGoesTo()
+    {
+        using var browser = new BrowserThatSaysItStoppedLoadingLate { LinkTo = $"http://localhost:{Port}/orders" };
+
+        var page = await PreviewBrowser.Act(new PreviewAct(7, Port, "/account", "click", "Your orders"), workspace: null, harnessPid: null, sandbox: true, _ => { },
+            findChromium: () => browser.Path);
+
+        Assert.Equal(("Orders", $"http://localhost:{Port}/orders"), (page.Title, page.Url));
+    }
+
     [ChromiumFact]
     public async Task Click_OnSomethingThatIsntThere_SaysSo_WithThePage()
     {
