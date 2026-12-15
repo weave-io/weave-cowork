@@ -44,7 +44,6 @@ public static class ServicesApi
                 return Results.Ok(new
                 {
                     canManage = false,
-                    admins = c.Query<string>("SELECT m.display_name FROM people p JOIN members m ON m.id=p.member_id WHERE p.role='admin' AND m.removed=0 ORDER BY m.display_name").ToList(),
                     presets = Array.Empty<object>(),
                     services = Services.All(c).Where(s => !s.Removed && Services.ChannelsOf(c, s.Id).Any(visible.Contains))
                         .Select(s => View(c, s, presets, visible)).ToList(),
