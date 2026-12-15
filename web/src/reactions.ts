@@ -1,7 +1,13 @@
 import type { Member, Reaction } from './types'
 
-/** The emoji the picker offers first. Signals (✅ and 🛑 from whoever answers for an agent) come with slice 2. */
+/** The emoji the picker offers first. */
 export const FREQUENT = ['👍', '✅', '👀', '🙏', '🎉', '😂', '❤️', '🚀', '🤔', '🔥', '👏', '💯', '😬', '🙌', '☕', '👎']
+
+/** The reactions an agent acts on, on its own answers in a thread (Signals): what each does, and from whom. */
+export const SIGNALS: { emoji: string; name: string; does: string }[] = [
+  { emoji: '✅', name: 'Resolve', does: 'resolves the thread, from whoever answers for the agent or started the thread' },
+  { emoji: '🛑', name: 'Stop', does: 'stops the agent\'s turn, from whoever answers for it' },
+]
 
 /** Who reacted, as the chip's tooltip says it: "You, Sam Okafor and reviewer". */
 export function whoReacted(r: Reaction, meId: number, memberById: (id: number) => Member | undefined): string {

@@ -34,6 +34,8 @@ const branch = computed(() => {
   const what = b.state === 'deleted' ? 'no changes, deleted with its volume' : b.state === 'kept' ? (b.reason ?? 'kept') : b.state === 'volume' ? `in its sandbox's volume on ${b.host}` : `in a worktree on ${b.host ?? 'its runner'}`
   return { name: b.name, what }
 })
+// resolved by a person's ✅ on the agent's answer (a signal), not by the agent itself
+const signalLine = computed(() => m.value.signal ? `Resolved by ${memberById(m.value.signal.by)?.displayName ?? 'someone'}'s ${m.value.signal.emoji} on ${author.value?.displayName ?? 'the agent'}'s answer` : null)
 const reopen = () => postApi(`/threads/${props.post.threadId}/reopen`, {}).catch(() => {})
 </script>
 <template>
@@ -44,6 +46,7 @@ const reopen = () => postApi(`/threads/${props.post.threadId}/reopen`, {}).catch
       <div class="mt-1 grid max-w-[560px] gap-2 rounded-card border px-3.5 py-3 text-[13.5px]" style="border-color: color-mix(in srgb, var(--complete) 40%, var(--border)); background: var(--card-bg)" data-testid="outcome-card" :data-state="m.state">
         <div class="flex flex-wrap items-center gap-2"><span class="status-pill" :class="m.state === 'reopened' ? 'starting' : 'done'">{{ m.state === 'reopened' ? 'reopened' : 'done' }}</span><b data-testid="outcome-title">{{ m.title }}</b></div>
         <div class="body outcome-summary" data-testid="outcome-summary" v-html="summary" />
+        <div v-if="signalLine" class="text-[12.5px] text-muted" data-testid="outcome-signal">{{ signalLine }}</div>
         <div v-if="branch" class="grid grid-cols-[13px_minmax(0,1fr)] items-start gap-x-2 text-[12.5px]" data-testid="outcome-branch">
           <GitBranch :size="13" class="mt-[3px] text-muted" aria-hidden="true" />
           <code class="max-w-full justify-self-start truncate whitespace-nowrap" :title="branch.name">{{ branch.name }}</code>

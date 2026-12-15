@@ -82,6 +82,8 @@ function openAskedCanvas() {
   if (canvasState.host === root) openInCanvas(root, d.canvasId, null, d.kind ?? 'canvas')
   else router.push({ path: threadPath(props.post.channelId, root), query: { canvas: String(d.canvasId) } })
 }
+// an agent's answer in a thread: ✅ and 🛑 are signals it acts on (slice 2)
+const agentAnswer = computed(() => author.value?.kind === 'agent' && props.post.threadId != null && props.post.kind === 'text')
 // reactions (everyday conversation, slice 1): shown at once, then as the server recorded them; the live update follows for everyone else
 async function react(emoji: string) {
   const before = props.post.reactions ?? []
@@ -163,7 +165,7 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
       </template>
       <span v-else class="pulse text-[12.5px] text-muted" data-testid="ask-waiting">{{ author?.displayName }} is waiting for {{ owner?.displayName }}<template v-if="leadLater"> · {{ leadLater }}</template></span>
     </div>
-    <div v-else class="mt-1 text-[12.5px] text-muted">{{ meta.status === 'answered' ? `${owner?.displayName} chose “${answered ?? 'allow'}”` : `${owner?.displayName} denied this` }}</div>
+    <div v-else class="mt-1 text-[12.5px] text-muted" data-testid="ask-answered">{{ meta.status === 'answered' ? `${owner?.displayName} chose “${answered ?? 'allow'}”` : meta.stopped ? `${owner?.displayName} stopped ${author?.displayName}'s turn` : `${owner?.displayName} denied this` }}</div>
   </div>
 
   <SandboxCard v-else-if="post.kind === 'sandbox'" :post="post" />
@@ -189,7 +191,7 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
       <div class="body" :class="{ streaming: post.streaming }" v-html="html" />
       <!-- the reply that ends a team agent's turn: which harness answered and whose models it used, in small type -->
       <div v-if="post.turnUsage" class="mt-0.5 text-[12px] text-muted" data-testid="turn-usage">{{ turnUsageLine(post.turnUsage) }}</div>
-      <ReactionBar :post="post" @react="react" />
+      <ReactionBar :post="post" :signals="agentAnswer" @react="react" />
       <!-- the refresh: a post's thread is one quiet line (its status in the same slot as in the channel list), tinted on hover -->
       <button v-if="!inThread && (post.hasThread || post.replyCount > 0)"
         class="-ml-1.5 mt-1 flex max-w-full cursor-pointer items-center gap-1.5 rounded-[6px] border-0 bg-transparent py-0.5 pr-2 pl-1 text-left text-[13px] text-muted transition-colors hover:bg-text/5" data-testid="thread-card"
@@ -204,7 +206,7 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
       </button>
       <!-- the post's tools on hover: react, and reply in a thread when it has none yet -->
       <div class="absolute top-1 right-2 hidden items-center gap-1 group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex" data-testid="post-tools">
-        <ReactionPicker @pick="react">
+        <ReactionPicker :signals="agentAnswer" @pick="react">
           <Button variant="outline" size="sm" class="h-7 w-7 px-0" aria-label="Add a reaction" data-testid="post-react"><SmilePlus :size="13" aria-hidden="true" /></Button>
         </ReactionPicker>
         <Button v-if="!inThread && !post.hasThread && post.replyCount === 0" variant="outline" size="sm" class="h-7 gap-1 px-2 text-[12px]" @click="emit('open-thread', post.id)"><MessageSquare :size="12" aria-hidden="true" />Reply in thread</Button>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Member } from './types'
-import { onlyAgent, toggled, whoReacted } from './reactions'
+import { SIGNALS, onlyAgent, toggled, whoReacted } from './reactions'
 
 const rosa = { id: 2, kind: 'person', handle: 'rosa', displayName: 'Rosa Delgado' } as Member
 const sam = { id: 3, kind: 'person', handle: 'sam', displayName: 'Sam Okafor' } as Member
@@ -34,5 +34,11 @@ describe('onlyAgent', () => {
   })
   it('is nothing once a person added the same emoji', () => {
     expect(onlyAgent({ emoji: '👀', memberIds: [7, 2] }, byId)).toBeNull()
+  })
+})
+
+describe('SIGNALS', () => {
+  it('are ✅ to resolve and 🛑 to stop, in that order', () => {
+    expect(SIGNALS.map(s => `${s.emoji} ${s.name}`)).toEqual(['✅ Resolve', '🛑 Stop'])
   })
 })
