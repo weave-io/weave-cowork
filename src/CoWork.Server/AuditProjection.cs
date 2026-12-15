@@ -256,7 +256,12 @@ public sealed class AuditProjection : IAsyncProjection
                     Add(x, e, "event", $"{who} mentioned {Agent(x, ag)} in {Channel(x, ch)}. It couldn't take it: it has no runner yet.", ch, thread, ag, owner);
                     break;
                 }
-                var why = (e.Str("reason") ?? e.Str("grant")) == "owner" ? $"it takes work from {Person(x, owner)} only" : $"it takes work from the members of {Project(x, e.LongOrNull("projectId"))} only";
+                var why = (e.Str("reason") ?? e.Str("grant")) switch
+                {
+                    "owner" => $"it takes work from {Person(x, owner)} only",
+                    "direct" => $"in direct messages it takes work from {Person(x, owner)} only, and whoever they let in",
+                    _ => $"it takes work from the members of {Project(x, e.LongOrNull("projectId"))} only",
+                };
                 Add(x, e, "event", $"{who} asked {Agent(x, ag)} for work in {Channel(x, ch)}. It didn't take it: {why}.", ch, thread, ag, owner);
                 break;
             }
