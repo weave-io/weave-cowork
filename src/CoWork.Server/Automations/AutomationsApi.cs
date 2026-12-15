@@ -104,6 +104,18 @@ public static class AutomationsApi
             var done = automations.SetAllowedHosts(b.Hosts, Me(ctx));
             return done.Refused is not null ? Err(done.Status, done.Refused) : Results.Ok(new { ok = true });
         }).RequireAuthorization();
+        // Fill in form: the answers post as the person
+        app.MapPost("/api/automations/{id:long}/form", (long id, FormAnswers b, HttpContext ctx, Forms forms) =>
+        {
+            var done = forms.Fill(id, b.Answers, Me(ctx));
+            return done.Refused is not null ? Err(done.Status, done.Refused) : Results.Ok(new { postId = done.PostId });
+        }).RequireAuthorization();
+        // Try it on past events: the to-do built over the last 14 days of stored events for an automation that may not be saved; sends nothing
+        g.MapPost("/replay", (long projectId, AutomationBody b, long? id, HttpContext ctx, AutomationReplay replay) =>
+        {
+            var done = replay.Replay(projectId, b, id, Me(ctx));
+            return done.Refused is not null ? Err(done.Status, done.Refused) : Results.Ok(done.Result);
+        });
         // Answer approval: who answers for the run says yes or no on the card
         app.MapPost("/api/approvals/{postId:long}/answer", (long postId, ApprovalAnswer b, HttpContext ctx, AutomationRuns runs) =>
         {
@@ -144,7 +156,7 @@ public static class AutomationsApi
                 kind = def.Trigger.Kind, channelId = def.Trigger.ChannelId, channel = Q.Channel(c, def.Trigger.ChannelId)?.Name,
                 author = new { kind = def.Trigger.Author, id = def.Trigger.AuthorId, name = Name(c, def.Trigger.AuthorId) },
                 contains = def.Trigger.Contains, notAReply = def.Trigger.NotAReply, groupBy = def.Trigger.GroupBy, windowMinutes = def.Trigger.WindowMinutes,
-                days = def.Trigger.Days, at = def.Trigger.At, timeZone = def.Trigger.TimeZone, where = def.Trigger.Where, groupField = def.Trigger.GroupField,
+                days = def.Trigger.Days, at = def.Trigger.At, timeZone = def.Trigger.TimeZone, where = def.Trigger.Where, groupField = def.Trigger.GroupField, form = def.Trigger.Form,
             },
             runsAnHour = def.RunsAnHour,
             steps = def.Steps.Select(s => new
@@ -292,6 +304,7 @@ public static class AutomationsApi
         {
             id = a.Id, name = a.Name, projectId = a.ProjectId, state = a.State, channelId = a.ChannelId,
             agentIds = a.Parsed.Steps.Where(s => s.AgentId is not null).Select(s => s.AgentId!.Value).Distinct().ToList(),
+            form = a.Parsed.Trigger.Form,                       // a form: its questions, for the composer's + in its channel
         }).ToList();
 }
 
@@ -300,3 +313,6 @@ public record ApprovalAnswer(string? Answer);
 
 /// <summary>The hosts outgoing webhooks may call.</summary>
 public record AllowedHostsBody(string[]? Hosts);
+
+/// <summary>A form's answers, one per question, in order.</summary>
+public record FormAnswers(string?[]? Answers);

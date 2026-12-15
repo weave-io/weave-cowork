@@ -189,15 +189,28 @@ public sealed class Automations(Db db, IEventStore store, ServerSecrets secrets)
 
     // ---- checks ----
 
+    /// <summary>Save's checks, for an automation that may not be saved (Try it on past events).</summary>
+    public (string? Name, AutomationDefinition? Def, string? Error) Check(long projectId, AutomationBody b) => Checked(projectId, b);
+
     (string? Name, AutomationDefinition? Def, string? Error) Checked(long projectId, AutomationBody b)
     {
         var name = (b.Name ?? "").Trim();
         if (name.Length == 0) return (null, null, "Give the automation a name, like Triage failed deploys.");
         if (name.Length > MaxName) return (null, null, $"That name is too long ({MaxName} characters at most).");
-        if (b.Trigger is not { } t || t.Kind is not ("post" or "schedule" or "webhook")) return (null, null, "Pick what starts it: a post in a channel, a schedule or a webhook.");
+        if (b.Trigger is not { } t || t.Kind is not ("post" or "schedule" or "webhook" or "form")) return (null, null, "Pick what starts it: a post in a channel, a schedule, a webhook or a form.");
+        FormSpec? form = null;
+        if (t.Kind == "form")
+        {
+            var title = (t.Form?.Title ?? "").Trim();
+            if (title.Length is 0 or > 80) return (null, null, "Give the form a title, like Report a checkout bug (80 characters at most).");
+            var questions = (t.Form?.Questions ?? []).Where(q => !string.IsNullOrWhiteSpace(q.Label)).Select(q => q with { Label = q.Label.Trim() }).ToArray();
+            if (questions.Length is 0 or > 12) return (null, null, "A form asks 1 to 12 questions.");
+            if (questions.Any(q => q.Label.Length > 120)) return (null, null, "A question is 120 characters at most.");
+            form = new FormSpec(title, questions);
+        }
         var schedule = t.Kind == "schedule";
         var webhook = t.Kind == "webhook";
-        if (t.ChannelId is not { } channelId) return (null, null, schedule || webhook ? "Pick the channel its runs post in." : "Pick the channel it watches.");
+        if (t.ChannelId is not { } channelId) return (null, null, schedule || webhook ? "Pick the channel its runs post in." : form is not null ? "Pick the channel the form is in." : "Pick the channel it watches.");
         Condition[]? where = null; string? groupField = null;
         if (webhook)
         {
@@ -215,9 +228,9 @@ public sealed class Automations(Db db, IEventStore store, ServerSecrets secrets)
             zone = string.IsNullOrWhiteSpace(t.TimeZone) ? null : t.TimeZone.Trim();
             if (zone is not null && !TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _)) return (null, null, $"{zone} isn't a time zone this server knows (like Europe/Amsterdam).");
         }
-        var author = schedule || webhook ? "anyone" : t.Author?.Kind ?? "anyone";
+        var author = schedule || webhook || form is not null ? "anyone" : t.Author?.Kind ?? "anyone";
         if (author is not ("anyone" or "person" or "service")) return (null, null, "A post's author is anyone, a person or a service.");
-        if (!schedule && !webhook && author != "anyone" && t.Author?.Id is null) return (null, null, author == "person" ? "Pick whose posts it watches." : "Pick the service whose posts it watches.");
+        if (!schedule && !webhook && form is null && author != "anyone" && t.Author?.Id is null) return (null, null, author == "person" ? "Pick whose posts it watches." : "Pick the service whose posts it watches.");
         var contains = string.IsNullOrWhiteSpace(t.Contains) ? null : t.Contains.Trim();
         if (contains is { Length: > MaxContains }) return (null, null, $"Those words are too long ({MaxContains} characters at most).");
         var groupBy = string.IsNullOrWhiteSpace(t.GroupBy) || t.GroupBy == "none" ? null : t.GroupBy;
@@ -274,14 +287,16 @@ public sealed class Automations(Db db, IEventStore store, ServerSecrets secrets)
             }
         }
         var who = b.WhoAnswers?.Kind ?? "person";
-        if (who is not ("person" or "leads")) return (null, null, "Who answers is a person or the project's leads.");
-        if (who == "person" && b.WhoAnswers?.PersonId is null) return (null, null, "Pick who answers its agents' asks.");
-        var def = new AutomationDefinition(webhook
+        if (who is not ("person" or "leads" or "caused")) return (null, null, "Who answers is a person, whoever caused it, or the project's leads.");
+        if (who is "person" or "caused" && b.WhoAnswers?.PersonId is null) return (null, null, who == "caused" ? "Pick who answers when whoever caused it isn't a person." : "Pick who answers its agents' asks.");
+        var def = new AutomationDefinition(form is not null
+                ? new Trigger("form", channelId, "anyone", null, null, false, Form: form)
+            : webhook
                 ? new Trigger("webhook", channelId, "anyone", null, null, false, groupField is null ? null : "field", window, Where: where, GroupField: groupField)
             : schedule
                 ? new Trigger("schedule", channelId, "anyone", null, null, false, null, Trigger.DefaultWindow, days, at, zone)
                 : new Trigger("post", channelId, author, author == "anyone" ? null : t.Author!.Id, contains, t.NotAReply == true, groupBy, window),
-            parsed.ToArray(), new WhoAnswers(who, who == "person" ? b.WhoAnswers!.PersonId : null), runsAnHour);
+            parsed.ToArray(), new WhoAnswers(who, who is "person" or "caused" ? b.WhoAnswers!.PersonId : null), runsAnHour);
         return Unrunnable(projectId, def) is { } why ? (null, null, why) : (name, def, null);
     }
 
@@ -318,7 +333,7 @@ public sealed class Automations(Db db, IEventStore store, ServerSecrets secrets)
             if (c.ExecuteScalar<int>("SELECT COUNT(*) FROM channel_audience WHERE channel_id=@ch AND member_id=@a", new { ch = ch.Id, a = agent.Id }) == 0)
                 return $"{agent.Handle} can't see #{ch.Name}. Whoever manages #{ch.Name} can add it in the channel's settings.";
         }
-        if (def.WhoAnswers.Kind == "person" && Access.ProjectRole(c, projectId, def.WhoAnswers.PersonId!.Value) is null)
+        if (def.WhoAnswers.Kind is "person" or "caused" && Access.ProjectRole(c, projectId, def.WhoAnswers.PersonId!.Value) is null)
             return "Who answers has to be in the project.";
         return null;
     }

@@ -148,7 +148,7 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
             started = true;
             var a = d.Query<AutomationRow>(Automations.Select + " WHERE member_id=@id", new { id = item.AutomationId }).Single();
             var def = a.Parsed;
-            var (forId, answers) = WhoAnswersFor(d, a, def);
+            var (forId, answers) = WhoAnswersFor(d, a, def, item.AuthorId);
             var post = d.Query<(long Id, long? ThreadId, long CreatedAt)>("SELECT id, thread_id, created_at FROM posts WHERE id=@id", new { id = item.PostId }).FirstOrDefault();
             var n = a.Runs + 1;
             var stream = Stream(a.Id, n);
@@ -231,10 +231,13 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
 
     /// <summary>Who answers for a run: the named person while they're in the project; otherwise (or when it names them) the project's leads,
     /// answered for by the one who made it if they lead the project, else its longest-standing lead.</summary>
-    static (long? ForId, string Answers) WhoAnswersFor(IDecisionContext d, AutomationRow a, AutomationDefinition def)
+    static (long? ForId, string Answers) WhoAnswersFor(IDecisionContext d, AutomationRow a, AutomationDefinition def, long? causedBy = null)
     {
-        if (def.WhoAnswers is { Kind: "person", PersonId: { } person }
-            && d.Scalar<int>("SELECT COUNT(*) FROM project_members pm JOIN members m ON m.id=pm.member_id WHERE pm.project_id=@p AND pm.member_id=@person AND m.removed=0", new { p = a.ProjectId, person }) > 0)
+        bool InProject(long person) => d.Scalar<int>("SELECT COUNT(*) FROM project_members pm JOIN members m ON m.id=pm.member_id WHERE pm.project_id=@p AND pm.member_id=@person AND m.removed=0", new { p = a.ProjectId, person }) > 0;
+        // "whoever caused it, when it's a person": a form's filler, a post's author; otherwise the person it names
+        if (def.WhoAnswers.Kind == "caused" && causedBy is { } who && d.Scalar<string?>("SELECT kind FROM members WHERE id=@who", new { who }) == "person" && InProject(who))
+            return (who, "caused");
+        if (def.WhoAnswers is { Kind: "person" or "caused", PersonId: { } person } && InProject(person))
             return (person, "person");
         var leads = d.Query<long>(@"SELECT pm.member_id FROM project_members pm JOIN members m ON m.id=pm.member_id WHERE pm.project_id=@p AND pm.role='lead' AND m.removed=0
                                    ORDER BY pm.rowid", new { p = a.ProjectId });

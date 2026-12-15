@@ -27,6 +27,8 @@ public sealed class ThreadProjection : IInlineProjection
                     : e.Data.TryGetProperty("service", out var svc) && svc.ValueKind == JsonValueKind.Object ? new JsonObject { ["service"] = JsonNode.Parse(svc.GetRawText()) }
                     // an automation's post (Automations): which automation, its run, who answers for it, and the agent it gave the work to
                     : e.Data.TryGetProperty("automation", out var auto) && auto.ValueKind == JsonValueKind.Object ? new JsonObject { ["automation"] = JsonNode.Parse(auto.GetRawText()) } : null;
+                // a form's answers (Automations): the post shows them as the form's questions and answers
+                if (e.Data.TryGetProperty("form", out var filled) && filled.ValueKind == JsonValueKind.Object) (metaNode ??= new JsonObject())["form"] = JsonNode.Parse(filled.GetRawText());
                 // an agent's answer an automation's run posted (Automations): "via Friday digest"
                 if (e.Data.TryGetProperty("via", out var via) && via.ValueKind == JsonValueKind.Object) (metaNode ??= new JsonObject())["via"] = JsonNode.Parse(via.GetRawText());
                 // files sent with it (slice 10): the post shows them, to download
