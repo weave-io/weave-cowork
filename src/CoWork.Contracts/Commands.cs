@@ -18,3 +18,41 @@ public record Ask(long ThreadId, long AgentId, string RequestId, string Title, s
 /// <summary>An agent, or the git proxy for it, → Connections: this task wants this resource at this level. <see cref="Cause"/>: <c>tool</c>
 /// (cowork_request_access) or <c>git</c> (the git proxy met a fetch or push it had no access for).</summary>
 public record RequestAccess(long ThreadId, long AgentId, string Resource, string Level, string Why, string Cause);
+
+/// <summary>
+/// Conversation's mention policy, or an automation, → Agents: Give work (tasks-from-mentions). May <see cref="AgentId"/> take the work that
+/// <see cref="PostId"/> asks for, for <see cref="For"/> (the person it works for, who answers its asks)? Agents decides from its own view of who
+/// the agent takes work from: whether it has a runner, and its grant in <see cref="ProjectId"/> (its owner only, or the project's people). It
+/// records TaskAccepted, or WorkRefused with why, in the task's stream <c>task-{thread}-{agent}</c>, and answers with <see cref="WorkGiven"/>.
+/// An accepted task opens the post's thread and adds the agent to it, and the post becomes the agent's first prompt. Give work doesn't check
+/// that the agent is in the post's channel: the sender does (the mention policy says MentionUnreachable instead).
+/// </summary>
+/// <param name="ThreadId">The thread the task is in: the post's thread, or the post itself when it starts one (a thread's id is its root post's).</param>
+/// <param name="ChannelId">The post's channel.</param>
+/// <param name="ProjectId">The channel's project, or null outside a project (where no grant applies).</param>
+/// <param name="Cause">What gave the work: the event (a post's MessagePosted, an agent's TurnEnded), or an outside run (an automation's).</param>
+public record GiveWork(long AgentId, long PostId, long ThreadId, long ChannelId, long? ProjectId, long For, WorkCause Cause);
+
+/// <summary>What gave a task its work: a stored event's position (it becomes TaskAccepted's causation), and/or the id of a run outside the event
+/// log (an automation's run), kept on TaskAccepted or WorkRefused as <c>run</c>.</summary>
+public record WorkCause(long? Event = null, string? Run = null);
+
+/// <summary>Why Give work refused (stored as WorkRefused's <c>reason</c>, lower case).</summary>
+public enum WorkRefusal
+{
+    /// <summary>The agent takes work only from its owner in the project, and the work is for someone else.</summary>
+    Owner,
+    /// <summary>The agent takes work from the project's people, and the person it would be for isn't one.</summary>
+    Members,
+    /// <summary>A personal agent with no runner enrolled: nothing could run the task.</summary>
+    Runner,
+    /// <summary>No such agent, or it was removed. Nothing is recorded.</summary>
+    NoAgent,
+}
+
+/// <summary>Give work's answer: <see cref="Refused"/> is null when the agent took the task in <see cref="ThreadId"/> (already had it, or
+/// TaskAccepted was recorded), else why not.</summary>
+public record WorkGiven(long AgentId, long ThreadId, WorkRefusal? Refused)
+{
+    public bool Accepted => Refused is null;
+}

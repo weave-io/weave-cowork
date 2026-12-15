@@ -59,11 +59,11 @@ public class TurnRecordTests
     }
 
     [Fact]
-    public async Task ThreadStarted_IsCausedByTheMention()
+    public async Task TaskAccepted_IsCausedByTheMention()
     {
         await using var m = await AlexMentionsReviewer();
 
-        Assert.Equal(m.Posted.Position, m.ThreadStarted.Causation);
+        Assert.Equal(m.Posted.Position, m.World.App.Events("TaskAccepted").Single().Causation);
     }
 
     [Fact]

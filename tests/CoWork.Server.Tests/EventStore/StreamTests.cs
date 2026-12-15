@@ -46,11 +46,11 @@ public class StreamTests
     }
 
     [Fact]
-    public async Task ThreadStream_OfABusyServer_HoldsWorkRefused()
+    public async Task TaskStream_OfABusyServer_HoldsWorkRefused()
     {
         await using var w = await ABusyServer();
 
-        var types = TypesIn(w.App, "thread-%");
+        var types = TypesIn(w.App, "task-%");
 
         Assert.Contains("WorkRefused", types);
     }
