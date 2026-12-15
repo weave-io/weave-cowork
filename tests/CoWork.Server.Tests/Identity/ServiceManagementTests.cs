@@ -39,16 +39,6 @@ public class ServiceManagementTests
     }
 
     [Fact]
-    public async Task Services_ForSomeoneWhoIsntAnAdmin_AreForbidden()
-    {
-        using var w = await ServicesWorld.CheckoutAppCiPostingInDeploys();
-
-        var r = await w.Rosa.Http.GetAsync("/api/services");
-
-        Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
-    }
-
-    [Fact]
     public async Task AddService_WithNoClaimToMatch_IsRefusedSoNotEveryJobOfThatIssuerCanPost()
     {
         using var w = await ServicesWorld.CheckoutAppCiPostingInDeploys();

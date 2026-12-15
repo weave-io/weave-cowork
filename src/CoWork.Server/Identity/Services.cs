@@ -8,8 +8,9 @@ namespace CoWork.Server;
 /// (repository, ref, workflow, environment, sub) and the channels it may post in.</summary>
 public record ServiceBody(string? Name, string? Preset, string? Issuer, string? Audience, Dictionary<string, string?>? Claims, long[]? ChannelIds);
 
-/// <summary>A post from a service: the channel's name and the text. Who posts comes from the token, never from this.</summary>
-public record ServicePostBody(string? Channel, string? Body);
+/// <summary>A post from a service: the channel's name and the text, and the client id the job gave it (the same client id from the same
+/// service is the same post, so a retried job posts once). Who posts comes from the token, never from this.</summary>
+public record ServicePostBody(string? Channel, string? Body, string? ClientId = null);
 
 /// <summary>A service as stored (<c>services</c>).</summary>
 public sealed class ServiceRow
@@ -158,17 +159,29 @@ public sealed class Services(Db db, IEventStore store, ServicePresets presets, S
         var body = (b?.Body ?? "").Trim();
         if (body.Length == 0) return new(400, "Send the text to post.");
         if (body.Length > MaxBody) return new(400, $"That's too long ({MaxBody:N0} characters at most).");
+        var clientId = string.IsNullOrWhiteSpace(b?.ClientId) ? null : b.ClientId.Trim();
+        if (clientId is { Length: > 64 }) return new(400, "That post's client id is too long (64 characters at most).");
 
-        long postId = 0;
+        long postId = 0; bool elsewhere = false, deleted = false;
         store.Append(d =>
         {
+            elsewhere = deleted = false;
+            // sent again (a retried job): it is that post, and the answer is the first one's
+            if (clientId is not null && d.Query<(long Id, long ChannelId, bool Deleted)>("SELECT id, channel_id, deleted FROM posts WHERE author_id=@a AND client_id=@clientId",
+                    new { a = service.Id, clientId }).FirstOrDefault() is { Id: > 0 } sent)
+            {
+                postId = sent.Id; elsewhere = sent.ChannelId != channelId; deleted = sent.Deleted;
+                return [];
+            }
             postId = d.NextId("posts");
             return [new NewEvent($"channel-{channelId}", "MessagePosted", new
             {
-                postId, channelId, threadId = (long?)null, body, mentions = Dispatcher.Mentions(body).ToArray(), clientId = (string?)null,
+                postId, channelId, threadId = (long?)null, body, mentions = Dispatcher.Mentions(body).ToArray(), clientId,
                 service = detail,                       // what the token said about the job: shown as "from deploy.yml on main"
             }, service.Id)];
         });
+        if (elsewhere) return new(409, "That post was already sent to another channel.");
+        if (deleted) return new(410, "That post was deleted.");
         return new(200, null, postId);
     }
 

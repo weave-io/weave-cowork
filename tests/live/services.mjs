@@ -45,8 +45,8 @@ const job = (ref, run) => ({ sub: `repo:lumen/checkout-app:ref:${ref}`, reposito
 
 // ---- the job's side: deploy/cowork-post.sh, as a deploy step runs it ----
 // (not spawnSync: the issuer above answers in this process, so the event loop has to keep running while the job waits)
-const cowork_post = (token, text, channel = 'deploys') => new Promise(res => {
-  const p = spawn('bash', [`${REPO}/deploy/cowork-post.sh`, '--server', BASE, '--channel', channel, '--token', token, text])
+const cowork_post = (token, text, channel = 'deploys', env = {}) => new Promise(res => {
+  const p = spawn('bash', [`${REPO}/deploy/cowork-post.sh`, '--server', BASE, '--channel', channel, '--token', token, text], { env: { ...process.env, ...env } })
   let stdout = '', stderr = ''
   p.stdout.on('data', d => stdout += d); p.stderr.on('data', d => stderr += d)
   p.on('close', status => res({ status, stdout, stderr }))
@@ -125,14 +125,31 @@ try {
   expect((await r.locator('[data-post]').count()) === 3, 'none of the refused ones posted')
   expect(keyReads === 1, `the issuer's keys were read once and cached (${keyReads})`)
 
+  // a job that sends the same post twice (a retried step): cowork-post gives it a client id from the run, the attempt and the text, so it posts once
+  const run = { COWORK_RUN_ID: '8820', COWORK_RUN_ATTEMPT: '1' }
+  const once = await cowork_post(tokenFor(job('refs/heads/main', '8820')), 'Deployed **checkout-app** `2e8d4b7` to staging · 2 min 02 s', 'deploys', run)
+  const twice = await cowork_post(tokenFor(job('refs/heads/main', '8820')), 'Deployed **checkout-app** `2e8d4b7` to staging · 2 min 02 s', 'deploys', run)
+  expect(once.status === 0 && twice.status === 0, 'the same step sent twice: both answered "Posted in #deploys."')
+  await r.waitForSelector('text=2 min 02 s')
+  await r.waitForTimeout(800)
+  expect((await r.locator('[data-post]').count()) === 4 && (await r.locator('[data-post]', { hasText: '2 min 02 s' }).count()) === 1, 'and it is one post')
+
   // Rosa's screens: dark, light, and a phone
   for (const t of ['dark', 'light']) { await setTheme(r, t); await shot(r, `deploys-${t}`) }
+  // Rosa isn't an admin: Services, read only, with no Recent sign-ins
+  await r.click('[data-testid=server-menu]'); await r.click('[data-testid=menu-services]')
+  await r.waitForSelector('[data-testid=services-read-only]')
+  expect((await r.textContent('[data-testid=services-read-only]')).includes('Only admins (Alex Morgan) manage services.'), 'Rosa reads Services: "Only admins (Alex Morgan) manage services."')
+  expect(await r.locator('[role=dialog] [data-service="checkout-app CI"]').count() === 1 && await r.locator('[data-testid=add-service], [data-testid=service-menu], [data-testid=service-sign-in]').count() === 0,
+    'she sees checkout-app CI, with nothing to change and no Recent sign-ins')
+  for (const t of ['dark', 'light']) { await setTheme(r, t); await shot(r, `services-read-only-${t}`) }
+  await r.keyboard.press('Escape'); await setTheme(r, 'dark')
   // Alex reads Recent sign-ins
   await setTheme(a, 'dark')
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-services]')
   await a.waitForSelector('[data-testid=service-sign-in]')
   const signIns = await a.locator('[data-testid=service-sign-in]').allTextContents()
-  expect(signIns.length === 5 && signIns.filter(s => s.startsWith('Posted') || s.includes('Posted in #deploys')).length === 2, `Recent sign-ins: 2 posts and 3 refusals (${signIns.length})`)
+  expect(signIns.length === 6 && signIns.filter(s => s.includes('Posted in #deploys')).length === 3, `Recent sign-ins: 3 posts and 3 refusals (${signIns.length})`)
   expect(signIns.some(s => s.includes("Refused: ref refs/pull/88/merge doesn't match refs/heads/main") && s.includes('run 8815')), "the pull request's refusal says why, with its run")
   for (const t of ['dark', 'light']) { await setTheme(a, t); await shot(a, `services-${t}`) }
   await a.keyboard.press('Escape')

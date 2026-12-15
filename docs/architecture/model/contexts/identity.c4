@@ -116,13 +116,13 @@ model {
   // Services post as themselves (built 15 December 2026, from the planned change automations)
   ciJob -> ciIssuer 'a token for this job (audience: the CoWork server)'
   ciJob -[contract]-> cowork.identity.services 'Post as a service' {
-    technology 'POST /api/services/posts, Authorization: Bearer <OIDC token>, { channel, body }'
+    technology 'POST /api/services/posts, Authorization: Bearer <OIDC token>, { channel, body, clientId? }: the same client id from the same service is the same post'
   }
   cowork.identity.services -> ciIssuer 'signing keys (discovery, then JWKS; cached)'
   cowork.identity.services -> cowork.conversation.posts 'MessagePosted, with the service as the author; its mentions start no agent'
   cowork.identity.services -> cowork.events 'ServiceAdded, ServiceChanged, ServiceRemoved, ServiceRefused'
-  cowork.web.adminScreens -[contract]-> cowork.identity.services 'Server settings › Services (admins)' {
-    technology 'GET/POST /api/services, PUT/DELETE /api/services/{id}'
+  cowork.web.adminScreens -[contract]-> cowork.identity.services 'Server settings › Services (admins manage; everyone else reads the ones posting where they can see)' {
+    technology 'GET /api/services (everyone signed in; Recent sign-ins for admins only), POST /api/services, PUT/DELETE /api/services/{id} (admins)'
   }
   cowork.web.frame -[contract]-> cowork.identity.services 'the services there are, and where each may post (the bootstrap)' {
     technology 'GET /api/bootstrap: services'
