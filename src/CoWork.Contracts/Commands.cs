@@ -48,6 +48,8 @@ public enum WorkRefusal
     Runner,
     /// <summary>No such agent, or it was removed. Nothing is recorded.</summary>
     NoAgent,
+    /// <summary>No such post (Conversation's <c>Dispatcher.GiveWork</c>). Nothing is recorded.</summary>
+    NoPost,
 }
 
 /// <summary>Give work's answer: <see cref="Refused"/> is null when the agent took the task in <see cref="ThreadId"/> (already had it, or
@@ -55,4 +57,28 @@ public enum WorkRefusal
 public record WorkGiven(long AgentId, long ThreadId, WorkRefusal? Refused)
 {
     public bool Accepted => Refused is null;
+}
+
+/// <summary>
+/// Conversation's mention policy, or a task that was just accepted, → Agents: Take reply (tasks-from-mentions). A post in a thread where
+/// <see cref="AgentId"/> has a task (or the post that gave it the task) reaches the agent only if its task takes it: the agent takes work from
+/// <see cref="From"/> (its grant), and, for an agent's reply, there haven't been 3 agent turns in a row without a person (AGENTS.md rule 6).
+/// Records TaskTookReply (it points at the post, with no copy of its text; Runners wraps it when it sends the prompt) or ReplyNotTaken with why.
+/// </summary>
+/// <param name="From">The person the reply is on behalf of: its author, or whom the agent that wrote it works for.</param>
+/// <param name="ByAgent">The agent that wrote it, for an agent's reply (which counts as an agent turn); null for a person's.</param>
+/// <param name="Turn">For an agent's reply, the turn it was said in: the prompt is everything the agent said in that turn.</param>
+public record TakeReply(long AgentId, long ThreadId, long PostId, long? ProjectId, long From, WorkCause Cause, long? ByAgent = null, string? Turn = null);
+
+/// <summary>Why a task didn't take a reply (stored as ReplyNotTaken's <c>reason</c>, lower case).</summary>
+public enum ReplyRefusal
+{
+    /// <summary>The agent takes work only from its owner in the project.</summary>
+    Owner,
+    /// <summary>The agent takes work from the project's people, and the reply is on behalf of someone else.</summary>
+    Members,
+    /// <summary>A personal agent with no runner enrolled.</summary>
+    Runner,
+    /// <summary>3 agent turns in a row without a person in the thread.</summary>
+    Turns,
 }

@@ -212,8 +212,8 @@ if (migrated.Any(m => m.EndsWith("039_account_wide.sql")))
     ProjectTools.GiveAccountWideToProjectsWithTools(app.Services.GetRequiredService<IEventStore>(), app.Services.GetRequiredService<ConnectionKinds>());
 
 // a server that had threads before tasks: its task states are read from the log once (an agent in a thread is an accepted task)
-if (migrated.Any(m => m.EndsWith("040_tasks.sql")))
-    app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<TaskStates>().Single(), "tasks");
+if (migrated.Any(m => m.EndsWith("040_tasks.sql") || m.EndsWith("041_take_reply.sql")))
+    app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<TaskStates>().Single(), "tasks", "task_threads");
 
 // Start server (Hosting): the server says when it starts on a version it hasn't run before
 Hosting.StartServer(app.Services.GetRequiredService<IEventStore>(), app.Services.GetRequiredService<CoWork.Contracts.BuildVersion>());

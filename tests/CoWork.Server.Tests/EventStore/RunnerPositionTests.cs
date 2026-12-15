@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CoWork.Server.Tests.EventStore;
 
 /// <summary>
-/// A runner catches up from its position in the log: a message to an agent whose runner is offline is a MessageDelivered no turn has started
+/// A runner catches up from its position in the log: a message to an agent whose runner is offline is a reply its task took (TaskTookReply) no turn has started
 /// (queued); when the runner connects it is sent exactly that, and its position moves past it; a message put back (the runner couldn't be
 /// reached) is queued again and pulls the position back before it.
 /// </summary>
@@ -22,7 +22,7 @@ public class RunnerPositionTests
         var w = await PersonalAgentWorld.ReviewerInCheckoutApp(connected: false);
         await w.Alex.Post(w.Channel, "@reviewer are you there?");
         using var c = w.App.Sql();
-        var position = c.ExecuteScalar<long>("SELECT position FROM events WHERE type='MessageDelivered' AND json_extract(data,'$.agentId')=@id", new { id = w.Reviewer.AgentId });
+        var position = c.ExecuteScalar<long>("SELECT position FROM events WHERE type='TaskTookReply' AND json_extract(data,'$.agentId')=@id", new { id = w.Reviewer.AgentId });
         return new AQueuedMessage(w, position);
     }
 
@@ -56,7 +56,7 @@ public class RunnerPositionTests
     }
 
     [Fact]
-    public async Task Queued_ForAnOfflineRunner_IsTheMessageDeliveredByItsPosition()
+    public async Task Queued_ForAnOfflineRunner_IsTheReplyItsTaskTookByItsPosition()
     {
         await using var q = await AMessageQueuedForAnOfflineRunner();
 
@@ -66,13 +66,14 @@ public class RunnerPositionTests
     }
 
     [Fact]
-    public async Task Queued_ForAnOfflineRunner_CarriesTheMessagesText()
+    public async Task Queued_ForAnOfflineRunner_PointsAtTheMessagesPost()
     {
         await using var q = await AMessageQueuedForAnOfflineRunner();
+        var post = q.World.App.Sql().ExecuteScalar<long>("SELECT json_extract(data,'$.postId') FROM events WHERE type='MessagePosted'");
 
         var queued = Queued(q.World.App, q.AgentId);
 
-        Assert.Contains("are you there?", queued[0].Text);
+        Assert.Equal(post, queued[0].PostId);
     }
 
     [Fact]
@@ -112,7 +113,7 @@ public class RunnerPositionTests
     }
 
     [Fact]
-    public async Task Connect_WithAMessageQueued_DeliversItWithThePositionOfItsMessageDeliveredAsItsId()
+    public async Task Connect_WithAMessageQueued_DeliversItWithThePositionOfTheReplyItsTaskTookAsItsId()
     {
         await using var q = await AMessageQueuedForAnOfflineRunner();
 

@@ -24,16 +24,13 @@ model {
       dispatcher = part 'Dispatcher' {
         description 'decides what happens when someone posts or a runner reports, inside the append (Dispatcher.cs)'
         onPost = part 'A person posts' {
-          description "Post(): the post (and a reply's thread, the first time it gets one); then the mention policy, in the same append; then MessageDelivered for each agent that took the work or is in the thread"
-        }
-        grant = part 'Who it takes a reply from' {
-          description "TakesReplyFrom(): a reply without a mention reaches a thread's agent only if Agents' Tasks.Refusal() allows it"
+          description "Post(): the post (and a reply's thread, the first time it gets one); then the mention policy, in the same append"
         }
         wrap = part "Say who's speaking" {
-          description 'Wrap(): <cowork-message from=… >, with the artifact or canvas for a reply written under the canvas; stored with the delivery'
+          description 'Wrap(): <cowork-message from=… >, with the artifact or canvas for a reply written under the canvas; when a prompt is sent; TurnStarted keeps it'
         }
         pump = part 'Turn pump' {
-          description "Pump(): the oldest queued message per idle thread, unless the project is paused; TurnStarted, then Deliver"
+          description "Pump(): the oldest waiting prompt per idle thread, unless the project is paused; PromptOf() wraps the post a task took (or what an agent said in its turn); TurnStarted with the exact prompt, then Deliver"
         }
         route = part 'Where it goes' {
           description "ConnectionFor(): a team agent's sandbox for that thread, else the agent's runner"
@@ -41,8 +38,8 @@ model {
         stream = part 'What the runner reports' {
           description 'OnStream(): text (live deltas, stored every 5 s), tool calls, errors, end of turn; refused without an open turn'
         }
-        loopLimit = part 'Agent loop limit' {
-          description 'RouteAgentMentions() at the end of a turn: under 3 agent turns in a row, reset when a person posts'
+        loopLimit = part 'An agent mentions agents' {
+          description "RouteAgentMentions() at the end of a turn: what the agent said goes through the mention policy, on behalf of whoever its turn was for (Take reply keeps the 3-turn rule)"
         }
         asks = part 'Asks' {
           description "OnPermission(), Answer(), Answerers(): who answers is decided here (owner; for a team agent, who started the thread, then a lead after 30 min); network asks too"
@@ -57,7 +54,7 @@ model {
 
       mentionPolicy = part 'Mention policy' {
         #automation
-        description "MentionPolicy() in Dispatcher.cs: a post or an agent's reply mentions an agent. In the channel: Give work. Not in the channel: MentionUnreachable, \"project\" or \"channel\". Runs inline in Post() and at the end of an agent's turn"
+        description "MentionPolicy() in Dispatcher.cs: a post or an agent's reply mentions an agent. In the channel: Give work. Not in the channel: MentionUnreachable, \"project\" or \"channel\". A person's reply in a thread: Take reply, for each of its agents. Runs inline in Post() and at the end of an agent's turn"
       }
       threadCommands = part 'Open thread, Add to thread' {
         #command
@@ -65,7 +62,7 @@ model {
       }
 
       deliveries = part 'Deliveries' {
-        description "what an agent's runner still has to be given: a query on the log (Deliveries.cs); also redaction"
+        description "Prompts to send: what an agent's runner still has to be given, a query on the log (Deliveries.cs): replies a task took (TaskTookReply), and MessageDelivered from before tasks or from the system; also redaction"
       }
 
       threads = part 'Threads' {
@@ -225,9 +222,7 @@ model {
   cowork.conversation.posts.threadsApi -> cowork.conversation.threads.threadList 'lists'
   cowork.conversation.posts.threadsApi -> cowork.events 'ThreadRenamed, ThreadRead, ThreadReopened'
 
-  cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.grant 'a reply: does the agent take it?'
-  cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.wrap 'wraps each delivery'
-  cowork.conversation.dispatcher.onPost -> cowork.events 'MessagePosted, MessageDelivered'
+  cowork.conversation.dispatcher.onPost -> cowork.events 'MessagePosted'
   cowork.conversation.dispatcher.onPost -> cowork.conversation.reactions 'an agent a mention gives the work to: ReactionAdded 👀, in the same append'
   cowork.events.inlineProjections -> cowork.conversation.mentionPolicy 'mentions in a new post (inline in Post())'
   cowork.conversation.dispatcher.stream -> cowork.conversation.mentionPolicy "an agent's reply mentions an agent"
@@ -236,17 +231,21 @@ model {
     technology 'command GiveWork(agent, post, thread, channel, project, for, cause), CoWork.Contracts/Commands.cs'
     description 'On behalf of whoever posted (or whoever the agent that mentioned it works for), caused by their post or its turn. Answered by WorkGiven, with TaskAccepted or WorkRefused in task-{thread}-{agent}.'
   }
+  cowork.conversation.mentionPolicy -[contract]-> cowork.agents.tasks.takeReply 'Take reply' {
+    technology 'command TakeReply(agent, thread, post, project, from, cause, byAgent, turn), CoWork.Contracts/Commands.cs'
+    description 'A reply in a thread with tasks, or the post that gave a task its work. Answered by TaskTookReply or ReplyNotTaken in task-{thread}-{agent}.'
+  }
   cowork.conversation.threadCommands -> cowork.events 'ThreadStarted, AgentJoinedThread'
   cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.pump 'then pumps'
-  cowork.conversation.dispatcher.pump -> cowork.conversation.deliveries 'the next queued message'
+  cowork.conversation.dispatcher.pump -> cowork.conversation.deliveries 'the next waiting prompt'
+  cowork.conversation.dispatcher.pump -> cowork.conversation.dispatcher.wrap "says who's speaking"
   cowork.conversation.dispatcher.pump -> cowork.conversation.dispatcher.route 'which connection?'
-  cowork.conversation.dispatcher.pump -> cowork.events 'TurnStarted'
+  cowork.conversation.dispatcher.pump -> cowork.events 'TurnStarted, with the exact prompt'
   cowork.conversation.dispatcher.stream -> cowork.events 'AgentReplied, tool calls, TurnEnded'
   cowork.conversation.dispatcher.stream -> cowork.conversation.live.liveQueue 'text deltas'
   cowork.conversation.dispatcher.stream -> cowork.conversation.dispatcher.loopLimit 'at the end of a turn'
-  cowork.conversation.dispatcher.loopLimit -> cowork.conversation.mentionPolicy 'as many as may still take work, under 3'
-  cowork.conversation.dispatcher.loopLimit -> cowork.conversation.dispatcher.wrap 'wraps'
-  cowork.conversation.dispatcher.loopLimit -> cowork.conversation.dispatcher.pump 'starts the next turn, under 3'
+  cowork.conversation.dispatcher.loopLimit -> cowork.conversation.mentionPolicy 'what the agent said'
+  cowork.conversation.dispatcher.loopLimit -> cowork.conversation.dispatcher.pump 'then pumps'
   cowork.conversation.dispatcher.asks -> cowork.events 'PermissionRequested, granted, denied, EgressAllowed'
   cowork.conversation.dispatcher.connections -> cowork.conversation.dispatcher.pump 'send what is queued'
   cowork.conversation.dispatcher.connections -> cowork.events 'RunnerConnected, TurnFailed, TurnInterrupted'

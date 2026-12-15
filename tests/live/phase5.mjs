@@ -126,16 +126,16 @@ try {
 
   // --- the events table holds the thread's history, as in the design's "One thread as events" ---
   const root = sql("select id from posts where thread_id is null and body like '%SCENARIO-A%'")[0][0]
-  const rows = sql(`select position, stream_id, type, actor_id, on_behalf_of, correlation, causation, data from events where stream_id='thread-${root}' or (stream_id like 'channel-%' and type='MessagePosted') order by position`)
+  const rows = sql(`select position, stream_id, type, actor_id, on_behalf_of, correlation, causation, data from events where stream_id='thread-${root}' or stream_id like 'task-${root}-%' or (stream_id like 'channel-%' and type='MessagePosted') order by position`)
   console.log('  events: ' + rows.map(x => x[2]).join(' → '))
   const types = rows.map(x => x[2])
   const squashed = types.filter((t, i) => t !== types[i - 1])
-  const wanted = ['MessagePosted', 'ThreadStarted', 'AgentJoinedThread', 'MessageDelivered', 'TurnStarted', 'AgentReplied', 'ToolCallStarted', 'ToolCallDetailed', 'ToolCallFinished', 'ToolCallStarted', 'ToolCallDetailed', 'PermissionRequested', 'PermissionGranted', 'ToolCallFinished', 'AgentReplied', 'TurnEnded']      // (the first AgentReplied is two segments)
+  const wanted = ['MessagePosted', 'TaskAccepted', 'ThreadStarted', 'AgentJoinedThread', 'TaskTookReply', 'TurnStarted', 'AgentReplied', 'ToolCallStarted', 'ToolCallDetailed', 'ToolCallFinished', 'ToolCallStarted', 'ToolCallDetailed', 'PermissionRequested', 'PermissionGranted', 'ToolCallFinished', 'AgentReplied', 'TurnEnded']      // (the first AgentReplied is two segments)
   expect(JSON.stringify(squashed) === JSON.stringify(wanted), 'the thread stream reads like the design: ' + squashed.join(' → '))
   const by = Object.fromEntries(rows.map(x => [x[2], x]))
-  const req = rows.find(x => x[2] === 'PermissionRequested'), granted = rows.find(x => x[2] === 'PermissionGranted'), delivered = by.MessageDelivered, started = by.TurnStarted
+  const req = rows.find(x => x[2] === 'PermissionRequested'), granted = rows.find(x => x[2] === 'PermissionGranted'), delivered = by.TaskTookReply, started = by.TurnStarted
   expect(granted[6] === req[0] && granted[3] === 1 && granted[5] === req[5], 'PermissionGranted is caused by PermissionRequested, by Alex, in the same turn')
-  expect(delivered[4] === 1 && started[5] === delivered[5] && started[6] === delivered[0] && started[4] === 1, 'the turn id ties delivery and start together, the start was caused by the delivery, both on behalf of Alex')
+  expect(delivered[4] === 1 && started[5] === delivered[5] && started[6] === delivered[0] && started[4] === 1, 'the turn id ties the reply the task took and the start together, the start was caused by it, both on behalf of Alex')
   expect(rows.filter(x => x[1] === `thread-${root}` && ['TurnStarted', 'AgentReplied', 'ToolCallStarted', 'ToolCallFinished', 'TurnEnded'].includes(x[2])).every(x => x[5] === started[5] && x[4] === 1), 'every event of the turn carries its correlation id and the person it was for')
   const toolEnds = rows.filter(x => x[2] === 'ToolCallFinished').map(x => JSON.parse(x[7]))
   expect(toolEnds.length === 2 && toolEnds.every(d => d.outputSha256?.length === 64 && d.outputBytes > 0 && d.output == null), 'with "Record full tool output" off, a tool call keeps its size and SHA-256 and no text')

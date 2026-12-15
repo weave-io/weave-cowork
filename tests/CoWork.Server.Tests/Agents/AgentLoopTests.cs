@@ -43,10 +43,10 @@ public class AgentLoopTests
     }
 
     static int AgentToAgentTurns(World w, long agentId) =>
-        w.W.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type='MessageDelivered' AND json_extract(data,'$.chained')=1 AND json_extract(data,'$.agentId')=@agentId", new { agentId });
+        w.W.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type='TaskTookReply' AND json_extract(data,'$.byAgent') IS NOT NULL AND json_extract(data,'$.agentId')=@agentId", new { agentId });
 
     static int AgentToAgentTurns(World w) =>
-        w.W.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type='MessageDelivered' AND json_extract(data,'$.chained')=1");
+        w.W.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type='TaskTookReply' AND json_extract(data,'$.byAgent') IS NOT NULL");
 
     [Fact]
     public async Task AgentReply_MentioningAnAgentNotInTheChannel_TellsWhoTheTurnWasForThatItCantReachIt()
@@ -62,6 +62,15 @@ public class AgentLoopTests
         await w.App.UntilRecorded("MentionUnreachable");
         var unreachable = w.App.Events("MentionUnreachable").Single();
         Assert.Equal((scribe.AgentId, w.Alex.Id), (unreachable.Data.GetProperty("agentId").GetInt64(), unreachable.OnBehalfOf));
+    }
+
+    [Fact]
+    public async Task AgentReply_AfterThreeAgentTurnsWithoutAPerson_IsNotTakenForTheTurns()
+    {
+        await using var w = await ThreeAgentToAgentTurns();
+
+        await w.W.App.UntilRecorded("ReplyNotTaken");
+        Assert.Equal("turns", w.W.App.Events("ReplyNotTaken").Single().Data.GetProperty("reason").GetString());
     }
 
     [Fact]

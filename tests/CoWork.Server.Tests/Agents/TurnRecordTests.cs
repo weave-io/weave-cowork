@@ -1,19 +1,19 @@
 namespace CoWork.Server.Tests.Agents;
 
 /// <summary>
-/// What is recorded when a person mentions an agent: the post in the channel's stream, then in the thread's stream the thread starting, the
-/// agent joining, the message delivered and the agent's turn starting, each saying who did it, on whose behalf and why.
+/// What is recorded when a person mentions an agent: the post in the channel's stream; the task accepted and its first prompt taken in the task's
+/// stream; the thread starting, the agent joining and its turn starting in the thread's stream; each saying who did it, on whose behalf and why.
 /// </summary>
 public class TurnRecordTests
 {
-    static readonly string[] TheTurnsStart = { "MessagePosted", "ThreadStarted", "AgentJoinedThread", "MessageDelivered", "TurnStarted" };
+    static readonly string[] TheTurnsStart = { "MessagePosted", "TaskAccepted", "ThreadStarted", "AgentJoinedThread", "TaskTookReply", "TurnStarted" };
 
     sealed record AMention(PersonalAgentWorld World, long Root, List<StoredEvent> Recorded) : IAsyncDisposable
     {
         public StoredEvent Posted => Recorded[0];
-        public StoredEvent ThreadStarted => Recorded[1];
-        public StoredEvent Delivered => Recorded[3];
-        public StoredEvent TurnStarted => Recorded[4];
+        public StoredEvent ThreadStarted => Recorded[2];
+        public StoredEvent Took => Recorded[4];
+        public StoredEvent TurnStarted => Recorded[5];
         public ValueTask DisposeAsync() => World.DisposeAsync();
     }
 
@@ -27,7 +27,7 @@ public class TurnRecordTests
     }
 
     [Fact]
-    public async Task Mention_OfAnAgent_IsRecordedAsThePostTheThreadStartingTheAgentJoiningTheDeliveryAndTheTurn()
+    public async Task Mention_OfAnAgent_IsRecordedAsThePostTheTaskTheThreadStartingTheAgentJoiningThePromptAndTheTurn()
     {
         await using var m = await AlexMentionsReviewer();
 
@@ -35,11 +35,12 @@ public class TurnRecordTests
     }
 
     [Fact]
-    public async Task Mention_OfAnAgent_RecordsThePostInTheChannelsStreamAndTheRestInTheThreadsStream()
+    public async Task Mention_OfAnAgent_RecordsThePostInTheChannelsStreamTheTaskInItsOwnAndTheThreadInTheThreadsStream()
     {
         await using var m = await AlexMentionsReviewer();
+        var task = $"task-{m.Root}-{m.World.Reviewer.AgentId}";
 
-        Assert.Equal(new[] { $"channel-{m.World.Channel}", $"thread-{m.Root}", $"thread-{m.Root}", $"thread-{m.Root}", $"thread-{m.Root}" }, m.Recorded.Select(e => e.StreamId));
+        Assert.Equal(new[] { $"channel-{m.World.Channel}", task, $"thread-{m.Root}", $"thread-{m.Root}", task, $"thread-{m.Root}" }, m.Recorded.Select(e => e.StreamId));
     }
 
     [Fact]
@@ -47,7 +48,7 @@ public class TurnRecordTests
     {
         await using var m = await AlexMentionsReviewer();
 
-        Assert.Equal(new[] { 1, 2, 3, 4 }, m.Recorded.Skip(1).Select(e => e.Version));
+        Assert.Equal(new[] { 1, 2, 3 }, m.Recorded.Where(e => e.StreamId == $"thread-{m.Root}").Select(e => e.Version));
     }
 
     [Fact]
@@ -67,20 +68,28 @@ public class TurnRecordTests
     }
 
     [Fact]
-    public async Task MessageDelivered_IsOnBehalfOfWhoeverWroteIt()
+    public async Task TaskTookReply_IsOnBehalfOfWhoeverWroteIt()
     {
         await using var m = await AlexMentionsReviewer();
 
-        Assert.Equal(m.World.Alex.Id, m.Delivered.OnBehalfOf);
+        Assert.Equal(m.World.Alex.Id, m.Took.OnBehalfOf);
     }
 
-    /// <summary>Rule 4: a message reaches a harness session saying who is speaking.</summary>
     [Fact]
-    public async Task MessageDelivered_WrapsTheTextSayingWhoIsSpeaking()
+    public async Task TaskTookReply_PointsAtThePostWithNoCopyOfItsText()
     {
         await using var m = await AlexMentionsReviewer();
 
-        Assert.Contains("<cowork-message from=\"@alex\"", m.Delivered.Data.GetProperty("text").GetString());
+        Assert.Equal((m.Root, false), (m.Took.Data.GetProperty("postId").GetInt64(), m.Took.Data.TryGetProperty("text", out _)));
+    }
+
+    /// <summary>Rule 4: a message reaches a harness session saying who is speaking, and the turn records exactly what was sent.</summary>
+    [Fact]
+    public async Task TurnStarted_RecordsThePromptSaidByWhoIsSpeaking()
+    {
+        await using var m = await AlexMentionsReviewer();
+
+        Assert.StartsWith("<cowork-message from=\"@alex\"", m.TurnStarted.Data.GetProperty("prompt").GetString());
     }
 
     /// <summary>One id per turn: the delivery and the turn it starts share it.</summary>
@@ -89,16 +98,16 @@ public class TurnRecordTests
     {
         await using var m = await AlexMentionsReviewer();
 
-        Assert.False(string.IsNullOrEmpty(m.Delivered.Correlation));
-        Assert.Equal(m.Delivered.Correlation, m.TurnStarted.Correlation);
+        Assert.False(string.IsNullOrEmpty(m.Took.Correlation));
+        Assert.Equal(m.Took.Correlation, m.TurnStarted.Correlation);
     }
 
     [Fact]
-    public async Task TurnStarted_IsCausedByTheDelivery()
+    public async Task TurnStarted_IsCausedByTheReplyTheTaskTook()
     {
         await using var m = await AlexMentionsReviewer();
 
-        Assert.Equal(m.Delivered.Position, m.TurnStarted.Causation);
+        Assert.Equal(m.Took.Position, m.TurnStarted.Causation);
     }
 
     [Fact]

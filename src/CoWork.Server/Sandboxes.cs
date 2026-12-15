@@ -306,6 +306,7 @@ public sealed class SandboxProjection : IInlineProjection
                 break;
             }
             case "MessageDelivered" when !e.Bool("system"):
+            case "TaskTookReply":
                 // new work for a done thread opens it again (its outcome stays, as what was done then)
                 if (x.Scalar<long?>("SELECT resolved_post FROM threads WHERE root_id=@t", new { t = ThreadProjection.ThreadOf(e) }) is { } open)
                 {

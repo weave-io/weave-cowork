@@ -77,7 +77,7 @@ public class OwnerOnlyAgentTests
 
         await w.Rosa.Post(w.Channel, "(no mention: not passed on)", thread);
 
-        Assert.Equal(1, Count(w, "MessageDelivered"));
+        Assert.Equal(1, Count(w, "TaskTookReply"));
     }
 
     [Fact]

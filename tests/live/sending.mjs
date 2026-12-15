@@ -141,7 +141,7 @@ try {
   expect(await copies(a, 'in one sentence') === 1 && await copies(r, 'in one sentence') === 1, 'Try again sent the same client id: one post for Alex and for Rosa, and its thread opens')
   const root = stored[0][0]
   expect(sql("SELECT COUNT(*) FROM events WHERE type='MessagePosted' AND json_extract(data,'$.body')=?", ask)[0][0] === 1
-    && sql("SELECT COUNT(*) FROM events WHERE type='MessageDelivered' AND stream_id=?", `thread-${root}`)[0][0] === 1, 'one MessagePosted, one MessageDelivered to reviewer')
+    && sql("SELECT COUNT(*) FROM events WHERE type='TaskTookReply' AND stream_id LIKE ?", `task-${root}-%`)[0][0] === 1, 'one MessagePosted, one reply taken by reviewer\'s task (TaskTookReply)')
   await until('reviewer to answer', () => sql("SELECT COUNT(*) FROM events WHERE type='TurnEnded' AND stream_id=?", `thread-${root}`)[0][0] >= 1, LONG)
   await until('reviewer\'s answer in the thread', () => sql("SELECT COUNT(*) FROM posts WHERE thread_id=? AND author_id=? AND kind='text'", root, reviewerId)[0][0] >= 1, LONG)
   expect(sql("SELECT COUNT(*) FROM events WHERE type='TurnStarted' AND stream_id=?", `thread-${root}`)[0][0] === 1, 'reviewer (real OpenCode) answered once: one turn in the thread')

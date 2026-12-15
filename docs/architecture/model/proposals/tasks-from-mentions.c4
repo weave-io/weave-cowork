@@ -1,6 +1,6 @@
 // Agreed with the user on 13 December 2026, built in slices. A diff changes nothing until it is applied; each slice applies its part.
 // Built so far (15 December 2026): Agents' view "Who it takes work from" (cowork.agents.grantsView); the mention policy, Give work, the
-// task state machine, Task states, and Open thread and Add to thread. Left: Take reply, and Delivery in Runners.
+// task state machine, Task states, Open thread and Add to thread, and Take reply. Left: Delivery in Runners.
 // It resolves the four tensions in "a person mentions an agent", drawn as an event model (AGENTS.md, "Designing with an
 // event model"): each context decides only what it knows, and a state machine in Agents follows each task.
 // Its board is docs/architecture/event-model/mention-becomes-a-task.html. Event names below are proposed; stored names (MessageDelivered, WorkRefused, MentionUnreachable) never change and are
@@ -23,24 +23,12 @@ diff tasksFromMentions 'Tasks: each context decides what it knows' {
   '''
 
   remove {
-    cowork.conversation.dispatcher.grant -[crossing]-> cowork.agents.tasks.giveWork 'TakesReplyFrom() calls Tasks.Refusal() for a reply without a mention'
-    cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.grant 'a reply: does the agent take it?'
-    cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.wrap 'wraps each delivery'
-    cowork.conversation.dispatcher.onPost -> cowork.events 'MessagePosted, MessageDelivered'
     cowork.conversation.dispatcher.onPost -> cowork.conversation.dispatcher.pump 'then pumps'
-    cowork.conversation.dispatcher.pump -> cowork.conversation.deliveries 'the next queued message'
-    cowork.conversation.dispatcher.loopLimit -> cowork.conversation.dispatcher.wrap 'wraps'
-    cowork.conversation.dispatcher.loopLimit -> cowork.conversation.dispatcher.pump 'starts the next turn, under 3'
+    cowork.conversation.dispatcher.pump -> cowork.conversation.deliveries 'the next waiting prompt'
+    cowork.conversation.dispatcher.loopLimit -> cowork.conversation.dispatcher.pump 'then pumps'
   }
 
   add {
-    extend cowork.agents.tasks {
-      takeReply = part 'Take reply' {
-        #proposed #command
-        description 'at reply time: TaskTookReply (points at the post, no copy of its text), or ReplyNotTaken: the grant, or 3 agent turns without a person'
-      }
-    }
-
     extend cowork.runners {
       delivery = part 'Delivery' {
         #proposed
@@ -55,18 +43,6 @@ diff tasksFromMentions 'Tasks: each context decides what it knows' {
         }
       }
     }
-
-    // Posting decides only the post
-    cowork.conversation.dispatcher.onPost -> cowork.events 'MessagePosted, nothing else'
-
-    // A reply in a thread with tasks: the task decides whether it takes it
-    cowork.conversation.mentionPolicy -[contract]-> cowork.agents.tasks.takeReply 'Take reply (proposed)' {
-      technology 'command TakeReply(task, post, from, cause), CoWork.Contracts'
-    }
-    cowork.agents.tasks.takeReply -> cowork.agents.grantsView 'takes work from this person?'
-    cowork.agents.tasks.takeReply -> cowork.agents.tasks.taskStates 'agent turns in a row'
-    cowork.agents.tasks.takeReply -> cowork.events 'TaskTookReply, ReplyNotTaken'
-    cowork.agents.tasks.taskProcess -> cowork.agents.tasks.takeReply "the post that gave the work is the first prompt"
 
     // Runners sends the prompt
     cowork.events.inlineProjections -> cowork.runners.delivery.promptsToSend 'TaskTookReply, TurnStarted'

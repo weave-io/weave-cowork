@@ -46,11 +46,29 @@ public sealed class TaskStates : IInlineProjection
                 x.Execute("UPDATE tasks SET state='accepted' WHERE thread_id=@t AND state='done'", new { t = ThreadProjection.ThreadOf(e) });
                 break;
             case "MessageDelivered" when !e.Bool("system"):
+            case "TaskTookReply":
                 // new work for a done thread opens it again (as Sandboxes' projection reopens the thread)
                 x.Execute("UPDATE tasks SET state='accepted' WHERE thread_id=@t AND state='done'", new { t = ThreadProjection.ThreadOf(e) });
+                // an agent's reply that a task took is an agent turn (a stored MessageDelivered says chained)
+                if (e.Bool("chained") || e.LongOrNull("byAgent") is not null) Turns(x, ThreadProjection.ThreadOf(e), 1, "agent_turns+1");
+                break;
+            // a person spoke in the thread: the agent turns in a row start again (an imported thread says where it stood)
+            case "ThreadStarted":
+                Turns(x, e.Long("rootId"), e.LongOrNull("agentChain") ?? 0);
+                break;
+            case "MessagePosted" when e.LongOrNull("threadId") is { } inThread:
+                Turns(x, inThread, e.LongOrNull("agentChain") ?? 0);
                 break;
         }
     }
+
+    /// <summary>Sets the thread's agent turns to <paramref name="to"/>, or, with <paramref name="update"/>, changes them by that SQL (a new thread starts at <paramref name="to"/>).</summary>
+    static void Turns(ProjectionContext x, long thread, long to, string update = "@to") =>
+        x.Execute($"INSERT INTO task_threads(thread_id, agent_turns) VALUES (@thread, @to) ON CONFLICT(thread_id) DO UPDATE SET agent_turns={update}", new { thread, to });
+
+    /// <summary>Agent turns in a row in the thread since a person last spoke there (AGENTS.md rule 6: they stop at 3).</summary>
+    public static int AgentTurns(IDecisionContext ctx, long threadId) =>
+        ctx.Scalar<int?>("SELECT agent_turns FROM task_threads WHERE thread_id=@threadId", new { threadId }) ?? 0;
 
     static void Move(ProjectionContext x, StoredEvent e, string to, string from)
     {

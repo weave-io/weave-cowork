@@ -1,45 +1,58 @@
 namespace CoWork.Server;
 
 /// <summary>
-/// What an agent's runner still has to be given, read from the events. A `MessageDelivered` to the agent is queued until a `TurnStarted` follows it
-/// in the same thread (same turn id); a requeued `TurnInterrupted` after that puts it back. The runner's position (`runner_positions`) is the
-/// event position up to which nothing is queued, so a runner that connects (or a server that pumps) reads only what came after it.
-/// A message whose thread is gone (channel or root post deleted) is no longer anyone's to hear.
+/// Prompts to send (Runners): what an agent's runner still has to be given, read from the events. A reply a task took (`TaskTookReply`, in
+/// task-{thread}-{agent}), or a `MessageDelivered` stored before tasks or sent by the system, is waiting until a `TurnStarted` with its turn id
+/// follows it in the thread; a requeued `TurnInterrupted` after that puts it back. The runner's position (`runner_positions`) is the event
+/// position up to which nothing is waiting, so a runner that connects (or a server that pumps) reads only what came after it. A prompt whose
+/// thread is gone (channel or root post deleted) is no longer anyone's to hear.
 /// </summary>
 public static class Deliveries
 {
-    /// <summary>The messages queued for @agentId as the log stood at <paramref name="upTo"/> (an SQL expression for a position): events after it
-    /// don't exist yet, so a message delivered later isn't queued and a turn started later hasn't taken its message.</summary>
-    private static string Core(string upTo) => $@"FROM events d
-        WHERE d.type='MessageDelivered' AND json_extract(d.data,'$.agentId')=@agentId AND d.position <= {upTo}
+    /// <summary>The prompts waiting for @agentId as the log stood at <paramref name="upTo"/> (an SQL expression for a position): events after it
+    /// don't exist yet, so a reply taken later isn't waiting and a turn started later hasn't taken its prompt.</summary>
+    private static string Core(string upTo) => $@"FROM (
+            SELECT position, data, correlation, on_behalf_of, CAST(substr(stream_id, 8) AS INTEGER) AS thread_id FROM events
+            WHERE type='MessageDelivered' AND json_extract(data, '$.agentId')=@agentId
+            UNION ALL
+            SELECT position, data, correlation, on_behalf_of, json_extract(data, '$.threadId') AS thread_id FROM events
+            WHERE type='TaskTookReply' AND json_extract(data, '$.agentId')=@agentId) d
+        WHERE d.position <= {upTo}
           AND d.position > COALESCE((SELECT position FROM runner_positions WHERE agent_id=@agentId), 0)
-          AND EXISTS (SELECT 1 FROM threads t JOIN posts p ON p.id=t.root_id AND p.deleted=0 WHERE t.root_id = CAST(substr(d.stream_id, 8) AS INTEGER))
-          AND NOT EXISTS (SELECT 1 FROM events s WHERE s.stream_id=d.stream_id AND s.type='TurnStarted' AND s.correlation=d.correlation AND s.position>d.position AND s.position <= {upTo}
+          AND EXISTS (SELECT 1 FROM threads t JOIN posts p ON p.id=t.root_id AND p.deleted=0 WHERE t.root_id = d.thread_id)
+          AND NOT EXISTS (SELECT 1 FROM events s WHERE s.stream_id='thread-' || d.thread_id AND s.type='TurnStarted' AND s.correlation=d.correlation AND s.position>d.position AND s.position <= {upTo}
               AND NOT EXISTS (SELECT 1 FROM events r WHERE r.stream_id=s.stream_id AND r.type='TurnInterrupted' AND r.correlation=s.correlation AND r.position>s.position AND r.position <= {upTo}
                   AND json_extract(r.data,'$.requeued')=1))";
 
-    /// <summary>The whole log: what is queued now.</summary>
+    /// <summary>The whole log: what is waiting now.</summary>
     private static readonly string Now = Core(long.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-    private const string RowColumns = "SELECT d.position AS Position, d.stream_id AS StreamId, json_extract(d.data,'$.text') AS Text, d.correlation AS Turn, d.on_behalf_of AS Behalf ";
+    private const string RowColumns = @"SELECT d.position AS Position, d.thread_id AS ThreadId, json_extract(d.data,'$.text') AS Text, d.correlation AS Turn, d.on_behalf_of AS Behalf,
+        json_extract(d.data,'$.postId') AS PostId, json_extract(d.data,'$.byAgent') AS ByAgent, json_extract(d.data,'$.turn') AS SaidIn ";
 
-    /// <summary>The queued messages for @agentId, oldest first.</summary>
+    /// <summary>The prompts waiting for @agentId, oldest first.</summary>
     public static readonly string Queued = RowColumns + Now + " ORDER BY d.position";
 
-    /// <summary>The messages for @agentId that were queued when the event at @upTo was recorded, oldest first. A projection applying that event
+    /// <summary>The prompts for @agentId that were waiting when the event at @upTo was recorded, oldest first. A projection applying that event
     /// asks this, so a rebuild (which has the whole log) sees what the live server saw.</summary>
     public static readonly string QueuedUpTo = RowColumns + Core("@upTo") + " ORDER BY d.position";
 
-    /// <summary>The posts queued for @agentId in the thread stream @stream (a reply waiting for its sandbox shows that it waits).</summary>
-    public static readonly string QueuedPostsIn = "SELECT json_extract(d.data,'$.postId') " + Now + " AND d.stream_id=@stream ORDER BY d.position";
+    /// <summary>The posts waiting for @agentId in the thread stream @stream (a reply waiting for its sandbox shows that it waits).</summary>
+    public static readonly string QueuedPostsIn = "SELECT json_extract(d.data,'$.postId') " + Now + " AND 'thread-' || d.thread_id=@stream ORDER BY d.position";
 
-    /// <summary>How many are queued for @agentId in the thread stream @stream.</summary>
-    public static readonly string QueuedIn = "SELECT COUNT(*) " + Now + " AND d.stream_id=@stream";
+    /// <summary>How many are waiting for @agentId in the thread stream @stream.</summary>
+    public static readonly string QueuedIn = "SELECT COUNT(*) " + Now + " AND 'thread-' || d.thread_id=@stream";
 
-    public sealed class Row { public long Position { get; set; } public string StreamId { get; set; } = ""; public string Text { get; set; } = ""; public string? Turn { get; set; } public long? Behalf { get; set; } public long ThreadId => long.Parse(StreamId[7..]); }
+    /// <summary>One waiting prompt. <see cref="Text"/> is the prompt itself for a stored MessageDelivered; a reply a task took has none: it points
+    /// at <see cref="PostId"/> (a person's post), or at what <see cref="ByAgent"/> said in turn <see cref="SaidIn"/>, and is wrapped when it's sent.</summary>
+    public sealed class Row
+    {
+        public long Position { get; set; } public long ThreadId { get; set; } public string? Text { get; set; } public string? Turn { get; set; } public long? Behalf { get; set; }
+        public long? PostId { get; set; } public long? ByAgent { get; set; } public string? SaidIn { get; set; }
+    }
 
-    /// <summary>Moves the agent's runner position forward to just before the oldest message still queued, or to <paramref name="at"/> when none is.
-    /// <paramref name="pullBackTo"/>: a message at that position is queued again, so the position first goes back before it.</summary>
+    /// <summary>Moves the agent's runner position forward to just before the oldest prompt still waiting, or to <paramref name="at"/> when none is.
+    /// <paramref name="pullBackTo"/>: a prompt at that position is waiting again, so the position first goes back before it.</summary>
     public static void Advance(ProjectionContext x, long agentId, long at, long? pullBackTo)
     {
         var current = x.Scalar<long?>("SELECT position FROM runner_positions WHERE agent_id=@agentId", new { agentId }) ?? 0;
@@ -60,5 +73,8 @@ public static class Redaction
         var args = new { postId, r = Text };
         x.Execute("UPDATE events SET data=json_set(data,'$.body',@r,'$.redacted',json('true')) WHERE type IN ('MessagePosted','MessageEdited') AND json_extract(data,'$.postId')=@postId", args);
         x.Execute("UPDATE events SET data=json_set(data,'$.text',@r,'$.redacted',json('true')) WHERE type IN ('MessageDelivered','AgentReplied') AND json_extract(data,'$.postId')=@postId", args);
+        // the exact prompt a turn was sent, when it was this post (an agent's turn records every post it was about)
+        x.Execute(@"UPDATE events SET data=json_set(data,'$.prompt',@r,'$.redacted',json('true')) WHERE type='TurnStarted' AND json_extract(data,'$.prompt') IS NOT NULL
+            AND (json_extract(data,'$.postId')=@postId OR EXISTS (SELECT 1 FROM json_each(data,'$.postIds') WHERE value=@postId))", args);
     }
 }

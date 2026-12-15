@@ -236,7 +236,10 @@ try {
   const quote = r.locator('[data-testid=thread-view] [data-testid=post-quote]').last()
   await quote.waitFor()
   expect(clean(await quote.textContent()) === 'About Tax APIs compared · v1', 'her message is posted in the thread as her reply, quoting the artifact and its version: ' + clean(await quote.textContent()))
-  const heard = sql(`select json_extract(data,'$.text') from events where type='MessageDelivered' and stream_id='thread-${thread}' order by position desc limit 1`)[0][0]
+  // the exact prompt researcher's next turn was sent (TurnStarted holds it)
+  const prompt = () => sql(`select json_extract(data,'$.prompt') from events where type='TurnStarted' and stream_id='thread-${thread}' order by position desc limit 1`)[0]?.[0] ?? ''
+  await until('her reply to reach researcher', () => prompt().includes('artifact="Tax APIs compared"'), LONG)
+  const heard = prompt()
   expect(heard.includes('artifact="Tax APIs compared" version="1" path="reports/tax-apis/index.html"'), 'researcher hears which artifact, which version and where it is in its workspace')
   await until('researcher to show v2', async () => { await allowEdits(r); return events('ArtifactPublished', thread) >= 2 }, LONG)
   await until("researcher's second turn to end", async () => { await allowEdits(r); return events('TurnEnded', thread) >= 2 }, LONG)
