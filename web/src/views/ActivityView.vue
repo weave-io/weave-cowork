@@ -128,7 +128,7 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
               <i class="mt-2 size-2 shrink-0 rounded-full" :class="m.unread ? 'bg-accent' : 'bg-transparent'" :aria-label="m.unread ? 'Unread' : undefined" />
               <MemberAvatar :member="memberById(m.authorId)" size="sm" />
               <span class="min-w-0 flex-1">
-                <span class="flex items-center gap-1.5 text-[13px]"><b class="font-semibold">{{ memberById(m.authorId)?.displayName }}</b><AgentBadge v-if="memberById(m.authorId)?.kind === 'agent'" />
+                <span class="flex items-center gap-1.5 text-[13px]"><b class="shrink-0 font-semibold whitespace-nowrap">{{ memberById(m.authorId)?.displayName }}</b><AgentBadge v-if="memberById(m.authorId)?.kind === 'agent'" />
                   <span class="truncate text-muted">mentioned you in #{{ m.channelName }}{{ m.threadId ? ' · thread' : '' }}</span><span class="ml-auto shrink-0 text-xs text-muted"><RelativeTime :at="m.at" compact /></span></span>
                 <span class="mt-0.5 block text-[13.5px] break-words" :class="m.unread ? 'text-text' : 'text-muted'">{{ m.excerpt }}</span>
               </span>
@@ -142,8 +142,8 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
               <i class="mt-2 size-2 shrink-0 rounded-full bg-accent" aria-label="Unread" />
               <MemberAvatar :member="memberById(r.authorId)" size="sm" />
               <span class="min-w-0 flex-1">
-                <span class="flex items-center gap-1.5 text-[13px]"><b class="font-semibold">{{ memberById(r.authorId)?.displayName }}</b><AgentBadge v-if="memberById(r.authorId)?.kind === 'agent'" />
-                  <span class="truncate text-muted">{{ r.unread === 1 ? 'replied' : `+${r.unread - 1} more replies` }} in {{ r.threadTitle ?? 'a thread' }}</span><span class="ml-auto shrink-0 text-xs text-muted"><RelativeTime :at="r.at" compact /></span></span>
+                <span class="flex items-center gap-1.5 text-[13px]"><b class="shrink-0 font-semibold whitespace-nowrap">{{ memberById(r.authorId)?.displayName }}</b><AgentBadge v-if="memberById(r.authorId)?.kind === 'agent'" />
+                  <span class="truncate text-muted">replied in {{ r.threadTitle ?? 'a thread' }}</span><span v-if="r.unread > 1" class="shrink-0 rounded-full bg-text/8 px-1.5 text-[11px] text-muted">{{ r.unread }} new</span><span class="ml-auto shrink-0 text-xs text-muted"><RelativeTime :at="r.at" compact /></span></span>
                 <span class="mt-0.5 block text-[13.5px] break-words">{{ r.excerpt }}</span>
               </span>
             </button>
