@@ -276,10 +276,14 @@ public sealed class FakeRunner : IAsyncDisposable
         Conn.On<DeliverMessage>("Deliver", m => Delivered.Writer.TryWrite(m));
         Conn.On<PermissionAnswerMsg>("PermissionAnswer", m => Answers.Writer.TryWrite(m));
         Conn.On<CollectArtifact>("CollectArtifact", m => Collects.Writer.TryWrite(m));
+        Conn.On<StopTurn>("StopTurn", m => Stops.Writer.TryWrite(m));
         Workspace.Answer(Conn);
         Conn.On("Revoked", () => Revoked.TrySetResult());
         await Conn.StartAsync();
     }
+
+    /// <summary>Each StopTurn the server sent this runner (a 🛑 from whoever answers for its agent).</summary>
+    public readonly System.Threading.Channels.Channel<StopTurn> Stops = System.Threading.Channels.Channel.CreateUnbounded<StopTurn>();
 
     public async Task<DeliverMessage> NextDelivery(int seconds = 10)
     {

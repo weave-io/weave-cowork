@@ -759,6 +759,17 @@ public sealed class Dispatcher
         return true;
     }
 
+    /// <summary>A 🛑 from whoever answers for the agent (Signals): its open asks in the thread are answered "cancelled" and its runner (or the
+    /// thread's sandbox) is told to stop the turn. A runner that isn't connected misses it; the turn then ends when it ends.</summary>
+    public async Task StopTurn(Signals.StopRequest stop)
+    {
+        string? conn;
+        using (var c = _db.Open()) conn = Q.Member(c, stop.AgentId) is { } agent ? ConnectionFor(agent, stop.ThreadId) : null;
+        if (conn is null) return;
+        foreach (var requestId in stop.RequestIds) await _runnerHub.Clients.Client(conn).SendAsync("PermissionAnswer", new PermissionAnswerMsg(requestId, null));
+        await _runnerHub.Clients.Client(conn).SendAsync("StopTurn", new StopTurn(stop.ThreadId));
+    }
+
     /// <summary>How long the person who started a team agent's thread has to answer before the project's leads may (decision 7).</summary>
     public static long LeadAfterMs = 30 * 60_000;
 

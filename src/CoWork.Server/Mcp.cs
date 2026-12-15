@@ -298,27 +298,10 @@ public sealed class Mcp
         long postId = 0;
         _store.Append(ctx =>
         {
-            var t = who.ThreadId;
-            var channelId = ctx.Scalar<long>("SELECT channel_id FROM threads WHERE root_id=@t", new { t });
-            var started = ctx.Scalar<long>("SELECT created_at FROM posts WHERE id=@t", new { t });
-            var usage = ctx.Query<(long Tokens, double? Cost, long Calls)>("SELECT COALESCE(SUM(prompt_tokens+completion_tokens),0), SUM(cost), COALESCE(SUM(calls),0) FROM model_usage WHERE thread_id=@t", new { t }).First();
-            var stream = $"thread-{t}";
-            var tools = ctx.Scalar<int>("SELECT COUNT(*) FROM events WHERE stream_id=@stream AND type='ToolCallStarted'", new { stream });
-            var asks = ctx.Scalar<int>("SELECT COUNT(*) FROM events WHERE stream_id=@stream AND type IN ('PermissionRequested','EgressRefused')", new { stream });
-            var place = ctx.Query<(string? Branch, string? Place, string? Host)>("SELECT branch, place, host FROM thread_agents WHERE thread_id=@t AND agent_id=@a", new { t, a = who.AgentId }).FirstOrDefault();
-            var sandbox = ctx.Query<(long Id, string? Pool, string? Branch)>("SELECT s.id, p.name, s.branch FROM sandboxes s LEFT JOIN pools p ON p.id=s.pool_id WHERE s.thread_id=@t AND s.agent_id=@a", new { t, a = who.AgentId }).FirstOrDefault();
-            var project = ctx.Scalar<long?>("SELECT project_id FROM channels WHERE id=@channelId", new { channelId });
-            var caps = project is { } pj ? ctx.Query<(long? Tokens, double? Usd)>("SELECT thread_tokens, thread_usd FROM budgets WHERE project_id=@pj", new { pj }).FirstOrDefault() : default;
-            var turn = ctx.Query<(string? Turn, long? Behalf)>("SELECT turn, behalf FROM open_turns WHERE thread_id=@t AND agent_id=@a", new { t, a = who.AgentId }).FirstOrDefault();
-            postId = ctx.NextId("posts");
-            var branch = sandbox.Id != 0 ? sandbox.Branch ?? place.Branch : place.Branch;
-            return new[] { new NewEvent(stream, "ThreadResolved", new
-            {
-                agentId = who.AgentId, postId, channelId, title, summary, startedBy = ctx.Scalar<long>("SELECT started_by FROM threads WHERE root_id=@t", new { t }),
-                elapsedMs = Db.Now() - started, tokens = usage.Tokens, cost = usage.Cost, calls = usage.Calls, capTokens = caps.Tokens, capUsd = caps.Usd, toolCalls = tools, asks,
-                branch = branch is null ? null : new { name = branch, state = sandbox.Id != 0 ? "volume" : place.Place ?? "worktree", host = sandbox.Id != 0 ? sandbox.Pool : place.Host },
-                sandbox = sandbox.Id == 0 ? null : new { id = sandbox.Id, pool = sandbox.Pool },
-            }, who.AgentId, turn.Behalf, turn.Turn) };
+            var turn = ctx.Query<(string? Turn, long? Behalf)>("SELECT turn, behalf FROM open_turns WHERE thread_id=@t AND agent_id=@a", new { t = who.ThreadId, a = who.AgentId }).FirstOrDefault();
+            var (resolved, id) = Outcomes.Resolved(ctx, who.ThreadId, who.AgentId, title, summary, who.AgentId, turn.Behalf, turn.Turn);
+            postId = id;
+            return new[] { resolved };
         });
         return ($"Thread {who.ThreadId} is done: \"{title}\". The outcome shows on the post, in the thread and in search.", false, new { postId, title });
     }

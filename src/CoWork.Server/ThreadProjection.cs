@@ -185,7 +185,7 @@ public sealed class ThreadProjection : IInlineProjection
                 Meta(x, e.Long("postId"), e.Position, m => { m["status"] = "answered"; m["answer"] = e.Str("optionId"); Answered(m, e); });
                 break;
             case "PermissionDenied":
-                Meta(x, e.Long("postId"), e.Position, m => { m["status"] = "denied"; m["answer"] = null; Answered(m, e); });
+                Meta(x, e.Long("postId"), e.Position, m => { m["status"] = "denied"; m["answer"] = null; if (e.Bool("stopped")) m["stopped"] = true; Answered(m, e); });
                 break;
             // Connections: a task's access ended with it; the thread says so, once, in a line (its card comes from AccessEnded's post id)
             case "AccessEnded" when e.LongOrNull("postId") is { } ended:
