@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Check, Folder, GitBranch, Globe, Info, ListChecks, Link2, MoreHorizontal, Plus, Shield, Trash2, ArrowLeft } from 'lucide-vue-next'
+import { Check, Folder, GitBranch, Globe, Info, ListChecks, MoreHorizontal, Plus, Puzzle, Shield, Trash2, ArrowLeft } from 'lucide-vue-next'
 import { get, put, del, ApiError } from '../../api'
 import { store, closeModal } from '../../store'
 import { confirmAction } from '@/components/ui/confirm'
 import { formatDate } from '@/lib/format'
 import AppDialog from '../AppDialog.vue'
+import CanvasKindIcon from '../canvas/CanvasKindIcon.vue'
+import ConnectionPackagesTab from './ConnectionPackagesTab.vue'
 import Field from '../FormField.vue'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -15,19 +17,20 @@ import { Textarea } from '@/components/ui/textarea'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 // Connections (admins): the company's accounts in outside services, each added once and connected as the company, never through one person's
-// login. Connect a service lists the kinds this server has, by group (repository hosts, and tools with a hosted MCP server); a kind is
+// login. Connect a service lists the kinds this server has, by group (repository hosts, and tools from connection packages); a kind is
 // set up once with its app's details, then each install is a connection. Agents act through a connection as CoWork and never see its secret.
-interface Kind { id: string; name: string; group: string; description: string; setUp: boolean; setupNote: string; fields: { id: string; label: string; hint: string; secret: boolean; multiline: boolean }[] }
+// The Packages tab lists the connection packages, which teach CoWork new services (ConnectionPackagesTab).
+interface Kind { id: string; name: string; group: string; description: string; icon: string | null; setUp: boolean; setupNote: string; fields: { id: string; label: string; hint: string; secret: boolean; multiline: boolean }[] }
 interface Dialog {
   kinds: Kind[]
-  connections: { id: number; kind: string; kindName: string; group: string | null; summary: string | null; noun: string | null; account: string; addedBy: string | null; addedAt: number; reaches: number | null; error: string | null }[]
+  connections: { id: number; kind: string; kindName: string; group: string | null; icon: string | null; summary: string | null; noun: string | null; account: string; addedBy: string | null; addedAt: number; reaches: number | null; error: string | null }[]
   projects: { id: number; name: string; resources: string[] }[]
   callbackUrl: string
 }
 const props = defineProps<{ justAdded?: string | null; error?: string | null }>()
 const d = ref<Dialog | null>(null), error = ref(props.error ?? ''), busy = ref(false)
 // what the dialog shows: the company's connections, the kinds to connect, or a kind's app to set up first
-const step = ref<'list' | 'pick' | 'setup'>('list')
+const step = ref<'list' | 'pick' | 'setup'>('list'), tab = ref<'connections' | 'packages'>('connections')
 const setting = ref<Kind | null>(null), values = ref<Record<string, string>>({})
 async function load() { try { d.value = await get('/connections') } catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' } }
 onMounted(load)
@@ -36,9 +39,11 @@ const company = computed(() => store.serverName || 'The company')
 // a kind's icon is its group's: no service's name in the web app
 const icon = (group: string | null | undefined) => group === 'repository-host' ? GitBranch : group === 'tool' ? ListChecks : Globe
 const groups = computed(() => [
-  { id: 'repository-host', label: 'Repository hosts', later: { name: 'Another host', description: 'GitLab, Azure DevOps … later' } },
-  { id: 'tool', label: 'Tools', later: { name: 'Another tool', description: 'Any tool with a hosted MCP server … later' } },
+  { id: 'repository-host', label: 'Repository hosts' },
+  { id: 'tool', label: 'Tools, from connection packages' },
 ].map(g => ({ ...g, kinds: d.value?.kinds.filter(k => k.group === g.id) ?? [] })))
+function toPackages() { step.value = 'list'; tab.value = 'packages'; error.value = '' }
+async function installed() { await load() }
 const reach = (c: Dialog['connections'][number]) => c.error ? `Couldn't ask ${c.kindName}: ${c.error}` : `${c.summary ?? c.account} · reaches ${c.reaches} ${c.noun ?? ''}`.trimEnd()
 const groupOf = (kind: string) => d.value?.kinds.find(k => k.id === kind)?.group
 // what to do in the service first, with the connect callback's address marked as code
@@ -67,13 +72,18 @@ async function disconnect(c: Dialog['connections'][number]) {
   })
 }
 const title = computed(() => step.value === 'list' ? 'Connections' : step.value === 'pick' ? 'Connect a service' : `Set up ${setting.value?.name}`)
-const description = computed(() => step.value === 'list' ? `${company.value}' accounts in outside services. Agents act through them as CoWork and never see their secrets.`
+const description = computed(() => step.value === 'list' ? `${company.value}' accounts in outside services, and the packages that teach CoWork new ones.`
   : step.value === 'pick' ? "The company's account in a service. Leads then pick what each project gets from it." : `CoWork connects to ${setting.value?.name} as an app the company makes once.`)
 </script>
 <template>
   <AppDialog :title="title" :description="description" wide @close="closeModal">
     <Spinner v-if="!d && !error" />
-    <template v-if="d && step === 'list'">
+    <div v-if="d && step === 'list'" class="tabs" role="tablist" aria-label="Connections or packages">
+      <button type="button" role="tab" :aria-selected="tab === 'connections'" data-testid="tab-connections" @click="tab = 'connections'">Connections</button>
+      <button type="button" role="tab" :aria-selected="tab === 'packages'" data-testid="tab-packages" @click="tab = 'packages'">Packages</button>
+    </div>
+    <ConnectionPackagesTab v-if="d && step === 'list' && tab === 'packages'" @installed="installed" />
+    <template v-if="d && step === 'list' && tab === 'connections'">
       <p v-if="justAdded" class="okline" data-testid="connection-added"><Check :size="15" class="mt-[2px] shrink-0 text-running-text" aria-hidden="true" /><span><b>{{ justAdded }} is connected.</b> <span>Leads can now give their projects parts of it.</span></span></p>
       <div class="mb-1 flex items-center gap-2">
         <h3 class="m-0 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">{{ company }}' — {{ d.connections.length }}</h3>
@@ -82,7 +92,7 @@ const description = computed(() => step.value === 'list' ? `${company.value}' ac
       <EmptyState v-if="!d.connections.length" compact bordered title="No connections yet" description="Connect the company's repository host and tools, so agents can ask for what they need and act through CoWork." />
       <ul class="conns" data-testid="connections">
         <li v-for="c in d.connections" :key="c.id" :data-connection="`${c.kind}:${c.account}`">
-          <span class="icon"><component :is="icon(c.group ?? groupOf(c.kind))" :size="15" /></span>
+          <span class="icon"><CanvasKindIcon v-if="c.icon" :icon="c.icon" :size="15" /><component :is="icon(c.group ?? groupOf(c.kind))" v-else :size="15" /></span>
           <div class="min-w-0 flex-1">
             <div class="text-[13.5px]"><b class="font-semibold">{{ c.kindName }} · {{ c.account }}</b><span v-if="justAdded === c.kindName && c === d.connections[d.connections.length - 1]" class="new">New</span></div>
             <div class="l2" :class="c.error && 'text-error-text'" data-testid="connection-reach">{{ reach(c) }}</div>
@@ -108,10 +118,11 @@ const description = computed(() => step.value === 'list' ? `${company.value}' ac
       <template v-for="g in groups" :key="g.id">
         <h3 class="mb-1.5 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase" :class="g.id === groups[0].id ? 'mt-0' : 'mt-4'">{{ g.label }}</h3>
         <div class="kinds" :data-group="g.id">
-          <button v-for="k in g.kinds" :key="k.id" type="button" class="kindbtn" :data-kind="k.id" @click="pick(k)"><span class="icon"><component :is="icon(k.group)" :size="15" /></span><span><b>{{ k.name }}</b><span class="s">{{ k.description }}</span></span></button>
-          <button type="button" class="kindbtn" disabled><span class="icon"><component :is="g.id === 'tool' ? Link2 : Globe" :size="15" /></span><span><b>{{ g.later.name }}</b><span class="s">{{ g.later.description }}</span></span></button>
+          <button v-for="k in g.kinds" :key="k.id" type="button" class="kindbtn" :data-kind="k.id" @click="pick(k)"><span class="icon"><CanvasKindIcon v-if="k.icon" :icon="k.icon" :size="15" /><component :is="icon(k.group)" v-else :size="15" /></span><span><b>{{ k.name }}</b><span class="s">{{ k.description }}</span></span></button>
+          <button v-if="g.id === 'repository-host'" type="button" class="kindbtn" disabled><span class="icon"><Globe :size="15" /></span><span><b>Another host</b><span class="s">GitLab, Azure DevOps … later</span></span></button>
         </div>
       </template>
+      <button type="button" class="kindbtn mt-2 w-full" data-testid="another-service" @click="toPackages"><span class="icon"><Puzzle :size="15" /></span><span><b>Another service</b><span class="s">Install its connection package first</span></span></button>
       <p class="note-line"><Info :size="14" class="shrink-0" aria-hidden="true" /><span>Each service is connected as the company, never through one person's login, so nothing breaks when someone leaves. Its secret stays on this server.</span></p>
     </template>
 
@@ -136,6 +147,10 @@ const description = computed(() => step.value === 'list' ? `${company.value}' ac
   </AppDialog>
 </template>
 <style scoped>
+.tabs { display: flex; gap: 2px; margin: -6px 0 14px; border-bottom: 1px solid var(--border); }
+.tabs button { border: 0; background: none; padding: 6px 10px 8px; margin-bottom: -1px; font-size: 13px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected="true"] { color: var(--text); font-weight: 500; border-bottom-color: var(--accent); }
 .icon { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--border); border-radius: var(--radius-btn); color: var(--muted); flex-shrink: 0; }
 .conns { list-style: none; margin: 0; padding: 0; }
 .conns li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
