@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Zap, MessagesSquare } from 'lucide-vue-next'
+import { Zap, MessagesSquare, ClipboardList } from 'lucide-vue-next'
 import { runLine, type AutomationPostMeta, type ApprovalMeta } from '../automations'
 import { ShieldCheck as ApprovalIcon, Clock as ClockIcon } from 'lucide-vue-next'
 import AutomationBadge from './AutomationBadge.vue'
@@ -277,8 +277,13 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
         <button v-if="post.editedAt" type="button" class="cursor-pointer border-0 bg-transparent p-0 text-xs text-muted underline decoration-dotted underline-offset-3 hover:text-text" data-testid="post-edited" @click="history = true">edited</button>
       </div>
       <QuoteLine v-if="meta.quote" :post="post" />
+      <!-- a form's answers (Automations): its questions beside what was written -->
+      <div v-if="meta.form" class="formpost" data-testid="form-post">
+        <div class="mb-1 flex items-center gap-1.5 text-[13px] font-semibold"><ClipboardList :size="14" class="text-muted" aria-hidden="true" />{{ meta.form.title }}<span class="text-[12px] font-normal text-muted">· a form</span></div>
+        <dl class="m-0 grid grid-cols-[minmax(90px,auto)_1fr] gap-x-4 gap-y-1 text-[13px]"><template v-for="(a, i) in meta.form.answers" :key="i"><dt v-if="a.value" class="text-muted">{{ a.label }}</dt><dd v-if="a.value" class="m-0 whitespace-pre-wrap">{{ a.value }}</dd></template></dl>
+      </div>
       <PostEditor v-if="editing" :post="post" @done="editing = false" />
-      <div v-else class="body" :class="{ streaming: post.streaming }" v-html="html" />
+      <div v-else-if="!meta.form" class="body" :class="{ streaming: post.streaming }" v-html="html" />
       <!-- the reply that ends a team agent's turn: which harness answered and whose models it used, in small type -->
       <div v-if="post.turnUsage" class="mt-0.5 text-[12px] text-muted" data-testid="turn-usage">{{ turnUsageLine(post.turnUsage) }}</div>
       <!-- files sent with it (slice 10): an image shows, anything else is a chip to download -->
@@ -323,6 +328,7 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
 </template>
 <style scoped>
 /* an automation's line in a thread (the prototype's sysline): an accent rule on the left, a faint accent wash */
+.formpost { margin-top: 4px; max-width: 520px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); padding: 8px 12px; }
 .automation-line { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12.5px; color: var(--muted); border-left: 2px solid var(--accent);
   background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 0 6px 6px 0; }
 </style>

@@ -66,6 +66,15 @@ public sealed class AutomationProjection : IInlineProjection
                     new { id, pos = e.Position, ch = trigger.ChannelId, key = trigger.KeyOf(e.Data.GetProperty("payload")) });
                 break;
             }
+            // a form filled in: the post with its answers is an item of the to-do, by whoever filled it in
+            case "FormFilledIn":
+            {
+                var id = e.Long("automationId");
+                if (x.Scalar<string?>("SELECT state FROM automations WHERE member_id=@id", new { id }) != "on") break;
+                x.Execute("INSERT OR IGNORE INTO automation_todo(automation_id, post_id, position, channel_id, author_id, key, skip) VALUES (@id,@post,@pos,@ch,@by,NULL,NULL)",
+                    new { id, post = e.Long("postId"), pos = e.Position, ch = e.Long("channelId"), by = e.ActorId });
+                break;
+            }
             case "WebhookRefused":
                 x.Execute("INSERT OR IGNORE INTO automation_deliveries(position, automation_id, webhook_id, at, state, reason) VALUES (@pos,@id,@wid,@at,'refused',@reason)",
                     new { pos = e.Position, id = e.Long("automationId"), wid = e.Str("webhookId"), at = e.OccurredAt, reason = e.Str("reason") });

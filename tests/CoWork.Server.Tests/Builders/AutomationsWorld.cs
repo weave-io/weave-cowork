@@ -157,6 +157,22 @@ public sealed record AutomationsWorld(TestApp App, FakeCiIssuer Ci, Person Alex,
         return App.CreateClient().SendAsync(req);
     }
 
+    /// <summary>Rosa's Bug reports: the form Report a checkout bug in #checkout-app; fixer gets what's filled in, and whoever filled it in answers
+    /// fixer's asks (Rosa when it wasn't a person).</summary>
+    public object BugReports(string who = "caused") => new
+    {
+        name = "Bug reports",
+        trigger = new
+        {
+            kind = "form", channelId = CheckoutAppChannel,
+            form = new { title = "Report a checkout bug", questions = new object[] { new { label = "What happened", required = true }, new { label = "Where", required = false }, new { label = "How bad", @long = true, required = true } } },
+        },
+        steps = new[] { new { kind = "giveWork", agentId = Fixer.AgentId, instruction = "A bug report came in through the form: {post.link}. Reproduce it, find the cause, and propose a fix." } },
+        whoAnswers = new { kind = who, personId = Rosa.Id },
+    };
+
+    public Task<HttpResponseMessage> Fill(Person p, long form, params string[] answers) => p.Http.PostAsJsonAsync($"/api/automations/{form}/form", new { answers });
+
     public int RunCount(long automation) => App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM automation_runs WHERE automation_id=@automation", new { automation });
 
     public async ValueTask DisposeAsync() { await Fixer.DisposeAsync(); App.Dispose(); }

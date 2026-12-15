@@ -143,6 +143,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<Automations>();
 builder.Services.AddSingleton<AutomationRuns>();
 builder.Services.AddSingleton<Hooks>();
+builder.Services.AddSingleton<Forms>();
+builder.Services.AddSingleton<AutomationReplay>();
 if (builder.Configuration["COWORK_WEBHOOK_RETRY_MINUTES"] is { } retries && retries.Split(',') is [var first, var second]
     && double.TryParse(first, System.Globalization.CultureInfo.InvariantCulture, out var f1) && double.TryParse(second, System.Globalization.CultureInfo.InvariantCulture, out var f2))
     (AutomationRuns.FirstRetry, AutomationRuns.SecondRetry) = (TimeSpan.FromMinutes(f1), TimeSpan.FromMinutes(f2));

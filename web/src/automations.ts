@@ -4,6 +4,8 @@
 export interface AutomationAuthor {
   id: number; kind: 'automation'; displayName: string; removed: boolean
   projectId: number; channelId: number | null; state: 'on' | 'off' | 'draft'; agentIds: number[]
+  /** a form (its trigger): in the composer's + of its channel while it's on */
+  form?: FormSpec | null
 }
 
 /** The automation whose run started a thread (a thread root's threadAutomation): its run and who answers its agents' asks. */
@@ -28,7 +30,8 @@ export interface AutomationView {
   /** a schedule's next due time */
   nextDue?: number | null
   trigger: {
-    kind: 'post' | 'schedule' | 'webhook'; channelId: number; channel: string | null
+    kind: 'post' | 'schedule' | 'webhook' | 'form'; channelId: number; channel: string | null
+    form?: FormSpec | null
     author: { kind: 'anyone' | 'person' | 'service'; id: number | null; name: string | null }
     contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | null; windowMinutes: number
     /** a schedule: its days (0 Sunday … 6 Saturday), its time ("16:00") and its time zone (null: the server's) */
@@ -38,7 +41,7 @@ export interface AutomationView {
   }
   runsAnHour: number
   steps: StepView[]
-  whoAnswers: { kind: 'person' | 'leads'; personId: number | null; name: string | null }
+  whoAnswers: { kind: 'person' | 'leads' | 'caused'; personId: number | null; name: string | null }
   madeBy: number; madeByName: string | null; savedAt: number
   runsThisWeek: number; lastRunAt: number | null; failedRuns: number
 }
@@ -53,12 +56,19 @@ export interface StepView {
 /** What the builder sends: Save automation. */
 export interface AutomationBody {
   name: string
-  trigger: { kind: 'post' | 'schedule' | 'webhook'; channelId: number | null; author: { kind: 'anyone' | 'person' | 'service'; id: number | null }; contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | 'field' | null; windowMinutes: number
+  trigger: { kind: 'post' | 'schedule' | 'webhook' | 'form'; form: FormSpec;  channelId: number | null; author: { kind: 'anyone' | 'person' | 'service'; id: number | null }; contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | 'field' | null; windowMinutes: number
     days: number[]; at: string; timeZone: string | null; where: { field: string; equalTo: string }[]; groupField: string | null }
   runsAnHour: number
   steps: { kind: 'giveWork' | 'approval' | 'post' | 'webhook'; agentId?: number | null; instruction?: string; question?: string; yes?: string; no?: string; channelId?: number | null; text?: string | null; answerOf?: number | null
     url?: string; whenResolved?: boolean }[]
-  whoAnswers: { kind: 'person' | 'leads'; personId: number | null }
+  whoAnswers: { kind: 'person' | 'leads' | 'caused'; personId: number | null }
+}
+/** A form: its title and its questions. */
+export interface FormSpec { title: string; questions: { label: string; long: boolean; required: boolean }[] }
+/** What Try it on past events found: the runs it would have made in 14 days, and what it passed over. */
+export interface Replay {
+  since: number; channel: string | null; kind: string; runs: number; joined: number; skipped: number; didntMatch: number
+  items: { at: number; outcome: 'start' | 'join' | 'skip'; postId: number | null; author: string | null; excerpt: string | null; key: string | null; joins: number | null; what: string | null }[]
 }
 
 /** The variables an instruction may use: each names something about the trigger post, never pastes it. */
@@ -81,6 +91,7 @@ export function scheduleLine(days: number[], at: string): string {
 export function whenLine(a: Pick<AutomationView, 'trigger'>): string {
   const t = a.trigger
   if (t.kind === 'schedule') { const s = scheduleLine(t.days ?? [], t.at ?? ''); return s[0].toUpperCase() + s.slice(1) }
+  if (t.kind === 'form') return `When someone fills in the form “${t.form?.title ?? 'a form'}” in #${t.channel ?? 'a channel'}`
   if (t.kind === 'webhook') return `When its webhook gets a delivery${(t.where ?? []).length ? ` with ${(t.where ?? []).map(w => `${w.field} “${w.equalTo}”`).join(' and ')}` : ''}`
   const who = t.author.kind === 'anyone' ? 'someone' : t.author.name ?? (t.author.kind === 'service' ? 'a service' : 'someone')
   const verb = t.notAReply ? 'posts' : 'posts or replies'

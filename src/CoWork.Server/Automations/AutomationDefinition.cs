@@ -11,7 +11,12 @@ public record AutomationBody(string? Name, TriggerBody? Trigger, StepBody[]? Ste
 /// <summary>When: "a post in a channel of the project" (kind "post"), optionally by a given author, whose text contains some words, that isn't a
 /// reply in a thread.</summary>
 public record TriggerBody(string? Kind, long? ChannelId, AuthorBody? Author, string? Contains, bool? NotAReply, string? GroupBy = null, int? WindowMinutes = null,
-    int[]? Days = null, string? At = null, string? TimeZone = null, Condition[]? Where = null, string? GroupField = null);
+    int[]? Days = null, string? At = null, string? TimeZone = null, Condition[]? Where = null, string? GroupField = null, FormSpec? Form = null);
+
+/// <summary>A form (a trigger of kind "form"): its title and its questions, in a channel; filling it in posts the answers as the person.</summary>
+public record FormSpec(string Title, FormQuestion[] Questions);
+/// <summary>A form's question: what it asks, whether its answer may be long, and whether it must be answered.</summary>
+public record FormQuestion(string Label, bool Long = false, bool Required = true);
 
 /// <summary>A webhook's condition: the payload's <see cref="Field"/> (a dotted path, like alert.severity) equals <see cref="EqualTo"/>.</summary>
 public record Condition(string Field, string EqualTo);
@@ -53,9 +58,12 @@ public sealed record AutomationDefinition(Trigger Trigger, Step[] Steps, WhoAnsw
 /// A webhook (<see cref="Kind"/> "webhook") is a signed address; a delivery is the work when its payload meets <see cref="Where"/>, and
 /// <see cref="GroupField"/> (with <see cref="GroupBy"/> "field") is the payload value that makes two deliveries the same work. Its runs post in
 /// <see cref="ChannelId"/>.</summary>
+/// A form (<see cref="Kind"/> "form") is <see cref="Form"/> in <see cref="ChannelId"/>: filling it in posts the answers as the person, and that
+/// post is the work.</summary>
 public sealed record Trigger(string Kind, long ChannelId, string Author, long? AuthorId, string? Contains, bool NotAReply, string? GroupBy = null, int WindowMinutes = Trigger.DefaultWindow,
-    int[]? Days = null, string? At = null, string? TimeZone = null, Condition[]? Where = null, string? GroupField = null)
+    int[]? Days = null, string? At = null, string? TimeZone = null, Condition[]? Where = null, string? GroupField = null, FormSpec? Form = null)
 {
+    public bool IsForm => Kind == "form";
     public const int DefaultWindow = 30;
     public bool IsSchedule => Kind == "schedule";
     public bool IsWebhook => Kind == "webhook";

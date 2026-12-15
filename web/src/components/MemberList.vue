@@ -51,7 +51,7 @@ const givesTo = (agentIds: number[]) => `gives work to ${agentIds.map(id => memb
       <RouterLink v-for="a in automations" :key="a.id" :to="`/p/${a.projectId}/automations/${a.id}`" class="flex items-center gap-2 rounded-btn px-2 py-1 text-text no-underline hover:bg-text/5" :data-automation="a.displayName">
         <MemberAvatar :member="a" size="sm" />
         <span class="min-w-0"><span class="block truncate text-[13px] font-medium">{{ a.displayName }}</span>
-          <span class="block truncate text-[12px] text-muted">{{ startedHere === a.id ? 'started this thread' : givesTo(a.agentIds) }}</span></span>
+          <span class="block truncate text-[12px] text-muted">{{ startedHere === a.id ? 'started this thread' : a.form ? `from a form · ${givesTo(a.agentIds)}` : givesTo(a.agentIds) }}</span></span>
       </RouterLink>
     </template>
     <Button variant="toolbar-icon" size="sm" class="mx-1 mt-3 h-7 gap-1 px-2 text-[12.5px] font-normal text-accent-text hover:text-accent-text" @click="openModal('invite-agent')"><Plus :size="14" />Invite an agent</Button>

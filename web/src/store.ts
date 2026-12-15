@@ -163,8 +163,8 @@ export async function loadBootstrap() {
   store.members = b.members
   store.services = (b.services ?? []).map((s: { id: number; name: string; removed: boolean; channelIds: number[] }) =>
     ({ id: s.id, kind: 'service' as const, displayName: s.name, removed: s.removed, channelIds: s.channelIds }))
-  store.automations = (b.automations ?? []).map((a: { id: number; name: string; projectId: number; channelId: number | null; state: 'on' | 'off' | 'draft'; agentIds: number[] }) =>
-    ({ id: a.id, kind: 'automation' as const, displayName: a.name, removed: false, projectId: a.projectId, channelId: a.channelId, state: a.state, agentIds: a.agentIds }))
+  store.automations = (b.automations ?? []).map((a: { id: number; name: string; projectId: number; channelId: number | null; state: 'on' | 'off' | 'draft'; agentIds: number[]; form?: AutomationAuthor['form'] }) =>
+    ({ id: a.id, kind: 'automation' as const, displayName: a.name, removed: false, projectId: a.projectId, channelId: a.channelId, state: a.state, agentIds: a.agentIds, form: a.form ?? null }))
   store.channels = b.channels
   store.customEmoji = b.customEmoji ?? []
   store.projects = b.projects ?? []
