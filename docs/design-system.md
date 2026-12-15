@@ -348,6 +348,15 @@ channel list's place and the page takes the feed's. The rail's gear opens it and
   `--border`, `--radius-card`): a header row (16px icon, the name at 14px, a pill chip: `running/14` "enabled" or
   `text/7` "not enabled") over rows of icon, a 12.5px `--muted` key and the value, with its explanation at 12px `--muted`.
   A project's card holds `AgentBoundary`.
+- **Get started** (admins, until all five are done) heads the list with no group label: `Sparkles`, the row in `--text`, and
+  "1 of 5" as an 11.5px pill on `--accent-dim` in `--accent-text`. Its page is a 6px progress bar (max 360px, `--accent` on
+  `text/8`), then one card of five rows: a 24px numbered circle (`text/8`; done, a check on 18% `--running`, the title
+  struck through in `--muted`), the title at 13.5px semibold over a 12.5px `--muted` line, and its button on the right (under
+  it on a phone). The next thing to do, the first agent, is the hero: a 6% `--accent` wash and an `--accent` circle. Under
+  it, "How agents run in CoWork": a 12px `--muted` label and three boxes (`--card-bg`, `rounded-btn`) joined by arrows, a
+  column on a phone.
+- **Someone who isn't an admin** sees You, Agents (the team agents in their projects and their own, with All, Team,
+  Personal and Yours as `filter` buttons), Your machines, their projects and People.
 - **Dialogs stay for what you do, not where you go:** the server menu's quick actions (Invite people, New agent, New
   project) and a model provider, which open over their page. Edit agent and an agent's Activity stay dialogs only from a
   channel's member list; in Settings they're an agent's Who it is and Activity tabs.

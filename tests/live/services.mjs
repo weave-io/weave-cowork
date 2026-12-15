@@ -136,13 +136,11 @@ try {
 
   // Rosa's screens: dark, light, and a phone
   for (const t of ['dark', 'light']) { await setTheme(r, t); await shot(r, `deploys-${t}`) }
-  // Rosa isn't an admin: Services, read only, with no Recent sign-ins
-  await openSettings(r, 'services')
-  await r.waitForSelector('[data-testid=services-read-only]')
-  expect((await r.textContent('[data-testid=services-read-only]')).includes('Only admins (Alex Morgan) manage services.'), 'Rosa reads Services: "Only admins (Alex Morgan) manage services."')
-  expect(await r.locator('[data-testid=settings-page] [data-service="checkout-app CI"]').count() === 1 && await r.locator('[data-testid=add-service], [data-testid=service-menu], [data-testid=service-sign-in]').count() === 0,
-    'she sees checkout-app CI, with nothing to change and no Recent sign-ins')
-  for (const t of ['dark', 'light']) { await setTheme(r, t); await shot(r, `services-read-only-${t}`) }
+  // Rosa isn't an admin: Services is an admin's page (docs/build/settings.md, slice 4), so it isn't in her Settings and its address says so
+  await openSettings(r, 'profile')
+  expect(await r.$('[data-testid=settings-nav] [data-section=services]') === null, 'Rosa’s Settings has no Services: only admins manage services')
+  await r.goto(r.url().replace(/\/settings\/.*$/, '/settings/services')); await r.waitForSelector('[data-testid=settings-page-title]:has-text("Only admins see this")')
+  ok('and at its address she is told only admins see it')
   await r.keyboard.press('Escape'); await setTheme(r, 'dark')
   // Alex reads Recent sign-ins
   await setTheme(a, 'dark')
