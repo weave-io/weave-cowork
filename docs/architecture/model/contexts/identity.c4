@@ -31,6 +31,9 @@ model {
       setup = part 'Server set-up' {
         description 'POST /api/setup: the first person is admin; also creates #general (Api.Auth.cs)'
       }
+      status = part 'Status' {
+        description "PUT, DELETE /api/me/status (Api.cs): StatusSet, StatusCleared in person-{id}, projected onto people; a member carries personStatus while it lasts, shown in the member list, the mention list and wherever someone waits on the person or their agent"
+      }
       invites = part 'Invites' {
         description 'invite links, the only way in (Api.cs, Api.Auth.cs)'
         inviteLinks = part 'Invite links' {
@@ -127,4 +130,8 @@ model {
   cowork.web.frame -[contract]-> cowork.identity.services 'the services there are, and where each may post (the bootstrap)' {
     technology 'GET /api/bootstrap: services'
   }
+  cowork.web.frame -[contract]-> cowork.identity.status 'sets or clears a status' {
+    technology 'HTTP PUT /api/me/status {emoji, text, until}, DELETE /api/me/status'
+  }
+  cowork.identity.status -> cowork.events 'StatusSet, StatusCleared'
 }
