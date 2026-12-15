@@ -1,9 +1,16 @@
 // Automations: work that starts without a mention (ideas/automations, agreed 15 December 2026). A lead's automation is the event model's
 // automation, made on screen: its trigger and conditions define its to-do view, its steps are the commands it sends. Built so far: slice 1,
-// channel triggers and Give work; slice 2, runs, grouping and limits; and slice 3, schedules, approvals, the Post step and agents' drafts
+// channel triggers and Give work; slice 2, runs, grouping and limits; and slice 3, schedules, approvals, the Post step and agents' drafts; slice 4, webhooks in and out
 // (src/CoWork.Server/Automations/*.cs). The rest of the planned change is in proposals/automations.c4.
 
 model {
+  hookSender = external 'Outside system that sends webhooks' {
+    description 'a monitoring tool, a payment service: POSTs signed messages (Standard Webhooks) to an incoming webhook’s address'
+  }
+  hookReceiver = external 'Outside address an outgoing webhook calls' {
+    description 'a status page, a monitoring tool’s acknowledge route; on the admins’ allowed list of hosts'
+  }
+
   extend cowork {
     automations = context 'Automations' {
       description 'work that starts without a mention: automations and their runs (src/CoWork.Server/Automations/*.cs, streams automation-{id} and run-{automation}-{n}). An automation has a members row of kind automation (handle automation:{id}) so what it posts has an author; Q.MemberSelect leaves it out, as a service'
@@ -38,6 +45,14 @@ model {
       approvals = part 'Approvals' {
         #command
         description 'Ask for approval (a run step) and Answer approval (POST /api/approvals/{post}/answer, AutomationRuns.Answer): ApprovalAsked, ApprovalGiven, ApprovalDeclined, ApprovalExpired (no answer in 24 h). Only who answers for the run may answer; the card (a post of kind approval in the run’s thread) looks like an ask; everyone else sees “waiting for Rosa”. In Activity, counted with the asks'
+      }
+      hooksIn = part 'Incoming webhooks' {
+        #command
+        description 'Receive webhook (Hooks.cs, POST /hooks/{id}, no sign-in): checks the Standard Webhooks signature against the automation’s secret (kept encrypted in server_secrets, shown once; a new one leaves the old working 24 hours), the timestamp (5 minutes) and the webhook-id (the same one again is the first answer). WebhookReceived with the payload (its fields kept as they came) and whether it meets the conditions, or WebhookRefused with why and no payload. A delivery that meets them is a to-do item, keyed by its grouping field; its values reach agents «marked» as content from the sender'
+      }
+      hooksOut = part 'Outgoing webhooks' {
+        #automation
+        description 'Send webhook (a run step, AutomationRuns.Webhook): POST to an address on the admins’ allowed hosts (WebhookHostsChanged), signed with the automation’s signing secret, the same webhook-id on every try, never following a redirect; 3 tries over 30 minutes (WebhookSent, WebhookFailed), then StepFailed and RunFailed; Try again (leads: StepRetried) sends it once more. “When the thread is resolved”: not before'
       }
       runSteps = part 'Run steps' {
         #automation
@@ -91,4 +106,17 @@ model {
   }
   cowork.tools.draftTool -> cowork.automations.automationList 'Draft'
   cowork.automations.automationList -> cowork.events 'AutomationDrafted'
+  hookSender -[contract]-> cowork.automations.hooksIn 'Incoming webhook' {
+    technology 'POST /hooks/{id}, Standard Webhooks (webhook-id, webhook-timestamp, webhook-signature)'
+  }
+  cowork.automations.hooksIn -> cowork.events 'WebhookReceived, WebhookRefused'
+  cowork.events.inlineProjections -> cowork.automations.toDo 'WebhookReceived'
+  cowork.automations.runSteps -> cowork.automations.hooksOut 'Send webhook'
+  cowork.automations.hooksOut -[contract]-> hookReceiver 'Outgoing webhook' {
+    technology 'POST, Standard Webhooks signature; allowed hosts only'
+  }
+  cowork.automations.hooksOut -> cowork.events 'WebhookSent, WebhookFailed'
+  cowork.automations.automationsApi -> cowork.automations.runs 'Try again'
+  cowork.automations.runs -> cowork.events 'StepRetried'
+  cowork.automations.automationList -> cowork.events 'WebhookSecretChanged, WebhookHostsChanged'
 }

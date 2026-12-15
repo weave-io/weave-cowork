@@ -2,7 +2,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ChevronRight, Hash, Lock, Menu, Plus, TriangleAlert, Zap } from 'lucide-vue-next'
-import { get, post, ApiError } from '../api'
+import { get, post, put, ApiError } from '../api'
+import { Input } from '@/components/ui/input'
 import { store } from '../store'
 import { isPhone, navOpen } from '../layout'
 import { sentence, type AutomationView } from '../automations'
@@ -30,6 +31,14 @@ async function load() {
   catch (e) { if (e instanceof ApiError && e.status === 404) notFound.value = true; else error.value = e instanceof ApiError ? e.message : 'Try again.' }
 }
 onMounted(load)
+const hosts = ref<{ hosts: string[]; canManage: boolean }>({ hosts: [], canManage: false })
+const editingHosts = ref(false), hostsText = ref('')
+onMounted(async () => { try { hosts.value = await get('/automations/allowed-hosts') } catch { /* stays empty */ } })
+async function saveHosts() {
+  error.value = ''
+  try { await put('/automations/allowed-hosts', { hosts: hostsText.value.split(/[\s,]+/).filter(Boolean) }); hosts.value = await get('/automations/allowed-hosts'); editingHosts.value = false }
+  catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' }
+}
 // someone else saved or turned one on: the list follows (the bootstrap changes for everyone)
 watch(() => store.automations.map(a => `${a.id}:${a.state}:${a.displayName}`).join(), () => { if (props.automation == null) load() })
 
@@ -93,6 +102,14 @@ const lastLine = (a: AutomationView) => [a.runsThisWeek === 1 ? '1 run this week
             <b>No automations yet</b>
             <span>An automation gives an agent work when something happens: a post in a channel, for now.</span>
           </div>
+          <!-- the hosts outgoing webhooks may call: everyone sees them, admins change them -->
+          <div class="hosts mt-4" data-testid="allowed-hosts">
+            <div class="flex flex-wrap items-center gap-2 text-[13px]"><b class="font-medium">Allowed hosts</b><span class="text-muted">outgoing webhooks may call only these</span>
+              <Button v-if="hosts.canManage && !editingHosts" variant="ghost" size="sm" class="ml-auto h-6 px-2 text-[12px]" data-testid="edit-hosts" @click="editingHosts = true; hostsText = hosts.hosts.join(', ')">Change</Button></div>
+            <div v-if="editingHosts" class="mt-1.5 flex flex-wrap items-center gap-2"><Input v-model="hostsText" class="h-8 min-w-60 flex-1" placeholder="status.lumen.dev, beacon.lumen.dev" data-testid="hosts-input" />
+              <Button size="sm" data-testid="save-hosts" @click="saveHosts">Save</Button><Button size="sm" variant="ghost" @click="editingHosts = false">Cancel</Button></div>
+            <div v-else class="mt-1 text-[13px] text-muted" data-testid="hosts-list">{{ hosts.hosts.length ? hosts.hosts.join(' · ') : 'None yet' }}<template v-if="!hosts.canManage"> · only admins change them</template></div>
+          </div>
           <div v-if="list.canManage" class="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4" data-testid="automation-templates">
             <button type="button" class="tpl" data-testid="template-triage" @click="open('new')"><span class="flex items-center gap-1.5 text-[13.5px] font-medium text-text"><Hash :size="14" aria-hidden="true" />Triage a channel</span>When a post matches, give it to an agent</button>
           </div>
@@ -121,6 +138,7 @@ const lastLine = (a: AutomationView) => [a.runsThisWeek === 1 ? '1 run this week
 .arow[data-state="draft"] .ic { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--muted); }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 16px; border: 1px dashed var(--border); border-radius: var(--radius-card); font-size: 13px; color: var(--muted); text-align: center; }
 .empty b { color: var(--text); font-weight: 600; font-size: 14px; }
+.hosts { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 10px 14px; background: var(--panel-bg); }
 .tpl { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-card); background: none; font-size: 12.5px; color: var(--muted); cursor: pointer; }
 .tpl:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
 </style>

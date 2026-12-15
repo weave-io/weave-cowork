@@ -61,7 +61,7 @@
 <main>
 
 <header style="display:grid;gap:10px">
-  <span class="eyebrow">Event model · agreed 15 December 2026 · built: services, CI posting as itself (slice 5, the board’s first step, 15 December 2026; applied to contexts/identity.c4); a run starts and fixer gets the work (slice 1, channel triggers and Give work, 15 December 2026; applied to contexts/automations.c4); a retry joins the open run, and the hourly limit (slice 2, runs, grouping and limits, 15 December 2026); a schedule, an approval, the Post step and agents' drafts (slice 3, 15 December 2026); the rest not yet</span>
+  <span class="eyebrow">Event model · agreed 15 December 2026 · built: services, CI posting as itself (slice 5, the board’s first step, 15 December 2026; applied to contexts/identity.c4); a run starts and fixer gets the work (slice 1, channel triggers and Give work, 15 December 2026; applied to contexts/automations.c4); a retry joins the open run, and the hourly limit (slice 2, runs, grouping and limits, 15 December 2026); a schedule, an approval, the Post step and agents' drafts (slice 3, 15 December 2026); webhooks in and out (slice 4, 15 December 2026); the rest not yet</span>
   <h1>Automations: work that starts without a mention</h1>
   <p class="lede">checkout-app CI posts a failed deploy as itself; Rosa's automation <i>Triage failed deploys</i> starts a run and gives fixer the work, for Rosa. Then the two other ways a run starts (a webhook from Beacon, Friday's clock), and the Friday digest's approval step: Rosa says "Post it", and scribe's answer posts in #general via the automation. Time runs left to right. Screens, automations and outside systems are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same change in the architecture model is <code>proposals/automations.c4</code> (diff <code>automations</code>); the idea and its prototype are <code>ideas/automations/</code> and <code>mockups/cowork/automations.html</code>. It builds on <code>tasksFromMentions</code>: a run's "Give work" is that design's command.</p>
 </header>
@@ -101,7 +101,7 @@
   <h3>Notes</h3>
   <ul>
     <li><b>Inline is an optimisation.</b> The to-do and Start runs may run in the post's own transaction, so fixer is visibly working within a second; the webhook route answers 2xx once <code>WebhookReceived</code> is stored and the run starts after.</li>
-    <li><b>Names</b> are stored now for <code>AutomationSaved</code>, <code>AutomationTurnedOn</code>, <code>AutomationTurnedOff</code>, <code>RunStarted</code>, <code>RunGrouped</code>, <code>RunSkipped</code>, <code>ScheduleDue</code>, <code>ApprovalAsked</code>, <code>ApprovalGiven</code>, <code>ApprovalDeclined</code>, <code>ApprovalExpired</code>, <code>AutomationDrafted</code>, <code>StepSent</code>, <code>StepDone</code>, <code>StepFailed</code>, <code>RunFinished</code> and <code>RunFailed</code>; proposed for the rest of the Automations events, <code>ServiceAdded</code>, <code>ServiceChanged</code>, <code>ServiceRemoved</code>, <code>ServiceRefused</code>, <code>FormFilledIn</code>, <code>ScheduleDue</code>, <code>WebhookReceived</code>/<code>Refused</code>, <code>WebhookSent</code>/<code>Failed</code>, the Approval events.</li>
+    <li><b>Names</b> are stored now for <code>AutomationSaved</code>, <code>AutomationTurnedOn</code>, <code>AutomationTurnedOff</code>, <code>RunStarted</code>, <code>RunGrouped</code>, <code>RunSkipped</code>, <code>ScheduleDue</code>, <code>ApprovalAsked</code>, <code>ApprovalGiven</code>, <code>ApprovalDeclined</code>, <code>ApprovalExpired</code>, <code>AutomationDrafted</code>, <code>WebhookReceived</code>, <code>WebhookRefused</code>, <code>WebhookSent</code>, <code>WebhookFailed</code>, <code>StepRetried</code>, <code>WebhookSecretChanged</code>, <code>WebhookHostsChanged</code>, <code>StepSent</code>, <code>StepDone</code>, <code>StepFailed</code>, <code>RunFinished</code> and <code>RunFailed</code>; proposed for the rest of the Automations events, <code>ServiceAdded</code>, <code>ServiceChanged</code>, <code>ServiceRemoved</code>, <code>ServiceRefused</code>, <code>FormFilledIn</code>, <code>ScheduleDue</code>, <code>WebhookReceived</code>/<code>Refused</code>, <code>WebhookSent</code>/<code>Failed</code>, the Approval events.</li>
     <li><b>Not here:</b> triggers from outside tools (a failed check, a Linear issue's state), which wait for connection packages to say how a connection kind reports events.</li>
   </ul>
 </section>
@@ -143,10 +143,10 @@
     ['c5', 'command', 5, row.mid, 'Record step', 'built · step 1: task accepted'],
     ['e5', 'event', 5, row.au, 'StepDone', 'built · run-triage-41 · step 1'],
 
-    ['x6', 'ext', 6, row.top, 'Beacon', 'POST /hooks/wh_3kQ9, signed'],
-    ['c6', 'command', 6, row.mid, 'Receive webhook', 'signature, timestamp, webhook-id'],
-    ['e6', 'event', 6, row.au, 'WebhookReceived', 'automation-beacon · the payload'],
-    ['e6b', 'event', 6, row.au2 + 4, 'WebhookRefused', 'bad signature · nothing kept', W, 64, true],
+    ['x6', 'ext', 6, row.top, 'Beacon', 'built · POST /hooks/wh_3kQ9, signed'],
+    ['c6', 'command', 6, row.mid, 'Receive webhook', 'built · signature, timestamp, webhook-id'],
+    ['e6', 'event', 6, row.au, 'WebhookReceived', 'built · automation-beacon · the payload'],
+    ['e6b', 'event', 6, row.au2 + 4, 'WebhookRefused', 'built · bad signature · nothing kept', W, 64, true],
     ['a7', 'auto', 7, row.top, 'Schedules', 'built · Friday 16:00 has come'],
     ['c7', 'command', 7, row.mid, 'Tick', 'built · Friday digest is due'],
     ['e7', 'event', 7, row.au, 'ScheduleDue', 'built · automation-digest · Fri 18 Dec 16:00'],
