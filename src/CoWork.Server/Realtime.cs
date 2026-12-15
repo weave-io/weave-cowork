@@ -58,6 +58,10 @@ public sealed class Realtime
     public Task ToChannel(long channelId, string evt, object payload) =>
         _hub.Clients.Group(ChannelGroup(channelId)).SendAsync(evt, payload);
 
+    /// <summary>To everyone who hears a channel but one connection (the one a message came from).</summary>
+    public Task ToChannelExcept(long channelId, string connectionId, string evt, object payload) =>
+        _hub.Clients.GroupExcept(ChannelGroup(channelId), connectionId).SendAsync(evt, payload);
+
     public Task ToAll(string evt, object? payload = null) =>
         _hub.Clients.Group("all").SendAsync(evt, payload ?? new { });
 }

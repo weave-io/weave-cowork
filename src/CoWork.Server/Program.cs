@@ -21,6 +21,8 @@ builder.Services.AddSingleton<Realtime>();
 builder.Services.AddSingleton(CoWork.Contracts.BuildVersion.Of(typeof(Program).Assembly));   // which version this server is (Hosting)
 builder.Services.AddSingleton<VoicePresence>();
 builder.Services.AddSingleton<CanvasPresence>();
+builder.Services.AddSingleton<DocumentArtifacts>();
+builder.Services.AddSingleton<DocumentVersions>();
 builder.Services.AddSingleton(VoiceOptions.From(builder.Configuration));
 builder.Services.AddSingleton<IInlineProjection, DirectoryProjection>();        // projections run in this order, inside the transaction that appended the event
 builder.Services.AddSingleton<IInlineProjection, ProjectProjection>();
@@ -101,6 +103,10 @@ builder.Services.AddSingleton<CanvasPackageCommands>();
 builder.Services.AddSingleton(sp => new CanvasRegistry(sp.GetServices<ICanvasKind>(), sp.GetRequiredService<CanvasPackages>()));
 builder.Services.AddSingleton<CanvasKinds>();
 builder.Services.AddSingleton<Canvases>();
+// writing together: the Document kind, whose state is shared (a Yjs document), and Edit document's live documents and batches
+builder.Services.AddSingleton<ICanvasKind, DocumentCanvas>();
+builder.Services.AddSingleton<SharedDocuments>();
+builder.Services.AddHostedService<SharedDocumentsRecorder>();
 // slice 5: actions on canvases (Request action, Raise ask, Start action, Record action outcome) and the Run action automation
 builder.Services.AddSingleton<CanvasActions>();
 // slice 5: canvas services, a package's own process that connects out to /hubs/canvas (the canvas protocol, CoWork.Contracts/CanvasProtocol.cs)
@@ -154,7 +160,10 @@ builder.Services.AddHttpClient(AutomationRuns.OutgoingClient, h => h.Timeout = T
 builder.Services.AddHostedService<AutomationWork>();
 var sso = SsoOptions.From(builder.Configuration);
 builder.Services.AddSingleton(sso);
-builder.Services.AddSignalR().AddHubOptions<RunnerHub>(o =>
+builder.Services.AddSignalR().AddHubOptions<AppHub>(o =>
+{
+    o.MaximumReceiveMessageSize = 512 * 1024;           // an edit of a shared document (up to 256 KB, in base64) rides on one message
+}).AddHubOptions<RunnerHub>(o =>
 {
     // a runner that dies hard (or whose connection is dropped silently, e.g. behind a port proxy) is noticed within seconds
     o.KeepAliveInterval = TimeSpan.FromSeconds(3);

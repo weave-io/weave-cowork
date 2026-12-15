@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Ellipsis, Pencil, Link } from 'lucide-vue-next'
+import { Ellipsis, Pencil, Link, FilePlus } from 'lucide-vue-next'
+import { documentDialog } from '../../documents'
 import { memberById } from '../../store'
 import { threadPath } from '../../threads'
 import type { ThreadState } from '../../types'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { usage } from './session'
 
-// A thread's ⋯ in its header: rename it, copy a link to it, and who started it and what it has used (what the header's second line said).
+// A thread's ⋯ in its header: rename it, copy a link to it, open a document in it (writing together), and who started it and what it has used (what the header's second line said).
 const props = defineProps<{ thread: ThreadState; channelId: number }>()
 const emit = defineEmits<{ rename: [] }>()
 const starter = computed(() => memberById(props.thread.startedBy ?? 0))
@@ -27,6 +28,7 @@ function closed(e: Event) { if (renaming) { e.preventDefault(); renaming = false
     <DropdownMenuContent align="end" class="w-60" @close-auto-focus="closed">
       <DropdownMenuItem v-if="canRename" data-testid="rename-thread" @select="renaming = true"><Pencil />Rename thread</DropdownMenuItem>
       <DropdownMenuItem data-testid="copy-thread-link" @select="copyLink"><Link />Copy link to thread</DropdownMenuItem>
+      <DropdownMenuItem data-testid="open-a-document" @select="documentDialog.threadId = thread.rootId"><FilePlus />Open a document…</DropdownMenuItem>
       <template v-if="starter || used">
         <DropdownMenuSeparator />
         <DropdownMenuLabel v-if="starter" class="text-[12.5px] font-normal tracking-normal normal-case text-muted" data-testid="thread-started-by">Started by {{ starter.displayName }}</DropdownMenuLabel>

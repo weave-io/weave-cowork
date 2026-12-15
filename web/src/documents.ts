@@ -1,0 +1,117 @@
+// Shared state (writing together, slice 1): a canvas kind whose state is shared is a Yjs document, the same in every browser that shows it. This
+// browser's changes go to the app hub at once (Edit), which relays them to everyone else who sees the thread (canvas-update) and records them
+// (DocumentEdited, a batch per author every couple of seconds); the server's merged state comes with OpenDocument. After a reconnect the whole
+// state goes again: merging is idempotent, so nothing typed while away is lost. One Y.Doc per canvas, kept while an editor shows it.
+import { reactive } from 'vue'
+import * as Y from 'yjs'
+
+/** Changes that came from the server: not sent back. */
+export const REMOTE = Symbol('remote')
+
+export const toBase64 = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s) }
+export const fromBase64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0))
+
+type Invoke = (method: string, ...args: unknown[]) => Promise<unknown>
+
+/** What OpenDocument answers: the merged state, and which member each Yjs client that wrote in it was ("Show who wrote what": the server learns
+ *  a client's member from the first edit that carried its writing). */
+export interface OpenAnswer { state: string; version: number; authors?: Record<string, number> }
+
+/** One canvas's shared state in this browser. */
+export class SharedDocument {
+  readonly doc = new Y.Doc()
+  /** the server has the state and this browser's changes go out as they're made */
+  ready = false
+  /** changes made before the server answered, or while it was away: sent together once it's back */
+  private waiting: Uint8Array[] = []
+  private listeners = new Set<() => void>()
+  error: string | null = null
+  /** which member each Yjs client was: who wrote what */
+  readonly authors = new Map<number, number>()
+
+  constructor(readonly canvasId: number, private invoke: Invoke) {
+    this.doc.on('update', (update: Uint8Array, origin: unknown) => {
+      if (origin === REMOTE) return
+      if (!this.ready) { this.waiting.push(update); return }
+      this.send(update)
+    })
+  }
+
+  /** changes sent that the server hasn't said it has yet ("Saving…") */
+  pending = 0
+
+  private send(update: Uint8Array) {
+    this.pending++; this.changed()
+    this.invoke('Edit', this.canvasId, toBase64(update))
+      .then(() => { this.error = null })
+      .catch((e: unknown) => {
+        // not live (a reconnect sends the whole state); refused (closed, read only, too big): say so
+        if (e instanceof Error && /refused|can't|isn't|too big|closed|read.only/i.test(e.message)) this.error = e.message.replace(/^.*HubException: /, '')
+      })
+      .finally(() => { this.pending--; this.changed() })
+  }
+
+  /** Asks the server for the state and merges it in; anything made meanwhile goes out after. */
+  async open() {
+    const r = await this.invoke('OpenDocument', this.canvasId) as OpenAnswer
+    for (const [client, member] of Object.entries(r.authors ?? {})) this.authors.set(Number(client), member)
+    Y.applyUpdate(this.doc, fromBase64(r.state), REMOTE)
+    this.ready = true
+    if (this.waiting.length) { this.send(Y.mergeUpdates(this.waiting)); this.waiting = [] }
+    this.changed()
+  }
+
+  /** The hub's canvas-update for this canvas: someone else's change, and who they are. */
+  remote(update: string, by?: number | null, clients?: number[] | null) {
+    const fresh = by != null ? (clients ?? []).filter(c => !this.authors.has(c)) : []
+    for (const c of fresh) this.authors.set(c, by!)
+    if (fresh.length) this.changed()
+    Y.applyUpdate(this.doc, fromBase64(update), REMOTE)
+  }
+
+  /** After a reconnect: the server's state again, and the whole of this browser's (the server merges what it already had). */
+  async reconnected() {
+    this.ready = false
+    try { await this.open(); this.send(Y.encodeStateAsUpdate(this.doc)) } catch { /* the next reconnect tries again */ }
+  }
+
+  onChange(f: () => void) { this.listeners.add(f); return () => this.listeners.delete(f) }
+  private changed() { for (const f of this.listeners) f() }
+
+  destroy() { this.doc.destroy(); this.listeners.clear() }
+}
+
+// ---- the documents this browser shows, by canvas: kept while an editor holds one ----
+let invoke: Invoke | null = null
+const open = new Map<number, { d: SharedDocument; holders: number }>()
+
+export function connectDocuments(f: Invoke) { invoke = f }
+
+/** The shared state of a canvas, opened on the server the first time it's held. */
+export function holdDocument(canvasId: number): SharedDocument {
+  const have = open.get(canvasId)
+  if (have) { have.holders++; return have.d }
+  if (!invoke) throw new Error('not connected')
+  const d = new SharedDocument(canvasId, invoke)
+  open.set(canvasId, { d, holders: 1 })
+  d.open().catch((e: unknown) => { d.error = e instanceof Error ? e.message : 'Couldn\'t open it. Try again.' })
+  return d
+}
+
+export function releaseDocument(canvasId: number) {
+  const have = open.get(canvasId)
+  if (!have || --have.holders > 0) return
+  open.delete(canvasId)
+  have.d.destroy()
+}
+
+/** The hub's canvas-update: someone else's change to a document this browser shows. */
+export function documentUpdateArrived(p: { canvasId: number; update: string; by?: number | null; clients?: number[] | null }) { open.get(p.canvasId)?.d.remote(p.update, p.by, p.clients) }
+
+/** "Show who wrote what", per browser, for every document. */
+export const documentView = reactive({ authors: false })
+
+export function documentsReconnected() { for (const { d } of open.values()) void d.reconnected() }
+
+/** "Open a document in this thread": the thread whose dialog is open (the thread's ⋯ menu and the canvas's + open it; ThreadView shows it). */
+export const documentDialog = reactive({ threadId: null as number | null })

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { X, Maximize2, Minimize2, Link2, Check, ExternalLink, ChevronLeft, ArrowUp, MoreHorizontal, Users } from 'lucide-vue-next'
+import { X, Maximize2, Minimize2, Link2, Check, ExternalLink, ChevronLeft, ArrowUp, MoreHorizontal, Users, Plus } from 'lucide-vue-next'
+import { documentDialog } from '@/documents'
 import { post } from '@/api'
 import { isPhone } from '@/layout'
 import { activeTab, canvas, closeCanvas, closeTab, openInCanvas, tabKey } from '@/artifacts'
@@ -120,6 +121,7 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
         <span v-if="attention[tabKey(t)]" class="size-1.5 shrink-0 rounded-full bg-accent" :aria-label="attention[tabKey(t)]" data-testid="canvas-tab-attention" />
         <button type="button" class="ml-0.5 grid size-4 cursor-pointer place-items-center rounded-[4px] border-0 bg-transparent p-0 text-muted opacity-70 hover:bg-text/8 hover:opacity-100" :aria-label="`Close ${tabName(t).title}`" data-testid="canvas-tab-close" @click.stop="closeTab(tabKey(t))"><X :size="12" /></button>
       </div>
+      <button type="button" class="mb-1 ml-1 grid size-7 shrink-0 cursor-pointer place-items-center self-center rounded-btn border-0 bg-transparent text-muted hover:bg-text/6 hover:text-text" aria-label="Open a document" title="Open a document" data-testid="canvas-open-document" @click="documentDialog.threadId = threadId"><Plus :size="15" /></button>
     </div>
     <template v-if="view">
       <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-[12.5px] text-muted">
@@ -147,6 +149,7 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" class="min-w-[250px]">
               <DropdownMenuItem data-testid="canvas-bring" @select="bring"><Users :size="14" />{{ bringing ? 'Stop bringing everyone here' : 'Bring everyone here' }}<small class="ml-auto text-[11.5px] text-muted">people only</small></DropdownMenuItem>
+              <DropdownMenuItem v-for="m in view.menu ?? []" :key="m.testid" :data-testid="m.testid" @select="m.run">{{ m.label }}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <Button variant="outline" size="toolbar" aria-label="Close the canvas" title="Close" data-testid="canvas-close" @click="closeCanvas"><X :size="14" /></Button>
@@ -159,7 +162,7 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
           <input ref="ask$" v-model="text" class="min-w-0 flex-1 border-0 bg-transparent text-sm text-text outline-none placeholder:text-muted" :placeholder="`Ask ${view.agent} to change this…`" :aria-label="`Ask ${view.agent} to change this`" data-testid="canvas-ask" />
           <Button type="submit" size="icon-sm" class="size-7 rounded-full" :disabled="!text.trim() || sending" aria-label="Send" data-testid="canvas-send"><ArrowUp :size="15" /></Button>
         </div>
-        <div class="px-2 text-[12px] text-muted" :class="error && 'text-error-text'">{{ error || `Goes into the thread as your reply, quoting “${view.title}” ${view.live ? 'as it is now' : `v${view.version}`}.` }}</div>
+        <div class="px-2 text-[12px] text-muted" :class="error && 'text-error-text'">{{ error || `Goes into the thread as your reply, quoting “${view.title}” ${view.live || view.version === 0 ? 'as it is now' : `v${view.version}`}.` }}</div>
       </form>
     </template>
     <div v-else class="grid flex-1 place-items-center"><Spinner /></div>

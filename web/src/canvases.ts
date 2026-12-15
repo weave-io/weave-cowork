@@ -22,6 +22,8 @@ export interface CanvasData {
   /** a frame kind's page, at a signed address on the artifact origin (30 minutes) */
   frame: string | null
   postId: number | null
+  /** a Document's source, format, named versions and who may write directly (the Document kind, ./canvas/document-kind) */
+  document?: import('./canvas/document-kind').DocumentInfo | null
 }
 /** One canvas in a thread, as the live line tells it (Canvases in a thread). `fresh` with `opensFor`: this change made it new for whoever started the thread. */
 export interface CanvasUpdate {

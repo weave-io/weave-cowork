@@ -14,7 +14,7 @@ model {
       canvasRegistry = part 'Canvas registry' {
         description 'ICanvasKind: Declaration, CheckInput(), CheckState(), Act(), Read(). What the commands ask about a kind; holds no state (Canvas/CanvasKind.cs: CanvasRegistry)'
         builtinKinds = part 'Built-in kinds' {
-          description 'in-process: Artifact, with its viewers by file extension; no state, no actions (Canvas/ArtifactCanvas.cs). Changes: an agent’s workspace in a thread against its branch base, live from its runner, so no state and no versions past the first; only an agent working in the thread opens it, keyed by that agent (Canvas/ChangesCanvas.cs). Preview: a dev server on a port in an agent’s workspace, live the same way, keyed by agent and port; its actions read, click and screenshot go to the agent’s runner, whose headless browser carries them out, and what the page says and the picture go back to the agent only (Canvas/PreviewCanvas.cs, Previews.Act)'
+          description 'in-process: Artifact, with its viewers by file extension; no state, no actions (Canvas/ArtifactCanvas.cs). Document: written in together, its state shared, rich text that reads and writes Markdown or code in its language, new in CoWork (from text the opener gives) or from an artifact’s version in the thread, which it starts from, one per artifact in a thread (Canvas/DocumentCanvas.cs). Changes: an agent’s workspace in a thread against its branch base, live from its runner, so no state and no versions past the first; only an agent working in the thread opens it, keyed by that agent (Canvas/ChangesCanvas.cs). Preview: a dev server on a port in an agent’s workspace, live the same way, keyed by agent and port; its actions read, click and screenshot go to the agent’s runner, whose headless browser carries them out, and what the page says and the picture go back to the agent only (Canvas/PreviewCanvas.cs, Previews.Act)'
         }
         frameKinds = part 'Frame kinds' {
           description 'FrameCanvas(manifest): checks input and state against the kind’s JSON schemas (CanvasSchema, a checked subset); no package code runs on the server. From the canvas packages: Plan and Diagram ship with CoWork; others an admin installs (Canvas/FrameCanvas.cs, Canvas/Packages/)'
@@ -26,6 +26,25 @@ model {
       canvasKinds = part 'Canvas kinds' {
         #projection
         description 'per project: the built-in kinds, the packages that ship with CoWork unless a lead turned them off, and installed packages a lead turned on; a removed package is off everywhere (CanvasKinds in Canvas/CanvasKind.cs, project_canvas_packages)'
+      }
+
+      documents = part 'Documents' {
+        description 'the Document kind’s streams, canvas-{id} as for any canvas: its shared state, named versions and its source (writing together, slice 1)'
+        sharedState = part 'Shared state' {
+          description 'a canvas kind that declares its state shared (CanvasKindDeclaration.Shared) is a Yjs document instead of a JSON state changed by a patch against a version: the live document is kept in memory while anyone edits it; each edit is merged with YDotNet (Yjs’s Rust core) and relayed at once to everyone else who sees the thread (Canvas/SharedDocuments.cs, YjsStateVector.cs)'
+        }
+        editDocument = part 'Edit document' {
+          #command
+          description 'one author’s change (a Yjs update), accepted whatever the state, since the CRDT merges it: refuses only a closed or read-only document, a kind that isn’t shared, an edit over 256 KB or a document over 4 MB; recorded as one DocumentEdited per author at most every 2 s, when they leave and when the server stops, with the Yjs clients it carried first (who wrote what) (SharedDocuments.Edit, SharedDocumentsRecorder)'
+        }
+        nameVersion = part 'Name version' {
+          #command
+          description 'a version someone can go back to and link in the thread, with the document’s text then (Markdown, or the code), what’s typed but not yet recorded included; for an artifact’s document, the same append publishes the artifact’s next version, by whoever named it (Canvas/DocumentVersions.cs, DocumentArtifacts.cs)'
+        }
+        documentText = part 'Document text' {
+          #projection
+          description 'per document: its merged Yjs state, the snapshot it opens from (canvas_documents), who wrote what (document_authors: the member each Yjs client is) and its named versions (document_versions); read as Markdown or code with DocumentText, the same node names as the browser’s editor (Canvas/DocumentText.cs, YjsAttributes.cs)'
+        }
       }
 
       presence = part 'Presence' {
@@ -182,6 +201,21 @@ model {
     description 'Every call checks that the person sees the thread (and that the tab is one of its canvases); a position is at most 4 KB. Presence goes to the thread’s channel group only; follow-me only to the people in the thread’s canvases.'
   }
   cowork.conversation.live.appHub -> cowork.artifacts.presence 'who is where, in memory'
+  cowork.web.canvas.canvasHost -[contract]-> cowork.conversation.live.appHub 'shared state' {
+    technology 'SignalR /hubs/app: OpenDocument(canvasId) → { state, version, authors }, Edit(canvasId, update); server → browser: canvas-update { canvasId, update, by, clients }'
+    description 'Every call checks that the person sees the canvas’s thread. An update is a Yjs update (v1, base64), relayed at once to everyone else who sees the thread; after a reconnect the browser opens it again and sends its whole state (merging is idempotent).'
+  }
+  cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'documents' {
+    technology 'POST /api/threads/{id}/documents { title, input }, POST /api/canvases/{id}/versions { name }; GET /api/canvases/{id} has document { source, format, language, versions, text }'
+  }
+  cowork.conversation.live.appHub -> cowork.artifacts.documents.editDocument 'Edit document'
+  cowork.artifacts.documents.editDocument -> cowork.artifacts.documents.sharedState 'merges, relays at once'
+  cowork.artifacts.documents.editDocument -> cowork.events 'DocumentEdited, in canvas-{id}'
+  cowork.artifacts.documents.nameVersion -> cowork.events 'DocumentVersionNamed; for an artifact’s document, ArtifactPublished too'
+  cowork.events.inlineProjections -> cowork.artifacts.documents.documentText 'CanvasOpened, DocumentEdited, DocumentVersionNamed'
+  cowork.artifacts.canvasRegistry.builtinKinds -> cowork.artifacts.documents.sharedState 'Document: its state is shared'
+  cowork.web.canvas.documentEditors -> cowork.web.canvas.canvasHost 'Yjs updates and carets'
+  cowork.web.canvas.kindRegistry -> cowork.web.canvas.documentEditors 'the Document kind, by format'
   cowork.web.canvas.followUi -> cowork.web.canvas.canvasHost 'which tab, where in it'
   cowork.conversation.live.realtime -> cowork.web.canvas.canvasHost 'canvas-updated: a new version for everyone who sees the thread; a canvas new for whoever started it opens for them'
   cowork.artifacts.canvasRegistry.frameKinds -> cowork.artifacts.origin.packageFiles 'a frame kind’s files'

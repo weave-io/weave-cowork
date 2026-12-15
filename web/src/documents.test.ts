@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest'
+import * as Y from 'yjs'
+import { SharedDocument, fromBase64, toBase64 } from './documents'
+import { localAwareness, mirrorCarets, caretKey } from './components/canvas/document/awareness'
+import { doingAt, fromMarkdown, toMarkdown } from './components/canvas/document/rich'
+import { languageOfFile, lineLabel } from './components/canvas/document/code'
+
+/** A hub that keeps one merged document, as the server does, and relays each browser's change to the others at once. */
+function aHub() {
+  const server = new Y.Doc()
+  const browsers: SharedDocument[] = []
+  const invoke = (from: () => SharedDocument) => async (method: string, _canvas: unknown, update?: unknown) => {
+    if (method === 'OpenDocument') return { state: toBase64(Y.encodeStateAsUpdate(server)), version: 1 }
+    if (method === 'Edit') {
+      Y.applyUpdate(server, fromBase64(update as string))
+      for (const b of browsers) if (b !== from()) b.remote(update as string)
+    }
+    return undefined
+  }
+  return {
+    server,
+    async browser() { let me: SharedDocument; const d = new SharedDocument(7, invoke(() => me)); me = d; browsers.push(d); await d.open(); return d },
+  }
+}
+
+describe('shared state', () => {
+  it('a change in one browser reaches another at once', async () => {
+    const hub = aHub()
+    const rosa = await hub.browser(), sam = await hub.browser()
+    rosa.doc.getText('code').insert(0, 'export const split = 2')
+    await Promise.resolve()
+    expect(sam.doc.getText('code').toString()).toBe('export const split = 2')
+  })
+
+  it('a browser that opens later gets everything written so far', async () => {
+    const hub = aHub()
+    const rosa = await hub.browser()
+    rosa.doc.getText('code').insert(0, 'const a = 1')
+    await Promise.resolve()
+    const sam = await hub.browser()
+    expect(sam.doc.getText('code').toString()).toBe('const a = 1')
+  })
+
+  it('two people typing at the same moment both keep what they typed', async () => {
+    const hub = aHub()
+    const rosa = await hub.browser(), sam = await hub.browser()
+    rosa.doc.getText('code').insert(0, 'Rosa ')
+    sam.doc.getText('code').insert(0, 'Sam ')
+    await Promise.resolve(); await Promise.resolve()
+    expect([rosa.doc.getText('code').toString(), sam.doc.getText('code').toString()].every(t => t.includes('Rosa') && t.includes('Sam'))).toBe(true)
+  })
+
+  it('what is typed before the server answers goes out once it has', async () => {
+    const hub = aHub()
+    const sam = await hub.browser()
+    const sent: string[] = []
+    const rosa = new SharedDocument(7, async (method, _c, update) => {
+      if (method === 'OpenDocument') return { state: toBase64(Y.encodeStateAsUpdate(hub.server)), version: 1 }
+      sent.push(update as string); sam.remote(update as string); return undefined
+    })
+    rosa.doc.getText('code').insert(0, 'early')
+    await rosa.open()
+    expect([sent.length, sam.doc.getText('code').toString()]).toEqual([1, 'early'])
+  })
+})
+
+describe('carets from presence', () => {
+  const user = (id: number) => ({ name: id === 2 ? 'Rosa' : 'Sam', color: '#C2410C', colorLight: '#C2410C33', agent: false })
+  const caret = { anchor: { type: null, tname: null, item: { client: 1, clock: 3 }, assoc: 0 }, head: { type: null, tname: null, item: { client: 1, clock: 3 }, assoc: 0 } }
+
+  it('puts the caret of someone on the document in the editors\' awareness', () => {
+    const a = localAwareness(new Y.Doc())
+    mirrorCarets(a, [{ memberId: 2, tab: 'document:7', position: { cursor: caret }, following: null, at: 1 }], user)
+    expect(a.getStates().get(caretKey(2))).toEqual({ user: user(2), cursor: caret })
+  })
+
+  it('takes out the caret of someone who left', () => {
+    const a = localAwareness(new Y.Doc())
+    mirrorCarets(a, [{ memberId: 2, tab: 'document:7', position: { cursor: caret }, following: null, at: 1 }], user)
+    mirrorCarets(a, [], user)
+    expect(a.getStates().has(caretKey(2))).toBe(false)
+  })
+
+  it('shows no caret for someone who isn\'t in the editor', () => {
+    const a = localAwareness(new Y.Doc())
+    mirrorCarets(a, [{ memberId: 3, tab: 'document:7', position: { scroll: 0.2 }, following: null, at: 1 }], user)
+    expect(a.getStates().has(caretKey(3))).toBe(false)
+  })
+})
+
+describe('rich text', () => {
+  const spec = fromMarkdown('# Split payments\n\n## Who pays what\n\nOn the payment step, two cards.\n\n## Rounding\n\nShares are in the order\'s currency.\n')
+
+  it('reads and writes Markdown', () => expect(toMarkdown(spec)).toBe('# Split payments\n\n## Who pays what\n\nOn the payment step, two cards.\n\n## Rounding\n\nShares are in the order\'s currency.'))
+
+  it('says what someone typing under a heading is doing', () => expect(doingAt(spec, positionOf(spec, 'two cards'), true)).toBe('typing in “Who pays what”'))
+
+  it('says an agent writes', () => expect(doingAt(spec, positionOf(spec, 'currency'), true, true)).toBe('writing in “Rounding”'))
+  it('says someone only reading is in the section', () => expect(doingAt(spec, positionOf(spec, 'currency'), false)).toBe('in “Rounding”'))
+})
+
+function positionOf(doc: ReturnType<typeof fromMarkdown>, words: string) {
+  let at = -1
+  doc.descendants((n, pos) => { if (at < 0 && n.isText && n.text!.includes(words)) at = pos + n.text!.indexOf(words) })
+  return at
+}
+
+describe('code', () => {
+  it('knows a file\'s language by its name', () => expect(languageOfFile('src/checkout/split.ts')).toBe('typescript'))
+  it('highlights nothing it doesn\'t know', () => expect(languageOfFile('Makefile')).toBeNull())
+  it('says which line someone types on', () => expect(lineLabel('split.ts', 14, true)).toBe('typing in split.ts, line 14'))
+})
+
+describe('who wrote what', () => {
+  it('splits a code document\'s text into runs by who wrote them', async () => {
+    const { runsOf } = await import('./components/canvas/document/authors')
+    const rosa = new Y.Doc(); rosa.clientID = 11
+    const sam = new Y.Doc(); sam.clientID = 22
+    rosa.getText('code').insert(0, 'const a = 1')
+    Y.applyUpdate(sam, Y.encodeStateAsUpdate(rosa))
+    sam.getText('code').insert(5, 'ant')
+    expect(runsOf(sam.getText('code'))).toEqual([{ index: 0, length: 5, client: 11 }, { index: 5, length: 3, client: 22 }, { index: 8, length: 6, client: 11 }])
+  })
+
+  it('places a rich document\'s runs at their ProseMirror positions', async () => {
+    const { richRuns } = await import('./components/canvas/document/authors')
+    const { prosemirrorToYXmlFragment, initProseMirrorDoc } = await import('y-prosemirror')
+    const { schema } = await import('./components/canvas/document/rich')
+    const rosa = new Y.Doc(); rosa.clientID = 11
+    prosemirrorToYXmlFragment(fromMarkdown('# Spec\n\nTwo cards.'), rosa.getXmlFragment('prosemirror'))
+    const sam = new Y.Doc(); sam.clientID = 22
+    Y.applyUpdate(sam, Y.encodeStateAsUpdate(rosa))
+    ;((sam.getXmlFragment('prosemirror').get(1) as Y.XmlElement).get(0) as Y.XmlText).insert(3, ' bank')
+    const { doc, mapping } = initProseMirrorDoc(sam.getXmlFragment('prosemirror'), schema)
+    const runs = richRuns(doc, mapping as Map<unknown, never>).map(r => [doc.textBetween(r.from, r.to), r.client])
+    expect(runs).toEqual([['Spec', 11], ['Two', 11], [' bank', 22], [' cards.', 11]])
+  })
+})
+
+describe('a code document\'s language', () => {
+  it('is found by its file extension too', async () => {
+    const { languageOf } = await import('./components/canvas/document/code')
+    expect([languageOf('ts').length, languageOf('typescript').length, languageOf('cobol').length]).toEqual([1, 1, 0])
+  })
+})
+
+describe('a document\'s source, in words', () => {
+  it('says the artifact and version it was opened from', async () => {
+    const { sourceWords } = await import('./canvas/document-kind')
+    expect(sourceWords({ kind: 'artifact', path: 'specs/split-payments.md', version: 1 })).toBe('from split-payments.md v1')
+  })
+  it('says the artifact version it was last saved as', async () => {
+    const { sourceWords } = await import('./canvas/document-kind')
+    expect(sourceWords({ kind: 'artifact', path: 'specs/split-payments.md', version: 1 }, [{ number: 1, name: 'Ready for review', by: 2, at: 0, artifactVersion: 2 }])).toBe('split-payments.md · saved as v2')
+  })
+  it('says a new one is in CoWork', async () => {
+    const { sourceWords } = await import('./canvas/document-kind')
+    expect(sourceWords({ kind: 'cowork' })).toBe('In CoWork')
+  })
+})

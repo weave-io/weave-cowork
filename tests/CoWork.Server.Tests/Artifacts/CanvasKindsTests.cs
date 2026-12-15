@@ -72,7 +72,7 @@ public class CanvasKindsTests
     {
         await using var app = new TestApp();
 
-        Assert.Equal(["artifact", "changes", "diagram", "plan", "preview"], app.Services.GetRequiredService<CanvasKinds>().For(NoChoices).Select(d => d.Id));
+        Assert.Equal(["artifact", "changes", "diagram", "document", "plan", "preview"], app.Services.GetRequiredService<CanvasKinds>().For(NoChoices).Select(d => d.Id));
     }
 
     [Fact]
