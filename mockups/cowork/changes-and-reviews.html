@@ -1,0 +1,961 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork · Changes and reviews (prototype)</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+/* Tokens from web/src/assets/main.css (Default dark and Light), as docs/design-system.md writes them down */
+:root {
+  --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --queued: #8b5cf6; --queued-text: #a78bfa; --error: #ef4444; --error-text: #EF5E5F;
+  --diff-add: #22c55e; --diff-del: #ef4444; --diff-add-text: #4ade80; --diff-del-text: #f87171;
+  --t4: rgba(255,255,255,.04); --t5: rgba(255,255,255,.05); --t7: rgba(255,255,255,.07); --t8: rgba(255,255,255,.08);
+  --scrim: rgba(0,0,0,.6); --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --radius-card: 10px; --radius-btn: 8px; --radius-panel: 12px; --radius-composer: 14px;
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --code-key: #c792ea; --code-str: #c3e88d; --code-fn: #82aaff; --code-com: #7f848e;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --main-bg: #F3F2EF; --panel-bg: #FFFFFF; --card-bg: #FFFFFF;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F; --faint: color-mix(in srgb, var(--text) 66%, transparent);
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --queued: #7c3aed; --queued-text: #6d28d9; --error: #dc2626; --error-text: #B92323;
+  --diff-add: #16A149; --diff-del: #dc2626; --diff-add-text: #107435; --diff-del-text: #B92323;
+  --t4: rgba(26,25,24,.04); --t5: rgba(26,25,24,.05); --t7: rgba(26,25,24,.07); --t8: rgba(26,25,24,.08);
+  --scrim: rgba(26,25,24,.35); --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+  --code-key: #7c3aed; --code-str: #3f7d1c; --code-fn: #1d4ed8; --code-com: #6b6b6b;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg.i { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 13px; height: 13px; } svg.i.xs { width: 12px; height: 12px; } svg.i.lg { width: 18px; height: 18px; }
+.mono, code { font-family: var(--mono); font-size: 12px; }
+code { background: var(--accent-dim); padding: 0 4px; border-radius: 4px; }
+.muted { color: var(--muted); }
+.ok-t { color: var(--running-text); } .bad-t { color: var(--error-text); } .wait-t { color: var(--idle-text); } .done-t { color: var(--complete-text); }
+
+/* ---------- the walk-through bar (not part of the app) ---------- */
+.walk { border-bottom: 1px solid var(--border); background: var(--panel-bg); position: sticky; top: 0; z-index: 20; }
+.walk .in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 9px 16px; max-width: 1480px; margin: 0 auto; }
+.walk .brand { font-weight: 600; white-space: nowrap; display: flex; align-items: center; gap: 7px; }
+.walk .brand .tag { font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); }
+.steps { display: flex; flex-wrap: wrap; gap: 2px; }
+.steps button { padding: 4px 8px; border-radius: var(--radius-btn); color: var(--muted); font-weight: 500; font-size: 12.5px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.steps button b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--t8); font-size: 10.5px; }
+.steps button:hover { color: var(--text); background: var(--t5); }
+.steps button[aria-current="step"] { color: var(--text); background: var(--accent-dim); }
+.steps button[aria-current="step"] b { background: var(--accent); color: #fff; }
+.walk .right { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 2px; gap: 2px; background: var(--main-bg); }
+.seg button { padding: 2px 9px; border-radius: 6px; color: var(--muted); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--card-bg); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+.seg .lb { font-size: 11.5px; color: var(--muted); padding: 2px 4px 2px 6px; align-self: center; }
+.playb { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 1px solid var(--border-strong); border-radius: 999px; font-size: 12.5px; font-weight: 500; }
+.playb:hover { background: var(--t5); }
+.cap { max-width: 1480px; margin: 0 auto; padding: 12px 16px 0; display: flex; gap: 10px; align-items: flex-start; }
+.cap .n { font-size: 12px; color: var(--muted); white-space: nowrap; padding-top: 1px; }
+.cap p { margin: 0; font-size: 14px; max-width: 980px; }
+.cap .seen { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.cap .nx { color: var(--accent-text); font-weight: 500; white-space: nowrap; font-size: 13px; }
+.stage { max-width: 1480px; margin: 0 auto; padding: 10px 16px 32px; }
+
+/* ---------- the app ---------- */
+.app { position: relative; display: grid; grid-template-columns: 48px 236px minmax(0,1fr); height: 740px; background: var(--main-bg); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.app.canvas { grid-template-columns: 48px 236px minmax(0,1fr) minmax(0,1.15fr); }
+.rail { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0; }
+.rail .logo { font-weight: 800; color: var(--accent); font-size: 15px; margin-bottom: 8px; letter-spacing: -.04em; }
+.rail .ri { width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--radius-btn); color: var(--muted); }
+.rail .ri:hover { background: var(--t5); color: var(--text); }
+.rail .ri.on { background: rgba(127,127,127,.16); color: var(--text); }
+.rail .grow { flex: 1; }
+.side { display: flex; flex-direction: column; min-width: 0; padding: 6px 4px 0 2px; min-height: 0; }
+.side .ws { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 8px; font-weight: 600; font-size: 15px; }
+.side .scroll { flex: 1; overflow: auto; min-height: 0; padding-bottom: 8px; }
+.chan { width: 100%; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border-radius: var(--radius-btn); font-size: 13px; color: var(--faint); white-space: nowrap; min-width: 0; text-align: left; margin-bottom: 1px; }
+.chan:hover { background: var(--t5); }
+.chan.unread { color: var(--text); font-weight: 500; }
+.chan.open { background: var(--t8); color: var(--text); font-weight: 500; }
+.chan .n { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.chan .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; }
+.chan .num { font-size: 11.5px; color: var(--muted); }
+.chan.tr { padding-left: 26px; font-size: 12.5px; height: 28px; }
+.chan .new { font-size: 9.5px; font-weight: 700; letter-spacing: .05em; padding: 0 4px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); }
+.slot { width: 16px; height: 16px; display: grid; place-items: center; flex: none; }
+.ring { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--idle); }
+.bdot { width: 7px; height: 7px; border-radius: 50%; background: var(--complete); }
+.glyph { display: inline-flex; gap: 1.5px; } .glyph i { width: 3px; height: 3px; border-radius: 50%; background: var(--running); animation: br 1.4s infinite; } .glyph i:nth-child(2){animation-delay:.2s} .glyph i:nth-child(3){animation-delay:.4s} .glyph i:nth-child(4){animation-delay:.6s}
+@keyframes br { 0%,100% { opacity: .25 } 50% { opacity: 1 } }
+.pulse { animation: pu 1.6s infinite; } @keyframes pu { 50% { opacity: .35 } }
+@media (prefers-reduced-motion: reduce) { .glyph i, .pulse, .spin { animation: none !important; } }
+.proj { display: flex; align-items: center; gap: 6px; padding: 12px 10px 4px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.proj .acts { margin-left: auto; display: flex; gap: 2px; }
+.proj .acts button { color: var(--muted); padding: 2px; border-radius: 5px; } .proj .acts button:hover { color: var(--text); background: var(--t5); }
+.side .me { display: flex; align-items: center; gap: 9px; padding: 10px; font-size: 13px; border-top: 1px solid var(--border); }
+.side .me .sub { font-size: 11.5px; color: var(--muted); }
+
+.page { background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.hdr { height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--border); flex: none; min-width: 0; }
+.hdr .t { font-weight: 500; display: flex; align-items: center; gap: 5px; white-space: nowrap; min-width: 0; }
+.hdr .t .tt { overflow: hidden; text-overflow: ellipsis; }
+.hdr .t .from { color: var(--muted); }
+.hdr .sp { margin-left: auto; }
+.hb { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; padding: 0 8px; height: 28px; white-space: nowrap; border-radius: var(--radius-btn); }
+.hb:hover { background: var(--t5); color: var(--text); }
+.hb.on { color: var(--text); background: var(--t8); }
+.feed { flex: 1; overflow: auto; padding: 10px 0; min-height: 0; }
+.post { display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 12px; padding: 6px 16px; }
+.post:hover { background: var(--t4); }
+.post .who { display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap; }
+.post .who b { font-weight: 600; font-size: 13.5px; }
+.post .who .tm { color: var(--muted); font-size: 12px; }
+.post p { margin: 1px 0 0; overflow-wrap: anywhere; }
+.mention { color: var(--accent-text); background: var(--accent-dim); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.chip-ag { font-size: 10px; font-weight: 700; letter-spacing: .05em; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); text-transform: uppercase; line-height: 16px; }
+.tool { margin: 4px 0 2px; border-left: 1px solid var(--border-strong); padding: 2px 0 2px 10px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.tool .mono { color: var(--text); }
+.act { display: flex; align-items: center; gap: 8px; padding: 3px 16px 3px 60px; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+.act b { color: var(--text); font-weight: 500; }
+.act .av { margin-left: -2px; }
+.composer { margin: 0 14px 4px; border: 1px solid var(--border-strong); border-radius: var(--radius-composer); padding: 9px 9px 9px 14px; color: var(--muted); background: var(--card-bg); display: flex; align-items: center; gap: 10px; font-size: 13.5px; flex: none; min-height: 44px; }
+.composer .send { margin-left: auto; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); opacity: .5; color: #fff; display: grid; place-items: center; flex: none; }
+.under { padding: 0 20px 10px; font-size: 12px; color: var(--muted); flex: none; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.under .mono { color: var(--text); }
+
+.av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 600; font-size: 12px; flex: none; }
+.av.sm { width: 22px; height: 22px; font-size: 9.5px; } .av.xs { width: 18px; height: 18px; font-size: 8px; }
+.av.agent { border-radius: 8px; } .av.sm.agent { border-radius: 6px; } .av.xs.agent { border-radius: 5px; }
+
+.pill { display: inline-flex; align-items: center; gap: 5px; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 19px; white-space: nowrap; }
+.pill.open { color: var(--accent-text); background: var(--accent-dim); }
+.pill.wait { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 15%, transparent); }
+.pill.ok { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
+.pill.bad { color: var(--error-text); background: color-mix(in srgb, var(--error) 13%, transparent); }
+.pill.done { color: var(--complete-text); background: color-mix(in srgb, var(--complete) 14%, transparent); }
+.pill.q { color: var(--queued-text); background: color-mix(in srgb, var(--queued) 15%, transparent); }
+.pill.neutral { color: var(--muted); background: var(--t7); }
+
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; border: 1px solid var(--border-strong); background: transparent; padding: 0 11px; border-radius: var(--radius-btn); font-weight: 500; white-space: nowrap; font-size: 12.5px; }
+.btn:hover:not(:disabled) { background: var(--t5); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
+.btn.ghost { border-color: transparent; color: var(--muted); }
+.btn.danger { color: var(--error-text); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* the change request card in the thread (an outcome-like card: you can act on it) */
+.crcard { margin: 6px 16px 6px 60px; max-width: 560px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); background: var(--card-bg); border-radius: var(--radius-card); padding: 10px 12px; display: grid; gap: 6px; }
+.crcard.merged { border-color: color-mix(in srgb, var(--complete) 40%, var(--border)); }
+.crcard .top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.kind { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); line-height: 17px; white-space: nowrap; }
+.crcard .ttl { font-weight: 600; font-size: 14px; }
+.crcard .meta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.crcard .meta .mono { color: var(--text); font-size: 11.5px; }
+.add { color: var(--diff-add-text); } .del { color: var(--diff-del-text); }
+.reqs { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; }
+.req { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.st { width: 14px; height: 14px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.st.ok { background: color-mix(in srgb, var(--running) 18%, transparent); color: var(--running-text); }
+.st.bad { background: color-mix(in srgb, var(--error) 16%, transparent); color: var(--error-text); }
+.st.wait { border: 1.5px solid var(--idle); width: 12px; height: 12px; margin: 1px; }
+.st.run { border: 1.5px solid var(--queued); border-right-color: transparent; width: 12px; height: 12px; margin: 1px; animation: spin 1s linear infinite; }
+.st.off { border: 1.5px solid var(--muted); width: 12px; height: 12px; margin: 1px; opacity: .6; }
+@keyframes spin { to { transform: rotate(360deg) } }
+.spin { animation: spin 1s linear infinite; }
+.crcard .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; align-items: center; }
+.ext { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-text); font-size: 12px; white-space: nowrap; }
+.outcome { margin: 6px 16px 6px 60px; max-width: 560px; border: 1px solid color-mix(in srgb, var(--complete) 40%, var(--border)); background: var(--card-bg); border-radius: var(--radius-card); padding: 10px 12px; }
+.outcome .top { display: flex; gap: 8px; align-items: center; } .outcome .ttl { font-weight: 600; }
+.outcome p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+
+/* the change request canvas beside the thread */
+.cv { background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.cv .hdr { gap: 8px; }
+.cv .hdr .tt { font-weight: 500; }
+.cvtabs { display: flex; gap: 2px; padding: 6px 10px 0; border-bottom: 1px solid var(--border); flex: none; overflow-x: auto; }
+.cvtabs button { padding: 6px 10px 8px; font-size: 13px; color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.cvtabs button:hover { color: var(--text); }
+.cvtabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.cvtabs .cnt { font-size: 11px; color: var(--muted); background: var(--t8); border-radius: 999px; padding: 0 6px; }
+.byline { font-size: 12px; color: var(--muted); padding: 7px 14px; border-bottom: 1px solid var(--border); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; flex: none; }
+.byline .mono { color: var(--text); font-size: 11.5px; }
+.cvbody { flex: 1; overflow: auto; min-height: 0; padding: 12px 14px 20px; }
+.sec { font-size: 12.5px; color: var(--muted); font-weight: 500; margin: 14px 0 6px; display: flex; align-items: center; gap: 8px; }
+.sec:first-child { margin-top: 0; }
+.desc { font-size: 13.5px; } .desc p { margin: 0 0 6px; } .desc b { font-weight: 600; }
+.box { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); }
+.box .row { display: flex; align-items: flex-start; gap: 9px; padding: 9px 12px; border-top: 1px solid var(--border); font-size: 13px; }
+.box .row:first-child { border-top: 0; }
+.box .row .st { margin-top: 3px; }
+.box .row .w { flex: 1; min-width: 0; }
+.box .row .s { font-size: 12px; color: var(--muted); }
+.box .foot { padding: 10px 12px; border-top: 1px solid var(--border); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+.rv { display: flex; align-items: center; gap: 9px; padding: 6px 2px; font-size: 13px; }
+.rv .w { flex: 1; min-width: 0; } .rv .s { font-size: 12px; color: var(--muted); }
+.queue .row .num { width: 18px; text-align: center; color: var(--muted); font-size: 12px; padding-top: 1px; }
+
+.reviewbar { position: sticky; top: -12px; z-index: 2; margin: -12px -14px 12px; padding: 9px 14px; background: color-mix(in srgb, var(--accent) 9%, var(--panel-bg)); border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.reviewbar .w { margin-right: auto; }
+.files { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+.files button { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); font-size: 12px; font-family: var(--mono); max-width: 100%; }
+.files button span.p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.files button:hover { background: var(--t5); }
+.files button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); }
+.since { font-size: 12px; color: var(--muted); margin: -4px 0 10px; }
+.diff { border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; background: var(--card-bg); }
+.diff .fh { padding: 7px 10px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 12px; display: flex; gap: 8px; align-items: center; }
+.dl, .hit .hl, .log { font-variant-ligatures: none; }
+.dl { display: grid; grid-template-columns: 34px 34px 14px minmax(0,1fr); font-family: var(--mono); font-size: 12px; line-height: 20px; }
+.dl .o, .dl .nn { color: var(--muted); text-align: right; padding-right: 6px; user-select: none; }
+.dl .nn { cursor: pointer; } .dl .nn:hover { color: var(--accent-text); text-decoration: underline; }
+.dl .k { color: var(--muted); text-align: center; }
+.dl .c { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 8px; }
+.dl.add { background: color-mix(in srgb, var(--diff-add) 13%, transparent); } .dl.add .k { color: var(--diff-add-text); }
+.dl.del { background: color-mix(in srgb, var(--diff-del) 13%, transparent); } .dl.del .k { color: var(--diff-del-text); }
+.dl.hunk { background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--muted); }
+.dl.hunk .c { color: var(--muted); }
+.dl.sel { box-shadow: inset 3px 0 0 var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.dl .kw { color: var(--code-key); } .dl .str { color: var(--code-str); } .dl .fn { color: var(--code-fn); } .dl .com { color: var(--code-com); font-style: italic; }
+.note { margin: 6px 10px 8px 40px; border: 1px solid var(--border-strong); border-radius: var(--radius-card); background: var(--panel-bg); font-family: var(--sans); font-size: 13px; }
+.note.resolved { opacity: .8; }
+.note .nh { display: flex; align-items: center; gap: 7px; padding: 7px 10px 0; flex-wrap: wrap; }
+.note .nh .on { font-size: 11.5px; color: var(--muted); }
+.note .msg { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 8px; padding: 6px 10px; }
+.note .msg .who { font-size: 12.5px; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; } .note .msg .who b { font-weight: 600; }
+.note .msg .who .tm { font-size: 11.5px; color: var(--muted); }
+.note .msg p { margin: 1px 0 0; overflow-wrap: anywhere; }
+.note .nf { display: flex; gap: 6px; align-items: center; padding: 4px 10px 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.note .fixed { display: inline-flex; gap: 4px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--accent-text); background: var(--accent-dim); padding: 0 5px; border-radius: 4px; }
+.note .resl { display: flex; gap: 6px; align-items: center; padding: 7px 10px; font-size: 12.5px; color: var(--muted); }
+.note .pend { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--idle-text); background: color-mix(in srgb, var(--idle) 15%, transparent); border-radius: 4px; padding: 0 5px; }
+.notebox { margin: 6px 10px 8px 40px; border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--border)); border-radius: var(--radius-card); background: var(--panel-bg); padding: 8px; font-family: var(--sans); }
+.notebox textarea { width: 100%; min-height: 64px; resize: vertical; background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: var(--radius-btn); padding: 7px 9px; font-size: 13px; }
+.notebox textarea:focus { outline: none; border-color: var(--accent); }
+.notebox .r { display: flex; gap: 6px; justify-content: flex-end; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.notebox .r .h { margin-right: auto; font-size: 12px; color: var(--muted); }
+.hint { font-size: 12px; color: var(--muted); margin: 8px 2px 0; display: flex; gap: 6px; align-items: center; }
+
+.check { border-top: 1px solid var(--border); } .check:first-child { border-top: 0; }
+.check > button { width: 100%; display: flex; align-items: center; gap: 9px; padding: 9px 12px; text-align: left; font-size: 13px; }
+.check > button:hover { background: var(--t4); }
+.check .nm { font-weight: 500; } .check .cmd { font-family: var(--mono); font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.check .tm { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.log { margin: 0 12px 10px; background: var(--main-bg); border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 8px 10px; font-family: var(--mono); font-size: 11.5px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log .f { color: var(--error-text); } .log .p { color: var(--running-text); } .log .m { color: var(--muted); }
+.where { font-size: 12px; color: var(--muted); margin-top: 10px; display: flex; gap: 6px; align-items: flex-start; }
+.where svg { margin-top: 2px; }
+
+/* lists, settings, search, cases, decide */
+.pagebody { flex: 1; overflow: auto; min-height: 0; padding: 14px 18px 24px; }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.fchip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--radius-btn); font-size: 12.5px; font-weight: 500; color: var(--muted); border: 1px solid transparent; }
+.fchip:hover { background: var(--t5); color: var(--text); }
+.fchip[aria-pressed="true"] { color: var(--text); background: var(--t8); }
+.fchip .cnt { font-size: 11px; background: var(--t8); border-radius: 999px; padding: 0 6px; }
+.crrow { width: 100%; display: grid; grid-template-columns: 18px minmax(0,1fr) auto; gap: 10px; padding: 10px 10px; border-top: 1px solid var(--border); text-align: left; align-items: start; }
+.crrow:first-child { border-top: 0; }
+.crrow:hover { background: var(--t4); }
+.crrow .l1 { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; font-size: 13.5px; } .crrow .l1 b { font-weight: 500; }
+.crrow .l2 { font-size: 12px; color: var(--muted); display: flex; gap: 4px 8px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
+.crrow .r { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 12px; color: var(--muted); }
+.crrow .ico { padding-top: 2px; }
+.card2 { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); margin-bottom: 14px; }
+.card2 .ch { padding: 11px 14px 4px; } .card2 .ch h3 { margin: 0; font-size: 14px; font-weight: 600; display: flex; gap: 8px; align-items: center; } .card2 .ch p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+.card2 .cb { padding: 6px 14px 12px; }
+.setrow { display: flex; gap: 12px; align-items: flex-start; padding: 9px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.setrow:first-child { border-top: 0; }
+.setrow .w { flex: 1; min-width: 0; } .setrow .s { font-size: 12px; color: var(--muted); margin-top: 1px; }
+.sw { width: 32px; height: 18px; border-radius: 999px; background: color-mix(in srgb, var(--text) 18%, transparent); position: relative; flex: none; margin-top: 2px; transition: background .15s; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .15s; }
+.sw[aria-checked="true"] { background: var(--accent); } .sw[aria-checked="true"]::after { left: 16px; }
+.sw:disabled { opacity: .5; cursor: not-allowed; }
+.chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
+.chips span { font-family: var(--mono); font-size: 11.5px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--border-strong); line-height: 19px; }
+.owners .o { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13px; align-items: center; }
+.owners .o:first-child { border-top: 0; }
+.owners .o .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avs { display: flex; gap: 4px; align-items: center; font-size: 12.5px; }
+.banner { display: flex; gap: 8px; align-items: flex-start; padding: 9px 12px; border-radius: var(--radius-btn); font-size: 12.5px; margin-bottom: 12px; background: var(--accent-dim); }
+.banner svg { color: var(--accent-text); margin-top: 2px; }
+.banner.wait { background: color-mix(in srgb, var(--idle) 10%, transparent); } .banner.wait svg { color: var(--idle-text); }
+
+.searchbox { display: flex; align-items: center; gap: 8px; border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--border)); background: var(--card-bg); border-radius: var(--radius-btn); padding: 0 10px; height: 38px; margin-bottom: 10px; }
+.searchbox input { flex: 1; min-width: 0; background: none; border: 0; outline: none; font-family: var(--mono); font-size: 13px; }
+.hit { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); margin-bottom: 8px; overflow: hidden; }
+.hit .hh { display: flex; gap: 8px; align-items: center; padding: 7px 10px; font-size: 12.5px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.hit .hh .mono { overflow-wrap: anywhere; }
+.hit .hl { display: grid; grid-template-columns: 34px minmax(0,1fr); font-family: var(--mono); font-size: 12px; line-height: 20px; }
+.hit .hl .o { color: var(--muted); text-align: right; padding-right: 8px; } .hit .hl .c { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 8px; }
+.hit mark { background: color-mix(in srgb, var(--idle) 30%, transparent); color: inherit; border-radius: 2px; }
+.repohead { font-size: 12.5px; color: var(--muted); font-weight: 500; margin: 14px 0 6px; display: flex; gap: 6px; align-items: center; }
+
+.gallery { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+.gcard { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); padding: 12px 14px; min-width: 0; }
+.gcard h4 { margin: 0 0 2px; font-size: 13.5px; font-weight: 600; }
+.gcard .to { font-size: 12.5px; color: var(--muted); margin: 0 0 10px; }
+.gcard .shot { border: 1px solid var(--border); border-radius: var(--radius-btn); background: var(--panel-bg); padding: 10px; font-size: 13px; }
+.gcard .shot .l { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+.gcard .shot p { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+.gcard .shot .acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.tint-wait { background: color-mix(in srgb, var(--idle) 8%, var(--panel-bg)) !important; border-color: color-mix(in srgb, var(--idle) 40%, var(--border)) !important; }
+.tint-bad { background: color-mix(in srgb, var(--error) 7%, var(--panel-bg)) !important; border-color: color-mix(in srgb, var(--error) 35%, var(--border)) !important; }
+
+.opts { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.opt { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; text-align: left; }
+.opt[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.opt h4 { margin: 0; font-size: 14px; font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.opt .rec { font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--running) 16%, transparent); color: var(--running-text); }
+.opt p { margin: 0; font-size: 12.5px; color: var(--muted); }
+.opt ul { margin: 0; padding-left: 16px; font-size: 12.5px; } .opt li { margin: 2px 0; }
+.opt .lbl { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-top: 2px; }
+.opt .mini { border: 1px solid var(--border); border-radius: var(--radius-btn); background: var(--panel-bg); padding: 8px 9px; font-size: 12px; }
+.opt .mini .l { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.sub2 { margin-top: 16px; }
+.sub2 h3 { font-size: 14px; margin: 0 0 6px; font-weight: 600; }
+.sub2 .r { display: grid; grid-template-columns: 28px minmax(0,1fr); gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.sub2 .r .k { font-weight: 700; color: var(--muted); } .sub2 .r .s { font-size: 12.5px; color: var(--muted); }
+
+.toast { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--card-bg); border: 1px solid var(--border-strong); box-shadow: var(--menu-shadow); border-radius: var(--radius-card); padding: 9px 14px; font-size: 13px; max-width: min(520px, 92%); z-index: 9; display: flex; gap: 8px; align-items: flex-start; }
+.toast svg { color: var(--idle-text); margin-top: 2px; }
+.panes { display: none; }
+.phoneonly { display: none !important; }
+
+/* ---------- phone: one column, 375px ---------- */
+body.phone .stage, body.phone .cap { max-width: 410px; }
+body.phone .app, body.phone .app.canvas { grid-template-columns: minmax(0,1fr); height: 780px; border-radius: 26px; border: 8px solid color-mix(in srgb, var(--text) 16%, transparent); }
+body.phone .rail, body.phone .side { display: none; }
+body.phone .app.canvas.pane-thread .cv, body.phone .app.canvas.pane-cv .page { display: none; }
+body.phone .panes { display: flex; padding: 8px 12px; border-bottom: 1px solid var(--border); flex: none; }
+body.phone .panes .seg { width: 100%; } body.phone .panes .seg button { flex: 1; }
+body.phone .phoneonly { display: inline-flex !important; }
+body.phone .dk { display: none !important; }
+body.phone .crcard, body.phone .outcome { margin-left: 16px; margin-right: 12px; }
+body.phone .act { padding-left: 16px; }
+body.phone .note, body.phone .notebox { margin-left: 8px; margin-right: 8px; }
+body.phone .dl { grid-template-columns: 26px 26px 12px minmax(0,1fr); font-size: 11.5px; }
+body.phone .gallery, body.phone .opts { grid-template-columns: minmax(0,1fr); }
+body.phone .pagebody { padding: 12px; }
+body.phone .crrow { grid-template-columns: 18px minmax(0,1fr); } body.phone .crrow .r { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; }
+body.phone .steps button span { display: none; }
+@media (max-width: 820px) {
+  .stage, .cap { padding-left: 8px; padding-right: 8px; }
+  .walk .in { padding: 8px; }
+  .app, .app.canvas { grid-template-columns: minmax(0,1fr); height: 760px; }
+  .rail, .side { display: none; }
+  .app.canvas.pane-thread .cv, .app.canvas.pane-cv .page { display: none; }
+  .panes { display: flex; padding: 8px 12px; border-bottom: 1px solid var(--border); flex: none; } .panes .seg { width: 100%; } .panes .seg button { flex: 1; }
+  .phoneonly { display: inline-flex !important; } .dk { display: none !important; }
+  .crcard, .outcome { margin-left: 16px; margin-right: 12px; } .act { padding-left: 16px; }
+  .note, .notebox { margin-left: 8px; margin-right: 8px; }
+  .dl { grid-template-columns: 26px 26px 12px minmax(0,1fr); font-size: 11.5px; }
+  .gallery, .opts { grid-template-columns: minmax(0,1fr); }
+  .pagebody { padding: 12px; }
+  .crrow { grid-template-columns: 18px minmax(0,1fr); } .crrow .r { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .steps button span { display: none; }
+  .walk .right { margin-left: 0; }
+  .cap { flex-wrap: wrap; } .cap .seen { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="hash" viewBox="0 0 24 24"><line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/></symbol>
+  <symbol id="branch" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+  <symbol id="pr" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" x2="6" y1="9" y2="21"/></symbol>
+  <symbol id="merge" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+  <symbol id="panel" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+  <symbol id="term" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></symbol>
+  <symbol id="commit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><line x1="3" x2="9" y1="12" y2="12"/><line x1="15" x2="21" y1="12" y2="12"/></symbol>
+  <symbol id="extl" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="code" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/></symbol>
+  <symbol id="git" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="4" r="1.5"/><circle cx="12" cy="20" r="1.5"/><path d="M12 5.5v3.5M12 15v3.5"/></symbol>
+</svg>
+
+<header class="walk"><div class="in">
+  <span class="brand">Changes and reviews <span class="tag">prototype</span></span>
+  <nav class="steps" id="steps" aria-label="Walk-through steps"></nav>
+  <div class="right">
+    <button class="playb" id="play" type="button"><svg class="i sm"><use href="#i-play"/></svg><span>Play</span></button>
+    <span class="seg" role="group" aria-label="Where the repository lives"><span class="lb">Repository</span><button type="button" data-host="cowork">In CoWork</button><button type="button" data-host="github">On GitHub</button></span>
+    <span class="seg" role="group" aria-label="Theme"><button type="button" data-theme-set="dark">Dark</button><button type="button" data-theme-set="light">Light</button></span>
+    <span class="seg" role="group" aria-label="Size"><button type="button" data-size="desk">Desktop</button><button type="button" data-size="phone">Phone</button></span>
+  </div>
+</div></header>
+<div class="cap" id="cap" aria-live="polite"></div>
+<div class="stage"><div class="app" id="app"></div></div>
+
+<script>
+/* All invented: Lumen Labs, Alex (admin), Rosa (lead of Checkout), Sam (code owner of src/payments), Priya (not in Checkout).
+   Agents: fixer (team agent, does the work), reviewer (team agent, reviews first), researcher, scribe. Nothing here is built. */
+const M = {
+  alex: { n: 'Alex', c: '#0F766E' }, rosa: { n: 'Rosa', c: '#C2410C' }, sam: { n: 'Sam', c: '#BE185D' }, priya: { n: 'Priya', c: '#1D4ED8' },
+  fixer: { n: 'fixer', c: '#4D7C0F', agent: 1 }, reviewer: { n: 'reviewer', c: '#7E22CE', agent: 1 },
+  researcher: { n: 'researcher', c: '#4F46E5', agent: 1 }, scribe: { n: 'scribe', c: '#B91C1C', agent: 1 },
+};
+const STEPS = [
+  { t: 'The change', me: 'rosa', phase: 1, view: 'thread', tab: 'overview', pane: 'thread',
+    cap: 'Rosa asked fixer to stop refunds rounding each line. Its work done, fixer opens a change request, CR 18: its branch into main, as the thread\'s outcome.' },
+  { t: 'First review', me: 'rosa', phase: 2, view: 'thread', tab: 'files', pane: 'cv', file: 'refunds.ts',
+    cap: 'reviewer, the project\'s reviewing agent, reads CR 18 in a sandbox of its own and leaves two notes on lines. An agent\'s review never counts as an approval.' },
+  { t: 'Checks', me: 'rosa', phase: 3, view: 'thread', tab: 'checks', pane: 'cv', open: 'tests',
+    cap: 'Checks run in a sandbox on pool-01, as the repository\'s .cowork/checks.yml says: lint and types pass, tests fail on the ledger\'s rounding.' },
+  { t: 'Sam reviews', me: 'sam', phase: 4, view: 'thread', tab: 'files', pane: 'cv', file: 'refunds.ts',
+    cap: 'Sam is a code owner of src/payments, so CR 18 waits for Sam, who notes lines 5–6 and asks for changes. Try it: click a line number and write a note.' },
+  { t: 'fixer answers', me: 'sam', phase: 5, view: 'thread', tab: 'files', pane: 'cv', file: 'refunds.ts',
+    cap: 'Each note reaches fixer\'s harness session with who wrote it and which lines. fixer answers each one, pushes 7c1e2a4 to its own branch, and the checks run again.' },
+  { t: 'Green', me: 'sam', phase: 6, view: 'thread', tab: 'overview', pane: 'cv',
+    cap: 'The checks pass. reviewer resolves its two notes; Sam resolves theirs and approves. Every rule on main is met, so Merge when ready lights up.' },
+  { t: 'Merge', me: 'rosa', phase: 7, view: 'thread', tab: 'overview', pane: 'thread',
+    cap: 'Rosa pressed Merge when ready. The merge queue tested CR 18 on top of CR 17, merged both into main, and the thread resolved with its outcome.' },
+  { t: 'Changes', me: 'rosa', phase: 7, view: 'changes',
+    cap: 'Every project lists its change requests, from agents and people alike, each saying what it waits on. Reviews for you gathers what needs you, across projects.' },
+  { t: 'Rules', me: 'rosa', phase: 7, view: 'rules',
+    cap: 'A lead sets main\'s rules: who must approve (code owners, from CODEOWNERS), which checks must pass, and what agents may do. Agents never approve or merge on their own.' },
+  { t: 'Code search', me: 'rosa', phase: 7, view: 'search',
+    cap: 'Search finds code across the repositories you can reach, by text, regex or symbol. Agents search the same index with cowork_search_code.' },
+  { t: 'When it\'s awkward', me: 'rosa', phase: 7, view: 'cases',
+    cap: 'The awkward cases: no access, a code owner away, main moved underneath, a pool offline, a change too big to show, two agents going round in circles.' },
+  { t: 'Where git lives', me: 'alex', phase: 7, view: 'decide',
+    cap: 'The open question for you: does CoWork host git itself, use a connected git host, or both? The Repository switch above shows the difference on every screen.' },
+];
+const S = { i: 0, theme: 'dark', size: 'desk', host: 'cowork', phase: 1, view: 'thread', tab: 'overview', pane: 'thread', me: 'rosa',
+  file: 'refunds.ts', open: null, sel: null, draft: '', userNotes: [], resolved: {}, toast: null, playing: false, filter: 'open', search: 'code', regex: false, rules: { agentsApprove: false, queue: true, threads: true, stale: true, firstReview: true, agentsMerge: false }, opt: 'both' };
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ic = (id, cls = '') => `<svg class="i ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const ini = k => M[k].agent ? M[k].n.slice(0, 2).toUpperCase() : M[k].n[0];
+const av = (k, size = '') => `<span class="av ${size} ${M[k].agent ? 'agent' : ''}" style="background:${M[k].c}" title="${M[k].n}" aria-hidden="true">${ini(k)}</span>`;
+const st = k => k === 'ok' ? `<span class="st ok">${ic('check', 'xs')}</span>` : k === 'bad' ? `<span class="st bad">${ic('x', 'xs')}</span>` : `<span class="st ${k}"></span>`;
+const gh = () => S.host === 'github';
+const repo = () => gh() ? 'lumen-labs/checkout-app' : 'lumen/checkout-app';
+const crName = () => gh() ? 'CR 18 · PR #231' : 'CR 18';
+const P = () => S.phase;
+
+/* ---------- what CR 18 looks like at each moment ---------- */
+function crPill() {
+  const p = P();
+  if (p >= 7) return '<span class="pill done">merged</span>';
+  if (p === 6) return '<span class="pill ok">approved</span>';
+  if (p >= 4) return '<span class="pill wait">changes asked</span>';
+  return '<span class="pill open">open</span>';
+}
+function reqs() {
+  const p = P(), open = openNotes();
+  return [
+    { k: 'review', s: p >= 6 ? 'ok' : p >= 4 ? 'bad' : 'wait', t: p >= 6 ? 'Sam approved' : p === 5 ? 'Sam asked for changes · answered, waiting for Sam' : p === 4 ? 'Sam asked for changes' : 'Waiting for Sam',
+      sub: 'An approval from a code owner of src/payments/** (Sam or Alex). reviewer\'s review doesn\'t count.' },
+    { k: 'checks', s: p >= 6 ? 'ok' : p === 5 || p <= 2 ? 'run' : 'bad', t: p >= 6 ? '3 checks passed' : p === 5 ? 'Running again on 7c1e2a4' : p <= 2 ? 'Running 3 checks' : 'tests failed · 1 of 3',
+      sub: gh() ? 'lint, types and tests from .cowork/checks.yml, in a sandbox; GitHub Actions\' build is shown too.' : 'lint, types and tests, from .cowork/checks.yml, in a sandbox.' },
+    { k: 'notes', s: open === 0 ? 'ok' : 'wait', t: open === 0 ? (p === 1 ? 'No notes yet' : 'All notes resolved') : `${open} ${open === 1 ? 'note' : 'notes'} open`,
+      sub: 'Every note on a line is resolved, by whoever wrote it or a person.' },
+    { k: 'base', s: 'ok', t: 'Merges through the queue', sub: 'The merge queue tests it on top of main and whatever is ahead of it.' },
+  ];
+}
+function files() {
+  const f = [{ id: 'refunds.ts', p: 'src/payments/refunds.ts', a: P() >= 5 ? 6 : 4, d: 2 }, { id: 'refunds.test.ts', p: 'src/payments/refunds.test.ts', a: P() >= 5 ? 16 : 8, d: 0 }];
+  if (P() >= 5) f.push({ id: 'rounding.ts', p: 'src/payments/rounding.ts', a: 9, d: 0, isNew: 1 });
+  return f;
+}
+const tot = () => files().reduce((a, f) => [a[0] + f.a, a[1] + f.d], [0, 0]);
+
+const kw = s => esc(s).replace(/\b(import|from|export|function|const|return|test)\b/g, '<span class="kw">$1</span>').replace(/(&#39;|')([^']*)(')/g, '<span class="str">\'$2\'</span>').replace(/(\/\/.*)$/, '<span class="com">$1</span>').replace(/\b(refundTotal|roundHalfEven|expect|reduce)\b/g, '<span class="fn">$1</span>');
+function diffRows(id) {
+  const late = P() >= 5;
+  if (id === 'refunds.ts') return late ? [
+    ['h', '', '', '@@ -1,6 +1,8 @@'],
+    [' ', 1, 1, "import { Money } from './money'"],
+    ['+', '', 2, "import { roundHalfEven } from './rounding'"],
+    [' ', 2, 3, ''],
+    ['-', 3, '', '// Round each line, then add them up.'],
+    ['+', '', 4, '// A refund rounds the total once, half to even, like the ledger.'],
+    [' ', 4, 5, 'export function refundTotal(lines: Money[]): Money {'],
+    ['-', 5, '', '  return lines.reduce((sum, l) => sum + Math.round(l * 100) / 100, 0)'],
+    ['+', '', 6, '  const total = lines.reduce((sum, l) => sum + l, 0)'],
+    ['+', '', 7, '  return roundHalfEven(total, 2)'],
+    [' ', 6, 8, '}'],
+  ] : [
+    ['h', '', '', '@@ -1,6 +1,7 @@'],
+    [' ', 1, 1, "import { Money } from './money'"],
+    [' ', 2, 2, ''],
+    ['-', 3, '', '// Round each line, then add them up.'],
+    ['+', '', 3, '// A refund rounds the total once, not each line.'],
+    [' ', 4, 4, 'export function refundTotal(lines: Money[]): Money {'],
+    ['-', 5, '', '  return lines.reduce((sum, l) => sum + Math.round(l * 100) / 100, 0)'],
+    ['+', '', 5, '  const total = lines.reduce((sum, l) => sum + l, 0)'],
+    ['+', '', 6, '  return Math.round(total * 100) / 100'],
+    [' ', 6, 7, '}'],
+  ];
+  if (id === 'refunds.test.ts') return [
+    ['h', '', '', '@@ -4,3 +4,' + (late ? 19 : 11) + ' @@'],
+    [' ', 4, 4, "test('one line refunds itself', () => {"],
+    [' ', 5, 5, '  expect(refundTotal([4.99])).toBe(4.99)'],
+    [' ', 6, 6, '})'],
+    ['+', '', 7, ''],
+    ['+', '', 8, "test('rounds the total once, not each line', () => {"],
+    ['+', '', 9, '  expect(refundTotal([0.005, 0.005, 0.005])).toBe(0.02)'],
+    ['+', '', 10, '})'],
+    ...(late ? [['+', '', 11, ''], ['+', '', 12, "test('a refund rounds like its charge', () => {"], ['+', '', 13, '  expect(refundTotal([-0.005, -0.005, -0.005])).toBe(-0.02)'], ['+', '', 14, '  expect(refundTotal([-0.015])).toBe(-0.02)'], ['+', '', 15, '})']] : []),
+  ];
+  return [
+    ['h', '', '', '@@ -0,0 +1,9 @@'],
+    ['+', '', 1, '// Half to even: the ledger\'s rule (src/ledger/round.ts).'],
+    ['+', '', 2, 'export function roundHalfEven(x: number, places: number): number {'],
+    ['+', '', 3, '  const f = 10 ** places, n = x * f, r = Math.round(n)'],
+    ['+', '', 4, '  const half = Math.abs(n % 1) === 0.5'],
+    ['+', '', 5, '  return (half && r % 2 !== 0 ? r - Math.sign(n) : r) / f'],
+    ['+', '', 6, '}'],
+  ];
+}
+
+/* the notes on lines, as they stand at this moment (a note follows its lines when the code moves) */
+function notes() {
+  const p = P(), late = p >= 5, out = [];
+  if (p >= 2) {
+    out.push({ id: 'A', file: 'refunds.ts', from: late ? 7 : 6, to: late ? 7 : 6, by: 'reviewer', at: '10:09',
+      text: 'Math.round rounds half up, towards +∞: −0.005 becomes −0.00 but 0.005 becomes 0.01. A refund and its charge would round differently.',
+      replies: late ? [{ by: 'fixer', at: '10:41', text: 'Agreed. It now rounds half to even, which is the same both ways: −0.005 and 0.005 both go to 0.00.', fixed: '7c1e2a4' }] : [],
+      resolvedBy: p >= 6 ? 'reviewer' : null, moved: late });
+    out.push({ id: 'B', file: 'refunds.test.ts', from: 9, to: 9, by: 'reviewer', at: '10:09', nit: 1,
+      text: 'Worth a negative case too, so a refund is checked against its charge.',
+      replies: late ? [{ by: 'fixer', at: '10:41', text: 'Added "a refund rounds like its charge", with −0.005 and −0.015.', fixed: '7c1e2a4' }] : [],
+      resolvedBy: p >= 6 ? 'reviewer' : null });
+  }
+  if (p >= 4) out.push({ id: 'C', file: 'refunds.ts', from: late ? 6 : 5, to: late ? 7 : 6, by: 'sam', at: '10:31',
+    text: 'Finance rounds half to even everywhere; the ledger does. Use the same rule here, or a refund won\'t match its ledger entry (the failing check is this).',
+    replies: late ? [{ by: 'fixer', at: '10:41', text: 'Switched to roundHalfEven in a new src/payments/rounding.ts, the ledger\'s rule. ledger.test.ts passes now.', fixed: '7c1e2a4' }] : [],
+    resolvedBy: p >= 6 ? 'sam' : null, moved: late });
+  for (const n of out) if (S.resolved[n.id] !== undefined) n.resolvedBy = S.resolved[n.id];
+  return out.concat(S.userNotes.filter(n => n.phase === p));
+}
+const openNotes = () => notes().filter(n => !n.resolvedBy).length;
+
+/* ---------- the shell ---------- */
+function rail() {
+  return `<nav class="rail" aria-label="Servers"><span class="logo">W</span>
+    <button class="ri on" aria-label="Lumen Labs" title="Lumen Labs">${ic('server')}</button>
+    <button class="ri" data-go="search" aria-label="Search" title="Search (Ctrl+K)">${ic('search')}</button>
+    <span class="grow"></span><button class="ri" aria-label="Settings" title="Settings">${ic('cog')}</button></nav>`;
+}
+function threadSlot() {
+  const p = P();
+  if (p >= 7) return '<span class="slot"></span>';
+  if (p === 5) return '<span class="slot" title="fixer is working"><span class="glyph"><i></i><i></i><i></i><i></i></span></span>';
+  return '<span class="slot" title="Waiting for Sam\'s review"><span class="ring"></span></span>';
+}
+function side() {
+  const v = S.view, rev = P() <= 5 && S.me === 'sam' ? 1 : 0;
+  return `<aside class="side" aria-label="Channels"><div class="ws">Lumen Labs</div><div class="scroll">
+    <button class="chan ${v === 'reviews' ? 'open' : ''}" data-go="changes" data-filter="mine">${ic('at', 'sm')}<span class="n">Reviews for you</span>${rev ? '<span class="count">1</span>' : '<span class="num"></span>'}</button>
+    <button class="chan">${ic('msg', 'sm')}<span class="n">All threads</span></button>
+    <div class="proj">${ic('folder', 'xs')}Checkout<span class="acts"><button data-go="rules" aria-label="Checkout's settings" title="Project settings">${ic('cog', 'xs')}</button></span></div>
+    <button class="chan ${v === 'thread' ? '' : ''} unread" data-go="thread">${ic('hash', 'sm')}<span class="n">checkout-app</span></button>
+    <button class="chan tr ${v === 'thread' ? 'open' : ''}" data-go="thread">${threadSlot()}<span class="n">Refunds round each line</span></button>
+    <button class="chan tr" data-toast="CR 17's thread: Rosa's own change, opened from her laptop.">${P() >= 7 ? '<span class="slot"></span>' : '<span class="slot"><span class="bdot"></span></span>'}<span class="n">Cart shows tax per line</span></button>
+    <button class="chan">${ic('hash', 'sm')}<span class="n">payments</span></button>
+    <button class="chan ${v === 'changes' ? 'open' : ''}" data-go="changes">${ic('pr', 'sm')}<span class="n">Changes</span><span class="num">${P() >= 7 ? 3 : 4} open</span></button>
+    <div class="proj">${ic('folder', 'xs')}Server-wide</div>
+    <button class="chan">${ic('hash', 'sm')}<span class="n">general</span></button>
+    <button class="chan">${ic('hash', 'sm')}<span class="n">deploys</span></button>
+  </div><div class="me">${av(S.me, 'sm')}<div><div>${M[S.me].n}</div><div class="sub">${S.me === 'sam' ? 'code owner, src/payments' : S.me === 'alex' ? 'admin' : S.me === 'rosa' ? 'lead, Checkout' : 'not in Checkout'}</div></div></div></aside>`;
+}
+
+/* ---------- the thread ---------- */
+function crCard() {
+  const p = P(), [a, d] = tot(), r = reqs();
+  const merged = p >= 7;
+  return `<div class="crcard ${merged ? 'merged' : ''}" data-testid="cr-card">
+    <div class="top">${ic('pr', 'sm')}<span class="kind">Change request</span><span class="mono" style="font-size:12px">${crName()}</span>${crPill()}${gh() ? `<span class="ext" style="margin-left:auto">${ic('extl', 'xs')}on GitHub</span>` : ''}</div>
+    <div class="ttl">Refunds round the total once</div>
+    <div class="meta"><span class="mono">cowork/t-412</span>→<span class="mono">main</span><span>·</span><span>${files().length} files <span class="add">+${a}</span> <span class="del">−${d}</span></span><span>·</span><span>by fixer for Rosa</span></div>
+    ${merged ? `<div class="meta">${st('ok')}<span>${gh() ? 'Merged on GitHub by CoWork\'s app, for Rosa' : 'Merged into main by the merge queue, for Rosa'} · <span class="mono">4f2c9e1</span> · 10:58</span></div>`
+      : `<div class="reqs">${r.slice(0, 3).map(x => `<span class="req">${st(x.s)}${esc(x.t)}</span>`).join('')}</div>`}
+    <div class="acts"><button class="btn" data-pane="cv" data-tab="overview">Open</button>${merged ? '' : `<button class="btn ${p === 6 ? 'primary' : ''}" data-act="merge" ${p === 6 && S.me !== 'priya' ? '' : 'disabled'} title="${p === 6 ? '' : 'Waits until every rule on main is met'}">${ic('merge', 'sm')}Merge when ready</button>`}</div>
+  </div>`;
+}
+function thread() {
+  const p = P(), [a, d] = tot();
+  let h = `<div class="post">${av('rosa')}<div><div class="who"><b>Rosa</b><span class="tm">10:02</span></div>
+      <p><span class="mention">@fixer</span> refunds round each line before adding them up, so a three-line refund can be a penny off its charge. Round the total once.</p></div></div>
+    <div class="post">${av('fixer')}<div><div class="who"><b>fixer</b><span class="chip-ag">agent</span><span class="tm">10:06</span></div>
+      <div class="tool">${ic('server', 'xs')}Sandbox ready on pool-01 · 1.4 s</div>
+      <div class="tool">${ic('term', 'xs')}Read 4 files, edited 2, ran <span class="mono">bun test</span> · 3 min 12 s</div>
+      <p>Done: <code>refundTotal</code> now adds the lines first and rounds once, with a test for three lines of 0.005. I've opened a change request for it.</p></div></div>
+    ${crCard()}`;
+  if (p >= 2) h += `<div class="post">${av('reviewer')}<div><div class="who"><b>reviewer</b><span class="chip-ag">agent</span><span class="tm">10:09</span></div>
+      <div class="tool">${ic('eye', 'xs')}Reviewed ${crName()} · read 2 files and the ledger · 48 s</div>
+      <p>Two notes on lines: a half-penny refund rounds differently from its charge, and a negative test case would show it. Comments only; Sam's review is the one main needs.</p></div></div>`;
+  if (p >= 3) h += `<div class="act">${p >= 6 ? st('ok') : st('bad')}<span>Checks on <span class="mono">2b9d41e</span>: lint and types passed, <b class="bad-t">tests failed</b> (ledger.test.ts)</span></div>`;
+  if (p >= 4) h += `<div class="act">${av('sam', 'xs')}<span><b>Sam</b> asked for changes · 1 note on <span class="mono">src/payments/refunds.ts</span> · 10:31</span></div>`;
+  if (p >= 5) h += `<div class="post">${av('fixer')}<div><div class="who"><b>fixer</b><span class="chip-ag">agent</span><span class="tm">10:41</span></div>
+      <div class="tool">${ic('msg', 'xs')}Read 3 notes, edited 3 files, ran <span class="mono">bun test</span> · 1 min 40 s</div>
+      <p>Answered all three notes. Refunds now round half to even, the ledger's rule, from a new <code>rounding.ts</code>, and ledger.test.ts passes. Pushed <code>7c1e2a4</code>.</p></div></div>`;
+  if (p >= 6) h += `<div class="act">${st('ok')}<span>Checks on <span class="mono">7c1e2a4</span>: all 3 passed</span></div>
+      <div class="act">${av('reviewer', 'xs')}<span><b>reviewer</b> resolved its 2 notes</span></div>
+      <div class="act">${av('sam', 'xs')}<span><b>Sam</b> resolved 1 note and <b class="ok-t">approved</b> · code owner of src/payments · 10:52</span></div>`;
+  if (p >= 7) h += `<div class="act">${av('rosa', 'xs')}<span><b>Rosa</b> pressed Merge when ready · 10:53</span></div>
+      <div class="act">${ic('merge', 'sm')}<span>${gh() ? 'Merged on GitHub (PR #231) by CoWork\'s app, after CR 17' : 'The merge queue tested it on top of CR 17 and merged both into main'} · <span class="mono">4f2c9e1</span> · 10:58</span></div>
+      <div class="outcome"><div class="top"><span class="pill done">done</span><span class="ttl">Refunds round the total once</span></div><p>Merged into main as <span class="mono">4f2c9e1</span> (${crName()}). Refunds round half to even, once, like the ledger. <button class="ext" style="display:inline">Reopen</button></p></div>`;
+  const under = p >= 7 ? `${av('fixer', 'xs')}<span class="mono">fixer</span> · team agent · done · sandbox kept 7 days`
+    : p === 5 ? `${av('fixer', 'xs')}<span class="mono">fixer</span> · team agent · on pool-01 · 61k tokens · answered, waiting for Sam`
+    : `${av('fixer', 'xs')}<span class="mono">fixer</span> · team agent · sandbox suspended on pool-01 · <span class="wait-t">waiting for ${p >= 4 ? 'its next turn' : 'Sam\'s review'}</span>`;
+  return `<main class="page"><div class="hdr"><button class="hb phoneonly" aria-label="Menu" title="Menu">${ic('menu')}</button><span class="t"><span class="from dk">#checkout-app ›</span><span class="tt">Refunds round each line</span></span>
+      <span class="sp"></span><button class="hb dk" title="Branch">${ic('branch', 'sm')}<span class="mono">cowork/t-412</span></button><button class="hb ${S.pane === 'cv' ? 'on' : ''}" data-pane="cv" title="Open the change request">${ic('pr', 'sm')}<span>${p >= 7 ? 'merged' : 'CR 18'}</span></button><button class="hb dk" aria-label="Hide the canvas" title="Canvas">${ic('panel', 'sm')}</button></div>
+    ${panes()}
+    <div class="feed">${h}</div>
+    <div class="composer">${p >= 7 ? 'Reply to reopen…' : 'Reply…'}<span class="send">↑</span></div><div class="under">${under}</div></main>`;
+}
+function panes() {
+  return `<div class="panes"><span class="seg" role="group" aria-label="Show"><button data-pane="thread" aria-pressed="${S.pane === 'thread'}">Thread</button><button data-pane="cv" aria-pressed="${S.pane === 'cv'}">${crName()}</button></span></div>`;
+}
+
+/* ---------- the change request canvas ---------- */
+function canvas() {
+  const p = P(), [a, d] = tot();
+  const failing = p === 3 || p === 4;
+  const tabs = [['overview', 'Overview', ''], ['files', 'Files', files().length], ['checks', 'Checks', failing ? '✕ 1' : p >= 6 ? '✓' : '…']];
+  let body = S.tab === 'files' ? filesTab() : S.tab === 'checks' ? checksTab() : overviewTab();
+  return `<section class="cv" aria-label="Change request">
+    <div class="hdr"><button class="hb phoneonly" data-pane="thread" aria-label="Back to the thread">${ic('back')}</button>${ic('pr')}<span class="kind dk">Change request</span><span class="tt" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${crName()} Refunds round the total once</span>${crPill()}
+      <span class="sp"></span><button class="hb dk" title="Versions: each push is one">${ic('commit', 'sm')}<span class="mono">${p >= 5 ? '7c1e2a4' : '2b9d41e'}</span></button><button class="hb dk" aria-label="Close the canvas" data-pane="thread">${ic('x', 'sm')}</button></div>
+    ${panes()}
+    <div class="cvtabs" role="tablist">${tabs.map(([k, l, c]) => `<button role="tab" aria-selected="${S.tab === k}" data-tab="${k}">${l}${c !== '' ? `<span class="cnt ${failing && k === 'checks' ? 'bad-t' : ''}">${c}</span>` : ''}</button>`).join('')}</div>
+    <div class="byline">${av('fixer', 'xs')}<span>by fixer for Rosa</span>·<span class="mono">cowork/t-412</span>→<span class="mono">main</span>·<span>${gh() ? `<span class="mono">${repo()}</span> on GitHub` : `<span class="mono">${repo()}</span> in CoWork`}</span>·<span class="add">+${a}</span><span class="del">−${d}</span></div>
+    <div class="cvbody" id="cvbody">${body}</div></section>`;
+}
+function overviewTab() {
+  const p = P(), r = reqs();
+  const rv = [
+    ['reviewer', 'reviewer', p >= 6 ? 'resolved its notes · comments only, doesn\'t count' : p >= 2 ? 'commented · 2 notes · doesn\'t count as an approval' : 'reviewing…', p >= 2 ? 'neutral' : 'q', p >= 2 ? 'commented' : 'reviewing'],
+    ['sam', 'Sam', 'code owner of src/payments/**', p >= 6 ? 'ok' : p >= 4 ? 'bad' : 'wait', p >= 6 ? 'approved' : p >= 4 ? 'changes asked' : 'asked to review'],
+  ];
+  let h = `<div class="sec">What and why <span class="muted" style="font-weight:400">· written by fixer</span></div>
+    <div class="desc"><p><b>What:</b> <code>refundTotal</code> adds a refund's lines first and rounds once${p >= 5 ? ', half to even, with the ledger\'s rule (<code>rounding.ts</code>)' : ''}.</p>
+    <p><b>Why:</b> Rosa's report in #checkout-app: a three-line refund could be a penny off its charge.</p>
+    <p><b>Checked:</b> <code>bun test</code>, ${p >= 5 ? 'three' : 'one'} new ${p >= 5 ? 'cases' : 'case'}. <b>Not done:</b> refunds already issued aren't recalculated.</p></div>`;
+  if (p >= 7) {
+    h += `<div class="sec">Merge queue for main</div><div class="box queue">
+      <div class="row"><span class="num">1</span>${st('ok')}<div class="w">CR 17 Cart shows tax per line<div class="s">Rosa · merged 10:57 · <span class="mono">a81f0c3</span></div></div></div>
+      <div class="row"><span class="num">2</span>${st('ok')}<div class="w">CR 18 Refunds round the total once<div class="s">fixer for Rosa · tested on top of CR 17 · merged 10:58 · <span class="mono">4f2c9e1</span></div></div></div>
+      <div class="foot">${gh() ? 'On GitHub, CoWork merges through the pull request, so GitHub\'s own rules still apply.' : 'Both went in as one tested batch; nothing was merged untested on top of the other.'}</div></div>`;
+  } else {
+    h += `<div class="sec">Before it can merge into main</div><div class="box" data-testid="requirements">${r.map(x => `<div class="row">${st(x.s)}<div class="w">${esc(x.t)}<div class="s">${esc(x.sub)}</div></div></div>`).join('')}
+      <div class="foot"><button class="btn ${p === 6 ? 'primary' : ''}" data-act="merge" ${p === 6 && S.me !== 'priya' ? '' : 'disabled'}>${ic('merge', 'sm')}Merge when ready</button><span>${p === 6 ? 'Joins the merge queue: 1 ahead (CR 17).' : 'Lights up once every rule is met. fixer can\'t merge; it can ask Rosa to.'}</span></div></div>`;
+  }
+  h += `<div class="sec">Reviewers <span class="muted" style="font-weight:400">· from CODEOWNERS and the project's first review</span></div>
+    ${rv.map(([k, n, s, pc, pl]) => `<div class="rv">${av(k, 'sm')}<div class="w">${n}${M[k].agent ? ' <span class="chip-ag">agent</span>' : ''}<div class="s">${s}</div></div><span class="pill ${pc}">${pl}</span></div>`).join('')}
+    <div class="rv">${av('alex', 'sm')}<div class="w">Alex<div class="s">also a code owner of src/payments/** · not asked</div></div><button class="btn ghost" data-toast="Rosa asked Alex too. Either code owner's approval is enough.">Ask</button></div>`;
+  return h;
+}
+function filesTab() {
+  const p = P(), fl = files(), f = fl.find(x => x.id === S.file) || fl[0];
+  const ns = notes().filter(n => n.file === f.id);
+  const pend = S.userNotes.filter(n => n.phase === p && n.pending).length;
+  let h = '';
+  if (S.me === 'sam' && p >= 4 && p <= 5) h += `<div class="reviewbar" data-testid="reviewbar"><span class="w">${p === 4 ? `<b>Your review</b> · 1 note${pend ? ` + ${pend} not sent yet` : ''}` : `<b>fixer answered your note</b> · 1 commit since your review`}</span>
+      <button class="btn" data-act="finish" data-how="comment">Comment</button><button class="btn" data-act="finish" data-how="changes">Ask for changes</button><button class="btn primary" data-act="approve">${ic('check', 'sm')}Approve</button></div>`;
+  h += `<div class="files" role="group" aria-label="Files">${fl.map(x => `<button data-file="${x.id}" aria-pressed="${x.id === f.id}">${ic('file', 'xs')}<span class="p">${x.p.split('/').pop()}</span><span class="add">+${x.a}</span>${x.d ? `<span class="del">−${x.d}</span>` : ''}${x.isNew ? '<span class="muted">new</span>' : ''}${notes().filter(n => n.file === x.id && !n.resolvedBy).length ? `<span class="wait-t">${ic('msg', 'xs')}${notes().filter(n => n.file === x.id && !n.resolvedBy).length}</span>` : ''}</button>`).join('')}</div>`;
+  if (p >= 5) h += `<div class="since">${ic('commit', 'xs')} Showing all changes. <span class="mono">7c1e2a4</span> by fixer since Sam's review: 3 files.</div>`;
+  h += `<div class="diff"><div class="fh">${ic('file', 'xs')}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${f.p}</span><span class="add">+${f.a}</span><span class="del">${f.d ? '−' + f.d : ''}</span></div>`;
+  for (const [k, o, n, s] of diffRows(f.id)) {
+    const sel = S.sel && S.sel.file === f.id && n !== '' && n >= S.sel.from && n <= S.sel.to;
+    if (k === 'h') { h += `<div class="dl hunk"><span class="o"></span><span class="nn"></span><span class="k"></span><span class="c">${s}</span></div>`; continue; }
+    h += `<div class="dl ${k === '+' ? 'add' : k === '-' ? 'del' : ''} ${sel ? 'sel' : ''}"><span class="o">${o}</span><span class="nn" ${n !== '' ? `data-line="${n}" role="button" tabindex="0" aria-label="Note line ${n}" title="Click to note line ${n}; shift-click to pick several"` : ''}>${n}</span><span class="k">${k === ' ' ? '' : k === '-' ? '−' : '+'}</span><span class="c">${kw(s) || ' '}</span></div>`;
+    if (n !== '') {
+      for (const nt of ns.filter(x => x.to === n)) h += noteHtml(nt);
+      if (S.sel && S.sel.file === f.id && S.sel.to === n) h += `<div class="notebox"><textarea id="draft" aria-label="Your note" placeholder="Note lines ${S.sel.from}${S.sel.to !== S.sel.from ? '–' + S.sel.to : ''}… fixer answers it in its harness session.">${esc(S.draft)}</textarea>
+        <div class="r"><span class="h">As ${M[S.me].n}. Goes to fixer with the lines it's on.</span><button class="btn ghost" data-act="cancel">Cancel</button><button class="btn primary" data-act="addnote">Add note</button></div></div>`;
+    }
+  }
+  h += `</div>`;
+  if (!S.sel && p < 7) h += `<div class="hint">${ic('msg', 'xs')}Click a line number to write a note on it; shift-click picks several lines.</div>`;
+  return h;
+}
+function noteHtml(n) {
+  const resolved = !!n.resolvedBy;
+  const range = n.from === n.to ? `line ${n.to}` : `lines ${n.from}–${n.to}`;
+  const canResolve = !resolved && (S.me === n.by || !M[S.me].agent) && !n.pending;
+  if (resolved && !S.open?.startsWith?.('note:' + n.id)) {
+    return `<div class="note resolved"><div class="resl">${st('ok')}<span><b style="font-weight:500;color:var(--text)">${M[n.by].n}</b>'s note on ${range} · resolved by ${M[n.resolvedBy].n}</span><button class="ext" style="margin-left:auto" data-open="note:${n.id}">Show</button></div></div>`;
+  }
+  return `<div class="note" data-testid="note">
+    <div class="nh"><span class="on">${range}${n.moved ? ' · followed the code from 2b9d41e' : ''}</span>${n.nit ? '<span class="pill neutral">nit</span>' : ''}${n.pending ? '<span class="pend">not sent yet</span>' : ''}</div>
+    ${[{ by: n.by, at: n.at, text: n.text }, ...n.replies].map(m => `<div class="msg">${av(m.by, 'sm')}<div><div class="who"><b>${M[m.by].n}</b>${M[m.by].agent ? '<span class="chip-ag">agent</span>' : ''}<span class="tm">${m.at}</span>${m.fixed ? `<span class="fixed">${ic('commit', 'xs')}fixed in ${m.fixed}</span>` : ''}</div><p>${esc(m.text)}</p></div></div>`).join('')}
+    ${n.thinking ? `<div class="msg">${av('fixer', 'sm')}<div><div class="who"><b>fixer</b><span class="chip-ag">agent</span></div><p class="muted"><span class="glyph"><i></i><i></i><i></i><i></i></span> answering in its harness session…</p></div></div>` : ''}
+    <div class="nf">${resolved ? `${st('ok')} resolved by ${M[n.resolvedBy].n}` : n.pending ? 'Sent to fixer when you finish your review.' : n.replies.length ? 'Answered. Whoever wrote it, or a person, resolves it.' : n.by === 'reviewer' || n.by === 'sam' || !M[n.by].agent ? 'fixer will answer this in its harness session.' : ''}
+      ${canResolve ? `<button class="btn" style="margin-left:auto;height:24px" data-act="resolve" data-id="${n.id}">Resolve</button>` : ''}${resolved ? `<button class="ext" style="margin-left:auto" data-open="">Hide</button>` : ''}</div></div>`;
+}
+function checksTab() {
+  const p = P();
+  const state = p >= 6 ? ['ok', 'ok', 'ok'] : p === 5 || p <= 2 ? ['run', 'run', 'run'] : ['ok', 'ok', 'bad'];
+  const time = p >= 6 ? ['7 s', '19 s', '31 s'] : p === 5 || p <= 2 ? ['running', 'running', 'running'] : ['8 s', '21 s', '34 s'];
+  const rows = [['lint', 'bun run lint'], ['types', 'bun run typecheck'], ['tests', 'bun test']];
+  const log = p >= 6 ? `<span class="m">$ bun test</span>
+<span class="p">✓</span> one line refunds itself
+<span class="p">✓</span> rounds the total once, not each line
+<span class="p">✓</span> a refund rounds like its charge
+<span class="p">✓</span> ledger.test.ts › a refund matches its ledger entry
+<span class="p">14 pass</span>, 0 fail · 31 s` : `<span class="m">$ bun test</span>
+<span class="p">✓</span> one line refunds itself
+<span class="p">✓</span> rounds the total once, not each line
+<span class="f">✗ ledger.test.ts › a refund matches its ledger entry</span>
+    expected refundTotal([2.345]) to be 2.34
+    received 2.35
+      at src/ledger/ledger.test.ts:41
+<span class="p">12 pass</span>, <span class="f">1 fail</span> · 34 s`;
+  let h = `<div class="sec">On <span class="mono" style="color:var(--text)">${p >= 5 ? '7c1e2a4' : '2b9d41e'}</span>${p === 5 ? ' · started 10:41 when fixer pushed' : ''}</div><div class="box">`;
+  rows.forEach(([n, c], i) => {
+    const open = S.open === n;
+    h += `<div class="check"><button data-open="${open ? '' : n}" aria-expanded="${open}">${st(state[i])}<span class="nm">${n}</span><span class="cmd">${c}</span><span class="tm">${time[i]}</span>${ic('chev', 'xs')}</button>
+      ${open ? `<div class="log">${n === 'tests' ? (p === 5 || p <= 2 ? '<span class="m">$ bun test\nrunning… 9 of 14</span>' : log) : `<span class="m">$ ${c}</span>\n${state[i] === 'run' ? '<span class="m">running…</span>' : '<span class="p">✓ no problems</span>'}`}</div>` : ''}</div>`;
+  });
+  if (gh()) h += `<div class="check"><button data-toast="Reported by GitHub Actions on the pull request; CoWork shows it, GitHub runs it.">${st(p === 5 || p <= 2 ? 'run' : 'ok')}<span class="nm">build</span><span class="cmd">GitHub Actions · from GitHub</span><span class="tm">${p === 5 || p <= 2 ? 'running' : '1 min 2 s'}</span>${ic('chev', 'xs')}</button></div>`;
+  h += `</div><div class="where">${ic('shield', 'xs')}<span>Ran in a check sandbox on pool-01, from <span class="mono">cowork-sandbox-checks</span>, with the project's network list and no secrets. Which checks, and their commands, come from <span class="mono">.cowork/checks.yml</span> in the change.</span></div>`;
+  if (p === 3 || p === 4) h += `<div class="where">${ic('msg', 'xs')}<span>fixer sees this failure too: it reaches its harness session when the checks finish, like a note.</span></div>`;
+  return h;
+}
+
+/* ---------- the project's changes ---------- */
+function changesPage() {
+  const p = P(), mine = S.filter === 'mine';
+  const open = [
+    { n: 21, t: 'Show a refund\'s ledger entry on the order page', by: 'fixer', for: 'Sam', ck: 'run', rv: 'reviewer is reviewing', pc: 'q', at: '10:59' },
+    { n: 20, t: 'Checkout survives a payment timeout', by: 'rosa', ck: 'ok', rv: 'waiting for Sam (away until Monday)', pc: 'wait', at: '09:12', mine: 1 },
+    { n: 19, t: 'Upgrade the payment SDK to 7.2', by: 'researcher', for: 'Alex', ck: 'bad', rv: 'conflicts with main', pc: 'bad', at: 'yesterday', draft: 1 },
+  ];
+  if (p < 7) open.unshift({ n: 18, t: 'Refunds round the total once', by: 'fixer', for: 'Rosa', ck: p >= 6 ? 'ok' : p === 5 ? 'run' : p >= 3 ? 'bad' : 'run', rv: p >= 6 ? 'approved' : p >= 4 ? 'changes asked' : 'waiting for Sam', pc: p >= 6 ? 'ok' : 'wait', at: '10:41', mine: 1, go: 1 });
+  const merged = [
+    { n: 18, t: 'Refunds round the total once', by: 'fixer', for: 'Rosa', ck: 'ok', rv: 'merged · 4f2c9e1', pc: 'done', at: '10:58', go: 1 },
+    { n: 17, t: 'Cart shows tax per line', by: 'rosa', ck: 'ok', rv: 'merged · a81f0c3', pc: 'done', at: '10:57' },
+  ];
+  const list = S.filter === 'merged' ? (p >= 7 ? merged : merged.slice(1)) : S.filter === 'closed' ? [] : mine ? open.filter(x => x.mine) : open;
+  const row = x => `<button class="crrow" ${x.go ? 'data-go="thread"' : `data-toast="CR ${x.n} opens its thread, with the change request beside it."`}><span class="ico">${ic(x.pc === 'done' ? 'merge' : 'pr', 'sm')}</span>
+      <div><div class="l1"><b>${esc(x.t)}</b>${x.draft ? '<span class="pill neutral">draft</span>' : ''}</div>
+      <div class="l2"><span class="mono">CR ${x.n}</span>${gh() ? `<span class="mono">PR #${213 + x.n}</span>` : ''}<span>·</span>${av(x.by, 'xs')}<span>${M[x.by].n}${x.for ? ' for ' + x.for : ''}</span>${M[x.by].agent ? '<span class="chip-ag">agent</span>' : '<span>from a laptop</span>'}<span>·</span><span>${x.at}</span></div></div>
+      <div class="r"><span class="pill ${x.pc}">${x.rv}</span><span style="display:inline-flex;gap:5px;align-items:center">${st(x.ck)}checks</span></div></button>`;
+  return `<main class="page"><div class="hdr"><button class="hb phoneonly" aria-label="Menu">${ic('menu')}</button><span class="t">${ic('pr')}<span class="tt">${mine ? 'Reviews for you' : 'Changes'}</span><span class="from">${mine ? '· every project' : '· Checkout'}</span></span><span class="sp"></span><button class="hb dk" data-go="rules">${ic('cog', 'sm')}Rules</button></div>
+    <div class="pagebody"><div class="filters">
+      <button class="fchip" data-filter="open" aria-pressed="${S.filter === 'open'}">Open <span class="cnt">${open.length}</span></button>
+      <button class="fchip" data-filter="mine" aria-pressed="${mine}">${S.me === 'rosa' ? 'Yours and for you' : 'For you'} <span class="cnt">${open.filter(x => x.mine).length}</span></button>
+      <button class="fchip" data-filter="merged" aria-pressed="${S.filter === 'merged'}">Merged</button>
+      <button class="fchip" data-filter="closed" aria-pressed="${S.filter === 'closed'}">Closed</button></div>
+      ${gh() ? `<div class="banner">${ic('git', 'sm')}<span>Checkout's repositories are on GitHub. Each change request has a pull request there too; pull requests people open on GitHub show here once the sync is on (a later slice).</span></div>` : ''}
+      <div class="box">${list.length ? list.map(row).join('') : `<div style="padding:28px 16px;text-align:center"><div style="font-weight:600">No closed change requests yet</div><div class="muted" style="font-size:13px">A change request closed without merging stays here, with its thread.</div></div>`}</div>
+      <div class="where">${ic('eye', 'xs')}<span>You see the change requests of projects you're in. An agent sees the ones in its project, through <span class="mono">cowork_changes</span>.</span></div></div></main>`;
+}
+
+/* ---------- main's rules ---------- */
+function rulesPage() {
+  const R = S.rules, sw = (k, dis) => `<button class="sw" role="switch" aria-checked="${R[k]}" data-rule="${k}" ${dis ? 'disabled' : ''} aria-label="${k}"></button>`;
+  return `<main class="page"><div class="hdr"><button class="hb phoneonly" aria-label="Menu">${ic('menu')}</button><span class="t">${ic('cog')}<span class="tt">Checkout</span><span class="from">· settings · Changes</span></span></div>
+  <div class="pagebody">
+    ${gh() ? `<div class="banner">${ic('git', 'sm')}<span><span class="mono">lumen-labs/checkout-app</span> is on GitHub. CoWork merges through its pull request, so GitHub's branch protection applies as well as these rules. Keep them the same, or let one be stricter.</span></div>` : ''}
+    <div class="card2"><div class="ch"><h3>${ic('branch', 'sm')}<span class="mono">main</span> in ${gh() ? 'lumen-labs' : 'lumen'}/checkout-app</h3><p>What a change request needs before it merges into main. Nothing reaches main any other way.</p></div><div class="cb">
+      <div class="setrow"><div class="w">Approvals<div class="s">1, from a code owner where one owns the files. Only people approve.</div></div><span class="pill neutral">1 · code owners</span></div>
+      <div class="setrow"><div class="w">An agent's review counts as an approval<div class="s">Off: reviewer's notes still have to be resolved, but only a person says yes.</div></div>${sw('agentsApprove')}</div>
+      <div class="setrow"><div class="w">Checks that must pass<div class="chips"><span>lint</span><span>types</span><span>tests</span>${gh() ? '<span>build (GitHub Actions)</span>' : ''}</div></div><button class="btn">Change</button></div>
+      <div class="setrow"><div class="w">Every note resolved<div class="s">By whoever wrote it, or a person.</div></div>${sw('threads')}</div>
+      <div class="setrow"><div class="w">A new push dismisses approvals<div class="s">Unless it only merges main in.</div></div>${sw('stale')}</div>
+      <div class="setrow"><div class="w">Merge through the merge queue<div class="s">Tests each change on top of the ones ahead of it, then merges them in order.</div></div>${sw('queue')}</div>
+      <div class="setrow"><div class="w">Agents may merge<div class="s">${R.agentsMerge ? 'An agent may ask to merge: whoever answers for it gets an ask, and Allow merges.' : 'Off: only a lead or contributor presses Merge. An agent can say it\'s ready; it can\'t merge.'}</div></div>${sw('agentsMerge')}</div>
+    </div></div>
+    <div class="card2"><div class="ch"><h3>${ic('users', 'sm')}Code owners</h3><p>From <span class="mono">CODEOWNERS</span> in the repository, on main. Owners are people; an agent can't own code.</p></div><div class="cb owners">
+      <div class="o"><span class="mono">src/payments/**</span><span class="avs">${av('sam', 'xs')}Sam ${av('alex', 'xs')}Alex</span></div>
+      <div class="o"><span class="mono">web/**</span><span class="avs">${av('rosa', 'xs')}Rosa</span></div>
+      <div class="o"><span class="mono">.cowork/**</span><span class="avs">${av('alex', 'xs')}Alex</span></div>
+      <div class="o"><span class="muted" style="font-size:12.5px">A change to .cowork/checks.yml needs Alex: it decides what runs on every change.</span><span></span></div>
+    </div></div>
+    <div class="card2"><div class="ch"><h3>${ic('eye', 'sm')}First review by an agent</h3><p>Before people look, an agent reviews every change request in this project and leaves notes.</p></div><div class="cb">
+      <div class="setrow"><div class="w">reviewer reviews first ${av('reviewer', 'xs')}<div class="s">Team agent. Reads with the project's review guide (<span class="mono">docs/review.md</span>), in a sandbox of its own, read-only: it can't push to the branch it reviews.</div></div>${sw('firstReview')}</div>
+      <div class="setrow"><div class="w">Notes go to the agent that made the change<div class="s">As a message in its harness session, with who wrote it and the lines. After 3 turns between agents without a person, it stops and waits.</div></div><span class="pill ok">always</span></div>
+    </div></div>
+    <div class="card2"><div class="ch"><h3>${ic('term', 'sm')}Checks</h3><p>From <span class="mono">.cowork/checks.yml</span>. Each runs in a check sandbox on a pool: the project's network list, no secrets, 10 minutes at most.</p></div><div class="cb">
+      <div class="setrow"><div class="w">lint<div class="s mono">bun run lint</div></div><span class="pill neutral">required</span></div>
+      <div class="setrow"><div class="w">types<div class="s mono">bun run typecheck</div></div><span class="pill neutral">required</span></div>
+      <div class="setrow"><div class="w">tests<div class="s mono">bun test</div></div><span class="pill neutral">required</span></div>
+    </div></div>
+  </div></main>`;
+}
+
+/* ---------- code search ---------- */
+function searchPage() {
+  const tab = S.search;
+  const hits = `<div class="repohead">${ic('git', 'xs')}<span class="mono">${repo()}</span> · 5 results</div>
+    <div class="hit"><div class="hh">${ic('file', 'xs')}<span class="mono">src/payments/refunds.ts</span><span class="pill open">definition</span></div><div class="hl"><span class="o">5</span><span class="c"><span class="kw">export function</span> <mark>refundTotal</mark>(lines: Money[]): Money {</span></div></div>
+    <div class="hit"><div class="hh">${ic('file', 'xs')}<span class="mono">src/payments/refunds.test.ts</span><span class="muted">3 lines</span></div><div class="hl"><span class="o">9</span><span class="c">  expect(<mark>refundTotal</mark>([0.005, 0.005, 0.005])).toBe(0.02)</span><span class="o">13</span><span class="c">  expect(<mark>refundTotal</mark>([-0.005, -0.005, -0.005])).toBe(-0.02)</span></div></div>
+    <div class="hit"><div class="hh">${ic('file', 'xs')}<span class="mono">src/orders/OrderRefund.vue</span></div><div class="hl"><span class="o">22</span><span class="c">const total = computed(() =&gt; <mark>refundTotal</mark>(props.lines))</span></div></div>
+    <div class="repohead">${ic('git', 'xs')}<span class="mono">lumen/payments-lib</span> · 2 results</div>
+    <div class="hit"><div class="hh">${ic('file', 'xs')}<span class="mono">src/ledger/ledger.test.ts</span></div><div class="hl"><span class="o">41</span><span class="c">  expect(<mark>refundTotal</mark>([2.345])).toBe(2.34)</span></div></div>
+    <div class="where">${ic('lock', 'xs')}<span>Searched the 4 repositories of the projects you're in (Checkout, Payments). Repositories you can't reach aren't searched, and aren't counted. Index updated 2 min ago, on main and open change requests.</span></div>
+    <div class="sec">Agents search the same way</div>
+    <div class="post" style="padding:4px 0">${av('fixer')}<div><div class="who"><b>fixer</b><span class="chip-ag">agent</span><span class="tm">10:38</span></div><div class="tool">${ic('search', 'xs')}<span class="mono">cowork_search_code</span> <span class="mono">symbol:refundTotal</span> · 4 results in 2 repositories</div></div></div>`;
+  return `<main class="page"><div class="hdr"><button class="hb phoneonly" aria-label="Menu">${ic('menu')}</button><span class="t">${ic('search')}<span class="tt">Search</span></span></div>
+    <div class="pagebody"><label class="searchbox">${ic('search', 'sm')}<input value="${S.regex ? 'refundTotal\\(.*\\)' : 'symbol:refundTotal'}" aria-label="Search"><button class="fchip" data-act="regex" aria-pressed="${S.regex}" style="height:24px">.*</button></label>
+    <div class="filters"><button class="fchip" data-search="msgs" aria-pressed="${tab === 'msgs'}">Messages <span class="cnt">4</span></button><button class="fchip" data-search="threads" aria-pressed="${tab === 'threads'}">Threads <span class="cnt">2</span></button><button class="fchip" data-search="code" aria-pressed="${tab === 'code'}">Code <span class="cnt">7</span></button><span class="muted" style="font-size:12px">repo: path: lang: symbol:</span></div>
+    ${tab === 'code' ? hits : `<div class="box"><div style="padding:24px 16px;text-align:center" class="muted">Messages and threads search as today (outcomes first). This prototype is about the Code tab.</div></div>`}</div></main>`;
+}
+
+/* ---------- the awkward cases ---------- */
+function casesPage() {
+  const g = (h, to, shot) => `<div class="gcard"><h4>${h}</h4><p class="to">${to}</p>${shot}</div>`;
+  return `<main class="page"><div class="hdr"><span class="t">${ic('alert')}<span class="tt">When it's awkward</span></span></div><div class="pagebody"><div class="gallery">
+    ${g('Someone without access', 'Priya isn\'t in Checkout and opens a link to CR 18.', `<div class="shot"><div class="l">${ic('lock', 'sm')}<b>You can't see this change request</b></div><p>It's in a project you're not in. Rosa leads it and can add you.</p><div class="acts"><button class="btn primary" data-toast="Rosa gets a request: Priya wants to join Checkout.">Ask Rosa</button></div></div>`)}
+    ${g('A code owner is away', 'CR 20 waits for Sam, who is away until Monday.', `<div class="shot tint-wait"><div class="l"><span class="ring pulse"></span><b class="wait-t">Waiting for Sam</b><span class="muted">· 2 days</span></div><p>Alex also owns src/payments/** and can approve instead.</p><div class="acts"><button class="btn" data-toast="Alex is asked to review CR 20.">Ask Alex</button></div></div>`)}
+    ${g('Main moved underneath', 'CR 17 changed refunds.ts after fixer\'s branch started.', `<div class="shot tint-bad"><div class="l">${st('bad')}<b>Conflicts with main</b><span class="muted">· src/payments/refunds.ts</span></div><p>An agent's change: fixer is told, merges main in and answers in the thread. A person's: "Merge main in" or ask an agent.</p><div class="acts"><button class="btn" data-toast="The conflict goes to fixer's harness session as a message.">Ask fixer</button></div></div>`)}
+    ${g('Checks can\'t run', 'pool-01 has been offline for 4 minutes.', `<div class="shot tint-wait"><div class="l"><span class="ring"></span><b class="wait-t">Checks waiting for pool-01</b></div><p>They start when it's back, or on another pool with room. Merge waits too; nothing is skipped.</p></div>`)}
+    ${g('Too big to show', 'CR 22 upgrades the design system: 148 files.', `<div class="shot"><div class="l">${ic('file', 'sm')}<b>148 files · <span class="add">+12,410</span> <span class="del">−3,977</span></b></div><p>The list shows every file; open one to see its diff. reviewer reviews it in parts and says which files it skipped.</p></div>`)}
+    ${g('Two agents going round', 'reviewer and fixer disagreed about a name three times.', `<div class="shot tint-wait"><div class="l">${ic('alert', 'sm')}<b class="wait-t">Stopped after 3 agent turns</b></div><p>No person has replied since. Rosa: reply on the note or resolve it to go on.</p><div class="acts"><button class="btn" data-toast="Rosa resolves the note; fixer and reviewer stop.">Resolve the note</button></div></div>`)}
+    ${g('An agent asks to merge', 'Only if the lead turned "Agents may merge" on.', `<div class="shot tint-wait"><div class="l" style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase" ><span class="wait-t">fixer asks</span></div><p style="color:var(--text)"><b>Merge CR 18 into main</b> · every rule is met</p><div class="acts"><button class="btn primary" data-toast="Rosa allowed it: CR 18 joins the merge queue.">Allow</button><button class="btn">Deny</button></div><p>Rosa answers for fixer here; everyone else sees "fixer is waiting for Rosa".</p></div>`)}
+    ${g('No change requests yet', 'A new project, before any thread ends in a change.', `<div class="shot" style="text-align:center;padding:18px 10px">${ic('pr', 'lg')}<div style="font-weight:600;margin-top:4px">No change requests yet</div><p>They appear when a thread's work becomes a change, an agent's or a person's.</p></div>`)}
+  </div></div></main>`;
+}
+
+/* ---------- where git lives ---------- */
+function decidePage() {
+  const o = (k, title, rec, what, cost, mini) => `<button class="opt" data-opt="${k}" aria-pressed="${S.opt === k}"><h4>${title}${rec ? '<span class="rec">recommended</span>' : ''}</h4>
+    <div class="lbl">What you get</div><ul>${what.map(x => `<li>${x}</li>`).join('')}</ul><div class="lbl">What it costs</div><ul>${cost.map(x => `<li>${x}</li>`).join('')}</ul><div class="lbl">CR 18's card</div><div class="mini">${mini}</div></button>`;
+  return `<main class="page"><div class="hdr"><span class="t">${ic('git')}<span class="tt">Where repositories live</span><span class="from">· the open question</span></span></div><div class="pagebody">
+    <p class="muted" style="margin:0 0 12px;font-size:13px;max-width:820px">Today a project's repositories are on a connected git host (GitHub, through CoWork's app) and agents push through the git proxy. A change request needs somewhere to merge. Pick one; the Repository switch above shows A and B on every screen.</p>
+    <div class="opts">
+      ${o('cowork', 'A · CoWork hosts git', 0, ['Works with no outside git host, also with no internet', 'One permission model: the project\'s', 'Clone and push with your sign-in (a token), agents through the git proxy as now'], ['Storage, backups and repair of repositories become CoWork\'s', 'Moving a company off GitHub is a migration; most won\'t', 'Big: a git server in CoWork. Plain git (http-backend) gives only fetch and push behind CoWork\'s sign-in; a forge like Forgejo or Gitea would be a second app to run'], `<div class="l">${ic('pr', 'xs')}<b>CR 18</b><span class="pill done">merged</span></div><div class="muted">lumen/checkout-app in CoWork · merged by the queue</div>`)}
+      ${o('github', 'B · Always a connected git host', 0, ['Repositories stay where they are', 'Each change request is also the host\'s pull request; its CI shows as checks', 'GitHub\'s rules still apply when CoWork merges'], ['Relies on GitHub (or GitLab, Gitea): what the user asked not to', 'Needs the host\'s events (webhooks), which CoWork doesn\'t take today, and its rate limits', 'Each host kind needs its own mapping of reviews and merges'], `<div class="l">${ic('pr', 'xs')}<b>CR 18 · PR #231</b><span class="pill done">merged</span></div><div class="muted">lumen-labs/checkout-app on GitHub · merged through the pull request</div>`)}
+      ${o('both', 'C · Both, review always in CoWork', 1, ['A change request is always CoWork\'s: notes, checks, rules, queue', 'Where the repository lives is a git host kind: CoWork\'s own git is one more kind', 'Start on GitHub (built), add CoWork-hosted git later without changing reviews'], ['Two merge paths to keep right (CoWork\'s git, the host\'s pull request)', 'Reviews made on GitHub itself only come into CoWork with the sync (later)', 'Most of A\'s cost, just later'], `<div class="l">${ic('pr', 'xs')}<b>CR 18</b><span class="pill done">merged</span></div><div class="muted">in CoWork, or with PR #231 when the repository is on GitHub</div>`)}
+    </div>
+    <div class="sub2"><h3>With a connected host, what happens there?</h3>
+      <div class="r"><span class="k">1</span><div><b>CoWork opens the host's pull request too, and merges through it</b> <span class="pill ok">recommended</span><div class="s">The host's branch protection and CI still apply; its CI results show as checks. Needs the app's pull-request permission (today it has only contents).</div></div></div>
+      <div class="r"><span class="k">2</span><div><b>CoWork merges into main itself, with a push</b><div class="s">No pull request on the host. Simple, but goes around the host's own rules, and needs push rights to main.</div></div></div>
+      <div class="r"><span class="k">3</span><div><b>Two-way: reviews on the host come into CoWork as notes</b><div class="s">The "threads that sync with other tools" idea. Later: outside authors aren't members and can't answer an agent's ask.</div></div></div>
+    </div></div></main>`;
+}
+
+/* ---------- render ---------- */
+function render() {
+  document.documentElement.dataset.theme = S.theme;
+  document.body.classList.toggle('phone', S.size === 'phone');
+  const app = document.getElementById('app');
+  const withCv = S.view === 'thread';
+  app.className = `app ${withCv ? 'canvas' : ''} pane-${S.pane}`;
+  let main = S.view === 'thread' ? thread() + canvas() : S.view === 'changes' ? changesPage() : S.view === 'rules' ? rulesPage() : S.view === 'search' ? searchPage() : S.view === 'cases' ? casesPage() : decidePage();
+  const keep = document.getElementById('cvbody')?.scrollTop;
+  app.innerHTML = rail() + side() + main + (S.toast ? `<div class="toast" role="status">${ic('alert', 'sm')}<span>${esc(S.toast)}</span></div>` : '');
+  if (keep && document.getElementById('cvbody')) document.getElementById('cvbody').scrollTop = keep;
+  const st = STEPS[S.i];
+  document.getElementById('steps').innerHTML = STEPS.map((s, i) => `<button type="button" data-step="${i}" ${i === S.i ? 'aria-current="step"' : ''} title="${esc(s.t)}"><b>${i + 1}</b><span>${esc(s.t)}</span></button>`).join('');
+  document.getElementById('cap').innerHTML = `<span class="n">${S.i + 1} of ${STEPS.length}</span><p>${esc(st.cap)}</p><span class="seen">${av(S.me, 'xs')}seen by ${M[S.me].n}</span>${S.i < STEPS.length - 1 ? `<button class="nx" data-step="${S.i + 1}">Next ›</button>` : ''}`;
+  document.querySelectorAll('[data-host]').forEach(b => b.setAttribute('aria-pressed', b.dataset.host === S.host));
+  document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeSet === S.theme));
+  document.querySelectorAll('[data-size]').forEach(b => b.setAttribute('aria-pressed', b.dataset.size === S.size));
+  const pb = document.getElementById('play'); pb.innerHTML = `${ic(S.playing ? 'i-pause' : 'i-play', 'sm')}<span>${S.playing ? 'Pause' : 'Play'}</span>`;
+  const d = document.getElementById('draft'); if (d && S.focusDraft) { d.focus(); S.focusDraft = false; }
+}
+function go(i) {
+  const s = STEPS[i]; S.i = i;
+  Object.assign(S, { phase: s.phase, view: s.view, tab: s.tab || 'overview', pane: s.pane || 'thread', me: s.me, file: s.file || 'refunds.ts', open: s.open || null, sel: null, draft: '', toast: null, filter: 'open', search: 'code' });
+  render();
+}
+let timer = null, toastT = null;
+function toast(t) { S.toast = t; render(); clearTimeout(toastT); toastT = setTimeout(() => { S.toast = null; render(); }, 3800); }
+function play(on) {
+  S.playing = on; clearInterval(timer);
+  if (on) { if (S.i === STEPS.length - 1) go(0); timer = setInterval(() => { if (S.i < STEPS.length - 1) go(S.i + 1); else play(false); }, 6500); }
+  render();
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, [data-line]'); if (!t) return;
+  const ds = t.dataset;
+  if (ds.step !== undefined) { play(false); go(+ds.step); return; }
+  if (t.id === 'play') { play(!S.playing); return; }
+  if (ds.host) { S.host = ds.host; render(); return; }
+  if (ds.themeSet) { S.theme = ds.themeSet; render(); return; }
+  if (ds.size) { S.size = ds.size; render(); return; }
+  if (ds.go) { S.view = ds.go; if (ds.filter) S.filter = ds.filter; else if (ds.go === 'changes') S.filter = 'open'; S.toast = null; render(); return; }
+  if (ds.pane) { S.pane = ds.pane; if (ds.tab) S.tab = ds.tab; render(); return; }
+  if (ds.tab) { S.tab = ds.tab; S.open = null; render(); return; }
+  if (ds.file) { S.file = ds.file; S.sel = null; render(); return; }
+  if (ds.open !== undefined) { S.open = ds.open || null; render(); return; }
+  if (ds.filter) { S.filter = ds.filter; render(); return; }
+  if (ds.search) { S.search = ds.search; render(); return; }
+  if (ds.rule) { S.rules[ds.rule] = !S.rules[ds.rule]; render(); return; }
+  if (ds.opt) { S.opt = ds.opt; if (ds.opt !== 'both') S.host = ds.opt; render(); return; }
+  if (ds.toast) { toast(ds.toast); return; }
+  if (ds.line) {
+    if (P() >= 7) { toast('CR 18 is merged. Notes on a merged change go in a new thread.'); return; }
+    const n = +ds.line;
+    if (e.shiftKey && S.sel && S.sel.file === S.file) S.sel = { file: S.file, from: Math.min(S.sel.from, n), to: Math.max(S.sel.to, n) };
+    else S.sel = { file: S.file, from: n, to: n };
+    S.focusDraft = true; render(); return;
+  }
+  const a = ds.act;
+  if (a === 'cancel') { S.sel = null; S.draft = ''; render(); }
+  else if (a === 'addnote') {
+    const text = (document.getElementById('draft')?.value || '').trim();
+    if (!text) { toast('Write the note first.'); return; }
+    const inReview = S.me === 'sam' && P() === 4;
+    S.userNotes.push({ id: 'u' + S.userNotes.length, phase: P(), file: S.sel.file, from: S.sel.from, to: S.sel.to, by: S.me, at: 'now', text, replies: [], resolvedBy: null, pending: inReview });
+    S.sel = null; S.draft = '';
+    if (!inReview) answer(S.userNotes[S.userNotes.length - 1]);
+    render();
+  }
+  else if (a === 'finish') {
+    const pend = S.userNotes.filter(n => n.phase === P() && n.pending);
+    pend.forEach(n => { n.pending = false; answer(n); });
+    toast(ds.how === 'changes' ? 'Your review is sent: changes asked. fixer gets each note in its harness session.' : 'Your review is sent as comments. fixer gets each note in its harness session.');
+  }
+  else if (a === 'approve') {
+    if (P() < 6) toast(P() === 4 ? 'You can approve, but main still waits: tests fail and notes are open. Ask for changes instead?' : 'Checks are still running on 7c1e2a4. Approve once they pass (step 6).');
+    else toast('You approved CR 18 already.');
+  }
+  else if (a === 'resolve') {
+    const n = S.userNotes.find(x => x.id === ds.id); if (n) n.resolvedBy = S.me; else S.resolved[ds.id] = S.me; render();
+  }
+  else if (a === 'merge') { if (P() === 6) go(6); }
+  else if (a === 'regex') { S.regex = !S.regex; render(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.target.matches('textarea, input')) return;
+  if (e.target.dataset?.line && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.target.click(); return; }
+  if (e.key === 'ArrowRight' && S.i < STEPS.length - 1) { play(false); go(S.i + 1); }
+  if (e.key === 'ArrowLeft' && S.i > 0) { play(false); go(S.i - 1); }
+});
+document.addEventListener('input', e => { if (e.target.id === 'draft') S.draft = e.target.value; });
+function answer(n) {
+  n.thinking = true; render();
+  setTimeout(() => { n.thinking = false; n.replies.push({ by: 'fixer', at: 'now', text: 'On it: I\'ll change this in the next push and say which commit here.' }); render(); }, 1600);
+}
+go(0);
+</script>
+</body>
+</html>
