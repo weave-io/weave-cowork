@@ -63,7 +63,7 @@ try {
   const why = clean(await r.textContent(`${panel} [data-testid=access-ask][data-status=pending] [data-testid=access-ask-why]`))
   expect(title === `builder wants to comment on ${ISSUE} in Linear`, `the ask: "${title}"`)
   expect(why.includes('write to the Checkout team, until this task ends') && why.includes("as CoWork, through Lumen Labs' Linear"), `the ask says: ${why}`)
-  expect(!(w.linear.log ?? []).some(l => l.tool === 'create_comment'), 'nothing was written to Linear before Rosa answered')
+  expect(!(w.linear.log ?? []).some(l => l.tool === 'save_comment'), 'nothing was written to Linear before Rosa answered')
   await r.evaluate(() => document.querySelectorAll('.thin-scrollbar').forEach(el => { el.scrollTop = el.scrollHeight }))
   await snap(r, 'tool-ask-rosa')
   await a.goto(`${w.BASE}/c/${channelId}/t/${thread}`); await a.waitForSelector(`${panel} [data-testid=access-ask][data-status=pending]`)
@@ -75,12 +75,12 @@ try {
   await r.click(`${panel} [data-testid=access-ask][data-status=pending] [data-answer=task]`)
   await until('the write to be granted', () => events('AccessGranted', "json_extract(data,'$.level')='write' and json_extract(data,'$.because')='asked'") > 0, LONG)
   ok('Rosa allowed it for this task: AccessGranted, write, asked')
-  await until('builder to comment', () => events('OutsideToolCalled', "json_extract(data,'$.tool')='create_comment' and json_extract(data,'$.outcome')='done'") > 0, LONG)
+  await until('builder to comment', () => events('OutsideToolCalled', "json_extract(data,'$.tool')='save_comment' and json_extract(data,'$.outcome')='done'") > 0, LONG)
   if (!w.realLinear) {
     const comment = (w.linear.comments[ISSUE] ?? []).at(-1)?.body ?? ''
     expect(comment.includes('Asked by Rosa in #checkout-app · done by builder'), `the comment in Linear is by CoWork and says who asked: ${clean(comment).slice(0, 160)}`)
   }
-  const called = sql("select on_behalf_of, json_extract(data,'$.via') from events where type='OutsideToolCalled' and json_extract(data,'$.tool')='create_comment' and json_extract(data,'$.outcome')='done'")[0]
+  const called = sql("select on_behalf_of, json_extract(data,'$.via') from events where type='OutsideToolCalled' and json_extract(data,'$.tool')='save_comment' and json_extract(data,'$.outcome')='done'")[0]
   expect(called[0] === sql("select id from members where handle='rosa'")[0][0] && called[1] === 'as CoWork · asked by Rosa', 'OutsideToolCalled names Rosa as whom builder worked for')
   await r.waitForSelector(`${panel} [data-testid=outside-tool-row]:has-text("Commented on ${ISSUE} in Linear")`)
   expect(clean(await r.locator(`${panel} [data-testid=tool-row]:has([data-testid=outside-tool-row]:has-text("Commented on ${ISSUE}")) [data-testid=tool-via]`).first().textContent()) === 'as CoWork · asked by Rosa',

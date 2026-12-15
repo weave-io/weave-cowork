@@ -32,7 +32,7 @@ const linear = await startLinearStandIn()
 const server = spawn('dotnet', [SERVER], {
   cwd: `${REPO}/src/CoWork.Server`, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
   env: { ...process.env, ...SSO_ENV, COWORK_DB: DB, ASPNETCORE_URLS: BASE, COWORK_GITHUB__APIURL: github.url, COWORK_GITHUB__WEBURL: github.url,
-    COWORK_LINEAR__WEBURL: linear.url, COWORK_LINEAR__APIURL: linear.url, COWORK_LINEAR__MCPURL: `${linear.url}/mcp` },
+    COWORK_CONNECTIONPACKAGES__LINEAR__ORIGIN: linear.url },
 })
 server.log = ''; server.stdout.on('data', d => server.log += d); server.stderr.on('data', d => server.log += d)
 

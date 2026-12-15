@@ -11,9 +11,11 @@ namespace CoWork.Server.Tests;
 /// <summary>
 /// A pretend Linear on a real port, for the MCP kind configured for Linear: CoWork's OAuth application (client lin-client-1), installed in the
 /// Lumen Labs workspace, whose teams are Checkout (LUM), Payments (PAY) and Growth (GRO). Like Linear, it hands out a refresh token with the
-/// first access token and replaces the refresh token each time it is used, and its GraphQL API and hosted MCP server take only a live access
-/// token as <c>Authorization: Bearer</c>. Its MCP server (Streamable HTTP, JSON answers, a session id) has a few of Linear's tools, and it
-/// remembers every call that reached it, with the bearer it came with.
+/// first access token and replaces the refresh token each time it is used, and its hosted MCP server takes only a live access token as
+/// <c>Authorization: Bearer</c>. Its MCP server (Streamable HTTP, JSON answers, a session id) has a few of Linear's tools, in the shapes the real
+/// Linear answers with (checked 14 and 15 December 2026): an issue's identifier (LUM-142) is its <c>id</c>, its internal id is <c>uuid</c>, and its
+/// team is <c>team</c> (the team's name) and <c>teamId</c>; lists come as <c>{ issues: [...] }</c>, <c>{ teams: [...] }</c>; comments are made with
+/// save_comment; every tool says <c>readOnlyHint</c>. It remembers every call that reached it, with the bearer it came with.
 /// </summary>
 public sealed class FakeLinear : IAsyncDisposable
 {
@@ -59,14 +61,6 @@ public sealed class FakeLinear : IAsyncDisposable
             me.Refresh = NewToken("lin_refresh_");
             return Results.Json(new { access_token = access, token_type = "Bearer", expires_in = 86399, scope = "read,write", refresh_token = me.Refresh });
         });
-        app.MapPost("/graphql", async (HttpContext ctx) =>
-        {
-            if (!me.Live(ctx)) return Results.Json(new { errors = new[] { new { message = "Authentication required" } } }, statusCode: 401);
-            var query = (string?)(await JsonNode.ParseAsync(ctx.Request.Body))?["query"] ?? "";
-            if (query.Contains("organization")) return Results.Json(new { data = new { organization = new { id = WorkspaceId, name = Workspace, urlKey = "lumen-labs" } } });
-            if (query.Contains("teams")) return Results.Json(new { data = new { teams = new { nodes = Teams.Select(t => new { id = t.Id, key = t.Key, name = t.Name, @private = false }) } } });
-            return Results.Json(new { errors = new[] { new { message = "Unknown query" } } }, statusCode: 400);
-        });
         app.MapPost("/mcp", async (HttpContext ctx) =>
         {
             if (!me.Live(ctx)) { ctx.Response.Headers.WWWAuthenticate = "Bearer error=\"invalid_token\""; return Results.Json(new { error = "invalid_token" }, statusCode: 401); }
@@ -98,21 +92,23 @@ public sealed class FakeLinear : IAsyncDisposable
         return me;
     }
 
-    static JsonObject Tool(string name, string description, bool? readOnly, params string[] args) => new()
+    static JsonObject Tool(string name, string description, bool readOnly, params string[] args) => new()
     {
         ["name"] = name, ["description"] = description,
         ["inputSchema"] = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject(args.Select(a => KeyValuePair.Create(a, (JsonNode?)new JsonObject { ["type"] = "string" }))) },
-        ["annotations"] = readOnly is null ? new JsonObject() : new JsonObject { ["readOnlyHint"] = readOnly },
+        ["annotations"] = new JsonObject { ["readOnlyHint"] = readOnly, ["destructiveHint"] = !readOnly },
     };
 
     static JsonArray Tools() =>
     [
+        Tool("get_workspace", "Retrieve the workspace", true),
         Tool("get_issue", "Retrieve an issue by its id or identifier", true, "id"),
         Tool("list_issues", "List issues in the workspace", true, "team", "query"),
         Tool("list_comments", "List the comments of an issue", true, "issueId"),
-        Tool("list_teams", "List the teams in the workspace", true),
-        Tool("create_comment", "Create a comment on an issue", false, "issueId", "body"),
-        Tool("save_issue", "Create or update an issue", null, "id", "title", "team", "description"),
+        Tool("list_teams", "List the teams in the workspace", true, "limit", "cursor"),
+        Tool("list_projects", "List projects in the workspace", true, "team"),
+        Tool("save_comment", "Create or update a comment", false, "id", "issueId", "body"),
+        Tool("save_issue", "Create or update an issue", false, "id", "title", "team", "description", "state"),
     ];
 
     static readonly Dictionary<string, (string Team, string Title)> Issues = new()
@@ -125,7 +121,7 @@ public sealed class FakeLinear : IAsyncDisposable
     {
         var (team, title) = Issues[identifier];
         var t = Teams.First(x => x.Id == team);
-        return new JsonObject { ["id"] = "issue-" + identifier.ToLowerInvariant(), ["identifier"] = identifier, ["title"] = title, ["team"] = new JsonObject { ["id"] = t.Id, ["key"] = t.Key, ["name"] = t.Name } };
+        return new JsonObject { ["id"] = identifier, ["uuid"] = "uuid-" + identifier.ToLowerInvariant(), ["title"] = title, ["team"] = t.Name, ["teamId"] = t.Id };
     }
 
     static JsonObject Text(JsonNode json, bool error = false) => new() { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = json.ToJsonString() }), ["isError"] = error };
@@ -135,28 +131,29 @@ public sealed class FakeLinear : IAsyncDisposable
         string? A(string k) => (string?)args[k];
         switch (name)
         {
+            case "get_workspace": return Text(new JsonObject { ["id"] = WorkspaceId, ["name"] = Workspace, ["url"] = "https://linear.app/lumen-labs" });
             case "get_issue":
                 return A("id") is { } id && Issues.ContainsKey(id) ? Text(IssueJson(id)) : Text(new JsonObject { ["error"] = "Issue not found" }, true);
             case "list_issues":
             {
                 var team = Teams.FirstOrDefault(t => t.Name == A("team") || t.Key == A("team") || t.Id == A("team"));
-                return Text(new JsonArray(Issues.Keys.Where(k => team.Id is null || Issues[k].Team == team.Id).Select(k => (JsonNode)IssueJson(k)).ToArray()));
+                return Text(new JsonObject { ["issues"] = new JsonArray(Issues.Keys.Where(k => team.Id is null || Issues[k].Team == team.Id).Select(k => (JsonNode)IssueJson(k)).ToArray()), ["hasNextPage"] = false });
             }
-            case "list_comments": return Text(new JsonArray(Comments.GetValueOrDefault(A("issueId") ?? "")?.Select(c => (JsonNode)new JsonObject { ["body"] = c }).ToArray() ?? []));
-            case "list_teams": return Text(new JsonArray(Teams.Select(t => (JsonNode)new JsonObject { ["id"] = t.Id, ["key"] = t.Key, ["name"] = t.Name }).ToArray()));
-            case "create_comment":
+            case "list_comments":
+                return Text(new JsonObject { ["comments"] = new JsonArray(Comments.GetValueOrDefault(A("issueId") ?? "")?.Select(c => (JsonNode)new JsonObject { ["body"] = c }).ToArray() ?? []), ["hasNextPage"] = false });
+            case "list_teams":
+                return Text(new JsonObject { ["teams"] = new JsonArray(Teams.Select(t => (JsonNode)new JsonObject { ["id"] = t.Id, ["key"] = t.Key, ["name"] = t.Name, ["visibility"] = "public" }).ToArray()), ["hasNextPage"] = false });
+            case "list_projects": return Text(new JsonObject { ["projects"] = new JsonArray(new JsonObject { ["id"] = "project-refunds", ["name"] = "Refunds" }), ["hasNextPage"] = false });
+            case "save_comment":
                 Comments.AddOrUpdate(A("issueId") ?? "", _ => [A("body") ?? ""], (_, l) => { l.Add(A("body") ?? ""); return l; });
                 return Text(new JsonObject { ["id"] = "comment-" + Comments.Values.Sum(l => l.Count), ["body"] = A("body") });
-            case "save_issue": return Text(new JsonObject { ["id"] = "issue-new", ["identifier"] = "LUM-143", ["title"] = A("title") });
+            case "save_issue": return Text(new JsonObject { ["id"] = "LUM-143", ["uuid"] = "uuid-lum-143", ["title"] = A("title"), ["team"] = "Checkout", ["teamId"] = "team-checkout" });
             default: return Text(new JsonObject { ["error"] = "Unknown tool" }, true);
         }
     }
 
     /// <summary>The settings that point a server's Linear kind here.</summary>
-    public IReadOnlyDictionary<string, string> Settings => new Dictionary<string, string>
-    {
-        ["COWORK_LINEAR__WEBURL"] = Url, ["COWORK_LINEAR__APIURL"] = Url, ["COWORK_LINEAR__MCPURL"] = Url + "/mcp",
-    };
+    public IReadOnlyDictionary<string, string> Settings => new Dictionary<string, string> { ["COWORK_CONNECTIONPACKAGES__LINEAR__ORIGIN"] = Url };
 
     public async ValueTask DisposeAsync() { await _app.StopAsync(); await _app.DisposeAsync(); }
 }

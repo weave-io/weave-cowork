@@ -41,7 +41,7 @@ export async function lumenLabsWorld({ dir, port, shots, instructions, linear: w
   // the stand-in Linear (LINEAR=real: the real Linear, with the workspace and application the user made, docs/connections-linear.md)
   const realLinear = process.env.LINEAR === 'real'
   const linear = !withLinear ? null : realLinear ? { url: 'https://linear.app', log: null, comments: null, close: async () => {} } : await startLinearStandIn()
-  const linearEnv = !linear || realLinear ? {} : { COWORK_LINEAR__WEBURL: linear.url, COWORK_LINEAR__APIURL: linear.url, COWORK_LINEAR__MCPURL: `${linear.url}/mcp` }
+  const linearEnv = !linear || realLinear ? {} : { COWORK_CONNECTIONPACKAGES__LINEAR__ORIGIN: linear.url }
 
   const server = spawn('dotnet', [`${repo}/src/CoWork.Server/bin/${config}/net10.0/CoWork.Server.dll`], {
     cwd: `${repo}/src/CoWork.Server`, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
@@ -101,7 +101,9 @@ export async function lumenLabsWorld({ dir, port, shots, instructions, linear: w
       await a.goto(`${BASE}/api/connections/linear/authorize`)
       if (realLinear) { console.log(`  Authorize CoWork in the Linear window (${a.url()}) …`); await a.waitForURL(u => u.toString().startsWith(BASE), { timeout: 300000 }) }
       else await a.click('#install')
-      await a.waitForSelector('[data-testid=connection-added]:has-text("Linear is connected")'); await a.keyboard.press('Escape')
+      await a.waitForSelector('[data-testid=connection-added]:has-text("Linear is connected")')
+      await snap(a, 'connections-linear')                  // the Connections dialog: Linear's package kind, its account and teams read through its MCP server
+      await a.keyboard.press('Escape')
     }
     // a pool under gVisor, Copilot through the gateway, builder the team agent
     const { command } = await api(a, 'POST', '/pools', {})
