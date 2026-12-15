@@ -1,0 +1,177 @@
+// Agreed with the user on 15 December 2026 ("build it", every recommendation in ideas/everyday-conversation/), built in
+// slices (docs/build/everyday-conversation.md). A diff changes nothing until it is applied; each slice applies its part.
+// Its board is docs/architecture/event-model/everyday-conversation.html. Event names below are proposed.
+
+diff everydayConversation 'Everyday conversation: reactions, edits, Later, direct messages, Activity, forums' {
+  description '''
+    Decided with the user on 15 December 2026 (the prototype mockups/cowork/everyday-conversation.html):
+    1 Reactions, and three signals agents act on: 👀 an agent took the work, ✅ from whoever answers for the agent (or
+      started the thread) resolves the thread, 🛑 from whoever answers stops its turn.
+    2 Edits keep their history, visible to everyone who sees the message. An edit to a message an agent is working on is
+      sent to it, unless the author unticks "Tell the agent".
+    3 Later: saved messages, reminders (your own, or set by an agent for whoever gave it the work) and scheduled
+      messages, which are sent as the author when they are due.
+    4 Direct and group messages: a channel of kind direct, with no project. With an agent, each message is its own
+      thread; a personal agent takes work there only from its owner unless the owner lets others in.
+    5 Activity replaces the Mentions dialog. Forum channels: posts with tags, sorted by activity. Status for people.
+  '''
+
+  add {
+    extend cowork.conversation {
+      reactions = part 'Reactions' {
+        #proposed #command
+        description 'React, Unreact: ReactionAdded, ReactionRemoved in the post\'s channel or thread stream'
+      }
+      edits = part 'Edits' {
+        #proposed
+        description 'Edit message (MessageEdited, with whether to tell the agents in the thread) and its history'
+        editCommand = part 'Edit message' {
+          #proposed #command
+          description 'the author only, text posts only; MessageEdited'
+        }
+        editHistory = part 'Edit history' {
+          #proposed #projection
+          description 'every version of a post, with when and whether the agents were told'
+        }
+        tellAgents = part 'Tell the agent about an edit' {
+          #proposed #automation
+          description 'an edit marked to tell: the new text goes to each agent working in the thread, as a reply marked as an edit'
+        }
+      }
+      pins = part 'Pins' {
+        #proposed #command
+        description 'Pin, Unpin: MessagePinned, MessageUnpinned in the channel stream; a view of each channel\'s pins'
+      }
+      later = part 'Later' {
+        #proposed
+        description "one person's saved messages, reminders and scheduled messages, in person-{id}"
+        laterCommands = part 'Save, Remind, Schedule' {
+          #proposed #command
+          description 'MessageSaved, MessageUnsaved, ReminderSet, ReminderDone, ReminderCancelled, MessageScheduled, ScheduledMessageCancelled'
+        }
+        laterView = part 'Later view' {
+          #proposed #projection
+          description 'saved, reminders (due is read from the clock, not recorded), scheduled'
+        }
+        sendDue = part "Send what's due" {
+          #proposed #automation
+          description 'works through scheduled messages whose time has come: the ordinary Post command as the author, with the scheduled message\'s client id'
+        }
+      }
+      activity = part 'Activity' {
+        #proposed #projection
+        description 'needs you (asks, requests, reminders that are due), mentions, replies, direct messages, reactions; replaces the Mentions dialog'
+      }
+      directMessages = part 'Direct messages' {
+        #proposed #command
+        description 'Start a direct message: ChannelCreated with kind direct, no project, its members fixed'
+      }
+      forums = part 'Forum channels' {
+        #proposed
+        description 'ChannelCreated with kind forum; a post needs a tag (ForumPostTagged); the list sorted by latest activity'
+      }
+    }
+
+    extend cowork.agents {
+      signals = part 'Signals' {
+        #proposed #automation
+        description 'a ✅ or 🛑 on an agent\'s post from whoever answers for it: Resolve thread, Stop turn'
+      }
+    }
+
+    extend cowork.identity {
+      status = part 'Status' {
+        #proposed #command
+        description 'Set status, Clear status: StatusSet, StatusCleared in person-{id}'
+      }
+    }
+
+    extend cowork.tools {
+      remindTool = part 'cowork_remind' {
+        #proposed
+        description 'an agent sets a reminder for whoever gave it the work in this thread; refused for anyone else'
+      }
+    }
+
+    cowork.web.conversationScreens -[contract]-> cowork.conversation.reactions 'reacts' {
+      technology 'HTTP PUT, DELETE /api/posts/{id}/reactions/{emoji}'
+    }
+    cowork.web.conversationScreens -[contract]-> cowork.conversation.edits.editCommand 'edits' {
+      technology 'HTTP PUT /api/posts/{id}, GET /api/posts/{id}/history'
+    }
+    cowork.web.conversationScreens -[contract]-> cowork.conversation.pins 'pins' {
+      technology 'HTTP PUT, DELETE /api/posts/{id}/pin, GET /api/channels/{id}/pins'
+    }
+    cowork.web.frame -[contract]-> cowork.conversation.later.laterCommands 'saves, reminds, schedules' {
+      technology 'HTTP /api/later'
+    }
+    cowork.web.frame -[contract]-> cowork.conversation.activity 'reads Activity' {
+      technology 'HTTP GET /api/activity'
+    }
+    cowork.conversation.reactions -> cowork.events 'ReactionAdded, ReactionRemoved'
+    cowork.conversation.edits.editCommand -> cowork.events 'MessageEdited'
+    cowork.events.inlineProjections -> cowork.conversation.edits.editHistory 'MessagePosted, MessageEdited'
+    cowork.conversation.edits.tellAgents -> cowork.conversation.dispatcher.pump 'the new text, queued as a reply'
+    cowork.conversation.pins -> cowork.events 'MessagePinned, MessageUnpinned'
+    cowork.conversation.later.laterCommands -> cowork.events 'MessageSaved, ReminderSet, MessageScheduled …'
+    cowork.events.asyncProjections -> cowork.conversation.later.laterView 'person streams'
+    cowork.conversation.later.sendDue -> cowork.conversation.later.laterView 'what is due'
+    cowork.conversation.later.sendDue -> cowork.conversation.dispatcher.onPost 'Post() as the author'
+    cowork.events.asyncProjections -> cowork.conversation.activity 'after commit'
+    cowork.conversation.directMessages -> cowork.events 'ChannelCreated (kind direct), MemberAdded'
+    cowork.agents.signals -> cowork.events 'ThreadResolved, TurnStopped'
+    cowork.agents.signals -> cowork.conversation.dispatcher.asks 'who answers for the agent'
+    cowork.identity.status -> cowork.events 'StatusSet, StatusCleared'
+    cowork.tools.openTurn -> cowork.tools.remindTool 'in a turn'
+    cowork.tools.remindTool -> cowork.events 'ReminderSet, set by the agent'
+  }
+
+  views {
+    dynamic view checkResolves {
+      title 'A ✅ resolves the thread (proposed)'
+      description "Rosa reacts ✅ on reviewer's answer. Rosa answers for reviewer, so the thread resolves; Sam's ✅ would only be a reaction."
+      person -> cowork.web.conversationScreens 'Rosa reacts ✅'
+      cowork.web.conversationScreens -> cowork.conversation.reactions 'PUT /api/posts/{id}/reactions/✅'
+      cowork.conversation.reactions -> cowork.events 'ReactionAdded'
+      cowork.agents.signals -> cowork.conversation.dispatcher.asks 'does Rosa answer for reviewer? yes'
+      cowork.agents.signals -> cowork.events 'ThreadResolved'
+    }
+    dynamic view editTellsAgent {
+      title 'An edit while the agent works (proposed)'
+      description 'Rosa edits the message reviewer is working on, with "Tell reviewer" ticked.'
+      person -> cowork.web.conversationScreens 'Rosa saves the edit'
+      cowork.web.conversationScreens -> cowork.conversation.edits.editCommand 'PUT /api/posts/{id}'
+      cowork.conversation.edits.editCommand -> cowork.events 'MessageEdited, tell: yes'
+      cowork.conversation.edits.tellAgents -> cowork.conversation.dispatcher.pump 'the new text, marked as an edit'
+    }
+    dynamic view scheduledSends {
+      title 'A scheduled message is sent (proposed)'
+      description 'Rosa scheduled "@scribe summarise this week" for Friday 4 PM.'
+      person -> cowork.web.frame 'Rosa schedules it'
+      cowork.web.frame -> cowork.conversation.later.laterCommands 'Schedule'
+      cowork.conversation.later.laterCommands -> cowork.events 'MessageScheduled'
+      cowork.conversation.later.sendDue -> cowork.conversation.later.laterView 'Friday 4 PM: due'
+      cowork.conversation.later.sendDue -> cowork.conversation.dispatcher.onPost 'Post() as Rosa'
+    }
+  }
+}
+
+views {
+  view everydayConversationParts {
+    title 'Everyday conversation: the parts (proposed)'
+    description 'The parts the everyday-conversation change adds. Pick the diff and To-be to see them.'
+    include
+      cowork.conversation.reactions,
+      cowork.conversation.edits.*,
+      cowork.conversation.pins,
+      cowork.conversation.later.*,
+      cowork.conversation.activity,
+      cowork.conversation.directMessages,
+      cowork.conversation.forums,
+      cowork.agents.signals,
+      cowork.identity.status,
+      cowork.tools.remindTool,
+      cowork.conversation.dispatcher.onPost,
+      cowork.conversation.dispatcher.pump
+  }
+}

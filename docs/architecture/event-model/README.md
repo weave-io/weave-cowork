@@ -15,6 +15,7 @@ and automations a flow has. The diff shows which parts and contracts change. Eac
 | [connection-packages.html](connection-packages.html) | Alex installs Google Docs and Ledger packages; builder reads a doc after a lookup, asks to change it, and issues credit notes through ledger-service | `connectionPackages` | decided 15 December 2026 (every recommendation), not built |
 | [model-providers.html](model-providers.html) | Alex adds Lumen Labs' Anthropic key, makes reviewer a team agent on Claude Code with it, and Rosa reads its answer, the call counted against her thread | `modelProviders` (applied, removed) | built 14 December 2026 (slice 1 of harness sign-in) |
 | [writing-together.html](writing-together.html) | Rosa writes the split payments spec and Alex follows her; researcher suggests edge cases and Rosa accepts them; LUM-142 changes in Linear while it's open and Alex brings it in before saving | `writingTogether` | decided 14 December 2026, not built |
+| [everyday-conversation.html](everyday-conversation.html) | Rosa's ✅ resolves reviewer's thread, an edit reaches reviewer, a scheduled message goes out, reviewer sets Rosa a reminder, a direct message becomes a thread | `everydayConversation` | decided 15 December 2026, being built |
 
 ## How a board is laid out
 
