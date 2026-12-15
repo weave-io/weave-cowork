@@ -45,8 +45,9 @@ someone allows it, and nothing in a team the task wasn't given or allowed.
 
 Nowhere in configuration: an admin enters them in CoWork, once.
 
-1. Start CoWork without `COWORK_LINEAR__WEBURL`, `COWORK_LINEAR__APIURL` and `COWORK_LINEAR__MCPURL` (they default to
-   `https://linear.app`, `https://api.linear.app` and `https://mcp.linear.app/mcp`; set them only for the stand-in).
+1. Start CoWork without `COWORK_CONNECTIONPACKAGES__LINEAR__ORIGIN`. Linear's addresses are in the Linear connection
+   package that ships with CoWork (`src/CoWork.Server/Connections/Packages/linear/connection.json`: `https://linear.app`,
+   `https://api.linear.app` and `https://mcp.linear.app/mcp`); that setting moves them all to the stand-in, for checks.
 2. Sign in as the admin, open the server menu → **Connections → Connect a service → Linear**.
 3. Enter the **Client ID** and the **Client secret**, and press **Save and install on Linear**.
 4. On Linear's page, check it says the application will act as itself, choose the test workspace, and press
@@ -89,8 +90,12 @@ The stand-in is built from Linear's documentation, so these are the things only 
 - the authorize page with `actor=app` and the token endpoint's `authorization_code` and `refresh_token` grants;
 - that Linear's hosted MCP server (`https://mcp.linear.app/mcp`) accepts the application's OAuth token as
   `Authorization: Bearer`, as its documentation says;
-- the names and arguments of Linear's MCP tools that CoWork's Linear kind reads (`get_issue`, `list_issues`,
-  `list_comments`, `create_comment`, `save_issue`, …), whether they carry `readOnlyHint`, and the shape of their results;
+- the names and arguments of Linear's MCP tools that CoWork's Linear package reads, whether they carry `readOnlyHint`,
+  and the shape of their results. Reads were checked on 14 and 15 December 2026 with a personal API key on
+  `mcp.linear.app`: `get_workspace` answers `{ id, name, url }`, `list_teams` `{ teams: [{ id, key, name, … }] }`,
+  `list_issues` `{ issues: [...] }`, and an issue's identifier (`LUM-1`) is its `id`, its internal id `uuid`, its team
+  `team` (the team's name) and `teamId`; comments are made with `save_comment`; every tool carries `readOnlyHint`. The
+  stand-in and the tests' pretend Linear answer in those shapes. Writes weren't tried against the real Linear;
 - that a comment made through the application shows CoWork's application as its author, with the line saying who asked.
 
 ## 6. Cleaning up

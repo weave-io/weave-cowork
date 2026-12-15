@@ -1,5 +1,7 @@
 // Proposed on 14 December 2026 (ideas/connection-packages/README.md). Decided on 15 December 2026: the user took every
-// recommendation below, so the diff draws what was decided. Not built. A diff changes nothing until it is
+// recommendation below, so the diff draws what was decided. Being built in slices; what's built is applied to contexts/connections.c4:
+// 15 December 2026, Linear as a connection package that ships with CoWork (Connection packages, the package kind over MCP; LinearTool.cs,
+// IToolSpecifics and Linear's GraphQL gone). Still planned: installing packages, account-wide, lookups, connection services. A diff changes nothing until it is
 // applied: apply it in the pull request that builds it. Its board is docs/architecture/event-model/connection-packages.html; its
 // prototype mockups/cowork/connection-packages.html, its decisions mockups/cowork/connection-packages-decisions.html.
 // It builds on accessOnDemand, as built: the company's connections, access per task, standing access, the ask, the credential broker
@@ -43,13 +45,6 @@ diff connectionPackages 'Connection packages: any outside service, without chang
     into what people read, and no credential enters a sandbox.
   '''
 
-  remove {
-    // Linear's GraphQL (LinearTool.AccountAsync, ReachAsync) goes: the package names its account and lists its teams through MCP
-    cowork.connections.connectionList.kinds.mcpKind -[contract]-> outsideTools 'a tool kind: connect as the company, what it reaches'
-    // the gateway asks the package kind instead of a tool's compiled specifics
-    cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.mcpKind 'which teams does the call name; does it write; where does who asked go'
-  }
-
   add {
     connectionService = external 'Connection service' {
       #proposed
@@ -60,24 +55,22 @@ diff connectionPackages 'Connection packages: any outside service, without chang
       description 'what a connection service reaches: an in-house system (Lumen Labs’ Ledger), an on-premises tracker'
     }
 
-    extend cowork.connections {
-      connectionPackages = part 'Connection packages' {
-        #proposed
-        description 'connection.json declarations and their icons: those that ship with CoWork (Linear) and those an admin installed, in connection-package-{id}; read and checked in memory after each change, like canvas packages. One package declares one connection kind; engines.cowork-connections says which format it needs'
-        installPackage = part 'Install connection package' {
-          #proposed #command
-          description 'an admin: the .zip’s connection.json is valid (each problem listed), its id isn’t a built-in kind’s or installed already, its files are stored; ConnectionPackageInstalled. Remove connection package: ConnectionPackageRemoved, refused while a live connection uses its kind'
-        }
-        packagesApi = part 'Connection packages API' {
-          #proposed
-          description 'an admin’s: GET /api/connection-packages, POST /api/connection-packages/check (what a .zip declares, nothing recorded), POST /api/connection-packages, POST /api/connection-packages/{id}/code (a service package’s new one-time code), DELETE /api/connection-packages/{id}'
-        }
-        packageKinds = part 'Package kinds' {
-          #proposed #projection
-          description 'every connection kind the packages declare, beside the built-in git host kind: its name, icon, group, resource nouns, set-up fields and how it reaches its service (MCP, or its connection service); what Connect a service lists (connection_packages)'
-        }
+    extend cowork.connections.connectionPackages {
+      installPackage = part 'Install connection package' {
+        #proposed #command
+        description 'an admin: the .zip’s connection.json is valid (each problem listed), its id isn’t a built-in kind’s or installed already, its files are stored; ConnectionPackageInstalled. Remove connection package: ConnectionPackageRemoved, refused while a live connection uses its kind'
       }
+      packagesApi = part 'Connection packages API' {
+        #proposed
+        description 'an admin’s: GET /api/connection-packages, POST /api/connection-packages/check (what a .zip declares, nothing recorded), POST /api/connection-packages, POST /api/connection-packages/{id}/code (a service package’s new one-time code), DELETE /api/connection-packages/{id}'
+      }
+      packageKinds = part 'Package kinds' {
+        #proposed #projection
+        description 'every connection kind the packages declare, beside the built-in git host kind: its name, icon, group, resource nouns, set-up fields and how it reaches its service (MCP, or its connection service); what Connect a service lists (connection_packages)'
+      }
+    }
 
+    extend cowork.connections {
       connectionHub = part 'Connection hub' {
         #proposed
         description '/hubs/connections: where connection services connect out, with a token stored only as a hash and good for its own package, like /hubs/canvas and /hubs/pool; CoWork’s side of the connection protocol'
@@ -101,10 +94,6 @@ diff connectionPackages 'Connection packages: any outside service, without chang
     }
 
     extend cowork.connections.connectionList.kinds {
-      packageKind = part 'Package kind over MCP' {
-        #proposed
-        description "one kind for every package with \"mcp\": its addresses and how it connects as the company (OAuth with the package's extras, or a pasted token) from connection.json; its account and resources through the service's own MCP tools (Linear: get_workspace, list_teams). For each call, the package's rules: named (arguments by id, key or name; patterns like LUM-142 → LUM), lookup (a call that names only a file: get_file_metadata → driveId, made as the company before the call, kept for the task), writes (readOnlyHint, else write), whoAsked (save_comment → /body), words (for asks and rows), inResults (fields and patterns, to leave out what the task can't read). Replaces IToolSpecifics and LinearTool.cs"
-      }
       serviceKind = part 'Service kind' {
         #proposed
         description 'one kind for every package with "service": true: its tools as the package declares them (input schema, the argument naming its resource or lookup by the service, writes, whoAsked, words, asks); its account, resources, places and calls from its connection service over the connection protocol'
@@ -124,14 +113,8 @@ diff connectionPackages 'Connection packages: any outside service, without chang
     cowork.web.connectionsScreen -> cowork.connections.connectionPackages.packageKinds 'Connect a service: every kind, with its set-up fields'
 
     // A package kind over MCP
-    cowork.connections.connectionList.kinds.packageKind -[contract]-> outsideTools 'a package kind: connect as the company, what it reaches' {
-      #proposed
-      technology 'OAuth 2 (the package’s authorize page and token endpoint, its extras: Linear actor=app), or a pasted token; then MCP tools/call as the company: the package’s account tool (get_workspace) and list tool (list_teams, list_shared_drives)'
-      description 'The refresh token is replaced each time it is used; one refresh at a time per connection. No vendor’s API but its MCP server.'
-    }
-    cowork.connections.connectionList.kinds.packageKind -> cowork.connections.connectionList.secrets 'the refresh token or pasted token'
     cowork.connections.connectionList.kinds.packageKind -> cowork.connections.connectionPackages.packageKinds 'its connection.json: the rules'
-    cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.packageKind 'which resources does the call name (a lookup when it names only a file); does it write; where does who asked go'
+    cowork.connections.connectionList.kinds.packageKind -> outsideTools 'a lookup, as the company, before a call that names only a file (get_file_metadata → driveId)' { #proposed }
     cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.serviceKind 'the same, from the package’s tool declarations, or Place'
 
     // A service kind and its connection service

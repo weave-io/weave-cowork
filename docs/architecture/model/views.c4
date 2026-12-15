@@ -243,12 +243,12 @@ views {
     title 'A task uses an outside tool'
     description 'Rosa asks @builder about LUM-142. builder reads it through the tool gateway (the project’s Checkout team, read), wants to comment on it, and Rosa allows it for this task; the comment says who asked.'
     harness -> cowork.connections.toolGateway 'tools/call get_issue LUM-142'
-    cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.mcpKind 'LUM: the Checkout team; reads'
+    cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.packageKind 'LUM: the Checkout team; reads'
     cowork.connections.toolGateway -> cowork.connections.access.perTask "the project's Checkout team: standing, read"
     cowork.connections.toolGateway -> cowork.connections.broker 'a token for Lumen Labs’ Linear'
     cowork.connections.toolGateway -> outsideTools 'read the issue, as CoWork'
     cowork.connections.toolGateway.recordCall -> cowork.events 'OutsideToolCalled: get_issue, done'
-    harness -> cowork.connections.toolGateway 'tools/call create_comment LUM-142'
+    harness -> cowork.connections.toolGateway 'tools/call save_comment LUM-142'
     cowork.connections.toolGateway -> cowork.connections.access.requestAccess 'write to the Checkout team: Request access'
     cowork.connections.access.requestAccess -> cowork.events 'AccessRequested: needs an answer'
     cowork.connections.access.accessAsks -> cowork.conversation.dispatcher.asks 'Ask Rosa: "builder wants to comment on LUM-142 in Linear"'
@@ -257,9 +257,9 @@ views {
     cowork.conversation.dispatcher.asks -> cowork.events 'PermissionGranted'
     cowork.connections.access.accessDecisions -> cowork.connections.access.decideAccess 'Decide access'
     cowork.connections.access.decideAccess -> cowork.events 'AccessGranted: write, until the task ends; builder told to try again'
-    harness -> cowork.connections.toolGateway 'tools/call create_comment LUM-142, again'
+    harness -> cowork.connections.toolGateway 'tools/call save_comment LUM-142, again'
     cowork.connections.toolGateway -> outsideTools 'the comment, with "Asked by Rosa in #checkout-app · done by builder"'
-    cowork.connections.toolGateway.recordCall -> cowork.events 'OutsideToolCalled: create_comment, done (a row in the thread)'
+    cowork.connections.toolGateway.recordCall -> cowork.events 'OutsideToolCalled: save_comment, done (a row in the thread)'
   }
 
   dynamic view connectTool {
@@ -267,8 +267,8 @@ views {
     description "Alex, an admin, connects Lumen Labs' Linear; then, as a lead of Checkout app, gives the project its Checkout team."
     person -> cowork.web.connectionsScreen "Alex connects Lumen Labs' Linear"
     cowork.web.connectionsScreen -> cowork.connections.connectionList.connect 'GET /api/connections/linear/authorize'
-    cowork.connections.connectionList.connect -> cowork.connections.connectionList.kinds.mcpKind 'the authorize page, actor=app'
-    cowork.connections.connectionList.kinds.mcpKind -> outsideTools "installs CoWork's app in the workspace; it acts as itself"
+    cowork.connections.connectionList.connect -> cowork.connections.connectionList.kinds.packageKind 'the authorize page, actor=app'
+    cowork.connections.connectionList.kinds.packageKind -> outsideTools "installs CoWork's app in the workspace; it acts as itself"
     cowork.connections.connectionList.connect -> cowork.connections.connectionList.secrets 'the refresh token, encrypted'
     cowork.connections.connectionList.connect -> cowork.events "ConnectionAdded: Lumen Labs' Linear"
     person -> cowork.web.projectScreens 'Alex gives Checkout app the Checkout team, read'
@@ -282,7 +282,8 @@ views {
     description 'The context, and what it talks to.'
     include
       cowork.connections.connectionList.*,
-      cowork.connections.connectionList.kinds.mcpKind,
+      cowork.connections.connectionList.kinds.packageKind,
+      cowork.connections.connectionPackages,
       cowork.connections.access.*,
       cowork.connections.broker,
       cowork.connections.gitProxy,

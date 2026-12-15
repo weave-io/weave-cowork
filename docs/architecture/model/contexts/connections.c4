@@ -1,12 +1,16 @@
 // Connections: what CoWork may act on outside, for whom, and for how long (AGENTS.md, the Connections words; decided 13 December 2026,
 // docs/architecture/event-model/access-on-demand.html). Built so far: the company's connections, each of one connection kind behind one
-// interface (GitHub's app first; the MCP kind for tools, Linear first), access per task with its asks, the credential broker, the git
+// interface (GitHub's app built in; every other service a connection package's kind, Linear's shipping with CoWork), access per task with its asks, the credential broker, the git
 // proxy and the tool gateway. The planned change proposals/access-on-demand.c4 keeps only the pool's mirror behind the git proxy (later).
 
 model {
   extend cowork {
     connections = context 'Connections' {
       description 'what CoWork may act on outside, for whom, and how long: the company’s connections, each of one connection kind (Connections/*)'
+
+      connectionPackages = part 'Connection packages' {
+        description 'connection.json declarations and their icons, one connection kind each, read and checked when the server starts (ConnectionManifest.cs, ConnectionPackages.cs): those that ship with CoWork (Linear, Connections/Packages/linear), embedded in the server as the canvas’s Plan and Diagram are; engines.cowork-connections says which format a package needs (^1). COWORK_CONNECTIONPACKAGES__{id}__ORIGIN moves every address a package declares to a stand-in, for checks'
+      }
 
       connectionList = part 'Connections' {
         description "the company's account in an outside service, added once by an admin and connected as the company (an app install); agents act through it as CoWork. Its events in connection-{id}"
@@ -19,9 +23,9 @@ model {
           description 'admins only: the browser goes to the kind’s connect page and comes back to the connect callback with a state only this server can make; ConnectionAdded, ConnectionRemoved in connection-{id}: who, which kind, which account; never the secret (Connections.cs)'
         }
         kinds = part 'Connection kinds' {
-          description 'one interface, IConnectionKind, so no vendor in the server: a git host kind, GitHub first (CoWork’s app on an organisation, GitHubConnections.cs), its API and web addresses from configuration (COWORK_GITHUB__APIURL, __WEBURL); and the MCP kind for tools'
-          mcpKind = part 'MCP kind' {
-            description 'one kind for every tool with a hosted MCP server and OAuth, its addresses from configuration (McpConnectionKind.cs): the company’s OAuth application installed in the workspace, acting as itself; the refresh token the tool hands back is the connection’s own secret, encrypted (ConnectionSecrets.cs). A tool’s specifics are its own (IToolSpecifics): Linear’s (LinearTool.cs, COWORK_LINEAR__WEBURL, __APIURL, __MCPURL) say its resources are teams and how its calls and results name one, by a team’s id, key or name or an issue identifier like LUM-142 (decided 14 December 2026: tool scope per team, per tool kind)'
+          description 'one interface, IConnectionKind, so no vendor in the server: a git host kind built in, GitHub first (CoWork’s app on an organisation, GitHubConnections.cs), its API and web addresses from configuration (COWORK_GITHUB__APIURL, __WEBURL); and a kind for each connection package (ConnectionKinds)'
+          packageKind = part 'Package kind over MCP' {
+            description "one kind for every connection package (PackageKind.cs), everything about its service from its connection.json: its OAuth application installed in the company’s account, acting as itself (the package’s extras: Linear’s actor=app); the refresh token the service hands back is the connection’s own secret, encrypted (ConnectionSecrets.cs); its account and resources through the service’s own MCP tools (Linear: get_workspace, list_teams; McpClient.cs). For each call, the package’s rules (PackageRules.cs): named (arguments, and patterns like LUM-142 → LUM; matched by id, key or name), writes (readOnlyHint, else what the package says), whoAsked (save_comment → body), words (for asks and rows), inResults and inText (to leave out what the task can’t read). Decided 14 December 2026: tool scope per team, per tool kind"
           }
         }
         reach = part 'What connections reach' {
@@ -114,11 +118,13 @@ model {
     technology 'GitHub: GET /app/installations/{id}, POST /app/installations/{id}/access_tokens, GET /installation/repositories, with a token signed by the app’s key'
     description 'Other hosts (GitLab, Azure DevOps) are other kinds behind the same interface.'
   }
-  cowork.connections.connectionList.kinds.mcpKind -[contract]-> outsideTools 'a tool kind: connect as the company, what it reaches' {
-    technology 'OAuth 2: the authorize page (Linear: actor=app), the token endpoint (authorization_code, refresh_token); Linear’s GraphQL for its workspace and teams'
-    description 'The refresh token is replaced each time it is used; one refresh at a time per connection.'
+  cowork.connections.connectionList.kinds.packageKind -[contract]-> outsideTools 'a package kind: connect as the company, what it reaches' {
+    technology 'OAuth 2 (the package’s authorize page and token endpoint, its extras: Linear actor=app; authorization_code, refresh_token); then MCP tools/call as the company: the package’s account tool (get_workspace) and list tool (list_teams)'
+    description 'The refresh token is replaced each time it is used; one refresh at a time per connection. No vendor’s API but its MCP server.'
   }
-  cowork.connections.connectionList.kinds.mcpKind -> cowork.connections.connectionList.secrets 'the refresh token, replaced each time'
+  cowork.connections.connectionList.kinds.packageKind -> cowork.connections.connectionList.secrets 'the refresh token, replaced each time'
+  cowork.connections.connectionList.kinds.packageKind -> cowork.connections.connectionPackages 'its connection.json: the rules'
+  cowork.connections.connectionList.kinds -> cowork.connections.connectionPackages 'the kinds the packages declare'
 
   cowork.tools.findResources -> cowork.connections.connectionList.reach 'which connections, and what they reach'
   cowork.tools.findResources -> cowork.connections.access.perTask 'what this task may use already'
@@ -179,13 +185,13 @@ model {
   }
   cowork.sandboxing.egress.serverSock -> cowork.connections.toolGateway 'outside tool calls, with the thread token added'
   cowork.connections.toolGateway -> cowork.sandboxing.sandboxes.threadTokens 'which task?'
-  cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.mcpKind 'which teams does the call name; does it write; where does who asked go'
+  cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.packageKind 'which resources does the call name; does it write; where does who asked go'
   cowork.connections.toolGateway -> cowork.connections.access.perTask 'may it read, or write?'
   cowork.connections.toolGateway -[contract]-> cowork.connections.access.requestAccess 'no access yet: Request access' {
     technology 'TaskAccess.RequestForCall (cause gateway): the ask says what the call would do ("builder wants to comment on LUM-142 in Linear")'
   }
   cowork.connections.toolGateway -> cowork.connections.broker 'a token for this connection'
-  cowork.connections.broker -> cowork.connections.connectionList.kinds.mcpKind 'a token from the refresh token'
+  cowork.connections.broker -> cowork.connections.connectionList.kinds.packageKind 'a token from the refresh token'
   cowork.connections.toolGateway -[contract]-> outsideTools 'MCP, as the company' {
     technology "MCP over HTTP (Streamable HTTP: JSON or an event stream) to the tool's hosted server, Authorization: Bearer the short-lived token"
   }
