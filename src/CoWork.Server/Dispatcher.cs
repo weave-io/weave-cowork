@@ -257,7 +257,7 @@ public sealed class Dispatcher
                 if (tellAgents)
                     foreach (var agentId in ctx.Query<long>("SELECT DISTINCT json_extract(data,'$.agentId') FROM events WHERE stream_id=@s AND type='MessageDelivered' AND json_extract(data,'$.postId')=@postId",
                         new { s = $"thread-{root}", postId }))
-                        if (ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@agentId AND m.removed=0 AND " + Q.CanWork, new { agentId }).FirstOrDefault() is { } a
+                        if (ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@agentId AND m.removed=0 AND " + WhoAgentsTakeWorkFrom.HasRunner, new { agentId }).FirstOrDefault() is { } a
                             && Refusal(ctx, channel, a, authorId) is null) told.Add(a);
                 var evs = new List<NewEvent>
                 {
@@ -288,7 +288,7 @@ public sealed class Dispatcher
     private static void GiveWorkForNewMentions(IDecisionContext ctx, List<NewEvent> evs, MemberRow author, ChannelRow channel, PostRow p, string body, string[] added,
         HashSet<long> alreadyTold, List<long> toPump)
     {
-        var mentioned = ctx.Query<MemberRow>(Q.MemberSelect + @" WHERE m.kind='agent' AND m.removed=0 AND " + Q.CanWork + @"
+        var mentioned = ctx.Query<MemberRow>(Q.MemberSelect + @" WHERE m.kind='agent' AND m.removed=0 AND " + WhoAgentsTakeWorkFrom.HasRunner + @"
             AND m.id IN (SELECT member_id FROM channel_audience WHERE channel_id=@ch)", new { ch = channel.Id })
             .Where(a => a.Id != author.Id && !alreadyTold.Contains(a.Id) && added.Contains(a.Handle.ToLowerInvariant())).ToList();
         var refused = mentioned.Where(a => Refusal(ctx, channel, a, author.Id) is not null).ToList();
