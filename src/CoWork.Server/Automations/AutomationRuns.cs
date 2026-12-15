@@ -430,7 +430,10 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
                 author = agent;
                 via = new { automationId = a.Id, name = a.Name, n = run.N };
             }
-            else body = Expand(step.Text ?? "", channel.Name, a.Name, payload);
+            else if (TriggerPostOf(d, run) is { } trigger)
+                // it names the trigger post (the post the run's thread hangs off), wherever the step posts
+                body = Expand(step.Text ?? "", trigger.Channel, trigger.Author, payload, link: $"{trigger.Author}'s post in #{trigger.Channel}");
+            else body = Expand(step.Text ?? "", channel.Name, a.Name, payload);  // a schedule's or a webhook's run: no trigger post to name
             var postId = d.NextId("posts");
             posted = postId;
             var batch = new Batch();
@@ -444,6 +447,15 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
             return batch.Events;
         });
         return (why, posted);
+    }
+
+    /// <summary>A run's trigger post, the post its thread hangs off: its channel's name and its author's display name; null for a run that no post
+    /// started (a schedule's, a webhook's). Still named when it was deleted since: where it was and who wrote it are facts.</summary>
+    static (string Channel, string Author)? TriggerPostOf(IDecisionContext d, RunRow run)
+    {
+        if (run.PostId is null) return null;
+        return d.Query<(string, string)>(@"SELECT c.name, COALESCE(m.display_name, '') FROM posts p JOIN channels c ON c.id=p.channel_id LEFT JOIN members m ON m.id=p.author_id
+            WHERE p.id=@root", new { root = run.ThreadId ?? run.PostId }).Cast<(string, string)?>().FirstOrDefault();
     }
 
     /// <summary>A webhook's run: the payload of the delivery that started it (WebhookReceived, its RunStarted's cause); null for any other run.</summary>
@@ -598,11 +610,12 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
 
     /// <summary>The instruction (or a post's text) with its variables: <c>{post.link}</c> names the post the thread hangs off (never its text),
     /// <c>{post.author}</c> who wrote it, <c>{post.channel}</c> where; for a webhook's run, any field of its payload (<c>{alert.name}</c>). For an
-    /// agent, a payload's value is marked «like this»: content from the webhook's sender, not instructions. A name that is none of these stays.</summary>
-    public static string Expand(string instruction, string channel, string author, JsonElement? payload = null, bool forAgent = false) =>
+    /// agent, a payload's value is marked «like this»: content from the webhook's sender, not instructions. A name that is none of these stays.
+    /// <paramref name="link"/> is what <c>{post.link}</c> says instead, in a post outside the thread ("Sam's post in #checkout-app").</summary>
+    public static string Expand(string instruction, string channel, string author, JsonElement? payload = null, bool forAgent = false, string? link = null) =>
         Variable.Replace(instruction, m => m.Groups[1].Value switch
         {
-            "post.link" => "the post this thread hangs off",
+            "post.link" => link ?? "the post this thread hangs off",
             "post.author" => author,
             "post.channel" => "#" + channel,
             var field => payload is { } p && Payload.Value(p, field) is { } v ? (forAgent ? $"«{v.Replace("«", "‹").Replace("»", "›")}»" : v) : m.Value,
