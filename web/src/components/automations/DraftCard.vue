@@ -33,6 +33,10 @@ const next = (at: number) => `${new Date(at).toLocaleDateString([], { weekday: '
     <p v-if="gone" class="m-0 text-[12.5px] text-muted">This draft was removed.</p>
     <template v-else-if="view">
       <p class="m-0 text-[13px] text-muted" data-testid="draft-sentence">{{ sentence(view) }} Asks go to {{ view.whoAnswers.kind === 'leads' ? 'the leads' : view.whoAnswers.name }}.</p>
+      <ol v-if="view.trigger.kind === 'form' && view.trigger.form?.questions.length" class="m-0 mt-1.5 flex list-none flex-col gap-0.5 p-0 text-[12.5px]" data-testid="draft-questions">
+        <li v-for="(q, i) in view.trigger.form.questions" :key="i" class="flex items-baseline gap-1.5"><span class="num">{{ i + 1 }}</span>{{ q.label }}<span class="text-muted">{{ q.long ? 'long answer' : 'short answer' }}{{ q.required ? '' : ' · optional' }}</span></li>
+      </ol>
+      <p v-if="view.trigger.kind === 'webhook' && view.state !== 'on'" class="m-0 mt-1 text-[12.5px] text-muted" data-testid="draft-webhook">Its address and signing secret come when a lead turns it on; the secret is shown once.</p>
       <div class="mt-2 flex flex-wrap items-center gap-2">
         <template v-if="view.state === 'on'"><span class="pill on"><Check :size="12" aria-hidden="true" />on</span>
           <span class="text-[12.5px] text-muted" data-testid="draft-on">turned on<template v-if="view.nextDue"> · next run {{ next(view.nextDue) }}</template></span></template>
@@ -46,5 +50,6 @@ const next = (at: number) => `${new Date(at).toLocaleDateString([], { weekday: '
 <style scoped>
 .draftcard { border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: var(--radius-card); padding: 8px 12px; }
 .pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 19px; }
+.num { display: inline-grid; place-items: center; min-width: 17px; height: 17px; border-radius: 999px; font-size: 10.5px; font-weight: 600; color: var(--muted); background: color-mix(in srgb, var(--text) 8%, transparent); }
 .pill.on { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
 </style>
