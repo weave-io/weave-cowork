@@ -19,6 +19,8 @@ public sealed class AutomationRow
     public long SavedAt { get; set; }
     public int Runs { get; set; }
     public long? DraftedBy { get; set; }
+    public string? PausedWhy { get; set; }
+    public long? PausedAt { get; set; }
     public long? DraftedIn { get; set; }
 
     public bool On => State == "on";
@@ -45,7 +47,7 @@ public sealed class Automations(Db db, IEventStore store, ServerSecrets secrets)
         System.Text.Json.JsonSerializer.Deserialize<string[]>(c.ExecuteScalar<string?>("SELECT value FROM settings WHERE key='webhook_hosts'") ?? "[]") ?? [];
 
     public const int MaxName = 60, MaxContains = 200, MaxInstruction = 4000, MaxSteps = 10;
-    public const string Select = @"SELECT member_id AS Id, project_id, name, version, state, definition, channel_id, made_by, made_at, saved_by, saved_at, runs, drafted_by, drafted_in FROM automations";
+    public const string Select = @"SELECT member_id AS Id, project_id, name, version, state, definition, channel_id, made_by, made_at, saved_by, saved_at, runs, drafted_by, drafted_in, paused_why, paused_at FROM automations";
 
     public static string Stream(long id) => $"automation-{id}";
     /// <summary>The handle of an automation's row in members: one no person or agent can have, so no mention can name it.</summary>
@@ -181,7 +183,7 @@ public sealed class Automations(Db db, IEventStore store, ServerSecrets secrets)
             if (row is null || row.ProjectId != projectId) return new(404, "No such automation.");
             if (!Access.IsLead(c, projectId, by)) return new(403, "Only the project's leads can turn automations on or off.");
         }
-        if (row.On == on) return new(200, null, id);
+        if (on ? row.On : row.State == "off") return new(200, null, id);
         if (on && Unrunnable(projectId, row.Parsed) is { } why) return new(400, why);       // what changed since it was saved (an agent taken out)
         store.Append([new NewEvent(Stream(id), on ? "AutomationTurnedOn" : "AutomationTurnedOff", new { automationId = id, version = row.Version }, by)]);
         return new(200, null, id);

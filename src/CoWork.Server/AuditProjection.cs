@@ -150,6 +150,9 @@ public sealed class AuditProjection : IAsyncProjection
                 x.Execute("INSERT OR REPLACE INTO audit_names(kind, id, name) VALUES ('automation',@id,@name)", new { id = e.Long("automationId"), name = e.Str("name") });
                 Add(x, e, "event", $"{Actor(x, e)} saved the automation {e.Str("name")} (version {e.Long("version")}).");
                 break;
+            case "AutomationPaused":
+                Add(x, e, "event", $"The automation {NameOf(x, "automation", e.Long("automationId")) ?? "an automation"} was paused: {e.Str("reason")}.");
+                break;
             case "AutomationTurnedOn":
             case "AutomationTurnedOff":
                 Add(x, e, "event", $"{Actor(x, e)} turned the automation {NameOf(x, "automation", e.Long("automationId")) ?? "an automation"} {(e.Type == "AutomationTurnedOn" ? "on" : "off")}.");

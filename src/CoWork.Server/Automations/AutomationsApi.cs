@@ -167,6 +167,7 @@ public static class AutomationsApi
             }),
             whoAnswers = new { kind = def.WhoAnswers.Kind, personId = def.WhoAnswers.PersonId, name = Name(c, def.WhoAnswers.PersonId) },
             madeBy = a.MadeBy, madeByName = Name(c, a.MadeBy), savedAt = a.SavedAt,
+            pausedWhy = a.PausedWhy, pausedAt = a.PausedAt,
             draftedBy = a.DraftedBy is { } ag ? c.ExecuteScalar<string?>("SELECT handle FROM members WHERE id=@ag", new { ag }) : null, draftedIn = a.DraftedIn,
             nextDue = a.Parsed.Trigger.IsSchedule ? a.Parsed.Trigger.NextDue(Db.Now()) : null,
             runsThisWeek = c.ExecuteScalar<int>("SELECT COUNT(*) FROM automation_runs WHERE automation_id=@id AND started_at>=@since AND state NOT IN ('grouped','skipped')", new { id = a.Id, since }),
@@ -282,6 +283,14 @@ public static class AutomationsApi
                     ? new { k = s.K, agent = s.AgentId is { } ag ? c.ExecuteScalar<string?>("SELECT handle FROM members WHERE id=@ag", new { ag }) : null } : null,
                 why = r.Why,
             }).ToList();
+
+    /// <summary>The automations that are paused that <paramref name="me"/> is told about: those they answer for (or, when it names the leads,
+    /// that they lead). One line each in their Activity, until it's turned on or off.</summary>
+    public static List<object> PausedFor(SqliteConnection c, long me) =>
+        c.Query<AutomationRow>(Automations.Select + " WHERE state='paused' ORDER BY paused_at DESC")
+            .Where(a => a.Parsed.WhoAnswers is { Kind: "person" or "caused", PersonId: { } p } && p == me && Access.ProjectRole(c, a.ProjectId, me) is not null
+                        || (a.Parsed.WhoAnswers.Kind == "leads" || a.Parsed.WhoAnswers.PersonId is { } q && Access.ProjectRole(c, a.ProjectId, q) is null) && Access.IsLead(c, a.ProjectId, me))
+            .Select(a => (object)new { automationId = a.Id, projectId = a.ProjectId, name = a.Name, why = a.PausedWhy, at = a.PausedAt }).ToList();
 
     /// <summary>The approvals waiting for <paramref name="me"/>: cards in channels they see whose run they answer for. In their Activity, and
     /// counted with the asks.</summary>

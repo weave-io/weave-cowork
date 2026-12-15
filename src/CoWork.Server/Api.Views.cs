@@ -108,7 +108,9 @@ public static partial class Api
                 notSent = SendWhatsDue.For(c, me).Where(s => s.State == "not-sent"),
                 // an automation's run that failed this week, for who answers for it and the project's leads (Automations: a view, not a post)
                 failedRuns = AutomationsApi.FailedRunsFor(c, me, now),
-                approvals = AutomationsApi.ApprovalsFor(c, me) });
+                approvals = AutomationsApi.ApprovalsFor(c, me),
+                // an automation that was paused, for who answers for it (a view, not a post)
+                pausedAutomations = AutomationsApi.PausedFor(c, me) });
         });
         authed.MapGet("/requests", async (HttpContext ctx, Db db, ProjectionRunner runner) =>
         {
