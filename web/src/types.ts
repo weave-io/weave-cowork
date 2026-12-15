@@ -35,7 +35,10 @@ export interface Post {
   clientId?: string | null
   /** the reply that ends a team agent's turn: which harness answered, with which model, and what the turn used through the gateway */
   turnUsage?: TurnUsage | null
+  /** each emoji once, in the order it was first added, with who added it (an agent's 👀: it took the work) */
+  reactions?: Reaction[]
 }
+export interface Reaction { emoji: string; memberIds: number[] }
 export interface TurnUsage { harness: string | null; model: string | null; tokens: number }
 export interface ThreadStatus { state: 'starting' | 'working' | 'waiting' | 'done' | 'lost'; waitingForId: number | null; waitingFor: string | null; outcome: string | null; outcomePostId: number | null }
 export interface ThreadAgent {
