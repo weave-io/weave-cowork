@@ -41,7 +41,7 @@ model {
         description "one agent's work in one thread, from the work that gives it until the thread is resolved; its events in task-{thread}-{agent} (Tasks/Tasks.cs)"
         giveWork = part 'Give work' {
           #command
-          description 'Tasks.GiveWork(): may this agent take this work, for this person? A runner, then its grant in the project. TaskAccepted (once while the task is open), or WorkRefused with why: owner, members, runner'
+          description "Tasks.GiveWork(): may this agent take this work, for this person? A runner, then its grant in the project; in a direct message, a personal agent's owner and whoever its owner let in (DirectAgentAllowed). TaskAccepted (once while the task is open), or WorkRefused with why: owner, members, runner, direct"
         }
         takeReply = part 'Take reply' {
           #command

@@ -44,7 +44,7 @@ public static class Tasks
         if (agent is null || agent.Removed) return new WorkGiven(cmd.AgentId, cmd.ThreadId, WorkRefusal.NoAgent);
         var stream = Stream(cmd.ThreadId, agent.Id);
         long? behalf = cmd.For == 0 ? null : cmd.For;
-        var refused = Refusal(ctx, agent, cmd.ProjectId, behalf);
+        var refused = Refusal(ctx, agent, cmd.ProjectId, behalf, cmd.Direct ? cmd.ChannelId : null);
         if (refused is { } why)
         {
             var reason = why.ToString().ToLowerInvariant();
@@ -67,10 +67,14 @@ public static class Tasks
 
     /// <summary>Why the agent won't take work for this person in this project, or null if it will. A personal agent needs a runner. Only a project
     /// has a grant: "owner" (its owner only) or "members" (the project's people, and its owner); an agent that isn't in the project (its owner
-    /// brought it into the channel by hand) takes work from anyone who may post there.</summary>
-    public static WorkRefusal? Refusal(IDecisionContext ctx, MemberRow agent, long? projectId, long? personId)
+    /// brought it into the channel by hand) takes work from anyone who may post there. In a direct or group message (<paramref name="direct"/>, its
+    /// channel) a personal agent takes work only from its owner and whoever its owner let in there (DirectAgentAllowed), whatever its grant.</summary>
+    public static WorkRefusal? Refusal(IDecisionContext ctx, MemberRow agent, long? projectId, long? personId, long? direct = null)
     {
         if (!agent.IsTeamAgent && ctx.Scalar<int>("SELECT COUNT(*) FROM work_runners WHERE agent_id=@a", new { a = agent.Id }) == 0) return WorkRefusal.Runner;
+        if (direct is { } dm && !agent.IsTeamAgent && agent.OwnerId is { } owner)
+            return personId == owner || ctx.Scalar<int>("SELECT COUNT(*) FROM direct_allowed WHERE channel_id=@dm AND agent_id=@a AND person_id=@personId",
+                new { dm, a = agent.Id, personId }) > 0 ? null : WorkRefusal.Direct;
         if (projectId is not { } project) return null;
         var grant = WhoAgentsTakeWorkFrom.Grant(ctx, project, agent.Id);
         if (grant is null || personId == agent.OwnerId) return null;
@@ -97,9 +101,10 @@ public static class Tasks
         var agent = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@id AND m.kind='agent'", new { id = cmd.AgentId }).FirstOrDefault();
         if (agent is null || agent.Removed) return ReplyRefusal.Runner;
         long? behalf = cmd.From == 0 ? null : cmd.From;
-        var why = Refusal(ctx, agent, cmd.ProjectId, behalf) switch
+        var why = Refusal(ctx, agent, cmd.ProjectId, behalf, cmd.Direct) switch
         {
             WorkRefusal.Owner => ReplyRefusal.Owner,
+            WorkRefusal.Direct => ReplyRefusal.Direct,
             WorkRefusal.Members => ReplyRefusal.Members,
             WorkRefusal.Runner => ReplyRefusal.Runner,
             _ => (ReplyRefusal?)null,

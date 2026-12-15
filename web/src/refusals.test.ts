@@ -44,3 +44,13 @@ describe('a request to add the agent to the channel', () => {
     expect(fix(aRequest('channel'), 'Rosa', 'researcher').label).toBe('Add researcher to #checkout-app')
   })
 })
+
+describe('a direct message', () => {
+  const r = { id: 9, reason: 'direct', agentId: 7, askerId: 2, postId: 40, threadId: null, channelId: 12, channelName: 'dm-1', projectId: null, projectName: null, excerpt: 'is the cart test slow too?', at: 0 } as const
+  it("asks the owner to let whoever asked give it work there, with the conversation's own command", () => {
+    expect(fix(r, 'Rosa', 'fixer')).toEqual({ label: 'Let Rosa give fixer work here', method: 'PUT', path: '/direct/12/agents/7/people/2', body: {}, done: 'fixer takes work from Rosa in this conversation now. Rosa has been told.' })
+  })
+  it('says why to the owner', () => {
+    expect(why(r, 'Rosa', 'fixer')).toBe('In this conversation, fixer only takes work from you.')
+  })
+})

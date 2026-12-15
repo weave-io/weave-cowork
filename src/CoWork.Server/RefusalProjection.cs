@@ -41,6 +41,9 @@ public sealed class RefusalProjection : IAsyncProjection
             case "MemberAdded":
                 Fixed(x, e, "reason='channel' AND channel_id=@channel AND agent_id=@agent", new { channel = e.Long("channelId"), agent = e.Long("memberId") });
                 break;
+            case "DirectAgentAllowed":
+                Fixed(x, e, "reason='direct' AND channel_id=@channel AND agent_id=@agent AND asker_id=@person", new { channel = e.Long("channelId"), agent = e.Long("agentId"), person = e.Long("personId") });
+                break;
             case "RunnerEnrolled":
                 Fixed(x, e, "reason='runner' AND agent_id=@agent", new { agent = e.Long("agentId") });
                 break;

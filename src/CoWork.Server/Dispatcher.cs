@@ -85,6 +85,9 @@ public sealed class Dispatcher
         $">{text.Replace("</cowork-message", "&lt;/cowork-message")}</cowork-message>";
     private static string Esc(string s) => s.Replace("&", "&amp;").Replace("\"", "&quot;").Replace("<", "&lt;");
 
+    /// <summary>A direct or group message's channel, for Agents' <see cref="Tasks.Refusal"/>; null for any other channel.</summary>
+    private static long? DirectOf(ChannelRow channel) => channel.Kind == "direct" ? channel.Id : null;
+
     /// <summary>The mention policy's answer for an agent that isn't in the channel: why it can't be reached, "project" (it isn't in the channel's
     /// project) or "channel", and the short reply the event keeps.</summary>
     private static (string Reason, string Reply) Unreachable(IDecisionContext ctx, ChannelRow channel, MemberRow agent)
@@ -110,7 +113,7 @@ public sealed class Dispatcher
     {
         var took = new List<MemberRow>();
         var asked = new List<long>();
-        var reply = (long agent) => Tasks.TakeReply(ctx, batch, new TakeReply(agent, root, postId, channel.ProjectId, behalf ?? 0, cause, byAgent, saidIn), causeIdx);
+        var reply = (long agent) => Tasks.TakeReply(ctx, batch, new TakeReply(agent, root, postId, channel.ProjectId, behalf ?? 0, cause, byAgent, saidIn, DirectOf(channel)), causeIdx);
         var audience = ctx.Query<long>("SELECT member_id FROM channel_audience WHERE channel_id=@ch", new { ch = channel.Id }).ToHashSet();
         if (mentions.Count > 0)
             foreach (var a in ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.kind='agent' AND m.removed=0 ORDER BY m.id")
@@ -118,7 +121,7 @@ public sealed class Dispatcher
             {
                 asked.Add(a.Id);
                 if (!audience.Contains(a.Id)) { var (reason, text) = Unreachable(ctx, channel, a); unreachable.Add((a, reason, text)); continue; }
-                var given = Tasks.GiveWork(ctx, batch, new GiveWork(a.Id, postId, root, channel.Id, channel.ProjectId, behalf ?? 0, cause), causeIdx, askedBy: byAgent, askedInTurn: saidIn);
+                var given = Tasks.GiveWork(ctx, batch, new GiveWork(a.Id, postId, root, channel.Id, channel.ProjectId, behalf ?? 0, cause, DirectOf(channel) is not null), causeIdx, askedBy: byAgent, askedInTurn: saidIn);
                 if (!given.Accepted) continue;
                 took.Add(a);
                 reply(a.Id);         // a task it already had takes the post as a reply (a new one already took it as its first prompt)
@@ -150,10 +153,11 @@ public sealed class Dispatcher
                 var batch = new Batch();
                 var post = ctx.Query<PostRow>("SELECT * FROM posts WHERE id=@postId AND deleted=0", new { postId }).FirstOrDefault();
                 if (post is null) { given = new WorkGiven(agentId, 0, WorkRefusal.NoPost); return batch.Events; }
-                var project = ctx.Scalar<long?>("SELECT project_id FROM channels WHERE id=@c", new { c = post.ChannelId });
+                var channel = ctx.Query<ChannelRow>("SELECT * FROM channels WHERE id=@c", new { c = post.ChannelId }).First();
+                var project = channel.ProjectId;
                 var root = post.ThreadId ?? post.Id;
-                given = Tasks.GiveWork(ctx, batch, new GiveWork(agentId, postId, root, post.ChannelId, project, forPerson, cause));
-                if (given.Accepted) Tasks.TakeReply(ctx, batch, new TakeReply(agentId, root, postId, project, forPerson, cause));
+                given = Tasks.GiveWork(ctx, batch, new GiveWork(agentId, postId, root, post.ChannelId, project, forPerson, cause, DirectOf(channel) is not null));
+                if (given.Accepted) Tasks.TakeReply(ctx, batch, new TakeReply(agentId, root, postId, project, forPerson, cause, Direct: DirectOf(channel)));
                 return batch.Events;
             });
         }
@@ -201,10 +205,20 @@ public sealed class Dispatcher
                     ThreadCommands.OpenThread(ctx, batch, root, channelId, authorId);
                 var causeIdx = batch.Add(new NewEvent(threadId is null ? $"channel-{channelId}" : $"thread-{root}", "MessagePosted", posted, authorId));
 
+                // a direct message between one person and one agent: each message is for the agent, so each opens a thread of its own (one piece
+                // of work, one harness session). The post records what was written; only who is given the work changes.
+                var asked = mentions;
+                if (channel.Kind == "direct" && threadId is null)
+                {
+                    var here = ctx.Query<(string Kind, string Handle)>("SELECT m.kind, m.handle FROM channel_members cm JOIN members m ON m.id=cm.member_id WHERE cm.channel_id=@channelId AND m.removed=0", new { channelId });
+                    if (here.Count(x => x.Kind == "agent") == 1 && here.Count(x => x.Kind == "person") == 1)
+                        asked = mentions.Append(here.Single(x => x.Kind == "agent").Handle.ToLowerInvariant()).Distinct().ToArray();
+                }
+
                 // the mention policy: each mentioned agent in the channel is given the work (an accepted task opens the thread and joins it); a reply
                 // goes to the thread's agents whose tasks take it
                 var unreachable = new List<(MemberRow Agent, string Reason, string Reply)>();
-                var (took, prompted) = MentionPolicy(ctx, batch, channel, root, postId, mentions, authorId, authorId, new WorkCause(), causeIdx, unreachable, toTheThread: threadId is not null);
+                var (took, prompted) = MentionPolicy(ctx, batch, channel, root, postId, asked, authorId, authorId, new WorkCause(), causeIdx, unreachable, toTheThread: threadId is not null);
                 toPump.AddRange(prompted);
 
                 // each agent a mention gave the work to says it took it with 👀 on the post, instead of an "on it" (everyday conversation, slice 1)
@@ -253,7 +267,7 @@ public sealed class Dispatcher
                 if (tellAgents)
                     foreach (var agentId in AgentsGiven(ctx, root, postId))
                         if (ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@agentId AND m.removed=0", new { agentId }).FirstOrDefault() is { } a
-                            && Tasks.Refusal(ctx, a, channel.ProjectId, authorId) is null) told.Add(a);
+                            && Tasks.Refusal(ctx, a, channel.ProjectId, authorId, DirectOf(channel)) is null) told.Add(a);
                 var edited = batch.Add(new NewEvent(p.ThreadId is null ? $"channel-{p.ChannelId}" : $"thread-{p.ThreadId}", "MessageEdited",
                     new { postId, channelId = p.ChannelId, threadId = p.ThreadId, body, mentions = Mentions(body).ToArray(), toldAgentIds = told.Select(a => a.Id).ToArray() }, authorId));
                 foreach (var a in told)

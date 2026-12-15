@@ -32,7 +32,7 @@ const directs = computed(() => store.channels.filter(c => c.kind === 'direct').s
 const voices = computed(() => store.channels.filter(c => c.kind === 'voice' && c.projectId == null))
 const groups = computed(() => store.projects.map(p => ({
   project: p,
-  channels: store.channels.filter(c => c.projectId === p.id).sort((a, b) => Number(a.kind === 'voice') - Number(b.kind === 'voice') || a.name.localeCompare(b.name)),
+  channels: store.channels.filter(c => c.projectId === p.id && c.kind !== 'direct').sort((a, b) => Number(a.kind === 'voice') - Number(b.kind === 'voice') || a.name.localeCompare(b.name)),
 })))
 const route = useRoute(), router = useRouter()
 const searching = computed(() => route.path === '/search')

@@ -53,6 +53,8 @@ public static class Refusals
                 return r.ProjectId is { } q && Access.CanSeeProject(c, q, me) && ((agent.OwnerId == me && Access.IsLead(c, q, me)) || Access.IsAdmin(c, me));
             case "channel":     // add the agent to the channel: whoever manages it
                 return Q.Channel(c, r.ChannelId) is { } ch && Access.CanManage(c, ch, me);
+            case "direct":      // let the person give it work in this direct or group message: its owner, who is in it
+                return agent.OwnerId == me && Access.IsChannelMember(c, r.ChannelId, me);
             default: return false;
         }
     }
@@ -67,6 +69,7 @@ public static class Refusals
             "members" => $"{agent} didn't take this: it only takes work from {Project(c, r.ProjectId)}'s members.",
             "project" => $"{agent} isn't in {Project(c, r.ProjectId)}, so it didn't see this.",
             "channel" => $"{agent} isn't in #{Q.Channel(c, r.ChannelId)?.Name}, so it didn't see this.",
+            "direct" => $"{agent} didn't take this: in direct messages it only takes work from {Owner(c, r.AgentId)}.",
             _ => $"{agent} has no runner yet, so it can't take work.",
         };
     }
@@ -88,6 +91,8 @@ public static class Refusals
                 return Have(agent?.OwnerId is { } o ? new[] { o } : Array.Empty<long>(), "to let others give it work", "An admin has been asked to let others give it work.");
             case "members":
                 return Have(r.ProjectId is { } p ? Leads(c, p) : Array.Empty<long>(), "to add you", "An admin has been asked to add you.");
+            case "direct":
+                return Have(agent?.OwnerId is { } d ? new[] { d } : Array.Empty<long>(), "to let you give it work here", "Its owner has been asked to let you give it work here.");
             case "project":
                 return Have(agent?.OwnerId is { } owner && r.ProjectId is { } q && Access.IsLead(c, q, owner) ? new[] { owner } : Array.Empty<long>(), "to add it", "An admin has been asked to add it.");
             case "channel":
@@ -111,6 +116,7 @@ public static class Refusals
             "members" => $"{by} added you to {Project(c, r.ProjectId)}.",
             "project" => $"{by} added {agent} to {Project(c, r.ProjectId)}.",
             "channel" => $"{by} added {agent} to #{Q.Channel(c, r.ChannelId)?.Name}.",
+            "direct" => $"{by} let {agent} take work from you here.",
             _ => $"{agent} has a runner now.",
         };
     }

@@ -31,7 +31,9 @@ public record RequestAccess(long ThreadId, long AgentId, string Resource, string
 /// <param name="ChannelId">The post's channel.</param>
 /// <param name="ProjectId">The channel's project, or null outside a project (where no grant applies).</param>
 /// <param name="Cause">What gave the work: the event (a post's MessagePosted, an agent's TurnEnded), or an outside run (an automation's).</param>
-public record GiveWork(long AgentId, long PostId, long ThreadId, long ChannelId, long? ProjectId, long For, WorkCause Cause);
+/// <param name="Direct">The post is in a direct or group message, where a personal agent takes work only from its owner and whoever its owner
+/// let in there (everyday conversation).</param>
+public record GiveWork(long AgentId, long PostId, long ThreadId, long ChannelId, long? ProjectId, long For, WorkCause Cause, bool Direct = false);
 
 /// <summary>What gave a task its work: a stored event's position (it becomes TaskAccepted's causation), and/or the id of a run outside the event
 /// log (an automation's run), kept on TaskAccepted or WorkRefused as <c>run</c>.</summary>
@@ -46,6 +48,8 @@ public enum WorkRefusal
     Members,
     /// <summary>A personal agent with no runner enrolled: nothing could run the task.</summary>
     Runner,
+    /// <summary>In a direct or group message, a personal agent takes work only from its owner and whoever its owner let in there.</summary>
+    Direct,
     /// <summary>No such agent, or it was removed. Nothing is recorded.</summary>
     NoAgent,
     /// <summary>No such post (Conversation's <c>Dispatcher.GiveWork</c>). Nothing is recorded.</summary>
@@ -68,7 +72,9 @@ public record WorkGiven(long AgentId, long ThreadId, WorkRefusal? Refused)
 /// <param name="From">The person the reply is on behalf of: its author, or whom the agent that wrote it works for.</param>
 /// <param name="ByAgent">The agent that wrote it, for an agent's reply (which counts as an agent turn); null for a person's.</param>
 /// <param name="Turn">For an agent's reply, the turn it was said in: the prompt is everything the agent said in that turn.</param>
-public record TakeReply(long AgentId, long ThreadId, long PostId, long? ProjectId, long From, WorkCause Cause, long? ByAgent = null, string? Turn = null);
+/// <param name="Direct">The direct or group message the post is in, where a personal agent takes work only from its owner and whoever its owner
+/// let in there; null anywhere else.</param>
+public record TakeReply(long AgentId, long ThreadId, long PostId, long? ProjectId, long From, WorkCause Cause, long? ByAgent = null, string? Turn = null, long? Direct = null);
 
 /// <summary>Why a task didn't take a reply (stored as ReplyNotTaken's <c>reason</c>, lower case).</summary>
 public enum ReplyRefusal
@@ -81,4 +87,6 @@ public enum ReplyRefusal
     Runner,
     /// <summary>3 agent turns in a row without a person in the thread.</summary>
     Turns,
+    /// <summary>In a direct or group message, a personal agent takes work only from its owner and whoever its owner let in there.</summary>
+    Direct,
 }

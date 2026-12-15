@@ -67,6 +67,17 @@ const scroller = ref<HTMLElement | null>(null)
 const searching = computed(() => route.path === '/search')
 const activityPage = computed(() => route.path === '/activity' || route.path === '/later')
 const laterPage = computed(() => route.path === '/later')
+// a direct message with one agent and nobody else (slice 7): every message goes to it, each its own thread
+const directAgent = computed(() => { const c = currentChannel.value; if (c?.kind !== 'direct') return null; const others = directPeople(c); return others.length === 1 && others[0].kind === 'agent' ? others[0] : null })
+// where the agents in a direct message work, and who can read their threads
+const directNote = computed(() => {
+  const c = currentChannel.value; if (c?.kind !== 'direct') return null
+  const others = directPeople(c), agents = others.filter(m => m.kind === 'agent')
+  const where = c.projectId != null ? `works in ${store.projects.find(p => p.id === c.projectId)?.name ?? 'its project'}` : agents.length ? `works in ${agents.length === 1 ? 'its' : 'their'} agent folder` : ''
+  if (!agents.length) return others.length === 1 ? `Only you and ${others[0].displayName.split(' ')[0]} see this conversation` : `Only the ${others.length + 1} of you see this conversation`
+  const own = agents.filter(a => a.ownerId != null && a.ownerId !== store.meId).map(a => `${a.displayName} runs on ${store.members.find(m => m.id === a.ownerId)?.displayName.split(' ')[0] ?? 'its owner'}'s machine, so they can read its threads`)
+  return [agents.map(a => a.displayName).join(', ') + ' ' + where, ...own].join(' · ')
+})
 // back from connecting a service (a GitHub App's install page): the Connections dialog says it's connected, or why it isn't
 const connected = route.query.connected, connectionError = route.query['connection-error']
 if (typeof connected === 'string' || typeof connectionError === 'string')
@@ -203,7 +214,7 @@ async function send(text: string) {
                 <span>{{ currentChannel.name }}</span>
                 </template>
               </h2>
-              <span v-if="currentChannel.kind === 'direct' && !isPhone" class="truncate text-[13px] text-muted" data-testid="direct-privacy">{{ directPeople(currentChannel).length === 1 ? `Only you and ${directPeople(currentChannel)[0].displayName.split(' ')[0]} see this conversation` : `Only the ${directPeople(currentChannel).length + 1} of you see this conversation` }}</span>
+              <span v-if="currentChannel.kind === 'direct' && !isPhone" class="truncate text-[13px] text-muted" data-testid="direct-privacy">{{ directNote }}</span>
               <span v-else-if="currentChannel.topic && !isPhone" class="truncate text-[13px] text-muted" data-testid="channel-topic">{{ currentChannel.topic }}</span>
               <span class="ml-auto flex gap-0.5">
                 <PinsButton v-if="currentChannel.kind !== 'voice'" :channel-id="currentChannel.id" />
@@ -219,8 +230,8 @@ async function send(text: string) {
               <PostItem v-for="p in posts" :key="p.id" :post="p" @open-thread="openT" />
               <OutgoingPost v-for="m in outgoing" :key="m.clientId" :message="m" :on-sent="opened" />
             </div>
-            <Composer v-if="currentChannel.kind !== 'voice'" :placeholder="currentChannel.kind === 'direct' ? `Message ${channelLabel(currentChannel.id)}` : `Message #${currentChannel.name}`" :channel-id="currentChannel.id" :thread-id="null" @send="send">
-              <template #under><p class="m-0 px-2 pt-1.5 text-[12.5px] text-muted" data-testid="composer-hint">Mention an agent with @ to start a thread with it</p></template>
+            <Composer v-if="currentChannel.kind !== 'voice'" :placeholder="directAgent ? `Message ${directAgent.displayName}: each message starts a thread` : currentChannel.kind === 'direct' ? `Message ${channelLabel(currentChannel.id)}` : `Message #${currentChannel.name}`" :channel-id="currentChannel.id" :thread-id="null" @send="send">
+              <template #under><p class="m-0 px-2 pt-1.5 text-[12.5px] text-muted" data-testid="composer-hint">{{ directAgent ? `Each message you send ${directAgent.displayName} is its own thread` : 'Mention an agent with @ to start a thread with it' }}</p></template>
             </Composer>
           </template>
           <EmptyState v-else :icon="Hash" title="Pick a channel" description="Or create one with +." class="flex-1" />

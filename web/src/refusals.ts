@@ -2,7 +2,7 @@
 // their post; whoever can fix it gets a request in their inbox, with one button that runs the same command as the settings screen it stands in for.
 
 /** Why the agent didn't take it: its grant (owner only, members only), or it isn't in the project or the channel, or it has no runner. */
-export type RefusalReason = 'owner' | 'members' | 'project' | 'channel' | 'runner'
+export type RefusalReason = 'owner' | 'members' | 'project' | 'channel' | 'direct' | 'runner'
 
 /** What only whoever asked sees under their post. */
 export interface PrivateLine {
@@ -25,7 +25,7 @@ export interface FixRequest {
 
 /** The request's first line: who asked which agent. */
 export function headline(r: FixRequest, asker: string, agent: string) {
-  return r.reason === 'owner' || r.reason === 'members' ? `${asker} asked ${agent} for something, and it didn't take it.` : `${asker} mentioned ${agent}, but it didn't see it.`
+  return r.reason === 'owner' || r.reason === 'members' || r.reason === 'direct' ? `${asker} asked ${agent} for something, and it didn't take it.` : `${asker} mentioned ${agent}, but it didn't see it.`
 }
 
 /** Why, as the person who can fix it reads it. */
@@ -35,6 +35,7 @@ export function why(r: FixRequest, asker: string, agent: string) {
     case 'members': return `${agent} only takes work from ${r.projectName}'s members, and ${asker} isn't one.`
     case 'project': return `${agent} isn't in ${r.projectName}.`
     case 'channel': return `${agent} isn't in #${r.channelName}.`
+    case 'direct': return `In this conversation, ${agent} only takes work from you.`
   }
 }
 
@@ -45,5 +46,6 @@ export function fix(r: FixRequest, asker: string, agent: string): { label: strin
     case 'members': return { label: `Add ${asker} to ${r.projectName}`, method: 'PUT', path: `/projects/${r.projectId}/members/${r.askerId}`, body: { role: 'member' }, done: `${asker} is in ${r.projectName} now, and has been told.` }
     case 'project': return { label: `Add ${agent} to ${r.projectName}`, method: 'PUT', path: `/projects/${r.projectId}/agents/${r.agentId}`, body: { takesWorkFrom: 'members' }, done: `${agent} is in ${r.projectName} now. ${asker} has been told.` }
     case 'channel': return { label: `Add ${agent} to #${r.channelName}`, method: 'PUT', path: `/channels/${r.channelId}/members/${r.agentId}`, body: {}, done: `${agent} is in #${r.channelName} now. ${asker} has been told.` }
+    case 'direct': return { label: `Let ${asker} give ${agent} work here`, method: 'PUT', path: `/direct/${r.channelId}/agents/${r.agentId}/people/${r.askerId}`, body: {}, done: `${agent} takes work from ${asker} in this conversation now. ${asker} has been told.` }
   }
 }

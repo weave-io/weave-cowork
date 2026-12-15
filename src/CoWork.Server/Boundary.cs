@@ -22,9 +22,9 @@ public static class Boundary
         var lines = new List<Line>();
 
         // sees: the project's public channels, the private ones it was added to, the threads it's in; and anything it was added to outside
-        var inProject = c.Query<ChannelRow>(@"SELECT * FROM channels WHERE project_id=@p AND (is_private=0 OR id IN (SELECT channel_id FROM channel_members WHERE member_id=@a))
+        var inProject = c.Query<ChannelRow>(@"SELECT * FROM channels WHERE project_id=@p AND kind<>'direct' AND (is_private=0 OR id IN (SELECT channel_id FROM channel_members WHERE member_id=@a))
             ORDER BY kind='voice', name", new { p = project.Id, a = agent.Id }).ToList();
-        var elsewhere = c.Query<ChannelRow>(@"SELECT * FROM channels WHERE (project_id IS NULL OR project_id<>@p) AND id IN (SELECT channel_id FROM channel_audience WHERE member_id=@a)
+        var elsewhere = c.Query<ChannelRow>(@"SELECT * FROM channels WHERE (project_id IS NULL OR project_id<>@p) AND kind<>'direct' AND id IN (SELECT channel_id FROM channel_audience WHERE member_id=@a)
             ORDER BY name", new { p = project.Id, a = agent.Id }).ToList();
         string Ch(ChannelRow ch) => ch.Kind == "voice" ? "🔊 " + ch.Name : "#" + ch.Name;
         var sees = inProject.Count == 0 ? $"{project.Name} has no channels yet." : $"{project.Name}'s channels ({Projects.List(inProject.Select(Ch).ToList())}) and the threads it's in.";
