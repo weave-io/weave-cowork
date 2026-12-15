@@ -40,7 +40,7 @@ public static class Connections
                 var (resources, error) = kind is null ? (null, "This server doesn't know this kind of connection any more.") : await reach.Get(c, kind, con, ctx.RequestAborted);
                 rows.Add(new
                 {
-                    id = con.Id, kind = con.Kind, kindName = kind?.Name ?? con.Kind, group = kind?.Group, account = con.Account, addedAt = con.AddedAt,
+                    id = con.Id, kind = con.Kind, kindName = kind?.Name ?? con.Kind, group = kind?.Group, icon = (kind as PackageKind)?.Package.IconData, account = con.Account, addedAt = con.AddedAt,
                     summary = kind?.Summary(con), noun = kind is null ? null : resources?.Count == 1 ? kind.ResourceNoun.One : kind.ResourceNoun.Many,
                     addedBy = con.AddedBy is { } by ? c.ExecuteScalar<string?>("SELECT display_name FROM members WHERE id=@by", new { by }) : null,
                     reaches = resources?.Count, error,
@@ -51,6 +51,7 @@ public static class Connections
                 kinds = kinds.All.Select(k => new
                 {
                     id = k.Id, name = k.Name, group = k.Group, description = k.Description, setUp = kinds.Setup(c, k) is { Secret: not null },
+                    icon = (k as PackageKind)?.Package.IconData, shipsWithCoWork = (k as PackageKind)?.Package.ShipsWithCoWork,
                     setupNote = k.SetupNote,
                     fields = k.SetupFields.Select(f => new { id = f.Id, label = f.Label, hint = f.Hint, secret = f.Secret, multiline = f.Multiline }),
                 }),

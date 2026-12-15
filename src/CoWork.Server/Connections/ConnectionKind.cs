@@ -132,13 +132,15 @@ public interface IConnectionKind
 /// <summary>Every connection kind this server has, and what admins set up for them.</summary>
 public sealed class ConnectionKinds(IEnumerable<IConnectionKind> builtIn, ConnectionPackages packages, ServerSecrets secrets)
 {
-    /// <summary>The kinds built into the server (the git host kinds), then those the connection packages declare.</summary>
-    readonly IReadOnlyList<IConnectionKind> _kinds = [.. builtIn, .. packages.Kinds];
+    readonly IReadOnlyList<IConnectionKind> _builtIn = builtIn.ToList();
 
-    public IReadOnlyList<IConnectionKind> All => _kinds;
-    public IConnectionKind? Find(string? id) => _kinds.FirstOrDefault(k => string.Equals(k.Id, id, StringComparison.OrdinalIgnoreCase));
+    /// <summary>The kinds built into the server (the git host kinds), then those the connection packages declare (installed ones come and go).</summary>
+    public IReadOnlyList<IConnectionKind> All => [.. _builtIn, .. packages.Kinds];
+    /// <summary>Whether a kind is built into the server (a git host), so no package may take its id.</summary>
+    public bool IsBuiltIn(string id) => _builtIn.Any(k => string.Equals(k.Id, id, StringComparison.OrdinalIgnoreCase));
+    public IConnectionKind? Find(string? id) => All.FirstOrDefault(k => string.Equals(k.Id, id, StringComparison.OrdinalIgnoreCase));
     /// <summary>The git host kind that serves <paramref name="host"/> (github.com), if any.</summary>
-    public IConnectionKind? ForGitHost(string host) => _kinds.FirstOrDefault(k => k.GitHost is { } h && string.Equals(h, host, StringComparison.OrdinalIgnoreCase));
+    public IConnectionKind? ForGitHost(string host) => All.FirstOrDefault(k => k.GitHost is { } h && string.Equals(h, host, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Where the kind's secret is kept in <see cref="ServerSecrets"/>.</summary>
     public static string SecretKey(string kind) => $"connection_kind_{kind}";
