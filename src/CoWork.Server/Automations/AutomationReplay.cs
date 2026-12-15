@@ -87,6 +87,7 @@ public sealed class AutomationReplay(Db db, Automations automations, TimeProvide
                     if (!InScope(channel) || c.ExecuteScalar<string?>("SELECT kind FROM members WHERE id=@b", new { b = e.By }) != "person") continue;
                     if (d.GetProperty("emoji").GetString() != trigger.Emoji) { notMatched++; continue; }
                     var post = d.GetProperty("postId").GetInt64();
+                    if (saved is not null && AutomationProjection.MadeByItsRun(c, saved.Id, post)) { items.Add(new(e.At, "skip", post, Name(e.By), Body(post), null, null, "one of its own runs posted it")); continue; }
                     Take(e.At, post, Name(e.By), Body(post), $"post:{post}", $"{trigger.Emoji} by {Name(e.By)}");
                 }
                 break;
@@ -94,6 +95,7 @@ public sealed class AutomationReplay(Db db, Automations automations, TimeProvide
                 foreach (var e in c.Query<(long At, long? By, string Stream, string Data)>("SELECT occurred_at, actor_id, stream_id, data FROM events WHERE type='ThreadResolved' AND occurred_at>=@since ORDER BY position", new { since }))
                 {
                     var root = long.Parse(e.Stream["thread-".Length..]);
+                    if (trigger.ResolvedBy is { } resolver && (JsonDocument.Parse(e.Data).RootElement.TryGetProperty("agentId", out var ag) ? ag.GetInt64() : 0) != resolver) { notMatched++; continue; }
                     if (c.ExecuteScalar<long?>("SELECT channel_id FROM posts WHERE id=@root", new { root }) is not { } channel || !InScope(channel)) continue;
                     if (saved is not null && c.ExecuteScalar<int>("SELECT COUNT(*) FROM automation_runs WHERE automation_id=@id AND thread_id=@root", new { id = saved.Id, root }) > 0)
                     { items.Add(new(e.At, "skip", root, Name(e.By), Body(root), null, null, "one of its own runs worked in it")); continue; }

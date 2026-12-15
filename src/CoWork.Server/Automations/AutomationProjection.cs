@@ -73,17 +73,20 @@ public sealed class AutomationProjection : IInlineProjection
             {
                 var channelId = e.Long("channelId");
                 if (x.Scalar<string?>("SELECT kind FROM members WHERE id=@a", new { a = e.ActorId }) != "person") break;
+                var post = e.Long("postId");
                 foreach (var (id, t) in OnIn(x, "reaction", channelId))
                     if (t.Emoji == e.Str("emoji"))
-                        ToDo(x, id, e.Long("postId"), e.Position, channelId, e.ActorId, $"post:{e.Long("postId")}", null);
+                        // a reaction on a post one of its own runs made never starts it again (the loop guard), and says so
+                        ToDo(x, id, post, e.Position, channelId, e.ActorId, $"post:{post}", MadeByItsRun(x.Conn, id, post, x.Tx) ? AutomationRuns.OwnRun : null);
                 break;
             }
             case "ThreadResolved":
             {
                 var root = ThreadProjection.ThreadOf(e);
                 var channelId = e.LongOrNull("channelId") ?? x.Scalar<long>("SELECT channel_id FROM posts WHERE id=@root", new { root });
-                foreach (var (id, _) in OnIn(x, "resolved", channelId))
+                foreach (var (id, t) in OnIn(x, "resolved", channelId))
                 {
+                    if (t.ResolvedBy is { } by && e.LongOrNull("agentId") != by) continue;
                     // a thread one of its own runs works in: resolving it never starts it again (the loop guard), and says so
                     var own = x.Scalar<int>("SELECT COUNT(*) FROM automation_runs WHERE automation_id=@id AND thread_id=@root", new { id, root }) > 0;
                     ToDo(x, id, root, e.Position, channelId, e.ActorId, null, own ? AutomationRuns.OwnRun : null);
@@ -245,6 +248,14 @@ public sealed class AutomationProjection : IInlineProjection
         var added = c.ExecuteScalar<long?>(@"SELECT MAX(position) FROM events WHERE type='ProjectMemberAdded' AND position<@position AND json_extract(data,'$.projectId')=@project AND json_extract(data,'$.memberId')=@member", args, tx);
         var left = c.ExecuteScalar<long?>(@"SELECT MAX(position) FROM events WHERE type='ProjectMemberRemoved' AND position<@position AND json_extract(data,'$.projectId')=@project AND json_extract(data,'$.memberId')=@member", args, tx);
         return added is null || left is not null && left > added;
+    }
+
+    /// <summary>Whether a post was made in one of an automation's runs: its MessagePosted carries one of its run streams.</summary>
+    public static bool MadeByItsRun(System.Data.IDbConnection c, long automation, long post, System.Data.IDbTransaction? tx = null)
+    {
+        var (channel, thread) = c.QueryFirstOrDefault<(long, long?)>("SELECT channel_id, thread_id FROM posts WHERE id=@post", new { post }, tx);
+        return c.ExecuteScalar<int>(@"SELECT COUNT(*) FROM events WHERE stream_id IN (@top, @reply) AND type='MessagePosted' AND json_extract(data,'$.postId')=@post
+            AND json_extract(data,'$.run') LIKE @runs", new { top = $"channel-{channel}", reply = $"thread-{thread}", post, runs = $"run-{automation}-%" }, tx) > 0;
     }
 
     static IEnumerable<(long Id, Trigger Trigger)> OnIn(ProjectionContext x, string kind, long channelId)

@@ -308,7 +308,7 @@ public sealed class Automations(Db db, IEventStore store, ServerSecrets secrets)
         if (who is not ("person" or "leads" or "caused")) return (null, null, "Who answers is a person, whoever caused it, or the project's leads.");
         if (who is "person" or "caused" && b.WhoAnswers?.PersonId is null) return (null, null, who == "caused" ? "Pick who answers when whoever caused it isn't a person." : "Pick who answers its agents' asks.");
         var def = new AutomationDefinition(own
-                ? new Trigger(t.Kind, channelId, "anyone", null, null, false, null, window, Emoji: emoji, WaitMinutes: wait)
+                ? new Trigger(t.Kind, channelId, "anyone", null, null, false, null, window, Emoji: emoji, WaitMinutes: wait, ResolvedBy: t.Kind == "resolved" ? t.ResolvedBy : null)
             : form is not null
                 ? new Trigger("form", channelId, "anyone", null, null, false, Form: form)
             : webhook
@@ -345,6 +345,10 @@ public sealed class Automations(Db db, IEventStore store, ServerSecrets secrets)
             var to = Q.Channel(c, s.ChannelId!.Value);
             if (to is null || to.Kind != "text" || to.ProjectId != projectId && (to.ProjectId is not null || to.IsPrivate)) return "It posts in a channel of this project, or a public one.";
         }
+        // a resolved thread, only when one agent resolved it: an agent that can work in the project
+        if (def.Trigger.ResolvedBy is { } by && (Q.Member(c, by) is not { Kind: "agent", Removed: false }
+                || c.ExecuteScalar<int>("SELECT COUNT(*) FROM work_grants WHERE project_id=@projectId AND agent_id=@by", new { projectId, by }) == 0))
+            return "Pick an agent enabled in this project, or any agent.";
         foreach (var s in def.Steps.Where(s => s.Kind == "giveWork"))
         {
             var agent = Q.Member(c, s.AgentId!.Value);
