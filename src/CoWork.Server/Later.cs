@@ -43,6 +43,7 @@ public static class Later
         {
             id = r.Id, postId = r.PostId, channelId = p.ChannelId, channelName = Q.Channel(c, p.ChannelId)?.Name, threadId = p.ThreadId, authorId = p.AuthorId,
             excerpt = p.Body.Length > 160 ? p.Body[..160] + "…" : p.Body, dueAt = r.DueAt, due = r.DueAt <= now, setBy = r.SetBy, note = r.Note,
+            threadRoot = p.ThreadId ?? p.Id,     // the thread it's about: an agent's reminder shows there too, for the person it's for
         };
     }
 }
