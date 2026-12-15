@@ -1,6 +1,6 @@
 # Connection packages: any outside service, without changing CoWork
 
-**Status:** prototype · **Contexts:** Connections, Projects, Agents · **Updated:** 2026-12-14
+**Status:** agreed · **Contexts:** Connections, Projects, Agents · **Updated:** 2026-12-15
 
 **In one line:** a new outside service (Linear, Google Docs, an in-house system nobody has heard of) is added by
 installing a **connection package**, a folder that declares how CoWork connects to the service, what its resources
@@ -136,16 +136,27 @@ what a call touches, and where the call goes: a hosted MCP server, or a connecti
 - Events in from a service (a Linear issue assigned to an agent becomes a thread) is
   [sync with other tools](../sync-with-other-tools/README.md); the protocol leaves room for it but doesn't carry it.
 
+## Decided
+
+The user took all eight recommendations on `mockups/cowork/connection-packages-decisions.html` (15 December 2026): a
+package, and a connection service when there's no hosted MCP server; Linear becomes a package that ships with CoWork; a
+lookup the package declares for calls that don't name their resource; an account-wide resource a lead grants; a CoWork
+account in the company's Google Workspace; a connection service keeps its own credential; no events in from a service
+yet; and the words below, now in AGENTS.md. The build goes in two slices: packages (with Linear moved into one, and the
+account-wide resource), then connection services. Its first step checks the two untried Google facts.
+
 ## New words
 
-- **connection package** (proposed): an installable folder that declares one connection kind.
-- **connection service** (proposed): a connection package's own process, for a service with no hosted MCP server;
+Settled 15 December 2026, in AGENTS.md.
+
+- **connection package**: an installable folder that declares one connection kind.
+- **connection service**: a connection package's own process, for a service with no hosted MCP server;
   it connects out like a pool. Never "connector" or "provider".
-- **connection protocol** (proposed): what a connection service speaks to CoWork.
-- **account-wide** (proposed): the resource that stands for everything in a connection's account that names no other
+- **connection protocol**: what a connection service speaks to CoWork.
+- **account-wide**: the resource that stands for everything in a connection's account that names no other
   resource (Linear's projects and documents; Google files outside shared drives). Not "workspace", which is a thread's.
 
-## Unknowns
+## The unknowns, as they were put
 
 See `mockups/cowork/connection-packages-decisions.html` for the options, costs and recommendations.
 
@@ -175,3 +186,4 @@ See `mockups/cowork/connection-packages-decisions.html` for the options, costs a
 
 - 2026-12-14 · prototype · design, prototype and decisions page; planned change `proposals/connection-packages.c4`,
   board `docs/architecture/event-model/connection-packages.html`.
+- 2026-12-15 · agreed · every recommendation; the words settled in AGENTS.md.
