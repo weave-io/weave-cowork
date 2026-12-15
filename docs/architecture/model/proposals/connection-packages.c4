@@ -4,7 +4,8 @@
 // IToolSpecifics and Linear's GraphQL gone); an admin installs and removes packages (Install connection package, the API, Package kinds).
 // The account-wide resource, a lead grants it (standing, read; writes always ask). Slice 2, first part: a connection service enrols,
 // connects out to /hubs/connections, and connecting its kind asks it Account and Reach (the connection hub, the service kind). Still
-// planned: the tool gateway's calls through a connection service (Place, Call), and lookups. A diff changes nothing until it is
+// planned: lookups. Slice 2, second part: the tool gateway's calls through a connection service (Place, Call; asks; results by resource);
+// its flow, serviceCall, is in views.c4. A diff changes nothing until it is
 // applied: apply it in the pull request that builds it. Its board is docs/architecture/event-model/connection-packages.html; its
 // prototype mockups/cowork/connection-packages.html, its decisions mockups/cowork/connection-packages-decisions.html.
 // It builds on accessOnDemand, as built: the company's connections, access per task, standing access, the ask, the credential broker
@@ -51,10 +52,7 @@ diff connectionPackages 'Connection packages: any outside service, without chang
   add {
     // A package kind over MCP
     cowork.connections.connectionList.kinds.packageKind -> outsideTools 'a lookup, as the company, before a call that names only a file (get_file_metadata → driveId)' { #proposed }
-    cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.serviceKind 'the same, from the package’s tool declarations, or Place'
 
-    // A service kind's calls go to its connection service
-    cowork.connections.connectionList.kinds.serviceKind -> cowork.connections.connectionHub 'Place, Call' { #proposed }
 
   }
 
@@ -109,27 +107,6 @@ diff connectionPackages 'Connection packages: any outside service, without chang
       cowork.connections.toolGateway.recordCall -> cowork.events 'OutsideToolCalled: update_doc, done'
     }
 
-    dynamic view serviceCall {
-      title 'builder issues credit notes through ledger-service (proposed)'
-      description 'Ledger, Lumen Labs’ in-house invoicing system, has no MCP server. Its package declares its tools, and ledger-service carries them out. issue_credit_note is declared with asks, so it asks Rosa even though the project may write to the EU book.'
-      connectionService -> cowork.connections.connectionHub.enrolService 'POST /api/connection-services/enrol, the one-time code'
-      cowork.connections.connectionHub.enrolService -> cowork.events 'ConnectionServiceEnrolled'
-      connectionService -> cowork.connections.connectionHub.connectService 'Declare { protocol 1, connection.json }'
-      cowork.connections.connectionHub.connectService -> cowork.events 'ConnectionServiceConnected'
-      harness -> cowork.connections.toolGateway 'tools/call issue_credit_note { book: "EU", invoice: "INV-2041" }'
-      cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.serviceKind 'the tool names its resource: /book = EU; writes; asks'
-      cowork.connections.toolGateway -> cowork.connections.access.perTask 'the EU book: standing, read'
-      cowork.connections.toolGateway -> cowork.connections.access.requestAccess 'a tool that asks: Request access'
-      cowork.connections.access.accessAsks -> cowork.conversation.dispatcher.asks 'Ask Rosa: "builder wants to issue a credit note of €1.84 to Kestrel Coffee in Ledger"'
-      person -> cowork.web.conversationScreens 'Rosa allows it, for this task'
-      cowork.connections.access.decideAccess -> cowork.events 'AccessGranted'
-      harness -> cowork.connections.toolGateway 'tools/call issue_credit_note, again'
-      cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.serviceKind 'Call'
-      cowork.connections.connectionList.kinds.serviceKind -> cowork.connections.connectionHub 'Call { tool, arguments with who asked, task, onBehalfOf Rosa }'
-      cowork.connections.connectionHub -> connectionService 'over the connection protocol'
-      connectionService -> connectionOutside 'issue the credit note, with its own credential'
-      cowork.connections.toolGateway.recordCall -> cowork.events 'OutsideToolCalled: issue_credit_note, done'
-    }
   }
 }
 

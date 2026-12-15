@@ -262,6 +262,29 @@ views {
     cowork.connections.toolGateway.recordCall -> cowork.events 'OutsideToolCalled: save_comment, done (a row in the thread)'
   }
 
+  dynamic view serviceCall {
+    title 'builder issues a credit note through ledger-service'
+    description 'Ledger, Lumen Labs’ in-house invoicing system, has no MCP server. Its package declares its tools, and ledger-service carries them out. issue_credit_note is declared with asks, so it asks Rosa even though the project may write to the EU book.'
+    connectionService -> cowork.connections.connectionHub.enrolService 'POST /api/connection-services/enrol, the one-time code'
+    cowork.connections.connectionHub.enrolService -> cowork.events 'ConnectionServiceEnrolled'
+    connectionService -> cowork.connections.connectionHub.connectService 'Declare { protocol 1, connection.json }'
+    cowork.connections.connectionHub.connectService -> cowork.events 'ConnectionServiceConnected'
+    harness -> cowork.connections.toolGateway 'tools/call issue_credit_note { invoice: "INV-2041", amount: 1.84, reason }'
+    cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.serviceKind 'its service places it; writes; always asks'
+    cowork.connections.connectionList.kinds.serviceKind -> cowork.connections.connectionHub 'Place { issue_credit_note, invoice INV-2041 } → eu'
+    cowork.connections.toolGateway -> cowork.connections.access.perTask 'the EU book: standing, write, but this tool always asks'
+    cowork.connections.toolGateway -> cowork.connections.access.requestAccess 'a tool that asks: Request access'
+    cowork.connections.access.accessAsks -> cowork.conversation.dispatcher.asks 'Ask Rosa: "builder wants to issue a credit note for INV-2041 in Ledger"'
+    person -> cowork.web.conversationScreens 'Rosa allows it, for this task'
+    cowork.connections.access.decideAccess -> cowork.events 'AccessGranted'
+    harness -> cowork.connections.toolGateway 'tools/call issue_credit_note, again'
+    cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.serviceKind 'Call'
+    cowork.connections.connectionList.kinds.serviceKind -> cowork.connections.connectionHub 'Call { tool, arguments with who asked, task, onBehalfOf Rosa }'
+    cowork.connections.connectionHub -> connectionService 'over the connection protocol'
+    connectionService -> connectionOutside 'issue the credit note, with its own credential'
+    cowork.connections.toolGateway.recordCall -> cowork.events 'OutsideToolCalled: issue_credit_note, done'
+  }
+
   dynamic view connectTool {
     title 'Connecting an outside tool'
     description "Alex, an admin, connects Lumen Labs' Linear; then, as a lead of Checkout app, gives the project its Checkout team."
