@@ -1,0 +1,1025 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork · Settings, reimagined</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+/* CoWork's tokens (web/src/assets/main.css, docs/design-system.md) */
+:root {
+  --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14); --input: color-mix(in srgb, var(--text) 18%, transparent);
+  --text: #e8e8ec; --muted: #8e8e9a;
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --error: #ef4444; --error-text: #EF5E5F;
+  --scrim: rgba(0,0,0,.6);
+  --radius-card: 10px; --radius-btn: 8px; --radius-panel: 12px;
+  --t: 150ms cubic-bezier(.4,0,.2,1);
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --main-bg: #F3F2EF; --panel-bg: #FFFFFF; --card-bg: #FFFFFF;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --error: #dc2626; --error-text: #B92323;
+  --scrim: rgba(26,25,24,.35);
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button, input, textarea, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+code { background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 14px; height: 14px; } svg.i.lg { width: 18px; height: 18px; }
+p { margin: 0 0 10px; }
+
+/* ---------- the walk-through around the mockup (not part of the app) ---------- */
+.bar { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1480px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; }
+.bar h1 span { color: var(--muted); font-weight: 400; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; align-items: center; }
+.seg .k { font-size: 12px; color: var(--muted); padding: 0 6px 0 8px; }
+.seg button { border: 0; background: none; padding: 3px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font-weight: 500; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 14px 20px 60px; }
+.lede { color: var(--muted); max-width: 900px; margin: 0 0 12px; font-size: 14px; }
+.lede b { color: var(--text); font-weight: 600; }
+.stepper { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.stepper button { border: 0; background: none; border-radius: 999px; padding: 3px 10px 3px 4px; font-size: 12.5px; color: var(--muted); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.stepper button b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: color-mix(in srgb, var(--text) 9%, transparent); font-size: 11px; font-weight: 600; }
+.stepper button:hover { color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); }
+.stepper button[aria-current="step"] { color: var(--text); background: var(--accent-dim); }
+.stepper button[aria-current="step"] b { background: var(--accent); color: #fff; }
+.narr { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 12px; padding: 10px 14px; border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 0 8px 8px 0; font-size: 13.5px; max-width: 1100px; }
+.narr .nav2 { margin-left: auto; display: flex; gap: 6px; flex: none; }
+.pbtn { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 3px 12px; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.pbtn:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.pbtn:disabled { opacity: .4; cursor: default; }
+
+/* ---------- the app ---------- */
+.app { display: flex; height: 780px; border: 1px solid var(--border-strong); border-radius: 12px; overflow: hidden; background: var(--main-bg); position: relative; }
+.rail { width: 48px; flex: none; display: flex; flex-direction: column; align-items: center; padding: 8px 0; }
+.rail img { width: 32px; height: 32px; object-fit: contain; margin-bottom: 4px; }
+.ri { width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--radius-btn); color: var(--muted); border: 0; background: none; cursor: pointer; margin-bottom: 2px; position: relative; }
+.ri:hover { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
+.ri.on { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
+.ri .pip { position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--main-bg); }
+.rail .grow { flex: 1; }
+
+.snav { width: 244px; flex: none; overflow: auto; padding: 0 8px 16px; }
+.snav .top { height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 6px; font-weight: 600; font-size: 15px; }
+.snav .top .back { margin-left: auto; }
+.grp { margin-top: 12px; }
+.grp h4 { margin: 0 0 2px; padding: 0 10px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.ni { width: 100%; display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 10px; border: 0; background: none; border-radius: var(--radius-btn); color: var(--muted); cursor: pointer; font-size: 13px; text-align: left; }
+.ni:hover { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
+.ni.on { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); font-weight: 500; }
+.ni .r { margin-left: auto; font-size: 12px; color: var(--muted); font-weight: 400; display: flex; align-items: center; gap: 6px; }
+.ni .prog { font-size: 11px; padding: 0 7px; border-radius: 999px; background: var(--accent-dim); color: var(--accent-text); font-weight: 600; }
+.ni.start { color: var(--text); }
+
+.page { flex: 1; min-width: 0; background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; }
+.ph { height: 48px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--border); min-width: 0; }
+.ph h2 { margin: 0; font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph .crumb { color: var(--muted); font-size: 14px; white-space: nowrap; }
+.ph .crumb button { border: 0; background: none; color: var(--muted); padding: 0; cursor: pointer; }
+.ph .crumb button:hover { color: var(--text); }
+.ph .right { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; }
+.ph .mback { display: none; }
+.pb { flex: 1; overflow: auto; padding: 22px 28px 48px; }
+.inner { max-width: 820px; }
+.pt { font-size: 19px; font-weight: 650; margin: 0 0 4px; letter-spacing: -.01em; }
+.pd { color: var(--muted); font-size: 13.5px; margin: 0 0 18px; max-width: 680px; }
+h3.sec { font-size: 14px; font-weight: 600; margin: 24px 0 8px; display: flex; align-items: center; gap: 8px; }
+h3.sec .r { margin-left: auto; }
+.muted { color: var(--muted); } .small { font-size: 12.5px; } .xs { font-size: 12px; }
+.at { color: var(--accent-text); }
+
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-btn); border: 1px solid var(--border-strong); background: var(--card-bg); color: var(--text); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: color-mix(in srgb, var(--text) 5%, var(--card-bg)); }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.pri:hover { background: color-mix(in srgb, #000 10%, var(--accent)); }
+.btn.sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.btn.ghost { border-color: transparent; background: none; color: var(--muted); }
+.btn.ghost:hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.btn:disabled { opacity: .45; cursor: default; }
+.lnk { border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; font-size: inherit; }
+.lnk:hover { text-decoration: underline; }
+
+.card { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); padding: 14px 16px; }
+.card + .card { margin-top: 10px; }
+.rows { border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+.row { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-top: 1px solid var(--border); min-width: 0; }
+.row:first-child { border-top: 0; }
+button.row { width: 100%; border-left: 0; border-right: 0; border-bottom: 0; background: none; text-align: left; cursor: pointer; }
+.rows > button.row:first-child { border-top: 0; }
+button.row:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.row .main { min-width: 0; flex: 1; }
+.row .t { font-weight: 500; font-size: 13.5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.row .s { font-size: 12.5px; color: var(--muted); }
+.row .end { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; font-size: 12.5px; color: var(--muted); }
+
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; background: color-mix(in srgb, var(--muted) 60%, transparent); }
+.dot.on { background: var(--running); } .dot.wait { background: var(--idle); } .dot.err { background: var(--error); }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 500; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--muted); white-space: nowrap; }
+.chip.acc { background: var(--accent-dim); color: var(--accent-text); }
+.chip.ok { background: color-mix(in srgb, var(--running) 14%, transparent); color: var(--running-text); }
+.chip.warn { background: color-mix(in srgb, var(--idle) 16%, transparent); color: var(--idle-text); }
+.agb { font-size: 10px; font-weight: 700; letter-spacing: .06em; padding: 1px 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); }
+.av { width: 32px; height: 32px; display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 600; flex: none; border-radius: 50%; position: relative; }
+.av.ag { border-radius: var(--radius-btn); }
+.av.sm { width: 24px; height: 24px; font-size: 10.5px; } .av.lg { width: 48px; height: 48px; font-size: 17px; }
+.av .st { position: absolute; right: -2px; bottom: -2px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--panel-bg); background: color-mix(in srgb, var(--muted) 60%, var(--panel-bg)); }
+.av .st.on { background: var(--running); }
+
+.term { border: 0; background: none; padding: 0; color: inherit; font: inherit; cursor: help; text-decoration: underline dotted color-mix(in srgb, var(--accent-text) 70%, transparent); text-underline-offset: 3px; }
+.term:hover { color: var(--accent-text); }
+.pop { position: absolute; z-index: 30; width: 300px; max-width: calc(100% - 24px); padding: 12px 14px; border-radius: var(--radius-card); background: var(--card-bg); border: 1px solid var(--border-strong); box-shadow: var(--menu-shadow); font-size: 13px; }
+.pop b { display: block; font-size: 13.5px; margin-bottom: 3px; }
+.pop .more { margin-top: 8px; font-size: 12.5px; }
+
+/* forms */
+.fld { margin-bottom: 14px; }
+.fld .lab { font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 4px; display: block; }
+.fld .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.in { width: 100%; height: 34px; padding: 0 10px; border-radius: var(--radius-btn); border: 1px solid var(--input); background: var(--card-bg); font-size: 13.5px; }
+textarea.in { height: auto; min-height: 74px; padding: 8px 10px; resize: vertical; line-height: 1.45; }
+.in.mono { font-family: var(--mono); font-size: 12.5px; }
+.in:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.opts { display: grid; gap: 8px; }
+.opts.two { grid-template-columns: 1fr 1fr; }
+.opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-btn); background: var(--card-bg); cursor: pointer; font-size: 13.5px; text-align: left; width: 100%; }
+.opt:hover { border-color: var(--border-strong); }
+.opt.on { border-color: var(--accent); background: var(--accent-dim); }
+.opt.dis { opacity: .55; cursor: not-allowed; }
+.opt .rad { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--input); flex: none; margin-top: 2px; display: grid; place-items: center; }
+.opt.on .rad { border-color: var(--accent); } .opt.on .rad::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.opt .box { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--input); flex: none; margin-top: 2px; display: grid; place-items: center; color: #fff; }
+.opt.on .box { background: var(--accent); border-color: var(--accent); }
+.opt b { font-weight: 500; } .opt .s { display: block; font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+.kind { padding: 16px; flex-direction: column; gap: 8px; }
+.kind .kh { display: flex; align-items: center; gap: 10px; width: 100%; }
+.kind .kh b { font-size: 15px; font-weight: 600; }
+.kind ul { margin: 2px 0 0; padding: 0 0 0 16px; color: var(--muted); font-size: 12.5px; }
+.kind ul li { margin: 2px 0; }
+.kind .who { font-size: 12px; color: var(--muted); margin-top: auto; padding-top: 6px; border-top: 1px solid var(--border); width: 100%; }
+.sw { width: 34px; height: 20px; border-radius: 999px; background: var(--input); position: relative; border: 0; cursor: pointer; flex: none; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left var(--t); }
+.sw[aria-checked="true"] { background: var(--accent); } .sw[aria-checked="true"]::after { left: 17px; }
+.cmd { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius-btn); background: var(--panel-bg); padding: 6px 6px 6px 10px; }
+.cmd code { flex: 1; background: none; padding: 0; word-break: break-all; font-size: 12px; }
+.inline { border: 1px solid var(--border); border-left: 2px solid var(--accent); border-radius: var(--radius-btn); padding: 14px; background: color-mix(in srgb, var(--accent) 4%, var(--card-bg)); margin: 10px 0; }
+.need { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius-btn); border: 1px dashed color-mix(in srgb, var(--idle) 55%, transparent); background: color-mix(in srgb, var(--idle) 7%, transparent); font-size: 13px; }
+.need .i { color: var(--idle-text); margin-top: 2px; }
+.good { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: var(--radius-btn); background: color-mix(in srgb, var(--running) 9%, transparent); font-size: 13px; }
+.good .i { color: var(--running-text); }
+.wait { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); margin-top: 10px; }
+.wait .dot { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .wait .dot { animation: none; } }
+
+/* wizard */
+.wsteps { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 20px; }
+.wsteps button { border: 0; background: none; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); padding: 4px 10px 4px 4px; border-radius: 999px; cursor: pointer; }
+.wsteps button b { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.wsteps button.done b { background: color-mix(in srgb, var(--running) 18%, transparent); color: var(--running-text); }
+.wsteps button.cur { color: var(--text); background: var(--accent-dim); }
+.wsteps button.cur b { background: var(--accent); color: #fff; }
+.wsteps button.warn b { background: color-mix(in srgb, var(--idle) 20%, transparent); color: var(--idle-text); }
+.wsteps button:disabled { cursor: default; opacity: .6; }
+.wgrid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; max-width: 1020px; }
+.wfoot { display: flex; gap: 8px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--border); align-items: center; }
+.wfoot .sp { flex: 1; }
+.sum { position: sticky; top: 0; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); padding: 14px; }
+.sum h5 { margin: 0 0 10px; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.sl { display: grid; grid-template-columns: 18px 1fr; gap: 2px 8px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 12.5px; }
+.sl .i { color: var(--muted); margin-top: 2px; }
+.sl .k { color: var(--muted); font-size: 11.5px; }
+.sl .v { grid-column: 2; }
+.sl.miss .i, .sl.miss .v { color: var(--idle-text); }
+.sl.tbd .v { color: var(--muted); font-style: italic; }
+
+/* explainers */
+.flow { display: flex; align-items: stretch; gap: 0; margin: 6px 0 4px; flex-wrap: wrap; }
+.fbox { flex: 1; min-width: 140px; border: 1px solid var(--border); border-radius: var(--radius-btn); background: var(--card-bg); padding: 10px 12px; font-size: 12.5px; }
+.fbox b { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+.farr { display: grid; place-items: center; width: 26px; color: var(--muted); flex: none; }
+.flabel { font-size: 12px; color: var(--muted); margin: 14px 0 4px; font-weight: 500; }
+.check { display: flex; gap: 14px; padding: 14px 16px; border-top: 1px solid var(--border); align-items: flex-start; }
+.check:first-child { border-top: 0; }
+.check .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--muted); }
+.check.done .n { background: color-mix(in srgb, var(--running) 18%, transparent); color: var(--running-text); }
+.check.hero { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.check.hero .n { background: var(--accent); color: #fff; }
+.check .b { flex: 1; min-width: 0; }
+.check .b .t { font-weight: 600; font-size: 13.5px; }
+.check.done .b .t { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent); font-weight: 500; }
+.check .b .s { font-size: 12.5px; color: var(--muted); }
+.check .a { flex: none; }
+.bar2 { height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); overflow: hidden; margin: 8px 0 18px; max-width: 360px; }
+.bar2 i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.slots { display: inline-flex; gap: 3px; }
+.slots i { width: 10px; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--text) 10%, transparent); }
+.slots i.b { background: var(--running); }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 0 0 18px; overflow-x: auto; }
+.tabs button { border: 0; background: none; padding: 8px 12px; font-size: 13px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.tabs button:hover { color: var(--text); }
+.tabs button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 500; }
+.perm { display: grid; grid-template-columns: 24px 140px 1fr; gap: 4px 10px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 13px; align-items: start; }
+.perm:first-of-type { border-top: 0; }
+.perm .i { color: var(--muted); margin-top: 2px; }
+.perm .k { color: var(--muted); font-size: 12.5px; padding-top: 1px; }
+.perm .v .s { font-size: 12px; color: var(--muted); }
+.pcard { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); margin-bottom: 12px; }
+.pcard .hd { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.pcard .hd b { font-size: 14px; }
+.pcard .bd { padding: 4px 16px 8px; }
+.pcard.off .hd { border-bottom: 0; }
+.kv { display: grid; grid-template-columns: 150px 1fr; gap: 8px 14px; font-size: 13px; }
+.kv .k { color: var(--muted); }
+.empty { text-align: center; padding: 28px 20px; border: 1px dashed var(--border-strong); border-radius: var(--radius-card); }
+.empty b { display: block; font-size: 15px; margin-bottom: 4px; }
+.filters { display: flex; gap: 4px; margin: 0 0 12px; flex-wrap: wrap; }
+.filters button { border: 1px solid var(--border); background: none; color: var(--muted); border-radius: 999px; padding: 2px 11px; font-size: 12.5px; cursor: pointer; }
+.filters button.on { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); border-color: transparent; font-weight: 500; }
+.hero-done { text-align: center; padding: 30px 10px 10px; }
+.hero-done .av { margin: 0 auto 12px; }
+
+/* "today" */
+.oldside { width: 244px; flex: none; padding: 0 8px; position: relative; }
+.oldside .top { height: 48px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-weight: 600; font-size: 15px; }
+.oldmenu { position: absolute; left: 8px; right: 8px; top: 46px; background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: var(--radius-card); box-shadow: var(--menu-shadow); padding: 4px; z-index: 2; }
+.oldmenu div { display: flex; align-items: center; gap: 9px; padding: 6px 8px; font-size: 13px; border-radius: 6px; }
+.oldmenu div:nth-child(1), .oldmenu div:nth-child(4) { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.oldmenu .n { margin-left: auto; font-size: 11px; color: var(--accent-text); font-weight: 600; }
+.oldch { padding: 320px 8px 0; color: var(--muted); font-size: 13px; }
+.oldch div { padding: 4px 6px; display: flex; gap: 6px; align-items: center; }
+.trail { counter-reset: hop; display: grid; gap: 8px; }
+.hop { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: start; font-size: 13px; }
+.hop .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; font-weight: 600; background: color-mix(in srgb, var(--text) 9%, transparent); }
+.hop.bad .n { background: color-mix(in srgb, var(--idle) 20%, transparent); color: var(--idle-text); }
+.hop q { display: block; margin-top: 3px; padding: 6px 10px; border-left: 2px solid var(--border-strong); color: var(--muted); font-size: 12.5px; quotes: none; }
+.where { font-family: var(--mono); font-size: 11.5px; color: var(--accent-text); }
+.tally { display: flex; gap: 10px; flex-wrap: wrap; margin: 18px 0 0; }
+.tally div { flex: 1; min-width: 150px; border: 1px solid var(--border); border-radius: var(--radius-card); padding: 10px 14px; background: var(--card-bg); }
+.tally b { display: block; font-size: 22px; font-weight: 650; }
+
+/* questions */
+.qs { margin-top: 34px; max-width: 1100px; }
+.qs h2 { font-size: 17px; margin: 0 0 6px; }
+.q { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--panel-bg); padding: 14px 18px; margin-top: 12px; }
+.q h3 { margin: 0 0 6px; font-size: 14px; }
+.q ol { margin: 6px 0 0; padding-left: 20px; font-size: 13px; color: var(--muted); }
+.q ol li { margin: 3px 0; } .q ol li b { color: var(--text); font-weight: 500; }
+.q .rec { font-size: 13px; margin-top: 8px; } .q .rec b { color: var(--accent-text); }
+
+@media (max-width: 1100px) { .wgrid { grid-template-columns: 1fr; } .sum { position: static; } }
+@media (max-width: 760px) {
+  .wrap { padding: 12px 0 40px; } .lede, .stepper, .narr, .qs { margin-left: 16px; margin-right: 16px; }
+  .bar .in { padding: 8px 16px; }
+  .narr { flex-wrap: wrap; } .narr .nav2 { margin-left: 0; }
+  .app { border-radius: 0; border-left: 0; border-right: 0; height: 720px; }
+  .rail { display: none; }
+  .app.mnav .page { display: none; } .app.mnav .snav { width: 100%; }
+  .app.mpage .snav { display: none; }
+  .ph .mback { display: inline-flex; }
+  .pb { padding: 18px 16px 40px; }
+  .opts.two { grid-template-columns: 1fr; }
+  .perm { grid-template-columns: 22px 1fr; } .perm .v { grid-column: 2; }
+  .kv { grid-template-columns: 1fr; gap: 2px; } .kv .k { margin-top: 6px; }
+  .row { flex-wrap: wrap; } .row .end { margin-left: 44px; }
+  .oldside { display: none; }
+  .flow { flex-direction: column; } .farr { width: 100%; height: 20px; transform: rotate(90deg); }
+  .ph .hide-m { display: none; }
+  .check { flex-wrap: wrap; } .check .b { flex-basis: calc(100% - 38px); } .check .a { margin-left: 38px; }
+  .bar { position: static; }
+}
+</style>
+</head>
+<body>
+<div class="bar"><div class="in">
+  <h1>Settings, reimagined <span>· prototype</span></h1>
+  <div class="seg" role="group" aria-label="Signed in as"><span class="k">As</span><button data-as="alex">Alex, admin</button><button data-as="sam">Sam, contributor</button></div>
+  <div class="seg" role="group" aria-label="Server"><span class="k">Server</span><button data-fresh="1">Fresh</button><button data-fresh="0">Set up</button></div>
+  <div class="seg" role="group" aria-label="Theme"><button data-theme-btn="dark">Dark</button><button data-theme-btn="light">Light</button></div>
+</div></div>
+
+<div class="wrap">
+  <p class="lede">Today a new admin who wants one agent goes through <b>seven dialogs off one menu</b>, meets "pool" and "model provider" as dead ends, and never sees in one place what the agent may do. Here, <b>Settings is one page</b> beside the rail, grouped by what you're setting up. <b>New agent</b> is a guided flow that sets up what it needs on the way (a pool, a model provider, a project), keeps a live summary of what the agent will be able to do, and every agent's page says it in plain words. Click anything, or follow the steps.</p>
+  <div class="stepper" id="stepper" role="list"></div>
+  <div class="narr" id="narr"></div>
+  <div class="app" id="app"></div>
+
+  <section class="qs" id="qs">
+    <h2>What I need you to decide</h2>
+    <p class="muted small">Each has a recommendation. Nothing here is built until you say which.</p>
+    <div class="q"><h3>1. Settings as one page, or keep dialogs?</h3>
+      <ol><li><b>One page beside the rail (shown).</b> The rail's gear opens it; the server menu shrinks to "Settings" and a few quick actions. Deep links work (<code>/settings/agents/reviewer</code>). Cost: a new shell view and routing; the nine dialogs become pages (most of their insides move as they are).</li>
+      <li><b>One big dialog with a left list</b> (Discord's way). Cheaper, but a guided flow and an agent's page feel cramped in a dialog, and it can't sit beside a channel.</li>
+      <li><b>Keep dialogs, add a "Get started" checklist only.</b> Cheapest; the scattering stays.</li></ol>
+      <p class="rec"><b>Recommend 1.</b> It's the only one that gives agents, pools and projects pages of their own to link between.</p></div>
+    <div class="q"><h3>2. Set up missing pieces inside "New agent"?</h3>
+      <ol><li><b>Yes, inline (shown):</b> no pool → add one right there and wait for it; no model provider → add and check one; no project → make one. Same commands as the standalone pages, nothing new on the server.</li>
+      <li><b>Link out and come back:</b> the flow keeps your draft, sends you to Where agents run, brings you back. Less to build; one more hop.</li></ol>
+      <p class="rec"><b>Recommend 1.</b> It's the whole point of the change.</p></div>
+    <div class="q"><h3>3. Where does "what an agent may do" get changed?</h3>
+      <ol><li><b>Shown on the agent, changed on the project (shown).</b> An agent's page lists, per project, what it may use; access stays the project's standing access, set by its lead. Matches today's model, no new permissions.</li>
+      <li><b>Per agent, per project:</b> narrow an agent below the project's access (reviewer may read lumen/checkout-app, not push). A new rule in Projects and the git proxy and tool gateway; needs its own design.</li></ol>
+      <p class="rec"><b>Recommend 1 now</b>, and 2 as its own idea if you want it.</p></div>
+    <div class="q"><h3>4. A contributor's personal agent in a project they don't lead</h3>
+      <ol><li><b>Ask the lead (shown for Sam):</b> the flow sends Rosa a request to enable @scribe in checkout-app; it waits in her inbox. Uses the existing "request" word; a new request kind.</li>
+      <li><b>Leave it as today:</b> only a lead adds agents in project settings; the flow just says "ask Rosa".</li></ol>
+      <p class="rec"><b>Recommend 2 for the first slice</b>, 1 later.</p></div>
+    <div class="q"><h3>5. Words on screen</h3>
+      <ol><li><b>Keep the settled words</b> (pool, model provider, harness, standing access) <b>with a dotted underline that explains each</b> where it first appears (shown), and the menu item "Where agents run" over "Pools".</li>
+      <li>Softer words for newcomers ("sandbox machines" for pools). Would break the vocabulary settled on 3 December.</li></ol>
+      <p class="rec"><b>Recommend 1.</b></p></div>
+    <div class="q"><h3>6. Overlap with Mission control</h3>
+      <p class="small muted" style="margin:0">The mission-control prototype has an agents directory too. Proposed split: <b style="color:var(--text);font-weight:500">Settings</b> is how an agent is set up and what it may do; <b style="color:var(--text);font-weight:500">Mission control</b> is what agents are doing now (tasks, asks, cost). The agent's page here links to its activity there. OK?</p></div>
+  </section>
+</div>
+
+<script>
+// ---------------------------------------------------------------- icons (lucide)
+const P = {
+  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  server: '<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/>',
+  bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>',
+  boxes: '<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>',
+  cpu: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  shapes: '<path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/>',
+  hex: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>',
+  scroll: '<path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/>',
+  up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  plus: '<path d="M5 12h14M12 5v14"/>', check: '<path d="M20 6 9 17l-5-5"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  chevR: '<path d="m9 18 6-6-6-6"/>', chevL: '<path d="m15 18-6-6 6-6"/>', chevD: '<path d="m6 9 6 6 6-6"/>',
+  arrowR: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>', arrowL: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  sparkle: '<path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+  laptop: '<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>',
+  key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>',
+  git: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M6 9v6M18 9a9 9 0 0 1-9 9"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+  coins: '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18M7 6h1v4M16.71 13.88l.7.71-2.82 2.82"/>',
+  ask: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>', term: '<path d="m4 17 6-6-6-6M12 19h8"/>',
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  chat: '<path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/>',
+  box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>',
+  eye: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+}
+const ic = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+
+// ---------------------------------------------------------------- the words, explained where they first appear
+const TERMS = {
+  pool: ['Pool', 'A machine (or a cloud service) that starts a sandbox for each thread of a team agent. Team agents share the server\'s pools: CoWork picks one with a free slot.', 'where'],
+  sandbox: ['Sandbox', 'A fresh container for one thread: the harness, the thread\'s workspace, and nothing else. It never holds a key or a token for an outside service.', 'where'],
+  runner: ['Runner', 'The CoWork process that runs harness sessions: on a person\'s machine for a personal agent, inside a sandbox for a team agent.', 'where'],
+  harness: ['Harness', 'The agent program itself: OpenCode, Claude Code, Copilot. CoWork talks to any harness that speaks ACP.', null],
+  provider: ['Model provider', 'Where a team agent\'s model calls go: an Anthropic or OpenAI key, or a service that speaks their API. The key stays on the server; CoWork\'s gateway adds it on the way out.', 'models'],
+  team: ['Team agent', 'Made by an admin, enabled per project. Each thread gets its own sandbox on a pool, and it uses the server\'s models. Whoever starts a thread answers its asks.', 'agents'],
+  personal: ['Personal agent', 'Belongs to one person and runs on their machine, with their harness and their model. It answers only to them.', 'agents'],
+  standing: ['Standing access', 'What a project\'s lead lets its agents use without asking: repositories, tools. For anything else an agent asks, and whoever answers for it decides, for that task only.', null],
+  answers: ['Who answers', 'The person an agent\'s asks go to. A personal agent\'s owner; for a team agent, whoever started the thread, then the project\'s leads after 30 minutes.', null],
+  machine: ['Machine', 'A computer where a person runs cowork-runner for their personal agents. It connects out to CoWork, so nothing needs to reach it.', 'where'],
+}
+const t = (k, label) => `<button class="term" data-term="${k}">${label}</button>`
+
+// ---------------------------------------------------------------- data
+const FILL = ['#4F46E5', '#0F766E', '#C2410C', '#BE185D', '#1D4ED8', '#7E22CE', '#4D7C0F', '#B91C1C']
+const PEOPLE = {
+  alex: { n: 'Alex Rivera', c: FILL[1], admin: true }, rosa: { n: 'Rosa Mendes', c: FILL[2] },
+  sam: { n: 'Sam Okafor', c: FILL[3] }, priya: { n: 'Priya Shah', c: FILL[4] },
+}
+const ini = n => n.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase()
+function seed(fresh) {
+  return {
+    people: fresh ? ['alex'] : ['alex', 'rosa', 'sam', 'priya'],
+    pools: fresh ? [] : [
+      { name: 'pool-01', host: 'build-01', online: true, slots: 4, busy: 2, mem: '2 GB' },
+      { name: 'pool-02', host: 'build-02', online: false, slots: 2, busy: 0, mem: '1.5 GB', off: 'offline for 2 hours', waiting: 1 },
+    ],
+    machines: fresh ? [] : [
+      { name: 'alex-laptop', owner: 'alex', online: true },
+      { name: 'sam-desktop', owner: 'sam', online: true },
+    ],
+    providers: fresh ? [] : [
+      { name: 'Lumen Anthropic', kind: 'Anthropic', api: 'anthropic', models: ['claude-sonnet-4.5', 'claude-haiku-4.5', 'claude-opus-4.1'], key: '…4f2c' },
+      { name: 'OpenRouter', kind: 'OpenAI-compatible', api: 'openai', models: ['openai/gpt-5', 'qwen/qwen3-coder'], key: '…9a11' },
+    ],
+    projects: fresh ? [] : [
+      { id: 'checkout-app', lead: 'rosa', people: ['rosa', 'sam', 'alex', 'priya'], repos: [['lumen/checkout-app', 'push branches, open pull requests']], tools: [['Linear · LUM team', 'read; writes go through an ask']], net: ['registry.npmjs.org', 'api.stripe.com', 'pypi.org'], budget: '$62 of $200 this month', channels: ['#checkout-app', '#checkout-alerts'] },
+      { id: 'docs-site', lead: 'alex', people: ['alex', 'priya'], repos: [['lumen/docs-site', 'push branches, open pull requests']], tools: [], net: ['registry.npmjs.org'], budget: '$4 this month, no cap', channels: ['#docs'] },
+    ],
+    agents: fresh ? [] : [
+      { h: 'reviewer', kind: 'team', about: 'Reviews pull requests for the checkout app', harness: 'OpenCode 2.4.1', provider: 'Lumen Anthropic', model: 'claude-sonnet-4.5', projects: ['checkout-app'], online: true, c: FILL[6], threads: 3 },
+      { h: 'researcher', kind: 'team', about: 'Finds out how things work and writes it up', harness: 'Claude Code 2.1', provider: 'Lumen Anthropic', model: 'claude-opus-4.1', projects: ['checkout-app', 'docs-site'], online: true, c: FILL[5], threads: 1 },
+      { h: 'fixer', kind: 'personal', owner: 'alex', machine: 'alex-laptop', harness: 'opencode acp', folder: '/home/alex/src/checkout-app', projects: ['checkout-app'], from: 'owner', online: true, c: FILL[7], threads: 0 },
+      { h: 'scribe', kind: 'personal', owner: 'sam', machine: 'sam-desktop', harness: 'claude-code-acp', folder: '/home/sam/notes', projects: [], from: 'owner', online: true, c: FILL[0], threads: 0 },
+    ],
+    invited: false,
+  }
+}
+
+// ---------------------------------------------------------------- state
+const S = { as: 'alex', fresh: false, theme: 'dark', page: 'agents', agentTab: 'access', filter: 'all', mob: 'page', step: 0, pop: null }
+let D = seed(false)
+let W = null            // the new-agent draft
+const blankDraft = () => ({ step: 0, kind: null, name: '', about: '', instr: '', harness: 'opencode', provider: null, model: null, projects: {}, from: 'project', record: false,
+  machine: null, hcmd: 'opencode acp', folder: '', poolAdd: 0, provAdd: 0, provKind: 'anthropic', projAdd: 0, machAdd: 0, created: false })
+const admin = () => S.as === 'alex'
+const me = () => S.as
+const agent = h => D.agents.find(a => a.h === h)
+const project = id => D.projects.find(p => p.id === id)
+const onlinePools = () => D.pools.filter(p => p.online)
+const HARN = {
+  opencode: { label: 'OpenCode 2.4.1', hint: 'Works with any model provider.', api: ['anthropic', 'openai'] },
+  claude: { label: 'Claude Code 2.1', hint: 'Model providers that speak Anthropic\'s API.', api: ['anthropic'] },
+  own: { label: 'Your own image', hint: 'A harness command and a sandbox image you built.', api: ['anthropic', 'openai'] },
+}
+
+// ---------------------------------------------------------------- shell
+function av(m, kind, size = '') {
+  if (kind === 'agent') { const a = agent(m) || { c: FILL[0], online: false }; return `<span class="av ag ${size}" style="background:${a.c}" aria-hidden="true">${esc(m[0].toUpperCase())}<i class="st ${a.online ? 'on' : ''}"></i></span>` }
+  const p = PEOPLE[m]; return `<span class="av ${size}" style="background:${p.c}" aria-hidden="true">${ini(p.n)}</span>`
+}
+function navGroups() {
+  const g = []
+  const done = startDone()
+  if (admin() && done < 5) g.push({ items: [{ id: 'start', t: 'Get started', ic: 'sparkle', r: `<span class="prog">${done} of 5</span>`, cls: 'start' }] })
+  g.push({ label: 'You', items: [{ id: 'profile', t: 'Profile and appearance', ic: 'user' }] })
+  const agentsN = admin() ? D.agents.length : D.agents.filter(a => a.kind === 'team' || a.owner === me()).length
+  g.push({ label: 'Agents', items: [
+    { id: 'agents', t: 'Agents', ic: 'bot', r: agentsN || '' },
+    { id: 'where', t: admin() ? 'Where agents run' : 'Your machines', ic: 'boxes', r: D.pools.some(p => !p.online) && admin() ? '<span class="dot wait" aria-label="A pool is offline"></span>' : '' },
+    ...(admin() ? [{ id: 'models', t: 'Models', ic: 'cpu', r: D.providers.length || '' }] : []),
+  ] })
+  const projs = D.projects.filter(p => admin() || p.people.includes(me()))
+  g.push({ label: 'Projects', items: [...projs.map(p => ({ id: 'project:' + p.id, t: p.id, ic: 'folder', r: p.lead === me() ? '<span class="xs">lead</span>' : '' })),
+    ...(admin() ? [{ id: 'new-project', t: 'New project', ic: 'plus', cls: 'at' }] : [])] })
+  g.push({ label: 'People', items: [{ id: 'people', t: 'People', ic: 'users', r: D.people.length }, ...(admin() ? [{ id: 'services', t: 'Services', ic: 'hex' }] : [])] })
+  if (admin()) {
+    g.push({ label: 'Outside services', items: [{ id: 'connections', t: 'Connections', ic: 'link' }, { id: 'canvas', t: 'Canvas packages', ic: 'shapes' }] })
+    g.push({ label: 'Server', items: [{ id: 'general', t: 'General', ic: 'sliders' }, { id: 'updates', t: 'Updates', ic: 'up' }, { id: 'audit', t: 'Audit', ic: 'scroll' }] })
+  }
+  return g
+}
+function navActive(id) {
+  const p = S.page
+  if (id === p) return true
+  if (id === 'agents' && (p.startsWith('agent:') || p === 'new-agent')) return true
+  return false
+}
+function renderNav() {
+  return `<nav class="snav" aria-label="Settings">
+    <div class="top">Settings<button class="btn ghost sm back" data-go="chat">${ic('arrowL', 'sm')}Lumen Labs</button></div>
+    ${navGroups().map(g => `<div class="grp">${g.label ? `<h4>${g.label}</h4>` : ''}${g.items.map(i => `<button class="ni ${i.cls || ''} ${navActive(i.id) ? 'on' : ''}" data-go="${i.id}">${ic(i.ic)}<span>${esc(i.t)}</span>${i.r !== undefined && i.r !== '' ? `<span class="r">${i.r}</span>` : ''}</button>`).join('')}</div>`).join('')}
+  </nav>`
+}
+function head(title, { crumb, right = '' } = {}) {
+  return `<header class="ph"><button class="btn ghost sm mback" data-mnav aria-label="Back to settings">${ic('chevL', 'sm')}</button>
+    ${crumb ? `<span class="crumb hide-m"><button data-go="${crumb[0]}">${crumb[1]}</button> /</span>` : ''}<h2>${title}</h2><div class="right">${right}</div></header>`
+}
+function render() {
+  document.documentElement.dataset.theme = S.theme
+  document.querySelectorAll('[data-as]').forEach(b => b.setAttribute('aria-pressed', b.dataset.as === S.as))
+  document.querySelectorAll('[data-fresh]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.fresh === '1') === String(S.fresh)))
+  document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeBtn === S.theme))
+  const app = document.getElementById('app')
+  const scroll = app.querySelector('.pb')?.scrollTop ?? 0
+  const samePage = app.dataset.page === S.page
+  app.className = 'app ' + (S.mob === 'nav' ? 'mnav' : 'mpage')
+  if (S.page === 'today') { app.innerHTML = renderToday(); app.dataset.page = 'today'; renderSteps(); return }
+  const rail = `<aside class="rail" aria-label="Primary navigation"><img src="weave_logo.png" alt="Weave">
+    <button class="ri" data-go="chat" aria-label="Lumen Labs">${ic('server', 'lg')}</button><button class="ri" data-go="people" aria-label="People">${ic('users', 'lg')}</button>
+    <span class="grow"></span><button class="ri on" aria-label="Settings" data-go="${admin() && startDone() < 5 ? 'start' : 'agents'}">${ic('settings', 'lg')}${admin() && startDone() < 5 ? '<i class="pip"></i>' : ''}</button></aside>`
+  const page = (PAGES[S.page.split(':')[0]] || PAGES.agents)(S.page.split(':')[1])
+  app.innerHTML = rail + renderNav() + `<main class="page">${page}</main>`
+  app.dataset.page = S.page
+  if (samePage) { const pb = app.querySelector('.pb'); if (pb) pb.scrollTop = scroll }
+  renderSteps()
+}
+
+// ---------------------------------------------------------------- Get started
+function startDone() {
+  return 1 + (D.people.length > 1 || D.invited ? 1 : 0) + (D.projects.length ? 1 : 0) + (D.agents.length ? 1 : 0) + (S.githubDone ? 1 : 0)
+}
+const howItWorks = () => `
+  <div class="flabel">${t('team', 'A team agent')}: anyone in a project mentions it</div>
+  <div class="flow">
+    <div class="fbox"><b>${ic('hash', 'sm')}Someone mentions it</b>"@reviewer, look at #412" in a project's channel starts a thread.</div><div class="farr">${ic('arrowR', 'sm')}</div>
+    <div class="fbox"><b>${ic('boxes', 'sm')}A ${t('pool', 'pool')} starts a ${t('sandbox', 'sandbox')}</b>One per thread, on a machine you connect once.</div><div class="farr">${ic('arrowR', 'sm')}</div>
+    <div class="fbox"><b>${ic('cpu', 'sm')}It works with your models</b>Through CoWork's gateway, from a ${t('provider', 'model provider')} you add once.</div>
+  </div>
+  <div class="flabel">${t('personal', 'A personal agent')}: only its owner gives it work</div>
+  <div class="flow">
+    <div class="fbox"><b>${ic('hash', 'sm')}You mention it</b>Or message it directly.</div><div class="farr">${ic('arrowR', 'sm')}</div>
+    <div class="fbox"><b>${ic('laptop', 'sm')}Your ${t('machine', 'machine')} runs it</b>cowork-runner connects out; your harness, your model.</div><div class="farr">${ic('arrowR', 'sm')}</div>
+    <div class="fbox"><b>${ic('ask', 'sm')}Its asks come to you</b>Nobody else can approve what it does.</div>
+  </div>`
+const PAGES = {}
+PAGES.start = () => {
+  const d = startDone()
+  const step = (done, n, title, sub, action, hero) => `<div class="check ${done ? 'done' : ''} ${hero && !done ? 'hero' : ''}"><span class="n">${done ? ic('check', 'sm') : n}</span><div class="b"><div class="t">${title}</div><div class="s">${sub}</div></div><div class="a">${done ? '' : action}</div></div>`
+  return head('Get started') + `<div class="pb"><div class="inner">
+    <h1 class="pt">Get Lumen Labs ready for agents</h1>
+    <p class="pd">Five things, in any order. The one that matters is an agent: start there, and it sets up what it needs on the way.</p>
+    <div class="bar2" aria-label="${d} of 5 done"><i style="width:${d * 20}%"></i></div>
+    <div class="rows">
+      ${step(true, 1, 'Set up the server', 'You signed in with single sign-on, so you\'re its admin.', '')}
+      ${step(D.agents.length, 2, 'Add your first agent', `We'll set up what it needs as we go: somewhere to run it (a ${t('pool', 'pool')}, or your own machine) and models for it (a ${t('provider', 'model provider')}).`, `<button class="btn pri sm" data-go="new-agent">${ic('plus', 'sm')}New agent</button>`, true)}
+      ${step(D.projects.length, 3, 'Make a project', 'A project groups channels, its repositories and what agents may use there. New agent can make one too.', `<button class="btn sm" data-go="new-project">New project</button>`)}
+      ${step(D.people.length > 1 || D.invited, 4, 'Invite people', 'Send a link. They sign in with the same single sign-on.', `<button class="btn sm" data-act="invite">${ic('copy', 'sm')}Copy invite link</button>`)}
+      ${step(S.githubDone, 5, 'Connect a git host', 'So agents can push branches and open pull requests, as CoWork, without a token in a sandbox. Optional.', `<button class="btn sm" data-go="connections">Connections</button>`)}
+    </div>
+    <h3 class="sec">How agents run in CoWork</h3>
+    ${howItWorks()}
+  </div></div>`
+}
+
+// ---------------------------------------------------------------- Agents
+PAGES.agents = () => {
+  const list = D.agents.filter(a => admin() || a.kind === 'team' || a.owner === me())
+    .filter(a => S.filter === 'all' || (S.filter === 'team' && a.kind === 'team') || (S.filter === 'personal' && a.kind === 'personal') || (S.filter === 'yours' && a.owner === me()))
+  const row = a => {
+    const runs = a.kind === 'team' ? `a sandbox per thread · ${onlinePools().length ? onlinePools().length + ' pool' + (onlinePools().length > 1 ? 's' : '') + ' online' : '<span style="color:var(--idle-text)">no pool online</span>'}` : `${a.machine} · ${PEOPLE[a.owner].n.split(' ')[0]}'s machine`
+    return `<button class="row" data-go="agent:${a.h}">${av(a.h, 'agent')}<div class="main"><div class="t">@${a.h} <span class="agb">AGENT</span> <span class="chip ${a.kind === 'team' ? 'acc' : ''}">${a.kind === 'team' ? 'team agent' : PEOPLE[a.owner].n.split(' ')[0] + '\'s'}</span></div>
+      <div class="s">${esc(a.about || a.folder)}</div><div class="s">${ic('boxes', 'sm')} ${runs} · ${a.projects.length ? 'in ' + a.projects.join(', ') : 'in no project yet'}</div></div>
+      <div class="end">${ic('chevR', 'sm')}</div></button>`
+  }
+  const empty = `<div class="empty"><b>No agents yet</b><p class="muted small">An agent is a member like a person: people mention it, and each thread with it is a harness session.</p>
+    <div class="opts two" style="max-width:560px;margin:14px auto 0;text-align:left">${kindCards(true)}</div></div>`
+  return head('Agents', { right: `<button class="btn pri sm" data-go="new-agent">${ic('plus', 'sm')}New agent</button>` }) + `<div class="pb"><div class="inner">
+    <h1 class="pt">Agents</h1>
+    <p class="pd">${admin() ? `A ${t('team', 'team agent')} runs in a ${t('sandbox', 'sandbox')} on a ${t('pool', 'pool')} and uses the server's models. A ${t('personal', 'personal agent')} runs on its owner's ${t('machine', 'machine')} and answers only to them. Open one to see what it may do.` : `The team agents in your projects, and your own agents. ${t('personal', 'Personal agents')} run on your ${t('machine', 'machine')}.`}</p>
+    ${D.agents.length ? `<div class="filters" role="group" aria-label="Show">${[['all', 'All'], ['team', 'Team'], ['personal', 'Personal'], ['yours', 'Yours']].map(([k, l]) => `<button class="${S.filter === k ? 'on' : ''}" data-filter="${k}">${l}</button>`).join('')}</div>
+    <div class="rows">${list.map(row).join('') || '<div class="row muted small">None here.</div>'}</div>` : empty}
+  </div></div>`
+}
+function kindCards(start) {
+  const can = admin()
+  const card = (k, title, icon, bullets, who, dis) => `<button class="opt kind ${W && W.kind === k ? 'on' : ''} ${dis ? 'dis' : ''}" ${dis ? 'aria-disabled="true"' : ''} data-kind="${k}" ${start ? `data-start-kind="${k}"` : ''}>
+    <span class="kh">${ic(icon, 'lg')}<b>${title}</b>${W && !start ? '<span class="rad" style="margin-left:auto"></span>' : ''}</span>
+    <ul>${bullets.map(b => `<li>${b}</li>`).join('')}</ul><span class="who">${who}</span></button>`
+  return card('team', 'Team agent', 'boxes', ['Anyone in a project can mention it', 'Each thread gets its own sandbox on a pool', 'Uses the server\'s models; no keys in the sandbox', 'Whoever starts a thread answers its asks'],
+      can ? 'Needs: a pool and a model provider (we\'ll set them up)' : 'Only an admin makes one. Ask Alex.', !can)
+    + card('personal', 'Personal agent', 'laptop', ['Yours: only you give it work, or anyone in a project you choose', 'Runs on your machine with cowork-runner', 'Uses your harness and its sign-in', 'Its asks always come to you'], 'Needs: a machine you can run a command on')
+}
+
+// ---------------------------------------------------------------- New agent
+function steps() { return W.kind === 'personal' ? ['Kind', 'Who it is', 'Where it runs', 'What it may do', 'Review'] : ['Kind', 'Who it is', 'Where it runs', 'Models', 'What it may do', 'Review'] }
+function stepKey(i) { return steps()[i] }
+function missing() {
+  const m = {}
+  if (!W.kind) m['Kind'] = 'Pick a kind'
+  if (!W.name.trim()) m['Who it is'] = 'Give it a name'
+  if (W.kind === 'team' && !onlinePools().length) m['Where it runs'] = 'No pool online yet'
+  if (W.kind === 'personal' && !W.machine) m['Where it runs'] = 'Connect a machine'
+  if (W.kind === 'team' && (!W.provider || !W.model)) m['Models'] = 'No model provider yet'
+  if (W.kind === 'team' && !Object.values(W.projects).some(Boolean)) m['What it may do'] = 'Enable it in a project'
+  return m
+}
+const draftName = () => W.name.trim() ? '@' + W.name.trim().toLowerCase().replace(/[^a-z0-9-]/g, '') : 'Your agent'
+function summary() {
+  const m = missing(), on = Object.keys(W.projects).filter(k => W.projects[k])
+  const line = (icon, k, v, state = '') => `<div class="sl ${state}"><span class="i">${ic(icon, 'sm')}</span><span class="k">${k}</span><span class="v">${v}</span></div>`
+  const team = W.kind === 'team'
+  const prov = D.providers.find(p => p.name === W.provider)
+  const proj = on.map(project).filter(Boolean)
+  const answers = !W.kind ? 'Depends on the kind' : team ? (proj.length ? `Whoever started the thread; then ${[...new Set(proj.map(p => PEOPLE[p.lead].n.split(' ')[0]))].join(' or ')} (lead) after 30 min` : 'Whoever started the thread, then the project\'s leads') : 'You, always'
+  const fixes = Object.entries(m).filter(([k]) => k !== 'Kind' && k !== 'Who it is')
+  return `<aside class="sum" aria-label="What this agent will be able to do">
+    <h5>${W.name.trim() ? `<span class="av ag sm" style="background:${FILL[D.agents.length % 8]}" aria-hidden="true">${esc(W.name.trim()[0].toUpperCase())}</span>` : ''}How ${esc(draftName())} will work</h5>
+    ${line(team ? 'boxes' : 'laptop', 'Kind', W.kind ? (team ? 'Team agent' : 'Personal agent, yours') : 'Not picked yet', W.kind ? '' : 'tbd')}
+    ${line('server', 'Runs', !W.kind ? '—' : team ? (onlinePools().length ? `A fresh sandbox per thread, on ${onlinePools().map(p => p.name).join(' or ')}` : 'Needs a pool') : (W.machine ? `On ${W.machine}, in ${W.folder || 'its agent folder'}` : 'Needs a machine'), (team && !onlinePools().length) || (W.kind === 'personal' && !W.machine) ? 'miss' : W.kind ? '' : 'tbd')}
+    ${line('term', 'Harness', team ? HARN[W.harness].label : W.kind ? `<code>${esc(W.hcmd)}</code>` : '—', W.kind ? '' : 'tbd')}
+    ${team ? line('cpu', 'Models', prov && W.model ? `<span class="mono">${W.model}</span> from ${prov.name}, through CoWork's gateway. The sandbox never sees the key.` : 'Needs a model provider', prov && W.model ? '' : 'miss') : W.kind ? line('cpu', 'Models', 'Whatever its harness is signed in to on your machine') : ''}
+    ${line('users', 'Takes work from', !W.kind ? '—' : team ? (proj.length ? 'Anyone in ' + proj.map(p => p.id).join(', ') : 'Nobody yet: enable it in a project') : W.from === 'owner' ? 'Only you' : 'Anyone in ' + (proj.length ? proj.map(p => p.id).join(', ') : 'the projects it\'s in'), team && !proj.length ? 'miss' : W.kind ? '' : 'tbd')}
+    ${line('ask', 'Its asks go to', answers, W.kind ? '' : 'tbd')}
+    ${line('git', 'May use without asking', !W.kind ? '—' : proj.length ? proj.map(p => p.repos.map(r => r[0]).concat(p.tools.map(x => x[0]))).flat().join(', ') || 'Nothing yet' : team ? 'The standing access of the projects it\'s in' : 'Whatever you can on your machine', W.kind ? '' : 'tbd')}
+    ${team ? line('coins', 'Spends', proj.length ? proj.map(p => `${p.id}: ${p.budget}`).join('; ') : 'From each project\'s budget') : ''}
+    ${fixes.length ? `<div class="need" style="margin-top:10px">${ic('alert', 'i sm')}<div><b style="font-weight:600">Still needed</b>${fixes.map(([k, v]) => `<div><button class="lnk" data-wstep="${steps().indexOf(k)}">${v}</button></div>`).join('')}</div></div>` : W.kind ? `<div class="good" style="margin-top:10px">${ic('check', 'i sm')}Ready to create</div>` : ''}
+  </aside>`
+}
+const field = (k, label, value, opts = {}) => `<div class="fld"><label class="lab" for="f-${k}">${label}</label>${opts.area ? `<textarea class="in ${opts.mono ? 'mono' : ''}" id="f-${k}" data-w="${k}" placeholder="${esc(opts.ph || '')}">${esc(value)}</textarea>` : `<input class="in ${opts.mono ? 'mono' : ''}" id="f-${k}" data-w="${k}" value="${esc(value)}" placeholder="${esc(opts.ph || '')}">`}${opts.hint ? `<div class="hint">${opts.hint}</div>` : ''}</div>`
+const WSTEP = {
+  'Kind': () => `<h1 class="pt">What kind of agent?</h1><p class="pd">Both are members: people mention them, and each thread with one is a harness session. The difference is where it runs, who gives it work, and who answers for it.</p>
+    <div class="opts two">${kindCards(false)}</div>`,
+  'Who it is': () => `<h1 class="pt">Who it is</h1><p class="pd">This is how people meet it. You can change all of it later; threads already running keep what they started with.</p>
+    ${field('name', 'Name', W.name, { ph: W.kind === 'team' ? 'reviewer' : 'scribe', hint: `People mention it as <b>${esc(draftName())}</b>.` })}
+    ${field('about', 'About', W.about, { ph: 'Reviews pull requests for the checkout app', hint: 'One line, shown in the member list and when someone types @.' })}
+    ${field('instr', 'Instructions', W.instr, { area: true, ph: 'You review code. Be concise, and say what you checked.', hint: 'What it\'s told at the start of every thread. It pulls channel history itself when it needs it.' })}`,
+  'Where it runs': () => W.kind === 'team' ? whereTeam() : wherePersonal(),
+  'Models': modelsStep,
+  'What it may do': accessStep,
+  'Review': () => `<h1 class="pt">Review</h1><p class="pd">This is what ${esc(draftName())} will be able to do. It's the same summary its page shows afterwards.</p>
+    ${Object.keys(missing()).length ? `<div class="need">${ic('alert', 'i sm')}<div>A few things are still needed: see the list on the right.</div></div>` : ''}`,
+}
+function whereTeam() {
+  const pools = D.pools
+  const harn = Object.entries(HARN).map(([k, h]) => `<button class="opt ${W.harness === k ? 'on' : ''}" data-harness="${k}"><span class="rad"></span><span><b>${h.label}</b><span class="s">${h.hint}</span></span></button>`).join('')
+  let poolPart
+  if (onlinePools().length) {
+    poolPart = `<div class="good">${ic('check', 'i sm')}<span>${onlinePools().length === 1 ? `<b>${onlinePools()[0].name}</b> is online with ${onlinePools()[0].slots - onlinePools()[0].busy} of ${onlinePools()[0].slots} slots free.` : `${onlinePools().length} pools online.`} Each of ${esc(draftName())}'s threads gets a sandbox on whichever has a free slot.</span></div>
+      ${pools.some(p => !p.online) ? `<p class="small muted" style="margin-top:8px">${pools.filter(p => !p.online).map(p => p.name).join(', ')} is offline; new threads go elsewhere.</p>` : ''}
+      <p class="small" style="margin-top:8px"><button class="lnk" data-act="pool-add">${ic('plus', 'sm')} Add another pool</button></p>`
+  } else {
+    poolPart = `<div class="need">${ic('alert', 'i sm')}<div><b style="font-weight:600">No ${t('pool', 'pool')} yet.</b> A pool is a machine that starts a sandbox for each thread. Team agents need at least one; every team agent shares it. Add it now and we'll wait here for it.</div></div>`
+  }
+  if (W.poolAdd) poolPart += poolInline()
+  else if (!onlinePools().length) poolPart += `<div style="margin-top:10px"><button class="btn pri sm" data-act="pool-add">${ic('plus', 'sm')}Add a pool now</button></div>`
+  return `<h1 class="pt">Where it runs</h1><p class="pd">A team agent never runs on anyone's laptop. Each thread gets a fresh ${t('sandbox', 'sandbox')} with its ${t('harness', 'harness')} and the thread's workspace, on one of the server's ${t('pool', 'pools')}.</p>
+    <h3 class="sec">Harness</h3><div class="opts">${harn}</div>
+    <p class="xs muted" style="margin-top:6px">Each comes with its own sandbox template, at the version CoWork was tested with.</p>
+    <h3 class="sec">Pool</h3>${poolPart}`
+}
+function poolInline() {
+  if (W.poolAdd === 2 || onlinePools().some(p => p.just)) return ''
+  return `<div class="inline"><b style="font-size:13.5px">Add a pool</b>
+    <p class="small muted" style="margin:4px 0 10px">On a Linux machine with rootless podman, run this. It connects out to CoWork, so nothing needs to reach the machine. The code works once, for 10 minutes.</p>
+    <div class="opts two" style="margin-bottom:10px">
+      <div class="fld" style="margin:0"><label class="lab" for="f-slots">Sandboxes at once</label><input class="in" id="f-slots" value="2"></div>
+      <div class="fld" style="margin:0"><label class="lab" for="f-mem">Memory for each</label><input class="in" id="f-mem" value="1500M"></div>
+    </div>
+    <div class="cmd"><code>cowork-runner pool connect https://cowork.lumen.dev --code 7KQ-4XW-M2 --slots 2 --memory 1500M</code><button class="btn sm" data-act="copy">${ic('copy', 'sm')}Copy</button></div>
+    <div class="wait"><span class="dot wait"></span>Waiting for ${D.pools.length ? 'pool-0' + (D.pools.length + 1) : 'pool-01'} to connect… <button class="lnk small" data-act="pool-connect" style="margin-left:auto">It's connected (demo)</button></div>
+    <p class="xs muted" style="margin:10px 0 0">Kubernetes, Fargate and others speak the same pool protocol: <button class="lnk xs">see the pool kinds</button>.</p></div>`
+}
+function wherePersonal() {
+  const mine = D.machines.filter(m => m.owner === me())
+  const list = mine.map(m => `<button class="opt ${W.machine === m.name ? 'on' : ''}" data-machine="${m.name}"><span class="rad"></span><span><b>${m.name}</b> <span class="chip ok" style="margin-left:4px"><span class="dot on"></span>online</span><span class="s">Already runs ${D.agents.filter(a => a.machine === m.name).map(a => '@' + a.h).join(', ') || 'nothing'}. One runner serves every agent on a machine.</span></span></button>`).join('')
+  return `<h1 class="pt">Where it runs</h1><p class="pd">A personal agent runs on your ${t('machine', 'machine')}: cowork-runner starts its ${t('harness', 'harness')} there for each thread. It connects out, so your machine doesn't need to be reachable.</p>
+    <h3 class="sec">Machine</h3>
+    ${mine.length ? `<div class="opts">${list}<button class="opt ${W.machAdd ? 'on' : ''}" data-act="mach-add"><span class="rad"></span><span><b>Another machine</b><span class="s">Run one command there.</span></span></button></div>` : `<div class="need">${ic('alert', 'i sm')}<div>No machine of yours is connected yet. Run one command on the machine where it should work.</div></div>`}
+    ${W.machAdd || !mine.length ? `<div class="inline"><b style="font-size:13.5px">Connect a machine</b><p class="small muted" style="margin:4px 0 10px">Install cowork-runner, then run this there. The code works once, for 10 minutes. Next time, <code>cowork-runner run</code> serves every agent saved on it.</p>
+      <div class="cmd"><code>cowork-runner connect https://cowork.lumen.dev --code 3HD-9PL-QA</code><button class="btn sm" data-act="copy">${ic('copy', 'sm')}Copy</button></div>
+      <div class="wait"><span class="dot wait"></span>Waiting for your machine… <button class="lnk small" data-act="mach-connect" style="margin-left:auto">It's connected (demo)</button></div></div>` : ''}
+    <h3 class="sec">On that machine</h3>
+    ${field('hcmd', 'Harness command', W.hcmd, { mono: true, hint: 'Any harness that speaks ACP: <code>opencode acp</code>, <code>copilot --acp</code>, <code>claude-code-acp</code>.' })}
+    ${field('folder', 'Agent folder', W.folder, { mono: true, ph: '/home/sam/notes', hint: 'Where it works for threads outside a project. In a project, each thread gets its own workspace on a branch.' })}`
+}
+function modelsStep() {
+  const h = HARN[W.harness]
+  const provs = D.providers
+  const opt = p => { const fits = h.api.includes(p.api); return `<button class="opt ${W.provider === p.name ? 'on' : ''} ${fits ? '' : 'dis'}" ${fits ? `data-provider="${esc(p.name)}"` : 'aria-disabled="true"'}><span class="rad"></span><span><b>${esc(p.name)}</b> <span class="chip">${p.kind}</span><span class="s">${fits ? `${p.models.length} models · key ending ${p.key}` : `${h.label} needs Anthropic's API; this one speaks only OpenAI's`}</span></span></button>` }
+  const prov = provs.find(p => p.name === W.provider)
+  let add = ''
+  if (W.provAdd === 1) {
+    const kinds = [['anthropic', 'Anthropic', 'An API key from the Anthropic Console.'], ['openai', 'OpenAI', 'An API key from the OpenAI platform.'], ['anthropic-compatible', 'Anthropic-compatible', 'Your own gateway or a cloud\'s model service.'], ['openai-compatible', 'OpenAI-compatible', 'OpenRouter, or a model on your own machine.']]
+    add = `<div class="inline"><b style="font-size:13.5px">Add a model provider</b><p class="small muted" style="margin:4px 0 10px">Every team agent can use it. The key is kept on the server, encrypted, and never reaches a sandbox.</p>
+      <div class="opts two" style="margin-bottom:12px">${kinds.map(([k, l, s]) => `<button class="opt ${W.provKind === k ? 'on' : ''}" data-provkind="${k}"><span class="rad"></span><span><b>${l}</b><span class="s">${s}</span></span></button>`).join('')}</div>
+      <div class="fld"><label class="lab" for="f-pname">Name</label><input class="in" id="f-pname" value="Lumen ${W.provKind.startsWith('openai') ? 'OpenAI' : 'Anthropic'}"></div>
+      <div class="fld"><label class="lab" for="f-pkey">API key</label><input class="in mono" id="f-pkey" value="sk-ant-••••••••••••••••4f2c" type="text"></div>
+      <div style="display:flex;gap:8px"><button class="btn pri sm" data-act="prov-check">Check and add</button><button class="btn ghost sm" data-act="prov-cancel">Cancel</button></div></div>`
+  }
+  return `<h1 class="pt">Models</h1><p class="pd">A team agent's model calls go through CoWork's gateway to a ${t('provider', 'model provider')} you add once. The gateway adds the key and counts what each project spends.</p>
+    ${provs.length ? `<h3 class="sec">Models from</h3><div class="opts">${provs.map(opt).join('')}</div>${W.provAdd ? '' : `<p class="small" style="margin-top:8px"><button class="lnk" data-act="prov-add">${ic('plus', 'sm')} Add a model provider</button></p>`}`
+      : `<div class="need">${ic('alert', 'i sm')}<div><b style="font-weight:600">No model provider yet.</b> Add one here; every team agent can use it.</div></div>${W.provAdd ? '' : `<div style="margin-top:10px"><button class="btn pri sm" data-act="prov-add">${ic('plus', 'sm')}Add a model provider</button></div>`}`}
+    ${add}
+    ${prov ? `<h3 class="sec">Model</h3><div class="opts two">${prov.models.map(m => `<button class="opt ${W.model === m ? 'on' : ''}" data-model="${m}"><span class="rad"></span><span class="mono">${m}</span></button>`).join('')}</div><p class="xs muted" style="margin-top:6px">From ${esc(prov.name)}'s list, checked 2 minutes ago.</p>` : ''}`
+}
+function accessStep() {
+  const team = W.kind === 'team'
+  const projs = D.projects.filter(p => admin() || p.people.includes(me()))
+  const canEnable = p => admin() || p.lead === me()
+  const pcard = p => {
+    const on = !!W.projects[p.id], can = canEnable(p)
+    return `<div class="pcard ${on ? '' : 'off'}"><div class="hd">
+      ${can ? `<button class="sw" role="switch" aria-checked="${on}" aria-label="Enable in ${p.id}" data-proj="${p.id}"></button>` : ''}
+      ${ic('folder')}<b>${p.id}</b><span class="xs muted">${PEOPLE[p.lead].n.split(' ')[0]} leads · ${p.people.length} people · ${p.channels.join(', ')}</span>
+      ${can ? '' : `<span class="chip" style="margin-left:auto">${PEOPLE[p.lead].n.split(' ')[0]} adds agents here</span>`}</div>
+      ${on ? `<div class="bd">
+        <div class="perm"><span class="i">${ic('git', 'sm')}</span><span class="k">Repositories</span><span class="v">${p.repos.map(r => `<div><span class="mono">${r[0]}</span><div class="s">${r[1]}</div></div>`).join('') || '<span class="s">None</span>'}</span></div>
+        <div class="perm"><span class="i">${ic('wrench', 'sm')}</span><span class="k">Tools</span><span class="v">${p.tools.map(r => `<div>${r[0]}<div class="s">${r[1]}</div></div>`).join('') || '<span class="s">None</span>'}</span></div>
+        ${team ? `<div class="perm"><span class="i">${ic('globe', 'sm')}</span><span class="k">Network</span><span class="v">${p.net.length} hosts <span class="s">(${p.net.join(', ')})</span></span></div>
+        <div class="perm"><span class="i">${ic('coins', 'sm')}</span><span class="k">Budget</span><span class="v">${p.budget}</span></div>` : ''}
+        <p class="xs muted" style="margin:6px 0 4px">This is ${p.id}'s ${t('standing', 'standing access')}: every agent there uses it without asking. Anything else, it asks for. ${canEnable(p) ? `<button class="lnk xs" data-go="project:${p.id}">Change in ${p.id}</button>` : ''}</p>
+      </div>` : ''}</div>`
+  }
+  const noProj = !projs.length ? (W.projAdd ? `<div class="inline"><b style="font-size:13.5px">New project</b><div class="fld" style="margin-top:8px"><label class="lab" for="f-proj">Name</label><input class="in" id="f-proj" value="checkout-app"></div>
+      <div class="fld"><label class="lab" for="f-repo">Repository <span style="font-weight:400">(optional)</span></label><input class="in mono" id="f-repo" value="lumen/checkout-app"><div class="hint">Agents get their own branch of it in each thread.</div></div>
+      <button class="btn pri sm" data-act="proj-create">Make project</button></div>`
+    : `<div class="need">${ic('alert', 'i sm')}<div><b style="font-weight:600">No project yet.</b> A team agent works in projects: a project groups channels, its repositories and what agents may use there.</div></div><div style="margin-top:10px"><button class="btn pri sm" data-act="proj-add">${ic('plus', 'sm')}Make a project</button></div>`) : ''
+  return `<h1 class="pt">What it may do</h1>
+    <p class="pd">${team ? `Turn it on in the projects where it should work. In each one, anyone there can mention it, and it uses that project's ${t('standing', 'standing access')}. For anything else it asks, and ${t('answers', 'whoever answers')} decides, for that task only.` : `Where people can reach it, and who may give it work. Its asks always come to you.`}</p>
+    ${team ? '' : `<h3 class="sec">Takes work from</h3><div class="opts two">
+      <button class="opt ${W.from === 'owner' ? 'on' : ''}" data-from="owner"><span class="rad"></span><span><b>Only you</b><span class="s">Others who mention it see that it's yours.</span></span></button>
+      <button class="opt ${W.from === 'project' ? 'on' : ''}" data-from="project"><span class="rad"></span><span><b>Anyone in its projects</b><span class="s">You still answer every ask.</span></span></button></div>`}
+    <h3 class="sec">Projects</h3>${noProj}${projs.map(pcard).join('')}
+    <h3 class="sec">Who answers its asks</h3>
+    <div class="card small">${team ? `${ic('ask', 'sm')} Whoever started the thread. If they don't answer in 30 minutes, the project's leads. Everyone else sees "waiting for Rosa".` : `${ic('ask', 'sm')} You, ${PEOPLE[me()].n.split(' ')[0]}, always. Nobody else can approve what it does.`}</div>
+    <h3 class="sec">Record full tool output</h3>
+    <div class="card small" style="display:flex;gap:12px;align-items:flex-start"><button class="sw" role="switch" aria-checked="${W.record}" data-act="record" aria-label="Record full tool output"></button><div>Off: CoWork keeps what each tool was asked to do, how much it printed and a fingerprint of it. On: it also keeps the text (up to 64 kB a call), which can include secrets from where it ran.</div></div>`
+}
+PAGES['new-agent'] = () => {
+  if (!W) W = blankDraft()
+  if (W.created) return created()
+  const st = steps(), m = missing()
+  const cur = st[W.step]
+  const nextOk = cur === 'Kind' ? !!W.kind : cur === 'Who it is' ? !!W.name.trim() : true
+  return head('New agent', { crumb: ['agents', 'Agents'], right: `<button class="btn ghost sm" data-go="agents">Cancel</button>` }) + `<div class="pb">
+    <div class="wsteps" role="list">${st.map((s, i) => `<button role="listitem" class="${i === W.step ? 'cur' : m[s] && i < W.step ? 'warn' : i < W.step ? 'done' : ''}" data-wstep="${i}" ${!W.kind && i > 0 ? 'disabled' : ''}><b>${i < W.step && !m[s] ? ic('check', 'sm') : i + 1}</b>${s}</button>`).join('')}</div>
+    <div class="wgrid"><div>${WSTEP[cur]()}
+      <div class="wfoot">${W.step ? `<button class="btn" data-wstep="${W.step - 1}">${ic('chevL', 'sm')}Back</button>` : ''}<span class="sp"></span>
+      ${W.step < st.length - 1 ? `<button class="btn pri" data-wstep="${W.step + 1}" ${nextOk ? '' : 'disabled'} id="wnext">Next${ic('chevR', 'sm')}</button>`
+        : `<button class="btn pri" data-act="create" ${Object.keys(m).length ? 'disabled' : ''}>Create ${esc(draftName())}</button>`}</div>
+    </div><div id="sum">${W.kind || W.step ? summary() : ''}</div></div></div>`
+}
+function created() {
+  const a = agent(W.name.trim().toLowerCase().replace(/[^a-z0-9-]/g, ''))
+  const ch = a.projects.length ? project(a.projects[0]).channels[0] : '#general'
+  return head('New agent', { crumb: ['agents', 'Agents'] }) + `<div class="pb"><div class="inner"><div class="hero-done">${av(a.h, 'agent', 'lg')}
+    <h1 class="pt">@${a.h} is ready</h1><p class="pd" style="margin:0 auto 16px">${a.kind === 'team' ? `Mention <b>@${a.h}</b> in ${ch}: a pool starts its sandbox for that thread, usually within a few seconds.` : `Mention <b>@${a.h}</b> anywhere you are, or message it. ${a.machine} runs it.`}</p>
+    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn pri" data-go="chat">${ic('hash', 'sm')}Go to ${ch}</button><button class="btn" data-go="agent:${a.h}">Open its page</button></div></div>
+    ${S.fresh && admin() ? `<div class="card small" style="margin-top:26px;max-width:560px;margin-left:auto;margin-right:auto">${ic('sparkle', 'sm')} On the way you also added ${[D.pools.length && 'a pool', D.providers.length && 'a model provider', D.projects.length && 'a project'].filter(Boolean).join(', ')}. <button class="lnk" data-go="start">Back to Get started</button> (${startDone()} of 5).</div>` : ''}</div></div>`
+}
+
+// ---------------------------------------------------------------- an agent's page
+PAGES.agent = h => {
+  const a = agent(h); if (!a) return PAGES.agents()
+  const mine = a.owner === me(), canEdit = admin() || mine
+  const team = a.kind === 'team'
+  const tabs = [['access', 'What it may do'], ['where', 'Where it runs'], ['profile', 'Who it is'], ['activity', 'Activity']]
+  const tab = S.agentTab
+  let body = ''
+  if (tab === 'access') {
+    const projs = D.projects
+    const answer = p => team ? `Whoever started the thread; then ${PEOPLE[p.lead].n.split(' ')[0]} (lead) after 30 min` : `${PEOPLE[a.owner].n.split(' ')[0]}, always`
+    body = `<p class="pd">What @${a.h} can reach, project by project. It uses each project's ${t('standing', 'standing access')} without asking; for anything else it asks, and ${t('answers', 'whoever answers')} decides, for that task only.</p>
+      <div class="pcard"><div class="hd">${ic('shield')}<b>Everywhere</b></div><div class="bd">
+        <div class="perm"><span class="i">${ic('users', 'sm')}</span><span class="k">Takes work from</span><span class="v">${team ? 'Anyone in the projects below' : a.from === 'owner' ? `Only ${PEOPLE[a.owner].n.split(' ')[0]}` : 'Anyone in its projects'}</span></div>
+        <div class="perm"><span class="i">${ic('cpu', 'sm')}</span><span class="k">Models</span><span class="v">${team ? `<span class="mono">${a.model}</span> from ${a.provider}<div class="s">Through CoWork's gateway. No key in its sandbox.</div>` : `Its harness's own sign-in on ${a.machine}<div class="s">CoWork doesn't see or count it.</div>`}</span></div>
+        <div class="perm"><span class="i">${ic('globe', 'sm')}</span><span class="k">Network</span><span class="v">${team ? 'Each project\'s list, through the egress proxy' : `Whatever ${a.machine} can reach`}</span></div>
+        <div class="perm"><span class="i">${ic('eye', 'sm')}</span><span class="k">Tool output</span><span class="v">Fingerprints only <div class="s">Full output isn't recorded.</div></span></div>
+      </div></div>
+      ${projs.map(p => {
+        const on = a.projects.includes(p.id)
+        if (!on) return `<div class="pcard off"><div class="hd">${ic('folder')}<b>${p.id}</b><span class="chip">not enabled</span><span class="xs muted">Nobody there can mention it.</span>${admin() || p.lead === me() ? `<button class="btn sm" style="margin-left:auto" data-act="enable" data-p="${p.id}">Enable in ${p.id}</button>` : ''}</div></div>`
+        return `<div class="pcard"><div class="hd">${ic('folder')}<b>${p.id}</b><span class="chip ok">enabled</span><span class="xs muted">${PEOPLE[p.lead].n.split(' ')[0]} leads</span>${admin() || p.lead === me() ? `<button class="btn ghost sm" style="margin-left:auto" data-go="project:${p.id}">Project settings</button>` : ''}</div><div class="bd">
+          <div class="perm"><span class="i">${ic('git', 'sm')}</span><span class="k">Repositories</span><span class="v">${p.repos.map(r => `<div><span class="mono">${r[0]}</span><div class="s">${r[1]}, as CoWork, through the git proxy</div></div>`).join('')}</span></div>
+          <div class="perm"><span class="i">${ic('wrench', 'sm')}</span><span class="k">Tools</span><span class="v">${p.tools.map(r => `<div>${r[0]}<div class="s">${r[1]}</div></div>`).join('') || '<span class="s">None. It asks if it needs one.</span>'}</span></div>
+          <div class="perm"><span class="i">${ic('hash', 'sm')}</span><span class="k">Channels</span><span class="v">${p.channels.join(', ')}</span></div>
+          ${team ? `<div class="perm"><span class="i">${ic('coins', 'sm')}</span><span class="k">Budget</span><span class="v">${p.budget} <div class="s">The project's; ${a.h} spent $${p.id === 'checkout-app' ? '41' : '3'} of it.</div></span></div>` : ''}
+          <div class="perm"><span class="i">${ic('ask', 'sm')}</span><span class="k">Its asks go to</span><span class="v">${answer(p)}</span></div>
+        </div></div>`
+      }).join('')}`
+  } else if (tab === 'where') {
+    body = team ? `<p class="pd">Each thread gets its own ${t('sandbox', 'sandbox')} on whichever ${t('pool', 'pool')} has a free slot.</p>
+      <div class="kv card"><span class="k">Harness</span><span>${a.harness} <span class="xs muted">· sandbox template cowork-sandbox-opencode:2.4.1</span></span>
+      <span class="k">Pools</span><span>${D.pools.map(p => `<span class="chip ${p.online ? 'ok' : 'warn'}" style="margin-right:4px"><span class="dot ${p.online ? 'on' : 'wait'}"></span>${p.name}</span>`).join('')} <button class="lnk small" data-go="where">Where agents run</button></span>
+      <span class="k">Sandboxes now</span><span>${a.threads} running · stop when idle for 15 minutes</span></div>`
+      : `<p class="pd">${PEOPLE[a.owner].n.split(' ')[0]}'s ${t('machine', 'machine')} runs it, through cowork-runner.</p>
+      <div class="kv card"><span class="k">Machine</span><span><span class="dot on"></span> ${a.machine} · online</span><span class="k">Harness command</span><span class="mono">${a.harness}</span><span class="k">Agent folder</span><span class="mono">${a.folder}</span></div>
+      ${mine ? `<div style="margin-top:12px;display:flex;gap:8px"><button class="btn sm">Move to another machine…</button><button class="btn sm">Disconnect</button></div>` : ''}`
+  } else if (tab === 'profile') {
+    body = `<div class="fld"><label class="lab">Display name</label><input class="in" value="${a.h[0].toUpperCase() + a.h.slice(1)}" ${canEdit ? '' : 'disabled'}></div>
+      <div class="fld"><label class="lab">About</label><input class="in" value="${esc(a.about || '')}" ${canEdit ? '' : 'disabled'}></div>
+      <div class="fld"><label class="lab">Instructions</label><textarea class="in" ${canEdit ? '' : 'disabled'}>You review code for the checkout app. Be concise, and say what you checked.</textarea><div class="hint">Changes apply to new threads.</div></div>
+      ${canEdit ? '<button class="btn pri sm">Save</button>' : ''}`
+  } else {
+    body = `<div class="rows">${[['2 min ago', 'Took work from Rosa in “Refund retries” in #checkout-app', 'on'], ['1 h ago', 'Asked to push to lumen/checkout-app; Sam allowed it once', ''], ['yesterday', 'Done: “Flaky payment test” in #checkout-app, kept by Rosa', '']].map(([w, s, d]) => `<div class="row"><span class="dot ${d}"></span><div class="main small">${s}</div><span class="end">${w}</span></div>`).join('')}</div>
+      <p class="small muted" style="margin-top:10px">Everything it's doing now, across projects, is in Mission control.</p>`
+  }
+  return head('@' + a.h, { crumb: ['agents', 'Agents'], right: canEdit ? `<button class="btn ghost sm hide-m">Pause</button><button class="btn ghost sm" style="color:var(--error-text)">Remove</button>` : '' }) + `<div class="pb"><div class="inner">
+    <div style="display:flex;gap:14px;align-items:center;margin-bottom:16px">${av(a.h, 'agent', 'lg')}<div style="min-width:0"><h1 class="pt" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">@${a.h} <span class="agb">AGENT</span></h1>
+      <div class="small muted">${team ? 'Team agent' : `${PEOPLE[a.owner].n.split(' ')[0]}'s personal agent`} · ${esc(a.about)} · <span class="dot ${a.online ? 'on' : ''}"></span> ${a.online ? 'online' : 'offline'}</div></div></div>
+    <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+    ${body}</div></div>`
+}
+
+// ---------------------------------------------------------------- Where agents run
+PAGES.where = () => {
+  if (!admin()) {
+    const mine = D.machines.filter(m => m.owner === me())
+    return head('Your machines') + `<div class="pb"><div class="inner"><h1 class="pt">Your machines</h1><p class="pd">Where your ${t('personal', 'personal agents')} run. Each machine runs cowork-runner, which connects out to CoWork.</p>
+      <div class="rows">${mine.map(m => `<div class="row">${ic('laptop')}<div class="main"><div class="t">${m.name} <span class="chip ok"><span class="dot on"></span>online</span></div><div class="s">Runs ${D.agents.filter(a => a.machine === m.name).map(a => '@' + a.h).join(', ')}</div></div><span class="end"><button class="btn sm">Disconnect</button></span></div>`).join('')}</div>
+      <p style="margin-top:12px"><button class="btn sm">${ic('plus', 'sm')}Connect a machine</button></p></div></div>`
+  }
+  const pools = D.pools
+  return head('Where agents run', { right: `<button class="btn sm" data-act="pool-add-page">${ic('plus', 'sm')}Add a pool</button>` }) + `<div class="pb"><div class="inner">
+    <h1 class="pt">Where agents run</h1>
+    <p class="pd">${t('team', 'Team agents')} run in ${t('sandbox', 'sandboxes')} on the server's ${t('pool', 'pools')}, one sandbox per thread. ${t('personal', 'Personal agents')} run on their owners' ${t('machine', 'machines')}. Both connect out to CoWork; nothing needs to reach them.</p>
+    <h3 class="sec">${ic('boxes', 'sm')}Pools <span class="xs muted" style="font-weight:400">for team agents</span></h3>
+    ${S.pagePoolAdd ? poolInline() : ''}
+    ${pools.length ? `<div class="rows">${pools.map(p => `<div class="row" style="align-items:flex-start">${ic('boxes')}<div class="main"><div class="t">${p.name} <span class="xs muted" style="font-weight:400">${p.host}</span> ${p.online ? '<span class="chip ok"><span class="dot on"></span>online</span>' : `<span class="chip warn"><span class="dot wait"></span>${p.off}</span>`}</div>
+        <div class="s" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:3px"><span class="slots">${Array.from({ length: p.slots }, (_, i) => `<i class="${i < p.busy ? 'b' : ''}"></i>`).join('')}</span>${p.busy} of ${p.slots} sandboxes busy · ${p.mem} each</div>
+        ${p.online ? '' : `<div class="need" style="margin-top:8px">${ic('alert', 'i sm')}<div>${p.waiting} thread's workspace is on ${p.name}, so it waits for it. New threads go to other pools. <button class="lnk">Remove ${p.name}…</button></div></div>`}</div></div>`).join('')}</div>`
+      : `<div class="empty"><b>No pools yet</b><p class="muted small">A pool is a Linux machine with podman (or a cloud service) that starts a sandbox for each thread of a team agent.</p><button class="btn pri sm" data-act="pool-add-page">${ic('plus', 'sm')}Add a pool</button></div>`}
+    <h3 class="sec">${ic('sliders', 'sm')}Sandboxes</h3>
+    <div class="card"><div class="kv"><span class="k">Stop when idle for</span><span>15 minutes <span class="xs muted">· its workspace stays, the next message picks up where it left off</span></span><span class="k">Keep a done thread's workspace</span><span>7 days <span class="xs muted">· then it's deleted, and its branch unless it has changes</span></span></div>
+      <p class="xs muted" style="margin:10px 0 0">Moved here from Server settings: it's about pools.</p></div>
+    <h3 class="sec">${ic('laptop', 'sm')}Machines <span class="xs muted" style="font-weight:400">for personal agents</span></h3>
+    ${D.machines.length ? `<div class="rows">${D.machines.map(m => `<div class="row">${ic('laptop')}<div class="main"><div class="t">${m.name} <span class="chip ok"><span class="dot on"></span>online</span></div><div class="s">${PEOPLE[m.owner].n.split(' ')[0]}'s · runs ${D.agents.filter(a => a.machine === m.name).map(a => '@' + a.h).join(', ')}</div></div></div>`).join('')}</div>`
+      : `<div class="empty"><b>No machines</b><p class="muted small" style="margin:0">People connect their own when they make a personal agent.</p></div>`}
+  </div></div>`
+}
+
+// ---------------------------------------------------------------- Models
+PAGES.models = () => head('Models', { right: `<button class="btn sm">${ic('plus', 'sm')}Add a model provider</button>` }) + `<div class="pb"><div class="inner">
+  <h1 class="pt">Models</h1><p class="pd">Team agents' model calls go through CoWork's gateway to these ${t('provider', 'model providers')}. Keys stay here, encrypted; sandboxes never see them. Personal agents use their own harness's sign-in.</p>
+  ${D.providers.length ? `<div class="rows">${D.providers.map(p => `<div class="row">${ic('key')}<div class="main"><div class="t">${p.name} <span class="chip">${p.kind}</span> <span class="chip ok">works</span></div><div class="s">${p.models.length} models · key ending ${p.key} · checked 2 min ago · used by ${D.agents.filter(a => a.provider === p.name).map(a => '@' + a.h).join(', ') || 'no agent yet'}</div></div><span class="end"><button class="btn sm">Edit</button></span></div>`).join('')}</div>`
+    : `<div class="empty"><b>No model providers</b><p class="muted small">Add one so team agents have models. New agent adds one on the way, too.</p></div>`}
+  </div></div>`
+
+// ---------------------------------------------------------------- Projects
+PAGES['new-project'] = () => head('New project') + `<div class="pb"><div class="inner"><h1 class="pt">New project</h1><p class="pd">A project groups channels, its repositories and folders, and what its agents may use. Its lead decides the rest.</p>
+  <div class="fld"><label class="lab">Name</label><input class="in" value="payments-api"></div><div class="fld"><label class="lab">Lead</label><input class="in" value="Rosa Mendes"></div>
+  <div class="fld"><label class="lab">Repository <span style="font-weight:400">(optional)</span></label><input class="in mono" value="lumen/payments-api"></div><button class="btn pri">Make project</button></div></div>`
+PAGES.project = id => {
+  const p = project(id); if (!p) return PAGES.agents()
+  const lead = admin() || p.lead === me()
+  const sec = (icon, title, desc, inner) => `<h3 class="sec">${ic(icon, 'sm')}${title}<span class="xs muted" style="font-weight:400">${desc}</span></h3>${inner}`
+  const ags = D.agents.filter(a => a.projects.includes(p.id))
+  return head(p.id, { crumb: ['agents', 'Projects'] }) + `<div class="pb"><div class="inner">
+    <h1 class="pt">${p.id}</h1><p class="pd">${PEOPLE[p.lead].n} leads · ${p.people.length} people · ${p.channels.join(', ')}${lead ? '' : ' · You can see this; its lead changes it.'}</p>
+    ${sec('bot', 'Agents', 'who works here', `<div class="rows">${ags.map(a => `<button class="row" data-go="agent:${a.h}">${av(a.h, 'agent', 'sm')}<div class="main"><div class="t">@${a.h} <span class="chip ${a.kind === 'team' ? 'acc' : ''}">${a.kind === 'team' ? 'team agent' : PEOPLE[a.owner].n.split(' ')[0] + '\'s'}</span></div></div><span class="end">${a.kind === 'team' ? 'anyone here' : 'only its owner'} ${ic('chevR', 'sm')}</span></button>`).join('')}</div>${lead ? `<p class="small" style="margin-top:8px"><button class="lnk">${ic('plus', 'sm')} Add an agent</button></p>` : ''}`)}
+    ${sec('git', 'Repositories', 'standing access: agents use these without asking', `<div class="rows">${p.repos.map(r => `<div class="row"><div class="main"><div class="t mono">${r[0]}</div><div class="s">${r[1]}</div></div></div>`).join('')}</div>`)}
+    ${sec('wrench', 'Tools', 'from Lumen Labs\'s connections', p.tools.length ? `<div class="rows">${p.tools.map(r => `<div class="row"><div class="main"><div class="t">${r[0]}</div><div class="s">${r[1]}</div></div></div>`).join('')}</div>` : '<p class="small muted">None yet.</p>')}
+    ${sec('globe', 'Network', 'what a sandbox may reach', `<div class="card small mono">${p.net.join(' · ')}</div>`)}
+    ${sec('coins', 'Budget', 'for team agents\' models', `<div class="card small">${p.budget}</div>`)}
+  </div></div>`
+}
+
+// ---------------------------------------------------------------- the rest, briefly
+const simple = (title, desc, inner) => head(title) + `<div class="pb"><div class="inner"><h1 class="pt">${title}</h1><p class="pd">${desc}</p>${inner}</div></div>`
+PAGES.profile = () => simple('Profile and appearance', 'How you show up, and how CoWork looks in this browser.', `
+  <div class="kv card"><span class="k">Name</span><span>${PEOPLE[me()].n}</span><span class="k">Handle</span><span>@${me()}</span><span class="k">Signed in with</span><span>Single sign-on · <button class="lnk">Sign out</button></span></div>
+  <h3 class="sec">Theme</h3><div class="opts two">${['System', 'Default dark', 'Light', 'Nord'].map((x, i) => `<button class="opt ${i === 0 ? 'on' : ''}"><span class="rad"></span>${x}</button>`).join('')}</div>`)
+PAGES.people = () => simple('People', `Everyone who signed in to Lumen Labs. Agents are on <button class="lnk" data-go="agents">Agents</button>.`,
+  `<div class="rows">${D.people.map(h => `<div class="row">${av(h, 'person')}<div class="main"><div class="t">${PEOPLE[h].n}${PEOPLE[h].admin ? ' <span class="chip acc">admin</span>' : ''}</div><div class="s">@${h}</div></div>${admin() && h !== 'alex' ? '<span class="end"><button class="btn sm">Make admin</button></span>' : ''}</div>`).join('')}</div>
+  ${admin() ? `<p style="margin-top:12px"><button class="btn sm" data-act="invite">${ic('copy', 'sm')}${D.invited ? 'Copied' : 'Copy invite link'}</button></p>` : ''}`)
+PAGES.services = () => simple('Services', 'Callers that are neither people nor agents, such as checkout-app CI. They post in channels you name, and nothing else.', `<div class="empty"><b>No services</b><p class="muted small" style="margin:0">Add one by its OIDC issuer and the claims to match.</p></div>`)
+PAGES.connections = () => simple('Connections', 'The company\'s accounts in outside services. Agents act through them as CoWork; a sandbox never holds their credentials. Projects pick which resources they get.', `<div class="rows"><div class="row">${ic('git')}<div class="main"><div class="t">GitHub <span class="chip">git host</span></div><div class="s">${S.githubDone ? 'Connected as the Lumen Labs app · 14 repositories' : 'Not connected'}</div></div><span class="end"><button class="btn sm ${S.githubDone ? '' : 'pri'}" data-act="github">${S.githubDone ? 'Manage' : 'Connect'}</button></span></div><div class="row">${ic('link')}<div class="main"><div class="t">Linear <span class="chip">MCP</span></div><div class="s">Ships with CoWork · not connected</div></div><span class="end"><button class="btn sm">Connect</button></span></div></div>`)
+PAGES.canvas = () => simple('Canvas packages', 'What agents can open beside a thread. Install here; a project\'s lead turns them on.', `<div class="rows"><div class="row">${ic('shapes')}<div class="main"><div class="t">Built in</div><div class="s">Page, document, artifact, diagram</div></div></div></div>`)
+PAGES.general = () => simple('General', 'This server.', `<div class="kv card"><span class="k">Name</span><span>Lumen Labs</span><span class="k">Address</span><span class="mono">https://cowork.lumen.dev</span><span class="k">Sign-in</span><span>Single sign-on (OpenID Connect)</span></div>`)
+PAGES.updates = () => simple('Updates', 'Which version runs, and how its updates went.', `<div class="kv card"><span class="k">Version</span><span>15 Dec 2026 · 209a9ea</span><span class="k">Updater</span><span>Follows main · last update 2 hours ago, updated</span></div>`)
+PAGES.audit = () => simple('Audit', 'One sentence for everything people and agents did.', `<div class="rows"><div class="row small">Rosa asked @reviewer to run <code>git log -3</code>. Sam allowed it once. It ran on pool-01.</div><div class="row small">Alex added the pool pool-01.</div></div>`)
+
+// ---------------------------------------------------------------- Today (before)
+function renderToday() {
+  const items = [['bot', 'Invite an agent', '1, 4'], ['users', 'People & agents', ''], ['scroll', 'Audit', ''], ['boxes', 'Where agents run', '6'], ['shapes', 'Canvas packages', ''], ['link', 'Connections', ''], ['hex', 'Services', ''], ['sliders', 'Server settings', '2'], ['up', 'Updates', '']]
+  const hop = (n, bad, title, where, quote) => `<div class="hop ${bad ? 'bad' : ''}"><span class="n">${n}</span><div><b style="font-weight:600">${title}</b> <span class="where">${where}</span>${quote ? `<q>${quote}</q>` : ''}</div></div>`
+  return `<aside class="rail"><img src="weave_logo.png" alt="Weave"><button class="ri on">${ic('server', 'lg')}</button><button class="ri">${ic('users', 'lg')}</button><span class="grow"></span><button class="ri" aria-label="Settings: theme only">${ic('settings', 'lg')}</button></aside>
+    <div class="oldside"><div class="top">Lumen Labs ${ic('chevD', 'sm')}</div>
+      <div class="oldmenu">${items.map(([i, l, n]) => `<div>${ic(i, 'sm')}${l}${n ? `<span class="n">${n}</span>` : ''}</div>`).join('')}</div>
+      <div class="oldch"><div>${ic('hash', 'sm')}general</div><div>${ic('folder', 'sm')}checkout-app</div><div style="padding-left:20px">${ic('settings', 'sm')}Project settings <span class="where" style="margin-left:4px">5, 7</span></div></div></div>
+    <main class="page">${head('Today: one team agent, from a fresh server')}<div class="pb"><div class="inner">
+      <p class="pd">What Alex does today to get <b>@reviewer</b> answering in #checkout-app. Every step is a separate dialog; the menu on the left is where each starts. Quotes are the real copy.</p>
+      <div class="trail">
+        ${hop(1, false, 'Invite an agent → "A pool"', 'server menu', 'A team agent. Nobody connects it: when someone asks it in a project where it\'s enabled, a pool starts a sandbox for that thread.')}
+        ${hop(2, true, 'Dead end: no model provider', 'Invite an agent', 'A team agent needs a model provider. Add one in Server settings → Models.')}
+        ${hop(3, false, 'Server settings → Models → Add, check the key', 'server menu', 'Closing it lands in Server settings, not the agent you were making: the draft is gone.')}
+        ${hop(4, false, 'Invite an agent again, fill it in again, Create', 'server menu', '')}
+        ${hop(5, true, 'Dead end: not enabled anywhere, no pool', 'after Create', 'Enable it in a project\'s settings (Add an agent). From then on, mentioning @reviewer in that project starts a sandbox for the thread on a pool, once one is connected (Where agents run → Add a pool).')}
+        ${hop(6, false, 'Where agents run → Add a pool, run the command', 'server menu', 'On a Linux machine with rootless podman and the sandbox image, run this.')}
+        ${hop(7, false, 'Project settings → Agents → Add an agent', 'channel list', '')}
+        ${hop(8, true, 'What may it do? Nowhere on the agent', 'Edit agent', 'Edit shows its name, instructions, harness, image and model. Its repositories, tools, network and budget are in the project\'s settings; who answers it isn\'t written anywhere.')}
+      </div>
+      <div class="tally"><div><b>7</b><span class="small muted">dialogs and pages</span></div><div><b>3</b><span class="small muted">dead ends that send you elsewhere</span></div><div><b>0</b><span class="small muted">places that say what @reviewer may do</span></div></div>
+    </div></div></main>`
+}
+
+// ---------------------------------------------------------------- the walk-through
+const STEPS = [
+  { t: 'Today', n: 'Today: nine items in the server menu, and a team agent takes seven dialogs and three dead ends. The rail\'s gear only picks a theme.', set: () => go('today', { fresh: true }) },
+  { t: 'One Settings page', n: 'The rail\'s gear opens Settings: one page, grouped by what you\'re setting up (agents, projects, people, outside services, the server). The nine menu items live here.', set: () => go('agents', { fresh: false }) },
+  { t: 'A fresh server', n: 'On a fresh server Settings opens on Get started: five things, with the agent first, and a picture of where agents run. Underlined words explain themselves: click "pool".', set: () => go('start', { fresh: true }) },
+  { t: 'New agent: kind', n: 'New agent starts with the one choice that decides everything else, in plain words, with what each kind needs.', set: () => { go('new-agent', { fresh: true }); W.kind = 'team'; W.step = 0 } },
+  { t: 'Who it is', n: 'The live summary on the right fills in as you go: this is the agent\'s permissions, before it exists.', set: () => { go('new-agent', { fresh: true }); Object.assign(W, { kind: 'team', step: 1, name: 'reviewer', about: 'Reviews pull requests for the checkout app', instr: 'You review code. Be concise, and say what you checked.' }) } },
+  { t: 'Where it runs: add a pool', n: 'No pool? Add one right here: the command, then "waiting for pool-01". Click "It\'s connected" to carry on. The draft never goes away.', set: () => { go('new-agent', { fresh: true }); Object.assign(W, { kind: 'team', step: 2, name: 'reviewer', about: 'Reviews pull requests for the checkout app', poolAdd: 1 }) } },
+  { t: 'Models: add a provider', n: 'No model provider? Same again, inline. Providers that can\'t serve the chosen harness are shown greyed, with the reason.', set: () => { go('new-agent', { fresh: true }); D.pools.push({ name: 'pool-01', host: 'build-01', online: true, slots: 2, busy: 0, mem: '1.5 GB' }); Object.assign(W, { kind: 'team', step: 3, name: 'reviewer', about: 'Reviews pull requests for the checkout app', provAdd: 1 }) } },
+  { t: 'What it may do', n: 'Turn it on per project, and see right there what that gives it: the project\'s repositories, tools, network and budget, and who answers its asks.', set: () => { go('new-agent', { fresh: false }); Object.assign(W, { kind: 'team', step: 4, name: 'reviewer2', about: 'Reviews pull requests for the checkout app', provider: 'Lumen Anthropic', model: 'claude-sonnet-4.5', projects: { 'checkout-app': true } }) } },
+  { t: 'An agent\'s page', n: 'Every agent has a page, and its first tab says what it may do: everywhere, then project by project. Changing access stays with each project\'s lead.', set: () => { go('agent:reviewer', { fresh: false }); S.agentTab = 'access' } },
+  { t: 'Where agents run', n: 'Pools, their sandboxes\' idle settings (moved from Server settings) and people\'s machines, on one page, with what an offline pool means.', set: () => go('where', { fresh: false }) },
+  { t: 'Sam: a personal agent', n: 'Sam isn\'t an admin: Settings shows only what Sam can use. A team agent says to ask Alex; a personal agent runs on Sam\'s machine, and only checkout-app\'s lead can enable it there.', set: () => { go('new-agent', { fresh: false, as: 'sam' }); Object.assign(W, { kind: 'personal', step: 3, name: 'scribe2', about: 'Keeps notes from my threads', machine: 'sam-desktop', folder: '/home/sam/notes', from: 'owner' }) } },
+  { t: 'Phone', n: 'Narrow the window (or open this on a phone): Settings is a list, and each page opens on its own with a back button.', set: () => { go('agents', { fresh: false }); S.mob = 'nav' } },
+]
+function go(page, o = {}) {
+  if (o.fresh !== undefined && o.fresh !== S.fresh) { S.fresh = o.fresh; D = seed(S.fresh); S.githubDone = false }
+  else if (o.fresh !== undefined) { D = seed(S.fresh); S.githubDone = false }
+  S.as = o.as || 'alex'; S.page = page; S.mob = 'page'; S.pop = null; S.pagePoolAdd = false
+  W = page === 'new-agent' ? blankDraft() : null
+}
+function renderSteps() {
+  document.getElementById('stepper').innerHTML = STEPS.map((s, i) => `<button role="listitem" data-step="${i}" ${i === S.step ? 'aria-current="step"' : ''}><b>${i + 1}</b>${s.t}</button>`).join('')
+  const s = STEPS[S.step]
+  document.getElementById('narr').innerHTML = s ? `<span>${s.n}</span><span class="nav2"><button class="pbtn" data-step="${S.step - 1}" ${S.step ? '' : 'disabled'}>${ic('chevL', 'sm')}Back</button><button class="pbtn" data-step="${S.step + 1}" ${S.step < STEPS.length - 1 ? '' : 'disabled'}>Next${ic('chevR', 'sm')}</button></span>` : '<span>Free clicking. Pick a step to go back to the walk-through.</span>'
+}
+function setStep(i) { S.step = i; STEPS[i].set(); render() }
+
+// ---------------------------------------------------------------- events
+function showPop(btn) {
+  const k = btn.dataset.term, [title, text, more] = TERMS[k]
+  const app = document.getElementById('app'); app.querySelector('.pop')?.remove()
+  const r = btn.getBoundingClientRect(), a = app.getBoundingClientRect()
+  const pop = document.createElement('div'); pop.className = 'pop'; pop.setAttribute('role', 'dialog')
+  pop.innerHTML = `<b>${title}</b>${text}${more ? `<div class="more"><button class="lnk" data-go="${more}">${more === 'where' ? 'Where agents run' : more === 'models' ? 'Models' : 'Agents'} ${ic('chevR', 'sm')}</button></div>` : ''}`
+  app.appendChild(pop)
+  const w = pop.offsetWidth
+  pop.style.left = Math.max(12, Math.min(r.left - a.left, a.width - w - 12)) + 'px'
+  const below = r.bottom - a.top + 6
+  pop.style.top = (below + pop.offsetHeight > a.height - 8 ? r.top - a.top - pop.offsetHeight - 6 : below) + 'px'
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('button, [data-go]')
+  const app = document.getElementById('app')
+  if (!e.target.closest('.pop') && !e.target.closest('.term')) app.querySelector('.pop')?.remove()
+  if (!el) return
+  const d = el.dataset
+  if (d.term) { e.preventDefault(); showPop(el); return }
+  if (d.step !== undefined) { const i = +d.step; if (i >= 0 && i < STEPS.length) setStep(i); return }
+  if (d.as) { S.as = d.as; S.step = -1; if (!admin() && ['start', 'models', 'services', 'connections', 'canvas', 'general', 'updates', 'audit', 'new-project', 'today'].includes(S.page)) S.page = 'agents'; if (S.page === 'today') S.page = 'agents'; if (W && !admin() && W.kind === 'team') W.kind = null; render(); return }
+  if (d.fresh !== undefined) { S.fresh = d.fresh === '1'; D = seed(S.fresh); S.githubDone = false; S.step = -1; if (S.page === 'today' || S.page.startsWith('agent:') || S.page.startsWith('project:')) S.page = S.fresh && admin() ? 'start' : 'agents'; if (S.page === 'start' && !admin()) S.page = 'agents'; W = S.page === 'new-agent' ? blankDraft() : null; render(); return }
+  if (d.themeBtn) { S.theme = d.themeBtn; render(); return }
+  if (d.mnav !== undefined) { S.mob = 'nav'; render(); return }
+  if (d.go) {
+    if (d.go === 'chat') { flash('This would go back to the channel you were in.'); return }
+    if (S.step >= 0 && !el.closest('.stepper')) S.step = -1
+    if (d.go === 'new-agent' || S.page !== d.go) { if (d.go === 'new-agent') W = blankDraft() }
+    if (d.go.startsWith('agent:') && !S.page.startsWith('agent:')) S.agentTab = 'access'
+    S.page = d.go; S.mob = 'page'; S.pagePoolAdd = false; render(); document.querySelector('#app .pb')?.scrollTo(0, 0); return
+  }
+  if (d.filter) { S.filter = d.filter; render(); return }
+  if (d.tab) { S.agentTab = d.tab; render(); return }
+  if (d.startKind) { if (el.classList.contains('dis')) return; S.page = 'new-agent'; W = blankDraft(); W.kind = d.startKind; W.step = 1; S.step = -1; render(); return }
+  if (W && d.kind) { if (el.classList.contains('dis')) return; W.kind = d.kind; W.step = Math.min(W.step, steps().length - 1); render(); return }
+  if (W && d.wstep !== undefined) { if (el.disabled) return; W.step = Math.max(0, Math.min(+d.wstep, steps().length - 1)); render(); document.querySelector('#app .pb')?.scrollTo(0, 0); return }
+  if (W && d.harness) { W.harness = d.harness; const p = D.providers.find(x => x.name === W.provider); if (p && !HARN[W.harness].api.includes(p.api)) { W.provider = null; W.model = null } render(); return }
+  if (W && d.provider) { W.provider = d.provider; W.model = D.providers.find(p => p.name === d.provider).models[0]; render(); return }
+  if (W && d.provkind) { W.provKind = d.provkind; render(); return }
+  if (W && d.model) { W.model = d.model; render(); return }
+  if (W && d.machine) { W.machine = d.machine; W.machAdd = 0; render(); return }
+  if (W && d.from) { W.from = d.from; render(); return }
+  if (W && d.proj) { W.projects[d.proj] = !W.projects[d.proj]; render(); return }
+  const act = d.act
+  if (!act) return
+  if (act === 'pool-add') { W.poolAdd = 1; render() }
+  else if (act === 'pool-add-page') { S.pagePoolAdd = true; render() }
+  else if (act === 'pool-connect') { const n = 'pool-0' + (D.pools.length + 1); D.pools.push({ name: n, host: 'build-0' + (D.pools.length + 1), online: true, slots: 2, busy: 0, mem: '1.5 GB' }); if (W) W.poolAdd = 0; S.pagePoolAdd = false; render(); flash(`${n} is connected with 2 slots.`) }
+  else if (act === 'prov-add') { W.provAdd = 1; render() }
+  else if (act === 'prov-cancel') { W.provAdd = 0; render() }
+  else if (act === 'prov-check') {
+    const name = document.getElementById('f-pname')?.value || 'Lumen Anthropic', oa = W.provKind.startsWith('openai')
+    D.providers.push({ name, kind: { anthropic: 'Anthropic', openai: 'OpenAI', 'anthropic-compatible': 'Anthropic-compatible', 'openai-compatible': 'OpenAI-compatible' }[W.provKind], api: oa ? 'openai' : 'anthropic', models: oa ? ['gpt-5', 'gpt-5-mini'] : ['claude-sonnet-4.5', 'claude-haiku-4.5', 'claude-opus-4.1'], key: '…4f2c' })
+    if (HARN[W.harness].api.includes(oa ? 'openai' : 'anthropic')) { W.provider = name; W.model = D.providers.at(-1).models[0] }
+    W.provAdd = 0; render(); flash(`${name} works: ${D.providers.at(-1).models.length} models.`)
+  }
+  else if (act === 'proj-add') { W.projAdd = 1; render() }
+  else if (act === 'proj-create') { const id = document.getElementById('f-proj')?.value || 'checkout-app'; const repo = document.getElementById('f-repo')?.value; D.projects.push({ id, lead: 'alex', people: ['alex'], repos: repo ? [[repo, 'push branches, open pull requests']] : [], tools: [], net: ['registry.npmjs.org'], budget: 'no cap yet', channels: ['#' + id] }); W.projects[id] = true; W.projAdd = 0; render() }
+  else if (act === 'mach-add') { W.machAdd = 1; W.machine = null; render() }
+  else if (act === 'mach-connect') { const n = me() + '-laptop'; if (!D.machines.some(m => m.name === n)) D.machines.push({ name: n, owner: me(), online: true }); W.machine = n; W.machAdd = 0; render() }
+  else if (act === 'record') { W.record = !W.record; render() }
+  else if (act === 'copy') { flash('Copied.') }
+  else if (act === 'invite') { D.invited = true; render(); flash('Invite link copied. It works for 7 days.') }
+  else if (act === 'github') { S.githubDone = true; render() }
+  else if (act === 'enable') { const a = agent(S.page.split(':')[1]); a.projects.push(d.p); render(); flash(`@${a.h} is enabled in ${d.p}.`) }
+  else if (act === 'create') {
+    const h = W.name.trim().toLowerCase().replace(/[^a-z0-9-]/g, '')
+    D.agents.push({ h, kind: W.kind, about: W.about, harness: W.kind === 'team' ? HARN[W.harness].label : W.hcmd, provider: W.provider, model: W.model, projects: Object.keys(W.projects).filter(k => W.projects[k]),
+      owner: W.kind === 'personal' ? me() : undefined, machine: W.machine, folder: W.folder, from: W.from, online: true, c: FILL[D.agents.length % 8], threads: 0 })
+    W.created = true; render()
+  }
+})
+document.addEventListener('input', e => {
+  const k = e.target.dataset?.w; if (!k || !W) return
+  W[k] = e.target.value
+  const sum = document.getElementById('sum'); if (sum) sum.innerHTML = summary()
+  const nx = document.getElementById('wnext'); if (nx) nx.disabled = steps()[W.step] === 'Who it is' && !W.name.trim()
+  if (k === 'name') { const h = e.target.parentElement.querySelector('.hint b'); if (h) h.textContent = draftName() }
+})
+let ft
+function flash(msg) {
+  const app = document.getElementById('app'); app.querySelector('.toast')?.remove()
+  const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = msg
+  el.style.cssText = 'position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:var(--card-bg);border:1px solid var(--border-strong);box-shadow:var(--menu-shadow);border-radius:10px;padding:8px 14px;font-size:13px;z-index:40;max-width:calc(100% - 32px)'
+  app.appendChild(el); clearTimeout(ft); ft = setTimeout(() => el.remove(), 2600)
+}
+
+S.theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+setStep(0)
+</script>
+</body>
+</html>
