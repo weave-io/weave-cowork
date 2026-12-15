@@ -25,8 +25,9 @@ public sealed class Mcp
     private readonly CanvasTools _canvas;
     private readonly AccessTools _access;
     private readonly Automations _automations;
-    public Mcp(Db db, IEventStore store, ProjectionRunner views, Artifacts artifacts, CanvasTools canvas, AccessTools access, Automations automations, ILogger<Mcp> log)
-    { _automations = automations; _db = db; _store = store; _views = views; _artifacts = artifacts; _canvas = canvas; _access = access; _log = log; }
+    private readonly DocumentTools _docs;
+    public Mcp(Db db, IEventStore store, ProjectionRunner views, Artifacts artifacts, CanvasTools canvas, AccessTools access, Automations automations, DocumentTools docs, ILogger<Mcp> log)
+    { _automations = automations; _db = db; _store = store; _views = views; _artifacts = artifacts; _canvas = canvas; _access = access; _docs = docs; _log = log; }
 
     public sealed record Caller(long AgentId, long ThreadId, string Handle);
 
@@ -115,6 +116,9 @@ public sealed class Mcp
         "says which kinds you may open here and the input and state each takes; cowork_canvas_open({ kind, input, title?, state? }) opens one; cowork_canvas_read({ canvasId }) reads one, with what people " +
         "changed since you last read it; cowork_canvas_write({ canvasId, patch, ifVersion }) changes its state with a JSON Patch; cowork_canvas_act({ canvasId, action, input? }) " +
         "runs an action its kind declares (one that asks waits for whoever answers for you). " +
+        "A document beside the thread (kind document) is written in by people and agents at the same time: cowork_doc_read({ canvasId }) reads its text " +
+        "(Markdown, or code), its open suggestions and who is in it; cowork_doc_suggest({ canvasId, find, replace, before?, after? }) suggests a change, the text " +
+        "named by a quote, never an offset; cowork_doc_edit (the same) changes it at once where a person let you write directly, and suggests anywhere else. " +
         "Work that should start by itself (\"every Friday at 16:00\", \"whenever a deploy fails\"): you can't start yourself, so draft it with cowork_draft_automation; it does nothing until a lead of the project turns it on. " +
         "Repositories: use plain git with the repository's https address (`git clone https://<host>/<owner>/<repo>`); you hold no credential and need none, CoWork adds one for what " +
         "this task may use. The project's own repositories need no asking; cowork_find_resources({ query? }) lists what the company's connections " +
@@ -138,7 +142,7 @@ public sealed class Mcp
         RemindTool.Definition(),
         DraftTool.Definition(),
         Forums.ToolDefinition(),
-        .. CanvasTools.Definitions(), .. AccessTools.Definitions()]);
+        .. CanvasTools.Definitions(), .. DocumentTools.Definitions(), .. AccessTools.Definitions()]);
 
     static JsonObject Tool(string name, string description, JsonObject props, params string[] required) => new()
     {
@@ -165,7 +169,7 @@ public sealed class Mcp
             {
                 case "cowork_read_channel": r = Read(who, args); break;
                 case "cowork_search": await _views.CatchUpAsync(); r = SearchFor(who, args); break;
-                case "cowork_resolve_thread" or "cowork_show" or RemindTool.Name or DraftTool.Name or Forums.ToolName or CanvasTools.OpenTool or CanvasTools.WriteTool or CanvasTools.ActTool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
+                case "cowork_resolve_thread" or "cowork_show" or RemindTool.Name or DraftTool.Name or Forums.ToolName or CanvasTools.OpenTool or CanvasTools.WriteTool or CanvasTools.ActTool or DocumentTools.EditTool or DocumentTools.SuggestTool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
                 case "cowork_resolve_thread": r = Resolve(who, args); break;
                 case RemindTool.Name: r = RemindTool.Remind(_db, _store, who, args); break;
                 case DraftTool.Name: r = DraftTool.Draft(_db, _automations, who, args); break;
@@ -173,6 +177,9 @@ public sealed class Mcp
                 case "cowork_show": r = await _artifacts.Show(who, args); break;
                 case "cowork_design_guide": r = (Skills.Design.Body, false, new { skill = Skills.Design.Name }); break;
                 case CanvasTools.KindsTool: r = _canvas.ListKinds(who); break;
+                case DocumentTools.ReadTool: r = _docs.Read(who, args); break;
+                case DocumentTools.EditTool: r = await _docs.Change(who, args, suggest: false); break;
+                case DocumentTools.SuggestTool: r = await _docs.Change(who, args, suggest: true); break;
                 case CanvasTools.OpenTool: r = _canvas.Open(who, args); break;
                 case CanvasTools.ReadTool: await _views.CatchUpAsync(); r = await _canvas.Read(who, args); break;
                 case CanvasTools.WriteTool: r = _canvas.Write(who, args); break;

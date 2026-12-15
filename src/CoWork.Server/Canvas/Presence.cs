@@ -48,6 +48,14 @@ public sealed class CanvasPresence(TimeProvider clock)
         lock (_l) return _bySource.Remove(source, out var old) ? [(old.Thread, old.Channel)] : [];
     }
 
+    /// <summary>Takes a source out if it's still where it was (<paramref name="position"/>, as JSON): an agent that wrote leaves after a while,
+    /// unless it wrote again since. Returns its thread, if it left.</summary>
+    public List<(long Thread, long Channel)> LeaveIfStill(string source, string position)
+    {
+        lock (_l)
+            return _bySource.TryGetValue(source, out var now) && now.Entry.Position?.GetRawText() == position && _bySource.Remove(source) ? [(now.Thread, now.Channel)] : [];
+    }
+
     /// <summary>Who is in a thread's canvases: one entry per member, where they last moved.</summary>
     public List<PresenceEntry> In(long thread)
     {

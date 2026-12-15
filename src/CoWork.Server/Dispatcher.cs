@@ -80,6 +80,7 @@ public sealed class Dispatcher
         (quote switch
         {
             null => "",
+            { CanvasId: { } canvas, Kind: DocumentCanvas.Id } => $" canvas=\"{canvas}\" kind=\"document\" title=\"{Esc(quote.Title)}\" about=\"a reply about the document beside the thread; read it with cowork_doc_read and change it with cowork_doc_suggest (or cowork_doc_edit where a person let you write directly)\"",
             { CanvasId: { } canvas } => $" canvas=\"{canvas}\" kind=\"{Esc(quote.Kind ?? "")}\" title=\"{Esc(quote.Title)}\" version=\"{quote.Version}\" about=\"a reply about the {Esc(quote.Kind ?? "canvas")} beside the thread, as it was at version {quote.Version}; read it with cowork_canvas_read and change it with cowork_canvas_write\"",
             _ => $" artifact=\"{Esc(quote.Title)}\" version=\"{quote.Version}\" path=\"{Esc(quote.Path ?? "")}\" about=\"a reply about the artifact you showed from {Esc(quote.Path ?? "")}; if you change it, call cowork_show with that path again so people see the new version\"",
         }) +
