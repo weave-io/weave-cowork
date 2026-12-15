@@ -98,6 +98,7 @@ public static partial class Api
             {
                 var ch = Q.Channel(c, id);
                 if (ch is null || !Access.CanSee(c, id, me)) return Err(404, "No such channel.");
+                if (ch.Kind == "direct") return Err(400, "A direct message's people are fixed. Start a new one with everyone you want in it.");
                 var target = Q.Member(c, memberId);
                 if (target is null || target.Removed) return Err(404, "No such member.");
                 // managers add anyone; an agent's owner may bring their own agent into a channel they can see
@@ -119,6 +120,7 @@ public static partial class Api
             {
                 var ch = Q.Channel(c, id);
                 if (ch is null || !Access.CanSee(c, id, me)) return Err(404, "No such channel.");
+                if (ch.Kind == "direct") return Err(400, "A direct message's people are fixed. Start a new one with everyone you want in it.");
                 var target = Q.Member(c, memberId);
                 if (target is null) return Err(404, "No such member.");
                 var ownAgent = target.Kind == "agent" && target.OwnerId == me;

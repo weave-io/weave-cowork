@@ -31,7 +31,7 @@ public static class Access
 
     /// <summary>The channel's creator, an admin, and for a channel in a project, the project's leads.</summary>
     public static bool CanManage(SqliteConnection c, ChannelRow ch, long memberId) =>
-        IsActivePerson(c, memberId) && (ch.CreatorId == memberId || IsAdmin(c, memberId) || (ch.ProjectId is { } p && IsLead(c, p, memberId)));
+        ch.Kind != "direct" && IsActivePerson(c, memberId) && (ch.CreatorId == memberId || IsAdmin(c, memberId) || (ch.ProjectId is { } p && IsLead(c, p, memberId)));
 
     public static List<long> VisibleChannelIds(SqliteConnection c, long memberId) =>
         c.Query<long>("SELECT ch.id FROM channels ch WHERE " + SeesChannel, new { m = memberId }).ToList();

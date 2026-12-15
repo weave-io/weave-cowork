@@ -16,6 +16,8 @@ public record PostBody(string Body, long? ThreadId, QuoteBody? Quote = null, str
 public record QuoteBody(long? ArtifactId, int Version, long? CanvasId = null);
 public record AnswerBody(string? OptionId);
 /// <summary>An edit: the new words, and whether the agents this message was given to get them (on unless false).</summary>
+/// <summary>Who to talk to in a direct or group message (besides the caller).</summary>
+public record DirectBody(long[]? MemberIds);
 public record EditBody(string? Body, bool? TellAgents);
 public record RoleBody(string Role);
 public record AgentEditBody(string? DisplayName, string? About, string? Instructions, string? HarnessCommand, string? AgentFolder, bool? RecordToolOutput = null, string? Image = null, string? Model = null, long? ModelProviderId = null, string? HarnessProfile = null)
@@ -140,6 +142,7 @@ public static partial class Api
         MapPosts(authed);
         MapReactions(authed);
         MapLater(authed);
+        MapDirect(authed);
         MapThreads(authed);
         MapPeople(authed);
         MapAgents(api, authed);
