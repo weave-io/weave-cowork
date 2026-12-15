@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Dapper;
 using Microsoft.Data.Sqlite;
 
@@ -34,7 +35,24 @@ public static class AutomationsApi
             using var c = db.Open();
             var me = Me(ctx);
             if (!Access.CanSeeProject(c, projectId, me) || Automations.Find(c, id) is not { } a || a.ProjectId != projectId) return Err(404, "No such automation.");
-            return Results.Ok(new { canManage = Access.IsLead(c, projectId, me), leads = Leads(c, projectId), automation = View(c, a), runs = Runs(c, a) });
+            return Results.Ok(new { canManage = Access.IsLead(c, projectId, me), leads = Leads(c, projectId), automation = View(c, a), runs = Runs(c, a, 5) });
+        });
+        // its runs, the last 90 days', newest first; and one run's steps and its stream's events (Runs and the run page)
+        g.MapGet("/{id:long}/runs", (long projectId, long id, HttpContext ctx, Db db) =>
+        {
+            using var c = db.Open();
+            var me = Me(ctx);
+            if (!Access.CanSeeProject(c, projectId, me) || Automations.Find(c, id) is not { } a || a.ProjectId != projectId) return Err(404, "No such automation.");
+            return Results.Ok(new { automation = new { id = a.Id, name = a.Name, state = a.State }, canManage = Access.IsLead(c, projectId, me), runs = Runs(c, a, 500) });
+        });
+        g.MapGet("/{id:long}/runs/{n:long}", (long projectId, long id, long n, HttpContext ctx, Db db, IEventStore store) =>
+        {
+            using var c = db.Open();
+            var me = Me(ctx);
+            if (!Access.CanSeeProject(c, projectId, me) || Automations.Find(c, id) is not { } a || a.ProjectId != projectId) return Err(404, "No such automation.");
+            var run = c.QueryFirstOrDefault<RunRow>("SELECT * FROM automation_runs WHERE automation_id=@id AND n=@n", new { id, n });
+            if (run is null) return Err(404, "No such run (runs are kept 90 days).");
+            return Results.Ok(new { automation = new { id = a.Id, name = a.Name, state = a.State }, canManage = Access.IsLead(c, projectId, me), run = RunView(c, run), events = RunEvents(c, store, run) });
         });
         g.MapPost("", (long projectId, AutomationBody b, HttpContext ctx, Automations automations, Realtime rt) => Command(ctx, rt, me => automations.Save(projectId, null, b, me)));
         g.MapPut("/{id:long}", (long projectId, long id, AutomationBody b, HttpContext ctx, Automations automations, Realtime rt) => Command(ctx, rt, me => automations.Save(projectId, id, b, me)));
@@ -68,24 +86,96 @@ public static class AutomationsApi
             {
                 kind = def.Trigger.Kind, channelId = def.Trigger.ChannelId, channel = Q.Channel(c, def.Trigger.ChannelId)?.Name,
                 author = new { kind = def.Trigger.Author, id = def.Trigger.AuthorId, name = Name(c, def.Trigger.AuthorId) },
-                contains = def.Trigger.Contains, notAReply = def.Trigger.NotAReply,
+                contains = def.Trigger.Contains, notAReply = def.Trigger.NotAReply, groupBy = def.Trigger.GroupBy, windowMinutes = def.Trigger.WindowMinutes,
             },
+            runsAnHour = def.RunsAnHour,
             steps = def.Steps.Select(s => new { kind = s.Kind, agentId = s.AgentId, agent = c.ExecuteScalar<string?>("SELECT handle FROM members WHERE id=@a", new { a = s.AgentId }), instruction = s.Instruction }),
             whoAnswers = new { kind = def.WhoAnswers.Kind, personId = def.WhoAnswers.PersonId, name = Name(c, def.WhoAnswers.PersonId) },
             madeBy = a.MadeBy, madeByName = Name(c, a.MadeBy), savedAt = a.SavedAt,
-            runsThisWeek = c.ExecuteScalar<int>("SELECT COUNT(*) FROM automation_runs WHERE automation_id=@id AND started_at>=@since", new { id = a.Id, since }),
+            runsThisWeek = c.ExecuteScalar<int>("SELECT COUNT(*) FROM automation_runs WHERE automation_id=@id AND started_at>=@since AND state NOT IN ('grouped','skipped')", new { id = a.Id, since }),
             lastRunAt = c.ExecuteScalar<long?>("SELECT MAX(started_at) FROM automation_runs WHERE automation_id=@id", new { id = a.Id }),
             failedRuns = c.ExecuteScalar<int>("SELECT COUNT(*) FROM automation_runs WHERE automation_id=@id AND state='failed' AND started_at>=@since", new { id = a.Id, since }),
         };
     }
 
-    /// <summary>Its latest runs, newest first: what started each, where it works, who answers, how it stands.</summary>
-    static IEnumerable<object> Runs(SqliteConnection c, AutomationRow a) =>
-        c.Query<RunRow>("SELECT * FROM automation_runs WHERE automation_id=@id ORDER BY n DESC LIMIT 50", new { id = a.Id }).Select(r => new
+    /// <summary>Its latest runs (the last 90 days'), newest first: what started each, where it works, who answers, how it stands.</summary>
+    static List<object> Runs(SqliteConnection c, AutomationRow a, int limit = 50) =>
+        c.Query<RunRow>("SELECT * FROM automation_runs WHERE automation_id=@id AND started_at>=@since ORDER BY n DESC LIMIT @limit",
+            new { id = a.Id, since = Db.Now() - (long)AutomationRuns.Kept.TotalMilliseconds, limit }).Select(r => RunView(c, r)).ToList();
+
+    /// <summary>A run as the Runs screen and the run page show it: the post that started it (whose, where, its first words), each step, how it
+    /// ended and why.</summary>
+    static object RunView(SqliteConnection c, RunRow r)
+    {
+        var post = r.PostId is { } p ? c.QueryFirstOrDefault<PostRow>("SELECT * FROM posts WHERE id=@p AND deleted=0", new { p }) : null;
+        return new
         {
             n = r.N, version = r.Version, state = r.State, postId = r.PostId, threadId = r.ThreadId, forId = r.ForId, forName = Name(c, r.ForId), answers = r.Answers,
-            startedAt = r.StartedAt, endedAt = r.EndedAt, why = r.Why,
-        }).ToList();
+            startedAt = r.StartedAt, endedAt = r.EndedAt, why = r.Why, key = r.Key, joined = r.Joined,
+            trigger = post is null ? null : new
+            {
+                authorId = post.AuthorId, author = Name(c, post.AuthorId), channelId = post.ChannelId, channel = Q.Channel(c, post.ChannelId)?.Name,
+                excerpt = post.Body.Length > 160 ? post.Body[..160] + "…" : post.Body, threadTitle = r.ThreadId is { } t ? ThreadList.TitleFor(c, t) : null,
+            },
+            steps = c.Query<(long K, string Kind, string State, long? AgentId, string? Why, long At)>(
+                    "SELECT k, kind, state, agent_id, why, at FROM automation_run_steps WHERE automation_id=@a AND n=@n ORDER BY k", new { a = r.AutomationId, n = r.N })
+                .Select(s => new { k = s.K, kind = s.Kind, state = s.State, agentId = s.AgentId, agent = s.AgentId is { } ag ? c.ExecuteScalar<string?>("SELECT handle FROM members WHERE id=@ag", new { ag }) : null, why = s.Why, at = s.At }).ToList(),
+        };
+    }
+
+    /// <summary>The run's stream as the run page lists it, each as a command (what a step sent) or an event, with what it says: RunStarted "by
+    /// MessagePosted in channel-3", Give work "to fixer, for Rosa", StepDone "TaskAccepted in task-12-4" …</summary>
+    static List<object> RunEvents(SqliteConnection c, IEventStore store, RunRow run)
+    {
+        var stream = AutomationRuns.Stream(run.AutomationId, run.N);
+        var list = new List<object>();
+        foreach (var e in store.ReadStream(stream))
+        {
+            string kind = "event", name = e.Type, detail = "";
+            switch (e.Type)
+            {
+                case "RunStarted" or "RunGrouped" or "RunSkipped":
+                    var cause = e.Causation is { } pos ? c.QueryFirstOrDefault<(string Type, string StreamId)>("SELECT type, stream_id FROM events WHERE position=@pos", new { pos }) : default;
+                    detail = string.Join(" · ", new[]
+                    {
+                        cause.Type is null ? null : $"by {cause.Type} in {cause.StreamId}",
+                        e.Type == "RunGrouped" ? $"joined run {e.LongOrNull("joined")}" : null,
+                        e.Type == "RunSkipped" ? e.Str("reason") : null,
+                        e.Str("key") is { } key ? $"key {key}" : null,
+                    }.Where(x => x is not null));
+                    break;
+                case "StepSent":
+                    kind = "command"; name = e.Str("kind") == "giveWork" ? "Give work" : e.Str("kind") ?? "Step";
+                    detail = $"to {(e.LongOrNull("agentId") is { } ag ? c.ExecuteScalar<string?>("SELECT handle FROM members WHERE id=@ag", new { ag }) : "an agent")}{(Name(c, run.ForId) is { } f ? $", for {f}" : "")}";
+                    break;
+                case "StepDone":
+                    var accepted = c.QueryFirstOrDefault<string?>("SELECT stream_id FROM events WHERE type='TaskAccepted' AND json_extract(data,'$.run')=@stream AND json_extract(data,'$.agentId')=@agent ORDER BY position LIMIT 1",
+                        new { stream, agent = e.LongOrNull("agentId") });
+                    detail = accepted is null ? $"step {e.LongOrNull("k")}" : $"step {e.LongOrNull("k")} · TaskAccepted in {accepted}";
+                    break;
+                case "StepFailed": detail = $"step {e.LongOrNull("k")} · {e.Str("reason")}"; break;
+                case "RunFailed": detail = $"step {e.LongOrNull("k")}"; break;
+            }
+            list.Add(new { at = e.OccurredAt, kind, name, detail, position = e.Position });
+        }
+        return list;
+    }
+
+    /// <summary>The runs that failed in the last 7 days that <paramref name="me"/> is told about, newest first: those they answered for, and every
+    /// one in a project they lead. One line each in their Activity.</summary>
+    public static List<object> FailedRunsFor(SqliteConnection c, long me, long now) =>
+        c.Query<(long AutomationId, long N, long ProjectId, string Name, string? Why, long StartedAt, long? EndedAt, long? ForId)>(@"SELECT r.automation_id, r.n, a.project_id, a.name, r.why, r.started_at, r.ended_at, r.for_id
+            FROM automation_runs r JOIN automations a ON a.member_id=r.automation_id
+            WHERE r.state='failed' AND r.started_at>=@since
+              AND (r.for_id=@me OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id=a.project_id AND pm.member_id=@me AND pm.role='lead'))
+            ORDER BY r.started_at DESC LIMIT 20", new { me, since = now - Week })
+            .Select(r => (object)new
+            {
+                automationId = r.AutomationId, n = r.N, projectId = r.ProjectId, name = r.Name, at = r.EndedAt ?? r.StartedAt, forName = Name(c, r.ForId),
+                step = c.QueryFirstOrDefault<(long K, long? AgentId)>("SELECT k, agent_id FROM automation_run_steps WHERE automation_id=@a AND n=@n AND state='failed'", new { a = r.AutomationId, n = r.N }) is { K: > 0 } s
+                    ? new { k = s.K, agent = s.AgentId is { } ag ? c.ExecuteScalar<string?>("SELECT handle FROM members WHERE id=@ag", new { ag }) : null } : null,
+                why = r.Why,
+            }).ToList();
 
     /// <summary>The bootstrap's automations: those of projects the caller can see (their posts need an author's name; a channel says what
     /// watches it). Never their instructions.</summary>

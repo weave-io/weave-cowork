@@ -1,15 +1,16 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace CoWork.Server;
 
 /// <summary>What a lead enters in the builder: the automation's name, its trigger (when, and its conditions: if), its steps (then) and who
 /// answers for its runs. Saved as a new version each time.</summary>
-public record AutomationBody(string? Name, TriggerBody? Trigger, StepBody[]? Steps, WhoAnswersBody? WhoAnswers);
+public record AutomationBody(string? Name, TriggerBody? Trigger, StepBody[]? Steps, WhoAnswersBody? WhoAnswers, int? RunsAnHour = null);
 
 /// <summary>When: "a post in a channel of the project" (kind "post"), optionally by a given author, whose text contains some words, that isn't a
 /// reply in a thread.</summary>
-public record TriggerBody(string? Kind, long? ChannelId, AuthorBody? Author, string? Contains, bool? NotAReply);
+public record TriggerBody(string? Kind, long? ChannelId, AuthorBody? Author, string? Contains, bool? NotAReply, string? GroupBy = null, int? WindowMinutes = null);
 
 /// <summary>Who wrote the post: anyone, a person (by id) or a service (by id).</summary>
 public record AuthorBody(string? Kind, long? Id);
@@ -21,8 +22,11 @@ public record StepBody(string? Kind, long? AgentId, string? Instruction);
 public record WhoAnswersBody(string? Kind, long? PersonId);
 
 /// <summary>One version of an automation, as stored in AutomationSaved and read back from <c>automations.definition</c>.</summary>
-public sealed record AutomationDefinition(Trigger Trigger, Step[] Steps, WhoAnswers WhoAnswers)
+public sealed record AutomationDefinition(Trigger Trigger, Step[] Steps, WhoAnswers WhoAnswers, int RunsAnHour = AutomationDefinition.DefaultRunsAnHour)
 {
+    /// <summary>Runs an hour per automation, unless a lead says otherwise (decided 15 December 2026).</summary>
+    public const int DefaultRunsAnHour = 10;
+
     static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
@@ -34,19 +38,38 @@ public sealed record AutomationDefinition(Trigger Trigger, Step[] Steps, WhoAnsw
 }
 
 /// <summary>A post in <see cref="ChannelId"/>; <see cref="Author"/> "anyone", "person" or "service" (then <see cref="AuthorId"/>);
-/// <see cref="Contains"/> words its text must contain (any case), or null; <see cref="NotAReply"/>: only posts that start a conversation.</summary>
-public sealed record Trigger(string Kind, long ChannelId, string Author, long? AuthorId, string? Contains, bool NotAReply)
+/// <see cref="Contains"/> words its text must contain (any case), or null; <see cref="NotAReply"/>: only posts that start a conversation.
+/// <see cref="GroupBy"/>: what makes two posts the same work ("commit": the first commit-like word; "author"), or null; posts with the same key
+/// within <see cref="WindowMinutes"/> of the open run go to its thread.</summary>
+public sealed record Trigger(string Kind, long ChannelId, string Author, long? AuthorId, string? Contains, bool NotAReply, string? GroupBy = null, int WindowMinutes = Trigger.DefaultWindow)
 {
+    public const int DefaultWindow = 30;
+
     /// <summary>Whether a post matches the trigger and its conditions. A post caused by a run (one an automation posted, or one a run's step
     /// made) never does: the loop guard, whatever the automation says.</summary>
-    public bool Matches(long channelId, long? threadId, string body, long? authorId, string? authorKind, bool causedByARun)
+    public bool Matches(long channelId, long? threadId, string body, long? authorId, string? authorKind, bool causedByARun) =>
+        !causedByARun && authorKind != "automation" && Fits(channelId, threadId, body, authorId, authorKind);
+
+    /// <summary>Whether a post fits the trigger and its conditions, leaving the loop guard aside (so a post a run made can be told apart: it
+    /// would have started a run, and didn't).</summary>
+    public bool Fits(long channelId, long? threadId, string body, long? authorId, string? authorKind)
     {
-        if (causedByARun || authorKind == "automation") return false;
         if (channelId != ChannelId) return false;
         if (NotAReply && threadId is not null) return false;
         if (Author != "anyone" && (authorId != AuthorId || authorKind != Author)) return false;
         return string.IsNullOrEmpty(Contains) || body.Contains(Contains, StringComparison.OrdinalIgnoreCase);
     }
+
+    static readonly Regex Commit = new(@"(?<![0-9a-zA-Z])(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}(?![0-9a-zA-Z])", RegexOptions.Compiled);
+
+    /// <summary>The post's grouping key: its first commit-like word (7 to 40 hex digits, at least one a digit), or its author; null when the
+    /// automation doesn't group, or the post has no such word.</summary>
+    public string? KeyOf(string body, long? authorId) => GroupBy switch
+    {
+        "commit" => Commit.Match(body) is { Success: true } m ? m.Value : null,
+        "author" => authorId is { } a ? $"author:{a}" : null,
+        _ => null,
+    };
 }
 
 /// <summary>A step: "giveWork" to <see cref="AgentId"/> with <see cref="Instruction"/>.</summary>

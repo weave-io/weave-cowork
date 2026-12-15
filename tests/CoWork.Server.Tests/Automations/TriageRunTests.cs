@@ -131,7 +131,7 @@ public class TriageRunTests
     }
 
     [Fact]
-    public async Task TheAutomationsOwnInstruction_NeverStartsARun()
+    public async Task TheAutomationsOwnInstruction_IsSkipped_NeverStarted()
     {
         await using var w = await AutomationsWorld.CheckoutApp();
         // anything anyone says in #deploys, replies too: its own instruction ("A deploy failed …") would match it
@@ -145,9 +145,8 @@ public class TriageRunTests
 
         await w.CiPosts();
 
-        await w.RunsOf(triage);
-        await w.App.Services.GetRequiredService<AutomationRuns>().Work();
-        Assert.Equal(1, w.RunCount(triage));
+        var runs = await w.RunStates(triage, 2);
+        Assert.Equal(new Dictionary<long, string> { [1] = "finished", [2] = "skipped" }, runs);
     }
 
     [Fact]
