@@ -1,19 +1,18 @@
 // The rich text editor's parts, kept out of the component so they're testable: the schema (prosemirror-markdown's, so a document reads and
 // writes Markdown and the server's Markdown and Yjs conversions use the same node names), its keys and Markdown shortcuts, and what a caret is
 // doing in words ("in “Who pays what”").
-import { schema, defaultMarkdownParser, defaultMarkdownSerializer } from 'prosemirror-markdown'
+import { schema, toMarkdown, fromMarkdown } from './markdown'
 import type { Node } from 'prosemirror-model'
 import { keymap } from 'prosemirror-keymap'
 import { baseKeymap, chainCommands, exitCode, setBlockType, toggleMark } from 'prosemirror-commands'
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirror-schema-list'
 import { inputRules, textblockTypeInputRule, wrappingInputRule } from 'prosemirror-inputrules'
-import type { Command, Plugin } from 'prosemirror-state'
+import { TextSelection, type Command, type Plugin } from 'prosemirror-state'
+import { addColumnAfter, addRowAfter, deleteColumn, deleteRow, deleteTable, goToNextCell, isInTable, tableEditing } from 'prosemirror-tables'
 import { redo, undo } from 'y-prosemirror'
 
-export { schema }
+export { schema, toMarkdown, fromMarkdown }
 export const FRAGMENT = 'prosemirror'
-export const toMarkdown = (doc: Node) => defaultMarkdownSerializer.serialize(doc)
-export const fromMarkdown = (text: string) => defaultMarkdownParser.parse(text)
 
 const n = schema.nodes, m = schema.marks
 const hardBreak: Command = chainCommands(exitCode, (state, dispatch) => { dispatch?.(state.tr.replaceSelectionWith(n.hard_break.create()).scrollIntoView()); return true })
@@ -26,6 +25,23 @@ export const commands = {
   paragraph: setBlockType(n.paragraph) as Command,
   bulletList: wrapInList(n.bullet_list),
   orderedList: wrapInList(n.ordered_list),
+  /** a table of two columns, a header row and one row, the caret in its first header cell */
+  insertTable: ((state, dispatch) => {
+    const cell = (type: typeof n.table_cell) => type.create()
+    const table = n.table.create(null, [
+      n.table_row.create(null, [cell(n.table_header), cell(n.table_header)]),
+      n.table_row.create(null, [cell(n.table_cell), cell(n.table_cell)]),
+    ])
+    if (!dispatch) return true
+    const tr = state.tr.replaceSelectionWith(table)
+    const at = tr.mapping.map(state.selection.from, -1)
+    let first = -1
+    tr.doc.nodesBetween(Math.max(0, at - 1), Math.min(tr.doc.content.size, at + table.nodeSize + 1), (node, pos) => { if (first < 0 && node.type === n.table_header) first = pos + 1 })
+    if (first >= 0) tr.setSelection(TextSelection.create(tr.doc, first))
+    dispatch(tr.scrollIntoView())
+    return true
+  }) as Command,
+  addRow: addRowAfter, addColumn: addColumnAfter, deleteRow, deleteColumn, deleteTable,
   link: (href: string | null): Command => (state, dispatch) => {
     const { from, to, empty } = state.selection
     if (empty) return false
@@ -35,8 +51,15 @@ export const commands = {
   },
 }
 
+/** Whether the caret is in a table (its row and column buttons show). */
+export const inTable = isInTable
+
+// in a table a cell is one line: Enter goes to the next cell, as Tab does (after the last one, a new row)
+const enterInTable: Command = (state, dispatch) => isInTable(state) ? goToNextCell(1)(state, dispatch) || true : false
+
 export function editorPlugins(): Plugin[] {
   return [
+    tableEditing(),
     inputRules({ rules: [
       textblockTypeInputRule(/^(#{1,3})\s$/, n.heading, match => ({ level: match[1].length })),
       wrappingInputRule(/^\s*([-+*])\s$/, n.bullet_list),
@@ -48,8 +71,8 @@ export function editorPlugins(): Plugin[] {
       'Mod-z': undo, 'Mod-y': redo, 'Mod-Shift-z': redo,
       'Mod-b': commands.bold, 'Mod-i': commands.italic, 'Mod-`': commands.code,
       'Shift-Enter': hardBreak,
-      Enter: splitListItem(n.list_item), 'Mod-[': liftListItem(n.list_item), 'Mod-]': sinkListItem(n.list_item),
-      Tab: sinkListItem(n.list_item), 'Shift-Tab': liftListItem(n.list_item),
+      Enter: chainCommands(enterInTable, splitListItem(n.list_item)), 'Mod-[': liftListItem(n.list_item), 'Mod-]': sinkListItem(n.list_item),
+      Tab: chainCommands(goToNextCell(1), sinkListItem(n.list_item)), 'Shift-Tab': chainCommands(goToNextCell(-1), liftListItem(n.list_item)),
     }),
     keymap(baseKeymap),
   ]

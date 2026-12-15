@@ -67,6 +67,50 @@ public class DocumentTextTests
         Assert.Equal("\\# 2 \\* 3 is \\[six\\]\n", markdown);
     }
 
+    static string TableMarkdown => File.ReadAllText(Fixture("refunds-table.md"));
+    static JsonNode TableAsTheBrowserParsesIt => JsonNode.Parse(File.ReadAllText(Fixture("refunds-table.json")))!;
+    static byte[] TableAsTheBrowserWroteIt => File.ReadAllBytes(Fixture("refunds-table.yjs"));
+
+    [Fact]
+    public void ParseMarkdown_APipeTable_ReadsItAsTheBrowsersEditorDoes()
+    {
+        var doc = DocumentText.ParseMarkdown(TableMarkdown);
+
+        Assert.True(JsonNode.DeepEquals(TableAsTheBrowserParsesIt, doc.ToJson()), doc.ToJson().ToJsonString());
+    }
+
+    [Fact]
+    public void Read_ATableTheBrowserWrote_GivesTheTableItShows()
+    {
+        var doc = DocumentText.Read(TableAsTheBrowserWroteIt);
+
+        Assert.True(JsonNode.DeepEquals(TableAsTheBrowserParsesIt, doc.ToJson()), doc.ToJson().ToJsonString());
+    }
+
+    [Fact]
+    public void FromMarkdown_APipeTable_MakesTheTableTheBrowserWouldHaveMade()
+    {
+        var doc = DocumentText.Read(DocumentText.FromMarkdown(TableMarkdown));
+
+        Assert.True(JsonNode.DeepEquals(TableAsTheBrowserParsesIt, doc.ToJson()), doc.ToJson().ToJsonString());
+    }
+
+    [Fact]
+    public void Markdown_OfATable_WritesItBackAsAPipeTable()
+    {
+        var markdown = DocumentText.Markdown(TableAsTheBrowserWroteIt);
+
+        Assert.Contains("| Order | Customer | Amount | Tax |\n| :--- | :---: | ---: | --- |\n| LL-1042 | Rosa Delgado | €48.00 | €8.33 |\n| LL-1043 | Sam \\| Okafor | **€12.50** | `€2.17` |", markdown);
+    }
+
+    [Fact]
+    public void Markdown_OfATable_ReadsBackAsTheSameTable()
+    {
+        var doc = DocumentText.ParseMarkdown(DocumentText.Markdown(TableAsTheBrowserWroteIt));
+
+        Assert.True(JsonNode.DeepEquals(TableAsTheBrowserParsesIt, doc.ToJson()), doc.ToJson().ToJsonString());
+    }
+
     [Fact]
     public void Code_ADocumentTheBrowserWrote_GivesItsText()
     {

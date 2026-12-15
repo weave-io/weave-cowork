@@ -14,7 +14,7 @@ import { CANVAS_PRESENCE } from '../bridge'
 import { light, localAwareness, mirrorCarets, ownCaret, type CaretUser } from './awareness'
 import { commands, doingAt, editorPlugins, FRAGMENT, schema } from './rich'
 import { richRuns } from './authors'
-import { placeOf } from './suggestions'
+import { placesIn } from './suggestions'
 import type { DocumentSuggestion } from '@/canvas/document-kind'
 
 // A document's rich text: ProseMirror on the shared Yjs document (y-prosemirror), in the prosemirror-markdown schema, so it reads and writes
@@ -59,19 +59,17 @@ const authors = new Plugin({ props: { decorations(state) {
 } } })
 watch(() => documentView.authors, () => { if (view && !view.isDestroyed) view.dispatch(view.state.tr.setMeta('authors', documentView.authors)) })
 
-// ---- agents' suggestions: the words each changes, underlined in the agent's colour where they're found once ----
+// ---- suggestions: the words each changes, underlined in its author's colour where they're found once (across paragraphs too) ----
 const suggested = new Plugin({ props: { decorations(state) {
   const list = props.suggestions ?? []
   if (!list.length) return null
+  const blocks: { text: string; pos: number }[] = []
+  state.doc.descendants((node, pos) => { if (!node.isTextblock) return true; blocks.push({ text: node.textContent, pos: pos + 1 }); return false })
   const marks: Decoration[] = []
-  state.doc.descendants((node, pos) => {
-    if (!node.isTextblock) return true
-    for (const s of list) {
-      const at = placeOf(node.textContent, s.find)
-      if (at) marks.push(Decoration.inline(pos + 1 + at.from, pos + 1 + at.to, { class: 'doc-suggested', style: `--c: ${avatarColor(s.by)}`, 'data-suggestion': String(s.number) }))
-    }
-    return false
-  })
+  for (const s of list)
+    for (const at of placesIn(blocks.map(b => b.text), s.find) ?? [])
+      if (at.to > at.from) marks.push(Decoration.inline(blocks[at.block].pos + at.from, blocks[at.block].pos + at.to,
+        { class: 'doc-suggested', style: `--c: ${avatarColor(s.by)}`, 'data-suggestion': String(s.number) }))
   return DecorationSet.create(state.doc, marks)
 } } })
 watch(() => JSON.stringify(props.suggestions ?? []), () => { if (view && !view.isDestroyed) view.dispatch(view.state.tr.setMeta('suggestions', true)) })

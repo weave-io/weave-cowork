@@ -46,18 +46,7 @@ public sealed class DocumentAgents(IEventStore store, Db db, SharedDocuments doc
         using (var c = db.Open()) mayWrite = Writers(c, canvasId).Contains(agent.MemberId);
         if (suggest || !mayWrite)
         {
-            var text = Text(docs.Open(canvasId).State, format);
-            var (_, why) = DocumentChanges.Locate(text, change);
-            if (why is not null) throw new CanvasRefusedException(400, why);
-            var number = 0;
-            store.Append(ctx =>
-            {
-                number = ctx.Scalar<int>("SELECT COALESCE(MAX(number), 0) FROM document_suggestions WHERE canvas_id=@canvasId", new { canvasId }) + 1;
-                return [new NewEvent(Canvases.Stream(canvasId), "SuggestionMade", new
-                {
-                    canvasId, threadId = row.ThreadId, channelId = row.ChannelId, number, find = change.Find, replace = change.Replace, before = change.Before, after = change.After,
-                }, agent.MemberId, agent.OnBehalfOf, agent.Correlation)];
-            });
+            var number = Record(row, format, agent, change);
             await Here(row, agent.MemberId, null, "suggesting a change");
             return new(false, number, "");
         }
@@ -66,12 +55,41 @@ public sealed class DocumentAgents(IEventStore store, Db db, SharedDocuments doc
         return new(true, null, made.Where);
     }
 
+    /// <summary>A person's suggestion (their suggesting mode): the same as an agent's, with the person as its author. Anyone else who sees the
+    /// thread accepts or rejects it; its author may withdraw it (decided by recommendation, 15 Dec 2026).</summary>
+    public int SuggestAsPerson(long canvasId, long person, QuotedChange change)
+    {
+        var (row, format) = Document(canvasId);
+        return Record(row, format, new CanvasActor(person), change);
+    }
+
+    /// <summary>Suggest change: SuggestionMade, when the quote names one place in the document now. Returns its number.</summary>
+    int Record(CanvasRow row, string format, CanvasActor by, QuotedChange change)
+    {
+        var canvasId = row.Id;
+        var text = Text(docs.Open(canvasId).State, format);
+        var (_, why) = DocumentChanges.Locate(text, change);
+        if (why is not null) throw new CanvasRefusedException(400, why);
+        if (change.Find == change.Replace) throw new CanvasRefusedException(400, "That suggestion changes nothing.");
+        var number = 0;
+        store.Append(ctx =>
+        {
+            number = ctx.Scalar<int>("SELECT COALESCE(MAX(number), 0) FROM document_suggestions WHERE canvas_id=@canvasId", new { canvasId }) + 1;
+            return [new NewEvent(Canvases.Stream(canvasId), "SuggestionMade", new
+            {
+                canvasId, threadId = row.ThreadId, channelId = row.ChannelId, number, find = change.Find, replace = change.Replace, before = change.Before, after = change.After,
+            }, by.MemberId, by.OnBehalfOf, by.Correlation)];
+        });
+        return number;
+    }
+
     public async Task Accept(long canvasId, int number, long person)
     {
         var (row, format) = Document(canvasId);
         SuggestionRow s;
         using (var c = db.Open()) s = Suggestion(c, canvasId, number) ?? throw new CanvasRefusedException(404, $"There's no suggestion {number} in \"{row.Title}\".");
         if (s.Status != "open") throw new CanvasRefusedException(409, $"That suggestion was {s.Status} already.");
+        if (s.ById == person) throw new CanvasRefusedException(403, "Someone else accepts your suggestion; you can withdraw it.");
         try { await Make(canvasId, new CanvasActor(s.ById, OnBehalfOf: person), s.Change, format); }
         catch (CanvasRefusedException) { throw new CanvasRefusedException(409, "The text it changes has changed since it was suggested, so it can't be accepted as it is. Reject it, or ask the agent again."); }
         store.Append(_ => [new NewEvent(Canvases.Stream(canvasId), "SuggestionAccepted", new { canvasId, threadId = row.ThreadId, channelId = row.ChannelId, number, agentId = s.ById }, person)]);
