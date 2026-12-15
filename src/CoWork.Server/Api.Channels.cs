@@ -14,7 +14,17 @@ public static partial class Api
             var name = NormaliseChannel(b.Name);
             if (!ChannelRx.IsMatch(name)) return Err(400, "Channel names are lowercase letters, numbers, - and _.");
             var kind = b.Kind ?? "text";
-            if (kind is not ("text" or "voice")) return Err(400, "A channel is text or voice.");
+            if (kind is not ("text" or "voice" or "forum")) return Err(400, "A channel is text, voice or a forum.");
+            // a forum (slice 11): its tags, and the agent that answers every new post first
+            string[]? tags = null;
+            if (kind == "forum")
+            {
+                tags = Forums.Normalise(b.Tags);
+                if (tags is null) return Err(400, "Tags are lowercase words of letters, numbers and -, 24 characters at most, 20 at most.");
+                if (b.AnsweredBy is { } ab)
+                    using (var c = db.Open())
+                        if (Q.Member(c, ab) is not { Kind: "agent", Removed: false }) return Err(400, "That agent isn't here.");
+            }
             if (b.ProjectId is { } pid)
                 using (var c = db.Open())
                     if (!Access.CanSeeProject(c, pid, me) || Access.ProjectRole(c, pid, me) is null && !Access.IsAdmin(c, me)) return Err(404, "No such project.");
@@ -26,9 +36,12 @@ public static partial class Api
                 id = d.NextId("channels");
                 return new[]
                 {
-                    new NewEvent($"channel-{id}", "ChannelCreated", new { channelId = id, name, topic = (b.Topic ?? "").Trim(), isPrivate = b.IsPrivate == true, kind, creatorId = me, projectId = b.ProjectId }, me),
+                    kind == "forum"
+                        ? new NewEvent($"channel-{id}", "ChannelCreated", new { channelId = id, name, topic = (b.Topic ?? "").Trim(), isPrivate = b.IsPrivate == true, kind, creatorId = me, projectId = b.ProjectId, tags, answeredBy = b.AnsweredBy }, me)
+                        : new NewEvent($"channel-{id}", "ChannelCreated", new { channelId = id, name, topic = (b.Topic ?? "").Trim(), isPrivate = b.IsPrivate == true, kind, creatorId = me, projectId = b.ProjectId }, me),
                     new NewEvent($"channel-{id}", "MemberAdded", new { channelId = id, memberId = me }, me, CausedByIndex: 0),
-                };
+                }.Concat(kind == "forum" && b.AnsweredBy is { } agent && b.ProjectId is null
+                    ? [new NewEvent($"channel-{id}", "MemberAdded", new { channelId = id, memberId = agent }, me, CausedByIndex: 0)] : Array.Empty<NewEvent>()).ToArray();
             });
             if (taken) return Err(409, "There's already a channel with that name.");
             await rt.RefreshAll();

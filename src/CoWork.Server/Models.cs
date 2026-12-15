@@ -38,6 +38,9 @@ public class ChannelRow
     public long CreatorId { get; set; }
     public long CreatedAt { get; set; }
     public long? ProjectId { get; set; }
+    public string? ForumTags { get; set; }      // a forum: its tags (JSON array)
+    public long? AnsweredBy { get; set; }       // a forum: the agent that answers every new post first
+    public IReadOnlyList<string> Tags => string.IsNullOrEmpty(ForumTags) ? [] : System.Text.Json.JsonSerializer.Deserialize<string[]>(ForumTags) ?? [];
 }
 
 public class PostRow

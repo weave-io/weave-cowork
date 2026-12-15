@@ -42,8 +42,9 @@ public sealed class DirectoryProjection : IInlineProjection
 
             // ---- channels ----
             case "ChannelCreated":
-                x.Execute("INSERT INTO channels(id, name, topic, is_private, kind, creator_id, created_at, project_id) VALUES (@id,@name,@topic,@p,@kind,@by,@at,@project)",
-                    new { id = e.Long("channelId"), name = e.Str("name"), topic = e.Str("topic") ?? "", p = e.Bool("isPrivate"), kind = e.Str("kind") ?? "text", by = e.Long("creatorId"), at = e.OccurredAt, project = e.LongOrNull("projectId") });
+                x.Execute("INSERT INTO channels(id, name, topic, is_private, kind, creator_id, created_at, project_id, forum_tags, answered_by) VALUES (@id,@name,@topic,@p,@kind,@by,@at,@project,@tags,@answeredBy)",
+                    new { id = e.Long("channelId"), name = e.Str("name"), topic = e.Str("topic") ?? "", p = e.Bool("isPrivate"), kind = e.Str("kind") ?? "text", by = e.Long("creatorId"), at = e.OccurredAt, project = e.LongOrNull("projectId"),
+                        tags = e.Data.TryGetProperty("tags", out var t) && t.ValueKind == System.Text.Json.JsonValueKind.Array ? t.GetRawText() : null, answeredBy = e.LongOrNull("answeredBy") });
                 break;
             case "ChannelMovedToProject":
                 x.Execute("UPDATE channels SET project_id=@project WHERE id=@id", new { project = e.LongOrNull("projectId"), id = e.Long("channelId") });

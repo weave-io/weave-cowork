@@ -63,6 +63,14 @@ public sealed class ThreadProjection : IInlineProjection
                 x.Execute("INSERT OR IGNORE INTO threads(root_id, channel_id, started_by, agent_chain, slug, last_at, last_position) VALUES (@r,@ch,@by,@chain,@slug,@at,@pos)",
                     new { r = e.Long("rootId"), ch = e.Long("channelId"), by = e.Long("startedBy"), chain = e.LongOrNull("agentChain") ?? 0, slug = e.Str("slug"), at = e.OccurredAt, pos = e.Position });      // agentChain: only an imported thread starts with a count
                 break;
+            // a label on a thread (slice 11: a forum post's tags, key "tag")
+            case "ThreadLabelled":
+                x.Execute("INSERT OR IGNORE INTO thread_labels(thread_id, key, value, set_by, set_at) VALUES (@t,@k,@v,@by,@at)",
+                    new { t = e.Long("threadId"), k = e.Str("key"), v = e.Str("value"), by = e.ActorId, at = e.OccurredAt });
+                break;
+            case "ThreadUnlabelled":
+                x.Execute("DELETE FROM thread_labels WHERE thread_id=@t AND key=@k AND value=@v", new { t = e.Long("threadId"), k = e.Str("key"), v = e.Str("value") });
+                break;
             case "ThreadRenamed":
                 Restore(x, ThreadOf(e));
                 // whoever may post in the thread may name it; from then on its name is that, whatever it is resolved with
