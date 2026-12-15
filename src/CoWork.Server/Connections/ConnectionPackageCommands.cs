@@ -18,7 +18,8 @@ public sealed class ConnectionPackageRefusedException(int status, string why, IR
 /// folder, and nothing else CoWork runs. Installing checks connection.json (<see cref="ConnectionManifest"/>) and records
 /// ConnectionPackageInstalled in <c>connection-package-{id}</c>, with connection.json and the icon as they were installed; its kind is then one
 /// more in Connect a service. Removing records ConnectionPackageRemoved, and is refused while a live connection uses its kind. A package that
-/// ships with CoWork can't be installed over or removed.
+/// ships with CoWork can't be installed over or removed. A package with its own connection service gets a one-time code for its service with
+/// the install (ConnectionServiceCodeIssued, in connection-service-{id}), and removing it revokes the service's token.
 /// </summary>
 public sealed class ConnectionPackageCommands(IEventStore store, ConnectionPackages packages, ConnectionKinds kinds)
 {
@@ -69,9 +70,6 @@ public sealed class ConnectionPackageCommands(IEventStore store, ConnectionPacka
         JsonNode? manifest;
         try { manifest = JsonNode.Parse(files["connection.json"]); }
         catch (System.Text.Json.JsonException e) { throw new ConnectionPackageRefusedException(400, "connection.json isn't JSON.", [e.Message]); }
-        if (manifest?["service"] is JsonValue s && s.TryGetValue<bool>(out var service) && service)
-            throw new ConnectionPackageRefusedException(400, "This package comes with its own connection service, and this server doesn't take connection services yet. " +
-                "A package over a hosted MCP server works now.");
         ConnectionPackage package;
         try { package = ConnectionManifest.Read(manifest, files, shipsWithCoWork: false); }
         catch (ConnectionManifestException e) { throw new ConnectionPackageRefusedException(400, "Its connection.json can't be used.", e.Problems); }
@@ -82,21 +80,41 @@ public sealed class ConnectionPackageCommands(IEventStore store, ConnectionPacka
         return package;
     }
 
-    /// <summary>Installs a package: ConnectionPackageInstalled records its connection.json and icon as they are.</summary>
-    public ConnectionPackage Install(IReadOnlyDictionary<string, byte[]> files, long by)
+    /// <summary>Installs a package: ConnectionPackageInstalled records its connection.json and icon as they are. A package with its own
+    /// connection service gets a one-time code for it, returned here and only here.</summary>
+    public (ConnectionPackage Package, string? Code) Install(IReadOnlyDictionary<string, byte[]> files, long by)
     {
         var package = Check(files);
+        var code = package.Service ? Tokens.NewCode() : null;
         store.Append(ctx =>
         {
             if (ctx.Scalar<string?>("SELECT status FROM connection_packages WHERE id=@id", new { id = package.Id }) == "installed")
                 throw new ConnectionPackageRefusedException(409, $"{package.Title} is installed already. Remove it first to install another version.");
-            return [new NewEvent(Stream(package.Id), "ConnectionPackageInstalled", new
+            var installed = new NewEvent(Stream(package.Id), "ConnectionPackageInstalled", new
             {
                 packageId = package.Id, version = package.Version, title = package.Title, publisher = package.Publisher,
                 manifest = JsonNode.Parse(files["connection.json"]), icon = package.Icon,
-            }, by)];
+            }, by);
+            if (code is null) return [installed];
+            ctx.Execute("DELETE FROM connection_service_secrets WHERE package_id=@id", new { id = package.Id });     // a token from an earlier install stops working
+            return [installed, ConnectionServices.IssueCode(ctx, package.Id, package.ServiceName, code, by)];
         });
-        return package;
+        return (package, code);
+    }
+
+    /// <summary>A new one-time code for an installed service package's service (the last one expired, or the service moves).</summary>
+    public string NewCode(string packageId, long by)
+    {
+        if (packages.Find(packageId) is not { Package: { Service: true } package })
+            throw new ConnectionPackageRefusedException(404, "There's no package with a connection service installed with that id.");
+        var code = Tokens.NewCode();
+        store.Append(ctx =>
+        {
+            if (ctx.Scalar<string?>("SELECT status FROM connection_packages WHERE id=@packageId", new { packageId }) != "installed")
+                throw new ConnectionPackageRefusedException(404, "There's no package with a connection service installed with that id.");
+            return [ConnectionServices.IssueCode(ctx, packageId, package.ServiceName, code, by)];
+        });
+        return code;
     }
 
     /// <summary>Removes an installed package, unless a live connection uses its kind: disconnect it first.</summary>
@@ -114,6 +132,7 @@ public sealed class ConnectionPackageCommands(IEventStore store, ConnectionPacka
                 var title = ctx.Scalar<string>("SELECT title FROM connection_packages WHERE id=@packageId", new { packageId });
                 throw new ConnectionPackageRefusedException(409, $"{title} is still connected ({string.Join(", ", live)}). Disconnect it first, in Connections.");
             }
+            ctx.Execute("DELETE FROM connection_service_secrets WHERE package_id=@packageId", new { packageId });          // its service's token stops working
             return [new NewEvent(Stream(packageId), "ConnectionPackageRemoved", new { packageId }, by)];
         });
     }

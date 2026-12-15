@@ -15,30 +15,33 @@ public sealed class ConnectionPackages : IDisposable
     const string Prefix = "CoWork.Server.ConnectionPackages/";
     static readonly string[] Changes = ["ConnectionPackageInstalled", "ConnectionPackageRemoved"];
     readonly ConnectionSecrets _secrets;
+    readonly ConnectionServices? _services;
     readonly IHttpClientFactory? _http;
     readonly IConfiguration? _cfg;
     readonly Db? _db;
     readonly IDisposable? _sub;
-    readonly IReadOnlyList<PackageKind> _shipped;
-    readonly Dictionary<string, PackageKind> _read = new(StringComparer.Ordinal);    // each install's kind, by its id and position
-    volatile IReadOnlyList<PackageKind> _installed = [];
+    readonly IReadOnlyList<IPackageKind> _shipped;
+    readonly Dictionary<string, IPackageKind> _read = new(StringComparer.Ordinal);    // each install's kind, by its id and position
+    volatile IReadOnlyList<IPackageKind> _installed = [];
 
     public ConnectionPackages(IEnumerable<ConnectionPackage> shipped, ConnectionSecrets secrets, IHttpClientFactory? http = null, IConfiguration? cfg = null,
-        Db? db = null, IEventStore? store = null)
+        Db? db = null, IEventStore? store = null, ConnectionServices? services = null)
     {
-        (_secrets, _http, _cfg, _db) = (secrets, http, cfg, db);
+        (_secrets, _http, _cfg, _db, _services) = (secrets, http, cfg, db, services);
         _shipped = shipped.Select(KindOf).ToList();
         Reload();
         _sub = store?.Subscribe(events => { if (events.Any(e => Changes.Contains(e.Type))) Reload(); });
     }
 
-    PackageKind KindOf(ConnectionPackage p) =>
-        new(_cfg?[$"COWORK_CONNECTIONPACKAGES:{p.Id}:ORIGIN"] is { Length: > 0 } origin ? p.At(origin) : p, _secrets, _http);
+    /// <summary>A package's kind: one its connection service carries out, or one over its hosted MCP server.</summary>
+    IPackageKind KindOf(ConnectionPackage p) => p.Service
+        ? new ServiceKind(p, _services ?? throw new InvalidOperationException("This server takes no connection services."))
+        : new PackageKind(_cfg?[$"COWORK_CONNECTIONPACKAGES:{p.Id}:ORIGIN"] is { Length: > 0 } origin ? p.At(origin) : p, _secrets, _http);
 
     /// <summary>Every kind the packages declare: those that ship with CoWork, then the installed ones.</summary>
-    public IReadOnlyList<PackageKind> Kinds => [.. _shipped, .. _installed];
+    public IReadOnlyList<IPackageKind> Kinds => [.. _shipped, .. _installed];
 
-    public PackageKind? Find(string id) => Kinds.FirstOrDefault(k => k.Id == id);
+    public IPackageKind? Find(string id) => Kinds.FirstOrDefault(k => k.Id == id);
     public bool ShipsWithCoWork(string id) => _shipped.Any(k => k.Id == id);
 
     sealed class Row
@@ -54,7 +57,7 @@ public sealed class ConnectionPackages : IDisposable
         {
             using var c = _db.Open();
             var rows = c.Query<Row>("SELECT id AS Id, manifest AS Manifest, icon AS Icon, position AS Position FROM connection_packages WHERE status='installed' ORDER BY id").ToList();
-            var list = new List<PackageKind>();
+            var list = new List<IPackageKind>();
             foreach (var r in rows)
             {
                 var key = $"{r.Id}@{r.Position}";
@@ -63,7 +66,7 @@ public sealed class ConnectionPackages : IDisposable
                     var files = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["connection.json"] = Encoding.UTF8.GetBytes(r.Manifest) };
                     if (r.Icon is not null) files["icon.svg"] = Encoding.UTF8.GetBytes(r.Icon);
                     try { kind = KindOf(ConnectionManifest.Read(files, shipsWithCoWork: false)); }
-                    catch (ConnectionManifestException) { continue; }
+                    catch (Exception e) when (e is ConnectionManifestException or InvalidOperationException) { continue; }
                     _read[key] = kind;
                 }
                 list.Add(kind);
