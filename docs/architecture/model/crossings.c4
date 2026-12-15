@@ -27,6 +27,7 @@ model {
   // Agents
   cowork.agents.boundary -[crossing]-> cowork.sandboxing.pools 'reads pools'
   cowork.agents.boundary -[crossing]-> cowork.projects.networkList 'reads project_network'
+  cowork.agents.agentProjects -[crossing]-> cowork.projects.projectList.roles 'reads project_agents for its projects and grants, project_members for their leads'
 
   // Sandboxing reaching into Conversation and Projects
   cowork.sandboxing.sandboxes -[crossing]-> cowork.conversation.dispatcher 'calls Dispatcher.Answerers()'

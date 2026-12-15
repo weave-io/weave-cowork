@@ -1,6 +1,7 @@
 // Agreed with the user on 15 December 2026 (every recommendation in ideas/settings/), built in slices
 // (docs/build/settings.md). A diff changes nothing until it is applied; each slice applies its part. Slice 1 (the Settings page)
-// applied the Settings part, cowork.web.settingsScreens, in cowork.c4.
+// applied the Settings part, cowork.web.settingsScreens, in cowork.c4. Slice 2 (an agent's page) applied cowork.agents.agentProjects in
+// contexts/agents.c4.
 // The prototype is mockups/cowork/settings.html. Nothing here adds a command or an event: the guided New agent sends the
 // commands that exist today (add a pool, add a model provider, create a project, add an agent, enable it in a project).
 
@@ -19,18 +20,6 @@ diff settings 'Settings: one page to set up agents, projects, people and the ser
     6 Settings is how an agent is set up and what it may do; Mission control (an idea) is what agents are doing now.
   '''
 
-  add {
-    extend cowork.agents {
-      agentProjects = part "An agent's projects" {
-        #proposed
-        description "GET /api/agents/{id}/projects: the projects it is enabled in, each with its boundary, for the agent's page"
-      }
-    }
-
-    cowork.web.settingsScreens -> cowork.agents.agentProjects 'GET /api/agents/{id}/projects'
-    cowork.agents.agentProjects -> cowork.agents.boundary "each project's boundary, in sentences"
-  }
-
   views {
     dynamic view newAgentGuided {
       title 'New agent on a fresh server (proposed)'
@@ -41,13 +30,6 @@ diff settings 'Settings: one page to set up agents, projects, people and the ser
       cowork.web.settingsScreens -> cowork.projects.projectList.createProject 'no project yet: make checkout-app'
       cowork.web.settingsScreens -> cowork.agents.agentList.addAgent 'POST /api/agents'
       cowork.web.settingsScreens -> cowork.projects.projectList.grants 'enable reviewer in checkout-app'
-    }
-    dynamic view whatAnAgentMayDo {
-      title "An agent's page: what it may do (proposed)"
-      description "Alex opens reviewer's page; it lists, project by project, what reviewer may use, from each project's boundary."
-      person -> cowork.web.settingsScreens "Alex opens reviewer's page"
-      cowork.web.settingsScreens -> cowork.agents.agentProjects 'GET /api/agents/{id}/projects'
-      cowork.agents.agentProjects -> cowork.agents.boundary 'checkout-app, docs-site'
     }
   }
 }
