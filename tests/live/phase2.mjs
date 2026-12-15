@@ -1,6 +1,6 @@
 // Journey steps 7-10 with a REAL runner and a REAL harness (OpenCode 2 under a scratch HOME).
 //   BASE=http://127.0.0.1:5882 DB=~/.cache/cowork-scratch/p2/cowork.db node tests/live/phase2.mjs
-import { launch, person, BASE, SHOTS, expect, ok, freshHarnessHome, setUp, ssoJoin, threadMenuText, openSettings, openAgent } from './lib.mjs'
+import { launch, person, BASE, SHOTS, expect, ok, freshHarnessHome, setUp, ssoJoin, threadMenuText, openSettings, openAgent, newAgent } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
@@ -47,23 +47,21 @@ try {
   ok('Alex and Rosa are in #checkout-app')
 
   // --- 7. an agent joins ---
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
-  await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reviews the checkout app')
-  await a.fill('[name=instructions]', 'You are reviewer, a code reviewer for the Lumen Labs checkout app. Answer in at most four short sentences. Never change any file. When a person asks you to run a shell command, run it with your shell tool: the server asks your owner to allow it first, so it is safe to try.')
-  await a.fill('[name=harness]', HARNESS); await a.fill('[name=agentFolder]', WORKSPACE)
-  await shot(a, 'invite-agent-form')
-  await a.click('button:has-text("Create agent")')
-  await a.waitForSelector('[data-testid=runner-command]')
-  const cmd = (await a.textContent('[data-testid=runner-command]')).trim()
-  expect(/^cowork-runner connect http:\/\/\S+ --code [A-Z0-9]{4}-[A-Z0-9]{4}$/.test(cmd), 'the dialog gives the exact command: ' + cmd)
-  await shot(a, 'invite-agent-command')
-  const parts = cmd.split(' ')
-  startRunner(['connect', BASE, '--code', parts[parts.length - 1]])
-  await a.waitForSelector('[data-testid=agent-connected]', { timeout: 30000 })
-  ok('dialog shows "reviewer is connected"')
-  await a.check('[data-pick=checkout-app]'); await shot(a, 'invite-agent-connected')
-  await a.click('[data-testid=join-channels]')
-  await a.keyboard.press('Escape')
+  await newAgent(a, {
+    kind: 'personal', handle: 'reviewer', about: 'Reviews the checkout app', harness: HARNESS, folder: WORKSPACE, channels: ['checkout-app'],
+    instructions: 'You are reviewer, a code reviewer for the Lumen Labs checkout app. Answer in at most four short sentences. Never change any file. When a person asks you to run a shell command, run it with your shell tool: the server asks your owner to allow it first, so it is safe to try.',
+    async onStep(step) { if (step === 'Review') await shot(a, 'invite-agent-form') },
+    async connect(cmd) {
+      expect(/^cowork-runner connect http:\/\/\S+ --code [A-Z0-9]{4}-[A-Z0-9]{4}$/.test(cmd), 'New agent gives the exact command: ' + cmd)
+      await shot(a, 'invite-agent-command')
+      const parts = cmd.split(' ')
+      startRunner(['connect', BASE, '--code', parts[parts.length - 1]])
+    },
+    stay: true,
+  })
+  ok('New agent says "@reviewer is ready" once its runner connects')
+  await shot(a, 'invite-agent-connected')
+  await a.click('[data-testid=ready-go-channel]'); await a.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")')
   await a.waitForSelector('[data-agent=reviewer]:has-text("online")')
   const sub = await a.textContent('[data-agent=reviewer] [data-testid=agent-sub]')
   expect(/online · owned by Alex/.test(sub) && await a.locator('[data-agent=reviewer] >> text=AGENT').count() > 0, 'reviewer is in the member list: agent, online, owned by Alex')

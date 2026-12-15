@@ -24,7 +24,7 @@ const groups = computed(() => settingsGroups({
 }))
 // an agent's page is under Agents
 const on = (i: SettingsItem) => i.id === 'project' ? props.place.section === 'project' && props.place.projectId === i.projectId
-  : i.id === 'agents' ? props.place.section === 'agents' || props.place.section === 'agent' : props.place.section === i.id
+  : i.id === 'agents' ? props.place.section === 'agents' || props.place.section === 'agent' || props.place.section === 'new-agent' : props.place.section === i.id
 </script>
 <template>
   <nav class="thin-scrollbar flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-2 pb-4" aria-label="Settings" data-testid="settings-nav">

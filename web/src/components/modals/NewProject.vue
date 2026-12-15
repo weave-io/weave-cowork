@@ -14,8 +14,9 @@ import { Spinner } from '@/components/ui/spinner'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 // A project holds channels and owns what isn't conversation: its people, a repository or folder for agents to work on, and later its sources and budget.
-// page: Settings › New project, where there's nothing to cancel (the quick action's dialog has Cancel)
-defineProps<{ page?: boolean }>()
+// page: Settings › New project, where there's nothing to cancel (the quick action's dialog has Cancel). onCreated: inside New agent, which stays
+// where it is and enables the agent in it
+const props = defineProps<{ page?: boolean; onCreated?: (id: number) => void }>()
 const router = useRouter()
 const name = ref(''), about = ref('')
 const start = ref<'repository' | 'folder' | 'none'>('repository')
@@ -47,7 +48,9 @@ async function create() {
     const folder = start.value === 'repository' ? { kind: 'repository', name: 'app', url: url.value, branch: branch.value }
       : start.value === 'folder' ? { kind: 'folder', name: path.value.trim().split('/').filter(Boolean).pop() ?? 'folder', path: path.value, host: host.value } : { kind: 'none' }
     const { id } = await post('/projects', { name: name.value, about: about.value, folder, memberIds: people.value, channels: channels.value })
-    await loadBootstrap(); closeModal(); router.push(projectSettingsPath(id))
+    await loadBootstrap()
+    if (props.onCreated) { props.onCreated(id); return }
+    closeModal(); router.push(projectSettingsPath(id))
   } catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' } finally { busy.value = false }
 }
 const starts = [

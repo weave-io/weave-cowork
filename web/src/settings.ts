@@ -63,8 +63,8 @@ export function settingsGroups(w: WhoAndWhat): SettingsGroup[] {
 export const projectSettingsPath = (id: number) => `/settings/projects/${id}`
 
 export interface SettingsPlace {
-  /** null: the list on its own (a phone's first step); `agent`: one agent's page, under Agents */
-  section: SettingsSection | 'project' | 'agent' | null
+  /** null: the list on its own (a phone's first step); `agent`: one agent's page, under Agents; `new-agent`: New agent, under Agents */
+  section: SettingsSection | 'project' | 'agent' | 'new-agent' | null
   projectId: number | null
   /** the agent's handle, on its page */
   agentHandle?: string
@@ -73,16 +73,20 @@ export interface SettingsPlace {
 /** An agent's page (slice 2): what it may do, where it runs, who it is and its activity. */
 export const agentSettingsPath = (handle: string) => `/settings/agents/${encodeURIComponent(handle)}`
 
+/** New agent, guided (slice 3): kind, who it is, where it runs, models, what it may do, review. */
+export const newAgentPath = '/settings/agents/new'
+
 const SECTIONS: readonly string[] = ['profile', 'agents', 'where-agents-run', 'models', 'new-project', 'people', 'services', 'connections', 'canvas-packages', 'general', 'emoji', 'updates', 'audit']
 
-/** Where a path is in Settings: /settings, /settings/<section>, /settings/projects/<id>, /settings/agents/<handle>; null when it isn't Settings. An
- *  unknown section is the list. */
+/** Where a path is in Settings: /settings, /settings/<section>, /settings/projects/<id>, /settings/agents/new, /settings/agents/<handle>; null when
+ *  it isn't Settings. An unknown section is the list. */
 export function parseSettingsPath(path: string): SettingsPlace | null {
   const m = /^\/settings(?:\/(.*?))?\/?$/.exec(path)
   if (!m) return null
   const rest = m[1] ?? ''
   const project = /^projects\/(\d+)$/.exec(rest)
   if (project) return { section: 'project', projectId: Number(project[1]) }
+  if (rest === 'agents/new') return { section: 'new-agent', projectId: null }     // before an agent's page: "new" is never a handle
   const agent = /^agents\/([^/]+)$/.exec(rest)
   if (agent) return { section: 'agent', projectId: null, agentHandle: decodeURIComponent(agent[1]) }
   return { section: SECTIONS.includes(rest) ? rest as SettingsSection : null, projectId: null }

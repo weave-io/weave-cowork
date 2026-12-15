@@ -10,7 +10,7 @@
 // where to write it instead and shows it from its workspace.
 // Starts its own server (default port 5888). Everything in podman carries the pool's label and is removed by it at the end.
 //   node tests/live/phase14.mjs          (screenshots go to docs/screens/brief10/)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings, newAgent } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -120,19 +120,14 @@ try {
   await setModels(a)
   await a.keyboard.press('Escape')
   // instructions that don't say where files go: the tool's own description has to
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]'); await ownImage(a, IMAGE)
-  await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Researches and writes reports')
-  await a.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Be brief in chat. When someone asks for a report, make it an HTML page and show it to them with CoWork\'s cowork_show tool. Never look anything up on the internet; make up plausible figures when asked.')
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
   await a.click('[data-testid=new-project]')
   await a.fill('[name=projectName]', 'Checkout app'); await a.fill('[name=about]', 'Cart, payment and order confirmation')
   await a.click('[data-testid=start-repository]'); await a.fill('[name=repoUrl]', BARE); await a.fill('[name=branch]', 'main')
   await a.click('[data-testid=add-person]'); await a.click('[role=option]:has-text("Rosa")')
   await a.click('[data-testid=create-project]')
   await a.waitForSelector('[data-testid=project-settings-page] [data-testid=project-title]:has-text("Checkout app")')
-  await a.click('[data-testid=add-agent]'); await a.waitForSelector('[data-testid=boundary] [data-line=stops]')
-  if (await a.locator('[data-pick-agent=researcher]').count()) { await a.click('[data-pick-agent=researcher]'); await a.waitForTimeout(400) }
-  await a.click('[data-testid=add-agent-confirm]'); await a.waitForSelector('[data-agent-row=researcher]')
+  await newAgent(a, { kind: 'team', handle: 'researcher', about: 'Researches and writes reports', image: IMAGE, model: 'claude-haiku-4.5', projects: ['Checkout app'],
+    instructions: 'You are researcher, on the Lumen Labs checkout app. Be brief in chat. When someone asks for a report, make it an HTML page and show it to them with CoWork\'s cowork_show tool. Never look anything up on the internet; make up plausible figures when asked.' })
   for (const p of [r, a]) { await p.goto(`${BASE}/c/${channel()}`); await p.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")') }
   ok('set up: pool-01 and Copilot; researcher (a team agent, with instructions that don\'t say where files go) in Checkout app with Rosa')
 

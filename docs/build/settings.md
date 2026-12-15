@@ -5,9 +5,9 @@ recommendations"). That takes every recommendation in the idea's unknowns, liste
 
 - **Prototype:** [mockups/cowork/settings.html](../../mockups/cowork/settings.html). Build what it shows, and nothing
   more. It uses invented data; the real pages show the server's.
-- **Planned change:** `settings` in
-  [docs/architecture/model/proposals/settings.c4](../architecture/model/proposals/settings.c4). Slice 1 applies the
-  Settings part; slice 2 applies the agent's projects route.
+- **Planned change:** `settings`, in `docs/architecture/model/proposals/settings.c4` until slice 3 applied the last of it. Slice 1
+  applied the Settings part; slice 2 the agent's projects route; slice 3 the flow `newAgentGuided` (now in `views.c4`), and the
+  proposal was removed.
 
 **The demo sentence:** on a fresh server, Alex opens Settings from the rail, starts New agent from Get started, adds
 a pool, a model provider and the project checkout-app without leaving it, and creates @reviewer. reviewer's page says

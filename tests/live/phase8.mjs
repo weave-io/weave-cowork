@@ -4,7 +4,7 @@
 // the post, or the thread with the reply in view; nothing from the private channel, nothing deleted or redacted; reviewer's real answer is found
 // by a word in it. Starts its own server (default port 5886).
 //   node tests/live/phase8.mjs          (screenshots go to docs/screens/brief6/)
-import { launch, person, expect, ok, freshHarnessHome, setUp, ssoJoin, SSO_ENV } from './lib.mjs'
+import { launch, person, expect, ok, freshHarnessHome, setUp, ssoJoin, SSO_ENV, newAgent } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync } from 'node:fs'
@@ -77,16 +77,14 @@ try {
   const leads = (await api(a, 'POST', '/channels', { name: 'leads', isPrivate: true })).body.id
   expect((await api(a, 'POST', `/channels/${leads}/posts`, { body: 'Refund rounding budget for Q1: keep this between us for now.' })).status === 200, 'Alex wrote in #leads, a private channel Rosa is not in')
 
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
-  await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reviews the checkout app')
-  await a.fill('[name=instructions]', 'You are reviewer, a code reviewer for the Lumen Labs checkout app. Answer from what you know, without using any tools. Answer in at most three short sentences. Never change any file.')
-  await a.fill('[name=harness]', HARNESS); await a.fill('[name=agentFolder]', REPO)
-  await a.click('button:has-text("Create agent")')
-  await a.waitForSelector('[data-testid=runner-command]')
-  const parts = (await a.textContent('[data-testid=runner-command]')).trim().split(' ')
-  startRunner(['connect', BASE, '--code', parts[parts.length - 1], '--host', HOST])
-  await a.waitForSelector('[data-testid=agent-connected]', { timeout: 30000 })
-  await a.check('[data-pick=checkout-app]'); await a.click('[data-testid=join-channels]'); await a.keyboard.press('Escape')
+  await newAgent(a, {
+    kind: 'personal', handle: 'reviewer', about: 'Reviews the checkout app', harness: HARNESS, folder: REPO, channels: ['checkout-app'],
+    instructions: 'You are reviewer, a code reviewer for the Lumen Labs checkout app. Answer from what you know, without using any tools. Answer in at most three short sentences. Never change any file.',
+    connect: async command => {
+      const parts = command.split(' ')
+      startRunner(['connect', BASE, '--code', parts[parts.length - 1], '--host', HOST])
+    },
+  })
   await a.waitForSelector('[data-agent=reviewer]:has-text("online")')
   ok(`Alex and Rosa are in; reviewer's real runner is online (${HOST})`)
 

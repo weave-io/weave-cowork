@@ -7,7 +7,7 @@
 // while it's away: the resume says it started afresh. Starts its own server (default port 5889) in ~/.cache/cowork-pool-offline, with a
 // 15 s grace period (COWORK_POOL_GRACE_SECONDS; 30 s unless set) so the run stays short.
 //   node tests/live/pool-offline.mjs        (screenshots go to docs/screens/pool-offline/; REPO=<another checkout> runs that checkout's build)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings, newAgent } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -93,19 +93,14 @@ try {
   await openSettings(a, 'models')
   await setModels(a)
   await a.keyboard.press('Escape')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]')
-  await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Reads the code')
-  await a.fill('[name=instructions]', 'You are researcher. Read files with your read tool, one at a time as asked; never run shell commands. Answer in two short sentences.')
-  await ownImage(a, SANDBOX_IMAGE)
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
   await a.click('[data-testid=new-project]')
   await a.fill('[name=projectName]', 'Checkout app'); await a.fill('[name=about]', 'Cart and payment')
   await a.click('[data-testid=start-repository]'); await a.fill('[name=repoUrl]', BARE); await a.fill('[name=branch]', 'main')
   for (const who of ['Rosa', 'Sam']) { await a.click('[data-testid=add-person]'); await a.click(`[role=option]:has-text("${who}")`) }
   await a.click('[data-testid=create-project]')
   await a.waitForSelector('[data-testid=project-settings-page] [data-testid=project-title]:has-text("Checkout app")')
-  await a.click('[data-testid=add-agent]'); await a.waitForSelector('[data-testid=boundary] [data-line=stops]')
-  await a.click('[data-testid=add-agent-confirm]'); await a.waitForSelector('[data-agent-row=researcher]')
+  await newAgent(a, { kind: 'team', handle: 'researcher', about: 'Reads the code', image: SANDBOX_IMAGE, model: 'claude-haiku-4.5', projects: ['Checkout app'],
+    instructions: 'You are researcher. Read files with your read tool, one at a time as asked; never run shell commands. Answer in two short sentences.' })
   const channelId = sql("select id from channels where name='checkout-app'")[0][0]
   ok('pool-01 online, researcher (a team agent on a pool) enabled in Checkout app with Rosa and Sam')
 

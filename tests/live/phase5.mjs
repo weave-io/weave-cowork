@@ -4,7 +4,7 @@
 // Starts its own server (default port 5886) and a REAL runner with a scripted ACP agent (tests/live/scripted_acp_agent.py: it
 // waits for gate files so the test decides when it speaks). Real harnesses are covered by phase2.mjs.
 //   node tests/live/phase5.mjs
-import { launch, person, SHOTS, expect, ok, setUp, ssoJoin, SSO_ENV, openSettings, openAgent } from './lib.mjs'
+import { launch, person, SHOTS, expect, ok, setUp, ssoJoin, SSO_ENV, openSettings, openAgent, newAgent } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
@@ -68,16 +68,14 @@ try {
   await r.goto(`${BASE}/invite/${code}`)
   await ssoJoin(r, 'rosa', 'Rosa')
   await r.waitForSelector('[data-channel=checkout-app]'); await r.click('[data-channel=checkout-app]')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
-  await a.fill('[name=handle]', 'reviewer'); await a.fill('[name=about]', 'Reviews the checkout app')
-  await a.fill('[name=instructions]', 'You are reviewer, a code reviewer for the Lumen Labs checkout app.')
-  await a.fill('[name=harness]', HARNESS); await a.fill('[name=agentFolder]', REPO)
-  await a.click('button:has-text("Create agent")')
-  await a.waitForSelector('[data-testid=runner-command]')
-  const parts = (await a.textContent('[data-testid=runner-command]')).trim().split(' ')
-  startRunner(['connect', BASE, '--code', parts[parts.length - 1]])
-  await a.waitForSelector('[data-testid=agent-connected]', { timeout: 30000 })
-  await a.check('[data-pick=checkout-app]'); await a.click('[data-testid=join-channels]'); await a.keyboard.press('Escape')
+  await newAgent(a, {
+    kind: 'personal', handle: 'reviewer', about: 'Reviews the checkout app', harness: HARNESS, folder: REPO, channels: ['checkout-app'],
+    instructions: 'You are reviewer, a code reviewer for the Lumen Labs checkout app.',
+    connect: async command => {
+      const parts = command.split(' ')
+      startRunner(['connect', BASE, '--code', parts[parts.length - 1]])
+    },
+  })
   await a.waitForSelector('[data-agent=reviewer]:has-text("online")')
   ok('Alex and Rosa are in #checkout-app, and reviewer (a real runner, a scripted harness) is online')
 

@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { statusLine } from '../status'
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { newAgentPath } from '../settings'
 import { Activity, Pencil, Plus } from 'lucide-vue-next'
 import { store, currentChannel, channelMembers, channelServices, channelAutomations, memberById, openModal } from '../store'
 import { Button } from '@/components/ui/button'
 import MemberAvatar from './MemberAvatar.vue'
 import AgentBadge from './AgentBadge.vue'
 
+const router = useRouter()
 const members = computed(() => channelMembers(currentChannel.value))
 const people = computed(() => members.value.filter(m => m.kind === 'person'))
 const agents = computed(() => members.value.filter(m => m.kind === 'agent'))
@@ -54,7 +57,7 @@ const givesTo = (agentIds: number[]) => `gives work to ${agentIds.map(id => memb
           <span class="block truncate text-[12px] text-muted">{{ startedHere === a.id ? 'started this thread' : a.form ? `from a form · ${givesTo(a.agentIds)}` : givesTo(a.agentIds) }}</span></span>
       </RouterLink>
     </template>
-    <Button variant="toolbar-icon" size="sm" class="mx-1 mt-3 h-7 gap-1 px-2 text-[12.5px] font-normal text-accent-text hover:text-accent-text" @click="openModal('invite-agent')"><Plus :size="14" />Invite an agent</Button>
+    <Button variant="toolbar-icon" size="sm" class="mx-1 mt-3 h-7 gap-1 px-2 text-[12.5px] font-normal text-accent-text hover:text-accent-text" @click="router.push(newAgentPath)"><Plus :size="14" />New agent</Button>
   </aside>
 </template>
 <style scoped>

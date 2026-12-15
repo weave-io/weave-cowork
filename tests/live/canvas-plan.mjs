@@ -8,7 +8,7 @@
 //   (build web/, the server and the runner first; SHOTS_DIR for the screenshots, default ~/.cache/cowork-tmp/canvas-plan-shots/)
 import { homedir } from 'node:os'
 import { mkdirSync, symlinkSync, existsSync, writeFileSync } from 'node:fs'
-import { launch, person, expect, ok, setUp, MODEL } from './lib.mjs'
+import { launch, person, expect, ok, setUp, MODEL, newAgent } from './lib.mjs'
 import { scratch } from '../e2e/scratch.mjs'
 
 const cw = scratch('canvas-plan', 5885)
@@ -40,15 +40,13 @@ try {
   await setUp(r, 'rosa', 'Rosa')
   await r.click('[data-testid=create-channel]'); await r.fill('[name=name]', 'checkout-app'); await r.fill('[name=topic]', 'Cart, payment and order confirmation'); await r.click('button:has-text("Create channel")')
   await r.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")')
-  await r.click('[data-testid=server-menu]'); await r.click('[data-testid=menu-invite-agent]')
-  await r.fill('[name=handle]', 'researcher'); await r.fill('[name=about]', 'Plans and researches the checkout work')
-  await r.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Keep answers short. Use CoWork\'s tools when people ask for something beside the thread.')
-  await r.fill('[name=harness]', HARNESS); await r.fill('[name=agentFolder]', `${cw.DIR}/agent`)
-  await r.click('button:has-text("Create agent")')
-  await r.waitForSelector('[data-testid=runner-command]')
-  cw.startRunner(clean(await r.textContent('[data-testid=runner-command]')).split(' ').at(-1), { host: 'build-01' })
-  await r.waitForSelector('[data-testid=agent-connected]', { timeout: 30000 })
-  await r.check('[data-pick=checkout-app]'); await r.click('[data-testid=join-channels]'); await r.keyboard.press('Escape')
+  await newAgent(r, {
+    kind: 'personal', handle: 'researcher', about: 'Plans and researches the checkout work', harness: HARNESS, folder: `${cw.DIR}/agent`, channels: ['checkout-app'],
+    instructions: 'You are researcher, on the Lumen Labs checkout app. Keep answers short. Use CoWork\'s tools when people ask for something beside the thread.',
+    connect: async command => {
+      cw.startRunner(command.split(' ').at(-1), { host: 'build-01' })
+    },
+  })
   await r.waitForSelector('[data-agent=researcher]:has-text("online")')
   ok(`researcher runs on a real runner with ${HARNESS.split('/').at(-1)}${MODEL.model ? `, model ${MODEL.model}` : ''}`)
 

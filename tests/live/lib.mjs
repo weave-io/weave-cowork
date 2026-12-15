@@ -173,10 +173,78 @@ export async function setModels(page, body = { kind: 'github-copilot' }) {
   const status = await page.evaluate(async b => (await fetch('/api/settings/models', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })).status, body)
   if (status !== 200) throw new Error(`FAILED: setting the model provider answered ${status}`)
 }
-/** In Add a team agent, on a pool: "Your own image" (a harness command and an image, as before profiles) with <image>, and the model typed when
- *  the provider listed none (Copilot on this machine isn't checked). */
-export async function ownImage(page, image, model = 'claude-haiku-4.5') {
+/** New agent's "Your own image" harness (a harness command and an image, as before profiles), on its Where it runs step: pass newAgent() { image }.
+ *  Kept for checks that click through Where it runs themselves. */
+export async function ownImage(page, image) {
   await page.click('[data-testid=harness-own-image]')
   await page.fill('[name=image]', image)
-  if (await page.$('[name=model]')) await page.fill('[name=model]', model)
+}
+
+/** Settings › Agents › New agent (/settings/agents/new), step by step as a person does it, then out of Settings again (stay: true stays on "is
+ *  ready"). Starts from the server menu's New agent, or from Settings › Agents when the page is in Settings.
+ *  - kind 'personal': { handle, about, instructions, harness, folder, machine (a host of yours that's connected), takesWorkFrom ('owner' |
+ *    'members'), channels (names outside projects), projects (names), connect(command) } — connect starts the runner with the command New
+ *    agent shows (its code is the last word); newAgent waits until it's connected. Without connect, it returns on "Connect @<handle>".
+ *  - kind 'team': { handle, about, instructions, profile ('opencode-2.4.1' | 'claude-code' | 'own-image'), image (own image), provider (its name),
+ *    model, projects (names) } — a pool must be online and a project picked, or New agent won't create it.
+ *  - onStep(name): called on each step as it opens ('Kind', 'Who it is', 'Where it runs', 'Models', 'What it may do', 'Review'), for checks and
+ *    screenshots along the way.
+ *  Returns { handle, command } (command: a personal agent's enrol command). */
+export async function newAgent(page, o) {
+  if (await page.$('[data-testid=settings-nav]')) { await openSettings(page, 'agents'); await page.click('[data-testid=settings-new-agent]') }
+  else { await page.click('[data-testid=server-menu]'); await page.click('[data-testid=menu-invite-agent]') }
+  await page.waitForURL(u => new URL(u).pathname === '/settings/agents/new')
+  const step = async name => { await page.waitForSelector(`[data-current="${name}"]`); if (o.onStep) await o.onStep(name) }
+  const next = () => page.click('[data-testid=new-agent-next]')
+  await step('Kind'); await page.click(`[data-testid=new-agent] [data-kind=${o.kind}]`); await next()
+  await step('Who it is')
+  await page.fill('[name=handle]', o.handle)
+  if (o.about) await page.fill('[name=about]', o.about)
+  if (o.instructions) await page.fill('[name=instructions]', o.instructions)
+  await next()
+  await step('Where it runs')
+  if (o.kind === 'team') {
+    const profile = o.profile ?? (o.image ? 'own-image' : 'opencode-2.4.1')
+    await page.click(`[data-testid="harness-${profile}"]`)
+    if (profile === 'own-image') { if (o.image) await page.fill('[name=image]', o.image); if (o.harness) await page.fill('[name=harness]', o.harness) }
+    await page.waitForSelector('[data-testid=pools-online]')
+    await next()
+    await step('Models')
+    if (o.provider) await page.click(`[role=radio][data-provider="${o.provider}"]`)
+    if (o.model) {
+      // the provider's list when it has one (the model asked for, when the list has it), else the model typed
+      if (await page.$('[data-testid=model]')) {
+        await page.click('[data-testid=model]'); await page.waitForSelector('[role=option]')
+        const listed = page.locator(`[role=option]:has-text("${o.model}")`)
+        if (await listed.count()) await listed.first().click(); else await page.keyboard.press('Escape')
+      } else await page.fill('[name=model]', o.model)
+    }
+    await next()
+  } else {
+    if (o.machine) await page.click(`[data-machine="${o.machine}"]`)
+    if (o.harness) await page.fill('[name=harness]', o.harness)
+    await page.fill('[name=agentFolder]', o.folder)
+    await next()
+  }
+  await step('What it may do')
+  if (o.takesWorkFrom) await page.click(`[data-from=${o.takesWorkFrom}]`)
+  for (const p of o.projects ?? []) {
+    const sw = `[data-project="${p}"] [role=switch]`
+    await page.waitForSelector(sw)
+    if (await page.getAttribute(sw, 'aria-checked') !== 'true') await page.click(sw)
+  }
+  for (const c of o.channels ?? []) await page.check(`[data-pick="${c}"]`)
+  await next()
+  await step('Review')
+  await page.click('[data-testid=create-agent]')
+  let command = null
+  if (o.kind !== 'team') {
+    await page.waitForSelector('[data-testid=runner-command]')
+    command = (await page.textContent('[data-testid=runner-command]')).trim()
+    if (!o.connect) return { handle: o.handle, command }         // nothing will connect: "Connect @<handle>" stays on screen
+    await o.connect(command)
+  }
+  await page.waitForSelector(`[data-testid=agent-ready][data-handle="${o.handle}"]`, { timeout: o.kind === 'team' ? TIMEOUT : 60000 })
+  if (!o.stay) await leaveSettings(page)
+  return { handle: o.handle, command }
 }

@@ -32,7 +32,6 @@ import MembersButton from '../components/shell/MembersButton.vue'
 import CreateChannel from '../components/modals/CreateChannel.vue'
 import ChannelSettings from '../components/modals/ChannelSettings.vue'
 import InvitePeople from '../components/modals/InvitePeople.vue'
-import InviteAgent from '../components/modals/InviteAgent.vue'
 import EditAgent from '../components/modals/EditAgent.vue'
 import ActivityView from './ActivityView.vue'
 import ForumView from '../components/threads/ForumView.vue'
@@ -274,7 +273,6 @@ async function send(text: string, fileIds: string[] = []) {
       <AppDialog v-if="store.modal?.name === 'create-channel'" title="Create a channel" @close="closeModal"><CreateChannel /></AppDialog>
       <ChannelSettings v-if="store.modal?.name === 'channel-settings'" :channel-id="store.modal.props.id" />
       <InvitePeople v-if="store.modal?.name === 'invite-people'" />
-      <InviteAgent v-if="store.modal?.name === 'invite-agent'" />
       <EditAgent v-if="store.modal?.name === 'edit-agent'" :agent-id="store.modal.props.id" />
       <AgentActivity v-if="store.modal?.name === 'agent-activity'" :agent-id="store.modal.props.id" />
       <AppDialog v-if="store.modal?.name === 'new-project'" title="New project" wide @close="closeModal"><NewProject /></AppDialog>

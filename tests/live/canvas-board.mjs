@@ -10,7 +10,7 @@
 import { homedir } from 'node:os'
 import { mkdirSync, symlinkSync, existsSync, writeFileSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { launch, person, expect, ok, setUp, MODEL } from './lib.mjs'
+import { launch, person, expect, ok, setUp, MODEL, newAgent } from './lib.mjs'
 import { scratch, REPO } from '../e2e/scratch.mjs'
 
 const cw = scratch('canvas-board', 5884)
@@ -58,15 +58,13 @@ try {
   const enabled = await api('PUT', `/projects/${project}/canvas-packages/board`, { enabled: true })
   expect(installed === 200 && enabled.status === 200, 'Alex installs the Board example and turns it on for Checkout app')
 
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
-  await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Plans the checkout work')
-  await a.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Keep answers short. Use CoWork\'s tools when people ask for something beside the thread.')
-  await a.fill('[name=harness]', HARNESS); await a.fill('[name=agentFolder]', `${cw.DIR}/agent`)
-  await a.click('button:has-text("Create agent")')
-  await a.waitForSelector('[data-testid=runner-command]')
-  cw.startRunner(clean(await a.textContent('[data-testid=runner-command]')).split(' ').at(-1), { host: 'build-01' })
-  await a.waitForSelector('[data-testid=agent-connected]', { timeout: 30000 })
-  await a.keyboard.press('Escape')
+  await newAgent(a, {
+    kind: 'personal', handle: 'researcher', about: 'Plans the checkout work', harness: HARNESS, folder: `${cw.DIR}/agent`,
+    instructions: 'You are researcher, on the Lumen Labs checkout app. Keep answers short. Use CoWork\'s tools when people ask for something beside the thread.',
+    connect: async command => {
+      cw.startRunner(command.split(' ').at(-1), { host: 'build-01' })
+    },
+  })
   const researcher = cw.sql("select id from members where handle='researcher'")[0][0]
   expect((await api('PUT', `/projects/${project}/agents/${researcher}`, { takesWorkFrom: 'members' })).status === 200,
     `researcher runs on a real runner with ${HARNESS.split('/').at(-1)}${MODEL.model ? `, model ${MODEL.model}` : ''}, in Checkout app`)

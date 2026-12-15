@@ -4,7 +4,7 @@
 // again (`cowork-runner pool run`) and says hello with nothing running → the server asks it to create the sandbox again with a new thread
 // token → one container runs and researcher answers her message. Starts its own server (default port 5882) in ~/.cache/cowork-pool-restart.
 //   node tests/live/pool-restart.mjs        (screenshots go to docs/screens/pool-restart/; REPO=<another checkout> runs that checkout's build)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings, newAgent } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -76,19 +76,14 @@ try {
   await openSettings(a, 'models')
   await setModels(a)
   await a.keyboard.press('Escape')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]')
-  await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Reads the code')
-  await a.fill('[name=instructions]', 'You are researcher. Answer in one short sentence. Read files with your read tool; never run shell commands.')
-  await ownImage(a, IMAGE)
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]'); await a.keyboard.press('Escape')
   await a.click('[data-testid=new-project]')
   await a.fill('[name=projectName]', 'Checkout app'); await a.fill('[name=about]', 'Cart and payment')
   await a.click('[data-testid=start-repository]'); await a.fill('[name=repoUrl]', BARE); await a.fill('[name=branch]', 'main')
   await a.click('[data-testid=add-person]'); await a.click('[role=option]:has-text("Rosa")')
   await a.click('[data-testid=create-project]')
   await a.waitForSelector('[data-testid=project-settings-page] [data-testid=project-title]:has-text("Checkout app")')
-  await a.click('[data-testid=add-agent]'); await a.waitForSelector('[data-testid=boundary] [data-line=stops]')
-  await a.click('[data-testid=add-agent-confirm]'); await a.waitForSelector('[data-agent-row=researcher]')
+  await newAgent(a, { kind: 'team', handle: 'researcher', about: 'Reads the code', image: IMAGE, model: 'claude-haiku-4.5', projects: ['Checkout app'],
+    instructions: 'You are researcher. Answer in one short sentence. Read files with your read tool; never run shell commands.' })
   ok('pool-01 online, researcher (team agent on a pool) enabled in Checkout app')
 
   // Rosa asks; the pool process (its podman children with it) is killed the moment it starts making her sandbox, before it can report it running

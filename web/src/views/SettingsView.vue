@@ -7,6 +7,7 @@ import SettingsPage from '../components/settings/SettingsPage.vue'
 import ProfilePage from '../components/settings/ProfilePage.vue'
 import AgentsPage from '../components/settings/AgentsPage.vue'
 import AgentPage from '../components/settings/AgentPage.vue'
+import NewAgent from '../components/settings/NewAgent.vue'
 import WhereAgentsRun from '../components/settings/WhereAgentsRun.vue'
 import ModelsPage from '../components/settings/ModelsPage.vue'
 import PeoplePage from '../components/settings/PeoplePage.vue'
@@ -20,7 +21,7 @@ import Audit from '../components/settings/Audit.vue'
 import NewProject from '../components/modals/NewProject.vue'
 import ProjectSettings from './ProjectSettings.vue'
 
-// The page beside Settings' list: one section (docs/build/settings.md, slice 1), or one agent's page (slice 2), which anyone who may see the agent
+// The page beside Settings' list: one section (docs/build/settings.md, slice 1), New agent (slice 3), or one agent's page (slice 2), which anyone who may see the agent
 // opens. Sections for admins only say so to anyone else, as the server would.
 const props = defineProps<{ place: SettingsPlace }>()
 const route = useRoute()
@@ -32,6 +33,7 @@ const query = (k: string) => typeof route.query[k] === 'string' ? route.query[k]
   <SettingsPage v-if="!allowed" title="Only admins see this" description="An admin of this server sets it up." />
   <ProfilePage v-else-if="place.section === 'profile'" />
   <AgentsPage v-else-if="place.section === 'agents'" />
+  <NewAgent v-else-if="place.section === 'new-agent'" />
   <AgentPage v-else-if="place.section === 'agent' && place.agentHandle" :key="place.agentHandle" :handle="place.agentHandle" />
   <WhereAgentsRun v-else-if="place.section === 'where-agents-run'" />
   <ModelsPage v-else-if="place.section === 'models'" />

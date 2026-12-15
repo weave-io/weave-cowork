@@ -12,7 +12,7 @@
 // it → pool-01 runs again and Sam's sandbox resumes there. Starts its own server (default port 5884). Everything it makes in podman carries the pool's
 // label and is removed by that label at the end.
 //   node tests/live/phase9.mjs          (screenshots go to docs/screens/brief7/)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, threadMenuText, setModels, ownImage, openSettings, leaveSettings } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, threadMenuText, setModels, ownImage, openSettings, leaveSettings, openAgent, newAgent } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
@@ -134,33 +134,36 @@ try {
   await a.keyboard.press('Escape')
 
   // --- 3. a team agent, researcher, on a pool; Checkout app from the repository with Rosa and Sam; researcher enabled there ---
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]')
-  await a.click('[data-testid=runs-on-pool]')
-  await a.fill('[name=handle]', 'researcher'); await a.fill('[name=about]', 'Reads the code and the web, and compares options')
-  await a.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Answer in at most two short sentences. Read files with your read tool; never run shell commands.')
-  expect(await a.isVisible('[data-testid="harness-opencode-2.4.1"]') && await a.isVisible('[data-testid=harness-claude-code]') && await a.isVisible('[data-testid=harness-own-image]'),
-    'Runs on: a pool, with a harness to pick: OpenCode 2.4.1, Claude Code or your own image')
-  await ownImage(a, IMAGE)                       // the check's own build of the image, never the trial's tag
-  await shots(a, '3-new-template')
-  await a.click('[data-testid=create-agent]'); await a.waitForSelector('[data-testid=team-agent-created]')
-  expect(sql("select placement, image, model from agents a join members m on m.id=a.member_id where m.handle='researcher'")[0].join() === `pool,${IMAGE},claude-haiku-4.5`
-    && sql("select count(*) from runner_secrets rs join members m on m.id=rs.agent_id where m.handle='researcher'")[0][0] === 0, 'researcher is a team agent: no runner, no enrolment code')
-  await a.keyboard.press('Escape')
   await a.click('[data-testid=new-project]')
   await a.fill('[name=projectName]', 'Checkout app'); await a.fill('[name=about]', 'Cart, payment and order confirmation')
   await a.click('[data-testid=start-repository]'); await a.fill('[name=repoUrl]', BARE); await a.fill('[name=branch]', 'main')
   for (const who of ['Rosa', 'Sam']) { await a.click('[data-testid=add-person]'); await a.click(`[role=option]:has-text("${who}")`) }
   await a.click('[data-testid=create-project]')
   await a.waitForSelector('[data-testid=project-settings-page] [data-testid=project-title]:has-text("Checkout app")')
-  await a.click('[data-testid=add-agent]')
-  await a.waitForSelector('[data-testid=boundary] [data-line=stops]')
-  const line = Object.fromEntries(await a.$$eval('[data-testid=boundary] [data-line]', els => els.map(e => [e.dataset.line, e.textContent.replace(/\s+/g, ' ').trim()])))
+  const projectId = Number(a.url().split('/').pop())
+  await newAgent(a, {
+    kind: 'team', handle: 'researcher', about: 'Reads the code and the web, and compares options', image: IMAGE, model: 'claude-haiku-4.5', projects: ['Checkout app'],
+    instructions: 'You are researcher, on the Lumen Labs checkout app. Answer in at most two short sentences. Read files with your read tool; never run shell commands.',
+    async onStep(step) {
+      if (step === 'Where it runs') expect(await a.isVisible('[data-testid="harness-opencode-2.4.1"]') && await a.isVisible('[data-testid=harness-claude-code]') && await a.isVisible('[data-testid=harness-own-image]'),
+        'New agent, a team agent: Where it runs offers a harness: OpenCode 2.4.1, Claude Code or your own image (the check uses its own build of the image)')
+      if (step === 'Review') { await a.waitForSelector('[data-testid=ready-to-create]'); await shots(a, '3-new-template') }
+    },
+  })
+  expect(sql("select a.placement, a.image, am.model from agents a join members m on m.id=a.member_id join agent_models am on am.agent_id=a.member_id where m.handle='researcher'")[0].join() === `pool,${IMAGE},claude-haiku-4.5`
+    && sql("select count(*) from runner_secrets rs join members m on m.id=rs.agent_id where m.handle='researcher'")[0][0] === 0
+    && sql(`select count(*) from project_agents pa join members m on m.id=pa.agent_id where m.handle='researcher' and pa.project_id=${projectId}`)[0][0] === 1,
+    'researcher is a team agent, enabled in Checkout app: no runner, no enrolment code')
+  await openAgent(a, 'researcher')
+  const boundary = '[data-project="Checkout app"] [data-testid=boundary]'
+  await a.waitForSelector(`${boundary} [data-line=stops]`)
+  const line = Object.fromEntries(await a.$$eval(`${boundary} [data-line]`, els => els.map(e => [e.dataset.line, e.textContent.replace(/\s+/g, ' ').trim()])))
   expect(line.worksOn.includes('pool-01 keeps a mirror') && line.asks.startsWith('Whoever started the thread; Alex') && line.spends.includes('gateway') && line.stops.includes(`after ${IDLE} seconds idle`),
-    "the boundary of a team agent: pool-01's mirror and a copy per thread, asks whoever started the thread then Alex, the gateway, stops when idle")
-  expect(await a.locator('[data-testid=boundary-note]').count() === 1 && await a.locator('[data-testid=boundary-warning]').count() === 0, 'sandboxed: a note that model keys stay in the gateway, no "unsandboxed" warning')
+    "its page, the boundary of a team agent: pool-01's mirror and a copy per thread, asks whoever started the thread then Alex, the gateway, stops when idle")
+  expect(await a.locator(`[data-project="Checkout app"] [data-testid=boundary-note]`).count() === 1 && await a.locator(`[data-project="Checkout app"] [data-testid=boundary-warning]`).count() === 0, 'sandboxed: a note that model keys stay in the gateway, no "unsandboxed" warning')
   await a.evaluate((bare) => { for (const c of document.querySelectorAll('[data-testid=boundary] code')) if (c.textContent === bare) c.textContent = '/srv/git/checkout-app.git' }, BARE)
   await shots(a, '4-add-template')
-  await a.click('[data-testid=add-agent-confirm]')
+  await openSettings(a, `project-${projectId}`)
   await a.waitForSelector('[data-agent-row=researcher]')
   expect(clean(await a.textContent('[data-agent-row=researcher] [data-testid=agent-runs]')) === 'pool-01, a sandbox per thread' && clean(await a.textContent('[data-agent-row=researcher] [data-testid=sandbox-pill]')) === 'sandboxed',
     'Checkout app\'s agents: researcher runs on "pool-01, a sandbox per thread", sandboxed')

@@ -13,7 +13,7 @@
 // A later slice adds a scenario to scripted_canvas_agent.py and a step here that asks for it ("canvas:<scenario>").
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas.mjs
 //   PORT (default 5888), SHOTS_DIR (default docs/screens/canvas/), COWORK_CONFIGURATION (default Debug); build web/ and the server and runner first.
-import { launch, person, expect, ok, setUp, ssoJoin } from '../live/lib.mjs'
+import { launch, person, expect, ok, setUp, ssoJoin, newAgent } from '../live/lib.mjs'
 import { scratch, REPO, toFullView } from './scratch.mjs'
 import { mkdirSync } from 'node:fs'
 
@@ -83,15 +83,13 @@ try {
   await s.goto(`${BASE}/invite/${code}`)
   await ssoJoin(s, 'sam', 'Sam')
   await s.waitForSelector('[data-channel=checkout-app]')
-  await r.click('[data-testid=server-menu]'); await r.click('[data-testid=menu-invite-agent]')
-  await r.fill('[name=handle]', 'researcher'); await r.fill('[name=about]', 'Researches and writes reports')
-  await r.fill('[name=instructions]', 'You are researcher, on the Lumen Labs checkout app. Show reports with cowork_show.')
-  await r.fill('[name=harness]', HARNESS); await r.fill('[name=agentFolder]', `${cw.DIR}/agent`)
-  await r.click('button:has-text("Create agent")')
-  await r.waitForSelector('[data-testid=runner-command]')
-  cw.startRunner(clean(await r.textContent('[data-testid=runner-command]')).split(' ').at(-1), { harness: [HARNESS, 'tests/e2e/scripted_canvas_agent.py'], host: 'build-01' })
-  await r.waitForSelector('[data-testid=agent-connected]', { timeout: 30000 })
-  await r.check('[data-pick=checkout-app]'); await r.click('[data-testid=join-channels]'); await r.keyboard.press('Escape')
+  await newAgent(r, {
+    kind: 'personal', handle: 'researcher', about: 'Researches and writes reports', harness: HARNESS, folder: `${cw.DIR}/agent`, channels: ['checkout-app'],
+    instructions: 'You are researcher, on the Lumen Labs checkout app. Show reports with cowork_show.',
+    connect: async command => {
+      cw.startRunner(command.split(' ').at(-1), { harness: [HARNESS, 'tests/e2e/scripted_canvas_agent.py'], host: 'build-01' })
+    },
+  })
   await r.waitForSelector('[data-agent=researcher]:has-text("online")')
   ok('Rosa and Sam are in #checkout-app; researcher, Rosa\'s personal agent, runs on a real runner with the scripted harness')
 
