@@ -3,7 +3,7 @@
 /** An automation as the bootstrap gives it: the author of what it posts, the channel it watches and the agents it gives work to. */
 export interface AutomationAuthor {
   id: number; kind: 'automation'; displayName: string; removed: boolean
-  projectId: number; channelId: number | null; state: 'on' | 'off' | 'draft'; agentIds: number[]
+  projectId: number; channelId: number | null; state: 'on' | 'off' | 'draft' | 'paused'; agentIds: number[]
   /** a form (its trigger): in the composer's + of its channel while it's on */
   form?: FormSpec | null
 }
@@ -24,7 +24,9 @@ export interface AutomationPostMeta {
 
 /** An automation as a project's list and the builder read it. */
 export interface AutomationView {
-  id: number; name: string; state: 'on' | 'off' | 'draft'; version: number
+  id: number; name: string; state: 'on' | 'off' | 'draft' | 'paused'; version: number
+  /** paused: why (its agent can't take work in the project any more), and since when */
+  pausedWhy?: string | null; pausedAt?: number | null
   /** an agent's draft: the agent that drafted it, and the thread it drafted it in */
   draftedBy?: string | null; draftedIn?: number | null
   /** a schedule's next due time */

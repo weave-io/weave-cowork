@@ -56,12 +56,13 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
         await _one.WaitAsync();
         try
         {
-            var changed = Tick();
+            var changed = Pause();
+            changed |= Tick();
             while (await StartNext()) changed = true;
             List<RunRow> running;
             using (var c = db.Open()) running = c.Query<RunRow>("SELECT * FROM automation_runs WHERE state='running' ORDER BY started_at, automation_id, n").ToList();
             foreach (var run in running)
-                try { await Step(run); changed = true; }
+                try { if (!Stopped(run)) await Step(run); changed = true; }
                 catch (Exception e) { log.LogWarning(e, "run {Run} couldn't take its next step", Stream(run.AutomationId, run.N)); }
             if (changed) await rt.ToAll("automations-changed");
         }
@@ -74,6 +75,48 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
             FROM automation_runs r JOIN automations a ON a.member_id=r.automation_id LEFT JOIN members m ON m.id=r.for_id
             WHERE r.thread_id=@threadId AND r.state NOT IN ('grouped','skipped') ORDER BY r.started_at, r.n LIMIT 1", new { threadId })
             .Select(r => new { automationId = r.Id, name = r.Name, n = r.N, forId = r.ForId, forName = r.ForName, answers = r.Answers }).FirstOrDefault();
+
+    // ---- Pauses ----
+
+    /// <summary>Pause: an automation that is on, whose Give work step's agent can no longer take work in the project (taken out of it, or removed),
+    /// is paused, with why (AutomationPaused). Read from Agents' view of who an agent takes work from. True when one was paused.</summary>
+    public bool Pause()
+    {
+        List<(AutomationRow A, string Project)> on;
+        using (var c = db.Open())
+            on = c.Query<AutomationRow>(Automations.Select + " WHERE state='on'").Select(a => (a, c.ExecuteScalar<string>("SELECT name FROM projects WHERE id=@p", new { p = a.ProjectId }) ?? "the project")).ToList();
+        var paused = false;
+        foreach (var (a, project) in on)
+            store.Append(d =>
+            {
+                if (d.Scalar<string?>("SELECT state FROM automations WHERE member_id=@id", new { id = a.Id }) != "on") return [];
+                foreach (var agentId in a.Parsed.Steps.Where(s => s.Kind == "giveWork").Select(s => s.AgentId!.Value).Distinct())
+                {
+                    var agent = d.Query<(string Handle, bool Removed)>("SELECT handle, removed FROM members WHERE id=@agentId", new { agentId }).FirstOrDefault();
+                    var why = agent.Handle is null || agent.Removed ? $"{agent.Handle ?? "its agent"} was removed"
+                        : WhoAgentsTakeWorkFrom.Grant(d, a.ProjectId, agentId) is null ? $"{agent.Handle} isn't enabled in {project} any more" : null;
+                    if (why is null) continue;
+                    paused = true;
+                    return [new NewEvent(Automations.Stream(a.Id), "AutomationPaused", new { automationId = a.Id, reason = why, agentId })];
+                }
+                return [];
+            });
+        return paused;
+    }
+
+    /// <summary>A running run of a paused automation stops where it is: StepFailed and RunFailed, saying it was paused. True when it stopped.</summary>
+    bool Stopped(RunRow run)
+    {
+        (string? State, string? Why) a; int done;
+        using (var c = db.Open())
+        {
+            a = c.QueryFirstOrDefault<(string?, string?)>("SELECT state, paused_why FROM automations WHERE member_id=@id", new { id = run.AutomationId });
+            done = c.ExecuteScalar<int>("SELECT COUNT(*) FROM automation_run_steps WHERE automation_id=@a AND n=@n AND state='done'", new { a = run.AutomationId, n = run.N });
+        }
+        if (a.State != "paused") return false;
+        Fail(run, done + 1, $"the automation was paused: {a.Why}");
+        return true;
+    }
 
     // ---- Schedules ----
 
@@ -571,7 +614,7 @@ public sealed class AutomationRuns(Db db, IEventStore store, Dispatcher dispatch
 public sealed class AutomationWork(AutomationRuns runs, IEventStore store, ILogger<AutomationWork> log) : BackgroundService
 {
     public static TimeSpan Every = TimeSpan.FromSeconds(5);
-    static readonly HashSet<string> Wakers = ["MessagePosted", "AutomationTurnedOn", "RunStarted", "TurnEnded", "TurnFailed", "ThreadResolved", "ApprovalGiven", "ApprovalDeclined", "WebhookReceived", "StepRetried"];
+    static readonly HashSet<string> Wakers = ["AgentRemovedFromProject", "AgentRemoved", "MessagePosted", "AutomationTurnedOn", "RunStarted", "TurnEnded", "TurnFailed", "ThreadResolved", "ApprovalGiven", "ApprovalDeclined", "WebhookReceived", "StepRetried"];
     readonly SemaphoreSlim _wake = new(0);
 
     protected override async Task ExecuteAsync(CancellationToken ct)

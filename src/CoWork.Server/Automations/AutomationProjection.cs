@@ -44,7 +44,7 @@ public sealed class AutomationProjection : IInlineProjection
                 break;
             }
             case "AutomationTurnedOn":
-                x.Execute("UPDATE automations SET state='on', on_at=@at WHERE member_id=@id", new { id = e.Long("automationId"), at = e.OccurredAt });
+                x.Execute("UPDATE automations SET state='on', on_at=@at, paused_why=NULL, paused_at=NULL WHERE member_id=@id", new { id = e.Long("automationId"), at = e.OccurredAt });
                 break;
             case "WebhookSecretChanged":
                 x.Execute("UPDATE automations SET old_secret_until=@until WHERE member_id=@id", new { id = e.Long("automationId"), until = e.LongOrNull("oldWorksUntil") });
@@ -103,7 +103,10 @@ public sealed class AutomationProjection : IInlineProjection
                 break;
             }
             case "AutomationTurnedOff":
-                x.Execute("UPDATE automations SET state='off' WHERE member_id=@id", new { id = e.Long("automationId") });
+                x.Execute("UPDATE automations SET state='off', paused_why=NULL, paused_at=NULL WHERE member_id=@id", new { id = e.Long("automationId") });
+                break;
+            case "AutomationPaused":
+                x.Execute("UPDATE automations SET state='paused', paused_why=@why, paused_at=@at WHERE member_id=@id", new { id = e.Long("automationId"), why = e.Str("reason"), at = e.OccurredAt });
                 break;
 
             // the to-do: a post that matches an automation that is on, watching its channel

@@ -29,7 +29,7 @@ diff automations 'Automations: work that starts without a mention' {
   '''
 
   add {
-    // built and applied: slices 1 to 6 (contexts/automations.c4). What's left: Pause, triggers on a reaction or a resolved thread, and slice 7 (outside tools' events).
+    // built and applied: slices 1 to 6 (contexts/automations.c4). What's left: triggers on a reaction or a resolved thread, and slice 7 (outside tools' events).
     extend cowork.automations {
     }
 
@@ -38,8 +38,6 @@ diff automations 'Automations: work that starts without a mention' {
 
     // A trigger fills the to-do; a run starts
     cowork.events.inlineProjections -> cowork.automations.toDo 'ReactionAdded, ThreadResolved'
-    cowork.automations.automationsApi -> cowork.automations.automationList 'Pause'
-    cowork.automations.automationList -> cowork.events 'AutomationPaused'
 
     // Steps are other contexts' commands
 
