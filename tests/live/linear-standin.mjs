@@ -9,7 +9,7 @@
 //     new access token (a day) and a new refresh token, and the refresh token before stops working;
 //   - POST /mcp: a hosted MCP server (Streamable HTTP; tools/call answered as an event stream, as a Streamable HTTP server may), only with a
 //     live access token, with the Linear tools CoWork's package reads: get_workspace, get_issue, list_issues, list_comments, list_teams,
-//     save_comment and save_issue, the issues LUM-142 (Checkout) and PAY-7 (Payments).
+//     list_projects (what names no team: account-wide), save_comment and save_issue, the issues LUM-142 (Checkout) and PAY-7 (Payments).
 // Every MCP request is logged with whether its token was good, so a check can prove the tool gateway added it and the sandbox had none.
 //   node tests/live/linear-standin.mjs [port]     (or import { startLinearStandIn } from it)
 import http from 'node:http'
@@ -37,6 +37,8 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { issueId: { type: 'string', description: 'The issue ID or identifier' } }, required: ['issueId'] } },
   { name: 'list_teams', description: 'List the teams in the workspace', annotations: { title: 'List teams', readOnlyHint: true },
     inputSchema: { type: 'object', properties: { limit: { type: 'number' }, cursor: { type: 'string' } } } },
+  { name: 'list_projects', description: 'List projects in the workspace', annotations: { title: 'List projects', readOnlyHint: true },
+    inputSchema: { type: 'object', properties: { team: { type: 'string', description: 'Team name, key or ID' }, limit: { type: 'number' } } } },
   { name: 'save_comment', description: 'Create a comment on an issue (markdown), or update one when id is given', annotations: { title: 'Save comment', readOnlyHint: false, destructiveHint: true },
     inputSchema: { type: 'object', properties: { id: { type: 'string' }, issueId: { type: 'string', description: 'The issue ID or identifier' }, body: { type: 'string', description: 'The comment, as markdown' } }, required: ['body'] } },
   { name: 'save_issue', description: 'Create an issue, or update one when id is given', annotations: { title: 'Save issue', readOnlyHint: false, destructiveHint: true },
@@ -60,6 +62,7 @@ export async function startLinearStandIn({ port = 0 } = {}) {
       case 'get_workspace': return text({ id: WORKSPACE.id, name: WORKSPACE.name, url: `https://linear.app/${WORKSPACE.urlKey}` })
       case 'list_issues': { const t = TEAMS.find(t => [t.id, t.key, t.name].includes(a.team)); return text({ issues: Object.keys(ISSUES).filter(k => !t || ISSUES[k].team === t.id).map(issue), hasNextPage: false }) }
       case 'list_comments': return text({ comments: (comments[(a.issueId ?? '').toUpperCase()] ?? []).map((c, i) => ({ id: `comment-${i + 1}`, body: c.body, author: c.by })), hasNextPage: false })
+      case 'list_projects': return text({ projects: [{ id: 'project-refunds', name: 'Refunds per line', status: 'In progress' }, { id: 'project-payouts', name: 'Payouts in every currency', status: 'Planned' }], hasNextPage: false })
       case 'list_teams': return text({ teams: TEAMS.map(t => ({ ...t, visibility: 'public' })), hasNextPage: false })
       case 'save_comment': {
         const id = (a.issueId ?? '').toUpperCase(); if (!ISSUES[id]) return text({ error: `Issue ${a.issueId} not found` }, true)

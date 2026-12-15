@@ -27,6 +27,10 @@ public sealed record ToolsWorld(TeamAgentWorld W, FakeLinear Linear, long Connec
     public Task<HttpResponseMessage> AddTool(Person who, string key) =>
         who.Http.PostAsJsonAsync($"/api/projects/{W.ProjectId}/tools", new { connectionId = ConnectionId, resource = TeamId(key) });
 
+    /// <summary><paramref name="who"/> gives Checkout app the company's Linear account-wide: what names no team (its projects, documents …).</summary>
+    public Task<HttpResponseMessage> AddAccountWide(Person who) =>
+        who.Http.PostAsJsonAsync($"/api/projects/{W.ProjectId}/tools", new { connectionId = ConnectionId, resource = Resource.AccountWideId });
+
     /// <summary><paramref name="who"/> turns "Agents may write" on or off for the team with <paramref name="key"/>.</summary>
     public Task<HttpResponseMessage> AgentsMayWrite(Person who, string key, bool on) =>
         who.Http.PutAsJsonAsync($"/api/projects/{W.ProjectId}/tools/{ConnectionId}/{TeamId(key)}/writes", new { writes = on });

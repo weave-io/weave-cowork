@@ -187,3 +187,6 @@ See `mockups/cowork/connection-packages-decisions.html` for the options, costs a
 - 2026-12-14 · prototype · design, prototype and decisions page; planned change `proposals/connection-packages.c4`,
   board `docs/architecture/event-model/connection-packages.html`.
 - 2026-12-15 · agreed · every recommendation; the words settled in AGENTS.md.
+- 2026-12-15 · agreed · slice 1 built, but lookups: Linear is a connection package that ships with CoWork (#161), an admin installs
+  and removes packages in Connections → Packages (#163), and each tool connection has an account-wide resource a lead grants. Lookups
+  (and a package over several MCP servers) wait on the two Google facts, which need a Google account nobody has given this build yet.

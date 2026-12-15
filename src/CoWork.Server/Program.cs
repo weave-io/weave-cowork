@@ -199,6 +199,10 @@ if (migrated.Any(m => m.EndsWith("005_views.sql")) && db.Open().Using(c => c.Exe
 if (migrated.Any(m => m.EndsWith("020_mentions_that_cant_reach.sql")) && db.Open().Using(c => c.ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type IN ('WorkRefused', 'MentionUnreachable')") > 0))
     app.Services.GetRequiredService<IEventStore>().Append(new[] { new NewEvent("server", "RequestsBaselineSet", new { }) });
 
+// a server that had projects with tools before account-wide existed: each gets its connections' account-wide resource, read, once
+if (migrated.Any(m => m.EndsWith("039_account_wide.sql")))
+    ProjectTools.GiveAccountWideToProjectsWithTools(app.Services.GetRequiredService<IEventStore>(), app.Services.GetRequiredService<ConnectionKinds>());
+
 // Start server (Hosting): the server says when it starts on a version it hasn't run before
 Hosting.StartServer(app.Services.GetRequiredService<IEventStore>(), app.Services.GetRequiredService<CoWork.Contracts.BuildVersion>());
 

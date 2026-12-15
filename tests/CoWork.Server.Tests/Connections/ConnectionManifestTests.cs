@@ -89,4 +89,21 @@ public class ConnectionManifestTests
         Assert.Equal(("http://127.0.0.1:5999/oauth/authorize", "http://127.0.0.1:5999/oauth/token", "http://127.0.0.1:5999/mcp"),
             (ledger.OAuth.Authorize, ledger.OAuth.Token, ledger.Mcp[0].Url));
     }
+
+    [Fact]
+    public void ReadShipped_TheLinearPackage_DeclaresWhatItsAccountWideResourceStandsFor()
+    {
+        var linear = ConnectionPackages.ReadShipped().Single(p => p.Id == "linear");
+
+        Assert.Equal("projects, documents, initiatives, people and notifications: what names no team", linear.Resource.AccountWide);
+    }
+
+    [Fact]
+    public void Read_APackageWhoseAccountWideSaysNothing_SaysWhatItShouldSay()
+    {
+        var manifest = ALedgerPackage();
+        manifest["resources"]!["accountWide"] = new JsonObject();
+
+        Assert.Contains(Problems(manifest), p => p.StartsWith("\"resources.accountWide.says\""));
+    }
 }

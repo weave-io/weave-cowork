@@ -109,6 +109,7 @@ public sealed class FakeLinear : IAsyncDisposable
         Tool("list_projects", "List projects in the workspace", true, "team"),
         Tool("save_comment", "Create or update a comment", false, "id", "issueId", "body"),
         Tool("save_issue", "Create or update an issue", false, "id", "title", "team", "description", "state"),
+        Tool("save_project", "Create or update a project", false, "id", "name", "description"),
     ];
 
     static readonly Dictionary<string, (string Team, string Title)> Issues = new()
@@ -147,6 +148,7 @@ public sealed class FakeLinear : IAsyncDisposable
             case "save_comment":
                 Comments.AddOrUpdate(A("issueId") ?? "", _ => [A("body") ?? ""], (_, l) => { l.Add(A("body") ?? ""); return l; });
                 return Text(new JsonObject { ["id"] = "comment-" + Comments.Values.Sum(l => l.Count), ["body"] = A("body") });
+            case "save_project": return Text(new JsonObject { ["id"] = "project-new", ["name"] = A("name") });
             case "save_issue": return Text(new JsonObject { ["id"] = "LUM-143", ["uuid"] = "uuid-lum-143", ["title"] = A("title"), ["team"] = "Checkout", ["teamId"] = "team-checkout" });
             default: return Text(new JsonObject { ["error"] = "Unknown tool" }, true);
         }

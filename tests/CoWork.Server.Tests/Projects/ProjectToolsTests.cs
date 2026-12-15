@@ -107,7 +107,8 @@ public class ProjectToolsTests
         await using var w = await ToolsWorld.ResearcherWithLumenLabsOnLinear();
         (await w.AddTool(w.W.Alex, "LUM")).EnsureSuccessStatusCode();
 
-        var tools = (await w.Available(w.W.Alex)).GetProperty("tools").EnumerateArray().Select(t => (t.GetProperty("key").GetString(), t.GetProperty("inProject").GetBoolean())).ToList();
+        var tools = (await w.Available(w.W.Alex)).GetProperty("tools").EnumerateArray().Where(t => !t.GetProperty("accountWide").GetBoolean())
+            .Select(t => (t.GetProperty("key").GetString(), t.GetProperty("inProject").GetBoolean())).ToList();
 
         Assert.Equal([("LUM", true), ("GRO", false), ("PAY", false)], tools.OrderBy(t => t.Item2 ? 0 : 1).ThenBy(t => t.Item1));
     }

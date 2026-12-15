@@ -35,7 +35,8 @@
         { "fields": ["id"], "pattern": "^([A-Z][A-Z0-9_]{0,9})-\\d{1,9}$" }
       ],
       "inText": "\\b([A-Z][A-Z0-9_]{0,9})-\\d{1,9}\\b"
-    }
+    },
+    "accountWide": { "says": "projects, documents, initiatives, people and notifications: what names no team" }
   },
   "writes": { "from": "readOnlyHint", "unknown": "write" },
   "whoAsked": {

@@ -119,6 +119,28 @@ try {
   }
   expect(sql("select count(*) from events where data like '%lin_oauth_%' or data like '%lin_refresh_%' or data like '%lin-secret-%'")[0][0] === 0, 'no Linear token or secret in any event')
 
+  // --- account-wide: what names no team. Listing Linear's projects names no team, so it asks for Linear account-wide; Rosa allows it for this
+  // task, and the call goes through. Then Alex, a lead, gives Checkout app Linear account-wide from the picker: read, and writes there always ask ---
+  await say('@builder now list the projects in Linear with the list_projects tool, passing no team, and tell me their names in one sentence.')
+  await until('an ask for account-wide', () => events('AccessRequested', "json_extract(data,'$.resource')='account-wide'") > 0, LONG)
+  await r.waitForSelector(`${panel} [data-testid=access-ask][data-status=pending] [data-answer=task]`, { timeout: LONG })
+  const wide = clean(await r.textContent(`${panel} [data-testid=access-ask][data-status=pending]`))
+  expect(wide.includes('builder wants to list projects in Linear') && wide.includes('what names no team in Linear'), `the ask for account-wide: "${wide.slice(0, 200)}"`)
+  await r.evaluate(() => document.querySelectorAll('.thin-scrollbar').forEach(el => { el.scrollTop = el.scrollHeight }))
+  await snap(r, 'tool-ask-account-wide')
+  await r.click(`${panel} [data-testid=access-ask][data-status=pending] [data-answer=task]`)
+  await until('builder to list the projects', () => events('OutsideToolCalled', "json_extract(data,'$.tool')='list_projects' and json_extract(data,'$.outcome')='done' and json_extract(data,'$.resources[0].id')='account-wide'") > 0, LONG)
+  ok('Rosa allowed it for this task, and builder listed Linear\'s projects through account-wide: OutsideToolCalled list_projects, done')
+  await a.goto(`${w.BASE}/p/${projectId}`); await a.waitForSelector('[data-testid=project-tools]')
+  await a.click('[data-testid=add-tool]'); await a.waitForSelector('[data-testid=tool-picker] [data-testid=pick-tool-account-wide]')
+  await a.locator('[data-testid=tool-picker]').scrollIntoViewIfNeeded(); await snap(a, 'project-tools-pick-account-wide')
+  await a.click('[data-testid=pick-tool-account-wide]')
+  await a.waitForSelector('[data-tool="linear:account-wide"] [data-testid=writes-always-ask]')
+  expect(events('ProjectToolAdded', "json_extract(data,'$.resource')='account-wide' and json_extract(data,'$.writes')=0") === 1 &&
+    await a.locator('[data-tool="linear:account-wide"] [data-testid=agents-may-write]').count() === 0,
+    'Alex gave Checkout app Linear account-wide: ProjectToolAdded, read; "Writes always ask", and no switch')
+  await a.locator('[data-testid=project-tools]').scrollIntoViewIfNeeded(); await snap(a, 'project-tools-account-wide')
+
   // --- Rosa says it's done; builder resolves the thread, and the access ends ---
   await say('@builder thanks, that is all: resolve the thread.')
   await until('the access to end with the task', () => events('AccessEnded') > 0, LONG)
