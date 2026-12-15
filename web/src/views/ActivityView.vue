@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { refusalLine } from '../automations'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Bell, Menu, Check } from 'lucide-vue-next'
+import { Bell, Menu, Check, Zap } from 'lucide-vue-next'
 import { get, post as postApi } from '../api'
 import { dueLabel, presets, reminderDone, moveReminder, dropScheduled, type ScheduledMessage } from '../later'
-import { store, memberById, loadUnread, channelLabel } from '../store'
+import { store, memberById, loadUnread, channelLabel, authorById } from '../store'
 import { isPhone, navOpen } from '../layout'
 import type { FixRequest } from '../refusals'
 import type { Reaction } from '../types'
@@ -25,6 +26,8 @@ interface Reply { threadId: number; channelId: number; channelName: string; thre
 interface Reacted { postId: number; channelId: number; threadId: number | null; channelName: string; excerpt: string; at: number; reactions: Reaction[] }
 interface Due { id: string; postId: number; channelId: number; channelName: string; threadId: number | null; authorId: number; excerpt: string; dueAt: number; setBy: number; note: string | null }
 interface Waiting { id: number; postId: number; channelId: number; channelName: string; agentId: number; asked: string; at: number }
+/** An automation's run that failed this week (Automations): one line for who answered for it and the project's leads. */
+interface FailedRun { automationId: number; n: number; projectId: number; name: string; at: number; forName: string | null; step: { k: number; agent: string | null } | null; why: string | null }
 type Filter = 'all' | 'needs' | 'mentions' | 'replies' | 'reactions'
 
 const router = useRouter()
@@ -32,12 +35,13 @@ const filter = ref<Filter>('all')
 const due = ref<Due[]>([]), dueDone = ref<Record<string, string>>({}), notSent = ref<ScheduledMessage[]>([])
 const mentions = ref<Mention[]>([]), requests = ref<FixRequest[]>([]), asks = ref<Ask[]>([]), replies = ref<Reply[]>([]), reacted = ref<Reacted[]>([]), waiting = ref<Waiting[]>([])
 const done = ref<{ request: FixRequest; text: string }[]>([])
+const failedRuns = ref<FailedRun[]>([])
 const answered = ref<Record<number, string>>({})
 const loaded = ref(false)
 async function load() {
-  const [m, r, a] = await Promise.all([get<Mention[]>('/mentions'), get<FixRequest[]>('/requests'), get<{ asks: Ask[]; replies: Reply[]; reactions: Reacted[]; waiting: Waiting[]; reminders: Due[]; notSent: ScheduledMessage[] }>('/activity')])
+  const [m, r, a] = await Promise.all([get<Mention[]>('/mentions'), get<FixRequest[]>('/requests'), get<{ asks: Ask[]; replies: Reply[]; reactions: Reacted[]; waiting: Waiting[]; reminders: Due[]; notSent: ScheduledMessage[]; failedRuns?: FailedRun[] }>('/activity')])
   mentions.value = m; requests.value = r.filter(x => !done.value.some(d => d.request.id === x.id))
-  asks.value = a.asks; due.value = a.reminders; notSent.value = a.notSent; replies.value = a.replies; reacted.value = a.reactions; waiting.value = a.waiting; loaded.value = true
+  asks.value = a.asks; due.value = a.reminders; notSent.value = a.notSent; replies.value = a.replies; reacted.value = a.reactions; waiting.value = a.waiting; failedRuns.value = a.failedRuns ?? []; loaded.value = true
 }
 onMounted(load)
 watch(() => [store.viewsVersion, store.unread.reminders], load)    // a reminder coming due is the clock, not an event: the count says so
@@ -46,8 +50,8 @@ const needsCount = computed(() => asks.value.filter(a => !answered.value[a.postI
 const counts = computed(() => ({ needs: needsCount.value, mentions: mentions.value.filter(m => m.unread).length, replies: replies.value.length, reactions: 0 }))
 const show = (f: Filter) => filter.value === 'all' || filter.value === f
 const empty = computed(() => loaded.value && (
-  filter.value === 'all' ? !asks.value.length && !due.value.length && !notSent.value.length && !requests.value.length && !done.value.length && !waiting.value.length && !mentions.value.length && !replies.value.length && !reacted.value.length
-  : filter.value === 'needs' ? !asks.value.length && !due.value.length && !notSent.value.length && !requests.value.length && !done.value.length && !waiting.value.length
+  filter.value === 'all' ? !asks.value.length && !due.value.length && !notSent.value.length && !requests.value.length && !done.value.length && !waiting.value.length && !failedRuns.value.length && !mentions.value.length && !replies.value.length && !reacted.value.length
+  : filter.value === 'needs' ? !asks.value.length && !due.value.length && !notSent.value.length && !requests.value.length && !done.value.length && !waiting.value.length && !failedRuns.value.length
   : filter.value === 'mentions' ? !mentions.value.length : filter.value === 'replies' ? !replies.value.length : !reacted.value.length))
 const emptyText = computed(() => ({ all: 'Asks, requests, mentions, replies in your threads and reactions to your posts show here.', needs: 'Asks you answer and requests only you can do show here.',
   mentions: 'When someone writes @you, it shows here.', replies: 'Replies in threads you started or wrote in show here.', reactions: 'Reactions to your posts show here.' }[filter.value]))
@@ -111,7 +115,7 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
           <div v-for="d in due" :key="d.id" class="mb-2 grid gap-1.5 rounded-card border border-border px-3 py-2.5" data-testid="activity-reminder">
             <div class="flex flex-wrap items-center gap-1.5 text-[13px]">
               <span class="rounded-[4px] px-1.5 text-[11px] leading-[18px] font-semibold text-complete-text" style="background: color-mix(in srgb, var(--complete) 14%, transparent)">Reminder</span>
-              <MemberAvatar :member="memberById(d.authorId)" size="xs" /><b class="shrink-0 font-semibold whitespace-nowrap">{{ memberById(d.authorId)?.displayName }}</b>
+              <MemberAvatar :member="authorById(d.authorId)" size="xs" /><b class="shrink-0 font-semibold whitespace-nowrap">{{ authorById(d.authorId)?.displayName }}</b>
               <span class="min-w-0 truncate text-muted">in {{ channelLabel(d.channelId, d.channelName) }} · due {{ dueLabel(d.dueAt, new Date()) }}{{ d.setBy !== store.meId ? ` · set by ${memberById(d.setBy)?.displayName ?? 'an agent'}` : '' }}</span>
             </div>
             <div v-if="d.note" class="text-[13.5px]">{{ d.note }}</div>
@@ -142,6 +146,16 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
           </div>
         </section>
 
+        <!-- Automations: a run that failed this week, one line each, for who answered for it and the project's leads (a view, not a post) -->
+        <section v-if="show('needs') && failedRuns.length" data-testid="failed-runs">
+          <h3 class="m-0 px-1 pt-2 pb-1.5 text-[12.5px] font-medium text-muted">Automations</h3>
+          <button v-for="f in failedRuns" :key="`${f.automationId}-${f.n}`" type="button" class="flex w-full items-center gap-2.5 rounded-btn border-0 bg-transparent px-1 py-2 text-left text-text hover:bg-text/5" data-testid="failed-run" @click="router.push(`/p/${f.projectId}/automations/${f.automationId}/runs/${f.n}`)">
+            <span class="grid size-[26px] shrink-0 place-items-center rounded-btn bg-accent text-white"><Zap :size="13" aria-hidden="true" /></span>
+            <span class="min-w-0 flex-1 truncate text-[13.5px]"><b class="font-medium">{{ f.name }}</b> <span class="text-error-text">run {{ f.n }} failed</span><span class="text-muted"> · step {{ f.step?.k ?? '?' }}: {{ refusalLine(f.why, f.step?.agent ?? null) }}</span></span>
+            <span class="shrink-0 text-xs text-muted"><RelativeTime :at="f.at" compact /></span>
+          </button>
+        </section>
+
         <!-- waiting on others: an agent didn't take your mention, and whoever can fix it has been asked -->
         <section v-if="show('needs') && waiting.length" data-testid="waiting-on-others">
           <h3 class="m-0 px-1 pt-2 pb-1.5 text-[12.5px] font-medium text-muted">Waiting on others</h3>
@@ -157,9 +171,9 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
           <li v-for="m in mentions" :key="m.postId">
             <button type="button" class="flex w-full items-start gap-2.5 rounded-btn border-0 bg-transparent px-1 py-2 text-left text-text transition-colors hover:bg-text/5" :data-unread="m.unread" data-testid="mention" @click="go(m)">
               <i class="mt-2 size-2 shrink-0 rounded-full" :class="m.unread ? 'bg-accent' : 'bg-transparent'" :aria-label="m.unread ? 'Unread' : undefined" />
-              <MemberAvatar :member="memberById(m.authorId)" size="sm" />
+              <MemberAvatar :member="authorById(m.authorId)" size="sm" />
               <span class="min-w-0 flex-1">
-                <span class="flex items-center gap-1.5 text-[13px]"><b class="shrink-0 font-semibold whitespace-nowrap">{{ memberById(m.authorId)?.displayName }}</b><AgentBadge v-if="memberById(m.authorId)?.kind === 'agent'" />
+                <span class="flex items-center gap-1.5 text-[13px]"><b class="shrink-0 font-semibold whitespace-nowrap">{{ authorById(m.authorId)?.displayName }}</b><AgentBadge v-if="authorById(m.authorId)?.kind === 'agent'" />
                   <span class="truncate text-muted">mentioned you in {{ channelLabel(m.channelId, m.channelName) }}{{ m.threadId ? ' · thread' : '' }}</span><span class="ml-auto shrink-0 text-xs text-muted"><RelativeTime :at="m.at" compact /></span></span>
                 <span class="mt-0.5 block text-[13.5px] break-words" :class="m.unread ? 'text-text' : 'text-muted'">{{ m.excerpt }}</span>
               </span>
@@ -171,9 +185,9 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
           <li v-for="r in replies" :key="r.threadId">
             <button type="button" class="flex w-full items-start gap-2.5 rounded-btn border-0 bg-transparent px-1 py-2 text-left text-text transition-colors hover:bg-text/5" data-testid="activity-reply" @click="go(r)">
               <i class="mt-2 size-2 shrink-0 rounded-full bg-accent" aria-label="Unread" />
-              <MemberAvatar :member="memberById(r.authorId)" size="sm" />
+              <MemberAvatar :member="authorById(r.authorId)" size="sm" />
               <span class="min-w-0 flex-1">
-                <span class="flex items-center gap-1.5 text-[13px]"><b class="shrink-0 font-semibold whitespace-nowrap">{{ memberById(r.authorId)?.displayName }}</b><AgentBadge v-if="memberById(r.authorId)?.kind === 'agent'" />
+                <span class="flex items-center gap-1.5 text-[13px]"><b class="shrink-0 font-semibold whitespace-nowrap">{{ authorById(r.authorId)?.displayName }}</b><AgentBadge v-if="authorById(r.authorId)?.kind === 'agent'" />
                   <span class="truncate text-muted">replied in {{ r.threadTitle ?? 'a thread' }}</span><span v-if="r.unread > 1" class="shrink-0 rounded-full bg-text/8 px-1.5 text-[11px] text-muted">{{ r.unread }} new</span><span class="ml-auto shrink-0 text-xs text-muted"><RelativeTime :at="r.at" compact /></span></span>
                 <span class="mt-0.5 block text-[13.5px] break-words">{{ r.excerpt }}</span>
               </span>

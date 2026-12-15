@@ -138,7 +138,8 @@ builder.Services.AddSingleton<ServiceTokens>();
 builder.Services.AddSingleton<Services>();
 builder.Services.AddSingleton<SendWhatsDue>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SendWhatsDue>());
-// Automations: work that starts without a mention
+// Automations: work that starts without a mention (its clock: the hourly limit, the grouping window, how long runs are kept)
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<Automations>();
 builder.Services.AddSingleton<AutomationRuns>();
 builder.Services.AddHostedService<AutomationWork>();

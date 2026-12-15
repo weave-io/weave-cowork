@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Zap } from 'lucide-vue-next'
+import { Zap, MessagesSquare } from 'lucide-vue-next'
 import { runLine, type AutomationPostMeta } from '../automations'
 import AutomationBadge from './AutomationBadge.vue'
 import { Check, X, FileText, Pencil, Search, Terminal, Wrench, Globe, Trash2, Brain, MessageSquare, ShieldQuestion, Link2, ListChecks, SmilePlus } from 'lucide-vue-next'
@@ -116,6 +116,8 @@ async function react(emoji: string) {
 // an automation's instruction (Automations): the line that says which automation gave the work to which agent, for whom, then the instruction
 const automation = computed(() => (author.value?.kind === 'automation' ? meta.value.automation : null) as AutomationPostMeta | null)
 const automationAgent = computed(() => automation.value?.agentId != null ? memberById(automation.value.agentId)?.handle ?? null : null)
+const grouped = computed(() => automation.value?.grouped ?? null)
+const groupedBy = computed(() => grouped.value?.authorId != null ? authorById(grouped.value.authorId)?.displayName ?? 'Someone' : 'Someone')
 const automationRoute = computed(() => automation.value ? `/p/${store.automations.find(a => a.id === automation.value!.id)?.projectId ?? 0}/automations/${automation.value.id}` : '')
 // an agent this person mentioned here didn't take it: the line only they see, under the post
 const lines = computed(() => store.privateLines.filter(l => l.postId === props.post.id))
@@ -205,11 +207,20 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
     <Button v-if="canRaise" size="sm" variant="outline" class="ml-1.5 h-6 px-2 text-xs not-italic" data-testid="raise-cap" @click="raise">Raise this thread's cap</Button></div>
 
   <!-- an automation's instruction: which automation gave the work to which agent, whose it is, the run and where asks go; then what it said -->
+  <!-- a post that joined this thread's run (the same commit within the window): one line, no prompt to show -->
+  <div v-else-if="automation && grouped" class="my-1.5 ml-[54px] mr-2 max-w-[640px]" :data-post="post.id" data-testid="automation-grouped">
+    <div class="automation-line">
+      <MessagesSquare :size="14" class="shrink-0 text-accent-text" aria-hidden="true" />
+      <span class="min-w-0">{{ groupedBy }} posted again at {{ formatTime(grouped.at) }}, and it was <b class="font-medium text-text">added to this thread</b>:
+        {{ grouped.key?.startsWith('author:') ? 'the same author' : `the same commit ${grouped.key ?? ''}` }} within {{ grouped.window }} min ·
+        <RouterLink :to="`${automationRoute}/runs/${automation.n}`" class="text-accent-text hover:underline">run {{ automation.n }}, grouped</RouterLink></span>
+    </div>
+  </div>
   <div v-else-if="automation" class="my-1.5 ml-[54px] mr-2 max-w-[640px]" :data-post="post.id" data-testid="automation-line">
     <div class="automation-line">
       <Zap :size="14" class="shrink-0 text-accent-text" aria-hidden="true" />
       <span class="min-w-0"><RouterLink :to="automationRoute" class="font-medium text-text hover:underline" data-testid="automation-line-name">{{ automation.name }}</RouterLink> gave this to <b class="font-medium text-text">{{ automationAgent ?? 'an agent' }}</b>
-        · <span data-testid="automation-line-run">{{ runLine(automation, automationAgent) }}</span></span>
+        · <RouterLink :to="`${automationRoute}/runs/${automation.n}`" class="text-muted hover:underline" data-testid="automation-line-run">{{ runLine(automation, automationAgent) }}</RouterLink></span>
     </div>
     <div class="mt-1 ml-[18px] text-[13px] whitespace-pre-wrap text-text/90" data-testid="automation-instruction">{{ post.body }}</div>
   </div>

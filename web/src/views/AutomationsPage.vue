@@ -12,11 +12,13 @@ import { Switch } from '@/components/ui/switch'
 import { Spinner } from '@/components/ui/spinner'
 import { ErrorNote } from '@/components/ui/error-note'
 import AutomationBuilder from '../components/automations/AutomationBuilder.vue'
+import AutomationRuns from '../components/automations/AutomationRuns.vue'
+import AutomationRun from '../components/automations/AutomationRun.vue'
 
 // A project's automations (Automations): work that starts without a mention. Everyone in the project sees each one, in one sentence, and its
 // runs; only the project's leads add, change and turn them on (decided 15 December 2026). /p/:id/automations is the list, …/new and …/:aid the
 // builder.
-const props = defineProps<{ projectId: number; automation: string | null }>()
+const props = defineProps<{ projectId: number; automation: string | null; runs?: boolean; run?: number | null }>()
 const router = useRouter()
 const project = computed(() => store.projects.find(p => p.id === props.projectId) ?? null)
 const list = ref<{ canManage: boolean; leads: string[]; automations: AutomationView[] } | null>(null)
@@ -46,7 +48,9 @@ const lastLine = (a: AutomationView) => [a.runsThisWeek === 1 ? '1 run this week
 
 <template>
   <section class="flex min-h-0 min-w-0 flex-col" aria-label="Automations" data-testid="automations-page">
-    <AutomationBuilder v-if="automation != null" :project-id="projectId" :automation-id="automation === 'new' ? null : Number(automation)" />
+    <AutomationRun v-if="automation != null && automation !== 'new' && run != null" :project-id="projectId" :automation-id="Number(automation)" :n="run" />
+    <AutomationRuns v-else-if="automation != null && automation !== 'new' && runs" :project-id="projectId" :automation-id="Number(automation)" />
+    <AutomationBuilder v-else-if="automation != null" :project-id="projectId" :automation-id="automation === 'new' ? null : Number(automation)" />
     <template v-else>
       <header class="flex h-[52px] shrink-0 items-center gap-2 border-b border-border px-3 sm:px-4">
         <Button v-if="isPhone" variant="toolbar-icon" size="toolbar-lg" aria-label="Open menu" @click="navOpen = true"><Menu :size="18" /></Button>
@@ -78,7 +82,7 @@ const lastLine = (a: AutomationView) => [a.runsThisWeek === 1 ? '1 run this week
                   <div class="text-[13px] text-muted" data-testid="automation-sentence">{{ sentence(a) }}</div>
                   <div v-if="a.failedRuns" class="mt-0.5 flex items-center gap-1 text-[12.5px] text-idle-text" data-testid="automation-failed"><TriangleAlert :size="13" aria-hidden="true" />{{ a.failedRuns === 1 ? '1 failed run' : `${a.failedRuns} failed runs` }} this week</div>
                 </div>
-                <div class="shrink-0 text-right text-[12px] text-muted max-sm:hidden"><div>{{ lastLine(a) }}</div><div>by {{ a.madeByName }}</div></div>
+                <div class="shrink-0 text-right text-[12px] text-muted max-sm:hidden"><RouterLink :to="`/p/${projectId}/automations/${a.id}/runs`" class="block text-muted hover:text-text" data-testid="automation-runs-link">{{ lastLine(a) }}</RouterLink><div>by {{ a.madeByName }}</div></div>
                 <Switch v-if="list.canManage" :model-value="a.state === 'on'" :aria-label="`${a.name} is ${a.state}`" data-testid="automation-toggle" class="shrink-0 self-center" @update:model-value="toggle(a, $event)" />
               </div>
             </div>

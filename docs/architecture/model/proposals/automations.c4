@@ -81,8 +81,6 @@ diff automations 'Automations: work that starts without a mention' {
     cowork.events.inlineProjections -> cowork.automations.toDo 'ReactionAdded, ThreadResolved, FormFilledIn, ScheduleDue, WebhookReceived'
     cowork.automations.automationsApi -> cowork.automations.automationList 'Draft, Pause'
     cowork.automations.automationList -> cowork.events 'AutomationDrafted, AutomationPaused'
-    cowork.automations.startRun -> cowork.automations.runStates 'the open run for the key'
-    cowork.automations.runs -> cowork.events 'RunGrouped, RunSkipped'
     cowork.events.inlineProjections -> cowork.automations.runStates 'the tasks, approvals and webhooks runs wait on'
 
     // Steps are other contexts' commands

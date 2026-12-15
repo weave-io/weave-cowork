@@ -39,4 +39,20 @@ public class TriggerTests
     [Fact]
     public void Matches_AnAutomationsPost_NeverDoes() =>
         Assert.False(AnythingIn(Deploys).Matches(Deploys, null, "failed", 30, "automation", causedByARun: false));
+
+    [Fact]
+    public void KeyOf_ByCommit_IsThePostsFirstCommitLikeWord() =>
+        Assert.Equal("7b41e0d", (FailedDeploysByCi() with { GroupBy = "commit" }).KeyOf("Deploy of checkout-app 7b41e0d to production failed (run 8813)", CheckoutAppCi));
+
+    [Fact]
+    public void KeyOf_ByCommit_PassesOverAWordOfHexLettersOnly() =>
+        Assert.Null((FailedDeploysByCi() with { GroupBy = "commit" }).KeyOf("The deploy was defaced and failed", CheckoutAppCi));
+
+    [Fact]
+    public void KeyOf_ByAuthor_IsTheAuthor() =>
+        Assert.Equal("author:20", (FailedDeploysByCi() with { GroupBy = "author" }).KeyOf("failed", CheckoutAppCi));
+
+    [Fact]
+    public void KeyOf_WithoutGrouping_IsNone() =>
+        Assert.Null(FailedDeploysByCi().KeyOf("Deploy of 7b41e0d failed", CheckoutAppCi));
 }

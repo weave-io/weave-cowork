@@ -105,7 +105,9 @@ public static partial class Api
             return Results.Ok(new { asks = Activity.AsksFor(c, me, now), replies = Activity.RepliesFor(c, me), reactions = Activity.ReactionsFor(c, me), waiting = Activity.WaitingOnOthers(c, me),
                 reminders = Later.Reminders(c, me).Where(r => r.DueAt <= now).Select(r => Later.Shown(c, r, now)),
                 // a scheduled message that couldn't be sent, until its author dismisses it (decision 10)
-                notSent = SendWhatsDue.For(c, me).Where(s => s.State == "not-sent") });
+                notSent = SendWhatsDue.For(c, me).Where(s => s.State == "not-sent"),
+                // an automation's run that failed this week, for who answers for it and the project's leads (Automations: a view, not a post)
+                failedRuns = AutomationsApi.FailedRunsFor(c, me, now) });
         });
         authed.MapGet("/requests", async (HttpContext ctx, Db db, ProjectionRunner runner) =>
         {

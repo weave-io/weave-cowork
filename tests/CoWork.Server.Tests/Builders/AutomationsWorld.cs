@@ -13,10 +13,15 @@ public sealed record AutomationsWorld(TestApp App, FakeCiIssuer Ci, Person Alex,
     long CheckoutAppCi, FakeRunner Fixer) : IAsyncDisposable
 {
     /// <param name="fixerTakesWorkFrom">fixer's grant in the project: "members", or "owner" (Alex only).</param>
-    public static async Task<AutomationsWorld> CheckoutApp(string fixerTakesWorkFrom = "members")
+    /// <param name="clock">The automations' clock, when a test moves time on.</param>
+    public static async Task<AutomationsWorld> CheckoutApp(string fixerTakesWorkFrom = "members", MovableClock? clock = null)
     {
         var ci = new FakeCiIssuer();
-        var app = new TestApp(services: s => s.AddHttpClient(ServiceTokens.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => ci));
+        var app = new TestApp(services: s =>
+        {
+            s.AddHttpClient(ServiceTokens.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => ci);
+            if (clock is not null) s.AddSingleton<TimeProvider>(clock);
+        });
         var alex = await app.Setup(); var rosa = await app.Join(alex, "rosa", "Rosa"); var sam = await app.Join(alex, "sam", "Sam"); var jo = await app.Join(alex, "jo", "Jo");
         var fixer = await FakeRunner.Enrol(app, alex, "fixer");
         await fixer.Connect();
@@ -40,10 +45,12 @@ public sealed record AutomationsWorld(TestApp App, FakeCiIssuer Ci, Person Alex,
 
     /// <summary>What Rosa enters in the builder for Triage failed deploys: when checkout-app CI posts in #deploys and it says "failed", and it
     /// isn't a reply, give the work to fixer; fixer's asks go to Rosa.</summary>
-    public object TriageFailedDeploys(string name = "Triage failed deploys", long? agent = null, long? channel = null, object? whoAnswers = null, object? author = null) => new
+    /// <param name="groupBy">Posts about the same "commit" (or by the same "author") within <paramref name="window"/> minutes go to the same thread.</param>
+    public object TriageFailedDeploys(string name = "Triage failed deploys", long? agent = null, long? channel = null, object? whoAnswers = null, object? author = null,
+        string? groupBy = null, int window = 30, int? runsAnHour = null) => new
     {
-        name,
-        trigger = new { kind = "post", channelId = channel ?? Deploys, author = author ?? new { kind = "service", id = CheckoutAppCi }, contains = "failed", notAReply = true },
+        name, runsAnHour,
+        trigger = new { kind = "post", channelId = channel ?? Deploys, author = author ?? new { kind = "service", id = CheckoutAppCi }, contains = "failed", notAReply = true, groupBy, windowMinutes = window },
         steps = new[] { new { kind = "giveWork", agentId = agent ?? Fixer.AgentId, instruction = "A deploy failed: {post.link}. Find the cause from its job log and propose the smallest fix. Ask before you push anything." } },
         whoAnswers = whoAnswers ?? new { kind = "person", personId = Rosa.Id },
     };
@@ -76,6 +83,14 @@ public sealed record AutomationsWorld(TestApp App, FakeCiIssuer Ci, Person Alex,
         await Wait.Until(() => App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM automation_runs WHERE automation_id=@automation AND state<>'running'", new { automation }) >= runs,
             $"{runs} run(s) of automation {automation} to end");
         return App.Services.GetRequiredService<IEventStore>().ReadAll(0, int.MaxValue).Where(e => e.StreamId.StartsWith($"run-{automation}-")).ToList();
+    }
+
+    /// <summary>Waits until the to-do is worked through (every item a run), and returns each run's state by number.</summary>
+    public async Task<Dictionary<long, string>> RunStates(long automation, int runs)
+    {
+        await Wait.Until(() => App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM automation_runs WHERE automation_id=@automation AND state<>'running'", new { automation }) >= runs
+            && App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM automation_todo") == 0, $"{runs} run(s) of automation {automation}");
+        return App.Sql().Query<(long N, string State)>("SELECT n, state FROM automation_runs WHERE automation_id=@automation ORDER BY n", new { automation }).ToDictionary(r => r.N, r => r.State);
     }
 
     public int RunCount(long automation) => App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM automation_runs WHERE automation_id=@automation", new { automation });

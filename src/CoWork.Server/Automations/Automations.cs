@@ -66,7 +66,7 @@ public sealed class Automations(Db db, IEventStore store)
             var version = (d.Scalar<int?>("SELECT version FROM automations WHERE member_id=@saved", new { saved }) ?? 0) + 1;
             return [new NewEvent(Stream(saved), "AutomationSaved", new
             {
-                automationId = saved, projectId, version, name, trigger = def!.Trigger, steps = def.Steps, whoAnswers = def.WhoAnswers,
+                automationId = saved, projectId, version, name, trigger = def!.Trigger, steps = def.Steps, whoAnswers = def.WhoAnswers, runsAnHour = def.RunsAnHour,
             }, by)];
         });
         return refused is not null ? new(409, refused) : new(200, null, saved);
@@ -105,6 +105,12 @@ public sealed class Automations(Db db, IEventStore store)
         if (author != "anyone" && t.Author?.Id is null) return (null, null, author == "person" ? "Pick whose posts it watches." : "Pick the service whose posts it watches.");
         var contains = string.IsNullOrWhiteSpace(t.Contains) ? null : t.Contains.Trim();
         if (contains is { Length: > MaxContains }) return (null, null, $"Those words are too long ({MaxContains} characters at most).");
+        var groupBy = string.IsNullOrWhiteSpace(t.GroupBy) || t.GroupBy == "none" ? null : t.GroupBy;
+        if (groupBy is not (null or "commit" or "author")) return (null, null, "Posts go to the same thread by their commit or their author.");
+        var window = t.WindowMinutes ?? Trigger.DefaultWindow;
+        if (window is < 1 or > 1440) return (null, null, "The window is 1 minute to 24 hours.");
+        var runsAnHour = b.RunsAnHour ?? AutomationDefinition.DefaultRunsAnHour;
+        if (runsAnHour is < 1 or > 100) return (null, null, "An automation runs 1 to 100 times an hour.");
         var steps = b.Steps ?? [];
         if (steps.Length == 0) return (null, null, "Add a step: what it does.");
         if (steps.Length > MaxSteps) return (null, null, $"An automation has {MaxSteps} steps at most.");
@@ -121,8 +127,8 @@ public sealed class Automations(Db db, IEventStore store)
         var who = b.WhoAnswers?.Kind ?? "person";
         if (who is not ("person" or "leads")) return (null, null, "Who answers is a person or the project's leads.");
         if (who == "person" && b.WhoAnswers?.PersonId is null) return (null, null, "Pick who answers its agents' asks.");
-        var def = new AutomationDefinition(new Trigger("post", channelId, author, author == "anyone" ? null : t.Author!.Id, contains, t.NotAReply == true),
-            parsed.ToArray(), new WhoAnswers(who, who == "person" ? b.WhoAnswers!.PersonId : null));
+        var def = new AutomationDefinition(new Trigger("post", channelId, author, author == "anyone" ? null : t.Author!.Id, contains, t.NotAReply == true, groupBy, window),
+            parsed.ToArray(), new WhoAnswers(who, who == "person" ? b.WhoAnswers!.PersonId : null), runsAnHour);
         return Unrunnable(projectId, def) is { } why ? (null, null, why) : (name, def, null);
     }
 

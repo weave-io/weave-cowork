@@ -52,22 +52,33 @@ public sealed class AutomationProjection : IInlineProjection
                 var on = x.Query<(long Id, string Definition)>("SELECT member_id, definition FROM automations WHERE channel_id=@channelId AND state='on'", new { channelId }).ToList();
                 if (on.Count == 0) break;
                 var authorKind = x.Scalar<string?>("SELECT kind FROM members WHERE id=@a", new { a = e.ActorId });
-                var causedByARun = e.Data.TryGetProperty("run", out var run) && run.ValueKind == JsonValueKind.String;
+                var run = e.Str("run");
+                var body = e.Str("body") ?? "";
                 foreach (var (id, json) in on)
-                    if (AutomationDefinition.Parse(json).Trigger.Matches(channelId, e.LongOrNull("threadId"), e.Str("body") ?? "", e.ActorId, authorKind, causedByARun))
-                        x.Execute("INSERT OR IGNORE INTO automation_todo(automation_id, post_id, position, channel_id, author_id) VALUES (@id,@post,@pos,@channelId,@a)",
-                            new { id, post = e.Long("postId"), pos = e.Position, channelId, a = e.ActorId });
+                {
+                    var trigger = AutomationDefinition.Parse(json).Trigger;
+                    if (!trigger.Fits(channelId, e.LongOrNull("threadId"), body, e.ActorId, authorKind)) continue;
+                    // the loop guard: a post a run made, or an automation's, never starts a run; its own say so (RunSkipped), others' are left out
+                    var own = e.ActorId == id || run?.StartsWith($"run-{id}-") == true;
+                    if (!own && (run is not null || authorKind == "automation")) continue;
+                    x.Execute("INSERT OR IGNORE INTO automation_todo(automation_id, post_id, position, channel_id, author_id, key, skip) VALUES (@id,@post,@pos,@channelId,@a,@key,@skip)",
+                        new { id, post = e.Long("postId"), pos = e.Position, channelId, a = e.ActorId, key = trigger.KeyOf(body, e.ActorId), skip = own ? AutomationRuns.OwnRun : null });
+                }
                 break;
             }
 
             // run states
             case "RunStarted":
+            case "RunGrouped":
+            case "RunSkipped":
             {
                 var (a, n) = (e.Long("automationId"), e.Long("n"));
                 x.Execute("DELETE FROM automation_todo WHERE automation_id=@a AND post_id=@post", new { a, post = e.LongOrNull("postId") });
-                x.Execute(@"INSERT INTO automation_runs(automation_id, n, version, state, post_id, thread_id, for_id, answers, started_at)
-                            VALUES (@a,@n,@version,'running',@post,@thread,@for,@answers,@at)",
-                    new { a, n, version = e.Long("version"), post = e.LongOrNull("postId"), thread = e.LongOrNull("threadId"), @for = e.LongOrNull("forId"), answers = e.Str("answers") ?? "person", at = e.OccurredAt });
+                var state = e.Type switch { "RunStarted" => "running", "RunGrouped" => "grouped", _ => "skipped" };
+                x.Execute(@"INSERT INTO automation_runs(automation_id, n, version, state, post_id, thread_id, for_id, answers, started_at, ended_at, why, key, joined)
+                            VALUES (@a,@n,@version,@state,@post,@thread,@for,@answers,@at,@ended,@why,@key,@joined)",
+                    new { a, n, version = e.Long("version"), state, post = e.LongOrNull("postId"), thread = e.LongOrNull("threadId"), @for = e.LongOrNull("forId"), answers = e.Str("answers") ?? "person",
+                        at = e.OccurredAt, ended = e.Type == "RunStarted" ? (long?)null : e.OccurredAt, why = e.Str("reason"), key = e.Str("key"), joined = e.LongOrNull("joined") });
                 x.Execute("UPDATE automations SET runs=MAX(runs, @n) WHERE member_id=@a", new { a, n });
                 break;
             }
@@ -91,7 +102,8 @@ public sealed class AutomationProjection : IInlineProjection
     static AutomationDefinition Definition(StoredEvent e) => new(
         e.Data.GetProperty("trigger").Deserialize<Trigger>(JsonOptions)!,
         e.Data.GetProperty("steps").Deserialize<Step[]>(JsonOptions)!,
-        e.Data.GetProperty("whoAnswers").Deserialize<WhoAnswers>(JsonOptions)!);
+        e.Data.GetProperty("whoAnswers").Deserialize<WhoAnswers>(JsonOptions)!,
+        e.Data.TryGetProperty("runsAnHour", out var limit) && limit.ValueKind == JsonValueKind.Number ? limit.GetInt32() : AutomationDefinition.DefaultRunsAnHour);
 
     static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 }

@@ -59,8 +59,11 @@ const ids = computed(() => parseChannelPath(route.path))
 const view = computed(() => ids.value.view)
 // /settings/<section>: Settings beside the rail, in place of the channel list (docs/build/settings.md); a project's settings are there too
 const settingsPlace = computed(() => parseSettingsPath(route.path))
-// /p/:id/automations a project's automations, /p/:id/automations/new a new one, /p/:id/automations/:aid one of them (Automations)
-const automationsPage = computed(() => { const m = /^\/p\/(\d+)\/automations(?:\/(new|\d+))?\/?$/.exec(route.path); return m ? { projectId: Number(m[1]), automation: m[2] ?? null } : null })
+// /p/:id/automations a project's automations, …/new a new one, …/:aid one of them, …/:aid/runs its runs, …/:aid/runs/:n one run (Automations)
+const automationsPage = computed(() => {
+  const m = /^\/p\/(\d+)\/automations(?:\/(new|\d+)(\/runs(?:\/(\d+))?)?)?\/?$/.exec(route.path)
+  return m ? { projectId: Number(m[1]), automation: m[2] ?? null, runs: !!m[3], run: m[4] ? Number(m[4]) : null } : null
+})
 // /artifacts/:id: an artifact on its own page ("Open full view" in the canvas)
 const artifactPage = computed(() => { const m = /^\/artifacts\/(\d+)\/?$/.exec(route.path); return m ? Number(m[1]) : null })
 const scroller = ref<HTMLElement | null>(null)
@@ -209,7 +212,7 @@ async function send(text: string, fileIds: string[] = []) {
         <SearchView v-else-if="searching" />
         <LaterView v-else-if="laterPage" />
         <ActivityView v-else-if="activityPage" />
-        <AutomationsPage v-else-if="automationsPage != null" :key="`${automationsPage.projectId}-${automationsPage.automation}`" :project-id="automationsPage.projectId" :automation="automationsPage.automation" class="min-h-0 min-w-0 flex-1" />
+        <AutomationsPage v-else-if="automationsPage != null" :key="`${automationsPage.projectId}-${automationsPage.automation}-${automationsPage.runs}-${automationsPage.run}`" :project-id="automationsPage.projectId" :automation="automationsPage.automation" :runs="automationsPage.runs" :run="automationsPage.run" class="min-h-0 min-w-0 flex-1" />
         <ArtifactPage v-else-if="artifactPage != null" :id="artifactPage" />
         <template v-else>
         <ThreadsView v-if="view === 'threads' && currentChannel" :key="'threads' + currentChannel.id" :channel-id="currentChannel.id" />
