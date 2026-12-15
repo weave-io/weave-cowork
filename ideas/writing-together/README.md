@@ -1,6 +1,6 @@
 # Writing together: documents with presence and follow
 
-**Status:** agreed · **Contexts:** Artifacts, Conversation, Connections, Agents · **Updated:** 2026-12-14
+**Status:** built (slice 1); slices 2 and 3 agreed · **Contexts:** Artifacts, Conversation, Connections, Agents · **Updated:** 2026-12-15
 
 **In one line:** a Document canvas kind that people and agents write in at the same time, with everyone's cursor in
 their colour and **follow** (your view goes where someone else's goes, across the thread's canvases), for documents
@@ -82,3 +82,7 @@ files; **3** Linear and GitHub issues; then shared state for canvas packages.
 
 - 2026-12-14 · prototype · prototype and decisions page written.
 - 2026-12-14 · agreed · the user took all eleven recommendations; planned change and board drawn.
+- 2026-12-15 · built (slice 1) · YDotNet 0.7 works on .NET 10 (tried first; typed attributes written through libyrs). Presence and follow on
+  every canvas (#199); shared state and the Document kind, new in CoWork and from an artifact's version, with who wrote what and named versions
+  (#204); agents' document tools and suggestions, checked live with OpenCode and a real model (#205). Slices 2 and 3 stay agreed; where a commit
+  from a document goes is still to be put to the user before slice 2.
