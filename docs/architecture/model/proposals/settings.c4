@@ -1,5 +1,6 @@
 // Agreed with the user on 15 December 2026 (every recommendation in ideas/settings/), built in slices
-// (docs/build/settings.md). A diff changes nothing until it is applied; each slice applies its part.
+// (docs/build/settings.md). A diff changes nothing until it is applied; each slice applies its part. Slice 1 (the Settings page)
+// applied the Settings part, cowork.web.settingsScreens, in cowork.c4.
 // The prototype is mockups/cowork/settings.html. Nothing here adds a command or an event: the guided New agent sends the
 // commands that exist today (add a pool, add a model provider, create a project, add an agent, enable it in a project).
 
@@ -19,13 +20,6 @@ diff settings 'Settings: one page to set up agents, projects, people and the ser
   '''
 
   add {
-    extend cowork.web {
-      settingsScreens = part 'Settings' {
-        #proposed
-        description '/settings/*: one page beside the rail with its own list of sections; Get started, the guided New agent, an agent’s page, where agents run, models, people, connections, the server (replaces components/modals/* for admins)'
-      }
-    }
-
     extend cowork.agents {
       agentProjects = part "An agent's projects" {
         #proposed

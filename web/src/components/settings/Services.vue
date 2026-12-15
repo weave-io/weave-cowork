@@ -2,10 +2,10 @@
 import { computed, onMounted, ref } from 'vue'
 import { ArrowLeft, Lock, MoreHorizontal, Pencil, Plus, Shield, Trash2 } from 'lucide-vue-next'
 import { get, post, put, del, ApiError } from '../../api'
-import { store, closeModal } from '../../store'
+import { store } from '../../store'
 import { confirmAction } from '@/components/ui/confirm'
 import { formatWhen } from '@/lib/format'
-import AppDialog from '../AppDialog.vue'
+import SettingsPage from './SettingsPage.vue'
 import Field from '../FormField.vue'
 import MemberAvatar from '../MemberAvatar.vue'
 import { Button } from '@/components/ui/button'
@@ -17,7 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { shortRef } from '../../services'
 import type { ServiceAuthor } from '../../types'
 
-// Server settings › Services (admins): callers that are neither people nor agents, such as checkout-app CI. Each one trusts tokens from an
+// Settings › Services (admins): callers that are neither people nor agents, such as checkout-app CI. Each one trusts tokens from an
 // OIDC issuer whose claims match, and may post in the channels named here, and nothing else. Its job signs in with its own short-lived token,
 // so nothing is stored for it. Recent sign-ins are its posts and the tokens it refused (never the token). Everyone else reads the services
 // that may post in channels they can see, and nothing more: no changing them, no Recent sign-ins (a refusal names repositories and refs).
@@ -92,7 +92,7 @@ const description = computed(() => step.value === 'list'
   : 'Trust tokens from one issuer whose claims match, and say where its posts may go.')
 </script>
 <template>
-  <AppDialog :title="title" :description="description" wide @close="closeModal">
+  <SettingsPage :title="title" :description="description">
     <Spinner v-if="!d && !error" />
     <template v-if="d && step === 'list'">
       <div class="mb-2 flex items-center gap-2">
@@ -166,7 +166,7 @@ const description = computed(() => step.value === 'list'
       <Button variant="outline" class="mr-auto" @click="step = 'list'; error = ''"><ArrowLeft :size="14" />Back</Button>
       <Button data-testid="save-service" :disabled="busy || !form.name.trim() || !form.channelIds.length" @click="save">{{ editing == null ? 'Add service' : 'Save' }}</Button>
     </template>
-  </AppDialog>
+  </SettingsPage>
 </template>
 <style scoped>
 .secbox { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 12px 14px; margin-bottom: 12px; background: var(--panel-bg); }

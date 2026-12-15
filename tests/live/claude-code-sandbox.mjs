@@ -8,7 +8,7 @@
 // Build the image first (deploy/sandbox/build.sh --claude-code). ANTHROPIC_COMPATIBLE_URL (default
 // http://127.0.0.1:8317) and ANTHROPIC_COMPATIBLE_KEY (never printed); MODEL (default claude-haiku-4-5-20251001). Screenshots go to
 // docs/screens/model-providers/ (SHOTS_DIR moves them).
-import { launch, person, expect, ok, setUp, ssoJoin, setModels, SSO_ENV } from './lib.mjs'
+import { launch, person, expect, ok, setUp, ssoJoin, setModels, SSO_ENV, openSettings } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -79,7 +79,7 @@ try {
   await r.goto(`${BASE}/invite/${code}`); await ssoJoin(r, 'rosa', 'Rosa Delgado'); await r.waitForSelector('[data-channel=general]')
   const rosa = sql("select id from members where handle='rosa'")[0][0]
 
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-where]'); await a.click('[data-testid=add-pool]')
+  await openSettings(a, 'where-agents-run'); await a.click('[data-testid=add-pool]')
   const command = (await a.textContent('[data-testid=pool-command]')).replace(/\s+/g, ' ').trim()
   startPool([...command.split(' ').slice(1), '--host', 'build-02'])
   await a.waitForSelector('[data-testid=pool-connected]', { timeout: 30000 })
@@ -89,7 +89,7 @@ try {
 
   // the one provider set before there were several: OpenAI's chat API only (invented, never called)
   await setModels(a, { kind: 'openai-compatible', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-or-v1-invented-0000a21c' })
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
+  await openSettings(a, 'models')
   await a.click('[data-testid=add-model-provider]')
   await a.click('[data-kind=anthropic-compatible]')
   await a.fill('[name=providerName]', 'Own proxy'); await a.fill('[name=providerUrl]', PROVIDER); await a.fill('[name=providerKey]', 'sk-not-the-key-0000Hnhv')

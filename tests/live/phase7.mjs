@@ -6,7 +6,7 @@
 // cowork/<slug> branch, a file written in one isn't in the other → the settings show the workspace, people, agents and rules → reviewer set to
 // take work from Alex only: only Rosa is told why, in a private line, instead of a turn. Starts its own server (default port 5883).
 //   node tests/live/phase7.mjs          (screenshots go to docs/screens/brief5/)
-import { launch, person, expect, ok, freshHarnessHome, MODEL, setUp, ssoJoin, SSO_ENV } from './lib.mjs'
+import { launch, person, expect, ok, freshHarnessHome, MODEL, setUp, ssoJoin, SSO_ENV, leaveSettings } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, existsSync, readlinkSync } from 'node:fs'
@@ -103,13 +103,14 @@ try {
   await a.fill('[name=repoUrl]', BARE)
   await a.click('[data-testid=create-project]')
   await a.waitForSelector('[data-testid=project-settings-page] [data-testid=project-title]:has-text("Checkout app")')
-  expect(/\/p\/\d+$/.test(a.url()) && clean(await a.textContent('[data-testid=project-role]')).includes('you lead it'), 'Alex lands in the project\'s settings: "Project settings · you lead it"')
+  expect(/\/settings\/projects\/\d+$/.test(a.url()) && clean(await a.textContent('[data-testid=project-role]')).includes('you lead it'), 'Alex lands in the project\'s settings, in Settings: "Project settings · you lead it"')
   const projectId = Number(a.url().split('/').pop())
   const types = sql(`select type from events where stream_id='project-${projectId}' order by version`).map(x => x[0])
   expect(types.join() === 'ProjectCreated,ProjectMemberAdded,ProjectMemberAdded,ProjectMemberAdded,WorkspaceAdded', 'the project is its events: ' + types.join(', '))
 
   // --- 2. the channel list: the project as a group with its channels and a gear; #general outside it. Rosa sees it, Jo doesn't ---
   const group = (p) => p.locator('[data-project="Checkout app"]')
+  await leaveSettings(a)
   await a.waitForSelector('[data-project="Checkout app"] [data-channel=checkout-app]')
   expect(await group(a).locator('[data-channel=checkout-standup][data-kind=voice]').count() === 1 && await group(a).locator('[data-testid=project-settings]').count() === 1
     && await group(a).locator('[data-channel=general]').count() === 0 && await a.locator('[data-channel=general]').count() === 1,

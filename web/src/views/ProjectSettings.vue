@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, type Component } from 'vue'
-import { GitBranch, Folder, Plus, Settings2, Hash, Volume2, Lock, X, Menu, ShieldAlert, Pause, Play, FileText, FileDiff, Globe, ListChecks } from 'lucide-vue-next'
+import { GitBranch, Folder, Plus, Settings2, Hash, Volume2, Lock, X, ChevronLeft, ShieldAlert, Pause, Play, FileText, FileDiff, Globe, ListChecks } from 'lucide-vue-next'
 import { get, post, put, del, ApiError } from '../api'
 import { store, memberById, openModal } from '../store'
-import { isPhone, navOpen } from '../layout'
+import { useRouter } from 'vue-router'
+import { isPhone } from '../layout'
 import MemberAvatar from '../components/MemberAvatar.vue'
 import StatusDot from '../components/StatusDot.vue'
 import { Button } from '@/components/ui/button'
@@ -15,7 +16,7 @@ import { confirmAction } from '@/components/ui/confirm'
 import { Switch } from '@/components/ui/switch'
 import CanvasKindIcon from '../components/canvas/CanvasKindIcon.vue'
 
-// A project's settings: what isn't conversation. Its repositories and folders (and where agents cloned them), its people with their roles, its agents with
+// A project's settings (Settings › Projects): what isn't conversation. Its repositories and folders (and where agents cloned them), its people with their roles, its agents with
 // where they run, who they take work from and who they ask, and the rules in force. Leads and admins change it.
 interface Settings {
   id: number; name: string; about: string; role: 'lead' | 'member' | null; canEdit: boolean
@@ -34,6 +35,7 @@ interface Settings {
   }
 }
 const props = defineProps<{ projectId: number }>()
+const router = useRouter()
 const s = ref<Settings | null>(null), error = ref(''), notFound = ref(false)
 async function load() {
   try { s.value = await get(`/projects/${props.projectId}`); notFound.value = false }
@@ -201,8 +203,8 @@ async function removeFolder(w: Settings['folders'][number]) {
 </script>
 <template>
   <section class="flex min-h-0 min-w-0 flex-col" aria-label="Project settings" data-testid="project-settings-page">
-    <header class="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-border px-3 sm:px-4">
-      <Button v-if="isPhone" variant="toolbar-icon" size="toolbar-lg" aria-label="Open menu" @click="navOpen = true"><Menu :size="18" /></Button>
+    <header class="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-3 sm:px-4">
+      <Button v-if="isPhone" variant="toolbar-icon" size="toolbar-lg" aria-label="Back to settings" data-testid="settings-list-back" @click="router.push('/settings')"><ChevronLeft :size="18" /></Button>
       <Settings2 :size="16" class="text-muted" aria-hidden="true" />
       <h2 class="m-0 text-[15px] font-semibold whitespace-nowrap" data-testid="project-title">{{ s?.name ?? '' }}</h2>
       <span v-if="s" class="truncate border-l border-border pl-2.5 text-[13px] text-muted" data-testid="project-role">Project settings<template v-if="roleLine"> · {{ roleLine }}</template></span>
@@ -213,10 +215,10 @@ async function removeFolder(w: Settings['folders'][number]) {
       <Pause :size="14" class="text-idle-text" aria-hidden="true" />Agents paused by {{ s.locked.paused.by }}. Their sandboxes are stopped (volumes kept) and new messages wait.
     </div>
 
-    <div class="thin-scrollbar min-h-0 flex-1 overflow-auto px-3 py-4 sm:px-4">
+    <div class="thin-scrollbar min-h-0 flex-1 overflow-auto px-4 pt-[22px] pb-12 sm:px-7">
       <p v-if="notFound" class="text-[13px] text-muted">This project doesn't exist, or you aren't in it.</p>
       <Spinner v-else-if="!s" />
-      <div v-else class="mx-auto flex max-w-[880px] flex-col gap-4">
+      <div v-else class="flex max-w-[880px] flex-col gap-4">
         <p v-if="s.about" class="m-0 text-[13.5px] text-muted" data-testid="project-about">{{ s.about }}</p>
         <ErrorNote v-if="error" :message="error" />
 

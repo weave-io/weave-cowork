@@ -109,3 +109,5 @@ The user, 15 December 2026, in a Fleet session ("improve the user experience her
 
 - 2026-12-15 · prototype · the user asked for a clickable prototype of reimagined settings.
 - 2026-12-15 · agreed · the user took every recommendation.
+- 2026-12-15 · agreed · slice 1 built: the Settings page and its sections (`/settings/<section>`); the server menu keeps its
+  quick actions and Settings.

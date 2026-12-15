@@ -8,7 +8,7 @@
 // opened on its own the page follows the computer → the app's copy of the page is as researcher wrote it, without CoWork's script.
 // Starts its own server (default port 5887). Everything in podman carries the pool's label and is removed by it at the end.
 //   node tests/live/phase16.mjs          (screenshots go to docs/screens/brief13/)
-import { launch, person, expect, ok, setUp, ssoJoin, SSO_ENV, setModels, ownImage } from './lib.mjs'
+import { launch, person, expect, ok, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -91,7 +91,7 @@ async function allowEdits(p) {
 const canvasFrame = async (p) => { await p.waitForSelector('[data-testid=canvas] [data-testid=artifact-frame]'); const f = await (await p.$('[data-testid=canvas] [data-testid=artifact-frame]')).contentFrame(); await f.waitForLoadState('load'); return f }
 // CoWork's theme through its own settings (the canvas's scheme comes from the app's state, so localStorage alone won't do)
 async function useTheme(p, id) {
-  await p.click('[data-testid=rail-settings]'); await p.click(`[data-theme-card="${id}"]`); await p.keyboard.press('Escape')
+  await openSettings(p, 'profile'); await p.click(`[data-theme-card="${id}"]`); await p.keyboard.press('Escape')
   await p.waitForFunction(t => document.documentElement.dataset.theme === t, id)
   await p.mouse.move(640, 450); await p.evaluate(() => document.activeElement?.blur())   // the rail's tooltip stays out of the pictures
 }
@@ -101,12 +101,12 @@ try {
   await a.goto(BASE)
   await setUp(a)
   await join(r, 'rosa', 'Rosa')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-where]'); await a.click('[data-testid=add-pool]')
+  await openSettings(a, 'where-agents-run'); await a.click('[data-testid=add-pool]')
   const command = clean(await a.textContent('[data-testid=pool-command]'))
   pool = spawnLogged([...command.split(' ').slice(1), '--host', 'build-02'], { ...process.env, COWORK_RUNNER_CONFIG: `${DIR}/pool/config`, COWORK_RUNNER_DATA: `${DIR}/pool/data` }, 'pool')
   await a.waitForSelector('[data-testid=pool-connected]', { timeout: 30000 }); await a.keyboard.press('Escape')
   poolKey = /labels cowork\.pool=(\S+);/.exec(pool.log)?.[1]
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
+  await openSettings(a, 'models')
   await setModels(a)
   await a.keyboard.press('Escape')
   // instructions that don't say where files go: the tool's own description has to

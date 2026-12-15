@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { del, ApiError } from '../../api'
-import { store, closeModal, loadBootstrap } from '../../store'
+import { store, loadBootstrap } from '../../store'
 import { toast } from '../../toast'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ErrorNote } from '@/components/ui/error-note'
-import AppDialog from '../AppDialog.vue'
+import SettingsPage from './SettingsPage.vue'
 
-// The server's own emoji (everyday conversation, slice 12): an admin adds a small image with a name, and anyone reacts with it as :name:.
+// Settings › Emoji (was the server menu's Emoji): the server's own emoji (everyday conversation, slice 12). An admin adds a small image with a name, and anyone reacts with it as :name:.
 const name = ref(''), file = ref<File | null>(null), error = ref(''), busy = ref(false), input = ref<HTMLInputElement | null>(null)
 const picked = (e: Event) => { file.value = (e.target as HTMLInputElement).files?.[0] ?? null; if (file.value && !name.value) name.value = file.value.name.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-') }
 async function add() {
@@ -25,7 +25,7 @@ async function add() {
 async function remove(n: string) { await del(`/emoji/${n}`); toast(`:${n}: removed.`); await loadBootstrap() }
 </script>
 <template>
-  <AppDialog title="Emoji" :description="`${store.serverName}'s own emoji. Anyone can react with them; reactions already added keep showing until the emoji is removed.`" @close="closeModal">
+  <SettingsPage title="Emoji" :description="`${store.serverName}'s own emoji. Anyone can react with them; reactions already added keep showing until the emoji is removed.`">
     <div class="grid gap-3">
       <div v-if="store.customEmoji.length" class="grid gap-1" data-testid="emoji-list">
         <div v-for="n in store.customEmoji" :key="n" class="flex items-center gap-2.5 rounded-btn px-1 py-1 text-[13.5px]" :data-emoji-name="n">
@@ -42,5 +42,5 @@ async function remove(n: string) { await del(`/emoji/${n}`); toast(`:${n}: remov
         <div><Button size="sm" :disabled="busy || !file || !name.trim()" data-testid="emoji-add" @click="add">Add :{{ name || 'name' }}:</Button></div>
       </div>
     </div>
-  </AppDialog>
+  </SettingsPage>
 </template>

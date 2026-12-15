@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, test } from 'vitest'
 import { createApp, nextTick, type App } from 'vue'
-import People from './People.vue'
+import AgentsPage from './AgentsPage.vue'
 import { store } from '../../store'
 import type { Member } from '../../types'
 
-// People & agents: what the agent's owner or an admin may do with each agent. Disconnect revokes a runner's token, so only a personal
+// Settings › Agents: what the agent's owner or an admin may do with each agent. Disconnect revokes a runner's token, so only a personal
 // agent whose runner connected has it; a team agent has no runner of its own (a pool starts a sandbox for each of its threads).
 let app: App | null = null
 afterEach(() => { app?.unmount(); app = null; store.members = []; document.body.innerHTML = '' })
@@ -21,11 +21,11 @@ const reviewerPersonalAgent = () => anAgent('reviewer', { placement: 'runner', c
 async function peopleAsAdminWith(agent: Member) {
   Object.assign(store, { meId: alex.id, isAdmin: true, members: [alex, agent] })
   const host = document.createElement('div'); document.body.append(host)
-  app = createApp(People); app.mount(host); await nextTick()
+  app = createApp(AgentsPage); app.mount(host); await nextTick()
   return (handle: string) => [...document.body.querySelectorAll(`[data-agent=${handle}] button`)].map(b => b.textContent?.trim())
 }
 
-describe('People & agents', () => {
+describe('Settings › Agents', () => {
   test('a team agent has no Disconnect', async () => {
     const buttonsOf = await peopleAsAdminWith(researcherTeamAgent())
 

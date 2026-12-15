@@ -10,7 +10,7 @@
 // where to write it instead and shows it from its workspace.
 // Starts its own server (default port 5888). Everything in podman carries the pool's label and is removed by it at the end.
 //   node tests/live/phase14.mjs          (screenshots go to docs/screens/brief10/)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -111,12 +111,12 @@ try {
   await setUp(a)
   await a.waitForSelector('[data-channel=general]')
   await join(r, 'rosa', 'Rosa')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-where]'); await a.click('[data-testid=add-pool]')
+  await openSettings(a, 'where-agents-run'); await a.click('[data-testid=add-pool]')
   const command = clean(await a.textContent('[data-testid=pool-command]'))
   pool = spawnLogged([...command.split(' ').slice(1), '--host', 'build-02'], { ...process.env, COWORK_RUNNER_CONFIG: `${DIR}/pool/config`, COWORK_RUNNER_DATA: `${DIR}/pool/data` }, 'pool')
   await a.waitForSelector('[data-testid=pool-connected]', { timeout: 30000 }); await a.keyboard.press('Escape')
   poolKey = /labels cowork\.pool=(\S+);/.exec(pool.log)?.[1]
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
+  await openSettings(a, 'models')
   await setModels(a)
   await a.keyboard.press('Escape')
   // instructions that don't say where files go: the tool's own description has to

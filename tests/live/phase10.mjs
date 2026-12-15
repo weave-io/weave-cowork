@@ -8,7 +8,7 @@
 // and Rosa's message waits; resume, and it's answered → inside a container: no network but the two sockets; a listed host passes, any other
 // is refused. Starts its own server (default port 5884). Everything in podman carries the pool's label and is removed by it at the end.
 //   node tests/live/phase10.mjs          (screenshots go to docs/screens/brief7/)
-import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage } from './lib.mjs'
+import { launch, person, expect, ok, SANDBOX_IMAGE, setUp, ssoJoin, SSO_ENV, setModels, ownImage, openSettings, leaveSettings } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
@@ -97,12 +97,12 @@ try {
   await a.waitForSelector('[data-channel=general]')
   await join(r, 'rosa', 'Rosa'); await join(s, 'sam', 'Sam')
   // round 1's setup, quickly: a pool, Copilot, a minute's idle time, the researcher team agent in Checkout app
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-where]'); await a.click('[data-testid=add-pool]')
+  await openSettings(a, 'where-agents-run'); await a.click('[data-testid=add-pool]')
   const command = clean(await a.textContent('[data-testid=pool-command]'))
   startPool([...command.split(' ').slice(1), '--host', 'build-02'])
   await a.waitForSelector('[data-testid=pool-connected]', { timeout: 30000 }); await a.keyboard.press('Escape')
   poolKey = /labels cowork\.pool=(\S+);/.exec(pool.log)?.[1]
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-server-settings]')
+  await openSettings(a, 'where-agents-run')
   await setModels(a)
   await a.fill('[name=idleSeconds]', '90'); await a.click('[data-testid=save-idle]'); await a.waitForSelector('[data-testid=idle-saved]'); await a.keyboard.press('Escape')
   await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-invite-agent]'); await a.click('[data-testid=runs-on-pool]'); await ownImage(a, IMAGE)
@@ -132,6 +132,7 @@ try {
     'the Budget card counts tokens (GitHub Copilot reports no cost): 0 of 2,000,000 so far')
 
   // --- 2. Rosa asks for a page off the list: the setup runs first, the proxy refuses example.com, and Rosa is asked ---
+  await leaveSettings(a)                 // out of Checkout app's settings (in Settings), back to the channels
   for (const p of [r, s, a]) { await p.click('[data-channel=checkout-app]'); await p.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")') }
   await r.fill('[data-testid=composer]', '@researcher Fetch https://example.com with your webfetch tool and tell me the page title.')
   await r.keyboard.press('Enter')

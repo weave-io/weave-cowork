@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { Check, X } from 'lucide-vue-next'
 import { del, get, post, put, ApiError } from '../../api'
-import { openModal } from '../../store'
+import { closeModal } from '../../store'
 import AppDialog from '../AppDialog.vue'
 import Field from '../FormField.vue'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,7 @@ import { ErrorNote } from '@/components/ui/error-note'
 import { Spinner } from '@/components/ui/spinner'
 import { addableKinds, checkSentence, kindHints, type HarnessProfile, type ModelProvider, type ProviderCheck, type ProviderKind } from '../../modelProviders'
 
-// Add (or edit) a model provider, from Server settings → Models: its kind, a name, an address when the kind needs one, and its key. CoWork
+// Add (or edit) a model provider, from Settings › Models: its kind, a name, an address when the kind needs one, and its key. CoWork
 // checks it (lists its models, sends one tiny message) and saves nothing until a check passes; a failed check says what the provider answered.
 const props = defineProps<{ id?: number }>()
 const kinds = ref<ProviderKind[]>([]), profiles = ref<HarnessProfile[]>([]), editing = ref<ModelProvider | null>(null)
@@ -32,7 +32,8 @@ const offered = computed(() => addableKinds.map(id => kinds.value.find(k => k.id
 watch([kind, baseUrl, apiKey], () => { check.value = null })
 const ready = computed(() => !!name.value.trim() && (!theKind.value?.needsAddress || !!baseUrl.value.trim()) && (!theKind.value?.keyRequired || !!apiKey.value.trim() || !!editing.value?.hasKey))
 const body = () => ({ kind: kind.value, name: name.value, baseUrl: baseUrl.value, apiKey: apiKey.value || undefined })
-const back = () => openModal('server-settings')
+// closing it goes back to whatever opened it (Settings › Models, or Invite an agent's link), with the list read again
+const back = () => closeModal()
 
 async function checkIt() {
   busy.value = 'check'; error.value = ''
@@ -54,7 +55,7 @@ async function remove() {
 }
 </script>
 <template>
-  <AppDialog :title="editing ? `Edit ${editing.name}` : 'Add a model provider'" description="Server settings → Models" wide @close="back">
+  <AppDialog :title="editing ? `Edit ${editing.name}` : 'Add a model provider'" description="Settings › Models" wide @close="back">
     <form data-testid="model-provider-dialog" @submit.prevent="save">
       <div v-if="!editing" class="mb-3">
         <div class="mb-1 text-xs font-medium text-muted">Kind</div>

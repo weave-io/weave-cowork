@@ -46,7 +46,7 @@ model {
 
   extend cowork.web {
     updatesScreen = part 'Updates screen' {
-      description "admins: Updates from the server menu, the bar while updates fail, and the dots (components/modals/Updates.vue, shell/UpdateBar.vue, updates.ts)"
+      description "admins: Settings › Updates, the bar while updates fail, and the dots on the server menu, its Settings, the rail and the list (components/settings/Updates.vue, shell/UpdateBar.vue, updates.ts)"
     }
   }
 

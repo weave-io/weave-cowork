@@ -394,10 +394,10 @@ views {
   dynamic view canvasPackageFlow {
     title 'An admin installs a canvas package; a lead turns it on'
     description 'Sam, an admin, installs Board 0.3.0 from a .zip; Alex, a lead of Checkout app, turns it on there. Rosa, a contributor, sees the switch but can’t change it. Install canvas package and Enable canvas package run inline with their views.'
-    person -> cowork.web.adminScreens 'Sam chooses board-0.3.0.zip in Canvas packages'
-    cowork.web.adminScreens -> cowork.artifacts.canvasPackages.packagesApi 'POST /api/canvas-packages/check: what canvas.json declares, nothing recorded'
-    person -> cowork.web.adminScreens 'Sam presses Install'
-    cowork.web.adminScreens -> cowork.artifacts.canvasPackages.packagesApi 'POST /api/canvas-packages, as an admin'
+    person -> cowork.web.settingsScreens 'Sam chooses board-0.3.0.zip in Canvas packages'
+    cowork.web.settingsScreens -> cowork.artifacts.canvasPackages.packagesApi 'POST /api/canvas-packages/check: what canvas.json declares, nothing recorded'
+    person -> cowork.web.settingsScreens 'Sam presses Install'
+    cowork.web.settingsScreens -> cowork.artifacts.canvasPackages.packagesApi 'POST /api/canvas-packages, as an admin'
     cowork.artifacts.canvasPackages.packagesApi -> cowork.artifacts.canvasPackages.installPackage 'command: Install canvas package'
     cowork.artifacts.canvasPackages.installPackage -> cowork.artifacts.files 'its files, by their SHA-256'
     cowork.artifacts.canvasPackages.installPackage -> cowork.events 'event: CanvasPackageInstalled, canvas-package-board'
@@ -537,9 +537,9 @@ views {
 
   dynamic view postAsAService {
     title 'A deploy job posts in #deploys as checkout-app CI'
-    description 'Alex added the service checkout-app CI (Server settings › Services); its deploy job posts with its own token, and nothing is stored for it. A pull request’s run is refused, and the admin reads why.'
-    person -> cowork.web.adminScreens 'Alex: Add a service, lumen/checkout-app’s deploy.yml on refs/heads/main, #deploys'
-    cowork.web.adminScreens -> cowork.identity.services 'POST /api/services'
+    description 'Alex added the service checkout-app CI (Settings › Services); its deploy job posts with its own token, and nothing is stored for it. A pull request’s run is refused, and the admin reads why.'
+    person -> cowork.web.settingsScreens 'Alex: Add a service, lumen/checkout-app’s deploy.yml on refs/heads/main, #deploys'
+    cowork.web.settingsScreens -> cowork.identity.services 'POST /api/services'
     cowork.identity.services -> cowork.events 'ServiceAdded, in service-7'
     ciJob -> ciIssuer 'a token for this job, audience: the server'
     ciJob -> cowork.identity.services 'cowork-post: POST /api/services/posts, Bearer token'
@@ -547,20 +547,20 @@ views {
     cowork.identity.services -> cowork.conversation.posts 'MessagePosted in #deploys, author checkout-app CI, from deploy.yml on main'
     ciJob -> cowork.identity.services 'a pull request’s run: ref refs/pull/88/merge'
     cowork.identity.services -> cowork.events 'ServiceRefused: ref doesn’t match (never the token)'
-    cowork.web.adminScreens -> cowork.identity.services 'Recent sign-ins'
+    cowork.web.settingsScreens -> cowork.identity.services 'Recent sign-ins'
   }
 
   dynamic view addModelProvider {
     title 'Alex adds a model provider'
-    description 'Alex adds Lumen Labs’ Anthropic key in Server settings → Models; CoWork checks it and lists its models.'
-    person -> cowork.web.adminScreens 'Alex: Add a model provider, Anthropic, the key'
-    cowork.web.adminScreens -> cowork.sandboxing.gateway.providers.addProvider 'POST /api/settings/models/providers'
+    description 'Alex adds Lumen Labs’ Anthropic key in Settings › Models; CoWork checks it and lists its models.'
+    person -> cowork.web.settingsScreens 'Alex: Add a model provider, Anthropic, the key'
+    cowork.web.settingsScreens -> cowork.sandboxing.gateway.providers.addProvider 'POST /api/settings/models/providers'
     cowork.sandboxing.gateway.providers.addProvider -> cowork.sandboxing.gateway.kinds 'Anthropic: Check(), Models()'
     cowork.sandboxing.gateway.kinds -> modelProvider 'GET /v1/models with the key'
     cowork.sandboxing.gateway.providers.addProvider -> cowork.sandboxing.gateway.secrets 'the key, encrypted'
     cowork.sandboxing.gateway.providers.addProvider -> cowork.events 'ModelProviderAdded, ModelProviderChecked, in model-provider-2'
     cowork.events.inlineProjections -> cowork.sandboxing.gateway.providers.modelsSettings 'Lumen Labs Anthropic: works, 14 models'
-    cowork.web.adminScreens -> cowork.sandboxing.gateway.providers.modelsSettings 'what Alex sees: never the key'
+    cowork.web.settingsScreens -> cowork.sandboxing.gateway.providers.modelsSettings 'what Alex sees: never the key'
   }
 
   dynamic view teamAgentOnClaudeCode {
@@ -590,7 +590,7 @@ views {
     title 'Model providers: the parts'
     description 'Several model providers, each of one kind; the gateway speaking Anthropic’s messages API beside OpenAI’s chat API; harness profiles, and how the runner points each harness at the gateway (docs/build/model-providers.md).'
     include
-      cowork.web.adminScreens,
+      cowork.web.settingsScreens,
       cowork.sandboxing.gateway.*,
       cowork.sandboxing.gateway.providers.*,
       cowork.agents.harnessProfiles,

@@ -7,7 +7,7 @@
 // token Linear hands back never reach the event log either. As a lead of Checkout app he then gives the project Linear's Checkout team, read,
 // from the project settings' Tools card, and lets agents write to it; Rosa, a contributor, sees the card but can't change it. Starts its own server (default port 5887) in ~/.cache/cowork-connections.
 //   node tests/live/connections.mjs        (screenshots go to docs/screens/access-on-demand/)
-import { launch, person, expect, ok, setUp, ssoJoin, SSO_ENV } from './lib.mjs'
+import { launch, person, expect, ok, setUp, ssoJoin, SSO_ENV, openSettings } from './lib.mjs'
 import { startGitHubStandIn, seedRepository } from './github-standin.mjs'
 import { startLinearStandIn, CLIENT_ID, CLIENT_SECRET } from './linear-standin.mjs'
 import { spawn, execFileSync } from 'node:child_process'
@@ -49,12 +49,12 @@ try {
   await r.goto(`${BASE}/invite/${code}`); await ssoJoin(r, 'rosa', 'Rosa'); await r.waitForSelector('[data-channel=general]')
   ok('Alex set the server up and Rosa joined')
 
-  await r.click('[data-testid=server-menu]'); await r.waitForSelector('[role=menu]')
-  expect(await r.locator('[data-testid=menu-connections]').count() === 0, 'Rosa, who is not an admin, has no Connections in the server menu')
+  await openSettings(r, 'profile')
+  expect(await r.locator('[data-testid=settings-nav] [data-section=connections]').count() === 0, 'Rosa, who is not an admin, has no Connections in Settings')
   await r.keyboard.press('Escape')
 
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-connections]')
-  await a.waitForSelector('[role=dialog]:has-text("No connections yet")')
+  await openSettings(a, 'connections')
+  await a.waitForSelector('[data-testid=settings-page]:has-text("No connections yet")')
   await shots(a, 'connections-empty')
   await a.click('[data-testid=connect-a-service]'); await a.waitForSelector('[data-kind=github]')
   await shots(a, 'connect-a-service')
@@ -120,7 +120,7 @@ try {
   await shots(r, 'project-tools-rosa')
 
   await a.goto(BASE); await a.waitForSelector('[data-channel=general]')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-connections]')
+  await openSettings(a, 'connections')
   await a.waitForSelector('[data-testid=connections-projects]:has-text("Linear\'s Checkout team")')
   ok('Connections says Checkout app uses Linear\'s Checkout team')
   await a.setViewportSize({ width: 390, height: 844 }); await a.waitForTimeout(300)

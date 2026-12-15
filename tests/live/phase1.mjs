@@ -1,4 +1,4 @@
-import { launch, person, BASE, SHOTS, expect, ok, setUp, ssoJoin, ssoSignIn } from './lib.mjs'
+import { launch, person, BASE, SHOTS, expect, ok, setUp, ssoJoin, ssoSignIn, openSettings } from './lib.mjs'
 const browser = await launch()
 const A = await person(browser), R = await person(browser)
 const a = A.page, r = R.page
@@ -92,7 +92,7 @@ await r.waitForFunction(() => document.querySelector('[data-testid=channel-topic
 const status = await r.evaluate(async () => (await fetch('/api/channels/' + location.pathname.split('/')[2], { method: 'DELETE' })).status)
 expect(status === 403, 'a member gets 403 deleting a channel they did not create')
 // admin makes Rosa admin, then she can manage, then back
-await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-people]')
+await openSettings(a, 'people')
 await a.click('[data-person=rosa] [data-testid=toggle-admin]')
 await a.waitForSelector('[data-person=rosa]:has-text("Remove admin")')
 await shot(a, 'people')

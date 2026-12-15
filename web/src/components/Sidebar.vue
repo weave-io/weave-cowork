@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, Bell, Smile, ScrollText, Search, Settings2, FolderPlus, Folder, Boxes, SlidersHorizontal, Shapes, Link2, Hexagon, Copy, ArrowUp, Bookmark, Zap } from 'lucide-vue-next'
+import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Check, Bell, Smile, Search, Settings, Settings2, FolderPlus, Folder, Copy, Bookmark, Zap } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { searchShortcut } from '../search'
 import { versionForReport, versionLabel } from '../version'
@@ -21,9 +21,9 @@ import ChannelEntry from './threads/ChannelEntry.vue'
 
 defineProps<{ channelId: number | null; projectId?: number | null; threadId?: number | null }>()
 const emit = defineEmits<{ go: [id: number]; project: [id: number] }>()
-// admins: a pool has been offline past the grace period (brief 1.1): the server menu and its Where agents run say so
+// admins: a pool has been offline past the grace period (brief 1.1): the server menu and its Settings say so (Settings › Where agents run)
 const poolOffline = computed(() => store.isAdmin && (store.pools?.offline.length ?? 0) > 0)
-// admins: updates are failing (ideas/version-and-updates, decision 4): a dot on the server menu and on Updates, beside the bar across the app
+// admins: updates are failing (ideas/version-and-updates, decision 4): a dot on the server menu and its Settings (Settings › Updates), beside the bar across the app
 const updatesFailing = computed(() => store.isAdmin && store.updates != null)
 const menuDot = computed(() => [poolOffline.value ? 'A pool is offline' : '', updatesFailing.value ? 'Updates are failing' : ''].filter(Boolean).join('; '))
 // channels outside any project; each project is a group of its own (text first, then voice)
@@ -45,6 +45,8 @@ const activity = computed(() => route.path === '/activity')
 function openActivity() { navOpen.value = false; if (!activity.value) router.push('/activity') }
 const laterOpen = computed(() => route.path === '/later')
 function openLater() { navOpen.value = false; if (!laterOpen.value) router.push('/later') }
+// the server menu's quick actions, then Settings (docs/build/settings.md): what used to be its dialogs are Settings' pages
+function openSettings() { navOpen.value = false; router.push('/settings') }
 function openSearch() { navOpen.value = false; if (!searching.value) router.push('/search') }
 const themeLabel = computed(() => selection.value === 'system' ? 'System' : themes.find(t => t.id === selection.value)?.label)
 // Activity (everyday conversation, slice 4): unread mentions, requests (something only this person can do so an agent can take work it
@@ -71,16 +73,10 @@ async function copyVersion() {
       <!-- 240px, as the prototype (mockups/cowork/updates.html): room for the widest version, "CoWork 30 May 2030 · 0404040", beside its copy button -->
       <DropdownMenuContent align="start" class="w-60">
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-invite-people" @select="openModal('invite-people')"><UserPlus />Invite people</DropdownMenuItem>
-        <DropdownMenuItem data-testid="menu-invite-agent" @select="openModal('invite-agent')"><Bot />Invite an agent</DropdownMenuItem>
-        <DropdownMenuItem data-testid="menu-people" @select="openModal('people')"><Users />{{ store.isAdmin ? 'People & agents' : 'People' }}</DropdownMenuItem>
-        <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-audit" @select="openModal('audit')"><ScrollText />Audit</DropdownMenuItem>
-        <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-where" @select="openModal('where-agents-run')"><Boxes />Where agents run<span v-if="poolOffline" class="ml-auto size-2 rounded-full bg-idle" aria-label="A pool is offline" data-testid="menu-where-pool-dot" /></DropdownMenuItem>
-        <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-canvas-packages" @select="openModal('canvas-packages')"><Shapes />Canvas packages</DropdownMenuItem>
-        <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-connections" @select="openModal('connections')"><Link2 />Connections</DropdownMenuItem>
-        <DropdownMenuItem data-testid="menu-services" @select="openModal('services')"><Hexagon />Services</DropdownMenuItem>
-        <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-emoji" @select="openModal('emoji')"><Smile />Emoji</DropdownMenuItem>
-        <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-server-settings" @select="openModal('server-settings')"><SlidersHorizontal />Server settings</DropdownMenuItem>
-        <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-updates" @select="openModal('updates')"><ArrowUp />Updates<span v-if="updatesFailing" class="ml-auto size-2 rounded-full bg-idle" aria-label="Updates are failing" data-testid="menu-updates-dot" /></DropdownMenuItem>
+        <DropdownMenuItem data-testid="menu-invite-agent" @select="openModal('invite-agent')"><Bot />New agent</DropdownMenuItem>
+        <DropdownMenuItem data-testid="menu-new-project" @select="openModal('new-project')"><FolderPlus />New project</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem data-testid="menu-settings" @select="openSettings"><Settings />Settings<span v-if="menuDot" class="ml-auto size-2 rounded-full bg-idle" :aria-label="menuDot" data-testid="menu-settings-dot" /></DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem class="gap-1.5 text-[12px] text-muted" data-testid="server-version" title="Copy the version, for a bug report" @select.prevent="copyVersion">
           <span class="truncate">CoWork {{ version ?? 'build without a version' }}</span>

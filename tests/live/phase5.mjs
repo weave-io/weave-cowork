@@ -4,7 +4,7 @@
 // Starts its own server (default port 5886) and a REAL runner with a scripted ACP agent (tests/live/scripted_acp_agent.py: it
 // waits for gate files so the test decides when it speaks). Real harnesses are covered by phase2.mjs.
 //   node tests/live/phase5.mjs
-import { launch, person, SHOTS, expect, ok, setUp, ssoJoin, SSO_ENV } from './lib.mjs'
+import { launch, person, SHOTS, expect, ok, setUp, ssoJoin, SSO_ENV, openSettings } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { rmSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
@@ -144,7 +144,7 @@ try {
   expect(sql("select count(*) from events where type='AgentReplied' and data like '%offset%'")[0][0] === 0, 'streamed deltas are not stored')
 
   // --- the per-agent switch ---
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-people]')
+  await openSettings(a, 'agents')
   await a.click('[data-testid=agents-list] [data-testid=edit-agent]')
   await a.waitForSelector('[data-testid=record-tool-output]')
   expect(await a.getAttribute('[data-testid=record-tool-output]', 'aria-checked') === 'false', 'the switch "Record full tool output" is off by default')

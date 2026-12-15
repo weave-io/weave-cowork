@@ -1,6 +1,6 @@
 // Journey steps 7-10 with a REAL runner and a REAL harness (OpenCode 2 under a scratch HOME).
 //   BASE=http://127.0.0.1:5882 DB=~/.cache/cowork-scratch/p2/cowork.db node tests/live/phase2.mjs
-import { launch, person, BASE, SHOTS, expect, ok, freshHarnessHome, setUp, ssoJoin, threadMenuText } from './lib.mjs'
+import { launch, person, BASE, SHOTS, expect, ok, freshHarnessHome, setUp, ssoJoin, threadMenuText, openSettings } from './lib.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
@@ -157,7 +157,7 @@ try {
   ok('Alex removes reviewer from the channel')
   await a.click('[data-testid=channel-settings]'); await a.click('[data-testid=add-member]'); await a.click('[role=option]:has-text("reviewer (@reviewer) · agent")'); await a.click('button:has-text("Add"):not(:has-text("Add to"))')
   await a.keyboard.press('Escape'); await a.waitForSelector('[data-agent=reviewer]')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-people]')
+  await openSettings(a, 'agents')
   await shot(a, 'people-agents')
   await a.click('[data-testid=agents-list] [data-testid=edit-agent]')
   await a.waitForSelector('[name=instructions]')
@@ -166,7 +166,7 @@ try {
   await a.click('[data-testid=save-agent]'); await a.waitForSelector('[data-testid=agent-saved]')
   expect(sql("select about from agents").includes('read only'), 'Alex edited the agent; the change is saved')
   await a.keyboard.press('Escape')
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-people]')
+  await openSettings(a, 'agents')
   await a.click('[data-testid=agents-list] [data-testid=remove-agent]'); await a.click('[data-testid=confirm-action]')
   await a.waitForSelector('[data-testid=agents-list] [data-agent=reviewer]', { state: 'detached' })
   ok('Alex removes reviewer entirely')

@@ -1,0 +1,93 @@
+import { ref } from 'vue'
+
+// Settings (docs/build/settings.md, slice 1): one page beside the rail at /settings/<section>, with its own list of sections grouped by what
+// you're setting up. The list shows what each person may open today: the sections that were admin-only dialogs stay admin-only.
+
+export type SettingsSection =
+  | 'profile' | 'agents' | 'where-agents-run' | 'models' | 'new-project' | 'people' | 'services' | 'connections' | 'canvas-packages'
+  | 'general' | 'emoji' | 'updates' | 'audit'
+
+export interface SettingsItem {
+  /** the section, or `project` for a project's settings */
+  id: SettingsSection | 'project'
+  label: string
+  path: string
+  /** a project's id, for its item */
+  projectId?: number
+  /** a quiet number at the end: how many agents, how many people */
+  count?: number
+  /** a quiet word at the end, such as "lead" */
+  note?: string
+  /** an amber dot at the end, with what it means */
+  dot?: string
+  /** an action rather than a place (New project) */
+  action?: boolean
+}
+export interface SettingsGroup { label: string; items: SettingsItem[] }
+
+export interface WhoAndWhat {
+  isAdmin: boolean
+  projects: { id: number; name: string; role: 'lead' | 'member' | null }[]
+  agents: number
+  people: number
+  poolOffline: boolean
+  updatesFailing: boolean
+}
+
+const item = (id: SettingsSection, label: string, extra: Partial<SettingsItem> = {}): SettingsItem => ({ id, label, path: `/settings/${id}`, ...extra })
+
+/** The section list, grouped as the brief says: You, Agents, Projects, People, Outside services, Server. */
+export function settingsGroups(w: WhoAndWhat): SettingsGroup[] {
+  const groups: SettingsGroup[] = [
+    { label: 'You', items: [item('profile', 'Profile and appearance')] },
+    { label: 'Agents', items: [
+      item('agents', 'Agents', { count: w.agents || undefined }),
+      ...(w.isAdmin ? [
+        item('where-agents-run', 'Where agents run', { dot: w.poolOffline ? 'A pool is offline' : undefined }),
+        item('models', 'Models'),
+      ] : []),
+    ] },
+    { label: 'Projects', items: [
+      ...w.projects.map(p => ({ id: 'project' as const, label: p.name, path: projectSettingsPath(p.id), projectId: p.id, note: p.role === 'lead' ? 'lead' : undefined })),
+      item('new-project', 'New project', { action: true }),
+    ] },
+    { label: 'People', items: [item('people', 'People', { count: w.people || undefined }), item('services', 'Services')] },
+  ]
+  if (w.isAdmin) {
+    groups.push({ label: 'Outside services', items: [item('connections', 'Connections'), item('canvas-packages', 'Canvas packages')] })
+    groups.push({ label: 'Server', items: [item('general', 'General'), item('emoji', 'Emoji'), item('updates', 'Updates', { dot: w.updatesFailing ? 'Updates are failing' : undefined }), item('audit', 'Audit')] })
+  }
+  return groups
+}
+
+export const projectSettingsPath = (id: number) => `/settings/projects/${id}`
+
+export interface SettingsPlace {
+  /** null: the list on its own (a phone's first step) */
+  section: SettingsSection | 'project' | null
+  projectId: number | null
+}
+
+const SECTIONS: readonly string[] = ['profile', 'agents', 'where-agents-run', 'models', 'new-project', 'people', 'services', 'connections', 'canvas-packages', 'general', 'emoji', 'updates', 'audit']
+
+/** Where a path is in Settings: /settings, /settings/<section>, /settings/projects/<id>; null when it isn't Settings. An unknown section is the list. */
+export function parseSettingsPath(path: string): SettingsPlace | null {
+  const m = /^\/settings(?:\/(.*?))?\/?$/.exec(path)
+  if (!m) return null
+  const rest = m[1] ?? ''
+  const project = /^projects\/(\d+)$/.exec(rest)
+  if (project) return { section: 'project', projectId: Number(project[1]) }
+  return { section: SECTIONS.includes(rest) ? rest as SettingsSection : null, projectId: null }
+}
+
+/** An older address that is now in Settings: a project's /p/<id>, and the return from connecting a service (/?connected=, /?connection-error=). */
+export function settingsRedirect(path: string, query: Record<string, unknown>): { path: string; query?: Record<string, string> } | null {
+  const project = /^\/p\/(\d+)\/?$/.exec(path)
+  if (project) return { path: projectSettingsPath(Number(project[1])) }
+  const back = Object.fromEntries(['connected', 'connection-error'].filter(k => typeof query[k] === 'string').map(k => [k, query[k] as string]))
+  if (Object.keys(back).length && !path.startsWith('/settings')) return { path: '/settings/connections', query: back }
+  return null
+}
+
+/** Where "← <server name>" goes: the last place outside Settings (a channel, a thread, Activity…), or the start. */
+export const returnTo = ref<string | null>(null)

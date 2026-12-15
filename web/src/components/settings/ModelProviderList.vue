@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { del, get, post, ApiError } from '../../api'
-import { openModal } from '../../store'
+import { openModal, store } from '../../store'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
 import { Spinner } from '@/components/ui/spinner'
 import { checkedAgo, worksWith, type HarnessProfile, type ModelProvider } from '../../modelProviders'
 
-// Server settings → Models: every model provider the server has, whether it works, which harnesses can use it and who uses it. Keys never
+// Settings › Models: every model provider the server has, whether it works, which harnesses can use it and who uses it. Keys never
 // come back: a provider says only how its key ends. Adding or editing one opens its own dialog, which checks it before saving.
 const providers = ref<ModelProvider[] | null>(null), profiles = ref<HarnessProfile[]>([])
 const error = ref(''), checking = ref<number | null>(null)
@@ -18,6 +18,8 @@ async function load() {
   } catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' }
 }
 onMounted(load)
+// back from adding or editing one (its own dialog over this page): read the list again
+watch(() => store.modal?.name, (now, before) => { if (before === 'model-provider' && now !== 'model-provider') load() })
 async function checkAgain(p: ModelProvider) {
   checking.value = p.id; error.value = ''
   try { await post(`/settings/models/providers/${p.id}/check`); await load() } catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' } finally { checking.value = null }

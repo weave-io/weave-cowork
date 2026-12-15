@@ -15,7 +15,7 @@
 //   PORT (default 5884), SHOTS_DIR (default docs/screens/version-and-updates/), COWORK_CONFIGURATION (default Debug); build web/, the server
 //   and the runner first. The pool's data is under ~/.cache/cw-rv-<port> (a sandbox socket's path has a length limit). The sandboxes' harness
 //   uses the server's models: GitHub Copilot signed in on this machine (Server settings → Models).
-import { launch, person, expect, setUp, ssoJoin, setModels } from '../live/lib.mjs'
+import { launch, person, expect, setUp, ssoJoin, setModels, openSettings } from '../live/lib.mjs'
 import { scratch, REPO, until } from './scratch.mjs'
 import { mkdirSync, rmSync, createWriteStream } from 'node:fs'
 import { spawn, execFileSync } from 'node:child_process'
@@ -77,18 +77,13 @@ function aRealPool(code) {
 }
 const stopGroup = (p) => new Promise(res => { if (!p || p.exitCode !== null) return res(); p.once('exit', res); try { process.kill(-p.pid, 'SIGTERM') } catch { return res() } setTimeout(res, 8000) })
 
-const whereRow = (sel) => `[role=dialog] ${sel}`
-/** The server menu: in the sidebar, or on a phone in the drawer its menu button opens. */
-async function serverMenu(p) {
-  if (await p.isVisible('[data-testid=phone-menu]')) await p.click('[data-testid=phone-menu]')
-  await p.click('[data-testid=server-menu]')
-}
+const whereRow = (sel) => `[data-testid=settings-page] ${sel}`
 async function openWhere(p) {
-  await serverMenu(p); await p.click('[data-testid=menu-where]')
+  await openSettings(p, 'where-agents-run')
   await p.waitForSelector(whereRow('[data-runner=helper] [data-testid=runner-version]'))
 }
 async function openNotesActivity(p) {
-  await serverMenu(p); await p.click('[data-testid=menu-people]')
+  await openSettings(p, 'agents')
   await p.click('[data-testid=agents-list] [data-agent=notes] [data-testid=agent-activity]')
   await p.waitForSelector('[role=dialog] [data-testid=runner-version]')
 }
@@ -110,7 +105,7 @@ const sandboxSaid = (handle) => {
 }
 async function inTheme(p, theme, open) {
   await p.evaluate(t => localStorage.setItem('weave:theme', t), theme)
-  await p.reload(); await p.waitForSelector('[data-testid=composer]')
+  await p.reload(); await p.waitForSelector('[data-testid=composer], [data-testid=settings-nav], [data-testid=settings-page]')
   await open(p)
 }
 

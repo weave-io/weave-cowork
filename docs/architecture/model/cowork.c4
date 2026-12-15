@@ -47,14 +47,14 @@ model {
       searchScreen = part 'Search' {
         description 'views/SearchView.vue, search.ts, modals/Mentions.vue'
       }
-      projectScreens = part 'Project settings' {
-        description 'views/ProjectSettings.vue (with its Canvases), modals/NewProject.vue, modals/AddAgentToProject.vue'
+      settingsScreens = part 'Settings' {
+        description '/settings/<section>: one page beside the rail with its own list of sections (You, Agents, Projects, People, Outside services, Server), in place of the channel list; the server menu keeps its quick actions and Settings (views/SettingsView.vue, components/settings/*: profile, agents, where agents run, models, people, services, canvas packages, general, emoji, updates, audit; settings.ts). The dialogs it opens stay dialogs: Invite people, Invite an agent, Edit agent, an agent’s Activity, a model provider (components/modals/*)'
       }
-      adminScreens = part 'Admin screens' {
-        description 'components/modals/*: people, invites, agents, pools, where agents run, canvas packages, server settings, audit'
+      projectScreens = part 'Project settings' {
+        description 'inside Settings, under Projects: /settings/projects/<id> (/p/<id> lands there); views/ProjectSettings.vue (with its Canvases), modals/NewProject.vue (also Settings › New project), modals/AddAgentToProject.vue'
       }
       connectionsScreen = part 'Connections screen' {
-        description "admins: the company's connections, Connect a service, a kind's app set up once (components/modals/Connections.vue, from the server menu)"
+        description "inside Settings, admins: Settings › Connections, the company's connections, Connect a service, a kind's app set up once; connecting a service comes back to it (components/settings/Connections.vue)"
       }
       canvas = part 'Canvas' {
         description 'shown beside a thread, of any canvas kind; a canvas new for whoever started the thread opens for them, from canvas-updated (artifacts.ts, canvases.ts, canvas/*, components/canvas/*, components/artifacts/*)'
@@ -181,14 +181,14 @@ model {
   cowork.events.importer -> cowork.events.inlineProjections 'synthetic events, once, then projected'
   cowork.events.upcasting -> cowork.events.inlineProjections 'every event read'
   cowork.events.upcasting -> cowork.events.asyncProjections 'every event read'
-  cowork.web.adminScreens -[contract]-> cowork.sandboxing.gateway.providers.addProvider 'model providers' {
+  cowork.web.settingsScreens -[contract]-> cowork.sandboxing.gateway.providers.addProvider 'model providers' {
    
     technology 'HTTP GET, POST /api/settings/models/providers; POST …/check (the dialog, nothing saved); PUT …/{id}; POST …/{id}/check; DELETE …/{id}; PUT /api/settings/models kept as an alias'
     description 'ModelProviderAdded, ModelProviderEdited, ModelProviderChecked, ModelProviderRemoved. The key goes in once and never comes back; the list shows only its last four characters.'
   }
-  cowork.web.adminScreens -> cowork.sandboxing.gateway.providers.modelsSettings 'Server settings → Models'
-  cowork.web.adminScreens -> cowork.sandboxing.gateway.providers.forHarness 'Add a team agent: harness, provider, model'
-  cowork.web.adminScreens -> cowork.agents.harnessProfiles 'Add a team agent: which harnesses'
+  cowork.web.settingsScreens -> cowork.sandboxing.gateway.providers.modelsSettings 'Settings › Models'
+  cowork.web.settingsScreens -> cowork.sandboxing.gateway.providers.forHarness 'Add a team agent: harness, provider, model'
+  cowork.web.settingsScreens -> cowork.agents.harnessProfiles 'Add a team agent: which harnesses'
   cowork.sandboxing.gateway.providers.addProvider -> cowork.sandboxing.gateway.kinds 'Check(), Models()'
   cowork.sandboxing.gateway.providers.addProvider -> cowork.sandboxing.gateway.secrets 'its key, encrypted, in the same transaction'
   cowork.sandboxing.gateway.providers.addProvider -> cowork.events 'ModelProviderAdded, ModelProviderEdited, ModelProviderChecked, ModelProviderRemoved'

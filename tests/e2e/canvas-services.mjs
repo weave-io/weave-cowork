@@ -13,7 +13,7 @@
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/canvas-services.mjs
 //   PORT (default 5885), FORGE_PORT (default 5895), SHOTS_DIR (default docs/screens/canvas/), COWORK_CONFIGURATION (default Debug); build web/
 //   and the server first, and `bun install` in examples/canvas-services/forge.
-import { launch, person, expect, ok, setUp, ssoJoin } from '../live/lib.mjs'
+import { launch, person, expect, ok, setUp, ssoJoin, openSettings } from '../live/lib.mjs'
 import { scratch, REPO, toFullView, until } from './scratch.mjs'
 import { mkdirSync, createWriteStream } from 'node:fs'
 import { execFileSync, spawn } from 'node:child_process'
@@ -68,7 +68,7 @@ const api = (p, method, path, body) => p.evaluate(async ([method, path, body]) =
   return { status: res.status, body: await res.json().catch(() => null) }
 }, [method, path, body])
 async function openPackages() {
-  await s.click('[data-testid=server-menu]'); await s.click('[data-testid=menu-canvas-packages]')
+  await openSettings(s, 'canvas-packages')
   await s.waitForSelector('[data-testid=canvas-packages] [data-package=plan]')
 }
 const serviceRow = '[data-testid=canvas-packages] [data-package=forge] [data-testid=package-service]'
