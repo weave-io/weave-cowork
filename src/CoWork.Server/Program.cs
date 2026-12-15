@@ -24,6 +24,7 @@ builder.Services.AddSingleton<IInlineProjection, DirectoryProjection>();        
 builder.Services.AddSingleton<IInlineProjection, ProjectProjection>();
 builder.Services.AddSingleton<IInlineProjection, WhoAgentsTakeWorkFrom>();    // Agents' view of who each agent takes work from
 builder.Services.AddSingleton<IInlineProjection, ThreadProjection>();
+builder.Services.AddSingleton<IInlineProjection, TaskStates>();               // Agents' task states, after the thread's own tables
 builder.Services.AddSingleton<IInlineProjection, SandboxProjection>();
 builder.Services.AddSingleton<IInlineProjection, ArtifactProjection>();
 builder.Services.AddSingleton<IInlineProjection, CanvasProjection>();
@@ -208,6 +209,10 @@ if (migrated.Any(m => m.EndsWith("020_mentions_that_cant_reach.sql")) && db.Open
 // a server that had projects with tools before account-wide existed: each gets its connections' account-wide resource, read, once
 if (migrated.Any(m => m.EndsWith("039_account_wide.sql")))
     ProjectTools.GiveAccountWideToProjectsWithTools(app.Services.GetRequiredService<IEventStore>(), app.Services.GetRequiredService<ConnectionKinds>());
+
+// a server that had threads before tasks: its task states are read from the log once (an agent in a thread is an accepted task)
+if (migrated.Any(m => m.EndsWith("040_tasks.sql")))
+    app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<TaskStates>().Single(), "tasks");
 
 // Start server (Hosting): the server says when it starts on a version it hasn't run before
 Hosting.StartServer(app.Services.GetRequiredService<IEventStore>(), app.Services.GetRequiredService<CoWork.Contracts.BuildVersion>());

@@ -37,6 +37,21 @@ model {
        
         description 'what the server knows of a harness (HarnessProfiles.cs, GET /api/agents/harness-profiles): its id (opencode-2.4.1, claude-code, own-image), its sandbox template (cowork-sandbox-claude-code:2.1.341 …), the gateway APIs it speaks. A team agent picks one instead of typing an image and a command; one from before is OpenCode 2.4.1 on CoWork’s template, else its own image'
       }
+      tasks = part 'Tasks' {
+        description "one agent's work in one thread, from the work that gives it until the thread is resolved; its events in task-{thread}-{agent} (Tasks/Tasks.cs)"
+        giveWork = part 'Give work' {
+          #command
+          description 'Tasks.GiveWork(): may this agent take this work, for this person? A runner, then its grant in the project. TaskAccepted (once while the task is open), or WorkRefused with why: owner, members, runner'
+        }
+        taskProcess = part 'Task state machine' {
+          #automation
+          description 'Tasks.Start(): an accepted task asks Conversation to open the thread and add the agent (inline, in the same append)'
+        }
+        taskStates = part 'Task states' {
+          #projection
+          description 'TaskStates.cs: accepted, refused, working, waiting on an ask, done (offered never outlives the append). A thread from before tasks is read as accepted tasks'
+        }
+      }
       grantsView = part 'Who it takes work from' {
         #projection
         description "WhoAgentsTakeWorkFrom.cs: each agent's projects and grant there, each project's people, the personal agents with an enrolled runner. Built from Projects' and Runners' events: AgentAddedToProject, AgentGrantsChanged, AgentRemovedFromProject, ProjectMemberAdded and Removed, RunnerEnrolled, TokenRevoked"
@@ -63,6 +78,14 @@ model {
   cowork.events.inlineProjections -> cowork.agents.agentList 'agent streams'
   cowork.events.asyncProjections -> cowork.agents.activity 'turns and connections'
   cowork.events.inlineProjections -> cowork.agents.grantsView "Projects' and Runners' events"
+  cowork.agents.tasks.giveWork -> cowork.agents.grantsView 'takes work from this person? a runner?'
+  cowork.agents.tasks.giveWork -> cowork.agents.tasks.taskStates 'already open?'
+  cowork.agents.tasks.giveWork -> cowork.events 'TaskAccepted, WorkRefused'
+  cowork.events.inlineProjections -> cowork.agents.tasks.taskStates 'task streams, turns, asks, ThreadResolved'
+  cowork.agents.tasks.taskProcess -> cowork.agents.tasks.taskStates 'accepted, no thread yet'
+  cowork.agents.tasks.taskProcess -[contract]-> cowork.conversation.threadCommands 'Open thread, Add to thread' {
+    technology 'ThreadCommands.OpenThread(root, startedBy), AddToThread(thread, agent)'
+  }
   cowork.conversation.dispatcher.onPost -> cowork.agents.agentList 'which agents are mentioned or in the thread'
   cowork.agents.boundary -> cowork.projects.projectList "the project's channels, people, folders, grant"
   cowork.agents.boundary -> cowork.projects.budgets 'what it may spend'

@@ -47,6 +47,9 @@ public interface IEventStore
     long Head();
     /// <summary>Empties every projection table and replays all events through the inline projections, in one transaction.</summary>
     void RebuildProjections();
+    /// <summary>Empties <paramref name="tables"/> and replays all events through <paramref name="projection"/> alone, in one transaction: a projection
+    /// added to a server that already has events catches up once.</summary>
+    void Replay(IInlineProjection projection, params string[] tables);
     /// <summary>The importer's write: one transaction that runs <paramref name="before"/> (it may empty the projections), appends the events
     /// with their own times through the projections WITHOUT telling subscribers, and runs <paramref name="verify"/> (it throws to undo it all).</summary>
     IReadOnlyList<StoredEvent> Import(Action<ProjectionContext> before, IReadOnlyList<NewEvent> events, Action<ProjectionContext> verify);
@@ -172,6 +175,28 @@ public sealed class SqliteEventStore : IEventStore
                     var rows = c.Query<Row>(Select + " WHERE position>@after ORDER BY position LIMIT 1000", new { after }).Select(ToEvent).ToList();
                     if (rows.Count == 0) break;
                     foreach (var e in rows) foreach (var p in _projections) p.Apply(pc, e);
+                    after = rows[^1].Position;
+                }
+                return 0;
+            });
+        }
+    }
+
+    public void Replay(IInlineProjection projection, params string[] tables)
+    {
+        lock (_write)
+        {
+            using var c = _db.Open();
+            InTransaction(c, () =>
+            {
+                var pc = new ProjectionContext(c, null!);
+                foreach (var t in tables) pc.Execute($"DELETE FROM {t}");
+                long after = 0;
+                while (true)
+                {
+                    var rows = c.Query<Row>(Select + " WHERE position>@after ORDER BY position LIMIT 1000", new { after }).Select(ToEvent).ToList();
+                    if (rows.Count == 0) break;
+                    foreach (var e in rows) projection.Apply(pc, e);
                     after = rows[^1].Position;
                 }
                 return 0;

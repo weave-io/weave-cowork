@@ -49,14 +49,14 @@ public class WhoAgentsTakeWorkFromTests
     }
 
     [Fact]
-    public async Task Mention_AfterTheAgentsRunnerWasDisconnected_IsUnreachableForWantOfARunner()
+    public async Task Mention_AfterTheAgentsRunnerWasDisconnected_IsRefusedForWantOfARunner()
     {
         await using var w = await ReviewerTakingWorkFromMembers();
         (await w.Alex.Http.PostAsync($"/api/agents/{w.Reviewer.AgentId}/disconnect", null)).EnsureSuccessStatusCode();
 
         await w.Rosa.Post(w.Channel, "@reviewer please check the totals");
 
-        Assert.Equal("runner", w.App.Sql().ExecuteScalar<string>("SELECT json_extract(data,'$.reason') FROM events WHERE type='MentionUnreachable'"));
+        Assert.Equal("runner", w.App.Sql().ExecuteScalar<string>("SELECT json_extract(data,'$.reason') FROM events WHERE type='WorkRefused'"));
     }
 
     [Fact]

@@ -49,6 +49,22 @@ public class AgentLoopTests
         w.W.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type='MessageDelivered' AND json_extract(data,'$.chained')=1");
 
     [Fact]
+    public async Task AgentReply_MentioningAnAgentNotInTheChannel_TellsWhoTheTurnWasForThatItCantReachIt()
+    {
+        await using var w = await PersonalAgentWorld.ReviewerInCheckoutApp();
+        await using var scribe = await FakeRunner.Enrol(w.App, w.Alex, "scribe");          // Alex's too, but not in #checkout-app
+        await scribe.Connect();
+        var thread = (await w.Alex.Post(w.Channel, "@reviewer start")).GetProperty("id").GetInt64();
+        await w.Reviewer.NextDelivery();
+
+        await w.Reviewer.Say(thread, "@scribe please write this down"); await w.Reviewer.End(thread);
+
+        await w.App.UntilRecorded("MentionUnreachable");
+        var unreachable = w.App.Events("MentionUnreachable").Single();
+        Assert.Equal((scribe.AgentId, w.Alex.Id), (unreachable.Data.GetProperty("agentId").GetInt64(), unreachable.OnBehalfOf));
+    }
+
+    [Fact]
     public async Task AgentReply_MentioningItself_StartsNoTurnForItself()
     {
         await using var w = await ReviewerMentionsItselfAndPlanner();

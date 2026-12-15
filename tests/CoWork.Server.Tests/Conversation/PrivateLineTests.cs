@@ -42,13 +42,13 @@ public class PrivateLineTests
     }
 
     [Fact]
-    public async Task Mention_RefusedByTheGrant_RecordsOnlyTheRefusalOnThePostsThread()
+    public async Task Mention_RefusedByTheGrant_RecordsNothingOnThePostsThread()
     {
         await using var w = await ReviewerTakingWorkFromAlexOnly();
 
         var post = await RosaAsksReviewer(w);
 
-        Assert.Equal(new[] { "WorkRefused" }, w.App.Sql().Query<string>("SELECT type FROM events WHERE stream_id=@s ORDER BY position", new { s = $"thread-{post}" }));
+        Assert.Empty(w.App.Sql().Query<string>("SELECT type FROM events WHERE stream_id=@s", new { s = $"thread-{post}" }));
     }
 
     [Fact]

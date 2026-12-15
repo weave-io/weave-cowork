@@ -9,7 +9,10 @@ namespace CoWork.Server;
 /// </summary>
 public sealed class ThreadProjection : IInlineProjection
 {
-    public static long ThreadOf(StoredEvent e) => e.StreamId.StartsWith("thread-") ? long.Parse(e.StreamId[7..]) : 0;
+    /// <summary>The thread an event is about: its stream's, for a thread's stream (thread-{root}) or a task's (task-{thread}-{agent}); else 0.</summary>
+    public static long ThreadOf(StoredEvent e) =>
+        e.StreamId.StartsWith("thread-") ? long.Parse(e.StreamId[7..])
+        : e.StreamId.StartsWith("task-") ? long.Parse(e.StreamId[5..e.StreamId.IndexOf('-', 5)]) : 0;
 
     public void Apply(ProjectionContext x, StoredEvent e)
     {
@@ -78,7 +81,7 @@ public sealed class ThreadProjection : IInlineProjection
                 // line (RefusalProjection), so nothing is written in the channel (decided 12 December 2026). Before that, a mention nobody took
                 // opened a thread just for the notice: a thread that holds nothing, with no agent in it, was only that, and goes (an agent joining
                 // it or a reply in it later brings it back, see Restore).
-                var t = ThreadOf(e);
+                var t = e.StreamId.StartsWith("thread-") ? ThreadOf(e) : 0;       // a refusal in a task's stream never opened a thread
                 if (t != 0 && e.Long("askedIn") == t
                     && x.Scalar<int>("SELECT COUNT(*) FROM thread_agents WHERE thread_id=@t", new { t }) == 0
                     && x.Scalar<int>("SELECT COUNT(*) FROM posts WHERE thread_id=@t", new { t }) == 0)

@@ -24,7 +24,8 @@ public sealed class RefusalProjection : IAsyncProjection
                     VALUES (@pos,@reason,@agent,@asker,@post,@channel,@project,@at)",
                     new
                     {
-                        pos = e.Position, reason = e.Type == "WorkRefused" ? e.Str("grant") : e.Str("reason"), agent = e.Long("agentId"), asker,
+                        // a WorkRefused from before Give work says only its grant
+                        pos = e.Position, reason = e.Str("reason") ?? e.Str("grant"), agent = e.Long("agentId"), asker,
                         post = e.Long("askedIn"), channel = e.Long("channelId"), project = e.LongOrNull("projectId"), at = e.OccurredAt,
                     });
                 break;

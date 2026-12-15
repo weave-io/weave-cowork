@@ -250,8 +250,13 @@ public sealed class AuditProjection : IAsyncProjection
             {
                 var ag = e.Long("agentId"); var ch = e.Long("channelId");
                 var owner = x.Scalar<long?>("SELECT owner_id FROM audit_names WHERE kind='agent' AND id=@a", new { a = ag });
-                var why = e.Str("grant") == "owner" ? $"it takes work from {Person(x, owner)} only" : $"it takes work from the members of {Project(x, e.LongOrNull("projectId"))} only";
                 var who = e.OnBehalfOf is null ? "Someone" : Person(x, e.OnBehalfOf);
+                if (e.Str("reason") == "runner")         // Give work refuses an agent with no runner, as the mention used to be unreachable
+                {
+                    Add(x, e, "event", $"{who} mentioned {Agent(x, ag)} in {Channel(x, ch)}. It couldn't take it: it has no runner yet.", ch, thread, ag, owner);
+                    break;
+                }
+                var why = (e.Str("reason") ?? e.Str("grant")) == "owner" ? $"it takes work from {Person(x, owner)} only" : $"it takes work from the members of {Project(x, e.LongOrNull("projectId"))} only";
                 Add(x, e, "event", $"{who} asked {Agent(x, ag)} for work in {Channel(x, ch)}. It didn't take it: {why}.", ch, thread, ag, owner);
                 break;
             }
