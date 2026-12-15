@@ -17,13 +17,16 @@ public sealed class FrameCanvas(CanvasKindDeclaration declaration) : ICanvasKind
         CanvasSchema.Check(Declaration.InputSchema, input) is { } why ? CanvasCheck.Refused($"That isn't what a {Declaration.Label.ToLowerInvariant()} opens with: {why}.") : CanvasCheck.Fine;
 
     public CanvasCheck CheckState(JsonNode? state) =>
-        CanvasSchema.Check(Declaration.StateSchema, state) is { } why ? CanvasCheck.Refused($"That isn't a state a {Declaration.Label.ToLowerInvariant()} can have: {why}.") : CanvasCheck.Fine;
+        Declaration.Shared
+            ? state is null ? CanvasCheck.Fine : CanvasCheck.Refused($"A {Declaration.Label.ToLowerInvariant()}'s state is shared: people change it together in its page, not by a state you give.")
+            : CanvasSchema.Check(Declaration.StateSchema, state) is { } why ? CanvasCheck.Refused($"That isn't a state a {Declaration.Label.ToLowerInvariant()} can have: {why}.") : CanvasCheck.Fine;
 
     public Task<CanvasOutcome> Act(CanvasAct act, CancellationToken ct = default) =>
         Task.FromResult(new CanvasOutcome(false, $"A {Declaration.Label.ToLowerInvariant()} has no actions: change its state with cowork_canvas_write instead."));
 
-    public string Read(CanvasReading canvas) =>
-        $"title: {canvas.Title}\ninput: {canvas.Input?.ToJsonString() ?? "{}"}\nstate: {canvas.State?.ToJsonString() ?? "null"}";
+    public string Read(CanvasReading canvas) => Declaration.Shared
+        ? $"title: {canvas.Title}\ninput: {canvas.Input?.ToJsonString() ?? "{}"}\nIts state is shared: people change it together in its page, and it isn't read out to agents."
+        : $"title: {canvas.Title}\ninput: {canvas.Input?.ToJsonString() ?? "{}"}\nstate: {canvas.State?.ToJsonString() ?? "null"}";
 }
 
 /// <summary>One canvas package: its <c>canvas.json</c> read into a kind's declaration, and its files by path.</summary>
@@ -99,7 +102,15 @@ public static class CanvasManifest
 
         var stateDecl = m?["state"] as JsonObject;
         JsonObject? state = null; JsonNode? initial = null; var maxBytes = CanvasKindDeclaration.DefaultMaxStateBytes;
-        if (stateDecl is null) problems.Add("\"state\" declares the canvas's state: { \"$ref\": \"./state.schema.json\", \"maxBytes\": …, \"initial\": … }");
+        // shared state (writing together, decision 9): a Yjs document its page keeps through the canvas SDK, merged and relayed by CoWork, with
+        // no schema (a CRDT merges every change) and nothing to start from
+        var shared = stateDecl?["shared"] is JsonValue sh && sh.TryGetValue<bool>(out var isShared) && isShared;
+        if (stateDecl is null) problems.Add("\"state\" declares the canvas's state: { \"$ref\": \"./state.schema.json\", \"maxBytes\": …, \"initial\": … }, or { \"shared\": true }");
+        else if (shared)
+        {
+            if (stateDecl["$ref"] is not null || stateDecl["schema"] is not null || stateDecl["initial"] is not null)
+                problems.Add("a shared state has no schema and no initial state: CoWork merges everyone's changes to it (a Yjs document); say only { \"shared\": true }");
+        }
         else
         {
             state = (stateDecl["$ref"] is not null ? FileOrInline(new JsonObject { ["$ref"] = stateDecl["$ref"]!.DeepClone() }, "\"state\"") : stateDecl["schema"]?.DeepClone()) as JsonObject;
@@ -125,6 +136,7 @@ public static class CanvasManifest
         var service = m?["view"] is JsonObject sv && sv["service"] is JsonNode sn
             && (sn is JsonValue snv && snv.TryGetValue<bool>(out var on) ? on : Problem("\"view.service\" is true or false"));
         bool Problem(string p) { problems.Add(p); return false; }
+        if (service && shared) problems.Add("a service kind's state is its service's to give: it can't be shared");
         var actions = new List<CanvasActionDeclaration>();
         if (m?["actions"] is JsonNode an)
         {
@@ -182,7 +194,7 @@ public static class CanvasManifest
         var package = new CanvasPackageRef(id!, version, shipsWithCoWork, publisher, reads);
         IReadOnlyList<ViewerDeclaration> viewers = extensions.Count > 0 ? [new ViewerDeclaration(id!, title!.ToLowerInvariant(), extensions)] : [];
         var kind = new CanvasKindDeclaration(id!, title!, description!, service ? CanvasKindDeclaration.ServiceDrawn : CanvasKindDeclaration.FrameDrawn,
-            input!, state, actions, viewers, key, initial, maxBytes, package, frame, summary, icon);
+            input!, state, actions, viewers, key, initial, maxBytes, package, frame, summary, icon, Shared: shared);
         return new CanvasPackage(package, kind, files.ToFrozenDictionary(StringComparer.Ordinal));
     }
 }
