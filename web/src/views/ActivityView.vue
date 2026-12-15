@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Bell, Menu, Check } from 'lucide-vue-next'
 import { get, post as postApi } from '../api'
-import { dueLabel, presets, reminderDone, moveReminder } from '../later'
+import { dueLabel, presets, reminderDone, moveReminder, dropScheduled, type ScheduledMessage } from '../later'
 import { store, memberById, loadUnread, channelLabel } from '../store'
 import { isPhone, navOpen } from '../layout'
 import type { FixRequest } from '../refusals'
@@ -28,25 +28,25 @@ type Filter = 'all' | 'needs' | 'mentions' | 'replies' | 'reactions'
 
 const router = useRouter()
 const filter = ref<Filter>('all')
-const due = ref<Due[]>([]), dueDone = ref<Record<string, string>>({})
+const due = ref<Due[]>([]), dueDone = ref<Record<string, string>>({}), notSent = ref<ScheduledMessage[]>([])
 const mentions = ref<Mention[]>([]), requests = ref<FixRequest[]>([]), asks = ref<Ask[]>([]), replies = ref<Reply[]>([]), reacted = ref<Reacted[]>([]), waiting = ref<Waiting[]>([])
 const done = ref<{ request: FixRequest; text: string }[]>([])
 const answered = ref<Record<number, string>>({})
 const loaded = ref(false)
 async function load() {
-  const [m, r, a] = await Promise.all([get<Mention[]>('/mentions'), get<FixRequest[]>('/requests'), get<{ asks: Ask[]; replies: Reply[]; reactions: Reacted[]; waiting: Waiting[]; reminders: Due[] }>('/activity')])
+  const [m, r, a] = await Promise.all([get<Mention[]>('/mentions'), get<FixRequest[]>('/requests'), get<{ asks: Ask[]; replies: Reply[]; reactions: Reacted[]; waiting: Waiting[]; reminders: Due[]; notSent: ScheduledMessage[] }>('/activity')])
   mentions.value = m; requests.value = r.filter(x => !done.value.some(d => d.request.id === x.id))
-  asks.value = a.asks; due.value = a.reminders; replies.value = a.replies; reacted.value = a.reactions; waiting.value = a.waiting; loaded.value = true
+  asks.value = a.asks; due.value = a.reminders; notSent.value = a.notSent; replies.value = a.replies; reacted.value = a.reactions; waiting.value = a.waiting; loaded.value = true
 }
 onMounted(load)
 watch(() => [store.viewsVersion, store.unread.reminders], load)    // a reminder coming due is the clock, not an event: the count says so
 
-const needsCount = computed(() => asks.value.filter(a => !answered.value[a.postId]).length + requests.value.length + due.value.filter(d => !dueDone.value[d.id]).length)
+const needsCount = computed(() => asks.value.filter(a => !answered.value[a.postId]).length + requests.value.length + due.value.filter(d => !dueDone.value[d.id]).length + notSent.value.length)
 const counts = computed(() => ({ needs: needsCount.value, mentions: mentions.value.filter(m => m.unread).length, replies: replies.value.length, reactions: 0 }))
 const show = (f: Filter) => filter.value === 'all' || filter.value === f
 const empty = computed(() => loaded.value && (
-  filter.value === 'all' ? !asks.value.length && !due.value.length && !requests.value.length && !done.value.length && !waiting.value.length && !mentions.value.length && !replies.value.length && !reacted.value.length
-  : filter.value === 'needs' ? !asks.value.length && !due.value.length && !requests.value.length && !done.value.length && !waiting.value.length
+  filter.value === 'all' ? !asks.value.length && !due.value.length && !notSent.value.length && !requests.value.length && !done.value.length && !waiting.value.length && !mentions.value.length && !replies.value.length && !reacted.value.length
+  : filter.value === 'needs' ? !asks.value.length && !due.value.length && !notSent.value.length && !requests.value.length && !done.value.length && !waiting.value.length
   : filter.value === 'mentions' ? !mentions.value.length : filter.value === 'replies' ? !replies.value.length : !reacted.value.length))
 const emptyText = computed(() => ({ all: 'Asks, requests, mentions, replies in your threads and reactions to your posts show here.', needs: 'Asks you answer and requests only you can do show here.',
   mentions: 'When someone writes @you, it shows here.', replies: 'Replies in threads you started or wrote in show here.', reactions: 'Reactions to your posts show here.' }[filter.value]))
@@ -87,7 +87,7 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
         </div>
 
         <!-- needs you: asks you answer, requests only you can do -->
-        <section v-if="show('needs') && (asks.length || due.length || requests.length || done.length)" data-testid="needs-you">
+        <section v-if="show('needs') && (asks.length || due.length || notSent.length || requests.length || done.length)" data-testid="needs-you">
           <h3 class="m-0 flex items-center gap-2 px-1 pt-1 pb-1.5 text-[12.5px] font-medium text-muted">Needs you
             <span v-if="needsCount" class="rounded-full bg-text/8 px-1.5 text-[11px]">{{ needsCount }}</span></h3>
           <div v-for="a in asks" :key="a.postId" class="mb-2 grid gap-1.5 rounded-card border px-3 py-2.5" style="border-color: color-mix(in srgb, var(--idle) 40%, var(--border)); background: color-mix(in srgb, var(--idle) 6%, transparent)" data-testid="activity-ask">
@@ -124,6 +124,15 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
               </template>
             </div>
           </div>
+          <div v-for="m in notSent" :key="m.id" class="mb-2 grid gap-1.5 rounded-card border px-3 py-2.5" style="border-color: color-mix(in srgb, var(--error) 30%, var(--border))" data-testid="activity-not-sent">
+            <div class="flex flex-wrap items-center gap-1.5 text-[13px]">
+              <span class="rounded-[4px] px-1.5 text-[11px] leading-[18px] font-semibold text-error-text" style="background: color-mix(in srgb, var(--error) 14%, transparent)">Not sent</span>
+              <b class="font-semibold">Your scheduled message to {{ channelLabel(m.channelId, m.channelName) }}</b>
+            </div>
+            <div class="text-[13.5px] break-words whitespace-pre-wrap text-muted">{{ m.body }}</div>
+            <div class="text-[12.5px] text-error-text">It wasn't sent: {{ m.why }}.</div>
+            <div><Button size="sm" variant="ghost" @click="dropScheduled(m.id).then(() => { notSent = notSent.filter(x => x.id !== m.id); loadUnread() })">Dismiss</Button></div>
+          </div>
           <RequestCard v-for="r in requests" :key="r.id" :request="r" @done="fixed" @dismissed="dismissed" @open="go" />
           <div v-for="d in done" :key="d.request.id" class="mb-2 grid gap-1 rounded-card border border-border px-3 py-2.5" data-testid="request-done">
             <div class="flex items-center gap-2 text-[13px]"><MemberAvatar :member="memberById(d.request.askerId)" size="sm" /><b class="font-semibold">{{ memberById(d.request.askerId)?.displayName }}</b>
@@ -141,7 +150,7 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
           </button>
         </section>
 
-        <h3 v-if="filter === 'all' && (mentions.length || replies.length || reacted.length) && (asks.length || due.length || requests.length || waiting.length || done.length)" class="m-0 px-1 pt-3 pb-1 text-[12.5px] font-medium text-muted">Everything else</h3>
+        <h3 v-if="filter === 'all' && (mentions.length || replies.length || reacted.length) && (asks.length || due.length || notSent.length || requests.length || waiting.length || done.length)" class="m-0 px-1 pt-3 pb-1 text-[12.5px] font-medium text-muted">Everything else</h3>
 
         <ul v-if="show('mentions') && mentions.length" class="m-0 list-none p-0" data-testid="mentions-list">
           <li v-for="m in mentions" :key="m.postId">
