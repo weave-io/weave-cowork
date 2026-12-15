@@ -14,7 +14,7 @@ public static partial class Api
             var rows = c.Query<PostRow>(Q.PostSelect + " WHERE p.channel_id=@id AND p.thread_id IS NULL ORDER BY p.id DESC LIMIT 200", new { id }).Reverse().ToList();
             var reactions = Reactions.Of(c, rows.Select(p => p.Id));
             return Results.Ok(rows.Select(p => Q.PostDto(p, Q.ThreadAgentHandles(c, p.Id), p.HasThread ? ThreadStatus.Of(c, p.Id) : null, p.HasThread ? ThreadList.TitleFor(c, p.Id) : null,
-                reactions.GetValueOrDefault(p.Id))));
+                reactions.GetValueOrDefault(p.Id), p.HasThread ? AutomationRuns.ThreadStartedBy(c, p.Id) : null)));
         });
 
         authed.MapPost("/channels/{id:long}/posts", async (long id, PostBody b, HttpContext ctx, Db db, Dispatcher d) =>

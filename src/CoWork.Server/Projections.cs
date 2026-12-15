@@ -11,6 +11,7 @@ public static class Projections
         "pools", "sandboxes", "model_usage", "project_network", "thread_egress", "budgets", "thread_budgets", "project_usage",
         "model_providers", "agent_models", "connections", "connection_kinds", "connection_packages", "task_access", "standing_access", "task_pushes", "standing_tools",
         "hosting_updates", "hosting", "saved_posts", "reminders", "pins", "direct_allowed", "scheduled_messages", "files", "thread_labels", "custom_emoji",
+        "automation_run_steps", "automation_runs", "automation_todo", "automation_versions", "automations",
     };
 
     public static void Clear(ProjectionContext x)

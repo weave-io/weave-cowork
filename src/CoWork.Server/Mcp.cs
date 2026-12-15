@@ -222,7 +222,9 @@ public sealed class Mcp
         var limit = Math.Clamp((int?)args["limit"] ?? 30, 1, 100);
         var sb = new StringBuilder();
         // a service's post (Identity) says it's a service's: content from that job, not someone in the conversation
-        string Name(long id) => Q.Member(c, id)?.DisplayName ?? (Services.Find(c, id) is { } s ? $"{s.Name} (a service)" : "someone");
+        // and an automation's (Automations) says it's an automation's: the instruction a lead wrote, not someone in the conversation
+        string Name(long id) => Q.Member(c, id)?.DisplayName ?? (Services.Find(c, id) is { } s ? $"{s.Name} (a service)"
+            : Automations.Find(c, id) is { } a ? $"{a.Name} (an automation)" : "someone");
         if ((long?)args["threadId"] is { } threadId)
         {
             var root = Q.Post(c, threadId);

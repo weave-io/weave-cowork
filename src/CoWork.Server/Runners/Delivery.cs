@@ -107,6 +107,12 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
             return (Dispatcher.Wrap(speaker.Handle, speaker.DisplayName, false, channel, r.ThreadId, string.Concat(said.Select(x => x.Body))), said.Select(x => x.Id).ToArray());
         }
         var post = ctx.Query<PostRow>("SELECT * FROM posts WHERE id=@id", new { id = r.PostId }).First();
+        // an automation's instruction (Automations): it speaks as the automation, for whoever answers for its run
+        if (post.Meta is { } m && JsonNode.Parse(m)?["automation"] is JsonObject run)
+        {
+            var forHandle = (long?)run["forId"] is { } f ? ctx.Scalar<string>("SELECT handle FROM members WHERE id=@f", new { f }) : null;
+            return (AutomationRuns.Prompt((string?)run["name"] ?? "", (long?)run["n"] ?? 0, forHandle, channel, r.ThreadId, post.Body), new[] { post.Id });
+        }
         // its author may be a person, an agent or a service (a CI job's post an automation gave work on): a service has a row in members only
         var author = ctx.Query<(string Handle, string DisplayName)>("SELECT handle, display_name FROM members WHERE id=@a", new { a = post.AuthorId }).First();
         // files sent with it: the agent is told where they are in its workspace (its runner fetches them first)

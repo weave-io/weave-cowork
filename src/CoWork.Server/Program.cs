@@ -42,6 +42,7 @@ builder.Services.AddSingleton<IInlineProjection, LaterProjection>();
 builder.Services.AddSingleton<IInlineProjection, DirectProjection>();
 builder.Services.AddSingleton<IInlineProjection, FileProjection>();
 builder.Services.AddSingleton<IInlineProjection, CustomEmojiProjection>();
+builder.Services.AddSingleton<IInlineProjection, AutomationProjection>();     // Automations: automations, their to-do and run states
 builder.Services.AddSingleton<IEventStore, SqliteEventStore>();
 builder.Services.AddSingleton<IAsyncProjection, AuditProjection>();          // async projections: after the commit, from a checkpoint, rebuildable from zero
 builder.Services.AddSingleton<IAsyncProjection, UnreadProjection>();
@@ -137,6 +138,10 @@ builder.Services.AddSingleton<ServiceTokens>();
 builder.Services.AddSingleton<Services>();
 builder.Services.AddSingleton<SendWhatsDue>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SendWhatsDue>());
+// Automations: work that starts without a mention
+builder.Services.AddSingleton<Automations>();
+builder.Services.AddSingleton<AutomationRuns>();
+builder.Services.AddHostedService<AutomationWork>();
 var sso = SsoOptions.From(builder.Configuration);
 builder.Services.AddSingleton(sso);
 builder.Services.AddSignalR().AddHubOptions<RunnerHub>(o =>
@@ -299,6 +304,7 @@ GitProxy.Map(app);
 ToolGateway.Map(app);
 HostingApi.Map(app);
 ServicesApi.Map(app);
+AutomationsApi.Map(app);
 Api.Map(app);
 app.MapFallback(async ctx =>
 {

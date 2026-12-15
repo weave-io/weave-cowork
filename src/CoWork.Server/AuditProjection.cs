@@ -30,7 +30,7 @@ public sealed class AuditProjection : IAsyncProjection
     // ---- names ----
     private static string? NameOf(ProjectionContext x, string kind, long? id) =>
         id is null ? null : x.Scalar<string>("SELECT name FROM audit_names WHERE kind=@kind AND id=@id", new { kind, id });
-    private static string Person(ProjectionContext x, long? id) => NameOf(x, "person", id) ?? NameOf(x, "agent", id) ?? (NameOf(x, "service", id) is { } s ? $"{s} (a service)" : "Someone");
+    private static string Person(ProjectionContext x, long? id) => NameOf(x, "person", id) ?? NameOf(x, "agent", id) ?? (NameOf(x, "service", id) is { } s ? $"{s} (a service)" : NameOf(x, "automation", id) is { } a ? $"{a} (an automation)" : "Someone");
     private static string Channel(ProjectionContext x, long? id) => NameOf(x, "channel", id) is { } n ? "#" + n : "a channel";
     private static string Project(ProjectionContext x, long? id) => NameOf(x, "project", id) ?? "a project";
     private static string AgentName(ProjectionContext x, long? id) => id is null ? "an agent" : NameOf(x, "agent", id) ?? "an agent";
@@ -144,6 +144,15 @@ public sealed class AuditProjection : IAsyncProjection
                 break;
             case "ServiceRemoved":
                 Add(x, e, "event", $"{Actor(x, e)} removed the service {NameOf(x, "service", e.Long("serviceId")) ?? "a service"}.");
+                break;
+            // ---- automations (Automations): work that starts without a mention ----
+            case "AutomationSaved":
+                x.Execute("INSERT OR REPLACE INTO audit_names(kind, id, name) VALUES ('automation',@id,@name)", new { id = e.Long("automationId"), name = e.Str("name") });
+                Add(x, e, "event", $"{Actor(x, e)} saved the automation {e.Str("name")} (version {e.Long("version")}).");
+                break;
+            case "AutomationTurnedOn":
+            case "AutomationTurnedOff":
+                Add(x, e, "event", $"{Actor(x, e)} turned the automation {NameOf(x, "automation", e.Long("automationId")) ?? "an automation"} {(e.Type == "AutomationTurnedOn" ? "on" : "off")}.");
                 break;
             case "PersonJoined":
             {

@@ -24,14 +24,16 @@ public sealed class ThreadProjection : IInlineProjection
                 // a reply about an artifact (written under the canvas) quotes it and its version
                 var metaNode = e.Data.TryGetProperty("quote", out var q) && q.ValueKind == JsonValueKind.Object ? new JsonObject { ["quote"] = JsonNode.Parse(q.GetRawText()) }
                     // a service's post (Identity): what its token said about the job, shown after its name ("from deploy.yml on main")
-                    : e.Data.TryGetProperty("service", out var svc) && svc.ValueKind == JsonValueKind.Object ? new JsonObject { ["service"] = JsonNode.Parse(svc.GetRawText()) } : null;
+                    : e.Data.TryGetProperty("service", out var svc) && svc.ValueKind == JsonValueKind.Object ? new JsonObject { ["service"] = JsonNode.Parse(svc.GetRawText()) }
+                    // an automation's post (Automations): which automation, its run, who answers for it, and the agent it gave the work to
+                    : e.Data.TryGetProperty("automation", out var auto) && auto.ValueKind == JsonValueKind.Object ? new JsonObject { ["automation"] = JsonNode.Parse(auto.GetRawText()) } : null;
                 // files sent with it (slice 10): the post shows them, to download
                 if (e.Data.TryGetProperty("files", out var fs) && fs.ValueKind == JsonValueKind.Array && fs.GetArrayLength() > 0) (metaNode ??= new JsonObject())["files"] = JsonNode.Parse(fs.GetRawText());
                 var meta = metaNode?.ToJsonString();
                 x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position, client_id) VALUES (@id,@ch,@t,@by,@body,'text',@meta,@at,@pos,@client)",
                     new { id = e.Long("postId"), ch = e.Long("channelId"), t = thread, by = e.ActorId, body = e.Str("body"), meta, at = e.OccurredAt, pos = e.Position, client = e.Str("clientId") });
                 if (thread is not null) Restore(x, thread.Value);
-                if (thread is not null) x.Execute("UPDATE threads SET agent_chain=@chain WHERE root_id=@thread", new { thread, chain = e.LongOrNull("agentChain") ?? 0 });      // a person spoke: the agent-to-agent count starts again (an imported thread says where it stood)
+                if (thread is not null && !e.Data.TryGetProperty("run", out _)) x.Execute("UPDATE threads SET agent_chain=@chain WHERE root_id=@thread", new { thread, chain = e.LongOrNull("agentChain") ?? 0 });      // a person spoke: the agent-to-agent count starts again (an imported thread says where it stood)
                 break;
             }
             // a reaction on a post (an agent's 👀 too): the post changed, so its position moves on and browsers get it again
