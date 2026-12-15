@@ -81,6 +81,7 @@ public static class Effects
                     if (e.LongOrNull("threadId") is null) Thread(e.Long("postId"), e.Position);       // a thread's opening post: its title may be its first words
                     else Thread(e.Long("threadId"), e.Position);
                     break;
+                case "MessagePinned": case "MessageUnpinned":
                 case "ReactionAdded": case "ReactionRemoved":
                 case "ToolCallDetailed": case "ToolCallFinished": case "MessageRedacted":
                     Post(EffectKind.PostUpdated, e.Long("postId"), e.Position); break;

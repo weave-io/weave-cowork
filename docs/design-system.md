@@ -271,6 +271,8 @@ tokens) and `web/src/components/`.
 | `StatusDot` | An 8px dot: online, working (pulses), waiting (amber, pulses), offline. |
 | `ThreadStatusPill` | A thread's state as a pill (All threads, search) or as plain coloured words (a post's thread line). |
 | `ThreadDot` | A thread's state in a fixed 16px slot (below). |
+| `Toast` (`toast()`) | A one-line confirmation of what you just did ("Saved to Later."), bottom centre on `--card-bg` with `--border-strong` and `--menu-shadow`, 13px, gone after about 3 seconds. Never for errors that need a decision (those are an `ErrorNote` or a card). |
+| `ReactionBar`, `ReactionPicker` | A post's reactions: 24px pill chips (`text/4`, yours on `--accent-dim` with a 55% accent border), each emoji once with its count, or the agent's 20px avatar when only an agent added it. The picker is a menu: on an agent's answer the two signals come first, each saying what it does. |
 
 ## Patterns from the refresh
 
@@ -306,7 +308,9 @@ The agent, counts and the state's words go in the tooltip and the `aria-label`.
 Every post keeps its avatar, name, `AGENT` badge for agents and time, because a channel has several people and agents
 (the Copilot app's right-hand bubbles are for one person talking to one agent). A post's thread is **one quiet line**
 under it: the status slot, the thread's title in `--text`, "· 3 replies" in `--accent-text`, the agents, and the state
-as plain coloured words. Without a thread, "Reply in thread" shows on hover.
+as plain coloured words. Without a thread, "Reply in thread" shows on hover. On hover (and keyboard focus) a post's
+tools sit at its top right as 28px outline buttons: edit (your own messages), more (⋯: save for later, remind me, pin),
+react, and "Reply in thread". "edited" and "pinned by …" are 12px `--muted` beside the time.
 
 ### The composer
 

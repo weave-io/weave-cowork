@@ -10,7 +10,7 @@ public static class Projections
         "invites", "agents", "people", "service_sign_ins", "service_channels", "services", "members", "settings", "projects", "project_members", "project_agents", "workspaces", "work_grants", "work_grant_people", "work_runners", "tasks",
         "pools", "sandboxes", "model_usage", "project_network", "thread_egress", "budgets", "thread_budgets", "project_usage",
         "model_providers", "agent_models", "connections", "connection_kinds", "connection_packages", "task_access", "standing_access", "task_pushes", "standing_tools",
-        "hosting_updates", "hosting",
+        "hosting_updates", "hosting", "saved_posts", "reminders", "pins",
     };
 
     public static void Clear(ProjectionContext x)

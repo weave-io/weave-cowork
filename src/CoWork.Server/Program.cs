@@ -37,6 +37,7 @@ builder.Services.AddSingleton<IInlineProjection, AccessProjection>();
 builder.Services.AddSingleton<IInlineProjection, ModelProviderProjection>();
 builder.Services.AddSingleton<IInlineProjection, HostingProjection>();
 builder.Services.AddSingleton<IInlineProjection, ServiceProjection>();
+builder.Services.AddSingleton<IInlineProjection, LaterProjection>();
 builder.Services.AddSingleton<IEventStore, SqliteEventStore>();
 builder.Services.AddSingleton<IAsyncProjection, AuditProjection>();          // async projections: after the commit, from a checkpoint, rebuildable from zero
 builder.Services.AddSingleton<IAsyncProjection, UnreadProjection>();

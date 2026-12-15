@@ -104,6 +104,19 @@ model {
         }
       }
 
+      pins = part 'Pins' {
+        description 'Api.Later.cs: anyone who sees a message pins or unpins it; MessagePinned, MessageUnpinned in the channel stream, projected inline (LaterProjection.cs, pins); a post carries pinnedBy'
+      }
+      later = part 'Later' {
+        description "one person's saved messages and reminders, in person-{id} (Api.Later.cs, Later.cs, LaterProjection.cs)"
+        laterCommands = part 'Save, Remind' {
+          description 'MessageSaved, MessageUnsaved, ReminderSet, ReminderMoved, ReminderDone, ReminderCancelled'
+        }
+        laterView = part 'Later view' {
+          description 'GET /api/later: saved and open reminders; a reminder is due once its time has passed (read from the clock, never recorded): Activity lists it and /api/unread counts it, with nextReminderAt so the browser looks again then'
+        }
+      }
+
       activity = part 'Activity' {
         description 'GET /api/activity (Activity.cs): the asks a person answers, unread replies in threads they take part in, reactions others added to their posts (not an agent\'s 👀), their private lines still waiting on someone; with /api/mentions and /api/requests, the Activity page that replaced the Mentions dialog. /api/unread counts asks too; reactions never count'
       }
@@ -162,6 +175,15 @@ model {
   }
   cowork.web.frame -[contract]-> cowork.conversation.unread 'unread and mentions' {
     technology 'HTTP /api/unread, /api/mentions, POST /api/channels/{id}/read, /api/threads/{id}/read'
+  }
+  cowork.web.conversationScreens -[contract]-> cowork.conversation.pins 'pins' {
+    technology 'HTTP PUT, DELETE /api/posts/{id}/pin, GET /api/channels/{id}/pins'
+  }
+  cowork.web.frame -[contract]-> cowork.conversation.later.laterCommands 'saves, reminds' {
+    technology 'HTTP PUT, DELETE /api/posts/{id}/saved; POST /api/posts/{id}/reminders {dueAt, note}; PUT /api/reminders/{id} {dueAt}; POST /api/reminders/{id}/done; DELETE /api/reminders/{id}'
+  }
+  cowork.web.frame -[contract]-> cowork.conversation.later.laterView 'reads Later' {
+    technology 'HTTP GET /api/later'
   }
   cowork.web.frame -[contract]-> cowork.conversation.activity 'reads Activity' {
     technology 'HTTP GET /api/activity'
@@ -228,6 +250,10 @@ model {
   cowork.conversation.edits.tellAgents -> cowork.conversation.dispatcher.pump 'then pumps'
   cowork.conversation.edits.editCommand -> cowork.conversation.mentionPolicy 'an agent the edit mentions for the first time'
   cowork.conversation.edits.editHistory -> cowork.events 'reads MessagePosted, MessageEdited'
+  cowork.conversation.pins -> cowork.events 'MessagePinned, MessageUnpinned'
+  cowork.conversation.later.laterCommands -> cowork.events 'MessageSaved, ReminderSet …, in person-{id}'
+  cowork.events.inlineProjections -> cowork.conversation.later.laterView 'saved_posts, reminders, pins'
+  cowork.conversation.activity -> cowork.conversation.later.laterView 'reminders that are due'
   cowork.conversation.activity -> cowork.identity.access 'only channels they see'
   cowork.conversation.activity -> cowork.conversation.threads.threadList 'unread replies'
   cowork.conversation.activity -> cowork.conversation.refusals 'private lines still waiting'

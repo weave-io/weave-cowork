@@ -12,6 +12,9 @@ import ReactionBar from './ReactionBar.vue'
 import ReactionPicker from './ReactionPicker.vue'
 import PostEditor from './PostEditor.vue'
 import EditHistory from './EditHistory.vue'
+import PostMenu from './PostMenu.vue'
+import { Pin } from 'lucide-vue-next'
+import { toast } from '../toast'
 
 import { formatTime } from '@/lib/format'
 import { Button } from '@/components/ui/button'
@@ -90,6 +93,8 @@ function openAskedCanvas() {
   else router.push({ path: threadPath(props.post.channelId, root), query: { canvas: String(d.canvasId) } })
 }
 // edits (slice 3): your own message, edited in place; "edited" opens its history
+const reactable = computed(() => ['text', 'outcome', 'artifact', 'canvas'].includes(props.post.kind))
+const pinnedBy = computed(() => props.post.pinnedBy != null ? (props.post.pinnedBy === store.meId ? 'you' : memberById(props.post.pinnedBy)?.displayName ?? 'someone') : null)
 const mine = computed(() => props.post.authorId === store.meId && props.post.kind === 'text')
 const editing = ref(false)
 const history = ref(false)
@@ -200,6 +205,7 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
         <ServiceBadge v-else-if="author?.kind === 'service'" />
         <span v-if="from" class="text-xs text-muted" data-testid="service-from">{{ from }}</span>
         <span class="text-xs text-muted">{{ time }}</span>
+        <span v-if="pinnedBy" class="inline-flex items-center gap-0.5 text-xs text-muted" data-testid="post-pinned"><Pin :size="11" aria-hidden="true" />pinned by {{ pinnedBy }}</span>
         <button v-if="post.editedAt" type="button" class="cursor-pointer border-0 bg-transparent p-0 text-xs text-muted underline decoration-dotted underline-offset-3 hover:text-text" data-testid="post-edited" @click="history = true">edited</button>
       </div>
       <QuoteLine v-if="meta.quote" :post="post" />
@@ -223,6 +229,7 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
       <!-- the post's tools on hover: react, and reply in a thread when it has none yet -->
       <div class="absolute top-1 right-2 hidden items-center gap-1 group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex" data-testid="post-tools">
         <Button v-if="mine && !editing" variant="outline" size="sm" class="h-7 w-7 px-0" aria-label="Edit" title="Edit" data-testid="post-edit" @click="editing = true"><Pencil :size="12" aria-hidden="true" /></Button>
+        <PostMenu v-if="reactable" :post="post" @said="toast" />
         <ReactionPicker :signals="agentAnswer" @pick="react">
           <Button variant="outline" size="sm" class="h-7 w-7 px-0" aria-label="Add a reaction" data-testid="post-react"><SmilePlus :size="13" aria-hidden="true" /></Button>
         </ReactionPicker>

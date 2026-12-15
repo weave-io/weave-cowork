@@ -50,6 +50,7 @@ public class PostRow
     public string Kind { get; set; } = "text";
     public string? Meta { get; set; }
     public long? EditedAt { get; set; }
+    public long? PinnedBy { get; set; }
     public bool Streaming { get; set; }
     public long CreatedAt { get; set; }
     public long Position { get; set; }
@@ -81,6 +82,7 @@ public static class Q
 
     public const string PostSelect = @"
         SELECT p.*, (SELECT COUNT(*) FROM posts r WHERE r.thread_id = p.id AND r.kind = 'text' AND r.deleted = 0) AS reply_count,
+               (SELECT pinned_by FROM pins WHERE post_id = p.id) AS pinned_by,
                (SELECT COUNT(*) FROM threads t WHERE t.root_id = p.id) AS has_thread,
                mu.prompt_tokens + mu.completion_tokens AS turn_tokens, mu.model AS turn_model, a.harness_profile AS author_profile
         FROM (SELECT * FROM posts WHERE deleted = 0) p
@@ -107,7 +109,8 @@ public static class Q
         // the reply that ends a team agent's turn: which harness answered, with which model, and what the turn used ("Claude Code · claude-sonnet-5-5 · 41k tokens")
         turnUsage = p.TurnTokens is > 0 ? new { harness = HarnessProfiles.Find(p.AuthorProfile)?.Harness, model = p.TurnModel, tokens = p.TurnTokens } : null,
         reactions = reactions ?? Array.Empty<Reactions.OnPost>(),
-        editedAt = p.EditedAt,      // when its author last edited it (its versions: GET /api/posts/{id}/history)   // each emoji once, in the order it was first added, with who added it
+        editedAt = p.EditedAt,
+        pinnedBy = p.PinnedBy,      // who pinned it to its channel, if anyone      // when its author last edited it (its versions: GET /api/posts/{id}/history)   // each emoji once, in the order it was first added, with who added it
     };
 
     public static List<string> ThreadAgentHandles(SqliteConnection c, long threadId) =>

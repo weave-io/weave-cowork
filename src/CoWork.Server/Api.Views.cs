@@ -101,7 +101,9 @@ public static partial class Api
             var me = Me(ctx);
             await runner.CatchUpAsync();
             using var c = db.Open();
-            return Results.Ok(new { asks = Activity.AsksFor(c, me, Db.Now()), replies = Activity.RepliesFor(c, me), reactions = Activity.ReactionsFor(c, me), waiting = Activity.WaitingOnOthers(c, me) });
+            var now = Db.Now();
+            return Results.Ok(new { asks = Activity.AsksFor(c, me, now), replies = Activity.RepliesFor(c, me), reactions = Activity.ReactionsFor(c, me), waiting = Activity.WaitingOnOthers(c, me),
+                reminders = Later.Reminders(c, me).Where(r => r.DueAt <= now).Select(r => Later.Shown(c, r, now)) });
         });
         authed.MapGet("/requests", async (HttpContext ctx, Db db, ProjectionRunner runner) =>
         {
@@ -205,7 +207,12 @@ public static partial class Api
         var mentions = c.Query<(long ChannelId, long N)>($@"SELECT X.channel_id, COUNT(*) FROM unread_mentions X
             WHERE X.person_id=@me AND X.position > {UnreadProjection.Effective} GROUP BY X.channel_id", new { me })
             .Where(r => visible.Contains(r.ChannelId)).ToDictionary(r => r.ChannelId.ToString(), r => r.N);
-        return new { channels = counts, mentions = mentions.Values.Sum(), mentionsIn = mentions, requests = Refusals.RequestsFor(c, me).Count, asks = Activity.AsksFor(c, me, Db.Now()).Count };
+        var now = Db.Now();
+        var reminders = Later.Reminders(c, me);
+        // reminders that are due count; the next one's time lets the browser look again when it comes due
+        return new { channels = counts, mentions = mentions.Values.Sum(), mentionsIn = mentions, requests = Refusals.RequestsFor(c, me).Count, asks = Activity.AsksFor(c, me, now).Count,
+            reminders = reminders.Count(r => r.DueAt <= now), nextReminderAt = reminders.Where(r => r.DueAt > now).Select(r => (long?)r.DueAt).FirstOrDefault(),
+            later = reminders.Count + c.ExecuteScalar<int>("SELECT COUNT(*) FROM saved_posts WHERE person_id=@me", new { me }) };
     }
 
     sealed class AuditRow { public long Id { get; set; } public string Kind { get; set; } = ""; public long OccurredAt { get; set; } public string Sentence { get; set; } = ""; public long? ChannelId { get; set; } public long? ThreadId { get; set; } }

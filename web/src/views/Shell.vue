@@ -33,6 +33,9 @@ import EditAgent from '../components/modals/EditAgent.vue'
 import People from '../components/modals/People.vue'
 import Audit from '../components/modals/Audit.vue'
 import ActivityView from './ActivityView.vue'
+import LaterView from './LaterView.vue'
+import PinsButton from '../components/PinsButton.vue'
+import { Toast } from '@/components/ui/toast'
 import AgentActivity from '../components/modals/AgentActivity.vue'
 import SearchView from './SearchView.vue'
 import { searchFocus } from '../search'
@@ -60,7 +63,8 @@ const projectPage = computed(() => { const m = /^\/p\/(\d+)/.exec(route.path); r
 const artifactPage = computed(() => { const m = /^\/artifacts\/(\d+)\/?$/.exec(route.path); return m ? Number(m[1]) : null })
 const scroller = ref<HTMLElement | null>(null)
 const searching = computed(() => route.path === '/search')
-const activityPage = computed(() => route.path === '/activity')
+const activityPage = computed(() => route.path === '/activity' || route.path === '/later')
+const laterPage = computed(() => route.path === '/later')
 // back from connecting a service (a GitHub App's install page): the Connections dialog says it's connected, or why it isn't
 const connected = route.query.connected, connectionError = route.query['connection-error']
 if (typeof connected === 'string' || typeof connectionError === 'string')
@@ -176,6 +180,7 @@ async function send(text: string) {
       <div ref="area" class="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-panel-bg" :class="!isPhone && 'border-l border-border'"
         :style="{ '--thread-panel-w': `${panelWidth.width.value}px`, '--members-w': `${membersWidth.width.value}px` }">
         <SearchView v-if="searching" />
+        <LaterView v-else-if="laterPage" />
         <ActivityView v-else-if="activityPage" />
         <ProjectSettings v-else-if="projectPage != null" :key="projectPage" :project-id="projectPage" class="min-h-0 min-w-0 flex-1" />
         <ArtifactPage v-else-if="artifactPage != null" :id="artifactPage" />
@@ -192,6 +197,7 @@ async function send(text: string) {
               </h2>
               <span v-if="currentChannel.topic && !isPhone" class="truncate text-[13px] text-muted" data-testid="channel-topic">{{ currentChannel.topic }}</span>
               <span class="ml-auto flex gap-0.5">
+                <PinsButton v-if="currentChannel.kind !== 'voice'" :channel-id="currentChannel.id" />
                 <Button v-if="currentChannel.kind !== 'voice'" variant="toolbar-icon" size="sm" class="h-7 gap-1.5 px-2 text-[13px] font-normal" data-testid="channel-threads" aria-label="Threads" title="All threads in this channel" @click="router.push(threadsPath(currentChannel.id))"><MessagesSquare :size="14" /><span class="max-sm:hidden">Threads</span></Button>
                 <Button v-if="currentChannel.canManage" variant="toolbar-icon" size="sm" class="h-7 gap-1.5 px-2 text-[13px] font-normal" data-testid="channel-settings" aria-label="Channel settings" @click="openModal('channel-settings', { id: currentChannel.id })"><SettingsIcon :size="14" /><span class="max-sm:hidden">Settings</span></Button>
                 <Button v-if="isPhone" variant="toolbar-icon" size="toolbar-lg" aria-label="Show members" data-testid="phone-members" @click="membersOpen = true"><Users :size="18" /></Button>
@@ -244,4 +250,5 @@ async function send(text: string) {
     </div>
     </div>
   </TooltipProvider>
+  <Toast />
 </template>
