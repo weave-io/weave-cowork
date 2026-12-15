@@ -47,6 +47,22 @@ public sealed class RecordingSink : IRunnerSink
         }
     }
 
+    /// <summary>Waits until the agent has said <paramref name="text"/> in the thread.</summary>
+    public async Task Saw(long thread, string text)
+    {
+        using var cts = new CancellationTokenSource(Generous);
+        while (true)
+        {
+            Task next;
+            lock (_gate)
+            {
+                if (string.Concat(_events.Where(e => e.ThreadId == thread && e.Kind == StreamKinds.Text).Select(e => e.Text)).Contains(text)) return;
+                next = _changed.Task;
+            }
+            await next.WaitAsync(cts.Token);
+        }
+    }
+
     /// <summary>Delivers a message and waits for its turn to end (events reach the sink through the adapter's queue after Deliver returns).</summary>
     public async Task Turn(AcpAdapter adapter, DeliverMessage m)
     {

@@ -47,6 +47,11 @@ public record PermissionOption(string Id, string Name, string Kind);
 public record PermissionRequestMsg(long ThreadId, string RequestId, string Title, PermissionOption[] Options);
 public record PermissionAnswerMsg(string RequestId, string? OptionId);   // null = deny / cancelled
 
+/// <summary>Server → runner, "StopTurn": whoever answers for the agent stopped its turn in this thread (a 🛑; everyday conversation, slice 2).
+/// The runner cancels the thread's harness session (ACP session/cancel); the turn then ends as any turn does. A runner that doesn't know this
+/// message ignores it, and the turn runs to its end.</summary>
+public record StopTurn(long ThreadId);
+
 public static class StreamKinds
 {
     public const string Text = "text", ToolStart = "toolStart", ToolEnd = "toolEnd", ToolUpdate = "toolUpdate", TurnEnded = "turnEnded", Error = "error", Workspace = "workspace";
