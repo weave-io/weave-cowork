@@ -2,8 +2,8 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { Plus, ChevronRight } from 'lucide-vue-next'
-import { store, memberById, openModal } from '../../store'
-import { agentSettingsPath } from '../../settings'
+import { store, memberById } from '../../store'
+import { agentSettingsPath, newAgentPath } from '../../settings'
 import SettingsPage from './SettingsPage.vue'
 import MemberAvatar from '../MemberAvatar.vue'
 import AgentBadge from '../AgentBadge.vue'
@@ -18,7 +18,7 @@ const agents = computed(() => store.members.filter(m => m.kind === 'agent' && !m
 </script>
 <template>
   <SettingsPage title="Agents" description="Agents are members like people: people mention them, and each thread with one is a harness session. A team agent runs in a sandbox on a pool; a personal agent runs on its owner's machine. Open one to see what it may do.">
-    <template #actions><Button size="sm" data-testid="settings-new-agent" @click="openModal('invite-agent')"><Plus :size="14" />New agent</Button></template>
+    <template #actions><Button size="sm" data-testid="settings-new-agent" @click="router.push(newAgentPath)"><Plus :size="14" />New agent</Button></template>
     <h3 class="m-0 mb-1 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">Agents — {{ agents.length }}</h3>
     <EmptyState v-if="!agents.length" compact bordered title="No agents yet" description="Use New agent to make one." />
     <ul class="m-0 list-none p-0" data-testid="agents-list">

@@ -5,10 +5,10 @@ import { isPhone } from '../../layout'
 import { Button } from '@/components/ui/button'
 
 // One page in Settings (the prototype, mockups/cowork/settings.html): a one-line header with the page's name and its own buttons on the
-// right, then the page's title, what it's for, and its content, up to 820px wide. On a phone the header starts with a button back to the
+// right, then the page's title, what it's for, and its content, up to 820px wide (1080px for a wide one, such as New agent with its summary beside it). On a phone the header starts with a button back to the
 // list. What used to be a dialog's footer (Back, Save) ends the content. A page inside a section (an agent's) has a crumb back to it on a
 // computer, and may draw its own head in place of the title and description.
-defineProps<{ title: string; description?: string; heading?: string; crumb?: { label: string; path: string } }>()
+defineProps<{ title: string; description?: string; heading?: string; crumb?: { label: string; path: string }; wide?: boolean }>()
 const router = useRouter()
 </script>
 <template>
@@ -20,7 +20,7 @@ const router = useRouter()
       <span v-if="$slots.actions" class="ml-auto flex shrink-0 items-center gap-2"><slot name="actions" /></span>
     </header>
     <div class="thin-scrollbar min-h-0 flex-1 overflow-auto px-4 pt-[22px] pb-12 sm:px-7">
-      <div class="max-w-[820px]">
+      <div :class="wide ? 'max-w-[1080px]' : 'max-w-[820px]'">
         <slot v-if="$slots.head" name="head" />
         <template v-else>
           <h1 class="m-0 mb-1 text-[19px] font-[650] tracking-[-0.01em]">{{ title }}</h1>

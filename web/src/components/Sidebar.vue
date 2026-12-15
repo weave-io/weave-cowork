@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { searchShortcut } from '../search'
 import { versionForReport, versionLabel } from '../version'
 import { navOpen } from '../layout'
+import { newAgentPath } from '../settings'
 import { store, me, openModal, signOut, memberById } from '../store'
 import { voice, leaveVoice, toggleMute } from '../voice'
 import { selection, setTheme, themes, type ThemeSelection } from '../theme'
@@ -73,7 +74,7 @@ async function copyVersion() {
       <!-- 240px, as the prototype (mockups/cowork/updates.html): room for the widest version, "CoWork 30 May 2030 · 0404040", beside its copy button -->
       <DropdownMenuContent align="start" class="w-60">
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-invite-people" @select="openModal('invite-people')"><UserPlus />Invite people</DropdownMenuItem>
-        <DropdownMenuItem data-testid="menu-invite-agent" @select="openModal('invite-agent')"><Bot />New agent</DropdownMenuItem>
+        <DropdownMenuItem data-testid="menu-invite-agent" @select="router.push(newAgentPath)"><Bot />New agent</DropdownMenuItem>
         <DropdownMenuItem data-testid="menu-new-project" @select="openModal('new-project')"><FolderPlus />New project</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem data-testid="menu-settings" @select="openSettings"><Settings />Settings<span v-if="menuDot" class="ml-auto size-2 rounded-full bg-idle" :aria-label="menuDot" data-testid="menu-settings-dot" /></DropdownMenuItem>
