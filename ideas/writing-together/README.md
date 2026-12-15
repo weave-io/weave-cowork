@@ -64,6 +64,20 @@ The planned change is `docs/architecture/model/proposals/writing-together.c4`; i
 Slices: **1** presence and follow on every canvas, and the Document kind in CoWork and from artifacts; **2** repository
 files; **3** Linear and GitHub issues; then shared state for canvas packages.
 
+## Decided by recommendation, 15 December 2026
+
+The user asked for the rest of the feature to be built without asking them, taking the recommended option where a new
+decision came up.
+
+- **Decision 9, how a package declares shared state:** `"state": { "shared": true }` in `canvas.json`, with no schema
+  and no initial state (a CRDT merges every change; there's nothing to check it against). A service kind can't share
+  its state (its service gives it). The page bundles its own Yjs and speaks updates through the canvas SDK
+  (`canvas.shared`); presence for every kind is `canvas.where(position)` and `canvas.onPresence(people)`.
+- **The example is an example:** Notes (sticky notes written at once) lives in `examples/canvas-packages/notes` beside
+  Board, for an admin to install; it doesn't ship with CoWork.
+- **Agents and a package's shared state:** not read out yet (`cowork_canvas_read` says the state is shared); a package
+  has no Markdown or text form CoWork could read for them.
+
 ## Still open
 
 - **Where a commit from a document goes (before slice 2).** The git proxy lets agents push only to `cowork/<thread>`;
@@ -86,3 +100,5 @@ files; **3** Linear and GitHub issues; then shared state for canvas packages.
   every canvas (#199); shared state and the Document kind, new in CoWork and from an artifact's version, with who wrote what and named versions
   (#204); agents' document tools and suggestions, checked live with OpenCode and a real model (#205). Slices 2 and 3 stay agreed; where a commit
   from a document goes is still to be put to the user before slice 2.
+- 2026-12-15 · built (decision 9) · canvas packages get shared state and presence through the canvas SDK, the host relaying
+  over postMessage; the Notes example uses both.

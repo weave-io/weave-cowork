@@ -278,6 +278,16 @@ LAUNCH_BOARD = {
     ],
 }
 
+@scenario("open-notes")
+def open_notes(turn):
+    """Finds Notes among the kinds this project has and opens the wall "Launch retro" (its state is shared: people write it, the agent can't)."""
+    kinds, error = turn.tool("cowork_canvas_kinds", {})
+    if error or "\nnotes:" not in kinds: turn.say(f"Notes isn't a kind I can open here: {kinds}"); return
+    text, error = turn.tool("cowork_canvas_open", {"kind": "notes", "input": {"name": "Launch retro"}})
+    if error: turn.say(f"I couldn't open the wall: {text}"); return
+    canvas = int(re.search(r"canvas (\d+)", text)[1])
+    turn.say(f"The wall Launch retro is beside the thread (canvas {canvas}). Add your notes; you'll see each other's as you type.")
+
 @scenario("open-board")
 def open_board(turn):
     """Finds Board among the kinds this project has, opens "Launch board" with six cards, and reads it once."""

@@ -24,7 +24,7 @@ board/
 | `title`, `summary`, `publisher` | its name for people, one line about it (project settings), and who made it |
 | `description` | written **for agents**: what it's for, what to open it with, and how to change it. `cowork_canvas_kinds` gives it to them word for word |
 | `input`, `key` | the JSON Schema of what a canvas opens with, and a JSON Pointer into it: the same key in a thread is the same canvas (opening "Launch board" twice gives one board) |
-| `state` | `{ "$ref": "./state.schema.json", "maxBytes": …, "initial": … }`: the schema every state must match, its largest size (at most 1 MB) and the state it starts with |
+| `state` | `{ "$ref": "./state.schema.json", "maxBytes": …, "initial": … }`: the schema every state must match, its largest size (at most 1 MB) and the state it starts with; or `{ "shared": true }`: a Yjs document people write in at once (see the SDK below) |
 | `view` | `{ "frame": "./index.html" }`: the page that draws it |
 | `icon` | an SVG in the package, at most 16 KB, drawn in the text's colour |
 | `reads` | what it may be handed from the thread: nothing by default, or `["artifacts"]` |
@@ -50,6 +50,16 @@ canvas.attention('2 cards need you')                     // a dot on the canvas'
   refused with `{ stale: true, version, state }`: draw that state and make the change again there. Board first `test`s
   that the card it moves is still at that place.
 - **`can.write` is false** for an older version, a closed canvas, or a package that was removed: draw it read-only.
+- **Presence**, for any kind: `canvas.where({ card: 'c3' })` says where this person is in the page (any JSON, at most 2
+  KB; `null` for nowhere in particular), and `canvas.onPresence(people => …)` gives everyone else on this canvas, each
+  `{ id, handle, name, agent, colour, position }`, to draw where they are in their own colour. CoWork shows the same
+  people in the canvas header and lets anyone follow them; it never records where anyone was.
+- **Shared state**: a kind that people write in at the same time (text, a whiteboard) declares `"state": { "shared":
+  true }` instead of a schema. Its state is then a [Yjs](https://yjs.dev) document the page keeps itself, bundled with
+  it, and `connect()` gives `canvas.shared`: `shared.state` (the whole state, a Yjs update), `shared.onUpdate(u => …)`
+  (everyone else's changes) and `shared.update(u)` (this page's own). CoWork merges and relays them, and records them
+  per person every couple of seconds. There's no `write` or `onState` for it, and agents can't read it yet. The
+  [Notes example](../notes/README.md) is one.
 - **The theme** arrives before the first paint as CSS variables on `:root` (`--text`, `--muted`, `--card-bg`,
   `--border`, `--accent` …) and `data-theme="dark"` or `"light"`. Give defaults for both, as `style.css` does.
 

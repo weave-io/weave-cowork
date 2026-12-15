@@ -1,0 +1,19 @@
+{
+  "id": "notes",
+  "version": "0.1.0",
+  "engines": { "cowork-canvas": "^1" },
+  "title": "Notes",
+  "publisher": "Lumen Labs",
+  "summary": "Sticky notes everyone in the thread writes at once",
+  "icon": "./icon.svg",
+  "description": "A wall of sticky notes beside the thread that people write in at the same time: each sees the others' typing as it happens and where each of them is. Open one with its name (the same name in a thread is the same wall). Its state is shared, so you can't read or change it with cowork_canvas_read or cowork_canvas_write: open it for people, then say in the thread what you'd add.",
+  "input": {
+    "type": "object",
+    "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 120, "description": "The wall's name, like Launch retro." } },
+    "required": ["name"],
+    "additionalProperties": false
+  },
+  "key": "/name",
+  "state": { "shared": true },
+  "view": { "frame": "./index.html" }
+}
