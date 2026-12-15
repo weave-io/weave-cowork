@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ArrowUp } from 'lucide-vue-next'
+import { ArrowUp, Clock } from 'lucide-vue-next'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { later, schedule, sendLaterPresets, dueLabel } from '../later'
+import { toast } from '../toast'
+import { useRouter } from 'vue-router'
 import { store, channelMembers, currentChannel } from '../store'
 import { Button } from '@/components/ui/button'
 import AgentBadge from './AgentBadge.vue'
@@ -46,6 +50,18 @@ function send() {
   if (!t) return
   emit('send', t); text.value = ''
 }
+// Send later (slice 8): a mention in it gives the work when it's sent; only you see it until then
+const router = useRouter()
+const custom = ref('')
+const laterTimes = computed(() => sendLaterPresets(new Date()))
+const waitingHere = computed(() => later.scheduled.filter(s => s.state === 'waiting' && s.channelId === props.channelId && (s.threadId ?? null) === (props.threadId ?? null)))
+async function sendLater(at: number) {
+  const t = text.value.trim()
+  if (!t || props.channelId == null) return
+  try { await schedule(props.channelId, props.threadId ?? null, t, at); text.value = ''; toast(`Scheduled for ${dueLabel(at, new Date())}. Only you see it until then.`) }
+  catch (e: any) { toast(e?.message ?? "Couldn't schedule it. Try again.") }
+}
+const sendAtCustom = () => { const at = new Date(custom.value).getTime(); if (at > Date.now()) sendLater(at) }
 </script>
 <template>
   <div class="relative mx-3 mt-1.5 mb-3">
@@ -54,10 +70,29 @@ function send() {
         <b>@{{ m.handle }}</b><span class="text-muted">{{ m.displayName }}</span><AgentBadge v-if="m.kind === 'agent'" class="ml-auto" />
       </li>
     </ul>
+    <div v-if="waitingHere.length" class="flex items-center gap-1.5 px-2 pb-1.5 text-[12.5px] text-muted" data-testid="scheduled-here">
+      <Clock :size="13" aria-hidden="true" />{{ waitingHere.length === 1 ? `1 message scheduled here for ${dueLabel(waitingHere[0].sendAt, new Date())}` : `${waitingHere.length} messages scheduled here` }}
+      <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-[12.5px] font-medium text-accent-text" @click="router.push('/later?tab=scheduled')">See {{ waitingHere.length === 1 ? 'it' : 'them' }}</button>
+    </div>
     <!-- the refresh's slim composer: a 44px pill that grows as you type, a neutral border tinted only while you type in it, a round send -->
     <div class="flex min-h-11 items-end gap-2 rounded-composer border border-border-strong bg-card-bg py-[7px] pr-2 pl-4 transition-colors focus-within:border-accent/60" data-testid="composer-box">
       <textarea ref="el" v-model="text" rows="1" :placeholder="placeholder" aria-label="Message" data-testid="composer"
         class="max-h-40 min-h-[24px] flex-1 resize-none border-0 bg-transparent py-[3px] text-sm text-text outline-none placeholder:text-muted" style="field-sizing: content" @keydown="onKey" />
+      <DropdownMenu v-if="channelId != null">
+        <DropdownMenuTrigger as-child>
+          <Button variant="toolbar-icon" size="icon-sm" class="size-7 rounded-full" :disabled="!text.trim()" aria-label="Send later" title="Send later" data-testid="send-later"><Clock :size="14" /></Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" class="w-[260px]" data-testid="send-later-menu">
+          <DropdownMenuLabel class="text-[12px] font-normal text-muted">Send later</DropdownMenuLabel>
+          <DropdownMenuItem v-for="t in laterTimes" :key="t.label" :data-when="t.label" @select="sendLater(t.at)">{{ t.label }}<span class="ml-auto text-[12px] text-muted">{{ new Date(t.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }}</span></DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <div class="flex items-center gap-1.5 px-2 py-1.5" @keydown.stop>
+            <input v-model="custom" type="datetime-local" aria-label="Pick a time" class="h-8 min-w-0 flex-1 rounded-btn border border-input bg-card-bg px-2 text-[12.5px] text-text" data-testid="send-later-custom" />
+            <Button size="sm" variant="outline" class="h-8" :disabled="!custom" @click="sendAtCustom">Set</Button>
+          </div>
+          <p class="m-0 px-2 pb-1.5 text-[12px] text-muted">A mention in it gives the work when it's sent. If the agent can't take it then, only you're told.</p>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Button size="icon-sm" class="size-7 rounded-full" :disabled="!text.trim()" aria-label="Send" @click="send"><ArrowUp :size="15" /></Button>
     </div>
     <slot name="under" />

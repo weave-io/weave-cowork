@@ -31,6 +31,25 @@ public sealed class LaterProjection : IInlineProjection
             case "ReminderCancelled":
                 x.Execute("UPDATE reminders SET state='cancelled' WHERE id=@id", new { id = e.Str("reminderId") });
                 break;
+            // scheduled messages (slice 8): what Send what's due works through, and what the author's Later shows
+            case "MessageScheduled":
+                x.Execute(@"INSERT OR REPLACE INTO scheduled_messages(id, author_id, channel_id, thread_id, body, send_at, client_id, state, created_at)
+                    VALUES (@id,@a,@ch,@t,@body,@at,@client,'waiting',@now)",
+                    new { id = e.Str("scheduledId"), a = e.ActorId, ch = e.Long("channelId"), t = e.LongOrNull("threadId"), body = e.Str("body"), at = e.Long("sendAt"), client = e.Str("clientId"), now = e.OccurredAt });
+                break;
+            case "ScheduledMessageChanged":
+                x.Execute("UPDATE scheduled_messages SET body=COALESCE(@body, body), send_at=COALESCE(@at, send_at) WHERE id=@id AND state='waiting'",
+                    new { id = e.Str("scheduledId"), body = e.Str("body"), at = e.LongOrNull("sendAt") });
+                break;
+            case "ScheduledMessageCancelled":
+                x.Execute("UPDATE scheduled_messages SET state='cancelled' WHERE id=@id", new { id = e.Str("scheduledId") });
+                break;
+            case "ScheduledMessageSent":
+                x.Execute("UPDATE scheduled_messages SET state='sent', post_id=@post WHERE id=@id", new { id = e.Str("scheduledId"), post = e.Long("postId") });
+                break;
+            case "ScheduledMessageNotSent":
+                x.Execute("UPDATE scheduled_messages SET state='not-sent', why=@why WHERE id=@id", new { id = e.Str("scheduledId"), why = e.Str("why") });
+                break;
             case "MessagePinned":
                 x.Execute("INSERT OR REPLACE INTO pins(channel_id, post_id, pinned_by, pinned_at) VALUES (@ch,@post,@by,@at)",
                     new { ch = e.Long("channelId"), post = e.Long("postId"), by = e.ActorId, at = e.OccurredAt });

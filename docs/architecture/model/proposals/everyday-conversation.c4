@@ -1,6 +1,6 @@
 // Agreed with the user on 15 December 2026 ("build it", every recommendation in ideas/everyday-conversation/), built in
 // slices (docs/build/everyday-conversation.md). A diff changes nothing until it is applied; each slice applies its part.
-// Applied so far: reactions (slice 1, contexts/conversation.c4), signals (slice 2, contexts/agents.c4), edits (slice 3), Activity (slice 4), pins and Later (slice 5), direct messages (slice 6).
+// Applied so far: reactions (slice 1, contexts/conversation.c4), signals (slice 2, contexts/agents.c4), edits (slice 3), Activity (slice 4), pins and Later (slice 5), direct messages (slices 6 and 7), scheduled messages (slice 8).
 // Its board is docs/architecture/event-model/everyday-conversation.html. Event names below are proposed.
 
 diff everydayConversation 'Everyday conversation: reactions, edits, Later, direct messages, Activity, forums' {
@@ -25,17 +25,6 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
       }
     }
 
-    extend cowork.conversation.later {
-      sendDue = part "Send what's due" {
-        #proposed #automation
-        description 'works through scheduled messages whose time has come: the ordinary Post command as the author, with the scheduled message\'s client id'
-      }
-      scheduleCommand = part 'Schedule' {
-        #proposed #command
-        description 'MessageScheduled, ScheduledMessageCancelled in person-{id}'
-      }
-    }
-
     extend cowork.identity {
       status = part 'Status' {
         #proposed #command
@@ -50,12 +39,6 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
       }
     }
 
-    cowork.web.frame -[contract]-> cowork.conversation.later.scheduleCommand 'schedules' {
-      technology 'HTTP /api/scheduled'
-    }
-    cowork.conversation.later.scheduleCommand -> cowork.events 'MessageScheduled, ScheduledMessageCancelled'
-    cowork.conversation.later.sendDue -> cowork.conversation.later.laterView 'what is due'
-    cowork.conversation.later.sendDue -> cowork.conversation.dispatcher.onPost 'Post() as the author'
     cowork.identity.status -> cowork.events 'StatusSet, StatusCleared'
     cowork.tools.openTurn -> cowork.tools.remindTool 'in a turn'
     cowork.tools.remindTool -> cowork.events 'ReminderSet, set by the agent'

@@ -44,7 +44,7 @@ function openSearch() { navOpen.value = false; if (!searching.value) router.push
 const themeLabel = computed(() => selection.value === 'system' ? 'System' : themes.find(t => t.id === selection.value)?.label)
 // Activity (everyday conversation, slice 4): unread mentions, requests (something only this person can do so an agent can take work it
 // couldn't) and asks they answer; reactions never count
-const inbox = computed(() => store.unread.mentions + (store.unread.requests ?? 0) + (store.unread.asks ?? 0) + (store.unread.reminders ?? 0))
+const inbox = computed(() => store.unread.mentions + (store.unread.requests ?? 0) + (store.unread.asks ?? 0) + (store.unread.reminders ?? 0) + (store.unread.notSent ?? 0))
 const inboxLabel = computed(() => [store.unread.mentions ? `${store.unread.mentions} unread mentions` : '', (store.unread.requests ?? 0) + (store.unread.asks ?? 0) ? `${(store.unread.requests ?? 0) + (store.unread.asks ?? 0)} waiting for you` : ''].filter(Boolean).join(', '))
 // which version of CoWork the server runs, for everyone at the bottom of the server menu; the copy is for a bug report
 const version = computed(() => versionLabel(store.serverVersion))

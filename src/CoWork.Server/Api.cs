@@ -143,6 +143,7 @@ public static partial class Api
         MapReactions(authed);
         MapLater(authed);
         MapDirect(authed);
+        MapScheduled(authed);
         MapThreads(authed);
         MapPeople(authed);
         MapAgents(api, authed);

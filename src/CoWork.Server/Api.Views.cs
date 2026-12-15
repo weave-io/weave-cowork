@@ -103,7 +103,9 @@ public static partial class Api
             using var c = db.Open();
             var now = Db.Now();
             return Results.Ok(new { asks = Activity.AsksFor(c, me, now), replies = Activity.RepliesFor(c, me), reactions = Activity.ReactionsFor(c, me), waiting = Activity.WaitingOnOthers(c, me),
-                reminders = Later.Reminders(c, me).Where(r => r.DueAt <= now).Select(r => Later.Shown(c, r, now)) });
+                reminders = Later.Reminders(c, me).Where(r => r.DueAt <= now).Select(r => Later.Shown(c, r, now)),
+                // a scheduled message that couldn't be sent, until its author dismisses it (decision 10)
+                notSent = SendWhatsDue.For(c, me).Where(s => s.State == "not-sent") });
         });
         authed.MapGet("/requests", async (HttpContext ctx, Db db, ProjectionRunner runner) =>
         {
@@ -212,7 +214,9 @@ public static partial class Api
         // reminders that are due count; the next one's time lets the browser look again when it comes due
         return new { channels = counts, mentions = mentions.Values.Sum(), mentionsIn = mentions, requests = Refusals.RequestsFor(c, me).Count, asks = Activity.AsksFor(c, me, now).Count,
             reminders = reminders.Count(r => r.DueAt <= now), nextReminderAt = reminders.Where(r => r.DueAt > now).Select(r => (long?)r.DueAt).FirstOrDefault(),
-            later = reminders.Count + c.ExecuteScalar<int>("SELECT COUNT(*) FROM saved_posts WHERE person_id=@me", new { me }) };
+            later = reminders.Count + c.ExecuteScalar<int>("SELECT COUNT(*) FROM saved_posts WHERE person_id=@me", new { me })
+                + c.ExecuteScalar<int>("SELECT COUNT(*) FROM scheduled_messages WHERE author_id=@me AND state='waiting'", new { me }),
+            notSent = c.ExecuteScalar<int>("SELECT COUNT(*) FROM scheduled_messages WHERE author_id=@me AND state='not-sent'", new { me }) };
     }
 
     sealed class AuditRow { public long Id { get; set; } public string Kind { get; set; } = ""; public long OccurredAt { get; set; } public string Sentence { get; set; } = ""; public long? ChannelId { get; set; } public long? ThreadId { get; set; } }
