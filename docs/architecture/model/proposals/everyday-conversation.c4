@@ -1,6 +1,6 @@
 // Agreed with the user on 15 December 2026 ("build it", every recommendation in ideas/everyday-conversation/), built in
 // slices (docs/build/everyday-conversation.md). A diff changes nothing until it is applied; each slice applies its part.
-// Applied so far: reactions (slice 1, contexts/conversation.c4).
+// Applied so far: reactions (slice 1, contexts/conversation.c4), signals (slice 2, contexts/agents.c4).
 // Its board is docs/architecture/event-model/everyday-conversation.html. Event names below are proposed.
 
 diff everydayConversation 'Everyday conversation: reactions, edits, Later, direct messages, Activity, forums' {
@@ -69,13 +69,6 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
       }
     }
 
-    extend cowork.agents {
-      signals = part 'Signals' {
-        #proposed #automation
-        description 'a ✅ or 🛑 on an agent\'s post from whoever answers for it: Resolve thread, Stop turn'
-      }
-    }
-
     extend cowork.identity {
       status = part 'Status' {
         #proposed #command
@@ -112,8 +105,6 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
     cowork.conversation.later.sendDue -> cowork.conversation.dispatcher.onPost 'Post() as the author'
     cowork.events.asyncProjections -> cowork.conversation.activity 'after commit'
     cowork.conversation.directMessages -> cowork.events 'ChannelCreated (kind direct), MemberAdded'
-    cowork.agents.signals -> cowork.events 'ThreadResolved, TurnStopped'
-    cowork.agents.signals -> cowork.conversation.dispatcher.asks 'who answers for the agent'
     cowork.identity.status -> cowork.events 'StatusSet, StatusCleared'
     cowork.tools.openTurn -> cowork.tools.remindTool 'in a turn'
     cowork.tools.remindTool -> cowork.events 'ReminderSet, set by the agent'
@@ -161,7 +152,6 @@ views {
       cowork.conversation.activity,
       cowork.conversation.directMessages,
       cowork.conversation.forums,
-      cowork.agents.signals,
       cowork.identity.status,
       cowork.tools.remindTool,
       cowork.conversation.dispatcher.onPost,
