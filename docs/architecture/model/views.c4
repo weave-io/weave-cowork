@@ -284,6 +284,7 @@ views {
       cowork.connections.connectionList.*,
       cowork.connections.connectionList.kinds.packageKind,
       cowork.connections.connectionPackages,
+      cowork.connections.connectionPackages.*,
       cowork.connections.access.*,
       cowork.connections.broker,
       cowork.connections.gitProxy,

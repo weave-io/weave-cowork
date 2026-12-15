@@ -9,7 +9,18 @@ model {
       description 'what CoWork may act on outside, for whom, and how long: the company’s connections, each of one connection kind (Connections/*)'
 
       connectionPackages = part 'Connection packages' {
-        description 'connection.json declarations and their icons, one connection kind each, read and checked when the server starts (ConnectionManifest.cs, ConnectionPackages.cs): those that ship with CoWork (Linear, Connections/Packages/linear), embedded in the server as the canvas’s Plan and Diagram are; engines.cowork-connections says which format a package needs (^1). COWORK_CONNECTIONPACKAGES__{id}__ORIGIN moves every address a package declares to a stand-in, for checks'
+        description 'connection.json declarations and their icons, one connection kind each (ConnectionManifest.cs, ConnectionPackages.cs): those that ship with CoWork (Linear, Connections/Packages/linear), embedded in the server as the canvas’s Plan and Diagram are, and those an admin installed, in connection-package-{id}; read and checked in memory after each change. engines.cowork-connections says which format a package needs (^1). COWORK_CONNECTIONPACKAGES__{id}__ORIGIN moves every address a package declares to a stand-in, for checks'
+        installPackage = part 'Install connection package' {
+          #command
+          description 'an admin (ConnectionPackageCommands.cs): the .zip’s connection.json is valid (each problem listed), its id isn’t a built-in kind’s, one that ships with CoWork or installed already; ConnectionPackageInstalled with connection.json and its icon as they are. A package with its own connection service is refused for now. Remove connection package: ConnectionPackageRemoved, refused while a live connection uses its kind'
+        }
+        packagesApi = part 'Connection packages API' {
+          description 'an admin’s (ConnectionPackagesApi.cs): GET /api/connection-packages, POST /api/connection-packages/check (what a .zip declares, nothing recorded), POST /api/connection-packages, DELETE /api/connection-packages/{id}'
+        }
+        packageKinds = part 'Package kinds' {
+          #projection
+          description 'every connection kind the packages declare, beside the built-in git host kind (connection_packages; ConnectionPackageProjection, inline; ConnectionPackages keeps one kind per install, so its tokens stay with it): what Connect a service lists'
+        }
       }
 
       connectionList = part 'Connections' {
@@ -123,8 +134,16 @@ model {
     description 'The refresh token is replaced each time it is used; one refresh at a time per connection. No vendor’s API but its MCP server.'
   }
   cowork.connections.connectionList.kinds.packageKind -> cowork.connections.connectionList.secrets 'the refresh token, replaced each time'
-  cowork.connections.connectionList.kinds.packageKind -> cowork.connections.connectionPackages 'its connection.json: the rules'
-  cowork.connections.connectionList.kinds -> cowork.connections.connectionPackages 'the kinds the packages declare'
+  cowork.connections.connectionList.kinds.packageKind -> cowork.connections.connectionPackages.packageKinds 'its connection.json: the rules'
+  cowork.connections.connectionList.kinds -> cowork.connections.connectionPackages.packageKinds 'the kinds the packages declare'
+  cowork.web.connectionsScreen -[contract]-> cowork.connections.connectionPackages.packagesApi 'connection packages' {
+    technology 'HTTP GET /api/connection-packages, POST /api/connection-packages/check, POST /api/connection-packages (a .zip as a form’s file), DELETE /api/connection-packages/{id}'
+    description 'Admins only, in Connections → Packages. A refused package says each problem with its connection.json.'
+  }
+  cowork.connections.connectionPackages.packagesApi -> cowork.connections.connectionPackages.installPackage 'Install connection package, Remove connection package'
+  cowork.connections.connectionPackages.installPackage -> cowork.events 'ConnectionPackageInstalled, ConnectionPackageRemoved, in connection-package-{id}'
+  cowork.events.inlineProjections -> cowork.connections.connectionPackages.packageKinds 'ConnectionPackageInstalled, ConnectionPackageRemoved'
+  cowork.web.connectionsScreen -> cowork.connections.connectionPackages.packageKinds 'Connect a service: every kind, with its set-up fields'
 
   cowork.tools.findResources -> cowork.connections.connectionList.reach 'which connections, and what they reach'
   cowork.tools.findResources -> cowork.connections.access.perTask 'what this task may use already'

@@ -47,6 +47,9 @@ public sealed record ConnectionPackage(string Id, string Version, string Title, 
     bool UnknownWrites, IReadOnlyDictionary<string, PackageWhoAsked> WhoAsked, IReadOnlyDictionary<string, PackageWords> Words, string? Icon,
     bool ShipsWithCoWork)
 {
+    /// <summary>Its icon as a data address, for an image or a mask (never run as a document), or null.</summary>
+    public string? IconData => Icon is null ? null : "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(Icon));
+
     /// <summary>The package with every address it declares moved to <paramref name="origin"/> (scheme, host and port), keeping each path: how
     /// a check points a package at a stand-in for its service.</summary>
     public ConnectionPackage At(string origin)

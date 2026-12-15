@@ -1,7 +1,8 @@
 // Proposed on 14 December 2026 (ideas/connection-packages/README.md). Decided on 15 December 2026: the user took every
 // recommendation below, so the diff draws what was decided. Being built in slices; what's built is applied to contexts/connections.c4:
 // 15 December 2026, Linear as a connection package that ships with CoWork (Connection packages, the package kind over MCP; LinearTool.cs,
-// IToolSpecifics and Linear's GraphQL gone). Still planned: installing packages, account-wide, lookups, connection services. A diff changes nothing until it is
+// IToolSpecifics and Linear's GraphQL gone); an admin installs and removes packages (Install connection package, the API, Package kinds).
+// Still planned: account-wide, lookups, connection services (and a service package's one-time code). A diff changes nothing until it is
 // applied: apply it in the pull request that builds it. Its board is docs/architecture/event-model/connection-packages.html; its
 // prototype mockups/cowork/connection-packages.html, its decisions mockups/cowork/connection-packages-decisions.html.
 // It builds on accessOnDemand, as built: the company's connections, access per task, standing access, the ask, the credential broker
@@ -55,21 +56,6 @@ diff connectionPackages 'Connection packages: any outside service, without chang
       description 'what a connection service reaches: an in-house system (Lumen Labs’ Ledger), an on-premises tracker'
     }
 
-    extend cowork.connections.connectionPackages {
-      installPackage = part 'Install connection package' {
-        #proposed #command
-        description 'an admin: the .zip’s connection.json is valid (each problem listed), its id isn’t a built-in kind’s or installed already, its files are stored; ConnectionPackageInstalled. Remove connection package: ConnectionPackageRemoved, refused while a live connection uses its kind'
-      }
-      packagesApi = part 'Connection packages API' {
-        #proposed
-        description 'an admin’s: GET /api/connection-packages, POST /api/connection-packages/check (what a .zip declares, nothing recorded), POST /api/connection-packages, POST /api/connection-packages/{id}/code (a service package’s new one-time code), DELETE /api/connection-packages/{id}'
-      }
-      packageKinds = part 'Package kinds' {
-        #proposed #projection
-        description 'every connection kind the packages declare, beside the built-in git host kind: its name, icon, group, resource nouns, set-up fields and how it reaches its service (MCP, or its connection service); what Connect a service lists (connection_packages)'
-      }
-    }
-
     extend cowork.connections {
       connectionHub = part 'Connection hub' {
         #proposed
@@ -100,20 +86,7 @@ diff connectionPackages 'Connection packages: any outside service, without chang
       }
     }
 
-    // An admin installs a package, and its kind is one more in Connect a service
-    cowork.web.connectionsScreen -[contract]-> cowork.connections.connectionPackages.packagesApi 'connection packages' {
-      #proposed
-      technology 'HTTP GET /api/connection-packages, POST /api/connection-packages/check, POST /api/connection-packages (a .zip as a form’s file), POST /api/connection-packages/{id}/code, DELETE /api/connection-packages/{id}'
-      description 'Admins only, in Connections → Packages. A refused package says each problem with its connection.json.'
-    }
-    cowork.connections.connectionPackages.packagesApi -> cowork.connections.connectionPackages.installPackage 'Install connection package, Remove connection package'
-    cowork.connections.connectionPackages.installPackage -> cowork.events 'ConnectionPackageInstalled, ConnectionPackageRemoved, in connection-package-{id}'
-    cowork.events.inlineProjections -> cowork.connections.connectionPackages.packageKinds 'ConnectionPackageInstalled, ConnectionPackageRemoved'
-    cowork.connections.connectionList.kinds -> cowork.connections.connectionPackages.packageKinds 'the kinds the packages declare'
-    cowork.web.connectionsScreen -> cowork.connections.connectionPackages.packageKinds 'Connect a service: every kind, with its set-up fields'
-
     // A package kind over MCP
-    cowork.connections.connectionList.kinds.packageKind -> cowork.connections.connectionPackages.packageKinds 'its connection.json: the rules'
     cowork.connections.connectionList.kinds.packageKind -> outsideTools 'a lookup, as the company, before a call that names only a file (get_file_metadata → driveId)' { #proposed }
     cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.serviceKind 'the same, from the package’s tool declarations, or Place'
 
