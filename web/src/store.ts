@@ -100,6 +100,17 @@ export const authorById = (id: number): Author | undefined => memberById(id) ?? 
 export const channelServices = (channelId: number | null | undefined) => store.services.filter(s => !s.removed && channelId != null && s.channelIds.includes(channelId))
 export const me = computed(() => memberById(store.meId))
 export const currentChannel = computed(() => store.channels.find(c => c.id === store.feed.channelId) ?? null)
+/** The others in a direct or group message, the person looking left out. */
+export const directPeople = (c: { memberIds: number[] }) => c.memberIds.filter(id => id !== store.meId).map(id => memberById(id)).filter((m): m is Member => !!m)
+/** A conversation's name as people read it: "#checkout-app", or for a direct message the others' names ("Sam Okafor", "Sam Okafor and Priya Nair"). */
+export function channelLabel(channelId: number | null | undefined, fallback?: string | null): string {
+  const c = store.channels.find(x => x.id === channelId)
+  if (c?.kind === 'direct') {
+    const names = directPeople(c).map(m => m.displayName)
+    return names.length <= 1 ? names.join('') || 'yourself' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  }
+  return `#${c?.name ?? fallback ?? ''}`
+}
 export const handles = computed(() => new Set(store.members.filter(m => !m.removed).map(m => m.handle.toLowerCase())))
 
 let unreadTimer: ReturnType<typeof setTimeout> | null = null

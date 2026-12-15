@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { store, currentChannel, openChannel, openThread, openModal, closeModal, markRead, markThreadRead } from '../store'
+import { store, currentChannel, openChannel, openThread, openModal, closeModal, markRead, markThreadRead, directPeople, channelLabel } from '../store'
+import MemberAvatar from '../components/MemberAvatar.vue'
 import { send as sendMessage, outgoingIn } from '../sending'
 import OutgoingPost from '../components/OutgoingPost.vue'
 import type { Post } from '../types'
@@ -33,6 +34,7 @@ import EditAgent from '../components/modals/EditAgent.vue'
 import People from '../components/modals/People.vue'
 import Audit from '../components/modals/Audit.vue'
 import ActivityView from './ActivityView.vue'
+import NewMessage from '../components/modals/NewMessage.vue'
 import LaterView from './LaterView.vue'
 import PinsButton from '../components/PinsButton.vue'
 import { Toast } from '@/components/ui/toast'
@@ -192,10 +194,17 @@ async function send(text: string) {
             <header class="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-3 sm:px-4">
               <Button v-if="isPhone" variant="toolbar-icon" size="toolbar-lg" aria-label="Open menu" data-testid="phone-menu" @click="navOpen = true"><Menu :size="18" /></Button>
               <h2 class="m-0 flex items-center gap-1.5 text-[14px] font-medium whitespace-nowrap" data-testid="channel-title">
+                <template v-if="currentChannel.kind === 'direct'">
+                  <span class="flex shrink-0"><MemberAvatar v-for="(m, i) in directPeople(currentChannel).slice(0, 3)" :key="m.id" :member="m" size="xs" :class="i > 0 ? '-ml-1.5 ring-2 ring-panel-bg' : undefined" /></span>
+                  <span class="truncate" data-testid="direct-title">{{ channelLabel(currentChannel.id) }}</span>
+                </template>
+                <template v-else>
                 <Volume2 v-if="currentChannel.kind === 'voice'" :size="16" class="text-muted" aria-hidden="true" /><Lock v-else-if="currentChannel.isPrivate" :size="15" class="text-muted" aria-hidden="true" /><Hash v-else :size="16" class="text-muted" aria-hidden="true" />
                 <span>{{ currentChannel.name }}</span>
+                </template>
               </h2>
-              <span v-if="currentChannel.topic && !isPhone" class="truncate text-[13px] text-muted" data-testid="channel-topic">{{ currentChannel.topic }}</span>
+              <span v-if="currentChannel.kind === 'direct' && !isPhone" class="truncate text-[13px] text-muted" data-testid="direct-privacy">{{ directPeople(currentChannel).length === 1 ? `Only you and ${directPeople(currentChannel)[0].displayName.split(' ')[0]} see this conversation` : `Only the ${directPeople(currentChannel).length + 1} of you see this conversation` }}</span>
+              <span v-else-if="currentChannel.topic && !isPhone" class="truncate text-[13px] text-muted" data-testid="channel-topic">{{ currentChannel.topic }}</span>
               <span class="ml-auto flex gap-0.5">
                 <PinsButton v-if="currentChannel.kind !== 'voice'" :channel-id="currentChannel.id" />
                 <Button v-if="currentChannel.kind !== 'voice'" variant="toolbar-icon" size="sm" class="h-7 gap-1.5 px-2 text-[13px] font-normal" data-testid="channel-threads" aria-label="Threads" title="All threads in this channel" @click="router.push(threadsPath(currentChannel.id))"><MessagesSquare :size="14" /><span class="max-sm:hidden">Threads</span></Button>
@@ -210,7 +219,7 @@ async function send(text: string) {
               <PostItem v-for="p in posts" :key="p.id" :post="p" @open-thread="openT" />
               <OutgoingPost v-for="m in outgoing" :key="m.clientId" :message="m" :on-sent="opened" />
             </div>
-            <Composer v-if="currentChannel.kind !== 'voice'" :placeholder="`Message #${currentChannel.name}`" :channel-id="currentChannel.id" :thread-id="null" @send="send">
+            <Composer v-if="currentChannel.kind !== 'voice'" :placeholder="currentChannel.kind === 'direct' ? `Message ${channelLabel(currentChannel.id)}` : `Message #${currentChannel.name}`" :channel-id="currentChannel.id" :thread-id="null" @send="send">
               <template #under><p class="m-0 px-2 pt-1.5 text-[12.5px] text-muted" data-testid="composer-hint">Mention an agent with @ to start a thread with it</p></template>
             </Composer>
           </template>
@@ -229,6 +238,7 @@ async function send(text: string) {
         <MemberList class="fixed inset-y-0 right-0 z-50 w-[min(320px,calc(100%-40px))] border-l border-border" />
       </template>
 
+      <NewMessage v-if="store.modal?.name === 'new-message'" />
       <AppDialog v-if="store.modal?.name === 'create-channel'" title="Create a channel" @close="closeModal"><CreateChannel /></AppDialog>
       <ChannelSettings v-if="store.modal?.name === 'channel-settings'" :channel-id="store.modal.props.id" />
       <InvitePeople v-if="store.modal?.name === 'invite-people'" />

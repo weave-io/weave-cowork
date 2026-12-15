@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { Bell, Menu, Check } from 'lucide-vue-next'
 import { get, post as postApi } from '../api'
 import { dueLabel, presets, reminderDone, moveReminder } from '../later'
-import { store, memberById, loadUnread } from '../store'
+import { store, memberById, loadUnread, channelLabel } from '../store'
 import { isPhone, navOpen } from '../layout'
 import type { FixRequest } from '../refusals'
 import type { Reaction } from '../types'
@@ -94,7 +94,7 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
             <div class="flex flex-wrap items-center gap-1.5 text-[13px]">
               <span class="rounded-[4px] px-1.5 text-[11px] leading-[18px] font-semibold text-idle-text" style="background: color-mix(in srgb, var(--idle) 14%, transparent)">Ask</span>
               <MemberAvatar :member="memberById(a.agentId)" size="xs" /><b class="font-semibold">{{ memberById(a.agentId)?.displayName }}</b>
-              <span class="min-w-0 truncate text-muted">in #{{ a.channelName }}<template v-if="a.threadTitle"> · {{ a.threadTitle }}</template></span>
+              <span class="min-w-0 truncate text-muted">in {{ channelLabel(a.channelId, a.channelName) }}<template v-if="a.threadTitle"> · {{ a.threadTitle }}</template></span>
               <span class="ml-auto shrink-0 text-xs text-muted"><RelativeTime :at="a.at" compact /></span>
             </div>
             <div class="text-[13.5px] break-words">{{ a.title }}</div>
@@ -111,7 +111,7 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
             <div class="flex flex-wrap items-center gap-1.5 text-[13px]">
               <span class="rounded-[4px] px-1.5 text-[11px] leading-[18px] font-semibold text-complete-text" style="background: color-mix(in srgb, var(--complete) 14%, transparent)">Reminder</span>
               <MemberAvatar :member="memberById(d.authorId)" size="xs" /><b class="shrink-0 font-semibold whitespace-nowrap">{{ memberById(d.authorId)?.displayName }}</b>
-              <span class="min-w-0 truncate text-muted">in #{{ d.channelName }} · due {{ dueLabel(d.dueAt, new Date()) }}{{ d.setBy !== store.meId ? ` · set by ${memberById(d.setBy)?.displayName ?? 'an agent'}` : '' }}</span>
+              <span class="min-w-0 truncate text-muted">in {{ channelLabel(d.channelId, d.channelName) }} · due {{ dueLabel(d.dueAt, new Date()) }}{{ d.setBy !== store.meId ? ` · set by ${memberById(d.setBy)?.displayName ?? 'an agent'}` : '' }}</span>
             </div>
             <div v-if="d.note" class="text-[13.5px]">{{ d.note }}</div>
             <div class="text-[13.5px] break-words text-muted">{{ d.excerpt }}</div>
@@ -127,7 +127,7 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
           <RequestCard v-for="r in requests" :key="r.id" :request="r" @done="fixed" @dismissed="dismissed" @open="go" />
           <div v-for="d in done" :key="d.request.id" class="mb-2 grid gap-1 rounded-card border border-border px-3 py-2.5" data-testid="request-done">
             <div class="flex items-center gap-2 text-[13px]"><MemberAvatar :member="memberById(d.request.askerId)" size="sm" /><b class="font-semibold">{{ memberById(d.request.askerId)?.displayName }}</b>
-              <span v-if="d.request.channelName" class="text-muted">in #{{ d.request.channelName }}</span></div>
+              <span v-if="d.request.channelName" class="text-muted">in {{ channelLabel(d.request.channelId, d.request.channelName) }}</span></div>
             <div class="flex items-center gap-1.5 text-[13px] text-running-text"><Check :size="14" aria-hidden="true" />Done<span class="text-muted">· {{ d.text }}</span></div>
           </div>
         </section>
@@ -137,7 +137,7 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
           <h3 class="m-0 px-1 pt-2 pb-1.5 text-[12.5px] font-medium text-muted">Waiting on others</h3>
           <button v-for="w in waiting" :key="w.id" type="button" class="flex w-full items-start gap-2.5 rounded-btn border-0 bg-transparent px-1 py-2 text-left text-text hover:bg-text/5" @click="go({ channelId: w.channelId, threadId: null, postId: w.postId })">
             <MemberAvatar :member="memberById(w.agentId)" size="sm" />
-            <span class="min-w-0 flex-1 text-[13.5px] text-muted">{{ w.asked }} <span class="text-[12.5px]">· #{{ w.channelName }}</span></span>
+            <span class="min-w-0 flex-1 text-[13.5px] text-muted">{{ w.asked }} <span class="text-[12.5px]">· {{ channelLabel(w.channelId, w.channelName) }}</span></span>
           </button>
         </section>
 
@@ -150,7 +150,7 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
               <MemberAvatar :member="memberById(m.authorId)" size="sm" />
               <span class="min-w-0 flex-1">
                 <span class="flex items-center gap-1.5 text-[13px]"><b class="shrink-0 font-semibold whitespace-nowrap">{{ memberById(m.authorId)?.displayName }}</b><AgentBadge v-if="memberById(m.authorId)?.kind === 'agent'" />
-                  <span class="truncate text-muted">mentioned you in #{{ m.channelName }}{{ m.threadId ? ' · thread' : '' }}</span><span class="ml-auto shrink-0 text-xs text-muted"><RelativeTime :at="m.at" compact /></span></span>
+                  <span class="truncate text-muted">mentioned you in {{ channelLabel(m.channelId, m.channelName) }}{{ m.threadId ? ' · thread' : '' }}</span><span class="ml-auto shrink-0 text-xs text-muted"><RelativeTime :at="m.at" compact /></span></span>
                 <span class="mt-0.5 block text-[13.5px] break-words" :class="m.unread ? 'text-text' : 'text-muted'">{{ m.excerpt }}</span>
               </span>
             </button>
@@ -178,7 +178,7 @@ const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, {
               <span class="grid size-[26px] shrink-0 place-items-center text-[15px]" aria-hidden="true">{{ x.reactions[0]?.emoji }}</span>
               <span class="min-w-0 flex-1">
                 <span class="flex items-center gap-1.5 text-[13px]"><b class="truncate font-semibold">{{ reactedBy(x) }}</b>
-                  <span class="shrink-0 text-muted">reacted in #{{ x.channelName }}</span><span class="ml-auto shrink-0 text-xs text-muted"><RelativeTime :at="x.at" compact /></span></span>
+                  <span class="shrink-0 text-muted">reacted in {{ channelLabel(x.channelId, x.channelName) }}</span><span class="ml-auto shrink-0 text-xs text-muted"><RelativeTime :at="x.at" compact /></span></span>
                 <span class="mt-0.5 block text-[13px] break-words text-muted"><span v-for="r in x.reactions" :key="r.emoji" class="mr-1.5" :title="who(r.memberIds).join(', ')">{{ r.emoji }} {{ r.memberIds.length }}</span>· {{ x.excerpt }}</span>
               </span>
             </button>
