@@ -34,6 +34,7 @@ import EditAgent from '../components/modals/EditAgent.vue'
 import People from '../components/modals/People.vue'
 import Audit from '../components/modals/Audit.vue'
 import ActivityView from './ActivityView.vue'
+import ForumView from '../components/threads/ForumView.vue'
 import NewMessage from '../components/modals/NewMessage.vue'
 import LaterView from './LaterView.vue'
 import PinsButton from '../components/PinsButton.vue'
@@ -200,6 +201,7 @@ async function send(text: string, fileIds: string[] = []) {
         <template v-else>
         <ThreadsView v-if="view === 'threads' && currentChannel" :key="'threads' + currentChannel.id" :channel-id="currentChannel.id" />
         <ThreadView v-else-if="view === 'full' && currentChannel" />
+        <ForumView v-else-if="currentChannel?.kind === 'forum' && !(view === 'panel' && store.feed.thread)" :key="'forum' + currentChannel.id" :channel="currentChannel" />
         <main v-else class="flex min-h-0 min-w-0 flex-1 flex-col" :class="isPhone && view === 'panel' && store.feed.thread && 'hidden'">
           <template v-if="currentChannel">
             <header class="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-3 sm:px-4">
