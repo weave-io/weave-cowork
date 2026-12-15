@@ -56,6 +56,48 @@ public class ThreadTitleTests
     public void AutoTitle_OfAThreadNobodyNamed_IsTheFirstWordsOfItsPostWithoutMentions(string body, string title) =>
         Assert.Equal(title, ThreadList.AutoTitle(body));
 
+    /// <summary>A post is markdown, but a title is plain text: the words read as the post shows them, without the marks that format them.</summary>
+    [Theory]
+    [InlineData("Deploy of **checkout-app** `7b41e0d` to production failed at `migrate`", "Deploy of checkout-app 7b41e0d to production failed at…")]
+    [InlineData("Does *roundTax* round __per line__, not ~~per order~~?", "Does roundTax round per line, not per order?")]
+    [InlineData("@reviewer see [the refund spec](https://lumen.example/spec) and <https://lumen.example/run/42>", "See the refund spec and https://lumen.example/run/42")]
+    [InlineData("## Refunds are a cent out", "Refunds are a cent out")]
+    [InlineData("> customers say refunds are a cent out", "Customers say refunds are a cent out")]
+    [InlineData("- [ ] check roundTax\n- [ ] check the ledger", "Check roundTax check the ledger")]
+    [InlineData("1. check roundTax", "Check roundTax")]
+    [InlineData("* check roundTax", "Check roundTax")]
+    [InlineData("---\nRefunds are a cent out", "Refunds are a cent out")]
+    [InlineData("```\nnpm ERR! migrate failed\n```", "Npm ERR! migrate failed")]
+    [InlineData("Why is `**total**` shown in bold?", "Why is **total** shown in bold?")]
+    [InlineData("Is 2 * 3 * 4 right?", "Is 2 * 3 * 4 right?")]
+    [InlineData("Rename refund_total_cents to refund_cents", "Rename refund_total_cents to refund_cents")]
+    [InlineData("Why is \\*this\\* starred?", "Why is *this* starred?")]
+    public void AutoTitle_OfAPostWrittenInMarkdown_IsItsPlainText(string body, string title) =>
+        Assert.Equal(title, ThreadList.AutoTitle(body));
+
+    /// <summary>The live check's case: checkout-app CI's post opened a thread titled with the post's asterisks and backticks.</summary>
+    [Fact]
+    public async Task Title_OfAThreadOpenedFromAPostInMarkdown_IsItsPlainText()
+    {
+        await using var w = await CheckoutApp();
+
+        var root = await Ask(w, w.Rosa, "@reviewer **checkout-app** `7b41e0d` failed at `migrate`");
+
+        Assert.Equal(("Checkout-app 7b41e0d failed at migrate", "words"), TitleAndWhence(await Thread(w.Rosa, w.Channel, root)));
+    }
+
+    /// <summary>Someone who names a thread with marks in it gets the name as they typed it: only a post's first words are made plain.</summary>
+    [Fact]
+    public async Task RenameThread_ToANameWithMarkdownInIt_KeepsTheNameAsTyped()
+    {
+        await using var w = await CheckoutApp();
+        var root = await Ask(w, w.Rosa, RosasQuestion);
+
+        var named = await Json(await Rename(w.Sam, root, "Refunds *a cent* out in `roundTax`"));
+
+        Assert.Equal(("Refunds *a cent* out in `roundTax`", "renamed"), TitleAndWhence(named));
+    }
+
     [Fact]
     public async Task Title_OfANewThread_IsTheFirstWordsOfItsPost()
     {
