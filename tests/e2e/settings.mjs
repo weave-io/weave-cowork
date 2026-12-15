@@ -56,7 +56,7 @@ try {
     'the rail’s Settings opens Settings on Agents, its list in place of the channel list')
   expect(JSON.stringify(await groups(a)) === JSON.stringify([
     'You: Profile and appearance', 'Agents: Agents, Where agents run, Models', 'Projects: Checkout app, New project', 'People: People, Services',
-    'Outside services: Connections, Canvas packages', 'Server: General, Updates, Audit']), 'Alex’s list: ' + (await groups(a)).join(' · '))
+    'Outside services: Connections, Canvas packages', 'Server: General, Emoji, Updates, Audit']), 'Alex’s list: ' + (await groups(a)).join(' · '))
 
   // --- 2. Agents › Where agents run: pools, Add a pool, the sandboxes' times, machines ---
   await a.click('[data-testid=settings-nav] [data-section=where-agents-run]')
@@ -81,7 +81,7 @@ try {
 
   // --- 4. every section is a page ---
   const titles = { profile: 'Profile and appearance', agents: 'Agents', models: 'Models', people: 'People', services: 'Services', connections: 'Connections',
-    'canvas-packages': 'Canvas packages', general: 'General', updates: 'Updates', audit: 'Audit', 'new-project': 'New project' }
+    'canvas-packages': 'Canvas packages', general: 'General', emoji: 'Emoji', updates: 'Updates', audit: 'Audit', 'new-project': 'New project' }
   const seen = []
   for (const [section, title] of Object.entries(titles)) {
     await openSettings(a, section)

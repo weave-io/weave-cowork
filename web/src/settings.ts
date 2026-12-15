@@ -5,7 +5,7 @@ import { ref } from 'vue'
 
 export type SettingsSection =
   | 'profile' | 'agents' | 'where-agents-run' | 'models' | 'new-project' | 'people' | 'services' | 'connections' | 'canvas-packages'
-  | 'general' | 'updates' | 'audit'
+  | 'general' | 'emoji' | 'updates' | 'audit'
 
 export interface SettingsItem {
   /** the section, or `project` for a project's settings */
@@ -55,7 +55,7 @@ export function settingsGroups(w: WhoAndWhat): SettingsGroup[] {
   ]
   if (w.isAdmin) {
     groups.push({ label: 'Outside services', items: [item('connections', 'Connections'), item('canvas-packages', 'Canvas packages')] })
-    groups.push({ label: 'Server', items: [item('general', 'General'), item('updates', 'Updates', { dot: w.updatesFailing ? 'Updates are failing' : undefined }), item('audit', 'Audit')] })
+    groups.push({ label: 'Server', items: [item('general', 'General'), item('emoji', 'Emoji'), item('updates', 'Updates', { dot: w.updatesFailing ? 'Updates are failing' : undefined }), item('audit', 'Audit')] })
   }
   return groups
 }
@@ -68,7 +68,7 @@ export interface SettingsPlace {
   projectId: number | null
 }
 
-const SECTIONS: readonly string[] = ['profile', 'agents', 'where-agents-run', 'models', 'new-project', 'people', 'services', 'connections', 'canvas-packages', 'general', 'updates', 'audit']
+const SECTIONS: readonly string[] = ['profile', 'agents', 'where-agents-run', 'models', 'new-project', 'people', 'services', 'connections', 'canvas-packages', 'general', 'emoji', 'updates', 'audit']
 
 /** Where a path is in Settings: /settings, /settings/<section>, /settings/projects/<id>; null when it isn't Settings. An unknown section is the list. */
 export function parseSettingsPath(path: string): SettingsPlace | null {

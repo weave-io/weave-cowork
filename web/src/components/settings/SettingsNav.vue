@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, Bot, Boxes, Cpu, User, Folder, Plus, Users, Hexagon, Link2, Shapes, SlidersHorizontal, ArrowUp, ScrollText } from 'lucide-vue-next'
+import { ArrowLeft, Bot, Boxes, Cpu, User, Folder, Plus, Users, Hexagon, Link2, Shapes, SlidersHorizontal, Smile, ArrowUp, ScrollText } from 'lucide-vue-next'
 import { store } from '../../store'
 import { settingsGroups, type SettingsItem, type SettingsPlace } from '../../settings'
 import { leaveSettings } from './leave'
@@ -12,7 +12,7 @@ const props = defineProps<{ place: SettingsPlace }>()
 const router = useRouter()
 const icons: Record<SettingsItem['id'], Component> = {
   profile: User, agents: Bot, 'where-agents-run': Boxes, models: Cpu, project: Folder, 'new-project': Plus, people: Users, services: Hexagon,
-  connections: Link2, 'canvas-packages': Shapes, general: SlidersHorizontal, updates: ArrowUp, audit: ScrollText,
+  connections: Link2, 'canvas-packages': Shapes, general: SlidersHorizontal, emoji: Smile, updates: ArrowUp, audit: ScrollText,
 }
 const groups = computed(() => settingsGroups({
   isAdmin: store.isAdmin,

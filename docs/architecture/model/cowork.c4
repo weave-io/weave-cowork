@@ -48,7 +48,7 @@ model {
         description 'views/SearchView.vue, search.ts, modals/Mentions.vue'
       }
       settingsScreens = part 'Settings' {
-        description '/settings/<section>: one page beside the rail with its own list of sections (You, Agents, Projects, People, Outside services, Server), in place of the channel list; the server menu keeps its quick actions and Settings (views/SettingsView.vue, components/settings/*: profile, agents, where agents run, models, people, services, canvas packages, general, updates, audit; settings.ts). The dialogs it opens stay dialogs: Invite people, Invite an agent, Edit agent, an agent’s Activity, a model provider (components/modals/*)'
+        description '/settings/<section>: one page beside the rail with its own list of sections (You, Agents, Projects, People, Outside services, Server), in place of the channel list; the server menu keeps its quick actions and Settings (views/SettingsView.vue, components/settings/*: profile, agents, where agents run, models, people, services, canvas packages, general, emoji, updates, audit; settings.ts). The dialogs it opens stay dialogs: Invite people, Invite an agent, Edit agent, an agent’s Activity, a model provider (components/modals/*)'
       }
       projectScreens = part 'Project settings' {
         description 'inside Settings, under Projects: /settings/projects/<id> (/p/<id> lands there); views/ProjectSettings.vue (with its Canvases), modals/NewProject.vue (also Settings › New project), modals/AddAgentToProject.vue'

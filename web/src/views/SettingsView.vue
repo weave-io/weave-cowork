@@ -13,6 +13,7 @@ import Services from '../components/settings/Services.vue'
 import Connections from '../components/settings/Connections.vue'
 import CanvasPackages from '../components/settings/CanvasPackages.vue'
 import GeneralPage from '../components/settings/GeneralPage.vue'
+import EmojiPage from '../components/settings/EmojiPage.vue'
 import Updates from '../components/settings/Updates.vue'
 import Audit from '../components/settings/Audit.vue'
 import NewProject from '../components/modals/NewProject.vue'
@@ -21,7 +22,7 @@ import ProjectSettings from './ProjectSettings.vue'
 // The page beside Settings' list: one section (docs/build/settings.md, slice 1). Sections for admins only say so to anyone else, as the server would.
 const props = defineProps<{ place: SettingsPlace }>()
 const route = useRoute()
-const adminOnly = ['where-agents-run', 'models', 'connections', 'canvas-packages', 'general', 'updates', 'audit']
+const adminOnly = ['where-agents-run', 'models', 'connections', 'canvas-packages', 'general', 'emoji', 'updates', 'audit']
 const allowed = computed(() => store.isAdmin || !adminOnly.includes(props.place.section ?? ''))
 const query = (k: string) => typeof route.query[k] === 'string' ? route.query[k] as string : null
 </script>
@@ -36,6 +37,7 @@ const query = (k: string) => typeof route.query[k] === 'string' ? route.query[k]
   <Connections v-else-if="place.section === 'connections'" :key="route.fullPath" :just-added="query('connected')" :error="query('connection-error')" />
   <CanvasPackages v-else-if="place.section === 'canvas-packages'" />
   <GeneralPage v-else-if="place.section === 'general'" />
+  <EmojiPage v-else-if="place.section === 'emoji'" />
   <Updates v-else-if="place.section === 'updates'" />
   <Audit v-else-if="place.section === 'audit'" />
   <SettingsPage v-else-if="place.section === 'new-project'" title="New project" description="A project groups channels, its repositories and folders, and what its agents may use. Its lead decides the rest.">

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
-import { launch, person, ok, expect, SSO_ENV, setUp, ssoJoin, freshHarnessHome, MODEL } from './lib.mjs'
+import { launch, person, ok, expect, SSO_ENV, setUp, ssoJoin, freshHarnessHome, MODEL, openSettings, leaveSettings } from './lib.mjs'
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5884'
 const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/[\\/]$/, '')
@@ -78,13 +78,13 @@ try {
 
   // 1. Alex (an admin) adds :shipit: in Emoji
   const png = `${DIR}/shipit.png`; writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAb0lEQVR4nO3UwQ0AIAgEQTuwcxuwWC1AJSIcaOQS3jsvUnptuZZGnUsUijmNixHSsAiiHWchUPFthCsAHScRVvEl4m+AdXxABCAAAXAHuD+iAFgjpnErBBm/AoBEbMVRCFZcE3Ic1kCoxLkYSBS5Dt2+Mi8ANNY1AAAAAElFTkSuQmCC', 'base64'))
-  await a.click('[data-testid=server-menu]'); await a.click('[data-testid=menu-emoji]')
+  await openSettings(a, 'emoji')
   await a.setInputFiles('[data-testid=emoji-file]', png)
   await a.waitForFunction(() => document.querySelector('[data-testid=emoji-name]')?.value === 'shipit')
   await a.click('[data-testid=emoji-add]')
   await a.waitForSelector('[data-emoji-name=shipit]')
   await a.mouse.move(1, 1); await shots(a, 'emoji-1-alex-adds')
-  await a.click('[role=dialog] button[aria-label="Close"], [role=dialog] [data-slot=dialog-close]').catch(async () => { await a.keyboard.press('Escape') })
+  await leaveSettings(a)
 
   // 2. Rosa reacts with it from the picker; Sam sees the image
   await post(s, 'Release candidate 2 is up on staging.')

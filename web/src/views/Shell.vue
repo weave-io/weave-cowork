@@ -38,7 +38,6 @@ import ActivityView from './ActivityView.vue'
 import ForumView from '../components/threads/ForumView.vue'
 import NewMessage from '../components/modals/NewMessage.vue'
 import StatusDialog from '../components/modals/StatusDialog.vue'
-import EmojiDialog from '../components/modals/EmojiDialog.vue'
 import LaterView from './LaterView.vue'
 import PinsButton from '../components/PinsButton.vue'
 import { Toast } from '@/components/ui/toast'
@@ -269,7 +268,6 @@ async function send(text: string, fileIds: string[] = []) {
 
       <NewMessage v-if="store.modal?.name === 'new-message'" />
       <StatusDialog v-if="store.modal?.name === 'status'" />
-      <EmojiDialog v-if="store.modal?.name === 'emoji'" />
       <AppDialog v-if="store.modal?.name === 'create-channel'" title="Create a channel" @close="closeModal"><CreateChannel /></AppDialog>
       <ChannelSettings v-if="store.modal?.name === 'channel-settings'" :channel-id="store.modal.props.id" />
       <InvitePeople v-if="store.modal?.name === 'invite-people'" />

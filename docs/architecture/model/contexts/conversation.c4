@@ -169,7 +169,7 @@ model {
   cowork.web.conversationScreens -[contract]-> cowork.conversation.forums 'forum posts and tags' {
     technology 'HTTP POST /api/channels {kind: forum, tags, answeredBy}; POST /api/channels/{id}/posts {title, tags}; PUT, DELETE /api/threads/{id}/tags/{tag}; GET /api/channels/{id}/threads (each with its tags)'
   }
-  cowork.web.adminScreens -[contract]-> cowork.conversation.customEmoji 'adds and removes the server\'s emoji' {
+  cowork.web.settingsScreens -[contract]-> cowork.conversation.customEmoji 'adds and removes the server\'s emoji' {
     technology 'HTTP POST /api/emoji (a form: name, file), DELETE /api/emoji/{name}, GET /api/emoji/{name}'
   }
   cowork.web.conversationScreens -[contract]-> cowork.conversation.files 'sends files' {

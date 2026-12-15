@@ -16,7 +16,7 @@ describe('the Settings list', () => {
       'Projects: Checkout app, Docs site, New project',
       'People: People, Services',
       'Outside services: Connections, Canvas packages',
-      'Server: General, Updates, Audit',
+      'Server: General, Emoji, Updates, Audit',
     ])
   })
 
