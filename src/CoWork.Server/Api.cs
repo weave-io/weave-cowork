@@ -99,6 +99,7 @@ public static partial class Api
             var services = ServicesApi.Bootstrap(c, visible);          // not members: the authors of services' posts, and where each may post
             return Results.Ok(new { position, server = new { name = server, version = VersionDto(version) }, meId = me, isAdmin, members, channels, projects, services,
                 voice = new { enabled = vo.Enabled, url = vo.Url }, voicePresence = presence,
+                customEmoji = CustomEmoji.Names(c),       // the server's own emoji (slice 12), each at /api/emoji/{name}
                 pools = Sandboxes.PoolNotice(c, isAdmin),          // admins: pools offline, none online, threads waiting (null for everyone else)
                 updates = HostingApi.Trouble(c, isAdmin, version) });   // admins: updates failing since, still on, tries (null otherwise)
         });
@@ -149,6 +150,7 @@ public static partial class Api
         MapScheduled(authed);
         Files.Map(app, authed);
         Forums.Map(authed);
+        CustomEmoji.Map(authed);
         // a person's status (slice 12): only their own, in their own stream; everyone sees it while it lasts
         authed.MapPut("/me/status", async (StatusBody b, HttpContext ctx, Realtime rt, IEventStore store) =>
         {
