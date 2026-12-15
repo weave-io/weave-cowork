@@ -4,8 +4,9 @@
 // Alex's thread → Rosa opens it as a document ("Open a document", from this thread): it opens by itself for Alex, who started the thread, and
 // Sam opens its card → Rosa types in "Who pays what" and Sam in "Rounding": each sees the other's words at once, and Alex sees both carets with
 // their names → "Show who wrote what" tints their words in their colours → Alex follows Rosa to her caret → Rosa saves it as the artifact's
-// version 2, "Ready for review": the artifact's card says v2, and the document's picker lists it, read-only → Sam opens a code document,
-// split.ts, and Rosa writes in it with him → a phone. Screenshots dark and light, and a recording of Alex's view.
+// version 2, "Ready for review": the artifact's card says v2, and the document's picker lists it, read-only → researcher suggests two changes
+// (cowork_doc_suggest): Rosa accepts one and rejects the other, then lets it write directly, and its next change (cowork_doc_edit) lands at
+// once, with its caret, which Alex follows → Sam opens a code document, split.ts, and Rosa writes in it with him → a phone. Screenshots dark and light, and a recording of Alex's view.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/documents.mjs
 //   PORT (default 5886), SHOTS_DIR (default docs/screens/writing-together/), VIDEO_DIR (set: Alex's view is recorded there as documents.webm),
 //   COWORK_CONFIGURATION (default Debug); build web/ and the server and runner first.
@@ -44,7 +45,7 @@ async function typeAfter(p, words, text) {
   await p.waitForTimeout(50)
   await p.keyboard.type(text, { delay: 25 })
 }
-const caretOf = (p, name) => p.waitForSelector(`${canvas} .doc-caret-flag:text-is("${name}"), ${canvas} .cm-ySelectionInfo:text-is("${name}")`)
+const caretOf = (p, name) => p.waitForSelector(`${canvas} .doc-caret-flag:has-text("${name}"), ${canvas} .cm-ySelectionInfo:text-is("${name}")`)
 
 let passed = false
 try {
@@ -144,6 +145,40 @@ try {
   expect(clean(await a.textContent(`${canvas} [data-testid=document-text]`)).includes('Each card shows its share'), 'the document\'s picker lists v1, "Ready for review": read-only, as it was saved')
   await shot(a, 'document-named-version-dark')
   await a.selectOption(`${canvas} [data-testid=canvas-version]`, '0')
+
+  // --- researcher suggests; Rosa accepts one and rejects the other; then lets it write directly ---
+  await r.fill(`${threadView} [data-testid=composer]`, `@researcher add the edge cases from the payment provider's docs, as suggestions (canvas:doc-suggest document ${doc})`)
+  await r.keyboard.press('Enter')
+  await answered(r, 'I suggested an edge case')
+  for (const p of [a, r]) await p.waitForSelector(`${canvas} [data-testid=document-suggestion][data-number="2"]`)
+  await a.waitForSelector(`${rich} .doc-suggested[data-suggestion="2"]`)
+  const researcherId = idOf('researcher')
+  expect(clean(await a.textContent(`${canvas} [data-testid=document-suggestion][data-number="1"] [data-testid=document-suggestion-change]`)).includes('A card\'s currency isn\'t the order\'s'),
+    'researcher reads the spec and suggests two changes: both listed for everyone, the one in Rounding underlined in its colour where it is')
+  await a.waitForSelector(`${canvas} [data-testid=canvas-face][data-member="${researcherId}"]`)
+  ok('researcher shows in the document\'s faces while it suggests')
+  await pause(a, 600)
+  await shot(a, 'document-suggestions-dark')
+  await r.click(`${canvas} [data-testid=document-suggestion][data-number="1"] [data-testid=document-suggestion-accept]`)
+  await a.waitForSelector(`${rich} li:has-text("A card's currency isn't the order's")`)
+  await r.click(`${canvas} [data-testid=document-let-write][data-agent="${researcherId}"]`)
+  await r.waitForSelector('[data-testid=toast]:has-text("researcher writes directly in this document now")')
+  await r.click(`${canvas} [data-testid=document-suggestion][data-number="2"] [data-testid=document-suggestion-reject]`)
+  await a.waitForSelector(`${canvas} [data-testid=document-suggestion]`, { state: 'detached' })
+  expect(await a.locator(`${rich} p:has-text("it goes on the first card")`).count() === 1,
+    'Rosa accepts the edge case (everyone sees it in the list), lets researcher write directly, and rejects the change to Rounding (the text stays)')
+  await r.fill(`${threadView} [data-testid=composer]`, `@researcher now add the support runbook to Rollout (canvas:doc-edit document ${doc})`)
+  await r.keyboard.press('Enter')
+  await a.waitForSelector(`${rich} p:has-text("Support gets the runbook a week before.")`)
+  await caretOf(a, 'researcher')
+  expect(await a.locator(`${canvas} [data-testid=document-suggestion]`).count() === 0,
+    'Rosa lets researcher write directly: its next change lands at once, as its own, with its caret named in the document')
+  await a.click(`${canvas} [data-testid=canvas-face][data-member="${researcherId}"]`)
+  await a.waitForSelector(`${canvas} [data-testid=canvas-followbar-text]:has-text("Following researcher · writing in “Rollout”")`)
+  ok('Alex follows researcher to where it wrote: "Following researcher · writing in “Rollout”"')
+  await pause(a, 1000)
+  await shot(a, 'document-agent-writes-dark')
+  await a.keyboard.press('Escape')
 
   // --- a code document ---
   await s.click(`${canvas} [data-testid=canvas-open-document]`)

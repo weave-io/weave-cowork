@@ -41,9 +41,21 @@ model {
           #command
           description 'a version someone can go back to and link in the thread, with the document’s text then (Markdown, or the code), what’s typed but not yet recorded included; for an artifact’s document, the same append publishes the artifact’s next version, by whoever named it (Canvas/DocumentVersions.cs, DocumentArtifacts.cs)'
         }
+        suggestChange = part 'Suggest change' {
+          #command
+          description 'an agent’s change as a suggestion (SuggestionMade), the text named by a quote that names one place in the document now; or, for an agent a person let write directly, Edit document, made as a new Yjs client (who wrote what) and merged like anyone’s edit (Canvas/DocumentAgents.cs, DocumentChanges.cs)'
+        }
+        decideSuggestion = part 'Accept or reject suggestion' {
+          #command
+          description 'anyone who sees the thread; accepting makes the change as an edit by the agent, on behalf of whoever accepted it, refused when its text has changed since (SuggestionAccepted, SuggestionRejected)'
+        }
+        letWrite = part 'Let an agent write directly' {
+          #command
+          description 'a person who sees the thread lets one agent change one document without suggesting, or takes it back (DocumentWriterAllowed, DocumentWriterDisallowed)'
+        }
         documentText = part 'Document text' {
           #projection
-          description 'per document: its merged Yjs state, the snapshot it opens from (canvas_documents), who wrote what (document_authors: the member each Yjs client is) and its named versions (document_versions); read as Markdown or code with DocumentText, the same node names as the browser’s editor (Canvas/DocumentText.cs, YjsAttributes.cs)'
+          description 'per document: its merged Yjs state, the snapshot it opens from (canvas_documents), who wrote what (document_authors: the member each Yjs client is), its named versions (document_versions), its suggestions and the agents let write directly (document_suggestions, document_writers); read as Markdown or code with DocumentText, the same node names as the browser’s editor (Canvas/DocumentText.cs, YjsAttributes.cs)'
         }
       }
 
@@ -206,13 +218,21 @@ model {
     description 'Every call checks that the person sees the canvas’s thread. An update is a Yjs update (v1, base64), relayed at once to everyone else who sees the thread; after a reconnect the browser opens it again and sends its whole state (merging is idempotent).'
   }
   cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'documents' {
-    technology 'POST /api/threads/{id}/documents { title, input }, POST /api/canvases/{id}/versions { name }; GET /api/canvases/{id} has document { source, format, language, versions, text }'
+    technology 'POST /api/threads/{id}/documents { title, input }, POST /api/canvases/{id}/versions { name }, POST /api/canvases/{id}/suggestions/{n}/accept|reject, PUT /api/canvases/{id}/writers/{agentId} { allowed }; GET /api/canvases/{id} has document { source, format, language, versions, writers, suggestions, text }'
   }
   cowork.conversation.live.appHub -> cowork.artifacts.documents.editDocument 'Edit document'
   cowork.artifacts.documents.editDocument -> cowork.artifacts.documents.sharedState 'merges, relays at once'
   cowork.artifacts.documents.editDocument -> cowork.events 'DocumentEdited, in canvas-{id}'
   cowork.artifacts.documents.nameVersion -> cowork.events 'DocumentVersionNamed; for an artifact’s document, ArtifactPublished too'
-  cowork.events.inlineProjections -> cowork.artifacts.documents.documentText 'CanvasOpened, DocumentEdited, DocumentVersionNamed'
+  cowork.events.inlineProjections -> cowork.artifacts.documents.documentText 'CanvasOpened, DocumentEdited, DocumentVersionNamed, Suggestion…, DocumentWriter…'
+  cowork.artifacts.documents.suggestChange -> cowork.events 'SuggestionMade; or DocumentEdited, by the agent'
+  cowork.artifacts.documents.suggestChange -> cowork.artifacts.documents.editDocument 'where a person let the agent write'
+  cowork.artifacts.documents.suggestChange -> cowork.artifacts.presence 'the agent, its caret where it wrote, for 30 s'
+  cowork.artifacts.documents.decideSuggestion -> cowork.events 'SuggestionAccepted (and DocumentEdited, the agent’s, on behalf of who accepted), SuggestionRejected'
+  cowork.artifacts.documents.letWrite -> cowork.events 'DocumentWriterAllowed, DocumentWriterDisallowed'
+  cowork.tools.docReadTool -> cowork.artifacts.documents.documentText 'reads'
+  cowork.tools.docEditTool -> cowork.artifacts.documents.suggestChange 'Suggest change, or edit where let'
+  cowork.web.canvas.documentEditors -> cowork.artifacts.documents.decideSuggestion 'Accept, Reject; Let researcher write directly'
   cowork.artifacts.canvasRegistry.builtinKinds -> cowork.artifacts.documents.sharedState 'Document: its state is shared'
   cowork.web.canvas.documentEditors -> cowork.web.canvas.canvasHost 'Yjs updates and carets'
   cowork.web.canvas.kindRegistry -> cowork.web.canvas.documentEditors 'the Document kind, by format'
