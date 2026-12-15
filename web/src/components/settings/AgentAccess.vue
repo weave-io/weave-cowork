@@ -10,6 +10,7 @@ import AgentBoundary from '../AgentBoundary.vue'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
 import { Spinner } from '@/components/ui/spinner'
+import { Term } from '@/components/ui/term'
 
 // An agent's page › What it may do (docs/build/settings.md, slice 2): one Everywhere card, then a card per project it's enabled in with its
 // boundary there (the server's sentences, Boundary.cs), then the projects you can see that it isn't in. Access is changed on the project, by its
@@ -53,8 +54,8 @@ async function enable(projectId: number) {
 <template>
   <div data-testid="agent-access">
     <p class="pd">
-      <template v-if="team">What @{{ agent.handle }} can reach, project by project. It uses each project's standing access without asking; for anything else it asks, and whoever answers decides, for that task only.</template>
-      <template v-else>What @{{ agent.handle }} can reach, project by project. It runs on {{ machine }}, so it can reach what that machine can, and {{ owner }} answers its asks.</template>
+      <template v-if="team">What @{{ agent.handle }} can reach, project by project. It uses each project's <Term term="standing">standing access</Term> without asking; for anything else it asks, and <Term term="answers">whoever answers</Term> decides, for that task only.</template>
+      <template v-else>What @{{ agent.handle }} can reach, project by project. It runs on {{ machine }}, so it can reach what that <Term term="machine">machine</Term> can, and {{ owner }} answers its asks.</template>
     </p>
     <section class="pcard" data-testid="agent-everywhere" aria-label="Everywhere">
       <div class="hd"><Shield :size="16" aria-hidden="true" /><b>Everywhere</b></div>

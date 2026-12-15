@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorNote } from '@/components/ui/error-note'
 import { Spinner } from '@/components/ui/spinner'
+import { Term } from '@/components/ui/term'
 
 // Settings › Where agents run: the machines people connected for their personal agents (a row per agent's runner) and the pools that start a sandbox per thread for team agents.
 // Admins add a pool here: a one-time code and the command to run on the pool's machine. How long a pool's idle sandbox runs, and how long a done
@@ -79,7 +80,8 @@ function imageAdvice(p: PoolInfo) {
 const memory = (mb: number | null) => mb == null ? '' : mb >= 1024 && mb % 1024 === 0 ? `${mb / 1024} GB` : `${mb} MB`
 </script>
 <template>
-  <SettingsPage title="Where agents run" description="Team agents run in sandboxes on the server's pools, one sandbox per thread. Personal agents run on their owners' machines. Both connect out to CoWork; nothing needs to reach them.">
+  <SettingsPage title="Where agents run">
+    <template #description><Term term="team">Team agents</Term> run in <Term term="sandbox">sandboxes</Term> on the server's <Term term="pool">pools</Term>, one sandbox per thread. <Term term="personal">Personal agents</Term> run on their owners' <Term term="machine">machines</Term>. Both connect out to CoWork; nothing needs to reach them.</template>
     <Spinner v-if="!w && !error" />
     <template v-if="w">
       <div class="mb-1 flex items-center gap-2">

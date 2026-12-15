@@ -7,6 +7,7 @@ import Field from '../../FormField.vue'
 import InlineProvider from './InlineProvider.vue'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Term } from '@/components/ui/term'
 
 // New agent › Models, for a team agent (the prototype's step 7): the model provider its calls go to through CoWork's gateway, and one of its models.
 // A provider that can't serve the chosen harness is shown greyed, with why. With none yet, or to use another, add one here.
@@ -25,7 +26,7 @@ function added(name: string) { adding.value = false; emit('added', name) }
 </script>
 <template>
   <h1 class="pt">Models</h1>
-  <p class="pd">A team agent's model calls go through CoWork's gateway to a model provider you add once. The gateway adds the key and counts what each project spends.</p>
+  <p class="pd">A team agent's model calls go through CoWork's gateway to a <Term term="provider">model provider</Term> you add once. The gateway adds the key and counts what each project spends.</p>
   <template v-if="providers.length">
     <h3 class="sec">Models from</h3>
     <div class="opts" role="radiogroup" aria-label="Models from">

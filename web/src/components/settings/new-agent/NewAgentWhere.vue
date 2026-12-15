@@ -6,6 +6,7 @@ import { profileHints, type HarnessProfile } from '../../../modelProviders'
 import Field from '../../FormField.vue'
 import StatusDot from '../../StatusDot.vue'
 import InlinePool, { type PoolState } from './InlinePool.vue'
+import { Term } from '@/components/ui/term'
 
 // New agent › Where it runs (the prototype's step 6, and step 11 for a personal agent). A team agent: its harness, and the pools its threads' sandboxes
 // start on, with Add a pool here when none is online. A personal agent: one of your machines that's connected, or another one (its runner connects
@@ -20,7 +21,7 @@ watch(() => props.machines, ms => { if (draft.machine && !ms.some(m => m.host ==
 <template>
   <template v-if="draft.kind === 'team'">
     <h1 class="pt">Where it runs</h1>
-    <p class="pd">A team agent never runs on anyone's laptop. Each thread gets a fresh sandbox with its harness and the thread's workspace, on one of the server's pools.</p>
+    <p class="pd">A team agent never runs on anyone's laptop. Each thread gets a fresh <Term term="sandbox">sandbox</Term> with its <Term term="harness">harness</Term> and the thread's workspace, on one of the server's <Term term="pool">pools</Term>.</p>
     <h3 class="sec">Harness</h3>
     <div class="opts" role="radiogroup" aria-label="Harness">
       <button v-for="p in profiles" :key="p.id" type="button" role="radio" :aria-checked="draft.profileId === p.id" class="opt" :class="{ on: draft.profileId === p.id }" :data-testid="`harness-${p.id}`" @click="draft.profileId = p.id">
@@ -40,13 +41,13 @@ watch(() => props.machines, ms => { if (draft.machine && !ms.some(m => m.host ==
       <p v-if="offline.length" class="m-0 mt-2 text-[13px] text-muted">{{ offline.map(p => p.name).join(', ') }} {{ offline.length === 1 ? 'is' : 'are' }} offline; new threads go elsewhere.</p>
     </template>
     <div v-else class="need" data-testid="no-pool"><TriangleAlert :size="14" class="i" aria-hidden="true" />
-      <div><b class="font-semibold">No pool {{ offline.length ? 'online' : 'yet' }}.</b> A pool is a machine that starts a sandbox for each thread. Team agents need at least one; every team agent shares it. Add it now and we'll wait here for it.</div></div>
+      <div><b class="font-semibold">No <Term term="pool">pool</Term> {{ offline.length ? 'online' : 'yet' }}.</b> A pool is a machine that starts a sandbox for each thread. Team agents need at least one; every team agent shares it. Add it now and we'll wait here for it.</div></div>
     <InlinePool :pools="pools" :prominent="!online.length" />
   </template>
 
   <template v-else>
     <h1 class="pt">Where it runs</h1>
-    <p class="pd">A personal agent runs on your machine: cowork-runner starts its harness there for each thread. It connects out, so your machine doesn't need to be reachable.</p>
+    <p class="pd">A personal agent runs on your <Term term="machine">machine</Term>: cowork-runner starts its <Term term="harness">harness</Term> there for each thread. It connects out, so your machine doesn't need to be reachable.</p>
     <h3 class="sec">Machine</h3>
     <div v-if="machines.length" class="opts" role="radiogroup" aria-label="Machine">
       <button v-for="m in machines" :key="m.host" type="button" role="radio" :aria-checked="draft.machine === m.host" class="opt" :class="{ on: draft.machine === m.host }" :data-machine="m.host" @click="draft.machine = m.host">
