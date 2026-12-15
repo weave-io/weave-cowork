@@ -50,7 +50,7 @@ public class ToolGatewayTests
         var (w, t) = await RosasThread();
         await using var _ = w;
 
-        await w.CallTool(t, "create_comment", CommentOnLum142);
+        await w.CallTool(t, "save_comment", CommentOnLum142);
 
         var ask = Assert.Single(w.App.Events("PermissionRequested"));
         Assert.Equal(("researcher wants to comment on LUM-142 in Linear", w.W.Rosa.Id), (ask.Str("title"), ask.Long("ownerId")));
@@ -62,7 +62,7 @@ public class ToolGatewayTests
         var (w, t) = await RosasThread();
         await using var _ = w;
 
-        var (text, error) = await w.CallTool(t, "create_comment", CommentOnLum142);
+        var (text, error) = await w.CallTool(t, "save_comment", CommentOnLum142);
 
         Assert.True(error);
         Assert.StartsWith("CoWork asked Rosa for write access to Linear · Checkout team; try again once they allow it.", text);
@@ -74,9 +74,9 @@ public class ToolGatewayTests
         var (w, t) = await RosasThread();
         await using var _ = w;
 
-        await w.CallTool(t, "create_comment", CommentOnLum142);
+        await w.CallTool(t, "save_comment", CommentOnLum142);
 
-        Assert.DoesNotContain(w.Linear.Calls, c => c.Tool == "create_comment");
+        Assert.DoesNotContain(w.Linear.Calls, c => c.Tool == "save_comment");
     }
 
     [Fact]
@@ -84,11 +84,11 @@ public class ToolGatewayTests
     {
         var (w, t) = await RosasThread();
         await using var _ = w;
-        await w.CallTool(t, "create_comment", CommentOnLum142);
+        await w.CallTool(t, "save_comment", CommentOnLum142);
         (await w.Answer(w.W.Rosa, w.LastAsk(), "task")).EnsureSuccessStatusCode();
         await w.App.UntilRecorded("AccessGranted");
 
-        await w.CallTool(t, "create_comment", CommentOnLum142);
+        await w.CallTool(t, "save_comment", CommentOnLum142);
 
         Assert.Equal("Fixed on cowork/482.\n\nAsked by Rosa in #checkout-app · done by researcher", Assert.Single(w.Linear.Comments["LUM-142"]));
     }
@@ -99,7 +99,7 @@ public class ToolGatewayTests
         var (w, t) = await RosasThread(writes: true);
         await using var _ = w;
 
-        var (_, error) = await w.CallTool(t, "create_comment", CommentOnLum142);
+        var (_, error) = await w.CallTool(t, "save_comment", CommentOnLum142);
 
         Assert.Equal((false, 0, 1), (error, w.App.Events("PermissionRequested").Count, w.Linear.Comments["LUM-142"].Count));
     }
@@ -134,7 +134,7 @@ public class ToolGatewayTests
         var (w, t) = await RosasThread(writes: true);
         await using var _ = w;
 
-        var (text, error) = await w.CallTool(t, "create_comment", new { issueId = "8f2c0c1e-1111-4a5b-9c33-0a1b2c3d4e5f", body = "Fixed." });
+        var (text, error) = await w.CallTool(t, "save_comment", new { issueId = "8f2c0c1e-1111-4a5b-9c33-0a1b2c3d4e5f", body = "Fixed." });
 
         Assert.True(error);
         Assert.StartsWith("CoWork can't tell which Linear team this would write to, so it didn't send it.", text);
@@ -157,10 +157,10 @@ public class ToolGatewayTests
         var (w, t) = await RosasThread(writes: true);
         await using var _ = w;
 
-        await w.CallTool(t, "create_comment", CommentOnLum142);
+        await w.CallTool(t, "save_comment", CommentOnLum142);
 
         var called = Assert.Single(w.App.Events("OutsideToolCalled"));
-        Assert.Equal(($"access-{t.Thread}-{w.W.ResearcherId}", "create_comment", "write", "done", w.W.Rosa.Id, false),
+        Assert.Equal(($"access-{t.Thread}-{w.W.ResearcherId}", "save_comment", "write", "done", w.W.Rosa.Id, false),
             (called.StreamId, called.Str("tool"), called.Str("level"), called.Str("outcome"), called.OnBehalfOf, called.Data.GetRawText().Contains("Fixed on")));
     }
 
@@ -170,7 +170,7 @@ public class ToolGatewayTests
         var (w, t) = await RosasThread(writes: true);
         await using var _ = w;
 
-        await w.CallTool(t, "create_comment", CommentOnLum142);
+        await w.CallTool(t, "save_comment", CommentOnLum142);
 
         var row = w.App.Sql().QueryFirst<(string Body, string Meta)>("SELECT body, meta FROM posts WHERE kind='tool' AND thread_id=@t ORDER BY id DESC LIMIT 1", new { t = t.Thread });
         Assert.Equal(("Commented on LUM-142 in Linear", "as CoWork · asked by Rosa"), (row.Body, JsonDocument.Parse(row.Meta).RootElement.GetProperty("via").GetString()));
@@ -207,7 +207,7 @@ public class ToolGatewayTests
         await using var _ = w;
         await w.CheckoutTeamInTheProject();
         var t = await w.ThreadStartedBy(x => x.Alex);
-        await w.CallTool(t, "create_comment", CommentOnLum142);
+        await w.CallTool(t, "save_comment", CommentOnLum142);
 
         (await w.Answer(w.W.Alex, w.LastAsk(), "project")).EnsureSuccessStatusCode();
 

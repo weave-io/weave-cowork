@@ -30,7 +30,7 @@ namespace CoWork.Server;
 public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach reach, TaskAccess access, CredentialBroker broker, IEventStore store,
     IHttpClientFactory http, ILogger<ToolGateway> log)
 {
-    public const string Protocol = "2025-06-18";
+    public const string Protocol = McpClient.Protocol;
     public static TimeSpan ToolsKeptFor = TimeSpan.FromMinutes(5);
     readonly ConcurrentDictionary<long, Upstream> _upstreams = new();
 
@@ -128,7 +128,7 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
     public static string Instructions(IToolKind kind) =>
         $"{kind.Name}'s tools, through CoWork and as CoWork (the company's app): you hold no token and need none. The project's own {kind.ResourceNoun.Many} " +
         $"you read without asking; a write, or any other {kind.ResourceNoun.One}, asks whoever answers for you, and the call fails until they allow it: then end " +
-        "your turn, and you get a message when they answer. Name what you work on by its identifier (an issue like LUM-142) or its " +
+        $"your turn, and you get a message when they answer. Name what you work on by its identifier{(kind.Example is { } e ? $" ({e})" : "")} or its " +
         $"{kind.ResourceNoun.One}, so CoWork can check it. CoWork adds a line saying who asked to what you write.";
 
     static JsonObject ToolError(string text) => new() { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }), ["isError"] = true };
@@ -167,7 +167,7 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
         }
         if (scope.Writes && (teams.Count == 0 || scope.Unclear))
             return Refuse($"CoWork can't tell which {kind.Name} {kind.ResourceNoun.One} this would write to, so it didn't send it. Name the {kind.ResourceNoun.One}, " +
-                "or what you change by its identifier (an issue like LUM-142), so CoWork can check this task's access to it.", teams);
+                $"or what you change by its identifier{(kind.Example is { } e ? $" ({e})" : "")}, so CoWork can check this task's access to it.", teams);
         foreach (var team in teams.Where(t => !May(task, con.Id, t.Id, level)).ToList())
         {
             var text = kind.Text(call) is { Length: > 0 } t ? t.Length > 200 ? t[..200] + "…" : t : "";
@@ -327,43 +327,6 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
         finally { u.Starting.Release(); }
     }
 
-    async Task<(HttpStatusCode Status, JsonNode? Answer, string? Session)> Post(IToolKind kind, string token, string? session, string method, JsonNode? @params, bool request, CancellationToken ct)
-    {
-        var id = request ? Guid.NewGuid().ToString("N")[..12] : null;
-        var msg = new JsonObject { ["jsonrpc"] = "2.0", ["method"] = method };
-        if (id is not null) msg["id"] = id;
-        if (@params is not null) msg["params"] = @params.DeepClone();
-        using var req = new HttpRequestMessage(HttpMethod.Post, kind.McpUrl) { Content = new StringContent(msg.ToJsonString(), Encoding.UTF8, "application/json") };
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        req.Headers.Accept.ParseAdd("application/json"); req.Headers.Accept.ParseAdd("text/event-stream");
-        req.Headers.TryAddWithoutValidation("MCP-Protocol-Version", Protocol);
-        if (!string.IsNullOrEmpty(session)) req.Headers.TryAddWithoutValidation("Mcp-Session-Id", session);
-        HttpResponseMessage res;
-        try { res = await http.CreateClient("tool-gateway").SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct); }
-        catch (HttpRequestException e) { throw new ConnectionException($"{kind.Name} couldn't be reached ({e.Message})."); }
-        using (res)
-        {
-            var newSession = res.Headers.TryGetValues("Mcp-Session-Id", out var s) ? s.FirstOrDefault() : null;
-            if (!res.IsSuccessStatusCode || id is null) return (res.StatusCode, null, newSession);
-            if (res.Content.Headers.ContentType?.MediaType == "text/event-stream")
-            {
-                // an event stream: the message that answers this request, among whatever else the server sends first
-                using var reader = new StreamReader(await res.Content.ReadAsStreamAsync(ct));
-                var data = new StringBuilder();
-                while (await reader.ReadLineAsync(ct) is { } line)
-                {
-                    if (line.StartsWith("data:")) { data.Append(line[5..].TrimStart()); continue; }
-                    if (line.Length > 0 || data.Length == 0) continue;
-                    JsonNode? m = null;
-                    try { m = JsonNode.Parse(data.ToString()); } catch (JsonException) { }
-                    data.Clear();
-                    if (m is JsonObject o && (string?)o["id"] == id) return (res.StatusCode, o, newSession);
-                }
-                return (HttpStatusCode.BadGateway, null, newSession);
-            }
-            var text = await res.Content.ReadAsStringAsync(ct);
-            try { return (res.StatusCode, JsonNode.Parse(text), newSession); }
-            catch (JsonException) { return (HttpStatusCode.BadGateway, null, newSession); }
-        }
-    }
+    Task<(HttpStatusCode Status, JsonNode? Answer, string? Session)> Post(IToolKind kind, string token, string? session, string method, JsonNode? @params, bool request, CancellationToken ct) =>
+        McpClient.PostAsync(http.CreateClient("tool-gateway"), kind.McpUrl, kind.Name, token, session, method, @params, request, ct);
 }

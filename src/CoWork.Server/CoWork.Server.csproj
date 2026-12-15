@@ -17,11 +17,15 @@
     <EmbeddedResource Include="PageKit\scheme.js" LogicalName="CoWork.Server.PageKit.scheme.js" />
     <!-- the canvas packages that ship with CoWork (Plan), each a folder with its canvas.json (Canvas/FrameCanvas.cs, CanvasPackages) -->
     <EmbeddedResource Include="Canvas\Packages\**\*" LogicalName="CoWork.Server.CanvasPackages/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- the connection packages that ship with CoWork (Linear), each a folder with its connection.json (Connections/ConnectionPackages.cs) -->
+    <EmbeddedResource Include="Connections\Packages\**\*" LogicalName="CoWork.Server.ConnectionPackages/%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- the verbs a harness starts a tool call's title with: one list with the web app's tool rows (ToolTitles.cs) -->
     <EmbeddedResource Include="..\..\web\src\components\threads\tool-verbs.json" LogicalName="CoWork.Server.tool-verbs.json" Link="tool-verbs.json" />
     <EmbeddedResource Include="Canvas\Sdk\cowork-canvas.js" LogicalName="CoWork.Server.CanvasSdk.cowork-canvas.js" />
     <Content Remove="Canvas\Packages\**" />
     <None Remove="Canvas\Packages\**" />
+    <Content Remove="Connections\Packages\**" />
+    <None Remove="Connections\Packages\**" />
     <ProjectReference Include="..\CoWork.Contracts\CoWork.Contracts.csproj" />
   </ItemGroup>
   <Import Project="..\OneNewline.props" />

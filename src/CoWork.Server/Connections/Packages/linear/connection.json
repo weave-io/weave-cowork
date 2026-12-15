@@ -1,0 +1,56 @@
+{
+  "id": "linear",
+  "version": "1.0.0",
+  "engines": { "cowork-connections": "^1" },
+  "title": "Linear",
+  "publisher": "CoWork",
+  "summary": "Issues, projects and comments in your Linear workspace",
+  "connect": {
+    "oauth": {
+      "authorize": "https://linear.app/oauth/authorize",
+      "token": "https://api.linear.app/oauth/token",
+      "scopes": "read,write",
+      "extras": { "actor": "app", "prompt": "consent" }
+    },
+    "says": "Install CoWork's app in your workspace; it acts as CoWork",
+    "setupNote": "Make an OAuth application in Linear first, in the workspace agents will work in (Settings → API → OAuth applications), with {callback} as its callback URL. Then enter its client ID and secret here. Connecting installs it in the workspace, where it acts as itself, as CoWork. The secret is kept encrypted on this server.",
+    "connected": "CoWork's app in the {account} workspace · acts as CoWork"
+  },
+  "mcp": [{ "name": "linear", "url": "https://mcp.linear.app/mcp" }],
+  "account": { "tool": "get_workspace", "name": "/name", "id": "/id" },
+  "resources": {
+    "team": {
+      "one": "team", "many": "teams",
+      "example": "an issue like LUM-142",
+      "list": { "tool": "list_teams", "arguments": { "limit": 250 }, "items": "/teams", "id": "/id", "name": "/name", "key": "/key", "next": "/cursor", "cursor": "cursor" },
+      "matchedBy": ["id", "key", "name"],
+      "named": [
+        { "arguments": ["team", "teamId", "teamKey", "teams", "teamIds"] },
+        { "tools": ["get_team"], "arguments": ["query"] },
+        { "arguments": ["issueId", "parentId", "issue", "parent"], "pattern": "^([A-Za-z][A-Za-z0-9_]{0,9})-\\d{1,9}$" },
+        { "tools": ["get_issue", "save_issue"], "arguments": ["id"], "pattern": "^([A-Za-z][A-Za-z0-9_]{0,9})-\\d{1,9}$" }
+      ],
+      "inResults": [
+        { "fields": ["teamId", "team"] },
+        { "fields": ["id"], "pattern": "^([A-Z][A-Z0-9_]{0,9})-\\d{1,9}$" }
+      ],
+      "inText": "\\b([A-Z][A-Z0-9_]{0,9})-\\d{1,9}\\b"
+    }
+  },
+  "writes": { "from": "readOnlyHint", "unknown": "write" },
+  "whoAsked": {
+    "save_comment": { "into": "/body" },
+    "save_issue": { "into": "/description", "editing": "/id" }
+  },
+  "words": {
+    "save_comment": [["comment on {issueId}", "Commented on {issueId}"], ["comment", "Commented"]],
+    "list_comments": [["read the comments on {issueId}", "Read the comments on {issueId}"], ["read comments", "Read comments"]],
+    "get_issue": ["read {id}", "Read {id}"],
+    "list_issues": [["list issues in {team}", "Listed issues in {team}"], ["list issues", "Listed issues"]],
+    "save_issue": [["change {id}", "Changed {id}"], ["create an issue in {team}", "Created an issue in {team}"], ["create an issue", "Created an issue"]],
+    "list_teams": ["list teams", "Listed teams"],
+    "get_team": ["read the team {query}", "Read the team {query}"],
+    "list_projects": ["list projects", "Listed projects"],
+    "get_document": ["read a document", "Read a document"]
+  }
+}

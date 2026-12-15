@@ -5,7 +5,7 @@ namespace CoWork.Server;
 
 // Connections (docs/architecture/model/contexts/connections.c4; AGENTS.md, the Connections words): the company's accounts in outside services.
 // Every service is a connection kind behind one interface, IConnectionKind, so nothing outside a kind's own file names a vendor: the git host
-// kind for GitHub is GitHubConnections. The server keeps what an admin set up for a kind (its settings in ConnectionKindSetUp, its secret in
+// kind for GitHub is GitHubConnections, and every other service is a connection package's kind (PackageKind; Linear's ships with CoWork). The server keeps what an admin set up for a kind (its settings in ConnectionKindSetUp, its secret in
 // ServerSecrets) and each connection (ConnectionAdded); a kind turns those into a connect page, what a connection reaches, and a short-lived
 // credential for one resource.
 
@@ -69,6 +69,8 @@ public interface IToolKind : IConnectionKind
 {
     /// <summary>The tool's own hosted MCP server.</summary>
     Uri McpUrl { get; }
+    /// <summary>How an agent names something in one of its resources, for the gateway's instructions ("an issue like LUM-142"), or null.</summary>
+    string? Example { get; }
     /// <summary>A token for the connection, as the company (an app acting as itself), for the MCP server's <c>Authorization: Bearer</c>.
     /// <paramref name="renew"/>: the last one was refused, so get a new one.</summary>
     Task<ShortLivedCredential> TokenAsync(KindSetup setup, ConnectionRow connection, bool renew, CancellationToken ct);
@@ -96,7 +98,7 @@ public interface IConnectionKind
     string Id { get; }
     /// <summary>Its name as people see it.</summary>
     string Name { get; }
-    /// <summary>What Connect a service lists it under: <c>repository-host</c> for a git host, <c>tool</c> for a tool with a hosted MCP server.</summary>
+    /// <summary>What Connect a service lists it under: <c>repository-host</c> for a git host, <c>tool</c> for a connection package's kind.</summary>
     string Group { get; }
     /// <summary>What one thing it reaches is called, singular and plural: repository, team.</summary>
     (string One, string Many) ResourceNoun { get; }
@@ -128,9 +130,10 @@ public interface IConnectionKind
 }
 
 /// <summary>Every connection kind this server has, and what admins set up for them.</summary>
-public sealed class ConnectionKinds(IEnumerable<IConnectionKind> kinds, ServerSecrets secrets)
+public sealed class ConnectionKinds(IEnumerable<IConnectionKind> builtIn, ConnectionPackages packages, ServerSecrets secrets)
 {
-    readonly IReadOnlyList<IConnectionKind> _kinds = kinds.ToList();
+    /// <summary>The kinds built into the server (the git host kinds), then those the connection packages declare.</summary>
+    readonly IReadOnlyList<IConnectionKind> _kinds = [.. builtIn, .. packages.Kinds];
 
     public IReadOnlyList<IConnectionKind> All => _kinds;
     public IConnectionKind? Find(string? id) => _kinds.FirstOrDefault(k => string.Equals(k.Id, id, StringComparison.OrdinalIgnoreCase));

@@ -3,22 +3,25 @@ using System.Text.Json.Nodes;
 namespace CoWork.Server.Tests.Connections;
 
 /// <summary>
-/// Linear's kind reads its tool calls (decided 14 December 2026: tool scope is per team, enforced by each tool's connection kind): which team a
-/// call names, whether it writes, where the line saying who asked goes, and what a result shows of teams a task may not read.
+/// The Linear package that ships with CoWork says how Linear's tool calls are read (decided 14 December 2026: tool scope is per team; 15 December
+/// 2026: Linear is a connection package): which team a call names, whether it writes, where the line saying who asked goes, and what a result
+/// shows of teams a task may not read. Calls and results are in the real Linear's shapes (an issue's identifier is its <c>id</c>; its team is
+/// <c>team</c>, the team's name, and <c>teamId</c>).
 /// </summary>
-public class LinearToolTests
+public class LinearPackageTests
 {
-    static readonly LinearTool Linear = new(new LinearOptions("https://linear.test", "https://api.linear.test", "https://mcp.linear.test/mcp"));
+    static readonly PackageRules Linear = new(ConnectionPackages.ReadShipped().Single(p => p.Id == "linear"));
     static readonly Resource Checkout = new("team-checkout", "Checkout", null, false, "LUM"), Payments = new("team-payments", "Payments", null, false, "PAY");
     static readonly Resource[] Reach = [Checkout, Payments];
 
     static ToolCall Call(string tool, object args, bool? readOnly = null) => new(tool, JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(args))!.AsObject(), readOnly);
     static bool OnlyCheckout(string team) => team == Checkout.Id;
+    static JsonObject Issue(string id, string team, string teamId) => new() { ["id"] = id, ["uuid"] = "uuid-" + id.ToLowerInvariant(), ["title"] = "An issue", ["team"] = team, ["teamId"] = teamId };
 
     [Fact]
     public void Scope_OfACommentOnAnIssue_NamesTheTeamItsIdentifierCarries()
     {
-        var scope = Linear.Scope(Call("create_comment", new { issueId = "LUM-142", body = "Fixed." }));
+        var scope = Linear.Scope(Call("save_comment", new { issueId = "LUM-142", body = "Fixed." }));
 
         Assert.Equal(["LUM"], scope.Named);
     }
@@ -26,7 +29,7 @@ public class LinearToolTests
     [Fact]
     public void Scope_OfACommentWithNoReadOnlyHint_Writes()
     {
-        var scope = Linear.Scope(Call("create_comment", new { issueId = "LUM-142", body = "Fixed." }));
+        var scope = Linear.Scope(Call("save_comment", new { issueId = "LUM-142", body = "Fixed." }));
 
         Assert.True(scope.Writes);
     }
@@ -34,15 +37,15 @@ public class LinearToolTests
     [Fact]
     public void Scope_OfReadingAnIssue_ReadsItsTeam()
     {
-        var scope = Linear.Scope(Call("get_issue", new { id = "lum-142" }));
+        var scope = Linear.Scope(Call("get_issue", new { id = "lum-142" }, readOnly: true));
 
-        Assert.Equal((false, "LUM"), (scope.Writes, Assert.Single(scope.Named)));
+        Assert.Equal((false, Checkout), (scope.Writes, Linear.Resolve(Assert.Single(scope.Named), Reach)));
     }
 
     [Fact]
     public void Scope_OfListingIssuesInATeam_NamesTheTeamAsWritten()
     {
-        var scope = Linear.Scope(Call("list_issues", new { team = "Checkout" }));
+        var scope = Linear.Scope(Call("list_issues", new { team = "Checkout" }, readOnly: true));
 
         Assert.Equal(["Checkout"], scope.Named);
     }
@@ -56,7 +59,7 @@ public class LinearToolTests
     }
 
     [Fact]
-    public void Scope_OfAToolTheKindDoesNotKnow_Writes()
+    public void Scope_OfAToolThatSaysNothingOfReadingOnly_Writes()
     {
         var scope = Linear.Scope(Call("archive_everything", new { }));
 
@@ -66,7 +69,7 @@ public class LinearToolTests
     [Fact]
     public void Scope_OfAnIssueNamedByItsInternalId_IsUnclear()
     {
-        var scope = Linear.Scope(Call("create_comment", new { issueId = "8f2c0c1e-1111-4a5b-9c33-0a1b2c3d4e5f", body = "Fixed." }));
+        var scope = Linear.Scope(Call("save_comment", new { issueId = "8f2c0c1e-1111-4a5b-9c33-0a1b2c3d4e5f", body = "Fixed." }));
 
         Assert.Equal((true, 0), (scope.Unclear, scope.Named.Count));
     }
@@ -74,7 +77,7 @@ public class LinearToolTests
     [Fact]
     public void Scope_OfListingTeams_NamesNone()
     {
-        var scope = Linear.Scope(Call("list_teams", new { }));
+        var scope = Linear.Scope(Call("list_teams", new { }, readOnly: true));
 
         Assert.Equal((false, 0, false), (scope.Writes, scope.Named.Count, scope.Unclear));
     }
@@ -97,7 +100,7 @@ public class LinearToolTests
     [Fact]
     public void Attribute_AComment_AddsWhoAskedToItsBody()
     {
-        var args = Linear.Attribute(Call("create_comment", new { issueId = "LUM-142", body = "Fixed on cowork/482." }), "Asked by Rosa Delgado in #checkout-app · done by builder");
+        var args = Linear.Attribute(Call("save_comment", new { issueId = "LUM-142", body = "Fixed on cowork/482." }), "Asked by Rosa Delgado in #checkout-app · done by builder");
 
         Assert.Equal("Fixed on cowork/482.\n\nAsked by Rosa Delgado in #checkout-app · done by builder", (string?)args["body"]);
     }
@@ -121,7 +124,7 @@ public class LinearToolTests
     [Fact]
     public void Attribute_ACommentThatAlreadySaysWhoAsked_AddsNothing()
     {
-        var args = Linear.Attribute(Call("create_comment", new { issueId = "LUM-142", body = "Fixed.\n\nAsked by Rosa Delgado in #checkout-app · done by builder" }), "Asked by Rosa Delgado in #checkout-app · done by builder");
+        var args = Linear.Attribute(Call("save_comment", new { issueId = "LUM-142", body = "Fixed.\n\nAsked by Rosa Delgado in #checkout-app · done by builder" }), "Asked by Rosa Delgado in #checkout-app · done by builder");
 
         Assert.Equal("Fixed.\n\nAsked by Rosa Delgado in #checkout-app · done by builder", (string?)args["body"]);
     }
@@ -129,19 +132,19 @@ public class LinearToolTests
     [Fact]
     public void Describe_ACommentOnAnIssue_SaysWhatItWouldDo()
     {
-        Assert.Equal("comment on LUM-142", Linear.Describe(Call("create_comment", new { issueId = "LUM-142", body = "Fixed." })));
+        Assert.Equal("comment on LUM-142", Linear.Describe(Call("save_comment", new { issueId = "LUM-142", body = "Fixed." })));
     }
 
     [Fact]
     public void Done_ACommentOnAnIssue_SaysWhatItDid()
     {
-        Assert.Equal("Commented on LUM-142", Linear.Done(Call("create_comment", new { issueId = "LUM-142", body = "Fixed." })));
+        Assert.Equal("Commented on LUM-142", Linear.Done(Call("save_comment", new { issueId = "LUM-142", body = "Fixed." })));
     }
 
     [Fact]
     public void Filter_AListWithAnIssueInATeamTheTaskCannotRead_LeavesItOut()
     {
-        var text = new JsonArray(new JsonObject { ["identifier"] = "LUM-142", ["title"] = "Refunds" }, new JsonObject { ["identifier"] = "PAY-7", ["title"] = "Payouts" }).ToJsonString();
+        var text = new JsonObject { ["issues"] = new JsonArray(Issue("LUM-142", "Checkout", "team-checkout"), Issue("PAY-7", "Payments", "team-payments")) }.ToJsonString();
 
         var shown = Linear.Filter(text, Reach, OnlyCheckout);
 
@@ -151,7 +154,7 @@ public class LinearToolTests
     [Fact]
     public void Filter_AnIssueInATeamTheTaskCannotRead_IsRefusedForThatTeam()
     {
-        var text = new JsonObject { ["identifier"] = "PAY-7", ["title"] = "Payouts", ["team"] = new JsonObject { ["id"] = "team-payments" } }.ToJsonString();
+        var text = Issue("PAY-7", "Payments", "team-payments").ToJsonString();
 
         var shown = Linear.Filter(text, Reach, OnlyCheckout);
 
@@ -169,10 +172,32 @@ public class LinearToolTests
     [Fact]
     public void Filter_AListOfTeams_LeavesItAsItIs()
     {
-        var text = new JsonArray(new JsonObject { ["id"] = "team-checkout", ["key"] = "LUM", ["name"] = "Checkout" }, new JsonObject { ["id"] = "team-payments", ["key"] = "PAY", ["name"] = "Payments" }).ToJsonString();
+        var text = new JsonObject { ["teams"] = new JsonArray(new JsonObject { ["id"] = "team-checkout", ["key"] = "LUM", ["name"] = "Checkout" }, new JsonObject { ["id"] = "team-payments", ["key"] = "PAY", ["name"] = "Payments" }) }.ToJsonString();
 
         var shown = Linear.Filter(text, Reach, OnlyCheckout);
 
         Assert.Equal((text, 0), (shown.Text, shown.LeftOut));
+    }
+
+    [Fact]
+    public void Filter_AnIssueInAListThatNamesItsTeamOnlyByName_IsLeftOut()
+    {
+        var text = new JsonObject { ["issues"] = new JsonArray(new JsonObject { ["id"] = "PAY-7", ["title"] = "Payouts", ["team"] = "Payments" }) }.ToJsonString();
+
+        var shown = Linear.Filter(text, Reach, OnlyCheckout);
+
+        Assert.Equal(1, shown.LeftOut);
+    }
+
+    [Fact]
+    public void Describe_ListingIssuesWithNoTeam_LeavesTheTeamOut()
+    {
+        Assert.Equal("list issues", Linear.Describe(Call("list_issues", new { query = "refunds" }, readOnly: true)));
+    }
+
+    [Fact]
+    public void Describe_AToolThePackageHasNoWordsFor_SaysItsName()
+    {
+        Assert.Equal("use list_cycles", Linear.Describe(Call("list_cycles", new { teamId = "team-checkout" }, readOnly: true)));
     }
 }

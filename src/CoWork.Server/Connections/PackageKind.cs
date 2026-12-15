@@ -5,41 +5,20 @@ using System.Text.Json.Nodes;
 
 namespace CoWork.Server;
 
-/// <summary>Where a tool's kind finds the tool, from configuration: its OAuth authorize page and token endpoint, and its hosted MCP server.
-/// <see cref="AuthorizeExtras"/> are what the tool's authorize page needs besides OAuth's own (Linear's <c>actor=app</c>).</summary>
-public sealed record McpKindOptions(string Id, string Name, string Description, string AuthorizeUrl, string TokenUrl, string McpUrl, string Scopes,
-    IReadOnlyDictionary<string, string> AuthorizeExtras);
-
-/// <summary>What one tool's kind adds to the MCP kind: how the company's account is named, what it reaches, and how the tool's calls and results
-/// name a resource. Everything about one tool is in its own file (Linear's is <see cref="LinearTool"/>).</summary>
-public interface IToolSpecifics
-{
-    (string One, string Many) ResourceNoun { get; }
-    string SetupNote { get; }
-    string Summary(ConnectionRow connection);
-    /// <summary>The account <paramref name="token"/> acts in (a workspace): its name and the tool's id for it.</summary>
-    Task<(string Account, string ExternalId)> AccountAsync(HttpClient http, string token, CancellationToken ct);
-    /// <summary>What <paramref name="token"/> reaches: its resources (a Linear team: id, name, key).</summary>
-    Task<IReadOnlyList<Resource>> ReachAsync(HttpClient http, string token, CancellationToken ct);
-    ToolCallScope Scope(ToolCall call);
-    Resource? Resolve(string named, IReadOnlyList<Resource> reach);
-    JsonObject Attribute(ToolCall call, string line);
-    string Describe(ToolCall call);
-    string? Text(ToolCall call);
-    string Done(ToolCall call);
-    FilteredResult Filter(string text, IReadOnlyList<Resource> reach, Func<string, bool> mayRead);
-}
-
 /// <summary>
-/// The MCP kind (Connections; decision 7): one kind for every tool with a hosted MCP server and OAuth, its addresses from configuration and the
-/// tool's specifics from <see cref="IToolSpecifics"/>. An admin sets it up once with the company's OAuth application for the tool (its client
-/// id, and its client secret, encrypted); connecting sends the admin to the tool's authorize page, where the application is installed in the
-/// company's workspace and acts as itself (Linear: <c>actor=app</c>), never as the person who connected it. The tool hands back a refresh token,
-/// which is the connection's own secret (<see cref="ConnectionSecrets"/>); each access token, valid for a day or so, comes from it, and the tool
-/// replaces the refresh token each time it is used.
+/// A package kind over MCP (Connections; ideas/connection-packages): one kind for every connection package with a hosted MCP server, everything
+/// about its service from the package's connection.json (<see cref="ConnectionPackage"/>, its rules in <see cref="PackageRules"/>). An admin
+/// sets it up once with the company's OAuth application for the service (its client id, and its client secret, encrypted); connecting sends the
+/// admin to the package's authorize page, where the application is installed in the company's account and acts as itself (with the package's
+/// extras: Linear's <c>actor=app</c>), never as the person who connected it. The service hands back a refresh token, which is the connection's
+/// own secret (<see cref="ConnectionSecrets"/>); each access token comes from it, and the service may replace the refresh token each time it is
+/// used. Which account it is and what it reaches come through the service's own MCP tools, as the package says (Linear: get_workspace,
+/// list_teams).
 /// </summary>
-public sealed class McpConnectionKind(McpKindOptions options, IToolSpecifics tool, ConnectionSecrets secrets, IHttpClientFactory? http = null) : IToolKind
+public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets secrets, IHttpClientFactory? http = null) : IToolKind
 {
+    /// <summary>The most pages of resources a list is read to.</summary>
+    public const int MostPages = 20;
     const string ClientId = "clientId";
     public static TimeSpan Margin = TimeSpan.FromMinutes(5);
     readonly HttpClient? _own = http is null ? new HttpClient() : null;
@@ -47,15 +26,20 @@ public sealed class McpConnectionKind(McpKindOptions options, IToolSpecifics too
     readonly ConcurrentDictionary<long, ShortLivedCredential> _tokens = new();
     readonly ConcurrentDictionary<long, SemaphoreSlim> _refreshing = new();
 
-    public string Id => options.Id;
-    public string Name => options.Name;
+    readonly PackageRules _rules = new(package);
+
+    public ConnectionPackage Package => package;
+    public string Id => package.Id;
+    public string Name => package.Title;
     public string Group => "tool";
-    public string Description => options.Description;
+    public string Description => package.Says;
     public string? GitHost => null;
-    public (string One, string Many) ResourceNoun => tool.ResourceNoun;
-    public string SetupNote => tool.SetupNote;
-    public string Summary(ConnectionRow connection) => tool.Summary(connection);
-    public Uri McpUrl => new(options.McpUrl);
+    public (string One, string Many) ResourceNoun => (package.Resource.One, package.Resource.Many);
+    public string SetupNote => package.SetupNote;
+    public string Summary(ConnectionRow connection) => package.Connected.Replace("{account}", connection.Account);
+    public Uri McpUrl => new(package.Mcp[0].Url);
+    /// <summary>How an agent names something in a resource, for the gateway's instructions: "an issue like LUM-142".</summary>
+    public string? Example => package.Resource.Example;
 
     public IReadOnlyList<KindField> SetupFields { get; } =
     [
@@ -75,10 +59,10 @@ public sealed class McpConnectionKind(McpKindOptions options, IToolSpecifics too
     {
         var q = new Dictionary<string, string>
         {
-            ["client_id"] = setup.Settings[ClientId], ["redirect_uri"] = callback, ["response_type"] = "code", ["scope"] = options.Scopes, ["state"] = state,
+            ["client_id"] = setup.Settings[ClientId], ["redirect_uri"] = callback, ["response_type"] = "code", ["scope"] = package.OAuth.Scopes, ["state"] = state,
         };
-        foreach (var (k, v) in options.AuthorizeExtras) q[k] = v;
-        return options.AuthorizeUrl + "?" + string.Join("&", q.Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value)}"));
+        foreach (var (k, v) in package.OAuth.Extras) q[k] = v;
+        return package.OAuth.Authorize + "?" + string.Join("&", q.Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value)}"));
     }
 
     public async Task<ConnectedAccount> CompleteAsync(KindSetup setup, IReadOnlyDictionary<string, string> callback, CancellationToken ct)
@@ -91,14 +75,43 @@ public sealed class McpConnectionKind(McpKindOptions options, IToolSpecifics too
         catch (UnauthorizedAccessException e) { throw new ConnectionException($"{Name} said 400: {e.Message}"); }
         var refresh = (string?)res["refresh_token"] ?? throw new ConnectionException($"{Name} gave no refresh token, so CoWork couldn't stay connected.");
         var access = (string?)res["access_token"] ?? throw new ConnectionException($"{Name} gave no token.");
-        var (account, externalId) = await tool.AccountAsync(Http, access, ct);
+        var (account, externalId) = await AccountAsync(access, ct);
         return new ConnectedAccount(account, externalId, refresh);
+    }
+
+    /// <summary>The account <paramref name="token"/> acts in, from the package's account tool: its name and the service's id for it.</summary>
+    async Task<(string Account, string ExternalId)> AccountAsync(string token, CancellationToken ct)
+    {
+        var rule = package.Account;
+        JsonNode? answer;
+        try { answer = await McpClient.CallToolAsync(Http, McpUrl, Name, token, rule.Tool, new JsonObject(), ct); }
+        catch (UnauthorizedAccessException) { throw new ConnectionException($"{Name} refused the token it just gave."); }
+        var id = PackageRules.StringAt(answer, rule.Id) is { Length: > 0 } i ? i : throw new ConnectionException($"{Name} didn't say which account CoWork's app is in.");
+        return (PackageRules.StringAt(answer, rule.Name) is { Length: > 0 } n ? n : Name, id);
     }
 
     public async Task<IReadOnlyList<Resource>> ReachAsync(KindSetup setup, ConnectionRow connection, CancellationToken ct)
     {
-        try { return await tool.ReachAsync(Http, (await TokenAsync(setup, connection, false, ct)).Password, ct); }
-        catch (UnauthorizedAccessException) { return await tool.ReachAsync(Http, (await TokenAsync(setup, connection, true, ct)).Password, ct); }
+        try { return await ListAsync((await TokenAsync(setup, connection, false, ct)).Password, ct); }
+        catch (UnauthorizedAccessException) { return await ListAsync((await TokenAsync(setup, connection, true, ct)).Password, ct); }
+    }
+
+    /// <summary>What <paramref name="token"/> reaches, from the package's list tool, page by page: each resource's id, name and key.</summary>
+    async Task<IReadOnlyList<Resource>> ListAsync(string token, CancellationToken ct)
+    {
+        var rule = package.Resource.List;
+        var found = new List<Resource>();
+        var args = (JsonObject)rule.Arguments.DeepClone();
+        for (var page = 0; page < MostPages; page++)
+        {
+            var answer = await McpClient.CallToolAsync(Http, McpUrl, Name, token, rule.Tool, args, ct);
+            foreach (var item in PackageRules.At(answer, rule.Items) as JsonArray ?? [])
+                if (PackageRules.StringAt(item, rule.Id) is { Length: > 0 } id)
+                    found.Add(new Resource(id, PackageRules.StringAt(item, rule.Name) ?? id, null, false, PackageRules.StringAt(item, rule.Key)));
+            if (rule.Next is null || PackageRules.StringAt(answer, rule.Next) is not { Length: > 0 } next) break;
+            args[rule.Cursor!] = next;
+        }
+        return found.DistinctBy(r => r.Id).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>A tool's token reaches the whole workspace; the tool gateway narrows each call to the task's access.</summary>
@@ -137,7 +150,7 @@ public sealed class McpConnectionKind(McpKindOptions options, IToolSpecifics too
         if (setup.Secret is null) throw new ConnectionException($"The {Name} application's client secret can't be read on this server. An admin sets {Name} up again in Connections.");
         form["client_id"] = setup.Settings[ClientId]; form["client_secret"] = setup.Secret;
         HttpResponseMessage res;
-        try { res = await Http.PostAsync(options.TokenUrl, new FormUrlEncodedContent(form), ct); }
+        try { res = await Http.PostAsync(package.OAuth.Token, new FormUrlEncodedContent(form), ct); }
         catch (HttpRequestException e) { throw new ConnectionException($"{Name} couldn't be reached ({e.Message})."); }
         using (res)
         {
@@ -154,11 +167,11 @@ public sealed class McpConnectionKind(McpKindOptions options, IToolSpecifics too
     /// <summary>A refused token: the next call gets a new one.</summary>
     public void Forget(long connectionId) => _tokens.TryRemove(connectionId, out _);
 
-    public ToolCallScope Scope(ToolCall call) => tool.Scope(call);
-    public Resource? Resolve(string named, IReadOnlyList<Resource> reach) => tool.Resolve(named, reach);
-    public JsonObject Attribute(ToolCall call, string line) => tool.Attribute(call, line);
-    public string Describe(ToolCall call) => tool.Describe(call);
-    public string? Text(ToolCall call) => tool.Text(call);
-    public string Done(ToolCall call) => tool.Done(call);
-    public FilteredResult Filter(string text, IReadOnlyList<Resource> reach, Func<string, bool> mayRead) => tool.Filter(text, reach, mayRead);
+    public ToolCallScope Scope(ToolCall call) => _rules.Scope(call);
+    public Resource? Resolve(string named, IReadOnlyList<Resource> reach) => _rules.Resolve(named, reach);
+    public JsonObject Attribute(ToolCall call, string line) => _rules.Attribute(call, line);
+    public string Describe(ToolCall call) => _rules.Describe(call);
+    public string? Text(ToolCall call) => _rules.Text(call);
+    public string Done(ToolCall call) => _rules.Done(call);
+    public FilteredResult Filter(string text, IReadOnlyList<Resource> reach, Func<string, bool> mayRead) => _rules.Filter(text, reach, mayRead);
 }
