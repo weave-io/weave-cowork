@@ -213,6 +213,18 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
       <div v-else class="body" :class="{ streaming: post.streaming }" v-html="html" />
       <!-- the reply that ends a team agent's turn: which harness answered and whose models it used, in small type -->
       <div v-if="post.turnUsage" class="mt-0.5 text-[12px] text-muted" data-testid="turn-usage">{{ turnUsageLine(post.turnUsage) }}</div>
+      <!-- files sent with it (slice 10): an image shows, anything else is a chip to download -->
+      <div v-if="meta.files?.length" class="mt-1.5 flex flex-wrap gap-1.5" data-testid="post-files">
+        <template v-for="f in meta.files" :key="f.id">
+          <a v-if="['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(f.type)" :href="`/api/files/${f.id}`" target="_blank" rel="noopener" class="block overflow-hidden rounded-card border border-border" :data-file="f.name">
+            <img :src="`/api/files/${f.id}`" :alt="f.name" class="block max-h-[220px] max-w-[min(360px,100%)] object-contain" loading="lazy" />
+          </a>
+          <a v-else :href="`/api/files/${f.id}`" :download="f.name" class="inline-flex max-w-full items-center gap-2 rounded-btn border border-border-strong px-2 py-1 text-[12.5px] text-text no-underline hover:bg-text/4" :data-file="f.name">
+            <span class="grid size-6 shrink-0 place-items-center rounded-[6px] bg-accent-dim text-accent-text"><FileText :size="13" aria-hidden="true" /></span>
+            <span class="grid min-w-0"><span class="truncate font-medium text-text">{{ f.name }}</span><span class="text-[11.5px] text-muted">{{ f.size < 1024 * 1024 ? `${Math.max(1, Math.round(f.size / 1024))} KB` : `${(f.size / 1024 / 1024).toFixed(1)} MB` }}</span></span>
+          </a>
+        </template>
+      </div>
       <ReactionBar :post="post" :signals="agentAnswer" @react="react" />
       <!-- the refresh: a post's thread is one quiet line (its status in the same slot as in the channel list), tinted on hover -->
       <button v-if="!inThread && (post.hasThread || post.replyCount > 0)"

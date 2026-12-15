@@ -32,9 +32,9 @@ watch(() => canvas.request, req => {
   router.push({ path: threadPath(store.feed.channelId, req.threadId), query: req.kind === 'artifact' ? { a: String(req.id) } : { canvas: String(req.id) } })
 })
 // the reply waits at the end of the thread until the server has it (sending.ts)
-async function send(text: string) {
+async function send(text: string, fileIds: string[] = []) {
   if (!t.value || store.feed.channelId == null) return
-  await sendMessage(store.feed.channelId, t.value.rootId, text)
+  await sendMessage(store.feed.channelId, t.value.rootId, text, { fileIds })
 }
 </script>
 <template>

@@ -137,6 +137,10 @@ model {
         }
       }
 
+      files = part 'Files' {
+        description 'Files.cs: POST /api/channels/{id}/files uploads one file (FileUploaded in person-{id}; the bytes in the artifacts store, 25 MB at most), sent with a post (MessagePosted files); GET /api/files/{id} for whoever sees the channel (images shown, anything else downloaded, nosniff); GET /api/runner/files/{id} for the agent of a post in its thread (FileProjection)'
+      }
+
       reactions = part 'Reactions' {
         description 'Api.Reactions.cs, Reactions.cs: anyone who sees a post adds an emoji or takes theirs away; ReactionAdded, ReactionRemoved in the post\'s stream; an agent a mention gives the work to adds 👀'
       }
@@ -155,6 +159,9 @@ model {
   cowork.web.conversationScreens -[contract]-> cowork.conversation.edits.editCommand 'edits' {
     technology 'HTTP PUT /api/posts/{id} {body, tellAgents}, GET /api/posts/{id}/history'
     description 'tellAgents is on unless false. A post carries editedAt; its history is [{edited, body, at, by, toldAgentIds}], oldest first.'
+  }
+  cowork.web.conversationScreens -[contract]-> cowork.conversation.files 'sends files' {
+    technology 'HTTP POST /api/channels/{id}/files (a form), GET /api/files/{id}; POST /api/channels/{id}/posts {fileIds}'
   }
   cowork.web.conversationScreens -[contract]-> cowork.conversation.reactions 'reacts' {
     technology 'HTTP PUT, DELETE /api/posts/{id}/reactions/{emoji}'
@@ -267,6 +274,8 @@ model {
   cowork.conversation.activity -> cowork.identity.access 'only channels they see'
   cowork.conversation.activity -> cowork.conversation.threads.threadList 'unread replies'
   cowork.conversation.activity -> cowork.conversation.refusals 'private lines still waiting'
+  cowork.conversation.files -> cowork.events 'FileUploaded'
+  cowork.runners.delivery.sendPrompt -> cowork.conversation.files 'the files of the post it sends (DeliverMessage.Files)'
   cowork.conversation.reactions -> cowork.identity.access 'may this person see the post?'
   cowork.conversation.reactions -> cowork.events 'ReactionAdded, ReactionRemoved'
   cowork.events.inlineProjections -> cowork.conversation.threads.threadProjection 'reactions on posts'

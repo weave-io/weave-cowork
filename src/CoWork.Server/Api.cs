@@ -11,7 +11,7 @@ namespace CoWork.Server;
 public record InviteBody(int? MaxUses, int? ExpiresInDays);
 public record ChannelBody(string? Name, string? Topic, bool? IsPrivate, string? Kind = null, long? ProjectId = null);
 /// <param name="ClientId">The id the browser gave the message before sending it: sent again with the same one, it is the same post.</param>
-public record PostBody(string Body, long? ThreadId, QuoteBody? Quote = null, string? ClientId = null);
+public record PostBody(string Body, long? ThreadId, QuoteBody? Quote = null, string? ClientId = null, string[]? FileIds = null);
 /// <summary>A reply written under the canvas quotes what the person was looking at, and its version: an artifact, or another canvas.</summary>
 public record QuoteBody(long? ArtifactId, int Version, long? CanvasId = null);
 public record AnswerBody(string? OptionId);
@@ -144,6 +144,7 @@ public static partial class Api
         MapLater(authed);
         MapDirect(authed);
         MapScheduled(authed);
+        Files.Map(app, authed);
         MapThreads(authed);
         MapPeople(authed);
         MapAgents(api, authed);

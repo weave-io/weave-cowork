@@ -64,6 +64,7 @@ public sealed class Dispatcher
     internal static string? ConnectionFor(MemberRow agent, long threadId, RunnerRegistry runners, SandboxRegistry sandboxes) =>
         agent.IsTeamAgent ? sandboxes.ConnectionOf(agent.Id, threadId) : runners.ConnectionOf(agent.Id);
 
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
     private static readonly Regex MentionRx = new(@"(?<![\w@])@([a-zA-Z0-9][a-zA-Z0-9_-]*)", RegexOptions.Compiled);
     private static string NewTurn() => "t-" + Guid.NewGuid().ToString("N")[..12];
 
@@ -174,7 +175,7 @@ public sealed class Dispatcher
     /// A person's post (or reply). With a client id the author already used, it is that post: nothing is recorded again, so no agent is asked
     /// twice. Returns the post's id, or null when the client id was used for a post in another channel or thread.
     /// </summary>
-    public async Task<long?> Post(long authorId, long channelId, long? threadId, string body, Quote? quote = null, string? clientId = null)
+    public async Task<long?> Post(long authorId, long channelId, long? threadId, string body, Quote? quote = null, string? clientId = null, IReadOnlyList<PostFile>? files = null)
     {
         long postId = 0; var elsewhere = false; var toPump = new List<long>();
         await _lock.WaitAsync();
@@ -197,6 +198,13 @@ public sealed class Dispatcher
                     : quote.CanvasId is { } canvasId
                         ? new { postId, channelId, threadId, body = body, mentions, clientId, quote = (object)new { canvasId, kind = quote.Kind, version = quote.Version, title = quote.Title } }
                         : new { postId, channelId, threadId, body = body, mentions, clientId, quote = (object)new { artifactId = quote.ArtifactId, version = quote.Version, title = quote.Title, path = quote.Path } };
+                // files sent with it: the post carries them, and each agent it goes to is told where they are in its workspace
+                if (files is { Count: > 0 })
+                {
+                    var node = JsonSerializer.SerializeToNode(posted, WebJson)!.AsObject();
+                    node["files"] = JsonSerializer.SerializeToNode(files, WebJson);
+                    posted = node;
+                }
                 batch.Posts[postId] = body;
 
                 // posting decides only the post (and a reply's thread, when it is the first reply to a post)

@@ -21,12 +21,21 @@ public static partial class Api
         {
             var me = Me(ctx);                          // the author is the caller, never the body
             Dispatcher.Quote? quote = null;
+            List<PostFile>? files = null;
             using (var c = db.Open())
             {
                 if (!Access.CanSee(c, id, me)) return Err(404, "No such channel.");
                 if (Q.Channel(c, id)!.Kind == "voice") return Err(400, "Voice channels have no posts.");
                 var body = (b.Body ?? "").Trim();
-                if (body.Length == 0) return Err(400, "Write something first.");
+                // files sent with it (slice 10): each one this person uploaded into this channel and hasn't sent yet
+                if (b.FileIds is { Length: > 0 } ids)
+                {
+                    if (ids.Length > 10) return Err(400, "Ten files at most in one message.");
+                    files = c.Query<PostFile>("SELECT id, name, size, type FROM files WHERE id IN @ids AND uploader_id=@me AND channel_id=@id", new { ids, me, id }).ToList();
+                    var sentAlready = c.ExecuteScalar<int>("SELECT COUNT(*) FROM files WHERE id IN @ids AND post_id IS NOT NULL", new { ids });
+                    if (files.Count != ids.Distinct().Count() || (sentAlready > 0 && b.ClientId is null)) return Err(400, "One of those files isn't yours to send here.");
+                }
+                if (body.Length == 0 && files is not { Count: > 0 }) return Err(400, "Write something first.");
                 if (body.Length > 8000) return Err(400, "That's too long (8,000 characters at most).");
                 if (b.ClientId is { Length: > 64 }) return Err(400, "That message's id is too long.");
                 if (b.ThreadId is not null)
@@ -46,7 +55,7 @@ public static partial class Api
                 }
             }
             var clientId = string.IsNullOrWhiteSpace(b.ClientId) ? null : b.ClientId;
-            var postId = await d.Post(me, id, b.ThreadId, (b.Body ?? "").Trim(), quote, clientId);
+            var postId = await d.Post(me, id, b.ThreadId, (b.Body ?? "").Trim(), quote, clientId, files);
             // the same client id for another channel or thread: a broken client, not a repeated send
             if (postId is null) return Err(409, "That message was already sent somewhere else.");
             using var c2 = db.Open();

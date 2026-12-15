@@ -14,6 +14,8 @@ export interface Outgoing {
   channelId: number
   threadId: number | null
   body: string
+  /** files sent with it (slice 10), uploaded already: their ids */
+  fileIds?: string[]
   state: 'sending' | 'failed' | 'refused'
   /** why it didn't send: "Check your connection." or the server's words */
   reason: string | null
@@ -45,8 +47,8 @@ export function newClientId(): string {
 const find = (clientId: string) => sending.messages.find(m => m.clientId === clientId)
 
 /** Sends a message to a channel (threadId null) or a thread. Resolves with the server's post, or null when it didn't send (it stays outgoing). */
-export function send(channelId: number, threadId: number | null, body: string, opts: SendOptions = {}): Promise<Post | null> {
-  sending.messages.push({ clientId: newClientId(), channelId, threadId, body, state: 'sending', reason: null, slow: false, createdAt: Date.now() })
+export function send(channelId: number, threadId: number | null, body: string, opts: SendOptions & { fileIds?: string[] } = {}): Promise<Post | null> {
+  sending.messages.push({ clientId: newClientId(), channelId, threadId, body, fileIds: opts.fileIds?.length ? opts.fileIds : undefined, state: 'sending', reason: null, slow: false, createdAt: Date.now() })
   return deliver(sending.messages[sending.messages.length - 1], opts)
 }
 
@@ -60,7 +62,7 @@ async function deliver(m: Outgoing, opts: SendOptions): Promise<Post | null> {
   m.state = 'sending'; m.reason = null; m.slow = false
   const timer = setTimeout(() => { if (m.state === 'sending') m.slow = true }, 1000)
   try {
-    const p = await (opts.poster ?? post)(`/channels/${m.channelId}/posts`, { body: m.body, threadId: m.threadId, clientId: m.clientId })
+    const p = await (opts.poster ?? post)(`/channels/${m.channelId}/posts`, { body: m.body, threadId: m.threadId, clientId: m.clientId, ...(m.fileIds ? { fileIds: m.fileIds } : {}) })
     settle(p);
     (opts.arrived ?? arrivedDefault)(p)
     return p

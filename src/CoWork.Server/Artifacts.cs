@@ -100,7 +100,7 @@ public sealed class ArtifactStore
     /// package installed again). Returns how many went.</summary>
     public int Sweep(SqliteConnection c)
     {
-        var keep = c.Query<string>("SELECT sha256 FROM artifact_files UNION SELECT sha256 FROM canvas_package_files").ToHashSet();
+        var keep = c.Query<string>("SELECT sha256 FROM artifact_files UNION SELECT sha256 FROM canvas_package_files UNION SELECT sha256 FROM files").ToHashSet();
         var gone = 0;
         foreach (var f in Directory.EnumerateFiles(_dir, "*", SearchOption.AllDirectories))
         {

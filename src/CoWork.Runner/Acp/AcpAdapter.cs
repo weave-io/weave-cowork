@@ -19,6 +19,8 @@ public interface IRunnerSink
 {
     Task Stream(StreamEvent e);
     Task<string?> AskPermission(PermissionRequestMsg r);      // the chosen option id, or null for deny
+    /// <summary>A file sent with a message in this thread (slice 10), from the server; null when it can't be had.</summary>
+    Task<Stream?> FetchFile(long threadId, string fileId) => Task.FromResult<Stream?>(null);
 }
 
 /// <summary>
@@ -105,6 +107,7 @@ public sealed class AcpAdapter : IAsyncDisposable
             var proc = await EnsureProcess(key, m);
             var (sessionId, first) = await EnsureSession(proc, key, m);
             if (_sandbox && !string.IsNullOrWhiteSpace(m.SetupCommand)) await Setup(m);
+            if (m.Files is { Length: > 0 } files) await Attach(m.ThreadId, files);
             // the agent's instructions go in the first prompt of each session, before the first message
             var text = first && !string.IsNullOrWhiteSpace(m.Instructions) ? $"{m.Instructions.Trim()}\n\n{m.Text}" : m.Text;
             var result = await proc.Client.Request("session/prompt", new JsonObject
@@ -140,6 +143,28 @@ public sealed class AcpAdapter : IAsyncDisposable
         await proc.Client.Notify("session/cancel", new JsonObject { ["sessionId"] = session });
         Log?.Invoke($"thread {threadId}: asked the harness to stop its turn");
         return true;
+    }
+
+    /// <summary>Files sent with the message (slice 10): each fetched from the server into the workspace's attachments/ folder, where the prompt
+    /// says they are. A name already there with other bytes gets a number ("refunds-2.csv"); one that can't be fetched is said in the log only.</summary>
+    private async Task Attach(long threadId, AttachedFile[] files)
+    {
+        var dir = Path.Combine(_workspaces.GetValueOrDefault(threadId) ?? _places.Fixed ?? ".", "attachments");
+        Directory.CreateDirectory(dir);
+        foreach (var f in files)
+        {
+            try
+            {
+                await using var from = await _sink.FetchFile(threadId, f.Id);
+                if (from is null) { Log?.Invoke($"thread {threadId}: couldn't fetch {f.Name}"); continue; }
+                var name = Path.GetFileName(f.Name);
+                var path = Path.Combine(dir, name);
+                for (var n = 2; File.Exists(path); n++) path = Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(name)}-{n}{Path.GetExtension(name)}");
+                await using (var to = File.Create(path)) await from.CopyToAsync(to);
+                Log?.Invoke($"thread {threadId}: {f.Name} is in attachments/");
+            }
+            catch (Exception e) { Log?.Invoke($"thread {threadId}: couldn't fetch {f.Name}: {e.Message}"); }
+        }
     }
 
     /// <summary>Where a sandbox remembers that its thread's setup ran: in its home, on the thread's volume.</summary>
