@@ -51,6 +51,7 @@ import ArtifactPage from '../components/artifacts/ArtifactPage.vue'
 import { canvasOpenFor } from '../artifacts'
 import { ResizeHandle } from '@/components/ui/resize-handle'
 import { MEMBERS, THREAD_PANEL, useElementWidth, usePanelWidth } from '../panels'
+import { watchesLine } from '../automations'
 
 const route = useRoute(), router = useRouter()
 // /c/:id the channel, /c/:id/t/:root a thread's quick look beside it, /c/:id/threads All threads, /c/:id/threads/:root a thread's full view
@@ -250,7 +251,7 @@ async function send(text: string, fileIds: string[] = []) {
             <Composer v-if="currentChannel.kind !== 'voice'" :placeholder="directAgent ? `Message ${directAgent.displayName}: each message starts a thread` : currentChannel.kind === 'direct' ? `Message ${channelLabel(currentChannel.id)}` : `Message #${currentChannel.name}`" :channel-id="currentChannel.id" :thread-id="null" @send="send">
               <template #under><p class="m-0 flex flex-wrap gap-x-4 gap-y-0.5 px-2 pt-1.5 text-[12.5px] text-muted"><span data-testid="composer-hint">{{ directAgent ? `Each message you send ${directAgent.displayName} is its own thread` : 'Mention an agent with @ to start a thread with it' }}</span>
                 <!-- Automations: what watches this channel, so nobody is surprised when a post starts a thread by itself -->
-                <span v-for="a in channelAutomations(currentChannel.id).filter(x => !x.form)" :key="a.id" class="inline-flex items-center gap-1" data-testid="composer-automation"><Zap :size="12" class="text-accent-text" aria-hidden="true" /><RouterLink :to="`/p/${a.projectId}/automations/${a.id}`" class="text-accent-text hover:underline">{{ a.displayName }}</RouterLink> watches this channel</span></p></template>
+                <span v-for="a in channelAutomations(currentChannel.id).filter(x => !x.form)" :key="a.id" class="inline-flex items-center gap-1" data-testid="composer-automation"><Zap :size="12" class="text-accent-text" aria-hidden="true" /><RouterLink :to="`/p/${a.projectId}/automations/${a.id}`" class="text-accent-text hover:underline">{{ a.displayName }}</RouterLink> {{ watchesLine(a) }}</span></p></template>
             </Composer>
           </template>
           <EmptyState v-else :icon="Hash" title="Pick a channel" description="Or create one with +." class="flex-1" />

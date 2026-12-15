@@ -97,3 +97,24 @@ describe("a form's automation in one sentence", () => {
     })).toBe('When someone fills in the form “Report a checkout bug” in #checkout-app, then give the work to fixer.')
   })
 })
+
+describe("CoWork's other triggers in one sentence", () => {
+  const on = (kind: 'reaction' | 'resolved' | 'waiting' | 'joined', more: { channelId?: number; channel?: string | null; emoji?: string; waitMinutes?: number } = {}) => sentence({
+    trigger: { ...triage.trigger, author: { kind: 'anyone', id: null, name: null }, contains: null, kind, channelId: 0, channel: null, ...more }, steps: triage.steps,
+  })
+  it('names the emoji of a reaction, anywhere in the project', () => {
+    expect(on('reaction', { emoji: '🐛' })).toBe('When someone reacts 🐛 to a post anywhere in the project, then give the work to fixer.')
+  })
+  it('names the channel a resolved thread is in when it watches one', () => {
+    expect(on('resolved', { channelId: 3, channel: 'checkout-app' })).toBe('When a thread is resolved in #checkout-app, then give the work to fixer.')
+  })
+  it('says how long an ask waits, in the largest whole unit', () => {
+    expect([on('waiting', { waitMinutes: 120 }), on('waiting', { waitMinutes: 90 }), on('waiting', { waitMinutes: 1440 })]).toEqual([
+      'When an ask waits longer than 2 hours anywhere in the project, then give the work to fixer.',
+      'When an ask waits longer than 90 minutes anywhere in the project, then give the work to fixer.',
+      'When an ask waits longer than 1 day anywhere in the project, then give the work to fixer.'])
+  })
+  it('says someone joins the project', () => {
+    expect(on('joined', { channelId: 3, channel: 'general' })).toBe('When someone joins the project, then give the work to fixer.')
+  })
+})

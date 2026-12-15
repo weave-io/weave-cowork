@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Check, ChevronRight, CircleHelp, ClipboardList, Clock, Copy, Hash, History, Lock, Menu, MessagesSquare, MinusCircle, Plus, ShieldCheck, Webhook, X, Zap, TriangleAlert } from 'lucide-vue-next'
+import { Check, ChevronRight, CircleCheck, CircleHelp, ClipboardList, Clock, Copy, Hash, History, Hourglass, Lock, Menu, MessagesSquare, MinusCircle, Plus, ShieldCheck, Smile, UserPlus, Webhook, X, Zap, TriangleAlert } from 'lucide-vue-next'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { get, post, put, ApiError } from '../../api'
 import { store, memberById } from '../../store'
 import { isPhone, navOpen } from '../../layout'
-import { variables, type AutomationBody, type AutomationView, type Delivery, type Replay } from '../../automations'
+import { personVariables, projectWide, variables, type AutomationBody, type TriggerKind, type AutomationView, type Delivery, type Replay } from '../../automations'
 import { Button } from '@/components/ui/button'
 import { formatTime } from '@/lib/format'
 import { Input } from '@/components/ui/input'
@@ -30,7 +30,7 @@ const on = ref(true)
 const channels = computed(() => store.channels.filter(c => c.projectId === props.projectId && c.kind === 'text'))
 const form = reactive<AutomationBody>({
   name: '',
-  trigger: { kind: 'post', channelId: null, author: { kind: 'anyone', id: null }, contains: null, notAReply: true, groupBy: null, windowMinutes: 30, days: [5], at: '16:00', timeZone: null, where: [], groupField: null,
+  trigger: { kind: 'post', channelId: null, author: { kind: 'anyone', id: null }, contains: null, notAReply: true, groupBy: null, windowMinutes: 30, days: [5], at: '16:00', timeZone: null, where: [], groupField: null, emoji: '', waitMinutes: 60,
     form: { title: '', questions: [{ label: 'What happened', long: true, required: true }] } },
   runsAnHour: 10,
   steps: [{ kind: 'giveWork', agentId: null, instruction: '' }],
@@ -59,20 +59,43 @@ function fill(a: AutomationView) {
   form.name = a.name
   form.trigger = { kind: a.trigger.kind, channelId: a.trigger.channelId, author: { kind: a.trigger.author.kind, id: a.trigger.author.id }, contains: a.trigger.contains, notAReply: a.trigger.notAReply,
     groupBy: a.trigger.groupBy, windowMinutes: a.trigger.windowMinutes, days: a.trigger.days ?? [5], at: a.trigger.at ?? '16:00', timeZone: a.trigger.timeZone ?? null,
-    where: (a.trigger.where ?? []).map(w => ({ ...w })), groupField: a.trigger.groupField ?? null,
+    where: (a.trigger.where ?? []).map(w => ({ ...w })), groupField: a.trigger.groupField ?? null, emoji: a.trigger.emoji ?? '', waitMinutes: a.trigger.waitMinutes ?? 60,
     form: a.trigger.form ? { title: a.trigger.form.title, questions: a.trigger.form.questions.map(q => ({ ...q })) } : { title: '', questions: [{ label: 'What happened', long: true, required: true }] } }
   form.runsAnHour = a.runsAnHour
   form.steps = a.steps.map(s => ({ kind: s.kind, agentId: s.agentId ?? null, instruction: s.instruction ?? '', question: s.question ?? '', yes: s.yes ?? '', no: s.no ?? '',
     channelId: s.channelId ?? null, text: s.text ?? null, answerOf: s.answerOf ?? null, url: s.url ?? '', whenResolved: s.whenResolved ?? false }))
   if (a.trigger.kind === 'webhook') loadDeliveries()
   form.whoAnswers = { kind: a.whoAnswers.kind, personId: a.whoAnswers.personId }
+  const w = a.trigger.waitMinutes ?? 60
+  waitUnit.value = w % 1440 === 0 ? 'days' : w % 60 === 0 ? 'hours' : 'minutes'
   on.value = a.state === 'on'
 }
 
 const channel = computed(() => store.channels.find(c => c.id === form.trigger.channelId) ?? null)
 const people = computed(() => (details.value?.people ?? []).map(p => memberById(p.id)).filter(m => m && !m.removed))
-// agents a step can give work to: enabled in the project and able to see the watched channel (Give work doesn't check the channel)
-const agents = computed(() => (details.value?.agents ?? []).filter(a => channel.value?.memberIds.includes(a.id)))
+// agents a step can give work to: enabled in the project and able to see the watched channel (Give work doesn't check the channel); anywhere in
+// the project, any of them (a run whose agent can't see where it happened fails, and says so)
+const agents = computed(() => (details.value?.agents ?? []).filter(a => form.trigger.channelId === 0 || channel.value?.memberIds.includes(a.id)))
+// what starts it: the prototype's "In CoWork" triggers, then a webhook. A reaction, a resolved thread and an ask that waits may watch the whole project.
+const KINDS: { kind: TriggerKind; label: string; icon: unknown }[] = [
+  { kind: 'post', label: 'A post in a channel', icon: Hash }, { kind: 'reaction', label: 'A reaction on a post', icon: Smile },
+  { kind: 'resolved', label: 'A thread is resolved', icon: CircleCheck }, { kind: 'waiting', label: 'An ask waits longer than…', icon: Hourglass },
+  { kind: 'joined', label: 'Someone joins the project', icon: UserPlus }, { kind: 'form', label: 'A form', icon: ClipboardList },
+  { kind: 'schedule', label: 'A schedule', icon: Clock }, { kind: 'webhook', label: 'A webhook', icon: Webhook },
+]
+function pickKind(k: TriggerKind) {
+  form.trigger.kind = k
+  if (form.trigger.channelId === 0 && !projectWide(k)) form.trigger.channelId = channels.value[0]?.id ?? null
+  if (form.whoAnswers.kind === 'caused' && !causes.value) form.whoAnswers.kind = 'person'
+}
+const channelValue = computed({ get: () => form.trigger.channelId != null ? String(form.trigger.channelId) : '', set: (v: string) => { form.trigger.channelId = Number(v) } })
+// who caused it, for "Whoever caused it" (null: this trigger has nobody who causes it)
+const causes = computed(() => ({ post: "The post's author", form: "The form's filler", reaction: 'Who reacted', resolved: 'Who resolved it', waiting: 'Whoever it waits for', joined: 'Who joined' } as Partial<Record<TriggerKind, string>>)[form.trigger.kind] ?? null)
+// how long an ask waits, in minutes, hours or days
+const waitUnit = ref<'minutes' | 'hours' | 'days'>('hours')
+const UNIT = { minutes: 1, hours: 60, days: 1440 }
+const waitN = computed({ get: () => form.trigger.waitMinutes / UNIT[waitUnit.value], set: (v: number) => { form.trigger.waitMinutes = Math.round(Number(v) * UNIT[waitUnit.value]) } })
+function setUnit(u: string) { const n = waitN.value; waitUnit.value = u as 'minutes' | 'hours' | 'days'; waitN.value = n }
 const services = computed(() => store.services.filter(s => !s.removed && form.trigger.channelId != null && s.channelIds.includes(form.trigger.channelId)))
 const authorValue = computed({
   get: () => form.trigger.author.kind === 'anyone' ? 'anyone' : `${form.trigger.author.kind}:${form.trigger.author.id}`,
@@ -117,6 +140,11 @@ function toggleDay(d: number) { form.trigger.days = form.trigger.days.includes(d
 const serverZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const giveSteps = computed(() => form.steps.map((s, i) => ({ s, k: i + 1 })).filter(x => x.s.kind === 'giveWork'))
 const agentOf = (k: number | null | undefined) => k ? agents.value.find(a => a.id === form.steps[k - 1]?.agentId)?.handle ?? 'the agent' : null
+// what didn't match, by trigger: "3 deliveries", "1 reaction", "2 asks"
+function unmatched(kind: string, n: number) {
+  const [one, many] = ({ webhook: ['delivery', 'deliveries'], reaction: ['reaction', 'reactions'], waiting: ['ask answered in time', 'asks answered in time'], joined: ['new role', 'new roles'] } as Record<string, [string, string]>)[kind] ?? ['post', 'posts']
+  return n === 1 ? one : many
+}
 function removeStep(i: number) { form.steps.splice(i, 1) }
 function useVariable(i: number, key: string) { const s = form.steps[i]; const t = s.instruction ?? ''; s.instruction = `${t}${t && !t.endsWith(' ') ? ' ' : ''}{${key}}` }
 
@@ -197,13 +225,33 @@ async function copy(text: string) { try { await navigator.clipboard.writeText(te
           <fieldset class="blk" :disabled="readOnly">
             <legend class="sr-only">When</legend>
             <div class="bh"><span class="k"><Zap :size="13" aria-hidden="true" /></span>When</div>
-            <div class="mb-1 flex gap-1.5" role="radiogroup" aria-label="What starts it">
-              <button type="button" class="kind" role="radio" :aria-checked="form.trigger.kind === 'post'" data-testid="builder-kind-post" @click="form.trigger.kind = 'post'"><Hash :size="13" aria-hidden="true" />A post in a channel</button>
-              <button type="button" class="kind" role="radio" :aria-checked="form.trigger.kind === 'schedule'" data-testid="builder-kind-schedule" @click="form.trigger.kind = 'schedule'"><Clock :size="13" aria-hidden="true" />A schedule</button>
-              <button type="button" class="kind" role="radio" :aria-checked="form.trigger.kind === 'webhook'" data-testid="builder-kind-webhook" @click="form.trigger.kind = 'webhook'"><Webhook :size="13" aria-hidden="true" />A webhook</button>
-              <button type="button" class="kind" role="radio" :aria-checked="form.trigger.kind === 'form'" data-testid="builder-kind-form" @click="form.trigger.kind = 'form'"><ClipboardList :size="13" aria-hidden="true" />A form</button>
+            <div class="mb-1 flex flex-wrap gap-1.5" role="radiogroup" aria-label="What starts it">
+              <button v-for="k in KINDS" :key="k.kind" type="button" class="kind" role="radio" :aria-checked="form.trigger.kind === k.kind" :data-testid="`builder-kind-${k.kind}`" @click="pickKind(k.kind)"><component :is="k.icon" :size="13" aria-hidden="true" />{{ k.label }}</button>
             </div>
-            <template v-if="form.trigger.kind === 'form'">
+            <template v-if="projectWide(form.trigger.kind)">
+              <div class="line">
+                <template v-if="form.trigger.kind === 'reaction'">Someone reacts <Input v-model="form.trigger.emoji" :disabled="readOnly" class="h-8 w-16 text-center" placeholder="🐛" maxlength="16" aria-label="Emoji" data-testid="builder-emoji" /> to a post</template>
+                <template v-else-if="form.trigger.kind === 'resolved'">A thread is resolved</template>
+                <template v-else>An agent's ask or an approval waits longer than
+                  <Input v-model.number="waitN" type="number" min="1" :disabled="readOnly" class="h-8 w-20" aria-label="How long" data-testid="builder-wait" />
+                  <Select :model-value="waitUnit" :disabled="readOnly" @update:model-value="v => setUnit(String(v))">
+                    <SelectTrigger size="sm" aria-label="Unit" data-testid="builder-wait-unit"><SelectValue /></SelectTrigger>
+                    <SelectContent><SelectItem value="minutes">minutes</SelectItem><SelectItem value="hours">hours</SelectItem><SelectItem value="days">days</SelectItem></SelectContent></Select></template>
+                <Select v-model="channelValue" :disabled="readOnly">
+                  <SelectTrigger size="sm" aria-label="Where" data-testid="builder-channel"><SelectValue placeholder="where" /></SelectTrigger>
+                  <SelectContent><SelectItem value="0">anywhere in the project</SelectItem><SelectItem v-for="c in channels" :key="c.id" :value="String(c.id)">in #{{ c.name }}</SelectItem></SelectContent></Select></div>
+              <div class="sd ml-0">{{ form.trigger.kind === 'reaction' ? "A person's reaction; the post they reacted to is what its runs are about. 👀, ✅ and 🛑 are signals agents act on, so they can't start one."
+                : form.trigger.kind === 'resolved' ? "Its runs work in the resolved thread. Threads its own runs worked in never start it again."
+                : "Its runs work in the thread the ask waits in, once per ask." }}</div>
+            </template>
+            <template v-else-if="form.trigger.kind === 'joined'">
+              <div class="line">Someone joins the project; its runs start a thread in
+                <Select v-model="channelValue" :disabled="readOnly">
+                  <SelectTrigger size="sm" aria-label="Channel" data-testid="builder-channel"><SelectValue placeholder="a channel" /></SelectTrigger>
+                  <SelectContent><SelectItem v-for="c in channels" :key="c.id" :value="String(c.id)">#{{ c.name }}</SelectItem></SelectContent></Select></div>
+              <div class="sd ml-0">A person a lead adds, not a new role. Steps may use {person.name} and {person.handle}.</div>
+            </template>
+            <template v-else-if="form.trigger.kind === 'form'">
               <div class="line">Someone fills in the form <Input v-model="form.trigger.form.title" :disabled="readOnly" class="h-8 w-64" placeholder="Report a checkout bug" aria-label="The form's title" data-testid="builder-form-title" /> in
                 <Select :model-value="form.trigger.channelId != null ? String(form.trigger.channelId) : ''" :disabled="readOnly" @update:model-value="v => form.trigger.channelId = Number(v)">
                   <SelectTrigger size="sm" aria-label="Channel" data-testid="builder-channel"><SelectValue placeholder="a channel" /></SelectTrigger>
@@ -308,7 +356,7 @@ async function copy(text: string) { try { await navigator.clipboard.writeText(te
               <p v-if="!agents.length && channel" class="m-0 mt-1 ml-7 text-[12.5px] text-idle-text">No agent in {{ project?.name }} can see #{{ channel.name }}. Add one to the channel first.</p>
               <Textarea v-model="s.instruction" @focus="lastField = { i: i, prop: 'instruction' }" :disabled="readOnly" class="prompt" placeholder="A deploy failed: {post.link}. Find the cause from its job log and propose the smallest fix." data-testid="builder-instruction" />
               <div class="sd">
-                <template v-if="!readOnly">Use: <button v-for="v in variables" :key="v.key" type="button" class="var" :title="v.says" @click="useVariable(i, v.key)">{{ v.key }}</button> · </template>
+                <template v-if="!readOnly">Use: <button v-for="v in (form.trigger.kind === 'joined' ? personVariables : variables)" :key="v.key" type="button" class="var" :title="v.says" @click="useVariable(i, v.key)">{{ v.key }}</button> · </template>
                 {{ agents.find(a => a.id === s.agentId)?.handle ?? 'The agent' }} reads the post itself. The instruction names the post; it doesn't paste it.<template v-if="i < form.steps.length - 1"> The next step waits for its answer.</template></div>
               </template>
             </div>
@@ -334,8 +382,8 @@ async function copy(text: string) { try { await navigator.clipboard.writeText(te
                 <SelectTrigger size="sm" class="w-full" aria-label="Who answers" data-testid="who-answers"><SelectValue placeholder="a person" /></SelectTrigger>
                 <SelectContent><SelectItem v-for="p in people" :key="p!.id" :value="String(p!.id)">{{ p!.displayName }}{{ p!.id === store.meId ? ' (you)' : '' }}</SelectItem></SelectContent></Select>
                 <small>If they leave the project, it isn't paused: the leads ({{ leads.join(', ') }}) answer instead.</small></span></label>
-            <label v-if="form.trigger.kind === 'form' || form.trigger.kind === 'post'" class="radio"><input v-model="form.whoAnswers.kind" type="radio" value="caused" data-testid="who-caused" />
-              <span>Whoever caused it, when it's a person<small>{{ form.trigger.kind === 'form' ? "The form's filler" : "The post's author" }}. Otherwise {{ people.find(p => p!.id === form.whoAnswers.personId)?.displayName ?? 'the person above' }}</small></span></label>
+            <label v-if="causes" class="radio"><input v-model="form.whoAnswers.kind" type="radio" value="caused" data-testid="who-caused" />
+              <span>Whoever caused it, when it's a person<small>{{ causes }}. Otherwise {{ people.find(p => p!.id === form.whoAnswers.personId)?.displayName ?? 'the person above' }}</small></span></label>
             <label class="radio"><input v-model="form.whoAnswers.kind" type="radio" value="leads" data-testid="who-leads" />
               <span>The project's leads<small>{{ leads.join(', ') }}</small></span></label>
           </fieldset>
@@ -354,17 +402,17 @@ async function copy(text: string) { try { await navigator.clipboard.writeText(te
           </div>
           <div class="sec" data-testid="replay">
             <h4 class="flex items-center">Try it on past events<Button variant="ghost" size="sm" class="ml-auto h-6 px-2 text-[12px]" :disabled="replaying" data-testid="replay-run" @click="tryIt">{{ replay ? 'Again' : 'Try it' }}</Button></h4>
-            <p v-if="!replay">Replays the last 14 days{{ channel ? ` of #${channel.name}` : '' }} through this automation as it stands. Nothing is sent.</p>
+            <p v-if="!replay">Replays the last 14 days{{ channel ? ` of #${channel.name}` : form.trigger.kind !== 'post' ? ` in ${project?.name ?? 'the project'}` : '' }} through this automation as it stands. Nothing is sent.</p>
             <ErrorNote v-if="replayError" :message="replayError" />
             <template v-if="replay">
-              <p data-testid="replay-summary">The last 14 days of #{{ replay.channel }}: {{ replay.runs === 1 ? '1 run' : `${replay.runs} runs` }}<template v-if="replay.joined">, {{ replay.joined }} joined</template><template v-if="replay.skipped">, {{ replay.skipped }} skipped</template>. Nothing was sent.</p>
+              <p data-testid="replay-summary">The last 14 days {{ replay.channel && !['joined', 'schedule', 'webhook', 'form'].includes(replay.kind) ? `of #${replay.channel}` : `in ${project?.name ?? 'the project'}` }}: {{ replay.runs === 1 ? '1 run' : `${replay.runs} runs` }}<template v-if="replay.joined">, {{ replay.joined }} joined</template><template v-if="replay.skipped">, {{ replay.skipped }} skipped</template>. Nothing was sent.</p>
               <div v-for="(r, i) in replay.items.slice(0, 12)" :key="i" class="flex items-start gap-1.5 py-0.5 text-[12.5px]" :data-replay="r.outcome">
                 <Check v-if="r.outcome === 'start'" :size="13" class="mt-0.5 shrink-0 text-running-text" aria-hidden="true" />
                 <MessagesSquare v-else-if="r.outcome === 'join'" :size="13" class="mt-0.5 shrink-0 text-accent-text" aria-hidden="true" />
                 <MinusCircle v-else :size="13" class="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
                 <span class="min-w-0"><span class="text-muted">{{ when(r.at) }} ·</span> {{ r.excerpt ?? r.what ?? r.author ?? '' }}<span class="text-muted">{{ r.outcome === 'join' ? ` · would join run ${r.joins}` : r.outcome === 'skip' ? ` · skipped: ${r.what}` : '' }}</span></span>
               </div>
-              <p v-if="replay.didntMatch" class="mt-1 flex items-center gap-1.5"><MinusCircle :size="13" aria-hidden="true" />{{ replay.didntMatch }} {{ replay.kind === 'webhook' ? (replay.didntMatch === 1 ? 'delivery' : 'deliveries') : (replay.didntMatch === 1 ? 'post' : 'posts') }} didn't match</p>
+              <p v-if="replay.didntMatch" class="mt-1 flex items-center gap-1.5"><MinusCircle :size="13" aria-hidden="true" />{{ replay.didntMatch }} {{ unmatched(replay.kind, replay.didntMatch) }} didn't match</p>
             </template>
           </div>
           <div class="sec">
