@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Search, Menu, MessageSquare, X, Hash, CircleCheck } from 'lucide-vue-next'
 import { get, ApiError } from '../api'
-import { store, memberById, me } from '../store'
+import { store, authorById, me } from '../store'
 import { isPhone, navOpen } from '../layout'
 import { hasFilter, toggleFilter, resultPath, searchFocus } from '../search'
 import { Button } from '@/components/ui/button'
@@ -100,8 +100,8 @@ function key(e: KeyboardEvent) {
   else if (e.key === 'Escape' && q.value) { e.preventDefault(); clear() }
 }
 function reveal() { nextTick(() => list.value?.querySelector('[data-active=true]')?.scrollIntoView({ block: 'nearest' })) }
-const name = (id: number) => memberById(id)?.displayName ?? 'Someone'
-const isAgent = (id: number) => memberById(id)?.kind === 'agent'
+const name = (id: number) => authorById(id)?.displayName ?? 'Someone'
+const isAgent = (id: number) => authorById(id)?.kind === 'agent'
 </script>
 <template>
   <main class="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="search-view">
@@ -143,7 +143,7 @@ const isAgent = (id: number) => memberById(id)?.kind === 'agent'
                 <span v-if="o.done" class="status-pill done ml-1">done</span></span>
               <Highlighted :text="o.snippet" class="block text-[13px] text-text" />
               <span class="meta">
-                <MemberAvatar :member="memberById(o.authorId)" size="xs" />{{ name(o.authorId) }}<template v-if="o.askedBy"> · asked by {{ name(o.askedBy) }}</template>
+                <MemberAvatar :member="authorById(o.authorId)" size="xs" />{{ name(o.authorId) }}<template v-if="o.askedBy"> · asked by {{ name(o.askedBy) }}</template>
                 <span class="flex items-center"><Hash :size="11" aria-hidden="true" />{{ o.channelName }}</span>
                 <RelativeTime :at="o.at" compact class="ml-auto" />
               </span>
@@ -157,7 +157,7 @@ const isAgent = (id: number) => memberById(id)?.kind === 'agent'
               <span class="flex items-start gap-2 font-semibold"><MessageSquare :size="14" class="mt-[3px] shrink-0 text-accent-text" aria-hidden="true" /><Highlighted :text="t.title" class="min-w-0" /></span>
               <span v-if="t.match" class="block text-[13px] text-muted"><b class="font-semibold text-text">{{ name(t.match.authorId) }}</b>: <Highlighted :text="t.match.snippet" class="text-text" /></span>
               <span class="meta">
-                <MemberAvatar :member="memberById(t.authorId)" size="xs" />{{ name(t.authorId) }}
+                <MemberAvatar :member="authorById(t.authorId)" size="xs" />{{ name(t.authorId) }}
                 <span class="flex items-center"><Hash :size="11" aria-hidden="true" />{{ t.channelName }}</span>
                 <span class="font-semibold text-accent-text">{{ t.replyCount === 1 ? '1 reply' : `${t.replyCount} replies` }}</span>
                 <span v-for="h in t.agents" :key="h" class="rounded-[5px] bg-accent-dim px-1.5 font-mono text-[11px] text-accent-text">@{{ h }}</span>
@@ -174,7 +174,7 @@ const isAgent = (id: number) => memberById(id)?.kind === 'agent'
               data-testid="search-hit" data-kind="message" :data-post-id="m.postId" @click="open(flat[tN + j])" @mousemove="active = tN + j">
               <Highlighted :text="m.snippet" class="block text-[13.5px] break-words" />
               <span class="meta">
-                <MemberAvatar :member="memberById(m.authorId)" size="xs" />{{ name(m.authorId) }}<AgentBadge v-if="isAgent(m.authorId)" />
+                <MemberAvatar :member="authorById(m.authorId)" size="xs" />{{ name(m.authorId) }}<AgentBadge v-if="isAgent(m.authorId)" />
                 <span class="flex items-center"><Hash :size="11" aria-hidden="true" />{{ m.channelName }}</span>
                 <span v-if="m.threadTitle" class="max-w-full min-w-0 truncate">· thread “{{ m.threadTitle }}”</span>
                 <RelativeTime :at="m.at" compact class="ml-auto" />

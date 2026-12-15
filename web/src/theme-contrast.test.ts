@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { themes } from './theme'
-import { avatarColors } from './avatarColors'
+import { avatarColors, serviceAvatarColor } from './avatarColors'
 
 // Text keeps 4.5:1 on the surfaces it sits on, in every theme (Fleet's tokens already do; this guards our copy of them).
 const css = readFileSync(new URL('./assets/main.css', import.meta.url), 'utf8')
@@ -43,5 +43,9 @@ describe('avatar colours', () => {
 
   it('has no two colours alike', () => {
     expect(new Set(avatarColors).size).toBe(avatarColors.length)
+  })
+
+  it("gives a service's hexagon white initials that read at 4.5:1", () => {
+    expect(ratio('#FFFFFF', serviceAvatarColor)).toBeGreaterThanOrEqual(4.5)
   })
 })

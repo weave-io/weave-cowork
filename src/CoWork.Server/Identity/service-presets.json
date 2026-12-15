@@ -7,13 +7,26 @@
       "issuer": "https://token.actions.githubusercontent.com",
       "issuerFixed": true,
       "fields": {
-        "repository": { "claim": "repository", "example": "lumen/checkout-app" },
-        "ref": { "claim": "ref", "example": "refs/heads/main" },
-        "workflow": { "claim": "workflow_ref", "pattern": "^[^@]*/([^/@]+)@", "example": "deploy.yml" },
-        "environment": { "claim": "environment", "example": "production" }
+        "repository": {
+          "claim": "repository",
+          "example": "lumen/checkout-app"
+        },
+        "ref": {
+          "claim": "ref",
+          "example": "refs/heads/main"
+        },
+        "workflow": {
+          "claim": "workflow_ref",
+          "pattern": "^[^@]*/([^/@]+)@",
+          "example": "deploy.yml"
+        },
+        "environment": {
+          "claim": "environment",
+          "example": "production"
+        }
       },
       "run": "run_id",
-      "job": "permissions:\n  id-token: write\nsteps:\n  - run: cowork-post --channel {channel} \"Deployed $GITHUB_SHA to production\""
+      "job": "permissions:\n  id-token: write\nsteps:\n  - run: cowork-post --channel {channel} \"Deployed $GITHUB_SHA to production\"\n    env:\n      COWORK_URL: {audience}"
     },
     {
       "id": "gitlab-ci",
@@ -21,13 +34,26 @@
       "issuer": "https://gitlab.com",
       "issuerFixed": false,
       "fields": {
-        "repository": { "claim": "project_path", "example": "lumen/checkout-app" },
-        "ref": { "claim": "ref", "example": "main" },
-        "workflow": { "claim": "ci_config_ref_uri", "pattern": "^[^@]*/([^/@]+)@", "example": ".gitlab-ci.yml" },
-        "environment": { "claim": "environment", "example": "production" }
+        "repository": {
+          "claim": "project_path",
+          "example": "lumen/checkout-app"
+        },
+        "ref": {
+          "claim": "ref",
+          "example": "main"
+        },
+        "workflow": {
+          "claim": "ci_config_ref_uri",
+          "pattern": "^[^@]*/([^/@]+)@",
+          "example": ".gitlab-ci.yml"
+        },
+        "environment": {
+          "claim": "environment",
+          "example": "production"
+        }
       },
       "run": "pipeline_id",
-      "job": "deploy:\n  id_tokens:\n    COWORK_TOKEN:\n      aud: {audience}\n  script:\n    - cowork-post --channel {channel} \"Deployed $CI_COMMIT_SHORT_SHA to production\""
+      "job": "deploy:\n  id_tokens:\n    COWORK_TOKEN:\n      aud: {audience}\n  variables:\n    COWORK_URL: {audience}\n  script:\n    - cowork-post --channel {channel} \"Deployed $CI_COMMIT_SHORT_SHA to production\""
     },
     {
       "id": "forgejo-actions",
@@ -36,13 +62,26 @@
       "issuerPlaceholder": "https://code.lumen.dev/api/actions",
       "issuerFixed": false,
       "fields": {
-        "repository": { "claim": "repository", "example": "lumen/checkout-app" },
-        "ref": { "claim": "ref", "example": "refs/heads/main" },
-        "workflow": { "claim": "workflow_ref", "pattern": "^[^@]*/([^/@]+)@", "example": "deploy.yml" },
-        "environment": { "claim": "environment", "example": "production" }
+        "repository": {
+          "claim": "repository",
+          "example": "lumen/checkout-app"
+        },
+        "ref": {
+          "claim": "ref",
+          "example": "refs/heads/main"
+        },
+        "workflow": {
+          "claim": "workflow_ref",
+          "pattern": "^[^@]*/([^/@]+)@",
+          "example": "deploy.yml"
+        },
+        "environment": {
+          "claim": "environment",
+          "example": "production"
+        }
       },
       "run": "run_id",
-      "job": "permissions:\n  id-token: write\nsteps:\n  - run: cowork-post --channel {channel} \"Deployed $GITHUB_SHA to production\""
+      "job": "permissions:\n  id-token: write\nsteps:\n  - run: cowork-post --channel {channel} \"Deployed $GITHUB_SHA to production\"\n    env:\n      COWORK_URL: {audience}"
     },
     {
       "id": "kubernetes",
@@ -51,9 +90,12 @@
       "issuerPlaceholder": "https://kubernetes.default.svc.cluster.local",
       "issuerFixed": false,
       "fields": {
-        "sub": { "claim": "sub", "example": "system:serviceaccount:deploys:checkout-deployer" }
+        "sub": {
+          "claim": "sub",
+          "example": "system:serviceaccount:deploys:checkout-deployer"
+        }
       },
-      "job": "# a projected service account token with audience {audience}\ncowork-post --token-file /var/run/secrets/cowork/token --channel {channel} \"Rolled out checkout-app\""
+      "job": "# a projected service account token with audience {audience}\ncowork-post --server {audience} --token-file /var/run/secrets/cowork/token \\\n  --channel {channel} \"Rolled out checkout-app\""
     },
     {
       "id": "any",
@@ -62,14 +104,29 @@
       "issuerPlaceholder": "https://ci.lumen.dev",
       "issuerFixed": false,
       "fields": {
-        "repository": { "claim": "repository", "example": "lumen/checkout-app" },
-        "ref": { "claim": "ref", "example": "refs/heads/main" },
-        "workflow": { "claim": "workflow", "example": "deploy.yml" },
-        "environment": { "claim": "environment", "example": "production" },
-        "sub": { "claim": "sub", "example": "ci:checkout-app:deploy" }
+        "repository": {
+          "claim": "repository",
+          "example": "lumen/checkout-app"
+        },
+        "ref": {
+          "claim": "ref",
+          "example": "refs/heads/main"
+        },
+        "workflow": {
+          "claim": "workflow",
+          "example": "deploy.yml"
+        },
+        "environment": {
+          "claim": "environment",
+          "example": "production"
+        },
+        "sub": {
+          "claim": "sub",
+          "example": "ci:checkout-app:deploy"
+        }
       },
       "run": "run_id",
-      "job": "cowork-post --token \"$OIDC_TOKEN\" --channel {channel} \"Deployed checkout-app\""
+      "job": "cowork-post --server {audience} --token \"$OIDC_TOKEN\" \\\n  --channel {channel} \"Deployed checkout-app\""
     }
   ]
 }

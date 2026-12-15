@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, AtSign, ScrollText, Search, Settings2, FolderPlus, Folder, Boxes, SlidersHorizontal, Shapes, Link2, Copy, ArrowUp } from 'lucide-vue-next'
+import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Users, Check, AtSign, ScrollText, Search, Settings2, FolderPlus, Folder, Boxes, SlidersHorizontal, Shapes, Link2, Hexagon, Copy, ArrowUp } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { searchShortcut } from '../search'
 import { versionForReport, versionLabel } from '../version'
@@ -64,6 +64,7 @@ async function copyVersion() {
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-where" @select="openModal('where-agents-run')"><Boxes />Where agents run<span v-if="poolOffline" class="ml-auto size-2 rounded-full bg-idle" aria-label="A pool is offline" data-testid="menu-where-pool-dot" /></DropdownMenuItem>
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-canvas-packages" @select="openModal('canvas-packages')"><Shapes />Canvas packages</DropdownMenuItem>
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-connections" @select="openModal('connections')"><Link2 />Connections</DropdownMenuItem>
+        <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-services" @select="openModal('services')"><Hexagon />Services</DropdownMenuItem>
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-server-settings" @select="openModal('server-settings')"><SlidersHorizontal />Server settings</DropdownMenuItem>
         <DropdownMenuItem v-if="store.isAdmin" data-testid="menu-updates" @select="openModal('updates')"><ArrowUp />Updates<span v-if="updatesFailing" class="ml-auto size-2 rounded-full bg-idle" aria-label="Updates are failing" data-testid="menu-updates-dot" /></DropdownMenuItem>
         <DropdownMenuSeparator />

@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { Check, X, FileText, Pencil, Search, Terminal, Wrench, Globe, Trash2, Brain, MessageSquare, ShieldQuestion, Link2, ListChecks, SmilePlus } from 'lucide-vue-next'
 import type { Component } from 'vue'
 import type { Post } from '../types'
-import { memberById, handles, store } from '../store'
+import { authorById, memberById, handles, store } from '../store'
 import { renderBody } from '../render'
 import { post as postApi, put, del } from '../api'
 import { toggled } from '../reactions'
@@ -15,6 +15,8 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import MemberAvatar from './MemberAvatar.vue'
 import AgentBadge from './AgentBadge.vue'
+import ServiceBadge from './ServiceBadge.vue'
+import { fromLine } from '../services'
 import SandboxCard from './SandboxCard.vue'
 import OutcomeCard from './OutcomeCard.vue'
 import ArtifactCard from './artifacts/ArtifactCard.vue'
@@ -30,7 +32,9 @@ import { threadPath } from '../threads'
 
 const props = defineProps<{ post: Post; inThread?: boolean }>()
 const emit = defineEmits<{ 'open-thread': [id: number] }>()
-const author = computed(() => memberById(props.post.authorId))
+const author = computed(() => authorById(props.post.authorId))
+// a service's post says which job it came from ("from deploy.yml on main"), from what its token said
+const from = computed(() => author.value?.kind === 'service' ? fromLine(meta.value.service) : null)
 const time = computed(() => formatTime(props.post.createdAt))
 const html = computed(() => renderBody(props.post.body, handles.value))
 const meta = computed(() => props.post.meta ?? {})
@@ -185,6 +189,8 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
       <div class="flex flex-wrap items-baseline gap-[7px]">
         <b class="text-[13.5px] font-semibold">{{ author?.displayName ?? 'Someone' }}</b>
         <AgentBadge v-if="author?.kind === 'agent'" />
+        <ServiceBadge v-else-if="author?.kind === 'service'" />
+        <span v-if="from" class="text-xs text-muted" data-testid="service-from">{{ from }}</span>
         <span class="text-xs text-muted">{{ time }}</span>
       </div>
       <QuoteLine v-if="meta.quote" :post="post" />

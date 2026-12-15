@@ -42,6 +42,7 @@ import ProjectSettings from './ProjectSettings.vue'
 import WhereAgentsRun from '../components/modals/WhereAgentsRun.vue'
 import CanvasPackages from '../components/modals/CanvasPackages.vue'
 import Connections from '../components/modals/Connections.vue'
+import Services from '../components/modals/Services.vue'
 import ServerSettings from '../components/modals/ServerSettings.vue'
 import ModelProviderDialog from '../components/modals/ModelProviderDialog.vue'
 import Updates from '../components/modals/Updates.vue'
@@ -235,6 +236,7 @@ async function send(text: string) {
       <WhereAgentsRun v-if="store.modal?.name === 'where-agents-run'" />
       <CanvasPackages v-if="store.modal?.name === 'canvas-packages'" />
       <Connections v-if="store.modal?.name === 'connections'" :just-added="store.modal.props?.justAdded" :error="store.modal.props?.error" />
+      <Services v-if="store.modal?.name === 'services'" />
       <ServerSettings v-if="store.modal?.name === 'server-settings'" />
       <ModelProviderDialog v-if="store.modal?.name === 'model-provider'" :id="store.modal.props?.id" />
       <Updates v-if="store.modal?.name === 'updates'" />

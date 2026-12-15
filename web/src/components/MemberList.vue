@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Activity, Pencil, Plus } from 'lucide-vue-next'
-import { store, currentChannel, channelMembers, memberById, openModal } from '../store'
+import { store, currentChannel, channelMembers, channelServices, memberById, openModal } from '../store'
 import { Button } from '@/components/ui/button'
 import MemberAvatar from './MemberAvatar.vue'
 import AgentBadge from './AgentBadge.vue'
@@ -9,6 +9,8 @@ import AgentBadge from './AgentBadge.vue'
 const members = computed(() => channelMembers(currentChannel.value))
 const people = computed(() => members.value.filter(m => m.kind === 'person'))
 const agents = computed(() => members.value.filter(m => m.kind === 'agent'))
+// services that may post here (a CI job): not members, listed apart and only where they post
+const services = computed(() => channelServices(currentChannel.value?.id))
 </script>
 <template>
   <aside class="thin-scrollbar min-h-0 overflow-auto bg-panel-bg px-2 py-3" aria-label="Members" data-testid="member-list">
@@ -31,6 +33,14 @@ const agents = computed(() => members.value.filter(m => m.kind === 'agent'))
       </span>
     </div>
     <p v-if="!agents.length" class="m-0 px-2 text-xs text-muted">No agents here yet.</p>
+    <template v-if="services.length">
+      <div class="px-2 pt-4 pb-1 text-[12.5px] font-medium text-muted" data-testid="member-list-services">Services — {{ services.length }}</div>
+      <div v-for="s in services" :key="s.id" class="flex items-center gap-2 rounded-btn px-2 py-1" :data-service="s.displayName">
+        <MemberAvatar :member="s" size="sm" />
+        <span class="min-w-0"><span class="block truncate text-[13px] font-medium">{{ s.displayName }}</span>
+          <span class="block truncate text-[12px] text-muted">service · posts only</span></span>
+      </div>
+    </template>
     <Button variant="toolbar-icon" size="sm" class="mx-1 mt-3 h-7 gap-1 px-2 text-[12.5px] font-normal text-accent-text hover:text-accent-text" @click="openModal('invite-agent')"><Plus :size="14" />Invite an agent</Button>
   </aside>
 </template>
