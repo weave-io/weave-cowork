@@ -21,6 +21,14 @@ public sealed class DirectoryProjection : IInlineProjection
                     new { id = e.Long("memberId"), h = e.Str("handle"), n = e.Str("displayName"), at = e.OccurredAt });
                 x.Execute("INSERT INTO people(member_id, role) VALUES (@id,@role)", new { id = e.Long("memberId"), role = e.Str("role") });
                 break;
+            // a status (slice 12): what a person says about themselves, until when
+            case "StatusSet":
+                x.Execute("UPDATE people SET status_emoji=@emoji, status_text=@text, status_until=@until WHERE member_id=@id",
+                    new { emoji = e.Str("emoji"), text = e.Str("text"), until = e.LongOrNull("until"), id = e.ActorId });
+                break;
+            case "StatusCleared":
+                x.Execute("UPDATE people SET status_emoji=NULL, status_text=NULL, status_until=NULL WHERE member_id=@id", new { id = e.ActorId });
+                break;
             case "RoleChanged":
                 x.Execute("UPDATE people SET role=@role WHERE member_id=@id", new { role = e.Str("role"), id = e.Long("memberId") });
                 break;

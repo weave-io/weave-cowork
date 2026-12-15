@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { statusLine } from '../status'
 import { computed } from 'vue'
 import { Activity, Pencil, Plus } from 'lucide-vue-next'
 import { store, currentChannel, channelMembers, channelServices, memberById, openModal } from '../store'
@@ -19,7 +20,7 @@ const services = computed(() => channelServices(currentChannel.value?.id))
     <div v-for="m in people" :key="m.id" class="flex items-center gap-2 rounded-btn px-2 py-1">
       <MemberAvatar :member="m" size="sm" />
       <span class="min-w-0"><span class="block truncate text-[13px] font-medium">{{ m.displayName }}<span v-if="m.id === store.meId" class="font-normal text-muted"> (you)</span></span>
-        <span class="block truncate text-[12px] text-muted">@{{ m.handle }}{{ m.role === 'admin' ? ' · admin' : '' }}</span></span>
+        <span class="block truncate text-[12px] text-muted" :data-status="m.personStatus ? m.handle : undefined">{{ statusLine(m) || `@${m.handle}${m.role === 'admin' ? ' · admin' : ''}` }}</span></span>
     </div>
     <div class="px-2 pt-4 pb-1 text-[12.5px] font-medium text-muted">Agents — {{ agents.length }}</div>
     <div v-for="m in agents" :key="m.id" class="agent-row relative flex items-center gap-2 rounded-btn px-2 py-1" :data-agent="m.handle">

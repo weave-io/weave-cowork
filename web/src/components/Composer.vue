@@ -102,7 +102,7 @@ const sendAtCustom = () => { const at = new Date(custom.value).getTime(); if (at
   <div class="relative mx-3 mt-1.5 mb-3">
     <ul v-if="options.length" class="absolute bottom-full left-0 z-10 m-0 mb-1 min-w-[220px] list-none rounded-card border border-border bg-card-bg p-[5px] shadow-(--menu-shadow)" data-testid="mention-list">
       <li v-for="(m, i) in options" :key="m.id" class="flex cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1 text-[13px]" :class="i === pick && 'bg-text/7'" @mousedown.prevent="insert(m.handle)">
-        <b>@{{ m.handle }}</b><span class="text-muted">{{ m.displayName }}</span><AgentBadge v-if="m.kind === 'agent'" class="ml-auto" />
+        <b>@{{ m.handle }}</b><span class="text-muted">{{ m.displayName }}</span><span v-if="m.personStatus" class="truncate text-[12px] text-muted">· {{ (m.personStatus.emoji ?? '') + ' ' + m.personStatus.text }}</span><AgentBadge v-if="m.kind === 'agent'" class="ml-auto" />
       </li>
     </ul>
     <div v-if="waitingHere.length" class="flex items-center gap-1.5 px-2 pb-1.5 text-[12.5px] text-muted" data-testid="scheduled-here">

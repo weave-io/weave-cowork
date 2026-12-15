@@ -1,6 +1,6 @@
 // Agreed with the user on 15 December 2026 ("build it", every recommendation in ideas/everyday-conversation/), built in
 // slices (docs/build/everyday-conversation.md). A diff changes nothing until it is applied; each slice applies its part.
-// Applied so far: reactions (slice 1, contexts/conversation.c4), signals (slice 2, contexts/agents.c4), edits (slice 3), Activity (slice 4), pins and Later (slice 5), direct messages (slices 6 and 7), scheduled messages (slice 8), cowork_remind (slice 9), files (slice 10), forums (slice 11).
+// Applied so far: reactions (slice 1, contexts/conversation.c4), signals (slice 2, contexts/agents.c4), edits (slice 3), Activity (slice 4), pins and Later (slice 5), direct messages (slices 6 and 7), scheduled messages (slice 8), cowork_remind (slice 9), files (slice 10), forums (slice 11), status (slice 12).
 // Its board is docs/architecture/event-model/everyday-conversation.html. Event names below are proposed.
 
 diff everydayConversation 'Everyday conversation: reactions, edits, Later, direct messages, Activity, forums' {
@@ -18,15 +18,8 @@ diff everydayConversation 'Everyday conversation: reactions, edits, Later, direc
   '''
 
   add {
-    extend cowork.identity {
-      status = part 'Status' {
-        #proposed #command
-        description 'Set status, Clear status: StatusSet, StatusCleared in person-{id}'
-      }
-    }
 
 
-    cowork.identity.status -> cowork.events 'StatusSet, StatusCleared'
   }
 
   views {
@@ -66,7 +59,6 @@ views {
     include
       cowork.conversation.reactions,
       cowork.conversation.later.*,
-      cowork.identity.status,
       cowork.conversation.dispatcher.onPost,
       cowork.runners.delivery.sendPrompt
   }

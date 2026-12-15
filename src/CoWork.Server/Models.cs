@@ -8,6 +8,9 @@ namespace CoWork.Server;
 public class MemberRow
 {
     public long Id { get; set; }
+    public string? StatusEmoji { get; set; }
+    public string? StatusText { get; set; }
+    public long? StatusUntil { get; set; }
     public string Kind { get; set; } = "";
     public string Handle { get; set; } = "";
     public string DisplayName { get; set; } = "";
@@ -73,7 +76,7 @@ public static class Q
     /// it is left out here, so no member list, mention, channel or project membership or grant ever sees it.</summary>
     public const string MemberSelect = @"
         SELECT m.id, m.kind, m.handle, m.display_name, m.created_at, m.removed,
-               p.role AS role, a.owner_id, a.about, a.instructions, a.harness_command, a.workspace AS agent_folder, a.runner_host,
+               p.role AS role, p.status_emoji, p.status_text, p.status_until, a.owner_id, a.about, a.instructions, a.harness_command, a.workspace AS agent_folder, a.runner_host,
                (rs.token_hash IS NOT NULL) AS has_token, COALESCE(a.placement,'runner') AS placement, a.image, a.model, a.harness_profile
         FROM (SELECT * FROM members WHERE kind IN ('person','agent')) m LEFT JOIN people p ON p.member_id = m.id LEFT JOIN agents a ON a.member_id = m.id LEFT JOIN runner_secrets rs ON rs.agent_id = m.id";
 
@@ -131,6 +134,8 @@ public static class Q
     {
         id = m.Id, kind = m.Kind, handle = m.Handle, displayName = m.DisplayName, removed = m.Removed,
         role = m.Role, ownerId = m.OwnerId, about = m.About, online,
+        // a person's status (slice 12), while it lasts; an agent's is what CoWork knows about it, worked out on screen
+        personStatus = m.StatusText is { Length: > 0 } && (m.StatusUntil is null || m.StatusUntil > Db.Now()) ? new { emoji = m.StatusEmoji, text = m.StatusText, until = m.StatusUntil } : null,
         harnessCommand = m.HarnessCommand is null ? null : JsonSerializer.Deserialize<string[]>(m.HarnessCommand),
         // a team agent has no machine: one in runner_host came from a runner enrolled for it before that was refused
         agentFolder = m.AgentFolder, runnerHost = m.IsTeamAgent ? null : m.RunnerHost, connected = m.HasToken || m.IsTeamAgent,

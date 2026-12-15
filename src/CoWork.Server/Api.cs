@@ -18,6 +18,8 @@ public record AnswerBody(string? OptionId);
 /// <summary>An edit: the new words, and whether the agents this message was given to get them (on unless false).</summary>
 /// <summary>Who to talk to in a direct or group message (besides the caller).</summary>
 public record DirectBody(long[]? MemberIds, long? ProjectId = null);
+/// <summary>A status: an emoji, a few words, and when it clears (null: when they clear it).</summary>
+public record StatusBody(string? Emoji, string? Text, long? Until);
 public record EditBody(string? Body, bool? TellAgents);
 public record RoleBody(string Role);
 public record AgentEditBody(string? DisplayName, string? About, string? Instructions, string? HarnessCommand, string? AgentFolder, bool? RecordToolOutput = null, string? Image = null, string? Model = null, long? ModelProviderId = null, string? HarnessProfile = null)
@@ -147,6 +149,27 @@ public static partial class Api
         MapScheduled(authed);
         Files.Map(app, authed);
         Forums.Map(authed);
+        // a person's status (slice 12): only their own, in their own stream; everyone sees it while it lasts
+        authed.MapPut("/me/status", async (StatusBody b, HttpContext ctx, Realtime rt, IEventStore store) =>
+        {
+            var me = Me(ctx);
+            var text = (b.Text ?? "").Trim();
+            if (text.Length == 0) return Err(400, "Say what your status is.");
+            if (text.Length > 80) return Err(400, "That's too long (80 characters at most).");
+            var emoji = string.IsNullOrWhiteSpace(b.Emoji) ? null : b.Emoji.Trim();
+            if (emoji is not null && !Reactions.IsEmoji(emoji)) return Err(400, "A status has one emoji.");
+            if (b.Until is { } until && until <= Db.Now()) return Err(400, "Pick a time that hasn't passed.");
+            store.Append([new NewEvent($"person-{me}", "StatusSet", new { emoji, text, until = b.Until }, me)]);
+            await rt.ToAll("bootstrap-changed");
+            return Results.Ok(new { ok = true });
+        });
+        authed.MapDelete("/me/status", async (HttpContext ctx, Realtime rt, IEventStore store) =>
+        {
+            var me = Me(ctx);
+            store.Append([new NewEvent($"person-{me}", "StatusCleared", new { }, me)]);
+            await rt.ToAll("bootstrap-changed");
+            return Results.Ok(new { ok = true });
+        });
         MapThreads(authed);
         MapPeople(authed);
         MapAgents(api, authed);
