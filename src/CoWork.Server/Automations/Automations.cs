@@ -31,8 +31,19 @@ public sealed class AutomationRow
 /// sees them. Saving checks what a run will need: the watched channel is in the project; each agent a step gives work to is enabled in the
 /// project and can see that channel (Give work doesn't check the channel, so this does); and whoever answers is in the project.
 /// </summary>
-public sealed class Automations(Db db, IEventStore store)
+public sealed class Automations(Db db, IEventStore store, ServerSecrets secrets)
 {
+    /// <summary>Where an automation's signing secrets are kept (server_secrets, encrypted): its incoming webhook's, the one it replaced, and the
+    /// one its outgoing webhooks are signed with.</summary>
+    public static string HookSecret(long id) => $"automation_hook_{id}";
+    public static string OldHookSecret(long id) => $"automation_hook_{id}_old";
+    public static string SigningSecret(long id) => $"automation_sign_{id}";
+    public static readonly TimeSpan OldSecretWorks = TimeSpan.FromHours(24);
+
+    /// <summary>The hosts outgoing webhooks may call, as an admin set them (Server settings).</summary>
+    public static IReadOnlyList<string> AllowedHosts(Microsoft.Data.Sqlite.SqliteConnection c) =>
+        System.Text.Json.JsonSerializer.Deserialize<string[]>(c.ExecuteScalar<string?>("SELECT value FROM settings WHERE key='webhook_hosts'") ?? "[]") ?? [];
+
     public const int MaxName = 60, MaxContains = 200, MaxInstruction = 4000, MaxSteps = 10;
     public const string Select = @"SELECT member_id AS Id, project_id, name, version, state, definition, channel_id, made_by, made_at, saved_by, saved_at, runs, drafted_by, drafted_in FROM automations";
 
@@ -44,7 +55,8 @@ public sealed class Automations(Db db, IEventStore store)
     public static IReadOnlyList<AutomationRow> InProject(SqliteConnection c, long projectId) =>
         c.Query<AutomationRow>(Select + " WHERE project_id=@projectId ORDER BY name COLLATE NOCASE, member_id", new { projectId }).ToList();
 
-    public sealed record Outcome(int Status, string? Refused, long? Id = null);
+    /// <param name="Secrets">Signing secrets made by this save, shown once: "incoming" (its webhook's), "outgoing" (its outgoing webhooks').</param>
+    public sealed record Outcome(int Status, string? Refused, long? Id = null, Dictionary<string, string>? Secrets = null);
 
     // ---- Save automation, Turn on, Turn off: leads of the project ----
 
@@ -59,19 +71,71 @@ public sealed class Automations(Db db, IEventStore store)
         var (name, def, error) = Checked(projectId, b);
         if (error is not null) return new(400, error);
         long saved = 0; string? refused = null;
+        // a webhook trigger gets an address and a secret, and outgoing webhooks a signing secret, the first time they're needed; shown once
+        var incoming = StandardWebhooks.NewSecret(); var outgoing = StandardWebhooks.NewSecret();
+        Dictionary<string, string> made = new();
         store.Append(d =>
         {
+            made = new();
             refused = d.Scalar<int>("SELECT COUNT(*) FROM automations WHERE project_id=@projectId AND name=@name COLLATE NOCASE AND member_id IS NOT @id", new { projectId, name, id }) > 0
                 ? $"There's already an automation called {name} in this project." : null;
             if (refused is not null) return [];
             saved = id ?? d.NextId("members");            // its row in members, so what it posts has an author (never a member: see 042_automations.sql)
             var version = (d.Scalar<int?>("SELECT version FROM automations WHERE member_id=@saved", new { saved }) ?? 0) + 1;
+            var hookId = d.Scalar<string?>("SELECT hook_id FROM automations WHERE member_id=@saved", new { saved });
+            if (def!.Trigger.IsWebhook && hookId is null)
+            {
+                hookId = "wh_" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
+                ServerSecrets.Write(d, HookSecret(saved), secrets.Protect(HookSecret(saved), incoming));
+                made["incoming"] = incoming;
+            }
+            if (def.Steps.Any(s => s.Kind == "webhook") && d.Scalar<int>("SELECT COUNT(*) FROM server_secrets WHERE key=@k", new { k = SigningSecret(saved) }) == 0)
+            {
+                ServerSecrets.Write(d, SigningSecret(saved), secrets.Protect(SigningSecret(saved), outgoing));
+                made["outgoing"] = outgoing;
+            }
             return [new NewEvent(Stream(saved), "AutomationSaved", new
             {
-                automationId = saved, projectId, version, name, trigger = def!.Trigger, steps = def.Steps, whoAnswers = def.WhoAnswers, runsAnHour = def.RunsAnHour,
+                automationId = saved, projectId, version, name, trigger = def.Trigger, steps = def.Steps, whoAnswers = def.WhoAnswers, runsAnHour = def.RunsAnHour,
+                hookId = def.Trigger.IsWebhook ? hookId : null,
             }, by)];
         });
-        return refused is not null ? new(409, refused) : new(200, null, saved);
+        return refused is not null ? new(409, refused) : new(200, null, saved, made.Count > 0 ? made : null);
+    }
+
+    /// <summary>New secret: a webhook's signing secret is replaced (shown once); the old one keeps working for 24 hours, so the sender can change
+    /// over. Leads only. WebhookSecretChanged, with until when the old one works.</summary>
+    public Outcome NewSecret(long projectId, long id, long by)
+    {
+        AutomationRow? row;
+        using (var c = db.Open())
+        {
+            if (!Access.CanSeeProject(c, projectId, by)) return new(404, "No such project.");
+            row = Find(c, id);
+            if (row is null || row.ProjectId != projectId) return new(404, "No such automation.");
+            if (!Access.IsLead(c, projectId, by)) return new(403, "Only the project's leads can change automations.");
+            if (!row.Parsed.Trigger.IsWebhook) return new(400, "Only a webhook has a signing secret.");
+        }
+        var fresh = StandardWebhooks.NewSecret();
+        string? current;
+        using (var c = db.Open()) current = secrets.Read(c, HookSecret(id)).Value;
+        store.Append(d =>
+        {
+            if (current is not null) ServerSecrets.Write(d, OldHookSecret(id), secrets.Protect(OldHookSecret(id), current));
+            ServerSecrets.Write(d, HookSecret(id), secrets.Protect(HookSecret(id), fresh));
+            return [new NewEvent(Stream(id), "WebhookSecretChanged", new { automationId = id, oldWorksUntil = Db.Now() + (long)OldSecretWorks.TotalMilliseconds }, by)];
+        });
+        return new(200, null, id, new() { ["incoming"] = fresh });
+    }
+
+    /// <summary>The hosts outgoing webhooks may call: admins set them. WebhookHostsChanged in server-webhooks.</summary>
+    public Outcome SetAllowedHosts(string[]? hosts, long by)
+    {
+        using (var c = db.Open()) if (!Access.IsAdmin(c, by)) return new(403, "Only admins can do that.");
+        var list = (hosts ?? []).Select(h => h.Trim().ToLowerInvariant()).Where(h => h.Length > 0).Distinct().ToArray();
+        if (list.Any(h => h.Contains('/') || h.Contains(' ') || h.Length > 253)) return new(400, "A host is a name like status.lumen.dev (with :port if it isn't the usual one), not an address.");
+        store.Append([new NewEvent("server-webhooks", "WebhookHostsChanged", new { hosts = list }, by)]);
+        return new(200, null);
     }
 
     /// <summary>Draft automation: an agent drafts one for the project of the thread it works in (cowork_draft_automation). The same checks as
@@ -130,9 +194,17 @@ public sealed class Automations(Db db, IEventStore store)
         var name = (b.Name ?? "").Trim();
         if (name.Length == 0) return (null, null, "Give the automation a name, like Triage failed deploys.");
         if (name.Length > MaxName) return (null, null, $"That name is too long ({MaxName} characters at most).");
-        if (b.Trigger is not { } t || t.Kind is not ("post" or "schedule")) return (null, null, "Pick what starts it: a post in a channel, or a schedule.");
+        if (b.Trigger is not { } t || t.Kind is not ("post" or "schedule" or "webhook")) return (null, null, "Pick what starts it: a post in a channel, a schedule or a webhook.");
         var schedule = t.Kind == "schedule";
-        if (t.ChannelId is not { } channelId) return (null, null, schedule ? "Pick the channel its runs start a thread in." : "Pick the channel it watches.");
+        var webhook = t.Kind == "webhook";
+        if (t.ChannelId is not { } channelId) return (null, null, schedule || webhook ? "Pick the channel its runs post in." : "Pick the channel it watches.");
+        Condition[]? where = null; string? groupField = null;
+        if (webhook)
+        {
+            where = (t.Where ?? []).Where(w => !string.IsNullOrWhiteSpace(w.Field)).Select(w => new Condition(w.Field.Trim(), (w.EqualTo ?? "").Trim())).ToArray();
+            if (where.Length > 10 || where.Any(w => w.Field.Length > 100 || w.EqualTo.Length > 200)) return (null, null, "Up to 10 conditions, each a field and a value.");
+            groupField = t.GroupBy == "field" && !string.IsNullOrWhiteSpace(t.GroupField) ? t.GroupField.Trim() : null;
+        }
         int[]? days = null; string? at = null, zone = null;
         if (schedule)
         {
@@ -143,13 +215,13 @@ public sealed class Automations(Db db, IEventStore store)
             zone = string.IsNullOrWhiteSpace(t.TimeZone) ? null : t.TimeZone.Trim();
             if (zone is not null && !TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _)) return (null, null, $"{zone} isn't a time zone this server knows (like Europe/Amsterdam).");
         }
-        var author = schedule ? "anyone" : t.Author?.Kind ?? "anyone";
+        var author = schedule || webhook ? "anyone" : t.Author?.Kind ?? "anyone";
         if (author is not ("anyone" or "person" or "service")) return (null, null, "A post's author is anyone, a person or a service.");
-        if (!schedule && author != "anyone" && t.Author?.Id is null) return (null, null, author == "person" ? "Pick whose posts it watches." : "Pick the service whose posts it watches.");
+        if (!schedule && !webhook && author != "anyone" && t.Author?.Id is null) return (null, null, author == "person" ? "Pick whose posts it watches." : "Pick the service whose posts it watches.");
         var contains = string.IsNullOrWhiteSpace(t.Contains) ? null : t.Contains.Trim();
         if (contains is { Length: > MaxContains }) return (null, null, $"Those words are too long ({MaxContains} characters at most).");
         var groupBy = string.IsNullOrWhiteSpace(t.GroupBy) || t.GroupBy == "none" ? null : t.GroupBy;
-        if (groupBy is not (null or "commit" or "author")) return (null, null, "Posts go to the same thread by their commit or their author.");
+        if (groupBy is not (null or "commit" or "author" or "field")) return (null, null, "Posts go to the same thread by their commit or their author.");
         var window = t.WindowMinutes ?? Trigger.DefaultWindow;
         if (window is < 1 or > 1440) return (null, null, "The window is 1 minute to 24 hours.");
         var runsAnHour = b.RunsAnHour ?? AutomationDefinition.DefaultRunsAnHour;
@@ -190,13 +262,23 @@ public sealed class Automations(Db db, IEventStore store)
                     parsed.Add(new Step("post", null, null, ChannelId: s.ChannelId, Text: s.AnswerOf is null ? text : null, AnswerOf: s.AnswerOf));
                     break;
                 }
-                default: return (null, null, "A step gives work to an agent, asks for approval or posts a message.");
+                case "webhook":
+                {
+                    var url = (s.Url ?? "").Trim();
+                    if (!Uri.TryCreate(url.Replace("{", "%7B").Replace("}", "%7D"), UriKind.Absolute, out var u) || u.Scheme is not ("https" or "http")) return (null, null, "A webhook's address is an https address, like https://status.lumen.dev/hooks/incident.");
+                    if (url.Length > 2000) return (null, null, "That address is too long.");
+                    parsed.Add(new Step("webhook", null, null, Url: url, WhenResolved: s.WhenResolved == true));
+                    break;
+                }
+                default: return (null, null, "A step gives work to an agent, asks for approval, posts a message or sends to a webhook.");
             }
         }
         var who = b.WhoAnswers?.Kind ?? "person";
         if (who is not ("person" or "leads")) return (null, null, "Who answers is a person or the project's leads.");
         if (who == "person" && b.WhoAnswers?.PersonId is null) return (null, null, "Pick who answers its agents' asks.");
-        var def = new AutomationDefinition(schedule
+        var def = new AutomationDefinition(webhook
+                ? new Trigger("webhook", channelId, "anyone", null, null, false, groupField is null ? null : "field", window, Where: where, GroupField: groupField)
+            : schedule
                 ? new Trigger("schedule", channelId, "anyone", null, null, false, null, Trigger.DefaultWindow, days, at, zone)
                 : new Trigger("post", channelId, author, author == "anyone" ? null : t.Author!.Id, contains, t.NotAReply == true, groupBy, window),
             parsed.ToArray(), new WhoAnswers(who, who == "person" ? b.WhoAnswers!.PersonId : null), runsAnHour);
@@ -216,6 +298,12 @@ public sealed class Automations(Db db, IEventStore store)
         if (def.Trigger.Author == "service"
             && c.ExecuteScalar<int>("SELECT COUNT(*) FROM service_channels sc JOIN services s ON s.member_id=sc.service_id WHERE s.removed=0 AND sc.service_id=@s AND sc.channel_id=@ch", new { s = def.Trigger.AuthorId, ch = ch.Id }) == 0)
             return $"That service doesn't post in #{ch.Name}.";
+        var allowed = AllowedHosts(c);
+        foreach (var s in def.Steps.Where(s => s.Kind == "webhook"))
+        {
+            var host = new Uri(s.Url!.Replace("{", "%7B").Replace("}", "%7D")).Authority.ToLowerInvariant();
+            if (!allowed.Contains(host) && !allowed.Contains(host.Split(':')[0])) return $"{host} isn't on the hosts outgoing webhooks may call. An admin adds it in Automations › Allowed hosts.";
+        }
         foreach (var s in def.Steps.Where(s => s.Kind == "post"))
         {
             var to = Q.Channel(c, s.ChannelId!.Value);

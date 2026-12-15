@@ -4,7 +4,7 @@
 // It builds on tasksFromMentions: a run's "Give work" step is that diff's Give work command, sent for the person who answers.
 // Event names below are proposed.
 // Built and applied: services (slice 5, 15 December 2026): ciJob, ciIssuer, cowork.identity.services and their relations are in
-// contexts/identity.c4 now. Slice 3 (schedules, approvals, the Post step and agents' drafts), slice 2's runs, and slice 1 (channel triggers and Give work, 15 December 2026): the Automations context and its parts Automations, the
+// contexts/identity.c4 now. Slice 4 (webhooks in and out), slice 3 (schedules, approvals, the Post step and agents' drafts), slice 2's runs, and slice 1 (channel triggers and Give work, 15 December 2026): the Automations context and its parts Automations, the
 // API, the to-do, Start runs, Runs, Run states and Run steps, the web app's screens, and their relations are in contexts/automations.c4. The
 // flows below still name them.
 
@@ -29,23 +29,8 @@ diff automations 'Automations: work that starts without a mention' {
   '''
 
   add {
-    hookSender = external 'Outside system that sends webhooks' {
-      description 'a monitoring tool, a payment service: POSTs signed messages (Standard Webhooks) to an incoming webhook’s address'
-    }
-    hookReceiver = external 'Outside address an outgoing webhook calls' {
-      description 'a status page, a monitoring tool’s acknowledge route; on the admins’ allowed list of hosts'
-    }
-
     // built and applied: the context and its slice 1 parts (contexts/automations.c4). What's left of each part, and the parts still to build:
     extend cowork.automations {
-      hooksIn = part 'Incoming webhooks' {
-        #proposed #command
-        description 'Receive webhook: checks the Standard Webhooks signature (secret kept encrypted, shown once), the timestamp (5 min) and the webhook-id (seen before: the first answer). WebhookReceived with the payload, or WebhookRefused (no payload kept)'
-      }
-      hooksOut = part 'Outgoing webhooks' {
-        #proposed #automation
-        description 'Send webhook to an allowed host, signed, the same webhook-id on every try; 3 tries over 30 minutes. WebhookSent, WebhookFailed'
-      }
       forms = part 'Forms' {
         #proposed #command
         description 'a lead puts a form in a channel; Fill in form posts the answers as the person (MessagePosted with the form’s answers) and FormFilledIn'
@@ -58,29 +43,17 @@ diff automations 'Automations: work that starts without a mention' {
 
 
     // Screens
-    cowork.automations.automationsApi -> cowork.automations.runs 'Try again'
     cowork.automations.automationsApi -> cowork.automations.replay 'try it on past events'
     cowork.automations.replay -> cowork.events 'reads the last 14 days'
 
     // A trigger fills the to-do; a run starts
-    cowork.events.inlineProjections -> cowork.automations.toDo 'ReactionAdded, ThreadResolved, FormFilledIn, WebhookReceived'
+    cowork.events.inlineProjections -> cowork.automations.toDo 'ReactionAdded, ThreadResolved, FormFilledIn'
     cowork.automations.automationsApi -> cowork.automations.automationList 'Pause'
     cowork.automations.automationList -> cowork.events 'AutomationPaused'
-    cowork.events.inlineProjections -> cowork.automations.runStates 'the webhooks runs wait on'
 
     // Steps are other contexts' commands
-    cowork.automations.runSteps -> cowork.automations.hooksOut 'Send webhook'
-    cowork.automations.runs -> cowork.events 'StepRetried'
 
     // Schedules and webhooks
-    hookSender -[contract]-> cowork.automations.hooksIn 'Incoming webhook (proposed)' {
-      technology 'POST /hooks/{id}, Standard Webhooks (webhook-id, webhook-timestamp, webhook-signature)'
-    }
-    cowork.automations.hooksIn -> cowork.events 'WebhookReceived, WebhookRefused'
-    cowork.automations.hooksOut -[contract]-> hookReceiver 'Outgoing webhook (proposed)' {
-      technology 'POST, Standard Webhooks signature; allowed hosts only'
-    }
-    cowork.automations.hooksOut -> cowork.events 'WebhookSent, WebhookFailed'
     cowork.web.conversationScreens -> cowork.automations.forms 'Fill in form'
     cowork.automations.forms -> cowork.events 'MessagePosted (as the person), FormFilledIn'
 

@@ -11,7 +11,10 @@ public record AutomationBody(string? Name, TriggerBody? Trigger, StepBody[]? Ste
 /// <summary>When: "a post in a channel of the project" (kind "post"), optionally by a given author, whose text contains some words, that isn't a
 /// reply in a thread.</summary>
 public record TriggerBody(string? Kind, long? ChannelId, AuthorBody? Author, string? Contains, bool? NotAReply, string? GroupBy = null, int? WindowMinutes = null,
-    int[]? Days = null, string? At = null, string? TimeZone = null);
+    int[]? Days = null, string? At = null, string? TimeZone = null, Condition[]? Where = null, string? GroupField = null);
+
+/// <summary>A webhook's condition: the payload's <see cref="Field"/> (a dotted path, like alert.severity) equals <see cref="EqualTo"/>.</summary>
+public record Condition(string Field, string EqualTo);
 
 /// <summary>Who wrote the post: anyone, a person (by id) or a service (by id).</summary>
 public record AuthorBody(string? Kind, long? Id);
@@ -20,7 +23,7 @@ public record AuthorBody(string? Kind, long? Id);
 /// answers <see cref="Question"/>, with the two answers' words. "post": post in <see cref="ChannelId"/> fixed <see cref="Text"/> as the automation,
 /// or (<see cref="AnswerOf"/>, a Give work step's number) that agent's last answer as the agent, via the automation.</summary>
 public record StepBody(string? Kind, long? AgentId, string? Instruction, string? Question = null, string? Yes = null, string? No = null,
-    long? ChannelId = null, string? Text = null, int? AnswerOf = null);
+    long? ChannelId = null, string? Text = null, int? AnswerOf = null, string? Url = null, bool? WhenResolved = null);
 
 /// <summary>Who answers its agents' asks: a named person ("person"), or the project's leads ("leads").</summary>
 public record WhoAnswersBody(string? Kind, long? PersonId);
@@ -47,11 +50,22 @@ public sealed record AutomationDefinition(Trigger Trigger, Step[] Steps, WhoAnsw
 /// within <see cref="WindowMinutes"/> of the open run go to its thread.</summary>
 /// A schedule (<see cref="Kind"/> "schedule") is due on <see cref="Days"/> (0 Sunday … 6 Saturday) at <see cref="At"/> ("16:00") in
 /// <see cref="TimeZone"/> (an IANA zone; the server's own when null); its runs start a thread in <see cref="ChannelId"/>.</summary>
+/// A webhook (<see cref="Kind"/> "webhook") is a signed address; a delivery is the work when its payload meets <see cref="Where"/>, and
+/// <see cref="GroupField"/> (with <see cref="GroupBy"/> "field") is the payload value that makes two deliveries the same work. Its runs post in
+/// <see cref="ChannelId"/>.</summary>
 public sealed record Trigger(string Kind, long ChannelId, string Author, long? AuthorId, string? Contains, bool NotAReply, string? GroupBy = null, int WindowMinutes = Trigger.DefaultWindow,
-    int[]? Days = null, string? At = null, string? TimeZone = null)
+    int[]? Days = null, string? At = null, string? TimeZone = null, Condition[]? Where = null, string? GroupField = null)
 {
     public const int DefaultWindow = 30;
     public bool IsSchedule => Kind == "schedule";
+    public bool IsWebhook => Kind == "webhook";
+
+    /// <summary>Whether a webhook's payload meets its conditions.</summary>
+    public bool Accepts(System.Text.Json.JsonElement payload) =>
+        (Where ?? []).All(c => Payload.Value(payload, c.Field) is { } v && string.Equals(v, c.EqualTo, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A webhook delivery's grouping key: the value of its grouping field, or null.</summary>
+    public string? KeyOf(System.Text.Json.JsonElement payload) => GroupBy == "field" && GroupField is { } f ? Payload.Value(payload, f) : null;
 
     /// <summary>The schedule's time zone: its own, or the server's.</summary>
     public TimeZoneInfo Zone() => TimeZone is { } id && TimeZoneInfo.TryFindSystemTimeZoneById(id, out var z) ? z : TimeZoneInfo.Local;
@@ -92,7 +106,7 @@ public sealed record Trigger(string Kind, long ChannelId, string Author, long? A
     /// would have started a run, and didn't).</summary>
     public bool Fits(long channelId, long? threadId, string body, long? authorId, string? authorKind)
     {
-        if (IsSchedule || channelId != ChannelId) return false;
+        if (Kind != "post" || channelId != ChannelId) return false;
         if (NotAReply && threadId is not null) return false;
         if (Author != "anyone" && (authorId != AuthorId || authorKind != Author)) return false;
         return string.IsNullOrEmpty(Contains) || body.Contains(Contains, StringComparison.OrdinalIgnoreCase);
@@ -114,7 +128,42 @@ public sealed record Trigger(string Kind, long ChannelId, string Author, long? A
 /// <see cref="Yes"/> or <see cref="No"/>); "post" in <see cref="ChannelId"/>: <see cref="Text"/>, or the answer of the agent of Give work step
 /// <see cref="AnswerOf"/>.</summary>
 public sealed record Step(string Kind, long? AgentId, string? Instruction, string? Question = null, string? Yes = null, string? No = null,
-    long? ChannelId = null, string? Text = null, int? AnswerOf = null);
+    long? ChannelId = null, string? Text = null, int? AnswerOf = null, string? Url = null, bool WhenResolved = false);
+
+/// <summary>A webhook's payload, read by dotted paths (alert.name, checks.0.status), as text.</summary>
+public static class Payload
+{
+    public static string? Value(System.Text.Json.JsonElement e, string path)
+    {
+        foreach (var part in path.Split('.'))
+        {
+            if (e.ValueKind == System.Text.Json.JsonValueKind.Object && e.TryGetProperty(part, out var next)) e = next;
+            else if (e.ValueKind == System.Text.Json.JsonValueKind.Array && int.TryParse(part, out var i) && i >= 0 && i < e.GetArrayLength()) e = e[i];
+            else return null;
+        }
+        return e.ValueKind switch
+        {
+            System.Text.Json.JsonValueKind.String => e.GetString(),
+            System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Undefined => null,
+            System.Text.Json.JsonValueKind.Object or System.Text.Json.JsonValueKind.Array => e.GetRawText(),
+            _ => e.GetRawText(),
+        };
+    }
+
+    /// <summary>The payload's fields as dotted paths with their values (to the depth a person picks one from), for the builder's sample.</summary>
+    public static List<(string Path, string Value)> Fields(System.Text.Json.JsonElement e, string prefix = "", int depth = 0)
+    {
+        var list = new List<(string, string)>();
+        if (e.ValueKind != System.Text.Json.JsonValueKind.Object || depth > 4) return list;
+        foreach (var p in e.EnumerateObject())
+        {
+            var path = prefix + p.Name;
+            if (p.Value.ValueKind == System.Text.Json.JsonValueKind.Object) list.AddRange(Fields(p.Value, path + ".", depth + 1));
+            else list.Add((path, Value(e, p.Name) ?? "null"));
+        }
+        return list;
+    }
+}
 
 /// <summary>"person" (<see cref="PersonId"/>) or "leads".</summary>
 public sealed record WhoAnswers(string Kind, long? PersonId);

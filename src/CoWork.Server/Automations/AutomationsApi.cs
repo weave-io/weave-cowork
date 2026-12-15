@@ -54,6 +54,56 @@ public static class AutomationsApi
             if (run is null) return Err(404, "No such run (runs are kept 90 days).");
             return Results.Ok(new { automation = new { id = a.Id, name = a.Name, state = a.State }, canManage = Access.IsLead(c, projectId, me), run = RunView(c, run), events = RunEvents(c, store, run) });
         });
+        // Receive webhook: an outside system posts a signed message (no sign-in: the signature is the proof)
+        app.MapPost(Hooks.Route, async (string hookId, HttpContext ctx, Hooks hooks) =>
+        {
+            if (ctx.Request.ContentLength > Hooks.MaxBody) return Err(413, "That's too big (256 KB at most).");
+            using var reader = new StreamReader(ctx.Request.Body);
+            var body = await reader.ReadToEndAsync();
+            if (body.Length > Hooks.MaxBody) return Err(413, "That's too big (256 KB at most).");
+            var h = ctx.Request.Headers;
+            var done = hooks.Receive(hookId, h["webhook-id"].FirstOrDefault(), h["webhook-timestamp"].FirstOrDefault(), h["webhook-signature"].FirstOrDefault(), body);
+            return done.Status == 200 ? Results.Ok(new { ok = true, message = done.Message }) : Err(done.Status, done.Message);
+        }).AllowAnonymous();
+        // a webhook's deliveries (the latest 50) and the fields of the latest one's payload, for the builder; a new signing secret (leads)
+        g.MapGet("/{id:long}/deliveries", (long projectId, long id, HttpContext ctx, Db db) =>
+        {
+            using var c = db.Open();
+            if (!Access.CanSeeProject(c, projectId, Me(ctx)) || Automations.Find(c, id) is not { } a || a.ProjectId != projectId) return Err(404, "No such automation.");
+            var rows = c.Query<(long Position, string? WebhookId, long At, string State, bool Matched, string? Reason, string? Payload)>(
+                "SELECT position, webhook_id, at, state, matched, reason, payload FROM automation_deliveries WHERE automation_id=@id ORDER BY position DESC LIMIT 50", new { id }).ToList();
+            var sample = rows.FirstOrDefault(r => r.Payload is not null).Payload is { } p ? Payload.Fields(JsonDocument.Parse(p).RootElement).Select(f => new { path = f.Path, value = f.Value.Length > 120 ? f.Value[..120] + "…" : f.Value }).ToList() : null;
+            var hookId = c.ExecuteScalar<string?>("SELECT hook_id FROM automations WHERE member_id=@id", new { id });
+            return Results.Ok(new
+            {
+                address = hookId is null ? null : $"{ctx.Request.Scheme}://{ctx.Request.Host}/hooks/{hookId}",
+                deliveries = rows.Select(r => new { at = r.At, webhookId = r.WebhookId, state = r.State, matched = r.Matched, reason = r.Reason,
+                    key = r.Payload is null ? null : a.Parsed.Trigger.KeyOf(JsonDocument.Parse(r.Payload).RootElement) }),
+                sample,
+            });
+        });
+        g.MapPost("/{id:long}/secret", (long projectId, long id, HttpContext ctx, Automations automations, Realtime rt) =>
+        {
+            var done = automations.NewSecret(projectId, id, Me(ctx));
+            return done.Refused is not null ? Err(done.Status, done.Refused) : Results.Ok(new { id = done.Id, secrets = done.Secrets });
+        });
+        // Try again: a failed step of a run, sent once more (leads)
+        g.MapPost("/{id:long}/runs/{n:long}/steps/{k:long}/again", (long projectId, long id, long n, long k, HttpContext ctx, AutomationRuns runs) =>
+        {
+            var done = runs.TryAgain(projectId, id, n, k, Me(ctx));
+            return done.Refused is not null ? Err(done.Status, done.Refused) : Results.Ok(new { ok = true });
+        });
+        // the hosts outgoing webhooks may call: everyone reads, admins set
+        app.MapGet("/api/automations/allowed-hosts", (HttpContext ctx, Db db) =>
+        {
+            using var c = db.Open();
+            return Results.Ok(new { hosts = Automations.AllowedHosts(c), canManage = Access.IsAdmin(c, Me(ctx)) });
+        }).RequireAuthorization();
+        app.MapPut("/api/automations/allowed-hosts", (AllowedHostsBody b, HttpContext ctx, Automations automations) =>
+        {
+            var done = automations.SetAllowedHosts(b.Hosts, Me(ctx));
+            return done.Refused is not null ? Err(done.Status, done.Refused) : Results.Ok(new { ok = true });
+        }).RequireAuthorization();
         // Answer approval: who answers for the run says yes or no on the card
         app.MapPost("/api/approvals/{postId:long}/answer", (long postId, ApprovalAnswer b, HttpContext ctx, AutomationRuns runs) =>
         {
@@ -72,7 +122,7 @@ public static class AutomationsApi
         var done = command(Me(ctx));
         if (done.Refused is not null) return Err(done.Status, done.Refused);
         await rt.ToAll("bootstrap-changed");             // its name as an author, the channel it watches and the project's list change for everyone
-        return Results.Ok(new { id = done.Id });
+        return Results.Ok(new { id = done.Id, secrets = done.Secrets });          // a signing secret this save made: shown once
     }
 
     static List<string> Leads(SqliteConnection c, long projectId) =>
@@ -94,13 +144,14 @@ public static class AutomationsApi
                 kind = def.Trigger.Kind, channelId = def.Trigger.ChannelId, channel = Q.Channel(c, def.Trigger.ChannelId)?.Name,
                 author = new { kind = def.Trigger.Author, id = def.Trigger.AuthorId, name = Name(c, def.Trigger.AuthorId) },
                 contains = def.Trigger.Contains, notAReply = def.Trigger.NotAReply, groupBy = def.Trigger.GroupBy, windowMinutes = def.Trigger.WindowMinutes,
-                days = def.Trigger.Days, at = def.Trigger.At, timeZone = def.Trigger.TimeZone,
+                days = def.Trigger.Days, at = def.Trigger.At, timeZone = def.Trigger.TimeZone, where = def.Trigger.Where, groupField = def.Trigger.GroupField,
             },
             runsAnHour = def.RunsAnHour,
             steps = def.Steps.Select(s => new
             {
                 kind = s.Kind, agentId = s.AgentId, agent = s.AgentId is null ? null : c.ExecuteScalar<string?>("SELECT handle FROM members WHERE id=@a", new { a = s.AgentId }), instruction = s.Instruction,
                 question = s.Question, yes = s.Yes, no = s.No, channelId = s.ChannelId, channel = s.ChannelId is { } ch ? Q.Channel(c, ch)?.Name : null, text = s.Text, answerOf = s.AnswerOf,
+                url = s.Url, whenResolved = s.WhenResolved,
             }),
             whoAnswers = new { kind = def.WhoAnswers.Kind, personId = def.WhoAnswers.PersonId, name = Name(c, def.WhoAnswers.PersonId) },
             madeBy = a.MadeBy, madeByName = Name(c, a.MadeBy), savedAt = a.SavedAt,
@@ -122,8 +173,12 @@ public static class AutomationsApi
     static object RunView(SqliteConnection c, RunRow r)
     {
         var post = r.PostId is { } p ? c.QueryFirstOrDefault<PostRow>("SELECT * FROM posts WHERE id=@p AND deleted=0", new { p }) : null;
+        // what started it: a post, its schedule's time or a delivery to its webhook (the event its first event says it was caused by)
+        var cause = r.PostId is not null ? "post" : c.ExecuteScalar<string?>("SELECT c.type FROM events s JOIN events c ON c.position=s.causation WHERE s.stream_id=@stream AND s.version=1",
+            new { stream = AutomationRuns.Stream(r.AutomationId, r.N) }) switch { "ScheduleDue" => "schedule", "WebhookReceived" => "webhook", _ => "post" };
         return new
         {
+            cause,
             n = r.N, version = r.Version, state = r.State, postId = r.PostId, threadId = r.ThreadId, forId = r.ForId, forName = Name(c, r.ForId), answers = r.Answers,
             startedAt = r.StartedAt, endedAt = r.EndedAt, why = r.Why, key = r.Key, joined = r.Joined,
             trigger = post is null ? null : new
@@ -148,9 +203,6 @@ public static class AutomationsApi
             string kind = "event", name = e.Type, detail = "";
             switch (e.Type)
             {
-                case "RunStarted" when e.LongOrNull("postId") is null:
-                    detail = $"by ScheduleDue in automation-{run.AutomationId}";
-                    break;
                 case "RunStarted" or "RunGrouped" or "RunSkipped":
                     var cause = e.Causation is { } pos ? c.QueryFirstOrDefault<(string Type, string StreamId)>("SELECT type, stream_id FROM events WHERE position=@pos", new { pos }) : default;
                     detail = string.Join(" · ", new[]
@@ -163,6 +215,15 @@ public static class AutomationsApi
                     break;
                 case "StepSent" when e.Str("kind") == "approval":
                     kind = "command"; name = "Ask for approval"; detail = $"of {Name(c, run.ForId) ?? "who answers"}";
+                    break;
+                case "StepSent" when e.Str("kind") == "webhook":
+                    kind = "command"; name = "Send webhook"; detail = $"{e.Str("url")} · webhook-id {e.Str("webhookId")}";
+                    break;
+                case "WebhookSent" or "WebhookFailed":
+                    detail = $"try {e.LongOrNull("number") ?? e.LongOrNull("try")} · {(e.LongOrNull("status") is { } st ? st.ToString() : e.Str("error"))}";
+                    break;
+                case "StepRetried":
+                    kind = "command"; name = "Try again"; detail = $"by {Name(c, e.ActorId)} · step {e.LongOrNull("k")}";
                     break;
                 case "StepSent" when e.Str("kind") == "post":
                     kind = "command"; name = "Post";
@@ -189,7 +250,7 @@ public static class AutomationsApi
                 case "StepFailed": detail = $"step {e.LongOrNull("k")} · {e.Str("reason")}"; break;
                 case "RunFailed": detail = $"step {e.LongOrNull("k")}"; break;
             }
-            list.Add(new { at = e.OccurredAt, kind, name, detail, position = e.Position });
+            list.Add(new { at = e.OccurredAt, kind, name, detail, position = e.Position, k = e.LongOrNull("k") });
         }
         return list;
     }
@@ -236,3 +297,6 @@ public static class AutomationsApi
 
 /// <summary>An answer to an approval's card: "yes" or "no".</summary>
 public record ApprovalAnswer(string? Answer);
+
+/// <summary>The hosts outgoing webhooks may call.</summary>
+public record AllowedHostsBody(string[]? Hosts);

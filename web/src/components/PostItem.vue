@@ -248,8 +248,8 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
   <div v-else-if="automation && grouped" class="my-1.5 ml-[54px] mr-2 max-w-[640px]" :data-post="post.id" data-testid="automation-grouped">
     <div class="automation-line">
       <MessagesSquare :size="14" class="shrink-0 text-accent-text" aria-hidden="true" />
-      <span class="min-w-0">{{ groupedBy }} posted again at {{ formatTime(grouped.at) }}, and it was <b class="font-medium text-text">added to this thread</b>:
-        {{ grouped.key?.startsWith('author:') ? 'the same author' : `the same commit ${grouped.key ?? ''}` }} within {{ grouped.window }} min ·
+      <span class="min-w-0">{{ grouped.postId == null ? `${automation.name} got another delivery` : `${groupedBy} posted again` }} at {{ formatTime(grouped.at) }}, and it was <b class="font-medium text-text">added to this thread</b>:
+        {{ grouped.postId == null ? `the same ${(grouped as any).field ?? 'key'} ${grouped.key ?? ''}` : grouped.key?.startsWith('author:') ? 'the same author' : `the same commit ${grouped.key ?? ''}` }} within {{ grouped.window }} min ·
         <RouterLink :to="`${automationRoute}/runs/${automation.n}`" class="text-accent-text hover:underline">run {{ automation.n }}, grouped</RouterLink></span>
     </div>
   </div>

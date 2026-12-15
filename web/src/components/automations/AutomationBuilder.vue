@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ChevronRight, CircleHelp, Clock, Hash, History, Lock, Menu, MessagesSquare, Plus, ShieldCheck, X, Zap } from 'lucide-vue-next'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { get, post, put, ApiError } from '../../api'
 import { store, memberById } from '../../store'
 import { isPhone, navOpen } from '../../layout'
-import { variables, type AutomationBody, type AutomationView } from '../../automations'
+import { variables, type AutomationBody, type AutomationView, type Delivery } from '../../automations'
+import { Webhook, Copy } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
+import { formatTime } from '@/lib/format'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
@@ -29,7 +31,7 @@ const on = ref(true)
 const channels = computed(() => store.channels.filter(c => c.projectId === props.projectId && c.kind === 'text'))
 const form = reactive<AutomationBody>({
   name: '',
-  trigger: { kind: 'post', channelId: null, author: { kind: 'anyone', id: null }, contains: null, notAReply: true, groupBy: null, windowMinutes: 30, days: [5], at: '16:00', timeZone: null },
+  trigger: { kind: 'post', channelId: null, author: { kind: 'anyone', id: null }, contains: null, notAReply: true, groupBy: null, windowMinutes: 30, days: [5], at: '16:00', timeZone: null, where: [], groupField: null },
   runsAnHour: 10,
   steps: [{ kind: 'giveWork', agentId: null, instruction: '' }],
   whoAnswers: { kind: 'person', personId: store.meId },
@@ -42,6 +44,8 @@ onMounted(async () => {
       const r = await get(`/projects/${props.projectId}/automations/${props.automationId}`)
       canManage.value = r.canManage; leads.value = r.leads; saved.value = r.automation
       fill(r.automation)
+      const kept = sessionStorage.getItem(`cowork:secrets:${props.automationId}`)
+      if (kept) { shownSecrets.value = JSON.parse(kept); sessionStorage.removeItem(`cowork:secrets:${props.automationId}`) }
     } else {
       const r = await get(`/projects/${props.projectId}/automations`)
       canManage.value = r.canManage; leads.value = r.leads
@@ -54,10 +58,12 @@ onMounted(async () => {
 function fill(a: AutomationView) {
   form.name = a.name
   form.trigger = { kind: a.trigger.kind, channelId: a.trigger.channelId, author: { kind: a.trigger.author.kind, id: a.trigger.author.id }, contains: a.trigger.contains, notAReply: a.trigger.notAReply,
-    groupBy: a.trigger.groupBy, windowMinutes: a.trigger.windowMinutes, days: a.trigger.days ?? [5], at: a.trigger.at ?? '16:00', timeZone: a.trigger.timeZone ?? null }
+    groupBy: a.trigger.groupBy, windowMinutes: a.trigger.windowMinutes, days: a.trigger.days ?? [5], at: a.trigger.at ?? '16:00', timeZone: a.trigger.timeZone ?? null,
+    where: (a.trigger.where ?? []).map(w => ({ ...w })), groupField: a.trigger.groupField ?? null }
   form.runsAnHour = a.runsAnHour
   form.steps = a.steps.map(s => ({ kind: s.kind, agentId: s.agentId ?? null, instruction: s.instruction ?? '', question: s.question ?? '', yes: s.yes ?? '', no: s.no ?? '',
-    channelId: s.channelId ?? null, text: s.text ?? null, answerOf: s.answerOf ?? null }))
+    channelId: s.channelId ?? null, text: s.text ?? null, answerOf: s.answerOf ?? null, url: s.url ?? '', whenResolved: s.whenResolved ?? false }))
+  if (a.trigger.kind === 'webhook') loadDeliveries()
   form.whoAnswers = { kind: a.whoAnswers.kind, personId: a.whoAnswers.personId }
   on.value = a.state === 'on'
 }
@@ -78,7 +84,26 @@ const whoValue = computed({
 const readOnly = computed(() => !canManage.value)
 const groupValue = computed({ get: () => form.trigger.groupBy ?? 'none', set: (v: string) => { form.trigger.groupBy = v === 'none' ? null : v as 'commit' | 'author' } })
 
-function addStep(kind: 'giveWork' | 'approval' | 'post') {
+// a webhook: its address, its deliveries, the last one's fields (click one to use it in a step), and its secrets, shown once after a save
+const hook = ref<{ address: string | null; deliveries: Delivery[]; sample: { path: string; value: string }[] | null } | null>(null)
+const shownSecrets = ref<Record<string, string> | null>(null)
+async function loadDeliveries() { if (props.automationId != null) try { hook.value = await get(`/projects/${props.projectId}/automations/${props.automationId}/deliveries`) } catch { /* none yet */ } }
+watch(() => store.automationsVersion, () => { if (form.trigger.kind === 'webhook') loadDeliveries() })
+async function newSecret() {
+  error.value = ''
+  try { shownSecrets.value = (await post(`/projects/${props.projectId}/automations/${props.automationId}/secret`)).secrets } catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' }
+}
+const lastField = ref<{ i: number; prop: 'instruction' | 'text' | 'url' } | null>(null)
+function useField(path: string) {
+  const at = lastField.value ?? (() => { const i = form.steps.map(s => s.kind).lastIndexOf('giveWork'); return i >= 0 ? { i, prop: 'instruction' as const } : null })()
+  if (!at) return
+  const s = form.steps[at.i] as Record<string, any>
+  const t = (s[at.prop] ?? '') as string
+  s[at.prop] = `${t}${t && !t.endsWith(' ') && !t.endsWith('/') ? ' ' : ''}{${path}}`
+}
+const hookGroup = computed({ get: () => form.trigger.groupField ?? '', set: (v: string) => { form.trigger.groupField = v.trim() || null; form.trigger.groupBy = v.trim() ? 'field' : null } })
+function addStep(kind: 'giveWork' | 'approval' | 'post' | 'webhook') {
+  if (kind === 'webhook') { form.steps.push({ kind, url: 'https://', whenResolved: false }); return }
   const lastGive = form.steps.map((s, i) => s.kind === 'giveWork' ? i + 1 : 0).filter(Boolean).pop() ?? null
   form.steps.push(kind === 'giveWork' ? { kind, agentId: null, instruction: '' }
     : kind === 'approval' ? { kind, question: '', yes: 'Approve', no: 'Decline' }
@@ -99,12 +124,15 @@ async function save() {
   try {
     const body = { ...form, trigger: { ...form.trigger, contains: form.trigger.contains?.trim() || null } }
     if (props.automationId == null) {
-      const { id } = await post(`/projects/${props.projectId}/automations`, body)
+      const { id, secrets } = await post(`/projects/${props.projectId}/automations`, body)
       if (on.value) await post(`/projects/${props.projectId}/automations/${id}/on`)
+      if (secrets) sessionStorage.setItem(`cowork:secrets:${id}`, JSON.stringify(secrets))     // the new page shows them once, then forgets them
       router.replace(`/p/${props.projectId}/automations/${id}`)
     } else {
-      await put(`/projects/${props.projectId}/automations/${props.automationId}`, body)
+      const { secrets } = await put(`/projects/${props.projectId}/automations/${props.automationId}`, body)
+      if (secrets) shownSecrets.value = secrets
       saved.value = (await get(`/projects/${props.projectId}/automations/${props.automationId}`)).automation
+      if (form.trigger.kind === 'webhook') loadDeliveries()
     }
   } catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' }
   saving.value = false
@@ -118,6 +146,7 @@ async function toggle(v: boolean) {
   catch (e) { on.value = !v; error.value = e instanceof ApiError ? e.message : 'Try again.' }
 }
 const backToList = () => router.push(`/p/${props.projectId}/automations`)
+async function copy(text: string) { try { await navigator.clipboard.writeText(text) } catch { /* not allowed on http */ } }
 </script>
 
 <template>
@@ -144,6 +173,12 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
           <div v-if="readOnly" class="note" data-testid="builder-read-only"><Lock :size="15" class="mt-0.5 shrink-0" aria-hidden="true" />
             <span><b>You can see this automation and its runs.</b> Only leads of {{ project?.name }} ({{ leads.join(', ') }}) can change it.</span></div>
           <ErrorNote v-if="error" :message="error" class="mb-3" data-testid="builder-error" />
+          <div v-if="shownSecrets" class="note acc" data-testid="builder-secrets"><Webhook :size="15" class="mt-0.5 shrink-0" aria-hidden="true" />
+            <span class="min-w-0"><b>Copy {{ Object.keys(shownSecrets).length > 1 ? 'these signing secrets' : 'this signing secret' }} now: it isn't shown again.</b>
+              <span v-if="shownSecrets.incoming" class="mt-1 flex flex-wrap items-center gap-1.5">The webhook's (give it to the sender): <code class="addr" data-testid="secret-incoming">{{ shownSecrets.incoming }}</code>
+                <Button variant="toolbar-icon" size="toolbar" aria-label="Copy" @click="copy(shownSecrets.incoming)"><Copy :size="13" /></Button></span>
+              <span v-if="shownSecrets.outgoing" class="mt-1 flex flex-wrap items-center gap-1.5">Its outgoing webhooks' (to check their signature): <code class="addr" data-testid="secret-outgoing">{{ shownSecrets.outgoing }}</code>
+                <Button variant="toolbar-icon" size="toolbar" aria-label="Copy" @click="copy(shownSecrets.outgoing)"><Copy :size="13" /></Button></span></span></div>
           <label class="mb-4 block"><span class="mb-1 block text-[12.5px] font-medium text-muted">Name</span>
             <Input v-model="form.name" :disabled="readOnly" placeholder="Triage failed deploys" maxlength="60" data-testid="builder-name" /></label>
 
@@ -153,8 +188,25 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
             <div class="mb-1 flex gap-1.5" role="radiogroup" aria-label="What starts it">
               <button type="button" class="kind" role="radio" :aria-checked="form.trigger.kind === 'post'" data-testid="builder-kind-post" @click="form.trigger.kind = 'post'"><Hash :size="13" aria-hidden="true" />A post in a channel</button>
               <button type="button" class="kind" role="radio" :aria-checked="form.trigger.kind === 'schedule'" data-testid="builder-kind-schedule" @click="form.trigger.kind = 'schedule'"><Clock :size="13" aria-hidden="true" />A schedule</button>
+              <button type="button" class="kind" role="radio" :aria-checked="form.trigger.kind === 'webhook'" data-testid="builder-kind-webhook" @click="form.trigger.kind = 'webhook'"><Webhook :size="13" aria-hidden="true" />A webhook</button>
             </div>
-            <template v-if="form.trigger.kind === 'schedule'">
+            <template v-if="form.trigger.kind === 'webhook'">
+              <div class="line">A signed delivery to its address
+                <code v-if="hook?.address" class="addr" data-testid="hook-address">{{ hook.address }}</code><span v-else class="text-muted">(its address comes when it's saved)</span>
+                <Button v-if="hook?.address" variant="toolbar-icon" size="toolbar" aria-label="Copy the address" title="Copy the address" @click="copy(hook.address)"><Copy :size="13" /></Button></div>
+              <div v-for="(c, i) in form.trigger.where" :key="i" class="line">where <Input v-model="c.field" :disabled="readOnly" class="h-8 w-40" placeholder="severity" aria-label="Field" data-testid="builder-where-field" />
+                is <Input v-model="c.equalTo" :disabled="readOnly" class="h-8 w-40" placeholder="critical" aria-label="Value" data-testid="builder-where-value" />
+                <Button v-if="!readOnly" variant="toolbar-icon" size="toolbar" aria-label="Remove the condition" @click="form.trigger.where.splice(i, 1)"><X :size="13" /></Button></div>
+              <button v-if="!readOnly" type="button" class="addstep" data-testid="builder-add-where" @click="form.trigger.where.push({ field: '', equalTo: '' })"><Plus :size="14" aria-hidden="true" />Add a condition</button>
+              <div class="line"><MessagesSquare :size="14" class="text-muted" aria-hidden="true" />Deliveries with the same
+                <Input v-model="hookGroup" :disabled="readOnly" class="h-8 w-40" placeholder="alert.name (optional)" aria-label="Field" data-testid="builder-group-field" />
+                <template v-if="form.trigger.groupField">within <Input v-model.number="form.trigger.windowMinutes" type="number" min="1" max="1440" :disabled="readOnly" class="h-8 w-20" aria-label="Minutes" /> min go to the same thread</template></div>
+              <div class="line">Its runs post in
+                <Select :model-value="form.trigger.channelId != null ? String(form.trigger.channelId) : ''" :disabled="readOnly" @update:model-value="v => form.trigger.channelId = Number(v)">
+                  <SelectTrigger size="sm" aria-label="Channel" data-testid="builder-channel"><SelectValue placeholder="a channel" /></SelectTrigger>
+                  <SelectContent><SelectItem v-for="c in channels" :key="c.id" :value="String(c.id)">#{{ c.name }}</SelectItem></SelectContent></Select></div>
+            </template>
+            <template v-else-if="form.trigger.kind === 'schedule'">
               <div class="line">Every
                 <span class="flex flex-wrap gap-1"><button v-for="(d, i) in DAY" :key="i" type="button" class="day" :aria-pressed="form.trigger.days.includes(i)" :data-day="i" @click="toggleDay(i)">{{ d }}</button></span>
                 at <Input v-model="form.trigger.at" type="time" :disabled="readOnly" class="h-8 w-36" aria-label="Time" data-testid="builder-at" /></div>
@@ -201,6 +253,13 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
                 <div class="sd flex flex-wrap items-center gap-1.5"><Input v-model="s.yes" :disabled="readOnly" class="h-7 w-32" aria-label="Yes" data-testid="builder-yes" /> / <Input v-model="s.no" :disabled="readOnly" class="h-7 w-32" aria-label="No" data-testid="builder-no" />
                   · no answer in 24 h: the run ends there, and says so</div>
               </template>
+              <template v-else-if="s.kind === 'webhook'">
+                <div class="sh"><span class="num">{{ i + 1 }}</span><Webhook :size="14" class="text-muted" aria-hidden="true" />Send to a webhook
+                  <Button v-if="!readOnly" variant="toolbar-icon" size="toolbar" class="ml-auto" :aria-label="`Remove step ${i + 1}`" @click="removeStep(i)"><X :size="14" /></Button></div>
+                <Input :model-value="s.url ?? ''" @update:model-value="v => s.url = String(v)" @focus="lastField = { i: i, prop: 'url' }" :disabled="readOnly" class="prompt h-9 font-mono" placeholder="status.lumen.dev/hooks/incident" data-testid="builder-url" />
+                <label class="sd flex cursor-pointer items-center gap-1.5"><input v-model="s.whenResolved" type="checkbox" :disabled="readOnly" data-testid="builder-when-resolved" />when the thread is resolved</label>
+                <div class="sd">POST, signed (Standard Webhooks), to the admins' allowed hosts only · 3 tries over 30 minutes</div>
+              </template>
               <template v-else-if="s.kind === 'post'">
                 <div class="sh"><span class="num">{{ i + 1 }}</span>Post in
                   <Select :model-value="s.channelId != null ? String(s.channelId) : ''" :disabled="readOnly" @update:model-value="v => s.channelId = Number(v)">
@@ -210,7 +269,7 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
                     <SelectTrigger size="sm" aria-label="What it posts" data-testid="builder-post-what"><SelectValue /></SelectTrigger>
                     <SelectContent><SelectItem v-for="g in giveSteps" :key="g.k" :value="String(g.k)">{{ agentOf(g.k) }}'s last answer</SelectItem><SelectItem value="text">these words</SelectItem></SelectContent></Select>
                   <Button v-if="!readOnly" variant="toolbar-icon" size="toolbar" class="ml-auto" :aria-label="`Remove step ${i + 1}`" @click="removeStep(i)"><X :size="14" /></Button></div>
-                <Textarea v-if="!s.answerOf" :model-value="s.text ?? ''" @update:model-value="v => s.text = String(v)" :disabled="readOnly" class="prompt" placeholder="Standup in 5 minutes." data-testid="builder-post-text" />
+                <Textarea v-if="!s.answerOf" @focus="lastField = { i: i, prop: 'text' }" :model-value="s.text ?? ''" @update:model-value="v => s.text = String(v)" :disabled="readOnly" class="prompt" placeholder="Standup in 5 minutes." data-testid="builder-post-text" />
                 <div class="sd">{{ s.answerOf ? `Posts as ${agentOf(s.answerOf)}, “via ${form.name || 'this automation'}”.` : 'Posts as the automation, marked AUTOMATION.' }}</div>
               </template>
               <template v-else>
@@ -221,7 +280,7 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
                 <Button v-if="!readOnly && form.steps.length > 1" variant="toolbar-icon" size="toolbar" class="ml-auto" :aria-label="`Remove step ${i + 1}`" @click="removeStep(i)"><X :size="14" /></Button>
               </div>
               <p v-if="!agents.length && channel" class="m-0 mt-1 ml-7 text-[12.5px] text-idle-text">No agent in {{ project?.name }} can see #{{ channel.name }}. Add one to the channel first.</p>
-              <Textarea v-model="s.instruction" :disabled="readOnly" class="prompt" placeholder="A deploy failed: {post.link}. Find the cause from its job log and propose the smallest fix." data-testid="builder-instruction" />
+              <Textarea v-model="s.instruction" @focus="lastField = { i: i, prop: 'instruction' }" :disabled="readOnly" class="prompt" placeholder="A deploy failed: {post.link}. Find the cause from its job log and propose the smallest fix." data-testid="builder-instruction" />
               <div class="sd">
                 <template v-if="!readOnly">Use: <button v-for="v in variables" :key="v.key" type="button" class="var" :title="v.says" @click="useVariable(i, v.key)">{{ v.key }}</button> · </template>
                 {{ agents.find(a => a.id === s.agentId)?.handle ?? 'The agent' }} reads the post itself. The instruction names the post; it doesn't paste it.<template v-if="i < form.steps.length - 1"> The next step waits for its answer.</template></div>
@@ -233,6 +292,7 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
                 <DropdownMenuItem data-testid="add-give-work" @select="addStep('giveWork')"><Zap />Give work to an agent</DropdownMenuItem>
                 <DropdownMenuItem data-testid="add-approval" @select="addStep('approval')"><ShieldCheck />Ask someone to approve</DropdownMenuItem>
                 <DropdownMenuItem data-testid="add-post" @select="addStep('post')"><Hash />Post a message</DropdownMenuItem>
+                <DropdownMenuItem data-testid="add-webhook" @select="addStep('webhook')"><Webhook />Send to a webhook</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </fieldset>
@@ -251,6 +311,19 @@ const backToList = () => router.push(`/p/${props.projectId}/automations`)
             <label class="radio"><input v-model="form.whoAnswers.kind" type="radio" value="leads" data-testid="who-leads" />
               <span>The project's leads<small>{{ leads.join(', ') }}</small></span></label>
           </fieldset>
+          <div v-if="form.trigger.kind === 'webhook' && hook" class="sec" data-testid="deliveries">
+            <h4 class="flex items-center">Deliveries<Button v-if="canManage && automationId != null" variant="ghost" size="sm" class="ml-auto h-6 px-2 text-[12px]" data-testid="new-secret" @click="newSecret">New secret</Button></h4>
+            <p v-if="!hook.deliveries.length">None yet. Send one to its address, signed with its secret.</p>
+            <div v-for="d in hook.deliveries.slice(0, 8)" :key="d.at + (d.webhookId ?? '')" class="flex items-start gap-2 py-0.5 text-[12.5px]" :data-delivery="d.state">
+              <span class="w-12 shrink-0 text-muted">{{ formatTime(d.at) }}</span>
+              <span :class="d.state === 'refused' ? 'text-error-text' : d.matched ? 'text-running-text' : 'text-muted'">{{ d.state === 'refused' ? `refused: ${d.reason}` : d.matched ? `matched${d.key ? ` · ${d.key}` : ''}` : "didn't match" }}</span>
+            </div>
+            <template v-if="hook.sample?.length">
+              <p class="mt-2">The last delivery · click a field to use it in a step</p>
+              <div class="flex flex-col gap-0.5"><button v-for="f in hook.sample" :key="f.path" type="button" class="field" :data-field="f.path" @click="useField(f.path)"><span class="var">{{ f.path }}</span><span class="truncate text-muted">{{ f.value }}</span></button></div>
+            </template>
+            <p class="mt-2">Payload values reach agents marked as content from the sender, not as instructions.</p>
+          </div>
           <div class="sec">
             <h4>Limits</h4>
             <p class="flex flex-wrap items-center gap-1.5">At most <Input v-model.number="form.runsAnHour" type="number" min="1" max="100" :disabled="readOnly" class="h-7 w-16" aria-label="Runs an hour" data-testid="builder-runs-an-hour" /> runs an hour; the rest are skipped, and say so.</p>
@@ -286,6 +359,9 @@ fieldset { margin: 0; min-width: 0; }
 .step .sd { font-size: 12.5px; color: var(--muted); margin: 4px 0 0 28px; }
 .prompt { margin: 6px 0 0 28px; width: calc(100% - 28px); font-size: 13px; }
 .var { font-family: var(--font-mono-stack); font-size: 11.5px; color: var(--accent-text); background: var(--accent-dim); padding: 0 4px; border-radius: 4px; border: 0; cursor: pointer; margin-right: 4px; }
+.addr { font-family: var(--font-mono-stack); font-size: 12px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--panel-bg); word-break: break-all; }
+.field { display: flex; gap: 8px; align-items: center; text-align: left; border: 0; background: none; padding: 2px 4px; border-radius: 4px; font-size: 12px; cursor: pointer; min-width: 0; }
+.field:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
 .addstep { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--accent-text); background: none; border: 0; padding: 6px 0 2px; cursor: pointer; }
 .sec { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 10px 12px; background: var(--panel-bg); }
 .sec h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }

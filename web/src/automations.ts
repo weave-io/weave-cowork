@@ -28,11 +28,13 @@ export interface AutomationView {
   /** a schedule's next due time */
   nextDue?: number | null
   trigger: {
-    kind: 'post' | 'schedule'; channelId: number; channel: string | null
+    kind: 'post' | 'schedule' | 'webhook'; channelId: number; channel: string | null
     author: { kind: 'anyone' | 'person' | 'service'; id: number | null; name: string | null }
     contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | null; windowMinutes: number
     /** a schedule: its days (0 Sunday … 6 Saturday), its time ("16:00") and its time zone (null: the server's) */
     days?: number[] | null; at?: string | null; timeZone?: string | null
+    /** a webhook: the payload's conditions, and the field that makes two deliveries the same work */
+    where?: { field: string; equalTo: string }[] | null; groupField?: string | null
   }
   runsAnHour: number
   steps: StepView[]
@@ -44,16 +46,18 @@ export interface AutomationView {
 /** A step as the list and the builder read it: Give work (an agent, an instruction), an approval (a question, its answers' words) or a post
  *  (a channel, and fixed text or the answer of an earlier Give work step's agent). */
 export interface StepView {
-  kind: 'giveWork' | 'approval' | 'post'; agentId?: number | null; agent?: string | null; instruction?: string | null
+  kind: 'giveWork' | 'approval' | 'post' | 'webhook'; agentId?: number | null; agent?: string | null; instruction?: string | null
   question?: string | null; yes?: string | null; no?: string | null; channelId?: number | null; channel?: string | null; text?: string | null; answerOf?: number | null
+  url?: string | null; whenResolved?: boolean | null
 }
 /** What the builder sends: Save automation. */
 export interface AutomationBody {
   name: string
-  trigger: { kind: 'post' | 'schedule'; channelId: number | null; author: { kind: 'anyone' | 'person' | 'service'; id: number | null }; contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | null; windowMinutes: number
-    days: number[]; at: string; timeZone: string | null }
+  trigger: { kind: 'post' | 'schedule' | 'webhook'; channelId: number | null; author: { kind: 'anyone' | 'person' | 'service'; id: number | null }; contains: string | null; notAReply: boolean; groupBy: 'commit' | 'author' | 'field' | null; windowMinutes: number
+    days: number[]; at: string; timeZone: string | null; where: { field: string; equalTo: string }[]; groupField: string | null }
   runsAnHour: number
-  steps: { kind: 'giveWork' | 'approval' | 'post'; agentId?: number | null; instruction?: string; question?: string; yes?: string; no?: string; channelId?: number | null; text?: string | null; answerOf?: number | null }[]
+  steps: { kind: 'giveWork' | 'approval' | 'post' | 'webhook'; agentId?: number | null; instruction?: string; question?: string; yes?: string; no?: string; channelId?: number | null; text?: string | null; answerOf?: number | null
+    url?: string; whenResolved?: boolean }[]
   whoAnswers: { kind: 'person' | 'leads'; personId: number | null }
 }
 
@@ -77,6 +81,7 @@ export function scheduleLine(days: number[], at: string): string {
 export function whenLine(a: Pick<AutomationView, 'trigger'>): string {
   const t = a.trigger
   if (t.kind === 'schedule') { const s = scheduleLine(t.days ?? [], t.at ?? ''); return s[0].toUpperCase() + s.slice(1) }
+  if (t.kind === 'webhook') return `When its webhook gets a delivery${(t.where ?? []).length ? ` with ${(t.where ?? []).map(w => `${w.field} “${w.equalTo}”`).join(' and ')}` : ''}`
   const who = t.author.kind === 'anyone' ? 'someone' : t.author.name ?? (t.author.kind === 'service' ? 'a service' : 'someone')
   const verb = t.notAReply ? 'posts' : 'posts or replies'
   return `When ${who} ${verb} in #${t.channel ?? 'a channel'}${t.contains ? ` and it says “${t.contains}”` : ''}`
@@ -91,11 +96,17 @@ export function thenLine(a: Pick<AutomationView, 'steps'>, approver = 'who answe
   }
   const parts = a.steps.map(s => s.kind === 'giveWork' ? `give the work to ${s.agent ?? 'an agent'}`
     : s.kind === 'approval' ? `${approver} approves`
+    : s.kind === 'webhook' ? `${s.whenResolved ? 'when the thread is resolved, ' : ''}send to ${hostOf(s.url ?? '')}`
     : s.answerOf ? `post ${a.steps[s.answerOf - 1]?.agent ?? 'the agent'}'s answer in #${s.channel ?? 'a channel'}` : `post in #${s.channel ?? 'a channel'}`)
   return `then ${parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`}`
 }
 
 /** The automation in one sentence, as its project's list reads it. */
+/** The host an address goes to, as the allowed list names it ("status.lumen.dev", with ":port" when it has one). */
+export function hostOf(url: string): string {
+  try { return new URL(url.replace(/[{}]/g, '')).host } catch { return url }
+}
+
 export const sentence = (a: Pick<AutomationView, 'trigger' | 'steps'> & { whoAnswers?: { name: string | null } }) => `${whenLine(a)}, ${thenLine(a, a.whoAnswers?.name ?? 'who answers')}.`
 
 /** Whom a run's asks go to, said short: "Rosa", or "the leads" when the automation names them (or the person it named has left). */
@@ -126,13 +137,17 @@ export function runLine(m: { name: string; n: number; forName: string | null; an
 /** A run as the Runs screen and the run page read it. */
 export interface RunView {
   n: number; version: number; state: 'running' | 'finished' | 'failed' | 'grouped' | 'skipped'
+  /** what started it: a post, its schedule's time, or a delivery to its webhook */
+  cause?: 'post' | 'schedule' | 'webhook'
   postId: number | null; threadId: number | null; forId: number | null; forName: string | null; answers: 'person' | 'leads'
   startedAt: number; endedAt: number | null; why: string | null; key: string | null; joined: number | null
   trigger: { authorId: number; author: string | null; channelId: number; channel: string | null; excerpt: string | null; threadTitle: string | null } | null
-  steps: { k: number; kind: 'giveWork'; state: 'sent' | 'done' | 'failed'; agentId: number | null; agent: string | null; why: string | null; at: number }[]
+  steps: { k: number; kind: 'giveWork' | 'approval' | 'post' | 'webhook'; state: 'sent' | 'waiting' | 'answered' | 'done' | 'failed'; agentId: number | null; agent: string | null; why: string | null; at: number }[]
 }
 /** One line of a run's stream on the run page: a command a step sent, or an event. */
-export interface RunEvent { at: number; kind: 'command' | 'event'; name: string; detail: string; position: number }
+export interface RunEvent { at: number; kind: 'command' | 'event'; name: string; detail: string; position: number; k?: number | null }
+/** A webhook's delivery as the builder lists it: when, whether it matched its conditions, or why it was refused. */
+export interface Delivery { at: number; webhookId: string | null; state: 'received' | 'refused'; matched: boolean; reason: string | null; key: string | null }
 
 /** A run's state as its pill says it. */
 export const runPill = (s: RunView['state']) => ({ running: 'running', finished: 'done', failed: 'failed', grouped: 'grouped', skipped: 'skipped' }[s])

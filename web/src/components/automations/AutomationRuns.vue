@@ -58,7 +58,7 @@ const when = (at: number) => { const d = new Date(at), today = new Date().toDate
             <button v-if="row.kind === 'run'" type="button" class="rrow" :data-run="row.run.n" :data-state="row.run.state" @click="open(row.run.n)">
               <span class="num">#{{ row.run.n }}</span>
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-[13.5px] text-text">{{ row.run.trigger?.author ?? 'A post' }} · {{ row.run.trigger?.excerpt ?? 'deleted' }}</span>
+                <span class="block truncate text-[13.5px] text-text">{{ row.run.cause === 'schedule' ? 'Its schedule' : row.run.cause === 'webhook' ? `A delivery to its webhook${row.run.key ? ` · ${row.run.key}` : ''}` : `${row.run.trigger?.author ?? 'A post'} · ${row.run.trigger?.excerpt ?? 'deleted'}` }}</span>
                 <span class="block truncate text-[12.5px]" :class="row.run.state === 'failed' ? 'text-error-text' : 'text-muted'" data-testid="run-outcome">{{ runOutcome(row.run) }}</span>
               </span>
               <span class="shrink-0 text-right"><span class="pill" :class="row.run.state" data-testid="run-state">{{ runPill(row.run.state) }}</span><span class="block text-[12px] text-muted">{{ when(row.run.startedAt) }}</span></span>
