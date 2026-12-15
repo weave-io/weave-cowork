@@ -104,7 +104,7 @@ public class SandboxStartTests
 
         var (thread, _) = await w.Ask(w.Rosa, "@researcher what does src/tax.ts do?");
 
-        Assert.Equal(new[] { "ThreadStarted", "AgentJoinedThread", "MessageDelivered", "SandboxRequested", "SandboxPlaced" },
+        Assert.Equal(new[] { "ThreadStarted", "AgentJoinedThread", "SandboxRequested", "SandboxPlaced" },
             w.App.Sql().Query<string>("SELECT type FROM events WHERE stream_id=@s ORDER BY position", new { s = $"thread-{thread}" }));
     }
 

@@ -23,7 +23,7 @@ public class RunnerPositionRebuildTests
         await w.Reviewer.NextDelivery();
         await w.Rosa.Post(w.Channel, "@reviewer and the tests?", root);
         using var c = w.App.Sql();
-        var waiting = c.ExecuteScalar<long>("SELECT MAX(position) FROM events WHERE type='MessageDelivered' AND json_extract(data,'$.agentId')=@id", new { id = w.Reviewer.AgentId });
+        var waiting = c.ExecuteScalar<long>("SELECT MAX(position) FROM events WHERE type='TaskTookReply' AND json_extract(data,'$.agentId')=@id", new { id = w.Reviewer.AgentId });
         return new AReplyWaitingForABusyRunner(w, waiting);
     }
 

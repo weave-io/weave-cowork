@@ -43,13 +43,17 @@ model {
           #command
           description 'Tasks.GiveWork(): may this agent take this work, for this person? A runner, then its grant in the project. TaskAccepted (once while the task is open), or WorkRefused with why: owner, members, runner'
         }
+        takeReply = part 'Take reply' {
+          #command
+          description "Tasks.TakeReply(): does the task take this post as a prompt? Its grant, and for an agent's reply, under 3 agent turns in a row without a person. TaskTookReply (points at the post, no copy of its text), or ReplyNotTaken: owner, members, runner, turns"
+        }
         taskProcess = part 'Task state machine' {
           #automation
-          description 'Tasks.Start(): an accepted task asks Conversation to open the thread and add the agent (inline, in the same append)'
+          description 'Tasks.Start(): an accepted task asks Conversation to open the thread and add the agent, and takes the post that gave it the work as its first prompt (inline, in the same append)'
         }
         taskStates = part 'Task states' {
           #projection
-          description 'TaskStates.cs: accepted, refused, working, waiting on an ask, done (offered never outlives the append). A thread from before tasks is read as accepted tasks'
+          description 'TaskStates.cs: accepted, refused, working, waiting on an ask, done (offered never outlives the append), and agent turns in a row per thread. A thread from before tasks is read as accepted tasks'
         }
       }
       grantsView = part 'Who it takes work from' {
@@ -83,6 +87,10 @@ model {
   cowork.agents.tasks.giveWork -> cowork.events 'TaskAccepted, WorkRefused'
   cowork.events.inlineProjections -> cowork.agents.tasks.taskStates 'task streams, turns, asks, ThreadResolved'
   cowork.agents.tasks.taskProcess -> cowork.agents.tasks.taskStates 'accepted, no thread yet'
+  cowork.agents.tasks.taskProcess -> cowork.agents.tasks.takeReply 'the post that gave the work is the first prompt'
+  cowork.agents.tasks.takeReply -> cowork.agents.grantsView 'takes work from this person?'
+  cowork.agents.tasks.takeReply -> cowork.agents.tasks.taskStates 'agent turns in a row'
+  cowork.agents.tasks.takeReply -> cowork.events 'TaskTookReply, ReplyNotTaken'
   cowork.agents.tasks.taskProcess -[contract]-> cowork.conversation.threadCommands 'Open thread, Add to thread' {
     technology 'ThreadCommands.OpenThread(root, startedBy), AddToThread(thread, agent)'
   }

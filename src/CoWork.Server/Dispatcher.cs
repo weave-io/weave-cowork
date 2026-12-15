@@ -80,10 +80,6 @@ public sealed class Dispatcher
         $">{text.Replace("</cowork-message", "&lt;/cowork-message")}</cowork-message>";
     private static string Esc(string s) => s.Replace("&", "&amp;").Replace("\"", "&quot;").Replace("<", "&lt;");
 
-    /// <summary>Whether the agent takes a reply from this person in this channel (the grant, through Agents' <see cref="Tasks.Refusal"/>). A reply
-    /// from someone it doesn't take work from isn't passed on.</summary>
-    private static bool TakesReplyFrom(IDecisionContext ctx, ChannelRow channel, MemberRow agent, long? personId) => Tasks.Refusal(ctx, agent, channel.ProjectId, personId) is null;
-
     /// <summary>The mention policy's answer for an agent that isn't in the channel: why it can't be reached, "project" (it isn't in the channel's
     /// project) or "channel", and the short reply the event keeps.</summary>
     private static (string Reason, string Reply) Unreachable(IDecisionContext ctx, ChannelRow channel, MemberRow agent)
@@ -97,25 +93,68 @@ public sealed class Dispatcher
     }
 
     /// <summary>
-    /// The mention policy (Conversation): each agent a post or an agent's reply mentions. In the channel: Give work (Agents decides). Not in it:
-    /// MentionUnreachable, for whoever asked. Returns the agents that took the work, at most <paramref name="room"/>.
+    /// The mention policy (Conversation): each agent a post or an agent's reply mentions. In the channel: Give work (Agents decides; a new task
+    /// takes the post as its first prompt), and Take reply for a task it already had. Not in it: MentionUnreachable, for whoever asked. A person's
+    /// reply in a thread also goes to each of the thread's agents, as Take reply. Returns the agents that took the work, and those whose task took
+    /// the post as a prompt (their runners have something to send).
     /// </summary>
-    private static List<MemberRow> MentionPolicy(IDecisionContext ctx, Batch batch, ChannelRow channel, long root, long postId, IReadOnlyCollection<string> mentions, long authorId,
-        long? behalf, WorkCause cause, int? causeIdx, List<(MemberRow Agent, string Reason, string Reply)> unreachable, int? room = null)
+    /// <param name="byAgent">The agent whose reply this is (its turn <paramref name="saidIn"/>), or null for a person's post.</param>
+    private static (List<MemberRow> Took, List<long> Prompted) MentionPolicy(IDecisionContext ctx, Batch batch, ChannelRow channel, long root, long postId,
+        IReadOnlyCollection<string> mentions, long authorId, long? behalf, WorkCause cause, int? causeIdx, List<(MemberRow Agent, string Reason, string Reply)> unreachable,
+        bool toTheThread, long? byAgent = null, string? saidIn = null)
     {
         var took = new List<MemberRow>();
-        if (mentions.Count == 0) return took;
+        var asked = new List<long>();
+        var reply = (long agent) => Tasks.TakeReply(ctx, batch, new TakeReply(agent, root, postId, channel.ProjectId, behalf ?? 0, cause, byAgent, saidIn), causeIdx);
         var audience = ctx.Query<long>("SELECT member_id FROM channel_audience WHERE channel_id=@ch", new { ch = channel.Id }).ToHashSet();
-        foreach (var a in ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.kind='agent' AND m.removed=0 ORDER BY m.id")
-                     .Where(a => a.Id != authorId && mentions.Contains(a.Handle.ToLowerInvariant())))
+        if (mentions.Count > 0)
+            foreach (var a in ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.kind='agent' AND m.removed=0 ORDER BY m.id")
+                         .Where(a => a.Id != authorId && mentions.Contains(a.Handle.ToLowerInvariant())))
+            {
+                asked.Add(a.Id);
+                if (!audience.Contains(a.Id)) { var (reason, text) = Unreachable(ctx, channel, a); unreachable.Add((a, reason, text)); continue; }
+                var given = Tasks.GiveWork(ctx, batch, new GiveWork(a.Id, postId, root, channel.Id, channel.ProjectId, behalf ?? 0, cause), causeIdx, askedBy: byAgent, askedInTurn: saidIn);
+                if (!given.Accepted) continue;
+                took.Add(a);
+                reply(a.Id);         // a task it already had takes the post as a reply (a new one already took it as its first prompt)
+            }
+        if (toTheThread)
+            foreach (var a in ctx.Query<long>(@"SELECT ta.agent_id FROM thread_agents ta JOIN members m ON m.id=ta.agent_id WHERE ta.thread_id=@root AND m.removed=0 ORDER BY ta.agent_id", new { root }))
+                if (a != authorId && !asked.Contains(a) && audience.Contains(a)) reply(a);
+        var prompted = took.Select(a => a.Id).Concat(toTheThread ? ctx.Query<long>("SELECT agent_id FROM thread_agents WHERE thread_id=@root", new { root }) : Array.Empty<long>())
+            .Distinct().Where(a => batch.Knows($"{Tasks.Stream(root, a)} took {postId}")).ToList();
+        return (took, prompted);
+    }
+
+    /// <summary>
+    /// Give work from somewhere other than a mention (an automation): <paramref name="agentId"/> is given the work post <paramref name="postId"/> asks
+    /// for (any post: a person's, a service's, an automation's), for <paramref name="forPerson"/>, who answers its asks, because of
+    /// <paramref name="cause"/>. The same Give work the mention policy sends: an accepted task opens the post's thread with the agent in it, and the
+    /// post is its prompt. It doesn't check that the agent is in the post's channel (the sender decides that). Answered by
+    /// <see cref="WorkGiven"/>: refused with <see cref="WorkRefusal"/> (owner, members, runner: recorded as WorkRefused in the task's stream, so the
+    /// person sees a private line; no agent or no post: nothing recorded).
+    /// </summary>
+    public async Task<WorkGiven> GiveWork(long postId, long agentId, long forPerson, WorkCause cause)
+    {
+        var given = new WorkGiven(agentId, 0, WorkRefusal.NoPost);
+        await _lock.WaitAsync();
+        try
         {
-            if (took.Count >= room) break;          // as many as may still take work (agent turns in a row)
-            if (!audience.Contains(a.Id)) { var (reason, reply) = Unreachable(ctx, channel, a); unreachable.Add((a, reason, reply)); continue; }
-            var given = Tasks.GiveWork(ctx, batch, new GiveWork(a.Id, postId, root, channel.Id, channel.ProjectId, behalf ?? 0, cause), causeIdx,
-                askedBy: authorId == behalf ? null : authorId);
-            if (given.Accepted) took.Add(a);
+            _store.Append(ctx =>
+            {
+                var batch = new Batch();
+                var post = ctx.Query<PostRow>("SELECT * FROM posts WHERE id=@postId AND deleted=0", new { postId }).FirstOrDefault();
+                if (post is null) { given = new WorkGiven(agentId, 0, WorkRefusal.NoPost); return batch.Events; }
+                var project = ctx.Scalar<long?>("SELECT project_id FROM channels WHERE id=@c", new { c = post.ChannelId });
+                var root = post.ThreadId ?? post.Id;
+                given = Tasks.GiveWork(ctx, batch, new GiveWork(agentId, postId, root, post.ChannelId, project, forPerson, cause));
+                if (given.Accepted) Tasks.TakeReply(ctx, batch, new TakeReply(agentId, root, postId, project, forPerson, cause));
+                return batch.Events;
+            });
         }
-        return took;
+        finally { _lock.Release(); }
+        if (given.Accepted) await Pump(agentId);
+        return given;
     }
 
     // ---- people → agents ---------------------------------------------------
@@ -157,28 +196,11 @@ public sealed class Dispatcher
                     ThreadCommands.OpenThread(ctx, batch, root, channelId, authorId);
                 var causeIdx = batch.Add(new NewEvent(threadId is null ? $"channel-{channelId}" : $"thread-{root}", "MessagePosted", posted, authorId));
 
-                // the mention policy: each mentioned agent in the channel is given the work (an accepted task opens the thread and joins it)
+                // the mention policy: each mentioned agent in the channel is given the work (an accepted task opens the thread and joins it); a reply
+                // goes to the thread's agents whose tasks take it
                 var unreachable = new List<(MemberRow Agent, string Reason, string Reply)>();
-                var took = MentionPolicy(ctx, batch, channel, root, postId, mentions, authorId, authorId, new WorkCause(), causeIdx, unreachable);
-
-                // a reply goes to the thread's agents that take work from its author (only a mention of one gets told why not)
-                var targets = new Dictionary<long, MemberRow>();
-                if (threadId is not null)
-                    foreach (var a in ctx.Query<MemberRow>(Q.MemberSelect + @" JOIN thread_agents ta ON ta.agent_id = m.id AND ta.thread_id=@root
-                        WHERE m.removed=0 AND m.id IN (SELECT member_id FROM channel_audience WHERE channel_id=@channelId)", new { root, channelId }))
-                        if (TakesReplyFrom(ctx, channel, a, authorId)) targets[a.Id] = a;
-                foreach (var a in took) targets[a.Id] = a;
-                targets.Remove(author.Id);
-
-                foreach (var a in targets.Values)
-                {
-                    batch.Add(new NewEvent($"thread-{root}", "MessageDelivered", new
-                    {
-                        agentId = a.Id, postId, chained = false,
-                        text = Wrap(author.Handle, author.DisplayName, a.OwnerId == author.Id, channel.Name, root, body, quote),
-                    }, null, authorId, NewTurn(), CausedByIndex: causeIdx));
-                    toPump.Add(a.Id);
-                }
+                var (took, prompted) = MentionPolicy(ctx, batch, channel, root, postId, mentions, authorId, authorId, new WorkCause(), causeIdx, unreachable, toTheThread: threadId is not null);
+                toPump.AddRange(prompted);
 
                 // each agent a mention gave the work to says it took it with 👀 on the post, instead of an "on it" (everyday conversation, slice 1)
                 foreach (var a in took.Where(a => a.Id != author.Id))
@@ -244,16 +266,10 @@ public sealed class Dispatcher
                 {
                     batch.Posts[p.Id] = body;
                     var unreachable = new List<(MemberRow Agent, string Reason, string Reply)>();
-                    foreach (var a in MentionPolicy(ctx, batch, channel, root, p.Id, added, authorId, authorId, new WorkCause(), edited, unreachable))
-                    {
-                        batch.Add(new NewEvent($"thread-{root}", "MessageDelivered", new
-                        {
-                            agentId = a.Id, postId = p.Id, chained = false,
-                            text = Wrap(author.Handle, author.DisplayName, a.OwnerId == author.Id, channel.Name, root, body),
-                        }, null, authorId, NewTurn(), CausedByIndex: edited));
+                    var (took, prompted) = MentionPolicy(ctx, batch, channel, root, p.Id, added, authorId, authorId, new WorkCause(), edited, unreachable, toTheThread: false);
+                    toPump.AddRange(prompted);
+                    foreach (var a in took)
                         batch.Add(new NewEvent(Q.StreamOf(p), "ReactionAdded", new { postId = p.Id, channelId = channel.Id, threadId = p.ThreadId, emoji = Reactions.TookIt }, a.Id, authorId, CausedByIndex: edited));
-                        toPump.Add(a.Id);
-                    }
                     foreach (var (a, reason, reply) in unreachable)
                         batch.Add(new NewEvent($"thread-{root}", "MentionUnreachable", new
                         {
@@ -268,10 +284,10 @@ public sealed class Dispatcher
         return error;
     }
 
-    /// <summary>The agents a post was given to as a prompt (a stored MessageDelivered of it).</summary>
+    /// <summary>The agents a post was given to as a prompt: a task took it (TaskTookReply), or a stored MessageDelivered of it.</summary>
     private static IEnumerable<long> AgentsGiven(IDecisionContext ctx, long root, long postId) =>
-        ctx.Query<long>("SELECT DISTINCT json_extract(data,'$.agentId') FROM events WHERE stream_id=@s AND type='MessageDelivered' AND json_extract(data,'$.postId')=@postId",
-            new { s = $"thread-{root}", postId });
+        ctx.Query<long>(@"SELECT DISTINCT json_extract(data,'$.agentId') FROM events WHERE json_extract(data,'$.postId')=@postId
+            AND ((stream_id=@s AND type='MessageDelivered') OR (type='TaskTookReply' AND json_extract(data,'$.threadId')=@root))", new { s = $"thread-{root}", root, postId });
 
     /// <summary>Sends each agent's next queued delivery per thread, if the runner is connected and that thread's agent is idle.</summary>
     public async Task Pump(long agentId)
@@ -304,13 +320,17 @@ public sealed class Dispatcher
                     if (to is null) { if (agent.IsTeamAgent) needSandbox.Add((r.ThreadId, r.Behalf)); continue; }      // a team agent's thread with no sandbox connected: ask for one
                     var turn = r.Turn ?? NewTurn();
                     var host = agent.IsTeamAgent ? ctx.Scalar<string?>("SELECT p.name FROM sandboxes s JOIN pools p ON p.id=s.pool_id WHERE s.thread_id=@t AND s.agent_id=@agentId", new { t = r.ThreadId, agentId }) : agent.RunnerHost;
-                    evs.Add(new NewEvent($"thread-{r.ThreadId}", "TurnStarted", new { agentId, deliveryId = r.Position, host }, agentId, r.Behalf, turn, r.Position));
+                    // Send prompt: the reply wrapped with who's speaking, and TurnStarted records exactly what the agent was sent
+                    var (prompt, about) = PromptOf(ctx, r, agent);
+                    evs.Add(new NewEvent($"thread-{r.ThreadId}", "TurnStarted", about.Length > 1
+                        ? new { agentId, deliveryId = r.Position, host, prompt, postIds = about }
+                        : new { agentId, deliveryId = r.Position, host, prompt, postId = about.FirstOrDefault() }, agentId, r.Behalf, turn, r.Position));
                     var (project, where) = WorkspaceOf(ctx, r.ThreadId, agent, forPool: agent.IsTeamAgent);
                     var setup = agent.IsTeamAgent && project is { } sp ? ctx.Scalar<string?>("SELECT setup_command FROM projects WHERE id=@sp", new { sp }) : null;
                     // a team agent's outside tools: each tool connection its project has, through the tool gateway (Connections)
                     var tools = agent.IsTeamAgent && project is { } tp ? ToolGateway.ServersFor(ctx, tp, _kinds) : null;
                     sends.Add((r, turn, new DeliverMessage(r.Position, r.ThreadId, agentId, agent.Handle, agent.Instructions ?? "",
-                        JsonSerializer.Deserialize<string[]>(agent.HarnessCommand!)!, agent.AgentFolder ?? "", r.Text, record, project, where, string.IsNullOrWhiteSpace(setup) ? null : setup, tools), to));
+                        JsonSerializer.Deserialize<string[]>(agent.HarnessCommand!)!, agent.AgentFolder ?? "", prompt, record, project, where, string.IsNullOrWhiteSpace(setup) ? null : setup, tools), to));
                 }
                 return evs;
             });
@@ -331,6 +351,36 @@ public sealed class Dispatcher
         }
         finally { _lock.Release(); }
         foreach (var (thread, behalf) in pendingSandboxes) await _sandboxes.Ensure(thread, agentId, behalf);
+    }
+
+    /// <summary>The prompt a waiting reply becomes, and the posts it is about: the text stored with a MessageDelivered, or else the post a task took
+    /// (a person's, wrapped with its author, and the artifact or canvas it quotes) or everything an agent said in its turn, wrapped with that agent.
+    /// Read when it's sent, so an edit or a redaction before then is what the agent sees.</summary>
+    private static (string Text, long[] PostIds) PromptOf(IDecisionContext ctx, Deliveries.Row r, MemberRow agent)
+    {
+        if (r.Text is { } stored) return (stored, r.PostId is { } p ? new[] { p } : Array.Empty<long>());
+        var channel = ctx.Scalar<string>("SELECT c.name FROM channels c JOIN threads t ON t.channel_id=c.id WHERE t.root_id=@t", new { t = r.ThreadId }) ?? "";
+        if (r.ByAgent is { } by)
+        {
+            var speaker = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@by", new { by }).First();
+            var said = ctx.Query<(long Id, string Body)>(@"SELECT p.id, p.body FROM posts p WHERE p.thread_id=@t AND p.author_id=@by AND p.kind='text'
+                AND p.id IN (SELECT json_extract(data,'$.postId') FROM events WHERE stream_id=@s AND type='AgentReplied' AND correlation=@turn) ORDER BY p.id",
+                new { t = r.ThreadId, by, s = $"thread-{r.ThreadId}", turn = r.SaidIn }).ToList();
+            return (Wrap(speaker.Handle, speaker.DisplayName, false, channel, r.ThreadId, string.Concat(said.Select(x => x.Body))), said.Select(x => x.Id).ToArray());
+        }
+        var post = ctx.Query<PostRow>("SELECT * FROM posts WHERE id=@id", new { id = r.PostId }).First();
+        // its author may be a person, an agent or a service (a CI job's post an automation gave work on): a service has a row in members only
+        var author = ctx.Query<(string Handle, string DisplayName)>("SELECT handle, display_name FROM members WHERE id=@a", new { a = post.AuthorId }).First();
+        return (Wrap(author.Handle, author.DisplayName, agent.OwnerId == post.AuthorId, channel, r.ThreadId, post.Body, QuoteOf(post.Meta)), new[] { post.Id });
+    }
+
+    /// <summary>The artifact or canvas a post quotes (a reply written under the canvas), from its meta.</summary>
+    private static Quote? QuoteOf(string? meta)
+    {
+        if (meta is null || JsonNode.Parse(meta)?["quote"] is not JsonObject q) return null;
+        return (long?)q["canvasId"] is { } canvas
+            ? new Quote(null, (int?)q["version"] ?? 0, (string?)q["title"] ?? "", null, canvas, (string?)q["kind"])
+            : new Quote((long?)q["artifactId"], (int?)q["version"] ?? 0, (string?)q["title"] ?? "", (string?)q["path"]);
     }
 
     /// <summary>Where a thread works: outside a project, the agent's own folder (null, null); inside one, the project's first workspace this agent
@@ -710,7 +760,7 @@ public sealed class Dispatcher
                     said = st.Said.ToString();
                     Retire(st); _turns.TryRemove(new KeyValuePair<(long, long), TurnState>((e.ThreadId, agentId), st));
                 }
-                await RouteAgentMentions(e.ThreadId, agentId, st.ChannelId, said, st.Behalf, endedAt);
+                await RouteAgentMentions(e.ThreadId, agentId, st.ChannelId, said, st.Behalf, endedAt, st.Turn);
                 await Pump(agentId);
                 break;
         }
@@ -738,8 +788,9 @@ public sealed class Dispatcher
     }
 
     /// <summary>An agent that @mentions another agent in a thread goes through the mention policy, on behalf of whoever its turn was for: an agent in
-    /// the channel is given the work, up to 3 agent turns in a row without a person (AGENTS.md rule 6).</summary>
-    private async Task RouteAgentMentions(long threadId, long agentId, long channelId, string said, long? behalf, long cause)
+    /// the channel is given the work, and its task takes what the agent said in turn <paramref name="turn"/> while there have been fewer than 3
+    /// agent turns in a row without a person (AGENTS.md rule 6, decided by Take reply).</summary>
+    private async Task RouteAgentMentions(long threadId, long agentId, long channelId, string said, long? behalf, long cause, string turn)
     {
         if (string.IsNullOrWhiteSpace(said) || !Mentions(said).Any()) return;
         var pump = new List<long>();
@@ -748,23 +799,13 @@ public sealed class Dispatcher
         {
             _store.Append(ctx =>
             {
-                pump.Clear();
                 var batch = new Batch();
-                var author = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@agentId", new { agentId }).First();
                 var channel = ctx.Query<ChannelRow>("SELECT * FROM channels WHERE id=@channelId", new { channelId }).First();
                 var lastPost = ctx.Scalar<long?>("SELECT MAX(id) FROM posts WHERE thread_id=@threadId AND author_id=@agentId AND kind='text' AND deleted=0", new { threadId, agentId }) ?? 0;
-                var chain = ctx.Scalar<int>("SELECT agent_chain FROM threads WHERE root_id=@threadId", new { threadId });
-                if (chain >= 3) return batch.Events;      // AGENTS.md rule 6: limit loops
                 var unreachable = new List<(MemberRow Agent, string Reason, string Reply)>();
-                foreach (var a in MentionPolicy(ctx, batch, channel, threadId, lastPost, Mentions(said).ToArray(), agentId, behalf, new WorkCause(cause), null, unreachable, room: 3 - chain))
-                {
-                    batch.Add(new NewEvent($"thread-{threadId}", "MessageDelivered", new
-                    {
-                        agentId = a.Id, postId = lastPost, chained = true,
-                        text = Wrap(author.Handle, author.DisplayName, false, channel.Name, threadId, said),
-                    }, null, behalf, NewTurn(), cause));
-                    pump.Add(a.Id);
-                }
+                var (_, prompted) = MentionPolicy(ctx, batch, channel, threadId, lastPost, Mentions(said).ToArray(), agentId, behalf, new WorkCause(cause), null, unreachable,
+                    toTheThread: false, byAgent: agentId, saidIn: turn);
+                pump.Clear(); pump.AddRange(prompted);
                 foreach (var (a, reason, reply) in unreachable)
                     batch.Add(new NewEvent($"thread-{threadId}", "MentionUnreachable", new
                     {

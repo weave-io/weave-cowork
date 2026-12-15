@@ -158,7 +158,7 @@ public class PostClientIdTests
 
         await IdOf(await Send(w.Rosa, w.Channel, "@reviewer why is the cart total off by a cent?", "c-ask"));
 
-        Assert.Equal(1, Count(w.App, "MessageDelivered"));
+        Assert.Equal(1, Count(w.App, "TaskTookReply"));
     }
 
     [Fact]

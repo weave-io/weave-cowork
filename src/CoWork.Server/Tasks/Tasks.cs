@@ -18,6 +18,10 @@ public sealed class Batch
 
     /// <summary>The posts this batch posts, by id, with their text (a thread opened on one names itself from it).</summary>
     public Dictionary<long, string> Posts { get; } = new();
+
+    private readonly Dictionary<string, int> _counts = new();
+    public int Count(string what) => _counts.GetValueOrDefault(what);
+    public void CountOne(string what) => _counts[what] = Count(what) + 1;
 }
 
 /// <summary>
@@ -32,8 +36,9 @@ public static class Tasks
     /// <summary>Give work: may the agent take this work, for this person? Decided from Agents' own views: the agent, whether it has a runner, and its
     /// grant in the project (<see cref="WhoAgentsTakeWorkFrom"/>). Records TaskAccepted (unless the task is already open) or WorkRefused with why.
     /// <paramref name="causedByIndex"/>: the event in this batch that caused it, when the cause isn't stored yet (a post being posted).
-    /// <paramref name="askedBy"/>: the agent that mentioned it, when an agent did.</summary>
-    public static WorkGiven GiveWork(IDecisionContext ctx, Batch batch, GiveWork cmd, int? causedByIndex = null, long? askedBy = null)
+    /// <paramref name="askedBy"/>: the agent that mentioned it, when an agent did, and <paramref name="askedInTurn"/> the turn it said it in.
+    /// An accepted task takes the post that gave it the work as its first prompt (<see cref="TakeReply"/>).</summary>
+    public static WorkGiven GiveWork(IDecisionContext ctx, Batch batch, GiveWork cmd, int? causedByIndex = null, long? askedBy = null, string? askedInTurn = null)
     {
         var agent = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@id AND m.kind='agent'", new { id = cmd.AgentId }).FirstOrDefault();
         if (agent is null || agent.Removed) return new WorkGiven(cmd.AgentId, cmd.ThreadId, WorkRefusal.NoAgent);
@@ -56,7 +61,7 @@ public static class Tasks
             agentId = agent.Id, ownerId = agent.OwnerId, threadId = cmd.ThreadId, channelId = cmd.ChannelId, projectId = cmd.ProjectId, postId = cmd.PostId, askedBy, run = cmd.Cause.Run,
         }, agent.Id, behalf, Causation: cmd.Cause.Event, CausedByIndex: causedByIndex));
         batch.Note($"{stream} open");
-        Start(ctx, batch, agent, cmd, behalf, accepted);
+        Start(ctx, batch, agent, cmd, behalf, accepted, askedBy, askedInTurn);
         return new WorkGiven(agent.Id, cmd.ThreadId, null);
     }
 
@@ -74,10 +79,43 @@ public static class Tasks
     }
 
     /// <summary>The task state machine, for an accepted task: it asks Conversation to open the thread on the post (if it has none yet) and to add the
-    /// agent to it (if it isn't in it yet).</summary>
-    static void Start(IDecisionContext ctx, Batch batch, MemberRow agent, GiveWork cmd, long? behalf, int accepted)
+    /// agent to it (if it isn't in it yet), and the post that gave the work is the task's first prompt.</summary>
+    static void Start(IDecisionContext ctx, Batch batch, MemberRow agent, GiveWork cmd, long? behalf, int accepted, long? askedBy, string? askedInTurn)
     {
         ThreadCommands.OpenThread(ctx, batch, cmd.ThreadId, cmd.ChannelId, startedBy: behalf, causedByIndex: accepted);
         ThreadCommands.AddToThread(ctx, batch, cmd.ThreadId, agent.Id, agent.OwnerId, behalf, causedByIndex: accepted);
+        TakeReply(ctx, batch, new TakeReply(agent.Id, cmd.ThreadId, cmd.PostId, cmd.ProjectId, cmd.For, cmd.Cause, askedBy, askedInTurn), causedByIndex: accepted);
+    }
+
+    /// <summary>Take reply: does the agent's task take this post as a prompt? It takes work from whom the post is on behalf of (its grant, as Give
+    /// work decides), and an agent's reply only under 3 agent turns in a row without a person. Records TaskTookReply (a turn id of its own, the
+    /// prompt's; the post it points at, never a copy of its text) or ReplyNotTaken with why. Returns why not, or null when it took it.</summary>
+    public static ReplyRefusal? TakeReply(IDecisionContext ctx, Batch batch, TakeReply cmd, int? causedByIndex = null)
+    {
+        var stream = Stream(cmd.ThreadId, cmd.AgentId);
+        if (batch.Knows($"{stream} took {cmd.PostId}")) return null;
+        var agent = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@id AND m.kind='agent'", new { id = cmd.AgentId }).FirstOrDefault();
+        if (agent is null || agent.Removed) return ReplyRefusal.Runner;
+        long? behalf = cmd.From == 0 ? null : cmd.From;
+        var why = Refusal(ctx, agent, cmd.ProjectId, behalf) switch
+        {
+            WorkRefusal.Owner => ReplyRefusal.Owner,
+            WorkRefusal.Members => ReplyRefusal.Members,
+            WorkRefusal.Runner => ReplyRefusal.Runner,
+            _ => (ReplyRefusal?)null,
+        };
+        var turns = $"thread-{cmd.ThreadId} agent turns";
+        if (why is null && cmd.ByAgent is not null && TaskStates.AgentTurns(ctx, cmd.ThreadId) + batch.Count(turns) >= 3) why = ReplyRefusal.Turns;      // AGENTS.md rule 6
+        if (why is { } not)
+        {
+            batch.Add(new NewEvent(stream, "ReplyNotTaken", new { threadId = cmd.ThreadId, agentId = agent.Id, postId = cmd.PostId, reason = not.ToString().ToLowerInvariant(), byAgent = cmd.ByAgent },
+                agent.Id, behalf, Causation: cmd.Cause.Event, CausedByIndex: causedByIndex));
+            return not;
+        }
+        batch.Add(new NewEvent(stream, "TaskTookReply", new { threadId = cmd.ThreadId, agentId = agent.Id, postId = cmd.PostId, byAgent = cmd.ByAgent, turn = cmd.Turn, run = cmd.Cause.Run },
+            agent.Id, behalf, "t-" + Guid.NewGuid().ToString("N")[..12], cmd.Cause.Event, causedByIndex));
+        batch.Note($"{stream} took {cmd.PostId}");
+        if (cmd.ByAgent is not null) batch.CountOne(turns);
+        return null;
     }
 }

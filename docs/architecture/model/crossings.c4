@@ -4,7 +4,6 @@
 
 model {
   // Conversation reaching into Projects and Agents
-  cowork.conversation.dispatcher.grant -[crossing]-> cowork.agents.tasks.giveWork 'TakesReplyFrom() calls Tasks.Refusal() for a reply without a mention'
   cowork.conversation.edits.tellAgents -[crossing]-> cowork.agents.tasks.giveWork "calls Tasks.Refusal(): does the agent still take work from the post's author?"
   cowork.conversation.mentionPolicy -[crossing]-> cowork.agents.grantsView "Unreachable() calls WhoAgentsTakeWorkFrom.Grant(): is the agent in the channel's project? (MentionUnreachable's reason, project or channel)"
   cowork.conversation.dispatcher.pump -[crossing]-> cowork.projects.projectList.folders 'reads workspaces, setup_command, paused_at'
