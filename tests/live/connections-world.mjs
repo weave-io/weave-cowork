@@ -4,11 +4,14 @@
 // Checkout app), Rosa and Sam (contributors) in three browsers. Alex connects lumen-labs on GitHub through the stand-in, and makes builder,
 // a team agent (or `agent`), in Checkout app, a project with no repository: its threads start with an empty workspace. With `linear`, Alex also connects
 // the company's Linear through the Linear stand-in (linear-standin.mjs): CoWork's OAuth application installed in the workspace, as itself.
+// LINEAR=real connects the real Linear (docs/connections-linear.md): in a window with HEADED=1, otherwise by pasting the callback
+// (connect-by-paste.mjs). PASTE=1 takes the paste route with the stand-in too (paste-callback-standin.mjs plays the person).
 //
 // The image: SANDBOX_IMAGE (lib.mjs) unless COWORK_SANDBOX_IMAGE says otherwise; build one with this checkout's runner:
 //   TAG=cowork-sandbox-opencode:aod CTX=$HOME/.cache/cowork-aod-sandbox-build deploy/sandbox/build.sh
 import { launch, person, ok, setUp, ssoJoin, SSO_ENV, SANDBOX_IMAGE } from './lib.mjs'
 import { startGitHubStandIn, seedRepository } from './github-standin.mjs'
+import { connectByPaste } from './connect-by-paste.mjs'
 import { startLinearStandIn, CLIENT_ID as LINEAR_CLIENT_ID, CLIENT_SECRET as LINEAR_CLIENT_SECRET } from './linear-standin.mjs'
 import { spawn, execFileSync } from 'node:child_process'
 import { rmSync, mkdirSync, readFileSync } from 'node:fs'
@@ -98,9 +101,13 @@ export async function lumenLabsWorld({ dir, port, shots, instructions, linear: w
     if (linear) {
       // the company's Linear: CoWork's OAuth application, installed in the workspace on Linear's authorize page, acting as itself
       await api(a, 'PUT', '/connections/kinds/linear', { settings: { clientId: realLinear ? process.env.LINEAR_CLIENT_ID : LINEAR_CLIENT_ID }, secret: realLinear ? process.env.LINEAR_CLIENT_SECRET : LINEAR_CLIENT_SECRET })
-      await a.goto(`${BASE}/api/connections/linear/authorize`)
-      if (realLinear) { console.log(`  Authorize CoWork in the Linear window (${a.url()}) …`); await a.waitForURL(u => u.toString().startsWith(BASE), { timeout: 300000 }) }
-      else await a.click('#install')
+      // with no window a person can use (the real Linear without HEADED=1, or PASTE=1 with the stand-in), the paste route: connect-by-paste.mjs
+      if ((realLinear && !process.env.HEADED) || process.env.PASTE) await connectByPaste(a, BASE, 'linear')
+      else {
+        await a.goto(`${BASE}/api/connections/linear/authorize`)
+        if (realLinear) { console.log(`  Authorize CoWork in the Linear window (${a.url()}) …`); await a.waitForURL(u => u.toString().startsWith(BASE), { timeout: 300000 }) }
+        else await a.click('#install')
+      }
       await a.waitForSelector('[data-testid=connection-added]:has-text("Linear is connected")')
       await snap(a, 'connections-linear')                  // the Connections dialog: Linear's package kind, its account and teams read through its MCP server
       await a.keyboard.press('Escape')
