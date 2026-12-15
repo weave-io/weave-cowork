@@ -28,6 +28,11 @@ public sealed class RecordingSink : IRunnerSink
 
     public Task<string?> AskPermission(PermissionRequestMsg r) { _asked.TrySetResult(r); return Task.FromResult(Answer); }
 
+    /// <summary>The files the server has for this runner, by id (a file sent with a message).</summary>
+    public Dictionary<string, string> Files { get; } = new();
+    public Task<Stream?> FetchFile(long threadId, string fileId) =>
+        Task.FromResult<Stream?>(Files.TryGetValue(fileId, out var text) ? new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text)) : null);
+
     /// <summary>The permission request the harness made, once it has made it.</summary>
     public Task<PermissionRequestMsg> PermissionAsked() => _asked.Task.WaitAsync(Generous);
 

@@ -143,6 +143,16 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
         catch (Exception e) { return new PreviewActed(false, $"The runner couldn't {r.Action} localhost:{r.Port}: {e.Message}"); }
     }
 
+    public async Task<Stream?> FetchFile(long threadId, string fileId)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, _agent.Server.TrimEnd('/') + "/api/runner/files/" + Uri.EscapeDataString(fileId));
+        req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agent.Token);
+        req.Headers.Add("X-Cowork-Thread", threadId.ToString());
+        var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead);
+        if (!res.IsSuccessStatusCode) { res.Dispose(); return null; }
+        return await res.Content.ReadAsStreamAsync();
+    }
+
     public async Task<string?> AskPermission(PermissionRequestMsg r)
     {
         var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);

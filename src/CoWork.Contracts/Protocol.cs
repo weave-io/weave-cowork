@@ -14,7 +14,12 @@ public record DeliverMessage(
     long? ProjectId = null,           // the thread's channel is in this project: the harness keeps its data for it apart (a data folder per agent and project)
     ThreadWorkspace? ThreadWorkspace = null,    // where the thread works, when its channel is in a project; else `Workspace` (the agent's own folder)
     string? SetupCommand = null,                // a sandbox: the project's setup command, run once per thread before the first prompt
-    ToolServer[]? ToolServers = null);          // a sandbox: the project's outside tools, each an MCP server of its own on the server (added later: a runner from before ignores them)
+    ToolServer[]? ToolServers = null,           // a sandbox: the project's outside tools, each an MCP server of its own on the server (added later: a runner from before ignores them)
+    AttachedFile[]? Files = null);              // files sent with the message: the runner fetches each into the workspace's attachments/ (added later: a runner from before ignores them)
+
+/// <summary>A file sent with a message to an agent (everyday conversation, slice 10): the runner fetches it with its own credential from
+/// GET /api/runner/files/{Id} (with the thread in X-Cowork-Thread) and writes it to attachments/{Name} in the thread's workspace.</summary>
+public record AttachedFile(string Id, string Name, long Size);
 
 /// <summary>One outside tool for a harness session, beside CoWork's own tools: an MCP server on the CoWork server (its tool gateway, one per
 /// connection) at <see cref="Path"/>, reached the way CoWork's tools are, with the same credential (a sandbox's, which the pool replaces with
