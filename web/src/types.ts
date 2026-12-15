@@ -11,7 +11,9 @@ export interface ServiceAuthor { id: number; kind: 'service'; displayName: strin
 /** Who wrote a post: a member (a person or an agent) or a service. */
 export type Author = Member | ServiceAuthor
 export interface Channel {
-  id: number; name: string; kind: 'text' | 'voice' | 'direct'; topic: string; isPrivate: boolean; creatorId: number; memberIds: number[]; canManage: boolean
+  id: number; name: string; kind: 'text' | 'voice' | 'direct' | 'forum';
+  /** a forum (slice 11): its tags, and the agent that answers every new post first */
+  tags?: string[] | null; answeredBy?: number | null; topic: string; isPrivate: boolean; creatorId: number; memberIds: number[]; canManage: boolean
   /** the project the channel is in, or null outside any project */
   projectId: number | null
 }
@@ -98,6 +100,8 @@ export interface ThreadSummary {
   rootId: number; channelId: number; title: string; titleFrom: 'outcome' | 'renamed' | 'words'; startedBy: number
   agents: { id: number; handle: string; displayName: string }[]
   status: ThreadStatus | null; lastAt: number; createdAt: number; replies: number; resolvedAt: number | null; unread: number
+  /** a forum post's tags */
+  tags?: string[] | null
 }
 /** A channel's threads in the list: the most recently active ones that belong there, and how many it has in all. */
 export interface ChannelThreads { channelId: number; total: number; threads: ThreadSummary[] }

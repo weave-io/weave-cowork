@@ -22,6 +22,7 @@ public static partial class Api
             var me = Me(ctx);                          // the author is the caller, never the body
             Dispatcher.Quote? quote = null;
             List<PostFile>? files = null;
+            Dispatcher.ForumPost? forum = null;
             using (var c = db.Open())
             {
                 if (!Access.CanSee(c, id, me)) return Err(404, "No such channel.");
@@ -34,6 +35,19 @@ public static partial class Api
                     files = c.Query<PostFile>("SELECT id, name, size, type FROM files WHERE id IN @ids AND uploader_id=@me AND channel_id=@id", new { ids, me, id }).ToList();
                     var sentAlready = c.ExecuteScalar<int>("SELECT COUNT(*) FROM files WHERE id IN @ids AND post_id IS NOT NULL", new { ids });
                     if (files.Count != ids.Distinct().Count() || (sentAlready > 0 && b.ClientId is null)) return Err(400, "One of those files isn't yours to send here.");
+                }
+                // a new post in a forum (slice 11): a title, and at least one tag from the forum's list when it has some
+                if (Q.Channel(c, id) is { Kind: "forum" } fch && b.ThreadId is null)
+                {
+                    var title = (b.Title ?? "").Trim();
+                    if (title.Length == 0) return Err(400, "Give your post a title.");
+                    if (title.Length > 120) return Err(400, "That title is too long (120 characters at most).");
+                    var tags = Forums.Normalise(b.Tags) ?? [];
+                    if (fch.Tags.Count > 0 && tags.Length == 0) return Err(400, $"Pick at least one tag: #{fch.Name} needs one.");
+                    if (tags.FirstOrDefault(t => !fch.Tags.Contains(t)) is { } unknown) return Err(400, $"#{fch.Name} has no tag \"{unknown}\".");
+                    forum = new Dispatcher.ForumPost(title, tags);
+                    if (body.Length == 0) body = title;
+                    b = b with { Body = body };
                 }
                 if (body.Length == 0 && files is not { Count: > 0 }) return Err(400, "Write something first.");
                 if (body.Length > 8000) return Err(400, "That's too long (8,000 characters at most).");
@@ -55,7 +69,7 @@ public static partial class Api
                 }
             }
             var clientId = string.IsNullOrWhiteSpace(b.ClientId) ? null : b.ClientId;
-            var postId = await d.Post(me, id, b.ThreadId, (b.Body ?? "").Trim(), quote, clientId, files);
+            var postId = await d.Post(me, id, b.ThreadId, (b.Body ?? "").Trim(), quote, clientId, files, forum);
             // the same client id for another channel or thread: a broken client, not a repeated send
             if (postId is null) return Err(409, "That message was already sent somewhere else.");
             using var c2 = db.Open();

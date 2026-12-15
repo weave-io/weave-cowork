@@ -26,7 +26,7 @@ const poolOffline = computed(() => store.isAdmin && (store.pools?.offline.length
 const updatesFailing = computed(() => store.isAdmin && store.updates != null)
 const menuDot = computed(() => [poolOffline.value ? 'A pool is offline' : '', updatesFailing.value ? 'Updates are failing' : ''].filter(Boolean).join('; '))
 // channels outside any project; each project is a group of its own (text first, then voice)
-const text = computed(() => store.channels.filter(c => c.kind === 'text' && c.projectId == null))
+const text = computed(() => store.channels.filter(c => (c.kind === 'text' || c.kind === 'forum') && c.projectId == null))
 // direct and group messages (slice 6), the newest first
 const directs = computed(() => store.channels.filter(c => c.kind === 'direct').sort((a, b) => b.id - a.id))
 const voices = computed(() => store.channels.filter(c => c.kind === 'voice' && c.projectId == null))

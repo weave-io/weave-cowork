@@ -9,9 +9,9 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 namespace CoWork.Server;
 
 public record InviteBody(int? MaxUses, int? ExpiresInDays);
-public record ChannelBody(string? Name, string? Topic, bool? IsPrivate, string? Kind = null, long? ProjectId = null);
+public record ChannelBody(string? Name, string? Topic, bool? IsPrivate, string? Kind = null, long? ProjectId = null, string[]? Tags = null, long? AnsweredBy = null);
 /// <param name="ClientId">The id the browser gave the message before sending it: sent again with the same one, it is the same post.</param>
-public record PostBody(string Body, long? ThreadId, QuoteBody? Quote = null, string? ClientId = null, string[]? FileIds = null);
+public record PostBody(string Body, long? ThreadId, QuoteBody? Quote = null, string? ClientId = null, string[]? FileIds = null, string? Title = null, string[]? Tags = null);
 /// <summary>A reply written under the canvas quotes what the person was looking at, and its version: an artifact, or another canvas.</summary>
 public record QuoteBody(long? ArtifactId, int Version, long? CanvasId = null);
 public record AnswerBody(string? OptionId);
@@ -88,6 +88,7 @@ public static partial class Api
                 memberIds = c.Query<long>("SELECT member_id FROM channel_audience WHERE channel_id=@id ORDER BY member_id", new { id = ch.Id }).ToList(),
                 projectId = ch.ProjectId,
                 canManage = Access.CanManage(c, ch, me),
+                tags = ch.Kind == "forum" ? ch.Tags : null, answeredBy = ch.AnsweredBy,      // a forum (slice 11)
             }).ToList();
             var isAdmin = Access.IsAdmin(c, me);
             var projects = c.Query<ProjectRow>("SELECT * FROM projects ORDER BY name").Where(p => Access.CanSeeProject(c, p.Id, me))
@@ -145,6 +146,7 @@ public static partial class Api
         MapDirect(authed);
         MapScheduled(authed);
         Files.Map(app, authed);
+        Forums.Map(authed);
         MapThreads(authed);
         MapPeople(authed);
         MapAgents(api, authed);

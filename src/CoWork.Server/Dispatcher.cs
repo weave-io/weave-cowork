@@ -175,7 +175,11 @@ public sealed class Dispatcher
     /// A person's post (or reply). With a client id the author already used, it is that post: nothing is recorded again, so no agent is asked
     /// twice. Returns the post's id, or null when the client id was used for a post in another channel or thread.
     /// </summary>
-    public async Task<long?> Post(long authorId, long channelId, long? threadId, string body, Quote? quote = null, string? clientId = null, IReadOnlyList<PostFile>? files = null)
+    /// <summary>A new post in a forum (slice 11): its title and tags.</summary>
+    public sealed record ForumPost(string Title, IReadOnlyList<string> Tags);
+
+    public async Task<long?> Post(long authorId, long channelId, long? threadId, string body, Quote? quote = null, string? clientId = null, IReadOnlyList<PostFile>? files = null,
+        ForumPost? forum = null)
     {
         long postId = 0; var elsewhere = false; var toPump = new List<long>();
         await _lock.WaitAsync();
@@ -205,7 +209,7 @@ public sealed class Dispatcher
                     node["files"] = JsonSerializer.SerializeToNode(files, WebJson);
                     posted = node;
                 }
-                batch.Posts[postId] = body;
+                batch.Posts[postId] = forum?.Title ?? body;         // what a thread opened on it is named by: a forum post's title
 
                 // posting decides only the post (and a reply's thread, when it is the first reply to a post)
                 var root = threadId ?? postId;
@@ -213,9 +217,22 @@ public sealed class Dispatcher
                     ThreadCommands.OpenThread(ctx, batch, root, channelId, authorId);
                 var causeIdx = batch.Add(new NewEvent(threadId is null ? $"channel-{channelId}" : $"thread-{root}", "MessagePosted", posted, authorId));
 
-                // a direct message between one person and one agent: each message is for the agent, so each opens a thread of its own (one piece
-                // of work, one harness session). The post records what was written; only who is given the work changes.
+                // a forum post is a thread of its own, named by its title and tagged, whoever answers it
+                if (forum is not null && threadId is null)
+                {
+                    ThreadCommands.OpenThread(ctx, batch, postId, channelId, authorId, causeIdx);
+                    batch.Add(new NewEvent($"thread-{postId}", "ThreadRenamed", new { threadId = postId, channelId, title = forum.Title }, authorId, CausedByIndex: causeIdx));
+                    foreach (var tag in forum.Tags) batch.Add(Forums.Tagged(postId, channelId, tag, authorId, causeIdx));
+                }
+
+                // who the post asks: its mentions, and in two places an agent nobody had to mention. The post records what was written.
                 var asked = mentions;
+                // a forum: the agent that answers every new post first gets each one as if it had been mentioned
+                if (channel.Kind == "forum" && threadId is null && channel.AnsweredBy is { } first
+                    && ctx.Scalar<string?>("SELECT handle FROM members WHERE id=@first AND removed=0", new { first }) is { } firstHandle)
+                    asked = mentions.Append(firstHandle.ToLowerInvariant()).Distinct().ToArray();
+                // a direct message between one person and one agent: each message is for the agent, so each opens a thread of its own (one piece
+                // of work, one harness session)
                 if (channel.Kind == "direct" && threadId is null)
                 {
                     var here = ctx.Query<(string Kind, string Handle)>("SELECT m.kind, m.handle FROM channel_members cm JOIN members m ON m.id=cm.member_id WHERE cm.channel_id=@channelId AND m.removed=0", new { channelId });

@@ -134,6 +134,7 @@ public sealed class Mcp
         Tool("cowork_design_guide", "How to design a page you show with cowork_show so it looks chosen for its subject: how much design it needs, palette, type from " +
             "CoWork's font kit, layout, light and dark themes, phone width and copy. Read it before you write a page's HTML or CSS.", new JsonObject()),
         RemindTool.Definition(),
+        Forums.ToolDefinition(),
         .. CanvasTools.Definitions(), .. AccessTools.Definitions()]);
 
     static JsonObject Tool(string name, string description, JsonObject props, params string[] required) => new()
@@ -161,9 +162,10 @@ public sealed class Mcp
             {
                 case "cowork_read_channel": r = Read(who, args); break;
                 case "cowork_search": await _views.CatchUpAsync(); r = SearchFor(who, args); break;
-                case "cowork_resolve_thread" or "cowork_show" or RemindTool.Name or CanvasTools.OpenTool or CanvasTools.WriteTool or CanvasTools.ActTool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
+                case "cowork_resolve_thread" or "cowork_show" or RemindTool.Name or Forums.ToolName or CanvasTools.OpenTool or CanvasTools.WriteTool or CanvasTools.ActTool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
                 case "cowork_resolve_thread": r = Resolve(who, args); break;
                 case RemindTool.Name: r = RemindTool.Remind(_db, _store, who, args); break;
+                case Forums.ToolName: r = Forums.TagTool(_db, _store, who, args); break;
                 case "cowork_show": r = await _artifacts.Show(who, args); break;
                 case "cowork_design_guide": r = (Skills.Design.Body, false, new { skill = Skills.Design.Name }); break;
                 case CanvasTools.KindsTool: r = _canvas.ListKinds(who); break;

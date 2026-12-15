@@ -111,7 +111,11 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
         var author = ctx.Query<(string Handle, string DisplayName)>("SELECT handle, display_name FROM members WHERE id=@a", new { a = post.AuthorId }).First();
         // files sent with it: the agent is told where they are in its workspace (its runner fetches them first)
         var files = ctx.Query<PostFile>("SELECT id, name, size, type FROM files WHERE post_id=@id ORDER BY created_at", new { id = post.Id }).ToList();
-        return (Dispatcher.Wrap(author.Handle, author.DisplayName, agent.OwnerId == post.AuthorId, channel, r.ThreadId, post.Body + Files.ForTheAgent(files), QuoteOf(post.Meta)), new[] { post.Id });
+        // a forum post's title is its question: the agent gets it with the details
+        var title = post.ThreadId is null
+            ? ctx.Scalar<string?>("SELECT t.title FROM threads t JOIN channels c ON c.id=t.channel_id WHERE t.root_id=@id AND c.kind='forum'", new { id = post.Id }) : null;
+        var text = (title is not null && title != post.Body ? $"{title}\n\n{post.Body}" : post.Body) + Files.ForTheAgent(files);
+        return (Dispatcher.Wrap(author.Handle, author.DisplayName, agent.OwnerId == post.AuthorId, channel, r.ThreadId, text, QuoteOf(post.Meta)), new[] { post.Id });
     }
 
     /// <summary>The artifact or canvas a post quotes (a reply written under the canvas), from its meta.</summary>

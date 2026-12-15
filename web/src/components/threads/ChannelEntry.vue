@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronDown, ChevronRight, Hash, Lock } from 'lucide-vue-next'
+import { ChevronDown, ChevronRight, Hash, Lock, MessageCircleQuestion } from 'lucide-vue-next'
 import { store, foldThreads } from '../../store'
 import { navOpen } from '../../layout'
 import { threadPath, threadsPath, threadState } from '../../threads'
@@ -15,7 +15,8 @@ import ThreadDot from './ThreadDot.vue'
 const props = defineProps<{ channel: Channel; active: boolean; activeThread: number | null }>()
 const emit = defineEmits<{ go: [id: number] }>()
 const router = useRouter()
-const entry = computed(() => store.threadList[props.channel.id])
+// a forum lists its posts on its own page, not under it here
+const entry = computed(() => props.channel.kind === 'forum' ? undefined : store.threadList[props.channel.id])
 const threads = computed(() => entry.value?.threads ?? [])
 const folded = computed(() => store.folded.includes(props.channel.id))
 const hidden = computed(() => (entry.value?.total ?? 0) - threads.value.length)
@@ -28,7 +29,7 @@ const hover = (t: ThreadSummary) => `${t.title} · ${threadState(t.status, store
   <div class="relative">
     <button type="button" class="chan" :class="{ active: active && activeThread == null, unread: unread > 0, 'has-fold': entry?.total }" :data-channel="channel.name" :data-kind="channel.kind"
       :aria-current="active ? 'true' : undefined" @click="emit('go', channel.id)">
-      <Lock v-if="channel.isPrivate" :size="14" class="shrink-0" aria-label="Private" /><Hash v-else :size="14" class="shrink-0" aria-hidden="true" />
+      <MessageCircleQuestion v-if="channel.kind === 'forum'" :size="14" class="shrink-0" aria-label="Forum" /><Lock v-else-if="channel.isPrivate" :size="14" class="shrink-0" aria-label="Private" /><Hash v-else :size="14" class="shrink-0" aria-hidden="true" />
       <span class="truncate">{{ channel.name }}</span>
       <span v-if="mentions > 0" class="count" data-testid="mention-badge" :aria-label="`${mentions} ${mentions === 1 ? 'mention' : 'mentions'} of you`">{{ mentions > 99 ? '99+' : mentions }}</span>
       <span v-else-if="unread > 0" class="unread-dot" role="img" data-testid="unread-badge" :data-count="unread" :aria-label="`${unread} unread`" />

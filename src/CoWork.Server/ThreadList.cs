@@ -17,7 +17,7 @@ public static class ThreadList
 
     public sealed record Agent(long Id, string Handle, string DisplayName);
     public sealed record Summary(long RootId, long ChannelId, string Title, string TitleFrom, long StartedBy, IReadOnlyList<Agent> Agents,
-        ThreadStatus.Status? Status, long LastAt, long CreatedAt, int Replies, long? ResolvedAt, int Unread);
+        ThreadStatus.Status? Status, long LastAt, long CreatedAt, int Replies, long? ResolvedAt, int Unread, IReadOnlyList<string>? Tags = null);
 
     sealed class Row
     {
@@ -65,7 +65,8 @@ public static class ThreadList
         var (title, from) = TitleOf(c, r);
         var agents = c.Query<Agent>("SELECT m.id, m.handle, m.display_name FROM thread_agents ta JOIN members m ON m.id = ta.agent_id WHERE ta.thread_id=@t ORDER BY m.handle", new { t = r.RootId }).ToList();
         var replies = c.ExecuteScalar<int>("SELECT COUNT(*) FROM posts WHERE thread_id=@t AND kind='text' AND deleted=0", new { t = r.RootId });
-        return new Summary(r.RootId, r.ChannelId, title, from, r.StartedBy, agents, ThreadStatus.Of(c, r.RootId), r.LastAt ?? r.CreatedAt, r.CreatedAt, replies, r.ResolvedAt, unread);
+        var tags = Forums.TagsOf(c, r.RootId);
+        return new Summary(r.RootId, r.ChannelId, title, from, r.StartedBy, agents, ThreadStatus.Of(c, r.RootId), r.LastAt ?? r.CreatedAt, r.CreatedAt, replies, r.ResolvedAt, unread, tags.Count > 0 ? tags : null);
     }
 
     /// <summary>One thread, as everyone sees it (no unread count: that is each person's own).</summary>
