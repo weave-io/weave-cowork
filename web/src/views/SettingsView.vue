@@ -2,13 +2,15 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { store } from '../store'
-import type { SettingsPlace } from '../settings'
+import { ADMIN_ONLY, type SettingsPlace } from '../settings'
 import SettingsPage from '../components/settings/SettingsPage.vue'
 import ProfilePage from '../components/settings/ProfilePage.vue'
 import AgentsPage from '../components/settings/AgentsPage.vue'
 import AgentPage from '../components/settings/AgentPage.vue'
 import NewAgent from '../components/settings/NewAgent.vue'
 import WhereAgentsRun from '../components/settings/WhereAgentsRun.vue'
+import YourMachines from '../components/settings/YourMachines.vue'
+import GetStarted from '../components/settings/GetStarted.vue'
 import ModelsPage from '../components/settings/ModelsPage.vue'
 import PeoplePage from '../components/settings/PeoplePage.vue'
 import Services from '../components/settings/Services.vue'
@@ -22,20 +24,21 @@ import NewProject from '../components/modals/NewProject.vue'
 import ProjectSettings from './ProjectSettings.vue'
 
 // The page beside Settings' list: one section (docs/build/settings.md, slice 1), New agent (slice 3), or one agent's page (slice 2), which anyone who may see the agent
-// opens. Sections for admins only say so to anyone else, as the server would.
+// opens. Sections for admins only say so to anyone else, as the server would; Where agents run is Your machines for them (slice 4).
 const props = defineProps<{ place: SettingsPlace }>()
 const route = useRoute()
-const adminOnly = ['where-agents-run', 'models', 'connections', 'canvas-packages', 'general', 'emoji', 'updates', 'audit']
-const allowed = computed(() => store.isAdmin || !adminOnly.includes(props.place.section ?? ''))
+const allowed = computed(() => store.isAdmin || !(ADMIN_ONLY as readonly string[]).includes(props.place.section ?? ''))
 const query = (k: string) => typeof route.query[k] === 'string' ? route.query[k] as string : null
 </script>
 <template>
   <SettingsPage v-if="!allowed" title="Only admins see this" description="An admin of this server sets it up." />
+  <GetStarted v-else-if="place.section === 'get-started'" />
   <ProfilePage v-else-if="place.section === 'profile'" />
   <AgentsPage v-else-if="place.section === 'agents'" />
   <NewAgent v-else-if="place.section === 'new-agent'" />
   <AgentPage v-else-if="place.section === 'agent' && place.agentHandle" :key="place.agentHandle" :handle="place.agentHandle" />
-  <WhereAgentsRun v-else-if="place.section === 'where-agents-run'" />
+  <WhereAgentsRun v-else-if="place.section === 'where-agents-run' && store.isAdmin" />
+  <YourMachines v-else-if="place.section === 'where-agents-run'" />
   <ModelsPage v-else-if="place.section === 'models'" />
   <PeoplePage v-else-if="place.section === 'people'" />
   <Services v-else-if="place.section === 'services'" />

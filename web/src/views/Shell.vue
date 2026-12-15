@@ -2,7 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { store, currentChannel, openChannel, openThread, openModal, closeModal, markRead, markThreadRead, directPeople, channelLabel, channelAutomations } from '../store'
-import { parseSettingsPath, projectSettingsPath, returnTo, settingsRedirect } from '../settings'
+import { parseSettingsPath, projectSettingsPath, returnTo, settingsHome, settingsRedirect } from '../settings'
+import { loadStartFacts, startProgress } from '../getStarted'
 import SettingsNav from '../components/settings/SettingsNav.vue'
 import SettingsView from './SettingsView.vue'
 import { leaveSettings } from '../components/settings/leave'
@@ -86,8 +87,14 @@ const directNote = computed(() => {
 // Settings › Connections reads to say it's connected, or why it isn't
 const redirect = computed(() => settingsRedirect(route.path, route.query))
 watch(redirect, r => { if (r) router.replace(r) }, { immediate: true })
-// Settings on a computer always shows a section: the list alone is a phone's first step
-watch([settingsPlace, isPhone], ([p, phone]) => { if (p && p.section == null && !phone) router.replace('/settings/agents') }, { immediate: true })
+// Settings on a computer always shows a section: the list alone is a phone's first step. An admin's opens on Get started until it's done (slice 4),
+// so it waits for what Get started knows
+watch([settingsPlace, isPhone, () => store.isAdmin, startProgress], ([p, phone, admin, started]) => {
+  if (!p || p.section != null || phone) return
+  const home = settingsHome(admin as boolean, started as number | null)
+  // if Get started can't be read, Settings opens on Agents as before
+  if (home) router.replace(home); else loadStartFacts().then(() => { if (startProgress.value == null && parseSettingsPath(route.path)?.section === null && !isPhone.value) router.replace('/settings/agents') })
+}, { immediate: true })
 // "← <server name>" goes back to wherever you were before Settings
 watch(() => route.fullPath, path => { if (!path.startsWith('/settings') && !redirect.value) returnTo.value = path }, { immediate: true })
 
