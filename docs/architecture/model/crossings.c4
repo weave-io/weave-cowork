@@ -13,6 +13,8 @@ model {
   cowork.conversation.threads.threadStatus -[crossing]-> cowork.sandboxing.sandboxes 'reads sandboxes, pools'
   cowork.conversation.files -[crossing]-> cowork.artifacts.artifactList 'Files saves and serves the bytes with Artifacts\' ArtifactStore; its sweep reads Conversation\'s files table to keep them'
   cowork.conversation.customEmoji -[crossing]-> cowork.artifacts.artifactList 'custom emoji keep their images in Artifacts\' ArtifactStore; its sweep reads custom_emoji to keep them'
+  cowork.conversation.search.searchIndex -[crossing]-> cowork.artifacts.artifactList "SearchProjection reads artifacts, artifact_versions (an artifact's latest version that isn't redacted) and canvases (a document's title)"
+  cowork.conversation.search.searchQuery -[crossing]-> cowork.artifacts.documents.nameVersion "Search.Run reads document_versions and artifact_versions for the version a document or artifact was found in"
   cowork.conversation.posts -[crossing]-> cowork.sandboxing.sandboxes.cards "the reply that ends a team agent's turn joins model_usage, and agents for its harness profile, to say what answered (Q.PostSelect)"
 
   // Identity holding other contexts' rules and rows

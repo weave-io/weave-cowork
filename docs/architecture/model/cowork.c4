@@ -106,10 +106,10 @@ model {
         description 'Visible(), Search.AgentSees: only channels the agent takes part in (channel_audience)'
       }
       readChannel = part 'cowork_read_channel' {
-        description 'Read(): a channel or a thread, oldest first'
+        description 'Read(): a channel or a thread, oldest first; around: [postId, …] reads only those posts of a thread and the post before and after each'
       }
       searchTool = part 'cowork_search' {
-        description 'catches up, then Search.Run(): outcomes first'
+        description 'catches up, then Search.Run(): outcomes first, then documents and artifacts, threads and messages'
       }
       resolve = part 'cowork_resolve_thread' {
         description "Resolve(): this thread's outcome, the only thing the tools write"
