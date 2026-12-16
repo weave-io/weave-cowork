@@ -53,6 +53,16 @@ public static class FilingWorld
         return (w.App.Sql().ExecuteScalar<string>("SELECT card_id FROM filing_queue WHERE kind='thread' AND ref_id=@t", new { t = writer.Thread })!, writer);
     }
 
+    /// <summary>The researcher, which is also the librarian, resolves a thread of its own in a private #leads (Rosa and the researcher in it, not
+    /// Sam) with a card about the upgrade screen: the draft's id, and the researcher's thread in #leads.</summary>
+    public static async Task<(string CardId, ResearcherThread Thread)> DraftInPrivateLeads(this TeamAgentWorld w)
+    {
+        var leads = await w.ThreadInPrivateLeads();
+        var (text, error) = await leads.ResolveWithCard(CardWorld.UpgradeCopy());
+        Assert.False(error, text);
+        return (w.App.Sql().ExecuteScalar<string>("SELECT card_id FROM filing_queue WHERE kind='thread' AND ref_id=@t", new { t = leads.Thread })!, leads);
+    }
+
     /// <summary>The librarian files the people's thread <paramref name="thread"/> under Pricing and packaging with one fact: the card's id.</summary>
     public static async Task<string> FilesTheOldPrice(this ResearcherThread librarian, long thread)
     {

@@ -95,4 +95,18 @@ public class ConfirmCardTests
         Assert.True(error);
         Assert.Equal($"{card} was confirmed already.", text);
     }
+
+    [Fact]
+    public async Task ConfirmCard_ForADraftInAPrivateChannelSomeoneWhoReadsTheThreadDoesntSee_IsRefused()
+    {
+        await using var w = await FilingWorld.CheckoutAppWithItsLibraryOn();
+        var (card, leads) = await w.DraftInPrivateLeads();
+        await using var _ = leads;
+        await using var librarian = await w.TheLibrarianAtWork();
+
+        var (text, error) = await librarian.Call("cowork_confirm_card", new { card });
+
+        Assert.True(error);
+        Assert.Equal($"{card} isn't available here: you file only what everyone who can talk to you or read you in this thread may see.", text);
+    }
 }

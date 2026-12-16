@@ -79,6 +79,18 @@ public class FilingQueueTests
     }
 
     [Fact]
+    public async Task FilingQueueTool_LeavesOutSourcesInAPrivateChannelSomeoneWhoReadsTheThreadDoesntSee()
+    {
+        await using var w = await FilingWorld.CheckoutAppWithItsLibraryOn();
+        await w.PeopleSettle(channel: await w.PrivateLeadsWithTheResearcher());
+        await using var librarian = await w.TheLibrarianAtWork();
+
+        var (queue, _) = await librarian.Call("cowork_filing_queue", new { });
+
+        Assert.Equal("Nothing waits in Checkout app's filing queue that you may see.", queue);
+    }
+
+    [Fact]
     public async Task FilingTab_ShowsAWaitingSourceToSomeoneWhoSeesItsChannel()
     {
         await using var w = await FilingWorld.CheckoutAppWithItsLibraryOn();
