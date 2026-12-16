@@ -18,6 +18,7 @@ public class ArtifactCanvasTests
     [InlineData("data/refunds.csv", "csv")]
     [InlineData("data/refunds.json", "json")]
     [InlineData("contracts/levy.pdf", "pdf")]
+    [InlineData("specs/split-payments.docx", "word")]
     public void ViewerFor_AFileItShows_IsTheViewerForItsExtension(string path, string viewer)
     {
         Assert.Equal(viewer, ArtifactCanvas.ViewerFor(path).Id);
@@ -43,7 +44,7 @@ public class ArtifactCanvasTests
         var d = TheArtifactKind().Declaration;
 
         Assert.Equal(("artifact", "Artifact", "built-in"), (d.Id, d.Label, d.Drawn));
-        Assert.Equal(["html", "markdown", "image", "svg", "csv", "json", "pdf", "file"], d.Viewers.Select(v => v.Id));
+        Assert.Equal(["html", "markdown", "image", "svg", "csv", "json", "pdf", "word", "file"], d.Viewers.Select(v => v.Id));
     }
 
     [Fact]

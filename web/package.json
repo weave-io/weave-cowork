@@ -30,6 +30,7 @@
     "highlight.js": "^11.12.0",
     "livekit-client": "^2.25.0",
     "lucide-vue-next": "^1.0.0",
+    "mammoth": "^1.13.1",
     "markdown-it": "^14.3.3",
     "prosemirror-commands": "^1.7.2",
     "prosemirror-history": "^1.5.3",
