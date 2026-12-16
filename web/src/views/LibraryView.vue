@@ -6,7 +6,7 @@ import { projectById, store } from '../store'
 import { isPhone, navOpen } from '../layout'
 import {
   cardLine, correction, correctionProblem, day, editOf, factLine, holdsFrom, kindLetter, loadCards, loadFiling, loadTopicFacts, loadTopics, pickTopic, queueAction,
-  queueLine, queueTitle, roundLine, roundTitle, saveCorrection, timeline, topicChangeLine, topicLine, withdrawnLine,
+  queueLine, queueTitle, refiled, roundLine, roundTitle, saveCorrection, timeline, topicChangeLine, topicLine, withdrawnLine,
   type CardEdit, type CatalogueCard, type CatalogueTopic, type CatalogueWithdrawal, type FilingView, type TopicFactsView,
 } from '../library'
 import { threadPath } from '../threads'
@@ -169,7 +169,8 @@ async function save(c: CatalogueCard) {
 
           <div v-for="w in withdrawn" :key="w.cardId" class="withdrawn mb-3 flex items-start gap-2.5 rounded-card border px-3.5 py-2.5 text-[13.5px] leading-[1.45]" role="status" data-testid="library-withdrawn">
             <CircleX :size="16" class="mt-0.5 shrink-0 text-idle-text" aria-hidden="true" />
-            <span class="min-w-0">{{ withdrawnLine(w).before }} <RouterLink :to="threadPath(w.channelId, w.threadId)" class="font-semibold text-text hover:underline">{{ w.title }}</RouterLink> {{ withdrawnLine(w).after }}</span>
+            <span class="min-w-0">{{ withdrawnLine(w).before }} <RouterLink :to="threadPath(w.channelId, w.threadId)" class="font-semibold text-text hover:underline">{{ w.title }}</RouterLink> {{ withdrawnLine(w).after }}<span
+              v-if="refiled(w)" class="status-pill done ml-1.5 align-[1px]" data-testid="library-withdrawn-refiled">{{ refiled(w) }}</span></span>
           </div>
 
           <template v-if="topic">

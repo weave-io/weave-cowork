@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  answersFor, canTurnOn, cardLine, correction, correctionProblem, editOf, factLine, holdsFrom, librarian, others, parseLibraryPath, pickTopic, queueAction, queueLine,
+  answersFor, canTurnOn, cardLine, correction, correctionProblem, editOf, refiled, factLine, holdsFrom, librarian, others, parseLibraryPath, pickTopic, queueAction, queueLine,
   queueTitle, roundLine, roundTitle, timeline, topicChangeLine, topicLine, withdrawnLine,
   type CatalogueCard, type CatalogueWithdrawal, type LibraryAgent, type ProjectLibrary, type QueuedSource, type TopicFact,
 } from './library'
@@ -253,5 +253,19 @@ describe('correcting a card', () => {
   it('won\'t keep a fact without words', () => {
     const e = editOf(upgradeCopy()); e.facts[0].text = '   '
     expect(correctionProblem(upgradeCopy(), e)).toBe('A fact needs words. To take it off the card, remove it.')
+  })
+})
+
+describe('a withdrawn card filed again', () => {
+  const w = { cardId: 'card-77', threadId: 4180, channelId: 3, channelName: 'pricing', title: 'Packaging v3 sign-off', why: 'redacted', postId: 4185, facts: 3, factsOnly: 1,
+    at: new Date(2026, 11, 16, 14, 12).getTime() }
+  it('says when it was refiled', () => {
+    expect(refiled({ ...w, refiledAt: new Date(2026, 11, 16, 14, 13).getTime() }, new Date(2026, 11, 16, 15, 0))).toBe('refiled 14:13')
+  })
+  it('says nothing while it waits to be filed again', () => {
+    expect(refiled(w, new Date(2026, 11, 16, 15, 0))).toBeNull()
+  })
+  it('says an artifact filed from the thread was redacted', () => {
+    expect(withdrawnLine({ ...w, why: 'artifact redacted', postId: null, facts: 2 }, new Date(2026, 11, 16, 15, 0)).before).toBe('An artifact filed from')
   })
 })
