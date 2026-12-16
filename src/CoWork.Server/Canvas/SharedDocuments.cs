@@ -232,6 +232,27 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
         return tail.Count == 0 ? snapshot : Merge(snapshot, tail);
     }
 
+    /// <summary>A document's state at <paramref name="version"/> of its stream (canvas-{id}): every DocumentEdited up to it merged, and none after.
+    /// From the snapshot and the tail when the snapshot holds nothing later (<c>folded_through</c> is at most that version); otherwise replayed
+    /// from the events. A version past the last is the state recorded now; what's still waiting to be recorded isn't in it.</summary>
+    public byte[] StateAt(long canvasId, int version)
+    {
+        using (var c = db.Open())
+        {
+            var stored = Db.Snapshot(c, () =>
+            {
+                var folded = c.ExecuteScalar<int?>("SELECT folded_through FROM canvas_documents WHERE canvas_id=@canvasId", new { canvasId });
+                if (folded is null || folded > version) return ((byte[], List<byte[]>)?)null;
+                return (c.ExecuteScalar<byte[]>("SELECT state FROM canvas_documents WHERE canvas_id=@canvasId", new { canvasId })!,
+                        c.Query<byte[]>("SELECT data FROM document_updates WHERE canvas_id=@canvasId AND version<=@version ORDER BY version, n", new { canvasId, version }).ToList());
+            });
+            if (stored is var (snapshot, tail)) return tail.Count == 0 ? snapshot : Merge(snapshot, tail);
+        }
+        return Merge(null, store.ReadStream(Canvases.Stream(canvasId))
+            .Where(e => e.Type == "DocumentEdited" && e.Version <= version)
+            .SelectMany(e => e.Data.GetProperty("updates").EnumerateArray().Select(u => Convert.FromBase64String(u.GetString()!))));
+    }
+
     static (byte[] Snapshot, List<byte[]> Tail) Stored(SqliteConnection c, long canvasId, SqliteTransaction? tx) =>
         (c.ExecuteScalar<byte[]?>("SELECT state FROM canvas_documents WHERE canvas_id=@canvasId", new { canvasId }, tx) ?? [],
          c.Query<byte[]>("SELECT data FROM document_updates WHERE canvas_id=@canvasId ORDER BY version, n", new { canvasId }, tx).ToList());
