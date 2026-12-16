@@ -42,6 +42,8 @@ export const store = reactive({
   automations: [] as AutomationAuthor[],
   /** goes up when a run starts, takes a step or ends (automations-changed), so Runs and a run's page ask again */
   automationsVersion: 0,
+  /** the projects this person sees whose library is on (Library): each has Library in the sidebar */
+  libraries: [] as number[],
   /** goes up when a memory layer this person may see changes (memory-changed), so the memory page and "What it started with" ask again */
   memoryVersion: 0,
   channels: [] as Channel[],
@@ -178,6 +180,7 @@ export async function loadBootstrap() {
   store.channels = b.channels
   store.customEmoji = b.customEmoji ?? []
   store.projects = b.projects ?? []
+  store.libraries = b.libraries ?? []
   store.voice = b.voice ?? { enabled: false, url: null }
   store.voicePresence = b.voicePresence ?? {}
   return b
@@ -200,7 +203,7 @@ export async function signOut() {
   await hub?.stop(); hub = null
   store.phase = 'signin'
   store.feed = { channelId: null, posts: [], thread: null }
-  store.members = []; store.channels = []; store.projects = []; store.threadList = {}
+  store.members = []; store.channels = []; store.projects = []; store.libraries = []; store.threadList = {}
   clearOutgoing()
 }
 

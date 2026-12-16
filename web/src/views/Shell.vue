@@ -40,6 +40,7 @@ import NewMessage from '../components/modals/NewMessage.vue'
 import StatusDialog from '../components/modals/StatusDialog.vue'
 import LaterView from './LaterView.vue'
 import MemoryView from './MemoryView.vue'
+import LibraryView from './LibraryView.vue'
 import PinsButton from '../components/PinsButton.vue'
 import { Toast } from '@/components/ui/toast'
 import AgentActivity from '../components/modals/AgentActivity.vue'
@@ -54,6 +55,7 @@ import { canvasOpenFor } from '../artifacts'
 import { ResizeHandle } from '@/components/ui/resize-handle'
 import { MEMBERS, THREAD_PANEL, useElementWidth, usePanelWidth } from '../panels'
 import { watchesLine } from '../automations'
+import { parseLibraryPath } from '../library'
 
 const route = useRoute(), router = useRouter()
 // /c/:id the channel, /c/:id/t/:root a thread's quick look beside it, /c/:id/threads All threads, /c/:id/threads/:root a thread's full view
@@ -73,8 +75,10 @@ const searching = computed(() => route.path === '/search')
 const activityPage = computed(() => route.path === '/activity' || route.path === '/later')
 // /memory: the memory layers this person may see (memory, slice 1)
 const memoryPage = computed(() => route.path === '/memory')
+// /p/:id/library: a project's library, its topics and cards (Library, slice 3)
+const libraryPage = computed(() => parseLibraryPath(route.path))
 // a page that isn't a channel: whatever channel was open stays loaded, but isn't read while you're away from it
-const away = computed(() => searching.value || activityPage.value || memoryPage.value || settingsPlace.value != null)
+const away = computed(() => searching.value || activityPage.value || memoryPage.value || libraryPage.value != null || settingsPlace.value != null)
 const laterPage = computed(() => route.path === '/later')
 // a direct message with one agent and nobody else (slice 7): every message goes to it, each its own thread
 const directAgent = computed(() => { const c = currentChannel.value; if (c?.kind !== 'direct') return null; const others = directPeople(c); return others.length === 1 && others[0].kind === 'agent' ? others[0] : null })
@@ -222,6 +226,7 @@ async function send(text: string, fileIds: string[] = []) {
         <SearchView v-else-if="searching" />
         <LaterView v-else-if="laterPage" />
         <MemoryView v-else-if="memoryPage" />
+        <LibraryView v-else-if="libraryPage != null" :key="libraryPage" :project-id="libraryPage" />
         <ActivityView v-else-if="activityPage" />
         <AutomationsPage v-else-if="automationsPage != null" :key="`${automationsPage.projectId}-${automationsPage.automation}-${automationsPage.runs}-${automationsPage.run}`" :project-id="automationsPage.projectId" :automation="automationsPage.automation" :runs="automationsPage.runs" :run="automationsPage.run" class="min-h-0 min-w-0 flex-1" />
         <ArtifactPage v-else-if="artifactPage != null" :id="artifactPage" />
