@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Versions of a canvas · CoWork prototype</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+/* CoWork's tokens (web/src/assets/main.css), as in the refresh's mockup */
+:root {
+  --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --error: #ef4444; --error-text: #EF5E5F;
+  --radius-card: 10px; --radius-btn: 8px; --radius-composer: 14px;
+  --t: 150ms ease-out;
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --doc-bg: #1a1a1f; --doc-text: #e6e6ea;
+  --t-kw: #c4a7ff; --t-str: #8fd8a8; --t-com: #7d7d8a; --t-ty: #7cc4ff; --t-num: #f5b37a;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --main-bg: #F3F2EF; --panel-bg: #ffffff; --card-bg: #ffffff;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --error: #dc2626; --error-text: #B92323;
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+  --doc-bg: #ffffff; --doc-text: #1d1d22;
+  --t-kw: #6d28d9; --t-str: #047857; --t-com: #8a877f; --t-ty: #1d4ed8; --t-num: #b45309;
+  color-scheme: light;
+}
+/* each member's own colour, everywhere it shows: avatar, caret, flag, ticks, who wrote what */
+[data-m="alex"] { --c: #0F766E; } [data-m="rosa"] { --c: #C2410C; } [data-m="sam"] { --c: #BE185D; }
+[data-m="researcher"] { --c: #7E22CE; } [data-m="builder"] { --c: #1D4ED8; } [data-m="outside"] { --c: #64748b; }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+body { overflow-x: hidden; }
+button { font: inherit; color: inherit; }
+a { color: var(--accent-text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font-family: var(--mono); font-size: 12px; background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 14px; height: 14px; } svg.i.xs { width: 12px; height: 12px; }
+@keyframes blink { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; scroll-behavior: auto !important; } }
+
+/* ---------- the page around the mockup ---------- */
+.bar { position: sticky; top: 0; z-index: 60; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1480px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; white-space: nowrap; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.seg::-webkit-scrollbar { display: none; }
+.seg button { border: 0; background: none; padding: 3px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font-weight: 500; }
+.seg .lab { font-size: 12px; color: var(--muted); padding: 3px 4px 3px 10px; white-space: nowrap; align-self: center; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 16px 20px 60px; }
+.lede { color: var(--muted); max-width: 900px; margin: 0 0 12px; font-size: 14px; }
+.lede b { color: var(--text); font-weight: 600; }
+.caption { color: var(--muted); font-size: 13px; margin: 12px 2px 0; max-width: 900px; }
+.linkbtn { font-size: 13px; text-decoration: none; white-space: nowrap; }
+
+/* ---------- the app shell ---------- */
+.shell { container-type: inline-size; margin: 0 auto; }
+.shell.phone { max-width: 390px; }
+.app { height: clamp(660px, calc(100vh - 160px), 840px); display: flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--main-bg); position: relative; }
+.rail { width: 48px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; }
+.rail .logo { width: 26px; height: 26px; border-radius: 8px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 13px; margin-bottom: 8px; }
+.rail button { width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; }
+.rail button.on { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
+.side { width: 232px; flex: none; display: flex; flex-direction: column; min-width: 0; }
+.ws { padding: 12px 14px 10px 10px; font-weight: 600; font-size: 15px; }
+.nav { flex: 1; overflow: auto; padding: 0 8px 8px 0; }
+.row { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--faint); white-space: nowrap; min-width: 0; }
+.row.open { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.row .name { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.row .ico { color: var(--muted); display: grid; place-items: center; width: 16px; flex: none; }
+.group { padding: 14px 8px 4px 10px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.threads { position: relative; margin-left: 14px; }
+.threads::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 14px; border-left: 1px solid var(--border); }
+.threads .row { margin-left: 10px; }
+.me { display: flex; align-items: center; gap: 8px; padding: 10px 14px 12px 10px; font-size: 13px; }
+
+/* avatars: a person is a circle, an agent a rounded square; ring in their colour */
+.av { width: 32px; height: 32px; border-radius: 50%; color: #fff; background: var(--c, #555); display: inline-grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; }
+.av.agent { border-radius: 8px; }
+.av.sm { width: 26px; height: 26px; font-size: 10.5px; } .av.sm.agent { border-radius: 7px; }
+.av.xs { width: 18px; height: 18px; font-size: 9px; } .av.xs.agent { border-radius: 5px; }
+
+.page { flex: 1; display: flex; min-width: 0; background: var(--panel-bg); border-left: 1px solid var(--border); position: relative; }
+.view { display: flex; flex-direction: column; width: 38%; min-width: 300px; max-width: 520px; flex: none; min-height: 0; }
+.hdr { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--border); min-width: 0; }
+.hdr .crumb { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.hdr .title { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.feed { flex: 1; overflow: auto; padding: 12px 0; }
+.post { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 6px 14px; }
+.post .who { font-weight: 600; font-size: 13.5px; }
+.post .when { color: var(--muted); font-size: 12px; margin-left: 6px; font-weight: 400; }
+.chip-ag { font-size: 9.5px; font-weight: 700; letter-spacing: .05em; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); margin-left: 6px; vertical-align: 1px; }
+.post p { margin: 2px 0; font-size: 13.5px; }
+.mention { background: var(--accent-dim); color: var(--accent-text); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.ccard { margin: 6px 0 2px; display: grid; grid-template-columns: 44px minmax(0,1fr); align-items: center; gap: 10px; border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-card); padding: 8px 10px; cursor: pointer; text-align: left; width: 100%; }
+.ccard:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.ccard .th { height: 36px; border: 1px solid var(--border); border-radius: 6px; display: grid; place-items: center; color: var(--muted); background: color-mix(in srgb, var(--text) 6%, var(--card-bg)); }
+.ccard b { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ccard .m { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.kind-chip { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; line-height: 16px; padding: 0 6px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); text-transform: uppercase; white-space: nowrap; }
+.kind-chip.new { background: color-mix(in srgb, var(--running) 16%, transparent); color: var(--running-text); }
+.stack { display: inline-flex; align-items: center; }
+.stack .av { box-shadow: 0 0 0 2px var(--card-bg); }
+.stack .av + .av { margin-left: -5px; }
+.comp { padding: 6px 14px 12px; flex: none; }
+.cbox { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-composer); min-height: 44px; padding: 6px 8px 6px 14px; background: var(--card-bg); }
+.cbox input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: 14px var(--sans); color: var(--text); }
+.cbox input::placeholder { color: var(--muted); }
+.send { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; flex: none; }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-btn); border: 1px solid transparent; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.btn.default { background: var(--accent); color: #fff; }
+.btn.default:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
+.btn.outline { background: var(--card-bg); border-color: var(--border-strong); color: var(--text); }
+.btn.outline:hover { background: color-mix(in srgb, var(--text) 5%, var(--card-bg)); }
+.btn.ghost { background: none; color: var(--muted); }
+.btn.ghost:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+.btn[disabled] { opacity: .45; cursor: not-allowed; }
+.btn.sm { height: 26px; padding: 0 9px; font-size: 12.5px; }
+.hbtn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; min-width: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; font-size: 13px; white-space: nowrap; }
+.hbtn:hover, .hbtn[aria-expanded="true"] { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+
+/* ---------- the canvas host ---------- */
+.canvas { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--panel-bg); position: relative; }
+.tabs { display: flex; align-items: flex-end; gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid var(--border); overflow-x: auto; flex: none; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { margin-bottom: -1px; display: flex; align-items: center; gap: 6px; max-width: 240px; padding: 6px 10px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; font-size: 12.5px; white-space: nowrap; color: var(--muted); cursor: pointer; flex: none; background: none; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"] { border-color: var(--border); background: var(--card-bg); color: var(--text); }
+.tab .tt { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.here { display: inline-flex; gap: 2px; }
+.here i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.here i.agent { border-radius: 2px; }
+.backbtn { display: none; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--muted); flex: none; min-width: 0; }
+.meta > b { font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.src { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; line-height: 20px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.meta .tools { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+/* the faces: who's in this thread's canvases; click one to follow */
+.faces { display: flex; align-items: center; }
+.face { position: relative; border: 0; padding: 0; background: none; cursor: pointer; border-radius: 50%; margin-left: 7px; transition: transform var(--t), opacity var(--t); }
+.face:first-child { margin-left: 0; }
+.face.agent { border-radius: 8px; }
+.face .av { box-shadow: 0 0 0 2px var(--panel-bg), 0 0 0 3.5px var(--c); }
+.face:hover { transform: translateY(-2px); z-index: 2; }
+.face.away { opacity: .45; }
+.face.on .av { box-shadow: 0 0 0 2px var(--panel-bg), 0 0 0 4px var(--c), 0 0 0 7px color-mix(in srgb, var(--c) 30%, transparent); }
+.face .eye { position: absolute; right: -4px; bottom: -4px; width: 14px; height: 14px; border-radius: 50%; background: var(--c); color: #fff; display: none; place-items: center; box-shadow: 0 0 0 2px var(--panel-bg); }
+.face.on .eye { display: grid; }
+.face .eye svg { width: 9px; height: 9px; stroke-width: 2.6; }
+.tip { position: absolute; z-index: 50; background: var(--card-bg); border: 1px solid var(--border-strong); box-shadow: var(--menu-shadow); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; color: var(--text); pointer-events: none; max-width: 260px; }
+.tip small { display: block; color: var(--muted); font-size: 12px; }
+.menu { position: absolute; z-index: 55; right: 10px; top: 86px; min-width: 250px; background: var(--card-bg); border: 1px solid var(--border-strong); box-shadow: var(--menu-shadow); border-radius: 10px; padding: 4px; }
+.menu button { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 7px; font-size: 13px; cursor: pointer; }
+.menu button:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.menu button small { margin-left: auto; color: var(--muted); font-size: 11.5px; }
+.menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+
+.dtool { display: flex; align-items: center; gap: 2px; padding: 5px 10px; border-bottom: 1px solid var(--border); flex: none; overflow-x: auto; scrollbar-width: none; }
+.dtool .sep { width: 1px; height: 18px; background: var(--border); margin: 0 6px; flex: none; }
+.dtool .hbtn { font-size: 12.5px; height: 26px; }
+.dtool .hbtn b { font-weight: 700; } .dtool .hbtn em { font-family: Georgia, serif; }
+
+.stagewrap { flex: 1; min-height: 0; position: relative; display: flex; }
+.stage { flex: 1; min-height: 0; overflow: auto; padding: 18px 22px 40px; background: color-mix(in srgb, var(--text) 5%, var(--main-bg)); scroll-behavior: smooth; }
+.stagewrap::after { content: ""; position: absolute; inset: 0; border: 2px solid transparent; pointer-events: none; border-radius: 0; transition: border-color var(--t); z-index: 4; }
+.stagewrap.following::after { border-color: var(--c); }
+.followbar { position: absolute; z-index: 6; top: 8px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: var(--c); color: #fff; border-radius: 999px; padding: 3px 4px 3px 6px; font-size: 12.5px; white-space: nowrap; box-shadow: var(--menu-shadow); max-width: calc(100% - 24px); }
+.followbar .av { box-shadow: 0 0 0 1.5px rgba(255,255,255,.8); }
+.followbar span { overflow: hidden; text-overflow: ellipsis; }
+.followbar button { border: 0; background: rgba(255,255,255,.2); color: #fff; border-radius: 999px; padding: 1px 10px; font-size: 12px; cursor: pointer; font-weight: 500; }
+.followbar button:hover { background: rgba(255,255,255,.32); }
+.edge { position: absolute; z-index: 5; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
+.edge.top { top: 44px; } .edge.bot { bottom: 12px; }
+.edgepill { display: inline-flex; align-items: center; gap: 5px; border: 1px solid color-mix(in srgb, var(--c) 60%, var(--border)); background: var(--card-bg); color: var(--text); border-radius: 999px; padding: 2px 9px 2px 3px; font-size: 12px; cursor: pointer; box-shadow: var(--menu-shadow); white-space: nowrap; }
+.edgepill:hover { background: color-mix(in srgb, var(--c) 14%, var(--card-bg)); }
+.ticks { width: 10px; flex: none; position: relative; background: color-mix(in srgb, var(--text) 3%, var(--panel-bg)); border-left: 1px solid var(--border); }
+.ticks i { position: absolute; left: 2px; right: 2px; height: 12px; border-radius: 2px; background: var(--c); transition: top 300ms ease-out; }
+.ticks .win { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--text) 9%, transparent); }
+
+/* the document sheet */
+.doc { max-width: 720px; margin: 0 auto; background: var(--doc-bg); color: var(--doc-text); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 28px 36px 60px; font-size: 14.5px; line-height: 1.7; outline: none; min-height: 100%; }
+.doc h1 { font-size: 24px; margin: 0 0 2px; line-height: 1.3; }
+.doc h2 { font-size: 16.5px; margin: 26px 0 6px; line-height: 1.35; }
+.doc p { margin: 0 0 10px; }
+.doc ul, .doc ol { margin: 0 0 10px; padding-left: 22px; }
+.doc .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+.doc mark.sel { background: color-mix(in srgb, var(--c) 26%, transparent); color: inherit; border-radius: 2px; }
+/* a remote caret and its flag */
+.rc { position: relative; border-left: 2px solid var(--c); margin: 0 -1px; user-select: none; }
+.rc .flag { position: absolute; left: -2px; bottom: calc(100% - 2px); background: var(--c); color: #fff; font: 600 11px/16px var(--sans); padding: 0 5px; border-radius: 4px 4px 4px 0; white-space: nowrap; pointer-events: none; display: inline-flex; gap: 4px; align-items: center; }
+.rc .flag .ag { font-size: 9px; font-weight: 700; letter-spacing: .04em; opacity: .85; }
+.rc.idle .flag { opacity: .0; transition: opacity 400ms; }
+.rc.idle:hover .flag { opacity: 1; }
+/* who wrote what */
+.app.authors .au, .app.authors .doc [data-m].para { background: color-mix(in srgb, var(--c) 20%, transparent); border-radius: 2px; }
+/* an agent's suggestion */
+.sug { text-decoration: underline; text-decoration-color: var(--c); text-decoration-thickness: 2px; text-underline-offset: 3px; background: color-mix(in srgb, var(--c) 9%, transparent); }
+.sugbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 12px; padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--c) 40%, var(--border)); border-radius: 8px; font-size: 12.5px; color: var(--muted); background: color-mix(in srgb, var(--c) 6%, transparent); user-select: none; }
+.sugbar b { color: var(--doc-text); font-weight: 600; }
+.sugbar .sp { flex: 1; }
+
+/* code */
+.codefile { max-width: 860px; margin: 0 auto; background: var(--doc-bg); color: var(--doc-text); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 12px 0 40px; font: 12.5px/1.75 var(--mono); outline: none; overflow-x: auto; }
+.ln { display: flex; white-space: pre; position: relative; padding-right: 16px; min-width: max-content; }
+.ln .no { width: 46px; flex: none; text-align: right; padding-right: 14px; color: var(--muted); opacity: .6; user-select: none; border-left: 3px solid transparent; }
+.ln:has(.rc[data-m="sam"]) .no { border-left-color: #BE185D; opacity: 1; } .ln:has(.rc[data-m="builder"]) .no { border-left-color: #1D4ED8; opacity: 1; }
+.ln .code { flex: 1; }
+.ln.added .no::after { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px; background: var(--running); }
+.t-kw { color: var(--t-kw); } .t-str { color: var(--t-str); } .t-com { color: var(--t-com); font-style: italic; } .t-ty { color: var(--t-ty); } .t-num { color: var(--t-num); }
+.codefile .rc .flag { font-family: var(--sans); }
+
+/* plan canvas (presence only) */
+.plan { max-width: 640px; margin: 0 auto; background: var(--doc-bg); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 16px 12px; }
+.plan h3 { margin: 4px 10px 2px; font-size: 15px; }
+.plan .s { margin: 0 10px 10px; color: var(--muted); font-size: 12.5px; }
+.step { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; font-size: 13.5px; }
+.step:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.box { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--border-strong); display: grid; place-items: center; flex: none; color: #fff; }
+.step.done .box { background: var(--running); border-color: var(--running); }
+.step.done .lbl { color: var(--muted); text-decoration: line-through; }
+.pointer { position: relative; display: inline-block; width: 0; height: 18px; vertical-align: middle; }
+.pointer svg { position: absolute; left: 4px; top: 4px; width: 16px; height: 16px; fill: var(--c); stroke: #fff; stroke-width: 1.4; }
+.pointer .flag { position: absolute; left: 18px; top: 18px; background: var(--c); color: #fff; font: 600 11px/16px var(--sans); padding: 0 5px; border-radius: 4px; white-space: nowrap; }
+
+/* issue */
+.issuehead { max-width: 720px; margin: 0 auto 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted); }
+.pill { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); background: var(--card-bg); border-radius: 999px; padding: 0 8px; line-height: 22px; white-space: nowrap; }
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--idle); }
+.drift { max-width: 720px; margin: 0 auto 10px; border: 1px solid color-mix(in srgb, var(--idle) 45%, var(--border)); background: color-mix(in srgb, var(--idle) 9%, var(--panel-bg)); border-radius: var(--radius-card); padding: 8px 12px; font-size: 13px; }
+.drift .row2 { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.drift .lbl { color: var(--idle-text); font-weight: 600; }
+.drift .diff { margin-top: 8px; font: 12px/1.6 var(--mono); border-radius: 6px; background: var(--doc-bg); border: 1px solid var(--border); padding: 6px 10px; }
+.drift .diff .add { color: var(--running-text); }
+.drift.done { border-color: var(--border); background: var(--panel-bg); color: var(--muted); }
+
+.foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--muted); min-height: 46px; }
+.foot .sp { flex: 1; }
+.foot .ok { color: var(--running-text); display: inline-flex; align-items: center; gap: 4px; }
+.toast { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); background: var(--card-bg); border: 1px solid var(--border-strong); box-shadow: var(--menu-shadow); border-radius: 8px; padding: 6px 12px; font-size: 12.5px; z-index: 70; max-width: calc(100% - 32px); text-align: center; }
+
+/* dialogs */
+.scrim { position: absolute; inset: 0; z-index: 80; background: rgba(0,0,0,.45); display: grid; place-items: center; padding: 16px; }
+.dlg { width: min(860px, 100%); max-height: 100%; overflow: auto; background: var(--panel-bg); border: 1px solid var(--border-strong); border-radius: 14px; box-shadow: var(--menu-shadow); display: flex; flex-direction: column; }
+.dlg.narrow { width: min(480px, 100%); }
+.dlg header { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; }
+.dlg header h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.dlg header .x { margin-left: auto; }
+.dlg .body { padding: 0 16px 12px; }
+.dlg footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.field { display: grid; gap: 4px; margin-bottom: 10px; font-size: 12.5px; color: var(--muted); }
+.field input, .field textarea, .field select { font: 13px var(--sans); color: var(--text); background: var(--main-bg); border: 1px solid var(--border-strong); border-radius: 8px; padding: 7px 10px; }
+.note { font-size: 12.5px; color: var(--muted); }
+.coauth { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.coauth span { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px 1px 2px; }
+
+/* open a document */
+.opengrid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; }
+.srcs { display: grid; gap: 4px; align-content: start; }
+.srch { font-size: 12px; font-weight: 500; color: var(--muted); margin: 8px 2px 2px; }
+.srch:first-child { margin-top: 0; }
+.opt { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; gap: 10px; align-items: center; text-align: left; border: 1px solid var(--border); background: var(--card-bg); border-radius: 9px; padding: 7px 10px; cursor: pointer; }
+.opt:hover { border-color: var(--border-strong); }
+.opt[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.opt .oi { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--muted); }
+.opt b { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.opt small { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tag { font-size: 10.5px; font-weight: 600; border-radius: 4px; padding: 0 6px; line-height: 17px; white-space: nowrap; background: color-mix(in srgb, var(--idle) 16%, transparent); color: var(--idle-text); }
+.tag.ok { background: color-mix(in srgb, var(--running) 15%, transparent); color: var(--running-text); }
+.tag.ro { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--muted); }
+.detail { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: color-mix(in srgb, var(--text) 3%, var(--panel-bg)); align-self: start; }
+.detail h3 { margin: 0 0 6px; font-size: 14px; }
+.detail dl { margin: 0; display: grid; gap: 8px; }
+.detail dt { font-size: 11.5px; font-weight: 600; letter-spacing: .03em; color: var(--muted); text-transform: uppercase; }
+.detail dd { margin: 0; font-size: 13px; }
+
+/* phone, by the app's own width */
+@container (max-width: 1180px) { .side { display: none; } }
+@container (max-width: 820px) {
+  .rail { display: none; }
+  .view { display: none; width: 100%; max-width: none; min-width: 0; }
+  .app.thread-on .view { display: flex; }
+  .app.thread-on .canvas { display: none; }
+  .canvas { border-left: 0; }
+  .page { border-left: 0; }
+  .backbtn { display: inline-flex; }
+  .stage { padding: 10px 8px 30px; }
+  .doc { padding: 18px 16px 40px; font-size: 14px; }
+  .opengrid { grid-template-columns: 1fr; }
+  .meta .src { order: 5; }
+  .dtool .wide { display: none; }
+  .ticks { display: none; }
+}
+@media (max-width: 760px) { .bar .in { padding: 8px 12px; } .wrap { padding: 12px 12px 40px; } .app { height: 720px; } }
+</style>
+
+<style>
+/* ---------- this prototype: the version picker ---------- */
+.vbtn { display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 100%; padding: 0 8px 0 10px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--main-bg); color: var(--text); font-size: 12.5px; cursor: pointer; white-space: nowrap; min-width: 0; }
+.vbtn:hover, .vbtn[aria-expanded="true"] { border-color: color-mix(in srgb, var(--accent) 60%, var(--border-strong)); }
+.vbtn .vl { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.vbtn .vs { color: var(--muted); }
+.vbtn svg.chev { width: 12px; height: 12px; color: var(--muted); }
+.vmenu { position: absolute; z-index: 56; left: 12px; top: 84px; width: 340px; max-width: calc(100% - 24px); max-height: calc(100% - 100px); overflow: auto; background: var(--card-bg); border: 1px solid var(--border-strong); box-shadow: var(--menu-shadow); border-radius: 10px; padding: 4px; }
+.vmenu .day { font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 8px 10px 3px; }
+.vitem { display: grid; grid-template-columns: 22px minmax(0,1fr) auto; gap: 2px 8px; align-items: center; width: 100%; border: 0; background: none; text-align: left; padding: 6px 10px 6px 8px; border-radius: 7px; cursor: pointer; color: var(--text); }
+.vitem:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.vitem[aria-checked="true"] { background: var(--accent-dim); }
+.vitem .vi { grid-row: span 2; width: 22px; height: 22px; display: grid; place-items: center; color: var(--muted); }
+.vitem .vt { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vitem .vsub { grid-column: 2 / 4; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.vitem .vtag { font-size: 10.5px; font-weight: 700; line-height: 16px; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); }
+.vitem .ck { color: var(--accent-text); }
+.vmenu .rule { border-top: 1px solid var(--border); margin: 4px 0 0; padding: 8px 10px 6px; font-size: 12px; color: var(--muted); }
+.livedot { width: 8px; height: 8px; border-radius: 50%; background: var(--running); box-shadow: 0 0 0 3px color-mix(in srgb, var(--running) 22%, transparent); }
+.ro { max-width: 720px; margin: 0 auto 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px 8px 14px; border-radius: 9px; background: var(--accent-dim); font-size: 13px; }
+.ro span { flex: 1; min-width: 200px; }
+.doc .gone { opacity: .0; }
+.doc ins.new { text-decoration: none; }
+.compnote { padding: 0 16px 10px; font-size: 12px; color: var(--muted); }
+/* a flowchart canvas (a package's frame kind) */
+.flow { max-width: 640px; margin: 0 auto; background: var(--doc-bg); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 18px; }
+.flow svg { width: 100%; height: auto; display: block; }
+.flow .nd rect { fill: color-mix(in srgb, var(--text) 6%, var(--doc-bg)); stroke: var(--border-strong); }
+.flow .nd text { fill: var(--doc-text); font: 500 13px var(--sans); }
+.flow .nd.new rect { stroke: var(--c); stroke-width: 2; }
+.flow path.ln2 { stroke: var(--muted); fill: none; stroke-width: 1.5; marker-end: url(#arr); }
+.flow .lbl2 { fill: var(--muted); font: 12px var(--sans); }
+.cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+.cmp h3 { font-size: 12.5px; color: var(--muted); font-weight: 600; margin: 0 0 6px; }
+.oldlist { border: 1px solid var(--border-strong); border-radius: 8px; background: var(--card-bg); padding: 4px; font-size: 12.5px; height: 210px; overflow: hidden; position: relative; }
+.oldlist div { padding: 3px 8px; border-radius: 5px; }
+.oldlist div:first-child { background: var(--accent); color: #fff; }
+.oldlist::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 50px; background: linear-gradient(transparent, var(--card-bg)); }
+/* how it's kept */
+.kept { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.panel { border: 1px solid var(--border); border-radius: 12px; background: var(--panel-bg); padding: 16px 18px; }
+.panel h2 { font-size: 15px; margin: 0 0 4px; }
+.panel > p { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+.pipe { display: grid; gap: 0; }
+.pipe .st { display: grid; grid-template-columns: 30px minmax(0,1fr); gap: 10px; position: relative; padding-bottom: 14px; }
+.pipe .st:not(:last-child)::before { content: ""; position: absolute; left: 14px; top: 30px; bottom: 0; border-left: 1.5px dashed var(--border-strong); }
+.pipe .n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 12.5px; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.pipe .st.mem .n { background: color-mix(in srgb, var(--running) 18%, transparent); color: var(--running-text); }
+.pipe .st.disk .n { background: var(--accent-dim); color: var(--accent-text); }
+.pipe .st.later .n { background: color-mix(in srgb, var(--idle) 18%, transparent); color: var(--idle-text); }
+.pipe b { font-size: 13.5px; display: block; }
+.pipe span { font-size: 13px; color: var(--muted); }
+.em { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; align-items: center; font-size: 12.5px; }
+.em .k { border-radius: 6px; padding: 7px 9px; line-height: 1.35; border: 1px solid transparent; }
+.em .k small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; opacity: .8; }
+.k.cmd { background: color-mix(in srgb, #3b82f6 16%, transparent); border-color: color-mix(in srgb, #3b82f6 40%, transparent); }
+.k.ev { background: color-mix(in srgb, #f59e0b 16%, transparent); border-color: color-mix(in srgb, #f59e0b 40%, transparent); }
+.k.vw { background: color-mix(in srgb, #22c55e 14%, transparent); border-color: color-mix(in srgb, #22c55e 38%, transparent); }
+.k.sc { background: color-mix(in srgb, var(--text) 6%, transparent); border-color: var(--border-strong); }
+.em .ar { text-align: center; color: var(--muted); font-size: 12px; }
+.em .full { grid-column: 1 / -1; }
+.nums { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; margin-top: 12px; }
+.num { border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+.num small { display: block; color: var(--muted); font-size: 12px; }
+.num b { font-size: 19px; font-variant-numeric: tabular-nums; }
+.num.bad b { color: var(--error-text); } .num.good b { color: var(--running-text); }
+.dec { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.dec li { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 8px; font-size: 13px; }
+.dec li > svg { color: var(--running-text); margin-top: 2px; }
+.dec li span { color: var(--muted); }
+.dec li b { color: var(--text); font-weight: 600; }
+.notin { margin-top: 14px; font-size: 13px; color: var(--muted); }
+@container (max-width: 820px) { .vmenu { left: 8px; right: 8px; width: auto; } .cmp { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .kept { grid-template-columns: 1fr; } .em { grid-template-columns: 1fr; } .em .ar { transform: rotate(90deg); } .nums { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><path d="m4 6 2 2 3-3M4 13l2 2 3-3M12 7h8M12 14h8M12 19h8"/></symbol>
+  <symbol id="i-issue" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-6 4-11 8"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-hash" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-commit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M3 12h5.5M15.5 12H21"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></symbol>
+  <symbol id="i-authors" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M3 2l7 19 2.5-7.5L20 11z"/></symbol>
+</svg>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></symbol>
+  <symbol id="i-flow" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v4a2 2 0 0 0 2 2H14"/></symbol>
+</svg>
+
+<div class="bar"><div class="in">
+  <h1>Versions of a canvas · prototype</h1>
+  <div class="seg" role="group" aria-label="Step"><span class="lab">Step</span>
+    <button data-step="now">1 · Writing now</button><button data-step="list">2 · Its versions</button><button data-step="old">3 · An earlier version</button><button data-step="flow">4 · Other canvas kinds</button><button data-step="kept">5 · How it's kept</button>
+  </div>
+  <div class="seg" role="group" aria-label="Width"><span class="lab">Width</span><button data-w="desk">Desktop</button><button data-w="phone">Phone</button></div>
+  <div class="seg" role="group" aria-label="Theme"><span class="lab">Theme</span><button data-theme-btn="dark">Dark</button><button data-theme-btn="light">Light</button></div>
+</div></div>
+
+<div class="wrap">
+  <p class="lede" id="lede"></p>
+  <div id="appArea">
+  <div class="shell" id="shell">
+  <div class="app" id="app">
+    <nav class="rail" aria-label="Servers"><div class="logo">L</div><button class="on" aria-label="Lumen Labs"><svg class="i"><use href="#i-hash"/></svg></button></nav>
+    <aside class="side">
+      <div class="ws">Lumen Labs</div>
+      <div class="nav">
+        <div class="group">checkout-app</div>
+        <div class="row"><span class="ico"><svg class="i sm"><use href="#i-hash"/></svg></span><span class="name">general</span></div>
+        <div class="row"><span class="ico"><svg class="i sm"><use href="#i-hash"/></svg></span><span class="name">checkout-app</span></div>
+        <div class="threads">
+          <div class="row open"><span class="name">Split payments: spec and first cut</span></div>
+          <div class="row"><span class="name">Receipt emails look broken</span></div>
+        </div>
+      </div>
+      <div class="me"><span class="av sm" data-m="alex">A</span>Alex</div>
+    </aside>
+    <main class="page">
+      <section class="view" aria-label="Thread">
+        <div class="hdr"><span class="crumb"># checkout-app ›</span><span class="title">Split payments: spec and first cut</span></div>
+        <div class="feed" id="feed"></div>
+        <div class="comp"><div class="cbox"><input placeholder="Reply in thread…" aria-label="Reply"><button class="send" aria-label="Send"><svg class="i sm"><use href="#i-send"/></svg></button></div></div>
+      </section>
+      <section class="canvas" aria-label="Canvas" id="canvas"></section>
+    </main>
+  </div>
+  </div>
+  <p class="caption" id="caption"></p>
+  </div>
+
+  <div id="keptArea" hidden>
+    <div class="kept">
+      <section class="panel">
+        <h2>From a keystroke to a version</h2>
+        <p>Typing is relayed at once and kept in memory. Only batches are stored, and versions are read from them.</p>
+        <div class="pipe">
+          <div class="st mem"><span class="n">1</span><div><b>A keystroke</b><span>Merged into the document in the server's memory and sent at once to everyone who sees the thread. Never stored one by one.</span></div></div>
+          <div class="st disk"><span class="n">2</span><div><b>Recorded when you pause</b><span>One <code>DocumentEdited</code> per author once they've paused for 2 s, or every 10 s while they keep typing, and when they leave. A browser sends its whole document again after a reconnect, so nothing typed is lost.</span></div></div>
+          <div class="st disk"><span class="n">3</span><div><b>The document's state: a snapshot and the latest edits</b><span>Each batch is added to the end; the snapshot is rewritten only when the edits after it outgrow it. Opening a document reads the snapshot and those edits.</span></div></div>
+          <div class="st later"><span class="n">4</span><div><b>Versions are a view</b><span>Edits are grouped into a version when nobody has changed the canvas for 5 minutes, or after 30 minutes of steady work. No event of their own: named versions stay the only versions someone made.</span></div></div>
+        </div>
+        <div class="nums">
+          <div class="num bad"><small>One person typing for an hour in a 1 MB document, today</small><b>≈1,800 batches</b><small>the whole 1 MB rewritten for each one: ≈1.8 GB written</small></div>
+          <div class="num good"><small>The same hour, after</small><b>≤360 batches</b><small>each one only its own edits, plus a snapshot now and then</small></div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>As an event model</h2>
+        <p>Nothing new is stored: the version list is one more view of the events a canvas already has.</p>
+        <div class="em">
+          <div class="k sc"><small>Screen</small>Document editor</div><div class="ar">→</div><div class="k cmd"><small>Command</small>Edit document</div>
+          <div class="k ev full"><small>Event · canvas-12</small>DocumentEdited (a frame kind's canvas: CanvasStateChanged)</div>
+          <div class="k vw"><small>View</small>Shared documents: snapshot + latest edits</div><div class="ar">and</div><div class="k vw"><small>View · new</small>Canvas history: versions by quiet gaps</div>
+          <div class="k sc"><small>Screen</small>The document</div><div class="ar"></div><div class="k sc"><small>Screen</small>Version picker, card, quote</div>
+        </div>
+        <h2 style="margin-top:18px">Decided (the recommendations)</h2>
+        <ul class="dec">
+          <li><svg class="i sm"><use href="#i-check"/></svg><div><b>Versions are a view, not events.</b> <span>Grouped by quiet gaps (5 min, at most 30 min a version), for documents and every other canvas kind. A canvas package's kind gets it for free.</span></div></li>
+          <li><svg class="i sm"><use href="#i-check"/></svg><div><b>Every edit is kept.</b> <span>The event store stays append-only, and who wrote what needs the edits. Batching makes them few; nothing is archived.</span></div></li>
+          <li><svg class="i sm"><use href="#i-check"/></svg><div><b>A canvas's version is one number everywhere.</b> <span>Its stream's version, in links and quotes, for documents too. A named version is a name on one of them ("v2 · Ready for review"); other versions show their time, not a number.</span></div></li>
+          <li><svg class="i sm"><use href="#i-check"/></svg><div><b>No version numbers on a card that changes all the time.</b> <span>A canvas card says when it was updated and by whom; a document's card keeps its newest named version.</span></div></li>
+        </ul>
+        <p class="notin"><b>Not in this change:</b> naming an earlier version, going back to it, comparing two versions. Each would be its own prototype.</p>
+      </section>
+    </div>
+  </div>
+</div>
+<script>
+const $ = s => document.querySelector(s)
+const NAMES = { alex: 'Alex', rosa: 'Rosa', sam: 'Sam', researcher: 'researcher', builder: 'builder' }
+const AGENTS = new Set(['researcher', 'builder'])
+const av = (m, size = 'xs') => `<span class="av ${size}${AGENTS.has(m) ? ' agent' : ''}" data-m="${m}">${AGENTS.has(m) ? m.slice(0, 2) : NAMES[m][0]}</span>`
+const who = list => list.map(m => NAMES[m]).join(list.length === 2 ? ' and ' : ', ')
+const S = { step: 'now', w: 'desk', theme: 'dark', open: false, pick: 'now', flowPick: 'now', before: false, thread: false }
+
+// ---- the Split payments spec: its versions, newest first ----
+const DOC = [
+  { id: 'now', now: true },
+  { day: 'Today' },
+  { id: 'n2', named: 'v2', name: 'Ready for review', by: 'rosa', at: '15:40' },
+  { id: 'a5', from: '15:12', to: '15:38', by: ['rosa', 'sam'] },
+  { id: 'a4', from: '14:02', to: '14:31', by: ['rosa', 'researcher'] },
+  { id: 'a3', from: '13:20', to: '13:26', by: ['sam'] },
+  { day: 'Yesterday' },
+  { id: 'n1', named: 'v1', name: 'First draft', by: 'alex', at: '17:05' },
+  { id: 'a2', from: '16:24', to: '16:52', by: ['alex', 'researcher'] },
+  { id: 'a1', from: '16:10', to: '16:10', by: ['researcher'], opened: true },
+]
+const FLOW = [
+  { id: 'now', now: true },
+  { day: 'Today' },
+  { id: 'f3', from: '15:20', to: '15:41', by: ['rosa', 'sam'] },
+  { id: 'f2', from: '11:05', to: '11:12', by: ['builder'] },
+  { day: 'Yesterday' },
+  { id: 'f1', from: '16:30', to: '16:31', by: ['builder'], opened: true },
+]
+const label = v => v.now ? 'Now' : v.named ? `${v.named} · ${v.name}` : v.opened ? `Opened ${v.from}` : `${v.from}–${v.to}`
+const sub = (v, list) => v.now ? 'everyone writing' : v.named ? `named by ${NAMES[v.by]} · ${v.at}` : `${dayOf(v, list)} · ${who(v.by)}`
+function dayOf(v, list) { let d = ''; for (const x of list) { if (x.day) d = x.day; if (x === v) return d } return d }
+const find = (list, id) => list.find(v => v.id === id)
+
+function menu(list, picked, rule) {
+  return `<div class="vmenu" role="menu" aria-label="Versions">` + list.map(v => v.day ? `<div class="day">${v.day}</div>` :
+    `<button class="vitem" role="menuitemradio" aria-checked="${v.id === picked}" data-pick="${v.id}">
+      <span class="vi">${v.now ? '<span class="livedot"></span>' : v.named ? '<svg class="i sm"><use href="#i-bookmark"/></svg>' : '<svg class="i sm"><use href="#i-history"/></svg>'}</span>
+      <span class="vt">${v.named ? `<span class="vtag">${v.named}</span> ${v.name}` : label(v)}</span>${v.id === picked ? '<svg class="i sm ck"><use href="#i-check"/></svg>' : '<span></span>'}
+      <span class="vsub">${v.now ? `${av('rosa')}${av('sam')}${av('researcher')} writing now` : v.named ? sub(v, list) : `${v.by.map(m => av(m)).join('')} ${sub(v, list)}`}</span></button>`).join('') +
+    `<div class="rule">${rule}</div></div>`
+}
+
+// ---- the document at each version (Markdown rendered) ----
+const caret = (m, words) => `<span class="rc" data-m="${m}"><span class="flag">${NAMES[m]}${AGENTS.has(m) ? ' <span class="ag">AGENT</span>' : ''}</span></span>${words ?? ''}`
+function docBody(id) {
+  const edge = id === 'a3' || id === 'a2' || id === 'a1' || id === 'n1' ? '' : `<h2>Edge cases</h2><ul><li>A card that can't take its share says so beside its form, not after Pay.</li><li>A refund goes back to each card in proportion to what it paid.</li>${id === 'a4' ? '' : '<li>A second card from the same bank is allowed.</li>'}</ul>`
+  const rounding = id === 'a1' ? '' : `<h2>Rounding</h2><p>Shares are in the order's currency, to its smallest unit. One cent left over goes on the first card${id === 'now' ? ', and ' + caret('sam', 'the summary shows both shares.') : '.'}</p>`
+  const summary = id === 'a1' ? 'Let a buyer pay for one order with two cards.' : `Let a buyer pay for one order with two cards, choosing how much goes on each.${id === 'now' ? ' ' + caret('rosa', 'It replaces the "use another card" retry.') : id === 'n2' || id === 'a5' ? ' It replaces the "use another card" retry.' : ''}`
+  return `<div class="doc"><h1>Split payments</h1><div class="sub">Lumen Labs · checkout-app · draft</div><h2>Summary</h2><p>${summary}</p>${rounding}${edge}${id === 'now' ? `<p>${caret('researcher')}</p>` : ''}</div>`
+}
+
+function flowBody(id) {
+  const third = id === 'now' || id === 'f3'
+  const nodes = [['Pay', 30, 20], ['Split between two cards?', 30, 100], ['Charge one card', 30, 190]]
+  if (id !== 'f1') nodes.push(['Charge both cards', 300, 190])
+  if (third) nodes.push(['Either card declined: release both', 300, 270])
+  const W = 230
+  return `<div class="flow"><svg viewBox="0 0 560 ${third ? 330 : 250}" role="img" aria-label="Checkout flow"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="currentColor" style="color:var(--muted)"/></marker></defs>
+    <path class="ln2" d="M145 60 V100"/><path class="ln2" d="M145 140 V190"/>${id !== 'f1' ? '<path class="ln2" d="M260 120 H415 V190"/><text class="lbl2" x="300" y="112">yes</text><text class="lbl2" x="152" y="170">no</text>' : ''}${third ? '<path class="ln2" d="M415 230 V270"/>' : ''}
+    ${nodes.map(([t, x, y], i) => `<g class="nd${third && i === 4 ? ' new' : ''}" data-m="sam"><rect x="${x}" y="${y}" width="${W}" height="40" rx="8"/><text x="${x + W / 2}" y="${y + 25}" text-anchor="middle">${t}</text></g>`).join('')}</svg></div>`
+}
+
+function card(kind) {
+  if (kind === 'doc') return `<button class="ccard" data-open="doc"><span class="th"><svg class="i"><use href="#i-doc"/></svg></span><span><b>Split payments spec</b><span class="m"><span class="kind-chip">Document</span>v2 · Ready for review · named 15:40<span class="stack">${av('rosa')}${av('sam')}</span>2 here</span></span></button>`
+  const before = S.step === 'flow' && S.before
+  return `<button class="ccard" data-open="flow"><span class="th"><svg class="i"><use href="#i-flow"/></svg></span><span><b>Checkout flow</b><span class="m"><span class="kind-chip">Flowchart</span>${before ? 'v47 · updated 15:41' : `updated 15:41 by Rosa and Sam`}</span></span></button>`
+}
+
+function feed() {
+  $('#feed').innerHTML = `
+    <div class="post">${av('rosa', '')}<div><span class="who">Rosa</span><span class="when">13:18</span><p>Let's finish the split payments spec together before <span class="mention">@builder</span> goes further.</p>${card('doc')}</div></div>
+    <div class="post">${av('researcher', '')}<div><span class="who">researcher</span><span class="chip-ag">AGENT</span><span class="when">14:02</span><p>I'm adding the payment provider's edge cases under "Edge cases".</p></div></div>
+    <div class="post">${av('builder', '')}<div><span class="who">builder</span><span class="chip-ag">AGENT</span><span class="when">11:05</span><p>Here's the checkout flow as I read the spec.</p>${card('flow')}</div></div>
+    <div class="post">${av('sam', '')}<div><span class="who">Sam</span><span class="when">15:41</span><p>Added the decline path to the flow.</p></div></div>`
+}
+
+function canvasPane() {
+  const flow = S.step === 'flow'
+  const list = flow ? FLOW : DOC
+  const picked = flow ? S.flowPick : S.pick
+  const v = find(list, picked)
+  const before = flow && S.before
+  const btn = before
+    ? `<button class="vbtn" data-vbtn aria-expanded="${S.open}"><span class="vl">${picked === 'now' ? 'v47 · by Sam' : 'v12 · by builder'}</span><svg class="i chev"><use href="#i-chev"/></svg></button>`
+    : `<button class="vbtn" data-vbtn aria-expanded="${S.open}" aria-label="Version: ${label(v)}">${v.now ? '<span class="livedot"></span>' : ''}<span class="vl">${label(v)}</span>${v.now ? '<span class="vs">· everyone writing</span>' : ''}<svg class="i chev"><use href="#i-chev"/></svg></button>`
+  const banner = picked === 'now' ? '' : `<div class="ro"><span>You're looking at ${v.named ? `${v.named}, “${v.name}”` : `${dayOf(v, list).toLowerCase()} ${v.opened ? `as it opened at ${v.from}` : `${v.from}–${v.to}`}, by ${who(v.by)}`}, read-only.</span><button class="btn outline sm" data-pick="now">Back to now</button></div>`
+  const body = flow ? flowBody(picked) : docBody(picked)
+  const quote = picked === 'now' ? 'as it is now' : v.named ? `${v.named}, “${v.name}”` : `as it was at ${v.to} ${dayOf(v, list).toLowerCase()}`
+  const oldMenu = `<div class="vmenu" role="menu" aria-label="Versions">${Array.from({ length: 14 }, (_, i) => `<button class="vitem" role="menuitemradio" aria-checked="${i === 0}"><span class="vi"></span><span class="vt">v${47 - i} · by ${i < 9 ? (i % 3 ? 'Sam' : 'Rosa') : 'Rosa'}</span><span></span></button>`).join('')}<div class="rule">…and 33 more, one for every change.</div></div>`
+  $('#canvas').innerHTML = `
+    <div class="tabs" role="tablist">
+      <button class="hbtn backbtn" data-back aria-label="Back to the thread"><svg class="i"><use href="#i-back"/></svg></button>
+      <button class="tab" role="tab" aria-selected="${!flow}" data-goto="doc"><svg class="i sm"><use href="#i-doc"/></svg><span class="tt">Split payments spec</span><span class="here"><i data-m="rosa"></i><i data-m="sam"></i></span></button>
+      <button class="tab" role="tab" aria-selected="${flow}" data-goto="flow"><svg class="i sm"><use href="#i-flow"/></svg><span class="tt">Checkout flow</span></button>
+    </div>
+    <div class="meta"><b>${flow ? 'Checkout flow' : 'Split payments spec'}</b>${btn}<span class="src">${flow ? 'by builder · flowchart' : 'In CoWork'}</span>
+      <span class="tools"><span class="faces">${['rosa', 'sam'].map(m => `<span class="face" data-m="${m}">${av(m, 'sm')}</span>`).join('')}</span>
+      <button class="hbtn" aria-label="More"><svg class="i"><use href="#i-more"/></svg></button></span></div>
+    ${S.open ? (before ? oldMenu : menu(list, picked, 'A version is everything changed until nobody has touched it for 5 minutes, or 30 minutes of steady work. Name one to keep a name on it.')) : ''}
+    <div class="stagewrap"><div class="stage">${banner}${body}</div></div>
+    ${flow || picked !== 'now' ? '' : `<div class="foot"><span class="ok"><svg class="i xs"><use href="#i-check"/></svg>Saved</span><span>Everyone's changes show as they're typed.</span><span class="sp"></span><button class="btn outline sm">Name a version</button></div>`}
+    <div class="comp"><div class="cbox"><input placeholder="Ask an agent to change this…" aria-label="Ask an agent to change this"><button class="send" aria-label="Send"><svg class="i sm"><use href="#i-send"/></svg></button></div></div>
+    <div class="compnote">Goes into the thread as your reply, quoting “${flow ? 'Checkout flow' : 'Split payments spec'}” ${before && picked === 'now' ? 'v47' : quote}.</div>`
+}
+
+const LEDE = {
+  now: '<b>Rosa, Sam and researcher are writing the spec.</b> Every keystroke shows for everyone at once, but nothing in the version picker moves while they type: it says <b>Now · everyone writing</b>. Open the picker.',
+  list: '<b>The picker lists versions people can make sense of.</b> Named versions keep their name and number; between them, CoWork groups the edits into a version each time the document has been quiet for 5 minutes (or after 30 minutes of steady work), labelled with when and who. Pick <b>14:02–14:31</b>.',
+  old: '<b>An earlier version opens read-only</b>, as named versions do today. A reply quotes it by its time, and "Copy link" links to it. "Back to now" returns to the document being written.',
+  flow: '<b>The same goes for every canvas kind.</b> A flowchart from a canvas package changes with every drag: today that\'s a version each time, so its picker and card count to v47. Switch between <b>Before</b> and <b>After</b>.',
+  kept: '<b>How it\'s kept.</b> The fix has two halves: storing fewer and smaller writes (a bug fix, already under way), and showing versions as a view of the edits (this change).',
+}
+const CAPTION = {
+  now: 'The document\'s card in the thread keeps saying its newest named version.',
+  list: 'Automatic versions have no number: their time and authors name them. Only someone naming a version gives it one.',
+  old: 'The text is rebuilt from the edits up to the end of that version; nothing extra is stored for it.',
+  flow: '',
+}
+
+function render() {
+  document.documentElement.dataset.theme = S.theme
+  for (const b of document.querySelectorAll('[data-step]')) b.setAttribute('aria-pressed', b.dataset.step === S.step)
+  for (const b of document.querySelectorAll('[data-w]')) b.setAttribute('aria-pressed', b.dataset.w === S.w)
+  for (const b of document.querySelectorAll('[data-theme-btn]')) b.setAttribute('aria-pressed', b.dataset.themeBtn === S.theme)
+  $('#lede').innerHTML = LEDE[S.step] + (S.step === 'flow' ? ` <span class="seg" role="group" aria-label="Before or after" style="vertical-align:middle"><button data-before="1" aria-pressed="${S.before}">Before</button><button data-before="0" aria-pressed="${!S.before}">After</button></span>` : '')
+  const kept = S.step === 'kept'
+  $('#appArea').hidden = kept; $('#keptArea').hidden = !kept
+  if (kept) return
+  $('#shell').className = 'shell' + (S.w === 'phone' ? ' phone' : '')
+  $('#app').classList.toggle('thread-on', S.thread)
+  $('#caption').textContent = CAPTION[S.step] ?? ''
+  feed(); canvasPane()
+}
+
+function go(step) {
+  S.step = step; S.thread = false
+  S.open = step === 'list' || step === 'flow'
+  S.pick = step === 'old' ? 'a4' : 'now'
+  S.flowPick = 'now'
+  render()
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) { if (S.open && !e.target.closest('.vmenu')) { S.open = false; render() } return }
+  if (t.dataset.step) return go(t.dataset.step)
+  if (t.dataset.w) { S.w = t.dataset.w; return render() }
+  if (t.dataset.themeBtn) { S.theme = t.dataset.themeBtn; return render() }
+  if (t.dataset.before) { S.before = t.dataset.before === '1'; S.open = true; return render() }
+  if (t.hasAttribute('data-vbtn')) { S.open = !S.open; return render() }
+  if (t.dataset.pick) {
+    if (S.step === 'flow') S.flowPick = t.dataset.pick
+    else { S.pick = t.dataset.pick; if (S.step !== 'old' && t.dataset.pick !== 'now') S.step = 'old'; if (t.dataset.pick === 'now' && S.step === 'old') S.step = 'now' }
+    S.open = false; return render()
+  }
+  if (t.dataset.goto) { go(t.dataset.goto === 'flow' ? 'flow' : 'now'); S.open = false; return render() }
+  if (t.dataset.open) { S.thread = false; go(t.dataset.open === 'flow' ? 'flow' : 'now'); S.open = false; return render() }
+  if (t.hasAttribute('data-back')) { S.thread = true; return render() }
+  if (S.open && !t.closest('.vmenu')) { S.open = false; render() }
+})
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.open) { S.open = false; render() } })
+go('now')
+</script>
+</body>
+</html>
