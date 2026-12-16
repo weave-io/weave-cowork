@@ -54,6 +54,11 @@ where everyone who can talk to that harness session could see it anyway.
 What's left: in a shared thread, an agent's replies can follow a preference you marked "fine in shared threads"; that's
 why the mark is per memory and off by default.
 
+**Side conversations** ([side-conversations](../side-conversations/README.md), agreed 16 Dec 2026) are stored as your
+direct message with the agent, so what an agent learns in one goes to your own memory. There the agent may read a thread
+in a channel you see and it doesn't, so a personal memory keeps its sources (the channels it was learned from), and even
+one marked "fine in shared threads" is loaded only where everyone who can talk to the agent may see those channels.
+
 ## What Fleet does (from its code, 16 Dec 2026)
 
 - One Markdown file per memory, per person, in two lists: a repository (its main checkout's path) and the machine. No

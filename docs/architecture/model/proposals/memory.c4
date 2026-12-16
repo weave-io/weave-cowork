@@ -18,7 +18,8 @@ diff memory 'Memory: what agents carry from one thread to the next' {
     4 Privacy rules the server enforces: a person's memory is seen, edited and exported only by them (admins can't read or count it);
       a memory is shown only to people who could see its source; a memory is loaded only into a harness session that only people who
       may see it can talk to (Who can talk to it); a person's memory goes into a shared thread only if they marked it "fine in shared
-      threads" and they gave the work; forget deletes the text (a person's memories are kept outside the event store, or encrypted per
+      threads" and they gave the work, and only where everyone may see its sources (a side conversation reads threads in
+      channels the agent isn't in; it is stored as the person's direct message); forget deletes the text (a person's memories are kept outside the event store, or encrypted per
       person and the key dropped); a save that looks like a secret is refused.
     5 Agents save straight away with Undo; a project's leads may switch it to suggestions a lead keeps, or off.
     6 A learned memory lasts 7 days of use (days a task started in its layer), doubling each time the lesson is learned again, up to 56.
