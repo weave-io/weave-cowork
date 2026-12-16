@@ -68,6 +68,12 @@ export async function lumenLabsWorld({ dir, port, shots, instructions, linear: w
   const snap = async (p, name) => {
     for (const theme of ['dark', 'light']) { await p.evaluate(t => { localStorage.setItem('weave:theme', t); document.documentElement.dataset.theme = t; document.documentElement.style.colorScheme = t }, theme); await p.waitForTimeout(400); await p.screenshot({ path: `${shots}${name}-${theme}.png` }) }
   }
+  // Alex adds a pool and starts it on this machine (the world's pool from now on: cleanup stops it and removes what it labelled)
+  const enrolPool = async () => {
+    const { command } = await api(a, 'POST', '/pools', {})
+    pool = startPool([...command.split(' ').slice(1), '--host', 'build-02'])
+    await until('the pool to connect', () => /labels cowork\.pool=(\S+);/.test(pool.log), 60000)
+  }
   const cleanup = async () => {
     await stopGroup(pool); await stopGroup(server); await browser.close(); await github.close(); await linear?.close()
     const key = pool && /labels cowork\.pool=(\S+);/.exec(pool.log)?.[1]
@@ -113,9 +119,7 @@ export async function lumenLabsWorld({ dir, port, shots, instructions, linear: w
       await a.keyboard.press('Escape')
     }
     // a pool under gVisor, Copilot through the gateway, builder the team agent
-    const { command } = await api(a, 'POST', '/pools', {})
-    pool = startPool([...command.split(' ').slice(1), '--host', 'build-02'])
-    await until('the pool to connect', () => /labels cowork\.pool=(\S+);/.test(pool.log), 60000)
+    await enrolPool()
     await api(a, 'PUT', '/settings/models', { kind: 'github-copilot' })
     const { agentId } = await api(a, 'POST', '/agents', { handle: agent, about, instructions, harnessCommand: 'opencode acp', placement: 'pool', image, model: 'claude-haiku-4.5' })
     const rosaId = sql("select id from members where handle='rosa'")[0][0], samId = sql("select id from members where handle='sam'")[0][0]
@@ -123,6 +127,6 @@ export async function lumenLabsWorld({ dir, port, shots, instructions, linear: w
     await api(a, 'PUT', `/projects/${project.id}/agents/${agentId}`, { takesWorkFrom: 'members' })
     const channelId = sql("select id from channels where name='checkout-app'")[0][0]
     ok(`Alex connected lumen-labs on GitHub${linear ? ' and the Lumen Labs workspace on Linear' : ''} (the stand-ins); a pool under gVisor; builder (a team agent) in Checkout app, which has ${folder.kind === 'repository' ? `the repository ${folder.name}` : 'no repository'}`)
-    return { BASE, sql, until, a, r, s, A, R, S, browser, api, snap, github, real, org, linear, realLinear, podman, server, pool: () => pool, channelId, projectId: project.id, agentId, cleanup }
+    return { BASE, sql, until, a, r, s, A, R, S, browser, api, snap, github, real, org, linear, realLinear, podman, server, pool: () => pool, enrolPool, stopGroup, channelId, projectId: project.id, agentId, cleanup }
   } catch (e) { console.error(server.log.slice(-3000)); await cleanup(); throw e }
 }

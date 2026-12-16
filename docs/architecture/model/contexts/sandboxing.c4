@@ -8,7 +8,7 @@ model {
       sandboxes = part 'Sandboxes' {
         description 'one per thread and team agent (Sandboxes.cs)'
         scheduler = part 'Scheduler' {
-          description 'Ensure(), PlaceWaiting(): oldest first, on the pool with most room; a resume waits for its volume, and so does a new sandbox for a thread that continues an archived one whose volume was kept, online or not (“: it has the archived thread’s workspace”), unless that pool is online and speaks a pool protocol before version 2; it is told which sandbox it continues from'
+          description 'Ensure(), PlaceWaiting(): oldest first, on the pool with most room; a resume waits for its volume, and so does a new sandbox for a thread that continues an archived one whose volume was kept, online or not (“: it has the archived thread’s workspace”), unless that pool is online and speaks a pool protocol before version 2; it is told which sandbox it continues from. When that pool was removed, the new sandbox goes anywhere from the branch alone and its card says the work never pushed went with the pool (keptLost on SandboxRequested, or KeptVolumeLost from OnPoolRemoved for one already waiting)'
         }
         threadTokens = part 'Thread tokens' {
           description 'minted for each start, stored as a hash, revoked on suspend; good for one thread only'
