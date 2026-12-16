@@ -160,9 +160,12 @@ public static class FilingQueue
                     new { project = e.Long("projectId"), kind, refId, version, why = e.Str("why"), by = e.ActorId, at = e.OccurredAt });
                 break;
             }
-            // a withdrawn card (slice 6) puts its source back in the queue, to be filed again without what went away
+            // a withdrawn card (slice 6) puts its source back in the queue, to be filed again without what went away; a source that itself went
+            // away (sourceGone) is gone from the queue
             case "CardWithdrawn":
-                WaitAgain(x, e.Str("cardId")!);
+                if (e.Data.TryGetProperty("sourceGone", out var gone) && gone.ValueKind == JsonValueKind.True)
+                    x.Execute("UPDATE filing_queue SET state='gone' WHERE card_id=@card", new { card = e.Str("cardId") });
+                else WaitAgain(x, e.Str("cardId")!);
                 break;
 
             case "TopicAdded":

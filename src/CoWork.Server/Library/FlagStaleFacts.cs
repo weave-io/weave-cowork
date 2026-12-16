@@ -12,7 +12,7 @@ public static class FactFlags
 {
     public static IReadOnlyList<NewEvent> Flag(IDecisionContext d, long projectId, long before) =>
         d.Query<(string Fact, string Card, long Touched)>(@"SELECT f.fact_id, f.card_id, f.touched_at FROM library_facts f JOIN library_cards c ON c.card_id=f.card_id
-                WHERE c.project_id=@projectId AND c.withdrawn=0 AND c.due IS NULL AND f.flagged=0 AND f.touched_at<=@before ORDER BY f.touched_at, f.fact_id", new { projectId, before })
+                WHERE c.project_id=@projectId AND c.withdrawn=0 AND c.due IS NULL AND f.flagged=0 AND f.replaced_by IS NULL AND f.touched_at<=@before ORDER BY f.touched_at, f.fact_id", new { projectId, before })
             .Select(f => new NewEvent(Libraries.Stream(projectId), "FactFlagged", new { factId = f.Fact, cardId = f.Card, projectId, untouchedSince = f.Touched }))
             .ToList();
 }
@@ -45,7 +45,7 @@ public sealed class FlagStaleFacts(Db db, IEventStore store, TimeProvider time, 
         List<long> projects;
         using (var c = db.Open())
             projects = c.Query<long>(@"SELECT DISTINCT c.project_id FROM library_facts f JOIN library_cards c ON c.card_id=f.card_id
-                WHERE c.withdrawn=0 AND c.due IS NULL AND f.flagged=0 AND f.touched_at<=@before ORDER BY c.project_id", new { before }).ToList();
+                WHERE c.withdrawn=0 AND c.due IS NULL AND f.flagged=0 AND f.replaced_by IS NULL AND f.touched_at<=@before ORDER BY c.project_id", new { before }).ToList();
         return projects.Sum(p => store.Append(d => FactFlags.Flag(d, p, before)).Count);
     }
 }
