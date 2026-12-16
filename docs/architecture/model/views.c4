@@ -1067,7 +1067,7 @@ views {
 
   dynamic view continueArchived {
     title 'Sam continues an archived thread'
-    description 'Thread archive, slice 5: a post can’t go into the archived thread; Continue in a new thread opens one in the same channel that links back and quotes the outcome, and fixer gets a fresh sandbox on the archived thread’s branch and a new harness session.'
+    description 'Thread archive, slice 5: a post can’t go into the archived thread; Continue in a new thread opens one in the same channel that links back and quotes the outcome, and fixer gets a fresh sandbox on the archived thread’s branch (started from its kept volume when it was kept, so commits never pushed come too) and a new harness session.'
     person -> cowork.web.conversationScreens 'Sam: Continue in a new thread'
     cowork.web.conversationScreens -> cowork.conversation.archive.continueCommand 'POST /api/threads/212/continue'
     cowork.conversation.archive.continueCommand -> cowork.conversation.dispatcher.onPost 'Post() in #checkout-app, continuing thread 212'
@@ -1075,7 +1075,9 @@ views {
     cowork.conversation.dispatcher.onPost -> cowork.conversation.mentionPolicy '@fixer'
     cowork.conversation.mentionPolicy -> cowork.agents.tasks.giveWork 'Give work: fixer, for Sam'
     cowork.agents.tasks.giveWork -> cowork.events 'TaskAccepted'
-    cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.pools.poolHub 'CreateSandbox on cowork/refund-webhook-retries-212'
+    cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.pools.poolHub 'CreateSandbox on cowork/refund-webhook-retries-212, on the pool with 212’s kept volume (continues from sb-41)'
+    cowork.sandboxing.pools.poolHub -> cowork.sandboxing.poolProcess.poolLink 'CreateSandbox'
+    cowork.sandboxing.poolProcess.poolLink -> cowork.sandboxing.poolProcess.startSandbox 'a new volume: the branch from sb-41’s kept volume, commits never pushed included'
     harness -> cowork.tools.readChannel 'reads the archived thread it continues'
   }
 
@@ -1158,5 +1160,72 @@ views {
     cowork.tools.topicFactsTool -> cowork.library.topicFacts 'in force, and what they replaced'
     harness -> cowork.tools.readChannel 'cowork_read_channel: the two posts it quotes'
     harness -> cowork.conversation.posts 'the answer, with its sources'
+  }
+
+  // Memory (ideas/memory, built 16 December 2026 in slices 1 to 4; the planned change memory is applied and deleted)
+  dynamic view fixerRemembers {
+    title 'fixer remembers a trap for Checkout app'
+    description 'In Sam’s thread in #checkout-app, which everyone in Checkout app may see, fixer saves a lesson; it goes to the project’s memory and shows in the thread with Undo.'
+    harness -> cowork.tools.rememberTool 'cowork_remember: migrations are numbered by hand…'
+    cowork.tools.rememberTool -> cowork.agents.memory.remember 'Remember, as fixer, in thread 216'
+    cowork.agents.memory.remember -> cowork.identity.access.seesChannel 'does everyone in Checkout app see #checkout-app? yes'
+    cowork.agents.memory.remember -> cowork.events 'MemorySaved in memory-project-3: learned, by fixer, from thread 216'
+    cowork.events.inlineProjections -> cowork.agents.memory.layers "Checkout app's memory"
+    cowork.web.memoryScreens -> cowork.agents.memory.layers 'the card under fixer’s answer, with Undo'
+  }
+
+  dynamic view startsWithInSharedThread {
+    title 'A shared thread starts with what everyone there may see'
+    description 'Rosa gives reviewer work in #checkout-app. Fourteen people can talk to its harness session, so of Rosa’s own memories only the one she marked fine in shared threads goes in.'
+    cowork.runners.delivery.sendPrompt -> cowork.agents.memory.startsWith 'reviewer, thread 240, a new harness session'
+    cowork.agents.memory.startsWith -> cowork.agents.memory.whoCanTalk 'who can talk to it: 14 people in Checkout app'
+    cowork.agents.memory.startsWith -> cowork.agents.memory.layers 'Lumen Labs 2, Checkout app 5, Rosa’s marked 1 (of 3)'
+    cowork.runners.delivery.sendPrompt -> cowork.events 'MemoryLoaded: 8 ids'
+    cowork.runners.delivery.sendPrompt -> cowork.runners.runnerHub 'Deliver, with Memory'
+    cowork.runners.runnerHub -> cowork.runners.runner.serverLink 'over the runner link'
+    cowork.runners.runner.serverLink -> cowork.runners.adapter.memoryPrompt 'in the first prompt, beside the instructions'
+    cowork.runners.adapter.memoryPrompt -> harness 'session/prompt'
+  }
+
+  dynamic view directMessageStaysDirect {
+    title 'What Rosa tells fixer in a direct message stays hers'
+    description 'In her direct message with fixer, Rosa says she is dyslexic. The lesson can only go to her own memory, its text kept outside the event store, and only she sees the card.'
+    harness -> cowork.tools.rememberTool 'cowork_remember: short sentences and lists for Rosa'
+    cowork.tools.rememberTool -> cowork.agents.memory.remember 'Remember, as fixer, in Rosa’s direct message'
+    cowork.agents.memory.remember -> cowork.agents.memory.personalTexts 'the text, for Rosa only'
+    cowork.agents.memory.remember -> cowork.events 'MemorySaved in memory-person-7: told, ids only'
+    cowork.events.inlineProjections -> cowork.agents.memory.layers 'Rosa’s memory'
+    cowork.web.memoryScreens -> cowork.agents.memory.layers 'the card, for Rosa only; nobody else learns it happened'
+  }
+
+  dynamic view rosaLeaves {
+    title 'A person who leaves takes their memory with them'
+    description 'Alex removes Rosa; every memory of hers and of her direct messages is forgotten, and the texts are deleted.'
+    person -> cowork.web.settingsScreens 'Alex: remove Rosa'
+    cowork.identity.people -> cowork.events 'PersonRemoved'
+    cowork.events.inlineProjections -> cowork.agents.memory.forgetPerson 'Rosa left'
+    cowork.agents.memory.forgetPerson -> cowork.agents.memory.change 'Forget all, as CoWork'
+    cowork.agents.memory.change -> cowork.agents.memory.personalTexts 'delete the texts'
+    cowork.agents.memory.change -> cowork.events 'MemoryForgotten ×5 (that, never what)'
+  }
+
+  dynamic view twoProjectsBecomeOne {
+    title 'A lesson from two projects becomes Lumen Labs’'
+    description 'reviewer learned the same CI lesson in Checkout app and Payments API; Alex makes it everyone’s.'
+    cowork.events.inlineProjections -> cowork.agents.memory.promote 'researcher saved it in Payments API too'
+    cowork.agents.memory.promote -> cowork.agents.memory.layers 'the same lesson in two projects, never suggested'
+    cowork.agents.memory.promote -> cowork.agents.memory.change 'suggest it for Lumen Labs, as CoWork'
+    cowork.agents.memory.change -> cowork.events 'MemorySuggested in memory-server (only admins see it)'
+    person -> cowork.web.memoryScreens 'Alex: Make it Lumen Labs’'
+    cowork.web.memoryScreens -> cowork.agents.memory.change 'Keep, replacing both'
+    cowork.agents.memory.change -> cowork.events 'MemoryKept, MemoryReplaced ×2 (in each project’s stream)'
+  }
+
+  view memoryParts of cowork.agents {
+    title 'Memory: the parts'
+    description 'Memory across Agents, CoWork tools, Conversation, Runners and the web app: its layers, the knobs, Suggest for Lumen Labs, and what a harness session starts with.'
+    include cowork.agents.memory.*, cowork.tools.rememberTool, cowork.tools.recallTool, cowork.conversation.activity, cowork.web.memoryScreens, cowork.web.conversationScreens,
+      cowork.conversation.threads.offTheRecord, cowork.runners.delivery.sendPrompt, cowork.runners.adapter.memoryPrompt, cowork.runners.runner.serverLink,
+      cowork.identity.access.seesChannel, cowork.identity.people, cowork.events
   }
 }

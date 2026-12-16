@@ -103,7 +103,7 @@ model {
 
       endSessions = part 'End harness sessions' {
         #automation
-        description "automation over archived threads with a personal agent (a query on the log: ThreadArchived, whoever archived it, and no HarnessSessionEnded from that agent yet): EndThread to the agent's runner, now or when it next connects, once per connection; with KeepWorkspace when a thread that isn't archived has the archived thread's slug (Continue in a new thread works on its branch); Record harness session ended turns the runner's answer into HarnessSessionEnded, after which it's never sent again. Never into a sandbox: Retire an archived thread's sandbox deletes its volume (Runners/EndHarnessSessions.cs)"
+        description "automation over archived threads with a personal agent (a query on the log: ThreadArchived, whoever archived it, and no HarnessSessionEnded from that agent yet): EndThread to the agent's runner, now or when it next connects, once per connection; with KeepWorkspace and no ThreadWorkspace when a thread that isn't archived has the archived thread's slug (Continue in a new thread works on its branch), so a runner from before KeepWorkspace, which ignores it, has nothing to remove; Record harness session ended turns the runner's answer into HarnessSessionEnded, after which it's never sent again. Never into a sandbox: Retire an archived thread's sandbox deletes its volume (Runners/EndHarnessSessions.cs)"
       }
 
       workspaceViews = part 'Workspace views' {
@@ -150,7 +150,7 @@ model {
       (a client result), the Workspace view: ReadWorkspaceChanges → WorkspaceChanges (version 1), OpenPreviewTunnel → PreviewTunnelOpened
       (version 2), then the tunnel's WebSocket at /api/runner/tunnels/{id}; PreviewAct → PreviewActed (version 3). A runner from before has no
       handler, and the server says it needs updating. EndThread (version 4, thread archive; a personal agent's runner only): the runner ends the
-      archived thread's harness session and removes its worktree (kept with KeepWorkspace, or while another of its harness sessions works there), then answers with HarnessSessionEnded; a runner from before ignores it, and
+      archived thread's harness session and removes its worktree (kept with KeepWorkspace, which comes with no ThreadWorkspace so an older runner removes nothing, or while another of its harness sessions works there), then answers with HarnessSessionEnded; a runner from before ignores it, and
       it's sent again each time the runner connects until it answers.
       Runner to server: Stream (StreamEvent), RequestPermission (PermissionRequestMsg), HarnessSessionEnded (the answer to EndThread: what
       became of the worktree and its branch). Uploads: POST /api/runner/artifacts/{requestId}.

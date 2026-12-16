@@ -65,8 +65,9 @@ public record StopTurn(long ThreadId);
 /// committed is kept whole, as a sandbox's volume is. It finds the workspace the way <see cref="ReadWorkspaceChanges"/> does, after a restart too.
 /// Then it answers with <see cref="Contracts.HarnessSessionEnded"/>. Never sent into a sandbox (archiving deletes its volume). A runner from before
 /// has no handler and ignores it; it's sent again each time the runner connects until it answers. With <see cref="KeepWorkspace"/> (a thread
-/// that continues it works on its branch, Continue in a new thread) only the harness session ends: the worktree and the branch stay. Either way
-/// the runner never removes a worktree that another live harness session of its works in.</summary>
+/// that continues it works on its branch, Continue in a new thread) only the harness session ends: the worktree and the branch stay, and
+/// <see cref="ThreadWorkspace"/> is null, so a runner from before KeepWorkspace, which ignores it, has nothing to remove. Either way the runner
+/// never removes a worktree that another live harness session of its works in.</summary>
 public record EndThread(long ThreadId, long? ProjectId = null, ThreadWorkspace? ThreadWorkspace = null, string? AgentFolder = null, string? BaseBranch = null,
     bool KeepWorkspace = false);
 
@@ -113,7 +114,11 @@ public record PoolHello(int Slots, long MemoryMb, string[] Running, string? Runt
 public record SandboxTemplate(string Image, string[] HarnessCommand, string? Model, string? Profile = null, string? GatewayApi = null);
 
 /// <summary>The thread's workspace inside the sandbox: a repository is copied from the pool's mirror onto <see cref="Branch"/>.</summary>
-public record SandboxWorkspace(string Kind, string? Name, string? Url, string? BaseBranch, string Branch);    // Kind: repository | none
+/// <param name="ContinuesFrom">For a thread that continues an archived one (Continue in a new thread): the archived thread's sandbox on this
+/// pool, whose volume was kept for its changes. Its <see cref="Branch"/> may exist only there (commits never pushed), so a new volume starts
+/// the branch from that volume's when the pool still has it. Added later: a server from before sends none, and a pool from before ignores it
+/// (the branch then starts from the repository's, or from <see cref="BaseBranch"/>).</param>
+public record SandboxWorkspace(string Kind, string? Name, string? Url, string? BaseBranch, string Branch, string? ContinuesFrom = null);    // Kind: repository | none
 
 public record SandboxLimits(long MemoryMb, double? Cpus = null);
 

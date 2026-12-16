@@ -22,7 +22,7 @@ import { Textarea } from '@/components/ui/textarea'
 // that thread), and how whoever saved it knows. Anyone in a project edits or forgets its memories; leads and admins add to it; only whoever
 // answers for an agent changes its own memory.
 const route = useRoute(), router = useRouter()
-const layers = ref<LayerSummary[]>([]), loaded = ref(false)
+const layers = ref<LayerSummary[]>([]), loaded = ref(false), mode = ref<'on' | 'paused' | 'off'>('on')
 const tabs = computed(() => memoryTabs(layers.value))
 const agents = computed(() => layers.value.filter(l => l.layer === 'agent'))
 const tab = ref<string>(typeof route.query.tab === 'string' ? route.query.tab : '')
@@ -37,7 +37,7 @@ const selected = computed<{ layer: MemoryLayer; ownerId: number } | null>(() => 
 })
 
 async function loadAll() {
-  try { layers.value = (await loadLayers()).layers } catch { layers.value = [] }
+  try { const l = await loadLayers(); layers.value = l.layers; mode.value = l.mode ?? 'on' } catch { layers.value = [] }
   loaded.value = true
   if (!tabs.value.some(t => t.key === tab.value)) tab.value = tabs.value[0]?.key ?? ''
 }
@@ -96,6 +96,11 @@ const openThread = (m: MemoryItem) => { if (m.threadId != null && m.channelId !=
     </header>
     <div class="thin-scrollbar min-h-0 flex-1 overflow-auto">
       <div class="mx-auto max-w-[820px] px-3 pt-2 pb-6 sm:px-[18px]">
+        <p v-if="mode !== 'on'" class="mb-3 flex items-center gap-2 rounded-card border px-3 py-2 text-[13px]" data-testid="memory-mode"
+          style="border-color: color-mix(in srgb, var(--idle) 40%, var(--border)); background: color-mix(in srgb, var(--idle) 6%, var(--card-bg))">
+          <Brain :size="15" class="shrink-0 text-idle" aria-hidden="true" />
+          {{ mode === 'paused' ? 'Memory is paused on this server: what\'s kept stays, but agents don\'t start with it and nothing new is saved.' : 'Memory is off on this server: agents start with nothing and save nothing.' }}
+        </p>
         <EmptyState v-if="loaded && !tabs.length" :icon="Brain" title="No memory to see yet" description="A project's memory shows here for the people in it; an agent's own for whoever sees the agent." />
         <div v-else class="thin-scrollbar mb-2.5 flex gap-0.5 overflow-x-auto border-b border-border" role="tablist">
           <button v-for="t in tabs" :key="t.key" type="button" role="tab" :aria-selected="tab === t.key" :data-tab="t.key" data-testid="memory-tab"
@@ -117,7 +122,7 @@ const openThread = (m: MemoryItem) => { if (m.threadId != null && m.channelId !=
           <div class="mb-3 flex flex-wrap items-start gap-3">
             <div class="grid min-w-0 flex-1 gap-1">
               <h3 class="m-0 text-[15px] font-semibold" data-testid="memory-layer-title">{{ layerTitle(summary.layer, summary.name) }}</h3>
-              <p class="m-0 max-w-[62ch] text-[13px] text-muted">{{ layerAbout(summary.layer, summary.name) }}</p>
+              <p class="m-0 max-w-[62ch] text-[13px] text-muted">{{ layerAbout(summary.layer, summary.name, summary.saves) }}</p>
               <span class="text-[12px] text-muted" data-testid="memory-count">{{ countLine(summary) }}</span>
             </div>
             <Button v-if="summary.canAdd && !adding" size="sm" variant="outline" class="gap-1" data-testid="memory-add" @click="adding = true"><Plus :size="14" aria-hidden="true" />Add a memory</Button>

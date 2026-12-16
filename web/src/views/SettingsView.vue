@@ -20,6 +20,7 @@ import GeneralPage from '../components/settings/GeneralPage.vue'
 import EmojiPage from '../components/settings/EmojiPage.vue'
 import Updates from '../components/settings/Updates.vue'
 import Audit from '../components/settings/Audit.vue'
+import MemorySettings from '../components/settings/MemorySettings.vue'
 import NewProject from '../components/modals/NewProject.vue'
 import ProjectSettings from './ProjectSettings.vue'
 
@@ -48,6 +49,7 @@ const query = (k: string) => typeof route.query[k] === 'string' ? route.query[k]
   <EmojiPage v-else-if="place.section === 'emoji'" />
   <Updates v-else-if="place.section === 'updates'" />
   <Audit v-else-if="place.section === 'audit'" />
+  <MemorySettings v-else-if="place.section === 'memory'" />
   <SettingsPage v-else-if="place.section === 'new-project'" title="New project" description="A project groups channels, its repositories and folders, and what its agents may use. Its lead decides the rest.">
     <NewProject page />
   </SettingsPage>

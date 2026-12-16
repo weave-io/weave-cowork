@@ -9,6 +9,9 @@ public record MemoryBody(string? Layer, long? OwnerId, string? Text);
 public record MemorySharedBody(bool Shared);
 public record MemorySettingsBody(string? Learn);
 public record MemoryMoveBody(string? Layer, long? OwnerId);
+public record MemoryServerKnobs(string? Mode, string[]? LayersOff, int? Budget, string? Lifetime);
+public record MemoryProjectKnobs(string? Saves, string? Edit);
+public record MemoryAgentKnobs(string[]? StartsOff, bool? MaySave);
 
 /// <summary>
 /// The memory pages and a thread's "What it started with" (Agents; memory, slices 1 to 4). Privacy is the cornerstone: every route checks who
@@ -50,7 +53,12 @@ public static class MemoryApi
                 .Select(ch => (Id: ch, Name: MemoryCommands.OwnerName((sql, a) => c.ExecuteScalar<string?>(sql, a), MemoryRules.Channel, ch) ?? ""))
                 .Select(ch => (ch, Summary: Summary(c, MemoryRules.Channel, ch.Id, ch.Name, me))).Where(x => MemoryCommands.Layer(c, MemoryRules.Channel, x.ch.Id).Count > 0)
                 .OrderBy(x => x.ch.Name, StringComparer.OrdinalIgnoreCase).Select(x => x.Summary);
-            return Results.Ok(new { layers = yours.Concat(projects).Concat(channels).Concat(agents).Concat(server), budget = MemoryRules.Budget,
+            // a layer the server turned off isn't listed (it's empty: turning it off forgot it), nor is anything while memory is off
+            var policy = MemoryPolicy.ForServer(c);
+            IEnumerable<object> If(string layer, IEnumerable<object> list) => policy.Mode != MemoryPolicy.Off && !policy.LayersOff.Contains(layer) ? list : [];
+            var listed = If(MemoryRules.Person, yours).Concat(If(MemoryRules.Project, projects)).Concat(If(MemoryRules.Channel, channels))
+                .Concat(If(MemoryRules.Agent, agents)).Concat(If(MemoryRules.Server, server));
+            return Results.Ok(new { layers = listed, budget = policy.Budget, mode = policy.Mode,
                 cap = new { server = MemoryRules.ServerCap, project = MemoryRules.ProjectCap, channel = MemoryRules.ChannelCap, agent = MemoryRules.AgentCap, person = MemoryRules.PersonCap } });
         });
 
@@ -216,7 +224,7 @@ public static class MemoryApi
             var direct = c.ExecuteScalar<string>("SELECT kind FROM channels WHERE id=@channel", new { channel }) == "direct";
             return Results.Ok(new
             {
-                budget = MemoryRules.Budget,
+                budget = MemoryPolicy.ForServer(c).Budget,
                 agents = agents.Select(a =>
                 {
                     // the shared layers' (a person's own never goes in the thread's record; skipped here all the same)
@@ -245,6 +253,60 @@ public static class MemoryApi
                     };
                 }),
             });
+        });
+
+        // the knobs (MemoryPolicy; step 13 of the prototype). Anyone may read the server's (Settings shows them, "you can see these, not change
+        // them"); they are only the knobs: no memory, no count, nobody's layer. A project's for whoever sees it; an agent's for whoever sees it.
+        g.MapGet("/memory-settings/server", (HttpContext ctx, Db db) =>
+        {
+            var me = Me(ctx);
+            using var c = db.Open();
+            if (!Access.IsActivePerson(c, me)) return NoSuchLayer;
+            var p = MemoryPolicy.ForServer(c);
+            return Results.Ok(new { mode = p.Mode, layersOff = p.LayersOff, budget = p.Budget, lifetime = p.Lifetime, canChange = Access.IsAdmin(c, me) });
+        });
+        g.MapPut("/memory-settings/server", (MemoryServerKnobs b, HttpContext ctx, Db db, IEventStore store) =>
+        {
+            var me = Me(ctx);
+            using (var c = db.Open()) if (!Access.IsAdmin(c, me)) return Err(403, "Only admins change memory's server settings.");
+            return MemoryPolicy.SetServer(store, me, b.Mode, b.LayersOff, b.Budget, b.Lifetime) is { } problem ? Err(400, problem) : Results.Ok(new { ok = true });
+        });
+        g.MapGet("/memory-settings/projects/{id:long}", (long id, HttpContext ctx, Db db) =>
+        {
+            var me = Me(ctx);
+            using var c = db.Open();
+            if (!Access.CanSeeProject(c, id, me)) return NoSuchLayer;
+            var p = MemoryPolicy.ForProject(c, id);
+            return Results.Ok(new { projectId = id, name = c.ExecuteScalar<string>("SELECT name FROM projects WHERE id=@id", new { id }), saves = p.Saves, edit = p.Edit, canChange = Access.CanEditProject(c, id, me) });
+        });
+        g.MapPut("/memory-settings/projects/{id:long}", (long id, MemoryProjectKnobs b, HttpContext ctx, Db db, IEventStore store) =>
+        {
+            var me = Me(ctx);
+            using (var c = db.Open())
+            {
+                if (!Access.CanSeeProject(c, id, me)) return NoSuchLayer;
+                if (!Access.CanEditProject(c, id, me)) return Err(403, "Only the project's leads change its memory settings.");
+            }
+            return MemoryPolicy.SetProject(store, me, id, b.Saves, b.Edit) is { } problem ? Err(400, problem) : Results.Ok(new { ok = true });
+        });
+        g.MapGet("/memory-settings/agents/{id:long}", (long id, HttpContext ctx, Db db) =>
+        {
+            var me = Me(ctx);
+            using var c = db.Open();
+            if (!SeesAgent(c, id, me)) return NoSuchLayer;
+            var a = MemoryPolicy.ForAgent(c, id);
+            return Results.Ok(new { agentId = id, handle = c.ExecuteScalar<string>("SELECT handle FROM members WHERE id=@id", new { id }), startsOff = a.StartsOff, maySave = a.MaySave,
+                team = c.ExecuteScalar<long?>("SELECT owner_id FROM agents WHERE member_id=@id", new { id }) is null, canChange = Api.CanAdminAgent(c, id, me) });
+        });
+        g.MapPut("/memory-settings/agents/{id:long}", (long id, MemoryAgentKnobs b, HttpContext ctx, Db db, IEventStore store) =>
+        {
+            var me = Me(ctx);
+            using (var c = db.Open())
+            {
+                if (!SeesAgent(c, id, me)) return NoSuchLayer;
+                if (!Api.CanAdminAgent(c, id, me)) return Err(403, "Only whoever answers for the agent changes its memory settings.");
+            }
+            return MemoryPolicy.SetAgent(store, me, id, b.StartsOff, b.MaySave) is { } problem ? Err(400, problem) : Results.Ok(new { ok = true });
         });
 
         // the memory pages and the save cards follow changes: only people who may see the layer hear that it changed
@@ -385,12 +447,12 @@ public static class MemoryApi
         return moves;
     }
 
-    /// <summary>Anyone in the project edits or forgets a project memory; only whoever answers for an agent changes its own; only you change yours;
-    /// only admins change the server's.</summary>
+    /// <summary>Anyone in the project edits or forgets a project memory (or only its leads, its knob); only whoever answers for an agent changes its
+    /// own; only you change yours; only admins change the server's.</summary>
     static bool CanChange(SqliteConnection c, string layer, long ownerId, long me) => layer switch
     {
         MemoryRules.Server => Access.IsAdmin(c, me),
-        MemoryRules.Project => Access.CanSeeProject(c, ownerId, me),
+        MemoryRules.Project => MemoryPolicy.ForProject(c, ownerId).Edit == MemoryPolicy.Leads ? Access.CanEditProject(c, ownerId, me) : Access.CanSeeProject(c, ownerId, me),
         MemoryRules.Person or MemoryRules.Channel => Sees(c, layer, ownerId, me),
         _ => Api.CanAdminAgent(c, ownerId, me),
     };
@@ -436,6 +498,8 @@ public static class MemoryApi
         {
             layer, ownerId, name, group = layer == MemoryRules.Channel && !name.StartsWith('#'), count = kept.Count, cap = MemoryRules.Cap(layer), tokens = kept.Sum(m => MemoryRules.Tokens(StartsWith.Line(m.Memory))),
             canAdd = CanAdd(c, layer, ownerId, me), canChange = CanChange(c, layer, ownerId, me), canKeep = CanKeep(c, layer, ownerId, me),
+            // a project's knob for its agents' memories: now, suggest or off, so the page says how they're kept
+            saves = layer == MemoryRules.Project ? MemoryPolicy.ForProject(c, ownerId).Saves : null,
         };
     }
 

@@ -301,31 +301,63 @@ public sealed class PoolLink : IAsyncDisposable
         args.AddRange(labels);
         args.AddRange(new[] { "--network", "none", "--entrypoint", "/bin/sh", "-v", $"{volume}:/work" });
         string script;
-        if (s.Workspace is { Kind: "repository", Url: { } url })
+        var keptGate = (SemaphoreSlim?)null;
+        try
         {
-            var mirror = await Mirror(s.Workspace.Name ?? "repo", url);
-            args.AddRange(new[] { "-v", $"{mirror}:/mirror:ro", "-e", $"BASE={(string.IsNullOrWhiteSpace(s.Workspace.BaseBranch) ? "main" : s.Workspace.BaseBranch)}", "-e", $"BRANCH={s.Workspace.Branch}", "-e", $"URL={url}" });
-            // the copy's origin is the real repository (the sandbox holds no credential to push to it); the mirror isn't mounted later
-            script = """
-                set -e
-                mkdir -p /work/home
-                if [ ! -d /work/repo/.git ]; then
-                  # the mirror belongs to the pool's user, not the sandbox's: trust it for this copy only (a throwaway global config)
-                  export HOME=/tmp
-                  git config --global --add safe.directory /mirror
-                  git clone --quiet --branch "$BASE" /mirror /work/repo
-                  cd /work/repo
-                  # a branch the repository has already (an archived thread's, which this thread continues): start from it; else from $BASE
-                  if git rev-parse --verify --quiet "refs/remotes/origin/$BRANCH" >/dev/null; then git checkout --quiet -b "$BRANCH" "origin/$BRANCH"; else git checkout --quiet -b "$BRANCH"; fi
-                  git remote set-url origin "$URL"
-                fi
-                """;
+            if (s.Workspace is { Kind: "repository", Url: { } url })
+            {
+                var mirror = await Mirror(s.Workspace.Name ?? "repo", url);
+                args.AddRange(new[] { "-v", $"{mirror}:/mirror:ro", "-e", $"BASE={(string.IsNullOrWhiteSpace(s.Workspace.BaseBranch) ? "main" : s.Workspace.BaseBranch)}", "-e", $"BRANCH={s.Workspace.Branch}", "-e", $"URL={url}" });
+                // a thread that continues an archived one: the archived thread's kept volume, read only, has the branch as it was left (perhaps never
+                // pushed). Its own lock holds off a delete of it while the branch is copied; a volume that's gone (or not this pool's) is passed over.
+                if (s.Workspace.ContinuesFrom is { } from && from != s.SandboxId)
+                {
+                    keptGate = _locks.GetOrAdd(from, _ => new SemaphoreSlim(1, 1));
+                    await keptGate.WaitAsync();
+                    if (await LabelOf("volume", Name(from)) == _key)
+                    {
+                        args.AddRange(new[] { "-v", $"{Name(from)}:/kept:ro", "-e", "KEPT=/kept/repo" });
+                        Log($"[{_pool.Name}] {s.SandboxId}: starts {s.Workspace.Branch} from {from}'s kept volume");
+                    }
+                }
+                script = PrepareRepository;
+            }
+            else script = "set -e; mkdir -p /work/home /work/repo";
+            args.Add(s.Template.Image);
+            args.AddRange(new[] { "-c", script });
+            await Must(_podman, TimeSpan.FromMinutes(10), args.ToArray());
         }
-        else script = "set -e; mkdir -p /work/home /work/repo";
-        args.Add(s.Template.Image);
-        args.AddRange(new[] { "-c", script });
-        await Must(_podman, TimeSpan.FromMinutes(10), args.ToArray());
+        finally { keptGate?.Release(); }
     }
+
+    /// <summary>Makes a new volume's copy of the repository, run with <c>sh</c> by the preparing container: cloned from the pool's mirror (at
+    /// <c>/mirror</c>) on <c>$BASE</c>, then onto the thread's branch <c>$BRANCH</c>, which starts from, in turn: the branch in an archived
+    /// thread's kept volume (<c>$KEPT</c>, a thread that continues it; unless the repository's branch already has all of it), the repository's
+    /// branch, or <c>$BASE</c>. Its origin is then the real repository (<c>$URL</c>). <c>$R</c> roots every path (empty in a container).</summary>
+    internal const string PrepareRepository = """
+        set -e
+        mkdir -p "$R/work/home"
+        if [ ! -d "$R/work/repo/.git" ]; then
+          # the mirror belongs to the pool's user, not the sandbox's: trust it for this copy only (a throwaway global config)
+          export HOME="$R/tmp"; mkdir -p "$HOME"
+          git config --global --add safe.directory "$R/mirror"
+          git clone --quiet --branch "$BASE" "$R/mirror" "$R/work/repo"
+          cd "$R/work/repo"
+          if [ -n "$KEPT" ]; then git config --global --add safe.directory "$KEPT"; git config --global --add safe.directory "$KEPT/.git"; fi
+          # the archived thread this one continues left its branch in a kept volume: start from it, unless the repository's has all of it
+          if [ -n "$KEPT" ] && git fetch --quiet --no-tags "$KEPT" "+refs/heads/$BRANCH:refs/cowork/kept" 2>/dev/null; then
+            if git rev-parse --verify --quiet "refs/remotes/origin/$BRANCH" >/dev/null && git merge-base --is-ancestor refs/cowork/kept "refs/remotes/origin/$BRANCH"; then
+              git checkout --quiet -b "$BRANCH" "origin/$BRANCH"
+            else
+              git checkout --quiet -b "$BRANCH" refs/cowork/kept
+            fi
+            git update-ref -d refs/cowork/kept
+          # a branch the repository has already (an archived thread's that was pushed): start from it; else from $BASE
+          elif git rev-parse --verify --quiet "refs/remotes/origin/$BRANCH" >/dev/null; then git checkout --quiet -b "$BRANCH" "origin/$BRANCH"
+          else git checkout --quiet -b "$BRANCH"; fi
+          git remote set-url origin "$URL"
+        fi
+        """;
 
     /// <summary>One mirror per repository on this pool, fetched before each new thread.</summary>
     private async Task<string> Mirror(string name, string url)

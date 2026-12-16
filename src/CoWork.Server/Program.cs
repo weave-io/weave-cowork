@@ -309,7 +309,7 @@ if (migrated.Any(m => m.EndsWith("066_library_withdraw.sql")))
 
 // a server that had libraries before filing: its filing queue, and the facts and topics the librarian's commands decide from, are read from the log
 // once (Library, slices 4 and 5), with Project libraries, which the queue reads as each event comes
-if (migrated.Any(m => m.EndsWith("068_library_filing.sql")))
+if (migrated.Any(m => m.EndsWith("069_library_filing.sql")))
     app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<LibraryProjection>().Single(),
         "libraries", "library_team_agents", "library_enabled", "filing_queue", "library_topics", "library_topic_changes", "library_channels", "filing_rounds");
 

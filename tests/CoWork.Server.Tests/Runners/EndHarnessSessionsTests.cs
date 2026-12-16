@@ -174,6 +174,23 @@ public class EndHarnessSessionsTests
         Assert.Equal((thread, true), (end.ThreadId, end.KeepWorkspace));
     }
 
+    [Fact]
+    public async Task EndThread_ReachingARunnerFromBeforeKeepWorkspace_AfterSomeoneContinuedTheThread_GivesItNoWorkspaceToRemove()
+    {
+        // a runner from between EndThread (#246) and KeepWorkspace (#253) ignores KeepWorkspace and removes the ThreadWorkspace it's given
+        await using var w = await CheckoutApp();
+        var thread = await ReviewerWorkedOn(w, "@reviewer please fix the rounding");
+        await RunnerGoesOffline(w);
+        await Archive(w, thread);
+        await SamContinues(w, thread);
+        w.Reviewer.KnowsKeepWorkspace = false;
+
+        await w.Reviewer.Connect();
+
+        var end = await w.Reviewer.NextEndBeforeKeepWorkspace();
+        Assert.Equal((thread, (ThreadWorkspace?)null), (end.ThreadId, end.ThreadWorkspace));
+    }
+
     // ---- the runner's answer ----------------------------------------------------------------------------------------------------------
 
     [Fact]

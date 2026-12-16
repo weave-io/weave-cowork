@@ -204,6 +204,7 @@ public sealed class Mcp
                 case RemindTool.Name: r = RemindTool.Remind(_db, _store, who, args); break;
                 case MemoryTools.RememberTool: r = MemoryTools.Remember(_db, _store, who, args); break;
                 case MemoryTools.ForgetTool: r = MemoryTools.Forget(_db, _store, who, args); break;
+                case MemoryTools.RecallTool: r = MemoryTools.Recall(_db, who, args); break;
                 case DraftTool.Name: r = DraftTool.Draft(_db, _automations, who, args); break;
                 case DraftReplies.Tool: r = DraftReplies.Draft(_db, _store, who, args); break;
                 case Forums.ToolName: r = Forums.TagTool(_db, _store, who, args); break;
@@ -224,7 +225,7 @@ public sealed class Mcp
         }
         catch (Exception e) { _log.LogWarning(e, "cowork tool {Tool} failed", name); r = ($"{name} failed: {e.Message}", true, new { }); }
         // a memory tool's call isn't recorded: whether it saved, and for whom, may be one person's alone (Memory, slice 2)
-        if (name is not (MemoryTools.RememberTool or MemoryTools.ForgetTool)) Record(who, name, r.Error, r.Detail);
+        if (!MemoryTools.IsMemoryTool(name)) Record(who, name, r.Error, r.Detail);
         return (r.Text, r.Error, png);
     }
 

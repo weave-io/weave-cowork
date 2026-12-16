@@ -1,6 +1,6 @@
 # Memory: what agents carry from one thread to the next
 
-**Status:** building (slices 1 to 3, the harnesses' own memory off, and slice 4's Lumen Labs memory and promotion, built) · **Contexts:** Agents, Runners, Projects, Conversation, Identity · **Updated:** 2026-12-16
+**Status:** built (slices 1 to 4 and the harnesses' own memory off: #241, #243, #251, #261, #265, #266 and the knobs' PR) · **Contexts:** Agents, Runners, Projects, Conversation, Identity · **Updated:** 2026-12-16
 
 **In one line:** agents remember short lessons and people's preferences as they work, in layers (yours, the agent's,
 the project's, a private channel's, the company's), and every harness session starts with the layers that apply to it.
@@ -11,8 +11,8 @@ privacy, proposal B clicked through in 13 steps with Play; switch between Alex, 
 ## Decided (16 December 2026)
 
 The user agreed to **proposal B, layered memory, with every recommendation** below (decisions 1 to 10) and the words
-memory, told, learned and off the record. Privacy, as written below, is the cornerstone. The planned change is
-`docs/architecture/model/proposals/memory.c4` (`memory`) and its board `docs/architecture/event-model/memory.html`.
+memory, told, learned and off the record. Privacy, as written below, is the cornerstone. The planned change
+(`memory`) is applied and its flows are in `docs/architecture/model/views.c4`; its board is `docs/architecture/event-model/memory.html`.
 
 ## Why
 
@@ -250,3 +250,9 @@ None of these is settled until the user agrees.
   projects" (word overlap, as Fleet), which Alex makes Lumen Labs' (Keep, replacing both project memories) or keeps in the projects (it isn't
   suggested again). Keep works in every layer that has suggestions. Move goes into Lumen Labs' and a person's own memory too, never from a
   private channel's or a group message's into Lumen Labs'. Restore and Undo after a Move use the right streams (#265).
+- 2026-12-16 · built · slice 4b built: the knobs and recall. Settings › Memory has the server's (admins: on, paused, off and forget; the layers in
+  use, where turning one off forgets it and deletes its texts; the budget, 1,000, 2,000 or 4,000 tokens; 7 days of use doubling, 28 days, or until
+  forgotten), a project's (leads: agents' memories straight away, as suggestions a lead keeps on the memory page, or not saved; anyone or leads
+  only edit and forget) and an agent's (whoever answers for it: the layers it starts with; whether it may save). Everyone sees them; nothing there
+  shows or counts anyone's memories. Over the budget, the rest is listed by title, and `cowork_recall` reads one that What a harness session starts
+  with allows for that thread. Activity lists a runner, or for admins a sandbox image, from before memory. The planned change is applied.

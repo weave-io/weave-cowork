@@ -87,5 +87,6 @@ change was `threadArchive` (applied slice by slice, its file removed once built)
   after it was resolved, and a thread nobody resolved after 30 days without a post; the line says which rule did it.
 - 2026-12-16 · building · slice 5 built: Continue in a new thread opens a thread in the same channel that continues the archived one (on its
   branch, quoting its outcome); the archived thread says where it was continued.
+- 2026-12-16 · building · a continued thread starts its branch from the archived thread's kept volume, so commits never pushed come too.
 - 2026-12-16 · building · slice 6 built: archiving ends a personal agent's harness session on its runner and removes the
   thread's worktree, the branch kept when it has commits (End harness sessions, EndThread).

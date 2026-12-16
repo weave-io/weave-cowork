@@ -77,6 +77,29 @@ public static class Activity
             .Select(r => (object)new { id = r.Position, postId = r.PostId, channelId = r.ChannelId, channelName = Q.Channel(c, r.ChannelId)?.Name, agentId = r.AgentId, asked = Refusals.Asked(c, r), at = r.OccurredAt })
             .ToList();
 
+    /// <summary>
+    /// Runners that need updating for memory (Agents' memory, slice 4): a runner from before memory ignores <c>DeliverMessage.Memory</c>, so its
+    /// harness sessions start without what agents remember. For <paramref name="me"/>: their personal agents whose runner last said such a version
+    /// (or none), and, for an admin, team agents with a sandbox whose image's runner did, while it runs. Nothing while memory is off or paused.
+    /// A view: nothing is recorded.
+    /// </summary>
+    public static List<object> RunnersToUpdate(SqliteConnection c, long me)
+    {
+        if (MemoryPolicy.ForServer(c).Mode != MemoryPolicy.On) return [];
+        var list = c.Query<(long AgentId, string Handle, string? Host, string? Commit, long? Date, long? View)>(@"SELECT a.member_id, m.handle, a.runner_host, a.runner_commit, a.runner_commit_date, a.runner_workspace_view
+            FROM agents a JOIN members m ON m.id=a.member_id WHERE a.owner_id=@me AND m.removed=0 AND a.last_seen IS NOT NULL", new { me })
+            .Where(r => !RunnerVersions.TakesMemory(r.Commit, r.Date, (int?)r.View))
+            .Select(r => (object)new { agentId = r.AgentId, handle = r.Handle, where = r.Host, sandbox = false, shortCommit = Short(r.Commit) }).ToList();
+        if (Access.IsAdmin(c, me))
+            list.AddRange(c.Query<(long AgentId, string Handle, string? Image, string? Commit, long? Date, long? View)>(@"SELECT s.agent_id, m.handle, s.image, s.runner_commit, s.runner_commit_date, s.runner_workspace_view
+                FROM sandboxes s JOIN members m ON m.id=s.agent_id WHERE s.state='running' AND s.runner_connected_at IS NOT NULL AND m.removed=0 ORDER BY s.id DESC")
+                .Where(r => !RunnerVersions.TakesMemory(r.Commit, r.Date, (int?)r.View)).DistinctBy(r => r.AgentId)
+                .Select(r => (object)new { agentId = r.AgentId, handle = r.Handle, where = r.Image, sandbox = true, shortCommit = Short(r.Commit) }));
+        return list;
+    }
+
+    static string? Short(string? commit) => commit is { Length: > 7 } s ? s[..7] : commit;
+
     static bool IsAgent(SqliteConnection c, long id) => c.ExecuteScalar<string?>("SELECT kind FROM members WHERE id=@id", new { id }) == "agent";
 
     static string Excerpt(string body) => body.Length > 160 ? body[..160] + "…" : body;

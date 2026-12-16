@@ -8,7 +8,7 @@ model {
       sandboxes = part 'Sandboxes' {
         description 'one per thread and team agent (Sandboxes.cs)'
         scheduler = part 'Scheduler' {
-          description 'Ensure(), PlaceWaiting(): oldest first, on the pool with most room; a resume waits for its volume'
+          description 'Ensure(), PlaceWaiting(): oldest first, on the pool with most room; a resume waits for its volume, and so does a new sandbox for a thread that continues an archived one whose volume was kept, while that volume’s pool is online (it is told which sandbox it continues from)'
         }
         threadTokens = part 'Thread tokens' {
           description 'minted for each start, stored as a hash, revoked on suspend; good for one thread only'
@@ -98,7 +98,7 @@ model {
           description 'Hello on connect (with the runtime it uses), Report, Watch for containers that exit'
         }
         startSandbox = part 'Create and resume' {
-          description 'a volume, the repository copied onto the thread branch (under the same runtime), podman run --network none under gVisor, in a systemd user scope that holds its limits'
+          description 'a volume, the repository copied onto the thread branch (under the same runtime; for a thread that continues an archived one, the branch from that thread’s kept volume, mounted read only), podman run --network none under gVisor, in a systemd user scope that holds its limits'
         }
         stopSandbox = part 'Suspend and delete' {
           description 'the container goes; the volume is kept, or deleted unless changed'
@@ -133,7 +133,7 @@ model {
     technology 'SignalR /hubs/pool; POST /api/pools/enrol; CoWork.Contracts'
     description '''
       Enrol: PoolEnrolRequest, PoolEnrolResponse (pool id, name, token, server id).
-      Server to pool: CreateSandbox, ResumeSandbox (a SandboxSpec: template, workspace, limits, egress policy, thread token, the repository hosts git goes to through the git proxy), SuspendSandbox, DeleteSandbox, AllowEgress, Revoked.
+      Server to pool: CreateSandbox, ResumeSandbox (a SandboxSpec: template, workspace (with the kept sandbox it continues from, optional), limits, egress policy, thread token, the repository hosts git goes to through the git proxy), SuspendSandbox, DeleteSandbox, AllowEgress, Revoked.
       Pool to server: Hello (PoolHello: slots, memory, what it runs, and the runtime its sandboxes run on, runsc or crun, and its version, RunnerVersion; the last two optional, so older pools and servers keep working), Report (SandboxStateReport), EgressRefused. The pool connects out; nothing connects in.
     '''
     link https://github.com/weave-io/weave-cowork/blob/main/src/CoWork.Contracts/Protocol.cs 'Protocol.cs'

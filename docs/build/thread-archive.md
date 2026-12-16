@@ -21,7 +21,7 @@ pull request, with its tests, CI green and a live check with a real harness; eac
 | 2 | Reopen as an event | Sam's reply reopens fixer's done thread and the thread's stream says so. | built (session cb80a49a): Take reply and an edit an agent is told about send Reopen thread (`ThreadReopened`, caused by the reply); the projections reopen on a reply only for events stored before (`log_eras`, migration 055) |
 | 3 | Archiving | Rosa archives a done thread: it moves to Archived, read only, still found in search, and its volume is deleted. | built (session main-58): Archive thread (`ThreadArchived` in thread-{root}, who and why "person"; `POST /api/threads/{id}/archive`, 403 / 409), the done banner with Archive and its dialog, the archived note and line, the list's Archived row and `?archived=true`; posts, edits and Reopen answer 409 {archived: true}; Task states end the thread's tasks (`over`); search marks it archived; Retire an archived thread's sandbox replaces the 7-day Retire (migration 057) |
 | 4 | The timers | A done thread archives itself after 7 days, and one nobody resolved after 30 days without a post. | built (session main-63): the view Threads to archive (`ThreadsToArchive`, table `threads_to_archive`, migration 059, read from the log on upgrade) and the automation Archive done and quiet threads (`ArchiveTimers.Run`, every second in the sandbox reaper, at most 25 a round, oldest first) send Archive thread as CoWork, why `done` or `quiet`, with `after`; the line says which rule did it; Sandboxes' "Archive a done thread after" (stored as `sandbox_retention_seconds`); 30 days fixed (`COWORK_ARCHIVE_QUIET_SECONDS` for live checks) |
-| 5 | Continue in a new thread | Sam continues an archived thread in a new one that links back. | built (session main-65): Continue in a new thread (`POST /api/threads/{id}/continue`, 404 / 409) posts through `Dispatcher.Post` and opens a thread whose `ThreadStarted` carries `continues` and the archived thread's slug (its branch; migration 065); the thread answer's `continues` (title, outcome, branch) and `continuedIn`; the first prompt's `continues-thread`; the archived note's button and dialog, the "Continues …" card; a pool or a runner starts a branch the repository already has from it. Live checks: `tests/live/thread-continue.mjs` (a team agent) and `tests/live/thread-continue-offline-runner.mjs` (a personal agent's thread archived while its runner was away, then continued: the worktree stays for the continuing thread) |
+| 5 | Continue in a new thread | Sam continues an archived thread in a new one that links back. | built (session main-65): Continue in a new thread (`POST /api/threads/{id}/continue`, 404 / 409) posts through `Dispatcher.Post` and opens a thread whose `ThreadStarted` carries `continues` and the archived thread's slug (its branch; migration 065); the thread answer's `continues` (title, outcome, branch) and `continuedIn`; the first prompt's `continues-thread`; the archived note's button and dialog, the "Continues …" card; a pool or a runner starts a branch the repository already has from it; a pool starts it from the archived thread's kept volume when it has one (`SandboxWorkspace.ContinuesFrom`, so commits never pushed come too; the new sandbox waits for that pool while it's online). Live checks: `tests/live/thread-continue.mjs` (a team agent), `tests/live/thread-continue-kept-work.mjs` (its commits never pushed) and `tests/live/thread-continue-offline-runner.mjs` (a personal agent's thread archived while its runner was away, then continued: the worktree stays for the continuing thread) |
 | 6 | A personal agent's harness session and worktree | Archiving Sam's thread ends researcher's harness session and removes its worktree on Sam's machine. | built (session main-66): End harness sessions (`EndHarnessSessions`) sends a personal agent's runner EndThread for any ThreadArchived, now or when it next connects, once per connection; the runner (`AcpAdapter.EndThread`, `Workspaces.End`) cancels a running turn, closes the harness session (ACP `session/close`), forgets it, stops the harness if no other thread uses it, and removes the worktree, keeping the branch if it has commits and the whole worktree if it has changes not committed; its answer is recorded as `HarnessSessionEnded`. The runner link's version 4 |
 
 ## 1 · Resolving frees the slot
@@ -59,6 +59,17 @@ stored as before: `sandbox_retention_seconds`, `SandboxRetentionSet`. The 30 day
 each. Model: `toArchive` and `archiveTimers` in `contexts/conversation.c4`, the flow `timerArchives` in `views.c4`.
 Live check: `tests/live/archive-timers.mjs`.
 
+## 5 · Continue in a new thread: work that was never pushed
+
+A thread that continues an archived one works on its branch in a new sandbox. When the archived thread's volume was kept for its changes
+(`SandboxKept`), its branch may exist only there, so the scheduler (`Sandboxes.KeptFor`) sends the new sandbox's spec the kept sandbox in
+`SandboxWorkspace.ContinuesFrom`, an optional field (a server from before sends none, a pool from before ignores it), and places the sandbox on
+the pool that has the volume while that pool is online, as a resume waits for its own (if it's away, any pool, and the branch starts as before).
+The pool mounts the kept volume read only in the container that prepares the new one, under the kept sandbox's lock (so a delete of it waits),
+and starts the branch from the kept volume's, unless the repository's branch already has all of it (`PoolLink.PrepareRepository`). Changes not
+committed stay in the kept volume: the user agreed the agent gets a fresh sandbox from the branch. Nothing is pushed: CoWork never writes to the
+repository on an agent's behalf without a task's access. Live check: `tests/live/thread-continue-kept-work.mjs`.
+
 ## 6 · A personal agent's harness session and worktree
 
 **End harness sessions** (Runners, `Runners/EndHarnessSessions.cs`) is an automation over archived threads with a personal
@@ -81,7 +92,9 @@ own empty folder (no workspace) is removed; a plain folder and the agent folder 
 A thread that continues an archived one (slice 5) takes its slug, so it works on the same branch, in the same worktree.
 An EndThread that reaches a runner late (it was away when the thread was archived, and someone continued the thread
 meanwhile) must not take that worktree away, so there are two guards. The server sends `KeepWorkspace` when a thread
-that isn't archived has the archived thread's slug. The runner never removes a worktree, or deletes its branch, while
+that isn't archived has the archived thread's slug, and then no `ThreadWorkspace`: a runner built between EndThread and
+`KeepWorkspace` (16 December 2026, a couple of hours) ignores the flag and would remove the workspace it's given, so it's
+given none and removes nothing. The runner never removes a worktree, or deletes its branch, while
 another of its live harness sessions works there. In both cases the archived thread's own harness session still ends
 and is forgotten. The runner answers with
 **HarnessSessionEnded** (removed, kept or none; the branch and whether it stays; why), which **Record harness session
@@ -92,4 +105,6 @@ Where agents run says "Removing archived threads' worktrees needs a newer runner
 answers version 3; a sandbox's runner at version 3 is not flagged, since it is never sent EndThread.
 
 The architecture model has `endSessions` and `adapter.endThread` in `contexts/runners.c4` and the flow
-`archiveEndsTheHarnessSession` in `views.c4`. Live check: `tests/live/thread-archive-end-thread.mjs`.
+`archiveEndsTheHarnessSession` in `views.c4`. Live checks: `tests/live/thread-archive-end-thread.mjs`;
+`tests/live/thread-continue-offline-runner.mjs` and, for a runner from before `KeepWorkspace`,
+`tests/live/thread-continue-offline-older-runner.mjs` (a late EndThread after someone continued the thread).

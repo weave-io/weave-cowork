@@ -223,10 +223,42 @@ public class EndingAThreadTests : IDisposable
         await using var adapter = _machine.AnAdapter(sink, store);
         var cwd = await RosasThreadWorked(adapter, sink, bare);
 
-        var ended = await adapter.EndThread(EndOf(11, 7, RosasThreadOn(bare)) with { KeepWorkspace = true });
+        var ended = await adapter.EndThread(TheServersEndThreadForAThreadSomeoneContinued(11, 7));
 
         Assert.Equal((ThreadEnd.Kept, true, true, (string?)null), (ended.Worktree, Directory.Exists(cwd), TheCloneHasBranch("cowork/rounding-11"), store.Get(11)));
         Assert.Equal("a thread that continues it works there, so its worktree is kept", ended.Reason);
+    }
+
+    [Fact]
+    public async Task EndThread_WithKeepWorkspace_SaysTheBranchStays()
+    {
+        var bare = _machine.ACheckoutAppRepository();
+        var sink = new RecordingSink();
+        await using var adapter = _machine.AnAdapter(sink);
+        await RosasThreadWorked(adapter, sink, bare);
+
+        var ended = await adapter.EndThread(TheServersEndThreadForAThreadSomeoneContinued(11, 7));
+
+        Assert.True(ended.BranchKept);
+    }
+
+    /// <summary>EndThread as the server sends it for a thread someone continued: KeepWorkspace, and no workspace.</summary>
+    static EndThread TheServersEndThreadForAThreadSomeoneContinued(long thread, long project) => EndOf(thread, project, null) with { KeepWorkspace = true };
+
+    [Fact]
+    public async Task EndThread_ForAThreadSomeoneContinued_ReachingARunnerFromBeforeKeepWorkspace_LeavesTheWorktree()
+    {
+        // a runner from between EndThread (#246) and KeepWorkspace (#253) ignored KeepWorkspace, had no guard for another live harness session,
+        // and ended a thread with Workspaces.End(project, the message's workspace, base branch)
+        var bare = _machine.ACheckoutAppRepository();
+        var sink = new RecordingSink();
+        await using var adapter = _machine.AnAdapter(sink);
+        var cwd = await RosasThreadWorked(adapter, sink, bare);
+        var end = TheServersEndThreadForAThreadSomeoneContinued(11, 7);
+
+        var ended = await new Workspaces(_machine.AgentRoot).End(end.ProjectId, end.ThreadWorkspace, end.BaseBranch);
+
+        Assert.Equal((ThreadEnd.None, true, true), (ended.Worktree, File.Exists(Path.Combine(cwd, "rosa.txt")), TheCloneHasBranch("cowork/rounding-11")));
     }
 
     // ---- the harness session -----------------------------------------------------------------------------------------------------------

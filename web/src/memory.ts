@@ -19,7 +19,7 @@ export interface MemoryItem {
   lifetime: number | null; daysLeft: number | null; relearned: number; uses: number; state?: 'kept' | 'suggested' | 'forgotten' | 'replaced'
 }
 /** A layer as the page lists it. A channel's is named by the channel ("#payments-incident") or, for a group message (group), by its people. */
-export interface LayerSummary { layer: MemoryLayer; ownerId: number; name: string; group?: boolean; count: number; cap: number; tokens: number; canAdd: boolean; canChange: boolean; canKeep?: boolean }
+export interface LayerSummary { layer: MemoryLayer; ownerId: number; name: string; group?: boolean; count: number; cap: number; tokens: number; canAdd: boolean; canChange: boolean; canKeep?: boolean; saves?: 'now' | 'suggest' | 'off' | null }
 /** Where a memory may move, and if not, why: a channel's memory is offered its project, which it may move to only when everyone there may see the
  * channel; yours, the project it was learned in and Lumen Labs'; a project's, Lumen Labs'. Into Lumen Labs', anyone but an admin suggests (suggest). */
 export interface MemoryMove { layer: MemoryLayer; ownerId: number; name: string; allowed: boolean; why: string | null; suggest?: boolean }
@@ -53,7 +53,7 @@ export interface MemoryCardMeta {
   replaces: string | null; learnedAgain: boolean; lifetime: number | null; state: 'kept' | 'forgotten' | 'replaced'
 }
 
-export const loadLayers = () => get<{ layers: LayerSummary[]; budget: number }>('/memory')
+export const loadLayers = () => get<{ layers: LayerSummary[]; budget: number; mode?: 'on' | 'paused' | 'off' }>('/memory')
 export const loadLayer = (layer: MemoryLayer, ownerId: number) => get<LayerPage>(`/memory/${layer}/${ownerId}`)
 export const loadStartedWith = (threadId: number) => get<StartedWith>(`/threads/${threadId}/memory`)
 export const addMemory = (layer: MemoryLayer, ownerId: number, text: string) => post<{ id: string; alreadyKnown: boolean }>('/memory', { layer, ownerId, text })
@@ -116,14 +116,14 @@ export const movedLine = (to: Pick<MemoryMove, 'name' | 'suggest' | 'layer'>) =>
 export const goneForGood = (layer: MemoryLayer) => layer === 'person' || layer === 'channel'
 
 /** What the page says a layer is for. */
-export function layerAbout(layer: MemoryLayer, name: string): string {
+export function layerAbout(layer: MemoryLayer, name: string, saves?: 'now' | 'suggest' | 'off' | null): string {
   if (layer === 'server') return 'Every agent in every project starts with these. Only admins add or change them; agents and people suggest.'
   if (layer === 'person') return 'How you like to be worked with. Only you see it: not admins, not leads, not the agents\' owners, and nobody else can tell whether it has anything in it. Deleted if you leave.'
   if (layer === 'channel') return name.startsWith('#')
     ? `What agents learned in ${name}, a channel not everyone in its project may see. Only its people see this, and agents start with it only in its threads. Forgetting one deletes it.`
     : `What agents learned in your group message with ${name}. Only its people see this, and agents start with it only there, never in a project. Forgetting one deletes it.`
   return layer === 'project'
-    ? `Every agent in ${name} starts with these. Anyone in the project can edit or forget one. Agents save straight away, with Undo.`
+    ? `Every agent in ${name} starts with these. Anyone in the project can edit or forget one. ${saves === 'suggest' ? 'Agents\' memories wait for a lead to keep them.' : saves === 'off' ? 'Its leads turned agents\' memories off.' : 'Agents save straight away, with Undo.'}`
     : `Only what whoever answers for ${name} told it: its craft and where it runs. What ${name} learns goes to the project where it learned it, so nothing it learns in one project reaches another.`
 }
 
@@ -198,3 +198,41 @@ export function offTheRecordLine(byName: string | null, byYou: boolean): string 
   const who = byYou ? 'You' : (byName ?? 'Someone')
   return `${who} turned memory off for this thread: agents start with what they know, and nothing new is saved from here.`
 }
+
+// ---- the knobs (memory, slice 4; step 13 of mockups/cowork/memory.html): the server's for admins, a project's for its leads, an agent's for
+// whoever answers for it. Nothing here reads, counts or shows anyone's memories.
+export type MemoryMode = 'on' | 'paused' | 'off'
+export type Lifetime = 'doubling' | '28' | 'forever'
+export interface ServerKnobs { mode: MemoryMode; layersOff: MemoryLayer[]; budget: number; lifetime: Lifetime; canChange: boolean }
+export interface ProjectKnobs { projectId: number; name: string; saves: 'now' | 'suggest' | 'off'; edit: 'anyone' | 'leads'; canChange: boolean }
+export interface AgentKnobs { agentId: number; handle: string; startsOff: MemoryLayer[]; maySave: boolean; team: boolean; canChange: boolean }
+export const loadServerKnobs = () => get<ServerKnobs>('/memory-settings/server')
+export const saveServerKnobs = (k: Omit<ServerKnobs, 'canChange'>) => put('/memory-settings/server', k)
+export const loadProjectKnobs = (id: number) => get<ProjectKnobs>(`/memory-settings/projects/${id}`)
+export const saveProjectKnobs = (id: number, k: Pick<ProjectKnobs, 'saves' | 'edit'>) => put(`/memory-settings/projects/${id}`, k)
+export const loadAgentKnobs = (id: number) => get<AgentKnobs>(`/memory-settings/agents/${id}`)
+export const saveAgentKnobs = (id: number, k: Pick<AgentKnobs, 'startsOff' | 'maySave'>) => put(`/memory-settings/agents/${id}`, k)
+
+/** The layers as the knobs name them, in the prototype's order. For an agent, a person's own is "Who gave the work". */
+export const KNOB_LAYERS: { layer: MemoryLayer; label: string; agentLabel: string }[] = [
+  { layer: 'server', label: 'Lumen Labs', agentLabel: 'Lumen Labs' }, { layer: 'project', label: 'Projects', agentLabel: 'Project' },
+  { layer: 'channel', label: 'Private channels', agentLabel: 'Private channel' }, { layer: 'agent', label: 'Agents', agentLabel: 'Its own' },
+  { layer: 'person', label: 'People', agentLabel: 'Who gave the work' },
+]
+/** The server's name in place of "Lumen Labs" in a layer's label. */
+export const knobLabel = (label: string, serverName: string) => label === 'Lumen Labs' ? serverName : label
+
+/** Turning layers off (or memory off) forgets what's in them: what to ask before saving, or null when nothing is forgotten. */
+export function forgetsWhat(was: Pick<ServerKnobs, 'mode' | 'layersOff'>, next: Pick<ServerKnobs, 'mode' | 'layersOff'>, serverName: string): string | null {
+  if (next.mode === 'off' && was.mode !== 'off') return 'Every memory in every layer is forgotten, and people\'s and private channels\' texts are deleted. It can\'t be undone.'
+  const newly = next.layersOff.filter(l => !was.layersOff.includes(l))
+  if (!newly.length) return null
+  const names = newly.map(l => knobLabel(KNOB_LAYERS.find(k => k.layer === l)?.label ?? l, serverName))
+  return `${names.join(', ')}: every memory there is forgotten${newly.some(l => l === 'person' || l === 'channel') ? ', and its text deleted' : ''}. It can't be undone.`
+}
+
+/** A runner from before memory, as Activity says it. */
+export interface RunnerToUpdate { agentId: number; handle: string; where: string | null; sandbox: boolean; shortCommit: string | null }
+export const runnerToUpdateLine = (r: RunnerToUpdate) => r.sandbox
+  ? `${r.handle}'s sandbox image is from before memory, so its harness sessions start without what agents remember. Update the image${r.where ? ` (${r.where})` : ''}.`
+  : `${r.handle}'s runner${r.where ? ` on ${r.where}` : ''} is from before memory, so its harness sessions start without what agents remember. Update cowork-runner there.`

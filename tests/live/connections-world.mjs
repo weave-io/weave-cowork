@@ -2,7 +2,7 @@
 // (github-standin.mjs) with lumen-labs' repositories, Dex for sign-in, a real pool (`cowork-runner pool`, rootless podman under gVisor) and the
 // sandbox image with real OpenCode 2.4.1 (its model through the gateway: GitHub Copilot signed in on this machine). Alex (admin, lead of
 // Checkout app), Rosa and Sam (contributors) in three browsers. Alex connects lumen-labs on GitHub through the stand-in, and makes builder,
-// a team agent (or `agent`), in Checkout app, a project with no repository: its threads start with an empty workspace. With `linear`, Alex also connects
+// a team agent (or `agent`), in Checkout app, a project with no repository (unless `folder` gives it one): its threads start with an empty workspace. With `linear`, Alex also connects
 // the company's Linear through the Linear stand-in (linear-standin.mjs): CoWork's OAuth application installed in the workspace, as itself.
 // LINEAR=real connects the real Linear (docs/connections-linear.md): in a window with HEADED=1, otherwise by pasting the callback
 // (connect-by-paste.mjs). PASTE=1 takes the paste route with the stand-in too (paste-callback-standin.mjs plays the person).
@@ -18,7 +18,7 @@ import { rmSync, mkdirSync, readFileSync } from 'node:fs'
 
 export const REFUNDS_TS = '// A refund rounds the total once, not each line.\nexport function refundTotal(lines: number[]): number {\n  return Math.round(lines.reduce((a, b) => a + b, 0) * 100) / 100\n}\n'
 
-export async function lumenLabsWorld({ dir, port, shots, instructions, linear: withLinear = false, agent = 'builder', about = 'Fixes things in the code', env = {}, repo = process.env.REPO ?? new URL('../../', import.meta.url).pathname.replace(/\/$/, '') }) {
+export async function lumenLabsWorld({ dir, port, shots, instructions, linear: withLinear = false, agent = 'builder', about = 'Fixes things in the code', env = {}, folder = { kind: 'none' }, repo = process.env.REPO ?? new URL('../../', import.meta.url).pathname.replace(/\/$/, '') }) {
   const BASE = `http://127.0.0.1:${port}`
   const DB = `${dir}/data/cowork.db`
   const config = process.env.CONFIGURATION ?? 'Release'
@@ -119,10 +119,10 @@ export async function lumenLabsWorld({ dir, port, shots, instructions, linear: w
     await api(a, 'PUT', '/settings/models', { kind: 'github-copilot' })
     const { agentId } = await api(a, 'POST', '/agents', { handle: agent, about, instructions, harnessCommand: 'opencode acp', placement: 'pool', image, model: 'claude-haiku-4.5' })
     const rosaId = sql("select id from members where handle='rosa'")[0][0], samId = sql("select id from members where handle='sam'")[0][0]
-    const project = await api(a, 'POST', '/projects', { name: 'Checkout app', about: 'Cart, payment and refunds', memberIds: [rosaId, samId], folder: { kind: 'none' }, channels: [{ name: 'checkout-app', kind: 'text' }] })
+    const project = await api(a, 'POST', '/projects', { name: 'Checkout app', about: 'Cart, payment and refunds', memberIds: [rosaId, samId], folder, channels: [{ name: 'checkout-app', kind: 'text' }] })
     await api(a, 'PUT', `/projects/${project.id}/agents/${agentId}`, { takesWorkFrom: 'members' })
     const channelId = sql("select id from channels where name='checkout-app'")[0][0]
-    ok(`Alex connected lumen-labs on GitHub${linear ? ' and the Lumen Labs workspace on Linear' : ''} (the stand-ins); a pool under gVisor; builder (a team agent) in Checkout app, which has no repository`)
+    ok(`Alex connected lumen-labs on GitHub${linear ? ' and the Lumen Labs workspace on Linear' : ''} (the stand-ins); a pool under gVisor; builder (a team agent) in Checkout app, which has ${folder.kind === 'repository' ? `the repository ${folder.name}` : 'no repository'}`)
     return { BASE, sql, until, a, r, s, A, R, S, browser, api, snap, github, real, org, linear, realLinear, podman, server, pool: () => pool, channelId, projectId: project.id, agentId, cleanup }
   } catch (e) { console.error(server.log.slice(-3000)); await cleanup(); throw e }
 }

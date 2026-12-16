@@ -83,6 +83,10 @@ model {
           #projection
           description "WhoCanTalk.cs: per thread and agent, the people whose posts can reach its harness session, directly or through another agent in the thread: the channel's people whose replies the agents' tasks take (their grants: the project's people, or only the owner), or a direct message's fixed members. Read from people, channel and project members and work grants when a harness session starts; nothing stored"
         }
+        knobs = part "Memory's knobs" {
+          #projection
+          description "MemoryPolicy.cs (memory_server_settings, memory_project_settings, memory_agent_settings), views of MemoryServerSettingsChanged in memory-server, MemoryProjectSettingsChanged and MemoryAgentSettingsChanged in their layers' streams. The server's (admins): memory on, paused (kept, not used or saved) or off and forget; the layers in use (turning one off forgets it and deletes its texts); the budget per harness session (1,000, 2,000 or 4,000 tokens); a learned memory lasts 7 days of use doubling up to 56, 28 days, or until forgotten. A project's (leads): agents' memories straight away, as suggestions a lead keeps, or not saved; who may edit or forget. An agent's (whoever answers for it): which layers it starts with; whether it may save. Read by Remember, Move, What a harness session starts with, Memory layers and the routes; never shows or counts anyone's memories"
+        }
         promote = part 'Suggest for Lumen Labs' {
           #automation
           description "SuggestForLumenLabs.cs: whenever the same lesson is saved in two projects (word overlap, as Fleet's MemoryText), and at start, MemorySuggested in memory-server for the admins (SuggestLearnedInTwoProjects); Make it Lumen Labs' (Keep) replaces both project memories, Keep in projects drops it for good. Its to-do: pairs of kept project memories in different projects saying the same, in no suggestion before and not already in Lumen Labs' memory"
@@ -97,7 +101,7 @@ model {
         }
         startsWith = part 'What a harness session starts with' {
           #projection
-          description "StartsWith.cs: for one agent in one thread, every layer everyone who can talk to it may see: Lumen Labs' memory (every person sees it), its project's memory, the thread's own channel's memory (and no other channel's), its own, and of whoever gave the work, all of theirs only where they alone can talk to it for good (their direct message), else only those they marked fine in shared threads whose sources everyone there may see. Told before learned, then most used, within 2,000 tokens (shared layers first); expired ones left out. Chosen at its first turn in the thread and frozen: MemoryLoaded records the ids, never the text, the shared layers' in the thread's stream and a person's in theirs"
+          description "StartsWith.cs: for one agent in one thread, every layer everyone who can talk to it may see: Lumen Labs' memory (every person sees it), its project's memory, the thread's own channel's memory (and no other channel's), its own, and of whoever gave the work, all of theirs only where they alone can talk to it for good (their direct message), else only those they marked fine in shared threads whose sources everyone there may see. Nothing while memory is paused or off, and no layer the server or the agent turned off. Told before learned, then most used, within the server's budget (2,000 tokens by default; shared layers first), the rest listed by title for cowork_recall; expired ones left out. Chosen at its first turn in the thread and frozen: MemoryLoaded records the ids, never the text, the shared layers' in the thread's stream and a person's in theirs"
         }
       }
       grantsView = part 'Who it takes work from' {
@@ -108,7 +112,7 @@ model {
   }
 
   cowork.web.memoryScreens -[contract]-> cowork.agents.memory 'memories' {
-    technology 'HTTP GET /api/memory (the layers the caller may see, theirs first), GET /api/memory/{layer}/{ownerId}, POST /api/memory, PUT and DELETE /api/memory/{id}, POST /api/memory/{id}/undo|restore|keep|move, GET /api/memory/{id}/moves (where it may move, and why not), PUT /api/memory/{id}/shared, PUT /api/memory/settings, GET /api/me/memory/export, DELETE /api/me/memory, GET /api/threads/{id}/memory (what each agent started with; yours only to you), GET /api/threads/{id}/memory/yours (your saves there); memory-changed on the app hub, only to who may see the layer'
+    technology 'HTTP GET /api/memory (the layers the caller may see, theirs first), GET /api/memory/{layer}/{ownerId}, POST /api/memory, PUT and DELETE /api/memory/{id}, POST /api/memory/{id}/undo|restore|keep|move, GET /api/memory/{id}/moves (where it may move, and why not), PUT /api/memory/{id}/shared, PUT /api/memory/settings, GET /api/me/memory/export, DELETE /api/me/memory, GET /api/threads/{id}/memory (what each agent started with; yours only to you), GET /api/threads/{id}/memory/yours (your saves there); GET and PUT /api/memory-settings/server, /api/memory-settings/projects/{id}, /api/memory-settings/agents/{id} (the knobs); memory-changed on the app hub, only to who may see the layer'
     description "A layer someone may not see answers 404, never 403: whether it exists is not theirs to know. A person's own memory: only them, admins included. A channel's: only who may see the channel now."
   }
   cowork.web.memoryScreens -> cowork.agents.memory.remember 'Remember, as a person'
@@ -134,6 +138,12 @@ model {
   cowork.events.inlineProjections -> cowork.agents.memory.forgetPerson 'PersonRemoved'
   cowork.agents.memory.forgetPerson -> cowork.agents.memory.change 'Forget everything, as CoWork'
   cowork.events.inlineProjections -> cowork.agents.memory.promote 'a project memory saved, edited or kept'
+  cowork.events.inlineProjections -> cowork.agents.memory.knobs 'Memory…SettingsChanged'
+  cowork.web.memoryScreens -> cowork.agents.memory.knobs 'Settings › Memory: change a knob (MemoryServerSettingsChanged, MemoryProjectSettingsChanged, MemoryAgentSettingsChanged)'
+  cowork.agents.memory.remember -> cowork.agents.memory.knobs 'paused? the layer off? may this agent save? the project: now, suggest or off?'
+  cowork.agents.memory.startsWith -> cowork.agents.memory.knobs 'on? which layers? the budget'
+  cowork.tools.recallTool -> cowork.agents.memory.startsWith 'allowed here?'
+  cowork.conversation.activity -> cowork.agents.memory.knobs 'a runner from before memory, while memory is on'
   cowork.agents.memory.promote -> cowork.agents.memory.layers 'reads'
   cowork.agents.memory.promote -> cowork.agents.memory.change 'MemorySuggested for Lumen Labs'
   cowork.runners.delivery.sendPrompt -> cowork.agents.memory.startsWith "the agent's first turn in the thread: what does it start with?"
