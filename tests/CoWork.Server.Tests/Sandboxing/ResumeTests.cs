@@ -214,9 +214,7 @@ public class ResumeTests
     {
         await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var stopped = await AStoppedSandboxOnPool01(w, resolveTheThread: true);
-        await w.App.Services.GetRequiredService<Sandboxes>().Retire(0);
-        await w.Pool.Report((await w.Pool.Next<DeleteSandbox>()).SandboxId, SandboxStates.Deleted);
-        await Wait.Until(() => StateOf(w, stopped) == "deleted", "the volume to be deleted");
+        await OldRetention.VolumeDeleted(w, stopped);
         await using var pool02 = await FakePool.Enrol(w.App, w.Alex, slots: 4);
         await w.Pool.GoOffline();
 

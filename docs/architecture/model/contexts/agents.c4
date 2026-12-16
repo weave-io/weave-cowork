@@ -136,6 +136,7 @@ model {
   cowork.agents.tasks.giveWork -> cowork.agents.tasks.taskStates 'already open?'
   cowork.agents.tasks.giveWork -> cowork.events 'TaskAccepted, WorkRefused'
   cowork.events.inlineProjections -> cowork.agents.tasks.taskStates 'task streams, turns, asks, ThreadResolved'
+  cowork.events.inlineProjections -> cowork.agents.tasks.taskStates 'ThreadArchived: its tasks are over'
   cowork.agents.tasks.taskProcess -> cowork.agents.tasks.taskStates 'accepted, no thread yet'
   cowork.agents.tasks.taskProcess -> cowork.agents.tasks.takeReply 'the post that gave the work is the first prompt'
   cowork.agents.tasks.takeReply -> cowork.agents.grantsView 'takes work from this person?'

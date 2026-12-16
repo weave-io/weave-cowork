@@ -131,6 +131,8 @@ public static class Effects
                     foreach (var o in c.Query<long>("SELECT id FROM posts WHERE thread_id=@t AND kind='outcome'", new { t })) Post(EffectKind.PostUpdated, o, e.Position);
                     Thread(t, e.Position); break;
                 case "SandboxOffline": Thread(t, e.Position); break;
+                // a thread's end: its header, its post's thread line and the list say archived
+                case "ThreadArchived": Thread(t, e.Position); break;
                 // Connections: what a task may reach changed (the thread's header shows it); access ending says so in the thread
                 case "AccessRequested": case "AccessGranted": case "AccessRefused": case "BranchPushed":
                     Thread(e.Long("threadId"), e.Position); break;

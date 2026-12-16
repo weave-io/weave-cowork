@@ -628,21 +628,16 @@ public sealed class Sandboxes
         return int.TryParse(c.ExecuteScalar<string?>("SELECT value FROM settings WHERE key='sandbox_idle_seconds'"), out var s) && s > 0 ? s : DefaultIdleSeconds;
     }
 
-    /// <summary>How long a done thread's stopped sandbox keeps its volume (Server settings; 7 days unless changed).</summary>
-    public int RetentionSeconds()
-    {
-        using var c = _db.Open();
-        return int.TryParse(c.ExecuteScalar<string?>("SELECT value FROM settings WHERE key='sandbox_retention_seconds'"), out var s) && s > 0 ? s : DefaultRetentionSeconds;
-    }
-
-    /// <summary>Done threads whose sandbox has been stopped for the retention time: their volumes go (the branch with them, unless it has
-    /// changes, which keeps the volume). Asked of the pool once (and again when it restarts before answering); it reports deleted or kept.</summary>
-    public async Task Retire(int retentionSeconds)
+    /// <summary>Retire an archived thread's sandbox (Sandboxing, thread archive): an archived thread's stopped sandbox has its volume deleted (the
+    /// branch with it, unless it has changes, which keeps the volume). Asked of the pool once (and again when it restarts before answering); it
+    /// reports deleted or kept. A sandbox still running waits for its idle time to stop it first. Replaces deleting a done thread's volume 7 days
+    /// after it was resolved: the timers archive a done thread instead.</summary>
+    public async Task RetireArchived()
     {
         List<SandboxRow> due;
         using (var c = _db.Open())
             due = c.Query<SandboxRow>(@"SELECT s.* FROM sandboxes s JOIN threads t ON t.root_id=s.thread_id
-                WHERE s.state='suspended' AND t.resolved_at IS NOT NULL AND t.resolved_at < @cutoff", new { cutoff = Db.Now() - retentionSeconds * 1000L }).ToList();
+                WHERE s.state='suspended' AND t.archived_at IS NOT NULL").ToList();
         foreach (var s in due)
         {
             if (s.PoolId is not { } poolId || _pools.Get(poolId) is null) continue;        // its pool is away: next time
@@ -655,7 +650,7 @@ public sealed class Sandboxes
                     asked = false;
                     if (ctx.Scalar<string?>("SELECT state FROM sandboxes WHERE id=@id", new { id = s.Id }) != "suspended") return Array.Empty<NewEvent>();
                     asked = true;
-                    return new[] { new NewEvent($"thread-{s.ThreadId}", "SandboxDeleteRequested", new { sandboxId = s.Id, agentId = s.AgentId, poolId, retentionSeconds }, s.AgentId, s.RequestedBy) };
+                    return new[] { new NewEvent($"thread-{s.ThreadId}", "SandboxDeleteRequested", new { sandboxId = s.Id, agentId = s.AgentId, poolId, because = "archived" }, s.AgentId, s.RequestedBy) };
                 });
             }
             finally { _lock.Release(); }
@@ -1168,7 +1163,8 @@ public sealed class ReadContext(Microsoft.Data.Sqlite.SqliteConnection c) : IDec
     public int Execute(string sql, object? args = null) => throw new InvalidOperationException("read only");
 }
 
-/// <summary>Suspends done threads' sandboxes at once, and sandboxes that have been idle for the server's idle time (Server settings; 15 minutes unless changed).</summary>
+/// <summary>Suspends done threads' sandboxes at once, and sandboxes that have been idle for the server's idle time (Server settings; 15 minutes unless
+/// changed), and retires archived threads' stopped sandboxes.</summary>
 public sealed class SandboxReaper(Sandboxes sandboxes, ILogger<SandboxReaper> log) : BackgroundService
 {
     public static TimeSpan Every = TimeSpan.FromSeconds(1);
@@ -1183,7 +1179,7 @@ public sealed class SandboxReaper(Sandboxes sandboxes, ILogger<SandboxReaper> lo
                 var idle = sandboxes.IdleSeconds();
                 await sandboxes.StopDone();
                 foreach (var id in sandboxes.Idle(idle)) await sandboxes.Suspend(id, "idle", idle);
-                await sandboxes.Retire(sandboxes.RetentionSeconds());
+                await sandboxes.RetireArchived();
             }
             catch (Exception e) { log.LogWarning(e, "couldn't check idle sandboxes"); }
         }

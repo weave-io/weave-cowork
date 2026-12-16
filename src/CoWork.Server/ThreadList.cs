@@ -16,17 +16,24 @@ public static class ThreadList
     public const long DoneShownMs = 24 * 60 * 60 * 1000;
 
     public sealed record Agent(long Id, string Handle, string DisplayName);
+    /// <summary>A thread's end: when, by whom (null: CoWork) and why ("person"; the timers' "done", "quiet").</summary>
+    public sealed record Archived(long At, long? By, string Why);
+    /// <param name="ArchivesAt">A done thread's: when it is archived unless someone replies (when it was resolved, plus the setting that keeps a
+    /// done thread's volume).</param>
     public sealed record Summary(long RootId, long ChannelId, string Title, string TitleFrom, long StartedBy, IReadOnlyList<Agent> Agents,
-        ThreadStatus.Status? Status, long LastAt, long CreatedAt, int Replies, long? ResolvedAt, int Unread, IReadOnlyList<string>? Tags = null);
+        ThreadStatus.Status? Status, long LastAt, long CreatedAt, int Replies, long? ResolvedAt, int Unread, IReadOnlyList<string>? Tags = null,
+        [property: System.Text.Json.Serialization.JsonPropertyName("archived")] Archived? ArchivedAs = null, long? ArchivesAt = null);
 
     sealed class Row
     {
         public long RootId { get; set; } public long ChannelId { get; set; } public long StartedBy { get; set; }
         public string? Title { get; set; } public long? TitledAt { get; set; } public long? ResolvedPost { get; set; } public long? ResolvedAt { get; set; }
         public long? LastAt { get; set; } public string? Body { get; set; } public long CreatedAt { get; set; }
+        public long? ArchivedAt { get; set; } public long? ArchivedBy { get; set; } public string? ArchivedWhy { get; set; }
     }
 
-    const string Select = @"SELECT t.root_id, t.channel_id, t.started_by, t.title, t.titled_at, t.resolved_post, t.resolved_at, t.last_at, p.body, p.created_at
+    const string Select = @"SELECT t.root_id, t.channel_id, t.started_by, t.title, t.titled_at, t.resolved_post, t.resolved_at, t.last_at, p.body, p.created_at,
+        t.archived_at, t.archived_by, t.archived_why
         FROM threads t JOIN posts p ON p.id = t.root_id AND p.deleted = 0";
 
     static readonly Regex MentionRx = new(@"(?<![\w@])@[a-zA-Z0-9][a-zA-Z0-9_-]*", RegexOptions.Compiled);
@@ -67,8 +74,16 @@ public static class ThreadList
         var agents = c.Query<Agent>("SELECT m.id, m.handle, m.display_name FROM thread_agents ta JOIN members m ON m.id = ta.agent_id WHERE ta.thread_id=@t ORDER BY m.handle", new { t = r.RootId }).ToList();
         var replies = c.ExecuteScalar<int>("SELECT COUNT(*) FROM posts WHERE thread_id=@t AND kind='text' AND deleted=0", new { t = r.RootId });
         var tags = Forums.TagsOf(c, r.RootId);
-        return new Summary(r.RootId, r.ChannelId, title, from, r.StartedBy, agents, ThreadStatus.Of(c, r.RootId), r.LastAt ?? r.CreatedAt, r.CreatedAt, replies, r.ResolvedAt, unread, tags.Count > 0 ? tags : null);
+        var archived = r.ArchivedAt is { } at ? new Archived(at, r.ArchivedBy, r.ArchivedWhy ?? "person") : null;
+        var archivesAt = archived is null && r.ResolvedPost is not null && r.ResolvedAt is { } resolved ? resolved + DoneKeptSeconds(c) * 1000L : (long?)null;
+        return new Summary(r.RootId, r.ChannelId, title, from, r.StartedBy, agents, ThreadStatus.Of(c, r.RootId), r.LastAt ?? r.CreatedAt, r.CreatedAt, replies, r.ResolvedAt, unread,
+            tags.Count > 0 ? tags : null, archived, archivesAt);
     }
+
+    /// <summary>How long a done thread stays before it is archived: the setting that kept a done thread's volume (Server settings; 7 days unless
+    /// changed). The timers that archive it come in slice 4 of thread archive.</summary>
+    static int DoneKeptSeconds(SqliteConnection c) =>
+        int.TryParse(c.ExecuteScalar<string?>("SELECT value FROM settings WHERE key='sandbox_retention_seconds'"), out var s) && s > 0 ? s : Sandboxes.DefaultRetentionSeconds;
 
     /// <summary>One thread, as everyone sees it (no unread count: that is each person's own).</summary>
     public static Summary? Of(SqliteConnection c, long rootId) =>
@@ -89,18 +104,20 @@ public static class ThreadList
     public static bool Listed(Summary s, long now) =>
         s.Status?.State != "done" || now - (s.ResolvedAt ?? s.LastAt) < DoneShownMs || s.Unread > 0;
 
-    public sealed record ChannelThreads(long ChannelId, int Total, IReadOnlyList<Summary> Threads);
+    /// <param name="Archived">How many of its threads are archived: the list's "Archived" row, which opens them.</param>
+    public sealed record ChannelThreads(long ChannelId, int Total, IReadOnlyList<Summary> Threads, int Archived = 0);
 
     /// <summary>The channel list's threads for a person: for each channel they see, the most recently active threads that belong in the list (at
-    /// most <see cref="Shown"/>), and how many threads the channel has in all.</summary>
+    /// most <see cref="Shown"/>), how many threads the channel has in all and how many are archived (an archived thread is never in the list).</summary>
     public static List<ChannelThreads> Sidebar(SqliteConnection c, long me, long now)
     {
         var visible = Access.VisibleChannelIds(c, me).ToHashSet();
         var unread = Unread(c, me);
         var rows = c.Query<Row>(Select + " ORDER BY COALESCE(t.last_position, p.position) DESC, t.root_id DESC").Where(r => visible.Contains(r.ChannelId)).ToList();
         var result = new List<ChannelThreads>();
-        foreach (var g in rows.GroupBy(r => r.ChannelId))
+        foreach (var all in rows.GroupBy(r => r.ChannelId))
         {
+            var g = all.Where(r => r.ArchivedAt is null).ToList();
             var shown = new List<Summary>();
             foreach (var r in g)
             {
@@ -111,16 +128,20 @@ public static class ThreadList
                 var s = Build(c, r, n);
                 if (Listed(s, now)) shown.Add(s);
             }
-            result.Add(new ChannelThreads(g.Key, g.Count(), shown));
+            result.Add(new ChannelThreads(all.Key, g.Count, shown, all.Count() - g.Count));
         }
         return result;
     }
 
-    /// <summary>Every thread in a channel, most recent activity first, for "All threads": open (not done), waiting (for this person), done, or all.</summary>
-    public static List<Summary> InChannel(SqliteConnection c, long channelId, long me, string? filter)
+    /// <summary>Every thread in a channel that isn't archived, most recent activity first, for "All threads": open (not done), waiting (for this
+    /// person), done, or all. With <paramref name="archived"/>, only its archived threads, most recently archived first.</summary>
+    public static List<Summary> InChannel(SqliteConnection c, long channelId, long me, string? filter, bool archived = false)
     {
         var unread = Unread(c, me);
-        var all = c.Query<Row>(Select + " WHERE t.channel_id=@channelId ORDER BY COALESCE(t.last_position, p.position) DESC, t.root_id DESC", new { channelId })
+        if (archived)
+            return c.Query<Row>(Select + " WHERE t.channel_id=@channelId AND t.archived_at IS NOT NULL ORDER BY t.archived_at DESC, t.root_id DESC", new { channelId })
+                .Select(r => Build(c, r, unread.GetValueOrDefault(r.RootId))).ToList();
+        var all = c.Query<Row>(Select + " WHERE t.channel_id=@channelId AND t.archived_at IS NULL ORDER BY COALESCE(t.last_position, p.position) DESC, t.root_id DESC", new { channelId })
             .Select(r => Build(c, r, unread.GetValueOrDefault(r.RootId)));
         return (filter switch
         {

@@ -45,6 +45,7 @@ public sealed class SendWhatsDue(Db db, IEventStore store, Dispatcher dispatcher
                 : !Access.CanSee(c, s.ChannelId, s.AuthorId) ? "you can't see the channel any more"
                 : Q.Channel(c, s.ChannelId)!.Kind == "voice" ? "voice channels have no posts"
                 : s.ThreadId is { } t && Q.Post(c, t) is null ? "its thread was deleted"
+                : s.ThreadId is { } a && ThreadCommands.IsArchived(new ReadContext(c), a) ? "its thread was archived"
                 : null;
         if (why is not null)
         {

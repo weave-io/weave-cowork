@@ -102,7 +102,9 @@ public static partial class Api
                 var ch = c.ExecuteScalar<long?>("SELECT channel_id FROM threads WHERE root_id=@id", new { id });
                 if (ch is null || !Access.CanSee(c, ch.Value, me)) return Err(404, "No such thread.");
             }
-            if (store.Append(dc => { var batch = new Batch(); ThreadCommands.ReopenThread(dc, batch, id, me); return batch.Events; }).Count == 0) return Results.Ok(new { ok = true });
+            var archived = false;
+            if (store.Append(dc => { var batch = new Batch(); archived = ThreadCommands.IsArchived(dc, id); ThreadCommands.ReopenThread(dc, batch, id, me); return batch.Events; }).Count == 0)
+                return archived ? Archived() : Results.Ok(new { ok = true });
             await d.BroadcastThread(id);
             return Results.Ok(new { ok = true });
         });

@@ -24,6 +24,7 @@ mark { background: color-mix(in srgb, var(--idle) 28%, transparent); color: inhe
 .status-pill.waiting { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 16%, transparent); }
 .status-pill.done { color: var(--complete-text); background: color-mix(in srgb, var(--complete) 14%, transparent); }
 .status-pill.lost { color: var(--error-text); background: color-mix(in srgb, var(--error) 13%, transparent); }
+.status-pill.archived { color: var(--muted); background: color-mix(in srgb, var(--text) 7%, transparent); }
 
 /* the same states as plain words (a post's thread line, the refresh) */
 .status-text { white-space: nowrap; }

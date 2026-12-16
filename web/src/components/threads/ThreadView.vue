@@ -14,6 +14,7 @@ import ChannelName from '../ChannelName.vue'
 import PoolWaitHint from './PoolWaitHint.vue'
 import SessionLines from './SessionLines.vue'
 import ThreadConversation from './ThreadConversation.vue'
+import ThreadEnd from './ThreadEnd.vue'
 import ThreadTitle from './ThreadTitle.vue'
 import ThreadMenu from './ThreadMenu.vue'
 import { replyPlaceholder } from './session'
@@ -100,6 +101,7 @@ function showAll() {
             <ChannelName :channel-id="channel.id" /><ChevronRight :size="14" class="opacity-60" aria-hidden="true" />
           </button>
           <ThreadTitle ref="titleRef" :thread="t" />
+          <span v-if="t.summary?.archived" class="status-pill archived shrink-0" data-testid="thread-archived-pill">archived</span>
           <AccessChip :agents="t.agents" />
           <button v-if="shown.length" type="button" class="flex shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-accent-dim px-2 py-px text-[12px] font-medium text-accent-text hover:brightness-110" title="Canvases in this thread" data-testid="thread-canvases" @click="showAll">
             <Layers :size="12" aria-hidden="true" />{{ shown.length }}<span class="max-sm:hidden">&nbsp;{{ shown.length === 1 ? 'canvas' : 'canvases' }}</span></button>
@@ -113,7 +115,7 @@ function showAll() {
           </span>
         </header>
         <ThreadConversation :thread="t" :wide="!open" />
-        <div :class="!isPhone && !open && 'mx-auto w-full max-w-[944px]'"><PoolWaitHint :agents="t.agents" /><Composer :placeholder="replyPlaceholder(t.agents)" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" :automation="t.root.threadAutomation" /></template></Composer></div>
+        <div :class="!isPhone && !open && 'mx-auto w-full max-w-[944px]'"><ThreadEnd :thread="t"><PoolWaitHint :agents="t.agents" /><Composer :placeholder="replyPlaceholder(t.agents)" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" :automation="t.root.threadAutomation" /></template></Composer></ThreadEnd></div>
       </template>
       <div v-else class="grid flex-1 place-items-center"><Spinner /></div>
     </main>

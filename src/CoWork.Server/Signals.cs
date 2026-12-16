@@ -21,6 +21,7 @@ public static class Signals
     {
         var none = (new List<NewEvent>(), (StopRequest?)null);
         if (emoji is not (Resolve or Stop) || post.ThreadId is not { } t || post.Kind != "text") return none;
+        if (ThreadCommands.IsArchived(ctx, t)) return none;          // an archived thread never changes again: a ✅ or 🛑 there is only a reaction
         var agent = ctx.Query<(long Id, long? Owner)>("SELECT m.id, a.owner_id FROM members m JOIN agents a ON a.member_id=m.id WHERE m.id=@id AND m.kind='agent'", new { id = post.AuthorId }).FirstOrDefault();
         if (agent.Id == 0) return none;
         var (answerer, leads) = Dispatcher.Answerers(ctx, agent.Id, t, agent.Owner ?? 0);

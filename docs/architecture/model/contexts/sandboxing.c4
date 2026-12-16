@@ -14,7 +14,11 @@ model {
           description 'minted for each start, stored as a hash, revoked on suspend; good for one thread only'
         }
         lifecycle = part 'Suspend and retire' {
-          description 'idle: suspend, volume kept; done: delete unless its branch changed (SandboxReaper)'
+          description 'idle or done: suspend, volume kept; archived: delete unless its branch changed (SandboxReaper)'
+        }
+        retireArchived = part 'Retire an archived thread’s sandbox' {
+          #automation
+          description "automation over archived threads' stopped sandboxes (Sandboxes.RetireArchived, every second in SandboxReaper): Delete, the branch kept if it has changes (SandboxDeleteRequested because archived, then SandboxDeleted or SandboxKept). Replaced deleting a done thread's volume 7 days after it was resolved"
         }
         stopOnDone = part 'Stop a done thread’s sandbox' {
           #automation
@@ -137,6 +141,7 @@ model {
   cowork.sandboxing.pools.poolHub -> cowork.sandboxing.sandboxes 'Hello, Report, EgressRefused'
   cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.pools.poolHub 'Create, Resume'
   cowork.sandboxing.sandboxes.lifecycle -> cowork.sandboxing.pools.poolHub 'Suspend, Delete'
+  cowork.sandboxing.sandboxes.retireArchived -> cowork.sandboxing.sandboxes.lifecycle 'Delete, keep the branch if it changed'
   cowork.sandboxing.sandboxes.networkAsks -> cowork.sandboxing.pools.poolHub 'AllowEgress'
   cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.sandboxes.threadTokens 'a token for this start'
   cowork.sandboxing.sandboxes.lifecycle -> cowork.sandboxing.sandboxes.threadTokens 'revokes'

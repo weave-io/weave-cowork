@@ -69,16 +69,24 @@ model {
         description 'ThreadCommands.cs, what an accepted task sends: ThreadStarted (post 42 now has a thread) and AgentJoinedThread (researcher takes part), two facts in thread-{root}, each once. Reopen thread: ThreadReopened when the thread is done, the only way one reopens (a reply a task took, an edit an agent is told about, Reopen, taking a ✅ away); a reply stored before 16 December 2026 reopened it in the projections, which keep that rule for those events (LogEras.cs, log_eras)'
       }
 
+      archive = part 'Archive' {
+        description "a thread's end: archived, its history kept (ideas/thread-lifecycle, docs/build/thread-archive.md)"
+        archiveCommand = part 'Archive thread' {
+          #command
+          description 'command (ThreadCommands.ArchiveThread): whoever started the thread, whoever answers for one of its agents (Dispatcher.Answerers), or a lead of its project. Refused while a turn runs or an ask waits, or when it is archived already. ThreadArchived in thread-{root}, with who and why ("person"). An archived thread takes no post or edit (409 {archived: true}) and never reopens'
+        }
+      }
+
       threads = part 'Threads' {
         description 'replies, turns, status, outcomes'
         threadProjection = part 'Thread projection' {
           description 'inline: posts, threads, thread agents, open turns, runner positions (ThreadProjection.cs)'
         }
         threadList = part 'Thread list' {
-          description 'titles, the sidebar, All threads, unread replies (ThreadList.cs)'
+          description 'titles, the sidebar, All threads, unread replies; an archived thread is never listed, only counted under Archived and listed by ?archived=true (ThreadList.cs)'
         }
         threadStatus = part 'Thread status' {
-          description 'waiting, working, starting, done, lost (ThreadStatus.cs)'
+          description 'waiting, working, starting, done, lost, archived (ThreadStatus.cs)'
         }
       }
 
@@ -88,7 +96,7 @@ model {
           description 'outcomes first, then documents and artifacts, then threads and messages; Access.SeesChannel or AgentSees (Search.cs)'
         }
         searchIndex = part 'Search index' {
-          description 'async projection, full-text (SearchProjection.cs): posts, agent answers, outcomes; a document by its title and latest named version; an artifact by the title and path of its latest version that isn’t redacted'
+          description 'async projection, full-text (SearchProjection.cs): posts, agent answers, outcomes; a document by its title and latest named version; an artifact by the title and path of its latest version that isn’t redacted; an archived thread’s documents stay, marked archived'
         }
       }
 
@@ -169,6 +177,13 @@ model {
   }
 
   // From the browser
+  cowork.web.conversationScreens -[contract]-> cowork.conversation.archive.archiveCommand 'archive' {
+    technology 'HTTP POST /api/threads/{id}/archive; GET /api/channels/{id}/threads?archived=true'
+    description 'Archive answers 403 for anyone who may not, 409 while a turn runs or an ask waits, or once it is archived. A post or an edit in an archived thread answers 409 {archived: true}.'
+  }
+  cowork.conversation.archive.archiveCommand -> cowork.events 'ThreadArchived'
+  cowork.events.inlineProjections -> cowork.conversation.threads.threadList 'ThreadArchived: moves to Archived'
+  cowork.events.asyncProjections -> cowork.conversation.search.searchIndex 'ThreadArchived: marked archived, nothing removed'
   cowork.web.conversationScreens -[contract]-> cowork.conversation.posts.postsApi 'posts and reads' {
     technology 'HTTP /api/channels/{id}/posts, /api/threads/{rootId}, /api/posts/{id}'
     description 'POST {body, threadId, clientId, quote}. The same client id from the same author is the same post.'
