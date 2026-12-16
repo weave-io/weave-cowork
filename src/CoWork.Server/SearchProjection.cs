@@ -10,13 +10,15 @@ namespace CoWork.Server;
 /// Artifacts' own tables on every `ArtifactPublished` and `ArtifactRedacted`, so a rebuild comes to the same rows; with every version redacted
 /// it leaves the index. Its files' contents aren't in the events, so they aren't searched (a document artifact's text comes through its
 /// document's named versions).
+/// A document's vector (search_vectors, Library slice 7) is made by the vectoriser (<see cref="VectorFiller"/>) after this projection; a newer
+/// named version deletes it, so it's made again from the new words, and it goes with its document.
 /// Who may see a document is NOT stored here: it follows from its channel, checked in the query (<see cref="Search"/>).
 /// </summary>
 public sealed class SearchProjection : IAsyncProjection
 {
     public string Name => "search";
     public string Title => "Search";
-    public string[] Tables => new[] { "search_fts", "search_docs" };
+    public string[] Tables => new[] { "search_vectors", "search_fts", "search_docs" };
 
     public void Apply(ProjectionContext x, StoredEvent e)
     {
@@ -84,6 +86,7 @@ public sealed class SearchProjection : IAsyncProjection
                     ?? Add(x, "document", canvas, e.Long("channelId"), e.LongOrNull("threadId"), e.ActorId, e)!.Value;
                 x.Execute("UPDATE search_docs SET author_id=@by, position=@pos, occurred_at=@at WHERE id=@id", new { id, by = e.ActorId, pos = e.Position, at = e.OccurredAt });
                 Words(x, id, title, e.Str("text") ?? "");
+                x.Execute("DELETE FROM search_vectors WHERE doc_id=@id", new { id });       // its meaning changed with its words: the vectoriser makes it again
                 break;
             }
             case "ArtifactPublished":

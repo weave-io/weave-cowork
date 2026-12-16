@@ -25,9 +25,10 @@ public sealed class Mcp
     private readonly CanvasTools _canvas;
     private readonly AccessTools _access;
     private readonly Automations _automations;
+    private readonly Vectors _vectors;
     private readonly DocumentTools _docs;
-    public Mcp(Db db, IEventStore store, ProjectionRunner views, Artifacts artifacts, CanvasTools canvas, AccessTools access, Automations automations, DocumentTools docs, ILogger<Mcp> log)
-    { _automations = automations; _db = db; _store = store; _views = views; _artifacts = artifacts; _canvas = canvas; _access = access; _docs = docs; _log = log; }
+    public Mcp(Db db, IEventStore store, ProjectionRunner views, Artifacts artifacts, CanvasTools canvas, AccessTools access, Automations automations, DocumentTools docs, Vectors vectors, ILogger<Mcp> log)
+    { _vectors = vectors; _automations = automations; _db = db; _store = store; _views = views; _artifacts = artifacts; _canvas = canvas; _access = access; _docs = docs; _log = log; }
 
     public sealed record Caller(long AgentId, long ThreadId, string Handle);
 
@@ -188,7 +189,7 @@ public sealed class Mcp
             {
                 case "cowork_read_channel": r = Read(who, args); break;
                 case "cowork_search": await _views.CatchUpAsync(); r = SearchFor(who, args); break;
-                case CatalogueTools.SearchTool: await _views.CatchUpAsync(); r = CatalogueTools.Search(_db, who, args); break;
+                case CatalogueTools.SearchTool: await _views.CatchUpAsync(); r = CatalogueTools.Search(_db, _vectors, who, args); break;
                 case "cowork_resolve_thread" or "cowork_show" or RemindTool.Name or DraftTool.Name or Forums.ToolName or CanvasTools.OpenTool or CanvasTools.WriteTool or CanvasTools.ActTool or DocumentTools.EditTool or DocumentTools.SuggestTool or MemoryTools.RememberTool or MemoryTools.ForgetTool or DraftReplies.Tool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
                 case "cowork_resolve_thread": r = Resolve(who, args); break;
                 case RemindTool.Name: r = RemindTool.Remind(_db, _store, who, args); break;
@@ -404,7 +405,8 @@ public sealed class Mcp
         using var c = _db.Open();
         var q = SearchQuery.Parse(query);
         if (q.IsEmpty) return ("Say what to search for.", true, new { query });
-        var res = System.Text.Json.JsonSerializer.SerializeToNode(Search.Run(c, who.AgentId, q, limit, 0, AgentReads.Sql(c, who.ThreadId, who.AgentId)))!;
+        var vector = _vectors.Query(q.Terms);
+        var res = System.Text.Json.JsonSerializer.SerializeToNode(Search.Run(c, who.AgentId, q, limit, 0, AgentReads.Sql(c, who.ThreadId, who.AgentId), vector))!;
         string Clean(string? s) => (s ?? "").Replace(Search.HitStart.ToString(), "").Replace(Search.HitEnd.ToString(), "");
         var sb = new StringBuilder();
         var outcomes = res["outcomes"]!["items"]!.AsArray(); var documents = res["documents"]!["items"]!.AsArray();

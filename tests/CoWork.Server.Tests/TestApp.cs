@@ -28,6 +28,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
     public string KeyRingDir { get; }
     /// <summary>Where this server writes the updater's token (beside its database, like <see cref="KeyRingDir"/>).</summary>
     public string UpdaterTokenPath { get; }
+    public const string VectorsSetting = "COWORK_LIBRARY__VECTORS";
     public const string VoiceKey = "testkey", VoiceSecret = "test-secret-test-secret-test-secret-1234";
     private readonly bool _owns;
     /// <summary>The server's OpenID Connect provider (<see cref="FakeIssuer"/>), unless the app was made without one.</summary>
@@ -58,7 +59,10 @@ public sealed class TestApp : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("COWORK_OIDC__AUTHORITY", sso ? FakeIssuer.Authority : null);
         Environment.SetEnvironmentVariable("COWORK_OIDC__CLIENTID", sso ? FakeIssuer.ClientId : null);
         Environment.SetEnvironmentVariable("COWORK_OIDC__CLIENTSECRET", sso ? FakeIssuer.ClientSecret : null);
+        // no embedding model unless a test asks for it (settings) or gives a fake one (services): a server never fetches one in a test it isn't for
+        if (settings?.ContainsKey(VectorsSetting) != true) Environment.SetEnvironmentVariable(VectorsSetting, "off");
         _ = Server;
+        Environment.SetEnvironmentVariable(VectorsSetting, null);
         foreach (var k in new[] { "COWORK_OIDC__AUTHORITY", "COWORK_OIDC__CLIENTID", "COWORK_OIDC__CLIENTSECRET" }) Environment.SetEnvironmentVariable(k, null);
         Environment.SetEnvironmentVariable("LIVEKIT_API_KEY", null); Environment.SetEnvironmentVariable("LIVEKIT_API_SECRET", null); Environment.SetEnvironmentVariable("LIVEKIT_URL", null);
         foreach (var k in (settings ?? new Dictionary<string, string>()).Keys) Environment.SetEnvironmentVariable(k, null);

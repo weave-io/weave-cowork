@@ -62,7 +62,9 @@ public static class Search
 
     /// <param name="visibility">Which channels' documents count, as a condition on a channel row <c>ch</c>: by default what a person sees
     /// (<see cref="Access.SeesChannel"/>); for an agent, what it may read from its thread (<see cref="AgentReads.Sql"/>, cowork_search).</param>
-    public static object Run(SqliteConnection c, long me, SearchQuery q, int limit, int offset, string? visibility = null)
+    /// <param name="vector">The words' vector (Library, slice 7): documents close to it in meaning are found too, though they share none of its
+    /// words, fused with those that match by words, under the same <paramref name="visibility"/>. Null: by words alone.</param>
+    public static object Run(SqliteConnection c, long me, SearchQuery q, int limit, int offset, string? visibility = null, QueryVector? vector = null)
     {
         if (q.IsEmpty) return new { empty = true, outcomes = new { total = 0, items = Array.Empty<object>() }, documents = new { total = 0, items = Array.Empty<object>() }, threads = new { total = 0, items = Array.Empty<object>() }, messages = new { total = 0, items = Array.Empty<object>() } };
         var match = q.Match();
@@ -74,16 +76,19 @@ public static class Search
             : $@"SELECT d.id AS doc_id, d.kind, d.ref_id AS post_id, d.channel_id, d.thread_id, d.author_id, d.occurred_at, d.archived,
                    snippet(search_fts, -1, char(2), char(3), '…', 32) AS snippet, bm25(search_fts, 4.0, 1.0) AS rank
                FROM search_fts JOIN search_docs d ON d.id = search_fts.rowid";
-        var where = (match is null ? " WHERE " : " WHERE search_fts MATCH @match AND ") + @"d.gone = 0
+        var visible = @"d.gone = 0
               AND d.channel_id IN (SELECT ch.id FROM channels ch WHERE " + (visibility ?? Access.SeesChannel) + ")"     // who sees a channel: one rule (Access), projects included
             + (q.In.Count > 0 ? " AND d.channel_id IN (SELECT id FROM channels WHERE name IN @ins)" : "")
             + (q.From.Count > 0 ? " AND d.author_id IN (SELECT id FROM members WHERE handle IN @froms)" : "");
+        var where = (match is null ? " WHERE " : " WHERE search_fts MATCH @match AND ") + visible;
         var sql = hits + where + " AND d.kind='message'";
         // documents with a title (an outcome, a document, an artifact): the title is weighted 4x
+        const string Plain = @"SELECT d.id AS doc_id, d.kind, d.ref_id, d.channel_id, d.thread_id, d.author_id, d.occurred_at, d.archived, f.title AS title, substr(f.body, 1, 240) AS snippet, -d.position AS rank
+               FROM search_docs d JOIN search_fts f ON f.rowid = d.id";
         string Titled(string kinds) => (match is null
-            ? @"SELECT d.kind, d.ref_id, d.channel_id, d.thread_id, d.author_id, d.occurred_at, d.archived, f.title AS title, substr(f.body, 1, 240) AS snippet, -d.position AS rank
+            ? @"SELECT d.id AS doc_id, d.kind, d.ref_id, d.channel_id, d.thread_id, d.author_id, d.occurred_at, d.archived, f.title AS title, substr(f.body, 1, 240) AS snippet, -d.position AS rank
                FROM search_docs d JOIN search_fts f ON f.rowid = d.id"
-            : @"SELECT d.kind, d.ref_id, d.channel_id, d.thread_id, d.author_id, d.occurred_at, d.archived, highlight(search_fts, 0, char(2), char(3)) AS title,
+            : @"SELECT d.id AS doc_id, d.kind, d.ref_id, d.channel_id, d.thread_id, d.author_id, d.occurred_at, d.archived, highlight(search_fts, 0, char(2), char(3)) AS title,
                    snippet(search_fts, 1, char(2), char(3), '…', 32) AS snippet, bm25(search_fts, 4.0, 1.0) AS rank
                FROM search_fts JOIN search_docs d ON d.id = search_fts.rowid") + where + $" AND d.kind IN ({kinds})";
         // outcomes: a resolved thread's title and summary, first
@@ -101,8 +106,28 @@ public static class Search
             FROM g JOIN posts p ON p.id = g.thread_id AND p.deleted = 0";
         var outcomeTotal = q.ThreadsOnly ? 0 : c.ExecuteScalar<int>($"SELECT COUNT(*) FROM ({outcomeSql})", args);
         var outcomes = q.ThreadsOnly ? new List<TitledHit>() : c.Query<TitledHit>(outcomeSql + " ORDER BY rank, ref_id DESC LIMIT @limit", args).ToList();
-        var documentTotal = q.ThreadsOnly ? 0 : c.ExecuteScalar<int>($"SELECT COUNT(*) FROM ({documentSql})", args);
-        var documents = q.ThreadsOnly ? new List<TitledHit>() : c.Query<TitledHit>(documentSql + " ORDER BY rank, ref_id DESC LIMIT @limit", args).ToList();
+        int documentTotal; List<TitledHit> documents;
+        if (q.ThreadsOnly) (documentTotal, documents) = (0, []);
+        else if (match is null || vector is null)
+        {
+            documentTotal = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM ({documentSql})", args);
+            documents = c.Query<TitledHit>(documentSql + " ORDER BY rank, ref_id DESC LIMIT @limit", args).ToList();
+        }
+        else
+        {
+            // by words and by meaning: a document's vector is compared only where its words would be searched, so a vector never finds one the caller can't see
+            var words = c.Query<long>($"SELECT doc_id FROM ({documentSql}) ORDER BY rank, ref_id DESC", args).ToList();
+            args.Add("model", vector.Model);
+            var near = Vectors.Nearest(c, "SELECT d.id, v.vector FROM search_vectors v JOIN search_docs d ON d.id = v.doc_id WHERE v.model=@model AND d.kind='document' AND " + visible, args, vector);
+            var fused = VectorMath.Fuse(words, near);
+            documentTotal = fused.Count;
+            var page = fused.Take(limit).ToList();
+            args.Add("page", page);
+            // a document found by its words shows them marked; one found only by its meaning, its title and its first words
+            var shown = c.Query<TitledHit>(documentSql + " AND d.id IN @page", args).ToDictionary(h => h.DocId);
+            foreach (var h in c.Query<TitledHit>(Plain + " WHERE d.id IN @page", args)) shown.TryAdd(h.DocId, h);
+            documents = page.Where(shown.ContainsKey).Select(id => shown[id]).ToList();
+        }
         var threadTotal = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM ({threadSql})", args);
         var threads = c.Query<ThreadHit>(threadSql + " ORDER BY g.rank, g.thread_id DESC LIMIT @limit", args).ToList();
 
@@ -184,7 +209,7 @@ public static class Search
     /// <summary>A hit with a title: an outcome (its ref is the outcome's post), a document (its canvas) or an artifact.</summary>
     sealed class TitledHit
     {
-        public string Kind { get; set; } = ""; public long RefId { get; set; } public long ChannelId { get; set; } public long ThreadId { get; set; } public long? AuthorId { get; set; } public long OccurredAt { get; set; }
+        public long DocId { get; set; } public string Kind { get; set; } = ""; public long RefId { get; set; } public long ChannelId { get; set; } public long ThreadId { get; set; } public long? AuthorId { get; set; } public long OccurredAt { get; set; }
         public string Title { get; set; } = ""; public string Snippet { get; set; } = ""; public double Rank { get; set; } public bool Archived { get; set; }
     }
 

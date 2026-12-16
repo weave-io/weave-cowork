@@ -160,13 +160,15 @@ public static partial class Api
         });
 
         // ---- search: what the caller may see, filters typed into the box (docs/build/brief-6.md) ----
-        authed.MapGet("/search", async (HttpContext ctx, Db db, ProjectionRunner runner, string? q, int? limit, int? offset) =>
+        authed.MapGet("/search", async (HttpContext ctx, Db db, ProjectionRunner runner, Vectors vectors, string? q, int? limit, int? offset) =>
         {
             var me = Me(ctx);
             await runner.CatchUpAsync();          // read your own writes: what you just wrote is found
+            var query = SearchQuery.Parse(q);
+            var vector = vectors.Query(query.Terms);  // documents by meaning too (Library, slice 7), when the embedding model is loaded
             using var c = db.Open();
             if (!Access.IsActivePerson(c, me)) return Err(403, "Only people can search.");
-            return Results.Ok(Search.Run(c, me, SearchQuery.Parse(q), Math.Clamp(limit ?? 20, 1, 50), Math.Max(0, offset ?? 0)));
+            return Results.Ok(Search.Run(c, me, query, Math.Clamp(limit ?? 20, 1, 50), Math.Max(0, offset ?? 0), vector: vector));
         });
 
         // ---- an agent's activity (on its profile) ----
