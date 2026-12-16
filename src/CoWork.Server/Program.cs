@@ -283,7 +283,7 @@ if (migrated.Any(m => m.EndsWith("053_canvas_history.sql")))
 }
 
 // a server that had team agents and projects before the Library: its view of them is read from the log once
-if (migrated.Any(m => m.EndsWith("055_library.sql")))
+if (migrated.Any(m => m.EndsWith("056_library.sql")))
     app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<LibraryProjection>().Single(), "libraries", "library_team_agents", "library_enabled");
 
 // Start server (Hosting): the server says when it starts on a version it hasn't run before
