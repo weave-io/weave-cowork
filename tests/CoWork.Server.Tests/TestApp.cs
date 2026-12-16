@@ -277,7 +277,8 @@ public sealed class FakeRunner : IAsyncDisposable
         Conn.On<PermissionAnswerMsg>("PermissionAnswer", m => Answers.Writer.TryWrite(m));
         Conn.On<CollectArtifact>("CollectArtifact", m => Collects.Writer.TryWrite(m));
         Conn.On<StopTurn>("StopTurn", m => Stops.Writer.TryWrite(m));
-        if (HearsEndThread) Conn.On<EndThread>(ThreadEnd.EndThread, m => Ends.Writer.TryWrite(m));
+        if (HearsEndThread && KnowsKeepWorkspace) Conn.On<EndThread>(ThreadEnd.EndThread, m => Ends.Writer.TryWrite(m));
+        else if (HearsEndThread) Conn.On<EndThreadBeforeKeepWorkspace>(ThreadEnd.EndThread, m => EndsBeforeKeepWorkspace.Writer.TryWrite(m));
         Workspace.Answer(Conn);
         Conn.On("Revoked", () => Revoked.TrySetResult());
         await Conn.StartAsync();
@@ -287,6 +288,19 @@ public sealed class FakeRunner : IAsyncDisposable
     public readonly System.Threading.Channels.Channel<EndThread> Ends = System.Threading.Channels.Channel.CreateUnbounded<EndThread>();
     /// <summary>False: a runner from before EndThread, which has no handler for it.</summary>
     public bool HearsEndThread = true;
+    /// <summary>False: a runner from between EndThread (#246) and KeepWorkspace (#253), which reads EndThread in its first shape and ignores
+    /// the field it doesn't know. What it hears is in <see cref="EndsBeforeKeepWorkspace"/>.</summary>
+    public bool KnowsKeepWorkspace = true;
+    /// <summary>EndThread as a runner from before KeepWorkspace reads it: everything but KeepWorkspace.</summary>
+    public sealed record EndThreadBeforeKeepWorkspace(long ThreadId, long? ProjectId = null, ThreadWorkspace? ThreadWorkspace = null, string? AgentFolder = null,
+        string? BaseBranch = null);
+    public readonly System.Threading.Channels.Channel<EndThreadBeforeKeepWorkspace> EndsBeforeKeepWorkspace =
+        System.Threading.Channels.Channel.CreateUnbounded<EndThreadBeforeKeepWorkspace>();
+    public async Task<EndThreadBeforeKeepWorkspace> NextEndBeforeKeepWorkspace(int seconds = 10)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+        return await EndsBeforeKeepWorkspace.Reader.ReadAsync(cts.Token);
+    }
     public async Task<EndThread> NextEnd(int seconds = 10)
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
