@@ -18,15 +18,43 @@ public static partial class Api
             return Results.Ok(ThreadList.Sidebar(c, me, Db.Now()));
         });
 
-        // "All threads": every thread in a channel, with a filter (open, waiting for me, done)
-        authed.MapGet("/channels/{id:long}/threads", async (long id, string? filter, HttpContext ctx, Db db, ProjectionRunner runner) =>
+        // "All threads": every thread in a channel that isn't archived, with a filter (open, waiting for me, done); ?archived=true: its archived threads
+        authed.MapGet("/channels/{id:long}/threads", async (long id, string? filter, bool? archived, HttpContext ctx, Db db, ProjectionRunner runner) =>
         {
             var me = Me(ctx);
             await runner.CatchUpAsync();
             using var c = db.Open();
             if (!Access.CanSee(c, id, me)) return Err(404, "No such channel.");
             if (filter is not null && filter is not ("open" or "waiting" or "done" or "all")) return Err(400, "Filter by open, waiting or done.");
-            return Results.Ok(ThreadList.InChannel(c, id, me, filter));
+            return Results.Ok(ThreadList.InChannel(c, id, me, filter, archived == true));
+        });
+
+        // Archive thread (thread archive): whoever started it, whoever answers for one of its agents, or a project lead. It leaves the list for
+        // Archived and takes no more posts; its history stays. 403 for anyone else, 409 while a turn runs or an ask waits, or once it's archived.
+        authed.MapPost("/threads/{id:long}/archive", async (long id, HttpContext ctx, Db db, IEventStore store, ProjectionRunner runner) =>
+        {
+            var me = Me(ctx);
+            using (var c = db.Open())
+            {
+                var channel = c.ExecuteScalar<long?>("SELECT channel_id FROM threads WHERE root_id=@id", new { id });
+                if (channel is null || !Access.CanSee(c, channel.Value, me)) return Err(404, "No such thread.");
+            }
+            ThreadCommands.ArchiveRefusal? refused = null;
+            store.Append(dc =>
+            {
+                var batch = new Batch();
+                refused = ThreadCommands.ArchiveThread(dc, batch, id, me, "person");
+                return batch.Events;
+            });
+            switch (refused)
+            {
+                case ThreadCommands.ArchiveRefusal.MayNot: return Err(403, "Only whoever started this thread, whoever answers for its agents or a project lead can archive it.");
+                case ThreadCommands.ArchiveRefusal.Busy: return Err(409, "An agent is still working here or waiting for an answer. Archive it once it's finished.");
+                case ThreadCommands.ArchiveRefusal.ArchivedAlready: return Archived();
+            }
+            await runner.CatchUpAsync();          // the list a browser asks for next has it under Archived (browsers hear ThreadArchived live)
+            using var c2 = db.Open();
+            return Results.Ok(ThreadList.Of(c2, id));
         });
 
         // anyone who may post in the thread may rename it; a thread always has a title, so an empty one is refused

@@ -3,7 +3,8 @@ namespace CoWork.Server;
 /// <summary>
 /// Task states (Agents, tasks-from-mentions): where each task stands, one agent's work in one thread. Accepted (it took the work and waits for
 /// its next prompt), refused (Give work refused it, and nothing was accepted since), working (a turn is running), waiting (on an ask), done (the
-/// thread was resolved). Offered is the moment between the mention and Give work's answer; both run in one transaction, so it's never stored.
+/// thread was resolved), over (the thread was archived: for good, nothing reopens it). Offered is the moment between the mention and Give work's
+/// answer; both run in one transaction, so it's never stored.
 /// A thread from before tasks (AgentJoinedThread with no TaskAccepted) is read as an accepted task.
 /// </summary>
 public sealed class TaskStates : IInlineProjection
@@ -25,7 +26,7 @@ public sealed class TaskStates : IInlineProjection
                     new { t = e.LongOrNull("threadId") ?? ThreadProjection.ThreadOf(e), a = e.Long("agentId"), @for = e.OnBehalfOf, post = e.LongOrNull("askedIn") });
                 break;
             case "TurnStarted":
-                Move(x, e, "working", "state<>'refused'");
+                Move(x, e, "working", "state NOT IN ('refused','over')");
                 break;
             case "PermissionRequested":
                 Move(x, e, "waiting", "state='working'");
@@ -44,6 +45,10 @@ public sealed class TaskStates : IInlineProjection
                 break;
             case "ThreadReopened":
                 x.Execute("UPDATE tasks SET state='accepted' WHERE thread_id=@t AND state='done'", new { t = ThreadProjection.ThreadOf(e) });
+                break;
+            // the thread's end: its agents have left it, and its tasks are over for good (a ThreadReopened moves only done ones)
+            case "ThreadArchived":
+                x.Execute("UPDATE tasks SET state='over' WHERE thread_id=@t AND state<>'refused'", new { t = ThreadProjection.ThreadOf(e) });
                 break;
             case "MessageDelivered" when !e.Bool("system"):
             case "TaskTookReply":

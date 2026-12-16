@@ -252,7 +252,7 @@ public sealed class Mcp
             string Said(PostRow p) => p.Kind switch { "outcome" => "(outcome) " + p.Body, "artifact" => Shown(p), "canvas" => Opened(p), _ => p.Body };
             if (args["around"] is JsonArray around)
                 return Around(threadId, tch, thread, around, p => $"[{When(p.CreatedAt)}] (post {p.Id}) {Name(p.AuthorId)}: {Said(p)}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
-            sb.Line($"Thread {threadId} in #{tch.Name}, oldest first:");
+            sb.Line($"Thread {threadId} in #{tch.Name}{(ThreadCommands.IsArchived(new ReadContext(c), threadId) ? " (archived: read only)" : "")}, oldest first:");
             foreach (var p in thread)
                 sb.Line($"[{When(p.CreatedAt)}] {Name(p.AuthorId)}: {Said(p)}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
             return (sb.ToString().TrimEnd(), false, new { threadId, channel = tch.Name });
@@ -329,9 +329,11 @@ public sealed class Mcp
         var threads = res["threads"]!["items"]!.AsArray(); var messages = res["messages"]!["items"]!.AsArray();
         var found = outcomes.Count + documents.Count + threads.Count + messages.Count;
         if (found == 0) return ($"Nothing found for \"{query}\" in what {who.Handle} may see.", false, new { query, found = 0 });
-        if (outcomes.Count > 0) { sb.Line("Outcomes:"); foreach (var o in outcomes) sb.Line($"- {Clean((string?)o!["title"])} (thread {o["threadId"]} in #{o["channelName"]}): {Clean((string?)o["snippet"])}"); }
-        if (documents.Count > 0) { sb.Line("Documents:"); foreach (var d in documents) sb.Line($"- {Clean((string?)d!["title"])} ({Found(d)}, thread {d["threadId"]} in #{d["channelName"]}): {Clean((string?)d["snippet"])}"); }
-        if (threads.Count > 0) { sb.Line("Threads:"); foreach (var t in threads) sb.Line($"- thread {t!["rootId"]} in #{t["channelName"]}: {Clean((string?)t["title"])}{(t["match"] is JsonObject mm ? $" … post {mm["postId"]}: " + Clean((string?)mm["snippet"]) : "")}"); }
+        // an archived thread is found like any other, and says so: it's read only, and a follow-up goes in a new thread
+        static string Archived(JsonNode? x) => (bool?)x?["archived"] == true ? ", archived" : "";
+        if (outcomes.Count > 0) { sb.Line("Outcomes:"); foreach (var o in outcomes) sb.Line($"- {Clean((string?)o!["title"])} (thread {o["threadId"]} in #{o["channelName"]}{Archived(o)}): {Clean((string?)o["snippet"])}"); }
+        if (documents.Count > 0) { sb.Line("Documents:"); foreach (var d in documents) sb.Line($"- {Clean((string?)d!["title"])} ({Found(d)}, thread {d["threadId"]} in #{d["channelName"]}{Archived(d)}): {Clean((string?)d["snippet"])}"); }
+        if (threads.Count > 0) { sb.Line("Threads:"); foreach (var t in threads) sb.Line($"- thread {t!["rootId"]} in #{t["channelName"]}{Archived(t)}: {Clean((string?)t["title"])}{(t["match"] is JsonObject mm ? $" … post {mm["postId"]}: " + Clean((string?)mm["snippet"]) : "")}"); }
         if (messages.Count > 0) { sb.Line("Messages:"); foreach (var m in messages) sb.Line($"- #{m!["channelName"]}{(m["threadId"] is JsonValue tv ? $" (thread {tv}, post {m["postId"]})" : $" (post {m["postId"]})")}: {Clean((string?)m["snippet"])}"); }
         var channels = outcomes.Concat(documents).Concat(threads).Concat(messages).Select(x => (string?)x!["channelName"]).Distinct().ToArray();
         return (sb.ToString().TrimEnd(), false, new { query, found, channels });

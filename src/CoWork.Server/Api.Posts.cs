@@ -73,7 +73,9 @@ public static partial class Api
                 }
             }
             var clientId = string.IsNullOrWhiteSpace(b.ClientId) ? null : b.ClientId;
-            var postId = await d.Post(me, id, b.ThreadId, (b.Body ?? "").Trim(), quote, clientId, files, forum);
+            long? postId;
+            try { postId = await d.Post(me, id, b.ThreadId, (b.Body ?? "").Trim(), quote, clientId, files, forum); }
+            catch (ThreadArchivedException) { return Archived(); }
             // the same client id for another channel or thread: a broken client, not a repeated send
             if (postId is null) return Err(409, "That message was already sent somewhere else.");
             using var c2 = db.Open();
@@ -92,7 +94,7 @@ public static partial class Api
             var replies = rows.Select(p => Q.PostDto(p, reactions: reactions.GetValueOrDefault(p.Id))).ToList();
             var startedBy = c.ExecuteScalar<long?>("SELECT started_by FROM threads WHERE root_id=@rootId", new { rootId }) ?? Me(ctx);
             return Results.Ok(new { root = Q.FullPostDto(c, rootId), replies, agents = d.ThreadAgentStatus(rootId), startedBy,
-                thread = ThreadList.Of(c, rootId), canRename = ThreadList.CanRename(c, rootId, Me(ctx)) });
+                thread = ThreadList.Of(c, rootId), canRename = ThreadList.CanRename(c, rootId, Me(ctx)), canArchive = ThreadCommands.MayArchive(new ReadContext(c), rootId, Me(ctx)) });
         });
 
         // edit a message (everyday conversation, slice 3): only its author, only a message; the agents it was given to are told unless tellAgents is false
@@ -107,6 +109,7 @@ public static partial class Api
             var error = await d.Edit(me, id, body, b.TellAgents != false);
             if (error == "forbidden") return Err(403, "Only its author can edit a message.");
             if (error == "kind") return Err(400, "Only messages can be edited.");
+            if (error == "archived") return Archived();
             if (error is not null) return Err(404, "No such message.");
             using var c2 = db.Open();
             return Results.Ok(Q.FullPostDto(c2, id));

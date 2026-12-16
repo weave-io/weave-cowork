@@ -57,7 +57,7 @@ public static class Search
     sealed class Hit
     {
         public long DocId { get; set; } public string Kind { get; set; } = ""; public long PostId { get; set; } public long ChannelId { get; set; } public long? ThreadId { get; set; }
-        public long? AuthorId { get; set; } public long OccurredAt { get; set; } public string Snippet { get; set; } = ""; public double Rank { get; set; }
+        public long? AuthorId { get; set; } public long OccurredAt { get; set; } public string Snippet { get; set; } = ""; public double Rank { get; set; } public bool Archived { get; set; }
     }
 
     /// <summary>What a person sees: <see cref="Access.SeesChannel"/>. An agent's boundary: the channels it takes part in (cowork_search).</summary>
@@ -69,10 +69,10 @@ public static class Search
         var match = q.Match();
         // the documents that match AND that the caller may see, with a rank (bm25: lower is better; no words: newest first) and a snippet
         var hits = match is null
-            ? @"SELECT d.id AS doc_id, d.kind, d.ref_id AS post_id, d.channel_id, d.thread_id, d.author_id, d.occurred_at,
+            ? @"SELECT d.id AS doc_id, d.kind, d.ref_id AS post_id, d.channel_id, d.thread_id, d.author_id, d.occurred_at, d.archived,
                    substr(f.body, 1, 240) || CASE WHEN length(f.body) > 240 THEN '…' ELSE '' END AS snippet, -d.position AS rank
                FROM search_docs d JOIN search_fts f ON f.rowid = d.id"
-            : $@"SELECT d.id AS doc_id, d.kind, d.ref_id AS post_id, d.channel_id, d.thread_id, d.author_id, d.occurred_at,
+            : $@"SELECT d.id AS doc_id, d.kind, d.ref_id AS post_id, d.channel_id, d.thread_id, d.author_id, d.occurred_at, d.archived,
                    snippet(search_fts, -1, char(2), char(3), '…', 32) AS snippet, bm25(search_fts, 4.0, 1.0) AS rank
                FROM search_fts JOIN search_docs d ON d.id = search_fts.rowid";
         var where = (match is null ? " WHERE " : " WHERE search_fts MATCH @match AND ") + @"d.gone = 0
@@ -82,9 +82,9 @@ public static class Search
         var sql = hits + where + " AND d.kind='message'";
         // documents with a title (an outcome, a document, an artifact): the title is weighted 4x
         string Titled(string kinds) => (match is null
-            ? @"SELECT d.kind, d.ref_id, d.channel_id, d.thread_id, d.author_id, d.occurred_at, f.title AS title, substr(f.body, 1, 240) AS snippet, -d.position AS rank
+            ? @"SELECT d.kind, d.ref_id, d.channel_id, d.thread_id, d.author_id, d.occurred_at, d.archived, f.title AS title, substr(f.body, 1, 240) AS snippet, -d.position AS rank
                FROM search_docs d JOIN search_fts f ON f.rowid = d.id"
-            : @"SELECT d.kind, d.ref_id, d.channel_id, d.thread_id, d.author_id, d.occurred_at, highlight(search_fts, 0, char(2), char(3)) AS title,
+            : @"SELECT d.kind, d.ref_id, d.channel_id, d.thread_id, d.author_id, d.occurred_at, d.archived, highlight(search_fts, 0, char(2), char(3)) AS title,
                    snippet(search_fts, 1, char(2), char(3), '…', 32) AS snippet, bm25(search_fts, 4.0, 1.0) AS rank
                FROM search_fts JOIN search_docs d ON d.id = search_fts.rowid") + where + $" AND d.kind IN ({kinds})";
         // outcomes: a resolved thread's title and summary, first
@@ -94,9 +94,10 @@ public static class Search
         var args = new DynamicParameters(new { me, m = me, match, ins = q.In, froms = q.From, limit, offset });
 
         // threads: grouped from their matching messages (the opening post or any reply), best match first; a thread whose opening post is gone isn't listed
-        var threadSql = $@"WITH h AS MATERIALIZED ({sql}), g AS (SELECT thread_id, MIN(rank) AS rank, COUNT(*) AS matches, post_id AS best_post, snippet AS best_snippet, author_id AS best_author
+        var threadSql = $@"WITH h AS MATERIALIZED ({sql}), g AS (SELECT thread_id, MIN(rank) AS rank, COUNT(*) AS matches, post_id AS best_post, snippet AS best_snippet, author_id AS best_author,
+                MAX(archived) AS archived
                 FROM h WHERE thread_id IS NOT NULL GROUP BY thread_id)
-            SELECT g.thread_id AS root_id, g.rank, g.matches, g.best_post, g.best_snippet, g.best_author, p.channel_id, p.author_id, p.body, p.created_at,
+            SELECT g.thread_id AS root_id, g.rank, g.matches, g.best_post, g.best_snippet, g.best_author, g.archived, p.channel_id, p.author_id, p.body, p.created_at,
                 (SELECT COUNT(*) FROM posts r WHERE r.thread_id = p.id AND r.kind = 'text' AND r.deleted = 0) AS reply_count
             FROM g JOIN posts p ON p.id = g.thread_id AND p.deleted = 0";
         var outcomeTotal = q.ThreadsOnly ? 0 : c.ExecuteScalar<int>($"SELECT COUNT(*) FROM ({outcomeSql})", args);
@@ -129,6 +130,7 @@ public static class Search
                     title = o.Title, snippet = o.Snippet,
                     askedBy = c.ExecuteScalar<long?>("SELECT started_by FROM threads WHERE root_id=@t", new { t = o.ThreadId }),
                     done = c.ExecuteScalar<long?>("SELECT resolved_post FROM threads WHERE root_id=@t", new { t = o.ThreadId }) == o.RefId,
+                    archived = o.Archived,          // a thread's end hides it from the list, never from search
                 }),
             },
             documents = new
@@ -144,7 +146,7 @@ public static class Search
                     {
                         kind = d.Kind, canvasId = d.Kind == "document" ? d.RefId : (long?)null, artifactId = d.Kind == "artifact" ? d.RefId : (long?)null,
                         threadId = d.ThreadId, channelId = d.ChannelId, channelName = Channel(d.ChannelId), authorId = d.AuthorId, at = d.OccurredAt,
-                        title = d.Title, snippet = d.Snippet, version = number is null ? null : new { number, name },
+                        title = d.Title, snippet = d.Snippet, version = number is null ? null : new { number, name }, archived = d.Archived,
                     };
                 }),
             },
@@ -158,6 +160,7 @@ public static class Search
                     title = ThreadList.TitleFor(c, t.RootId) ?? Excerpt(t.Body), replyCount = t.ReplyCount, matches = t.Matches,
                     agents = Q.ThreadAgentHandles(c, t.RootId),
                     match = new { postId = t.BestPost, authorId = t.BestAuthor, snippet = t.BestSnippet },
+                    archived = t.Archived,
                 }),
             },
             messages = new
@@ -167,6 +170,7 @@ public static class Search
                 {
                     postId = m.PostId, channelId = m.ChannelId, channelName = Channel(m.ChannelId), threadId = m.ThreadId, authorId = m.AuthorId, at = m.OccurredAt,
                     snippet = m.Snippet, threadTitle = m.ThreadId is { } t ? ThreadList.TitleFor(c, t) ?? Excerpt(Root(t) ?? "", 60) : null,
+                    archived = m.Archived,
                 }),
             },
         };
@@ -182,13 +186,13 @@ public static class Search
     sealed class TitledHit
     {
         public string Kind { get; set; } = ""; public long RefId { get; set; } public long ChannelId { get; set; } public long ThreadId { get; set; } public long? AuthorId { get; set; } public long OccurredAt { get; set; }
-        public string Title { get; set; } = ""; public string Snippet { get; set; } = ""; public double Rank { get; set; }
+        public string Title { get; set; } = ""; public string Snippet { get; set; } = ""; public double Rank { get; set; } public bool Archived { get; set; }
     }
 
     sealed class ThreadHit
     {
         public long RootId { get; set; } public double Rank { get; set; } public int Matches { get; set; } public long BestPost { get; set; } public string BestSnippet { get; set; } = "";
         public long? BestAuthor { get; set; } public long ChannelId { get; set; } public long AuthorId { get; set; } public string Body { get; set; } = ""; public long CreatedAt { get; set; }
-        public int ReplyCount { get; set; }
+        public int ReplyCount { get; set; } public bool Archived { get; set; }
     }
 }

@@ -206,6 +206,7 @@ public sealed class Dispatcher
                     postId = sent.Id; elsewhere = sent.ChannelId != channelId || sent.ThreadId != threadId;
                     return batch.Events;
                 }
+                if (threadId is { } inThread && ThreadCommands.IsArchived(ctx, inThread)) throw new ThreadArchivedException(inThread);     // nobody posts in an archived thread
                 var author = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@authorId", new { authorId }).First();
                 var channel = ctx.Query<ChannelRow>("SELECT * FROM channels WHERE id=@channelId", new { channelId }).First();
                 postId = ctx.NextId("posts");
@@ -303,6 +304,7 @@ public sealed class Dispatcher
                 if (p is null) { error = "not found"; return batch.Events; }
                 if (p.AuthorId != authorId) { error = "forbidden"; return batch.Events; }
                 if (p.Kind != "text") { error = "kind"; return batch.Events; }
+                if (p.ThreadId is { } inThread && ThreadCommands.IsArchived(ctx, inThread)) { error = "archived"; return batch.Events; }     // an archived thread never changes again
                 if (p.Body == body) return batch.Events;
                 var author = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@authorId", new { authorId }).First();
                 var channel = ctx.Query<ChannelRow>("SELECT * FROM channels WHERE id=@ch", new { ch = p.ChannelId }).First();

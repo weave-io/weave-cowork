@@ -41,6 +41,8 @@ public static partial class Api
 
     static long Me(HttpContext c) => long.Parse(c.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     static IResult Err(int status, string message) => Results.Json(new { error = message }, statusCode: status);
+    /// <summary>A post, an edit or a reopen in an archived thread: nobody posts in it, and it never changes again (thread archive).</summary>
+    static IResult Archived() => Results.Json(new { error = "This thread is archived. Its history stays, but nobody posts in it.", archived = true }, statusCode: 409);
     /// <summary>A version as the web app reads it: the commit, its short form, and the commit's date in unix milliseconds (null when the build
     /// didn't know them).</summary>
     internal static object VersionDto(BuildVersion v) => new { commit = v.Commit, shortCommit = v.ShortCommit, date = v.Date?.ToUnixTimeMilliseconds() };

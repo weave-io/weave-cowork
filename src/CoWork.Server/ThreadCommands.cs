@@ -3,7 +3,8 @@ namespace CoWork.Server;
 /// <summary>
 /// Conversation's commands Open thread and Add to thread (tasks-from-mentions), which a task sends when it's accepted: two facts in the thread's
 /// stream, ThreadStarted (the post now has a thread) and AgentJoinedThread (the agent takes part); and Reopen thread, which new work for a done
-/// thread sends (a reply a task took, an edit an agent was told about): ThreadReopened. Each records its fact only once.
+/// thread sends (a reply a task took, an edit an agent was told about): ThreadReopened. Each records its fact only once. And Archive thread (thread
+/// archive): ThreadArchived, a thread's end; an archived thread takes no more posts and never reopens.
 /// </summary>
 public static class ThreadCommands
 {
@@ -29,8 +30,54 @@ public static class ThreadCommands
     /// reopens a thread: the projections no longer reopen it on a reply (see <see cref="LogEras"/> for replies stored before).</summary>
     public static void ReopenThread(IDecisionContext ctx, Batch batch, long thread, long? by, int? causedByIndex = null)
     {
-        if (batch.Knows($"thread-{thread} reopened") || ctx.Scalar<long?>("SELECT resolved_post FROM threads WHERE root_id=@thread", new { thread }) is null) return;
+        if (batch.Knows($"thread-{thread} reopened") || IsArchived(ctx, thread) || ctx.Scalar<long?>("SELECT resolved_post FROM threads WHERE root_id=@thread", new { thread }) is null) return;
         batch.Add(new NewEvent($"thread-{thread}", "ThreadReopened", new { threadId = thread }, by, CausedByIndex: causedByIndex));
         batch.Note($"thread-{thread} reopened");
     }
+
+    /// <summary>Whether the thread is archived: its end, after which nothing is posted in it and it never reopens.</summary>
+    public static bool IsArchived(IDecisionContext ctx, long thread) =>
+        ctx.Scalar<long?>("SELECT archived_at FROM threads WHERE root_id=@thread", new { thread }) is not null;
+
+    /// <summary>Why Archive thread refused: the caller may not archive it, a turn runs or an ask waits in it, or it's archived already.</summary>
+    public enum ArchiveRefusal { MayNot, Busy, ArchivedAlready }
+
+    /// <summary>Who may archive a thread: whoever started it, whoever answers for one of its agents (<see cref="Dispatcher.Answerers"/>: a
+    /// personal agent's owner; a team agent's starter and leads), or a lead of its channel's project. Agents never do.</summary>
+    public static bool MayArchive(IDecisionContext ctx, long thread, long me)
+    {
+        var t = ctx.Query<(long StartedBy, long ChannelId)>("SELECT started_by, channel_id FROM threads WHERE root_id=@thread", new { thread }).FirstOrDefault();
+        if (t.ChannelId == 0 || ctx.Scalar<string?>("SELECT kind FROM members WHERE id=@me AND removed=0", new { me }) != "person") return false;
+        if (t.StartedBy == me) return true;
+        if (ctx.Scalar<int>(@"SELECT COUNT(*) FROM project_members pm JOIN channels ch ON ch.project_id=pm.project_id
+            WHERE ch.id=@ch AND pm.member_id=@me AND pm.role='lead'", new { ch = t.ChannelId, me }) > 0) return true;
+        foreach (var (agent, owner) in ctx.Query<(long Agent, long Owner)>("SELECT ta.agent_id, a.owner_id FROM thread_agents ta JOIN agents a ON a.member_id=ta.agent_id WHERE ta.thread_id=@thread", new { thread }))
+        {
+            var (answerer, leads) = Dispatcher.Answerers(ctx, agent, thread, owner);
+            if (answerer == me || leads.Contains(me)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Archive thread: ThreadArchived in thread-{root}, by <paramref name="by"/> (null: CoWork, for the timers), saying why ("person";
+    /// the timers' "done" and "quiet"). Refused for anyone who may not, while a turn runs or an ask waits, and when it's archived already.</summary>
+    public static ArchiveRefusal? ArchiveThread(IDecisionContext ctx, Batch batch, long thread, long? by, string why)
+    {
+        if (by is { } person && !MayArchive(ctx, thread, person)) return ArchiveRefusal.MayNot;
+        if (batch.Knows($"thread-{thread} archived") || IsArchived(ctx, thread)) return ArchiveRefusal.ArchivedAlready;
+        if (ctx.Scalar<int>("SELECT COUNT(*) FROM open_turns WHERE thread_id=@thread", new { thread }) > 0
+            || ctx.Scalar<int>("SELECT COUNT(*) FROM posts WHERE thread_id=@thread AND kind='ask' AND deleted=0 AND json_extract(meta,'$.status')='pending'", new { thread }) > 0)
+            return ArchiveRefusal.Busy;
+        var channelId = ctx.Scalar<long>("SELECT channel_id FROM threads WHERE root_id=@thread", new { thread });
+        batch.Add(new NewEvent($"thread-{thread}", "ThreadArchived", new { threadId = thread, channelId, why }, by));
+        batch.Note($"thread-{thread} archived");
+        return null;
+    }
+}
+
+/// <summary>A post or an edit in an archived thread: nobody posts in it (thread archive, decision 6). Thrown from inside the decision, so nothing
+/// is appended; the API answers 409 {archived: true}.</summary>
+public sealed class ThreadArchivedException(long thread) : Exception($"Thread {thread} is archived.")
+{
+    public long Thread { get; } = thread;
 }

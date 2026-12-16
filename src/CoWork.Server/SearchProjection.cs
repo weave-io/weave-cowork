@@ -3,7 +3,8 @@ namespace CoWork.Server;
 /// <summary>
 /// The search index: an SQLite FTS5 table (`porter unicode61`, so "rounds" finds "rounding") of what people and agents wrote.
 /// One document per post (`MessagePosted`) and one per agent answer (`AgentReplied` segments are appended to it as they come).
-/// A deleted or redacted message leaves the index for good; a deleted channel takes its documents with it.
+/// A deleted or redacted message leaves the index for good; a deleted channel takes its documents with it. An archived thread's documents stay,
+/// marked archived.
 /// A document canvas is one search document, found by its title and its latest named version's text (`DocumentVersionNamed`; a newer version's
 /// words replace the older's). An artifact is one, found by the title and path of its latest version that isn't redacted, worked out again from
 /// Artifacts' own tables on every `ArtifactPublished` and `ArtifactRedacted`, so a rebuild comes to the same rows; with every version redacted
@@ -57,6 +58,10 @@ public sealed class SearchProjection : IAsyncProjection
             }
             case "ThreadRenamed":
                 NameThread(x, ThreadProjection.ThreadOf(e), e.Str("title"), onlyIfUnnamed: false);
+                break;
+            // a thread's end: found as before, marked archived; nothing leaves the index
+            case "ThreadArchived":
+                x.Execute("UPDATE search_docs SET archived=1 WHERE thread_id=@t OR (kind='message' AND ref_id=@t)", new { t = ThreadProjection.ThreadOf(e) });
                 break;
             case "ThreadStarted":
                 // the opening post belongs to its thread from now on (a thread's id is its root post's id)
