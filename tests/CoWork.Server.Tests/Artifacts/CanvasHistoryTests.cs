@@ -181,11 +181,23 @@ public class DocumentHistoryTests
         using var rosas = Editor.Empty();
         await w.RosasBrowser.Edit(w.Document, rosas.Type("export function split() {}"));
         var named = await (await w.Rosa.Http.PostAsJsonAsync($"/api/canvases/{w.Document}/versions", new { name = "Ready for review" })).Content.ReadFromJsonAsync<JsonElement>();
-        await Recorded(w, rosas, "\n// later", edits: 1);
+        await Recorded(w, rosas, "\n// later", edits: 2);
 
         var then = await Document(w, named.GetProperty("version").GetInt32());
 
         Assert.Equal("export function split() {}", then.GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public async Task NameVersion_RecordsTheEditsItHoldsBeforeIt()
+    {
+        await using var w = await SplitPaymentsSpec.OpenedByRosa();
+        using var rosas = Editor.Empty();
+        await w.RosasBrowser.Edit(w.Document, rosas.Type("export function split() {}"));
+
+        (await w.Rosa.Http.PostAsJsonAsync($"/api/canvases/{w.Document}/versions", new { name = "Ready for review" })).EnsureSuccessStatusCode();
+
+        Assert.True(w.Edits.Single().Version < w.App.Events("DocumentVersionNamed").Single().Version, "Rosa's edit is recorded before the version that holds it");
     }
 
     [Fact]

@@ -32,6 +32,8 @@ public sealed class DocumentVersions(IEventStore store, Db db, SharedDocuments d
         var words = System.Text.RegularExpressions.Regex.Replace(name ?? "", @"\s+", " ").Trim();
         if (words.Length == 0) throw new CanvasRefusedException(400, "A version needs a name, like \"Ready for review\".");
         if (words.Length > MaxName) throw new CanvasRefusedException(400, $"A version's name is at most {MaxName} characters.");
+        // the edits it holds are recorded first, so the version it names comes after every one of them (Canvas history)
+        docs.FlushDocument(canvasId);
         byte[] state;
         try { state = docs.Open(canvasId).State; }
         catch (EditRefusedException e) { throw new CanvasRefusedException(e.Status, e.Message); }

@@ -31,6 +31,9 @@ describe('a version the server grouped', () => {
     expect(v.words).toBe(`today ${timeOf(at(15, 14, 2))}–${timeOf(at(15, 14, 31))}, by Rosa and researcher`)
   })
   it('is quoted as the time it ended', () => { expect(v.quote).toBe(`as it was at ${timeOf(at(15, 14, 31))} today`) })
+  it('within one minute is labelled by that one time', () => {
+    expect(autoEntry(group(5, 6, at(15, 14, 2), at(15, 14, 2) + 30_000, [2]), NOW, nameOf).label).toBe(timeOf(at(15, 14, 2)))
+  })
   it('that only opened the canvas says so', () => {
     expect(autoEntry(group(1, 1, at(14, 16, 10), at(14, 16, 10), [4]), NOW, nameOf).label).toBe(`Opened ${timeOf(at(14, 16, 10))}`)
   })

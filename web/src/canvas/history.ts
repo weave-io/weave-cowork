@@ -47,9 +47,11 @@ export function names(list: string[]): string {
 export function autoEntry(h: CanvasHistoryEntry, now: number, nameOf: (id: number) => string): VersionEntry {
   const who = names([...h.by.map(nameOf), ...(h.services ?? [])])
   const opened = h.from === 1 && h.start === h.end
-  const when = opened ? `Opened ${timeOf(h.start)}` : h.start === h.end ? timeOf(h.start) : `${timeOf(h.start)}–${timeOf(h.end)}`
+  // within one minute it's one time, not "12:35–12:35"
+  const moment = timeOf(h.start) === timeOf(h.end)
+  const when = opened ? `Opened ${timeOf(h.start)}` : moment ? timeOf(h.start) : `${timeOf(h.start)}–${timeOf(h.end)}`
   const day = dayOf(h.end, now)
-  const span = opened ? `as it opened at ${timeOf(h.start)}` : h.start === h.end ? `at ${timeOf(h.start)}` : `${timeOf(h.start)}–${timeOf(h.end)}`
+  const span = opened ? `as it opened at ${timeOf(h.start)}` : moment ? `at ${timeOf(h.start)}` : `${timeOf(h.start)}–${timeOf(h.end)}`
   return {
     version: h.to, label: when, sub: `${day} · ${who}`, mark: 'auto', by: h.by, day,
     words: `${dayInWords(h.end, now)} ${span}, by ${who}`,
