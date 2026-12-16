@@ -104,7 +104,22 @@ public record PoolEnrolResponse(long PoolId, string Name, string Token, string? 
 /// pool's admin chose. Added later: a pool from before sends none, and a server from before ignores it.</param>
 /// <param name="Version">Which build the pool is (<see cref="RunnerVersion.OfPool"/>), for Where agents run. Added later: a pool from before
 /// sends none ("doesn't say its version"), and a server from before ignores it.</param>
-public record PoolHello(int Slots, long MemoryMb, string[] Running, string? Runtime = null, RunnerVersion? Version = null);
+/// <param name="Protocol">Which <see cref="PoolProtocol.Version"/> it speaks. Added later: a pool from before sends none (1), and a server from
+/// before ignores it.</param>
+public record PoolHello(int Slots, long MemoryMb, string[] Running, string? Runtime = null, RunnerVersion? Version = null, int? Protocol = null);
+
+/// <summary>The pool protocol's version. A server uses what a version adds only with a pool that says it speaks it in its <see cref="PoolHello"/>;
+/// with an older pool it does as before.</summary>
+public static class PoolProtocol
+{
+    /// <summary>1: everything before versions. 2: <see cref="SandboxWorkspace.ContinuesFrom"/> (a new volume starts its branch from an archived
+    /// thread's kept volume) and <see cref="DeleteSandbox.CommitsCopied"/>.</summary>
+    public const int Version = 2;
+    /// <summary>What a pool that says no version speaks.</summary>
+    public const int Before = 1;
+    /// <summary>The version that adds starting a branch from a kept volume.</summary>
+    public const int ContinuesFromKeptVolume = 2;
+}
 
 /// <summary>What a sandbox starts from and runs: the team agent's image and harness, the model it asks the gateway for.</summary>
 /// <param name="Profile">The agent's harness profile (<c>opencode-2.4.1</c>, <c>claude-code</c>, <c>own-image</c>): the runner inside points that
@@ -116,8 +131,8 @@ public record SandboxTemplate(string Image, string[] HarnessCommand, string? Mod
 /// <summary>The thread's workspace inside the sandbox: a repository is copied from the pool's mirror onto <see cref="Branch"/>.</summary>
 /// <param name="ContinuesFrom">For a thread that continues an archived one (Continue in a new thread): the archived thread's sandbox on this
 /// pool, whose volume was kept for its changes. Its <see cref="Branch"/> may exist only there (commits never pushed), so a new volume starts
-/// the branch from that volume's when the pool still has it. Added later: a server from before sends none, and a pool from before ignores it
-/// (the branch then starts from the repository's, or from <see cref="BaseBranch"/>).</param>
+/// the branch from that volume's when the pool still has it. Sent only to a pool that speaks <see cref="PoolProtocol.ContinuesFromKeptVolume"/>;
+/// a pool from before ignores it (the branch then starts from the repository's, or from <see cref="BaseBranch"/>).</param>
 public record SandboxWorkspace(string Kind, string? Name, string? Url, string? BaseBranch, string Branch, string? ContinuesFrom = null);    // Kind: repository | none
 
 public record SandboxLimits(long MemoryMb, double? Cpus = null);
@@ -142,7 +157,10 @@ public record ResumeSandbox(SandboxSpec Spec);
 public record SuspendSandbox(string SandboxId);
 /// <summary>Delete the sandbox's volume (the thread is done and its retention passed). With <see cref="KeepIfChanged"/> the pool first looks at the
 /// thread's branch in the volume (with <see cref="Image"/>): changes to tracked files, or commits not on <see cref="BaseBranch"/>, keep it.</summary>
-public record DeleteSandbox(string SandboxId, bool KeepIfChanged = false, string? Image = null, string? BaseBranch = null);
+/// <param name="CommitsCopied">The branch's commits were copied into a continuing thread's volume (<see cref="SandboxWorkspace.ContinuesFrom"/>),
+/// so with <see cref="KeepIfChanged"/> only changes not committed keep the volume. Sent only to a pool that speaks
+/// <see cref="PoolProtocol.ContinuesFromKeptVolume"/>.</param>
+public record DeleteSandbox(string SandboxId, bool KeepIfChanged = false, string? Image = null, string? BaseBranch = null, bool CommitsCopied = false);
 
 /// <summary>Pool → server: a sandbox's state. <see cref="WorkspaceMs"/> and <see cref="ContainerMs"/>: how long preparing the volume and starting
 /// the container took (for the thread's starting rows).</summary>

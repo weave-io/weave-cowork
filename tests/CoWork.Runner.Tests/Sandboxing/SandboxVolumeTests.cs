@@ -122,4 +122,18 @@ public class SandboxVolumeTests : IDisposable
 
         Assert.Equal("/srv/git/checkout-app.git", Git.Run(TheNewVolumesRepository, "remote", "get-url", "origin"));
     }
+
+    // ---- what keeps a volume when it's deleted ----
+
+    [Fact]
+    public void KeptBecause_ABranchWithACommit_KeepsTheVolume() =>
+        Assert.Equal($"{Branch} has 1 commit not on main, so its volume is kept", PoolLink.KeptBecause(0, 1, Branch, "main", commitsCopied: false));
+
+    [Fact]
+    public void KeptBecause_CommitsCopiedIntoAContinuingThreadsVolume_DoNotKeepIt() =>
+        Assert.Null(PoolLink.KeptBecause(0, 1, Branch, "main", commitsCopied: true));
+
+    [Fact]
+    public void KeptBecause_ChangesNotCommittedOnceTheCommitsWereCopied_StillKeepIt() =>
+        Assert.Equal($"{Branch} has 2 changed files not committed, so its volume is kept", PoolLink.KeptBecause(2, 1, Branch, "main", commitsCopied: true));
 }

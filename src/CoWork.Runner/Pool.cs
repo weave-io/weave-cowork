@@ -158,7 +158,7 @@ public sealed class PoolLink : IAsyncDisposable
         }
         var running = await Running();
         foreach (var id in running) _started.TryAdd(id, 0);
-        await _hub.InvokeAsync("Hello", new PoolHello(_pool.Slots, _pool.MemoryMb, running.ToArray(), _runtime.Name, _version.SaysACommit ? _version : null));
+        await _hub.InvokeAsync("Hello", new PoolHello(_pool.Slots, _pool.MemoryMb, running.ToArray(), _runtime.Name, _version.SaysACommit ? _version : null, PoolProtocol.Version));
     }
 
     private string Isolation => _runtime.IsGVisor ? "under gVisor (runsc)" : $"on {_runtime.Name}, the machine's shared kernel";
@@ -406,7 +406,7 @@ public sealed class PoolLink : IAsyncDisposable
             await RemoveContainer(sandboxId);
             await CloseWay(sandboxId);
             var name = Name(sandboxId);
-            if (d.KeepIfChanged && d.Image is { } image && await Changes(name, image, d.BaseBranch ?? "main") is { } changes)
+            if (d.KeepIfChanged && d.Image is { } image && await Changes(name, image, d.BaseBranch ?? "main", d.CommitsCopied) is { } changes)
             {
                 Log($"[{_pool.Name}] {sandboxId}: kept: {changes}");
                 await Report(new SandboxStateReport(sandboxId, SandboxStates.Kept, changes));
@@ -420,9 +420,10 @@ public sealed class PoolLink : IAsyncDisposable
         finally { gate.Release(); }
     }
 
-    /// <summary>What the thread's branch has that the project's branch doesn't: changes to tracked files, or commits. Null when it has none
-    /// (untracked files, such as what a setup command installed, don't count). Looked at by a short-lived container with no network.</summary>
-    private async Task<string?> Changes(string volume, string image, string baseBranch)
+    /// <summary>What the thread's branch has that the project's branch doesn't: changes to tracked files, or commits (unless
+    /// <paramref name="commitsCopied"/>: they went into a continuing thread's volume). Null when it has none (untracked files, such as what a setup
+    /// command installed, don't count). Looked at by a short-lived container with no network.</summary>
+    private async Task<string?> Changes(string volume, string image, string baseBranch, bool commitsCopied)
     {
         if (await LabelOf("volume", volume) != _key) return null;
         const string Script = """
@@ -439,7 +440,14 @@ public sealed class PoolLink : IAsyncDisposable
         if (code != 0) return $"couldn't look at its branch ({err.Trim()}), so its volume is kept";
         var parts = o.Trim().Split(' ');
         var dirty = int.TryParse(parts.ElementAtOrDefault(0), out var x) ? x : 0; var commits = int.TryParse(parts.ElementAtOrDefault(1), out var y) ? y : 0;
-        var branch = parts.ElementAtOrDefault(2) ?? "its branch";
+        return KeptBecause(dirty, commits, parts.ElementAtOrDefault(2) ?? "its branch", baseBranch, commitsCopied);
+    }
+
+    /// <summary>Why a volume is kept, from what its branch has (<paramref name="dirty"/> changed files not committed, <paramref name="commits"/>
+    /// not on <paramref name="baseBranch"/>), or null when nothing keeps it. Commits copied into a continuing thread's volume don't keep it.</summary>
+    internal static string? KeptBecause(int dirty, int commits, string branch, string baseBranch, bool commitsCopied)
+    {
+        if (commitsCopied) commits = 0;
         if (dirty == 0 && commits == 0) return null;
         var what = new List<string>();
         if (commits > 0) what.Add($"{commits} commit{(commits == 1 ? "" : "s")} not on {baseBranch}");
