@@ -328,7 +328,13 @@ library is on, **Library** (a `BookOpen`). The Library screen (`views/LibraryVie
 210px topic list (each row `--muted`, the open one `text/8`, its card count on the right; a tab strip on a phone) beside
 the topic's cards, each a 20px "T" square (18% `--complete`, `--complete-text`), the source thread as a link, an
 `unconfirmed` `.status-pill.waiting`, a 12px `--muted` line, its facts as 6px `--accent` dots, and its other topics as
-`--accent-dim` pills.
+`--accent-dim` pills. A fact nobody has confirmed in six months has an `--idle` dot and, after its date, a 12px `--idle-text`
+"possibly out of date" with a `Clock`. A person who may correct a card gets a small outline **Correct** button on its
+right; correcting turns the facts into a `Textarea` each (a `Trash2`/`Undo2` toolbar icon to take one off or keep it, and
+a date `Input` for "Holds from") and the topics into pills with an `X` (a removed one struck through on a 7% `--text`
+tint), with Save and Cancel. Above the topic, each card withdrawn in the last week gets a banner: a `CircleX` in
+`--idle-text`, the thread's title as a link, on `--idle` 8% over `--main-bg` with a 40% `--idle` border (the prototype's
+`.banner.warn`).
 
 ### Settings
 

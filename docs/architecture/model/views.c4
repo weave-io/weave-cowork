@@ -166,7 +166,7 @@ views {
   // Library
   view library of cowork.library {
     title 'Library'
-    description 'What a project knows, filed once. Built so far: the librarian role, held by the built-in librarian unless a lead gives it to another team agent; cards an agent drafts as it resolves its own thread, the catalogue, cowork_catalogue_search and the Library screen. Filing rounds, confirming and topic facts are the planned change library.'
+    description 'What a project knows, filed once. Built so far: the librarian role, held by the built-in librarian unless a lead gives it to another team agent; cards an agent drafts as it resolves its own thread, the catalogue, cowork_catalogue_search and the Library screen; withdrawing a card whose source went away, people correcting cards, flagging facts nobody touched in six months. Filing rounds, confirming and topic facts are the planned change library.'
     include *, cowork.agents.builtInLibrarian, cowork.web.projectScreens, cowork.web.libraryScreens, cowork.tools.resolve, cowork.tools.catalogueSearch
   }
 
@@ -1086,5 +1086,32 @@ views {
       cowork.web.conversationScreens, cowork.events, cowork.agents.tasks.taskStates, cowork.agents.tasks.takeReply,
       cowork.sandboxing.sandboxes.stopOnDone, cowork.sandboxing.sandboxes.retireArchived, cowork.sandboxing.sandboxes.lifecycle,
       cowork.runners.endSessions, cowork.runners.runnerHub, cowork.runners.adapter.endThread, cowork.runners.runner.sessions
+  }
+
+  // Library, slice 6: a source goes away, its card goes with it; a person corrects a card
+  dynamic view cardWithdrawnOnRedaction {
+    title 'A redacted post withdraws its card'
+    description 'Alex redacts a post in “Packaging v3 sign-off” that a fact cites. In the same commit Card sources says the card lost a source, so nobody reads it again; Withdraw on removal sends Withdraw card at once, library on or off, and the catalogue drops the card and its words, leaving the banner.'
+    person -> cowork.web.conversationScreens 'Alex: Redact'
+    cowork.web.conversationScreens -> cowork.conversation.posts.postsApi 'POST /api/posts/4185/redact'
+    cowork.conversation.posts.postsApi -> cowork.events 'MessageRedacted'
+    cowork.events.inlineProjections -> cowork.library.cardSources 'card 77’s withdrawal is due; the fact’s words become [redacted] in its events'
+    cowork.library.withdraw -> cowork.library.cardSources 'what is due'
+    cowork.library.withdraw -> cowork.library.cards 'Withdraw card 77'
+    cowork.library.cards -> cowork.events 'CardWithdrawn: redacted, post 4185, 1 fact only from it'
+    cowork.events.asyncProjections -> cowork.library.catalogue 'the card and its words are gone; the banner stays'
+    cowork.web.libraryScreens -> cowork.library.libraryApi 'GET …/library/topics: the banner'
+  }
+
+  dynamic view personCorrectsACard {
+    title 'Rosa corrects a card'
+    description 'Rosa sees every source of the Team price card, so she may correct it: she changes a fact’s words and takes a topic off. The card says “corrected by Rosa”; the librarian reads it in the catalogue.'
+    person -> cowork.web.libraryScreens 'Rosa: Correct, Save'
+    cowork.web.libraryScreens -> cowork.library.libraryApi 'POST …/library/cards/card-77/corrections'
+    cowork.library.libraryApi -> cowork.library.cards 'Correct card'
+    cowork.library.cards -> cowork.library.cardSources 'is the fact on the card? not withdrawn?'
+    cowork.library.cards -> cowork.identity.access.seesChannel 'does Rosa see every source?'
+    cowork.library.cards -> cowork.events 'CardCorrected, by Rosa'
+    cowork.events.asyncProjections -> cowork.library.catalogue 'the new words, corrected by Rosa'
   }
 }
