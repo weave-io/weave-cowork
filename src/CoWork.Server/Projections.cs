@@ -14,6 +14,7 @@ public static class Projections
         "automation_run_steps", "automation_runs", "automation_todo", "automation_versions", "automations",
         "memories", "memory_days", "memory_loads",
         "libraries", "library_team_agents", "library_enabled",
+        "threads_to_archive",
     };
 
     public static void Clear(ProjectionContext x)

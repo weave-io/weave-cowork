@@ -91,7 +91,8 @@ public sealed class ThreadProjection : IInlineProjection
                 break;
             // a thread's end: it leaves the list for Archived and takes no more posts; everything it holds stays as it was
             case "ThreadArchived":
-                x.Execute("UPDATE threads SET archived_at=@at, archived_by=@by, archived_why=@why WHERE root_id=@t", new { at = e.OccurredAt, by = e.ActorId, why = e.Str("why"), t = ThreadOf(e) });
+                x.Execute("UPDATE threads SET archived_at=@at, archived_by=@by, archived_why=@why, archived_after=@after WHERE root_id=@t",
+                    new { at = e.OccurredAt, by = e.ActorId, why = e.Str("why"), after = e.LongOrNull("after"), t = ThreadOf(e) });
                 break;
             case "AgentJoinedThread":
                 Restore(x, ThreadOf(e));

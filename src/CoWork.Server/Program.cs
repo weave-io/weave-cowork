@@ -32,6 +32,7 @@ builder.Services.AddSingleton<IInlineProjection, DirectoryProjection>();        
 builder.Services.AddSingleton<IInlineProjection, ProjectProjection>();
 builder.Services.AddSingleton<IInlineProjection, WhoAgentsTakeWorkFrom>();    // Agents' view of who each agent takes work from
 builder.Services.AddSingleton<IInlineProjection, ThreadProjection>();
+builder.Services.AddSingleton<IInlineProjection, ThreadsToArchive>();         // Conversation's Threads to archive, which the archive timers work through
 builder.Services.AddSingleton<IInlineProjection, TaskStates>();               // Agents' task states, after the thread's own tables
 builder.Services.AddSingleton<IInlineProjection, SandboxProjection>();
 builder.Services.AddSingleton<IInlineProjection, ArtifactProjection>();
@@ -70,6 +71,7 @@ builder.Services.AddSingleton<RunnerRegistry>();
 builder.Services.AddSingleton<PoolRegistry>();
 builder.Services.AddSingleton<SandboxRegistry>();
 builder.Services.AddSingleton<Sandboxes>();
+builder.Services.AddSingleton<ArchiveTimers>();
 builder.Services.AddHostedService<SandboxReaper>();
 if (int.TryParse(builder.Configuration["COWORK_POOL_GRACE_SECONDS"], out var graceSeconds) && graceSeconds > 0) Sandboxes.PoolGrace = TimeSpan.FromSeconds(graceSeconds);
 // model providers: any number, each of one kind behind IModelProviderKind; the gateway forwards a team agent's calls to its own provider
@@ -287,6 +289,11 @@ if (migrated.Any(m => m.EndsWith("053_canvas_history.sql")))
 // a server that had team agents and projects before the Library: its view of them is read from the log once
 if (migrated.Any(m => m.EndsWith("058_library.sql")))
     app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<LibraryProjection>().Single(), "libraries", "library_team_agents", "library_enabled");
+
+// a server that had threads before the archive timers: Threads to archive is read from the log once (thread archive, slice 4); the timers then
+// archive its old done and quiet threads, a round at a time
+if (migrated.Any(m => m.EndsWith("059_threads_to_archive.sql")))
+    app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<ThreadsToArchive>().Single(), "threads_to_archive");
 
 // Start server (Hosting): the server says when it starts on a version it hasn't run before
 Hosting.StartServer(app.Services.GetRequiredService<IEventStore>(), app.Services.GetRequiredService<CoWork.Contracts.BuildVersion>());
