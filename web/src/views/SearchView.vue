@@ -163,12 +163,12 @@ const isAgent = (id: number) => authorById(id)?.kind === 'agent'
               @click="open(flat[oN + i])" @mousemove="active = oN + i">
               <span class="flex items-start gap-2 font-semibold">
                 <component :is="d.kind === 'document' ? FileText : PanelsTopLeft" :size="14" class="mt-[3px] shrink-0 text-accent-text" aria-hidden="true" /><Highlighted :text="d.title" class="min-w-0" />
-                <span v-if="d.version" class="kind-chip ml-1">{{ d.kind === 'document' ? `v${d.version.number}${d.version.name ? ` · ${d.version.name}` : ''}` : `v${d.version.number}` }}</span>
               </span>
               <Highlighted :text="d.snippet" class="block text-[13px] text-text" :class="{ 'font-mono text-[12px] text-muted': d.kind === 'artifact' }" />
               <span class="meta">
                 <template v-if="d.authorId"><MemberAvatar :member="authorById(d.authorId)" size="xs" />{{ name(d.authorId) }}<AgentBadge v-if="isAgent(d.authorId)" /></template>
-                <span>{{ d.kind === 'document' ? 'document' : 'artifact' }}</span>
+                <span class="kind-chip">{{ d.kind }}</span>
+                <span v-if="d.version" class="min-w-0 truncate" data-testid="search-version">v{{ d.version.number }}<template v-if="d.version.name"> · {{ d.version.name }}</template></span>
                 <ChannelName :channel-id="d.channelId" :name="d.channelName" :size="11" />
                 <RelativeTime :at="d.at" compact class="ml-auto" />
               </span>
@@ -222,6 +222,5 @@ const isAgent = (id: number) => authorById(id)?.kind === 'agent'
 .hit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; width: 100%; min-width: 0; text-align: left; color: var(--text); border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-card); padding: 10px 12px; cursor: pointer; font-size: 13.5px; transition: border-color var(--transition); }
 .hit + .hit { margin-top: 8px; }
 .hit[data-active=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.kind-chip { flex-shrink: 0; align-self: center; font-weight: 500; font-size: 11px; color: var(--accent-text); background: var(--accent-dim); border-radius: 5px; padding: 0 6px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 </style>
