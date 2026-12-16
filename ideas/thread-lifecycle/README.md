@@ -2,8 +2,9 @@
 
 **Status:** prototype · **Contexts:** Conversation, Agents, Sandboxing, Runners · **Updated:** 2026-12-16
 
-**In one line:** a thread gets an end. Resolving it frees its sandbox's slot at once, and closing it (or a timer) ends
-its agents' harness sessions and frees the sandbox's volume and the owner's worktree.
+**In one line:** a thread gets an end, **archived**. Resolving it frees its sandbox's slot at once; archiving it (a
+person or a timer) takes it out of the list, ends its agents' harness sessions and frees the sandbox's volume and the
+owner's worktree, while its whole history stays for search, people and the librarian.
 
 ## Why
 
@@ -21,18 +22,27 @@ whoever started the thread, gives the agent's post a ✅. Nothing ever **ends** 
 The prototype (`mockups/cowork/thread-lifecycle.html`) walks one thread through three proposals:
 
 - **A · Done frees the slot.** Resolving stops the sandbox at once. Nothing else changes.
-- **B · Done, then closed** (recommended). Done can reopen; **closed** is final: agents leave, harness sessions end,
-  the volume goes (the branch stays if it has changes), the thread is read only and moves to Closed. People close it
-  (whoever started it, whoever answers for its agents, a lead), or a timer does: 7 days after done, 30 days quiet if
-  never done. A later question becomes a new thread that links back.
+- **B · Done, then archived** (recommended). Done can reopen; **archived** is final: agents leave, harness sessions
+  end, the volume goes (the branch stays if it has changes), and the thread moves to Archived, read only. People
+  archive it (whoever started it, whoever answers for its agents, a lead), or a timer does: 7 days after done, 30 days
+  quiet if never done. A later question becomes a new thread that links back.
 - **C · Quiet threads archive themselves.** Like Discord: after a quiet time set per channel, any thread archives,
   done or not; a reply brings it back with a fresh sandbox.
 
+## What archiving keeps (settled with the user, 16 Dec 2026)
+
+Archiving hides a thread; it never deletes what was said. Its events stay as they are; it stays in search (marked
+archived) and opens read only from the channel's Archived list; agents still read it (`cowork_search`,
+`cowork_read_channel`), and the librarian ([library catalogue](../library-catalogue/README.md), PR #225) files it: on
+resolve as planned there, or on archive for a thread nobody resolved. Because an archived thread never changes again
+(in B), it can later move to **cold storage**: its view rows dropped and rebuilt from events on demand, its events in a
+cheaper store. Not in the first version.
+
 ## How it fits CoWork
 
-- **Conversation** owns the thread's end (`ThreadClosed` or `ThreadArchived`); the thread list and the composer read it.
-- **Agents:** tasks end for good on close; agents may resolve but never close.
-- **Sandboxing:** two automations, both with commands that exist: suspend a done thread's sandbox, and delete a closed
+- **Conversation** owns the thread's end (`ThreadArchived`); the thread list, the composer and search read it.
+- **Agents:** tasks end for good on archive; agents may resolve but never archive.
+- **Sandboxing:** two automations, both with commands that exist: suspend a done thread's sandbox, and delete an archived
   thread's volume (replacing today's 7-day retention, which only covers done threads).
 - **Runners:** a new message to a personal agent's runner, to end the thread's harness session and remove its
   worktree. A contract change in `CoWork.Contracts`.
@@ -41,20 +51,22 @@ The prototype (`mockups/cowork/thread-lifecycle.html`) walks one thread through 
 
 ## New words
 
-- **closed** (proposed, Conversation): a thread nobody can post in and no agent can act in. Or **archived**, for C.
+- **archived** (Conversation, settled with the user 16 Dec 2026): a thread taken out of the list, whose agents have left
+  and whose sandbox is freed, with its whole history kept for search, people and agents. Never "closed" or "deleted".
 
 ## Unknowns
 
-Written up with options, costs and a recommendation in the prototype's "Decisions for you":
+Written up with options, costs and a recommendation in the prototype's "Decisions for you". The word is decided:
+**archived**.
 
 1. Which shape: A, B or C. Recommend B.
 2. Should resolving stop the sandbox at once? Recommend yes.
-3. Who may close a thread. Recommend whoever started it, whoever answers for its agents, and leads.
-4. When a done thread closes by itself. Recommend 7 days, the setting that keeps a done thread's volume today.
-5. Threads nobody resolves. Recommend closing after 30 days without a post.
-6. A message to a closed thread. Recommend "Continue in a new thread".
-7. The word: closed or archived. Recommend closed for B.
-8. A personal agent's worktree on close. Recommend removed, the branch kept.
+3. Who may archive a thread. Recommend whoever started it, whoever answers for its agents, and leads.
+4. When a done thread archives by itself. Recommend 7 days, the setting that keeps a done thread's volume today.
+5. Threads nobody resolves. Recommend archiving after 30 days without a post.
+6. A message to an archived thread. Recommend "Continue in a new thread" (it keeps archived threads unchanging, for
+   cold storage).
+7. A personal agent's worktree on archive. Recommend removed, the branch kept.
 
 ## Where it came from
 
@@ -64,3 +76,5 @@ Written up with options, costs and a recommendation in the prototype's "Decision
 ## History
 
 - 2026-12-16 · prototype · three proposals and their decisions in `mockups/cowork/thread-lifecycle.html`.
+- 2026-12-16 · the user settled the word **archived**, and that an archived thread keeps its history for search and
+  the librarian, with cold storage possible later.
