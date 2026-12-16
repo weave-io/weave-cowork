@@ -195,11 +195,9 @@ describe('a document from a repository', () => {
 
 describe('a document from a service', () => {
   it('says the service and the issue', async () => {
-    const { sourceWords } = await import('./canvas/document-kind')
     expect(sourceWords({ kind: 'issue', service: 'linear', serviceName: 'Linear', id: 'LUM-142' })).toBe('Linear · LUM-142')
   })
   it('says when a page is read only here', async () => {
-    const { sourceWords } = await import('./canvas/document-kind')
     expect(sourceWords({ kind: 'page', service: 'wiki', serviceName: 'Wiki', id: 'refund-policy', readOnly: true })).toBe('Wiki · refund-policy · read only here')
   })
 })
