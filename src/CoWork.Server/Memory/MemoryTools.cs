@@ -14,11 +14,15 @@ namespace CoWork.Server;
 /// </summary>
 public static class MemoryTools
 {
-    public const string RememberTool = "cowork_remember", ForgetTool = "cowork_forget";
+    public const string RememberTool = "cowork_remember", ForgetTool = "cowork_forget", RecallTool = "cowork_recall";
 
     /// <summary>Whether a tool call's title names a memory tool (OpenCode: "cowork_remember Rosa reads…"; Claude Code: "mcp__cowork__cowork_remember"):
     /// such a call is kept out of the thread's rows and the audit, since what it says, or even that it happened, may be one person's.</summary>
-    public static bool Names(string? title) => title is not null && (title.Contains(RememberTool, StringComparison.Ordinal) || title.Contains(ForgetTool, StringComparison.Ordinal));
+    public static bool Names(string? title) => title is not null && (title.Contains(RememberTool, StringComparison.Ordinal) || title.Contains(ForgetTool, StringComparison.Ordinal)
+        || title.Contains(RecallTool, StringComparison.Ordinal));
+
+    /// <summary>Whether a tool is one of memory's: kept out of the audit, like their rows.</summary>
+    public static bool IsMemoryTool(string name) => name is RememberTool or ForgetTool or RecallTool;
 
     public static JsonObject[] Definitions() =>
     [
@@ -45,6 +49,17 @@ public static class MemoryTools
                     ["replaces"] = new JsonObject { ["type"] = "string", ["description"] = "The id of a memory this one corrects or takes the place of (mem-…), from the memories you started with." },
                 },
                 ["required"] = new JsonArray("text", "how"),
+            },
+        },
+        new()
+        {
+            ["name"] = RecallTool,
+            ["description"] = "Read a memory you started with by title only (listed under \"More memories, over the budget\"), by its id (mem-…), when it matters to what you're doing. Only memories listed for this thread can be read.",
+            ["inputSchema"] = new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject { ["id"] = new JsonObject { ["type"] = "string", ["description"] = "The memory's id, like mem-3f2a9c01de." } },
+                ["required"] = new JsonArray("id"),
             },
         },
         new()
@@ -106,6 +121,9 @@ public static class MemoryTools
             return ($"Remembered for {layerOwner} only, as {r.MemoryId}{(r.Replaced is { } was ? $", in place of {was}" : "")}: their own memory, which only they see. You start with it in threads only " +
                 $"{layerOwner} is in, and in work they give you elsewhere only if they mark it fine in shared threads.{quiet} {life}", false, new { memoryId = r.MemoryId, replaced = r.Replaced });
         }
+        if (r.Suggested && where.Layer == MemoryRules.Project)
+            return ($"Suggested for {layerName} as {r.MemoryId}: {layerOwner}'s leads keep what agents learn, so it waits for one of them. Until then nobody starts with it.",
+                false, new { memoryId = r.MemoryId, suggested = true });
         if (where.Layer == MemoryRules.Server)
         {
             // a public channel outside any project: everyone sees it, so the lesson may be everyone's, but Lumen Labs' memory is the admins' to keep
@@ -123,6 +141,20 @@ public static class MemoryTools
             $"people in this thread see it with Undo. {life}", false, new { memoryId = r.MemoryId, replaced = r.Replaced, learnedAgain = r.LearnedAgain });
     }
 
+    /// <summary>cowork_recall: a memory's text, only if What a harness session starts with allows it for this agent in this thread now (for whoever
+    /// gave this turn's work). Anything else reads as if it weren't there, so nobody can tell whether someone else's memory exists.</summary>
+    public static (string, bool, object) Recall(Db db, Mcp.Caller who, JsonObject args)
+    {
+        var id = ((string?)args["id"])?.Trim() ?? "";
+        using var c = db.Open();
+        var behalf = c.QueryFirstOrDefault<long?>("SELECT behalf FROM open_turns WHERE thread_id=@t AND agent_id=@a", new { t = who.ThreadId, a = who.AgentId });
+        var m = MemoryCommands.Find(c, id);
+        if (m is null || m.State != "kept" || !StartsWith.Allows(new ReadContext(c), who.ThreadId, who.AgentId, behalf, id))
+            return ($"There's no memory {id} that {who.Handle} may read here.", true, new { memoryId = id });
+        var how = m.How is { } h ? $" How it's known: {h}" : "";
+        return ($"{StartsWith.Line(m)}{how}", false, new { memoryId = id });
+    }
+
     public static (string, bool, object) Forget(Db db, IEventStore store, Mcp.Caller who, JsonObject args)
     {
         var id = ((string?)args["id"])?.Trim() ?? "";
@@ -133,6 +165,9 @@ public static class MemoryTools
             var where = MemoryCommands.WhereToKeep(c, who.ThreadId, who.Handle, MemoryRules.Learned, MemoryRules.Project, behalf);
             shared = where.Layer is MemoryRules.Project or MemoryRules.Channel ? (where.Layer, where.OwnerId) : null;
             m = MemoryCommands.Find(c, id);
+            // a project whose leads alone edit or forget its memory: an agent forgets one only in work a lead gave it
+            if (m is { Layer: MemoryRules.Project } && MemoryPolicy.ForProject(c, m.OwnerId).Edit == MemoryPolicy.Leads && !(behalf is { } b && Access.CanEditProject(c, m.OwnerId, b)))
+                shared = null;
         }
         // the memory this thread's lessons go to (the project's, or the channel's own), or a memory of the person this turn is for; anything else is
         // as if it weren't there, so nobody can tell whether someone else's memory exists
