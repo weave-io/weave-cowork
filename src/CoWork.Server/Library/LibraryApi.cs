@@ -127,6 +127,15 @@ public static class LibraryApi
                 source = q.Source, kind = q.Kind, title = q.Title, name = q.Name, version = q.Version, channelId = q.ChannelId, channelName = q.ChannelName, threadId = q.ThreadId,
                 how = q.How, finishedBy = NameOf(q.FinishedBy), finishedAt = q.FinishedAt, cardId = q.CardId, draftedBy = NameOf(q.DraftedBy),
             }).ToList(),
+            // the filing rounds this person may see: the public ones (in the project's library channel) and those in private channels they're in
+            rounds = FilingRounds.Latest(c, projectId, me, Access.SeesChannel).Select(r =>
+            {
+                var sources = System.Text.Json.JsonSerializer.Deserialize<string[]>(r.Sources) ?? [];
+                var waiting = c.Query<string>("SELECT COALESCE(card_id, CASE kind WHEN 'thread' THEN 'thread-' || ref_id ELSE kind || '-' || ref_id || '-v' || version END) FROM filing_queue WHERE project_id=@projectId AND state='waiting'",
+                    new { projectId }).ToHashSet();
+                return new { threadId = r.ThreadId, channelId = r.ChannelId, channelName = r.ChannelName, audience = r.Audience, sources = sources.Length,
+                    handled = sources.Count(x => !waiting.Contains(x)), startedAt = r.StartedAt, endedAt = r.EndedAt };
+            }).ToList(),
             topicChanges = lead ? FilingQueue.TopicChanges(c, projectId).Select(t => new
             {
                 kind = t.Kind, topics = System.Text.Json.JsonSerializer.Deserialize<string[]>(t.Topics) ?? [], into = t.IntoTopic, by = NameOf(t.ChangedBy), at = t.At,

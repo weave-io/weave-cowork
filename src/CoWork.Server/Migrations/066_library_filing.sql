@@ -68,3 +68,27 @@ ALTER TABLE catalogue_sources ADD COLUMN title TEXT;                            
 UPDATE catalogue_sources SET thread_id = ref_id WHERE kind = 'thread';
 ALTER TABLE catalogue_facts ADD COLUMN replaced_by TEXT;                         -- the fact that replaced it
 ALTER TABLE catalogue_facts ADD COLUMN replaced_at INTEGER;                      -- when the replacing fact's source finished
+
+-- Filing rounds (decided 16 December 2026): one per audience. A project's public channels share a round, in the project's library channel (a
+-- channel of kind 'library', public in the project and not in the sidebar, made with the first round); each private channel the librarian is in
+-- gets its own, in that channel. Kept by LibraryProjection with FilingRounds.
+
+-- A project's library channel and the library's own member row (kind 'library', as an automation's): what a round's opening post is written by.
+CREATE TABLE library_channels (
+  project_id INTEGER PRIMARY KEY,
+  channel_id INTEGER NOT NULL,
+  member_id INTEGER NOT NULL
+);
+-- Each round: its thread, the channel it's in (the library channel, or the private channel it files), what it files, and whether it's open.
+CREATE TABLE filing_rounds (
+  thread_id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL,
+  channel_id INTEGER NOT NULL,
+  audience TEXT NOT NULL,              -- public (the project's public channels) | channel (channel_id, a private channel)
+  agent_id INTEGER NOT NULL,           -- the role holder it gave work to
+  sources TEXT NOT NULL DEFAULT '[]',  -- JSON: the sources waiting when it started
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER,                    -- its first turn ended, or its thread was resolved or archived
+  position INTEGER NOT NULL
+);
+CREATE INDEX filing_rounds_audience ON filing_rounds(project_id, audience, channel_id);

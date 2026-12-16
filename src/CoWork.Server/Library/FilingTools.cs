@@ -108,6 +108,10 @@ public static class FilingTools
         return (null, "This thread isn't in a project: say which project.");
     }
 
+    /// <summary>What the caller reads: its boundary; in a filing round's thread, only the round's audience within it.</summary>
+    public static string Visibility(SqliteConnection c, Mcp.Caller who) =>
+        FilingRounds.ScopeOf(new ReadContext(c), who.ThreadId) is { } round ? $"{Search.AgentSees} AND {round.Sql}" : Search.AgentSees;
+
     static string Day(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
     static string Name(SqliteConnection c, long? id) => id is { } m ? Q.Member(c, m)?.DisplayName ?? "someone" : "CoWork";
 
@@ -116,10 +120,12 @@ public static class FilingTools
     public static (string, bool, object) Queue(Db db, Mcp.Caller who, JsonObject args)
     {
         using var c = db.Open();
-        var (projectId, refused) = ProjectFor(c, who, args);
+        var round = FilingRounds.ScopeOf(new ReadContext(c), who.ThreadId);
+        var (projectId, refused) = round is null ? ProjectFor(c, who, args) : (round.ProjectId, null);
         if (projectId is not { } p) return (refused!, true, new { });
         if (Filing.NotTheLibrarian(new ReadContext(c), p, who.AgentId, out var project) is { } not) return (not, true, new { projectId = p, refused = not });
-        var waiting = FilingQueue.Waiting(c, p, who.AgentId, Search.AgentSees);
+        var sees = Visibility(c, who);
+        var waiting = FilingQueue.Waiting(c, p, who.AgentId, sees);
         if (waiting.Count == 0) return ($"Nothing waits in {project}'s filing queue that you may see.", false, new { projectId = p, waiting = 0 });
         var sb = new StringBuilder();
         sb.Line($"{project}'s filing queue: {waiting.Count} waiting, oldest first. Work through each: confirm a draft, file a source with something lasting in it, skip the rest.");
@@ -150,10 +156,10 @@ public static class FilingTools
             };
             sb.Line($"- {q.Source}: {what}, {finished}. To file: {read}.");
         }
-        var topics = Topics(c, p, who.AgentId);
+        var topics = Topics(c, p, who.AgentId, sees);
         sb.Line(topics.Count == 0 ? $"{project} has no topics yet." : $"{project}'s topics: {string.Join(", ", topics.Select(t => t.Name))}.");
         // the facts in force on confirmed cards, with their ids, so a fact filed or confirmed now can say which it replaces without another call
-        var inForce = Catalogue.Cards(c, who.AgentId, Search.AgentSees, projectId: p, limit: 30)
+        var inForce = Catalogue.Cards(c, who.AgentId, sees, projectId: p, limit: 30)
             .Where(k => k.Confirmed).SelectMany(k => k.Facts.Where(f => f.ReplacedBy is null).Select(f => (Fact: f, Card: k))).Take(MaxFactsListed).ToList();
         if (inForce.Count > 0)
         {
@@ -166,9 +172,9 @@ public static class FilingTools
     }
 
     /// <summary>A project's topics as the caller may know them: those with a card it sees, and those the librarian added (with or without cards).</summary>
-    static List<(string Name, int Cards)> Topics(SqliteConnection c, long projectId, long agentId)
+    static List<(string Name, int Cards)> Topics(SqliteConnection c, long projectId, long agentId, string visibility)
     {
-        var seen = Catalogue.Topics(c, projectId, agentId, Search.AgentSees).ToDictionary(t => Cards.TopicKey(t.Name), t => (t.Name, t.Cards));
+        var seen = Catalogue.Topics(c, projectId, agentId, visibility).ToDictionary(t => Cards.TopicKey(t.Name), t => (t.Name, t.Cards));
         foreach (var (key, name) in c.Query<(string Key, string Name)>("SELECT key, name FROM library_topics WHERE project_id=@projectId AND added=1", new { projectId }))
             seen.TryAdd(key, (name, 0));
         return seen.Values.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
@@ -185,7 +191,7 @@ public static class FilingTools
         store.Append(d =>
         {
             var turn = TurnOf(d, who);
-            decided = decide(d, new Librarian(who.AgentId, turn.Behalf, turn.Turn));
+            decided = decide(d, new Librarian(who.AgentId, turn.Behalf, turn.Turn, FilingRounds.ScopeOf(d, who.ThreadId)));
             return decided.Events;
         });
         return decided!;
@@ -259,7 +265,7 @@ public static class FilingTools
             if (action == "list")
             {
                 var name = Projects.Get(c, projectId)?.Name ?? "The project";
-                var topics = Topics(c, projectId, who.AgentId);
+                var topics = Topics(c, projectId, who.AgentId, Visibility(c, who));
                 return (topics.Count == 0 ? $"{name} has no topics you may see yet." : $"{name}'s topics: " + string.Join(", ", topics.Select(t => $"{t.Name} ({t.Cards} {(t.Cards == 1 ? "card" : "cards")})")) + ".",
                     false, new { action, projectId, topics = topics.Count });
             }
@@ -298,8 +304,8 @@ public static class FilingTools
             if (p is null) return (refused!, true, new { topic });
             projects = [p.Value];
         }
-        else projects = Catalogue.ProjectsWithTopic(c, topic, who.AgentId, Search.AgentSees);
-        var found = projects.Select(p => Catalogue.FactsOf(c, p, topic, who.AgentId, Search.AgentSees)).OfType<TopicFacts>().ToList();
+        else projects = Catalogue.ProjectsWithTopic(c, topic, who.AgentId, Visibility(c, who));
+        var found = projects.Select(p => Catalogue.FactsOf(c, p, topic, who.AgentId, Visibility(c, who))).OfType<TopicFacts>().ToList();
         if (found.Count == 0) return ($"No cards under the topic {Cards.TopicName(topic)} in what {who.Handle} may see. Try cowork_catalogue_search with other words.", false, new { topic, found = 0 });
         var sb = new StringBuilder();
         foreach (var t in found)

@@ -46,6 +46,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
         DbPath = existingDb ?? Path.Combine(Path.GetTempPath(), $"cowork-test-{Guid.NewGuid():N}.db");
         if (existingDb is null) File.Copy(MigratedDb.Value, DbPath);
         Environment.SetEnvironmentVariable("COWORK_DB", DbPath);
+        Environment.SetEnvironmentVariable("COWORK_FILING_ROUNDS", "manual");      // tests start filing rounds themselves (FilingRoundTimer.StartDue)
         ArtifactsDir = Path.Combine(Path.GetDirectoryName(DbPath)!, Path.GetFileNameWithoutExtension(DbPath) + "-artifacts");
         Environment.SetEnvironmentVariable("COWORK_ARTIFACTS", ArtifactsDir);
         KeyRingDir = keyRing ?? Path.Combine(Path.GetDirectoryName(DbPath)!, Path.GetFileNameWithoutExtension(DbPath) + "-keys");

@@ -1,6 +1,8 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using CoWork.Contracts;
 using Dapper;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CoWork.Server.Tests;
 
@@ -86,4 +88,27 @@ public static class FilingWorld
         return string.Join('\n', new[] { "filing_queue", "library_facts", "library_topics", "library_topic_changes" }
             .SelectMany(t => c.Query($"SELECT * FROM {t} ORDER BY 1, 2, 3").Select(r => t + ": " + string.Join('|', ((IDictionary<string, object?>)r).Values))));
     }
+
+    /// <summary>The filing rounds' automation, at <paramref name="at"/> (default now): how many rounds it started.</summary>
+    public static Task<int> FilingRounds(this TeamAgentWorld w, long? at = null) => w.App.Services.GetRequiredService<FilingRoundTimer>().StartDue(at ?? Db.Now());
+
+    /// <summary>The next round's sandbox starts and its runner gets the round: the librarian's thread, with its turn open.</summary>
+    public static async Task<ResearcherThread> NextRound(this TeamAgentWorld w)
+    {
+        var create = await w.Pool.Next<CreateSandbox>();
+        var box = await w.Start(create.Spec);
+        return new ResearcherThread(w, create.Spec.ThreadId, box) { First = await box.NextDelivery() };
+    }
+
+    /// <summary>Rosa's private #leads with the researcher added to it.</summary>
+    public static async Task<long> PrivateLeadsWithTheResearcher(this TeamAgentWorld w)
+    {
+        var leads = await w.PrivateLeadsWithRosa();
+        (await w.Alex.Http.PutAsync($"/api/channels/{leads}/members/{w.ResearcherId}", null)).EnsureSuccessStatusCode();
+        return leads;
+    }
+
+    /// <summary>The kind of the channel a round's thread is in, and that channel's id.</summary>
+    public static (string Kind, long ChannelId) WhereTheRoundIs(this TeamAgentWorld w, long thread) =>
+        w.App.Sql().QueryFirst<(string, long)>("SELECT ch.kind, ch.id FROM threads t JOIN channels ch ON ch.id=t.channel_id WHERE t.root_id=@thread", new { thread });
 }

@@ -266,6 +266,16 @@ public sealed class Mcp
     static ChannelRow? Visible(SqliteConnection c, long agentId, long channelId) =>
         c.ExecuteScalar<int>("SELECT COUNT(*) FROM channel_audience WHERE channel_id=@channelId AND member_id=@agentId", new { channelId, agentId }) > 0 ? Q.Channel(c, channelId) : null;
 
+    /// <summary>As <see cref="Visible(SqliteConnection, long, long)"/>, and in a filing round's thread only its audience's channels and the round's own
+    /// (Library: a round's thread is read by its audience, so the librarian reads nothing else there).</summary>
+    static ChannelRow? Visible(SqliteConnection c, Caller who, long channelId)
+    {
+        if (Visible(c, who.AgentId, channelId) is not { } ch) return null;
+        var round = FilingRounds.ScopeOf(new ReadContext(c), who.ThreadId);
+        var home = round is null ? 0 : c.ExecuteScalar<long>("SELECT channel_id FROM threads WHERE root_id=@t", new { t = who.ThreadId });
+        return round is null || channelId == home || round.Holds(new ReadContext(c), channelId) ? ch : null;
+    }
+
     /// <summary>How an agent cites a post it read (side conversations, slice 3): the post's id in brackets, which people's screens turn into a link
     /// to that post. Plain text, so any harness can write it.</summary>
     public const string CiteHow = "To point people to a post you used, write [post <id>] with its id right after what you took from it, like [post 221]: they see it as a link to that post.";
@@ -305,7 +315,7 @@ public sealed class Mcp
             var root = Q.Post(c, threadId);
             if (root is null || root.ThreadId is not null)
                 return ($"{who.Handle} can't read thread {threadId}: it isn't in a channel {who.Handle} takes part in.", true, new { threadId });
-            var tch = Visible(c, who.AgentId, root.ChannelId);
+            var tch = Visible(c, who, root.ChannelId);
             MemberRow? behalf = null;
             if (tch is null)
             {
@@ -342,7 +352,7 @@ public sealed class Mcp
         var asked = ((string?)args["channel"])?.Trim().TrimStart('#').ToLowerInvariant();
         var channelId = string.IsNullOrEmpty(asked) ? c.ExecuteScalar<long>("SELECT channel_id FROM threads WHERE root_id=@t", new { t = who.ThreadId })
             : c.ExecuteScalar<long?>("SELECT id FROM channels WHERE name=@asked", new { asked }) ?? 0;
-        if (Visible(c, who.AgentId, channelId) is not { } ch)
+        if (Visible(c, who, channelId) is not { } ch)
             return ($"{who.Handle} can't read #{asked}: it isn't a channel {who.Handle} takes part in, so it's outside its boundary.", true, new { channel = asked });
         var posts = c.Query<PostRow>(Q.PostSelect + " WHERE p.channel_id=@channelId AND p.thread_id IS NULL AND p.kind='text' ORDER BY p.id DESC LIMIT @limit", new { channelId, limit }).Reverse().ToList();
         var project = ch.ProjectId is { } pid ? Projects.Get(c, pid)?.Name : null;
@@ -412,7 +422,7 @@ public sealed class Mcp
         using var c = _db.Open();
         var q = SearchQuery.Parse(query);
         if (q.IsEmpty) return ("Say what to search for.", true, new { query });
-        var res = System.Text.Json.JsonSerializer.SerializeToNode(Search.Run(c, who.AgentId, q, limit, 0, Search.AgentSees))!;
+        var res = System.Text.Json.JsonSerializer.SerializeToNode(Search.Run(c, who.AgentId, q, limit, 0, FilingTools.Visibility(c, who)))!;      // in a filing round, its audience only
         string Clean(string? s) => (s ?? "").Replace(Search.HitStart.ToString(), "").Replace(Search.HitEnd.ToString(), "");
         var sb = new StringBuilder();
         var outcomes = res["outcomes"]!["items"]!.AsArray(); var documents = res["documents"]!["items"]!.AsArray();

@@ -6,8 +6,9 @@ public sealed record FactToFile(FactDraft Fact, IReadOnlyList<string> Replaces);
 /// <summary>One link the librarian makes as it confirms a draft: the draft's fact <paramref name="Fact"/> replaces <paramref name="Replaces"/>.</summary>
 public sealed record Replacement(string Fact, string Replaces);
 
-/// <summary>The role holder's turn, as Library's commands record it: who, and for whom and in which turn.</summary>
-public sealed record Librarian(long AgentId, long? Behalf = null, string? Turn = null);
+/// <summary>The role holder's turn, as Library's commands record it: who, and for whom and in which turn; in a filing round's thread, the round's
+/// <paramref name="Scope"/>, outside which it files nothing.</summary>
+public sealed record Librarian(long AgentId, long? Behalf = null, string? Turn = null, RoundScope? Scope = null);
 
 /// <summary>What a command of the librarian's decided: its events, or why it was refused; <paramref name="Project"/> is the project's name,
 /// <paramref name="CardId"/> the card it filed or confirmed, <paramref name="NewTopics"/> the topics it added to the project, and
@@ -74,6 +75,7 @@ public static class Filing
         if (q is null) return (null, $"{source} isn't in a filing queue: only finished sources (resolved threads, named document versions, artifact versions) wait to be filed.", null);
         if (NotTheLibrarian(d, q.ProjectId, who.AgentId, out var project) is { } not) return (null, not, project);
         if (!Sees(d, who.AgentId, q.ChannelId)) return (null, $"{q.Source} is in {ChannelName(d, q.ChannelId)}, which you don't take part in, so you can't file it.", project);
+        if (who.Scope is { } round && !round.Holds(d, q.ChannelId)) return (null, OutsideTheRound(q.Source), project);
         if (q.State != "waiting") return (null, $"{q.Source} was {q.State} already{(q.CardId is null ? "" : $" ({q.CardId})")}: a source is filed once.", project);
         if (q.CardId is { } draft)
             return (null, $"{q.Source} has a card an agent drafted, {draft}: confirm it with cowork_confirm_card instead.", project);
@@ -119,6 +121,7 @@ public static class Filing
         if (q is null) return FilingDecision.Refuse($"There's no draft {cardId} in a filing queue: only cards agents drafted as they resolved their threads are confirmed.");
         if (NotTheLibrarian(d, q.ProjectId, who.AgentId, out var project) is { } not) return FilingDecision.Refuse(not, project);
         if (!Sees(d, who.AgentId, q.ChannelId)) return FilingDecision.Refuse($"{cardId} is about a thread in {ChannelName(d, q.ChannelId)}, which you don't take part in, so you can't confirm it.", project);
+        if (who.Scope is { } round && !round.Holds(d, q.ChannelId)) return FilingDecision.Refuse(OutsideTheRound(cardId), project);
         if (q.State != "waiting") return FilingDecision.Refuse($"{cardId} was {q.State} already.", project);
 
         var notes = new List<string>();
@@ -150,6 +153,8 @@ public static class Filing
         return new FilingDecision([new(Libraries.Stream(q.ProjectId), "SourceSkipped", new { projectId = q.ProjectId, source = SourceData(q), why = why.Length == 0 ? null : why, agentId = who.AgentId },
             who.AgentId, who.Behalf, who.Turn)], null, project);
     }
+
+    static string OutsideTheRound(string what) => $"{what} isn't this filing round's: a round files only what waits for its own audience. Another round files it.";
 
     /// <summary>The topics a draft gave, as the project names them now.</summary>
     static List<string> DraftTopics(IDecisionContext d, long projectId, string cardId)
@@ -185,7 +190,7 @@ public static class Filing
         {
             var old = d.Query<(string Id, long ProjectId, string CardId, long ChannelId, string? ReplacedBy)>(
                 "SELECT id, project_id, card_id, channel_id, replaced_by FROM library_facts WHERE id=@id", new { id = l.Replaces }).FirstOrDefault();
-            if (old.Id is null || old.ProjectId != projectId || !Sees(d, who.AgentId, old.ChannelId))
+            if (old.Id is null || old.ProjectId != projectId || !Sees(d, who.AgentId, old.ChannelId) || who.Scope?.Holds(d, old.ChannelId) == false)
                 return $"There's no fact {l.Replaces} in this library that you may see: search the catalogue (cowork_catalogue_search, cowork_topic_facts) for the fact's id.";
             if (old.CardId == cardId) return $"{l.Replaces} is on this card: a fact replaces one filed before it.";
             if (old.ReplacedBy is { } by) return $"{l.Replaces} was replaced already, by {by}: if this fact replaces that one, link it to {by}.";

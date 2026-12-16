@@ -14,6 +14,7 @@ public sealed class LibraryProjection : IInlineProjection
     {
         Libraries(x, e);
         FilingQueue.Apply(x, e);           // the filing queue, and the facts and topics Library's commands decide from (slices 4 and 5)
+        FilingRounds.Apply(x, e);          // the library channel and filing rounds
     }
 
     static void Libraries(ProjectionContext x, StoredEvent e)
