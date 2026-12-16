@@ -109,7 +109,7 @@ model {
         description 'InOpenTurn(): resolve and show only during a turn'
       }
       channelCheck = part 'Channel check' {
-        description 'Visible(), Search.AgentSees: only channels the agent takes part in (channel_audience)'
+        description 'AgentReads.cs, for cowork_read_channel (Readable()), cowork_search and cowork_catalogue_search (AgentReads.Sql), cowork_canvas_read and cowork_doc_read: only channels the agent takes part in (channel_audience) that every person who can talk to it in this thread may see (Who can talk to it, Access.SeesChannel), since any of them can ask it what it read. In a direct message or a side conversation, what that one person may see; where nobody can talk to it, only the thread’s own channel. Computed on every call. One refusal, “isn’t available here”, whether the channel exists or not'
       }
       onBehalf = part 'Read on the person’s behalf' {
         description "SideConversationAbout(): after the Channel check refuses a thread, cowork_read_channel({ threadId }) is allowed when the caller's thread is a side conversation about that thread (SideConversations.Of: its root, in a direct message, carries MessagePosted.about) and its person sees the thread's channel now (Access.CanSee), checked on every read. That thread only; CoworkToolCalled's detail says onBehalfOf. A tension (crossings.c4)"
@@ -197,7 +197,7 @@ model {
   cowork.tools.caller -> cowork.tools.openTurn 'then'
   cowork.tools.openTurn -> cowork.tools.channelCheck 'then'
   cowork.tools.channelCheck -> cowork.tools.readChannel 'allowed'
-  cowork.tools.channelCheck -> cowork.tools.onBehalf 'a thread not in a channel the agent is in'
+  cowork.tools.channelCheck -> cowork.tools.onBehalf 'a thread not in a channel it may read here'
   cowork.tools.onBehalf -> cowork.tools.readChannel 'allowed: the thread this side conversation is about, while its person sees it'
   cowork.tools.channelCheck -> cowork.tools.searchTool 'allowed'
   cowork.tools.openTurn -> cowork.tools.resolve 'in a turn'

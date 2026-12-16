@@ -61,7 +61,7 @@ public class SideConversationReadingTests
 
         var refused = await ReadFrom(w, side, new { threadId = incident });
 
-        Assert.Equal(($"reviewer can't read thread {incident}: it isn't in a channel reviewer takes part in, and Alex, who this side conversation is with, can't see it now.", true), refused);
+        Assert.Equal(($"reviewer can't read thread {incident}: Alex, who this side conversation is with, can't see it now.", true), refused);
     }
 
     [Fact]

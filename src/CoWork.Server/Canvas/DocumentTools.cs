@@ -44,7 +44,7 @@ public sealed class DocumentTools(Db db, SharedDocuments docs, DocumentAgents ag
         if ((long?)args["canvasId"] is not { } id) return ("Say which document: canvasId.", true, new { });
         using var c = db.Open();
         var row = Canvases.Find(c, id);
-        if (row is null || row.Kind != DocumentCanvas.Id || !Sees(c, who.AgentId, row.ChannelId))
+        if (row is null || row.Kind != DocumentCanvas.Id || !Sees(c, who, row.ChannelId))
             return ($"There's no document {id} in a channel {who.Handle} takes part in.", true, new { canvasId = id });
         var format = DocumentCanvas.Format(JsonNode.Parse(row.Input));
         byte[] state;
@@ -103,9 +103,8 @@ public sealed class DocumentTools(Db db, SharedDocuments docs, DocumentAgents ag
     };
     static JsonObject Prop(string type, string description) => new() { ["type"] = type, ["description"] = description };
 
-    /// <summary>The agent takes part in the channel (its boundary), as for cowork_read_channel.</summary>
-    static bool Sees(Microsoft.Data.Sqlite.SqliteConnection c, long agentId, long channelId) =>
-        c.ExecuteScalar<int>("SELECT COUNT(*) FROM channel_audience WHERE channel_id=@channelId AND member_id=@agentId", new { channelId, agentId }) > 0;
+    /// <summary>The agent may read the channel from the caller's thread (<see cref="AgentReads"/>), as for cowork_read_channel.</summary>
+    static bool Sees(Microsoft.Data.Sqlite.SqliteConnection c, Mcp.Caller who, long channelId) => AgentReads.Reads(c, who.ThreadId, who.AgentId, channelId);
 
     CanvasActor Actor(Mcp.Caller who)
     {

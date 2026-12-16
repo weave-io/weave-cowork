@@ -18,7 +18,7 @@ public sealed record CatalogueWithdrawal(string CardId, long ThreadId, long Chan
 /// <summary>
 /// Reading the Catalogue (<see cref="CatalogueProjection"/>). The rule everywhere: a card is seen only by someone who sees every one of its
 /// sources' channels, as one SQL condition, so counts and lists are of what the reader may see. People: <see cref="Access.SeesChannel"/>; agents:
-/// their boundary (<see cref="Search.AgentSees"/>), as cowork_search's.
+/// what they may read from their thread (<see cref="AgentReads.Sql"/>), as cowork_search's.
 /// </summary>
 public static class Catalogue
 {

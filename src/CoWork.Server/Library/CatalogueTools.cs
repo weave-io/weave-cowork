@@ -65,7 +65,7 @@ public static class CatalogueTools
         var topic = ((string?)args["topic"])?.Trim();
         if (SearchQuery.Parse(query).Terms.Count == 0 && string.IsNullOrEmpty(topic)) return ("Say what to look for, or a topic.", true, new { query });
         using var c = db.Open();
-        var cards = Catalogue.Cards(c, who.AgentId, CoWork.Server.Search.AgentSees, topic: topic, query: query, limit: 10);
+        var cards = Catalogue.Cards(c, who.AgentId, AgentReads.Sql(c, who.ThreadId, who.AgentId), topic: topic, query: query, limit: 10);
         var what = string.IsNullOrEmpty(topic) ? $"\"{query}\"" : query.Length == 0 ? $"the topic {topic}" : $"\"{query}\" under {topic}";
         if (cards.Count == 0) return ($"No cards for {what} in what {who.Handle} may see.", false, new { query, topic, found = 0 });
         var sb = new StringBuilder();

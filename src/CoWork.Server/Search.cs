@@ -60,9 +60,8 @@ public static class Search
         public long? AuthorId { get; set; } public long OccurredAt { get; set; } public string Snippet { get; set; } = ""; public double Rank { get; set; } public bool Archived { get; set; }
     }
 
-    /// <summary>What a person sees: <see cref="Access.SeesChannel"/>. An agent's boundary: the channels it takes part in (cowork_search).</summary>
-    public const string AgentSees = "ch.id IN (SELECT channel_id FROM channel_audience WHERE member_id=@m)";
-
+    /// <param name="visibility">Which channels' documents count, as a condition on a channel row <c>ch</c>: by default what a person sees
+    /// (<see cref="Access.SeesChannel"/>); for an agent, what it may read from its thread (<see cref="AgentReads.Sql"/>, cowork_search).</param>
     public static object Run(SqliteConnection c, long me, SearchQuery q, int limit, int offset, string? visibility = null)
     {
         if (q.IsEmpty) return new { empty = true, outcomes = new { total = 0, items = Array.Empty<object>() }, documents = new { total = 0, items = Array.Empty<object>() }, threads = new { total = 0, items = Array.Empty<object>() }, messages = new { total = 0, items = Array.Empty<object>() } };
