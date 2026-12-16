@@ -78,7 +78,7 @@ Each names the other: the diff's header comment names its board, and the board n
    request changes the board from planned to built. A design built in slices is applied part by part, each in the pull
    request that builds it. When nothing is left in a diff, its flows and static views move to `views.c4` (without
    "proposed" in their titles) and its file is deleted; its board says built. `pluggable-canvas.c4` went that way on
-   14 December 2026, `tasks-from-mentions.c4` on 15 December 2026.
+   14 December 2026, `tasks-from-mentions.c4` on 15 December 2026, `side-conversations.c4` on 16 December 2026.
 
 What catches people out:
 

@@ -45,7 +45,7 @@ stages are in `mockups/cowork/foundations-roadmap.html`, and agreed work becomes
 | [Packaged and operated: editions, installs, backups, health, hosted](packaged-and-operated/README.md) | prototype | Hosting, Sandboxing, Identity, Agents | The whole-product map, 14 Dec 2026 |
 | [Settings: one page to set up agents, projects, people and the server](settings/README.md) | built | Agents, Sandboxing, Projects, Identity, Connections, Hosting | The user, 15 Dec 2026 |
 | [Memory: what agents carry from one thread to the next](memory/README.md) | building (slice 1 built) | Agents, Runners, Projects, Conversation | The user, 16 Dec 2026 |
-| [Side conversations: talk privately with an agent about a thread](side-conversations/README.md) | agreed | Conversation, Agents, Runners | The user, 16 Dec 2026 |
+| [Side conversations: talk privately with an agent about a thread](side-conversations/README.md) | built | Conversation, Agents, Runners | The user, 16 Dec 2026 |
 
 Research behind several ideas is in [`sources/`](sources/).
 

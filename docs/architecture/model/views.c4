@@ -1012,4 +1012,56 @@ views {
     cowork.conversation.dispatcher.aboutWrap -> cowork.conversation.sideConversations.lastRead 'posts in 212 after 223: 3'
     harness -> cowork.tools.readChannel 'cowork_read_channel({ threadId: 212, after: 223 }): the 3 new replies only'
   }
+
+  // Side conversations, slice 1: Talk privately
+  dynamic view talkPrivatelyFlow {
+    title 'Alex talks privately with researcher about Rosa’s thread'
+    description 'Alex presses Talk privately on fixer’s message and picks researcher; researcher gets the work in a new harness session, told which thread and post it is about. Nobody in the thread sees anything.'
+    person -> cowork.web.conversationScreens 'Alex: Talk privately on fixer’s message, researcher'
+    cowork.web.conversationScreens -> cowork.conversation.sideConversations.talkPrivately 'POST /api/threads/212/side-conversations'
+    cowork.conversation.sideConversations.talkPrivately -> cowork.identity.access.seesChannel 'Alex sees #checkout-app'
+    cowork.conversation.sideConversations.talkPrivately -> cowork.conversation.posts.directMessages 'Alex may message researcher, Alex’s own'
+    cowork.conversation.sideConversations.talkPrivately -> cowork.events 'MessagePosted in Alex and researcher’s direct message, about thread 212, post 214'
+    cowork.events.inlineProjections -> cowork.conversation.mentionPolicy 'a message to an agent in a direct message'
+    cowork.conversation.mentionPolicy -> cowork.agents.tasks.giveWork 'Give work: researcher, for Alex'
+    cowork.agents.tasks.giveWork -> cowork.events 'TaskAccepted: task-340-researcher'
+    cowork.runners.delivery.sendPrompt -> cowork.conversation.dispatcher.aboutWrap 'about-thread="212" about-post="214"'
+    cowork.runners.delivery.sendPrompt -> cowork.events 'TurnStarted: thread-340, a new harness session'
+    cowork.runners.delivery.sendPrompt -> cowork.runners.runnerHub 'Deliver to Alex’s runner'
+  }
+
+  // Side conversations, slice 3: beside the thread
+  dynamic view besideTheThread {
+    title 'The side conversation beside the thread'
+    description 'Alex sees a tab only Alex sees beside Rosa’s thread, and clicks a cite to land on Sam’s reply.'
+    cowork.events.inlineProjections -> cowork.conversation.sideConversations.sideList 'MessagePosted, about thread 212, in Alex’s direct message'
+    person -> cowork.web.conversationScreens 'Alex opens thread 212'
+    cowork.web.conversationScreens -> cowork.conversation.sideConversations.sideList 'GET /api/threads/212/side-conversations: researcher · only you'
+    cowork.web.conversationScreens -> cowork.conversation.posts.postsApi 'the side conversation’s posts, from the direct message'
+    person -> cowork.web.conversationScreens 'Alex clicks a cite: Sam’s reply, post 221, in the Thread tab'
+  }
+
+  // Side conversations, slice 5: a draft reply
+  dynamic view draftReplyFlow {
+    title 'researcher drafts a reply, Alex sends it as Alex'
+    description 'The draft goes to Alex’s reply box, never to the thread. Rosa sees Alex’s post and nothing else.'
+    harness -> cowork.tools.draftReplyTool 'cowork_draft_reply: Have we checked orders placed before the rounding change?'
+    cowork.tools.draftReplyTool -> cowork.conversation.sideConversations.draftReply 'Draft reply: for Alex, thread 212'
+    cowork.conversation.sideConversations.draftReply -> cowork.events 'ReplyDrafted in person-alex'
+    cowork.events.inlineProjections -> cowork.conversation.sideConversations.replyBox 'Alex’s draft for thread 212'
+    person -> cowork.web.conversationScreens 'Alex: Put it in my reply box, edits a word, sends'
+    cowork.web.conversationScreens -> cowork.conversation.posts.postsApi 'POST /api/channels/3/posts, thread 212, as Alex'
+    cowork.conversation.posts.postsApi -> cowork.conversation.dispatcher.onPost 'Post(): an ordinary reply by Alex'
+    cowork.conversation.dispatcher.onPost -> cowork.events 'MessagePosted: thread 212, by Alex, no drafted-by mark'
+  }
+
+  view sideConversationParts of cowork.conversation {
+    title 'Side conversations: the parts'
+    description 'What side conversations added in Conversation and CoWork tools.'
+    include cowork.conversation.sideConversations.*, cowork.conversation.dispatcher.aboutWrap, cowork.conversation.dispatcher.onPost,
+      cowork.conversation.posts.directMessages, cowork.conversation.posts.postsApi, cowork.conversation.threads.threadProjection,
+      cowork.conversation.mentionPolicy, cowork.identity.access.seesChannel, cowork.web.conversationScreens, cowork.events,
+      cowork.tools.channelCheck, cowork.tools.onBehalf, cowork.tools.readChannel, cowork.tools.draftReplyTool, cowork.tools.openTurn,
+      cowork.runners.delivery.sendPrompt
+  }
 }
