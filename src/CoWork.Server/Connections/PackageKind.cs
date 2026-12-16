@@ -168,8 +168,9 @@ public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets sec
 
     async Task<JsonNode?> CallAs(KindSetup setup, ConnectionRow connection, PackageCall call, JsonObject args, CancellationToken ct)
     {
-        try { return await McpClient.CallToolAsync(Http, McpUrl, Name, (await TokenAsync(setup, connection, false, ct)).Password, call.Tool, args, ct); }
-        catch (UnauthorizedAccessException) { return await McpClient.CallToolAsync(Http, McpUrl, Name, (await TokenAsync(setup, connection, true, ct)).Password, call.Tool, args, ct); }
+        var (url, tool) = Target(call.Tool);
+        try { return await McpClient.CallToolAsync(Http, url, Name, (await TokenAsync(setup, connection, false, ct)).Password, tool, args, ct); }
+        catch (UnauthorizedAccessException) { return await McpClient.CallToolAsync(Http, url, Name, (await TokenAsync(setup, connection, true, ct)).Password, tool, args, ct); }
     }
 
     public async Task<OutsideDocument?> ReadDocumentAsync(KindSetup setup, ConnectionRow connection, string kind, string id, CancellationToken ct)
