@@ -72,6 +72,8 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
         _hub.On<OpenPreviewTunnel, PreviewTunnelOpened>(WorkspaceView.OpenPreviewTunnel, OpenTunnel);
         // and Preview's actions: read, click or take a picture of the page, in a headless browser here, where the dev server is
         _hub.On<PreviewAct, PreviewActed>(WorkspaceView.PreviewAct, ActOnPreview);
+        // thread archive: the thread is archived, so its harness session ends and its worktree goes; the runner then says what became of it
+        if (!_sandbox) _hub.On<EndThread>(ThreadEnd.EndThread, r => { _ = Task.Run(() => End(r)); });
         _hub.Reconnecting += e => { Log($"[{agent.Handle}] connection lost, reconnecting…"); return Task.CompletedTask; };
         _hub.Reconnected += _ => { Log($"[{agent.Handle}] reconnected"); return Task.CompletedTask; };
     }
@@ -107,6 +109,17 @@ public sealed class ServerLink : IRunnerSink, IAsyncDisposable
         Log($"[{_agent.Handle}] thread {r.ThreadId}: cowork_show {r.Path}: {(picked is null ? error : $"{picked.Files.Count} file(s), {picked.Files.Sum(f => f.Size)} bytes")}");
         try { await ArtifactFiles.Upload(_http, _agent.Server, _agent.Token, r.ThreadId, r.RequestId, picked, error); }
         catch (Exception e) { Log($"[{_agent.Handle}] thread {r.ThreadId}: couldn't upload {r.Path}: {e.Message}"); }
+    }
+
+    private async Task End(EndThread r)
+    {
+        try
+        {
+            var ended = await _adapter.EndThread(r);
+            await _hub.InvokeAsync(ThreadEnd.HarnessSessionEnded, ended);
+        }
+        // not answered: the server sends EndThread again when this runner next connects
+        catch (Exception e) { Log($"[{_agent.Handle}] thread {r.ThreadId}: couldn't end the archived thread: {e.Message}"); }
     }
 
     private async Task<WorkspaceChanges> ReadChanges(ReadWorkspaceChanges r)

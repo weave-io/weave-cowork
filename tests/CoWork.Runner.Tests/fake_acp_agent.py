@@ -3,6 +3,7 @@
 # prompt text containing PERMISSION makes it ask for permission and report the outcome; ECHO makes it echo the prompt.
 # SERVE:<file> starts a program that listens on a port, in a session of its own (as OpenCode runs a dev server), and writes
 # "<pid> <port>" of it to <file>; QUIT makes the harness exit by itself in the middle of the turn, as a crash would.
+# It can close a harness session (ACP session/close, as OpenCode 2.4.1 says it can) unless FAKE_NO_CLOSE=1; CLOSED says which it closed.
 # WAIT works until the runner sends session/cancel for its session, then says STOPPED and ends the prompt as cancelled.
 # CLAUDE_READ replays the updates Claude Code's ACP adapter (@agentclientprotocol/claude-agent-acp 0.117.1) sent for one Read, as captured
 # on 14 Dec 2026: a bare pending tool_call, an update with the detail, one with only _meta, then the completion, whose rawOutput is a string.
@@ -23,6 +24,7 @@ pending = {}
 loaded = set()
 cwds = {}
 mcps = {}
+closed = []
 for line in sys.stdin:
     m = json.loads(line)
     if "method" not in m:                      # a response to our request
@@ -30,6 +32,7 @@ for line in sys.stdin:
     if m["method"] == "initialize":
         caps = {"loadSession": True}
         if __import__('os').environ.get("FAKE_MCP_HTTP") == "1": caps["mcpCapabilities"] = {"http": True}
+        if __import__('os').environ.get("FAKE_NO_CLOSE") != "1": caps["sessionCapabilities"] = {"close": {}}
         send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1, "agentCapabilities": caps}})
     elif m["method"] == "session/load":
         sid = m["params"]["sessionId"]
@@ -40,6 +43,9 @@ for line in sys.stdin:
             # a real harness replays the old conversation; the runner must not show it again
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "REPLAYED"}}}})
             send({"jsonrpc": "2.0", "id": m["id"], "result": {}})
+    elif m["method"] == "session/close":
+        closed.append(m["params"]["sessionId"])
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {}})
     elif m["method"] == "session/new":
         n += 1
         sid = f"s{n}-{__import__('os').getpid()}"; cwds[sid] = m["params"].get("cwd"); mcps[sid] = m["params"].get("mcpServers")
@@ -71,6 +77,8 @@ for line in sys.stdin:
         elif "ENV:" in text:                   # ENV:A,B: the values of those environment variables, as A=… B=…
             names = text.split("ENV:")[1].split()[0].split(",")
             upd({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": " ".join(n + "=" + os.environ.get(n, "-") for n in names)}})
+        elif "CLOSED" in text:                 # the harness sessions closed so far
+            upd({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "CLOSED[" + ",".join(closed) + "]"}})
         elif "MCPS" in text:                   # the MCP servers the session was given
             upd({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": json.dumps(mcps.get(sid))}})
         elif "CLAUDE_READ" in text:

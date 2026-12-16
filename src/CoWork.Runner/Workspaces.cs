@@ -10,6 +10,10 @@ namespace CoWork.Runner;
 /// <summary>Where a thread's session works, as prepared on this machine. Place: worktree | folder | scratch | agent.</summary>
 public sealed record PreparedWorkspace(string Cwd, string Place, string? Branch, string Location, long? WorkspaceId);
 
+/// <summary>What became of a thread's own place when it ended: <see cref="ThreadEnd.Removed"/>, <see cref="ThreadEnd.Kept"/> or
+/// <see cref="ThreadEnd.None"/>; its branch, whether that stays, and why something was kept.</summary>
+public sealed record EndedWorkspace(string Worktree, string? Branch = null, bool BranchKept = false, string? Reason = null);
+
 /// <summary>
 /// Makes the place a thread works in, under the agent's own folder on this runner (<c>&lt;runner data&gt;/&lt;server&gt;-&lt;agent&gt;</c>):
 /// <list type="bullet">
@@ -20,7 +24,7 @@ public sealed record PreparedWorkspace(string Cwd, string Place, string? Branch,
 /// <item>a channel outside any project: the agent's own folder, as before.</item>
 /// </list>
 /// The same thread finds the same place again (after a runner restart too), so <c>session/load</c> gets the cwd it had. Each worktree has a
-/// pre-push hook that refuses a push to the project's branch. Worktrees are kept: removing them is a later job.
+/// pre-push hook that refuses a push to the project's branch. A thread's worktree is kept until the thread is archived (<see cref="End"/>).
 /// </summary>
 public sealed class Workspaces
 {
@@ -93,6 +97,75 @@ public sealed class Workspaces
         return place is not null && Directory.Exists(place) ? place : null;
     }
 
+    /// <summary>The thread was archived (EndThread): its own place goes. A worktree is removed (with everything in it that isn't committed but
+    /// is untracked, as a sandbox's volume is) and its branch deleted when it has no commits that aren't on <paramref name="baseBranch"/>, kept
+    /// otherwise; a worktree with changes to tracked files not committed is kept whole. A thread's own empty folder (no workspace) is removed.
+    /// A plain folder and the agent folder are used as they are and stay, and so does a sandbox's workspace (its volume goes with the sandbox).
+    /// Only a branch named cowork/… is ever deleted, so a person's own branches in their git folder are never touched.</summary>
+    public async Task<EndedWorkspace> End(long? projectId, ThreadWorkspace? w, string? baseBranch)
+    {
+        if (Fixed is not null || w is null) return new(ThreadEnd.None);
+        var slug = Slug(w.Branch);
+        switch (w.Kind)
+        {
+            case "repository":
+            {
+                if (w.Url is null) return new(ThreadEnd.None);
+                var key = $"{Safe(w.Name)}-{Hash8(w.Url)}";
+                var b = FirstOf(baseBranch, w.BaseBranch, "main");
+                return await RemoveWorktree(Path.Combine(_root, "repos", key), Path.Combine(_root, "worktrees", key, slug), w.Branch, b, $"origin/{b}");
+            }
+            case "folder":
+            {
+                if (w.Path is null || !Directory.Exists(w.Path)) return new(ThreadEnd.None);
+                var top = (await TryGit(Path.GetFullPath(w.Path), "rev-parse", "--show-toplevel"))?.Trim();
+                if (string.IsNullOrEmpty(top)) return new(ThreadEnd.None);                // not git: the folder itself, shared by threads
+                var wt = Path.Combine(_root, "worktrees", $"folder-{Safe(w.Name)}-{Hash8(top)}", slug);
+                // the branch it was protected from pushing to is the one it started from (Prepare wrote it in the worktree's own config)
+                var b = FirstOf(Directory.Exists(wt) ? (await TryGit(wt, "config", "--worktree", "--get", "cowork.protectedBranch"))?.Trim() : null, baseBranch, w.BaseBranch, "main");
+                return await RemoveWorktree(top, wt, w.Branch, b, b);
+            }
+            default:
+            {
+                var d = Path.Combine(_root, "projects", (projectId ?? 0).ToString(), "threads", slug);
+                if (!Directory.Exists(d)) return new(ThreadEnd.None);
+                Directory.Delete(d, recursive: true);
+                Log?.Invoke($"removed {d}");
+                return new(ThreadEnd.Removed);
+            }
+        }
+    }
+
+    private async Task<EndedWorkspace> RemoveWorktree(string repo, string wt, string branch, string baseName, string baseRef)
+    {
+        var gate = Locks.GetOrAdd(repo, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync();
+        try
+        {
+            if (!Directory.Exists(wt)) return new(ThreadEnd.None, branch, BranchKept: await TryGit(repo, "rev-parse", "--verify", "--quiet", "refs/heads/" + branch) is not null);
+            if (await TryGit(wt, "status", "--porcelain", "--untracked-files=no") is not { } status)
+                return new(ThreadEnd.Kept, branch, true, $"couldn't look at {branch}, so its worktree is kept");
+            var changed = status.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
+            if (changed > 0) return new(ThreadEnd.Kept, branch, true, $"{branch} has {Count(changed, "changed file")} not committed, so its worktree is kept");
+            int? commits = int.TryParse((await TryGit(repo, "rev-list", "--count", $"{baseRef}..refs/heads/{branch}"))?.Trim(), out var n) ? n : null;
+            await Git(repo, TimeSpan.FromMinutes(2), "worktree", "remove", "--force", wt);
+            Log?.Invoke($"removed the worktree {wt}");
+            string? why = commits switch
+            {
+                null => $"couldn't compare {branch} with {baseName}, so the branch is kept",
+                > 0 => $"{branch} has {Count(commits.Value, "commit")} not on {baseName}, so the branch is kept",
+                _ when !branch.StartsWith("cowork/", StringComparison.Ordinal) => $"{branch} isn't a thread's own branch, so it is kept",
+                _ => await TryGit(repo, "branch", "-D", "--", branch) is null ? $"couldn't delete {branch}, so it is kept" : null,
+            };
+            Log?.Invoke(why ?? $"deleted the branch {branch}: it had nothing that isn't on {baseName}");
+            return new(ThreadEnd.Removed, branch, why is not null, why);
+        }
+        finally { gate.Release(); }
+    }
+
+    private static string FirstOf(params string?[] candidates) => candidates.First(c => !string.IsNullOrWhiteSpace(c))!;
+    private static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
+
     /// <summary>The folder a harness process for this project starts in (sessions each have their own cwd).</summary>
     public string ProjectFolder(long projectId)
     {
@@ -123,7 +196,7 @@ public sealed class Workspaces
                 await Git(clone, TimeSpan.FromMinutes(5), "fetch", "--prune", "origin");          // a new thread starts from the project's branch as it is now
                 await AddWorktree(clone, wt, w.Branch, $"origin/{baseBranch}");
                 await Protect(clone, wt, baseBranch);
-                Log?.Invoke($"thread {thread}: worktree {wt} on {w.Branch} (kept after the thread; removing worktrees is a later job)");
+                Log?.Invoke($"thread {thread}: worktree {wt} on {w.Branch} (kept until the thread is archived)");
             }
         }
         finally { gate.Release(); }
@@ -148,7 +221,7 @@ public sealed class Workspaces
                 var protect = !string.IsNullOrWhiteSpace(w.BaseBranch) ? w.BaseBranch : current is null or "HEAD" ? "main" : current;
                 await AddWorktree(top, wt, w.Branch, "HEAD");
                 await Protect(top, wt, protect);
-                Log?.Invoke($"thread {thread}: worktree {wt} of {top} on {w.Branch} (kept after the thread; removing worktrees is a later job)");
+                Log?.Invoke($"thread {thread}: worktree {wt} of {top} on {w.Branch} (kept until the thread is archived)");
             }
         }
         finally { gate.Release(); }

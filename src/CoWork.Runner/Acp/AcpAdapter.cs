@@ -52,6 +52,8 @@ public sealed class AcpAdapter : IAsyncDisposable
 
     private readonly bool _sandbox;
     private readonly ConcurrentDictionary<string, bool> _mcpHttp = new();         // process key → the harness takes MCP servers over HTTP
+    private readonly ConcurrentDictionary<string, bool> _canClose = new();        // process key → the harness closes sessions (ACP session/close)
+    private readonly ConcurrentDictionary<string, int> _preparing = new();        // process key → deliveries on their way to a session in it
 
     /// <summary>CoWork's tools, given to every session (null: none).</summary>
     public McpEndpoint? Mcp { get; init; }
@@ -103,9 +105,16 @@ public sealed class AcpAdapter : IAsyncDisposable
         await gate.WaitAsync();
         try
         {
-            var key = m.ProjectId is { } project && !_sandbox ? $"project-{project}" : "agent";
-            var proc = await EnsureProcess(key, m);
-            var (sessionId, first) = await EnsureSession(proc, key, m);
+            var key = KeyOf(m.ProjectId);
+            AcpAgentProcess proc; string sessionId; bool first;
+            // counted until its session is known, so ending another thread doesn't stop the harness this delivery is about to use
+            _preparing.AddOrUpdate(key, 1, (_, n) => n + 1);
+            try
+            {
+                proc = await EnsureProcess(key, m);
+                (sessionId, first) = await EnsureSession(proc, key, m);
+            }
+            finally { _preparing.AddOrUpdate(key, 0, (_, n) => n - 1); }
             if (_sandbox && !string.IsNullOrWhiteSpace(m.SetupCommand)) await Setup(m);
             if (m.Files is { Length: > 0 } files) await Attach(m.ThreadId, files);
             var text = first ? FirstPrompt(m) : m.Text;
@@ -128,6 +137,68 @@ public sealed class AcpAdapter : IAsyncDisposable
             Emit(new StreamEvent(m.ThreadId, StreamKinds.TurnEnded));
             gate.Release();
         }
+    }
+
+    /// <summary>Which harness process a thread's session is in: one per project, and one for threads outside any (in a sandbox, its only one).</summary>
+    private string KeyOf(long? projectId) => projectId is { } project && !_sandbox ? $"project-{project}" : "agent";
+
+    /// <summary>How long a turn that runs when its thread ends has to stop, and a harness to close the session, before the runner goes on anyway.</summary>
+    public static TimeSpan EndGrace = TimeSpan.FromSeconds(30);
+
+    /// <summary>EndThread (thread archive): the thread is archived. A turn that somehow runs is stopped first (session/cancel); the harness session
+    /// is closed when the harness can (ACP session/close) and forgotten here and in the session store, so it is never loaded again, and its
+    /// credential for CoWork's tools stops working. The harness process is stopped if no other thread uses it. Then the thread's own place goes
+    /// (<see cref="Workspaces.End"/>), and the answer says what became of it.</summary>
+    public async Task<HarnessSessionEnded> EndThread(EndThread r)
+    {
+        var thread = r.ThreadId;
+        var gate = _threadLocks.GetOrAdd(thread, _ => new SemaphoreSlim(1, 1));
+        if (gate.CurrentCount == 0) await Stop(thread);
+        var held = await gate.WaitAsync(EndGrace);
+        if (!held) Log?.Invoke($"thread {thread}: its turn didn't stop within {EndGrace.TotalSeconds:0} s; ending it anyway");
+        try
+        {
+            var key = _procOf.TryRemove(thread, out var k) ? k : KeyOf(r.ProjectId);
+            if (_sessions.TryRemove(thread, out var session))
+            {
+                _threads.TryRemove(session, out _);
+                AcpAgentProcess? proc;
+                lock (_procs) _procs.TryGetValue(key, out proc);
+                var closed = false;
+                if (proc is { IsRunning: true } && _canClose.GetValueOrDefault(key))
+                {
+                    try { await proc.Client.Request("session/close", new JsonObject { ["sessionId"] = session }).WaitAsync(EndGrace); closed = true; }
+                    catch (Exception e) { Log?.Invoke($"thread {thread}: the harness couldn't close session {session} ({e.Message})"); }
+                }
+                Log?.Invoke($"thread {thread}: ended harness session {session}{(closed ? " (the harness closed it)" : "")}");
+            }
+            _store?.Forget(thread);
+            Mcp?.Revoke?.Invoke(thread);
+            _workspaces.TryRemove(thread, out _); _recordOutput.TryRemove(thread, out _); _tools.TryRemove(thread, out _);
+            await StopIfUnused(key);
+            var place = await _places.End(r.ProjectId, r.ThreadWorkspace, r.BaseBranch);
+            Log?.Invoke($"thread {thread}: archived; its workspace: {place.Worktree}{(place.Reason is { } why ? $" ({why})" : "")}");
+            return new HarnessSessionEnded(thread, place.Worktree, place.Branch, place.BranchKept, place.Reason);
+        }
+        finally { if (held) gate.Release(); }
+    }
+
+    /// <summary>Stops the harness process for <paramref name="key"/> when no thread's session is in it and no delivery is on its way to one. A
+    /// delivery that comes after waits for the stop and starts a new harness (<see cref="EnsureProcess"/>).</summary>
+    private async Task StopIfUnused(string key)
+    {
+        Task? stopping = null;
+        await _spawn.WaitAsync();
+        try
+        {
+            if (_procOf.Values.Contains(key) || _preparing.GetValueOrDefault(key) > 0) return;
+            AcpAgentProcess? idle;
+            lock (_procs) if (!_procs.Remove(key, out idle)) return;
+            Log?.Invoke($"no thread uses the harness (pid {idle.ProcessId}) any more; stopping it");
+            _stopping[key] = stopping = Task.Run(() => Stop(idle));
+        }
+        finally { _spawn.Release(); }
+        await stopping;
     }
 
     /// <summary>The first prompt of a harness session: the agent's instructions, then what it starts with from CoWork's memory, then the message.
@@ -260,6 +331,7 @@ public sealed class AcpAdapter : IAsyncDisposable
         var init = await p.Client.Request("initialize", new JsonObject { ["protocolVersion"] = 1, ["clientCapabilities"] = new JsonObject(), ["clientInfo"] = new JsonObject { ["name"] = "cowork-runner", ["version"] = "0.1" } });
         _canLoad[key] = (bool?)init?["agentCapabilities"]?["loadSession"] == true;
         _mcpHttp[key] = (bool?)init?["agentCapabilities"]?["mcpCapabilities"]?["http"] == true;
+        _canClose[key] = init?["agentCapabilities"]?["sessionCapabilities"]?["close"] is JsonObject;
         lock (_procs) _procs[key] = p;
         return p;
     }
