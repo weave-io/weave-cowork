@@ -15,7 +15,7 @@ async function load(id: number) {
   if (side.threadId !== id) { side.threadId = id; side.list = []; side.pending = null; side.tab = 'thread'; side.feed = null }
   try {
     const list = await loadBeside(id)
-    if (side.threadId === id) side.list = list
+    if (side.threadId === id) side.list = Array.isArray(list) ? list : []
   } catch { /* the thread went, or the person lost it */ }
 }
 watch(() => props.thread.rootId, load, { immediate: true })
