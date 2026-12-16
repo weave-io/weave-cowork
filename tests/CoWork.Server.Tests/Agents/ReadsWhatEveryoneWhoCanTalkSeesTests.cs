@@ -5,8 +5,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CoWork.Server.Tests.Agents;
 
 /// <summary>
-/// What an agent reads from a thread (privacy, 16 December 2026): anyone who can talk to an agent can ask it what it has read, so in a thread it
-/// reads only channels that everyone who can talk to it there may see. In a direct message, what that person may see, combined with its own.
+/// What an agent reads from a thread (privacy, 16 December 2026): anyone who can talk to an agent can ask it what it has read, and everyone who
+/// sees the thread reads what it writes, so in a thread it reads only channels that all of them may see. In a direct message, what that person
+/// may see, combined with its own.
 /// cowork_read_channel, cowork_search and the canvas and document reads keep to it, and a refusal never says whether the channel exists.
 /// </summary>
 public class ReadsWhatEveryoneWhoCanTalkSeesTests
@@ -43,7 +44,7 @@ public class ReadsWhatEveryoneWhoCanTalkSeesTests
 
         var refused = await s.Tool("cowork_read_channel", new { channel = "#payments-incident" });
 
-        Assert.Equal(("#payments-incident isn't available here: researcher reads only channels everyone who can talk to it in this thread may see.", true), refused);
+        Assert.Equal(("#payments-incident isn't available here: researcher reads only channels everyone who can talk to it or read it in this thread may see.", true), refused);
     }
 
     [Fact]
@@ -53,7 +54,7 @@ public class ReadsWhatEveryoneWhoCanTalkSeesTests
 
         var refused = await s.Tool("cowork_read_channel", new { channel = "#payments-incidents" });
 
-        Assert.Equal(("#payments-incidents isn't available here: researcher reads only channels everyone who can talk to it in this thread may see.", true), refused);
+        Assert.Equal(("#payments-incidents isn't available here: researcher reads only channels everyone who can talk to it or read it in this thread may see.", true), refused);
     }
 
     [Fact]
@@ -73,7 +74,7 @@ public class ReadsWhatEveryoneWhoCanTalkSeesTests
 
         var refused = await s.Tool("cowork_read_channel", new { threadId = s.RosasDirectMessage.Thread });
 
-        Assert.Equal(($"Thread {s.RosasDirectMessage.Thread} isn't available here: researcher reads only channels everyone who can talk to it in this thread may see.", true), refused);
+        Assert.Equal(($"Thread {s.RosasDirectMessage.Thread} isn't available here: researcher reads only channels everyone who can talk to it or read it in this thread may see.", true), refused);
     }
 
     [Fact]
@@ -83,7 +84,43 @@ public class ReadsWhatEveryoneWhoCanTalkSeesTests
 
         var refused = await s.Tool("cowork_read_channel", new { threadId = 9999 });
 
-        Assert.Equal(("Thread 9999 isn't available here: researcher reads only channels everyone who can talk to it in this thread may see.", true), refused);
+        Assert.Equal(("Thread 9999 isn't available here: researcher reads only channels everyone who can talk to it or read it in this thread may see.", true), refused);
+    }
+
+    /// <summary>reviewer, Alex's personal agent, takes work only from Alex in Checkout app (Rosa and Sam see #checkout-app too). Alex has a
+    /// private #leads with reviewer in it and asks reviewer in #checkout-app: only Alex can talk to it there, but everyone in #checkout-app reads
+    /// what it writes.</summary>
+    static async Task<(ProjectWorld W, long Thread)> AlexsOwnerOnlyAgentInCheckoutAppAndHisPrivateLeads()
+    {
+        var w = await ProjectWorld.CheckoutApp(reviewerTakesWorkFrom: "owner");
+        var leads = await w.Alex.Channel("leads", priv: true);
+        (await w.Alex.Http.PutAsync($"/api/channels/{leads}/members/{w.Reviewer.AgentId}", null)).EnsureSuccessStatusCode();
+        await w.Alex.Post(leads, "The Q4 budget for refunds is 40k.");
+        var thread = (await w.Alex.Post(w.Channel, "@reviewer what's in #leads?")).GetProperty("id").GetInt64();
+        await w.Reviewer.NextDelivery();
+        return (w, thread);
+    }
+
+    [Fact]
+    public async Task ReadChannel_OfItsOwnersPrivateChannel_InAThreadOthersSee_IsRefused()
+    {
+        var (w, thread) = await AlexsOwnerOnlyAgentInCheckoutAppAndHisPrivateLeads();
+        await using var _ = w;
+
+        var refused = await McpCall.Tool(w.App, w.Reviewer.Token, "cowork_read_channel", new { channel = "#leads" }, thread);
+
+        Assert.Equal(("#leads isn't available here: reviewer reads only channels everyone who can talk to it or read it in this thread may see.", true), refused);
+    }
+
+    [Fact]
+    public async Task Search_ForWhatItsOwnersPrivateChannelSays_InAThreadOthersSee_FindsNothing()
+    {
+        var (w, thread) = await AlexsOwnerOnlyAgentInCheckoutAppAndHisPrivateLeads();
+        await using var _ = w;
+
+        var (found, _) = await McpCall.Tool(w.App, w.Reviewer.Token, "cowork_search", new { query = "Q4 budget" }, thread);
+
+        Assert.Equal("Nothing found for \"Q4 budget\" in what reviewer may see.", found);
     }
 
     // ---- cowork_search ----

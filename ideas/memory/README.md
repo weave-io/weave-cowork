@@ -36,14 +36,16 @@ What's there today, from the code:
 
 The user, 16 Dec 2026: strict controls, so that nobody can see another person's memories, private conversations or
 direct messages. These are rules the server enforces, not knobs and not instructions an agent is trusted to follow.
-Rule 3 matters most: **anyone who can talk to an agent can ask it what it was told**, so a memory may only be loaded
-where everyone who can talk to that harness session could see it anyway.
+Rule 3 matters most: **anyone who can talk to an agent can ask it what it was told, and everyone who sees a thread reads
+what it answers there**, so a memory may only be loaded, and a channel only read, where all of them could see it anyway.
 
 1. **Your memory is yours.** Only you see, edit or export it. Admins can't read it, count it or export it; no tool reads
    another person's memory. Deleted when you leave.
 2. **Shown only to people who could see its source**, on every page and in every list.
-3. **Loaded only where everyone who can talk to the agent may see it.** Your memories go into a harness session only when
-   you're the only person in it, unless you mark one "fine in shared threads" (off by default) and you gave the work.
+3. **Loaded only where everyone who can talk to the agent, or see what it writes there, may see it.** Your memories go into
+   a harness session only when you're the only person in it, unless you mark one "fine in shared threads" (off by default)
+   and you gave the work. The same holds for what an agent reads with its tools (decided 16 Dec 2026): an agent only its
+   owner can talk to still writes where everyone in the channel reads it.
 4. **Direct messages stay direct.** A lesson from your direct message with an agent goes to your own memory; from a group
    message, to that group's. Never to a project or Lumen Labs; an agent never learns from a conversation it isn't in.
 5. **Agents carry nothing between projects.** A lesson is saved where it was learned; an agent's own memory holds only
