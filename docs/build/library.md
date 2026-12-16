@@ -1,6 +1,6 @@
 # Build brief: the library
 
-**Status:** agreed (16 December 2026). Built: slice 1 (#236), slice 2 (#238) and slice 3 (#250).
+**Status:** agreed (16 December 2026). Built: slice 1 (#236), slice 2 (#238), slice 3 (#250) and slices 4 and 5 (#PR; slice 5 folded into 4; not yet the hourly filing rounds).
 
 [ideas/library-catalogue](../../ideas/library-catalogue/README.md), which the user agreed on 16 December 2026 ("I agree
 with your recommendations", and Library as a bounded context of its own). That takes every recommendation in the
@@ -85,7 +85,26 @@ desktop and phone), as AGENTS.md says. Screenshots go in `docs/screens/library/`
      `cowork_file_card`, `cowork_confirm_card`, `cowork_topics`, `cowork_topic_facts`; the topic page (latest first,
      replaced below).
    - Live check with a real harness: a round files two sources and confirms one draft.
-5. **Answers from the catalogue.** Sam asks @librarian for the latest on pricing and gets it in seconds, with what it
+   - **Built** (#PR, with slice 5 folded in), all but the rounds: where a round's thread lives and who sees it went back to the
+     user, so the librarian works the queue whenever it's given work ("@librarian file what's waiting"). The **filing queue** is
+     inline (`FilingQueue.cs`, kept by `LibraryProjection`): per project whose library was on when they finished, a resolved thread
+     (`ThreadResolved`), a thread **archived** without being resolved (`ThreadArchived`, as the thread-lifecycle board says: a person
+     can't resolve a thread without an agent), a draft to confirm (`CardDrafted` takes its thread's place), a document's named version
+     and an artifact's version (the newest waits; a document's own artifact version waits as the document). A row stays once handled,
+     so a source is filed once; `FilingQueue.WaitAgain` is slice 6's seam for `CardWithdrawn`, and `ProjectsWaiting()` the rounds'
+     to-do. The role holder's **File card**, **Confirm card** and **Skip source** (`Filing.cs`) and **Add**, **Rename**, **Merge
+     topics** (`LibraryTopics.cs`) are decided against Project libraries (holds the role, library on), the queue, and the facts and
+     topics kept beside it; a source or a replaced fact outside the holder's boundary is refused, a draft can't be skipped, a fact is
+     replaced once. Events: `CardFiled { cardId, projectId, source: { kind, threadId | canvasId | artifactId, version, threadId,
+     channelId, title, at }, topics, agentId }`, `CardConfirmed { cardId, projectId, topics, agentId }`, `FactRecorded` (slice 3's),
+     `FactReplaced { projectId, factId, replaces, cardId, agentId }`, `SourceSkipped { projectId, source, why, agentId }`,
+     `TopicAdded { projectId, topic, agentId }`, `TopicRenamed { projectId, topic, to, agentId }`, `TopicsMerged { projectId, topics,
+     into, agentId }`. The catalogue marks cards drafted or filed and confirmed, and keeps what replaced each fact; **Topic facts**
+     (`Catalogue.FactsOf`) give the facts in force newest first, each with what it replaced. Tools: `cowork_filing_queue`,
+     `cowork_file_card`, `cowork_confirm_card`, `cowork_skip_source`, `cowork_topics` (the holder; anyone else is told who holds the
+     role) and `cowork_topic_facts` (any agent). The Library screen's topic page has **Latest, newest first** above the cards, and a
+     **Filing** tab (what waits, each line only to people who see its source; topic changes for leads).
+5. **Answers from the catalogue.** Built with slice 4 (#PR): the librarian's instructions and `cowork_topic_facts`. Sam asks @librarian for the latest on pricing and gets it in seconds, with what it
    replaced and where it was decided.
    - The librarian's instructions: catalogue first, open only the posts it quotes. Answers read only what the asker may
      see (Knowledge and answers' "reads as"; until that is built, the librarian's own boundary and the all-sources

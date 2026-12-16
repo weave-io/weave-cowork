@@ -166,8 +166,8 @@ views {
   // Library
   view library of cowork.library {
     title 'Library'
-    description 'What a project knows, filed once. Built so far: the librarian role, held by the built-in librarian unless a lead gives it to another team agent; cards an agent drafts as it resolves its own thread, the catalogue, cowork_catalogue_search and the Library screen. Filing rounds, confirming and topic facts are the planned change library.'
-    include *, cowork.agents.builtInLibrarian, cowork.web.projectScreens, cowork.web.libraryScreens, cowork.tools.resolve, cowork.tools.catalogueSearch
+    description 'What a project knows, filed once. Built so far: the librarian role, held by the built-in librarian unless a lead gives it to another team agent; cards an agent drafts as it resolves its own thread, the catalogue, cowork_catalogue_search and the Library screen; the filing queue, the librarian filing, confirming and skipping, topics, what replaces what, topic facts and the librarian’s tools. Filing rounds, withdrawing and vectors are the planned change library.'
+    include *, cowork.agents.builtInLibrarian, cowork.web.projectScreens, cowork.web.libraryScreens, cowork.tools.resolve, cowork.tools.catalogueSearch, cowork.tools.topicFactsTool, cowork.tools.libraryTools
   }
 
   // Runners

@@ -63,6 +63,9 @@ model {
   cowork.library.cards -[crossing]-> cowork.conversation.threads.threadProjection "Draft card reads threads, channels, projects and thread_agents (the thread's channel and project, and whether the agent takes part in it) and posts (which posts are the thread's own)"
   cowork.library.catalogue -[crossing]-> cowork.identity.access.seesChannel "the all-sources rule reads channels, channel_members and project_members (Access.SeesChannel) and channel_audience (an agent's boundary, Search.AgentSees)"
   cowork.library.catalogue -[crossing]-> cowork.conversation.threads.threadProjection "a card's channel name is read as it is now (channels)"
+  cowork.library.filingQueue -[crossing]-> cowork.conversation.threads.threadProjection "reads channels (a source's project), threads and posts (an archived thread's title), and canvases (a document's title), as each event comes"
+  cowork.library.filingQueue -[crossing]-> cowork.identity.access.seesChannel "what waits is read under Access.SeesChannel for people and channel_audience (Search.AgentSees) for the librarian"
+  cowork.library.cards -[crossing]-> cowork.identity.access.seesChannel "File card and Confirm card read channel_audience: is the source, and the fact it replaces, in the holder's boundary"
 
   // Connections reading Conversation's tables
   cowork.connections.access.requestAccess -[crossing]-> cowork.conversation.threads.threadProjection "reads threads, channels, open_turns: a task's project, branch, turn, and whether it's resolved"

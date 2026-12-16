@@ -7,8 +7,12 @@
 // and their relations are in contexts/library.c4 and contexts/agents.c4. Built and applied: slice 3 (cards from agents' own threads; 16 December
 // 2026): Cards with Draft card (CardDrafted, FactRecorded), the Catalogue, cowork_catalogue_search, the resolve → Draft card relation, the Library
 // screen's topics and cards (cowork.web.libraryScreens) and the Library API's GET …/library/topics and …/library/cards, in contexts/library.c4 and
-// cowork.c4. What's left: File, Confirm, Correct and Withdraw card, topics, the filing queue and rounds, withdrawing, topic facts (and
-// cowork_topic_facts), vectors, the role holder's tools, and the Library screen's topic facts and Correct.
+// cowork.c4. Built and applied: slices 4 and 5 (the librarian files and confirms cards; answers from the catalogue; 16 December 2026): File card,
+// Confirm card and Skip source (Cards), Topics, the Filing queue, Topic facts, cowork_topic_facts and the role holder's tools (cowork_filing_queue,
+// cowork_file_card, cowork_confirm_card, cowork_skip_source, cowork_topics), the Library screen's topic page and Filing tab, and the Library API's
+// …/library/facts and …/library/filing, in contexts/library.c4 and cowork.c4. A thread archived without being resolved waits in the queue too (the
+// thread-lifecycle board). What's left: Filing rounds, Correct and Withdraw card (CardWithdrawn puts a source back: FilingQueue.WaitAgain),
+// flagging facts, and vectors.
 
 diff library 'Library: the librarian and the catalogue' {
   description '''
@@ -31,14 +35,6 @@ diff library 'Library: the librarian and the catalogue' {
     extend cowork.library {
       // built and applied (slice 3): Cards with Draft card, the Catalogue (contexts/library.c4). What's left of Cards: File, Confirm, Correct and
       // Withdraw card (CardFiled, CardConfirmed, CardCorrected, CardWithdrawn, FactReplaced), below as relations to cowork.library.cards
-      topics = part 'Topics' {
-        #proposed #command
-        description 'Add, Rename, Merge, Split topic; Flag fact (nobody has confirmed it in six months). The role holder only; leads see each change. TopicAdded, TopicRenamed, TopicsMerged, TopicSplit, FactFlagged'
-      }
-      filingQueue = part 'Filing queue' {
-        #proposed #projection
-        description 'finished sources not yet filed or confirmed: ThreadResolved, DocumentVersionNamed, ArtifactPublished, CardDrafted (to confirm), CardWithdrawn (to file again); emptied by CardFiled and CardConfirmed. Only projects whose library is on'
-      }
       filingRounds = part 'Filing rounds' {
         #proposed #automation
         description 'every hour, for each project whose filing queue is not empty and no round is open: Give work to the role holder, the queue as its work. One task, one harness session, for the whole round'
@@ -47,49 +43,13 @@ diff library 'Library: the librarian and the catalogue' {
         #proposed #automation
         description 'whenever a card’s source goes away (MessageRedacted, MessageDeleted, ChannelDeleted, an artifact redacted): Withdraw card at once, which puts the source back in the queue without what was removed. Runs with the library on or off'
       }
-      topicFacts = part 'Topic facts' {
-        #proposed #projection
-        description 'per topic: the facts in force, newest first, and what each replaced; what the Library screen and cowork_topic_facts read'
-      }
       vectors = part 'Card vectors' {
         #proposed
         description 'a small embedding model run in the server (ONNX Runtime), for cards and document versions only; vectors kept beside the catalogue and searched exactly. No model provider, no tokens'
       }
     }
 
-    extend cowork.tools {
-      topicFactsTool = part 'cowork_topic_facts' {
-        #proposed
-        description 'any agent: a topic’s facts in force and what each replaced, only from cards whose sources the caller may see (reading as the person it answers, where that is built)'
-      }
-      libraryTools = part 'cowork_file_card, cowork_confirm_card, cowork_topics' {
-        #proposed
-        description 'the role holder only: file, confirm, and keep topics'
-      }
-    }
 
-
-    cowork.tools.libraryTools -> cowork.library.cards 'File card, Confirm card' {
-      #proposed
-    }
-    cowork.tools.libraryTools -> cowork.library.topics 'Add, Merge topic' {
-      #proposed
-    }
-    cowork.tools.topicFactsTool -> cowork.library.topicFacts 'a topic’s facts' {
-      #proposed
-    }
-    cowork.library.cards -> cowork.library.role 'is the caller the role holder?' {
-      #proposed
-    }
-    cowork.library.cards -> cowork.events 'CardFiled, CardConfirmed, CardWithdrawn, FactReplaced' {
-      #proposed
-    }
-    cowork.library.topics -> cowork.events 'TopicAdded, TopicsMerged, FactFlagged' {
-      #proposed
-    }
-    cowork.events.inlineProjections -> cowork.library.filingQueue 'ThreadResolved, DocumentVersionNamed, ArtifactPublished, CardDrafted, CardWithdrawn' {
-      #proposed
-    }
     cowork.library.filingRounds -> cowork.library.filingQueue 'what waits' {
       #proposed
     }
@@ -99,18 +59,21 @@ diff library 'Library: the librarian and the catalogue' {
     cowork.library.withdraw -> cowork.library.cards 'Withdraw card' {
       #proposed
     }
-    cowork.events.asyncProjections -> cowork.library.topicFacts 'library-{project}, after commit' {
+    cowork.library.cards -> cowork.events 'CardWithdrawn, CardCorrected' {
+      #proposed
+    }
+    cowork.events.inlineProjections -> cowork.library.filingQueue 'CardWithdrawn: the source waits again' {
+      #proposed
+    }
+    cowork.library.topics -> cowork.events 'TopicSplit, FactFlagged' {
       #proposed
     }
     cowork.library.catalogue -> cowork.library.vectors 'cards and document versions' {
       #proposed
     }
-    cowork.web.libraryScreens -[contract]-> cowork.library.libraryApi 'a topic’s facts, corrects a card' {
+    cowork.web.libraryScreens -[contract]-> cowork.library.libraryApi 'corrects a card' {
       #proposed
-      technology 'HTTP GET /api/projects/{id}/library/topics/{topic}, …/library/cards/{id}, POST …/cards/{id}/corrections'
-    }
-    cowork.library.libraryApi -> cowork.library.topicFacts 'reads' {
-      #proposed
+      technology 'HTTP POST /api/projects/{id}/library/cards/{id}/corrections'
     }
     cowork.library.libraryApi -> cowork.library.cards 'Correct card' {
       #proposed
