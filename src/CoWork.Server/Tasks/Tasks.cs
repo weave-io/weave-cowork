@@ -44,7 +44,7 @@ public static class Tasks
         if (agent is null || agent.Removed) return new WorkGiven(cmd.AgentId, cmd.ThreadId, WorkRefusal.NoAgent);
         var stream = Stream(cmd.ThreadId, agent.Id);
         long? behalf = cmd.For == 0 ? null : cmd.For;
-        var refused = Refusal(ctx, agent, cmd.ProjectId, behalf, cmd.Direct ? cmd.ChannelId : null);
+        var refused = Refusal(ctx, agent, cmd.ProjectId, behalf, cmd.Direct ? cmd.ChannelId : null, cmd.ForTheProject);
         if (refused is { } why)
         {
             var reason = why.ToString().ToLowerInvariant();
@@ -68,8 +68,9 @@ public static class Tasks
     /// <summary>Why the agent won't take work for this person in this project, or null if it will. A personal agent needs a runner. Only a project
     /// has a grant: "owner" (its owner only) or "members" (the project's people, and its owner); an agent that isn't in the project (its owner
     /// brought it into the channel by hand) takes work from anyone who may post there. In a direct or group message (<paramref name="direct"/>, its
-    /// channel) a personal agent takes work only from its owner and whoever its owner let in there (DirectAgentAllowed), whatever its grant.</summary>
-    public static WorkRefusal? Refusal(IDecisionContext ctx, MemberRow agent, long? projectId, long? personId, long? direct = null)
+    /// channel) a personal agent takes work only from its owner and whoever its owner let in there (DirectAgentAllowed), whatever its grant. Work
+    /// CoWork gives on the project's behalf (<paramref name="forTheProject"/>, for no person: a filing round) an agent enabled in it takes.</summary>
+    public static WorkRefusal? Refusal(IDecisionContext ctx, MemberRow agent, long? projectId, long? personId, long? direct = null, bool forTheProject = false)
     {
         if (!agent.IsTeamAgent && ctx.Scalar<int>("SELECT COUNT(*) FROM work_runners WHERE agent_id=@a", new { a = agent.Id }) == 0) return WorkRefusal.Runner;
         if (direct is { } dm && !agent.IsTeamAgent && agent.OwnerId is { } owner)
@@ -78,6 +79,7 @@ public static class Tasks
         if (projectId is not { } project) return null;
         var grant = WhoAgentsTakeWorkFrom.Grant(ctx, project, agent.Id);
         if (grant is null || personId == agent.OwnerId) return null;
+        if (forTheProject && personId is null) return null;
         if (grant == "owner") return WorkRefusal.Owner;
         return personId is { } person && WhoAgentsTakeWorkFrom.InProject(ctx, project, person) ? null : WorkRefusal.Members;
     }
@@ -88,7 +90,7 @@ public static class Tasks
     {
         ThreadCommands.OpenThread(ctx, batch, cmd.ThreadId, cmd.ChannelId, startedBy: behalf, causedByIndex: accepted);
         ThreadCommands.AddToThread(ctx, batch, cmd.ThreadId, agent.Id, agent.OwnerId, behalf, causedByIndex: accepted);
-        TakeReply(ctx, batch, new TakeReply(agent.Id, cmd.ThreadId, cmd.PostId, cmd.ProjectId, cmd.For, cmd.Cause, askedBy, askedInTurn), causedByIndex: accepted);
+        TakeReply(ctx, batch, new TakeReply(agent.Id, cmd.ThreadId, cmd.PostId, cmd.ProjectId, cmd.For, cmd.Cause, askedBy, askedInTurn, ForTheProject: cmd.ForTheProject), causedByIndex: accepted);
     }
 
     /// <summary>Take reply: does the agent's task take this post as a prompt? It takes work from whom the post is on behalf of (its grant, as Give
@@ -102,7 +104,7 @@ public static class Tasks
         var agent = ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@id AND m.kind='agent'", new { id = cmd.AgentId }).FirstOrDefault();
         if (agent is null || agent.Removed) return ReplyRefusal.Runner;
         long? behalf = cmd.From == 0 ? null : cmd.From;
-        var why = Refusal(ctx, agent, cmd.ProjectId, behalf, cmd.Direct) switch
+        var why = Refusal(ctx, agent, cmd.ProjectId, behalf, cmd.Direct, cmd.ForTheProject) switch
         {
             WorkRefusal.Owner => ReplyRefusal.Owner,
             WorkRefusal.Direct => ReplyRefusal.Direct,
