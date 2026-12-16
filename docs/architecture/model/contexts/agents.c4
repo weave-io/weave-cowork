@@ -59,12 +59,56 @@ model {
           description 'TaskStates.cs: accepted, refused, working, waiting on an ask, done (offered never outlives the append), and agent turns in a row per thread. A thread from before tasks is read as accepted tasks'
         }
       }
+      memory = part 'Memory' {
+        description "what agents carry from one thread to the next, in layers: a project's and an agent's own so far; its events in memory-{layer}-{id} (Memory/, ideas/memory; slice 1 of diff memory)"
+        remember = part 'Remember' {
+          #command
+          description "MemoryCommands.Remember(): from cowork_remember (an agent in an open turn) or a person on the memory page. An agent's lesson goes to the project only when it was learned in a channel everyone in the project may see; a private channel, a group or a direct message is refused for now. Refuses over 400 characters, a full layer (project 40, agent 15) unless it replaces one, text that looks like a secret. MemorySaved (with a card post in the thread), MemoryReplaced for one it takes the place of or a lesson learned again"
+        }
+        change = part 'Edit, forget, undo' {
+          #command
+          description "MemoryCommands.Edit, Forget, Undo, Restore: anyone in the project for its memory, whoever answers for an agent for its own. MemoryEdited, MemoryForgotten, MemoryRestored (and MemoryReplaced again when a memory that replaced one comes back)"
+        }
+        layers = part 'Memory layers' {
+          #projection
+          description "MemoryProjection.cs (memories): each layer's memories, told or learned, how whoever saved it knows, uses; the card in the thread follows its memory. Read through MemoryApi, which shows a layer only to who may see it"
+        }
+        daysOfUse = part 'Days of use' {
+          #projection
+          description 'MemoryProjection.cs (memory_days): the days a task started in a layer, from TaskAccepted. A learned memory lasts 7 days of use, doubling when learned again, up to 56; expiry is computed when read, never recorded'
+        }
+        startsWith = part 'What a harness session starts with' {
+          #projection
+          description "StartsWith.cs: for one agent in one thread, its project's memory (only where everyone who may see the channel may see the project) and its own; told before learned, then most used, within 2,000 tokens; expired ones left out. Chosen at its first turn in the thread and frozen: MemoryLoaded records the ids, never the text"
+        }
+      }
       grantsView = part 'Who it takes work from' {
         #projection
         description "WhoAgentsTakeWorkFrom.cs: each agent's projects and grant there, each project's people, the personal agents with an enrolled runner. Built from Projects' and Runners' events: AgentAddedToProject, AgentGrantsChanged, AgentRemovedFromProject, ProjectMemberAdded and Removed, RunnerEnrolled, TokenRevoked"
       }
     }
   }
+
+  cowork.web.memoryScreens -[contract]-> cowork.agents.memory 'memories' {
+    technology 'HTTP GET /api/memory (the layers the caller may see), GET /api/memory/{layer}/{ownerId}, POST /api/memory, PUT and DELETE /api/memory/{id}, POST /api/memory/{id}/undo|restore, GET /api/threads/{id}/memory (what each agent started with); memory-changed on the app hub, only to who may see the layer'
+    description "A layer someone may not see answers 404, never 403: whether it exists is not theirs to know."
+  }
+  cowork.web.memoryScreens -> cowork.agents.memory.remember 'Remember, as a person'
+  cowork.web.memoryScreens -> cowork.agents.memory.change 'Edit, forget, undo, bring back'
+  cowork.tools.rememberTool -> cowork.agents.memory.remember 'Remember, as the agent, where this turn is'
+  cowork.tools.rememberTool -> cowork.agents.memory.change 'Forget'
+  cowork.agents.memory.remember -> cowork.events 'MemorySaved, MemoryReplaced'
+  cowork.agents.memory.remember -> cowork.identity.access.seesChannel 'does everyone in the project see where it was learned?'
+  cowork.agents.memory.change -> cowork.events 'MemoryEdited, MemoryForgotten, MemoryRestored, MemoryReplaced'
+  cowork.events.inlineProjections -> cowork.agents.memory.layers 'Memory events'
+  cowork.events.inlineProjections -> cowork.agents.memory.daysOfUse 'TaskAccepted'
+  cowork.agents.memory.layers -> cowork.identity.access 'what the caller may see'
+  cowork.agents.memory.startsWith -> cowork.agents.memory.layers 'the layers that apply'
+  cowork.agents.memory.startsWith -> cowork.agents.memory.daysOfUse 'expired?'
+  cowork.agents.memory.startsWith -> cowork.identity.access.seesChannel 'does everyone who sees the channel see the project?'
+  cowork.runners.delivery.sendPrompt -> cowork.agents.memory.startsWith "the agent's first turn in the thread: what does it start with?"
+  cowork.runners.delivery.sendPrompt -> cowork.events 'MemoryLoaded (ids only)'
+  cowork.runners.runner.serverLink -> cowork.runners.adapter.memoryPrompt 'Deliver, with Memory'
 
   cowork.web.settingsScreens -[contract]-> cowork.agents.agentList 'adds, changes, removes agents' {
     technology 'HTTP /api/agents, /api/agents/{id}'
