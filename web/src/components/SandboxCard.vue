@@ -7,6 +7,7 @@ import { post as postApi, ApiError } from '../api'
 import { formatTime } from '@/lib/format'
 import { Spinner } from '@/components/ui/spinner'
 import { Button } from '@/components/ui/button'
+import { stoppedFooter } from '../sandbox-stopped'
 
 // A team agent's sandbox starting for a thread (step 4 of mockups/cowork/projects.html): the pool picked, the sandbox started, the
 // workspace ready, the harness starting. The server writes the rows as the pool reports; the card says when it stopped and why. Brief 1.1
@@ -36,8 +37,11 @@ const footer = computed(() => {
     case 'running':
       if (m.fresh) return `Started afresh: ${handle.value} can read this thread but won’t remember working on it, and anything it hadn’t pushed is gone.`
       return m.offline?.backAt ? `${pool} was offline from ${formatTime(m.offline.since)} to ${formatTime(m.offline.backAt)}.` : ''
-    case 'suspending': return paused.value ? `Stopping: ${paused.value} paused the project's agents.` : `Stopping: nothing happened for ${idle(m.idleSeconds)}.`
+    case 'suspending':
+      if (m.why === 'done') return stoppedFooter('suspending')
+      return paused.value ? `Stopping: ${paused.value} paused the project's agents.` : `Stopping: nothing happened for ${idle(m.idleSeconds)}.`
     case 'suspended':
+      if (m.why === 'done') return stoppedFooter('suspended')
       if (m.why === 'offline') return `Stopped when ${m.pool ?? 'its pool'} went offline. Its workspace is kept, so the next message picks up where it left off.`
       return paused.value ? `Stopped: ${paused.value} paused the project's agents. Its volume is kept, so it picks up where it left off when they're resumed.`
         : `Stopped after ${idle(m.idleSeconds)} idle. Its volume is kept, so the next message picks up where it left off.`
