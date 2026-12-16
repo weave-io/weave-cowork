@@ -35,7 +35,7 @@ model {
         }
         editDocument = part 'Edit document' {
           #command
-          description 'one author’s change (a Yjs update), accepted whatever the state, since the CRDT merges it: refuses only a closed or read-only document, a kind that isn’t shared, an edit over 256 KB or a document over 4 MB; recorded as one DocumentEdited per author once they’ve been quiet for 2 s, at most every 10 s while they keep typing, when they leave and when the server stops (a browser sends its whole document again after a reconnect), and at once for an edit no browser holds (an agent’s), with the Yjs clients it carried first (who wrote what) (SharedDocuments.Edit, SharedDocumentsRecorder)'
+          description 'one author’s change (a Yjs update), accepted whatever the state, since the CRDT merges it: refuses only a closed or read-only document, a kind that isn’t shared, an edit over 256 KB or a document over 4 MB; recorded as one DocumentEdited per author once they’ve been quiet for 2 s, at most every 10 s while they keep typing, when they leave and when the server stops (after a reconnect a browser sends again whatever the server hasn’t got), and at once for an edit no browser holds (an agent’s), with the Yjs clients it carried first (who wrote what) (SharedDocuments.Edit, SharedDocumentsRecorder)'
         }
         nameVersion = part 'Name version' {
           #command
@@ -236,8 +236,8 @@ model {
   }
   cowork.conversation.live.appHub -> cowork.artifacts.presence 'who is where, in memory'
   cowork.web.canvas.canvasHost -[contract]-> cowork.conversation.live.appHub 'shared state' {
-    technology 'SignalR /hubs/app: OpenDocument(canvasId) → { state, version, authors }, Edit(canvasId, update); server → browser: canvas-update { canvasId, update, by, clients }'
-    description 'Every call checks that the person sees the canvas’s thread. An update is a Yjs update (v1, base64), relayed at once to everyone else who sees the thread; after a reconnect the browser opens it again and sends its whole state (merging is idempotent).'
+    technology 'SignalR /hubs/app: OpenDocument(canvasId) → { state, version, authors, maxEditBytes }, Edit(canvasId, update); server → browser: canvas-update { canvasId, update, by, clients }'
+    description 'Every call checks that the person sees the canvas’s thread. An update is a Yjs update (v1, base64), relayed at once to everyone else who sees the thread; after a reconnect the browser opens it again and sends whatever in its state the server hasn’t got (merging is idempotent). A browser never sends an edit over maxEditBytes: it says why in the server’s words and takes it back, as one the server refused, since a message over the hub’s 512 KB would close the connection before the server could.'
   }
   cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'documents' {
     technology 'POST /api/threads/{id}/documents { title, input }, GET /api/threads/{id}/repositories, POST /api/canvases/{id}/source/check|bring-in|commit, POST /api/canvases/{id}/versions { name }, POST /api/canvases/{id}/suggestions { find, replace, before?, after? }, POST /api/canvases/{id}/suggestions/{n}/accept|reject, PUT /api/canvases/{id}/writers/{agentId} { allowed }; GET /api/canvases/{id} has document { source, format, language, versions, writers, suggestions, text }'
