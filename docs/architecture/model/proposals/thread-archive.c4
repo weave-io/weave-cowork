@@ -1,0 +1,171 @@
+// Agreed with the user on 16 December 2026: proposal B of mockups/cowork/thread-lifecycle.html ("Done, then archived"), with all
+// its recommendations, and the word "archived" (ideas/thread-lifecycle/README.md). Not built. A diff changes nothing until it is
+// applied: apply it part by part in the pull requests that build it. Its board is docs/architecture/event-model/thread-archive.html.
+// Event names below are proposed. Stored names (ThreadResolved, ThreadReopened, SandboxSuspending, SandboxDeleteRequested) never change.
+
+diff threadArchive 'A thread’s end: done, then archived' {
+  description '''
+    Agreed on 16 December 2026 (proposal B and all its recommendations):
+    0 The word is archived: a thread taken out of the channel's list, whose agents have left and whose sandbox is freed.
+      Its history stays: every event as it was, in search (marked archived), read only from the channel's Archived list,
+      readable by agents (cowork_search, cowork_read_channel) and by the librarian's catalogue. An archived thread never
+      changes again, so it can move to cold storage later (not in the first version).
+    1 Done (ThreadResolved) still means the agent or a person thinks it's finished, and can reopen; archived is final.
+    2 Resolving stops the thread's sandboxes at once (Suspend, reason done): the slot is free, the volume stays.
+    3 Whoever started the thread, whoever answers for its agents, and the project's leads may archive it. Agents never do.
+    4 A done thread archives itself 7 days after it was resolved: today's "keep a done thread's volume" setting, renamed.
+    5 A thread nobody resolves archives itself after 30 days without a post, unless a turn runs or an ask waits.
+    6 Nobody posts in an archived thread: "Continue in a new thread" starts one that links back and quotes the outcome.
+    7 Archiving deletes the sandbox's volume (the branch kept if it has changes) and tells a personal agent's runner to
+      end the thread's harness session and remove its worktree (the branch kept if it has changes).
+    Also resolved here, a tension in what's built: a done thread is reopened inside a projection (Sandboxes.cs and
+    TaskStates.cs, on MessageDelivered and TaskTookReply) with no event. Take reply records ThreadReopened instead.
+  '''
+
+  add {
+    extend cowork.conversation {
+      archive = part 'Archive' {
+        #proposed
+        description "a thread's end: archived, its history kept (ideas/thread-lifecycle)"
+        archiveCommand = part 'Archive thread' {
+          #proposed #command
+          description 'command: whoever started the thread, whoever answers for its agents, a lead, or the timers. Refused while a turn runs or an ask waits, or when it is archived already. ThreadArchived in thread-{root}, with who and why: a person, done 7 days, quiet 30 days'
+        }
+        toArchive = part 'Threads to archive' {
+          #proposed #projection
+          description 'view: done threads by when they were resolved; threads never resolved by their last post; neither with an open turn or a waiting ask'
+        }
+        archiveTimers = part 'Archive done and quiet threads' {
+          #proposed #automation
+          description 'automation over Threads to archive: done for 7 days (the setting), or 30 days without a post: Archive thread, as CoWork'
+        }
+        continueCommand = part 'Continue in a new thread' {
+          #proposed #command
+          description 'command: a new post in the archived thread’s channel, quoting its outcome, which opens a thread that continues it (ThreadStarted continues: thread-{root}); the mention policy then gives its agents the work as usual'
+        }
+      }
+    }
+
+    extend cowork.sandboxing.sandboxes {
+      stopOnDone = part 'Stop a done thread’s sandbox' {
+        #proposed #automation
+        description 'automation over done threads with a running sandbox: Suspend, reason done. Replaces waiting for the idle time after a thread is resolved'
+      }
+      retireArchived = part 'Retire an archived thread’s sandbox' {
+        #proposed #automation
+        description "automation over archived threads with a volume: Delete, the branch kept if it has changes (SandboxDeleteRequested, SandboxDeleted or SandboxKept). Replaces Retire's 7 days after done"
+      }
+    }
+
+    extend cowork.runners {
+      endSessions = part 'End harness sessions' {
+        #proposed #automation
+        description "automation over archived threads with a personal agent: EndThread to the agent's runner, now or when it next connects"
+      }
+    }
+
+    extend cowork.runners.adapter {
+      endThread = part 'End a thread' {
+        #proposed
+        description "the runner's answer to EndThread: closes the thread's harness session (ACP session/cancel if a turn somehow runs), forgets it in the session store, removes the thread's worktree and keeps its branch if it has changes (AcpAdapter, Workspaces)"
+      }
+    }
+
+    cowork.web.conversationScreens -[contract]-> cowork.conversation.archive.archiveCommand 'archive, continue' {
+      technology 'HTTP POST /api/threads/{id}/archive; POST /api/threads/{id}/continue {body}; GET /api/channels/{id}/threads?archived=true'
+      description 'Archive answers 403 for anyone who may not, 409 while a turn runs or an ask waits. A post to an archived thread answers 409 {archived: true}, and the composer offers Continue in a new thread.'
+    }
+    cowork.web.conversationScreens -> cowork.conversation.archive.continueCommand 'Continue in a new thread'
+    cowork.conversation.archive.archiveCommand -> cowork.events 'ThreadArchived'
+    cowork.conversation.archive.archiveTimers -> cowork.conversation.archive.toArchive 'reads'
+    cowork.conversation.archive.archiveTimers -> cowork.conversation.archive.archiveCommand 'Archive thread, as CoWork'
+    cowork.conversation.archive.continueCommand -> cowork.conversation.dispatcher.onPost 'Post(), opening a thread that continues the archived one'
+    cowork.conversation.archive.continueCommand -> cowork.events 'MessagePosted, ThreadStarted (continues)'
+    cowork.events.inlineProjections -> cowork.conversation.archive.toArchive 'ThreadResolved, ThreadReopened, MessagePosted, ThreadArchived'
+    cowork.events.inlineProjections -> cowork.conversation.threads.threadList 'ThreadArchived: moves to Archived'
+    cowork.events.inlineProjections -> cowork.agents.tasks.taskStates 'ThreadArchived: its tasks are over'
+    cowork.events.asyncProjections -> cowork.conversation.search.searchIndex 'ThreadArchived: marked archived, nothing removed'
+    cowork.agents.tasks.takeReply -> cowork.events 'ThreadReopened (a reply to a done thread)'
+    cowork.sandboxing.sandboxes.stopOnDone -> cowork.sandboxing.sandboxes.lifecycle 'Suspend, reason done'
+    cowork.sandboxing.sandboxes.retireArchived -> cowork.sandboxing.sandboxes.lifecycle 'Delete, keep the branch if it changed'
+    cowork.runners.endSessions -> cowork.runners.runnerHub 'EndThread (runner link, version 4)'
+    cowork.runners.runner.serverLink -> cowork.runners.adapter.endThread 'EndThread'
+    cowork.runners.adapter.endThread -> cowork.runners.runner.sessions 'forgets the harness session'
+  }
+
+  views {
+    dynamic view resolveFreesTheSlot {
+      title 'Resolving frees the sandbox’s slot (proposed)'
+      description 'fixer resolves Rosa’s thread; its sandbox on pool-01 stops at once and the volume stays, so a follow-up resumes it.'
+      harness -> cowork.tools.resolve 'cowork_resolve_thread: Refunds go out once when the webhook retries'
+      cowork.tools.resolve -> cowork.events 'ThreadResolved'
+      cowork.events.inlineProjections -> cowork.agents.tasks.taskStates 'fixer’s task: done'
+      cowork.sandboxing.sandboxes.stopOnDone -> cowork.sandboxing.sandboxes.lifecycle 'Suspend sb-212, reason done'
+      cowork.sandboxing.sandboxes.lifecycle -> cowork.events 'SandboxSuspending'
+      cowork.sandboxing.sandboxes.lifecycle -> cowork.sandboxing.pools.poolHub 'SuspendSandbox'
+      cowork.sandboxing.pools.poolHub -> cowork.sandboxing.poolProcess.stopSandbox 'stop the container, keep the volume'
+      cowork.sandboxing.pools.poolHub -> cowork.events 'SandboxSuspended: pool-01 has a slot back'
+    }
+
+    dynamic view personArchives {
+      title 'Rosa archives a done thread (proposed)'
+      description 'The thread leaves the list for Archived; fixer leaves; its volume goes and the branch stays; its history stays in search.'
+      person -> cowork.web.conversationScreens 'Rosa: Archive'
+      cowork.web.conversationScreens -> cowork.conversation.archive.archiveCommand 'POST /api/threads/212/archive'
+      cowork.conversation.archive.archiveCommand -> cowork.events 'ThreadArchived: by Rosa'
+      cowork.events.inlineProjections -> cowork.conversation.threads.threadList 'to Archived'
+      cowork.events.inlineProjections -> cowork.agents.tasks.taskStates 'fixer’s task: over'
+      cowork.events.asyncProjections -> cowork.conversation.search.searchIndex 'marked archived'
+      cowork.sandboxing.sandboxes.retireArchived -> cowork.sandboxing.sandboxes.lifecycle 'Delete sb-212'
+      cowork.sandboxing.sandboxes.lifecycle -> cowork.events 'SandboxDeleteRequested'
+      cowork.sandboxing.sandboxes.lifecycle -> cowork.sandboxing.pools.poolHub 'DeleteSandbox, keep the branch if it changed'
+      cowork.sandboxing.pools.poolHub -> cowork.events 'SandboxKept: the branch has changes'
+    }
+
+    dynamic view timerArchives {
+      title 'A thread nobody resolved archives itself (proposed)'
+      description 'Sam’s thread with researcher, a personal agent, has had no post for 30 days; CoWork archives it, and Sam’s runner ends the harness session and removes the worktree.'
+      cowork.events.inlineProjections -> cowork.conversation.archive.toArchive '30 days since the last post, nothing running'
+      cowork.conversation.archive.archiveTimers -> cowork.conversation.archive.archiveCommand 'Archive thread, as CoWork'
+      cowork.conversation.archive.archiveCommand -> cowork.events 'ThreadArchived: quiet 30 days'
+      cowork.runners.endSessions -> cowork.runners.runnerHub 'EndThread 187'
+      cowork.runners.runnerHub -> cowork.runners.runner.serverLink 'over the runner link'
+      cowork.runners.runner.serverLink -> cowork.runners.adapter.endThread 'EndThread'
+      cowork.runners.adapter.endThread -> cowork.runners.runner.sessions 'forget the harness session'
+    }
+
+    dynamic view continueArchived {
+      title 'Sam continues an archived thread (proposed)'
+      description 'A post can’t go into the archived thread; Continue in a new thread opens one that links back, and fixer gets a fresh sandbox from the branch.'
+      person -> cowork.web.conversationScreens 'Sam: Continue in a new thread'
+      cowork.web.conversationScreens -> cowork.conversation.archive.continueCommand 'POST /api/threads/212/continue'
+      cowork.conversation.archive.continueCommand -> cowork.conversation.dispatcher.onPost 'Post() in #checkout-app, quoting the outcome'
+      cowork.conversation.archive.continueCommand -> cowork.events 'MessagePosted, ThreadStarted (continues thread-212)'
+      cowork.conversation.dispatcher.onPost -> cowork.conversation.mentionPolicy '@fixer'
+      cowork.conversation.mentionPolicy -> cowork.agents.tasks.giveWork 'Give work: fixer, for Sam'
+      cowork.agents.tasks.giveWork -> cowork.events 'TaskAccepted'
+      cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.pools.poolHub 'CreateSandbox from cowork/refund-webhook-retries-212'
+      harness -> cowork.tools.readChannel 'reads the archived thread it continues'
+    }
+
+    dynamic view findArchived {
+      title 'An archived thread is still found (proposed)'
+      description 'A month later an agent searches for duplicate refunds; the archived thread is a result like any other, marked archived.'
+      harness -> cowork.tools.searchTool 'cowork_search: duplicate refunds'
+      cowork.tools.searchTool -> cowork.conversation.search.searchQuery 'what this agent may see'
+      cowork.conversation.search.searchQuery -> cowork.conversation.search.searchIndex 'outcomes first; archived ones too'
+      harness -> cowork.tools.readChannel 'cowork_read_channel: thread 212, archived, read only'
+    }
+  }
+}
+
+views {
+  view threadArchiveParts of cowork.conversation {
+    title 'A thread’s end: the parts (proposed)'
+    description 'What archiving adds across Conversation, Sandboxing and Runners. Pick the diff and To-be to see it.'
+    include cowork.conversation.archive.*, cowork.conversation.threads.threadList, cowork.conversation.search.searchIndex, cowork.conversation.dispatcher.onPost,
+      cowork.web.conversationScreens, cowork.events, cowork.agents.tasks.taskStates, cowork.agents.tasks.takeReply,
+      cowork.sandboxing.sandboxes.stopOnDone, cowork.sandboxing.sandboxes.retireArchived, cowork.sandboxing.sandboxes.lifecycle,
+      cowork.runners.endSessions, cowork.runners.runnerHub, cowork.runners.adapter.endThread, cowork.runners.runner.sessions
+  }
+}

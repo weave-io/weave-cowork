@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork proposals: a thread's life cycle</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+/* CoWork's tokens (web/src/assets/main.css, docs/design-system.md) */
+:root {
+  --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --error: #ef4444; --error-text: #EF5E5F;
+  --hover: rgba(255,255,255,.045); --active: rgba(255,255,255,.08);
+  --scrim: rgba(0,0,0,.6);
+  --radius-card: 10px; --radius-btn: 8px; --radius-composer: 14px; --radius-panel: 12px;
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --rosa: #d9541e; --sam: #c42b6e; --alex: #0f9b8e; --ag-fixer: #b45309; --ag-researcher: #7c3aed;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --main-bg: #F3F2EF; --panel-bg: #FFFFFF; --card-bg: #FFFFFF;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --error: #dc2626; --error-text: #B92323;
+  --hover: rgba(26,25,24,.045); --active: rgba(26,25,24,.075);
+  --scrim: rgba(26,25,24,.35);
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+code { background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 14px; height: 14px; }
+a { color: var(--accent-text); }
+
+/* ---------- the walk-through around the mockup (not part of the app) ---------- */
+.bar { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1480px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; flex-wrap: wrap; }
+.seg button { border: 0; background: none; padding: 3px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--active); color: var(--text); font-weight: 500; }
+.seg button .rec { font-size: 10.5px; color: var(--running-text); margin-left: 4px; font-weight: 600; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 14px 20px 60px; }
+.lede { color: var(--muted); max-width: 900px; margin: 0 0 10px; font-size: 14px; }
+.lede b { color: var(--text); font-weight: 600; }
+.plead { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin: 12px 0 8px; }
+.plead h2 { margin: 0; font-size: 17px; }
+.plead p { margin: 0; color: var(--muted); font-size: 13.5px; flex-basis: 100%; max-width: 900px; }
+.stepper { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.stepper button { border: 0; background: none; border-radius: 999px; padding: 3px 10px 3px 4px; font-size: 12.5px; color: var(--muted); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.stepper button b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--active); font-size: 11px; font-weight: 600; }
+.stepper button:hover { color: var(--text); background: var(--hover); }
+.stepper button[aria-current="step"] { color: var(--text); background: var(--accent-dim); }
+.stepper button[aria-current="step"] b { background: var(--accent); color: #fff; }
+.caption { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; margin: 0 0 10px; padding: 9px 12px; border-radius: var(--radius-card); background: var(--panel-bg); border: 1px solid var(--border); font-size: 13.5px; }
+.caption .n { font-weight: 600; white-space: nowrap; }
+.caption .tx { color: var(--faint); flex: 1; min-width: 0; }
+.caption .tx b { color: var(--text); font-weight: 600; }
+.caption .navb { display: flex; gap: 6px; flex: none; }
+.pbtn { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 3px 12px; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.pbtn:hover { background: var(--hover); }
+.pbtn:disabled { opacity: .4; cursor: default; }
+
+/* ---------- the app ---------- */
+.stage { container-type: inline-size; margin: 0 auto; }
+.stage.phone { width: 391px; max-width: 100%; }
+.app { height: 700px; display: grid; grid-template-columns: 56px 250px minmax(0,1fr) 420px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--main-bg); position: relative; }
+.rail { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; }
+.rail .logo { width: 26px; height: 26px; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 13px; margin-bottom: 8px; }
+.rail button { width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.rail button.on { background: var(--active); color: var(--text); }
+.side { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ws { padding: 12px 14px 10px 10px; font-weight: 600; font-size: 14px; }
+.nav { flex: 1; overflow: auto; padding: 0 8px 8px 0; }
+.row { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border-radius: 8px; font-size: 13px; color: var(--faint); white-space: nowrap; min-width: 0; border: 0; background: none; width: 100%; text-align: left; }
+.row.open { background: var(--active); color: var(--text); }
+.row .ico { color: var(--muted); display: grid; place-items: center; width: 16px; flex: none; }
+.row .name { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.row .sub { font-size: 11.5px; color: var(--muted); }
+.row.dim { color: var(--muted); }
+.group { display: flex; align-items: center; gap: 6px; padding: 14px 8px 4px 8px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.threads { position: relative; margin-left: 14px; }
+.threads::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 4px; border-left: 1px solid var(--border); }
+.threads .row { margin-left: 10px; width: calc(100% - 10px); }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.dot.working { background: var(--running); } .dot.waiting { background: var(--idle); } .dot.done { background: var(--complete); } .dot.closed { background: transparent; border: 1.5px solid var(--muted); } .dot.none { background: transparent; }
+.flash { animation: flash 1.4s ease-out 1; }
+@keyframes flash { 0% { background: var(--accent-dim); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .flash, .spin, .pulse { animation: none !important; } }
+
+.av { width: 32px; height: 32px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; }
+.av.sm { width: 22px; height: 22px; font-size: 9.5px; }
+.av.agent { border-radius: 8px; } .av.sm.agent { border-radius: 6px; }
+
+.main, .thr { background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.hdr { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--border); min-width: 0; }
+.hdr .t { font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.hdr .topic { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.feed { flex: 1; overflow: auto; padding: 10px 0; min-height: 0; }
+.post { display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 12px; padding: 6px 16px; }
+.post .who { display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap; font-weight: 600; font-size: 13.5px; }
+.post .who .tm { color: var(--muted); font-size: 12px; font-weight: 400; }
+.post .who .ag { font-size: 10.5px; font-weight: 600; color: var(--muted); border: 1px solid var(--border-strong); border-radius: 4px; padding: 0 4px; }
+.post .body { overflow-wrap: anywhere; font-size: 13.5px; }
+.post .body p { margin: 1px 0; }
+.mention { color: var(--accent-text); background: var(--accent-dim); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.tpill { margin-top: 6px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px 4px 6px; font-size: 12.5px; color: var(--muted); background: var(--card-bg); max-width: 100%; flex-wrap: wrap; }
+.tpill b { color: var(--accent-text); font-weight: 600; }
+.state { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.state.working { color: var(--running-text); background: color-mix(in srgb, var(--running) 12%, transparent); }
+.state.done { color: var(--complete-text); background: color-mix(in srgb, var(--complete) 12%, transparent); }
+.state.closed { color: var(--muted); background: var(--active); }
+.state.waiting { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 12%, transparent); }
+
+.thead { flex: none; padding: 12px 16px 10px; border-bottom: 1px solid var(--border); }
+.thead .top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.thead .top h3 { margin: 0; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.thead .top .sp { flex: 1; }
+.thead .top .x { border: 0; background: none; color: var(--muted); display: grid; padding: 2px; }
+.sess { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; color: var(--muted); }
+.sess b { color: var(--text); font-weight: 600; }
+.sess .br { font-family: var(--mono); font-size: 11.5px; background: var(--accent-dim); color: var(--accent-text); border-radius: 4px; padding: 0 5px; overflow-wrap: anywhere; }
+.divider { margin: 8px 14px; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+.divider::before, .divider::after { content: ""; height: 1px; flex: 1; background: var(--border); }
+.tool { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 5px 10px; font-family: var(--mono); font-size: 12px; margin: 4px 16px 4px 60px; min-width: 0; background: var(--card-bg); }
+.tool .k { color: var(--muted); }
+.tool .d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.ok { color: var(--running-text); } .bad { color: var(--error-text); } .wait { color: var(--idle-text); }
+.spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin 1s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.sysline { margin: 6px 16px 6px 60px; display: flex; gap: 7px; align-items: flex-start; font-size: 12.5px; color: var(--muted); }
+.sysline svg { margin-top: 2px; }
+.sysline.new { color: var(--text); }
+.sysline.new svg { color: var(--accent-text); }
+.outcome { margin: 6px 16px 6px 60px; border: 1px solid color-mix(in srgb, var(--complete) 40%, var(--border)); border-radius: var(--radius-card); background: var(--card-bg); padding: 10px 12px; font-size: 13px; }
+.outcome .h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.outcome .h b { font-weight: 600; }
+.outcome p { margin: 5px 0 0; color: var(--muted); font-size: 12.5px; }
+.outcome.reopened { border-color: var(--border); opacity: .8; }
+.banner { flex: none; margin: 0 12px 8px; border: 1px solid var(--border); border-radius: var(--radius-card); padding: 9px 12px; font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--card-bg); }
+.banner .tx { flex: 1; min-width: 200px; color: var(--faint); }
+.banner .tx b { color: var(--text); font-weight: 600; }
+.banner.done { border-color: color-mix(in srgb, var(--complete) 35%, var(--border)); }
+.btn { border: 1px solid var(--border-strong); background: var(--card-bg); border-radius: var(--radius-btn); padding: 5px 11px; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.danger { color: var(--error-text); }
+.btn.sm { padding: 3px 9px; font-size: 12.5px; }
+.btn.hot { box-shadow: 0 0 0 3px var(--accent-dim); }
+.composer { flex: none; margin: 0 12px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-composer); padding: 10px 12px; font-size: 13.5px; color: var(--muted); background: var(--card-bg); min-height: 64px; }
+.composer.typed { color: var(--text); }
+.composer.shut { border-style: dashed; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: var(--faint); }
+.composer.shut .tx { flex: 1; min-width: 180px; }
+
+.scrim { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: start center; padding: 60px 16px; overflow: auto; z-index: 5; }
+.dialog { width: min(480px, 100%); background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--menu-shadow); }
+.dialog .dh { padding: 16px 20px 10px; }
+.dialog .dh h3 { margin: 0; font-size: 15px; }
+.dialog .dh p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.dialog ul { margin: 4px 0 0; padding: 0 20px 6px 38px; font-size: 13px; }
+.dialog li { margin: 5px 0; }
+.dialog .df { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.settings { padding: 18px 20px; display: grid; gap: 14px; max-width: 640px; }
+.settings h4 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .05em; color: var(--muted); text-transform: uppercase; }
+.settings .f { display: grid; gap: 5px; }
+.settings .f label { font-size: 13px; font-weight: 500; }
+.settings .f .help { font-size: 12.5px; color: var(--muted); }
+.select { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.select span { border: 1px solid var(--border-strong); border-radius: 8px; padding: 3px 10px; font-size: 12.5px; color: var(--muted); }
+.select span.on { border-color: var(--accent); color: var(--text); background: var(--accent-dim); }
+
+.hits { display: grid; gap: 8px; padding: 6px 16px 4px; max-width: 860px; }
+.hit { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); padding: 9px 12px; }
+.hit .hh { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13.5px; }
+.hit .hh .sub { font-size: 12px; color: var(--muted); }
+.hit p { margin: 4px 0 0; font-size: 12.5px; color: var(--faint); }
+/* the pool strip (outside the app: what pool-01 holds at this step) */
+.pool { margin: 10px auto 0; border: 1px dashed var(--border-strong); border-radius: var(--radius-card); padding: 10px 12px; display: grid; gap: 8px; font-size: 12.5px; }
+.pool .l { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; color: var(--muted); }
+.pool .l b { color: var(--text); font-weight: 600; }
+.slots { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; }
+.slot { border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; min-width: 0; background: var(--panel-bg); }
+.slot .k { font-size: 11px; color: var(--muted); }
+.slot .v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slot.free { border-style: dashed; color: var(--muted); background: none; }
+.slot.ours { border-color: var(--accent); }
+.vols { display: flex; flex-wrap: wrap; gap: 6px; }
+.vol { border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px; font-size: 12px; color: var(--muted); }
+.vol.ours { border-color: var(--accent); color: var(--text); }
+.vol.gone { text-decoration: line-through; opacity: .6; }
+
+/* phone and narrow: the app's own one-column layout, the thread full width */
+@container (max-width: 1100px) { .app { grid-template-columns: 56px minmax(0,1fr) 400px; } .side { display: none; } }
+@container (max-width: 760px) {
+  .app { grid-template-columns: minmax(0,1fr); height: 680px; }
+  .rail, .side, .main { display: none; }
+  .main.settings-main { display: flex; grid-column: auto !important; border-left: 0; }
+  .thr { border-left: 0; }
+  .tool, .sysline, .outcome { margin-left: 16px; }
+  .slots { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+
+/* ---------- the write-up below ---------- */
+.doc { max-width: 980px; margin: 36px auto 0; }
+.doc h2 { font-size: 18px; margin: 34px 0 8px; }
+.doc h3 { font-size: 15px; margin: 22px 0 6px; }
+.doc p, .doc li { color: var(--faint); font-size: 14px; }
+.doc p b, .doc li b { color: var(--text); font-weight: 600; }
+.doc ul { padding-left: 20px; }
+.doc li { margin: 4px 0; }
+.tbl { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-card); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; min-width: 720px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+th { font-weight: 600; color: var(--muted); font-size: 12px; background: var(--panel-bg); }
+td:first-child { color: var(--muted); width: 170px; }
+tr:last-child td { border-bottom: 0; }
+.rec-col { background: color-mix(in srgb, var(--running) 5%, transparent); }
+.em { display: grid; gap: 6px; }
+.em .ln { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; }
+.chip { border-radius: 6px; padding: 2px 8px; font-size: 12px; border: 1px solid; white-space: nowrap; }
+.chip.cmd { color: #60a5fa; border-color: color-mix(in srgb, #3b82f6 45%, transparent); background: color-mix(in srgb, #3b82f6 10%, transparent); }
+.chip.ev { color: #fb923c; border-color: color-mix(in srgb, #f97316 45%, transparent); background: color-mix(in srgb, #f97316 10%, transparent); }
+.chip.view { color: #4ade80; border-color: color-mix(in srgb, #22c55e 45%, transparent); background: color-mix(in srgb, #22c55e 10%, transparent); }
+.chip.auto { color: #c084fc; border-color: color-mix(in srgb, #a855f7 45%, transparent); background: color-mix(in srgb, #a855f7 10%, transparent); }
+:root[data-theme="light"] .chip.cmd { color: #1d4ed8; } :root[data-theme="light"] .chip.ev { color: #c2410c; }
+:root[data-theme="light"] .chip.view { color: #15803d; } :root[data-theme="light"] .chip.auto { color: #7e22ce; }
+.em .ar { color: var(--muted); }
+.em .built { font-size: 11px; color: var(--muted); }
+.tension { border-left: 3px solid var(--idle); padding: 6px 12px; background: color-mix(in srgb, var(--idle) 7%, transparent); border-radius: 0 8px 8px 0; font-size: 13.5px; color: var(--faint); }
+.dec { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 12px 14px; margin: 10px 0; background: var(--panel-bg); }
+.dec h3 { margin: 0 0 6px; }
+.dec ol { margin: 6px 0 0; padding-left: 20px; }
+.dec li { margin: 4px 0; }
+.dec .r { margin: 8px 0 0; font-size: 13.5px; color: var(--running-text); }
+.dec .r b { color: var(--running-text); }
+@media (max-width: 760px) { .wrap { padding: 12px 16px 48px; } .caption { flex-wrap: wrap; } .bar { position: static; } .bar .in { padding: 10px 16px; } }
+</style>
+</head>
+<body>
+<div class="bar"><div class="in">
+  <h1>A thread's life cycle: proposals</h1>
+  <div class="seg" id="prop" aria-label="Proposal"></div>
+  <div class="seg" aria-label="Width"><button data-w="desk" aria-pressed="true">Desktop</button><button data-w="phone" aria-pressed="false">Phone</button></div>
+  <div class="seg" aria-label="Theme"><button data-theme-btn="dark" aria-pressed="true">Dark</button><button data-theme-btn="light" aria-pressed="false">Light</button></div>
+</div></div>
+
+<div class="wrap">
+  <p class="lede">Today a thread is <b>done</b> when an agent resolves it or someone gives the agent’s answer a ✅, but nothing ever <b>ends</b> a thread.
+    Any new message brings the agent back, a done thread’s sandbox keeps running until it has been idle for 15 minutes, and a thread nobody resolves
+    keeps its sandbox’s volume forever. Here are three ways to give a thread an end. In all of them the end is <b>archived</b>: the thread leaves the list and frees its sandbox, and <b>its history stays</b>, for search, people and the librarian. They’re shown on the same thread: Rosa asks <b>@fixer</b> (a team agent) to fix
+    a refund bug in <b>#checkout-app</b>. The strip under the app shows what <b>pool-01</b> holds at each step.</p>
+
+  <div class="plead"><h2 id="ptitle"></h2><span id="ptag"></span><p id="plede"></p></div>
+  <div class="stepper" id="stepper"></div>
+  <div class="caption"><span class="n" id="cn"></span><span class="tx" id="ctx"></span>
+    <span class="navb"><button class="pbtn" id="back">Back</button><button class="pbtn" id="next">Next</button></span></div>
+
+  <div class="stage" id="stage">
+    <div class="app" id="app"></div>
+    <div class="pool" id="pool"></div>
+  </div>
+
+  <div class="doc">
+    <h2>What happens today</h2>
+    <p>Taken from the code on <code>main</code> (16 December 2026):</p>
+    <ul>
+      <li><b>Done means resolved.</b> An agent calls <code>cowork_resolve_thread</code> with an outcome (<code>src/CoWork.Server/Mcp.cs</code>), or whoever answers for the agent, or whoever started the thread, gives the agent’s post a ✅ (<code>Signals.cs</code>). The outcome card shows on the post and in search. Taking the ✅ away undoes it.</li>
+      <li><b>Done is never final.</b> Any new message or reply the agent takes opens the thread again (<code>Sandboxes.cs</code>, in the projection for <code>MessageDelivered</code> and <code>TaskTookReply</code>). Agents can always react.</li>
+      <li><b>Tasks and access end on resolve.</b> Each agent’s task goes to <i>done</i> (<code>Tasks/TaskStates.cs</code>), and its access to outside tools ends (<code>Connections/TaskAccess.cs</code>).</li>
+      <li><b>Resolving doesn’t stop the sandbox.</b> It keeps its slot on the pool until it has been idle for 15 minutes (<code>SandboxReaper</code>, Settings › Where agents run › Sandboxes). Then the container stops, the slot is free and the volume stays.</li>
+      <li><b>A done thread’s volume goes after 7 days.</b> The pool deletes it, and the branch with it unless the branch has changes (<code>Sandboxes.Retire</code>). A later message starts afresh from the branch.</li>
+      <li><b>A thread nobody resolves keeps its volume forever.</b> Retire only looks at done threads.</li>
+      <li><b>Personal agents: nothing happens.</b> The owner’s runner keeps one harness per agent and project running, and the thread’s harness session and worktree stay on the owner’s machine (<code>src/CoWork.Runner/Acp/AcpAdapter.cs</code>, <code>Workspaces.cs</code>).</li>
+      <li><b>No thread ever leaves the list.</b> There is no archived state.</li>
+    </ul>
+    <p><b>About “releasing the sandbox back into the pool”:</b> sandboxes aren’t reused between threads. Each one holds its thread’s workspace and thread token. Releasing has two parts: the <b>slot</b> (memory and CPU) comes back when the container stops, which today waits 15 minutes after the last turn, and the <b>disk</b> comes back when the volume is deleted, which today waits 7 days after done and never happens for a thread nobody resolves.</p>
+
+    <h2 id="keeps">What an archived thread keeps, in every proposal</h2>
+    <p>Settled with you (16 December 2026): a thread’s end is <b>archived</b>. Archiving hides a thread; it never deletes what was said. What it frees is what the thread held while it could still work.</p>
+    <div class="tbl"><table>
+      <thead><tr><th></th><th>Kept</th><th>Freed</th></tr></thead>
+      <tbody>
+        <tr><td>History</td><td>Every post, reply, tool call, ask and outcome: its events, as they are, in the event store. Nothing is rewritten or redacted by archiving.</td><td>Nothing</td></tr>
+        <tr><td>Finding it</td><td>It stays in search (marked archived), opens read only from the channel’s <b>Archived</b> list or a link, and keeps who may see it.</td><td>Its place in the channel’s thread list</td></tr>
+        <tr><td>Agents and the librarian</td><td>Agents read it with <code>cowork_search</code> and <code>cowork_read_channel</code> as before. The librarian (the <i>Library catalogue</i> idea, PR #225) files its card when it’s resolved, and an archived thread nobody resolved joins its filing queue when it’s archived, so the catalogue never misses one.</td><td>The agents’ place in the thread: they leave, and their tasks are over</td></tr>
+        <tr><td>Where the work ran</td><td>The branch, when it has changes</td><td>The sandbox’s slot and volume on the pool; a personal agent’s harness session and worktree on its owner’s machine</td></tr>
+      </tbody>
+    </table></div>
+    <h3>Cold storage, later</h3>
+    <p>Because an archived thread <b>never changes again</b>, it can later move out of the server’s working database without anyone noticing: its rows in the views that screens read (<code>posts</code>, <code>threads</code>) can be dropped and rebuilt from its events when someone opens it, and its events can move to a cheaper store (a file per thread, object storage) behind the event store. Search keeps a small entry pointing at it. Not in the first version. That is why B lets nobody post in an archived thread (decision 6): a thread that comes back to life can’t be put in cold storage safely.</p>
+
+    <h2>The three proposals side by side</h2>
+    <div class="tbl"><table>
+      <thead><tr><th></th><th>A · Done frees the slot</th><th class="rec-col">B · Done, then archived (recommended)</th><th>C · Quiet threads archive themselves</th></tr></thead>
+      <tbody>
+        <tr><td>Who says it’s done</td><td>The agent or a ✅, as today</td><td class="rec-col">The agent or a ✅, as today</td><td>Nobody needs to. Time does.</td></tr>
+        <tr><td>Who archives it</td><td>Nobody: A has no archive</td><td class="rec-col">Whoever started it, whoever answers for its agents, or a lead (<b>Archive</b>). Otherwise 7 days after done, or 30 days quiet if never done.</td><td>CoWork, after a quiet time set per channel (7 days here)</td></tr>
+        <tr><td>When it’s resolved</td><td colspan="3">The sandbox stops at once and its slot is free (in all three). Its volume stays, so a follow-up resumes where it left off.</td></tr>
+        <tr><td>On archive</td><td>No archive. The volume is deleted after 7 days; the thread stays done and in the list</td><td class="rec-col">Agents leave, harness sessions end, the volume goes (the branch is kept if it has changes). The thread leaves the list for <b>Archived</b>, read only.</td><td>The same as B, but done or not</td></tr>
+        <tr><td>A message later</td><td>Reopens it; after 7 days a new sandbox from the branch</td><td class="rec-col">Can’t be posted. <b>Continue in a new thread</b> starts one that links back, with the outcome quoted.</td><td>Brings it back, with a new sandbox from the branch</td></tr>
+        <tr><td>History, search, the librarian</td><td colspan="3">Kept, in all three (above)</td></tr>
+        <tr><td>Cold storage later</td><td>No: threads never settle</td><td class="rec-col">Yes: archived threads never change</td><td>Harder: any archived thread may come back</td></tr>
+        <tr><td>Personal agents</td><td>Unchanged</td><td class="rec-col">The owner’s runner ends the harness session and removes the worktree (the branch stays)</td><td>The same as B</td></tr>
+        <tr><td>Threads nobody resolves</td><td>Kept forever, as today</td><td class="rec-col">Archived after 30 days quiet</td><td>Archived like any other</td></tr>
+        <tr><td>What it changes</td><td>One automation on resolve</td><td class="rec-col">A command and event, three automations, a runner message, the thread list, the composer</td><td>Two automations, a channel setting, the thread list, a runner message</td></tr>
+        <tr><td>What it costs people</td><td>Nothing new to learn; the list keeps growing</td><td class="rec-col">One new button and a firm end; a late question becomes a new thread</td><td>Nothing to decide, but unfinished threads leave the list, and the agent has forgotten when one comes back</td></tr>
+      </tbody>
+    </table></div>
+
+    <h2>As event models</h2>
+    <p>Commands <span class="chip cmd">blue</span>, events <span class="chip ev">orange</span>, views <span class="chip view">green</span>, automations <span class="chip auto">purple</span>. “Built” marks what exists today.</p>
+    <h3>All three: resolving frees the slot</h3>
+    <div class="em">
+      <div class="ln"><span class="chip cmd">Resolve thread</span><span class="ar">→</span><span class="chip ev">ThreadResolved</span><span class="built">built</span></div>
+      <div class="ln"><span class="chip view">Done threads with a running sandbox</span><span class="ar">→</span><span class="chip auto">Stop a done thread’s sandbox</span><span class="ar">→</span><span class="chip cmd">Suspend sandbox (reason: done)</span><span class="ar">→</span><span class="chip ev">SandboxSuspending</span><span class="ar">→</span><span class="chip ev">SandboxSuspended</span><span class="built">events built; the automation is new</span></div>
+    </div>
+    <h3>B: done, then archived</h3>
+    <div class="em">
+      <div class="ln"><span class="chip cmd">Archive thread</span><span class="ar">→</span><span class="chip ev">ThreadArchived</span><span class="built">new; says who, and why: a person, done 7 days, quiet 30 days</span></div>
+      <div class="ln"><span class="chip view">Done threads by when they were resolved</span><span class="ar">→</span><span class="chip auto">Archive threads done 7 days ago</span><span class="ar">→</span><span class="chip cmd">Archive thread</span></div>
+      <div class="ln"><span class="chip view">Open threads by their last post</span><span class="ar">→</span><span class="chip auto">Archive quiet threads</span><span class="ar">→</span><span class="chip cmd">Archive thread</span></div>
+      <div class="ln"><span class="chip view">Archived threads with a volume</span><span class="ar">→</span><span class="chip auto">Retire an archived thread’s sandbox</span><span class="ar">→</span><span class="chip cmd">Delete sandbox</span><span class="ar">→</span><span class="chip ev">SandboxDeleteRequested</span><span class="ar">→</span><span class="chip ev">SandboxDeleted / SandboxKept</span><span class="built">events built; replaces today’s 7-day retention</span></div>
+      <div class="ln"><span class="chip view">Archived threads with a personal agent</span><span class="ar">→</span><span class="chip auto">End harness sessions</span><span class="ar">→</span><span class="chip cmd">End thread (runner)</span><span class="ar">→</span><span class="chip ev">HarnessSessionEnded</span><span class="built">new message in CoWork.Contracts</span></div>
+      <div class="ln"><span class="chip cmd">Continue in a new thread</span><span class="ar">→</span><span class="chip ev">MessagePosted</span><span class="ar">+</span><span class="chip ev">ThreadStarted (continues: thread-212)</span></div>
+      <div class="ln"><span class="chip view">Thread list</span><span class="chip view">Task states</span><span class="built">read ThreadArchived: the thread moves to Archived; its tasks are over</span></div>
+      <div class="ln"><span class="chip view">Search index</span><span class="chip view">Library catalogue’s filing queue</span><span class="built">read ThreadArchived only to mark the thread archived (search) or to queue it if it was never resolved (the catalogue); nothing leaves them</span></div>
+      <div class="ln"><span class="chip view">Archived threads by age</span><span class="ar">→</span><span class="chip auto">Move to cold storage</span><span class="ar">→</span><span class="chip cmd">Move thread to cold storage</span><span class="ar">→</span><span class="chip ev">ThreadMovedToColdStorage</span><span class="built">later, not in the first version</span></div>
+    </div>
+    <h3>C: quiet threads archive themselves</h3>
+    <div class="em">
+      <div class="ln"><span class="chip view">Threads by their last post, per channel</span><span class="ar">→</span><span class="chip auto">Archive quiet threads</span><span class="ar">→</span><span class="chip cmd">Archive thread</span><span class="ar">→</span><span class="chip ev">ThreadArchived</span></div>
+      <div class="ln"><span class="chip cmd">Post a reply</span><span class="ar">→</span><span class="chip ev">MessagePosted</span><span class="ar">+</span><span class="chip ev">ThreadUnarchived</span></div>
+      <div class="ln"><span class="chip view">Archived threads with a volume</span><span class="ar">→</span><span class="chip auto">Retire an archived thread’s sandbox</span><span class="ar">→</span><span class="chip cmd">Delete sandbox</span></div>
+      <div class="ln"><span class="chip view">Search index</span><span class="chip view">Library catalogue’s filing queue</span><span class="built">as in B</span></div>
+    </div>
+    <h3>A tension in what’s built</h3>
+    <p class="tension">A done thread opens again inside a <b>projection</b>: the projection for <code>MessageDelivered</code> and <code>TaskTookReply</code> clears <code>resolved_post</code> with no <code>ThreadReopened</code> event. So “reopened” isn’t a fact anyone can read back from the thread’s stream. Whichever proposal you pick, I’d move it into the decision that takes the reply, which records <code>ThreadReopened</code> (B also refuses the reply when the thread is archived). If a proposal is agreed, it gets a planned change in <code>docs/architecture/model/proposals/</code> and a board in <code>docs/architecture/event-model/</code> before it’s built.</p>
+
+    <h2 id="decisions">Decisions</h2>
+    <div class="dec"><h3>Agreed on 16 December 2026: proposal B, with every recommendation below</h3>
+      <p class="r" style="color:var(--faint)">The planned change is <code>docs/architecture/model/proposals/thread-archive.c4</code> and its board <code>docs/architecture/event-model/thread-archive.html</code>.</p></div>
+    <div class="dec"><h3>Decided: the word is <b>archived</b></h3>
+      <p class="r" style="color:var(--faint)">You, 16 December 2026: an archived thread is hidden, not deleted. Its history stays for search, people and the librarian, and it can move to cold storage later.</p></div>
+    <div class="dec"><h3>1. Which shape</h3>
+      <ol><li><b>A · Done frees the slot.</b> Smallest: one automation. Pools get their slots back 15 minutes sooner, but nothing is ever archived.</li>
+        <li><b>B · Done, then archived.</b> A firm end that people can see and choose, with timers as a backstop. The most work: a new state across Conversation, Sandboxing and Runners.</li>
+        <li><b>C · Quiet threads archive themselves.</b> Like Discord: no buttons, but unfinished threads leave the list, and an agent’s memory of one goes with its volume.</li></ol>
+      <p class="r"><b>Recommended: B.</b> It answers “who decides” (people archive, the agent only says done), it frees everything (slot, disk, the owner’s machine), and archived threads never change, which is what makes cold storage possible later.</p></div>
+    <div class="dec"><h3>2. Should resolving stop the sandbox at once?</h3>
+      <ol><li><b>Yes, at once.</b> A follow-up within minutes waits about 4 seconds for the sandbox to resume.</li>
+        <li><b>No, keep the 15-minute idle stop.</b> Quick follow-ups are instant; the slot stays busy.</li></ol>
+      <p class="r"><b>Recommended: yes.</b> Done is the clearest signal there is that the slot isn’t needed.</p></div>
+    <div class="dec"><h3>3. Who may archive a thread (B)</h3>
+      <ol><li><b>Whoever started it, whoever answers for its agents, and the project’s leads.</b> The same people who may resolve it with a ✅, plus leads.</li>
+        <li><b>Anyone who may post in the channel.</b></li>
+        <li><b>Leads only.</b></li></ol>
+      <p class="r"><b>Recommended: 1.</b> Agents never archive. They can resolve, and a person or the timer archives.</p></div>
+    <div class="dec"><h3>4. When a done thread archives by itself (B)</h3>
+      <ol><li><b>7 days after done</b>, the setting that today keeps a done thread’s volume (one setting instead of two).</li>
+        <li><b>30 days after done.</b></li>
+        <li><b>Never</b>: only a person archives it.</li></ol>
+      <p class="r"><b>Recommended: 7 days</b>, changeable in Settings › Where agents run › Sandboxes, as today.</p></div>
+    <div class="dec"><h3>5. Threads nobody resolves</h3>
+      <ol><li><b>Archive after 30 days without a post</b>, unless a turn is running or an ask is waiting.</li>
+        <li><b>Leave them in the list forever</b>, as today.</li></ol>
+      <p class="r"><b>Recommended: 30 days.</b> Today their volumes are never freed, and the librarian never files them because nobody resolves them.</p></div>
+    <div class="dec"><h3>6. A message to an archived thread</h3>
+      <ol><li><b>Continue in a new thread</b>, which links back and quotes the outcome; the agent gets a new sandbox from the branch.</li>
+        <li><b>Unarchive it</b> with a new sandbox from the branch (as in C).</li></ol>
+      <p class="r"><b>Recommended: continue in a new thread.</b> One piece of work, one harness session (rule 2), and an archived thread never changes again, so it can go to cold storage safely.</p></div>
+    <div class="dec"><h3>7. A personal agent’s worktree when its thread is archived</h3>
+      <ol><li><b>Removed by the owner’s runner</b>, the branch kept if it has changes, as a sandbox’s volume is.</li>
+        <li><b>Kept</b> until the owner cleans up.</li></ol>
+      <p class="r"><b>Recommended: removed</b>, with the branch kept, so an archived thread costs the owner’s machine nothing.</p></div>
+  </div>
+</div>
+
+<script>
+const I = {
+  hash: '<path d="M5 9h14M5 15h14M10 3 8 21M16 3l-2 18"/>',
+  check: '<path d="m5 12 5 5L20 7"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  archive: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  branch: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-10 7"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/>',
+  home: '<path d="m3 11 9-8 9 8M5 9.5V20h14V9.5"/>',
+  inbox: '<path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  term: '<path d="m4 17 6-5-6-5M12 19h8"/>',
+  file: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+};
+const ic = (k, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
+const P = { rosa: ['Rosa', '--rosa'], sam: ['Sam', '--sam'], alex: ['Alex', '--alex'], fixer: ['fixer', '--ag-fixer', 1], researcher: ['researcher', '--ag-researcher', 1], librarian: ['librarian', '--ag-researcher', 1] };
+const av = (k, sm) => `<span class="av ${sm ? 'sm' : ''} ${P[k][2] ? 'agent' : ''}" style="background:var(${P[k][1]})">${P[k][0][0].toUpperCase()}</span>`;
+const post = (k, t, html, extra = '') => `<div class="post">${av(k)}<div><div class="who">${P[k][0]}${P[k][2] ? '<span class="ag">AGENT</span>' : ''}<span class="tm">${t}</span></div><div class="body">${html}</div>${extra}</div></div>`;
+const tool = (k, d, st) => `<div class="tool">${ic(k === 'read' ? 'file' : 'term', 'sm')}<span class="k">${k}</span><span class="d">${d}</span>${st === 'ok' ? ic('check', 'sm ok') : '<span class="spin" aria-label="Running"></span>'}</div>`;
+const sys = (icon, html, fresh) => `<div class="sysline ${fresh ? 'new' : ''}">${ic(icon, 'sm')}<span>${html}</span></div>`;
+const divider = t => `<div class="divider">${t}</div>`;
+const BR = 'cowork/refund-webhook-retries-212';
+const ROSA = '<p><span class="mention">@fixer</span> refunds over €500 go out twice when the payment provider retries the webhook. Can you find out why and fix it?</p>';
+const FOUND = '<p>Found it: the retry arrives before the first refund is stored, so the idempotency check misses it. I moved the check into the same transaction and added a test that sends the webhook twice. Pushed to the branch.</p>';
+const SAM_Q = '<p>Does this cover partial refunds too? Those go through <code>refunds/partial.ts</code>.</p>';
+const outcome = (state = 'done', extra = '') => `<div class="outcome ${state === 'reopened' ? 'reopened' : ''}"><div class="h">${ic('check', 'ok')}<b>Refunds go out once when the webhook retries</b><span class="state ${state === 'reopened' ? 'waiting' : 'done'}">${state === 'reopened' ? 'reopened' : 'done'}</span></div><p>Resolved by fixer · 10:41 AM · branch <code>${BR}</code>, 2 commits${extra}</p></div>`;
+const working = () => post('rosa', '10:12 AM', ROSA) + divider('fixer took this') + sys('box', 'fixer’s sandbox started on pool-01 from <code>cowork-sandbox-opencode:2.4.1</code>')
+  + post('fixer', '10:13 AM', '<p>Looking at the webhook handler and its tests.</p>') + tool('read', 'src/webhooks/refunds.ts', 'ok');
+const resolved = () => working() + tool('bash', 'bun test webhooks/refunds', 'ok') + post('fixer', '10:41 AM', FOUND);
+const STOP_NOW = sys('stop', '<b>fixer’s sandbox stopped: the thread is done.</b> Its slot on pool-01 is free; its workspace stays, so a follow-up picks up where it left off.', 1);
+const SAM_FOLLOWUP = post('sam', 'Thu 9:05 AM', SAM_Q);
+
+/* pool-01 at a step: who holds each of its 4 slots, and which volumes it keeps */
+const pool = (slots, vols, note = '') => ({ slots, vols, note });
+const S_WORK = ['ours', 'Flaky checkout e2e on Safari', 'Weekly signup report', null];
+const S_FREE = [null, 'Flaky checkout e2e on Safari', 'Weekly signup report', null];
+const V = (ours, receipts = 'keep') => [['Refund webhook retries twice', ours], ['Flaky checkout e2e on Safari', 'keep'], ['Weekly signup report', 'keep'], ['Upgrade the payments SDK', 'keep'], ['Why are receipts in UTC?', receipts]];
+
+/* the sidebar's threads under #checkout-app at a step */
+const T_OURS = 'Refund webhook retries twice';
+const sideRows = (ours, opts = {}) => {
+  const rows = [];
+  if (ours && !opts.oursFolded) rows.push([T_OURS, ours, true]);
+  rows.push(['Flaky checkout e2e on Safari', 'working']);
+  rows.push(['Upgrade the payments SDK', 'done']);
+  if (!opts.receiptsFolded) rows.push(['Why are receipts in UTC?', 'none', false, '12 days']);
+  return { rows, folded: opts.folded || null };
+};
+
+const PROPS = {
+  A: {
+    name: 'A · Done frees the slot', tag: '',
+    lede: 'The smallest change: when a thread is resolved, its sandbox stops at once instead of 15 minutes later. Nothing else changes. A done thread still reopens on any message, forever.',
+    steps: [
+      { t: 'fixer works', cap: '<b>Rosa mentions @fixer.</b> fixer takes the work, and a sandbox starts on pool-01: one of its 4 slots. The same in every proposal, and today.',
+        pill: ['working', 'working'], feed: () => working() + tool('bash', 'bun test webhooks/refunds', 'run'), side: sideRows('working'), pool: pool(S_WORK, V('keep')) },
+      { t: 'Resolved: the slot comes back', cap: '<b>fixer resolves the thread</b> with <code>cowork_resolve_thread</code>. <b>New:</b> its sandbox stops at once, so pool-01 has a slot back now, not 15 minutes later. The volume stays.',
+        pill: ['done', 'done'], feed: () => resolved() + outcome() + STOP_NOW, side: sideRows('done'), pool: pool(S_FREE, V('keep')) },
+      { t: 'A follow-up reopens it', cap: '<b>Two days later Sam asks a follow-up.</b> As today, the reply reopens the thread. The sandbox resumes on its volume in about 4 seconds, and fixer remembers the work.',
+        pill: ['working', 'working'], feed: () => resolved() + outcome('reopened') + sys('stop', 'fixer’s sandbox stopped: the thread is done.') + SAM_FOLLOWUP + sys('box', '<b>fixer’s sandbox resumed on pool-01</b> with its workspace and harness session (3.8 s)', 1) + tool('read', 'src/refunds/partial.ts', 'run'),
+        side: sideRows('working'), pool: pool(S_WORK, V('keep')) },
+      { t: '7 days later', cap: '<b>The thread has been done for 7 days.</b> As today, the pool deletes the volume. The branch has changes, so it stays. The thread is still in the list, done, and still takes replies.',
+        pill: ['done', 'done'], feed: () => resolved() + outcome('done', ' · kept: it has changes') + sys('stop', 'fixer’s sandbox stopped: the thread is done.') + sys('trash', '<b>fixer’s workspace was deleted after 7 days.</b> The branch is kept: it has changes.', 1),
+        side: sideRows('done'), pool: pool(S_FREE, V('gone')) },
+      { t: 'Weeks later', cap: '<b>Three weeks later Sam replies again.</b> The thread reopens and fixer starts afresh from the branch. It reads the thread with its tools but doesn’t remember working on it. <b>What A leaves open:</b> nothing ever ends, and “Why are receipts in UTC?”, never resolved, keeps its volume forever.',
+        pill: ['working', 'working'], feed: () => resolved() + outcome('reopened') + sys('trash', 'fixer’s workspace was deleted after 7 days. The branch is kept: it has changes.') + post('sam', 'Jan 8, 2:30 PM', '<p>We’re seeing it again for refunds in GBP. Same cause?</p>') + sys('box', '<b>fixer started afresh on pool-01</b> from <code>' + BR + '</code>. It can read this thread but won’t remember working on it.', 1),
+        side: sideRows('working'), pool: pool(S_WORK, V('keep')) },
+    ],
+  },
+  B: {
+    name: 'B · Done, then archived', tag: '<span class="state working">recommended</span>',
+    lede: 'Adds an end. Done still means “the agent thinks it’s finished” and can reopen. Archived means the work is over: the thread leaves the list, its agents leave it and everything it held on a pool or a machine is freed, but its whole history stays, for search, for people and for the librarian. People archive a thread, or a timer does: 7 days after done, or 30 days quiet for a thread nobody resolved.',
+    steps: [
+      { t: 'fixer works', cap: '<b>Rosa mentions @fixer.</b> fixer takes the work, and a sandbox starts on pool-01. The same in every proposal, and today.',
+        pill: ['working', 'working'], feed: () => working() + tool('bash', 'bun test webhooks/refunds', 'run'), side: sideRows('working'), pool: pool(S_WORK, V('keep')) },
+      { t: 'Done: the slot comes back', cap: '<b>fixer resolves the thread.</b> Its sandbox stops at once (as in A) and the slot is free. <b>New:</b> a line above the composer says the thread is archived in 7 days unless someone replies, and Rosa, who started it, can <b>Archive</b> it now. Agents can resolve but never archive.',
+        pill: ['done', 'done'], feed: () => resolved() + outcome() + STOP_NOW,
+        banner: ['done', `${ic('check', 'ok')}<span class="tx"><b>Done.</b> Archived on Dec 23 unless someone replies.</span><button class="btn sm hot">${ic('archive', 'sm')}Archive</button>`],
+        side: sideRows('done'), pool: pool(S_FREE, V('keep')) },
+      { t: 'Rosa archives it', cap: '<b>Rosa clicks Archive.</b> The dialog says what goes (fixer leaves, its harness session ends, the workspace is deleted, the branch stays because it has changes) and what stays: <b>every post, tool call and the outcome</b>, which search and the librarian still find.',
+        pill: ['done', 'done'], feed: () => resolved() + outcome() + STOP_NOW,
+        banner: ['done', `${ic('check', 'ok')}<span class="tx"><b>Done.</b> Archived on Dec 23 unless someone replies.</span><button class="btn sm">${ic('archive', 'sm')}Archive</button>`],
+        dialog: `<div class="scrim"><div class="dialog" role="dialog" aria-label="Archive this thread"><div class="dh"><h3>Archive “Refund webhook retries twice”?</h3><p>It leaves the channel’s list and nobody can post in it again. Its history stays: search, the librarian and anyone who could see it still find it.</p></div>
+          <ul><li><b>fixer</b> leaves the thread and its harness session ends.</li><li>Its workspace on pool-01 is deleted. The branch <code>${BR}</code> is kept: it has changes.</li><li>Anyone with more to say can continue in a new thread that links back here.</li></ul>
+          <div class="df"><button class="btn">Cancel</button><button class="btn primary hot">${ic('archive', 'sm')}Archive</button></div></div></div>`,
+        side: sideRows('done'), pool: pool(S_FREE, V('keep')) },
+      { t: 'Archived', cap: '<b>The thread is archived.</b> It leaves the channel’s list for <b>Archived</b>, which still opens it, read only, with all its history. pool-01 frees the volume (the branch stays). The timer archives “Why are receipts in UTC?” the same way after 30 days quiet; the line in the thread says which rule archived it.',
+        pill: ['closed', 'archived'], feed: () => resolved() + outcome('done', ' · kept: it has changes') + sys('stop', 'fixer’s sandbox stopped: the thread is done.') + sys('archive', '<b>Rosa archived this thread.</b> fixer left; its workspace was deleted and the branch kept (it has changes).', 1),
+        shut: `<span class="tx">${ic('archive', 'sm')} Archived. Its history stays here and in search.</span><button class="btn sm">${ic('arrow', 'sm')}Continue in a new thread</button>`,
+        side: { rows: [['Flaky checkout e2e on Safari', 'working'], ['Upgrade the payments SDK', 'done'], ['Why are receipts in UTC?', 'none', false, '12 days']], folded: ['archive', 'Archived', '14', true] }, pool: pool(S_FREE, V('gone')) },
+      { t: 'Still found', cap: '<b>A month on, Sam asks the librarian</b> what was done about duplicate refunds. The archived thread is in search like any other (marked archived), and the librarian reads it and cites it. Archiving hides a thread from the list; <b>it never hides it from search or from agents</b>, and who may see it doesn’t change.',
+        search: true, pill: ['closed', 'archived'], side: { rows: [['Flaky checkout e2e on Safari', 'working'], ['Upgrade the payments SDK', 'done']], folded: ['archive', 'Archived', '15'] }, pool: pool(S_FREE, V('gone', 'gone')) },
+      { t: 'A question weeks later', cap: '<b>Sam has a new question.</b> <b>Continue in a new thread</b> starts one in #checkout-app that links back and quotes the outcome. fixer gets a fresh sandbox from the branch and a new harness session; it reads the archived thread with <code>cowork_read_channel</code> when it needs to. The archived thread itself never changes again.',
+        title: 'GBP refunds sent twice again?', pill: ['working', 'working'],
+        feed: () => `<div class="outcome"><div class="h">${ic('link', 'sm')}<b>Continues “Refund webhook retries twice”</b><span class="state closed">archived</span></div><p>Outcome: Refunds go out once when the webhook retries · branch <code>${BR}</code></p></div>`
+          + post('sam', 'Jan 8, 2:30 PM', '<p><span class="mention">@fixer</span> we’re seeing it again for refunds in GBP. Same cause?</p>') + divider('fixer took this')
+          + sys('box', '<b>fixer’s sandbox started on pool-01</b> from <code>' + BR + '</code>', 1) + post('fixer', 'Jan 8, 2:31 PM', '<p>Reading the archived thread this continues, then the GBP path.</p>') + tool('read', 'cowork_read_channel · Refund webhook retries twice', 'ok') + tool('read', 'src/refunds/currency.ts', 'run'),
+        side: { rows: [['GBP refunds sent twice again?', 'working', true], ['Flaky checkout e2e on Safari', 'working'], ['Upgrade the payments SDK', 'done']], folded: ['archive', 'Archived', '15'] }, pool: pool(S_WORK, [['GBP refunds sent twice again?', 'ours'], ...V('gone').slice(1, 4)]) },
+    ],
+  },
+  C: {
+    name: 'C · Quiet threads archive themselves', tag: '',
+    lede: 'Like Discord: nobody decides. A thread with no posts for a while (7 days here, set per channel) archives itself, done or not, as long as no turn is running and no ask is waiting. A reply brings it back.',
+    steps: [
+      { t: 'fixer works', cap: '<b>Rosa mentions @fixer.</b> fixer takes the work, and a sandbox starts on pool-01. The same in every proposal, and today.',
+        pill: ['working', 'working'], feed: () => working() + tool('bash', 'bun test webhooks/refunds', 'run'), side: sideRows('working'), pool: pool(S_WORK, V('keep')) },
+      { t: 'Done: the slot comes back', cap: '<b>fixer resolves the thread.</b> Its sandbox stops at once (as in A and B). Being done doesn’t archive it; only quiet does.',
+        pill: ['done', 'done'], feed: () => resolved() + outcome() + STOP_NOW, side: sideRows('done'), pool: pool(S_FREE, V('keep')) },
+      { t: '7 quiet days', cap: '<b>Nobody posts for 7 days.</b> The thread folds into <b>Archived</b> and pool-01 deletes its volume (the branch stays). <b>So does “Why are receipts in UTC?”</b>, which nobody resolved: in C, unfinished threads vanish from the list too.',
+        pill: ['closed', 'archived'], feed: () => resolved() + outcome() + sys('stop', 'fixer’s sandbox stopped: the thread is done.') + sys('archive', '<b>Archived after 7 days without a post.</b> fixer’s workspace was deleted; the branch is kept (it has changes). A reply brings the thread back.', 1),
+        side: { rows: [['Flaky checkout e2e on Safari', 'working'], ['Upgrade the payments SDK', 'done']], folded: ['archive', 'Archived', '16', true] }, pool: pool(S_FREE, V('gone', 'gone')) },
+      { t: 'A reply brings it back', cap: '<b>Three weeks later Sam replies in the archived thread.</b> It comes back to the list and fixer starts afresh from the branch, with no memory of the work: the harness session went with the volume.',
+        pill: ['working', 'working'], feed: () => resolved() + outcome('reopened') + sys('archive', 'Archived after 7 days without a post.') + post('sam', 'Jan 8, 2:30 PM', '<p>We’re seeing it again for refunds in GBP. Same cause?</p>') + sys('box', '<b>fixer started afresh on pool-01</b> from <code>' + BR + '</code>. It can read this thread but won’t remember working on it.', 1),
+        side: { rows: [[T_OURS, 'working', true], ['Flaky checkout e2e on Safari', 'working'], ['Upgrade the payments SDK', 'done']], folded: ['archive', 'Archived', '15'] }, pool: pool(S_WORK, V('keep', 'gone')) },
+      { t: 'The channel’s setting', cap: '<b>A lead sets how long a quiet thread lasts</b>, per channel, as Discord does. A busy support channel might archive after a day; a design channel after a month.',
+        settings: true, pill: ['closed', 'archived'], side: { rows: [['Flaky checkout e2e on Safari', 'working'], ['Upgrade the payments SDK', 'done']], folded: ['archive', 'Archived', '16'] }, pool: pool(S_FREE, V('gone', 'gone')) },
+    ],
+  },
+};
+
+let prop = 'B', step = 1, phone = false;
+const $ = id => document.getElementById(id);
+
+function sidebar(s) {
+  const rows = s.rows.map(([name, st, ours, sub]) => `<div class="row ${ours ? 'open flash' : ''}"><span class="dot ${st}"></span><span class="name">${name}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</div>`).join('');
+  const f = s.folded ? `<div class="row dim ${s.folded[3] ? 'flash' : ''}"><span class="ico">${ic(s.folded[0], 'sm')}</span><span class="name">${s.folded[1]}</span><span class="sub">${s.folded[2]}</span></div>` : '';
+  return `<div class="side"><div class="ws">Lumen Labs</div><div class="nav">
+    <div class="group">checkout-app</div>
+    <div class="row"><span class="ico">${ic('hash', 'sm')}</span><span class="name">checkout-app</span></div>
+    <div class="threads">${rows}${f}</div>
+    <div class="row"><span class="ico">${ic('hash', 'sm')}</span><span class="name">checkout-design</span></div>
+    <div class="group">Server</div>
+    <div class="row"><span class="ico">${ic('hash', 'sm')}</span><span class="name">general</span></div>
+    <div class="row"><span class="ico">${ic('hash', 'sm')}</span><span class="name">growth</span></div>
+  </div></div>`;
+}
+function channel(st) {
+  const title = st.title || T_OURS;
+  const pill = `<div class="tpill">${av('fixer', 1)}<b>${st.title ? 3 : 6} replies</b><span class="state ${st.pill[0]}">${st.pill[1]}</span><span>${title}</span></div>`;
+  const root = st.title ? post('sam', 'Jan 8, 2:30 PM', '<p><span class="mention">@fixer</span> we’re seeing it again for refunds in GBP. Same cause?</p>', pill) : post('rosa', '10:12 AM', ROSA, pill);
+  return `<div class="main"><div class="hdr"><span class="t">${ic('hash', 'sm')}checkout-app</span><span class="topic">Payments, refunds and the checkout flow</span></div>
+    <div class="feed">${post('alex', '9:58 AM', '<p>Release train leaves at 3 PM today.</p>')}${root}</div></div>`;
+}
+function settings() {
+  return `<div class="main" style="grid-column: 3 / span 2"><div class="hdr"><span class="t">${ic('gear', 'sm')}#checkout-app settings</span></div>
+    <div class="settings"><h4>Threads</h4>
+      <div class="f"><label>Archive a thread after it’s been quiet for</label><div class="select"><span>1 hour</span><span>1 day</span><span>3 days</span><span class="on">1 week</span><span>1 month</span></div>
+      <div class="help">Done or not. A thread with a running turn or an ask waiting is never archived. A reply brings an archived thread back, with a fresh sandbox.</div></div>
+      <div class="f"><label>Archived threads</label><div class="help">16 in this channel. Their outcomes and conversations stay, and search finds them.</div></div>
+    </div></div>`;
+}
+function searchView() {
+  const res = (title, ch, st, when, snip) => `<div class="hit"><div class="hh">${ic('chat', 'sm')}<b>${title}</b><span class="state ${st[0]}">${st[1]}</span><span class="sub">${ch} · ${when}</span></div><p>${snip}</p></div>`;
+  return `<div class="main settings-main" style="grid-column: 3 / span 2"><div class="hdr"><span class="t">${ic('search', 'sm')}Search</span><span class="topic">duplicate refunds</span></div>
+    <div class="feed"><div class="hits">
+      ${res('Refund webhook retries twice', '#checkout-app', ['closed', 'archived'], 'Dec 16', '…refunds over €500 go out twice when the payment provider retries the webhook… <b>Outcome:</b> Refunds go out once when the webhook retries.')}
+      ${res('Refunds dashboard counts reversals twice', '#growth', ['done', 'done'], 'Nov 28', '…the dashboard adds the reversal and the original as two <b>refunds</b>…')}
+    </div>
+    ${divider('Sam asked the librarian')}
+    ${post('sam', 'Jan 14, 11:02 AM', '<p><span class="mention">@librarian</span> what did we do about duplicate refunds?</p>')}
+    ${post('librarian', 'Jan 14, 11:02 AM', '<p>fixer fixed it on Dec 16: the idempotency check now runs in the same transaction as the refund, with a test that sends the webhook twice (branch <code>' + BR + '</code>). Source: <span class="mention">Refund webhook retries twice</span> in #checkout-app, archived.</p>')}
+    ${tool('read', 'cowork_search · duplicate refunds · 2 threads, 1 archived', 'ok')}
+    </div></div>`;
+}
+function thread(st) {
+  const title = st.title || T_OURS;
+  const where = st.pill[0] === 'working' ? 'sandbox on pool-01' : st.pill[1] === 'done' ? 'sandbox stopped · workspace kept on pool-01' : st.pill[1] === 'archived' ? 'left the thread · no sandbox' : 'no sandbox';
+  const banner = st.banner ? `<div class="banner ${st.banner[0]}">${st.banner[1]}</div>` : '';
+  const comp = st.shut ? `<div class="composer shut">${st.shut}</div>` : `<div class="composer">Reply to the thread…</div>`;
+  return `<div class="thr"><div class="thead"><div class="top"><h3>${title}</h3><span class="state ${st.pill[0]}">${st.pill[1]}</span><span class="sp"></span><button class="x" aria-label="Close the thread panel">${ic('x')}</button></div>
+    <div class="sess">${av('fixer', 1)}<b>fixer</b><span>team agent ·</span><span>${where}</span>${st.pill[1] === 'archived' && !st.title ? '' : `<span class="br">${BR}</span>`}</div></div>
+    <div class="feed" id="tfeed">${st.feed()}</div>${banner}${comp}${st.dialog || ''}</div>`;
+}
+function poolStrip(p) {
+  const busy = p.slots.filter(Boolean).length;
+  const slots = p.slots.map((s, i) => s ? `<div class="slot ${s === 'ours' ? 'ours' : ''}"><div class="k">slot ${i + 1}</div><div class="v">${s === 'ours' ? (PROPS[prop].steps[step - 1].title || T_OURS) : s}</div></div>` : `<div class="slot free"><div class="k">slot ${i + 1}</div><div class="v">free</div></div>`).join('');
+  const kept = p.vols.filter(v => v[1] !== 'gone').length;
+  const vols = p.vols.map(([n, s]) => `<span class="vol ${s}">${n}</span>`).join('');
+  return `<div class="l"><b>pool-01</b><span>${busy} of 4 slots busy</span><span>· ${kept} volumes kept on its disk</span><span>(not part of the app: what the pool holds at this step)</span></div><div class="slots">${slots}</div><div class="vols">${vols}</div>`;
+}
+
+function render() {
+  const P_ = PROPS[prop], st = P_.steps[step - 1];
+  $('prop').innerHTML = Object.entries(PROPS).map(([k, v]) => `<button data-prop="${k}" aria-pressed="${k === prop}">${v.name}${k === 'B' ? '<span class="rec">recommended</span>' : ''}</button>`).join('');
+  $('ptitle').textContent = P_.name; $('ptag').innerHTML = P_.tag; $('plede').textContent = P_.lede;
+  $('stepper').innerHTML = P_.steps.map((s, i) => `<button data-step="${i + 1}" ${i + 1 === step ? 'aria-current="step"' : ''}><b>${i + 1}</b>${s.t}</button>`).join('');
+  $('cn').textContent = `${step} of ${P_.steps.length}`; $('ctx').innerHTML = st.cap;
+  $('back').disabled = step === 1; $('next').disabled = step === P_.steps.length;
+  const rail = `<div class="rail"><div class="logo">W</div><button class="on" aria-label="Home">${ic('home')}</button><button aria-label="Activity">${ic('inbox')}</button><button aria-label="Direct messages">${ic('chat')}</button></div>`;
+  $('app').innerHTML = rail + sidebar(st.side) + (st.settings ? settings() : st.search ? searchView() : channel(st) + thread(st));
+  if (st.settings) $('app').querySelector('.main').classList.add('settings-main');
+  $('pool').innerHTML = poolStrip(st.pool);
+  const f = $('tfeed'); if (f) f.scrollTop = f.scrollHeight;
+  $('stage').classList.toggle('phone', phone);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.prop) { prop = b.dataset.prop; step = 1; render(); }
+  else if (b.dataset.step) { step = +b.dataset.step; render(); }
+  else if (b.id === 'back' && step > 1) { step--; render(); }
+  else if (b.id === 'next' && step < PROPS[prop].steps.length) { step++; render(); }
+  else if (b.dataset.w) { phone = b.dataset.w === 'phone'; document.querySelectorAll('[data-w]').forEach(x => x.setAttribute('aria-pressed', x === b)); render(); }
+  else if (b.dataset.themeBtn) { document.documentElement.dataset.theme = b.dataset.themeBtn; document.querySelectorAll('[data-theme-btn]').forEach(x => x.setAttribute('aria-pressed', x === b)); }
+});
+render();
+</script>
+</body>
+</html>

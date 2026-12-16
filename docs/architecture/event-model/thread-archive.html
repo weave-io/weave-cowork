@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A thread’s end: done, then archived</title>
+<style>
+  :root {
+    --bg: var(--fleet-bg, #f6f7f9); --surface: var(--fleet-surface, #fff); --text: var(--fleet-text, #1c2230);
+    --muted: var(--fleet-muted, #5d6678); --border: var(--fleet-border, #dde1e8); --accent: var(--fleet-accent, #3b5bdb);
+    --accent-surface: var(--fleet-accent-surface, #e8edfc); --radius: var(--fleet-radius, 8px);
+    --sans: var(--fleet-font-sans, system-ui, -apple-system, "Segoe UI", sans-serif); --mono: var(--fleet-font-mono, ui-monospace, Menlo, monospace);
+    --s-event: #ffb565; --s-command: #8ec5ff; --s-view: #a8e6a1; --s-auto: #d4b5f7; --s-ui: #ffffff; --s-ext: #f1e7c8; --s-hot: #ff9db5;
+    --s-ink: #1d1b16; --lane: rgba(60, 80, 140, .05); --lane-line: rgba(60, 80, 140, .18); --wire: #6b7590;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: var(--fleet-bg, #14171d); --surface: var(--fleet-surface, #1c2029); --text: var(--fleet-text, #e4e7ee);
+      --muted: var(--fleet-muted, #9aa3b5); --border: var(--fleet-border, #2c323e); --accent: var(--fleet-accent, #7c95f5);
+      --accent-surface: var(--fleet-accent-surface, #232b45);
+      --s-event: #e59a4c; --s-command: #6fa9e6; --s-view: #86c97e; --s-auto: #b796de; --s-ui: #e9ecf3; --s-ext: #d8cca4; --s-hot: #e27f99;
+      --lane: rgba(140, 160, 220, .05); --lane-line: rgba(140, 160, 220, .2); --wire: #8f9ab4;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); padding: 28px 16px 64px; }
+  main { max-width: 1120px; margin: 0 auto; display: grid; gap: 36px; }
+  h1, h2, h3 { text-wrap: balance; line-height: 1.25; margin: 0; }
+  h1 { font-size: 28px; } h2 { font-size: 20px; } h3 { font-size: 15px; }
+  p { margin: 0; max-width: 72ch; }
+  .lede { color: var(--muted); font-size: 16px; }
+  section { display: grid; gap: 14px; }
+  .eyebrow { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  code { font-family: var(--mono); font-size: .88em; background: var(--accent-surface); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 14px; height: 14px; border-radius: 2px; display: inline-block; border: 1px solid rgba(0,0,0,.15); }
+  .board-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  svg { display: block; }
+  .st { color: var(--s-ink); font: 12px/1.3 var(--sans); padding: 7px 9px; height: 100%; overflow: hidden; }
+  .st b { display: block; font-size: 12.5px; margin-bottom: 2px; }
+  .st span { opacity: .82; }
+  .lane-label { font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; fill: var(--muted); }
+  .slice-label { font: 600 11px var(--sans); fill: var(--muted); }
+
+  .rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+  .card p { font-size: 14px; }
+  .chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+  .chip { color: var(--s-ink); padding: 3px 8px; border-radius: 2px; font-weight: 600; }
+  .chain .to { color: var(--muted); }
+  .c-ui { background: var(--s-ui); border: 1px solid #9aa3b5; } .c-cmd { background: var(--s-command); } .c-ev { background: var(--s-event); }
+  .c-view { background: var(--s-view); } .c-auto { background: var(--s-auto); } .c-ext { background: var(--s-ext); }
+  .answer { background: var(--accent-surface); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 8px; }
+  ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 76ch; }
+  li { font-size: 14.5px; }
+</style>
+</head>
+<body>
+<main>
+
+<header style="display:grid;gap:10px">
+  <span class="eyebrow">Event model · agreed 16 December 2026 (proposal B and all its recommendations), not built</span>
+  <h1>A thread’s end: done, then archived</h1>
+  <p class="lede">fixer resolves Rosa’s thread and its sandbox stops at once; Rosa archives the thread; CoWork archives Sam’s quiet thread with a personal agent; what they held on pool-01 and on Sam’s machine is freed; a month later the archived thread is still found; Sam continues it in a new thread. Time runs left to right. The same change in the architecture model is <code>proposals/thread-archive.c4</code> (<code>threadArchive</code>); the idea is <code>ideas/thread-lifecycle/</code> and the prototype <code>mockups/cowork/thread-lifecycle.html</code>.</p>
+</header>
+
+<section>
+  <div class="legend">
+    <span><i style="background:var(--s-ui)"></i>screen</span>
+    <span><i style="background:var(--s-auto)"></i>automation</span>
+    <span><i style="background:var(--s-ext)"></i>outside system</span>
+    <span><i style="background:var(--s-command)"></i>command</span>
+    <span><i style="background:var(--s-view)"></i>view</span>
+    <span><i style="background:var(--s-event)"></i>event</span>
+    <span><i style="background:var(--s-hot)"></i>tension</span>
+  </div>
+  <div class="board-wrap"><svg id="board" role="img" aria-label="Event model: a thread's end, done then archived"></svg></div>
+  <p style="color:var(--muted);font-size:13.5px">Scroll sideways to follow it. Dashed boxes are the other answers, and dashed arrows feed a screen or go to an outside system.</p>
+</section>
+
+<section>
+  <span class="eyebrow">What it adds</span>
+  <h2>An end in Conversation, and what it frees in Sandboxing and Runners</h2>
+  <ul>
+    <li><b>Archived is a fact in the thread’s own stream</b> (<code>ThreadArchived</code> in <code>thread-{root}</code>), with who archived it and why: a person, done 7 days, or quiet 30 days. Only <b>Archive thread</b> produces it. A person may archive when they started the thread, answer for one of its agents, or lead the project; the timers archive as CoWork. Agents never do.</li>
+    <li><b>Nothing is lost.</b> Every event of an archived thread stays as it was. The thread list moves it to Archived, search marks it archived and keeps it, and agents read it with <code>cowork_search</code> and <code>cowork_read_channel</code>. The librarian’s catalogue (<code>ideas/library-catalogue</code>) files it like any finished thread. An archived thread never changes again, so it can move to cold storage later.</li>
+    <li><b>Resolving frees the slot.</b> <i>Stop a done thread’s sandbox</i> sends the existing Suspend (reason done) as soon as <code>ThreadResolved</code> is recorded, instead of waiting for the 15-minute idle time. The volume stays, so a follow-up resumes the same workspace.</li>
+    <li><b>Archiving frees the rest.</b> <i>Retire an archived thread’s sandbox</i> sends the existing Delete (the branch kept if it has changes); it replaces today’s Retire, 7 days after done. <i>End harness sessions</i> sends a personal agent’s runner <b>EndThread</b> (runner link, version 4), now or when it next connects; the runner ends the harness session, forgets it, and removes the worktree, keeping the branch if it has changes.</li>
+    <li><b>An archived thread takes no posts.</b> A post there is refused, and the composer offers <b>Continue in a new thread</b>, which posts in the same channel quoting the outcome and opens a thread that continues the archived one. The mention policy gives its agents the work as usual.</li>
+  </ul>
+  <h3>Tensions</h3>
+  <ul>
+    <li><b>Reopened in a projection, resolved here.</b> Today a reply to a done thread opens it again inside the projections for <code>MessageDelivered</code> and <code>TaskTookReply</code> (<code>Sandboxes.cs</code>, <code>TaskStates.cs</code>), with no event. <b>Take reply</b> records <code>ThreadReopened</code> instead, so the thread’s stream says when it was reopened and by whose reply, and <i>Threads to archive</i> can read it.</li>
+    <li><b>The timers decide in Conversation, about Sandboxing’s and Runners’ resources.</b> That’s on purpose: archiving is Conversation’s fact; Sandboxing and Runners only react to <code>ThreadArchived</code>.</li>
+  </ul>
+  <h3>Notes</h3>
+  <ul>
+    <li><b>Inline is an optimisation.</b> <i>Stop a done thread’s sandbox</i> may run right after the resolve’s append; nothing needs it within 100 ms.</li>
+    <li><b>Stored names stay.</b> <code>ThreadResolved</code>, <code>ThreadReopened</code>, <code>SandboxSuspending</code>, <code>SandboxDeleteRequested</code>, <code>SandboxKept</code> keep their shapes. The setting <code>sandbox_retention_seconds</code> becomes “archive a done thread after”, read where it is.</li>
+    <li><b>Existing threads.</b> Done threads older than 7 days and threads quiet for 30 days are archived by the timer the first time it runs, as CoWork. Their histories stay.</li>
+  </ul>
+</section>
+
+</main>
+
+<script>
+(() => {
+  const W = 176, H = 86;
+  const lanes = [
+    { label: 'Screens, automations, outside', y: 34, h: 142 },
+    { label: 'Commands and views', y: 176, h: 136 },
+    { label: 'Conversation', y: 312, h: 200 },
+    { label: 'Sandboxing', y: 512, h: 124 },
+    { label: 'Runners', y: 636, h: 124 },
+  ];
+  const LX = 150;
+  const col = i => LX + i * 204;
+  const row = { top: 62, mid: 202, c1: 332, c2: 420, sb: 530, rn: 654 };
+  const S = [
+    ['x0', 'ext', 0, row.top, 'fixer · its harness', 'cowork_resolve_thread: Refunds go out once…'],
+    ['c0', 'command', 0, row.mid, 'Resolve thread', 'thread 212, an outcome'],
+    ['e0', 'event', 0, row.c1, 'ThreadResolved', 'thread-212 · by fixer'],
+    ['h0', 'hot', 0, row.c2 + 4, 'A reply reopened it inside a projection: now Take reply records ThreadReopened', '', W, 80],
+    ['v1', 'view', 1, row.mid, 'Done threads with a running sandbox', 'thread 212: sb-212 on pool-01'],
+    ['a1', 'auto', 1, row.top, 'Stop a done thread’s sandbox', 'at once, not after 15 idle minutes'],
+    ['c2', 'command', 2, row.mid, 'Suspend sandbox', 'sb-212, reason done'],
+    ['e2', 'event', 2, row.sb, 'SandboxSuspending, SandboxSuspended', 'thread-212 · pool-01 has a slot back'],
+
+    ['u3', 'ui', 3, row.top, 'Rosa · the thread', 'Archive'],
+    ['c3', 'command', 3, row.mid, 'Archive thread', 'thread 212, by Rosa (she started it)'],
+    ['e3', 'event', 3, row.c1, 'ThreadArchived', 'thread-212 · by Rosa'],
+    ['e3b', 'event', 3, row.c2 + 4, 'Refused', 'a turn runs, an ask waits, or Sam may not', W, 64, true],
+
+    ['v4', 'view', 4, row.mid, 'Threads to archive', 'done 7 days, or 30 days without a post; nothing running'],
+    ['a4', 'auto', 4, row.top, 'Archive done and quiet threads', 'thread 187 (Sam, researcher): quiet 30 days'],
+    ['c5', 'command', 5, row.mid, 'Archive thread', 'thread 187, as CoWork'],
+    ['e5', 'event', 5, row.c1, 'ThreadArchived', 'thread-187 · quiet 30 days'],
+
+    ['v6', 'view', 6, row.mid, 'Archived threads with a volume', 'sb-212 on pool-01'],
+    ['a6', 'auto', 6, row.top, 'Retire an archived thread’s sandbox', 'replaces Retire, 7 days after done'],
+    ['c7', 'command', 7, row.mid, 'Delete sandbox', 'sb-212, keep the branch if it changed'],
+    ['e7', 'event', 7, row.sb, 'SandboxDeleteRequested', 'thread-212 · then SandboxKept: the branch has changes'],
+    ['v8', 'view', 8, row.mid, 'Archived threads with a personal agent', 'thread 187: researcher, Sam’s runner'],
+    ['a8', 'auto', 8, row.top, 'End harness sessions', 'now, or when the runner next connects'],
+    ['c9', 'command', 9, row.mid, 'End thread', 'EndThread 187, runner link version 4'],
+    ['x9', 'ext', 9, row.top, 'Sam’s runner', 'ends the harness session, removes the worktree, keeps the branch'],
+    ['e9', 'event', 9, row.rn, 'HarnessSessionEnded', 'thread-187 · researcher, Sam’s runner answered'],
+
+    ['v10', 'view', 10, row.mid, 'Thread list, search', 'both under Archived; in search, marked archived'],
+    ['u10', 'ui', 10, row.top, 'Sam · search, the librarian', '“duplicate refunds”: thread 212, archived'],
+
+    ['u11', 'ui', 11, row.top, 'Sam · the archived thread', 'Continue in a new thread'],
+    ['c11', 'command', 11, row.mid, 'Continue in a new thread', 'in #checkout-app, quoting the outcome'],
+    ['e11', 'event', 11, row.c1, 'MessagePosted, ThreadStarted', 'channel-3 · continues thread-212'],
+    ['e11b', 'event', 11, row.c2 + 4, 'Refused', 'a post to an archived thread', W, 64, true],
+  ];
+  const A = [
+    ['x0', 'c0'], ['c0', 'e0'], ['e0', 'v1'], ['v1', 'a1'], ['a1', 'c2'], ['c2', 'e2'],
+    ['u3', 'c3'], ['c3', 'e3'], ['c3', 'e3b', true],
+    ['e0', 'v4'], ['v4', 'a4'], ['a4', 'c5'], ['c5', 'e5'],
+    ['e3', 'v6'], ['v6', 'a6'], ['a6', 'c7'], ['c7', 'e7'],
+    ['e5', 'v8'], ['v8', 'a8'], ['a8', 'c9'], ['c9', 'x9', true], ['c9', 'e9'],
+    ['e5', 'v10'], ['v10', 'u10', true],
+    ['u11', 'c11'], ['c11', 'e11'], ['c11', 'e11b', true],
+  ];
+  const fill = { ui: 'var(--s-ui)', command: 'var(--s-command)', event: 'var(--s-event)', view: 'var(--s-view)', auto: 'var(--s-auto)', ext: 'var(--s-ext)', hot: 'var(--s-hot)' };
+  const width = col(12) - 10, height = 780;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.getElementById('board');
+  svg.setAttribute('width', width); svg.setAttribute('height', height); svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  const el = (n, attrs, parent = svg) => { const e = document.createElementNS(ns, n); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+  const defs = el('defs', {});
+  const m = el('marker', { id: 'arr', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+  el('path', { d: 'M0,0 L10,5 L0,10 z', fill: 'var(--wire)' }, m);
+
+  lanes.forEach((l, i) => {
+    el('rect', { x: 0, y: l.y, width, height: l.h, fill: i % 2 ? 'transparent' : 'var(--lane)' });
+    el('line', { x1: 0, x2: width, y1: l.y, y2: l.y, stroke: 'var(--lane-line)' });
+    const t = el('text', { x: 14, y: l.y + 20, class: 'lane-label' }); t.textContent = l.label;
+  });
+  const slices = [[0, 2, 'Resolving frees the slot'], [3, 3, 'Rosa archives'], [4, 5, 'The timer archives'], [6, 9, 'What it held is freed'], [10, 10, 'Still found'], [11, 11, 'Continue']];
+  slices.forEach(([a, b, label], i) => {
+    const x = col(a) - 12;
+    const t = el('text', { x: x + 2, y: 22, class: 'slice-label' }); t.textContent = `${i + 1} · ${label}`;
+    if (i > 0) el('line', { x1: x, x2: x, y1: 8, y2: height - 6, stroke: 'var(--lane-line)', 'stroke-dasharray': '4 4' });
+  });
+
+  const box = {};
+  for (const [id, kind, c, y, title, detail, w = W, h = H, alt] of S) box[id] = { x: col(c), y, w, h, kind, title, detail, alt };
+
+  const edge = (b, tx, ty) => {     // where the line from b's centre towards (tx, ty) leaves b
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2, dx = tx - cx, dy = ty - cy;
+    const s = Math.min(Math.abs((b.w / 2) / (dx || 1e-9)), Math.abs((b.h / 2) / (dy || 1e-9)));
+    return [cx + dx * s, cy + dy * s];
+  };
+  for (const [f, t, faint] of A) {
+    const a = box[f], b = box[t];
+    const [x1, y1] = edge(a, b.x + b.w / 2, b.y + b.h / 2);
+    const [x2, y2] = edge(b, a.x + a.w / 2, a.y + a.h / 2);
+    el('line', { x1, y1, x2, y2, stroke: 'var(--wire)', 'stroke-width': 1.4, 'marker-end': 'url(#arr)', 'stroke-dasharray': faint ? '5 4' : '', opacity: faint ? .7 : 1 });
+  }
+  for (const id in box) {
+    const b = box[id];
+    const g = el('g', b.kind === 'hot' ? { transform: `rotate(-1.5 ${b.x + b.w / 2} ${b.y + b.h / 2})` } : {});
+    el('rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: b.kind === 'ui' ? 6 : 2, fill: fill[b.kind], stroke: b.kind === 'ui' ? '#9aa3b5' : (b.alt ? '#1d1b16' : 'rgba(0,0,0,.12)'), 'stroke-dasharray': b.alt ? '4 3' : '', opacity: b.alt ? .85 : 1 }, g);
+    const fo = el('foreignObject', { x: b.x, y: b.y, width: b.w, height: b.h }, g);
+    const d = document.createElement('div'); d.className = 'st';
+    if (b.kind === 'hot') d.textContent = b.title;
+    else { const t = document.createElement('b'); t.textContent = (b.kind === 'auto' ? '⚙ ' : '') + b.title; d.appendChild(t); if (b.detail) { const s = document.createElement('span'); s.textContent = b.detail; d.appendChild(s); } }
+    fo.appendChild(d);
+  }
+})();
+</script>
+</body>
+</html>
