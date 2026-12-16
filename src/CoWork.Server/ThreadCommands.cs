@@ -4,16 +4,21 @@ namespace CoWork.Server;
 /// Conversation's commands Open thread and Add to thread (tasks-from-mentions), which a task sends when it's accepted: two facts in the thread's
 /// stream, ThreadStarted (the post now has a thread) and AgentJoinedThread (the agent takes part); and Reopen thread, which new work for a done
 /// thread sends (a reply a task took, an edit an agent was told about): ThreadReopened. Each records its fact only once. And Archive thread (thread
-/// archive): ThreadArchived, a thread's end; an archived thread takes no more posts and never reopens.
+/// archive): ThreadArchived, a thread's end; an archived thread takes no more posts and never reopens, but a new thread may continue it.
 /// </summary>
 public static class ThreadCommands
 {
-    /// <summary>Open thread: ThreadStarted on the root post, unless it has a thread already.</summary>
-    public static void OpenThread(IDecisionContext ctx, Batch batch, long root, long channelId, long? startedBy, int? causedByIndex = null)
+    /// <summary>Open thread: ThreadStarted on the root post, unless it has a thread already. A thread that continues an archived one
+    /// (<paramref name="continues"/>, Continue in a new thread) says so, and works on that thread's branch: its slug is the archived thread's.</summary>
+    public static void OpenThread(IDecisionContext ctx, Batch batch, long root, long channelId, long? startedBy, int? causedByIndex = null, long? continues = null)
     {
         if (batch.Knows($"thread-{root} started") || ctx.Scalar<int>("SELECT COUNT(*) FROM threads WHERE root_id=@root", new { root }) > 0) return;
         var body = batch.Posts.TryGetValue(root, out var posted) ? posted : ctx.Scalar<string>("SELECT body FROM posts WHERE id=@root", new { root }) ?? "";
-        batch.Add(new NewEvent($"thread-{root}", "ThreadStarted", new { rootId = root, channelId, startedBy, slug = Projects.Slug(body, root) }, null, startedBy, CausedByIndex: causedByIndex));
+        var slug = Projects.Slug(body, root);
+        object started = continues is { } from
+            ? new { rootId = root, channelId, startedBy, slug = ctx.Scalar<string?>("SELECT slug FROM threads WHERE root_id=@from", new { from }) ?? slug, continues = from }
+            : new { rootId = root, channelId, startedBy, slug };
+        batch.Add(new NewEvent($"thread-{root}", "ThreadStarted", started, null, startedBy, CausedByIndex: causedByIndex));
         batch.Note($"thread-{root} started");
     }
 

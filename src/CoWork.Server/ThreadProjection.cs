@@ -73,8 +73,9 @@ public sealed class ThreadProjection : IInlineProjection
                     Meta(x, named, e.Position, m => { m["named"] = e.Long("number"); m["name"] = e.Str("name"); m["by"] = e.ActorId; m["at"] = e.OccurredAt; });
                 break;
             case "ThreadStarted":
-                x.Execute("INSERT OR IGNORE INTO threads(root_id, channel_id, started_by, agent_chain, slug, last_at, last_position) VALUES (@r,@ch,@by,@chain,@slug,@at,@pos)",
-                    new { r = e.Long("rootId"), ch = e.Long("channelId"), by = e.Long("startedBy"), chain = e.LongOrNull("agentChain") ?? 0, slug = e.Str("slug"), at = e.OccurredAt, pos = e.Position });      // agentChain: only an imported thread starts with a count
+                x.Execute("INSERT OR IGNORE INTO threads(root_id, channel_id, started_by, agent_chain, slug, last_at, last_position, continues) VALUES (@r,@ch,@by,@chain,@slug,@at,@pos,@continues)",
+                    new { r = e.Long("rootId"), ch = e.Long("channelId"), by = e.Long("startedBy"), chain = e.LongOrNull("agentChain") ?? 0, slug = e.Str("slug"), at = e.OccurredAt, pos = e.Position,
+                          continues = e.LongOrNull("continues") });      // agentChain: only an imported thread starts with a count; continues: an archived thread it continues
                 break;
             // a label on a thread (slice 11: a forum post's tags, key "tag")
             case "ThreadLabelled":
@@ -281,8 +282,9 @@ public sealed class ThreadProjection : IInlineProjection
     private static void Restore(ProjectionContext x, long t)
     {
         if (t == 0 || x.Scalar<int>("SELECT COUNT(*) FROM threads WHERE root_id=@t", new { t }) > 0) return;
-        x.Execute(@"INSERT OR IGNORE INTO threads(root_id, channel_id, started_by, agent_chain, slug, last_at, last_position)
-            SELECT json_extract(data,'$.rootId'), json_extract(data,'$.channelId'), json_extract(data,'$.startedBy'), COALESCE(json_extract(data,'$.agentChain'), 0), json_extract(data,'$.slug'), occurred_at, position
+        x.Execute(@"INSERT OR IGNORE INTO threads(root_id, channel_id, started_by, agent_chain, slug, last_at, last_position, continues)
+            SELECT json_extract(data,'$.rootId'), json_extract(data,'$.channelId'), json_extract(data,'$.startedBy'), COALESCE(json_extract(data,'$.agentChain'), 0), json_extract(data,'$.slug'), occurred_at, position,
+              json_extract(data,'$.continues')
             FROM events WHERE stream_id=@s AND type='ThreadStarted' ORDER BY position LIMIT 1", new { s = $"thread-{t}" });
     }
 
