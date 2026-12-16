@@ -143,7 +143,23 @@ public class FilingRoundTests
 
         var (text, error) = await publicRound.Call("cowork_file_card", new { source = $"thread-{budget}", topics = new[] { "Budgets" }, facts = new[] { "The budget is 40k." } });
 
-        Assert.Equal(($"thread-{budget} isn't this filing round's: a round files only what waits for its own audience. Another round files it.", true), (text, error));
+        Assert.Equal(($"thread-{budget} isn't available here: you file only what everyone who can talk to you or read you in this thread may see.", true), (text, error));
+    }
+
+    [Fact]
+    public async Task FileCard_InAPrivateChannelsRound_ForAPublicSource_IsRefusedForAnotherRound()
+    {
+        await using var w = await FilingWorld.CheckoutAppWithItsLibraryOn();
+        var signOff = await w.PeopleSettle(title: "Packaging v3 sign-off");
+        await w.PeopleSettle(title: "Leads' budget", channel: await w.PrivateLeadsWithTheResearcher());
+        await w.FilingRounds();
+        await using var first = await w.NextRound();
+        await using var second = await w.NextRound();
+        var leadsRound = w.WhereTheRoundIs(first.Thread).Kind == "library" ? second : first;
+
+        var (text, error) = await leadsRound.Call("cowork_file_card", new { source = $"thread-{signOff}", topics = new[] { "Pricing" }, facts = new[] { "€12 a seat." } });
+
+        Assert.Equal(($"thread-{signOff} isn't this filing round's: a round files only what waits for its own audience. Another round files it.", true), (text, error));
     }
 
     [Fact]

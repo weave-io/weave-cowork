@@ -51,10 +51,9 @@ public class TopicFactsTests
         var launch = await w.PeopleSettle(title: "Packaging for launch");
         await using var librarian = await w.TheLibrarianAtWork();
         var old = w.FactsOf(await librarian.FilesTheOldPrice(launch))[0];
-        var leads = await w.PrivateLeadsWithRosa();
-        (await w.Alex.Http.PutAsync($"/api/channels/{leads}/members/{w.ResearcherId}", null)).EnsureSuccessStatusCode();
-        var secret = await w.PeopleSettle(title: "Leads' price", channel: leads);
-        await librarian.Call("cowork_file_card", new { source = $"thread-{secret}", topics = new[] { "Pricing and packaging" }, facts = new[] { new { text = "€12 a seat.", replaces = new[] { old } } } });
+        await using var inLeads = await w.ThreadInPrivateLeads();
+        var secret = await w.PeopleSettle(title: "Leads' price", channel: w.WhereTheRoundIs(inLeads.Thread).ChannelId);
+        await inLeads.Call("cowork_file_card", new { source = $"thread-{secret}", topics = new[] { "Pricing and packaging" }, facts = new[] { new { text = "€12 a seat.", replaces = new[] { old } } } });
         await w.App.SettleViews();
 
         var facts = await w.Sam.TopicFacts(w.ProjectId, "Pricing and packaging");

@@ -117,7 +117,62 @@ public class FileCardTests
         var (text, error) = await librarian.Call("cowork_file_card", new { source = $"thread-{thread}", topics = new[] { "Pricing" }, facts = new[] { "€12 a seat." } });
 
         Assert.True(error);
-        Assert.Equal($"thread-{thread} is in #leads, which you don't take part in, so you can't file it.", text);
+        Assert.Equal($"thread-{thread} isn't available here: you file only what everyone who can talk to you or read you in this thread may see.", text);
+    }
+
+    [Fact]
+    public async Task FileCard_ForASourceInAPrivateChannelSomeoneWhoReadsTheThreadDoesntSee_IsRefused()
+    {
+        await using var w = await FilingWorld.CheckoutAppWithItsLibraryOn();
+        var thread = await w.PeopleSettle(channel: await w.PrivateLeadsWithTheResearcher());
+        await using var librarian = await w.TheLibrarianAtWork();
+
+        var (text, error) = await librarian.Call("cowork_file_card", new { source = $"thread-{thread}", topics = new[] { "Pricing" }, facts = new[] { "€12 a seat." } });
+
+        Assert.True(error);
+        Assert.Equal($"thread-{thread} isn't available here: you file only what everyone who can talk to you or read you in this thread may see.", text);
+    }
+
+    [Fact]
+    public async Task FileCard_InAThreadOnlyThePrivateChannelsPeopleRead_FilesItsSource()
+    {
+        await using var w = await FilingWorld.CheckoutAppWithItsLibraryOn();
+        await using var leads = await w.ThreadInPrivateLeads();
+        var thread = await w.PeopleSettle(channel: w.WhereTheRoundIs(leads.Thread).ChannelId);
+
+        await leads.FilesTheOldPrice(thread);
+
+        Assert.Empty(w.Waiting());
+    }
+
+    [Fact]
+    public async Task FileCard_ReplacingAFactFromAPrivateChannelSomeoneWhoReadsTheThreadDoesntSee_IsRefused()
+    {
+        await using var w = await FilingWorld.CheckoutAppWithItsLibraryOn();
+        await using var leads = await w.ThreadInPrivateLeads();
+        var secret = await w.PeopleSettle(title: "Packaging for launch", channel: w.WhereTheRoundIs(leads.Thread).ChannelId);
+        var old = w.FactsOf(await leads.FilesTheOldPrice(secret))[0];
+        var signOff = await w.PeopleSettle();
+        await using var librarian = await w.TheLibrarianAtWork();
+
+        var (text, error) = await librarian.Call("cowork_file_card", new { source = $"thread-{signOff}", topics = new[] { "Pricing and packaging" },
+            facts = new[] { new { text = "Team plan is €12 a seat a month.", replaces = new[] { old } } } });
+
+        Assert.True(error);
+        Assert.Equal($"There's no fact {old} in this library that you may see: search the catalogue (cowork_catalogue_search, cowork_topic_facts) for the fact's id.", text);
+    }
+
+    [Fact]
+    public async Task SkipSource_ForASourceInAPrivateChannelSomeoneWhoReadsTheThreadDoesntSee_IsRefused()
+    {
+        await using var w = await FilingWorld.CheckoutAppWithItsLibraryOn();
+        var thread = await w.PeopleSettle(channel: await w.PrivateLeadsWithTheResearcher());
+        await using var librarian = await w.TheLibrarianAtWork();
+
+        var (text, error) = await librarian.Call("cowork_skip_source", new { source = $"thread-{thread}", why = "Only small talk." });
+
+        Assert.True(error);
+        Assert.Equal($"thread-{thread} isn't available here: you file only what everyone who can talk to you or read you in this thread may see.", text);
     }
 
     [Fact]

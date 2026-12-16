@@ -1,4 +1,3 @@
-using Dapper;
 using Microsoft.Data.Sqlite;
 
 namespace CoWork.Server;
@@ -24,13 +23,17 @@ public static class AgentReads
         $"{what} isn't available here: {handle} reads only channels everyone who can talk to it or read it in this thread may see.";
 
     /// <summary>The ids of the channels the agent may read from <paramref name="threadId"/>.</summary>
-    public static IReadOnlySet<long> Channels(SqliteConnection c, long threadId, long agentId)
+    public static IReadOnlySet<long> Channels(SqliteConnection c, long threadId, long agentId) => Channels(new ReadContext(c), threadId, agentId);
+
+    /// <summary>The same, inside a decision: what Library's commands decide from (<see cref="Filing.Channels(IDecisionContext, long, long, RoundScope?)"/>), so they refuse exactly what the
+    /// reads leave out.</summary>
+    public static IReadOnlySet<long> Channels(IDecisionContext d, long threadId, long agentId)
     {
-        var people = WhoCanTalkOrRead.For(new ReadContext(c), threadId, agentId).People;
+        var people = WhoCanTalkOrRead.For(d, threadId, agentId).People;
         if (people.Count == 0)
-            return c.Query<long>(@"SELECT t.channel_id FROM threads t WHERE t.root_id=@threadId
+            return d.Query<long>(@"SELECT t.channel_id FROM threads t WHERE t.root_id=@threadId
                 AND t.channel_id IN (SELECT channel_id FROM channel_audience WHERE member_id=@agentId)", new { threadId, agentId }).ToHashSet();
-        return c.Query<long>(@"SELECT ch.id FROM channels ch WHERE ch.id IN (SELECT channel_id FROM channel_audience WHERE member_id=@agentId)
+        return d.Query<long>(@"SELECT ch.id FROM channels ch WHERE ch.id IN (SELECT channel_id FROM channel_audience WHERE member_id=@agentId)
             AND NOT EXISTS (SELECT 1 FROM people px WHERE px.member_id IN @people AND NOT (" + Access.SeesChannel.Replace("@m", "px.member_id") + "))",
             new { agentId, people = people.ToArray() }).ToHashSet();
     }
