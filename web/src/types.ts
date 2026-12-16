@@ -120,7 +120,13 @@ export interface ThreadSummary {
   archivesAt?: number | null
   /** off the record: memory is off for it, since when and by whom; agents keep nothing new from it (memory, slice 3) */
   offTheRecord?: { at: number; by: number } | null
+  /** the archived thread this one continues (Continue in a new thread), as its card quotes it */
+  continues?: ThreadContinues | null
+  /** an archived thread's: the threads that continue it */
+  continuedIn?: { rootId: number; title: string }[] | null
 }
+/** What a thread's "Continues" card quotes of the archived thread it continues: its title, its outcome if it was done, and its branch. */
+export interface ThreadContinues { rootId: number; title: string; outcome: string | null; summary: string | null; branch: string | null; archived: boolean }
 /** A channel's threads in the list: the most recently active ones that belong there, and how many it has in all. */
 export interface ChannelThreads { channelId: number; total: number; threads: ThreadSummary[]; archived?: number }
 export interface FeedState { channelId: number | null; posts: Post[]; thread: ThreadState | null }

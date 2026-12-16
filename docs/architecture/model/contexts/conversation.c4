@@ -99,6 +99,10 @@ model {
           #automation
           description 'automation over Threads to archive (ArchiveTimers.Run, every second in SandboxReaper): a done thread the setting’s time after it was resolved ("Archive a done thread after", 7 days; stored as sandbox_retention_seconds), or a thread nobody resolved after 30 days without a post, neither with a turn running or an ask waiting: Archive thread, as CoWork. At most 25 a round, oldest first, one write each'
         }
+        continueCommand = part 'Continue in a new thread' {
+          #command
+          description 'command (Api.Threads, Dispatcher.Post with continues): anyone who may post in an archived thread’s channel; only for an archived thread (409 otherwise). A new post in the same channel opens a thread that continues it: ThreadStarted continues: its root, with its slug, so it works on the archived thread’s branch. The new thread quotes the archived one’s outcome (ThreadList: continues) and the archived one says where it was continued (continuedIn). The mention policy gives its agents the work as usual, in a new harness session; the first prompt points at the archived thread (continues-thread), which the agent reads with cowork_read_channel'
+        }
       }
 
       threads = part 'Threads' {
@@ -213,6 +217,12 @@ model {
   cowork.events.inlineProjections -> cowork.conversation.archive.toArchive 'ThreadStarted, MessagePosted, AgentReplied, ThreadResolved, ThreadReopened, ThreadArchived'
   cowork.conversation.archive.archiveTimers -> cowork.conversation.archive.toArchive 'reads'
   cowork.conversation.archive.archiveTimers -> cowork.conversation.archive.archiveCommand 'Archive thread, as CoWork'
+  cowork.web.conversationScreens -[contract]-> cowork.conversation.archive.continueCommand 'Continue in a new thread' {
+    technology 'HTTP POST /api/threads/{id}/continue {body, clientId}'
+    description 'Answers the new post (its thread is the post’s id); 404 for anyone who can’t see the thread, 409 for a thread that isn’t archived. A post to an archived thread answers 409 {archived: true}, and the thread offers Continue in a new thread.'
+  }
+  cowork.conversation.archive.continueCommand -> cowork.conversation.dispatcher.onPost 'Post(), opening a thread that continues the archived one'
+  cowork.conversation.archive.continueCommand -> cowork.events 'MessagePosted, ThreadStarted (continues)'
   cowork.events.inlineProjections -> cowork.conversation.threads.threadList 'ThreadArchived: moves to Archived'
   cowork.events.asyncProjections -> cowork.conversation.search.searchIndex 'ThreadArchived: marked archived, nothing removed'
   cowork.web.conversationScreens -[contract]-> cowork.conversation.posts.postsApi 'posts and reads' {

@@ -181,6 +181,17 @@ public class WorkspaceTests : IDisposable
         Assert.False(File.Exists(Path.Combine(Field(sink.Said(1), "cwd"), "CHANGELOG.md")));
     }
 
+    [Fact]
+    public async Task AThreadOnABranchTheRepositoryHasAlready_StartsFromThatBranch()
+    {
+        var bare = _machine.ACheckoutAppRepository();
+        _machine.SomeonePushesABranch(bare, "cowork/rounding-11");          // an archived thread's branch, which a new thread continues
+
+        var (_, cwd) = await AThreadOnTheRepository(bare);
+
+        Assert.True(File.Exists(Path.Combine(cwd, "NOTES.md")));
+    }
+
     // the pre-push hook: the thread's own branch may be pushed; the project's branch may not
 
     [Fact]

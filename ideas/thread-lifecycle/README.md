@@ -1,6 +1,6 @@
 # A thread's life cycle: when a thread ends, and what it frees
 
-**Status:** agreed (proposal B, every recommendation) · **Contexts:** Conversation, Agents, Sandboxing, Runners · **Updated:** 2026-12-16
+**Status:** built (proposal B, every recommendation) · **Contexts:** Conversation, Agents, Sandboxing, Runners · **Updated:** 2026-12-16
 
 **In one line:** a thread gets an end, **archived**. Resolving it frees its sandbox's slot at once; archiving it (a
 person or a timer) takes it out of the list, ends its agents' harness sessions and frees the sandbox's volume and the
@@ -57,7 +57,7 @@ cheaper store. Not in the first version.
 ## Unknowns
 
 Decided on 16 December 2026: **proposal B, with every recommendation below**, and the word **archived**. The planned
-change is `docs/architecture/model/proposals/thread-archive.c4` (`threadArchive`), its board
+change was `threadArchive` (applied slice by slice, its file removed once built), its board
 `docs/architecture/event-model/thread-archive.html`.
 
 1. Which shape: A, B or C. Recommend B.
@@ -85,5 +85,7 @@ change is `docs/architecture/model/proposals/thread-archive.c4` (`threadArchive`
   once (Stop a done thread's sandbox), the volume kept.
 - 2026-12-16 · building · slice 4 built: the timers. CoWork archives a done thread "Archive a done thread after" (7 days)
   after it was resolved, and a thread nobody resolved after 30 days without a post; the line says which rule did it.
+- 2026-12-16 · building · slice 5 built: Continue in a new thread opens a thread in the same channel that continues the archived one (on its
+  branch, quoting its outcome); the archived thread says where it was continued.
 - 2026-12-16 · building · slice 6 built: archiving ends a personal agent's harness session on its runner and removes the
   thread's worktree, the branch kept when it has commits (End harness sessions, EndThread).

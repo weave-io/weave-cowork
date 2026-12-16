@@ -7,8 +7,9 @@ import AgentReminders from './AgentReminders.vue'
 import YourMemoryCards from './YourMemoryCards.vue'
 import OutgoingPost from '../OutgoingPost.vue'
 import { outgoingIn } from '../../sending'
-import { archivedLine, poolWaits, shortDay } from '../../threads'
-import { Archive, BookOpen, Clock } from 'lucide-vue-next'
+import { archivedLine, poolWaits, shortDay, threadPath } from '../../threads'
+import { Archive, BookOpen, Clock, Link2 } from 'lucide-vue-next'
+import { RouterLink } from 'vue-router'
 import { linesAt, type TimedLine } from '../../sideConversations'
 import ToolRun from './ToolRun.vue'
 import { segments } from './turn'
@@ -70,6 +71,14 @@ const thinking = computed(() => {
     <div :class="wide && 'mx-auto max-w-[920px]'">
       <slot name="before" />
       <OffTheRecordBanner v-if="!plain" :thread="thread" />
+      <RouterLink v-if="thread.summary?.continues" :to="threadPath(thread.root.channelId, thread.summary.continues.rootId)" data-testid="continues-card"
+        class="continues mx-2.5 mt-1 mb-2 grid max-w-[620px] gap-1 rounded-card border bg-card-bg px-3 py-2.5 text-[13px] no-underline hover:border-border-strong">
+        <span class="flex min-w-0 flex-wrap items-center gap-2"><Link2 :size="13" class="shrink-0 text-muted" aria-hidden="true" /><b class="min-w-0 font-semibold">Continues “{{ thread.summary.continues.title }}”</b>
+          <span v-if="thread.summary.continues.archived" class="status-pill archived">archived</span></span>
+        <span v-if="thread.summary.continues.outcome || thread.summary.continues.branch" class="min-w-0 text-muted" data-testid="continues-outcome">
+          <template v-if="thread.summary.continues.outcome">Outcome: {{ thread.summary.continues.summary || thread.summary.continues.outcome }}</template><template v-if="thread.summary.continues.outcome && thread.summary.continues.branch"> · </template><template v-if="thread.summary.continues.branch">branch <code class="break-all">{{ thread.summary.continues.branch }}</code></template>
+        </span>
+      </RouterLink>
       <PostItem :post="thread.root" in-thread />
       <div v-if="!plain" class="mx-2.5 my-2 flex items-center gap-2.5 text-xs text-muted"><span class="h-px flex-1 bg-border" />{{ replies() }} {{ replies() === 1 ? 'reply' : 'replies' }}<span class="h-px flex-1 bg-border" /></div>
       <template v-for="(seg, i) in parts" :key="seg.kind === 'tools' ? 'run' + seg.posts[0].id : seg.post.id">
@@ -104,4 +113,5 @@ const thinking = computed(() => {
 .quiet-line { display: flex; align-items: center; gap: 7px; margin: 2px 0; padding: 2px 10px 2px 54px; font-size: 12.5px; color: var(--muted); }
 .quiet-line b { color: var(--text); font-weight: 500; }
 .quiet-line svg { flex: none; }
+.continues { color: var(--text); }
 </style>

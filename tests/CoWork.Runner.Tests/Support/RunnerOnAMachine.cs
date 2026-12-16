@@ -40,6 +40,15 @@ public sealed class RunnerOnAMachine : IDisposable
         Git.Run(Seed, "add", "."); Git.Run(Seed, "commit", "-q", "-m", "Changelog"); Git.Run(Seed, "push", "-q", bare, "main");
     }
 
+    /// <summary>An agent pushed <paramref name="branch"/> to checkout-app, with NOTES.md on it (a thread's branch, pushed through CoWork).</summary>
+    public void SomeonePushesABranch(string bare, string branch)
+    {
+        Git.Run(Seed, "checkout", "-q", "-b", branch);
+        File.WriteAllText(Path.Combine(Seed, "NOTES.md"), "Rounds the total, not each line\n");
+        Git.Run(Seed, "add", "."); Git.Run(Seed, "commit", "-q", "-m", "Notes"); Git.Run(Seed, "push", "-q", bare, branch);
+        Git.Run(Seed, "checkout", "-q", "main");
+    }
+
     /// <summary>A person's own git checkout, a project folder on branch trunk with spec.md.</summary>
     public string AGitFolder()
     {

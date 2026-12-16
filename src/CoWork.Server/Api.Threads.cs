@@ -4,6 +4,7 @@ namespace CoWork.Server;
 
 public record ThreadTitleBody(string? Title);
 public record OffTheRecordBody(bool Off);
+public record ContinueBody(string? Body, string? ClientId);
 
 /// <summary>Brief 8: threads you can find. The channel list's threads, a channel's "All threads", renaming a thread and reading it.</summary>
 public static partial class Api
@@ -83,6 +84,36 @@ public static partial class Api
             await runner.CatchUpAsync();
             using var c2 = db.Open();
             return Results.Ok(ThreadList.Of(c2, id));
+        });
+
+        // Continue in a new thread (thread archive): nobody posts in an archived thread, so anyone who may post in its channel continues it there.
+        // The body is posted in the same channel as the caller, through the ordinary Post (the mention policy gives its agents the work), and opens
+        // a thread that continues the archived one: it quotes its outcome and works on its branch. 404 unless the caller sees the thread, 409 for a
+        // thread that isn't archived (reply in it instead).
+        authed.MapPost("/threads/{id:long}/continue", async (long id, ContinueBody b, HttpContext ctx, Db db, Dispatcher d) =>
+        {
+            var me = Me(ctx);
+            var body = (b.Body ?? "").Trim();
+            var clientId = string.IsNullOrWhiteSpace(b.ClientId) ? null : b.ClientId;
+            long channel;
+            Dispatcher.ForumPost? forum = null;
+            using (var c = db.Open())
+            {
+                var t = c.QueryFirstOrDefault<(long ChannelId, long? ArchivedAt)>("SELECT channel_id, archived_at FROM threads WHERE root_id=@id", new { id });
+                if (t.ChannelId == 0 || !Access.CanSee(c, t.ChannelId, me)) return Err(404, "No such thread.");
+                if (t.ArchivedAt is null) return Err(409, "This thread isn't archived: reply in it instead.");
+                if (body.Length == 0) return Err(400, "Write something first.");
+                if (body.Length > 8000) return Err(400, "That's too long (8,000 characters at most).");
+                if (clientId is { Length: > 64 }) return Err(400, "That message's id is too long.");
+                channel = t.ChannelId;
+                // in a forum every post is a titled, tagged thread: this one is titled by its first words and keeps the archived thread's tags
+                if (Q.Channel(c, channel) is { Kind: "forum" }) forum = new Dispatcher.ForumPost(ThreadList.AutoTitle(body), Forums.TagsOf(c, id));
+            }
+            var postId = await d.Post(me, channel, null, body, clientId: clientId, forum: forum, continues: id);
+            if (postId is null) return Err(409, "That message was already sent somewhere else.");
+            using var c2 = db.Open();
+            if (Q.Post(c2, postId.Value) is null) return Err(410, "That message was deleted.");
+            return Results.Ok(Q.FullPostDto(c2, postId.Value));
         });
 
         // anyone who may post in the thread may rename it; a thread always has a title, so an empty one is refused

@@ -315,7 +315,11 @@ usage in its ⋯ menu, its agent and sandbox under the composer.
 
 Archived threads are never rows: under a channel's threads an **Archived** row (an archive icon, the count on the
 right) opens All threads on its Archived filter. An archived thread's pill is `.status-pill.archived`: `--muted` on a 7%
-`--text` tint, quieter than every status colour, because nothing will happen in it again.
+`--text` tint, quieter than every status colour, because nothing will happen in it again. Its note (where the composer
+was) has **Continue in a new thread**, an outline button that opens a dialog quoting the thread (a muted card: title,
+pill, outcome, branch) above a plain message box, and lists the threads that continue it. A thread that continues one
+opens with a **Continues “…”** card above its first post: `--card-bg`, a link icon, the title in semibold and the
+archived pill, then "Outcome: … · branch …" in `--muted`; the whole card is a link to the archived thread.
 
 The agent, counts and the state's words go in the tooltip and the `aria-label`.
 

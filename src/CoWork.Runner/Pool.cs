@@ -315,7 +315,8 @@ public sealed class PoolLink : IAsyncDisposable
                   git config --global --add safe.directory /mirror
                   git clone --quiet --branch "$BASE" /mirror /work/repo
                   cd /work/repo
-                  git checkout --quiet -b "$BRANCH"
+                  # a branch the repository has already (an archived thread's, which this thread continues): start from it; else from $BASE
+                  if git rev-parse --verify --quiet "refs/remotes/origin/$BRANCH" >/dev/null; then git checkout --quiet -b "$BRANCH" "origin/$BRANCH"; else git checkout --quiet -b "$BRANCH"; fi
                   git remote set-url origin "$URL"
                 fi
                 """;

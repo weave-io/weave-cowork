@@ -146,8 +146,16 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
         var title = post.ThreadId is null
             ? ctx.Scalar<string?>("SELECT t.title FROM threads t JOIN channels c ON c.id=t.channel_id WHERE t.root_id=@id AND c.kind='forum'", new { id = post.Id }) : null;
         var text = (title is not null && title != post.Body ? $"{title}\n\n{post.Body}" : post.Body) + Files.ForTheAgent(files);
-        return (Dispatcher.Wrap(author.Handle, author.DisplayName, agent.OwnerId == post.AuthorId, channel, r.ThreadId, text, QuoteOf(post.Meta), AboutOf(ctx, post, agent.Id)), new[] { post.Id });
+        return (Dispatcher.Wrap(author.Handle, author.DisplayName, agent.OwnerId == post.AuthorId, channel, r.ThreadId, text, QuoteOf(post.Meta), AboutOf(ctx, post, agent.Id),
+            post.ThreadId is null ? ContinuesOf(ctx, post.Id) : null), new[] { post.Id });
     }
+
+    /// <summary>The archived thread a thread continues (Continue in a new thread), for the post that opened it, or null.</summary>
+    private static Dispatcher.Continues? ContinuesOf(IDecisionContext ctx, long root) =>
+        ctx.Scalar<long?>("SELECT continues FROM threads WHERE root_id=@root", new { root }) is { } archived
+            ? new Dispatcher.Continues(archived, ctx.Scalar<string?>("SELECT title FROM threads WHERE root_id=@archived", new { archived }) is { Length: > 0 } title
+                ? title : ThreadList.AutoTitle(ctx.Scalar<string?>("SELECT body FROM posts WHERE id=@archived", new { archived })))
+            : null;
 
     /// <summary>The thread (and post) a side conversation's message is about, from its opening message's meta (the message itself, or the first in
     /// its thread), with the channel that thread is in; and, once the agent has read that thread, how many replies are new since (slice 4).</summary>

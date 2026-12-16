@@ -82,10 +82,15 @@ public sealed class Dispatcher
     /// (<see cref="UpTo"/>) and how many replies came after (<see cref="NewReplies"/>), for it to read only those.</summary>
     public sealed record About(long ThreadId, long? PostId, string Channel, long? UpTo = null, int NewReplies = 0);
 
+    /// <summary>The archived thread a new thread continues (Continue in a new thread): its id and title. The agent is told, not given it (rule 3).</summary>
+    public sealed record Continues(long ThreadId, string Title);
+
     /// <summary>AGENTS.md rule 4: say who's speaking (and, for a reply written under the canvas, what about; for a side conversation's message,
-    /// which thread and post it is about, for the agent to read with cowork_read_channel when it needs to, and that a reply for it is a draft).</summary>
-    public static string Wrap(string handle, string name, bool owner, string channel, long threadId, string text, Quote? quote = null, About? about = null) =>
+    /// which thread and post it is about, for the agent to read with cowork_read_channel when it needs to, and that a reply for it is a draft;
+    /// for the post that opened a thread continuing an archived one, which thread, to read the same way).</summary>
+    public static string Wrap(string handle, string name, bool owner, string channel, long threadId, string text, Quote? quote = null, About? about = null, Continues? continues = null) =>
         $"<cowork-message from=\"@{Esc(handle)}\" name=\"{Esc(name)}\" owner=\"{(owner ? "true" : "false")}\" channel=\"#{Esc(channel)}\" thread=\"{threadId}\"" +
+        (continues is null ? "" : $" continues-thread=\"{continues.ThreadId}\" continues=\"a new thread that continues the archived thread “{Esc(continues.Title)}” in #{Esc(channel)}, which nobody posts in any more; read it with cowork_read_channel({{ threadId: {continues.ThreadId} }}) when you need to\"") +
         (about is null ? "" : $" about-thread=\"{about.ThreadId}\"" + (about.PostId is { } aboutPost ? $" about-post=\"{aboutPost}\"" : "") +
             (about.UpTo is not null ? $" new-replies=\"{about.NewReplies}\"" : "") +
             $" about=\"a private conversation about a thread in #{Esc(about.Channel)}, which nobody there sees; " + (about.UpTo switch
@@ -198,8 +203,10 @@ public sealed class Dispatcher
     public sealed record ForumPost(string Title, IReadOnlyList<string> Tags);
 
     /// <param name="about">For a side conversation's first message: the thread (and post) it is about. Recorded on MessagePosted.</param>
+    /// <param name="continues">Continue in a new thread (thread archive): the archived thread this new post's thread continues. The post opens
+    /// that thread whoever it mentions, and its ThreadStarted says which thread it continues.</param>
     public async Task<long?> Post(long authorId, long channelId, long? threadId, string body, Quote? quote = null, string? clientId = null, IReadOnlyList<PostFile>? files = null,
-        ForumPost? forum = null, About? about = null)
+        ForumPost? forum = null, About? about = null, long? continues = null)
     {
         long postId = 0; var elsewhere = false; var toPump = new List<long>();
         await _lock.WaitAsync();
@@ -244,6 +251,10 @@ public sealed class Dispatcher
                 if (threadId is not null && ctx.Scalar<int>("SELECT COUNT(*) FROM threads WHERE root_id=@root", new { root }) == 0)
                     ThreadCommands.OpenThread(ctx, batch, root, channelId, authorId);
                 var causeIdx = batch.Add(new NewEvent(threadId is null ? $"channel-{channelId}" : $"thread-{root}", "MessagePosted", posted, authorId));
+
+                // Continue in a new thread: the post is a thread of its own, which continues the archived one, whoever it mentions
+                if (continues is { } archived && threadId is null)
+                    ThreadCommands.OpenThread(ctx, batch, postId, channelId, authorId, causeIdx, continues: archived);
 
                 // a forum post is a thread of its own, named by its title and tagged, whoever answers it
                 if (forum is not null && threadId is null)
