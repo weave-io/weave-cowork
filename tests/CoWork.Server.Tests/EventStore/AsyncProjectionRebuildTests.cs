@@ -59,7 +59,7 @@ public class AsyncProjectionRebuildTests
 
         var status = await w.Alex.Http.GetFromJsonAsync<JsonElement>("/api/admin/projections");
 
-        Assert.Equal(new[] { "agent-activity", "audit", "canvas-reads", "refusals", "search", "unread" }, status.EnumerateArray().Select(s => s.GetProperty("name").GetString()!).OrderBy(x => x));
+        Assert.Equal(new[] { "agent-activity", "audit", "canvas-reads", "catalogue", "refusals", "search", "unread" }, status.EnumerateArray().Select(s => s.GetProperty("name").GetString()!).OrderBy(x => x));
     }
 
     [Fact]
