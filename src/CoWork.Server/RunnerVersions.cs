@@ -37,6 +37,15 @@ public static class RunnerVersions
         _ => "Removing archived threads’ worktrees needs a newer runner.",
     };
 
+    /// <summary>The date of the first build whose runner puts <c>DeliverMessage.Memory</c> in a harness session's first prompt (memory, slice 1,
+    /// #241, merged 16 Dec 2026 10:45:34 UTC). A runner that answers workspace view 4 or later was built after it.</summary>
+    public static readonly DateTimeOffset MemorySince = new(2026, 12, 16, 10, 45, 34, TimeSpan.Zero);
+
+    /// <summary>Whether a runner that said this version starts harness sessions with memory: one that answers workspace view 4 or later, or whose
+    /// commit is from <see cref="MemorySince"/> on. One that says no version is from before versions, so before memory too.</summary>
+    public static bool TakesMemory(string? commit, long? date, int? workspaceView) =>
+        commit is not null && (workspaceView >= 4 || date >= MemorySince.ToUnixTimeMilliseconds());
+
     /// <summary>The version as RunnerConnected, PoolConnected and SandboxConnected record it: <c>{ commit, date (ms), workspaceView }</c>.</summary>
     public static object ForEvent(RunnerVersion v) => new { commit = v.Commit, date = v.Date?.ToUnixTimeMilliseconds(), workspaceView = v.WorkspaceViewVersion };
 
