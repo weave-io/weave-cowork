@@ -188,3 +188,10 @@ describe('an agent\'s suggestion in rich text', () => {
     expect(changeWords({ find: '- One card expires.', replace: '- One card expires.\n- A currency differs.' }, true)).toEqual([{ kind: 'same', text: 'One card expires.' }, { kind: 'new', text: 'A currency differs.' }])
   })
 })
+
+describe('a document from a repository', () => {
+  it('says its repository and branch', async () => {
+    const { sourceWords } = await import('./canvas/document-kind')
+    expect(sourceWords({ kind: 'repository', repository: 'lumen-labs/checkout-app', branch: 'rosa/split-payments', path: 'src/checkout/split.ts' })).toBe('checkout-app · rosa/split-payments')
+  })
+})
