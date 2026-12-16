@@ -179,7 +179,7 @@ public static class MemoryApi
         {
             id = m.Id, layer = m.Layer, ownerId = m.OwnerId, kind = m.Kind, text = m.Text, how = m.How, createdAt = m.CreatedAt,
             savedBy = new { id = m.SavedBy, name = Name(m.SavedBy) }, toldBy = m.ToldBy is { } told ? new { id = told, name = Name(told) } : null,
-            threadId = seesThread ? m.ThreadId : null, threadTitle = seesThread ? ThreadList.TitleFor(c, m.ThreadId!.Value) : null,
+            threadId = seesThread ? m.ThreadId : null, channelId = seesThread ? m.ChannelId : null, threadTitle = seesThread ? ThreadList.TitleFor(c, m.ThreadId!.Value) : null,
             lifetime = m.Lifetime, daysLeft = daysLeft is { } d ? Math.Max(0, d) : (int?)null, relearned = m.Relearned, uses = m.Uses,
         };
     }

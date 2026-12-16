@@ -42,6 +42,16 @@ public class RememberToolTests
     }
 
     [Fact]
+    public async Task Remember_ALessonWithoutSayingHowItKnows_IsRefused()
+    {
+        await using var t = await ResearcherThread.StartedBy(w => w.Sam, "@researcher CI says duplicate migration 054");
+
+        var refused = await t.Remember(MemoryWorld.MigrationTrap, how: "learned");
+
+        Assert.Equal((true, 0), (refused.Error, t.W.App.Events("MemorySaved").Count));
+    }
+
+    [Fact]
     public async Task Remember_ALesson_LastsSevenDaysOfUse()
     {
         await using var t = await ResearcherThread.StartedBy(w => w.Sam, "@researcher CI says duplicate migration 054");

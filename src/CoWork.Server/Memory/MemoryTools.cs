@@ -29,7 +29,7 @@ public static class MemoryTools
                 ["properties"] = new JsonObject
                 {
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "The memory: one fact in a sentence or two." },
-                    ["how"] = new JsonObject { ["type"] = "string", ["description"] = "How you know it holds: what you saw or checked, in a few words." },
+                    ["how"] = new JsonObject { ["type"] = "string", ["description"] = "How you know it holds, in a few words people can check: what you saw or checked (\"CI failed with duplicate migration 054 after #212 merged\"). Not its kind." },
                     ["kind"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("learned", "told"), ["description"] = "learned (you found it out; the default) or told (the person you're working for said it)." },
                     ["replaces"] = new JsonObject { ["type"] = "string", ["description"] = "The id of a memory this one corrects or takes the place of (mem-…), from the memories you started with." },
                 },
@@ -65,8 +65,9 @@ public static class MemoryTools
         if (kind == MemoryRules.Told && behalf is null)
             return ($"A told memory is what the person {who.Handle} works for said, and this turn isn't for anyone. Save it as learned. Nothing was saved.", true, new { saved = false });
         var how = (string?)args["how"];
-        if (kind == MemoryRules.Learned && string.IsNullOrWhiteSpace(how))
-            return ("Say how you know it holds (how): what you saw or checked. Nothing was saved.", true, new { saved = false });
+        // a lesson says how the agent knows it, in words people can check ("learned" alone, say, tells them nothing)
+        if (kind == MemoryRules.Learned && (how ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length < 3)
+            return ("Say how you know it holds (how), in a few words: what you saw or checked, like \"#212 and #216 both added 054; CI passed after renumbering\". Nothing was saved.", true, new { saved = false });
         var r = MemoryCommands.Remember(store, new Remember(MemoryRules.Project, project, kind, (string?)args["text"] ?? "", how, who.AgentId,
             kind == MemoryRules.Told ? behalf : null, behalf, who.ThreadId, channel, (string?)args["replaces"], turn));
         if (r.Refused is { } why) return (why, true, new { saved = false });
