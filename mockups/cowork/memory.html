@@ -1,0 +1,912 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memory · CoWork proposals and prototype</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+:root {
+  --rail-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20; --main-bg: #0d0d10;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --error: #ef4444; --error-text: #EF5E5F;
+  --hover: rgba(255,255,255,.045); --active: rgba(255,255,255,.08);
+  --side: #141418; --page: #0d0d10;
+  --radius-card: 10px; --radius-btn: 8px; --radius-panel: 12px; --radius-composer: 14px;
+  --t: 150ms cubic-bezier(.4,0,.2,1);
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --alex: #0f9b8e; --rosa: #d9541e; --sam: #c42b6e; --priya: #2563eb;
+  --reviewer: #7c3aed; --scribe: #4d7c0f; --fixer: #b45309; --researcher: #0e7490;
+  --decision: #a78bfa; --decision-dim: rgba(167,139,250,.13);
+  /* memory scopes: one hue each, used for the scope dot and its label */
+  --s-org: #2dd4bf; --s-project: #8284F4; --s-agent: #f59e0b; --s-person: #f472b6; --s-channel: #94a3b8;
+}
+:root[data-theme="light"] {
+  --rail-bg: #ffffff; --panel-bg: #ffffff; --card-bg: #ffffff; --main-bg: #F3F2EF;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --error: #dc2626; --error-text: #B92323;
+  --hover: rgba(26,25,24,.045); --active: rgba(26,25,24,.075);
+  --side: #F3F2EF; --page: #ffffff;
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+  --decision: #6d28d9; --decision-dim: rgba(109,40,217,.08);
+  --s-org: #0f766e; --s-project: #4D5EA9; --s-agent: #975304; --s-person: #be185d; --s-channel: #475569;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+code { background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 14px; height: 14px; }
+.muted { color: var(--muted); }
+a { color: var(--accent-text); }
+
+/* ---------- the page around the prototype ---------- */
+.bar { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1480px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; flex-wrap: wrap; }
+.seg button { border: 0; background: none; padding: 3px 11px; border-radius: 999px; font-size: 13px; color: var(--muted); cursor: pointer; transition: background var(--t), color var(--t); white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--active); color: var(--text); font-weight: 500; }
+.pbtn { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 3px 12px; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.pbtn:hover { background: var(--hover); }
+.pbtn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.stepn { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 42px; text-align: center; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 14px 20px 60px; }
+.lede { color: var(--faint); max-width: 920px; margin: 4px 0 12px; font-size: 14.5px; }
+.lede b { color: var(--text); font-weight: 600; }
+.caption { display: flex; gap: 10px; align-items: baseline; font-size: 14px; margin: 0 2px 10px; min-height: 24px; }
+.caption .k { flex: none; font-size: 11.5px; font-weight: 600; color: var(--accent-text); background: var(--accent-dim); border-radius: 999px; padding: 0 8px; line-height: 20px; }
+.toc { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 6px; }
+.toc a { font-size: 12.5px; color: var(--muted); text-decoration: none; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px 10px; }
+.toc a:hover { color: var(--text); background: var(--hover); }
+
+/* answer up front */
+.verdict { border: 1px solid var(--border-strong); border-radius: 14px; background: var(--panel-bg); padding: 16px 18px; display: grid; grid-template-columns: 1.2fr 1fr; gap: 18px; }
+.verdict h2 { font-size: 18px; margin: 0 0 6px; font-weight: 600; letter-spacing: -.01em; }
+.verdict p { margin: 4px 0; color: var(--faint); }
+.verdict p b { color: var(--text); }
+.layers { display: flex; flex-direction: column; gap: 6px; }
+.layer { display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; align-items: center; border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; background: var(--card-bg); font-size: 13px; }
+.layer .dot { width: 10px; height: 10px; border-radius: 3px; }
+.layer b { font-weight: 600; }
+.layer .w { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.layer .d { color: var(--muted); font-size: 12px; display: block; }
+
+/* ---------- the app shell (refresh look) ---------- */
+.app { height: 760px; display: flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--side); position: relative; }
+.rail { width: 56px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; background: var(--rail-bg); }
+.rail .logo { width: 28px; height: 20px; margin-bottom: 8px; object-fit: contain; }
+.rail button { width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.rail button.on { background: var(--active); color: var(--text); }
+.rail .end { margin-top: auto; }
+.side { width: 244px; flex: none; display: flex; flex-direction: column; min-width: 0; background: var(--side); }
+.ws { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 10px 10px; font-weight: 600; font-size: 14px; }
+.nav { flex: 1; overflow: auto; padding: 0 8px 8px 0; }
+.row { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; border-radius: 8px; font-size: 13px; color: var(--faint); cursor: pointer; white-space: nowrap; min-width: 0; border: 0; background: none; width: 100%; text-align: left; transition: background var(--t); }
+.row:hover { background: var(--hover); }
+.row.open { background: var(--active); color: var(--text); }
+.row .ico { color: var(--muted); display: grid; place-items: center; width: 16px; flex: none; }
+.row .name { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.row .newtag { font-size: 10.5px; font-weight: 600; color: var(--accent-text); background: var(--accent-dim); border-radius: 4px; padding: 0 5px; }
+.group { display: flex; align-items: center; gap: 6px; padding: 14px 8px 4px 8px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.threads { position: relative; margin-left: 14px; }
+.threads::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 6px; border-left: 1px solid var(--border); }
+.threads .row { margin-left: 10px; width: calc(100% - 10px); }
+.me { display: flex; align-items: center; gap: 10px; padding: 10px 14px 12px 10px; font-size: 13px; }
+.av { width: 32px; height: 32px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; }
+.av.sm { width: 22px; height: 22px; font-size: 9.5px; }
+.av.xs { width: 18px; height: 18px; font-size: 8.5px; }
+.av.agent { border-radius: 8px; }
+.av.sm.agent { border-radius: 6px; } .av.xs.agent { border-radius: 5px; }
+
+.card { flex: 1; display: flex; min-width: 0; background: var(--page); border-left: 1px solid var(--border); position: relative; }
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.hdr { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--border); height: 48px; flex: none; min-width: 0; }
+.hdr .t { font-weight: 500; font-size: 14px; display: flex; align-items: center; gap: 6px; white-space: nowrap; min-width: 0; }
+.hdr .t .tt { overflow: hidden; text-overflow: ellipsis; }
+.hdr .crumb { color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.hdr .sp { flex: 1; }
+.hbtn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; cursor: pointer; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.hbtn:hover { background: var(--hover); color: var(--text); }
+.hbtn.on { color: var(--accent-text); background: var(--accent-dim); }
+.phone-only { display: none !important; }
+.body { flex: 1; overflow: auto; padding: 16px 0 24px; }
+.body > .col { max-width: 860px; margin: 0 auto; padding: 0 20px; }
+.feed { flex: 1; overflow: auto; padding: 14px 0; }
+.feed > * { max-width: 860px; margin-left: auto; margin-right: auto; }
+.post { display: flex; gap: 12px; padding: 6px 20px; position: relative; border-radius: 8px; }
+.post .who { font-weight: 600; font-size: 13.5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.post .when { color: var(--muted); font-size: 12px; font-weight: 400; }
+.post .chip-ag { font-size: 9.5px; font-weight: 700; letter-spacing: .05em; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); }
+.post .text { font-size: 14px; }
+.post .text p { margin: 2px 0; }
+.post .bdx { min-width: 0; flex: 1; }
+.mention { background: var(--accent-dim); color: var(--accent-text); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.comp { padding: 6px 16px 10px; max-width: 860px; width: 100%; margin: 0 auto; flex: none; }
+.cbox { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-composer); min-height: 44px; padding: 6px 8px 6px 14px; background: var(--card-bg); }
+.cbox .ph { flex: 1; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cbox .send { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; opacity: .55; flex: none; }
+
+/* shared bits */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-btn); border: 1px solid var(--border-strong); background: none; cursor: pointer; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.sm { height: 26px; padding: 0 9px; font-size: 12.5px; }
+.btn.ghost { border-color: transparent; color: var(--muted); }
+.btn.ghost:hover { color: var(--text); }
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 18px; white-space: nowrap; }
+.pill.working { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
+.pill.done { color: var(--complete-text); background: color-mix(in srgb, var(--complete) 14%, transparent); }
+.pill.waiting { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 15%, transparent); }
+.pill.plain { color: var(--muted); background: var(--active); }
+.pill.dec { color: var(--decision); background: var(--decision-dim); }
+.banner { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-card); background: color-mix(in srgb, var(--accent) 6%, var(--page)); font-size: 13.5px; flex-wrap: wrap; }
+.banner .grow { flex: 1; min-width: 200px; }
+.banner.quiet { background: var(--card-bg); }
+.feed > .banner { width: calc(min(860px, 100%) - 84px); margin: 4px auto 10px max(64px, calc((100% - 860px) / 2 + 64px)); }
+.flash { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+
+/* scope label: a coloured dot and the owner's name */
+.scope { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.scope::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--sc); flex: none; }
+.sc-org { --sc: var(--s-org); } .sc-project { --sc: var(--s-project); } .sc-agent { --sc: var(--s-agent); } .sc-person { --sc: var(--s-person); } .sc-channel { --sc: var(--s-channel); }
+.dot.sc-org, .dot.sc-project, .dot.sc-agent, .dot.sc-person, .dot.sc-channel { background: var(--sc); }
+
+/* a memory saved, shown in the thread under the post that caused it */
+.mcard { margin: 2px 20px 8px 64px; border: 1px solid var(--border-strong); border-left: 3px solid var(--sc); border-radius: var(--radius-card); background: var(--card-bg); padding: 9px 12px; display: flex; gap: 10px; align-items: flex-start; }
+.feed > .mcard { width: calc(min(860px, 100%) - 84px); margin-left: max(64px, calc((100% - 860px) / 2 + 64px)); margin-right: auto; }
+.mcard .bd { flex: 1; min-width: 0; }
+.mcard .l0 { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.mcard .l1 { font-size: 13.5px; margin: 3px 0 2px; }
+.mcard .l2 { font-size: 12px; color: var(--muted); }
+.mcard .acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+.mcard.only { border-style: dashed; border-left-style: solid; }
+.mcard.undone { opacity: .55; }
+.mcard.undone .l1 { text-decoration: line-through; }
+.mcard .ic { color: var(--sc); margin-top: 2px; }
+.pick { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.pick button { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 1px 9px; font-size: 12px; cursor: pointer; color: var(--muted); white-space: nowrap; }
+.pick button[aria-pressed="true"] { color: var(--text); background: var(--active); border-color: transparent; }
+.dcard { margin: 2px 20px 8px 64px; border: 1px dashed color-mix(in srgb, var(--decision) 50%, transparent); background: var(--decision-dim); border-radius: var(--radius-card); padding: 10px 12px; }
+.feed > .dcard { width: calc(min(860px, 100%) - 84px); margin-left: max(64px, calc((100% - 860px) / 2 + 64px)); margin-right: auto; }
+.dcard .l0 { font-size: 11.5px; font-weight: 600; color: var(--decision); }
+.dcard .l1 { font-size: 14px; font-weight: 600; margin: 2px 0; }
+.dcard .l2 { font-size: 12.5px; color: var(--muted); }
+.dcard .acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+
+/* what an agent started with: a panel beside the thread */
+.peek { width: 360px; flex: none; border-left: 1px solid var(--border); background: var(--panel-bg); display: flex; flex-direction: column; min-width: 0; }
+.peek .ph { display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px; height: 48px; border-bottom: 1px solid var(--border); font-weight: 500; flex: none; }
+.peek .pb { flex: 1; overflow: auto; padding: 12px 14px 20px; }
+.meter { height: 6px; border-radius: 99px; background: var(--active); overflow: hidden; margin: 6px 0 2px; }
+.meter i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+.lgrp { margin-top: 14px; }
+.lgrp .lh { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; margin-bottom: 6px; }
+.lm { font-size: 13px; padding: 6px 8px; border-radius: 8px; background: var(--card-bg); border: 1px solid var(--border); margin-bottom: 5px; }
+.lm .m { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.notused { font-size: 12.5px; color: var(--muted); display: flex; gap: 8px; padding: 6px 2px; border-bottom: 1px solid var(--border); }
+.notused b { color: var(--text); font-weight: 500; }
+
+/* memory page */
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); padding: 0 16px; overflow-x: auto; flex: none; }
+.tabs button { border: 0; background: none; padding: 10px 10px 9px; font-size: 13px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; display: inline-flex; gap: 6px; align-items: center; }
+.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 500; }
+.tabs .n { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mhead { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 6px; }
+.mhead h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.mhead .grow { flex: 1; min-width: 240px; }
+.mhead p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.mrow { display: flex; gap: 10px; padding: 10px 6px; border-bottom: 1px solid var(--border); align-items: flex-start; }
+.mrow .bd { flex: 1; min-width: 0; }
+.mrow .l1 { font-size: 13.5px; }
+.mrow .l2 { font-size: 12px; color: var(--muted); margin-top: 3px; display: flex; gap: 4px 10px; flex-wrap: wrap; align-items: center; }
+.mrow .acts { display: flex; gap: 2px; flex: none; }
+.mrow.sugg { background: color-mix(in srgb, var(--idle) 6%, transparent); border: 1px dashed color-mix(in srgb, var(--idle) 45%, transparent); border-radius: 10px; margin: 6px 0; }
+.life { display: inline-flex; align-items: center; gap: 5px; }
+.life .bar5 { display: inline-flex; gap: 2px; }
+.life .bar5 i { width: 6px; height: 6px; border-radius: 2px; background: var(--active); }
+.life .bar5 i.on { background: var(--running); }
+.life .bar5 i.low { background: var(--idle); }
+.ibtn { width: 28px; height: 28px; border: 0; background: none; border-radius: 8px; display: grid; place-items: center; color: var(--muted); cursor: pointer; }
+.ibtn:hover { background: var(--hover); color: var(--text); }
+.h3 { font-size: 12.5px; font-weight: 500; color: var(--muted); margin: 22px 0 6px; display: flex; align-items: center; gap: 8px; }
+
+/* settings */
+.sgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px; }
+.sbox { border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg); padding: 12px 14px; }
+.sbox h4 { margin: 0 0 2px; font-size: 14px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
+.sbox .who { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.knob { padding: 8px 0; border-top: 1px solid var(--border); }
+.knob .q { font-size: 13px; font-weight: 500; }
+.knob .h { font-size: 12px; color: var(--muted); margin: 1px 0 6px; }
+.knob .seg { font-size: 12px; border-radius: 12px; }
+.knob .seg button { font-size: 12px; padding: 2px 9px; }
+.knob.locked .seg { opacity: .55; pointer-events: none; }
+.toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; border: 0; background: none; padding: 0; }
+.toggle .sw { width: 30px; height: 18px; border-radius: 99px; background: var(--active); position: relative; flex: none; transition: background var(--t); }
+.toggle .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform var(--t); }
+.toggle[aria-checked="true"] .sw { background: var(--accent); }
+.toggle[aria-checked="true"] .sw::after { transform: translateX(12px); }
+
+/* ---------- notes under the prototype ---------- */
+h2.sec { font-size: 19px; font-weight: 600; margin: 38px 0 6px; letter-spacing: -.01em; }
+p.sub { color: var(--muted); margin: 0 0 12px; max-width: 900px; }
+.props { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.prop { border: 1px solid var(--border); border-radius: 14px; background: var(--panel-bg); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; position: relative; }
+.prop.rec { border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
+.prop .tag { position: absolute; top: -10px; right: 14px; font-size: 11px; font-weight: 600; color: #fff; background: var(--accent); border-radius: 99px; padding: 1px 9px; }
+.prop h3 { margin: 0; font-size: 15.5px; font-weight: 600; }
+.prop .one { color: var(--faint); font-size: 13.5px; margin: 0; }
+.prop .stack { display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 10px; background: var(--card-bg); border: 1px solid var(--border); }
+.prop .stack .ly { display: flex; align-items: center; gap: 8px; font-size: 12.5px; border-radius: 6px; padding: 3px 8px; background: color-mix(in srgb, var(--sc) 12%, transparent); }
+.prop .stack .ly.off { background: none; color: var(--muted); text-decoration: line-through; }
+.prop .stack .ly .w { margin-left: auto; font-size: 11.5px; color: var(--muted); }
+.prop dl { margin: 0; display: grid; grid-template-columns: 70px 1fr; gap: 6px 10px; font-size: 13px; }
+.prop dt { color: var(--muted); }
+.prop dd { margin: 0; color: var(--faint); }
+.prop dd b { color: var(--text); font-weight: 500; }
+table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.t th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 6px 10px; border-bottom: 1px solid var(--border-strong); }
+table.t td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; color: var(--faint); }
+table.t td:first-child { color: var(--text); font-weight: 500; }
+table.t td .def { color: var(--accent-text); font-weight: 500; }
+table.t tr.grp td { color: var(--text); font-weight: 600; background: var(--panel-bg); padding-top: 10px; }
+.tblwrap { border: 1px solid var(--border); border-radius: 12px; overflow-x: auto; background: var(--page); }
+.cmp { display: grid; grid-template-columns: 140px 1fr 1fr; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; font-size: 13px; }
+.cmp > div { padding: 8px 12px; border-bottom: 1px solid var(--border); color: var(--faint); }
+.cmp > div.k { color: var(--muted); font-size: 12.5px; background: var(--panel-bg); }
+.cmp > div.h { font-weight: 600; color: var(--text); background: var(--panel-bg); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.note { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; background: var(--panel-bg); font-size: 13.5px; }
+.note h3 { font-size: 14.5px; margin: 0 0 6px; font-weight: 600; }
+.note p, .note li { color: var(--faint); }
+.note ul, .note ol { padding-left: 18px; margin: 6px 0; }
+.note .rec { color: var(--accent-text); font-weight: 500; }
+.uq { border: 1px solid var(--border); border-radius: 12px; background: var(--panel-bg); padding: 12px 16px; margin-bottom: 10px; }
+.uq h3 { margin: 0 0 6px; font-size: 14.5px; font-weight: 600; }
+.uq ol { margin: 0; padding-left: 20px; }
+.uq li { color: var(--faint); margin: 3px 0; font-size: 13.5px; }
+.uq li.r { color: var(--text); }
+.uq li.r::marker { color: var(--accent-text); font-weight: 600; }
+.uq .rb { font-size: 11px; font-weight: 600; color: var(--accent-text); background: var(--accent-dim); border-radius: 99px; padding: 0 7px; margin-left: 4px; }
+
+.priv { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 10px; }
+.pr { display: flex; gap: 10px; border: 1px solid var(--border); border-left: 3px solid var(--s-person); border-radius: 10px; background: var(--panel-bg); padding: 10px 12px; font-size: 13.5px; color: var(--faint); }
+.pr b { color: var(--text); font-weight: 600; }
+.pr .n { flex: none; width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--s-person) 16%, transparent); color: var(--s-person); font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+
+/* phone */
+@media (max-width: 1100px) { .props { grid-template-columns: 1fr; } .verdict { grid-template-columns: 1fr; } }
+@media (max-width: 760px) {
+  .wrap { padding: 10px 16px 40px; }
+  .bar .in { padding: 8px 12px; gap: 6px 8px; }
+  .bar h1 { flex-basis: 100%; }
+  .app { height: 700px; }
+  .rail { display: none !important; }
+  .phone-only { display: inline-flex !important; }
+  .side { position: absolute; inset: 0 auto 0 0; z-index: 45; width: 86%; max-width: 300px; box-shadow: var(--menu-shadow); transform: translateX(-102%); transition: transform var(--t); }
+  .app.navopen .side { transform: none; }
+  .card { border-left: 0; }
+  .hdr { padding: 0 6px; }
+  .hdr .crumb, .desk-only { display: none !important; }
+  .body > .col { padding: 0 12px; }
+  .post { padding: 6px 12px; }
+  .feed > .mcard, .feed > .dcard, .mcard, .dcard { margin-left: 12px; margin-right: 12px; width: auto; }
+  .feed > .banner { margin: 0 12px 10px; }
+  .peek { position: absolute; inset: 0; width: auto; z-index: 44; }
+  .cmp { grid-template-columns: 1fr; }
+  .cmp > div.k { border-bottom: 0; padding-bottom: 0; background: none; font-weight: 600; color: var(--text); }
+  .cmp > div.h { display: none; }
+  .cmp > div[data-l]::before { content: attr(data-l) ": "; color: var(--muted); }
+  .sgrid { grid-template-columns: 1fr; }
+  .prop dl { grid-template-columns: 1fr; gap: 0 0; }
+  .prop dd { margin-bottom: 6px; }
+  .mhead .grow { min-width: 0; flex-basis: 100%; }
+  .mrow { flex-wrap: wrap; } .mrow .bd { flex-basis: calc(100% - 40px); } .mrow .acts { margin-left: 26px; }
+}
+@media (prefers-reduced-motion: no-preference) { .fadeup { animation: fadeup 240ms ease-out; } @keyframes fadeup { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="chevd" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="chan" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></symbol>
+  <symbol id="threads" viewBox="0 0 24 24"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M12 17v5M8 3h8l-1 6 3 4H6l3-4z"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M9 7h6"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="brain" viewBox="0 0 24 24"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/><path d="M12 5v13"/></symbol>
+  <symbol id="ghost" viewBox="0 0 24 24"><path d="M5 20V11a7 7 0 0 1 14 0v9l-2.5-2-2.3 2-2.2-2-2.2 2-2.3-2z"/><circle cx="9.5" cy="11" r=".8"/><circle cx="14.5" cy="11" r=".8"/></symbol>
+  <symbol id="merge" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 7v10M6 7c0 4 4 5 10 5"/></symbol>
+  <symbol id="diamond" viewBox="0 0 24 24"><path d="M12 3 21 12 12 21 3 12z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+</svg>
+
+<div class="bar"><div class="in">
+  <h1>Memory: what agents carry from one thread to the next</h1>
+  <div class="seg" role="group" aria-label="Signed in as" id="who">
+    <button data-p="alex" aria-pressed="false">Alex · admin</button><button data-p="rosa" aria-pressed="false">Rosa · lead</button><button data-p="sam" aria-pressed="true">Sam</button>
+  </div>
+  <div class="seg" role="group" aria-label="Theme"><button data-th="dark" aria-pressed="true">Dark</button><button data-th="light" aria-pressed="false">Light</button></div>
+  <span style="display:inline-flex;gap:6px;align-items:center">
+    <button class="pbtn" id="prev" aria-label="Previous step">◀</button><span class="stepn" id="stepn">1 / 12</span><button class="pbtn" id="next" aria-label="Next step">▶</button>
+    <button class="pbtn primary" id="play">▶ Play</button>
+  </span>
+</div></div>
+
+<div class="wrap">
+  <nav class="toc" aria-label="On this page">
+    <a href="#answer">The short answer</a><a href="#privacy">Privacy</a><a href="#proposals">Three proposals</a><a href="#prototype">Prototype (B)</a><a href="#knobs">Toggles and knobs</a><a href="#library">Memory and the library</a><a href="#model">How it fits</a><a href="#unknowns">Your decisions</a><a href="#sources">Fleet and others</a>
+  </nav>
+
+  <section class="verdict" id="answer">
+    <div>
+      <h2>Yes, worth building, and both personal and shared</h2>
+      <p>Fleet's memory works because it's <b>small, written as agents work, and loaded at the start</b>: tens of short lessons, each with a lifetime, that change how the next session behaves. CoWork needs the same, but CoWork has many people, so <b>who a memory belongs to decides who it's used for and who may see it</b>.</p>
+      <p>The recommendation is proposal <b>B: layered memory</b>. How a person likes to work is theirs; how the work is done is the project's; conventions are Lumen Labs'. Every memory says where it came from, and <b>it's only shown and used where that could be seen</b>, the same rule the library uses.</p>
+      <p><b>Privacy is the cornerstone:</b> your memory, your private channels and your direct messages are never seen by anyone else, admins included, and never loaded into an agent that someone else can question.</p>
+      <p>Memory and the library are different tools: <b>memory is how to work</b> (pushed, small, expires when unused); <b>the library is what we know and decided</b> (pulled, large, kept). A memory can point into the library; it never copies it.</p>
+    </div>
+    <div class="layers" aria-label="The layers in proposal B">
+      <div class="layer"><span class="dot sc-org"></span><span><b>Lumen Labs</b><span class="d">Conventions for everyone: "never name customers in commits"</span></span><span class="w">admins</span></div>
+      <div class="layer"><span class="dot sc-project"></span><span><b>Checkout app</b> (each project)<span class="d">How this project's work is done: traps, commands, rules</span></span><span class="w">agents · leads</span></div>
+      <div class="layer"><span class="dot sc-channel"></span><span><b>#payments-incident</b> (private channels, group messages)<span class="d">What was learnt where not everyone may look</span></span><span class="w">stays there</span></div>
+      <div class="layer"><span class="dot sc-agent"></span><span><b>fixer</b> (each agent)<span class="d">What whoever answers for it told it; where it runs</span></span><span class="w">told only</span></div>
+      <div class="layer"><span class="dot sc-person"></span><span><b>Rosa</b> (each person, and her direct messages)<span class="d">How she likes to be worked with. Only she sees it</span></span><span class="w">only Rosa</span></div>
+    </div>
+  </section>
+
+  <h2 class="sec" id="privacy">Privacy: the cornerstone</h2>
+  <p class="sub">What's about a person stays theirs. These are rules the server enforces, not knobs and not instructions an agent is trusted to follow. The third is the one that matters most: <b>anyone who can talk to an agent can ask it what it was told</b>, so a memory may only be loaded where everyone who can talk to that harness session could see it anyway.</p>
+  <div class="priv">
+    <div class="pr"><span class="n">1</span><div><b>Your memory is yours.</b> Only you see, edit or export it. Admins can't read it, count it or export it, and no tool reads another person's memory. It's deleted when you leave.</div></div>
+    <div class="pr"><span class="n">2</span><div><b>Shown only to people who could see its source.</b> A memory from #payments-incident is shown only to that channel's members, on every page and in every list.</div></div>
+    <div class="pr"><span class="n">3</span><div><b>Loaded only where everyone who can talk to the agent may see it.</b> Your memories go into a harness session only when you're the only person in it, unless you mark one "fine in shared threads" (off by default) and you gave the work.</div></div>
+    <div class="pr"><span class="n">4</span><div><b>Direct messages stay direct.</b> A lesson from your direct message with an agent goes to your own memory; from a group message, to that group's. Never to a project or Lumen Labs, and an agent never learns from a conversation it isn't in.</div></div>
+    <div class="pr"><span class="n">5</span><div><b>Agents carry nothing between projects.</b> A lesson is saved where it was learned. An agent's own memory holds only what whoever answers for it told it, so nothing from one project reaches another.</div></div>
+    <div class="pr"><span class="n">6</span><div><b>Nothing silent.</b> Every save to your memory shows to you, with Undo. Others don't see that it happened. You can see every thread your memories were used in.</div></div>
+    <div class="pr"><span class="n">7</span><div><b>Forget means gone.</b> The text is deleted, not hidden, including from the event store: the event keeps that something was forgotten, never what.</div></div>
+    <div class="pr"><span class="n">8</span><div><b>No secrets.</b> A save that looks like a key, token or password is refused, whoever asks.</div></div>
+  </div>
+  <p class="sub" style="margin-top:10px">What's left: in a shared thread, an agent's replies can follow a preference you marked "fine in shared threads"; that's why the mark is per memory and off by default. Decisions 4, 5 and 9 below are the privacy ones.</p>
+
+  <h2 class="sec" id="proposals">Three proposals</h2>
+  <p class="sub">The same question each time: whose memory is it, who writes it, and when does an agent get it. All three keep Fleet's mechanics (short memories, saved as agents work, Undo on every save, learned ones expire after days of use unless learned again).</p>
+  <div class="props">
+    <div class="prop">
+      <h3>A · Each agent remembers for itself</h3>
+      <p class="one">Fleet as it is, with "repository" read as the project: fixer has its own memory per project, plus one for where it runs.</p>
+      <div class="stack">
+        <div class="ly off sc-org">Lumen Labs<span class="w">none</span></div>
+        <div class="ly sc-agent"><span class="scope sc-agent">fixer × Checkout app</span><span class="w">40</span></div>
+        <div class="ly sc-agent"><span class="scope sc-agent">fixer, where it runs</span><span class="w">15</span></div>
+        <div class="ly off sc-person">Rosa's own<span class="w">none</span></div>
+      </div>
+      <dl>
+        <dt>Good</dt><dd>Smallest build (about one slice): no new sharing rules, who answers for the agent curates it.</dd>
+        <dt>Costs</dt><dd><b>Every agent learns the same trap separately</b>; reviewer doesn't know what fixer found. Rosa's "from now on" lives in one agent and is visible to whoever else answers for it.</dd>
+        <dt>Privacy</dt><dd><b>Leaks</b>: a lesson from a private channel or a direct message is loaded in every thread of that agent and project, where anyone can ask the agent about it.</dd>
+      </dl>
+    </div>
+    <div class="prop rec">
+      <span class="tag">Recommended</span>
+      <h3>B · Layered: yours, the project's, the company's</h3>
+      <p class="one">A memory belongs to a person, an agent, a project, a private channel or Lumen Labs. A harness session starts with the layers that apply to it, within a budget.</p>
+      <div class="stack">
+        <div class="ly sc-org"><span class="scope sc-org">Lumen Labs</span><span class="w">admins</span></div>
+        <div class="ly sc-project"><span class="scope sc-project">Checkout app</span><span class="w">agents, leads</span></div>
+        <div class="ly sc-channel"><span class="scope sc-channel">#payments-incident</span><span class="w">that channel</span></div>
+        <div class="ly sc-agent"><span class="scope sc-agent">fixer</span><span class="w">told only</span></div>
+        <div class="ly sc-person"><span class="scope sc-person">Sam, who gave the work</span><span class="w">private</span></div>
+      </div>
+      <dl>
+        <dt>Good</dt><dd>One lesson helps every agent in the project; your preferences follow you to any agent; leads own their project's memory as they own the project.</dd>
+        <dt>Costs</dt><dd>About four slices. One rule to get right everywhere: <b>a memory is used only where its source could be seen</b>.</dd>
+        <dt>Privacy</dt><dd>Enforced by the server: private channels and direct messages keep their own; your memory is loaded only where nobody else can question the agent, unless you mark one memory otherwise.</dd>
+      </dl>
+    </div>
+    <div class="prop">
+      <h3>C · Memory is part of the library</h3>
+      <p class="one">One knowledge store. Lessons and preferences are library entries of a kind "practice"; the librarian keeps them, and a session starts with the entries marked "always".</p>
+      <div class="stack">
+        <div class="ly sc-project"><span class="scope sc-project">Library · decisions</span><span class="w">librarian</span></div>
+        <div class="ly sc-project"><span class="scope sc-project">Library · practices</span><span class="w">librarian</span></div>
+        <div class="ly sc-person"><span class="scope sc-person">Library · about Rosa</span><span class="w">?</span></div>
+      </div>
+      <dl>
+        <dt>Good</dt><dd>One place, one permission model, one search; lessons get sources and versions for free.</dd>
+        <dt>Costs</dt><dd>Waits for the library. <b>Every lesson goes through the librarian</b> (tokens, seconds) instead of a one-line save; library entries don't expire, so stale traps pile up; personal preferences don't fit a shared library.</dd>
+        <dt>Privacy</dt><dd>As safe as the library's "every source" rule for what's shown; loading "always" entries needs rule 3 on top.</dd>
+      </dl>
+    </div>
+  </div>
+
+  <h2 class="sec" id="prototype">Proposal B, clicked through</h2>
+  <p class="lede">Invented data from Lumen Labs. <b>Play</b> walks through thirteen steps: fixer learns a trap, Rosa says "from now on", a new thread that starts knowing both, a private channel, a direct message, a decision that belongs in the library, a thread off the record, then the memory pages and the knobs. Click anything in between, and switch who's signed in at the top.</p>
+  <p class="caption" id="cap"><span class="k" id="capk">Step 1</span><span id="capt"></span></p>
+  <div class="app" id="app"></div>
+
+  <h2 class="sec" id="knobs">Toggles and knobs</h2>
+  <p class="sub">Who sets each, its choices, and the default proposed (<span style="color:var(--accent-text)">in colour</span>). Below the table, what isn't a knob.</p>
+  <div class="tblwrap"><table class="t">
+    <thead><tr><th>Knob</th><th>Who sets it</th><th>Choices</th><th>Why it's a knob</th></tr></thead>
+    <tbody>
+      <tr class="grp"><td colspan="4">The server (Lumen Labs)</td></tr>
+      <tr><td>Memory</td><td>admin</td><td><span class="def">On</span> · Paused (kept, not used or saved) · Off and forget everything</td><td>Some companies won't want agents learning at all; pausing keeps what's there for an investigation.</td></tr>
+      <tr><td>Layers in use</td><td>admin</td><td>Lumen Labs · projects · private channels · agents · people: <span class="def">all on</span></td><td>A company may turn off personal memory (works councils, policy) and keep the rest. Off forgets that layer; admins can never read it instead.</td></tr>
+      <tr><td>Budget per harness session</td><td>admin</td><td>1,000 · <span class="def">2,000</span> · 4,000 tokens</td><td>What memory costs on every thread. Over budget: told before learned, most used first; the rest listed by title so the agent can read them with a tool.</td></tr>
+      <tr><td>How long a learned memory lasts</td><td>admin</td><td><span class="def">7 days of use, doubling each time it's learned again, up to 56</span> (Fleet) · 28 days (Copilot) · until forgotten</td><td>Traps get fixed; a memory nobody needs should go by itself. Told memories never expire.</td></tr>
+      <tr class="grp"><td colspan="4">A project (Checkout app)</td></tr>
+      <tr><td>Agents' memories</td><td>lead</td><td><span class="def">Saved straight away, with Undo</span> · As suggestions a lead keeps · Not saved</td><td>Fleet saves straight away; Devin asks first. A busy project wants the first, a careful one the second.</td></tr>
+      <tr><td>Who may edit or forget</td><td>lead</td><td><span class="def">Anyone in the project; leads see every change</span> · Leads only</td><td>The people who hit the trap are the ones who know when it's gone.</td></tr>
+      <tr class="grp"><td colspan="4">An agent (fixer)</td></tr>
+      <tr><td>Starts with</td><td>admin (team agent) · owner (personal agent)</td><td>Each layer on or off: <span class="def">all on</span></td><td>The librarian or a reviewer may want no personal preferences; an outside-facing agent may want no project traps.</td></tr>
+      <tr><td>May save what it learns</td><td>admin · owner</td><td><span class="def">Yes</span> · No</td><td>An agent that answers strangers (enquiries) shouldn't write anything. Where it saves isn't a choice: where it learned it.</td></tr>
+      <tr class="grp"><td colspan="4">A person (each of us)</td></tr>
+      <tr><td>What agents learn about me</td><td>the person</td><td>Kept, with Undo · <span class="def">Ask me first</span> · Never</td><td>"From now on…" is told and always kept; a guess like "Rosa likes short replies" should be your choice.</td></tr>
+      <tr><td>Fine in shared threads</td><td>the person, per memory</td><td><span class="def">Off</span> · On (only in threads I start)</td><td>Anyone in a shared thread can ask the agent what it was told, so each memory you allow there is your call.</td></tr>
+      <tr class="grp"><td colspan="4">A thread</td></tr>
+      <tr><td>Off the record</td><td>whoever started it, or a lead</td><td>On · <span class="def">Off</span></td><td>For a sensitive or throwaway thread: nothing new is saved, and it says so at the top.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="grid2" style="margin-top:14px">
+    <div class="note"><h3>Not knobs: always true</h3><ul>
+      <li>A memory is used only where its source could be seen (a private channel keeps its own).</li>
+      <li>Every save shows where it happened, with Undo, Edit and Move; nothing is saved silently.</li>
+      <li>Anyone in a thread can see what each agent started with, except other people's own memories: those, even how many, only their owner sees.</li>
+      <li>Everything under <a href="#privacy">Privacy</a>: your memory is yours, direct messages stay direct, nothing is loaded where someone who may not see it can question the agent.</li>
+      <li>No secrets: a save that looks like a key or token is refused (Fleet only asks in its rules).</li>
+      <li>Short: 400 characters each, capped per layer (Fleet: 40 per repository, 15 per machine).</li>
+    </ul></div>
+    <div class="note"><h3>Knobs left out on purpose</h3><ul>
+      <li>Per-memory visibility pickers: the layer decides who sees it.</li>
+      <li>A similarity threshold, embeddings, a ranking model: Fleet's word-overlap match to recognise a lesson learnt again is enough for tens of memories.</li>
+      <li>Per-channel memory switches beyond "off the record".</li>
+    </ul></div>
+  </div>
+
+  <h2 class="sec" id="library">Memory and the library</h2>
+  <p class="sub">The library (the Library Agents session's work, and <a href="knowledge-and-answers.html">knowledge and answers</a>) and memory both keep what outlives a thread. They answer different questions, and they meet in three places.</p>
+  <div class="cmp">
+    <div class="k"></div><div class="h">Memory</div><div class="h">The library</div>
+    <div class="k">Holds</div><div data-l="Memory">How to work: traps, commands, conventions, preferences</div><div data-l="Library">What we know and decided: decisions, topics, facts, with sources</div>
+    <div class="k">Size</div><div data-l="Memory">Tens per layer, capped</div><div data-l="Library">Thousands of entries, grows with the company</div>
+    <div class="k">Reaches an agent</div><div data-l="Memory">Loaded at the start of every harness session, within a budget</div><div data-l="Library">Asked for: the librarian searches when someone asks</div>
+    <div class="k">Written by</div><div data-l="Memory">Any agent as it works; anyone who says "remember"</div><div data-l="Library">The librarian from resolved threads; people recording decisions</div>
+    <div class="k">Lifetime</div><div data-l="Memory">Learned ones expire unless used and learned again; told ones stay</div><div data-l="Library">Kept and versioned; replaced, never expired</div>
+    <div class="k">Who sees it</div><div data-l="Memory">Used only where its source could be seen</div><div data-l="Library">Shown only to people who can see every source</div>
+    <div class="k">Running cost</div><div data-l="Memory">No model calls to keep; ~600–2,000 tokens per harness session</div><div data-l="Library">Indexing and answering; the library's own budget</div>
+  </div>
+  <div class="grid2" style="margin-top:14px">
+    <div class="note"><h3>1 · "Remember we chose Tallyrate"</h3><p>That's a decision, not a lesson. The agent offers <b>Record as decision</b>, and it goes to the library (step 6). Memory's rule, like Fleet's "don't save what the repository already records": don't remember what the library records.</p></div>
+    <div class="note"><h3>2 · A memory can point into the library</h3><p>"Refund rounding is decided: read the library's <i>How refunds are rounded</i> before touching src/refunds." One line in memory, the knowledge stays in one place, and the agent pulls it only when it matters.</p></div>
+    <div class="note"><h3>3 · Lessons that last become practice</h3><p>A memory learned again and again (kept 56 days) is something the project knows. The librarian can offer it as a library page, and the memory then becomes a pointer to it.</p></div>
+  </div>
+
+  <h2 class="sec" id="model">How it fits CoWork</h2>
+  <div class="grid2">
+    <div class="note"><h3>As an event model</h3><ul>
+      <li><b>Remember</b> (an agent through <code>cowork_remember</code>, a person from a post or the memory page) → <code>MemorySaved</code>, <code>MemoryReplaced</code> or <code>MemorySuggested</code>, in the layer's stream (<code>memory-project-3</code>, <code>memory-person-7</code>).</li>
+      <li><b>Forget</b>, <b>Undo</b>, <b>Keep</b>, <b>Move</b> → <code>MemoryForgotten</code>, <code>MemoryRestored</code>, <code>MemoryKept</code>, <code>MemoryMoved</code>.</li>
+      <li>View <b>what a harness session starts with</b>: per agent, project, channel and who gave the work, from those events and channel access. The runner gets it beside the instructions.</li>
+      <li>View <b>days of use</b>, from tasks started; expiry is computed in the view, no event (as Fleet).</li>
+      <li>Automation: <i>whenever the same lesson is saved in two projects, suggest it to the admins.</i></li>
+    </ul></div>
+    <div class="note"><h3>Contexts and contracts</h3><ul>
+      <li><b>Agents</b> owns memory (agent, who answers, instructions are its words). Projects and Conversation only provide who may see what.</li>
+      <li><b>Runners</b>: <code>DeliverMessage</code> gets a <code>Memory</code> field next to <code>Instructions</code>; the adapter puts it in the first prompt (or the harness's system prompt where it can). No harness name in the server.</li>
+      <li><b>Tension</b> with rule 3, "agents pull context, we don't inject it": memory is pushed. Memories are learned instructions, which are already pushed; the library stays pulled. Unknown 2.</li>
+      <li><b>Harnesses' own memory</b> (Claude Code's auto memory, files in the agent folder) would remember beside CoWork's, per sandbox. Unknown 8.</li>
+    </ul></div>
+    <div class="note"><h3>What it would take (B)</h3><ol>
+      <li><b>Project and agent memory</b>, told and learned, loaded at the start, saved with Undo, a memory page. <i>"fixer learns the migration trap in one thread and walks around it in the next."</i></li>
+      <li><b>Your own memory</b>: "from now on" saved to you, used when you give the work, ask-me-first. <i>"reviewer keeps Rosa's three-findings rule; Sam's reviews are unchanged."</i></li>
+      <li><b>Private channels and off the record.</b> <i>"What fixer learns in #payments-incident never reaches #checkout-app."</i></li>
+      <li><b>Lumen Labs memory and the knobs</b>, with promotion from two projects. <i>"Alex makes a lesson from two projects everyone's."</i></li>
+    </ol></div>
+  </div>
+
+  <h2 class="sec" id="unknowns">Your decisions</h2>
+  <p class="sub">Each with its options and a recommendation (marked). Everything else here follows from these.</p>
+  <div id="uqs"></div>
+
+  <h2 class="sec" id="sources">Fleet and others</h2>
+  <div class="grid2">
+    <div class="note"><h3>Fleet's memory, from its code</h3><ul>
+      <li>One Markdown file per memory, per person, in two lists: a repository (by its main checkout's path) and the machine. No team or shared memory.</li>
+      <li>Kinds: learned, from you, added in Settings. 400 characters each; 40 per repository, 15 per machine; a full list refuses a save until one is forgotten or merged with <code>replaces</code>.</li>
+      <li>Learned memories last 7 days of use (a day with a prompt there), doubling each time the lesson is learned again (word-overlap match), up to 56. Told ones never expire.</li>
+      <li>All of them go into the prompt at the start, frozen per session for the prompt cache. One switch in Settings, off by default; Undo on every save for 6 seconds.</li>
+    </ul></div>
+    <div class="note"><h3>Others</h3><ul>
+      <li><a href="https://github.blog/changelog/2026-01-15-agentic-memory-for-github-copilot-is-in-public-preview/">GitHub Copilot Memory</a>: per repository, shared by everyone with access, each memory cites code and is checked against the branch before use; expires after 28 days unless used.</li>
+      <li><a href="https://claude.com/blog/memory">Claude memory for teams</a>: per project and per person; owners turn it on, members opt in; incognito chats save nothing; admins can't read members' memory.</li>
+      <li><a href="https://docs.devin.ai/work-with-devin/advanced-capabilities">Devin Knowledge</a>: organisation, enterprise and repo-pinned levels; Devin suggests items from feedback and a person approves them.</li>
+    </ul></div>
+  </div>
+</div>
+
+<script>
+/* ================= data (invented) ================= */
+const P = {
+  alex: { n: 'Alex Morgan', i: 'AM', c: 'var(--alex)', role: 'admin' },
+  rosa: { n: 'Rosa Delgado', i: 'RD', c: 'var(--rosa)', role: 'lead of Checkout app and Payments API' },
+  sam: { n: 'Sam Okafor', i: 'SO', c: 'var(--sam)', role: 'contributor in Checkout app' },
+  priya: { n: 'Priya Nair', i: 'PN', c: 'var(--priya)', role: 'Payments API' },
+};
+const AG = { fixer: 'var(--fixer)', reviewer: 'var(--reviewer)', researcher: 'var(--researcher)', scribe: 'var(--scribe)' };
+const SCN = { org: 'Lumen Labs', project: 'Checkout app', payments: 'Payments API', channel: '#payments-incident', fixer: 'fixer', reviewer: 'reviewer', rosa: 'Rosa', sam: 'Sam' };
+
+// every memory: layer (sc), whose (o), how it came (k: told|learned), text, by, where, life
+const M = [
+  { id: 'o1', sc: 'org', o: 'org', k: 'told', t: 'Never name a customer in a commit, PR title or comment; use the support ticket number (e.g. #8841).', by: 'Alex Morgan', from: 'Settings', when: '2 Dec', life: 'kept' },
+  { id: 'o2', sc: 'org', o: 'org', k: 'told', t: 'Write dates as "16 Dec 2026", never 12/16.', by: 'Alex Morgan', from: 'Settings', when: '2 Dec', life: 'kept' },
+  { id: 'p1', sc: 'project', o: 'project', k: 'learned', t: 'Migrations are numbered by hand. After every rebase, check main\'s last migration number and renumber yours on a clash; the build won\'t catch it.', by: 'fixer', from: 'Migration 054 clashes on main', when: 'today', how: 'Saw #212 and #216 both add 054_*.sql; renumbered to 055 and CI passed.', life: [7, 7] },
+  { id: 'p2', sc: 'project', o: 'project', k: 'learned', t: 'CI runs the server tests in four shards (10–15 min). A shard cancelled with no failed tests hit the time limit: rerun the failed jobs, don\'t change code.', by: 'reviewer', from: 'Refunds PR is red', when: '9 Dec', how: 'Learned twice: #188 and #203 went green on rerun.', life: [11, 14], relearned: true },
+  { id: 'p3', sc: 'project', o: 'project', k: 'told', t: 'Every PR shows screenshots of the real app, dark and light.', by: 'Rosa Delgado', from: 'Ship the refund screen', when: '28 Nov', life: 'kept' },
+  { id: 'p4', sc: 'project', o: 'project', k: 'learned', t: 'Paylane\'s test mode refuses refunds under 0.50; tests use 0.50 or more.', by: 'fixer', from: 'Refunds drift by a cent', when: '9 Dec', how: 'A 0.01 test refund failed with "amount_too_small".', life: [2, 7] },
+  { id: 'p5', sc: 'project', o: 'project', k: 'told', t: 'Refund rounding is decided: read the library\'s "How refunds are rounded" before changing src/refunds.', by: 'Sam Okafor', from: 'Refunds drift by a cent', when: '10 Dec', life: 'kept', lib: true },
+  { id: 'q1', sc: 'project', o: 'payments', k: 'learned', t: 'The tax API sandbox resets every night at 02:00 UTC; don\'t rely on fixtures across days.', by: 'researcher', from: 'Compare tax APIs', when: 'yesterday', how: 'Fixtures made on 14 Dec were gone on 15 Dec.', sugg: true },
+  { id: 'q2', sc: 'project', o: 'payments', k: 'learned', t: 'CI cancels a shard at 15 minutes; rerun the failed jobs before looking for a bug.', by: 'reviewer', from: 'Payouts PR is red', when: '13 Dec', how: '#77 green on rerun.', life: [5, 7] },
+  { id: 'a1', sc: 'agent', o: 'fixer', k: 'told', t: 'In your sandbox template bun is in ~/.bun/bin: put it on PATH before bun install.', by: 'Alex Morgan', from: 'fixer\'s settings', when: '8 Dec', life: 'kept' },
+  { id: 'a2', sc: 'agent', o: 'fixer', k: 'told', t: 'A flaky test: run it alone 20 times before changing code.', by: 'Alex Morgan', from: 'fixer\'s settings', when: '4 Dec', life: 'kept' },
+  { id: 'r1', sc: 'person', o: 'rosa', k: 'told', t: 'Reviews: three findings at most, most severe first.', by: 'Rosa Delgado', from: 'Review the refunds PR', when: 'today', life: 'kept', shared: true },
+  { id: 'r2', sc: 'person', o: 'rosa', k: 'learned', t: 'Rosa reads on her phone: short replies, no wide tables.', by: 'reviewer', from: 'Payouts PR is red', when: '13 Dec', how: 'Asked twice for "the short version".', life: [4, 7], asked: true },
+  { id: 's1', sc: 'person', o: 'sam', k: 'told', t: 'Put the Linear issue (CHK-…) in every commit message.', by: 'Sam Okafor', from: 'Refunds drift by a cent', when: '9 Dec', life: 'kept', shared: true },
+  { id: 'r3', sc: 'person', o: 'rosa', k: 'told', t: 'Rosa is dyslexic: in what you write for her, short sentences and lists, no walls of text.', by: 'Rosa Delgado', from: 'direct message with fixer', when: 'today', life: 'kept' },
+  { id: 'c1', sc: 'channel', o: 'channel', k: 'learned', t: 'Northwind\'s refunds are paused until 5 Jan; don\'t retry failed ones.', by: 'fixer', from: 'Refund retries for Northwind', when: 'today', how: 'Rosa said so in the thread; retries were cancelled.', life: [7, 7] },
+];
+const mem = id => M.find(m => m.id === id);
+
+/* ================= state ================= */
+const S = { step: 0, who: 'sam', view: 'thread', thread: 'mig', peek: false, tab: 'project', theme: 'dark', undone: {}, pick: { r1: 'me', r1use: 'shared', r3use: 'solo', inc: 'channel' }, kept: {}, promoted: false, offrec: true, knobs: {}, navopen: false };
+
+const STEPS = [
+  { who: 'sam', view: 'thread', thread: 'mig', peek: false, flash: 'm-p1', cap: 'fixer hits a trap in Sam\'s thread and remembers it for <b>Checkout app</b>. Everyone in the thread sees what was saved and how fixer knows it, with Undo, Edit and Move.' },
+  { who: 'rosa', view: 'thread', thread: 'review', peek: false, flash: 'm-r1', cap: 'Rosa says "from now on". reviewer saves it to <b>Rosa\'s own memory</b>. Only she sees the card; nobody else sees that anything was saved. Reviews are no secret, so she marks it fine in shared threads she starts.' },
+  { who: 'sam', view: 'thread', thread: 'new', peek: true, flash: 'peek', cap: 'Next morning Sam gives fixer new work. fixer <b>starts with 10 memories</b>, and anyone in the thread can see which, except Sam\'s own, which only he sees. Nobody else\'s are loaded.' },
+  { who: 'rosa', view: 'thread', thread: 'review', peek: true, flash: 'peek', cap: 'When <b>Rosa</b> gives reviewer work in a shared thread, only the memory she marked "fine in shared threads" comes along: anyone here could ask reviewer what it was told.' },
+  { who: 'rosa', view: 'thread', thread: 'incident', peek: false, flash: 'm-c1', cap: 'In a <b>private channel</b> fixer learns something sensitive. It\'s kept for <b>#payments-incident</b> only, because Checkout app\'s memory is used in channels not everyone here can see.' },
+  { who: 'rosa', view: 'thread', thread: 'dm', peek: true, flash: 'm-r3', cap: 'In her <b>direct message</b> with fixer, Rosa tells it something personal. It goes to her own memory, never to a project, and stays for threads only she is in. Here, with nobody else to ask, fixer starts with all of hers.' },
+  { who: 'sam', view: 'thread', thread: 'tally', peek: false, flash: 'dc', cap: '"Remember we chose Tallyrate" is a <b>decision</b>, not a lesson. fixer offers to record it in the library, and saves only a pointer to it.' },
+  { who: 'sam', view: 'thread', thread: 'offrec', peek: false, flash: 'offb', cap: 'A thread <b>off the record</b>: whoever started it turned memory off. Agents still start with what they know, but nothing new is saved.' },
+  { who: 'rosa', view: 'memory', tab: 'project', flash: 'mlist', cap: 'Rosa opens <b>Checkout app\'s memory</b>: told memories stay, learned ones show the days of use they have left, one points into the library.' },
+  { who: 'rosa', view: 'memory', tab: 'payments', flash: 'm-q1', cap: '<b>Payments API</b> asks for a lead\'s OK. researcher\'s memory waits for Rosa to keep it, edit it or drop it.' },
+  { who: 'sam', view: 'memory', tab: 'yours', flash: 'yourknobs', cap: 'Sam\'s <b>own memory</b>: only he sees it, with where each was used and a switch for whether it may go into shared threads. Admins can\'t read or count it.' },
+  { who: 'alex', view: 'memory', tab: 'org', flash: 'promo', cap: 'The same lesson was learned in <b>two projects</b>. Alex, an admin, makes it Lumen Labs\' memory, so every project starts with it.' },
+  { who: 'alex', view: 'settings', flash: null, cap: 'The <b>knobs</b>, where each lives: the server\'s for admins, a project\'s for its leads, an agent\'s for whoever answers for it, yours for you.' },
+];
+
+/* ================= helpers ================= */
+const ic = (id, cls = '') => `<svg class="i ${cls}"><use href="#${id}"/></svg>`;
+const avP = (p, sz = '') => `<span class="av ${sz}" style="background:${P[p].c}">${P[p].i}</span>`;
+const avA = (a, sz = '') => `<span class="av agent ${sz}" style="background:${AG[a]}">${a[0].toUpperCase()}</span>`;
+const scope = (sc, o) => `<span class="scope sc-${sc}">${SCN[o] || o}</span>`;
+function life(m) {
+  if (m.sugg) return `<span class="pill waiting">waiting for a lead</span>`;
+  if (m.life === 'kept') return `<span class="life">kept until ${m.sc === 'person' ? 'you forget' : 'someone forgets'} it</span>`;
+  const [left, of] = m.life; const n = Math.round(5 * left / of);
+  const bars = [0, 1, 2, 3, 4].map(i => `<i class="${i < n ? (left <= 2 ? 'low' : 'on') : ''}"></i>`).join('');
+  return `<span class="life"><span class="bar5" aria-hidden="true">${bars}</span>${left} of ${of} days of use left${m.relearned ? ' · learned again, kept longer' : ''}</span>`;
+}
+const kind = m => m.k === 'told' ? `<span class="pill plain">told</span>` : `<span class="pill plain">learned</span>`;
+
+/* ================= side ================= */
+function side() {
+  const t = S.view === 'thread' ? S.thread : null;
+  const r = (id, name, icon, extra = '') => `<button class="row ${t === id ? 'open' : ''}" data-go="${id}"><span class="ico">${ic(icon, 'sm')}</span><span class="name">${name}</span>${extra}</button>`;
+  return `<div class="side"><div class="ws">Lumen Labs ${ic('chevd', 'sm')}</div><div class="nav">
+    <button class="row ${S.view === 'memory' ? 'open' : ''}" data-view="memory"><span class="ico">${ic('brain', 'sm')}</span><span class="name">Memory</span><span class="newtag">new</span></button>
+    <button class="row ${S.view === 'settings' ? 'open' : ''}" data-view="settings"><span class="ico">${ic('gear', 'sm')}</span><span class="name">Settings</span></button>
+    <div class="group">${ic('folder', 'sm')} Checkout app</div>
+    <button class="row"><span class="ico">${ic('hash', 'sm')}</span><span class="name">checkout-app</span></button>
+    <div class="threads">
+      ${r('mig', 'Migration 054 clashes on main', 'threads')}
+      ${r('review', 'Review the refunds PR', 'threads')}
+      ${r('new', 'Add partial refunds to the API', 'threads')}
+      ${r('tally', 'EU tax for refunds', 'threads')}
+      ${r('offrec', 'Salary bands export', 'threads', `<span class="ico" title="Off the record">${ic('ghost', 'sm')}</span>`)}
+    </div>
+    ${S.who === 'sam' ? '' : `<button class="row"><span class="ico">${ic('lock', 'sm')}</span><span class="name">payments-incident</span></button>
+    <div class="threads">${r('incident', 'Refund retries for Northwind', 'threads')}</div>`}
+    <div class="group">${ic('folder', 'sm')} Payments API</div>
+    <button class="row"><span class="ico">${ic('hash', 'sm')}</span><span class="name">payments</span></button>
+    ${S.who === 'rosa' ? `<div class="group">Direct messages</div>${r('dm', 'fixer', 'lock')}` : ''}
+  </div><div class="me">${avP(S.who)}<div><div style="font-weight:500">${P[S.who].n}</div><div class="muted" style="font-size:12px">${P[S.who].role}</div></div></div></div>`;
+}
+
+/* ================= threads ================= */
+function post(who, text, when, agent) {
+  const av = agent ? avA(who) : avP(who);
+  const name = agent ? who : P[who].n;
+  return `<div class="post">${av}<div class="bdx"><div class="who">${name}${agent ? '<span class="chip-ag">AGENT</span>' : ''}<span class="when">${when}</span></div><div class="text">${text}</div></div></div>`;
+}
+function mcard(id, opts = {}) {
+  const m = mem(id); const undone = S.undone[id];
+  const only = opts.only;
+  const where = opts.where || scope(m.sc, m.o);
+  const pick = opts.pick ? `<div class="acts"><span class="muted" style="font-size:12px">Remember for</span><span class="pick" data-pickfor="${opts.pick.key}">${opts.pick.opts.map(([v, l]) => `<button data-pick="${v}" aria-pressed="${S.pick[opts.pick.key] === v}">${l}</button>`).join('')}</span></div>` : '';
+  return `<div class="mcard sc-${m.sc} ${only ? 'only' : ''} ${undone ? 'undone' : ''} fadeup" id="m-${id}">
+    <span class="ic">${ic('brain')}</span>
+    <div class="bd">
+      <div class="l0">${undone ? 'Undone · ' : ''}${opts.saver || m.by} ${m.k === 'told' ? 'remembered what you said' : 'remembered'} for ${where} ${kind(m)} ${only ? `<span class="pill plain">${ic('eye', 'sm')} only you see this</span>` : ''}</div>
+      <div class="l1">${opts.text || m.t}</div>
+      ${m.how ? `<div class="l2">How ${m.by} knows: ${m.how}</div>` : ''}
+      ${opts.note ? `<div class="l2">${opts.note}</div>` : ''}
+      ${pick}
+      ${opts.pick2 ? `<div class="acts"><span class="muted" style="font-size:12px">${opts.pick2.label}</span><span class="pick" data-pickfor="${opts.pick2.key}">${opts.pick2.opts.map(([v, l]) => `<button data-pick="${v}" aria-pressed="${S.pick[opts.pick2.key] === v}">${l}</button>`).join('')}</span></div>` : ''}
+      <div class="acts">${undone ? `<button class="btn sm" data-undo="${id}">Bring it back</button>` : `<button class="btn sm" data-undo="${id}">Undo</button><button class="btn sm ghost">${ic('pencil', 'sm')} Edit</button>${opts.pick || opts.pick2 ? '' : `<button class="btn sm ghost">Move to…</button>`}`}</div>
+    </div></div>`;
+}
+const THREADS = {
+  mig: { title: 'Migration 054 clashes on main', ch: '#checkout-app', agent: 'fixer', by: 'sam', status: '<span class="pill done">done</span>', body: () =>
+    post('sam', `<p><span class="mention">@fixer</span> CI on #216 says "duplicate migration 054". Can you sort it out?</p>`, '09:12') +
+    post('fixer', `<p>#212 merged a <code>054_refund_lines.sql</code> an hour before yours, so both branches added 054. I renamed ours to <code>055_partial_refunds.sql</code> and fixed the one place that names it. CI is green.</p><p>Nothing in the build checks the numbers, so I've remembered this for the project.</p>`, '09:19', true) +
+    mcard('p1') },
+  review: { title: 'Review the refunds PR', ch: '#checkout-app', agent: 'reviewer', by: 'rosa', status: '<span class="pill working">working</span>', body: () =>
+    post('rosa', `<p><span class="mention">@reviewer</span> have a look at lumen/checkout #240. And from now on: three findings at most, most severe first. I read these on my phone.</p>`, '10:02') +
+    post('reviewer', `<p>Noted for every review you give me. Reading #240 now.</p>`, '10:02', true) +
+    (S.who === 'rosa'
+      ? mcard('r1', { saver: 'reviewer', only: true, where: scope('person', 'rosa') + ' (you)', note: 'Nobody else sees this card or that anything was saved. Move it to the project if it\'s a rule for everyone\'s reviews.', pick: { key: 'r1', opts: [['me', 'Just me'], ['project', 'Checkout app'], ['org', 'Lumen Labs · an admin agrees']] }, pick2: { key: 'r1use', label: 'Used in', opts: [['solo', 'Threads only I\'m in'], ['shared', 'Also shared threads I start']] } })
+      : '') },
+  dm: { title: 'fixer', ch: '#direct message', dm: true, lock: true, agent: 'fixer', by: 'rosa', status: '', body: () =>
+    post('rosa', `<p>From now on: I'm dyslexic, so keep what you write for me to short sentences and lists. No walls of text.</p>`, '12:10') +
+    post('fixer', `<p>Got it.</p><ul style="margin:2px 0;padding-left:18px"><li>Short sentences.</li><li>Lists, not paragraphs.</li><li>Only in what I write for you.</li></ul>`, '12:10', true) +
+    mcard('r3', { saver: 'fixer', only: true, where: scope('person', 'rosa') + ' (you)', note: 'From a direct message, so it can only go to your own memory. Not to a project, not to Lumen Labs.', pick2: { key: 'r3use', label: 'Used in', opts: [['solo', 'Threads only I\'m in'], ['shared', 'Also shared threads I start']] } }) },
+  new: { title: 'Add partial refunds to the API', ch: '#checkout-app', agent: 'fixer', by: 'sam', status: '<span class="pill working">working</span>', body: () =>
+    post('sam', `<p><span class="mention">@fixer</span> let's add <code>POST /refunds/{id}/lines</code> for partial refunds. CHK-244.</p>`, 'Tomorrow 08:40') +
+    post('fixer', `<p>On it. I'll add migration <b>056</b>: main's last is 055 (I checked after rebasing). Tests use 0.50 refunds, since Paylane's test mode refuses less, and I've read the library's <i>How refunds are rounded</i> first.</p>`, '08:41', true) +
+    `<div class="banner quiet" style="font-size:13px">${ic('brain')}<span class="grow">${S.who === 'sam' ? 'fixer started with <b>10 memories</b>: Lumen Labs\', Checkout app\'s, its own and one of yours.' : 'fixer started with <b>9 memories</b> you may see: Lumen Labs\', Checkout app\'s and its own.'}</span><button class="btn sm" data-peek="1">See them</button></div>` },
+  incident: { title: 'Refund retries for Northwind', ch: '#payments-incident', lock: true, agent: 'fixer', by: 'rosa', status: '<span class="pill done">done</span>', body: () =>
+    post('rosa', `<p><span class="mention">@fixer</span> stop the retry job for Northwind's failed refunds. Their refunds are paused until 5 Jan, and that stays in this channel.</p>`, '11:30') +
+    post('fixer', `<p>Stopped: 41 retries cancelled. I tried to remember this for Checkout app; CoWork kept it here instead.</p>`, '11:33', true) +
+    mcard('c1', { note: `Kept for #payments-incident, a private channel of 3 people: it's only used in this channel's threads. Checkout app's memory reaches #checkout-app, which 14 people can see.`, pick: { key: 'inc', opts: [['channel', '#payments-incident'], ['project', 'Checkout app · not allowed from here']] } }) },
+  tally: { title: 'EU tax for refunds', ch: '#checkout-app', agent: 'fixer', by: 'sam', status: '<span class="pill done">done</span>', body: () =>
+    post('sam', `<p><span class="mention">@fixer</span> remember that we chose Tallyrate for EU tax, from Rosa's comparison.</p>`, '14:05') +
+    post('fixer', `<p>That's a decision, so it belongs in the library where everyone finds it with its sources. I can record it, and remember only where to look.</p>`, '14:05', true) +
+    `<div class="dcard fadeup" id="dc"><div class="l0">${ic('diamond', 'sm')} DECISION · CHECKOUT APP</div><div class="l1">Use Tallyrate for EU tax</div><div class="l2">From "Compare tax APIs", started by Rosa. A person records decisions; fixer only suggests.</div><div class="acts"><button class="btn sm primary">Record as decision</button><button class="btn sm ghost">Not a decision</button></div></div>` +
+    `<div class="mcard sc-project fadeup"><span class="ic">${ic('book')}</span><div class="bd"><div class="l0">fixer remembered for ${scope('project', 'project')} <span class="pill plain">pointer</span></div><div class="l1">EU tax: read the library's decision log before choosing a tax API.</div><div class="acts"><button class="btn sm">Undo</button></div></div></div>` },
+  offrec: { title: 'Salary bands export', ch: '#checkout-app', agent: 'fixer', by: 'sam', status: '<span class="pill working">working</span>', off: true, body: () =>
+    `<div class="banner fadeup" id="offb">${ic('ghost')}<span class="grow"><b>Off the record.</b> Sam turned memory off for this thread: agents start with what they know, and nothing new is saved from here.</span><button class="btn sm" data-offrec="1">${S.offrec ? 'Turn memory back on' : 'Go off the record'}</button></div>` +
+    post('sam', `<p><span class="mention">@fixer</span> one-off: export the salary bands table for finance as CSV. Don't keep anything about it.</p>`, '16:20') +
+    post('fixer', `<p>Exporting now. ${S.offrec ? 'I won\'t save anything from this thread.' : 'Memory is back on for this thread.'}</p>`, '16:20', true) },
+};
+
+function peekPanel() {
+  const th = THREADS[S.thread];
+  const giver = th.by, gname = P[giver].n.split(' ')[0];
+  const solo = !!th.dm;                       // only the giver can talk to the agent here
+  const isShared = id => id === 'r1' ? S.pick.r1use === 'shared' : id === 'r3' ? S.pick.r3use === 'shared' : !!mem(id).shared;
+  // what the server loads: rule 3 decides which of the giver's own memories may go in
+  const own = M.filter(m => m.sc === 'person' && m.o === giver && !S.undone[m.id]).map(m => m.id);
+  const ownUsed = own.filter(id => solo || isShared(id));
+  const ownHeld = own.length - ownUsed.length;
+  const base = solo ? ['a1', 'a2'] : ['o1', 'o2', 'p1', 'p2', 'p3', 'p4', 'p5'].concat(th.agent === 'fixer' ? ['a1', 'a2'] : []);
+  const ids = base.filter(id => !S.undone[id]);
+  const mine = S.who === giver;                // only the giver ever sees their own layer, even its size
+  const visible = ids.length + (mine ? ownUsed.length : 0);
+  const tokens = visible * 70 + 40;
+  const groups = [['org', 'org', 'Lumen Labs'], ['project', 'project', 'Checkout app'], ['agent', th.agent, th.agent + '\'s own, told by an admin']];
+  const body = groups.map(([sc, o, label]) => {
+    const list = ids.filter(id => { const m = mem(id); return m.sc === sc && (sc !== 'agent' || m.o === o); });
+    if (!list.length) return '';
+    return `<div class="lgrp"><div class="lh"><span class="scope sc-${sc}">${label}</span><span class="muted">${list.length}</span></div>${list.map(id => `<div class="lm">${mem(id).t}<div class="m">${mem(id).k} · ${mem(id).by} · ${mem(id).when}</div></div>`).join('')}</div>`;
+  }).join('') + (mine && ownUsed.length ? `<div class="lgrp"><div class="lh"><span class="scope sc-person">Yours · only you see this group</span><span class="muted">${ownUsed.length}</span></div>${ownUsed.map(id => `<div class="lm">${mem(id).t}<div class="m">${mem(id).k} · ${solo ? 'only you are in this conversation' : 'you marked it fine in shared threads'}</div></div>`).join('')}</div>` : '');
+  const notUsed = solo
+    ? `<div class="notused">${ic('lock', 'sm')}<span><b>Projects' and Lumen Labs' memories.</b> A direct message isn't in a project.</span></div>`
+    : (mine && ownHeld ? `<div class="notused">${ic('lock', 'sm')}<span><b>${ownHeld} of yours</b> ${ownHeld === 1 ? 'is' : 'are'} only for threads only you're in: others here could ask ${th.agent} about ${ownHeld === 1 ? 'it' : 'them'}.</span></div>` : '') +
+      (mine ? '' : `<div class="notused">${ic('lock', 'sm')}<span><b>${gname}'s own memories.</b> Only ${gname} sees whether any were used.</span></div>`) +
+      `<div class="notused">${ic('lock', 'sm')}<span><b>Anyone else's own memories.</b> Never loaded where someone else can talk to the agent.</span></div>` +
+      (S.who === 'sam' ? '' : `<div class="notused">${ic('lock', 'sm')}<span><b>#payments-incident's memory.</b> Only used in that private channel.</span></div>`) +
+      `<div class="notused">${ic('x', 'sm')}<span><b>Payments API's memory.</b> Another project.</span></div>`;
+  return `<aside class="peek fadeup" id="peek"><div class="ph">${ic('brain')} What ${th.agent} started with<span style="flex:1"></span><button class="ibtn" data-peek="0" aria-label="Close">${ic('x')}</button></div><div class="pb">
+    <div style="font-size:13px">${visible} memories${mine ? '' : ' you may see'} · about ${tokens.toLocaleString('en-GB')} of 2,000 tokens</div><div class="meter"><i style="width:${Math.min(100, tokens / 20)}%"></i></div>
+    <div class="muted" style="font-size:12px">Frozen when the harness session started, so memories saved since reach its next one.</div>
+    ${body}
+    <div class="lgrp"><div class="lh"><span class="muted">Not loaded here</span></div>${notUsed}</div></div></aside>`;
+}
+
+function threadView() {
+  const th = THREADS[S.thread];
+  return `<div class="main"><div class="hdr"><button class="hbtn phone-only" data-nav="1" aria-label="Menu">${ic('menu')}</button>
+      <span class="crumb">${th.lock ? ic('lock', 'sm') : ic('hash', 'sm')}${th.ch.slice(1)} ${ic('chev', 'sm')}</span>
+      <span class="t">${th.dm ? avA('fixer', 'xs') : ''}<span class="tt">${th.title}</span></span><span class="desk-only">${th.status}</span>
+      <span class="sp"></span>
+      ${th.off && S.offrec ? `<span class="pill plain">${ic('ghost', 'sm')} off the record</span>` : ''}
+      <button class="hbtn ${S.peek ? 'on' : ''}" data-peek="${S.peek ? 0 : 1}" title="What the agents started with">${ic('brain')}<span class="desk-only">Memory</span></button>
+      <button class="hbtn" aria-label="More">${ic('more')}</button></div>
+    <div class="feed">${th.body()}</div>
+    <div class="comp"><div class="cbox"><span class="ph">Reply to ${th.agent}…</span><button class="send" aria-label="Send">${ic('up', 'sm')}</button></div></div></div>
+    ${S.peek ? peekPanel() : ''}`;
+}
+
+/* ================= memory page ================= */
+function mrow(m, canEdit) {
+  const cls = m.sugg ? 'mrow sugg' : 'mrow';
+  const acts = m.sugg
+    ? (canEdit ? `<button class="btn sm primary" data-keep="${m.id}">Keep</button><button class="btn sm ghost">Edit</button><button class="btn sm ghost">Drop</button>` : `<span class="muted" style="font-size:12px">waiting for Rosa or Priya</span>`)
+    : (canEdit ? `<button class="ibtn" title="Keep for good">${ic('pin', 'sm')}</button><button class="ibtn" title="Edit">${ic('pencil', 'sm')}</button><button class="ibtn" title="Forget">${ic('trash', 'sm')}</button>` : '');
+  return `<div class="${cls}" id="m-${m.id}"><span class="ic" style="color:var(--s-${m.sc});margin-top:2px">${m.lib ? ic('book') : ic('brain')}</span><div class="bd">
+    <div class="l1">${m.t}</div>
+    <div class="l2">${kind(m)}<span>${m.by} · ${m.when}</span><span>from "${m.from}"</span>${life(m)}${m.asked ? '<span class="pill waiting">Rosa kept it when asked</span>' : ''}</div>
+    ${m.how ? `<div class="l2">How ${m.by} knows: ${m.how}</div>` : ''}
+  </div><div class="acts">${acts}</div></div>`;
+}
+function memoryView() {
+  const w = S.who;
+  const tabs = [['yours', 'Yours', M.filter(m => m.sc === 'person' && m.o === w).length], ['project', 'Checkout app', 5], ['payments', 'Payments API', 2], ['agents', 'Agents', 2]]
+    .concat(w === 'sam' ? [] : [['channel', '#payments-incident', 1]]).concat([['org', 'Lumen Labs', S.promoted ? 3 : 2]]);
+  if (!tabs.find(t => t[0] === S.tab)) S.tab = 'project';
+  let body = '';
+  const lead = w === 'rosa', admin = w === 'alex';
+  if (S.tab === 'project') {
+    const list = M.filter(m => m.o === 'project');
+    body = `<div class="mhead"><div class="grow"><h2><span class="scope sc-project"></span> Checkout app's memory</h2><p>Every agent in Checkout app starts with these. Anyone in the project can edit or forget one; leads see every change. Agents save straight away, with Undo.</p></div>${lead ? `<button class="btn sm">${ic('plus', 'sm')} Add a memory</button><button class="btn sm ghost">${ic('gear', 'sm')} Settings</button>` : ''}</div>
+      <div class="muted" style="font-size:12px">${list.length} of 40 · about 380 tokens</div><div id="mlist">${list.map(m => mrow(m, true)).join('')}</div>`;
+  } else if (S.tab === 'payments') {
+    const list = M.filter(m => m.o === 'payments');
+    body = `<div class="mhead"><div class="grow"><h2><span class="scope sc-project"></span> Payments API's memory</h2><p>Agents' memories here wait for a lead to keep them (a Payments API setting).</p></div></div>
+      <div class="h3">Waiting for a lead <span class="n">${S.kept.q1 ? 0 : 1}</span></div>${S.kept.q1 ? '<div class="muted" style="font-size:13px">Nothing waiting.</div>' : mrow(mem('q1'), lead)}
+      <div class="h3">Kept <span class="n">${S.kept.q1 ? 2 : 1}</span></div>${S.kept.q1 ? mrow(Object.assign({}, mem('q1'), { sugg: false, life: [7, 7] }), lead) : ''}${mrow(mem('q2'), lead)}`;
+  } else if (S.tab === 'yours') {
+    const list = M.filter(m => m.sc === 'person' && m.o === w);
+    const used = { r1: ['Review the refunds PR', 'shared thread · you marked it'], r2: ['Direct message with fixer', 'only you'], r3: ['Direct message with fixer', 'only you'], s1: ['Add partial refunds to the API', 'shared thread · you marked it'] };
+    const isShared = m => m.id === 'r1' ? S.pick.r1use === 'shared' : m.id === 'r3' ? S.pick.r3use === 'shared' : S.knobs['sh-' + m.id] !== undefined ? S.knobs['sh-' + m.id] : !!m.shared;
+    const row = m => mrow(m, true).replace('</div><div class="acts">', `<div class="l2"><button class="toggle" role="switch" data-tog="sh-${m.id}" aria-checked="${isShared(m)}"><span class="sw"></span>Fine in shared threads I start</button><span>Last used: ${used[m.id][0]} (${used[m.id][1]})</span></div></div><div class="acts">`);
+    body = `<div class="mhead"><div class="grow"><h2><span class="scope sc-person"></span> Your memory</h2><p>How you like to be worked with. Only you see it: not admins, not leads, not the agents' owners. Nobody else can tell whether it has anything in it. Deleted if you leave Lumen Labs.</p></div><button class="btn sm ghost">${ic('trash', 'sm')} Forget everything about me</button><button class="btn sm ghost">Export mine</button></div>
+      ${list.length ? list.map(row).join('') : '<div class="muted">Nothing yet. Say "from now on…" to an agent, or add one here.</div>'}
+      <div class="sbox" id="yourknobs" style="margin-top:16px"><h4>${ic('lock', 'sm')} Your switches</h4>
+      <div class="knob"><div class="q">What agents learn about you</div><div class="h">What you tell them ("from now on…") is always kept, with Undo. This is for what they work out on their own.</div><div class="seg" data-knob="learn">${[['keep', 'Keep it, with Undo'], ['ask', 'Ask me first'], ['never', 'Never']].map(([v, l]) => `<button data-v="${v}" aria-pressed="${(S.knobs.learn || 'ask') === v}">${l}</button>`).join('')}</div></div>
+      <div class="knob"><div class="q">Shared threads</div><div class="h">A memory goes into a shared thread only if you mark it, and only in threads you start: anyone there could ask the agent what it was told. Direct messages and threads only you're in always use all of them.</div></div>
+      </div>`;
+  } else if (S.tab === 'agents') {
+    body = `<div class="mhead"><div class="grow"><h2><span class="scope sc-agent"></span> fixer's own memory</h2><p>Only what whoever answers for fixer told it: its craft and where it runs. What fixer learns goes to the project, channel or direct message where it learned it, so nothing it learns in one project reaches another.</p></div><div class="seg"><button aria-pressed="true">fixer</button><button aria-pressed="false">reviewer</button><button aria-pressed="false">researcher</button></div></div>
+      ${M.filter(m => m.o === 'fixer').map(m => mrow(m, w !== 'sam')).join('')}`;
+  } else if (S.tab === 'channel') {
+    body = `<div class="mhead"><div class="grow"><h2><span class="scope sc-channel"></span> #payments-incident's memory</h2><p>A private channel of 3 people. Used only in its own threads, shown only to its members.</p></div></div>${mrow(mem('c1'), true)}`;
+  } else if (S.tab === 'org') {
+    body = `<div class="mhead"><div class="grow"><h2><span class="scope sc-org"></span> Lumen Labs' memory</h2><p>Every agent in every project starts with these. Only admins add or change them; agents and people suggest.</p></div>${admin ? `<button class="btn sm">${ic('plus', 'sm')} Add a memory</button>` : ''}</div>
+      ${S.promoted ? '' : `<div class="item mrow sugg" id="promo"><span class="ic" style="color:var(--s-org);margin-top:2px">${ic('merge')}</span><div class="bd"><div class="l1"><b>Learned in two projects.</b> "A shard cancelled at the time limit isn't a failure: rerun the failed jobs before looking for a bug."</div>
+        <div class="l2"><span>${scope('project', 'project')} reviewer, 9 Dec</span><span>${scope('project', 'payments')} reviewer, 13 Dec</span></div>
+        <div class="l2">Making it Lumen Labs' replaces both project memories.</div></div><div class="acts">${admin ? `<button class="btn sm primary" data-promote="1">Make it Lumen Labs'</button><button class="btn sm ghost">Keep in projects</button>` : '<span class="muted" style="font-size:12px">waiting for an admin</span>'}</div></div>`}
+      ${S.promoted ? mrow({ id: 'o3', sc: 'org', k: 'learned', t: 'A shard cancelled at the time limit isn\'t a failure: rerun the failed jobs before looking for a bug.', by: 'Alex Morgan', when: 'today', from: 'two projects', life: [14, 14], relearned: true }, admin) : ''}
+      ${M.filter(m => m.o === 'org').map(m => mrow(m, admin)).join('')}`;
+  }
+  return `<div class="main"><div class="hdr"><button class="hbtn phone-only" data-nav="1" aria-label="Menu">${ic('menu')}</button><span class="t">${ic('brain')} Memory</span><span class="sp"></span><span class="muted desk-only" style="font-size:12.5px">what agents carry from one thread to the next</span></div>
+    <div class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${l}<span class="n">${n}</span></button>`).join('')}</div>
+    <div class="body"><div class="col">${body}</div></div></div>`;
+}
+
+/* ================= settings ================= */
+const KNOBS = [
+  { box: 'Lumen Labs', sc: 'org', who: 'Admins', need: 'alex', items: [
+    ['mem', 'Memory', 'Paused keeps every memory but stops using and saving them.', [['on', 'On', 1], ['paused', 'Paused'], ['off', 'Off and forget']]],
+    ['layers', 'Layers in use', 'Turn off a layer for everyone, e.g. people\'s own memory.', null, ['Lumen Labs', 'Projects', 'Private channels', 'Agents', 'People']],
+    ['budget', 'Budget per harness session', 'Over budget: told before learned, most used first; the rest listed for the agent to read.', [['1k', '1,000 tokens'], ['2k', '2,000', 1], ['4k', '4,000']]],
+    ['lifetime', 'A learned memory lasts', 'Learned again: twice as long, up to 56.', [['7', '7 days of use', 1], ['28', '28 days'], ['forever', 'Until forgotten']]],
+  ], fixed: 'People\'s own memories and direct messages: admins can\'t read, count or export them. Turning "People" off forgets them all.' },
+  { box: 'Checkout app', sc: 'project', who: 'Leads: Rosa', need: 'rosa', items: [
+    ['psave', 'Agents\' memories', 'Straight away shows each save in its thread with Undo. Payments API uses "As suggestions".', [['now', 'Straight away', 1], ['sugg', 'As suggestions'], ['no', 'Not saved']]],
+    ['pedit', 'Who may edit or forget', '', [['any', 'Anyone in the project', 1], ['leads', 'Leads only']]],
+  ] },
+  { box: 'fixer', sc: 'agent', who: 'Admins, as fixer is a team agent', need: 'alex', items: [
+    ['astart', 'Starts with', '', null, ['Lumen Labs', 'Project', 'Private channel', 'Its own', 'Who gave the work']],
+    ['asave', 'May save what it learns', 'Always to where it learned it: a project, a private channel, a person\'s direct message.', [['yes', 'Yes', 1], ['no', 'No']]],
+  ] },
+  { box: 'Off the record', sc: 'channel', who: 'Whoever started a thread, or a lead', need: 'any', items: [
+    ['off', 'In a thread\'s menu', 'Nothing new is saved from it; it says so at the top.', [['on', 'On'], ['off', 'Off', 1]]],
+  ] },
+];
+function settingsView() {
+  const boxes = KNOBS.map(b => {
+    const can = b.need === 'any' || b.need === S.who || (S.who === 'alex' && b.need === 'rosa');
+    return `<div class="sbox"><h4><span class="scope sc-${b.sc}"></span>${b.box}</h4><div class="who">${b.who}${can ? '' : ' · you can see these, not change them'}</div>
+      ${b.items.map(([key, q, h, opts, toggles]) => `<div class="knob ${can ? '' : 'locked'}"><div class="q">${q}</div>${h ? `<div class="h">${h}</div>` : ''}
+        ${opts ? `<div class="seg" data-knob="${key}">${opts.map(([v, l, d]) => `<button data-v="${v}" aria-pressed="${(S.knobs[key] || opts.find(o => o[2])[0]) === v}">${l}</button>`).join('')}</div>`
+        : `<div style="display:flex;flex-wrap:wrap;gap:8px 14px">${toggles.map((t, i) => `<button class="toggle" role="switch" data-tog="${key}-${i}" aria-checked="${S.knobs[key + '-' + i] !== false}"><span class="sw"></span>${t}</button>`).join('')}</div>`}
+      </div>`).join('')}${b.fixed ? `<div class="knob"><div class="h" style="display:flex;gap:6px;margin:0">${ic('lock', 'sm')}<span>${b.fixed}</span></div></div>` : ''}</div>`;
+  }).join('');
+  return `<div class="main"><div class="hdr"><button class="hbtn phone-only" data-nav="1" aria-label="Menu">${ic('menu')}</button><span class="t">${ic('gear')} Settings <span class="muted" style="font-weight:400">› Memory</span></span></div>
+    <div class="body"><div class="col" style="max-width:1100px"><div class="sgrid" id="knobs">${boxes}</div>
+    <p class="muted" style="font-size:12.5px;margin-top:12px">Each person's own switches are on Memory › Yours, where only they see them. Every knob is in the table under the prototype.</p></div></div></div>`;
+}
+
+/* ================= render ================= */
+const app = document.getElementById('app');
+function render() {
+  const main = S.view === 'thread' ? threadView() : S.view === 'memory' ? memoryView() : settingsView();
+  app.className = 'app' + (S.navopen ? ' navopen' : '');
+  app.innerHTML = `<div class="rail"><img class="logo" src="weave_logo.png" alt="Weave"><button class="on" aria-label="Lumen Labs">${ic('chan')}</button><button aria-label="Memory" data-view="memory">${ic('brain')}</button><button class="end" aria-label="Settings" data-view="settings">${ic('gear')}</button></div>${side()}<div class="card">${main}</div>`;
+  document.querySelectorAll('#who button').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === S.who));
+  document.getElementById('stepn').textContent = `${S.step + 1} / ${STEPS.length}`;
+  document.getElementById('capk').textContent = `Step ${S.step + 1}`;
+  document.getElementById('capt').innerHTML = STEPS[S.step].cap;
+}
+function go(i, scroll = true) {
+  S.step = Math.max(0, Math.min(STEPS.length - 1, i));
+  const st = STEPS[S.step];
+  S.who = st.who; S.view = st.view; S.navopen = false;
+  if (st.thread) S.thread = st.thread;
+  if ('peek' in st) S.peek = st.peek;
+  if (st.tab) S.tab = st.tab;
+  render();
+  const f = st.flash && document.getElementById(st.flash);
+  if (f) { f.classList.add('flash'); if (scroll && f.scrollIntoView && !matchMedia('(max-width: 760px)').matches) f.scrollIntoView({ block: 'nearest' }); setTimeout(() => f.classList.remove('flash'), 1600); }
+}
+
+app.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  const d = t.dataset;
+  if (d.go) { S.view = 'thread'; S.thread = d.go; S.peek = false; S.navopen = false; if (d.go === 'incident' && S.who === 'sam') S.who = 'rosa'; }
+  else if (d.view) { S.view = d.view; S.navopen = false; }
+  else if (d.peek) S.peek = d.peek === '1';
+  else if (d.nav) S.navopen = !S.navopen;
+  else if (d.undo) S.undone[d.undo] = !S.undone[d.undo];
+  else if (d.pick) { const k = t.parentElement.dataset.pickfor; if (!(k === 'inc' && d.pick === 'project')) S.pick[k] = d.pick; }
+  else if (d.tab) S.tab = d.tab;
+  else if (d.keep) S.kept[d.keep] = true;
+  else if (d.promote) S.promoted = true;
+  else if (d.offrec) S.offrec = !S.offrec;
+  else if (d.v) S.knobs[t.parentElement.dataset.knob] = d.v;
+  else if (d.tog) { const on = t.getAttribute('aria-checked') !== 'true'; S.knobs[d.tog] = on; if (d.tog === 'sh-r1') S.pick.r1use = on ? 'shared' : 'solo'; if (d.tog === 'sh-r3') S.pick.r3use = on ? 'shared' : 'solo'; }
+  else return;
+  render();
+});
+document.getElementById('who').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.who = b.dataset.p; if (S.who === 'sam' && S.thread === 'incident') S.thread = 'mig'; render(); });
+document.querySelectorAll('[data-th]').forEach(b => b.addEventListener('click', () => {
+  S.theme = b.dataset.th; document.documentElement.dataset.theme = S.theme;
+  document.querySelectorAll('[data-th]').forEach(x => x.setAttribute('aria-pressed', x.dataset.th === S.theme));
+}));
+document.getElementById('prev').onclick = () => { stop(); go(S.step - 1); };
+document.getElementById('next').onclick = () => { stop(); go(S.step + 1); };
+let timer = null;
+function stop() { clearInterval(timer); timer = null; document.getElementById('play').textContent = '▶ Play'; }
+document.getElementById('play').onclick = () => {
+  if (timer) return stop();
+  if (S.step === STEPS.length - 1) go(0);
+  document.getElementById('play').textContent = '❚❚ Pause';
+  timer = setInterval(() => { if (S.step >= STEPS.length - 1) return stop(); go(S.step + 1); }, 5200);
+};
+
+/* ================= the unknowns ================= */
+const U = [
+  ['1 · Which proposal', [['A: each agent remembers for itself (Fleet as is, about one slice).'], ['B: layered memory, yours, the project\'s, private channels\', the agent\'s and Lumen Labs\' (about four slices).', 1], ['C: memory as part of the library (waits for the library; every lesson goes through the librarian).']]],
+  ['2 · Pushed or pulled (rule 3: "agents pull context; we don\'t inject it")', [['Loaded at the start, within a budget, like the instructions: memories are learned instructions, and the library stays pulled.', 1], ['Only through a tool (cowork_recall): keeps rule 3, but agents forget to look, which is the trap memory exists for.'], ['Titles loaded, the text through a tool: cheaper, one more call each time.']]],
+  ['3 · Where an agent\'s lesson goes by default', [['The project\'s memory, so every agent there gains from it.', 1], ['The agent\'s own; it\'s moved to the project by a person.'], ['The agent picks each time (Fleet\'s way: it chooses repository or machine).']]],
+  ['4 · Personal memory in shared threads (privacy)', [['Only memories the person marks "fine in shared threads", and only in threads they start; the rest only where they\'re alone with the agent.', 1], ['Never: personal memory only in direct messages and threads only they are in (strictest; "three findings at most" then never reaches a team review).'], ['All of them when they gave the work (weaker: anyone in the thread could ask the agent what it was told).']]],
+  ['5 · Lessons from private channels and direct messages (privacy)', [['Kept where they were learned: a private channel\'s memory, your own from your direct message, a group message\'s own.', 1], ['Not saved at all from private channels and direct messages.'], ['Saved to the project with a person\'s OK (the person could be pressed into it).']]],
+  ['6 · Agents save straight away or suggest', [['Straight away with Undo, and a project knob to ask a lead instead.', 1], ['Always suggestions a person keeps (Devin\'s way; slower to build up).'], ['Always straight away (Fleet\'s way; no knob).']]],
+  ['7 · How long a learned memory lasts', [['Fleet\'s: 7 days of use, doubling when learned again, up to 56.', 1], ['Copilot\'s: 28 days, refreshed when used.'], ['Until a person forgets it.']]],
+  ['8 · The harnesses\' own memory (Claude Code\'s auto memory, files an agent writes in its agent folder)', [['Turn it off in sandboxes and tell personal agents\' owners, so CoWork\'s memory is the one everyone can see.', 1], ['Leave it: each harness also remembers privately, per agent and project, where nobody can see or undo it.'], ['Read it in once, then turn it off.']]],
+  ['9 · Compliance and personal memory (privacy)', [['Personal memories and direct messages\' memories are left out of admin exports and audits; only the person can export theirs; leaving deletes them.', 1], ['Included in a legal-hold export the way posts are, readable only by a named compliance role (the enterprise admin idea), never by admins in the app.'], ['Kept for 30 days after someone leaves, then deleted.']]],
+  ['10 · Words (none settled yet)', [['"memory" for a layer\'s list and for one item ("fixer remembered…", "3 memories"), told and learned for how it came, off the record for a thread that saves nothing. Not "note": quotes and notes already uses it for the canvas.', 1], ['"note", as in Fleet, and rename the canvas\'s notes.'], ['"lesson" for learned and "preference" for told.']]],
+];
+document.getElementById('uqs').innerHTML = U.map(([h, opts]) => `<div class="uq"><h3>${h}</h3><ol type="a">${opts.map(([t, r]) => `<li class="${r ? 'r' : ''}">${t}${r ? '<span class="rb">recommended</span>' : ''}</li>`).join('')}</ol></div>`).join('');
+
+go(0, false);
+</script>
+</body>
+</html>
