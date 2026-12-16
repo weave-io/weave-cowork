@@ -310,8 +310,12 @@ usage in its ⋯ menu, its agent and sandbox under the composer.
 | Waiting for you | an amber `?` in a 20% `--idle` circle |
 | Waiting for someone else or a pool | an 8px amber ring |
 | Sandbox lost | a red `!` in an 18% `--error` circle |
-| Done or idle, with unread replies | a 7px `--complete` dot |
-| Done or idle, all read | nothing |
+| Done, archived or idle, with unread replies | a 7px `--complete` dot |
+| Done, archived or idle, all read | nothing |
+
+Archived threads are never rows: under a channel's threads an **Archived** row (an archive icon, the count on the
+right) opens All threads on its Archived filter. An archived thread's pill is `.status-pill.archived`: `--muted` on a 7%
+`--text` tint, quieter than every status colour, because nothing will happen in it again.
 
 The agent, counts and the state's words go in the tooltip and the `aria-label`.
 
