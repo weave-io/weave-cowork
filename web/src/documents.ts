@@ -66,8 +66,8 @@ export class SharedDocument {
         // never reached the server (SignalR's own errors: not live, or the connection went): the reconnect sends it with the whole state
         if (!/on the server/.test(message)) return
         this.unanswered.delete(n)
-        // refused (closed, read only, too big): say so
-        if (/refused|can't|isn't|too big|closed|read.only/i.test(message)) this.error = message.replace(/^.*HubException: /, '')
+        // the server answered and didn't take it: say why, in the server's words (written for people), whatever the reason
+        this.error = /HubException: /.test(message) ? message.replace(/^.*?HubException: /, '') : 'The server couldn\'t save that change.'
       })
       .finally(() => { this.checkOverdue(); this.changed() })
   }
