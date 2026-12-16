@@ -1,20 +1,26 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { memberById, openModal, store } from '../../store'
-import { inPickerOrder, loadTalkable, pickerLine, projectFor, type SideAbout, type TalkableAgent } from '../../sideConversations'
+import { useRouter } from 'vue-router'
+import { memberById, store } from '../../store'
+import { inPickerOrder, loadTalkable, pickerLine, projectFor, startSide, type SideAbout, type TalkableAgent } from '../../sideConversations'
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Spinner } from '@/components/ui/spinner'
 import MemberAvatar from '../MemberAvatar.vue'
 import AgentBadge from '../AgentBadge.vue'
 
 // Talk privately's agent picker (side conversations, slice 1), inside a post's menu or the thread's ⋯: the agents this person could message
-// directly, and the others greyed out with the reason. Picking one opens Talk privately to write the message.
+// directly, and the others greyed out with the reason. Picking one opens a tab beside the thread (slice 3), opening the thread first when it isn't,
+// where the first message is typed.
 const props = defineProps<{ about: SideAbout; label: string }>()
 const agents = ref<TalkableAgent[] | null>(null)
 onMounted(async () => { agents.value = await loadTalkable() })
 const threadsProject = computed(() => store.channels.find(c => c.id === props.about.channelId)?.projectId ?? null)
 const rows = computed(() => inPickerOrder(agents.value ?? []).map(a => ({ a, m: memberById(a.agentId) })).filter(x => x.m && !x.m.removed))
-const pick = (a: TalkableAgent) => openModal('talk-privately', { about: props.about, label: props.label, agentId: a.agentId, projectId: projectFor(a, threadsProject.value)?.id ?? null })
+const router = useRouter()
+function pick(a: TalkableAgent) {
+  startSide(props.about.threadId, { agentId: a.agentId, postId: props.about.postId, projectId: projectFor(a, threadsProject.value)?.id ?? null, label: props.label })
+  if (store.feed.thread?.rootId !== props.about.threadId) router.push(`/c/${props.about.channelId}/t/${props.about.threadId}`)      // the thread's quick look beside its channel
+}
 </script>
 <template>
   <DropdownMenuLabel class="text-[12px] font-normal tracking-normal normal-case text-muted">Talk privately about {{ label }} with</DropdownMenuLabel>

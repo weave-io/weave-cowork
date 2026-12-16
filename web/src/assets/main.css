@@ -99,6 +99,10 @@
   --diff-add-text: var(--running-text);
   --diff-del-text: var(--error-text);
   --bg: var(--main-bg);
+  /* side conversations: what only you and an agent see (the tab, its feed's wash, its banner's dashed line, the reply box's chip) */
+  --private: #a78bfa;
+  --private-dim: color-mix(in srgb, var(--private) 10%, transparent);
+  --private-line: color-mix(in srgb, var(--private) 35%, transparent);
   --font-sans-stack: "Inter Variable", "Inter", system-ui, -apple-system, sans-serif;
   --font-mono-stack: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
 }
@@ -147,6 +151,9 @@
   --queued-text: #7537DF;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
+  --private: #6d4fc4;
+  --private-dim: color-mix(in srgb, var(--private) 7%, transparent);
+  --private-line: color-mix(in srgb, var(--private) 32%, transparent);
 }
 
 /* ─── Weave Classic (Dark Slate + Purple) ──────────────────────────────── */
@@ -383,6 +390,9 @@
   --queued-text: #545899;
   --destructive: #DC322F;
   --destructive-foreground: #FDF6E3;
+  --private: #6d4fc4;
+  --private-dim: color-mix(in srgb, var(--private) 7%, transparent);
+  --private-line: color-mix(in srgb, var(--private) 32%, transparent);
 }
 
 /* ─── Monokai ──────────────────────────────────────────────────────────── */
@@ -496,6 +506,9 @@
   --color-error-text: var(--error-text);
   --color-queued: var(--queued);
   --color-queued-text: var(--queued-text);
+  --color-private: var(--private);
+  --color-private-dim: var(--private-dim);
+  --color-private-line: var(--private-line);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-surface: var(--panel-bg);

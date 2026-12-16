@@ -58,6 +58,10 @@ model {
           #command
           description "Api.SideConversations.cs: the person, an agent, a thread, a post in it (optional) and the text. Refused unless the person sees the thread's channel now (404) and may message the agent directly (DirectAgentProblem, 400 with the reason). Opens their direct message with the agent as POST /direct does (OpenDirect: ChannelCreated, kind direct, and MemberAdded when there's none; a team agent works in the thread's project when it's enabled there), then Post() in it with about: { threadId, postId } on MessagePosted, which the mention policy gives the agent as for any direct message with one agent: a thread of its own, a new harness session. Nothing is recorded in the thread it's about"
         }
+        sideList = part 'Side conversations by person and thread' {
+          #projection
+          description "SideConversations.cs: the view behind the thread pane's tabs (\"researcher · only you\") and the Direct messages row's \"about …\" line, read from the thread projection: a direct message's thread whose first message has MessagePosted.about (posts.meta.about), started by the person asking, in a direct message they're in with one agent. Each says whether the agent is in the thread's channel (channel_audience) and whether it's a personal agent, for the banner. Only that person reads it"
+        }
       }
 
       mentionPolicy = part 'Mention policy' {
@@ -266,8 +270,14 @@ model {
   cowork.conversation.posts.directMessages -> cowork.events 'ChannelCreated (kind direct), MemberAdded, DirectAgentAllowed'
   cowork.web.conversationScreens -[contract]-> cowork.conversation.sideConversations.talkPrivately 'Talk privately' {
     technology 'HTTP POST /api/threads/{id}/side-conversations {agentId, postId, body, clientId, projectId}; GET /api/direct/agents (who you may message, and why not)'
-    description 'Returns {channelId, threadId, postId, created}: the direct message and the side conversation’s thread (its root is the message). 404 when the person can’t see the thread, 400 with the reason when they may not message the agent. From a post’s tools and the thread’s ⋯ (TalkPrivatelyPicker.vue, TalkPrivately.vue).'
+    description 'Returns {channelId, threadId, postId, created}: the direct message and the side conversation’s thread (its root is the message). 404 when the person can’t see the thread, 400 with the reason when they may not message the agent. From a post’s tools and the thread’s ⋯ (TalkPrivatelyPicker.vue), which opens a tab beside the thread where the first message is typed (SideConversationPane.vue).'
   }
+  cowork.web.conversationScreens -[contract]-> cowork.conversation.sideConversations.sideList 'the tabs beside a thread' {
+    technology 'HTTP GET /api/threads/{id}/side-conversations (yours only; 404 when you can’t see the thread); GET /api/side-conversations (the latest in each of your direct messages); the side conversation’s thread is GET /api/threads/{id}, live as any thread in a channel you hear'
+    description '[{threadId, channelId, agentId, postId, lastAt, agentInChannel, personal}]: a tab per side conversation (SideTabs.vue), its banner, the about card on its first message and the reply box’s about chip; [{channelId, threadId, aboutThreadId, aboutTitle, lastAt}]: the Direct messages row’s “about …” line. An agent’s answer cites posts as [post 221] (cowork_read_channel says how), which the web turns into chips that open that post in the Thread tab.'
+  }
+  cowork.conversation.sideConversations.sideList -> cowork.conversation.threads.threadProjection 'MessagePosted.about on a direct message thread’s first message (posts.meta)'
+  cowork.conversation.sideConversations.sideList -> cowork.identity.access.seesChannel 'the Direct messages line: only about a thread the person sees now'
   cowork.conversation.sideConversations.talkPrivately -> cowork.identity.access.seesChannel 'does this person see the thread now?'
   cowork.conversation.sideConversations.talkPrivately -> cowork.conversation.posts.directMessages 'finds or opens the direct message (DirectAgentProblem, OpenDirect)'
   cowork.conversation.sideConversations.talkPrivately -> cowork.conversation.dispatcher.onPost 'Post() in the direct message, with about'

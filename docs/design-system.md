@@ -435,6 +435,22 @@ and not a post by the agent: a 12.5px `--muted` line on an 8% `--idle` tint (9% 
 post's text at its indent, with an uppercase 11px "Only you can see this", the reason in `--text`, who has been asked in
 `--muted`, and a close button. Everyone else sees nothing.
 
+### A side conversation
+
+What only one person and an agent see beside a thread (side conversations, `SideTabs`, `SideConversationPane`,
+`AboutCard`, `.body .cite` in `app.css`), in the **private** colour: `--private` (`#a78bfa` dark, `#6d4fc4` light) for shapes only (the
+lock, a tab's underline), `--private-dim` (10% dark, 7% light) for washes and `--private-line` (35%, 32%) for lines. The
+thread pane gets tabs under its header, 13px `--muted` with a 2px underline: "Thread" (accent) and one per side
+conversation, a lock, the agent's handle and 11px "only you" (private). The side conversation's feed sits on a
+`--private-dim` wash, under a dashed `--private-line` banner (12.5px `--muted`, the first sentence in `--text`) that says
+who sees it, or, when the agent isn't in the thread's channel, that it reads this one thread because you can. Its first
+message carries the about card (a 3px `--private-line` rule on the left: "About fixer's message in “…”" and "Open the
+thread" in `--accent-text`, the post's first two lines). The reply box has a `--private-line` border, the about chip on
+top (12px on `--private-dim` with a `--private-line` hairline) and "Only you see this" under it. An agent's cites are
+20px pill chips where it wrote them in its answer, so the sentence still reads (a `--border-strong` hairline, a 14px
+face, "Sam Okafor · 10:26"). Under Direct
+messages, a row with a side conversation adds a second 11.5px `--muted` line: a lock and "about …".
+
 ### Bars
 
 Something an admin must know about everywhere (no pool online) is a bar across the top of the window, not a card:

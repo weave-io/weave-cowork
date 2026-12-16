@@ -79,6 +79,27 @@ public class ReadChannelToolTests
     }
 
     [Fact]
+    public async Task ReadChannel_OfAThread_SaysEachPostsIdToCite()
+    {
+        var (t, replies) = await AThreadWithFiveReplies();
+        await using var _t = t;
+
+        var (read, _) = await McpCall.Tool(t.W.App, t.Token, "cowork_read_channel", new { threadId = t.Thread });
+
+        Assert.Equal(new[] { t.Thread }.Concat(replies).ToArray(), PostsRead(read));
+    }
+
+    [Fact]
+    public async Task ReadChannel_OfAThread_SaysHowToCiteAPost()
+    {
+        await using var t = await ResearcherThread.AfterSamsNoteAndAPrivateLeadsChannel();
+
+        var (read, _) = await McpCall.Tool(t.W.App, t.Token, "cowork_read_channel", new { threadId = t.Thread });
+
+        Assert.Contains("write [post <id>] with its id", read);
+    }
+
+    [Fact]
     public async Task ReadChannel_AroundWithoutAThread_IsRefused()
     {
         var (t, replies) = await AThreadWithFiveReplies();

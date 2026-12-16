@@ -21,6 +21,8 @@ import PostMenu from './PostMenu.vue'
 import { Pin, CircleStop } from 'lucide-vue-next'
 import { stoppedLineDetail } from '../sandbox-stopped'
 import TalkPrivatelyPicker from './threads/TalkPrivatelyPicker.vue'
+import AboutCard from './threads/AboutCard.vue'
+import { aboutOf, chipsInto, citeChip, citesOf, openAbout } from '../sideConversations'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { MessageSquareLock } from 'lucide-vue-next'
 import { toast } from '../toast'
@@ -53,7 +55,18 @@ const author = computed(() => authorById(props.post.authorId))
 // a service's post says which job it came from ("from deploy.yml on main"), from what its token said
 const from = computed(() => author.value?.kind === 'service' ? fromLine(meta.value.service) : null)
 const time = computed(() => formatTime(props.post.createdAt))
-const html = computed(() => renderBody(props.post.body, handles.value))
+// an agent's answer in a side conversation (slice 3): the posts it cites ("[post 221]") come out of its text and show as chips under it
+const sideAbout = computed(() => authorById(props.post.authorId)?.kind === 'agent' ? aboutOf(props.post) : null)
+const html = computed(() => {
+  const about = sideAbout.value
+  if (!about) return renderBody(props.post.body, handles.value)
+  return chipsInto(renderBody(citesOf(props.post.body).text, handles.value), id => citeChip(id, about.threadId, authorById, formatTime))
+})
+// a cite opens the post it names in the thread the side conversation is about (beside it: the Thread tab, lit)
+function onBodyClick(e: MouseEvent) {
+  const cite = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-cite]')
+  if (cite && sideAbout.value) openAbout(router, sideAbout.value.threadId, Number(cite.dataset.cite))
+}
 const meta = computed(() => props.post.meta ?? {})
 const owner = computed(() => memberById(meta.value.ownerId))
 // who answers: an agent's owner, or for a team agent whoever started the thread; the project's leads too, once that person has had their time
@@ -299,13 +312,14 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
         <button v-if="post.editedAt" type="button" class="cursor-pointer border-0 bg-transparent p-0 text-xs text-muted underline decoration-dotted underline-offset-3 hover:text-text" data-testid="post-edited" @click="history = true">edited</button>
       </div>
       <QuoteLine v-if="meta.quote" :post="post" />
+      <AboutCard v-if="meta.about" :about="meta.about" />
       <!-- a form's answers (Automations): its questions beside what was written -->
       <div v-if="meta.form" class="formpost" data-testid="form-post">
         <div class="mb-1 flex items-center gap-1.5 text-[13px] font-semibold"><ClipboardList :size="14" class="text-muted" aria-hidden="true" />{{ meta.form.title }}<span class="text-[12px] font-normal text-muted">· a form</span></div>
         <dl class="m-0 grid grid-cols-[minmax(90px,auto)_1fr] gap-x-4 gap-y-1 text-[13px]"><template v-for="(a, i) in meta.form.answers" :key="i"><dt v-if="a.value" class="text-muted">{{ a.label }}</dt><dd v-if="a.value" class="m-0 whitespace-pre-wrap">{{ a.value }}</dd></template></dl>
       </div>
       <PostEditor v-if="editing" :post="post" @done="editing = false" />
-      <div v-else-if="!meta.form" class="body" :class="{ streaming: post.streaming }" v-html="html" />
+      <div v-else-if="!meta.form" class="body" :class="{ streaming: post.streaming }" v-html="html" @click="onBodyClick" />
       <!-- the reply that ends a team agent's turn: which harness answered and whose models it used, in small type -->
       <div v-if="post.turnUsage" class="mt-0.5 text-[12px] text-muted" data-testid="turn-usage">{{ turnUsageLine(post.turnUsage) }}</div>
       <!-- files sent with it (slice 10): an image shows, anything else is a chip to download -->

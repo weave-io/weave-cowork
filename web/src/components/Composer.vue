@@ -15,7 +15,8 @@ import AgentBadge from './AgentBadge.vue'
 import { sending } from '../sending'
 
 // channelId and threadId say which conversation this composer writes to: a message that didn't send comes back here to edit
-const props = defineProps<{ placeholder: string; busy?: boolean; channelId?: number | null; threadId?: number | null }>()
+// tone 'private': a side conversation's reply box, its border in the private line (side conversations, slice 3); its #top slot holds the about chip
+const props = defineProps<{ placeholder: string; busy?: boolean; channelId?: number | null; threadId?: number | null; tone?: 'private' }>()
 const emit = defineEmits<{ send: [text: string, fileIds: string[]] }>()
 const text = ref('')
 // the forms in this channel (a top-level composer only): each an automation that's on, whose trigger is a form here
@@ -116,7 +117,8 @@ const sendAtCustom = () => { const at = new Date(custom.value).getTime(); if (at
       <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-[12.5px] font-medium text-accent-text" @click="router.push('/later?tab=scheduled')">See {{ waitingHere.length === 1 ? 'it' : 'them' }}</button>
     </div>
     <!-- the refresh's slim composer: a 44px pill that grows as you type, a neutral border tinted only while you type in it, a round send -->
-    <div class="rounded-composer border border-border-strong bg-card-bg transition-colors focus-within:border-accent/60" data-testid="composer-box">
+    <div class="rounded-composer border bg-card-bg transition-colors focus-within:border-accent/60" :class="tone === 'private' ? 'border-private-line' : 'border-border-strong'" data-testid="composer-box">
+    <slot name="top" />
     <div v-if="formatting" class="flex flex-wrap gap-0.5 border-b border-border px-2 py-1" role="toolbar" aria-label="Formatting" data-testid="composer-formatting">
       <Button variant="toolbar-icon" size="icon-sm" class="size-7" aria-label="Bold" title="Bold" @mousedown.prevent @click="wrap('**')"><Bold :size="14" /></Button>
       <Button variant="toolbar-icon" size="icon-sm" class="size-7" aria-label="Italic" title="Italic" @mousedown.prevent @click="wrap('_')"><Italic :size="14" /></Button>

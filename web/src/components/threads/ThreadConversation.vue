@@ -13,7 +13,8 @@ import { segments } from './turn'
 
 // A thread's conversation: the opening post, every reply, tool rows, asks, cards and the outcome. It follows the end while the reader is
 // there: whether they were is measured before the new rows grow it (a sandbox's card is tall).
-const props = defineProps<{ thread: ThreadState; wide?: boolean }>()
+// plain: a side conversation's thread (slice 3), with no "N replies" line after its first message; #before goes above it (its banner)
+const props = defineProps<{ thread: ThreadState; wide?: boolean; plain?: boolean }>()
 const scroller = ref<HTMLElement | null>(null)
 defineExpose({ scroller })
 
@@ -55,8 +56,9 @@ const thinking = computed(() => {
 <template>
   <div ref="scroller" class="thin-scrollbar min-h-0 flex-1 overflow-auto px-1.5 py-2.5">
     <div :class="wide && 'mx-auto max-w-[920px]'">
+      <slot name="before" />
       <PostItem :post="thread.root" in-thread />
-      <div class="mx-2.5 my-2 flex items-center gap-2.5 text-xs text-muted"><span class="h-px flex-1 bg-border" />{{ replies() }} {{ replies() === 1 ? 'reply' : 'replies' }}<span class="h-px flex-1 bg-border" /></div>
+      <div v-if="!plain" class="mx-2.5 my-2 flex items-center gap-2.5 text-xs text-muted"><span class="h-px flex-1 bg-border" />{{ replies() }} {{ replies() === 1 ? 'reply' : 'replies' }}<span class="h-px flex-1 bg-border" /></div>
       <template v-for="(seg, i) in parts" :key="seg.kind === 'tools' ? 'run' + seg.posts[0].id : seg.post.id">
         <ToolRun v-if="seg.kind === 'tools'" :posts="seg.posts" :live="live(i)" :until="live(i) ? null : until(i) ?? seg.posts.at(-1)!.createdAt" />
         <template v-else>

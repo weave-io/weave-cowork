@@ -60,6 +60,11 @@ Each is one logical piece, in its own Fleet session, with its tests, CI green, a
    "about …" line, and cites: posts the agent names jump to that post in the Thread tab (the thread's read output gives
    post ids to cite). *Demo: Alex talks to researcher in a tab beside the thread and clicks a cite to land on Sam's
    reply.* After slice 1.
+   **Built 16 December 2026:** `GET /api/threads/{id}/side-conversations` (yours only, with whether the agent is in the thread's channel and
+   whether it's personal, for the banner) and `GET /api/side-conversations` (the Direct messages line). Picking an agent in Talk privately opens
+   the tab, where the first message is typed (the dialog is gone). An agent cites a post as `[post 221]`, which `cowork_read_channel`'s thread
+   output says how to write; the web shows each cite as a chip where it stands in the answer (the prototype put them under it, but agents
+   use a cite as a word in a sentence: "[post 3] identifies that …"). Live check `tests/live/side-conversations-beside.mjs`.
 4. **New since it last read.** Reading a thread records how far the side conversation's task read
    (`ThreadReadByAgent`); the wrap adds `new-replies`; the Thread tab shows "3 new" while you're in the side
    conversation. *Demo: three replies later, researcher is told 3 are new and reads only those.* After slice 3.

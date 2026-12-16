@@ -230,6 +230,10 @@ public sealed class Mcp
     static ChannelRow? Visible(SqliteConnection c, long agentId, long channelId) =>
         c.ExecuteScalar<int>("SELECT COUNT(*) FROM channel_audience WHERE channel_id=@channelId AND member_id=@agentId", new { channelId, agentId }) > 0 ? Q.Channel(c, channelId) : null;
 
+    /// <summary>How an agent cites a post it read (side conversations, slice 3): the post's id in brackets, which people's screens turn into a link
+    /// to that post. Plain text, so any harness can write it.</summary>
+    public const string CiteHow = "To point people to a post you used, write [post <id>] with its id right after what you took from it, like [post 221]: they see it as a link to that post.";
+
     static string When(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
 
     private (string, bool, object) Read(Caller who, JsonObject args)
@@ -252,9 +256,9 @@ public sealed class Mcp
             string Said(PostRow p) => p.Kind switch { "outcome" => "(outcome) " + p.Body, "artifact" => Shown(p), "canvas" => Opened(p), _ => p.Body };
             if (args["around"] is JsonArray around)
                 return Around(threadId, tch, thread, around, p => $"[{When(p.CreatedAt)}] (post {p.Id}) {Name(p.AuthorId)}: {Said(p)}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
-            sb.Line($"Thread {threadId} in #{tch.Name}{(ThreadCommands.IsArchived(new ReadContext(c), threadId) ? " (archived: read only)" : "")}, oldest first:");
+            sb.Line($"Thread {threadId} in #{tch.Name}{(ThreadCommands.IsArchived(new ReadContext(c), threadId) ? " (archived: read only)" : "")}, oldest first. {CiteHow}");
             foreach (var p in thread)
-                sb.Line($"[{When(p.CreatedAt)}] {Name(p.AuthorId)}: {Said(p)}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
+                sb.Line($"[{When(p.CreatedAt)}] (post {p.Id}) {Name(p.AuthorId)}: {Said(p)}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
             return (sb.ToString().TrimEnd(), false, new { threadId, channel = tch.Name });
         }
         if (args["around"] is JsonArray)
@@ -286,7 +290,7 @@ public sealed class Mcp
         if (at.Count == 0) return ($"None of those posts are in thread {threadId}.", true, new { threadId, missing });
         var shown = at.SelectMany(i => new[] { i - 1, i, i + 1 }).Where(i => i >= 0 && i < thread.Count).Distinct().Order().ToList();
         var sb = new StringBuilder();
-        sb.Line($"Thread {threadId} in #{ch.Name}: posts {string.Join(", ", at.Select(i => thread[i].Id))} and the posts beside them, oldest first:");
+        sb.Line($"Thread {threadId} in #{ch.Name}: posts {string.Join(", ", at.Select(i => thread[i].Id))} and the posts beside them, oldest first. {CiteHow}");
         for (var k = 0; k < shown.Count; k++)
         {
             if (k == 0 ? shown[0] > 0 : shown[k] > shown[k - 1] + 1) sb.Line("…");

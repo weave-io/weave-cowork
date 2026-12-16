@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { inPickerOrder, pickerLine, projectFor, type TalkableAgent } from './sideConversations'
+import { aboutChip, aboutOf, bannerOf, chipsInto, citesOf, inPickerOrder, pickerLine, projectFor, side, type TalkableAgent } from './sideConversations'
 import { store } from './store'
-import type { Member } from './types'
+import type { Member, Post } from './types'
 
 // Lumen Labs: Alex talks privately about a thread in #checkout-app (project Checkout app, id 1). researcher is Alex's own agent, reviewer a team
 // agent in Checkout app and Docs site, fixer is Sam's agent.
@@ -47,5 +47,70 @@ describe('where a side conversation’s agent works', () => {
 
   it('is no project for a personal agent: its own direct message', () => {
     expect(projectFor(researcher, checkoutApp.id)).toBeNull()
+  })
+})
+
+describe('cites in an agent’s answer', () => {
+  it('marks where each cite stands, so the sentence around it keeps reading', () => {
+    expect(citesOf('[Post 3] identifies that the export re-derives VAT.').text).toBe('\uE0003\uE001 identifies that the export re-derives VAT.')
+  })
+
+  it('lists each post it cites once, in the order first cited', () => {
+    expect(citesOf('Sam said so [post 221]. Rosa asked [post 223] and fixer agreed [post 221].').ids).toEqual([221, 223])
+  })
+
+  it('reads the spellings models write besides [post 221]', () => {
+    expect(citesOf('One [post:221], two [Post #223].').ids).toEqual([221, 223])
+  })
+
+  it('leaves an answer that cites nothing as it is', () => {
+    expect(citesOf('In plain words: refunds will match the cart.')).toEqual({ text: 'In plain words: refunds will match the cart.', ids: [] })
+  })
+
+  it('puts a chip where each cite was in the rendered answer', () => {
+    expect(chipsInto('<p>\uE0003\uE001 identifies it.</p>', id => `<button data-cite="${id}"></button>`)).toBe('<p><button data-cite="3"></button> identifies it.</p>')
+  })
+})
+
+describe('a side conversation’s banner', () => {
+  it('says only you and the agent see it when the agent is in the thread’s channel', () => {
+    expect(bannerOf('researcher', 'checkout-app', true, true).lead).toBe('Only you and researcher see this.')
+  })
+
+  it('says the agent reads only this thread, because you can, when it isn’t in the channel', () => {
+    expect(bannerOf('reviewer', 'payments-incidents', false, false)).toEqual({ lead: "reviewer isn't in #payments-incidents.",
+      rest: 'It may read this thread, and only this thread, because you can. It stops if you leave the channel.', outside: true })
+  })
+
+  it('says where the thread’s text goes for a personal agent that isn’t in the channel', () => {
+    expect(bannerOf('researcher', 'payments-incidents', false, true).rest).toContain("The thread's text goes to your machine, where researcher runs.")
+  })
+})
+
+describe('the reply box’s about chip', () => {
+  it('names the post until the first message is sent', () => {
+    expect(aboutChip("fixer's message", 'Refunds round VAT differently')).toBe("About fixer's message · Refunds round VAT differently")
+  })
+
+  it('names the thread after that', () => {
+    expect(aboutChip(null, 'Refunds round VAT differently')).toBe('About Refunds round VAT differently')
+  })
+})
+
+describe('what a side conversation is about', () => {
+  const post = (id: number, threadId: number | null, meta: any = null): Post => ({ id, channelId: 9, threadId, authorId: 10, body: 'x', kind: 'text', createdAt: 0, meta } as Post)
+
+  it('is its first message’s about', () => {
+    expect(aboutOf(post(340, null, { about: { threadId: 212, postId: 214 } }))).toEqual({ threadId: 212, postId: 214 })
+  })
+
+  it('is the same for an answer in it, from the side conversation on screen', () => {
+    side.feed = { channelId: 9, posts: [], thread: { rootId: 340, root: post(340, null, { about: { threadId: 212, postId: null } }), replies: [], agents: [], startedBy: 1 } }
+    expect(aboutOf(post(341, 340))).toEqual({ threadId: 212, postId: null })
+  })
+
+  it('is nothing for a post in an ordinary thread', () => {
+    side.feed = null
+    expect(aboutOf(post(51, 50))).toBeNull()
   })
 })

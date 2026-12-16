@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Check, Bell, Smile, Search, Settings, Settings2, FolderPlus, Folder, Copy, Bookmark, Zap, Brain } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { searchShortcut } from '../search'
@@ -17,6 +17,7 @@ import {
 import MemberAvatar from './MemberAvatar.vue'
 import StatusDot from './StatusDot.vue'
 import DirectEntry from './DirectEntry.vue'
+import { loadLatestSides } from '../sideConversations'
 import { statusLine } from '../status'
 import ChannelEntry from './threads/ChannelEntry.vue'
 
@@ -63,6 +64,8 @@ const copied = ref(false)
 async function copyVersion() {
   try { await navigator.clipboard.writeText(versionForReport(store.serverVersion)); copied.value = true; setTimeout(() => { copied.value = false }, 1500) } catch { /* not allowed on http */ }
 }
+// under Direct messages, what the latest side conversation in each is about (side conversations, slice 3): asked again as the server's views move
+watch(() => store.viewsVersion, () => { void loadLatestSides() }, { immediate: true })
 </script>
 <template>
   <nav class="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Channels">
