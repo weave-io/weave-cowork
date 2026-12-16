@@ -16,13 +16,13 @@ public class ReadChannelToolTests
     }
 
     [Fact]
-    public async Task ReadChannel_OfAChannelTheAgentIsNotIn_IsRefusedAsOutsideItsBoundary()
+    public async Task ReadChannel_OfAChannelTheAgentIsNotIn_IsRefusedAsNotAvailableHere()
     {
         await using var t = await ResearcherThread.AfterSamsNoteAndAPrivateLeadsChannel();
 
         var refused = await McpCall.Tool(t.W.App, t.Token, "cowork_read_channel", new { channel = "#leads" });
 
-        Assert.Equal(("researcher can't read #leads: it isn't a channel researcher takes part in, so it's outside its boundary.", true), refused);
+        Assert.Equal(("#leads isn't available here: researcher reads only channels everyone who can talk to it in this thread may see.", true), refused);
     }
 
     [Fact]
