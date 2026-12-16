@@ -8,11 +8,13 @@ import { formatTime } from '@/lib/format'
 import { Spinner } from '@/components/ui/spinner'
 import { Button } from '@/components/ui/button'
 import { stoppedFooter } from '../sandbox-stopped'
+import { keptWorkLost } from '../sandbox-continued'
 
 // A team agent's sandbox starting for a thread (step 4 of mockups/cowork/projects.html): the pool picked, the sandbox started, the
 // workspace ready, the harness starting. The server writes the rows as the pool reports; the card says when it stopped and why. Brief 1.1
 // (mockups/cowork/pool-offline.html): a resume waiting for its pool while that pool is offline, the pool back, a sandbox that can't come back
-// (its pool was removed, with Start afresh), and a resume that found its workspace gone.
+// (its pool was removed, with Start afresh), and a resume that found its workspace gone. Thread archive: a continuing thread's new sandbox
+// starting elsewhere because the pool with the archived thread's kept workspace was removed (keptLost).
 const props = defineProps<{ post: Post }>()
 const meta = computed(() => props.post.meta ?? {})
 const steps = computed<SandboxStep[]>(() => meta.value.steps ?? [])
@@ -24,17 +26,23 @@ const secs = (s: number) => s >= 60 ? `${Math.round(s / 60)} min` : `${s.toFixed
 const paused = computed(() => meta.value.why === 'paused' ? memberById(meta.value.by ?? 0)?.displayName ?? 'A lead' : null)
 /** waiting for its pool, which is offline (until the pool is back and places it) */
 const offline = computed(() => meta.value.state === 'waiting' && meta.value.offline && !meta.value.offline.backAt)
-const tone = computed(() => meta.value.state === 'lost' ? 'lost' : offline.value || (meta.value.fresh && meta.value.state === 'running') ? 'warn' : '')
+/** a continuing thread's sandbox whose archived thread's workspace went with a removed pool: while it waits, starts and runs */
+const keptLost = computed<string | null>(() => meta.value.keptLost && ['waiting', 'starting', 'running'].includes(meta.value.state) ? meta.value.keptLost : null)
+const tone = computed(() => meta.value.state === 'lost' ? 'lost' : offline.value || keptLost.value || (meta.value.fresh && meta.value.state === 'running') ? 'warn' : '')
 const footerTone = computed(() => meta.value.state === 'failed' || (meta.value.state === 'lost' && !meta.value.afreshBy) ? 'text-error-text'
-  : meta.value.fresh && meta.value.state === 'running' ? 'text-idle-text' : 'text-muted')
+  : (meta.value.fresh || keptLost.value) && meta.value.state === 'running' ? 'text-idle-text' : 'text-muted')
 const footer = computed(() => {
   const m = meta.value, pool = m.offline?.pool ?? m.pool ?? 'its pool'
   switch (m.state) {
     case 'waiting':
+      if (keptLost.value) return keptWorkLost(keptLost.value, handle.value, 'waiting')
       if (offline.value) return `Offline since ${formatTime(m.offline.since)}. The sandbox’s workspace is on ${pool}, so ${handle.value} picks up where it was when ${pool} is back. Replies sent now wait in order.`
       return 'The message goes in as soon as the harness is ready. Replies sent now wait in order.'
-    case 'starting': case 'resuming': return 'The message goes in as soon as the harness is ready. Replies sent now wait in order.'
+    case 'starting': case 'resuming':
+      if (keptLost.value) return keptWorkLost(keptLost.value, handle.value, 'waiting')
+      return 'The message goes in as soon as the harness is ready. Replies sent now wait in order.'
     case 'running':
+      if (keptLost.value) return keptWorkLost(keptLost.value, handle.value, 'running')
       if (m.fresh) return `Started afresh: ${handle.value} can read this thread but won’t remember working on it, and anything it hadn’t pushed is gone.`
       return m.offline?.backAt ? `${pool} was offline from ${formatTime(m.offline.since)} to ${formatTime(m.offline.backAt)}.` : ''
     case 'suspending':
@@ -67,7 +75,7 @@ async function startAfresh() {
 }
 </script>
 <template>
-  <div class="my-1.5 ml-[54px] max-w-[560px] max-sm:ml-0" data-testid="sandbox-card" :data-state="meta.state" :data-resume="meta.resume ? 'true' : 'false'" :data-offline="offline ? 'true' : undefined" :data-folded="ready && !open ? 'true' : undefined">
+  <div class="my-1.5 ml-[54px] max-w-[560px] max-sm:ml-0" data-testid="sandbox-card" :data-state="meta.state" :data-resume="meta.resume ? 'true' : 'false'" :data-offline="offline ? 'true' : undefined" :data-kept-lost="keptLost ? 'true' : undefined" :data-folded="ready && !open ? 'true' : undefined">
     <button v-if="ready" type="button" class="flex max-w-full cursor-pointer items-center gap-1.5 rounded-[6px] border-0 bg-transparent py-0.5 pr-1.5 pl-0 text-left text-[13px] text-muted transition-colors hover:text-text"
       :aria-expanded="open" data-testid="sandbox-ready" @click="open = !open">
       <ChevronRight :size="14" class="shrink-0 transition-transform" :class="open && 'rotate-90'" aria-hidden="true" />
