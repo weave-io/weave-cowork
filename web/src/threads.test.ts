@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach } from 'vitest'
-import { parseChannelPath, threadState, patchSummary, loadFolded, toggleFolded, threadPath, threadsPath } from './threads'
+import { parseChannelPath, threadState, patchSummary, loadFolded, toggleFolded, threadPath, threadsPath, doneBanner, archivedLine, whatArchivingFrees } from './threads'
 import { applyEvent } from './reducer'
-import type { FeedState, Post, ThreadSummary } from './types'
+import type { FeedState, Post, ThreadAgent, ThreadSummary } from './types'
 
 const summary = (rootId: number, over: Partial<ThreadSummary> = {}): ThreadSummary => ({
   rootId, channelId: 1, title: 'Why is the total a cent out?', titleFrom: 'words', startedBy: 2, agents: [{ id: 9, handle: 'researcher', displayName: 'researcher' }],
@@ -123,5 +123,46 @@ describe('applyEvent thread-updated, on the open thread', () => {
     applyEvent(s, 'thread-updated', theThreadRetitledWithAReply())
 
     expect(s.posts[0].replyCount).toBe(1)
+  })
+})
+
+// a thread's end (thread archive): the done banner, who archived it, and what archiving frees
+describe('doneBanner', () => {
+  const done = { state: 'done' as const, waitingForId: null, waitingFor: null, outcome: 'Rounding fixed', outcomePostId: 7 }
+  it('says the day a done thread is archived unless someone replies', () => {
+    expect(doneBanner(summary(1, { status: done, archivesAt: Date.UTC(2026, 11, 23, 12) }))).toBe('Archived on Dec 23 unless someone replies.')
+  })
+  it('says nothing for a thread that is not done', () => {
+    expect(doneBanner(summary(1, { status: null, archivesAt: null }))).toBeNull()
+  })
+  it('says nothing for an archived thread', () => {
+    expect(doneBanner(summary(1, { status: done, archivesAt: Date.UTC(2026, 11, 23, 12), archived: { at: 1, by: ROSA, why: 'person' } }))).toBeNull()
+  })
+})
+
+describe('archivedLine', () => {
+  const nameOf = (id: number) => id === ROSA ? 'Rosa' : 'Someone'
+  it('names the person who archived it', () => {
+    expect(archivedLine({ at: 1, by: ROSA, why: 'person' }, nameOf)).toBe('Rosa archived this thread.')
+  })
+  it('says which rule archived a thread CoWork archived', () => {
+    expect(archivedLine({ at: 1, by: null, why: 'quiet' }, nameOf)).toBe('Archived after 30 days without a post.')
+  })
+})
+
+describe('whatArchivingFrees', () => {
+  const agent = (over: Partial<ThreadAgent>): ThreadAgent => ({ id: 9, handle: 'fixer', displayName: 'fixer', online: true, busy: false, queued: 0, harnessCommand: [], runnerHost: null, ownerId: 1, ...over })
+  it('says a team agent leaves and its workspace on its pool goes, the branch kept if it has changes', () => {
+    expect(whatArchivingFrees([agent({ placement: 'pool', sandbox: { state: 'suspended', pool: 'pool-01', starts: 1 } })]))
+      .toEqual(['@fixer leaves the thread. Its workspace on pool-01 is deleted; its branch is kept if it has changes.'])
+  })
+  it('says a personal agent leaves the thread', () => {
+    expect(whatArchivingFrees([agent({ handle: 'reviewer', placement: 'runner' })])).toEqual(['@reviewer leaves the thread.'])
+  })
+})
+
+describe('threadState of an archived thread', () => {
+  it('says archived', () => {
+    expect(threadState({ state: 'archived', waitingForId: null, waitingFor: null, outcome: null, outcomePostId: null }, ALEX)).toEqual({ dot: 'archived', label: 'archived' })
   })
 })

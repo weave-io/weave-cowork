@@ -6,10 +6,10 @@ import type { ThreadStatus } from '../../types'
 
 // A thread's status in its row's fixed 16px slot (the refresh's session list B), with its words on hover and for screen readers. Only what
 // needs you is marked: working (the live line's glyph), starting, waiting for you (amber ?), waiting for someone else (an amber ring), a lost
-// sandbox (red !). A thread that's done or idle leaves the slot empty, unless it has replies you haven't read: then a blue dot.
+// sandbox (red !). A thread that's done, archived or idle leaves the slot empty, unless it has replies you haven't read: then a blue dot.
 const props = defineProps<{ status?: ThreadStatus | null; unread?: number }>()
 const st = computed(() => threadState(props.status, store.meId))
-const quiet = computed(() => st.value.dot === 'done' || st.value.dot === 'idle')
+const quiet = computed(() => st.value.dot === 'done' || st.value.dot === 'archived' || st.value.dot === 'idle')
 const label = computed(() => props.unread ? `${st.value.label}, ${props.unread} unread` : st.value.label)
 </script>
 <template>

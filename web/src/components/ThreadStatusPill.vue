@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { store } from '../store'
 import type { ThreadStatus } from '../types'
 
-// Where a thread's work stands: starting, working, waiting for someone (you, when it's yours to answer) or for a pool, done, sandbox lost.
+// Where a thread's work stands: starting, working, waiting for someone (you, when it's yours to answer) or for a pool, done, sandbox lost, archived.
 // A pill in All threads and search; plain words in its status colour on a post's thread line.
 const props = defineProps<{ status?: ThreadStatus | null; plain?: boolean }>()
 const label = computed(() => {

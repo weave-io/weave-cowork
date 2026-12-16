@@ -56,7 +56,7 @@ export interface Post {
 }
 export interface Reaction { emoji: string; memberIds: number[] }
 export interface TurnUsage { harness: string | null; model: string | null; tokens: number }
-export interface ThreadStatus { state: 'starting' | 'working' | 'waiting' | 'done' | 'lost'; waitingForId: number | null; waitingFor: string | null; outcome: string | null; outcomePostId: number | null }
+export interface ThreadStatus { state: 'starting' | 'working' | 'waiting' | 'done' | 'lost' | 'archived'; waitingForId: number | null; waitingFor: string | null; outcome: string | null; outcomePostId: number | null }
 export interface ThreadAgent {
   id: number; handle: string; displayName: string; online: boolean; busy: boolean; queued: number
   harnessCommand: string[]; runnerHost: string | null; ownerId: number
@@ -99,7 +99,11 @@ export interface ThreadState {
   summary?: ThreadSummary | null
   /** whether this person may rename it: they started it, wrote in it or own an agent in it, or they're an admin */
   canRename?: boolean
+  /** whether this person may archive it: they started it, they answer for one of its agents, or they lead its project */
+  canArchive?: boolean
 }
+/** A thread's end: when, by whom (null: CoWork) and why ('person'; the timers' 'done' and 'quiet'). */
+export interface ThreadArchived { at: number; by: number | null; why: 'person' | 'done' | 'quiet' | string }
 /** A thread as the channel list and All threads show it. `unread` is this person's own (0 where the server can't know whose it is). */
 export interface ThreadSummary {
   rootId: number; channelId: number; title: string; titleFrom: 'outcome' | 'renamed' | 'words'; startedBy: number
@@ -107,7 +111,11 @@ export interface ThreadSummary {
   status: ThreadStatus | null; lastAt: number; createdAt: number; replies: number; resolvedAt: number | null; unread: number
   /** a forum post's tags */
   tags?: string[] | null
+  /** its end, once it's archived: it leaves the list for Archived and takes no more posts */
+  archived?: ThreadArchived | null
+  /** a done thread's: when it is archived unless someone replies */
+  archivesAt?: number | null
 }
 /** A channel's threads in the list: the most recently active ones that belong there, and how many it has in all. */
-export interface ChannelThreads { channelId: number; total: number; threads: ThreadSummary[] }
+export interface ChannelThreads { channelId: number; total: number; threads: ThreadSummary[]; archived?: number }
 export interface FeedState { channelId: number | null; posts: Post[]; thread: ThreadState | null }

@@ -9,6 +9,7 @@ import Composer from './Composer.vue'
 import SessionLines from './threads/SessionLines.vue'
 import ThreadConversation from './threads/ThreadConversation.vue'
 import PoolWaitHint from './threads/PoolWaitHint.vue'
+import ThreadEnd from './threads/ThreadEnd.vue'
 import { threadPath } from '../threads'
 import ThreadTitle from './threads/ThreadTitle.vue'
 import ThreadMenu from './threads/ThreadMenu.vue'
@@ -41,6 +42,7 @@ async function send(text: string, fileIds: string[] = []) {
   <aside v-if="t" class="flex min-h-0 min-w-0 flex-col bg-panel-bg" aria-label="Thread" data-testid="thread-panel">
     <div class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3.5">
       <ThreadTitle ref="titleRef" :thread="t" />
+      <span v-if="t.summary?.archived" class="status-pill archived shrink-0" data-testid="thread-archived-pill">archived</span>
       <AccessChip :agents="t.agents" />
       <span class="ml-auto flex shrink-0 items-center gap-0.5">
         <WorkspaceButton :agents="t.agents" compact />
@@ -50,7 +52,9 @@ async function send(text: string, fileIds: string[] = []) {
       </span>
     </div>
     <ThreadConversation :thread="t" />
-    <PoolWaitHint :agents="t.agents" />
-    <Composer :placeholder="replyPlaceholder(t.agents)" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" :automation="t.root.threadAutomation" /></template></Composer>
+    <ThreadEnd :thread="t">
+      <PoolWaitHint :agents="t.agents" />
+      <Composer :placeholder="replyPlaceholder(t.agents)" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" :automation="t.root.threadAutomation" /></template></Composer>
+    </ThreadEnd>
   </aside>
 </template>

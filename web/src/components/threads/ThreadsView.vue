@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Menu, MessagesSquare } from 'lucide-vue-next'
 import { get, ApiError } from '../../api'
 import { store, memberById } from '../../store'
@@ -18,18 +18,22 @@ import ThreadStatusPill from '../ThreadStatusPill.vue'
 import ThreadDot from './ThreadDot.vue'
 
 // All threads in a channel: every thread, most recent activity first, with filters (open, waiting for me, done). Each shows its title, the
-// agents in it, who started it, its status and when something last happened. It follows the threads live.
+// agents in it, who started it, its status and when something last happened. It follows the threads live. Archived (thread archive) lists the
+// channel's archived threads instead, most recently archived first, each saying who archived it; ?show=archived opens on it.
 const props = defineProps<{ channelId: number }>()
-const router = useRouter()
+const route = useRoute(), router = useRouter()
 const channel = computed(() => store.channels.find(c => c.id === props.channelId) ?? null)
-const filter = ref<ThreadFilter>('all')
+const filter = ref<ThreadFilter>(route.query.show === 'archived' ? 'archived' : 'all')
+watch(() => route.query.show, show => { if (show === 'archived') filter.value = 'archived' })
+// the URL says when Archived is open, so the sidebar's row and a reload land on it
+watch(filter, f => { if ((f === 'archived') !== (route.query.show === 'archived')) router.replace({ query: f === 'archived' ? { show: 'archived' } : {} }) })
 const threads = ref<ThreadSummary[] | null>(null), loading = ref(false), error = ref('')
 let seq = 0
 async function load() {
   const mine = ++seq
   loading.value = threads.value == null; error.value = ''
   try {
-    const list: ThreadSummary[] = await get(`/channels/${props.channelId}/threads${filter.value === 'all' ? '' : `?filter=${filter.value}`}`)
+    const list: ThreadSummary[] = await get(`/channels/${props.channelId}/threads${filter.value === 'archived' ? '?archived=true' : filter.value === 'all' ? '' : `?filter=${filter.value}`}`)
     if (mine === seq) threads.value = list
   } catch (e) { if (mine === seq) error.value = e instanceof ApiError ? e.message : 'The threads didn’t load. Try again.' }
   finally { if (mine === seq) loading.value = false }
@@ -44,6 +48,7 @@ const empty = computed(() => ({
   open: ['Nothing open', 'Every thread here is done.'],
   waiting: ['Nothing is waiting for you', 'When an agent asks you something, its thread shows here.'],
   done: ['Nothing done yet', 'A thread is done when its agent resolves it with an outcome.'],
+  archived: ['Nothing archived', 'An archived thread leaves the list but keeps its history: it shows here, and search finds it.'],
 }[filter.value]))
 const open = (t: ThreadSummary) => { navOpen.value = false; router.push(threadPath(t.channelId, t.rootId)) }
 </script>
@@ -78,7 +83,8 @@ const open = (t: ThreadSummary) => { navOpen.value = false; router.push(threadPa
               <span v-for="a in t.agents" :key="a.id" class="flex items-center gap-1"><MemberAvatar :member="memberById(a.id)" size="xs" /><span class="font-mono text-[11.5px] text-accent-text">@{{ a.handle }}</span></span>
               <span>started by {{ name(t.startedBy) }}</span>
               <span>{{ t.replies === 1 ? '1 reply' : `${t.replies} replies` }}</span>
-              <span class="ml-auto">last activity <RelativeTime :at="t.lastAt" /></span>
+              <span v-if="t.archived" class="ml-auto" data-testid="threads-row-archived">archived {{ t.archived.by != null ? `by ${name(t.archived.by)} ` : '' }}<RelativeTime :at="t.archived.at" /></span>
+              <span v-else class="ml-auto">last activity <RelativeTime :at="t.lastAt" /></span>
             </span>
           </button>
         </li>

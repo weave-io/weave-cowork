@@ -19,9 +19,11 @@ import ChannelName from '../components/ChannelName.vue'
 interface ThreadHit {
   rootId: number; channelId: number; channelName: string; authorId: number; at: number; title: string; replyCount: number; matches: number
   agents: string[]; match: { postId: number; authorId: number; snippet: string } | null
+  /** its thread is archived: found like any other, marked archived (thread archive) */
+  archived?: boolean
 }
-interface MessageHit { postId: number; channelId: number; channelName: string; threadId: number | null; authorId: number; at: number; snippet: string; threadTitle: string | null }
-interface OutcomeHit { postId: number; threadId: number; channelId: number; channelName: string; authorId: number; at: number; title: string; snippet: string; askedBy: number | null; done: boolean }
+interface MessageHit { postId: number; channelId: number; channelName: string; threadId: number | null; authorId: number; at: number; snippet: string; threadTitle: string | null; archived?: boolean }
+interface OutcomeHit { postId: number; threadId: number; channelId: number; channelName: string; authorId: number; at: number; title: string; snippet: string; askedBy: number | null; done: boolean; archived?: boolean }
 interface Results { empty: boolean; outcomes: { total: number; items: OutcomeHit[] }; documents?: { total: number; items: DocumentHit[] }; threads: { total: number; items: ThreadHit[] }; messages: { total: number; items: MessageHit[] } }
 
 const route = useRoute(), router = useRouter()
@@ -146,7 +148,7 @@ const isAgent = (id: number) => authorById(id)?.kind === 'agent'
             <button v-for="(o, i) in results.outcomes.items" :id="`search-hit-${i}`" :key="'o' + o.postId" type="button" role="option" :aria-selected="active === i"
               class="hit" :data-active="active === i" data-testid="search-hit" data-kind="outcome" :data-root="o.threadId" @click="open(flat[i])" @mousemove="active = i">
               <span class="flex items-start gap-2 font-semibold"><CircleCheck :size="14" class="mt-[3px] shrink-0 text-running-text" aria-hidden="true" /><Highlighted :text="o.title" class="min-w-0" />
-                <span v-if="o.done" class="status-pill done ml-1">done</span></span>
+                <span v-if="o.archived" class="status-pill archived ml-1" data-testid="search-archived">archived</span><span v-else-if="o.done" class="status-pill done ml-1">done</span></span>
               <Highlighted :text="o.snippet" class="block text-[13px] text-text" />
               <span class="meta">
                 <MemberAvatar :member="authorById(o.authorId)" size="xs" />{{ name(o.authorId) }}<template v-if="o.askedBy"> · asked by {{ name(o.askedBy) }}</template>
@@ -179,7 +181,8 @@ const isAgent = (id: number) => authorById(id)?.kind === 'agent'
             <h3 class="group-h">Threads · {{ results.threads.total }}</h3>
             <button v-for="(t, i) in results.threads.items" :id="`search-hit-${dN + i}`" :key="'t' + t.rootId" type="button" role="option" :aria-selected="active === dN + i"
               class="hit" :data-active="active === dN + i" data-testid="search-hit" data-kind="thread" :data-root="t.rootId" @click="open(flat[dN + i])" @mousemove="active = dN + i">
-              <span class="flex items-start gap-2 font-semibold"><MessageSquare :size="14" class="mt-[3px] shrink-0 text-accent-text" aria-hidden="true" /><Highlighted :text="t.title" class="min-w-0" /></span>
+              <span class="flex items-start gap-2 font-semibold"><MessageSquare :size="14" class="mt-[3px] shrink-0 text-accent-text" aria-hidden="true" /><Highlighted :text="t.title" class="min-w-0" />
+                <span v-if="t.archived" class="status-pill archived ml-1" data-testid="search-archived">archived</span></span>
               <span v-if="t.match" class="block text-[13px] text-muted"><b class="font-semibold text-text">{{ name(t.match.authorId) }}</b>: <Highlighted :text="t.match.snippet" class="text-text" /></span>
               <span class="meta">
                 <MemberAvatar :member="authorById(t.authorId)" size="xs" />{{ name(t.authorId) }}
@@ -201,7 +204,7 @@ const isAgent = (id: number) => authorById(id)?.kind === 'agent'
               <span class="meta">
                 <MemberAvatar :member="authorById(m.authorId)" size="xs" />{{ name(m.authorId) }}<AgentBadge v-if="isAgent(m.authorId)" />
                 <ChannelName :channel-id="m.channelId" :name="m.channelName" :size="11" />
-                <span v-if="m.threadTitle" class="max-w-full min-w-0 truncate">· thread “{{ m.threadTitle }}”</span>
+                <span v-if="m.threadTitle" class="max-w-full min-w-0 truncate">· thread “{{ m.threadTitle }}”{{ m.archived ? ', archived' : '' }}</span>
                 <RelativeTime :at="m.at" compact class="ml-auto" />
               </span>
             </button>

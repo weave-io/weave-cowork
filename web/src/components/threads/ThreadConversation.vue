@@ -6,8 +6,8 @@ import PostItem from '../PostItem.vue'
 import AgentReminders from './AgentReminders.vue'
 import OutgoingPost from '../OutgoingPost.vue'
 import { outgoingIn } from '../../sending'
-import { poolWaits } from '../../threads'
-import { Clock } from 'lucide-vue-next'
+import { archivedLine, poolWaits, shortDay } from '../../threads'
+import { Archive, Clock } from 'lucide-vue-next'
 import ToolRun from './ToolRun.vue'
 import { segments } from './turn'
 
@@ -33,6 +33,7 @@ watch(last, async () => {
 }, { flush: 'post' })
 watch(() => props.thread.rootId, async () => { await nextTick(); if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight }, { immediate: true })
 
+const nameOf = (id: number) => memberById(id)?.displayName ?? 'Someone'
 const isOnline = (a: ThreadAgent) => a.placement === 'pool' ? a.online : memberById(a.id)?.online ?? a.online
 const replies = () => props.thread.replies.filter(r => r.kind === 'text').length
 // the live line: an agent's tool calls in a row are one run; it's live while a call in it runs, or while it's the end of the thread and its
@@ -67,6 +68,9 @@ const thinking = computed(() => {
         <span class="live-glyph" aria-hidden="true"><i /><i /><i /><i /></span>{{ thread.agents.length > 1 ? `${a.handle} is thinking` : 'Thinking' }}
       </div>
       <AgentReminders :root-id="thread.rootId" />
+      <p v-if="thread.summary?.archived" class="mx-2.5 my-2 ml-[54px] flex items-start gap-1.5 text-[12.5px] text-text" data-testid="archived-line">
+        <Archive :size="13" class="mt-[3px] shrink-0 text-accent-text" aria-hidden="true" /><span><b class="font-semibold">{{ archivedLine(thread.summary.archived, nameOf) }}</b> {{ thread.agents.length ? `${thread.agents.map(a => a.handle).join(', ')} left.` : '' }} <span class="text-muted">· {{ shortDay(thread.summary.archived.at) }}</span></span>
+      </p>
       <OutgoingPost v-for="m in outgoing" :key="m.clientId" :message="m" />
       <template v-for="a in thread.agents" :key="'w' + a.id">
         <div v-if="a.placement !== 'pool' && !isOnline(a) && a.queued > 0" class="mx-2.5 my-1.5 rounded-card border border-dashed border-border px-2.5 py-1.5 text-[12.5px] text-muted" data-testid="waiting-runner">

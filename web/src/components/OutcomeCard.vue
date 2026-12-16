@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { GitBranch, RotateCcw } from 'lucide-vue-next'
 import type { Post } from '../types'
-import { memberById } from '../store'
+import { memberById, store } from '../store'
 import { post as postApi } from '../api'
 import { renderBody } from '../render'
 import { handles } from '../store'
@@ -37,6 +37,9 @@ const branch = computed(() => {
 // resolved by a person's ✅ on the agent's answer (a signal), not by the agent itself
 const signalLine = computed(() => m.value.signal ? `Resolved by ${memberById(m.value.signal.by)?.displayName ?? 'someone'}'s ${m.value.signal.emoji} on ${author.value?.displayName ?? 'the agent'}'s answer` : null)
 const reopen = () => postApi(`/threads/${props.post.threadId}/reopen`, {}).catch(() => {})
+// an archived thread never reopens (thread archive): its outcome stays done, with nothing to press
+const archived = computed(() => store.feed.thread?.rootId === props.post.threadId ? !!store.feed.thread?.summary?.archived
+  : store.feed.posts.find(p => p.id === props.post.threadId)?.threadStatus?.state === 'archived')
 </script>
 <template>
   <div class="grid grid-cols-[32px_minmax(0,1fr)] gap-3 px-2.5 py-1.5" :data-post="post.id" data-testid="outcome-post">
@@ -57,7 +60,7 @@ const reopen = () => postApi(`/threads/${props.post.threadId}/reopen`, {}).catch
           <span>{{ m.toolCalls ?? 0 }} tool call{{ m.toolCalls === 1 ? '' : 's' }} · {{ m.asks ?? 0 }} ask{{ m.asks === 1 ? '' : 's' }}</span>
           <span v-if="m.sandbox">sandbox on {{ m.sandbox.pool }}</span>
         </div>
-        <div v-if="m.state === 'done'"><Button size="sm" variant="outline" class="h-7 gap-1 px-2 text-xs" data-testid="reopen" @click="reopen"><RotateCcw :size="12" />Reopen</Button></div>
+        <div v-if="m.state === 'done' && !archived"><Button size="sm" variant="outline" class="h-7 gap-1 px-2 text-xs" data-testid="reopen" @click="reopen"><RotateCcw :size="12" />Reopen</Button></div>
       </div>
     </div>
   </div>

@@ -62,7 +62,7 @@ export const store = reactive({
   /** goes up when an admin installs or removes a canvas package, or a lead turns one on or off (canvas-kinds-changed) */
   canvasKindsVersion: 0,
   /** the channel list's threads, per channel: the most recently active ones that belong there and how many the channel has (brief 8) */
-  threadList: {} as Record<number, { total: number; threads: ThreadSummary[] }>,
+  threadList: {} as Record<number, { total: number; threads: ThreadSummary[]; archived: number }>,
   /** counts up whenever any thread changes, so All threads asks again */
   threadsVersion: 0,
   /** channels whose threads are folded away in the list (remembered in this browser) */
@@ -79,7 +79,7 @@ let threadListTimer: ReturnType<typeof setTimeout> | null = null
 export async function loadThreadList() {
   try {
     const list: ChannelThreads[] = await get('/thread-list')
-    store.threadList = Object.fromEntries(list.map(c => [c.channelId, { total: c.total, threads: c.threads }]))
+    store.threadList = Object.fromEntries(list.map(c => [c.channelId, { total: c.total, threads: c.threads, archived: c.archived ?? 0 }]))
   } catch { /* signed out, or offline: the next change asks again */ }
 }
 function scheduleThreadList() {
@@ -229,7 +229,7 @@ export async function openThread(rootId: number | null) {
   if (store.feed.thread?.rootId === rootId) return
   const t = await get(`/threads/${rootId}`)
   if (store.feed.thread?.rootId === rootId) return
-  store.feed.thread = { rootId, root: t.root, replies: t.replies, agents: t.agents, startedBy: t.startedBy, summary: t.thread ?? null, canRename: !!t.canRename } as ThreadState
+  store.feed.thread = { rootId, root: t.root, replies: t.replies, agents: t.agents, startedBy: t.startedBy, summary: t.thread ?? null, canRename: !!t.canRename, canArchive: !!t.canArchive } as ThreadState
 }
 
 async function reloadFeed() {
