@@ -1,6 +1,6 @@
 # Build brief: the library
 
-**Status:** agreed (16 December 2026). Built: slice 1 (#236), slice 2 (#238), slice 3 (#250), slice 6 (#260) and slice 7 (#NNN).
+**Status:** agreed (16 December 2026). Built: slice 1 (#236), slice 2 (#238), slice 3 (#250), slice 6 (#260) and slice 7 (#264).
 
 [ideas/library-catalogue](../../ideas/library-catalogue/README.md), which the user agreed on 16 December 2026 ("I agree
 with your recommendations", and Library as a bounded context of its own). That takes every recommendation in the
@@ -111,10 +111,10 @@ desktop and phone), as AGENTS.md says. Screenshots go in `docs/screens/library/`
      corrected or replaced in six months is flagged (`FactFlagged { factId, cardId, projectId, untouchedSince }`), library on or off; a
      correction takes the flag off. The card and `cowork_catalogue_search` say "possibly out of date". Confirmed and replaced (slice 4) will
      touch the fact too: they update `library_facts.touched_at`.
-7. **Vectors for cards.** "seat price" finds the pricing cards. **Built** (#NNN).
+7. **Vectors for cards.** "seat price" finds the pricing cards. **Built** (#264).
    - A small embedding model run in the server for cards and document versions; hybrid ranking with FTS5. Measure the
      memory it takes and say so in the pull request.
-   - **Built** (#NNN): bge-small-en-v1.5 (BAAI, MIT, not gated; 384 dimensions), int8 ONNX (34 MB) in ONNX Runtime on the CPU, one
+   - **Built** (#264): bge-small-en-v1.5 (BAAI, MIT, not gated; 384 dimensions), int8 ONNX (34 MB) in ONNX Runtime on the CPU, one
      thread, behind `IEmbedder`; its tokenizer (`WordPiece`) is .NET, checked against the model's own tokenizer's ids. Its two files are
      pinned by SHA-256 (`EmbeddingModel.cs`): the image fetches them at build (`/app/models`); any other server fetches them once at start
      into `{data}/models` (`COWORK_LIBRARY__MODELS` another folder, `COWORK_LIBRARY__MODELURL` a mirror), never at query time or in a
