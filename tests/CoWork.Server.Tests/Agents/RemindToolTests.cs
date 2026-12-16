@@ -40,7 +40,18 @@ public class RemindToolTests
 
         var refused = await McpCall.Tool(t.W.App, t.Token, "cowork_remind", new { when = InADay(), what = "Review the fix", person = "@sam" });
 
-        Assert.Equal(("researcher can only remind whoever gave it this work, Rosa (@rosa), not @sam.", true), refused);
+        Assert.Equal(("researcher can only remind whoever gave it this work, Rosa (handle rosa), not sam.", true), refused);
+    }
+
+    /// <summary>An answer that copied "Rosa (@rosa)" would mention her: the refusal names people without @.</summary>
+    [Fact]
+    public async Task Remind_SomeoneWhoDidntGiveTheWork_NamesBothWithoutAnAt()
+    {
+        await using var t = await ResearcherThread.StartedBy(w => w.Rosa, "@researcher merge the refunds fix once CI is green");
+
+        var (refused, _) = await McpCall.Tool(t.W.App, t.Token, "cowork_remind", new { when = InADay(), what = "Review the fix", person = "@sam" });
+
+        Assert.DoesNotContain("@", refused);
     }
 
     [Fact]

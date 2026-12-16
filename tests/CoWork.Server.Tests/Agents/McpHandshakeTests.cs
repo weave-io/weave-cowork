@@ -65,6 +65,16 @@ public class McpHandshakeTests
     }
 
     [Fact]
+    public async Task Initialize_InstructionsSayAMentionInTheReplyGivesAnAgentWork()
+    {
+        await using var t = await AResearcherThread();
+
+        var init = await Initialize(t);
+
+        Assert.Contains("an @handle in it mentions that member, and an agent you mention is given work", (string)init["instructions"]!);
+    }
+
+    [Fact]
     public async Task ToolsList_NamesCoworksTools()
     {
         await using var t = await AResearcherThread();

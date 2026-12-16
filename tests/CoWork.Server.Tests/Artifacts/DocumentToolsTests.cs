@@ -55,6 +55,16 @@ public class DocumentToolsTests
     }
 
     [Fact]
+    public async Task DocRead_SaysAMentionInTheReplyGivesAnAgentWork()
+    {
+        await using var w = await SpecWithResearcher.Open();
+
+        var (text, _) = await w.Tool(DocumentTools.ReadTool, new { canvasId = w.Doc });
+
+        Assert.EndsWith(Mcp.MentionHow, text);
+    }
+
+    [Fact]
     public async Task DocRead_SaysTheAgentSuggests_UntilAPersonLetsItWrite()
     {
         await using var w = await SpecWithResearcher.Open();

@@ -38,7 +38,7 @@ public static class RemindTool
             return ($"{who.Handle} can set a reminder only while working for someone, and this turn isn't for anyone.", true, new { });
         var asked = ((string?)args["person"])?.Trim().TrimStart('@').ToLowerInvariant();
         if (!string.IsNullOrEmpty(asked) && asked != person.Handle.ToLowerInvariant())
-            return ($"{who.Handle} can only remind whoever gave it this work, {person.DisplayName} (@{person.Handle}), not @{asked}.", true, new { person = person.Handle });
+            return ($"{who.Handle} can only remind whoever gave it this work, {person.DisplayName} (handle {person.Handle}), not {asked}.", true, new { person = person.Handle });
         var what = ((string?)args["what"])?.Trim() ?? "";
         if (what.Length == 0) return ("Say what to do then, in one short sentence.", true, new { });
         if (what.Length > 280) what = what[..280] + "…";
