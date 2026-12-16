@@ -24,6 +24,8 @@ public sealed class CanvasPresence(TimeProvider clock)
 
     readonly object _l = new();
     readonly Dictionary<string, (long Thread, long Channel, PresenceEntry Entry)> _bySource = new();
+    /// <summary>How many times presence has changed since the server started: what numbers each presence the hub sends.</summary>
+    long _changes;
 
     /// <summary>Whether a tab's name is one the canvas host makes (<c>plan:4</c>, <c>artifact:12</c>).</summary>
     public static bool IsTab(string? tab) => tab is not null && TabName.IsMatch(tab);
@@ -37,6 +39,7 @@ public sealed class CanvasPresence(TimeProvider clock)
             var changed = new List<(long, long)>();
             if (_bySource.TryGetValue(source, out var old) && old.Thread != thread) changed.Add((old.Thread, old.Channel));
             _bySource[source] = (thread, channel, new PresenceEntry(member, tab, position?.Clone(), following, clock.GetUtcNow().ToUnixTimeMilliseconds()));
+            _changes++;
             changed.Add((thread, channel));
             return changed;
         }
@@ -45,7 +48,12 @@ public sealed class CanvasPresence(TimeProvider clock)
     /// <summary>Takes a source out of whatever thread's canvases it was in. Returns that thread, if any.</summary>
     public List<(long Thread, long Channel)> Leave(string source)
     {
-        lock (_l) return _bySource.Remove(source, out var old) ? [(old.Thread, old.Channel)] : [];
+        lock (_l)
+        {
+            if (!_bySource.Remove(source, out var old)) return [];
+            _changes++;
+            return [(old.Thread, old.Channel)];
+        }
     }
 
     /// <summary>Takes a source out if it's still where it was (<paramref name="position"/>, as JSON): an agent that wrote leaves after a while,
@@ -53,7 +61,12 @@ public sealed class CanvasPresence(TimeProvider clock)
     public List<(long Thread, long Channel)> LeaveIfStill(string source, string position)
     {
         lock (_l)
-            return _bySource.TryGetValue(source, out var now) && now.Entry.Position?.GetRawText() == position && _bySource.Remove(source) ? [(now.Thread, now.Channel)] : [];
+        {
+            if (!_bySource.TryGetValue(source, out var now) || now.Entry.Position?.GetRawText() != position) return [];
+            _bySource.Remove(source);
+            _changes++;
+            return [(now.Thread, now.Channel)];
+        }
     }
 
     /// <summary>Who is in a thread's canvases: one entry per member, where they last moved.</summary>
@@ -85,10 +98,17 @@ public sealed class CanvasPresence(TimeProvider clock)
         return (channel.Value, inThread);
     }
 
-    /// <summary>What the hub sends: <c>canvas-presence</c>, the whole thread's presence each time (it's small).</summary>
-    public object Payload(long thread) => new
+    /// <summary>What the hub sends: <c>canvas-presence</c>, the whole thread's presence each time (it's small), numbered (<c>sequence</c>) by
+    /// how many times presence had changed when it was taken. Two changes at once can reach a browser in either order, so a browser keeps the
+    /// highest number it has heard for a thread since it connected and drops an older one that arrives after it.</summary>
+    public object Payload(long thread)
     {
-        threadId = thread,
-        members = In(thread).Select(e => new { memberId = e.MemberId, tab = e.Tab, position = e.Position, following = e.Following, at = e.At }),
-    };
+        lock (_l)
+            return new
+            {
+                threadId = thread,
+                sequence = _changes,
+                members = In(thread).Select(e => new { memberId = e.MemberId, tab = e.Tab, position = e.Position, following = e.Following, at = e.At }).ToList(),
+            };
+    }
 }
