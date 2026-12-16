@@ -1,11 +1,13 @@
-// Live check: a late EndThread keeps the worktree of a thread someone continued (thread archive, slices 5 and 6). Starts its own server (BASE,
-// default http://127.0.0.1:5886) and a real runner with a real harness (OpenCode). Sam's personal agent researcher answers a thread on
-// checkout-app, in its worktree. The runner goes away; Sam archives the thread and continues it in a new one, which takes its slug (the same
-// branch, the same worktree). The runner comes back and gets the late EndThread: it ends the archived thread's harness session, and the worktree,
-// its files and the branch stay; researcher then answers in the continuing thread, in that worktree.
-// RUNNER picks the runner: this checkout's by default (it answers "kept"), or one built between EndThread (#246) and KeepWorkspace (#253), at
-// 3dcda15f, which ignores KeepWorkspace and is given no workspace to remove (it answers "none").
-//   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 [RUNNER=<cowork-runner.dll>] node tests/live/thread-archive-continued-keeps-worktree.mjs
+// Live check: a runner from before KeepWorkspace keeps the worktree of a thread someone continued while it was away (thread archive, slices 5
+// and 6). A runner built between EndThread (#246) and KeepWorkspace (#253), 16 December 2026, ignores KeepWorkspace and removes the workspace
+// EndThread gives it, so the server gives none with KeepWorkspace. Starts its own server (BASE, default http://127.0.0.1:5886) and that runner
+// (RUNNER, built at 3dcda15f) with a real harness (OpenCode). Sam's personal agent researcher answers a thread on checkout-app, in its worktree.
+// The runner goes away; Sam archives the thread and continues it in a new one, which takes its slug (the same branch, the same worktree). The
+// runner comes back and gets the late EndThread: it ends the archived thread's harness session and answers "none", and the worktree, its files
+// and the branch stay; researcher then answers in the continuing thread, in that worktree. thread-continue-offline-runner.mjs checks the same
+// with this checkout's runner (its answer is "kept").
+//   git worktree add --detach <dir> 3dcda15f && dotnet build <dir>/src/CoWork.Runner
+//   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 RUNNER=<dir>/src/CoWork.Runner/bin/Debug/net10.0/cowork-runner.dll node tests/live/thread-continue-offline-older-runner.mjs
 import { spawn, execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -15,12 +17,13 @@ import { launch, person, ok, expect, SSO_ENV, setUp, ssoJoin, freshHarnessHome, 
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5886'
 const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/[\\/]$/, '')
-const DIR = `${homedir()}/.cache/cowork-tmp/archive-continued-live-${process.pid}`
+const DIR = `${homedir()}/.cache/cowork-tmp/continue-older-runner-live-${process.pid}`
 const DB = `${DIR}/data/cowork.db`
 const SERVER = `${REPO}/src/CoWork.Server/bin/Debug/net10.0/CoWork.Server.dll`
-const RUNNER = process.env.RUNNER ?? `${REPO}/src/CoWork.Runner/bin/Debug/net10.0/cowork-runner.dll`
+const RUNNER = process.env.RUNNER
+if (!RUNNER) { console.log('RUNNER must name a cowork-runner.dll built at 3dcda15f (see the top of this file)'); process.exit(2) }
 const HARNESS = process.env.HARNESS ?? `${homedir()}/.weave/harnesses/opencode2/.opencode/bin/opencode acp`
-const SCRATCH = freshHarnessHome('archive-continued')
+const SCRATCH = freshHarnessHome('continue-older-runner')
 const ENV = { ...SCRATCH.env, USERPROFILE: SCRATCH.env.HOME }
 const RUNNER_DATA = `${SCRATCH.env.XDG_DATA_HOME}/cowork-runner`, RUNNER_STATE = `${SCRATCH.env.XDG_CONFIG_HOME}/cowork-runner`
 const LONG = 180000
@@ -116,7 +119,7 @@ try {
   startRunner(['run', '--host', 'sams-laptop'])
   const [endA] = await until(`HarnessSessionEnded in thread-${ta} once the runner is back`, () => ended(ta).length ? ended(ta) : null, 60000)
   console.log('  HarnessSessionEnded:', JSON.stringify(endA))
-  expect(!store()[ta], `the runner came back and ended thread ${ta}'s harness session (answered: worktree ${endA.worktree})`)
+  expect(!store()[ta] && endA.worktree === 'none', `the runner came back and ended thread ${ta}'s harness session; given no workspace, it answered worktree ${endA.worktree}`)
   expect(existsSync(wtA) && existsSync(`${wtA}/NOTES.md`) && branchIn(ta), `the worktree the continuing thread shares is still there, with NOTES.md, and so is ${brA}`)
   const before = turnsEnded()
   await api(s, 'POST', `/channels/${CH}/posts`, { body: '@researcher Reply with exactly one word, in capitals: SECOND.', threadId: tn })

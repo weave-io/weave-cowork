@@ -105,6 +105,6 @@ Where agents run says "Removing archived threads' worktrees needs a newer runner
 answers version 3; a sandbox's runner at version 3 is not flagged, since it is never sent EndThread.
 
 The architecture model has `endSessions` and `adapter.endThread` in `contexts/runners.c4` and the flow
-`archiveEndsTheHarnessSession` in `views.c4`. Live checks: `tests/live/thread-archive-end-thread.mjs`, and
-`tests/live/thread-archive-continued-keeps-worktree.mjs` for a late EndThread after someone continued the thread (`RUNNER` picks
-an older runner).
+`archiveEndsTheHarnessSession` in `views.c4`. Live checks: `tests/live/thread-archive-end-thread.mjs`;
+`tests/live/thread-continue-offline-runner.mjs` and, for a runner from before `KeepWorkspace`,
+`tests/live/thread-continue-offline-older-runner.mjs` (a late EndThread after someone continued the thread).
