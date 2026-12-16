@@ -958,6 +958,22 @@ views {
     cowork.runners.endSessions -> cowork.events 'HarnessSessionEnded, by researcher'
   }
 
+  dynamic view timerArchives {
+    title 'Done and quiet threads archive themselves'
+    description 'Thread archive, slice 4: fixer resolved Rosa’s thread 7 days ago, and Sam’s thread with researcher has had no post for 30 days. CoWork archives both, and each line says which rule did it; fixer’s stopped sandbox’s volume goes, and Sam’s runner ends researcher’s harness session, as when a person archives.'
+    cowork.events.inlineProjections -> cowork.conversation.archive.toArchive 'done 7 days ago; 30 days since the last post; nothing running, no ask waiting'
+    cowork.conversation.archive.archiveTimers -> cowork.conversation.archive.toArchive 'what is due, oldest first'
+    cowork.conversation.archive.archiveTimers -> cowork.conversation.archive.archiveCommand 'Archive thread, as CoWork'
+    cowork.conversation.archive.archiveCommand -> cowork.events 'ThreadArchived: done, after 7 days; quiet, after 30 days'
+    cowork.events.inlineProjections -> cowork.conversation.threads.threadList 'to Archived: “Archived 7 days after it was done.”'
+    cowork.sandboxing.sandboxes.retireArchived -> cowork.sandboxing.sandboxes.lifecycle 'Delete sb-212, once it has stopped'
+    cowork.sandboxing.sandboxes.lifecycle -> cowork.events 'SandboxDeleteRequested, because archived'
+    cowork.runners.endSessions -> cowork.runners.runnerHub 'EndThread 187: Sam’s thread with researcher, his personal agent'
+    cowork.runners.runnerHub -> cowork.runners.runner.serverLink 'over the runner link (version 4)'
+    cowork.runners.runner.serverLink -> cowork.runners.adapter.endThread 'EndThread'
+    cowork.runners.adapter.endThread -> cowork.runners.runner.sessions 'forget the harness session'
+  }
+
   dynamic view findArchived {
     title 'An archived thread is still found'
     description 'Thread archive: a month later an agent searches for duplicate refunds; the archived thread is a result like any other, marked archived, and it still reads it.'

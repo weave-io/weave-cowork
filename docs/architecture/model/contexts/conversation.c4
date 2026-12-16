@@ -77,7 +77,15 @@ model {
         description "a thread's end: archived, its history kept (ideas/thread-lifecycle, docs/build/thread-archive.md)"
         archiveCommand = part 'Archive thread' {
           #command
-          description 'command (ThreadCommands.ArchiveThread): whoever started the thread, whoever answers for one of its agents (Dispatcher.Answerers), or a lead of its project. Refused while a turn runs or an ask waits, or when it is archived already. ThreadArchived in thread-{root}, with who and why ("person"). An archived thread takes no post or edit (409 {archived: true}) and never reopens'
+          description 'command (ThreadCommands.ArchiveThread): whoever started the thread, whoever answers for one of its agents (Dispatcher.Answerers), or a lead of its project; or CoWork, for the timers. Refused while a turn runs or an ask waits, or when it is archived already. ThreadArchived in thread-{root}, with who and why ("person"; the timers’ "done" and "quiet", with after how long). An archived thread takes no post or edit (409 {archived: true}) and never reopens'
+        }
+        toArchive = part 'Threads to archive' {
+          #projection
+          description 'view (ThreadsToArchive in ArchiveTimers.cs, table threads_to_archive): each thread not archived, when it was done (ThreadResolved; ThreadReopened clears it) and when it last had a post (ThreadStarted, MessagePosted)'
+        }
+        archiveTimers = part 'Archive done and quiet threads' {
+          #automation
+          description 'automation over Threads to archive (ArchiveTimers.Run, every second in SandboxReaper): a done thread the setting’s time after it was resolved ("Archive a done thread after", 7 days; stored as sandbox_retention_seconds), or a thread nobody resolved after 30 days without a post, neither with a turn running or an ask waiting: Archive thread, as CoWork. At most 25 a round, oldest first, one write each'
         }
       }
 
@@ -186,6 +194,9 @@ model {
     description 'Archive answers 403 for anyone who may not, 409 while a turn runs or an ask waits, or once it is archived. A post or an edit in an archived thread answers 409 {archived: true}.'
   }
   cowork.conversation.archive.archiveCommand -> cowork.events 'ThreadArchived'
+  cowork.events.inlineProjections -> cowork.conversation.archive.toArchive 'ThreadStarted, MessagePosted, ThreadResolved, ThreadReopened, ThreadArchived'
+  cowork.conversation.archive.archiveTimers -> cowork.conversation.archive.toArchive 'reads'
+  cowork.conversation.archive.archiveTimers -> cowork.conversation.archive.archiveCommand 'Archive thread, as CoWork'
   cowork.events.inlineProjections -> cowork.conversation.threads.threadList 'ThreadArchived: moves to Archived'
   cowork.events.asyncProjections -> cowork.conversation.search.searchIndex 'ThreadArchived: marked archived, nothing removed'
   cowork.web.conversationScreens -[contract]-> cowork.conversation.posts.postsApi 'posts and reads' {
