@@ -70,15 +70,23 @@ public sealed class EndHarnessSessions(Db db, IEventStore store, RunnerRegistry 
         }
     }
 
-    /// <summary>EndThread for a session: where the thread worked, as a delivery says it, so a restarted runner finds its worktree again.</summary>
+    /// <summary>EndThread for a session: where the thread worked, as a delivery says it, so a restarted runner finds its worktree again; and
+    /// whether to keep it, for a thread that continues this one.</summary>
     EndThread? Request(SessionToEnd s)
     {
         using var c = db.Open();
         var agent = c.QueryFirstOrDefault<MemberRow>(Q.MemberSelect + " WHERE m.id=@id", new { id = s.AgentId });
         if (agent is null) return null;
         var (project, where) = Delivery.WorkspaceOf(new ReadContext(c), s.ThreadId, agent);
-        return new EndThread(s.ThreadId, project, where, agent.AgentFolder, where?.BaseBranch);
+        return new EndThread(s.ThreadId, project, where, agent.AgentFolder, where?.BaseBranch, KeepWorkspace: IsContinued(c, s.ThreadId));
     }
+
+    /// <summary>Whether a thread that isn't archived continues this one (Continue in a new thread): it takes the archived thread's slug, so it
+    /// works on the same branch, in the same worktree, which must stay. Only a runner that was away when the thread was archived hears of it
+    /// this late.</summary>
+    static bool IsContinued(Microsoft.Data.Sqlite.SqliteConnection c, long thread) =>
+        c.ExecuteScalar<int>(@"SELECT COUNT(*) FROM threads o JOIN threads t ON t.slug=o.slug AND t.root_id<>o.root_id
+            WHERE o.root_id=@thread AND t.archived_at IS NULL", new { thread }) > 0;
 
     static readonly HashSet<string> Worktrees = [ThreadEnd.Removed, ThreadEnd.Kept, ThreadEnd.None];
 

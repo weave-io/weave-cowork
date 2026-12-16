@@ -69,7 +69,7 @@ model {
           description "in a sandbox: the project's setup command, once per thread"
         }
         endThread = part 'End a thread' {
-          description "EndThread (thread archive): stops a turn that somehow runs (ACP session/cancel), closes the thread's harness session when the harness can (ACP session/close), forgets it in the session store and revokes its tools credential, stops the harness process if no other thread uses it, then removes the thread's worktree: the branch is deleted when it has no commits that aren't on its base, kept otherwise; a worktree with changes not committed is kept whole, as a sandbox's volume is. A plain folder and the agent folder stay. Answers HarnessSessionEnded (AcpAdapter.EndThread, Workspaces.End)"
+          description "EndThread (thread archive): stops a turn that somehow runs (ACP session/cancel), closes the thread's harness session when the harness can (ACP session/close), forgets it in the session store and revokes its tools credential, stops the harness process if no other thread uses it, then removes the thread's worktree: the branch is deleted when it has no commits that aren't on its base, kept otherwise; a worktree with changes not committed is kept whole, as a sandbox's volume is. A plain folder and the agent folder stay, and so does a worktree another live harness session works in (a thread that continues it, on its branch) or one EndThread says to keep (KeepWorkspace). Answers HarnessSessionEnded (AcpAdapter.EndThread, Workspaces.End)"
         }
         profiles = part 'Pointing a harness at the gateway' {
          
@@ -103,7 +103,7 @@ model {
 
       endSessions = part 'End harness sessions' {
         #automation
-        description "automation over archived threads with a personal agent (a query on the log: ThreadArchived, whoever archived it, and no HarnessSessionEnded from that agent yet): EndThread to the agent's runner, now or when it next connects, once per connection; Record harness session ended turns the runner's answer into HarnessSessionEnded, after which it's never sent again. Never into a sandbox: Retire an archived thread's sandbox deletes its volume (Runners/EndHarnessSessions.cs)"
+        description "automation over archived threads with a personal agent (a query on the log: ThreadArchived, whoever archived it, and no HarnessSessionEnded from that agent yet): EndThread to the agent's runner, now or when it next connects, once per connection; with KeepWorkspace when a thread that isn't archived has the archived thread's slug (Continue in a new thread works on its branch); Record harness session ended turns the runner's answer into HarnessSessionEnded, after which it's never sent again. Never into a sandbox: Retire an archived thread's sandbox deletes its volume (Runners/EndHarnessSessions.cs)"
       }
 
       workspaceViews = part 'Workspace views' {
@@ -150,7 +150,7 @@ model {
       (a client result), the Workspace view: ReadWorkspaceChanges → WorkspaceChanges (version 1), OpenPreviewTunnel → PreviewTunnelOpened
       (version 2), then the tunnel's WebSocket at /api/runner/tunnels/{id}; PreviewAct → PreviewActed (version 3). A runner from before has no
       handler, and the server says it needs updating. EndThread (version 4, thread archive; a personal agent's runner only): the runner ends the
-      archived thread's harness session and removes its worktree, then answers with HarnessSessionEnded; a runner from before ignores it, and
+      archived thread's harness session and removes its worktree (kept with KeepWorkspace, or while another of its harness sessions works there), then answers with HarnessSessionEnded; a runner from before ignores it, and
       it's sent again each time the runner connects until it answers.
       Runner to server: Stream (StreamEvent), RequestPermission (PermissionRequestMsg), HarnessSessionEnded (the answer to EndThread: what
       became of the worktree and its branch). Uploads: POST /api/runner/artifacts/{requestId}.
