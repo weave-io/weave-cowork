@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Search, Menu, MessageSquare, X, CircleCheck } from 'lucide-vue-next'
+import { Search, Menu, MessageSquare, X, CircleCheck, FileText, PanelsTopLeft } from 'lucide-vue-next'
 import { get, ApiError } from '../api'
 import { store, authorById, me } from '../store'
 import { isPhone, navOpen } from '../layout'
-import { hasFilter, toggleFilter, resultPath, searchFocus } from '../search'
+import { hasFilter, toggleFilter, resultPath, documentPath, searchFocus, type DocumentHit } from '../search'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorNote } from '@/components/ui/error-note'
@@ -22,7 +22,7 @@ interface ThreadHit {
 }
 interface MessageHit { postId: number; channelId: number; channelName: string; threadId: number | null; authorId: number; at: number; snippet: string; threadTitle: string | null }
 interface OutcomeHit { postId: number; threadId: number; channelId: number; channelName: string; authorId: number; at: number; title: string; snippet: string; askedBy: number | null; done: boolean }
-interface Results { empty: boolean; outcomes: { total: number; items: OutcomeHit[] }; threads: { total: number; items: ThreadHit[] }; messages: { total: number; items: MessageHit[] } }
+interface Results { empty: boolean; outcomes: { total: number; items: OutcomeHit[] }; documents?: { total: number; items: DocumentHit[] }; threads: { total: number; items: ThreadHit[] }; messages: { total: number; items: MessageHit[] } }
 
 const route = useRoute(), router = useRouter()
 const q = ref(typeof route.query.q === 'string' ? route.query.q : '')
@@ -38,7 +38,7 @@ watch(results, r => { if (r && !r.empty) lastIn.value = channelsOf(r) })
 function channelsOf(r: Results) {
   const n = new Map<string, number>()
   // a direct message has no name to filter by (its stored name means nothing to people), so it offers no chip
-  const named = [...r.threads.items, ...r.messages.items].filter(h => store.channels.find(c => c.id === h.channelId)?.kind !== 'direct')
+  const named = [...(r.documents?.items ?? []), ...r.threads.items, ...r.messages.items].filter(h => store.channels.find(c => c.id === h.channelId)?.kind !== 'direct')
   for (const name of named.map(h => h.channelName)) n.set(name, (n.get(name) ?? 0) + 1)
   return [...n.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0])
 }
@@ -54,16 +54,18 @@ const chips = computed(() => {
   ]
 })
 
-type Flat = { kind: 'outcome'; hit: OutcomeHit } | { kind: 'thread'; hit: ThreadHit } | { kind: 'message'; hit: MessageHit }
+type Flat = { kind: 'outcome'; hit: OutcomeHit } | { kind: 'document'; hit: DocumentHit } | { kind: 'thread'; hit: ThreadHit } | { kind: 'message'; hit: MessageHit }
 const flat = computed<Flat[]>(() => results.value ? [
   ...(results.value.outcomes?.items ?? []).map(hit => ({ kind: 'outcome' as const, hit })),
+  ...(results.value.documents?.items ?? []).map(hit => ({ kind: 'document' as const, hit })),
   ...results.value.threads.items.map(hit => ({ kind: 'thread' as const, hit })),
   ...results.value.messages.items.map(hit => ({ kind: 'message' as const, hit })),
 ] : [])
-const total = computed(() => results.value ? (results.value.outcomes?.total ?? 0) + results.value.threads.total + results.value.messages.total : 0)
-// keyboard positions: outcomes first, then threads, then messages
+const total = computed(() => results.value ? (results.value.outcomes?.total ?? 0) + (results.value.documents?.total ?? 0) + results.value.threads.total + results.value.messages.total : 0)
+// keyboard positions: outcomes first, then documents, then threads, then messages
 const oN = computed(() => results.value?.outcomes?.items.length ?? 0)
-const tN = computed(() => oN.value + (results.value?.threads.items.length ?? 0))
+const dN = computed(() => oN.value + (results.value?.documents?.items.length ?? 0))
+const tN = computed(() => dN.value + (results.value?.threads.items.length ?? 0))
 
 let seq = 0, timer: ReturnType<typeof setTimeout> | null = null
 async function run(offset = 0) {
@@ -92,6 +94,7 @@ function open(item: Flat | undefined) {
   if (!item) return
   navOpen.value = false
   if (item.kind === 'outcome') router.push(resultPath({ channelId: item.hit.channelId, threadId: item.hit.threadId, postId: item.hit.postId }))
+  else if (item.kind === 'document') router.push(documentPath(item.hit))
   else if (item.kind === 'thread') router.push(resultPath({ channelId: item.hit.channelId, threadId: item.hit.rootId, postId: item.hit.match?.postId ?? item.hit.rootId }))
   else router.push(resultPath(item.hit))
 }
@@ -119,7 +122,7 @@ const isAgent = (id: number) => authorById(id)?.kind === 'agent'
         <div class="flex items-center gap-2 rounded-card border border-accent bg-main-bg px-3 py-2 focus-within:ring-2 focus-within:ring-accent/25">
           <Search :size="16" class="shrink-0 text-muted" aria-hidden="true" />
           <input ref="input" v-model="q" type="search" class="min-w-0 flex-1 border-0 bg-transparent text-[15px] text-text outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
-            placeholder="Search messages, threads and answers…" aria-label="Search" autocomplete="off" spellcheck="false" data-testid="search-input"
+            placeholder="Search messages, threads, answers and documents…" aria-label="Search" autocomplete="off" spellcheck="false" data-testid="search-input"
             role="combobox" aria-autocomplete="list" aria-controls="search-results" :aria-expanded="flat.length > 0" :aria-activedescendant="flat.length ? `search-hit-${active}` : undefined"
             @keydown="key">
           <Spinner v-if="loading" size="xs" />
@@ -133,7 +136,7 @@ const isAgent = (id: number) => authorById(id)?.kind === 'agent'
         <ErrorNote v-if="error" :message="error" class="mt-3" />
 
         <EmptyState v-if="!q.trim()" :icon="Search" title="Search everything you can see" class="mt-8" data-testid="search-empty">
-          Messages, threads and agents’ answers. Narrow it with <code>in:#channel</code>, <code>from:@someone</code> or <code>is:thread</code>, or press ↑ ↓ and Enter to open a result.
+          Messages, threads, agents’ answers and documents. Narrow it with <code>in:#channel</code>, <code>from:@someone</code> or <code>is:thread</code>, or press ↑ ↓ and Enter to open a result.
         </EmptyState>
         <EmptyState v-else-if="results && !loading && total === 0" :icon="Search" :title="`No results for “${q.trim()}”`" description="Try fewer words, or take a filter out." class="mt-8" data-testid="search-none" />
 
@@ -153,10 +156,29 @@ const isAgent = (id: number) => authorById(id)?.kind === 'agent'
             </button>
           </section>
 
+          <section v-if="results.documents?.items.length" class="mt-4" data-testid="search-documents">
+            <h3 class="group-h">Documents · {{ results.documents.total }}</h3>
+            <button v-for="(d, i) in results.documents.items" :id="`search-hit-${oN + i}`" :key="d.kind + (d.canvasId ?? d.artifactId)" type="button" role="option" :aria-selected="active === oN + i"
+              class="hit" :data-active="active === oN + i" data-testid="search-hit" :data-kind="d.kind" :data-canvas="d.canvasId ?? undefined" :data-artifact="d.artifactId ?? undefined"
+              @click="open(flat[oN + i])" @mousemove="active = oN + i">
+              <span class="flex items-start gap-2 font-semibold">
+                <component :is="d.kind === 'document' ? FileText : PanelsTopLeft" :size="14" class="mt-[3px] shrink-0 text-accent-text" aria-hidden="true" /><Highlighted :text="d.title" class="min-w-0" />
+                <span v-if="d.version" class="kind-chip ml-1">{{ d.kind === 'document' ? `v${d.version.number}${d.version.name ? ` · ${d.version.name}` : ''}` : `v${d.version.number}` }}</span>
+              </span>
+              <Highlighted :text="d.snippet" class="block text-[13px] text-text" :class="{ 'font-mono text-[12px] text-muted': d.kind === 'artifact' }" />
+              <span class="meta">
+                <template v-if="d.authorId"><MemberAvatar :member="authorById(d.authorId)" size="xs" />{{ name(d.authorId) }}<AgentBadge v-if="isAgent(d.authorId)" /></template>
+                <span>{{ d.kind === 'document' ? 'document' : 'artifact' }}</span>
+                <ChannelName :channel-id="d.channelId" :name="d.channelName" :size="11" />
+                <RelativeTime :at="d.at" compact class="ml-auto" />
+              </span>
+            </button>
+          </section>
+
           <section v-if="results.threads.items.length" class="mt-4" data-testid="search-threads">
             <h3 class="group-h">Threads · {{ results.threads.total }}</h3>
-            <button v-for="(t, i) in results.threads.items" :id="`search-hit-${oN + i}`" :key="'t' + t.rootId" type="button" role="option" :aria-selected="active === oN + i"
-              class="hit" :data-active="active === oN + i" data-testid="search-hit" data-kind="thread" :data-root="t.rootId" @click="open(flat[oN + i])" @mousemove="active = oN + i">
+            <button v-for="(t, i) in results.threads.items" :id="`search-hit-${dN + i}`" :key="'t' + t.rootId" type="button" role="option" :aria-selected="active === dN + i"
+              class="hit" :data-active="active === dN + i" data-testid="search-hit" data-kind="thread" :data-root="t.rootId" @click="open(flat[dN + i])" @mousemove="active = dN + i">
               <span class="flex items-start gap-2 font-semibold"><MessageSquare :size="14" class="mt-[3px] shrink-0 text-accent-text" aria-hidden="true" /><Highlighted :text="t.title" class="min-w-0" /></span>
               <span v-if="t.match" class="block text-[13px] text-muted"><b class="font-semibold text-text">{{ name(t.match.authorId) }}</b>: <Highlighted :text="t.match.snippet" class="text-text" /></span>
               <span class="meta">
@@ -200,5 +222,6 @@ const isAgent = (id: number) => authorById(id)?.kind === 'agent'
 .hit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; width: 100%; min-width: 0; text-align: left; color: var(--text); border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-card); padding: 10px 12px; cursor: pointer; font-size: 13.5px; transition: border-color var(--transition); }
 .hit + .hit { margin-top: 8px; }
 .hit[data-active=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.kind-chip { flex-shrink: 0; align-self: center; font-weight: 500; font-size: 11px; color: var(--accent-text); background: var(--accent-dim); border-radius: 5px; padding: 0 6px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 </style>
