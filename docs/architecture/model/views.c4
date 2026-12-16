@@ -997,7 +997,7 @@ views {
     cowork.tools.caller -> cowork.tools.record 'CoworkToolCalled, onBehalfOf Alex'
   }
 
-// Side conversations, slice 4: new since it last read
+  // Side conversations, slice 4: new since it last read
   dynamic view newSinceItRead {
     title 'Three replies later, researcher reads only what’s new'
     description 'researcher read thread 212 up to post 223; three replies follow; Alex’s follow-up is wrapped with new-replies="3".'
