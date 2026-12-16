@@ -393,5 +393,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Registry credentials the runner has (names only)
+        run: |
+          echo "DOCKER_CONFIG=${DOCKER_CONFIG:-unset}"; ls -la ~/.docker 2>&1 || true
+          jq '{auths: ((.auths // {}) | map_values(keys)), credsStore, credHelpers}' ~/.docker/config.json 2>&1 || true
+          sudo cat /etc/docker/daemon.json 2>&1 | jq 'del(.. | .auth?)' 2>&1 || true
+
       - name: Build
         run: docker build --file deploy/Dockerfile --tag cowork-server:ci .
