@@ -92,6 +92,30 @@ function statusesShown(d: SharedDocument) {
   return shown
 }
 
+/** A browser's document whose app hub can be cut and brought back: while it's cut, Edit fails in the browser at once, as SignalR's does while it
+ *  reconnects; every change the server took is in `taken`. */
+async function aDocumentWhoseHubCanBeCut() {
+  const hub = { live: true, taken: [] as string[] }
+  const d = new SharedDocument(7, async (method, _canvas, update) => {
+    if (!hub.live) throw new Error('Cannot send data if the connection is not in the \'Connected\' State.')
+    if (method === 'OpenDocument') return { state: toBase64(Y.encodeStateAsUpdate(new Y.Doc())), version: 1 }
+    hub.taken.push(update as string)
+    return undefined
+  })
+  await d.open()
+  return { d, hub }
+}
+/** A browser's document whose Edit fails `after` ms after it's sent, with `error`. */
+async function aDocumentWhoseEditsFailIn(after: number, error: string) {
+  const d = new SharedDocument(7, async (method) => {
+    if (method === 'OpenDocument') return { state: toBase64(Y.encodeStateAsUpdate(new Y.Doc())), version: 1 }
+    await new Promise(done => setTimeout(done, after))
+    throw new Error(error)
+  })
+  await d.open()
+  return d
+}
+
 describe('the save status under a document', () => {
   beforeEach(() => { vi.useFakeTimers() })
   afterEach(() => { vi.useRealTimers() })
@@ -135,6 +159,50 @@ describe('the save status under a document', () => {
     const shown = statusesShown(d)
     await typing(d, 1, 3000)
     expect(shown).toEqual([false, true, false])
+  })
+
+  it('says "Saving…" when a change couldn\'t go because the hub is away', async () => {
+    const { d, hub } = await aDocumentWhoseHubCanBeCut()
+    hub.live = false
+    await typing(d, 1, 1000)
+    expect(d.saving).toBe(true)
+  })
+
+  it('says "Saving…" when the connection drops while a change is on its way', async () => {
+    const d = await aDocumentWhoseEditsFailIn(200, 'Invocation canceled due to the underlying connection being closed.')
+    await typing(d, 1, 1000)
+    expect(d.saving).toBe(true)
+  })
+
+  it('says nothing about the connection under a document when it drops while a change is on its way', async () => {
+    const d = await aDocumentWhoseEditsFailIn(200, 'WebSocket closed with status code: 1006 ().')
+    await typing(d, 1, 1000)
+    expect(d.error).toBeNull()
+  })
+
+  it('goes back to "Saved" once the reconnect has sent the server everything typed while the hub was away', async () => {
+    const { d, hub } = await aDocumentWhoseHubCanBeCut()
+    hub.live = false
+    await typing(d, 3, 1000)
+    hub.live = true
+    await d.reconnected()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(d.saving).toBe(false)
+  })
+
+  it('stays "Saving…" when the hub comes back but the reconnect hasn\'t sent everything yet', async () => {
+    const { d, hub } = await aDocumentWhoseHubCanBeCut()
+    hub.live = false
+    await typing(d, 3, 1000)
+    hub.live = true
+    await typing(d, 1, 1000)
+    expect(d.saving).toBe(true)
+  })
+
+  it('says why, not "Saving…", when the server refuses a change', async () => {
+    const d = await aDocumentWhoseEditsFailIn(15, 'An unexpected error occurred invoking \'Edit\' on the server. HubException: "Split payments" is closed, so it can\'t change.')
+    await typing(d, 1, 1000)
+    expect([d.saving, d.error]).toEqual([false, '"Split payments" is closed, so it can\'t change.'])
   })
 })
 
