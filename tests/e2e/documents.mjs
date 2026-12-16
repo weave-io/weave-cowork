@@ -8,7 +8,10 @@
 // (cowork_doc_suggest): Rosa accepts one and rejects the other, then lets it write directly, and its next change (cowork_doc_edit) lands at
 // once, with its caret, which Alex follows → Sam opens a code document, split.ts, and Rosa writes in it with him → the server is killed before
 // it records her last words, and her browser sends them again once it's back → with nobody in them, after a restart, both documents open from
-// what's stored (a snapshot and its tail) → Alex's reply under the spec quotes it as it is now, no version → a phone → a paste too big for one edit is refused and taken back, the document says why, and what's typed after it reaches everyone. Screenshots dark and light, and a recording of Alex's view.
+// what's stored (a snapshot and its tail) → Alex's reply under the spec quotes it as it is now, no version → a phone → split.ts grows past what one
+// edit or one hub message may be, in edits that each may, and comes through another crash with nothing refused → a paste too big for one edit (and
+// for one hub message) is refused in the browser and taken back, the document says why, what's typed after it reaches everyone, and no hub
+// connection drops. Screenshots dark and light, and a recording of Alex's view.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/documents.mjs
 //   PORT (default 5886), SHOTS_DIR (default docs/screens/writing-together/), VIDEO_DIR (set: Alex's view is recorded there as documents.webm),
 //   COWORK_CONFIGURATION (default Debug); build web/ and the server and runner first.
@@ -47,6 +50,12 @@ async function typeAfter(p, words, text) {
   await p.waitForTimeout(50)
   await p.keyboard.type(text, { delay: 25 })
 }
+/** Pastes `text` where the caret is, as Ctrl+V does: a paste event with the text on its clipboard, which the editor takes in one change.
+ *  (keyboard.insertText goes through the page's DOM instead, which for hundreds of KB keeps a browser busy for minutes.) */
+const paste = (p, text) => p.locator(':focus').evaluate((el, t) => {
+  const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', t)
+  el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+}, text)
 const caretOf = (p, name) => p.waitForSelector(`${canvas} .doc-caret-flag:has-text("${name}"), ${canvas} .cm-ySelectionInfo:text-is("${name}")`)
 
 let passed = false
@@ -272,9 +281,36 @@ try {
   await shot(a, 'document-light')
   ok('the same in light, and on a phone')
 
-  // --- a paste too big for one edit: the server refuses it, the paste is taken back out of the document, and the document says why in the
-  // server's words until the person's next change, which Sam sees (Rosa in dark, Alex in light) ---
-  const paste = '// a pasted log line, long enough to fill the buffer up with text\n'.repeat(4800)          // ~300 KB: over 256 KB, under the hub's 512 KB
+  // --- a document bigger than one edit, or one hub message, may be: split.ts grows to ~400 KB in edits of ~100 KB, then the server crashes; after
+  // the reconnect each browser sends only what the server hasn't got (all of it would be refused, or close the connection), so nothing is refused ---
+  const hubDrops = (p) => { const seen = []; p.on('console', m => { if (/Connection disconnected|maximum message size/i.test(m.text())) seen.push(m.text()) }); return seen }
+  const rosasDrops = hubDrops(r), alexsDrops = hubDrops(a)
+  const block = '// a line of the settlement log, kept in split.ts for the auditors\n'.repeat(1500)          // ~100 KB: one edit may be 256 KB
+  await r.goto(`${BASE}/c/${channel}/threads/${thread}?canvas=${ts}`)
+  await r.waitForSelector(`${code}:has-text("the cent goes first")`, { timeout: 40000 })
+  await a.goto(`${BASE}/c/${channel}/threads/${thread}?canvas=${ts}`)
+  await a.waitForSelector(`${code}:has-text("the cent goes first")`, { timeout: 40000 })
+  for (let i = 0; i < 4; i++) {
+    await r.click(code); await r.keyboard.press('Control+End')            // the end of split.ts (its first lines leave the view as it grows)
+    const was = recorded(ts)
+    await paste(r, block)
+    await until(`block ${i + 1} of the settlement log recorded`, async () => recorded(ts) > was)
+  }
+  const before400 = recorded(ts)
+  await cw.stopServer('SIGKILL')
+  await cw.startServer()
+  await until('the reconnected browsers saying Saved again', async () => (await r.$(`${canvas} [data-testid=document-saved]`)) && (await a.$(`${canvas} [data-testid=document-saved]`)))
+  await r.click(code); await r.keyboard.press('Control+Home'); await r.keyboard.press('End'); await r.keyboard.type(' // after the crash', { delay: 20 })
+  await a.waitForSelector(`${code}:has-text("after the crash")`, { timeout: 20000 })
+  for (const [p, who] of [[r, 'Rosa'], [a, 'Alex']])
+    if (await p.$(`${canvas} [data-testid=document-error]`)) throw new Error(`FAILED: after the reconnect ${who}'s split.ts says "${clean(await p.textContent(`${canvas} [data-testid=document-error]`))}"`)
+  await until('the words typed before and after the crash recorded', async () => recorded(ts) > before400)
+  ok(`split.ts grew to ~${Math.round(4 * block.length / 1024)} KB in four edits each recorded, came through a crash with nothing refused, and Rosa's next words reached Alex`)
+
+  // --- a paste too big for one edit, and for one hub message: the browser refuses it before sending, takes it back out of the document, and
+  // the document says why in the server's words until the person's next change, which Sam sees (Rosa in dark, Alex in light); no hub drops ---
+  rosasDrops.length = 0; alexsDrops.length = 0                                                          // the crash's own drops are over
+  const log = '// a pasted log line, long enough to fill the buffer up with text\n'.repeat(6300)          // ~400 KB: over 256 KB, and over the hub's 512 KB in base64
   await s.goto(`${BASE}/c/${channel}/threads/${thread}?canvas=${ts}`)
   await s.waitForSelector(`${code}:has-text("the cent goes first")`, { timeout: 40000 })
   for (const [p, theme, who] of [[r, 'dark', 'Rosa'], [a, 'light', 'Alex']]) {
@@ -282,15 +318,23 @@ try {
     await p.waitForSelector(`${code}:has-text("the cent goes first")`, { timeout: 40000 })
     await p.click(`${code} .cm-line:has-text("return")`)
     await p.keyboard.press('End'); await p.keyboard.press('Enter')
-    await p.keyboard.insertText(paste)
+    await paste(p, log)
     const error = clean(await (await p.waitForSelector(`${canvas} [data-testid=document-error]`, { timeout: 20000 })).textContent())
     if (!/^One edit is at most 256 KB; that one is \d+ KB\.$/.test(error)) throw new Error(`FAILED: the document says "${error}" under a paste too big for one edit`)
     await p.waitForSelector(`${code}:has-text("a pasted log line")`, { state: 'detached', timeout: 20000 }).catch(() => { throw new Error(`FAILED: the refused paste is still in ${who}'s split.ts`) })
     await pause(p, 400)
+    // the view stays where the paste ended (the end of split.ts) while the caret goes back: back up to split.ts's first lines, as a person scrolls
+    await p.locator(`${canvas} [data-doc-scroller]`).evaluate(el => { el.scrollTop = 0 })
+    await pause(p, 200)
+    const under = await p.evaluate(() => {
+      const g = document.querySelector('[data-testid=canvas] .cm-gutters')?.getBoundingClientRect(), c = document.querySelector('[data-testid=canvas] .cm-content')?.getBoundingClientRect()
+      return g && c ? Math.round(g.right - c.left) : 0
+    })
+    if (under > 1) throw new Error(`FAILED: once the paste was taken back, ${who}'s split.ts has its text ${under} px under its line numbers`)
     const still = clean(await p.locator(`${canvas} [data-testid=document-error]`).textContent({ timeout: 2000 }).catch(() => ''))
     if (still !== error) throw new Error(`FAILED: once the paste was taken back, the document says "${still}", not why it was refused`)
     await shot(p, `document-edit-too-big-${theme}`)
-    ok(`a paste of ${Math.round(paste.length / 1024)} KB in split.ts is refused and taken back out of it, and the document says why under it (${theme}): "${error}"`)
+    ok(`a paste of ${Math.round(log.length / 1024)} KB in split.ts is refused and taken back out of it, and the document says why under it (${theme}): "${error}"`)
     // what they type next builds on the refused paste's Yjs items: the server has to have them (taken back) for Sam to see it
     const line = `// checked by ${who}`
     await p.click(`${code} .cm-line:has-text("return")`)
@@ -302,6 +346,9 @@ try {
   }
   if (clean(await s.locator(code).textContent()).includes('a pasted log line')) throw new Error('FAILED: Sam sees a refused paste')
   ok('Sam never sees either refused paste')
+  if (/maximum message size/i.test(cw.tail(cw.server, 400))) throw new Error('FAILED: the server closed a hub connection over a message too big')
+  if (rosasDrops.length || alexsDrops.length) throw new Error(`FAILED: a browser's hub dropped: ${JSON.stringify([...rosasDrops, ...alexsDrops])}`)
+  ok('no hub connection was closed over a message too big: the server log and both browsers\' consoles say nothing of it')
   passed = true
 } catch (e) {
   console.log(e.message)

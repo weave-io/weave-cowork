@@ -17,7 +17,7 @@ type Invoke = (method: string, ...args: unknown[]) => Promise<unknown>
 
 /** What OpenDocument answers: the merged state, and which member each Yjs client that wrote in it was ("Show who wrote what": the server learns
  *  a client's member from the first edit that carried its writing). */
-export interface OpenAnswer { state: string; version: number; authors?: Record<string, number> }
+export interface OpenAnswer { state: string; version: number; authors?: Record<string, number>; maxEditBytes?: number }
 
 /** One change of this browser's (a Yjs transaction): what it wrote and what it deleted, so it can be taken back if the server refuses it. */
 type DeleteSet = ReturnType<typeof Y.createDeleteSet>
@@ -40,6 +40,9 @@ export class SharedDocument {
   error: string | null = null
   /** which member each Yjs client was: who wrote what */
   readonly authors = new Map<number, number>()
+  /** The most one edit may be (the server's, from OpenDocument). A bigger one isn't sent: the app hub would close the connection over a message
+   *  that size before the server could refuse it in words, and the reconnect would send it again. */
+  private maxEditBytes = Infinity
 
   constructor(readonly canvasId: number, private invoke: Invoke) {
     this.doc.on('afterTransaction', (tr: Y.Transaction) => {
@@ -83,6 +86,20 @@ export class SharedDocument {
       const covered = [...this.unanswered].filter(([k]) => k === n || everything && k < n).map(([k, u]) => { this.unanswered.delete(k); return u.changes })
       return covered.flat()
     }
+    /** the server didn't take it, or wouldn't: say why, and take it back */
+    const refused = (why: string) => {
+      this.error = why
+      const changes = answered()
+      if (!restores) this.takeBack(changes, update)
+    }
+    if (update.length > this.maxEditBytes) {
+      // refused here, in the server's words (SharedDocuments.Edit's): over the app hub's message limit it couldn't refuse it itself. In the
+      // browser's next task, as when the server answers: taking it back is a change of its own, after the editor has finished with this one
+      // (within the same task, CodeMirror is left scrolled sideways under its line numbers)
+      const why = `One edit is at most ${Math.floor(this.maxEditBytes / 1024)} KB; that one is ${Math.floor(update.length / 1024)} KB.`
+      setTimeout(() => { refused(why); this.checkOverdue(); this.changed() })
+      return
+    }
     this.invoke('Edit', this.canvasId, toBase64(update))
       .then(() => {
         // the reason a change was refused stays until the person's next change is taken
@@ -93,9 +110,7 @@ export class SharedDocument {
         // never reached the server (SignalR's own errors: not live, or the connection went): the reconnect sends it with the rest
         if (!/on the server/.test(message)) return
         // the server answered and didn't take it: say why, in the server's words (written for people), whatever the reason
-        this.error = /HubException: /.test(message) ? message.replace(/^.*?HubException: /, '') : 'The server couldn\'t save that change.'
-        const refused = answered()
-        if (!restores) this.takeBack(refused, update)
+        refused(/HubException: /.test(message) ? message.replace(/^.*?HubException: /, '') : 'The server couldn\'t save that change.')
       })
       .finally(() => { this.checkOverdue(); this.changed() })
   }
@@ -127,6 +142,7 @@ export class SharedDocument {
   async open() {
     const r = await this.invoke('OpenDocument', this.canvasId) as OpenAnswer
     for (const [client, member] of Object.entries(r.authors ?? {})) this.authors.set(Number(client), member)
+    if (r.maxEditBytes) this.maxEditBytes = r.maxEditBytes
     const state = fromBase64(r.state)
     Y.applyUpdate(this.doc, state, REMOTE)
     this.ready = true
