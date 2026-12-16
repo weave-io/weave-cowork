@@ -41,6 +41,14 @@ public class RunnerVersionComparisonTests
         Assert.Equal("Preview’s actions need a newer runner.", RunnerVersions.Stops(2));
 
     [Fact]
+    public void Stops_ARunnerFromBeforeEndThread_StopsRemovingArchivedThreadsWorktrees() =>
+        Assert.Equal("Removing archived threads’ worktrees needs a newer runner.", RunnerVersions.Stops(3));
+
+    [Fact]
+    public void Stops_ASandboxsRunnerFromBeforeEndThread_StopsNothing_ForASandboxIsNeverSentIt() =>
+        Assert.Null(RunnerVersions.Stops(3, inSandbox: true));
+
+    [Fact]
     public void Stops_ARunnerThatAnswersOnlyChanges_StopsThePreviewCanvas() =>
         Assert.Equal("The Preview canvas needs a newer runner.", RunnerVersions.Stops(1));
 

@@ -277,10 +277,26 @@ public sealed class FakeRunner : IAsyncDisposable
         Conn.On<PermissionAnswerMsg>("PermissionAnswer", m => Answers.Writer.TryWrite(m));
         Conn.On<CollectArtifact>("CollectArtifact", m => Collects.Writer.TryWrite(m));
         Conn.On<StopTurn>("StopTurn", m => Stops.Writer.TryWrite(m));
+        if (HearsEndThread) Conn.On<EndThread>(ThreadEnd.EndThread, m => Ends.Writer.TryWrite(m));
         Workspace.Answer(Conn);
         Conn.On("Revoked", () => Revoked.TrySetResult());
         await Conn.StartAsync();
     }
+
+    /// <summary>Each EndThread the server sent this runner (an archived thread), unless it doesn't know the message (<see cref="HearsEndThread"/>).</summary>
+    public readonly System.Threading.Channels.Channel<EndThread> Ends = System.Threading.Channels.Channel.CreateUnbounded<EndThread>();
+    /// <summary>False: a runner from before EndThread, which has no handler for it.</summary>
+    public bool HearsEndThread = true;
+    public async Task<EndThread> NextEnd(int seconds = 10)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+        return await Ends.Reader.ReadAsync(cts.Token);
+    }
+    /// <summary>The runner's answer to EndThread: it ended the thread's harness session, and what became of its worktree.</summary>
+    public Task EndedThread(long thread, string worktree = ThreadEnd.Removed, string? branch = "cowork/rounding", bool branchKept = false, string? reason = null) =>
+        Conn!.InvokeAsync(ThreadEnd.HarnessSessionEnded, new HarnessSessionEnded(thread, worktree, branch, branchKept, reason));
+    /// <summary>Drops its connection, as a runner whose machine went to sleep.</summary>
+    public async Task Disconnect() { if (Conn is not null) { await Conn.DisposeAsync(); Conn = null; } }
 
     /// <summary>Each StopTurn the server sent this runner (a 🛑 from whoever answers for its agent).</summary>
     public readonly System.Threading.Channels.Channel<StopTurn> Stops = System.Threading.Channels.Channel.CreateUnbounded<StopTurn>();
