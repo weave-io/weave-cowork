@@ -33,6 +33,16 @@ public class PoolOfflineTests
         await w.Pool.GoOffline();
     }
 
+    /// <summary>The runner inside pool-01's sandbox drops while the pool stays connected. Its connection closing returns before the server's
+    /// hub has seen it go, so this waits until the server counts the runner as gone; only then can the grace period be passed for it.</summary>
+    static async Task TheRunnerInsideStops(TeamAgentWorld w, FakeSandbox box)
+    {
+        await box.DisposeAsync();
+        var sandboxId = Sandboxes.Parse(box.Spec.SandboxId);
+        var runners = w.App.Services.GetRequiredService<SandboxRegistry>();
+        await Wait.Until(() => runners.GoneBefore(long.MaxValue).Any(g => g.SandboxId == sandboxId), "the server to see the runner go");
+    }
+
     static Task TimePasses(TeamAgentWorld w, long ms) => w.App.Services.GetRequiredService<Sandboxes>().CheckPools(Db.Now() + ms);
 
     static async Task<SandboxSpec> ThePoolComesBackAndResumes(TeamAgentWorld w)
@@ -234,7 +244,7 @@ public class PoolOfflineTests
         await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var (_, _, box) = await ATurnInFlight(w);
 
-        await box.DisposeAsync();
+        await TheRunnerInsideStops(w, box);
         await TimePasses(w, PastTheGrace);
 
         Assert.Equal("researcher's sandbox stopped unexpectedly. Trying again.", LastNotice(w));
