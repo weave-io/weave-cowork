@@ -56,7 +56,7 @@ public class ArchivedWorkspaceTests
     const string KeptBecause = "cowork/fix-the-rounding-3 has 1 commit not on main, so its volume is kept";
 
     /// <summary>The pool answers the delete for Rosa's thread: its branch has a commit, so its volume is kept.</summary>
-    static async Task<SandboxSpec> AVolumeKeptForItsChanges(TeamAgentWorld w)
+    internal static async Task<SandboxSpec> AVolumeKeptForItsChanges(TeamAgentWorld w)
     {
         var (spec, delete) = await ADeleteAskedForRosasThread(w);
         await w.Pool.Conn!.InvokeAsync("Report", new SandboxStateReport(delete.SandboxId, SandboxStates.Kept, KeptBecause));
@@ -65,7 +65,7 @@ public class ArchivedWorkspaceTests
     }
 
     /// <summary>The pool answers the delete for Rosa's thread: deleted.</summary>
-    static async Task<SandboxSpec> AVolumeDeleted(TeamAgentWorld w)
+    internal static async Task<SandboxSpec> AVolumeDeleted(TeamAgentWorld w)
     {
         var (spec, delete) = await ADeleteAskedForRosasThread(w);
         await w.Pool.Report(delete.SandboxId, SandboxStates.Deleted);
