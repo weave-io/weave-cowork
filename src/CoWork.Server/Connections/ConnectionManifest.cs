@@ -12,19 +12,30 @@ public sealed record PackageMcpServer(string Name, string Url);
 /// what the authorize page needs besides OAuth's own (Linear's <c>actor=app</c>).</summary>
 public sealed record PackageOAuth(string Authorize, string Token, string Scopes, IReadOnlyDictionary<string, string> Extras);
 
-/// <summary>A call to one of the service's own tools, as the company, and where its answer says what CoWork needs (JSON pointers).</summary>
-public sealed record PackageAccountRule(string Tool, string Name, string Id);
+/// <summary>A call to one of the service's own tools, as the company, and where its answer says what CoWork needs (JSON pointers). With
+/// <see cref="FromIdToken"/>, the account is the sign-in's own (the OpenID Connect ID token's claims, <c>"from": "idToken"</c>), for a service
+/// with no tool that says whom CoWork acts as.</summary>
+public sealed record PackageAccountRule(string Tool, string Name, string Id, bool FromIdToken = false);
 
 /// <summary>How the service lists what a connection reaches: the tool, its arguments, where the list is in its answer and, in each item, its id,
 /// name and key; and, for a list in pages, where the next page's cursor is and which argument takes it.</summary>
 public sealed record PackageListRule(string Tool, JsonObject Arguments, string Items, string Id, string Name, string? Key, string? Next, string? Cursor);
 
 /// <summary>How a call names a resource: in these arguments (of these tools only, when <see cref="Tools"/> is given), as written, or, with a
-/// <see cref="Pattern"/>, what its first group catches (LUM from LUM-142); a value the pattern doesn't match is one CoWork can't place.</summary>
-public sealed record PackageNamedRule(IReadOnlyList<string>? Tools, IReadOnlyList<string> Arguments, Regex? Pattern);
+/// <see cref="Pattern"/>, what its first group catches (LUM from LUM-142); a value the pattern doesn't match is one CoWork can't place.
+/// <see cref="Lookup"/>: the argument names something the call can't place by itself (a file, by its id), so CoWork asks the service which
+/// resource it's in first (decision 3, 15 December 2026).</summary>
+public sealed record PackageNamedRule(IReadOnlyList<string>? Tools, IReadOnlyList<string> Arguments, Regex? Pattern, PackageLookup? Lookup = null);
 
-/// <summary>How a result's object names a resource: its first field of these that has a value, as written, or what the pattern catches.</summary>
-public sealed record PackageResultRule(IReadOnlyList<string> Fields, Regex? Pattern);
+/// <summary>A lookup: the service's own <see cref="Tool"/> ("server/tool"), called as the company with the value as its <see cref="With"/>
+/// argument; <see cref="Read"/> (a JSON pointer) is where its answer says the resource's id. An answer with none there is account-wide (a file
+/// outside every shared drive). The answer is kept for the task.</summary>
+public sealed record PackageLookup(string Tool, string With, string Read);
+
+/// <summary>How a result's object names a resource: its first field of these that has a value, as written, or what the pattern catches.
+/// <see cref="AccountWideWhen"/>: an object with this field and none of <see cref="Fields"/> is in the account-wide resource (a file outside every
+/// shared drive has a mimeType and no sharedDriveId).</summary>
+public sealed record PackageResultRule(IReadOnlyList<string> Fields, Regex? Pattern, string? AccountWideWhen = null);
 
 /// <summary>A package's one resource kind (Linear's team): its nouns, an example of how an agent names something in one, how the connection's
 /// resources are listed, what a name may match (id, key, name, in that order), and how calls and results name one.
@@ -169,12 +180,19 @@ public static class ConnectionManifest
                 if (name is null || !Regex.IsMatch(name, "^[a-z][a-z0-9-]{0,39}$") || !IsUrl(url)) { problems.Add("each of \"mcp\" has a \"name\" in lower case and a \"url\""); continue; }
                 mcp.Add(new PackageMcpServer(name, url!));
             }
-        if (mcp.Count > 1) problems.Add("\"mcp\" has one server: a package over several isn't supported yet");
+        if (mcp.Select(s => s.Name).Distinct().Count() != mcp.Count) problems.Add("each of \"mcp\" has a name of its own");
+        // a tool CoWork calls itself, on one of the servers: "server/tool", or a plain name on the first
+        bool OnAServer(string? reference) => reference is { Length: > 0 } r && (r.IndexOf('/') is var slash && (slash < 0 || (slash > 0 && mcp.Any(s => s.Name == r[..slash]) && slash < r.Length - 1)));
 
         // the account
         var account = m?["account"] as JsonObject;
-        var accountRule = new PackageAccountRule(S(account, "tool") ?? "", S(account, "name") ?? "", S(account, "id") ?? "");
-        if (!service && (account is null || accountRule.Tool.Length == 0 || !Pointer(accountRule.Name) || !Pointer(accountRule.Id)))
+        var fromIdToken = S(account, "from") == "idToken";
+        var accountRule = new PackageAccountRule(S(account, "tool") ?? "", S(account, "name") ?? "", S(account, "id") ?? "", fromIdToken);
+        if (!service && fromIdToken && !(auth?.Scopes.Split(' ', ',').Contains("openid") ?? false))
+            problems.Add("\"account\" comes from the sign-in (\"from\": \"idToken\"), so \"connect.oauth.scopes\" asks for openid");
+        if (!service && !fromIdToken && account is not null && accountRule.Tool.Length > 0 && !OnAServer(accountRule.Tool))
+            problems.Add($"\"account.tool\" is a tool on one of \"mcp\": \"server/tool\", or a plain name on the first");
+        if (!service && (account is null || (!fromIdToken && accountRule.Tool.Length == 0) || !Pointer(accountRule.Name) || !Pointer(accountRule.Id)))
             problems.Add("\"account\" names the tool that says which account CoWork acts in, and where its answer has the account's \"name\" and \"id\" (JSON pointers, like /name)");
 
         // its resource
@@ -190,6 +208,8 @@ public static class ConnectionManifest
                 S(list, "items") ?? "", S(list, "id") ?? "", S(list, "name") ?? "", S(list, "key"), S(list, "next"), S(list, "cursor"));
             if (!service && (list is null || listRule.Tool.Length == 0 || !Pointer(listRule.Items) || !Pointer(listRule.Id) || !Pointer(listRule.Name)))
                 problems.Add($"\"resources.{kind}.list\" names the tool that lists them, and where its answer has the list (\"items\") and each one's \"id\" and \"name\" (JSON pointers)");
+            if (!service && list is not null && listRule.Tool.Length > 0 && !OnAServer(listRule.Tool))
+                problems.Add($"\"resources.{kind}.list.tool\" is a tool on one of \"mcp\": \"server/tool\", or a plain name on the first");
             if ((listRule.Next is null) != (listRule.Cursor is null)) problems.Add($"\"resources.{kind}.list\" has both \"next\" (where the next page's cursor is) and \"cursor\" (the argument that takes it), or neither");
             var matchedBy = Strings(r["matchedBy"]);
             if (matchedBy.Count == 0) matchedBy = Matchable;
@@ -200,14 +220,22 @@ public static class ConnectionManifest
                 var args = Strings(n?["arguments"]);
                 if (args.Count == 0) { problems.Add($"\"resources.{kind}.named[{i}]\" lists the \"arguments\" that name a {one}"); continue; }
                 var only = n?["tools"] is null ? null : Strings(n["tools"]);
-                named.Add(new PackageNamedRule(only, args, Pattern(S(n, "pattern"), $"\"resources.{kind}.named[{i}].pattern\"")));
+                PackageLookup? lookup = null;
+                if (n?["lookup"] is { } l)
+                {
+                    lookup = new PackageLookup(S(l, "tool") ?? "", S(l, "with") ?? "", S(l, "read") ?? "");
+                    if (service || !OnAServer(lookup.Tool) || lookup.With.Length == 0 || !Pointer(lookup.Read) || lookup.Read.Length == 0)
+                        problems.Add($"\"resources.{kind}.named[{i}].lookup\" names the tool that says which {one} the value is in (\"server/tool\"), the argument it takes the value as (\"with\") and where its answer has the {one}'s id (\"read\", a JSON pointer)");
+                    if (S(n, "pattern") is not null) problems.Add($"\"resources.{kind}.named[{i}]\" has a pattern or a lookup, not both");
+                }
+                named.Add(new PackageNamedRule(only, args, Pattern(S(n, "pattern"), $"\"resources.{kind}.named[{i}].pattern\""), lookup));
             }
             var inResults = new List<PackageResultRule>();
             foreach (var (n, i) in (r["inResults"] as JsonArray ?? []).Select((n, i) => (n, i)))
             {
                 var fields = Strings(n?["fields"]);
                 if (fields.Count == 0) { problems.Add($"\"resources.{kind}.inResults[{i}]\" lists the \"fields\" that name a {one}"); continue; }
-                inResults.Add(new PackageResultRule(fields, Pattern(S(n, "pattern"), $"\"resources.{kind}.inResults[{i}].pattern\"")));
+                inResults.Add(new PackageResultRule(fields, Pattern(S(n, "pattern"), $"\"resources.{kind}.inResults[{i}].pattern\""), S(n, "accountWideWhen")));
             }
             var accountWide = m?["resources"]?["accountWide"];
             if (accountWide is not null && S(accountWide, "says") is null) problems.Add("\"resources.accountWide.says\" says what the account-wide resource stands for: what names no " + one);

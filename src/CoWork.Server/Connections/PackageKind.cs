@@ -40,7 +40,15 @@ public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets sec
     public (string One, string Many) ResourceNoun => (package.Resource.One, package.Resource.Many);
     public string SetupNote => package.SetupNote;
     public string Summary(ConnectionRow connection) => package.Connected.Replace("{account}", connection.Account);
-    public Uri McpUrl => new(package.Mcp[0].Url);
+    public IReadOnlyList<PackageMcpServer> McpServers => package.Mcp;
+
+    /// <summary>Where a tool the package names is: "server/tool" (drive/list_shared_drives), or a plain name on its first server.</summary>
+    (Uri Url, string Tool) Target(string reference)
+    {
+        var slash = reference.IndexOf('/');
+        var server = slash > 0 ? package.Mcp.First(s => s.Name == reference[..slash]) : package.Mcp[0];
+        return (new Uri(server.Url), slash > 0 ? reference[(slash + 1)..] : reference);
+    }
     /// <summary>How an agent names something in a resource, for the gateway's instructions: "an issue like LUM-142".</summary>
     public string? Example => package.Resource.Example;
     public string? AccountWide => package.Resource.AccountWide;
@@ -79,8 +87,25 @@ public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets sec
         catch (UnauthorizedAccessException e) { throw new ConnectionException($"{Name} said 400: {e.Message}"); }
         var refresh = (string?)res["refresh_token"] ?? throw new ConnectionException($"{Name} gave no refresh token, so CoWork couldn't stay connected.");
         var access = (string?)res["access_token"] ?? throw new ConnectionException($"{Name} gave no token.");
-        var (account, externalId) = await AccountAsync(access, ct);
+        var (account, externalId) = _account.FromIdToken ? AccountOfIdToken(res) : await AccountAsync(access, ct);
         return new ConnectedAccount(account, externalId, refresh);
+    }
+
+    /// <summary>The account from the sign-in itself, for a service with no tool that says whom CoWork acts as (Google's): the OpenID Connect ID
+    /// token the token endpoint gave with the access token, over its own TLS connection, so its claims are the endpoint's word.</summary>
+    (string Account, string ExternalId) AccountOfIdToken(JsonNode tokenResponse)
+    {
+        var parts = ((string?)tokenResponse["id_token"] ?? "").Split('.');
+        if (parts.Length < 2) throw new ConnectionException($"{Name} didn't say which account signed in: its package asks for \"openid\" in its scopes.");
+        JsonNode? claims;
+        try
+        {
+            var b64 = parts[1].Replace('-', '+').Replace('_', '/');
+            claims = JsonNode.Parse(Convert.FromBase64String(b64.PadRight(b64.Length + (4 - b64.Length % 4) % 4, '=')));
+        }
+        catch (Exception e) when (e is FormatException or JsonException) { throw new ConnectionException($"{Name} sent a sign-in CoWork can't read."); }
+        var id = PackageRules.StringAt(claims, _account.Id) is { Length: > 0 } i ? i : throw new ConnectionException($"{Name} didn't say which account signed in.");
+        return (PackageRules.StringAt(claims, _account.Name) is { Length: > 0 } n ? n : id, id);
     }
 
     /// <summary>The account <paramref name="token"/> acts in, from the package's account tool: its name and the service's id for it.</summary>
@@ -88,7 +113,8 @@ public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets sec
     {
         var rule = _account;
         JsonNode? answer;
-        try { answer = await McpClient.CallToolAsync(Http, McpUrl, Name, token, rule.Tool, new JsonObject(), ct); }
+        var (url, tool) = Target(rule.Tool);
+        try { answer = await McpClient.CallToolAsync(Http, url, Name, token, tool, new JsonObject(), ct); }
         catch (UnauthorizedAccessException) { throw new ConnectionException($"{Name} refused the token it just gave."); }
         var id = PackageRules.StringAt(answer, rule.Id) is { Length: > 0 } i ? i : throw new ConnectionException($"{Name} didn't say which account CoWork's app is in.");
         return (PackageRules.StringAt(answer, rule.Name) is { Length: > 0 } n ? n : Name, id);
@@ -108,7 +134,8 @@ public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets sec
         var args = (JsonObject)rule.Arguments.DeepClone();
         for (var page = 0; page < MostPages; page++)
         {
-            var answer = await McpClient.CallToolAsync(Http, McpUrl, Name, token, rule.Tool, args, ct);
+            var (url, tool) = Target(rule.Tool);
+            var answer = await McpClient.CallToolAsync(Http, url, Name, token, tool, args, ct);
             foreach (var item in PackageRules.At(answer, rule.Items) as JsonArray ?? [])
                 if (PackageRules.StringAt(item, rule.Id) is { Length: > 0 } id)
                     found.Add(new Resource(id, PackageRules.StringAt(item, rule.Name) ?? id, null, false, PackageRules.StringAt(item, rule.Key)));
