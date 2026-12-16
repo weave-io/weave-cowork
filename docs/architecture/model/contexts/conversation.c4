@@ -55,7 +55,7 @@ model {
       }
       threadCommands = part 'Open thread, Add to thread' {
         #command
-        description 'ThreadCommands.cs, what an accepted task sends: ThreadStarted (post 42 now has a thread) and AgentJoinedThread (researcher takes part), two facts in thread-{root}, each once'
+        description 'ThreadCommands.cs, what an accepted task sends: ThreadStarted (post 42 now has a thread) and AgentJoinedThread (researcher takes part), two facts in thread-{root}, each once. Reopen thread: ThreadReopened when the thread is done, the only way one reopens (a reply a task took, an edit an agent is told about, Reopen, taking a ✅ away); a reply stored before 16 December 2026 reopened it in the projections, which keep that rule for those events (LogEras.cs, log_eras)'
       }
 
       threads = part 'Threads' {
@@ -256,7 +256,7 @@ model {
     technology 'command TakeReply(agent, thread, post, project, from, cause, byAgent, turn), CoWork.Contracts/Commands.cs'
     description 'A reply in a thread with tasks, or the post that gave a task its work. Answered by TaskTookReply or ReplyNotTaken in task-{thread}-{agent}.'
   }
-  cowork.conversation.threadCommands -> cowork.events 'ThreadStarted, AgentJoinedThread'
+  cowork.conversation.threadCommands -> cowork.events 'ThreadStarted, AgentJoinedThread, ThreadReopened'
   cowork.conversation.dispatcher.onPost -> cowork.runners.delivery.sendPrompt 'then pumps'
   cowork.conversation.dispatcher.stream -> cowork.events 'AgentReplied, tool calls, TurnEnded'
   cowork.conversation.dispatcher.stream -> cowork.conversation.live.liveQueue 'text deltas'

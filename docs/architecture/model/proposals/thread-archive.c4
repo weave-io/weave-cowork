@@ -18,8 +18,9 @@ diff threadArchive 'A thread’s end: done, then archived' {
     6 Nobody posts in an archived thread: "Continue in a new thread" starts one that links back and quotes the outcome.
     7 Archiving deletes the sandbox's volume (the branch kept if it has changes) and tells a personal agent's runner to
       end the thread's harness session and remove its worktree (the branch kept if it has changes).
-    Also resolved here, a tension in what's built: a done thread is reopened inside a projection (Sandboxes.cs and
-    TaskStates.cs, on MessageDelivered and TaskTookReply) with no event. Take reply records ThreadReopened instead.
+    Also resolved here, a tension in what's built: a done thread was reopened inside a projection (Sandboxes.cs and
+    TaskStates.cs, on MessageDelivered and TaskTookReply) with no event. Take reply records ThreadReopened instead: built
+    and applied on 16 December 2026 (contexts/agents.c4, contexts/conversation.c4).
   '''
 
   add {
@@ -85,7 +86,6 @@ diff threadArchive 'A thread’s end: done, then archived' {
     cowork.events.inlineProjections -> cowork.conversation.threads.threadList 'ThreadArchived: moves to Archived'
     cowork.events.inlineProjections -> cowork.agents.tasks.taskStates 'ThreadArchived: its tasks are over'
     cowork.events.asyncProjections -> cowork.conversation.search.searchIndex 'ThreadArchived: marked archived, nothing removed'
-    cowork.agents.tasks.takeReply -> cowork.events 'ThreadReopened (a reply to a done thread)'
     cowork.sandboxing.sandboxes.stopOnDone -> cowork.sandboxing.sandboxes.lifecycle 'Suspend, reason done'
     cowork.sandboxing.sandboxes.retireArchived -> cowork.sandboxing.sandboxes.lifecycle 'Delete, keep the branch if it changed'
     cowork.runners.endSessions -> cowork.runners.runnerHub 'EndThread (runner link, version 4)'
