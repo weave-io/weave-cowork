@@ -112,6 +112,10 @@ model {
         threadStatus = part 'Thread status' {
           description 'waiting, working, starting, done, lost, archived (ThreadStatus.cs)'
         }
+        offTheRecord = part 'Off the record' {
+          #command
+          description "command (OffTheRecord.Set; memory, slice 3): whoever started the thread or a lead of its project turns memory off for it, or back on; not once it's archived. ThreadOffTheRecord, ThreadOnTheRecord in thread-{root}, by them; the thread's summary says since when and by whom (threads.off_record_at, off_record_by). While it's off, Remember keeps nothing new from it; agents still start with what they knew"
+        }
       }
 
       search = part 'Search' {
@@ -242,6 +246,11 @@ model {
   cowork.web.conversationScreens -[contract]-> cowork.conversation.posts.threadsApi 'thread list, title, reopen' {
     technology 'HTTP /api/thread-list, /api/channels/{id}/threads, /api/threads/{id}/title, /api/threads/{id}/reopen'
   }
+  cowork.web.conversationScreens -[contract]-> cowork.conversation.threads.offTheRecord 'Off the record' {
+    technology 'HTTP PUT /api/threads/{id}/off-the-record {off}; GET /api/threads/{id} says canGoOffTheRecord, and the thread summary offTheRecord {at, by}'
+  }
+  cowork.conversation.threads.offTheRecord -> cowork.events 'ThreadOffTheRecord, ThreadOnTheRecord'
+  cowork.events.inlineProjections -> cowork.conversation.threads.threadProjection 'ThreadOffTheRecord, ThreadOnTheRecord: threads.off_record_at'
   cowork.web.conversationScreens -[contract]-> cowork.conversation.dispatcher.asks 'answers an ask' {
     technology 'HTTP POST /api/posts/{id}/answer'
   }
