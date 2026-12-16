@@ -241,7 +241,7 @@ public sealed class Mcp
     private bool InASideConversation(Caller who)
     {
         using var c = _db.Open();
-        return DraftReplies.SideConversationOf(c, who.ThreadId) is not null;
+        return SideConversations.Of(c, who.ThreadId) is not null;
     }
 
     private (string, bool, object) OutsideATurn(Caller who, string tool)
@@ -261,15 +261,12 @@ public sealed class Mcp
     /// <summary>
     /// Read on the person's behalf (side conversations, slice 2): when the caller's thread is a side conversation about
     /// <paramref name="threadId"/>, the person it is with and whether they see that thread's channel now; else null. A side conversation is a
-    /// thread whose root, in a direct message, carries <c>about</c> (MessagePosted's, set only by Talk privately); its person is the root's
-    /// author. Checked on every read, so it stops as soon as they can't see the thread. A tension: the agent's boundary widened by a person's,
-    /// for one thread (crossings.c4).
+    /// thread (<see cref="SideConversations.Of(SqliteConnection, long)"/>). Checked on every read, so it stops as soon as they can't see the thread.
+    /// A tension: the agent's boundary widened by a person's, for one thread (crossings.c4).
     /// </summary>
     static (MemberRow Person, bool SeesNow)? SideConversationAbout(SqliteConnection c, Caller who, long threadId, long channelId) =>
-        c.QueryFirstOrDefault<long?>(@"SELECT p.author_id FROM posts p JOIN channels ch ON ch.id=p.channel_id
-            WHERE p.id=@t AND p.thread_id IS NULL AND ch.kind='direct' AND json_extract(p.meta,'$.about.threadId')=@threadId", new { t = who.ThreadId, threadId }) is { } m
-            && Q.Member(c, m) is { Kind: "person" } person
-            ? (person, Access.CanSee(c, channelId, m)) : null;
+        SideConversations.Of(c, who.ThreadId) is { } side && side.About == threadId && Q.Member(c, side.Person) is { Kind: "person" } person
+            ? (person, Access.CanSee(c, channelId, side.Person)) : null;
 
     static string When(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
 
@@ -343,7 +340,7 @@ public sealed class Mcp
     /// nothing. A read is never refused for this.</summary>
     private void ReadInASideConversation(SqliteConnection c, Caller who, long threadId, IReadOnlyList<long> read)
     {
-        if (c.ExecuteScalar<long?>(SideConversations.AboutSql, new { side = who.ThreadId }) != threadId) return;      // not a side conversation about it: no write
+        if (SideConversations.Of(c, who.ThreadId)?.About != threadId) return;      // not a side conversation about it: no write
         try { _store.Append(ctx => SideConversations.ThreadReadByAgent(ctx, who.ThreadId, who.AgentId, threadId, read)); }
         catch (Exception e) { _log.LogWarning(e, "couldn't record how far a side conversation read thread {ThreadId}", threadId); }
     }

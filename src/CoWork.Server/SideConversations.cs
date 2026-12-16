@@ -58,10 +58,23 @@ public static class SideConversations
     /// <summary>The kinds of post cowork_read_channel reads in a thread, and so the ones that count as new replies.</summary>
     public const string ReadKinds = "('text','outcome','artifact','canvas')";
 
-    /// <summary>The thread a side conversation is about (@side: a thread in a direct message whose opening message is about another thread); NULL
-    /// for any other thread.</summary>
-    public const string AboutSql = @"SELECT json_extract(p.meta,'$.about.threadId') FROM posts p JOIN channels ch ON ch.id=p.channel_id AND ch.kind='direct'
-        WHERE p.id=@side AND p.thread_id IS NULL";
+    /// <summary>The side conversation a thread is: the thread it's about and the person who started it, or null when it isn't one.</summary>
+    public sealed record Side(long About, long Person);
+
+    // a class with setters: json_extract's column is mapped from whatever SQLite holds, not a constructor's long
+    sealed class SideRow { public long About { get; set; } public long Person { get; set; } }
+
+    /// <summary>The side conversation <paramref name="threadId"/> is, or null for any other thread. A side conversation is a thread in a direct
+    /// message whose opening message is about another thread (MessagePosted.about, set only by Talk privately, kept in posts.meta); the person who
+    /// started it is that message's author. It stays one if that message is deleted, as its tab beside the thread does.</summary>
+    public static Side? Of(IDecisionContext ctx, long threadId) =>
+        ctx.Query<SideRow>(@"SELECT json_extract(p.meta,'$.about.threadId') AS About, p.author_id AS Person
+            FROM posts p JOIN channels ch ON ch.id=p.channel_id AND ch.kind='direct'
+            WHERE p.id=@threadId AND p.thread_id IS NULL AND json_extract(p.meta,'$.about.threadId') IS NOT NULL", new { threadId })
+            .Select(r => new Side(r.About, r.Person)).FirstOrDefault();
+
+    /// <inheritdoc cref="Of(IDecisionContext, long)"/>
+    public static Side? Of(SqliteConnection c, long threadId) => Of(new ReadContext(c), threadId);
 
     /// <summary>The last post of the thread it's about that a side conversation's agent has read (lastRead); NULL until it first reads it.</summary>
     public const string LastReadSql = "SELECT up_to FROM side_reads WHERE thread_id=@side AND agent_id=@agent ORDER BY id DESC LIMIT 1";
@@ -74,7 +87,7 @@ public static class SideConversations
     /// <paramref name="read"/> is the ids of the posts it was shown, oldest first.</summary>
     public static IReadOnlyList<NewEvent> ThreadReadByAgent(IDecisionContext ctx, long side, long agentId, long threadId, IReadOnlyList<long> read)
     {
-        if (read.Count == 0 || ctx.Scalar<long?>(AboutSql, new { side }) != threadId) return [];
+        if (read.Count == 0 || Of(ctx, side)?.About != threadId) return [];
         var last = ctx.Scalar<long?>(LastReadSql, new { side, agent = agentId });
         var upTo = read[^1];
         if (last >= upTo) return [];
