@@ -45,6 +45,22 @@ public static partial class Api
             // in a direct message with one agent, each message opens a thread of its own: this one's root is the message
             return Results.Ok(new { channelId, threadId = postId, postId, created });
         });
+
+        // Side conversations by person and thread (slice 3): the tabs beside a thread, the caller's own only. A thread they no longer see has none.
+        authed.MapGet("/threads/{rootId:long}/side-conversations", (long rootId, HttpContext ctx, Db db) =>
+        {
+            var me = Me(ctx);
+            using var c = db.Open();
+            if (Q.Post(c, rootId) is not { ThreadId: null } root || !Access.CanSee(c, root.ChannelId, me)) return Err(404, "No such thread.");
+            return Results.Ok(SideConversations.About(c, me, rootId));
+        });
+
+        // ... and under Direct messages: what the latest side conversation in each of the caller's direct messages is about.
+        authed.MapGet("/side-conversations", (HttpContext ctx, Db db) =>
+        {
+            using var c = db.Open();
+            return Results.Ok(SideConversations.LatestPerDirectMessage(c, Me(ctx)));
+        });
     }
 
     /// <summary>Where a side conversation with this agent works when the person doesn't say: a personal agent in its own direct message (no project);
