@@ -80,9 +80,9 @@ decision came up.
 
 ## Still open
 
-- **Where a commit from a document goes (before slice 2).** The git proxy lets agents push only to `cowork/<thread>`;
-  the prototype's "Commit to branch" commits to the branch the file came from, as CoWork for a person. To put to the
-  user before slice 2.
+Nothing. The last open question is decided:
+
+- **Where a commit from a document goes (decision 12).** **Decided by the user, 15 December 2026 (decision 12, option C):** "Commit to branch" commits straight to the branch the file came from, as CoWork with the project's standing write access, naming every editor (Co-authored-by); except when that branch is the repository's default branch or a protected branch on the host, where CoWork commits to the thread's own branch (`cowork/<thread>`) and opens a pull request into it. Agents' own pushes keep today's rule (`cowork/<thread>` only). Without standing write access, Commit to branch becomes a request to a lead. Built in slice 2.
 
 ## Where it came from
 
