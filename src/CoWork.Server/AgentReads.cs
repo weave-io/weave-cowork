@@ -6,12 +6,14 @@ namespace CoWork.Server;
 /// <summary>
 /// What an agent may read from one thread (Agents; privacy, 16 December 2026): anyone who can talk to an agent can ask it what it has read, so
 /// its read tools (cowork_read_channel, cowork_search, cowork_catalogue_search, cowork_canvas_read, cowork_doc_read) reach only channels it takes
-/// part in (channel_audience) that every person who can talk to it there (<see cref="WhoCanTalk"/>) may see (<see cref="Access.SeesChannel"/>).
+/// part in (channel_audience) that every person who can talk to it there or read it (<see cref="WhoCanTalkOrRead"/>: who can talk to it, and
+/// everyone who sees the thread, who reads what it writes) may see (<see cref="Access.SeesChannel"/>).
 /// <list type="bullet">
-/// <item>In a shared thread: what all its talkers may see, so nobody reads through an agent what they couldn't read themselves.</item>
+/// <item>In a shared thread: what all of them may see, so nobody reads through an agent what they couldn't read themselves, even when only its
+/// owner can talk to it.</item>
 /// <item>In a direct message, or a side conversation (a thread in one): what that one person may see, combined with what the agent may see. A
 /// side conversation also reads the thread it's about while its person sees it (Mcp.SideConversationAbout).</item>
-/// <item>Where nobody can talk to it (a grant only its owner has, and the owner can't see the channel): only the thread's own channel.</item>
+/// <item>Where nobody can talk to it or read it: only the thread's own channel.</item>
 /// </list>
 /// Computed on every call, never stored: who can talk to a thread changes as people join and leave channels.
 /// </summary>
@@ -19,12 +21,12 @@ public static class AgentReads
 {
     /// <summary>The one refusal for anything outside what it may read here, the same whether it exists or not.</summary>
     public static string Refusal(string what, string handle) =>
-        $"{what} isn't available here: {handle} reads only channels everyone who can talk to it in this thread may see.";
+        $"{what} isn't available here: {handle} reads only channels everyone who can talk to it or read it in this thread may see.";
 
     /// <summary>The ids of the channels the agent may read from <paramref name="threadId"/>.</summary>
     public static IReadOnlySet<long> Channels(SqliteConnection c, long threadId, long agentId)
     {
-        var people = WhoCanTalk.For(new ReadContext(c), threadId, agentId).People;
+        var people = WhoCanTalkOrRead.For(new ReadContext(c), threadId, agentId).People;
         if (people.Count == 0)
             return c.Query<long>(@"SELECT t.channel_id FROM threads t WHERE t.root_id=@threadId
                 AND t.channel_id IN (SELECT channel_id FROM channel_audience WHERE member_id=@agentId)", new { threadId, agentId }).ToHashSet();

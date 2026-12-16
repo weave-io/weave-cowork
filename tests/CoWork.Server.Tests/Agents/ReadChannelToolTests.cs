@@ -22,7 +22,7 @@ public class ReadChannelToolTests
 
         var refused = await McpCall.Tool(t.W.App, t.Token, "cowork_read_channel", new { channel = "#leads" });
 
-        Assert.Equal(("#leads isn't available here: researcher reads only channels everyone who can talk to it in this thread may see.", true), refused);
+        Assert.Equal(("#leads isn't available here: researcher reads only channels everyone who can talk to it or read it in this thread may see.", true), refused);
     }
 
     [Fact]
