@@ -48,7 +48,26 @@ public sealed class ServiceKind(ConnectionPackage package, ConnectionServices se
     public Task<ShortLivedCredential> TokenAsync(KindSetup setup, ConnectionRow connection, bool renew, CancellationToken ct) => MintAsync(setup, connection, "*", AccessLevel.Read, ct);
     public Uri GitUpstream(string resource) => throw new NotSupportedException($"{Name} isn't a git host.");
 
-    public ToolCallScope Scope(ToolCall call) => _rules.Scope(call);
+    /// <summary>The tool its package declares by that name, or null: a service kind has only the tools its package declares.</summary>
+    public PackageTool? Tool(string name) => package.Tools?.FirstOrDefault(t => t.Name == name);
+
+    /// <summary>The tools as MCP lists them, from the package's declarations: what a sandbox's harness sees (readOnlyHint: it doesn't write).</summary>
+    public JsonArray ListTools() => new((package.Tools ?? []).Select(t => (JsonNode)new JsonObject
+    {
+        ["name"] = t.Name, ["description"] = t.Description, ["inputSchema"] = t.Input.DeepClone(),
+        ["annotations"] = new JsonObject { ["readOnlyHint"] = !t.Writes, ["destructiveHint"] = t.Writes },
+    }).ToArray());
+
+    /// <summary>What a call touches, from its tool's declaration: the resource its argument names (a missing one makes a write unclear), or
+    /// that the service says (Place); whether it writes; and whether it always asks.</summary>
+    public ToolCallScope Scope(ToolCall call)
+    {
+        if (Tool(call.Tool) is not { } tool) return new ToolCallScope([], true, Unclear: true);
+        if (tool.PlacedByService) return new ToolCallScope([], tool.Writes, PlacedByService: true, AlwaysAsks: tool.Asks);
+        if (tool.Resource is null) return new ToolCallScope([], tool.Writes, AlwaysAsks: tool.Asks);
+        var named = call.Arguments[tool.Resource] is JsonValue v && v.TryGetValue<string>(out var s) && s.Trim().Length > 0 ? s.Trim() : null;
+        return new ToolCallScope(named is null ? [] : [named], tool.Writes, Unclear: named is null, AlwaysAsks: tool.Asks);
+    }
     public Resource? Resolve(string named, IReadOnlyList<Resource> reach) => _rules.Resolve(named, reach);
     public JsonObject Attribute(ToolCall call, string line) => _rules.Attribute(call, line);
     public string Describe(ToolCall call) => _rules.Describe(call);

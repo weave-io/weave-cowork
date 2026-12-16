@@ -163,6 +163,23 @@ public sealed class ConnectionServices
             .DistinctBy(x => x.Id).OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    /// <summary>Place: the ids of the resources a call touches, for a tool its package says the service places.</summary>
+    public async Task<IReadOnlyList<string>> PlaceAsync(string packageId, string tool, JsonObject arguments, CancellationToken ct)
+    {
+        var p = await Ask<ConnectionServicePlaced>(packageId, ConnectionProtocol.Place,
+            new ConnectionServicePlace(tool, JsonDocument.Parse(arguments.ToJsonString()).RootElement.Clone()), AskTimeout, ct);
+        if (p.Problem is { } why && (p.Resources ?? []).Length == 0) throw new ConnectionException($"{packageId}-service says: {why}");
+        return (p.Resources ?? []).Where(r => !string.IsNullOrWhiteSpace(r)).Distinct().ToList();
+    }
+
+    /// <summary>Call: a call the tool gateway allowed, with who asked already in its arguments.</summary>
+    public Task<ConnectionServiceResult> CallAsync(string packageId, ConnectionServiceCall call, CancellationToken ct) =>
+        Ask<ConnectionServiceResult>(packageId, ConnectionProtocol.Call, call, CallTimeout, ct);
+
+    /// <summary>A member, as a service hears of them.</summary>
+    public static ConnectionServiceMember? Member(SqliteConnection c, long? id) =>
+        id is { } m && Q.Member(c, m) is { } x ? new ConnectionServiceMember(x.Id, x.Handle, x.DisplayName, x.Kind == "agent") : null;
+
     // ---- reading the Connection services view ----
 
     public static ConnectionServiceRow? Find(SqliteConnection c, string packageId) =>

@@ -28,7 +28,7 @@ namespace CoWork.Server;
 /// </list>
 /// </summary>
 public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach reach, TaskAccess access, CredentialBroker broker, IEventStore store,
-    IHttpClientFactory http, ILogger<ToolGateway> log)
+    IHttpClientFactory http, ConnectionServices services, ILogger<ToolGateway> log)
 {
     public const string Protocol = McpClient.Protocol;
     public static TimeSpan ToolsKeptFor = TimeSpan.FromMinutes(5);
@@ -60,7 +60,7 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
         foreach (var (id, kind) in ctx.Query<(long Id, string Kind)>(@"SELECT DISTINCT k.id, k.kind FROM standing_tools s JOIN connections k ON k.id=s.connection_id
                 WHERE s.project_id=@project AND k.removed_at IS NULL ORDER BY k.id", new { project }))
         {
-            if (kinds.Find(kind) is not IToolKind k || k is ServiceKind) continue;      // a connection service's tools: not through the gateway yet
+            if (kinds.Find(kind) is not IToolKind k) continue;
             var name = k.Id; var n = 2;
             while (servers.Any(s => s.Name == name)) name = $"{k.Id}-{n++}";
             servers.Add(new ToolServer(name, $"/connections/{id}/mcp"));
@@ -154,12 +154,22 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
         var scope = kind.Scope(call);
         var level = scope.Writes ? "write" : "read";
         JsonObject Refuse(string text, IReadOnlyList<Resource>? teams = null, string outcome = "refused") { Record(task, con, kind, call, teams ?? [], level, outcome); return ToolError(text); }
+        var service = kind as ServiceKind;
+        if (service is not null && service.Tool(name) is null) return Refuse($"{kind.Name} has no tool {name}: its package declares {string.Join(", ", (service.Package.Tools ?? []).Select(x => x.Name))}.");
 
         if (resolved) return Refuse("This thread is resolved, so its task is over: CoWork sends nothing to " + kind.Name + " for it until someone reopens it.");
         IReadOnlyList<Resource>? reachable; string? error;
         using (var c = db.Open()) (reachable, error) = await reach.Get(c, kind, con, ct);
         if (reachable is null) return Refuse($"CoWork couldn't ask {kind.Name} which {kind.ResourceNoun.Many} it reaches ({error}). Try again in a minute.");
         reachable = kind.WithAccountWide(reachable);
+        // a call its connection service places: it says which resources the call touches, before anything is carried out
+        if (scope.PlacedByService && service is not null)
+        {
+            IReadOnlyList<string> placed;
+            try { placed = await services.PlaceAsync(service.Id, name, args, ct); }
+            catch (ConnectionException e) { return Refuse(e.Message, null, "failed"); }
+            scope = scope with { Named = placed, Unclear = placed.Count == 0 };
+        }
 
         // the teams the call names: each one the connection reaches, and this task's access to it
         var teams = new List<Resource>();
@@ -173,10 +183,12 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
         if (scope.Writes && (teams.Count == 0 || scope.Unclear))
             return Refuse($"CoWork can't tell which {kind.Name} {kind.ResourceNoun.One} this would write to, so it didn't send it. Name the {kind.ResourceNoun.One}, " +
                 $"or what you change by its identifier{(kind.Example is { } e ? $" ({e})" : "")}, so CoWork can check this task's access to it.", teams);
-        foreach (var team in teams.Where(t => !May(task, con.Id, t.Id, level)).ToList())
+        // a tool that always asks: the project's standing access doesn't count, only what was allowed in this task
+        foreach (var team in teams.Where(t => !May(task, con.Id, t.Id, level, standing: !scope.AlwaysAsks)).ToList())
         {
             var text = kind.Text(call) is { Length: > 0 } t ? t.Length > 200 ? t[..200] + "…" : t : "";
-            var outcome = access.RequestForCall(task.ThreadId, task.AgentId, new TaskAccess.Reached(con, kind, team), level, text, $"{handle} wants to {kind.Describe(call)} in {kind.Name}");
+            var outcome = access.RequestForCall(task.ThreadId, task.AgentId, new TaskAccess.Reached(con, kind, team), level, text, $"{handle} wants to {kind.Describe(call)} in {kind.Name}",
+                alwaysAsks: scope.AlwaysAsks);
             if (outcome.Granted) continue;
             return Refuse(outcome.State == "asking" ? outcome.Text + " End your turn now rather than waiting: you get a message when they answer." : outcome.Text,
                 teams, outcome.State == "asking" ? "asked" : "refused");
@@ -186,6 +198,7 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
 
         // on the way out: who asked, in what people read, and the company's token
         var sent = scope.Writes ? kind.Attribute(call, Line(task)) : args;
+        if (service is not null) return await CallService(task, con, service, call, sent, teams, reachable, level, ct);
         JsonNode result;
         try { result = await Send(kind, setup, con, "tools/call", new JsonObject { ["name"] = name, ["arguments"] = sent.DeepClone() }, ct); }
         catch (Exception e) when (e is ConnectionException or ToolServerError)
@@ -216,17 +229,60 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
         return result as JsonObject ?? new JsonObject { ["content"] = new JsonArray() };
     }
 
+    /// <summary>A call its connection service carries out, with who asked already in its arguments: what it answers, with each item tagged with
+    /// a resource the task can't read left out. A service that isn't connected, or doesn't answer, fails the call with a sentence.</summary>
+    async Task<JsonObject> CallService(ThreadTokenRow task, ConnectionRow con, ServiceKind kind, ToolCall call, JsonObject sent, IReadOnlyList<Resource> teams,
+        IReadOnlyList<Resource> reachable, string level, CancellationToken ct)
+    {
+        ConnectionServiceCall message;
+        using (var c = db.Open())
+        {
+            var behalf = c.ExecuteScalar<long?>("SELECT behalf FROM open_turns WHERE thread_id=@t AND agent_id=@a", new { t = task.ThreadId, a = task.AgentId })
+                ?? c.ExecuteScalar<long?>("SELECT started_by FROM threads WHERE root_id=@t", new { t = task.ThreadId });
+            message = new ConnectionServiceCall(call.Tool, JsonDocument.Parse(sent.ToJsonString()).RootElement.Clone(), task.ThreadId,
+                ConnectionServices.Member(c, task.AgentId), ConnectionServices.Member(c, behalf));
+        }
+        ConnectionServiceResult answer;
+        try { answer = await services.CallAsync(kind.Id, message, ct); }
+        catch (ConnectionException e)
+        {
+            log.LogWarning("tool gateway: {Kind} {Tool} for thread {Thread}: {Message}", kind.Name, call.Tool, task.ThreadId, e.Message);
+            Record(task, con, kind, call, teams, level, "failed");
+            return ToolError($"{e.Message} Nothing was sent to {kind.Name}: try again once it's back.");
+        }
+        var content = new JsonArray();
+        if (!string.IsNullOrWhiteSpace(answer.Text)) content.Add(new JsonObject { ["type"] = "text", ["text"] = answer.Text });
+        var leftOut = 0;
+        if (answer.Items is { ValueKind: JsonValueKind.Array } items)
+        {
+            // each item names its resource: one this task can't read (or the connection doesn't reach) is left out
+            var shown = new JsonArray();
+            foreach (var item in items.EnumerateArray())
+            {
+                var resource = item.ValueKind == JsonValueKind.Object && item.TryGetProperty("resource", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+                if (resource is null || reachable.All(x => x.Id != resource) || !May(task, con.Id, resource, "read")) { leftOut++; continue; }
+                shown.Add(JsonNode.Parse(item.GetRawText()));
+            }
+            content.Add(new JsonObject { ["type"] = "text", ["text"] = shown.ToJsonString() });
+        }
+        if (leftOut > 0)
+            content.Add(new JsonObject { ["type"] = "text", ["text"] = $"CoWork left out {leftOut} item{(leftOut == 1 ? "" : "s")} from {kind.ResourceNoun.Many} this task can't read. Name one to ask for it." });
+        if (content.Count == 0) content.Add(new JsonObject { ["type"] = "text", ["text"] = answer.Ok ? "Done." : "It didn't happen." });
+        Record(task, con, kind, call, teams, level, answer.Ok ? "done" : "failed");
+        return new JsonObject { ["content"] = content, ["isError"] = !answer.Ok };
+    }
+
     /// <summary>Whether the task may use the resource at the level: the project's tools (read; write where "Agents may write" is on), or
-    /// access granted in this task.</summary>
-    bool May(ThreadTokenRow task, long connection, string resource, string level)
+    /// access granted in this task. <paramref name="standing"/> false: only what was granted in this task counts (a tool that always asks).</summary>
+    bool May(ThreadTokenRow task, long connection, string resource, string level, bool standing = true)
     {
         using var c = db.Open();
         return c.ExecuteScalar<int>(@"SELECT
               (SELECT COUNT(*) FROM standing_tools s JOIN channels ch ON ch.project_id=s.project_id JOIN threads th ON th.channel_id=ch.id
-                WHERE th.root_id=@t AND s.connection_id=@connection AND s.resource=@resource AND (s.writes=1 OR @level='read'))
+                WHERE @standing=1 AND th.root_id=@t AND s.connection_id=@connection AND s.resource=@resource AND (s.writes=1 OR @level='read'))
             + (SELECT COUNT(*) FROM task_access WHERE thread_id=@t AND agent_id=@a AND connection_id=@connection AND resource=@resource AND state='granted'
                 AND task_over=0 AND connection_gone=0 AND (level='write' OR @level='read'))",
-            new { t = task.ThreadId, a = task.AgentId, connection, resource, level }) > 0;
+            new { t = task.ThreadId, a = task.AgentId, connection, resource, level, standing = standing ? 1 : 0 }) > 0;
     }
 
     /// <summary>Whether the task may read any resource of the connection.</summary>
@@ -272,7 +328,7 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
                     {
                         threadId = t, agentId = a, connectionId = con.Id, kind = kind.Id, tool = call.Tool, level, outcome,
                         resources = teams.Select(r => new { id = r.Id, name = r.Name }).ToArray(),
-                        summary, via = $"as CoWork{(asker is null ? "" : $" · asked by {asker}")}", askedBy = behalf,
+                        summary, via = $"{(kind is ServiceKind sk ? sk.Package.ServiceName : "as CoWork")}{(asker is null ? "" : $" · asked by {asker}")}", askedBy = behalf,
                         postId = row ? ctx.NextId("posts") : (long?)null,
                         channelId = ctx.Scalar<long>("SELECT channel_id FROM threads WHERE root_id=@t", new { t }),
                     }, a, behalf, turn.Turn),
@@ -287,6 +343,7 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
     /// <summary>The tool's tools, as its server lists them, kept for a few minutes per connection.</summary>
     async Task<JsonArray> ToolsOf(IToolKind kind, KindSetup setup, ConnectionRow con, CancellationToken ct)
     {
+        if (kind is ServiceKind service) return service.ListTools();         // a connection service's tools: what its package declares
         var u = _upstreams.GetOrAdd(con.Id, _ => new Upstream());
         if (u.Tools is { } kept && DateTime.UtcNow - u.ToolsAt < ToolsKeptFor) return kept;
         var res = await Send(kind, setup, con, "tools/list", new JsonObject(), ct);

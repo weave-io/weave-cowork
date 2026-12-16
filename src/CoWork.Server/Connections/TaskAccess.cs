@@ -107,15 +107,17 @@ public sealed class TaskAccess(Db db, IEventStore store, ConnectionKinds kinds, 
     }
 
     /// <summary>Request access for a tool call the tool gateway met without access (cause <c>gateway</c>): <paramref name="title"/> says what the
-    /// call would do ("builder wants to comment on LUM-142 in Linear"), <paramref name="why"/> what it would write, if anything.</summary>
-    public Outcome RequestForCall(long thread, long agent, Reached found, string level, string why, string title)
+    /// call would do ("builder wants to comment on LUM-142 in Linear"), <paramref name="why"/> what it would write, if anything.
+    /// <paramref name="alwaysAsks"/>: the call's tool asks every task (a connection service's tool declared with <c>asks</c>), so the project's
+    /// standing access doesn't count, and the ask can't be allowed for the project.</summary>
+    public Outcome RequestForCall(long thread, long agent, Reached found, string level, string why, string title, bool alwaysAsks = false)
     {
         using (var c = db.Open())
             if (TeamAgentOnly(c, agent) is { } personal) return new("refused", personal);
-        return Decide(new RequestAccess(thread, agent, found.Resource.Id, level, why, "gateway"), level, why.Trim().Length == 0 ? title : why.Trim(), found, null, title);
+        return Decide(new RequestAccess(thread, agent, found.Resource.Id, level, why, "gateway"), level, why.Trim().Length == 0 ? title : why.Trim(), found, null, title, alwaysAsks);
     }
 
-    Outcome Decide(RequestAccess r, string level, string why, Reached? found, string? unreachable, string? title)
+    Outcome Decide(RequestAccess r, string level, string why, Reached? found, string? unreachable, string? title, bool alwaysAsks = false)
     {
         if (why.Length > 300) why = why[..300] + "…";
         Outcome outcome = new("refused", unreachable ?? "");
@@ -162,7 +164,7 @@ public sealed class TaskAccess(Db db, IEventStore store, ConnectionKinds kinds, 
                 return Array.Empty<NewEvent>();
             }
             var project = ctx.Scalar<long?>("SELECT ch.project_id FROM threads th JOIN channels ch ON ch.id=th.channel_id WHERE th.root_id=@t", new { t });
-            var standing = project is not null && (found.IsTool
+            var standing = !alwaysAsks && project is not null && (found.IsTool
                 ? ctx.Scalar<int>("SELECT COUNT(*) FROM standing_tools WHERE project_id=@project AND connection_id=@con AND resource=@res AND (writes=1 OR @level='read')", new { project, con, res, level }) > 0
                 : ctx.Scalar<int>("SELECT COUNT(*) FROM standing_access WHERE project_id=@project AND host=@host AND resource=@res COLLATE NOCASE", new { project, host = found.Kind.GitHost, res }) > 0);
             if (standing)
@@ -179,7 +181,7 @@ public sealed class TaskAccess(Db db, IEventStore store, ConnectionKinds kinds, 
             var company = ctx.Scalar<string?>("SELECT value FROM settings WHERE key='server_name'") ?? "the company";
             var through = $"{Possessive(company)} {found.Kind.Name}";
             // an account-wide write always asks: it can't be allowed for the project
-            var forProject = !(found.Resource.IsAccountWide && level == "write");
+            var forProject = !alwaysAsks && !(found.Resource.IsAccountWide && level == "write");
             var ask = Asks.Ask(ctx, new Ask(t, a, requestId, title ?? $"{handle} wants to {(found.IsTool ? (level == "write" ? "write to" : "read") : level == "write" ? "push to" : "read")} {label}", why,
                 forProject ? [new("task", "Allow for this task", "allow_once"), new("project", "Allow for the project", "allow_always"), new("deny", "Deny", "reject_once")]
                     : [new("task", "Allow for this task", "allow_once"), new("deny", "Deny", "reject_once")],
@@ -188,6 +190,8 @@ public sealed class TaskAccess(Db db, IEventStore store, ConnectionKinds kinds, 
                 {
                     ["resource"] = label, ["level"] = level, ["through"] = through, ["requestId"] = requestId,
                     ["what"] = found.Kind is IToolKind tk ? tk.The(found.Resource.Id, found.Resource.Name) : null, ["tool"] = found.IsTool,
+                    // a connection service carries it out with its own credential, not as CoWork; a tool that always asks says so
+                    ["service"] = (found.Kind as ServiceKind)?.Package.ServiceName, ["alwaysAsks"] = alwaysAsks ? true : null,
                 }), behalf, turn.Turn);
             var answerer = Name(ctx, Dispatcher.Answerers(ctx, a, t, ctx.Scalar<long>("SELECT owner_id FROM agents WHERE member_id=@a", new { a })).Answerer);
             outcome = new("asking", $"CoWork asked {answerer} for {level} access to {label}; try again once they allow it.", answerer, con, res);

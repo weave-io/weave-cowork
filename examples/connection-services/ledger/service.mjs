@@ -64,7 +64,7 @@ hub.on('Account', async () => {
 })
 // Reach: the books
 hub.on('Reach', async () => {
-  try { return { resources: (await ledger('/books')).map(b => ({ id: b.id, name: `${b.name}`, key: b.key })) } }
+  try { return { resources: (await ledger('/books')).map(b => ({ id: b.id, name: b.name, key: b.key })) } }
   catch (e) { return { problem: e.message } }
 })
 // Place: which book a call about an invoice is in
@@ -81,7 +81,7 @@ hub.on('Call', async c => {
         const book = await bookOf(a.book)
         if (!book) return { ok: false, text: `Ledger has no book ${a.book}: EU or US.` }
         const found = await ledger(`/books/${book.id}/invoices?customer=${encodeURIComponent(a.customer ?? '')}${a.roundingDifference ? '&rounding=1' : ''}`)
-        return { ok: true, text: `${found.length} invoice${found.length === 1 ? '' : 's'} in the ${book.name}.`, items: found.map(item) }
+        return { ok: true, text: `${found.length} invoice${found.length === 1 ? '' : 's'} in the ${book.name} book (${book.entity}).`, items: found.map(item) }
       }
       case 'get_invoice': return { ok: true, text: null, items: [item(await invoiceOf(a.invoice))] }
       case 'issue_credit_note': {

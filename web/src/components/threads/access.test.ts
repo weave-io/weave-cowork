@@ -45,6 +45,10 @@ describe('the access ask card', () => {
     expect(accessAskWhy({ why: "Fixed on cowork/482.", details: { level: 'write', what: 'the Checkout team', through: "Lumen Labs' Linear" } }))
       .toBe("“Fixed on cowork/482.” · write to the Checkout team, until this task ends · as CoWork, through Lumen Labs' Linear")
   })
+  it('says a connection service carries it out, and that its tool always asks', () => {
+    expect(accessAskWhy({ why: 'Refund rounding, LUM-142', details: { level: 'write', what: 'the EU book', through: "Lumen Labs' Ledger", service: 'ledger-service', alwaysAsks: true } }))
+      .toBe("“Refund rounding, LUM-142” · write to the EU book, until this task ends · its package says this always asks, even where agents may write · carried out by ledger-service, through Lumen Labs' Ledger")
+  })
   it("says a read of a tool's resource as reading it, not reading to it", () => {
     expect(accessAskWhy({ why: '', details: { level: 'read', what: 'what names no team in Linear', through: "Lumen Labs' Linear" } }))
       .toBe("read what names no team in Linear, until this task ends · as CoWork, through Lumen Labs' Linear")

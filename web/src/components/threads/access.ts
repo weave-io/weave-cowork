@@ -35,11 +35,14 @@ export function accessLine(i: AccessItem): string {
   }
 }
 
-/** What an access ask's card says under its title: why, the level and for how long, and through which connection. */
+/** What an access ask's card says under its title: why, the level and for how long, and through which connection: as CoWork, or carried
+ *  out by a connection service (ledger-service), which keeps its own credential; and when the tool's package says it always asks. */
 export function accessAskWhy(meta: any): string {
   const d = meta?.details ?? {}
   const level = d.what ? (d.level === 'write' ? `write to ${d.what}` : `read ${d.what}`) : d.level ?? 'read'
-  return [meta?.why ? `“${meta.why}”` : null, `${level}, until this task ends`, d.through ? `as CoWork, through ${d.through}` : null].filter(Boolean).join(' · ')
+  const how = d.service ? `carried out by ${d.service}, through ${d.through}` : d.through ? `as CoWork, through ${d.through}` : null
+  return [meta?.why ? `“${meta.why}”` : null, `${level}, until this task ends`, d.alwaysAsks ? 'its package says this always asks, even where agents may write' : null, how]
+    .filter(Boolean).join(' · ')
 }
 
 /** What an answered access ask says: who allowed it and for how long, or who denied it. */

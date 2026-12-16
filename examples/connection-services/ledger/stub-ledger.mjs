@@ -7,7 +7,7 @@ import http from 'node:http'
 export const LEDGER_TOKEN = process.env.LEDGER_TOKEN ?? 'ledger-token'
 
 export async function startStubLedger({ port = 0, token = LEDGER_TOKEN } = {}) {
-  const books = [{ id: 'eu', name: 'EU book', key: 'EU', entity: 'Lumen Labs B.V.' }, { id: 'us', name: 'US book', key: 'US', entity: 'Lumen Labs Inc.' }]
+  const books = [{ id: 'eu', name: 'EU', key: 'EU', entity: 'Lumen Labs B.V.' }, { id: 'us', name: 'US', key: 'US', entity: 'Lumen Labs Inc.' }]
   const invoices = [
     { number: 'INV-2041', book: 'eu', customer: 'Kestrel Coffee', total: 48.30, currency: 'EUR', roundingDifference: 1.84, notes: [], creditNotes: [] },
     { number: 'INV-2057', book: 'eu', customer: 'Fernhill Books', total: 112.00, currency: 'EUR', roundingDifference: 0.92, notes: [], creditNotes: [] },
