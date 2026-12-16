@@ -99,8 +99,8 @@ try {
   poolKey = /labels cowork\.pool=(\S+);/.exec(pool.log)?.[1]
   await openSettings(a, 'where-agents-run')
   await setModels(a)
-  await a.fill('[name=idleSeconds]', String(IDLE)); await a.fill('[name=retentionSeconds]', String(KEEP)); await a.click('[data-testid=save-idle]'); await a.waitForSelector('[data-testid=idle-saved]')
-  expect(sql("select value from settings where key='sandbox_retention_seconds'")[0][0] === String(KEEP), `Server settings: a done thread's volume is kept ${KEEP} seconds (short for the check)`)
+  await a.fill('[name=idleSeconds]', String(IDLE)); await a.fill('[name=archiveDoneSeconds]', String(KEEP)); await a.click('[data-testid=save-idle]'); await a.waitForSelector('[data-testid=idle-saved]')
+  expect(sql("select value from settings where key='sandbox_retention_seconds'")[0][0] === String(KEEP), `Sandboxes: a done thread is archived after ${KEEP} seconds, which frees its volume (short for the check)`)
   await shots(a, '22-server-settings-retention')
   await a.keyboard.press('Escape')
   // Alex's own reviewer on his runner on build-01 (a personal agent)
