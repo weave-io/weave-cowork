@@ -3,7 +3,7 @@
 // agent enabled in the project. What GET /api/projects/{id}/library answers, and what Project settings › Library says about it. Slice 3: the
 // catalogue, as the Library screen reads it.
 
-import { get } from './api'
+import { get, post } from './api'
 
 export interface LibraryAgent { id: number; handle: string; displayName: string; builtIn: boolean }
 
@@ -50,7 +50,11 @@ export function answersFor(project: string, leads: string[]): string {
 // ---- the catalogue (docs/build/library.md, slice 3; the prototype's "The catalogue"): a project's topics, and a topic's cards ----
 
 export interface CatalogueTopic { name: string; cards: number }
-export interface CatalogueFact { id: string; text: string; holdsFrom: string | null; posts: number[] }
+export interface CatalogueFact {
+  id: string; text: string; holdsFrom: string | null; posts: number[]
+  /** nobody has confirmed, corrected or replaced it in six months: possibly out of date */
+  flagged: boolean
+}
 export interface CatalogueCard {
   id: string
   /** what it was written from: a thread, in a channel, by its title */
@@ -62,9 +66,25 @@ export interface CatalogueCard {
   draftedAt: number
   /** the librarian confirms a draft (slice 4); until then it is unconfirmed */
   confirmed: boolean
+  /** the person who last corrected it, and when */
+  correctedBy: { id: number; displayName: string } | null
+  correctedAt: number | null
+  /** the reader may correct it: a person who sees every one of its sources */
+  canCorrect: boolean
 }
 
-export const loadTopics = (projectId: number) => get<{ on: boolean; topics: CatalogueTopic[] }>(`/projects/${projectId}/library/topics`)
+/** A card withdrawn because a source went away (slice 6): what the Library screen's banner says. No fact's words. */
+export interface CatalogueWithdrawal {
+  cardId: string; threadId: number; channelId: number; channelName: string | null; title: string
+  why: 'redacted' | 'deleted' | 'channel deleted' | string
+  postId: number | null
+  /** how many facts the card had, and how many of them came only from what went away */
+  facts: number; factsOnly: number
+  at: number
+}
+
+export const loadTopics = (projectId: number) =>
+  get<{ on: boolean; topics: CatalogueTopic[]; withdrawn: CatalogueWithdrawal[] }>(`/projects/${projectId}/library/topics`)
 export const loadCards = (projectId: number, topic: string | null) =>
   get<{ topic: string | null; cards: CatalogueCard[] }>(`/projects/${projectId}/library/cards${topic ? `?topic=${encodeURIComponent(topic)}` : ''}`)
 
@@ -104,8 +124,79 @@ export function holdsFrom(f: CatalogueFact, now: Date = new Date()): string | nu
   return m ? `from ${day(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])), now)}` : null
 }
 
-/** Under a card's title: "#pricing · resolved 9 Dec · 1 fact · drafted by fixer as it resolved". */
+/** Under a card's title: "#pricing · resolved 9 Dec · 1 fact · drafted by fixer as it resolved", and "· corrected by Rosa" once a person has. */
 export function cardLine(c: CatalogueCard, now: Date = new Date()): string {
   const by = c.draftedBy ? `drafted by ${c.draftedBy.displayName} as it resolved` : 'drafted as its thread resolved'
-  return [c.source.channelName ? `#${c.source.channelName}` : null, `resolved ${day(new Date(c.draftedAt), now)}`, plural(c.facts.length, 'fact'), by].filter(Boolean).join(' · ')
+  return [c.source.channelName ? `#${c.source.channelName}` : null, `resolved ${day(new Date(c.draftedAt), now)}`, plural(c.facts.length, 'fact'), by,
+    c.correctedBy ? `corrected by ${c.correctedBy.displayName}` : null].filter(Boolean).join(' · ')
 }
+
+/** "14:12" today, "9 Dec, 14:12" another day. */
+function at(t: Date, now: Date): string {
+  const hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`
+  return t.toDateString() === now.toDateString() ? hm : `${day(t, now)}, ${hm}`
+}
+
+/**
+ * The withdrawal banner (the prototype's step 10), around the thread's title: "A post in | Team price | was redacted at 14:12, so its card was
+ * withdrawn. 1 fact came only from that post and is gone."
+ */
+export function withdrawnLine(w: CatalogueWithdrawal, now: Date = new Date()): { before: string; title: string; after: string } {
+  const when = at(new Date(w.at), now)
+  const opening = w.postId !== null && w.postId === w.threadId
+  const what = w.why === 'channel deleted' ? { before: 'The channel of', after: `was deleted at ${when}` }
+    : opening ? { before: 'The opening post of', after: `was ${w.why} at ${when}` }
+    : { before: 'A post in', after: `was ${w.why} at ${when}` }
+  const gone = opening || w.postId === null ? (w.facts === 1 ? 'Its fact is gone.' : `All ${w.facts} of its facts are gone.`)
+    : w.factsOnly === 0 ? 'None of its facts came only from that post.'
+    : w.factsOnly === 1 ? '1 fact came only from that post and is gone.'
+    : `${w.factsOnly} facts came only from that post and are gone.`
+  return { before: what.before, title: w.title, after: `${what.after}, so its card was withdrawn. ${gone}` }
+}
+
+// ---- Correct card (slice 6): a person who sees every source changes a fact's words or date, or takes a fact or a topic off it ----
+
+/** What the Correct form holds for one fact: its words, its date (yyyy-mm-dd or ''), and whether it's being taken off. */
+export interface FactEdit { id: string; text: string; holdsFrom: string; remove: boolean }
+export interface CardEdit { facts: FactEdit[]; removeTopics: string[] }
+
+/** The Correct form for a card, as it says now. */
+export const editOf = (c: CatalogueCard): CardEdit => ({
+  facts: c.facts.map(f => ({ id: f.id, text: f.text, holdsFrom: f.holdsFrom ?? '', remove: false })), removeTopics: [],
+})
+
+export interface CorrectionBody {
+  facts: { factId: string; text?: string; holdsFrom?: string | null; remove?: true }[]
+  removeTopics: string[]
+}
+
+/** Only what changed: a fact's new words, its new date (null clears it), a fact or a topic taken off. Null when nothing did. */
+export function correction(c: CatalogueCard, e: CardEdit): CorrectionBody | null {
+  const facts: CorrectionBody['facts'] = []
+  for (const f of e.facts) {
+    const was = c.facts.find(x => x.id === f.id)
+    if (!was) continue
+    if (f.remove) { facts.push({ factId: f.id, remove: true }); continue }
+    const change: CorrectionBody['facts'][number] = { factId: f.id }
+    const text = f.text.trim().replace(/\s+/g, ' ')
+    if (text !== was.text) change.text = text
+    const date = f.holdsFrom.trim()
+    if (date !== (was.holdsFrom ?? '')) change.holdsFrom = date || null
+    if (Object.keys(change).length > 1) facts.push(change)
+  }
+  const removeTopics = e.removeTopics.filter(t => c.topics.some(x => x.toLowerCase() === t.toLowerCase()))
+  return facts.length || removeTopics.length ? { facts, removeTopics } : null
+}
+
+/** Why the form can't be saved yet, in the words the server would use; null when it can. */
+export function correctionProblem(c: CatalogueCard, e: CardEdit): string | null {
+  const kept = e.facts.filter(f => !f.remove)
+  if (!kept.length) return 'A card keeps at least one fact.'
+  if (kept.some(f => !f.text.trim())) return 'A fact needs words. To take it off the card, remove it.'
+  if (kept.some(f => f.holdsFrom.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(f.holdsFrom.trim()))) return 'A date is yyyy-mm-dd.'
+  if (c.topics.length - e.removeTopics.length < 1) return 'A card keeps at least one topic.'
+  return null
+}
+
+export const saveCorrection = (projectId: number, cardId: string, body: CorrectionBody) =>
+  post<CatalogueCard>(`/projects/${projectId}/library/cards/${encodeURIComponent(cardId)}/corrections`, body)
