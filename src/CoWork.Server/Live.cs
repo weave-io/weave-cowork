@@ -147,6 +147,8 @@ public static class Effects
                     Thread(e.Long("threadId"), e.Position); break;
                 case "SandboxLost":
                     Post(e.Bool("newCard") ? EffectKind.PostCreated : EffectKind.PostUpdated, e.Long("postId"), e.Position); Thread(t, e.Position); break;
+                case "KeptVolumeLost":
+                    Post(EffectKind.PostUpdated, e.Long("postId"), e.Position); Thread(t, e.Position); break;
                 case "PoolWentOffline":
                     // resumes waiting for the pool now say it's offline
                     foreach (var w in c.Query<(long Post, long Thread)>("SELECT post_id, thread_id FROM sandboxes WHERE pool_id=@p AND state='waiting' AND post_id IS NOT NULL", new { p = e.Long("poolId") }))

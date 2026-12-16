@@ -77,6 +77,13 @@ archived thread's outcome then says its branch went on "in the thread that conti
 when it's archived. Nothing is pushed: CoWork never writes to the repository on an agent's behalf without a task's access. Live check:
 `tests/live/thread-continue-kept-work.mjs`.
 
+**When the kept volume's pool was removed**, the archived thread's work went with it: its sandbox is lost, and `KeptFor` finds nothing, so the new
+sandbox starts on any pool from the branch as the repository has it. Its starting card says so ("pool-01 was removed with the archived thread's
+workspace, so anything it never pushed went with it. fixer starts on another pool, from the branch as the repository has it"), while it waits and
+once it runs: `SandboxRequested` carries `keptLost` (the removed pool's name) when the thread is continued after the removal, and a continuation
+already waiting for that pool gets `KeptVolumeLost` when it's removed (`Sandboxes.OnPoolRemoved`), which stops it waiting for the pool and places
+it elsewhere. A volume deleted with no changes says nothing: nothing went with the pool. Live check: `tests/live/thread-continue-pool-removed.mjs`.
+
 ## 6 · A personal agent's harness session and worktree
 
 **End harness sessions** (Runners, `Runners/EndHarnessSessions.cs`) is an automation over archived threads with a personal

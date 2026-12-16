@@ -94,6 +94,7 @@ public sealed class SandboxProjection : IInlineProjection
                         Step("harness", "todo", $"Start `{harness}`")),
                 };
                 if (offline.Since is { } since) Offline(meta, offline.Name, since);
+                if (e.Str("keptLost") is { } lostWith) meta["keptLost"] = lostWith;          // the archived thread's kept workspace went with a removed pool
                 // Start afresh: the lost card says who started it afresh; this card is the new start
                 if (e.LongOrNull("afreshFrom") is { } lostCard) Meta(x, lostCard, e.Position, m => m["afreshBy"] = e.OnBehalfOf);
                 x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position) VALUES (@id,@ch,@t,@a,@body,'sandbox',@meta,@at,@pos)",
@@ -196,6 +197,16 @@ public sealed class SandboxProjection : IInlineProjection
             case "SandboxOffline":
                 // its pool is gone longer than the grace period; its workspace is still on that pool
                 x.Execute("UPDATE sandboxes SET state='offline' WHERE id=@id", new { id = e.Long("sandboxId") });
+                break;
+            case "KeptVolumeLost":
+                // the pool with the archived thread's kept workspace, which this continuation waited for, was removed: it starts on any pool, from the
+                // branch as the repository has it, and its card says what never got pushed went with that pool
+                Card(x, e, m =>
+                {
+                    m.Remove("offline");
+                    m["keptLost"] = e.Str("poolName"); m["waiting"] = e.Str("waiting");
+                    SetStep(m, "pool", "waiting", WaitingText(e.Str("waiting"), (int?)m["line"] ?? 1), null);
+                });
                 break;
             case "SandboxLost":
             {
@@ -591,6 +602,12 @@ public sealed class Sandboxes
                     }, sb.AgentId, sb.RequestedBy));
                     lost.Add(sb);
                 }
+                // a continuation waiting for this pool because it has the archived thread's kept workspace: that workspace went with the pool
+                foreach (var w in ctx.Query<SandboxRow>(@"SELECT s.* FROM sandboxes s JOIN threads t ON t.root_id=s.thread_id
+                    JOIN sandboxes k ON k.thread_id=t.continues AND k.agent_id=s.agent_id
+                    WHERE s.state='waiting' AND s.starts=0 AND s.post_id IS NOT NULL AND k.pool_id=@poolId AND k.state NOT IN ('deleted','failed','lost')", new { poolId }))
+                    evs.Add(new NewEvent($"thread-{w.ThreadId}", "KeptVolumeLost", new { sandboxId = w.Id, agentId = w.AgentId, postId = w.PostId, poolId, poolName = name, waiting = WaitingFor(ctx, null) },
+                        w.AgentId, w.RequestedBy));
                 return evs;
             });
         }
@@ -601,6 +618,7 @@ public sealed class Sandboxes
             await _conns.CutOff(sb.Id, _runnerHub);
             if (Lost is { } l) await l(sb.AgentId, sb.ThreadId, new PoolAway(name, PoolAway.Removed));
         }
+        await PlaceWaiting();          // a continuation that waited for it starts on any pool
     }
 
     /// <summary>What admins are told about pools (the bar across the app and the dot on Settings): pools offline past the grace period, whether
@@ -752,6 +770,7 @@ public sealed class Sandboxes
         var resume = row is not null && row.Starts > 0 && row.State is not ("deleted" or "lost");         // a deleted or lost workspace starts afresh
         var volumePool = resume ? row!.PoolId : null;
         var keptPool = resume ? null : KeptPool(ctx, threadId, agentId);         // a thread that continues an archived one: the pool with its kept volume
+        var keptLost = resume || keptPool is not null ? null : KeptLostWith(ctx, threadId, agentId);         // or the removed pool it went with
         var cmd = JsonSerializer.Deserialize<string[]>(agent.HarnessCommand ?? "[]") ?? Array.Empty<string>();
         return new[]
         {
@@ -761,7 +780,7 @@ public sealed class Sandboxes
                 image = agent.Image ?? DefaultImage, memoryMb = (long?)null, branch = where?.Branch ?? Projects.Branch(Projects.Slug("", threadId)),
                 harness = string.Join(' ', cmd.Select(a => a.Split('/').Last())), workspace = where is { Kind: "repository" } ? where.Name : null,
                 waiting = WaitingFor(ctx, volumePool ?? keptPool, keptPool is null ? "" : ": it has the archived thread's workspace"), afreshFrom = afresh ? row?.PostId : null,
-                continues = keptPool is not null,
+                continues = keptPool is not null, keptLost,
             }, agentId, behalf),
         };
     }
@@ -772,6 +791,12 @@ public sealed class Sandboxes
     internal static SandboxRow? KeptFor(IDecisionContext ctx, long threadId, long agentId) =>
         ctx.Query<SandboxRow>(@"SELECT s.* FROM threads t JOIN sandboxes s ON s.thread_id=t.continues AND s.agent_id=@agentId JOIN pools p ON p.id=s.pool_id
             WHERE t.root_id=@threadId AND s.state NOT IN ('deleted','lost') AND p.removed=0", new { threadId, agentId }).FirstOrDefault();
+
+    /// <summary>For a thread that continues an archived one: the name of the removed pool that the archived thread's workspace for the same agent
+    /// went with (anything it never pushed went too), or null when that workspace is still kept, or was deleted (nothing was left in it).</summary>
+    private static string? KeptLostWith(IDecisionContext ctx, long threadId, long agentId) =>
+        ctx.Query<string>(@"SELECT p.name FROM threads t JOIN sandboxes s ON s.thread_id=t.continues AND s.agent_id=@agentId JOIN pools p ON p.id=s.pool_id
+            WHERE t.root_id=@threadId AND s.state NOT IN ('deleted','failed') AND p.removed=1", new { threadId, agentId }).FirstOrDefault();
 
     /// <summary>The pool a new sandbox for a thread that continues an archived one has to start on: the pool with the archived thread's kept
     /// volume, online or not (it waits for it, as a resume waits for its own), unless that pool is online and speaks a pool protocol from before

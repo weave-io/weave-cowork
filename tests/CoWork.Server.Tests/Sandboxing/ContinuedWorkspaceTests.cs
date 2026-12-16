@@ -175,6 +175,84 @@ public class ContinuedWorkspaceTests
         Assert.False(w.Pool.HasMore);
     }
 
+    // ---- The pool with the kept volume removed ----
+
+    static async Task Remove(TeamAgentWorld w, FakePool pool) => (await w.Alex.Http.DeleteAsync($"/api/pools/{pool.PoolId}")).EnsureSuccessStatusCode();
+
+    [Fact]
+    public async Task Continue_AfterThePoolWithTheKeptVolumeWasRemoved_SaysTheWorkNeverPushedWentWithThatPool()
+    {
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
+        var archived = await AVolumeKeptForItsChanges(w);
+        await Remove(w, w.Pool);
+        await using var pool02 = await FakePool.Enrol(w.App, w.Alex);
+
+        await SamContinues(w, archived);
+
+        Assert.Equal(w.Pool.Name, ContinuingCard(w, archived).GetProperty("keptLost").GetString());
+    }
+
+    [Fact]
+    public async Task Continue_AfterThePoolOfAVolumeDeletedWithNoChangesWasRemoved_SaysNothingWentWithIt()
+    {
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
+        var archived = await AVolumeDeleted(w);
+        await Remove(w, w.Pool);
+        await using var pool02 = await FakePool.Enrol(w.App, w.Alex);
+
+        await SamContinues(w, archived);
+
+        Assert.False(ContinuingCard(w, archived).TryGetProperty("keptLost", out _));
+    }
+
+    /// <summary>Sam continued the archived thread while the pool with its kept volume was offline: the new sandbox waits for it.</summary>
+    static async Task<SandboxSpec> AContinuationWaitingForTheKeptVolumesOfflinePool(TeamAgentWorld w)
+    {
+        var archived = await AVolumeKeptForItsChanges(w);
+        await w.Pool.GoOffline();
+        await SamContinues(w, archived);
+        return archived;
+    }
+
+    [Fact]
+    public async Task RemovingThePoolWithTheKeptVolume_WhileTheContinuationWaitsForIt_SaysTheWorkNeverPushedWentWithThatPool()
+    {
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
+        var archived = await AContinuationWaitingForTheKeptVolumesOfflinePool(w);
+
+        await Remove(w, w.Pool);
+
+        Assert.Equal(w.Pool.Name, ContinuingCard(w, archived).GetProperty("keptLost").GetString());
+    }
+
+    [Fact]
+    public async Task RemovingThePoolWithTheKeptVolume_WhileTheContinuationWaitsForIt_StopsWaitingForThatPool()
+    {
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
+        var archived = await AContinuationWaitingForTheKeptVolumesOfflinePool(w);
+
+        await Remove(w, w.Pool);
+
+        var card = ContinuingCard(w, archived);
+        Assert.Equal(("No pool is connected to this server yet", false), (card.GetProperty("waiting").GetString(), card.TryGetProperty("offline", out _)));
+    }
+
+    [Fact]
+    public async Task RemovingThePoolWithTheKeptVolume_WhileTheContinuationWaitsForIt_StartsItOnAnotherPoolFromTheBranchAlone()
+    {
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
+        var archived = await AContinuationWaitingForTheKeptVolumesOfflinePool(w);
+        await using var pool02 = await FakePool.Enrol(w.App, w.Alex);
+
+        await Remove(w, w.Pool);
+
+        Assert.Null((await pool02.Next<CreateSandbox>()).Spec.Workspace.ContinuesFrom);
+    }
+
+    /// <summary>The continuing thread's starting card.</summary>
+    static System.Text.Json.JsonElement ContinuingCard(TeamAgentWorld w, SandboxSpec archived) =>
+        w.Card(w.App.Sql().ExecuteScalar<long>("SELECT s.post_id FROM sandboxes s JOIN threads t ON t.root_id=s.thread_id WHERE t.continues=@t", new { t = archived.ThreadId }));
+
     /// <summary>The waiting line on the continuing thread's starting card.</summary>
     static string WaitingLine(TeamAgentWorld w, SandboxSpec archived)
     {
