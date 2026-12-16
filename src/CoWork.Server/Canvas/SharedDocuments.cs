@@ -91,18 +91,18 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
 
     /// <summary>Edit document: merges one author's update, relays it at once to everyone else who sees the thread (all but
     /// <paramref name="fromConnection"/>), and keeps it for the author's next DocumentEdited.</summary>
-    public async Task Edit(long canvasId, CanvasActor by, byte[] update, string? fromConnection)
+    public async Task Edit(long canvasId, CanvasActor by, byte[] update, string? fromConnection, bool system = false)
     {
         if (update.Length == 0) throw new EditRefusedException(400, "That edit is empty.");
         if (update.Length > MaxUpdateBytes) throw new EditRefusedException(400, $"One edit is at most {MaxUpdateBytes / 1024} KB; that one is {update.Length / 1024} KB.");
-        var live = Load(canvasId, forWriting: true);
+        var live = Load(canvasId, forWriting: true, system);
         IReadOnlyList<ulong> clients;
         Monitor.Enter(live);
         while (!_live.TryGetValue(canvasId, out var current) || current != live)
         {
             // it left memory between loading and now (idle for KeepIdle): load it again
             Monitor.Exit(live);
-            live = Load(canvasId, forWriting: true);
+            live = Load(canvasId, forWriting: true, system);
             Monitor.Enter(live);
         }
         try
@@ -187,7 +187,7 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
         return ready.Count;
     }
 
-    Live Load(long canvasId, bool forWriting)
+    Live Load(long canvasId, bool forWriting, bool system = false)
     {
         if (!forWriting && _live.TryGetValue(canvasId, out var have)) return have;
         using var c = db.Open();
@@ -196,6 +196,9 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
         if (k?.Declaration.Shared != true) throw new EditRefusedException(400, $"\"{row.Title}\" isn't a document: its state isn't shared.");
         if (forWriting && row.Status != "open") throw new EditRefusedException(400, $"\"{row.Title}\" is closed, so it can't change.");
         if (forWriting && k.Declaration.Package is { Removed: true }) throw new EditRefusedException(400, $"{k.Declaration.Label} was removed from this server, so \"{row.Title}\" is read-only now.");
+        // a page read only here (decision 8) follows its service: only CoWork itself changes it, as the page changes there
+        if (forWriting && !system && k is DocumentCanvas && DocumentCanvas.IsReadOnly(System.Text.Json.Nodes.JsonNode.Parse(row.Input)))
+            throw new EditRefusedException(400, $"\"{row.Title}\" is read only here: it's written in its own service.");
         if (_live.TryGetValue(canvasId, out have)) return have;
         lock (_loading)
         {

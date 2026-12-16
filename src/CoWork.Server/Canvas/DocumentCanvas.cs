@@ -45,7 +45,9 @@ public sealed class DocumentCanvas(ArtifactStore blobs) : ISharedCanvasKind
           "type": "object",
           "description": "Where it lives: {\"kind\":\"cowork\"} for a new document, {\"kind\":\"artifact\",\"artifact\":<id>,\"version\":<n>} for an artifact's version (the latest when no version) in this thread, {\"kind\":\"repository\",\"repository\":\"lumen-labs/checkout-app\",\"branch\":\"rosa/split-payments\",\"path\":\"src/checkout/split.ts\"} for a file on a branch of one of the project's repositories.",
           "properties": {
-            "kind": { "enum": ["cowork", "artifact", "repository"] },
+            "kind": { "enum": ["cowork", "artifact", "repository", "issue", "page"] },
+            "service": { "type": "string", "description": "For an issue or a page: the connection kind it's in, like linear or github." },
+            "id": { "type": "string", "description": "For an issue or a page: its id in that service, like LUM-142 or lumen-labs/checkout-app#88." },
             "artifact": { "type": "integer", "minimum": 1 },
             "version": { "type": "integer", "minimum": 1 },
             "repository": { "type": "string" },
@@ -80,8 +82,11 @@ public sealed class DocumentCanvas(ArtifactStore blobs) : ISharedCanvasKind
             case "artifact": return CanvasCheck.Refused("An artifact's document names the artifact (its id) and, if not its latest, the version: {\"kind\":\"artifact\",\"artifact\":3,\"version\":2}.");
             case "repository" when source!["repository"] is JsonValue r && r.TryGetValue<string>(out var repo) && repo.Contains('/')
                 && source["path"] is JsonValue pv && pv.TryGetValue<string>(out var path) && path.Trim().Length > 0 && !path.Contains(".."): break;
+            case "issue" or "page" when source!["service"] is JsonValue sv && sv.TryGetValue<string>(out var svc) && svc.Trim().Length > 0
+                && source["id"] is JsonValue iv && iv.TryGetValue<string>(out var oid) && oid.Trim().Length > 0: break;
+            case "issue" or "page": return CanvasCheck.Refused("An issue or a page names its service and its id: {\"kind\":\"issue\",\"service\":\"linear\",\"id\":\"LUM-142\"}.");
             case "repository": return CanvasCheck.Refused("A repository's file names its repository, branch and path: {\"kind\":\"repository\",\"repository\":\"lumen-labs/checkout-app\",\"branch\":\"main\",\"path\":\"README.md\"}.");
-            default: return CanvasCheck.Refused("A document's source is cowork (a new document), artifact (an artifact's version) or repository (a file on a branch).");
+            default: return CanvasCheck.Refused("A document's source is cowork (a new document), artifact (an artifact's version), repository (a file on a branch), issue or page (in a connected service).");
         }
         if (o["text"] is { } t && t.GetValueKind() != System.Text.Json.JsonValueKind.String) return CanvasCheck.Refused("A document's text is a string: Markdown, or the code.");
         if (System.Text.Encoding.UTF8.GetByteCount((string?)o["text"] ?? "") > MaxSeedBytes) return CanvasCheck.Refused($"A document starts from at most {MaxSeedBytes / 1024} KB of text.");
@@ -106,14 +111,34 @@ public sealed class DocumentCanvas(ArtifactStore blobs) : ISharedCanvasKind
         {
             "artifact" => ((long?)source["artifact"])?.ToString(System.Globalization.CultureInfo.InvariantCulture),
             "repository" => $"{((string?)source["repository"])?.Trim().Trim('/').ToLowerInvariant()}@{(string?)source["branch"]}:{((string?)source["path"])?.Trim().TrimStart('/')}",
+            "issue" or "page" => $"{((string?)source["service"])?.Trim().ToLowerInvariant()}:{((string?)source["id"])?.Trim()}",
             _ => null,
         };
         return o;
     }
 
+    /// <summary>A page read only here (decision 8): it follows its service, and nobody writes in it in CoWork.</summary>
+    public static bool IsReadOnly(JsonNode? input) => input?["source"]?["readOnly"] is JsonValue v && v.TryGetValue<bool>(out var ro) && ro;
+
     public SharedSeed? Seed(IDecisionContext ctx, long threadId, JsonNode? input)
     {
         var source = input?["source"] as JsonObject;
+        if ((string?)source?["kind"] is "issue" or "page")
+        {
+            // read through its connection before the command (DocumentSources.Prepare): its text, revision, connection and fields are in the input
+            if ((string?)input?["text"] is not { } read || source!["connection"] is null || (string?)source["revision"] is null)
+                throw new CanvasRefusedException(400, "An issue or a page opens through CoWork, which reads it first: open it from the canvas, or with cowork_canvas_open.");
+            var kept = (JsonObject)input!.DeepClone();
+            kept.Remove("text");
+            ((JsonObject)kept["source"]!).Remove("fields");
+            var id = (string)source["id"]!;
+            return new(DocumentText.FromMarkdown(read), (string?)source["title"] is { Length: > 0 } t ? $"{id} · {t}" : id, kept, null, new JsonObject
+            {
+                ["kind"] = (string)source["kind"]!, ["connectionId"] = (long)source["connection"]!, ["resource"] = (string?)source["resource"], ["ref"] = (string)source["kind"]!,
+                ["path"] = id, ["revision"] = (string?)source["revision"], ["text"] = DocumentSources.AsDocumentWrites(read, "markdown"),
+                ["title"] = (string?)source["title"], ["url"] = (string?)source["url"], ["fields"] = source["fields"]?.DeepClone(), ["readOnly"] = IsReadOnly(input),
+            });
+        }
         if ((string?)source?["kind"] == "repository")
         {
             // read through the connection before the command (DocumentSources.Prepare): the file's text, revision and connection are in the input

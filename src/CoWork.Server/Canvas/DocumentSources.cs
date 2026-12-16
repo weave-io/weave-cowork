@@ -15,6 +15,7 @@ public sealed class DocumentSourceRow
     public string? OutsideRev { get; set; } public string? OutsideText { get; set; } public long? OutsideAt { get; set; }
     public string? WriteRef { get; set; } public string? PullRequest { get; set; } public long? WrittenAt { get; set; } public string? WrittenCommit { get; set; }
     public long? RequestedBy { get; set; } public long? RequestedAt { get; set; }
+    public string? Title { get; set; } public string? Url { get; set; } public string? Fields { get; set; } public bool ReadOnly { get; set; }
 }
 
 /// <summary>What Commit to branch came to: committed to the branch, committed to the thread's branch with a pull request into the branch (a
@@ -40,6 +41,7 @@ public sealed class DocumentSources(Db db, IEventStore store, ConnectionKinds ki
     /// project can't read.</summary>
     public async Task<JsonObject> Prepare(long threadId, JsonObject input, CancellationToken ct = default)
     {
+        if (input["source"] is JsonObject outside && (string?)outside["kind"] is "issue" or "page") return await PrepareOutside(threadId, input, outside, ct);
         if (input["source"] is not JsonObject source || (string?)source["kind"] != "repository") return input;
         var repository = ((string?)source["repository"])?.Trim().Trim('/') ?? "";
         var path = ((string?)source["path"])?.Trim().TrimStart('/') ?? "";
@@ -74,6 +76,69 @@ public sealed class DocumentSources(Db db, IEventStore store, ConnectionKinds ki
         return ready;
     }
 
+    // ---- issues and pages: documents that live in a tool (slice 3: an issue's description, saved back; decision 8: a page, read only here) ----
+
+    /// <summary>A document in a service, as this thread's project reaches it: its connection, kind and resource, and whether the project may
+    /// write there (its standing access: a tool's resource with "Agents may write", a repository).</summary>
+    public sealed record OutsideReach(ConnectionRow Connection, IConnectionKind Kind, IOutsideDocuments Documents, string Resource, bool MayRead, bool MayWrite);
+
+    public async Task<OutsideReach> ReachOutside(long? project, string service, string kind, string id, CancellationToken ct)
+    {
+        if (kinds.Find(service) is not { } k || k is not IOutsideDocuments docs || docs.DocumentKinds.All(d => d.Kind != kind))
+            throw new CanvasRefusedException(400, $"There are no {kind}s that open as documents through {service}.");
+        var named = docs.ResourceNamed(kind, id) ?? throw new CanvasRefusedException(400, $"{id} isn't {Article(kind)} {kind} in {k.Name}, like {docs.DocumentKinds.First(d => d.Kind == kind).Example}.");
+        var (found, unreachable, couldNotAsk) = await access.Find(k is IToolKind ? $"{k.Id}:{named}" : named, ct);
+        if (found is null) throw new CanvasRefusedException(400, couldNotAsk ?? unreachable ?? $"No connection reaches {id}.");
+        bool read, write;
+        using (var c = db.Open())
+        {
+            if (project is null) (read, write) = (false, false);
+            else if (k is IToolKind)
+            {
+                var standing = c.QueryFirstOrDefault<int?>("SELECT writes FROM standing_tools WHERE project_id=@project AND connection_id=@con AND resource=@res",
+                    new { project, con = found.Connection.Id, res = found.Resource.Id });
+                (read, write) = (standing is not null, standing == 1);
+            }
+            else
+            {
+                var standing = c.ExecuteScalar<int>("SELECT COUNT(*) FROM standing_access WHERE project_id=@project AND host=@host AND resource=@res COLLATE NOCASE",
+                    new { project, host = k.GitHost, res = found.Resource.Id }) > 0;
+                (read, write) = (standing, standing);
+            }
+        }
+        return new OutsideReach(found.Connection, k, docs, found.Resource.Id, read, write && docs.DocumentKinds.First(d => d.Kind == kind).Writes);
+    }
+
+    static string Article(string word) => "aeiou".Contains(word[0]) ? "an" : "a";
+
+    async Task<JsonObject> PrepareOutside(long threadId, JsonObject input, JsonObject source, CancellationToken ct)
+    {
+        var kind = (string)source["kind"]!;
+        var service = ((string?)source["service"])?.Trim() ?? "";
+        var id = ((string?)source["id"])?.Trim() ?? "";
+        if (service.Length == 0 || id.Length == 0) throw new CanvasRefusedException(400, $"{Article(kind)} {kind} is named by its service and its id: {{\"kind\":\"{kind}\",\"service\":\"linear\",\"id\":\"LUM-142\"}}.");
+        long? project;
+        using (var c = db.Open())
+            project = c.ExecuteScalar<long?>("SELECT ch.project_id FROM threads t JOIN channels ch ON ch.id=t.channel_id WHERE t.root_id=@threadId", new { threadId });
+        var reach = await ReachOutside(project, service, kind, id, ct);
+        if (!reach.MayRead) throw new CanvasRefusedException(403, $"{id} isn't in what this project reaches in {reach.Kind.Name}: a lead gives the project its {reach.Kind.ResourceNoun.One} first.");
+        OutsideDocument? doc;
+        try { doc = await reach.Documents.ReadDocumentAsync(Setup(reach.Kind), reach.Connection, kind, id, ct); }
+        catch (ConnectionException e) { throw new CanvasRefusedException(502, e.Message); }
+        if (doc is null) throw new CanvasRefusedException(404, $"There's no {kind} {id} in {reach.Kind.Name}.");
+        var writes = reach.Documents.DocumentKinds.First(d => d.Kind == kind).Writes;
+        var ready = (JsonObject)input.DeepClone();
+        ready["source"] = new JsonObject
+        {
+            ["kind"] = kind, ["service"] = reach.Kind.Id, ["id"] = id, ["revision"] = doc.Revision, ["connection"] = reach.Connection.Id, ["resource"] = reach.Resource,
+            ["title"] = doc.Title, ["url"] = doc.Url, ["readOnly"] = !writes, ["serviceName"] = reach.Kind.Name,
+            ["fields"] = new JsonArray(doc.Fields.Select(f => (JsonNode)new JsonObject { ["label"] = f.Label, ["value"] = f.Value }).ToArray()),
+        };
+        ready["format"] = "markdown";
+        ready["text"] = doc.Text;
+        return ready;
+    }
+
     /// <summary>The text a document from a source keeps as what the source holds: code as it is, Markdown as the document writes it (so
     /// what changed outside is compared like for like).</summary>
     public static string AsDocumentWrites(string text, string format) => format == "code" ? text : DocumentText.Markdown(DocumentText.FromMarkdown(text));
@@ -86,7 +151,7 @@ public sealed class DocumentSources(Db db, IEventStore store, ConnectionKinds ki
     {
         List<DocumentSourceRow> open;
         using (var c = db.Open())
-            open = c.Query<DocumentSourceRow>(RowsSql + " JOIN canvases cv ON cv.id=s.canvas_id WHERE cv.status='open' AND s.kind='repository'").ToList();
+            open = c.Query<DocumentSourceRow>(RowsSql + " JOIN canvases cv ON cv.id=s.canvas_id WHERE cv.status='open'").ToList();
         var noted = 0;
         foreach (var row in open)
         {
@@ -105,9 +170,21 @@ public sealed class DocumentSources(Db db, IEventStore store, ConnectionKinds ki
 
     async Task<bool> Check(DocumentSourceRow row, CancellationToken ct)
     {
-        var (kind, setup, connection, files) = Reach(row);
-        var file = await files.ReadFileAsync(setup, connection, row.Resource, row.Ref ?? "main", row.Path, ct);
-        if (file is null || file.Revision == row.BaseRev || file.Revision == row.OutsideRev) return false;
+        // what the source holds now: a repository's file on its branch, or an issue or a page in its service (ref is its kind, path its id)
+        (string Revision, string Text, JsonArray? Fields)? held;
+        if (row.Kind == "repository")
+        {
+            var (_, setup, connection, files) = Reach(row);
+            var read = await files.ReadFileAsync(setup, connection, row.Resource, row.Ref ?? "main", row.Path, ct);
+            held = read is null ? null : (read.Revision, read.Text, null);
+        }
+        else
+        {
+            var (_, setup, connection, outside) = Outside(row);
+            var read = await outside.ReadDocumentAsync(setup, connection, row.Ref ?? "issue", row.Path, ct);
+            held = read is null ? null : (read.Revision, read.Text, Fields(read.Fields));
+        }
+        if (held is not { } file || file.Revision == row.BaseRev || file.Revision == row.OutsideRev) return false;
         string format; long thread, channel;
         using (var c = db.Open())
         {
@@ -119,9 +196,10 @@ public sealed class DocumentSources(Db db, IEventStore store, ConnectionKinds ki
         {
             var now = ctx.Query<(string BaseRev, string? OutsideRev)>("SELECT base_rev, outside_rev FROM document_sources WHERE canvas_id=@id", new { id = row.CanvasId }).FirstOrDefault();
             if (file.Revision == now.BaseRev || file.Revision == now.OutsideRev) return [];
-            return [new NewEvent(Canvases.Stream(row.CanvasId), "SourceChanged", new { canvasId = row.CanvasId, threadId = thread, channelId = channel, revision = file.Revision, text }, null)];
+            return [new NewEvent(Canvases.Stream(row.CanvasId), "SourceChanged", new { canvasId = row.CanvasId, threadId = thread, channelId = channel, revision = file.Revision, text, fields = file.Fields }, null)];
         });
-        _ = kind;
+        // a page read only here follows its service: the change is made in it at once, as no one's
+        if (row.ReadOnly) await BringIn(row.CanvasId, 0);
         return true;
     }
 
@@ -145,7 +223,7 @@ public sealed class DocumentSources(Db db, IEventStore store, ConnectionKinds ki
             try
             {
                 var made = DocumentChanges.Apply(docs.Open(canvasId).State, format, change);
-                await docs.Edit(canvasId, new CanvasActor(person), made.Update, fromConnection: null);
+                await docs.Edit(canvasId, new CanvasActor(person), made.Update, fromConnection: null, system: row.ReadOnly);
                 landed++;
             }
             catch (CanvasRefusedException) { missed++; }
@@ -175,6 +253,7 @@ public sealed class DocumentSources(Db db, IEventStore store, ConnectionKinds ki
             editors = c.Query<(long, string, string)>("SELECT m.id, m.display_name, m.handle FROM document_editors e JOIN members m ON m.id=e.member_id WHERE e.canvas_id=@canvasId ORDER BY e.first_at",
                 new { canvasId }).ToList();
         }
+        if (row.Kind != "repository") return await SaveOutside(row, cv, format, project, person, lead, editors, ct);
         if (row.OutsideRev is not null)
             throw new CanvasRefusedException(409, $"{System.IO.Path.GetFileName(row.Path)} changed on {row.Ref} since it was read: bring that change in first.");
         // without standing write access, Commit to branch is a request to a lead; a lead's own commit is the answer
@@ -223,6 +302,61 @@ public sealed class DocumentSources(Db db, IEventStore store, ConnectionKinds ki
         }
     }
 
+    /// <summary>Save to Linear (an issue's description): what the document holds, saved over the issue's text as CoWork, once nobody's change
+    /// there is left to bring in; then a note on the issue (a comment) naming who edited it in CoWork (decided by recommendation, 15 December
+    /// 2026: the description stays the text itself).</summary>
+    async Task<WrittenBack> SaveOutside(DocumentSourceRow row, CanvasRow cv, string format, long? project, long person, bool lead, List<(long Id, string Name, string Handle)> editors, CancellationToken ct)
+    {
+        var (kind, setup, connection, outside) = Outside(row);
+        var name = $"{kind.Name} {(row.Ref ?? "document")}";
+        if (row.ReadOnly) throw new CanvasRefusedException(400, $"{Article(name)} {name} is read only here.");
+        if (row.OutsideRev is not null) throw new CanvasRefusedException(409, $"{row.Path} changed in {kind.Name} since it was read: bring that change in first.");
+        var reach = await ReachOutside(project, kind.Id, row.Ref ?? "issue", row.Path, ct);
+        if (!reach.MayWrite && !lead)
+        {
+            store.Append(_ => [new NewEvent(Canvases.Stream(cv.Id), "CommitRequested", new { canvasId = cv.Id, threadId = cv.ThreadId, channelId = cv.ChannelId }, person)]);
+            return new WrittenBack("requested", null, null, null, null);
+        }
+        try
+        {
+            var now = await outside.ReadDocumentAsync(setup, connection, row.Ref ?? "issue", row.Path, ct) ?? throw new ConnectionException($"{row.Path} isn't in {kind.Name} any more.");
+            if (now.Revision != row.BaseRev)
+            {
+                await CheckNow(cv.Id, ct);
+                throw new CanvasRefusedException(409, $"{row.Path} changed in {kind.Name} meanwhile: bring that change in, then save.");
+            }
+            var text = DocumentAgents.Text(docs.Open(cv.Id).State, format);
+            var revision = await outside.SaveDocumentAsync(setup, connection, row.Ref ?? "issue", row.Path, text, ct);
+            var names = editors.Select(e => e.Name).DefaultIfEmpty("someone").ToList();
+            try { await outside.NoteAsync(setup, connection, row.Ref ?? "issue", row.Path, $"Edited in CoWork by {Projects.List(names)}.", ct); }
+            catch (ConnectionException e) { log.LogInformation("Couldn't leave a note on {Id}: {Why}", row.Path, e.Message); }
+            store.Append(_ => [new NewEvent(Canvases.Stream(cv.Id), "DocumentWrittenBack", new
+            {
+                canvasId = cv.Id, threadId = cv.ThreadId, channelId = cv.ChannelId, branch = (string?)null, into = (string?)null, commit = (string?)null, revision,
+                pullRequest = (string?)null, number = (int?)null, text, editors = editors.Select(e => e.Id).ToArray(),
+            }, person)]);
+            return new WrittenBack("saved", null, null, null, null);
+        }
+        catch (ConnectionException e)
+        {
+            store.Append(_ => [new NewEvent(Canvases.Stream(cv.Id), "WriteBackFailed", new { canvasId = cv.Id, threadId = cv.ThreadId, channelId = cv.ChannelId, why = e.Message }, person)]);
+            throw new CanvasRefusedException(502, $"{kind.Name} didn't take it: {e.Message}");
+        }
+    }
+
+    (IConnectionKind Kind, KindSetup Setup, ConnectionRow Connection, IOutsideDocuments Docs) Outside(DocumentSourceRow row)
+    {
+        using var c = db.Open();
+        var connection = ConnectionKinds.Get(c, row.ConnectionId);
+        if (connection is null || connection.RemovedAt is not null) throw new CanvasRefusedException(400, "The connection this document came through was removed: an admin connects it again.");
+        var kind = kinds.Find(connection.Kind) ?? throw new CanvasRefusedException(400, "This server no longer has the connection's kind.");
+        if (kind is not IOutsideDocuments docs) throw new CanvasRefusedException(400, $"{kind.Name}'s documents don't open here.");
+        var setup = kinds.Setup(c, kind) ?? throw new CanvasRefusedException(400, $"{kind.Name} isn't set up on this server.");
+        return (kind, setup, connection, docs);
+    }
+
+    public static JsonArray Fields(IEnumerable<OutsideField> fields) => new(fields.Select(f => (JsonNode)new JsonObject { ["label"] = f.Label, ["value"] = f.Value }).ToArray());
+
     void Written(CanvasRow cv, long person, string branch, string? into, FileCommitted done, PullRequestOpened? pr, string text, List<(long Id, string Name, string Handle)> editors) =>
         store.Append(_ => [new NewEvent(Canvases.Stream(cv.Id), "DocumentWrittenBack", new
         {
@@ -249,7 +383,8 @@ public sealed class DocumentSources(Db db, IEventStore store, ConnectionKinds ki
 
     const string RowsSql = @"SELECT s.canvas_id AS CanvasId, s.kind, s.connection_id AS ConnectionId, s.resource, s.ref, s.path, s.base_text AS BaseText, s.base_rev AS BaseRev,
         s.outside_rev AS OutsideRev, s.outside_text AS OutsideText, s.outside_at AS OutsideAt, s.write_ref AS WriteRef, s.pull_request AS PullRequest,
-        s.written_at AS WrittenAt, s.written_commit AS WrittenCommit, s.requested_by AS RequestedBy, s.requested_at AS RequestedAt FROM document_sources s";
+        s.written_at AS WrittenAt, s.written_commit AS WrittenCommit, s.requested_by AS RequestedBy, s.requested_at AS RequestedAt,
+        s.title, s.url, s.fields, s.read_only AS ReadOnly FROM document_sources s";
 
     public static DocumentSourceRow? Row(SqliteConnection c, long canvasId) => c.QueryFirstOrDefault<DocumentSourceRow>(RowsSql + " WHERE s.canvas_id=@canvasId", new { canvasId });
 }
