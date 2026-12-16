@@ -77,7 +77,7 @@ async function nameIt() {
       <Suggestions :canvas-id="canvas.id" :suggestions="doc?.suggestions ?? []" :writers="doc?.writers ?? []" :editable="editable" :markdown="doc?.format !== 'code'" />
       <div v-if="!ready || !shared" class="grid flex-1 place-items-center"><Spinner /></div>
       <CodeEditor v-else-if="doc?.format === 'code'" :shared="shared" :thread-id="threadId" :tab="tab" :title="canvas.title" :language="doc?.language ?? null" :editable="editable" :suggestions="doc?.suggestions ?? []" class="min-h-0 flex-1" />
-      <RichEditor v-else :shared="shared" :thread-id="threadId" :tab="tab" :title="canvas.title" :editable="editable" :suggestions="doc?.suggestions ?? []" class="min-h-0 flex-1" />
+      <RichEditor v-else :shared="shared" :thread-id="threadId" :tab="tab" :title="canvas.title" :editable="editable" :suggestions="doc?.suggestions ?? []" :canvas-id="canvas.id" class="min-h-0 flex-1" />
       <div class="mt-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-muted" data-testid="document-foot">
         <span v-if="error" class="text-error-text" data-testid="document-error">{{ error }}</span>
         <template v-else-if="ready">

@@ -6,6 +6,7 @@ using JsonArray = System.Text.Json.Nodes.JsonArray;
 using Markdig;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using Markdig.Extensions.Tables;
 using YDotNet.Document;
 using YDotNet.Document.Cells;
 using YDotNet.Document.Transactions;
@@ -70,6 +71,9 @@ public static class DocumentText
         ["ordered_list"] = [("order", 1L), ("tight", false)],
         ["bullet_list"] = [("tight", false)],
         ["image"] = [("src", null), ("alt", null), ("title", null)],
+        // tables, in prosemirror-tables' names, each cell with its column's alignment (the editor's schema, web/src/components/canvas/document/markdown.ts)
+        ["table_header"] = [("colspan", 1L), ("rowspan", 1L), ("colwidth", null), ("align", null)],
+        ["table_cell"] = [("colspan", 1L), ("rowspan", 1L), ("colwidth", null), ("align", null)],
     };
     static readonly Dictionary<string, (string Name, object? Default)[]> MarkAttrs = new() { ["link"] = [("href", null), ("title", null)] };
     /// <summary>The marks in the schema's order, which is the order ProseMirror keeps them on a text.</summary>
@@ -219,7 +223,7 @@ public static class DocumentText
 
     // =========================================================================================== Markdown in
 
-    static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().Build();      // CommonMark, as prosemirror-markdown's markdown-it
+    static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UsePipeTables().Build();      // CommonMark and GFM's pipe tables, as the editor's markdown-it
 
     /// <summary>Markdown as prosemirror-markdown's default parser reads it.</summary>
     public static DocNode ParseMarkdown(string markdown)
@@ -250,10 +254,35 @@ public static class DocumentText
         ListBlock l => DocNode.Block("bullet_list", Items(l, source), new Dictionary<string, object?> { ["tight"] = !l.IsLoose }),
         // markdown-it without HTML reads an HTML block as a paragraph of text, its line breaks as spaces
         HtmlBlock html => Paragraph(string.Join(" ", html.Lines.Lines.Take(html.Lines.Count).Select(l => l.ToString()))),
+        Table t => TableOf(t),
         LinkReferenceDefinitionGroup => null,
         ContainerBlock c => Blocks(c, source) is { Count: > 0 } inner ? inner[0] : null,
         _ => null,
     };
+
+    /// <summary>A pipe table: its first row the header's cells, each cell its inline text and its column's alignment.</summary>
+    static DocNode TableOf(Table t)
+    {
+        var rows = new List<DocNode>();
+        foreach (var row in t.OfType<TableRow>())
+        {
+            var cells = new List<DocNode>();
+            var i = 0;
+            foreach (var cell in row.OfType<TableCell>())
+            {
+                var align = i < t.ColumnDefinitions.Count ? t.ColumnDefinitions[i].Alignment switch
+                {
+                    TableColumnAlign.Left => "left", TableColumnAlign.Center => "center", TableColumnAlign.Right => "right", _ => null,
+                } : null;
+                var inline = cell.OfType<ParagraphBlock>().FirstOrDefault()?.Inline;
+                cells.Add(DocNode.Block(row.IsHeader ? "table_header" : "table_cell", Inlines(inline),
+                    new Dictionary<string, object?> { ["colspan"] = 1L, ["rowspan"] = 1L, ["colwidth"] = null, ["align"] = align }));
+                i++;
+            }
+            rows.Add(DocNode.Block("table_row", cells));
+        }
+        return DocNode.Block("table", rows);
+    }
 
     static DocNode Paragraph(string text) => DocNode.Block("paragraph", text.Length == 0 ? [] : [DocNode.TextOf(text)]);
 
@@ -399,8 +428,22 @@ public static class DocumentText
                 break;
             }
             case "list_item": WriteBlocks(b.Content, sb, indent); break;
+            case "table": WriteTable(b, sb, indent); break;
             default: sb.Append(InlineMarkdown(b.Content)); break;
         }
+    }
+
+    /// <summary>A table as a pipe table, as the editor's serializer writes it: the first row is the header, then the alignment rule, then the rows.</summary>
+    static void WriteTable(DocNode table, StringBuilder sb, string indent)
+    {
+        var rows = table.Content.Select(r => r.Content.Select(c => InlineMarkdown(c.Content).Replace("\n", " ").Replace("|", "\\|").Trim()).ToList()).ToList();
+        var width = Math.Max(1, rows.Count == 0 ? 0 : rows.Max(r => r.Count));
+        var aligns = table.Content.FirstOrDefault()?.Content.Select(c => c.Attrs.GetValueOrDefault("align") as string).ToList() ?? [];
+        string Line(IReadOnlyList<string> cells) => "| " + string.Join(" | ", Enumerable.Range(0, width).Select(i => i < cells.Count ? cells[i] : "")) + " |";
+        string Rule(string? a) => a switch { "center" => ":---:", "right" => "---:", "left" => ":---", _ => "---" };
+        var lines = new List<string> { Line(rows.FirstOrDefault() ?? []), "| " + string.Join(" | ", Enumerable.Range(0, width).Select(i => Rule(i < aligns.Count ? aligns[i] : null))) + " |" };
+        lines.AddRange(rows.Skip(1).Select(Line));
+        sb.Append(string.Join("\n" + indent, lines));
     }
 
     static int LongestRun(string s, char c)

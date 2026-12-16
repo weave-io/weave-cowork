@@ -74,7 +74,7 @@ model {
           description 'in the canvas host, for every kind: faces in the header (people circles, agents rounded squares), dots on the tabs, pills at the edges and ticks in the scrollbar for who is out of sight; follow (their tab and where they are in it, a frame and a bar in their colour, until you scroll, click, type or press Esc); "Bring everyone here" in the ⋯ menu, people only (presence.ts, components/canvas/CanvasFaces.vue, PresenceStage.vue)'
         }
         documentEditors = part 'Document editors' {
-          description 'the Document kind: rich text (ProseMirror, the prosemirror-markdown schema) and code (CodeMirror 6), each bound to the shared Yjs document (y-prosemirror, y-codemirror.next), others’ carets and selections in their colours from presence, "Show who wrote what", named versions read-only, and "Open a document" (documents.ts, canvas/document-kind.ts, components/canvas/document/*)'
+          description 'the Document kind: rich text (ProseMirror, the prosemirror-markdown schema with prosemirror-tables’ tables) and code (CodeMirror 6), each bound to the shared Yjs document (y-prosemirror, y-codemirror.next), others’ carets and selections in their colours from presence, "Show who wrote what", named versions read-only, a suggesting mode (a draft of one’s own, sent as one suggestion), suggestions underlined in place across paragraphs, and "Open a document" (documents.ts, canvas/document-kind.ts, components/canvas/document/*)'
         }
         nativeViews = part 'Native views' {
           description 'built-in kinds drawn in CoWork’s look: the artifact viewers for a page, document, image, table, data, PDF, else the download (components/canvas/viewers/*, components/artifacts/ArtifactView.vue)'

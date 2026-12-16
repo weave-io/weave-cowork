@@ -7,6 +7,7 @@ namespace CoWork.Server;
 public sealed record OpenDocumentBody(string? Title, JsonObject? Input);
 public sealed record NameVersionBody(string? Name);
 public sealed record LetWriteBody(bool Allowed);
+public sealed record SuggestBody(string? Find, string? Replace, string? Before, string? After);
 
 /// <summary>
 /// Documents for people (writing together, slice 1): opening one in a thread (Open canvas, of the Document kind, by a person who sees the thread:
@@ -112,6 +113,15 @@ public static class DocumentApi
             try { await act(); return Results.Ok(new { ok = true }); }
             catch (CanvasRefusedException e) { return Results.Json(new { error = e.Message }, statusCode: e.Status); }
         }
+        // a person's suggestion, from their suggesting mode
+        api.MapPost("/canvases/{id:long}/suggestions", async (long id, SuggestBody b, HttpContext ctx, Db db, DocumentAgents agents) =>
+        {
+            if (Refused(ctx, db, id, out var me) is { } no) return no;
+            var args = new System.Text.Json.Nodes.JsonObject { ["find"] = b.Find, ["replace"] = b.Replace, ["before"] = b.Before, ["after"] = b.After };
+            if (QuotedChange.From(args, out var why) is not { } change) return Results.Json(new { error = why }, statusCode: 400);
+            try { return await Task.FromResult(Results.Ok(new { number = agents.SuggestAsPerson(id, me, change) })); }
+            catch (CanvasRefusedException e) { return Results.Json(new { error = e.Message }, statusCode: e.Status); }
+        });
         api.MapPost("/canvases/{id:long}/suggestions/{number:int}/accept", async (long id, int number, HttpContext ctx, Db db, DocumentAgents agents) =>
             Refused(ctx, db, id, out var me) ?? await Run(() => agents.Accept(id, number, me)));
         api.MapPost("/canvases/{id:long}/suggestions/{number:int}/reject", async (long id, int number, HttpContext ctx, Db db, DocumentAgents agents) =>
