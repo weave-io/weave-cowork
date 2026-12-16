@@ -1,6 +1,6 @@
 # Memory: what agents carry from one thread to the next
 
-**Status:** building (slice 1 and the harnesses' own memory off built) · **Contexts:** Agents, Runners, Projects, Conversation, Identity · **Updated:** 2026-12-16
+**Status:** building (slices 1 and 2, and the harnesses' own memory off, built) · **Contexts:** Agents, Runners, Projects, Conversation, Identity · **Updated:** 2026-12-16
 
 **In one line:** agents remember short lessons and people's preferences as they work, in layers (yours, the agent's,
 the project's, a private channel's, the company's), and every harness session starts with the layers that apply to it.
@@ -227,3 +227,10 @@ None of these is settled until the user agrees.
 - 2026-12-16 · building · decision 8 built: the harnesses' own memory off in sandboxes (Claude Code's auto memory; OpenCode's
   home memory, already off in its releases and pinned off); an own image's harness keeps whatever it keeps on the thread's
   volume; personal agents' boundaries say their harness may keep a memory of its own, outside CoWork.
+- 2026-12-16 · building · slice 2 built: your own memory and direct messages. What someone tells an agent goes to their own memory
+  (`for: project` for a rule for everyone); everything learned in a direct message (side conversations included) goes to that person's,
+  with its sources, waiting for them by default (Ask me first; Keep with Undo; Never). Texts live in `memory_texts`, outside the event store;
+  Forget deletes them (secure delete) and can't be undone. Who can talk to it decides every layer: a person's memories load whole only in their
+  direct message, else only those marked fine in shared threads, in work they gave, where everyone may see the sources. Memory › Yours, the
+  private cards in a thread, Export mine, Forget everything about me, and forgetting a person who leaves. Memory tool calls are kept out of the
+  thread's rows and the audit. A team agent's direct message in a project starts with that project's memory (its one person sees it).

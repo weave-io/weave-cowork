@@ -1,6 +1,7 @@
 // Agreed with the user on 16 December 2026: proposal B of mockups/cowork/memory.html ("Layered: yours, the project's, the
 // company's"), with all its recommendations, and the words memory, told, learned and off the record (ideas/memory/README.md).
-// Privacy is the cornerstone (the user, 16 December 2026). Slice 1 (project and agent memory) and the harnesses' own memory off (decision 7) are built and applied; the rest is not. A diff changes nothing until it is applied: apply it
+// Privacy is the cornerstone (the user, 16 December 2026). Slices 1 (project and agent memory) and 2 (your own memory and direct messages), and
+// the harnesses' own memory off (decision 7), are built and applied; the rest is not. A diff changes nothing until it is applied: apply it
 // part by part in the pull requests that build it. Its board is docs/architecture/event-model/memory.html.
 // Event names below are proposed.
 
@@ -33,22 +34,12 @@ diff memory 'Memory: what agents carry from one thread to the next' {
     // the harnesses' own memory off is applied (cowork.runners.adapter.harnessMemoryOff, contexts/runners.c4).
     // slice 1 (project and agent memory) is applied: Memory with Remember, Edit/forget/undo, Memory layers, Days of use and What a harness
     // session starts with (contexts/agents.c4), cowork_remember and cowork_forget, the memory screens, and Memory in the first prompt.
+    // slice 2 (your own memory and direct messages) is applied: People's memory texts, Who can talk to it, Forget a person's memory, and the
+    // person side of Remember and Edit/forget/undo.
     extend cowork.agents.memory {
-      personalTexts = store "People's memory texts" {
-        #proposed
-        description "a person's memories' text, outside the event store (or encrypted with a key per person), so forgetting and leaving delete it; the events keep only ids"
-      }
-      whoCanTalk = part 'Who can talk to it' {
-        #proposed #projection
-        description "view: per thread and agent, the people whose posts can reach its harness session, directly or through another agent in the thread: the channel's members whose replies the task takes (its grant: anyone in the project, or only its owner), or a direct message's fixed members"
-      }
       promote = part 'Suggest for Lumen Labs' {
         #proposed #automation
         description 'automation: whenever the same lesson is saved in two projects (word overlap, as Fleet), MemorySuggested in memory-server for the admins; making it Lumen Labs’ replaces both'
-      }
-      forgetPerson = part "Forget a person's memory" {
-        #proposed #automation
-        description "automation: whenever a person leaves (PersonRemoved), forget all their memories and their direct messages' memories, deleting the texts"
       }
     }
 
@@ -66,23 +57,15 @@ diff memory 'Memory: what agents carry from one thread to the next' {
       }
     }
 
-    // still to build: the layers of a person, a private channel or group message and Lumen Labs (Remember decides them from where it was
-    // learned), MemorySuggested, Keep and Move, the knobs, and the memory routes for them (/api/me/memory, PUT /api/memory/settings)
+    // still to build: the layers of a private channel or group message and Lumen Labs (Remember decides them from where it was learned),
+    // Move, the knobs, and the memory routes for them
     cowork.web.conversationScreens -> cowork.conversation.threads.offTheRecord 'Off the record'
     cowork.conversation.threads.offTheRecord -> cowork.events 'ThreadOffTheRecord, ThreadOnTheRecord'
     cowork.tools.recallTool -> cowork.agents.memory.startsWith 'allowed here?'
-    cowork.agents.memory.remember -> cowork.events 'MemorySuggested'
-    cowork.agents.memory.remember -> cowork.agents.memory.personalTexts "a person's memory's text"
-    cowork.agents.memory.change -> cowork.events 'MemoryKept, MemoryMoved'
-    cowork.agents.memory.change -> cowork.agents.memory.personalTexts 'Forget deletes the text'
+    cowork.agents.memory.change -> cowork.events 'MemoryMoved'
     cowork.events.inlineProjections -> cowork.agents.memory.layers 'ThreadOffTheRecord'
-    cowork.events.inlineProjections -> cowork.agents.memory.whoCanTalk 'channel members, AgentGrantsChanged, TaskAccepted, direct messages'
-    cowork.agents.memory.startsWith -> cowork.agents.memory.whoCanTalk 'who could ask the agent what it was told'
     cowork.agents.memory.promote -> cowork.agents.memory.layers 'reads'
     cowork.agents.memory.promote -> cowork.agents.memory.remember 'MemorySuggested for Lumen Labs'
-    cowork.agents.memory.forgetPerson -> cowork.agents.memory.change 'Forget all, as CoWork'
-    cowork.identity.people -> cowork.events 'PersonRemoved'
-    cowork.events.inlineProjections -> cowork.agents.memory.forgetPerson 'PersonRemoved'
   }
 
   views {

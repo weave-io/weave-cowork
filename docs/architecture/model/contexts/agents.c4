@@ -63,18 +63,29 @@ model {
         }
       }
       memory = part 'Memory' {
-        description "what agents carry from one thread to the next, in layers: a project's and an agent's own so far; its events in memory-{layer}-{id} (Memory/, ideas/memory; slice 1 of diff memory)"
+        description "what agents carry from one thread to the next, in layers: a project's, an agent's own and a person's own so far; its events in memory-{layer}-{id} (Memory/, ideas/memory; slices 1 and 2 of diff memory)"
         remember = part 'Remember' {
           #command
-          description "MemoryCommands.Remember(): from cowork_remember (an agent in an open turn) or a person on the memory page. An agent's lesson goes to the project only when it was learned in a channel everyone in the project may see; a private channel, a group or a direct message is refused for now. Refuses over 400 characters, a full layer (project 40, agent 15) unless it replaces one, text that looks like a secret. MemorySaved (with a card post in the thread), MemoryReplaced for one it takes the place of or a lesson learned again"
+          description "MemoryCommands.Remember(), WhereToKeep(): from cowork_remember (an agent in an open turn) or a person on the memory page. A lesson goes to the project only when it was learned in a channel everyone in the project may see; what the person the turn is for told it, and anything learned in their direct message (side conversations included), to that person's own memory, with its sources (the channels it was learned from). A lesson about a person waits for them (MemorySuggested) unless they said keep, or is refused if they said never. A private channel's or a group message's is refused for now. Refuses over 400 characters, a full layer (project 40, agent 15, person 30) unless it replaces one, text that looks like a secret. MemorySaved (a project's with a card post in the thread; a person's with no card and no text), MemoryReplaced for one it takes the place of or a lesson learned again"
         }
         change = part 'Edit, forget, undo' {
           #command
-          description "MemoryCommands.Edit, Forget, Undo, Restore: anyone in the project for its memory, whoever answers for an agent for its own. MemoryEdited, MemoryForgotten, MemoryRestored (and MemoryReplaced again when a memory that replaced one comes back)"
+          description "MemoryCommands.Edit, Forget, Undo, Restore, Keep, MarkShared, ForgetEverything, SetLearn: anyone in the project for its memory, whoever answers for an agent for its own, only the person for theirs. A person's Forget deletes the text (secure delete) and can't be undone. MemoryEdited, MemoryForgotten, MemoryRestored (and MemoryReplaced again when a memory that replaced one comes back), MemoryKept, MemoryMarkedShared, MemoryUnmarkedShared, MemorySettingsChanged"
         }
         layers = part 'Memory layers' {
           #projection
-          description "MemoryProjection.cs (memories): each layer's memories, told or learned, how whoever saved it knows, uses; the card in the thread follows its memory. Read through MemoryApi, which shows a layer only to who may see it"
+          description "MemoryProjection.cs (memories, memory_sources, memory_settings): each layer's memories, told or learned, how whoever saved it knows, uses; a project memory's card in the thread follows it; a person's memory reads its text from People's memory texts and marks fine in shared threads. Read through MemoryApi, which shows a layer only to who may see it: a person's only to them, 404 to anyone else"
+        }
+        personalTexts = store "People's memory texts" {
+          description "memory_texts: a person's memories' text and how, outside the event store, written by Remember and Edit in the same transaction as their events and deleted by Forget; the events keep ids only. Not a projection: a rebuild keeps it"
+        }
+        whoCanTalk = part 'Who can talk to it' {
+          #projection
+          description "WhoCanTalk.cs: per thread and agent, the people whose posts can reach its harness session, directly or through another agent in the thread: the channel's people whose replies the agents' tasks take (their grants: the project's people, or only the owner), or a direct message's fixed members. Read from people, channel and project members and work grants when a harness session starts; nothing stored"
+        }
+        forgetPerson = part "Forget a person's memory" {
+          #automation
+          description "ForgetPeopleWhoLeft.cs: whenever a person leaves (PersonRemoved), and at start, forgets every memory of theirs (their direct messages' included) as CoWork and deletes the texts. Its to-do: people who left with a memory or text left"
         }
         daysOfUse = part 'Days of use' {
           #projection
@@ -82,7 +93,7 @@ model {
         }
         startsWith = part 'What a harness session starts with' {
           #projection
-          description "StartsWith.cs: for one agent in one thread, its project's memory (only where everyone who may see the channel may see the project) and its own; told before learned, then most used, within 2,000 tokens; expired ones left out. Chosen at its first turn in the thread and frozen: MemoryLoaded records the ids, never the text"
+          description "StartsWith.cs: for one agent in one thread, every layer everyone who can talk to it may see: its project's memory, its own, and of whoever gave the work, all of theirs only where they alone can talk to it for good (their direct message), else only those they marked fine in shared threads whose sources everyone there may see. Told before learned, then most used, within 2,000 tokens (shared layers first); expired ones left out. Chosen at its first turn in the thread and frozen: MemoryLoaded records the ids, never the text, the shared layers' in the thread's stream and a person's in theirs"
         }
       }
       grantsView = part 'Who it takes work from' {
@@ -93,22 +104,30 @@ model {
   }
 
   cowork.web.memoryScreens -[contract]-> cowork.agents.memory 'memories' {
-    technology 'HTTP GET /api/memory (the layers the caller may see), GET /api/memory/{layer}/{ownerId}, POST /api/memory, PUT and DELETE /api/memory/{id}, POST /api/memory/{id}/undo|restore, GET /api/threads/{id}/memory (what each agent started with); memory-changed on the app hub, only to who may see the layer'
-    description "A layer someone may not see answers 404, never 403: whether it exists is not theirs to know."
+    technology 'HTTP GET /api/memory (the layers the caller may see, theirs first), GET /api/memory/{layer}/{ownerId}, POST /api/memory, PUT and DELETE /api/memory/{id}, POST /api/memory/{id}/undo|restore|keep, PUT /api/memory/{id}/shared, PUT /api/memory/settings, GET /api/me/memory/export, DELETE /api/me/memory, GET /api/threads/{id}/memory (what each agent started with; yours only to you), GET /api/threads/{id}/memory/yours (your saves there); memory-changed on the app hub, only to who may see the layer'
+    description "A layer someone may not see answers 404, never 403: whether it exists is not theirs to know. A person's own memory: only them, admins included."
   }
   cowork.web.memoryScreens -> cowork.agents.memory.remember 'Remember, as a person'
   cowork.web.memoryScreens -> cowork.agents.memory.change 'Edit, forget, undo, bring back'
   cowork.tools.rememberTool -> cowork.agents.memory.remember 'Remember, as the agent, where this turn is'
   cowork.tools.rememberTool -> cowork.agents.memory.change 'Forget'
-  cowork.agents.memory.remember -> cowork.events 'MemorySaved, MemoryReplaced'
+  cowork.agents.memory.remember -> cowork.events 'MemorySaved, MemorySuggested, MemoryReplaced'
   cowork.agents.memory.remember -> cowork.identity.access.seesChannel 'does everyone in the project see where it was learned?'
-  cowork.agents.memory.change -> cowork.events 'MemoryEdited, MemoryForgotten, MemoryRestored, MemoryReplaced'
+  cowork.agents.memory.remember -> cowork.agents.memory.personalTexts "a person's memory's text"
+  cowork.agents.memory.change -> cowork.events 'MemoryEdited, MemoryForgotten, MemoryRestored, MemoryReplaced, MemoryKept, MemoryMarkedShared, MemorySettingsChanged'
+  cowork.agents.memory.change -> cowork.agents.memory.personalTexts 'Forget deletes the text'
   cowork.events.inlineProjections -> cowork.agents.memory.layers 'Memory events'
   cowork.events.inlineProjections -> cowork.agents.memory.daysOfUse 'TaskAccepted'
+  cowork.agents.memory.layers -> cowork.agents.memory.personalTexts "a person's memory's text"
   cowork.agents.memory.layers -> cowork.identity.access 'what the caller may see'
   cowork.agents.memory.startsWith -> cowork.agents.memory.layers 'the layers that apply'
   cowork.agents.memory.startsWith -> cowork.agents.memory.daysOfUse 'expired?'
-  cowork.agents.memory.startsWith -> cowork.identity.access.seesChannel 'does everyone who sees the channel see the project?'
+  cowork.agents.memory.startsWith -> cowork.agents.memory.whoCanTalk 'who could ask the agent what it was told'
+  cowork.agents.memory.whoCanTalk -> cowork.identity.access.seesChannel 'who sees the channel'
+  cowork.agents.memory.whoCanTalk -> cowork.agents.grantsView 'whose replies each task takes'
+  cowork.identity.people -> cowork.events 'PersonRemoved'
+  cowork.events.inlineProjections -> cowork.agents.memory.forgetPerson 'PersonRemoved'
+  cowork.agents.memory.forgetPerson -> cowork.agents.memory.change 'Forget everything, as CoWork'
   cowork.runners.delivery.sendPrompt -> cowork.agents.memory.startsWith "the agent's first turn in the thread: what does it start with?"
   cowork.runners.delivery.sendPrompt -> cowork.events 'MemoryLoaded (ids only)'
   cowork.runners.runner.serverLink -> cowork.runners.adapter.memoryPrompt 'Deliver, with Memory'
