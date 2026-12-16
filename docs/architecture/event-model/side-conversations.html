@@ -61,9 +61,9 @@
 <main>
 
 <header style="display:grid;gap:10px">
-  <span class="eyebrow">Event model · agreed 16 December 2026 (every recommendation) · slices 1 to 5 built 16 December 2026</span>
+  <span class="eyebrow">Event model · agreed 16 December 2026 (every recommendation) · built 16 December 2026 (slices 1 to 5)</span>
   <h1>Side conversations: talk privately with an agent about a thread</h1>
-  <p class="lede">Alex presses Talk privately on fixer’s message in Rosa’s thread and picks researcher; researcher gets the work in a new harness session, told which thread and post it’s about; it reads the thread because Alex can; Alex sees it in a tab beside the thread that only Alex sees; three replies later it’s told 3 are new; it drafts a reply, which Alex sends as Alex; Rosa sees Alex’s post and nothing else. Time runs left to right. The same change in the architecture model is <code>proposals/side-conversations.c4</code> (<code>sideConversations</code>); the idea is <code>ideas/side-conversations/</code>, the prototype <code>mockups/cowork/side-conversations.html</code> and the build brief <code>docs/build/side-conversations.md</code>.</p>
+  <p class="lede">Alex presses Talk privately on fixer’s message in Rosa’s thread and picks researcher; researcher gets the work in a new harness session, told which thread and post it’s about; it reads the thread because Alex can; Alex sees it in a tab beside the thread that only Alex sees; three replies later it’s told 3 are new; it drafts a reply, which Alex sends as Alex; Rosa sees Alex’s post and nothing else. Time runs left to right. The planned change <code>sideConversations</code> is applied and its file removed: its parts are in <code>contexts/conversation.c4</code> and <code>cowork.c4</code>, and its flows (<code>talkPrivatelyFlow</code>, <code>readsBecauseYouCan</code>, <code>besideTheThread</code>, <code>newSinceItRead</code>, <code>draftReplyFlow</code>) and <code>sideConversationParts</code> in <code>views.c4</code>; the idea is <code>ideas/side-conversations/</code>, the prototype <code>mockups/cowork/side-conversations.html</code> and the build brief <code>docs/build/side-conversations.md</code>.</p>
 </header>
 
 <section>
@@ -100,7 +100,7 @@
   <ul>
     <li><b>Inline is an optimisation.</b> Talk privately opens the direct message in an append of its own when there’s none (as <code>POST /direct</code> does), then posts in it inside <code>Post()</code>’s append, with the mention policy, so Alex’s message is on screen within 100 ms and researcher visibly working within 1 s. <i>Side conversations by person and thread</i> and <i>Draft replies</i> are inline projections, so the tab and the draft card appear with the commit.</li>
     <li><b>Who sees what.</b> Only the person who started a side conversation sees it, beside the thread or under Direct messages. Nobody in the thread knows. As for any direct message, a personal agent’s owner can read its threads, because they run on the owner’s machine. <code>ThreadReadByAgent</code> and <code>ReplyDrafted</code> are never in the read thread’s stream, so nothing about them reaches the thread’s live updates.</li>
-    <li><b>Stored names stay.</b> <code>MessagePosted</code> only gains an optional <code>about</code>; existing direct messages have none and are not side conversations. Routes and the new events’ fields are proposed; each slice settles its own.</li>
+    <li><b>Stored names stay.</b> <code>MessagePosted</code> only gains an optional <code>about</code>; existing direct messages have none and are not side conversations. The routes and the new events’ fields are as each slice built them.</li>
   </ul>
 </section>
 

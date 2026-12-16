@@ -5,9 +5,8 @@ every recommendation, and said to build ("let's build this").
 
 - **Prototype:** [mockups/cowork/side-conversations.html](../../mockups/cowork/side-conversations.html), with "Beside
   the thread" and "This thread, because you can" chosen. Build what it shows, and nothing more.
-- **Planned change:** `sideConversations` in
-  [docs/architecture/model/proposals/side-conversations.c4](../architecture/model/proposals/side-conversations.c4).
-  Each slice applies its part.
+- **Planned change:** `sideConversations`, applied slice by slice and removed when the last part was built; its flows are
+  in [docs/architecture/model/views.c4](../architecture/model/views.c4).
 - **Event-model board:**
   [docs/architecture/event-model/side-conversations.html](../architecture/event-model/side-conversations.html).
 
@@ -86,3 +85,27 @@ Each is one logical piece, in its own Fleet session, with its tests, CI green, a
 
 Slices 2, 3 and 5 run side by side once slice 1 is merged; 4 follows 3. A new question during a slice goes back to the
 user; anything extra is asked about, not added.
+
+## Built
+
+Every slice is built and merged (16 December 2026), and the planned change is applied:
+
+- #230: the idea and this brief.
+- #232: the planned change and the board (slice 0).
+- #240: slice 1, Talk privately starts a side conversation.
+- #245: slice 2, it reads the thread because you can.
+- #244: slice 3, beside the thread.
+- #255: slice 4, new since it last read.
+- #248: slice 5, a draft reply.
+
+Choices made while building, within what the user agreed:
+
+- **Every draft is kept** (slice 5), newest last, each a card under the agent's reply in its turn; a new draft never
+  replaces an earlier one.
+- **A draft only replaces an empty box or an untouched earlier draft** (slice 5): "Put it in my reply box" never
+  overwrites what the person typed, which stays under the draft.
+- **"Sent" is page state only** (slice 5): nothing is stored when a draft is sent. The post is an ordinary post by the
+  person, and the draft card's "In your reply box · sent" lasts only as long as the page; after a reload the card offers
+  the button again.
+- **Cite chips sit in the text** (slice 3), where the agent wrote `[post 221]`, not in a row under the answer as the
+  prototype showed: agents use a cite as a word in a sentence ("[post 3] identifies that …").

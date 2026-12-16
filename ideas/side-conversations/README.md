@@ -1,9 +1,11 @@
 # Side conversations: talk privately with an agent about a thread
 
-**Status:** agreed · **Contexts:** Conversation, Agents, Runners · **Updated:** 2026-12-16
+**Status:** built · **Contexts:** Conversation, Agents, Runners · **Updated:** 2026-12-16
 
-**Agreed on 16 December 2026** with every recommendation below; being built from
-[the build brief](../../docs/build/side-conversations.md).
+**Agreed on 16 December 2026** with every recommendation below, and **built** the same day from
+[the build brief](../../docs/build/side-conversations.md): #240 (Talk privately), #245 (it reads the thread because you
+can), #244 (beside the thread), #255 (new since it last read) and #248 (a draft reply). The board is
+[side-conversations.html](../../docs/architecture/event-model/side-conversations.html).
 
 **In one line:** from any post or thread, talk privately with an agent about it. The agent reads the thread when it
 needs to and can write you a draft reply, and nobody in the thread sees any of it.
@@ -140,3 +142,6 @@ The user took every recommendation (marked below).
 
 - 2026-12-16 · prototype · written down from the user's question; prototype and unknowns put to the user.
 - 2026-12-16 · agreed · the user took every recommendation and said to build it; words settled; build brief written.
+- 2026-12-16 · built · all five slices: #240 (Talk privately), #245 (it reads the thread because you can), #244 (beside
+  the thread, cites as chips in the text), #255 (new since it last read) and #248 (a draft reply); the planned change is
+  applied and removed.
