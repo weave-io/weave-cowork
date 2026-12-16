@@ -2,7 +2,8 @@ namespace CoWork.Server;
 
 /// <summary>
 /// Conversation's commands Open thread and Add to thread (tasks-from-mentions), which a task sends when it's accepted: two facts in the thread's
-/// stream, ThreadStarted (the post now has a thread) and AgentJoinedThread (the agent takes part). Each records its fact only once.
+/// stream, ThreadStarted (the post now has a thread) and AgentJoinedThread (the agent takes part); and Reopen thread, which new work for a done
+/// thread sends (a reply a task took, an edit an agent was told about): ThreadReopened. Each records its fact only once.
 /// </summary>
 public static class ThreadCommands
 {
@@ -22,5 +23,14 @@ public static class ThreadCommands
             || ctx.Scalar<int>("SELECT COUNT(*) FROM thread_agents WHERE thread_id=@thread AND agent_id=@agentId", new { thread, agentId }) > 0) return;
         batch.Add(new NewEvent($"thread-{thread}", "AgentJoinedThread", new { agentId, ownerId }, null, behalf, CausedByIndex: causedByIndex));
         batch.Note($"thread-{thread} has {agentId}");
+    }
+
+    /// <summary>Reopen thread: ThreadReopened, when the thread is done, by <paramref name="by"/> (whoever's reply or edit reopened it). Only this
+    /// reopens a thread: the projections no longer reopen it on a reply (see <see cref="LogEras"/> for replies stored before).</summary>
+    public static void ReopenThread(IDecisionContext ctx, Batch batch, long thread, long? by, int? causedByIndex = null)
+    {
+        if (batch.Knows($"thread-{thread} reopened") || ctx.Scalar<long?>("SELECT resolved_post FROM threads WHERE root_id=@thread", new { thread }) is null) return;
+        batch.Add(new NewEvent($"thread-{thread}", "ThreadReopened", new { threadId = thread }, by, CausedByIndex: causedByIndex));
+        batch.Note($"thread-{thread} reopened");
     }
 }

@@ -42,7 +42,11 @@ public static class Signals
             var meta = ctx.Scalar<string?>("SELECT meta FROM posts WHERE id=@outcome", new { outcome });
             var signal = meta is null ? null : JsonNode.Parse(meta)?["signal"];
             if ((long?)signal?["by"] == me && (long?)signal?["postId"] == post.Id)
-                return ([new NewEvent($"thread-{t}", "ThreadReopened", new { threadId = t }, me)], null);
+            {
+                var batch = new Batch();
+                ThreadCommands.ReopenThread(ctx, batch, t, me);
+                return (batch.Events, null);
+            }
             return none;
         }
         if (emoji == Stop && added && answers)

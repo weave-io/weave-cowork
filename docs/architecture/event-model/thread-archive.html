@@ -61,7 +61,7 @@
 <main>
 
 <header style="display:grid;gap:10px">
-  <span class="eyebrow">Event model · agreed 16 December 2026 (proposal B and all its recommendations), not built</span>
+  <span class="eyebrow">Event model · agreed 16 December 2026 (proposal B and all its recommendations), being built (docs/build/thread-archive.md)</span>
   <h1>A thread’s end: done, then archived</h1>
   <p class="lede">fixer resolves Rosa’s thread and its sandbox stops at once; Rosa archives the thread; CoWork archives Sam’s quiet thread with a personal agent; what they held on pool-01 and on Sam’s machine is freed; a month later the archived thread is still found; Sam continues it in a new thread. Time runs left to right. The same change in the architecture model is <code>proposals/thread-archive.c4</code> (<code>threadArchive</code>); the idea is <code>ideas/thread-lifecycle/</code> and the prototype <code>mockups/cowork/thread-lifecycle.html</code>.</p>
 </header>
@@ -92,7 +92,7 @@
   </ul>
   <h3>Tensions</h3>
   <ul>
-    <li><b>Reopened in a projection, resolved here.</b> Today a reply to a done thread opens it again inside the projections for <code>MessageDelivered</code> and <code>TaskTookReply</code> (<code>Sandboxes.cs</code>, <code>TaskStates.cs</code>), with no event. <b>Take reply</b> records <code>ThreadReopened</code> instead, so the thread’s stream says when it was reopened and by whose reply, and <i>Threads to archive</i> can read it.</li>
+    <li><b>Reopened in a projection: resolved, built 16 December 2026.</b> A reply to a done thread opened it again inside the projections for <code>MessageDelivered</code> and <code>TaskTookReply</code> (<code>Sandboxes.cs</code>, <code>TaskStates.cs</code>), with no event. <b>Take reply</b> (and an edit an agent is told about) now sends Conversation’s <b>Reopen thread</b>, which records <code>ThreadReopened</code> caused by the reply, so the thread’s stream says when it was reopened and by whose reply, and <i>Threads to archive</i> can read it. Only <code>ThreadReopened</code> reopens a thread; replies stored before keep the old rule in the projections, up to the position <code>log_eras</code> recorded when the server upgraded.</li>
     <li><b>The timers decide in Conversation, about Sandboxing’s and Runners’ resources.</b> That’s on purpose: archiving is Conversation’s fact; Sandboxing and Runners only react to <code>ThreadArchived</code>.</li>
   </ul>
   <h3>Notes</h3>
@@ -122,7 +122,7 @@
     ['x0', 'ext', 0, row.top, 'fixer · its harness', 'cowork_resolve_thread: Refunds go out once…'],
     ['c0', 'command', 0, row.mid, 'Resolve thread', 'thread 212, an outcome'],
     ['e0', 'event', 0, row.c1, 'ThreadResolved', 'thread-212 · by fixer'],
-    ['h0', 'hot', 0, row.c2 + 4, 'A reply reopened it inside a projection: now Take reply records ThreadReopened', '', W, 80],
+    ['h0', 'hot', 0, row.c2 + 4, 'Resolved (built 16 Dec): a reply reopened it inside a projection; Take reply now records ThreadReopened', '', W, 80],
     ['v1', 'view', 1, row.mid, 'Done threads with a running sandbox', 'thread 212: sb-212 on pool-01'],
     ['a1', 'auto', 1, row.top, 'Stop a done thread’s sandbox', 'at once, not after 15 idle minutes'],
     ['c2', 'command', 2, row.mid, 'Suspend sandbox', 'sb-212, reason done'],
