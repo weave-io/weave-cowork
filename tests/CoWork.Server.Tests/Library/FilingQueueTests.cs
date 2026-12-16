@@ -63,7 +63,7 @@ public class FilingQueueTests
 
         var (queue, _) = await librarian.Call("cowork_filing_queue", new { });
 
-        Assert.EndsWith($"- {w.FactsOf(card)[0]} [Pricing and packaging] (holds from 2026-06-14): Team plan is €10 a seat a month. (from “Packaging for launch: Team goes to €12 a seat a month from 1 February.”, {card})", queue);
+        Assert.EndsWith($"- {w.FactsOf(card)[0]} [Pricing and packaging] (holds from 2026-06-14): Team plan is €10 a seat a month. (from “Packaging for launch: Team goes to €12 a seat a month from 1 February.”, {card})\n{Mcp.MentionHow}", queue);
     }
 
     [Fact]

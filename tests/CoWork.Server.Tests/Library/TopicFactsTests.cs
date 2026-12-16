@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CoWork.Server.Tests.Library;
@@ -71,7 +72,7 @@ public class TopicFactsTests
 
         Assert.Matches($"^Pricing and packaging in Checkout app's library: 1 fact in force, newest first\\. Cite the posts you quote as \\[post <id>\\]\\.\n"
             + $"- {twelve} \\(holds from 2027-02-01\\): Team plan is €12 a seat a month\\. Decided \\d+ \\w+ \\d{{4}} in “Price change” \\(thread {writer.Thread} in #checkout-app\\); card card-[0-9a-f]{{10}}, drafted by writer, confirmed\\.\n"
-            + $"  - it replaced {old} \\(holds from 2026-06-14\\): Team plan is €10 a seat a month\\. Decided \\d+ \\w+ \\d{{4}} in “Packaging for launch[^”]*” \\(thread \\d+ in #checkout-app\\); card card-[0-9a-f]{{10}}, filed by researcher; replaced on \\d+ \\w+ \\d{{4}}\\.$", text);
+            + $"  - it replaced {old} \\(holds from 2026-06-14\\): Team plan is €10 a seat a month\\. Decided \\d+ \\w+ \\d{{4}} in “Packaging for launch[^”]*” \\(thread \\d+ in #checkout-app\\); card card-[0-9a-f]{{10}}, filed by researcher; replaced on \\d+ \\w+ \\d{{4}}\\.\n" + Regex.Escape(Mcp.MentionHow) + "$", text);
     }
 
     [Fact]

@@ -161,6 +161,7 @@ public static class FilingTools
             foreach (var (f, k) in inForce)
                 sb.Line($"- {f.Id} [{string.Join(", ", k.Topics)}]{(f.HoldsFrom is null ? "" : $" (holds from {f.HoldsFrom})")}: {f.Text} (from “{k.Source.Title}”, {k.Id})");
         }
+        sb.Line(Mcp.MentionHow);
         return (sb.ToString().TrimEnd(), false, new { projectId = p, waiting = waiting.Count, sources = waiting.Select(q => q.CardId ?? q.Source).ToArray() });
     }
 
@@ -311,6 +312,7 @@ public static class FilingTools
                 foreach (var f in t.Earlier) Fact(c, sb, f, "- ", "");
             }
         }
+        sb.Line(Mcp.MentionHow);
         return (sb.ToString().TrimEnd(), false, new { topic, found = found.Sum(t => t.InForce.Count), projects = found.Select(t => t.ProjectId).ToArray() });
     }
 
