@@ -232,3 +232,9 @@ describe('a frame kind', () => {
     expect(kind().view(planTab(), IN_THE_THREAD)).toBeNull()
   })
 })
+
+describe('a Word file (writing together, decision 7)', () => {
+  it('is drawn by the Word viewer, read only, from its address', () => {
+    expect([viewerFor('word').chip, viewerFor('word').source]).toEqual(['docx', 'url'])
+  })
+})

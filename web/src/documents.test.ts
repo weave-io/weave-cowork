@@ -201,10 +201,3 @@ describe('a document from a service', () => {
     expect(sourceWords({ kind: 'page', service: 'wiki', serviceName: 'Wiki', id: 'refund-policy', readOnly: true })).toBe('Wiki · refund-policy · read only here')
   })
 })
-
-describe('a Word file (decision 7)', () => {
-  it('is drawn by the Word viewer, read only', async () => {
-    const { viewerFor } = await import('./canvas')
-    expect([viewerFor('word').chip, viewerFor('word').source]).toEqual(['docx', 'url'])
-  })
-})
