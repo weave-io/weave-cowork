@@ -37,7 +37,6 @@ import EditAgent from '../components/modals/EditAgent.vue'
 import ActivityView from './ActivityView.vue'
 import ForumView from '../components/threads/ForumView.vue'
 import NewMessage from '../components/modals/NewMessage.vue'
-import TalkPrivately from '../components/modals/TalkPrivately.vue'
 import StatusDialog from '../components/modals/StatusDialog.vue'
 import LaterView from './LaterView.vue'
 import MemoryView from './MemoryView.vue'
@@ -282,7 +281,6 @@ async function send(text: string, fileIds: string[] = []) {
       </template>
 
       <NewMessage v-if="store.modal?.name === 'new-message'" />
-      <TalkPrivately v-if="store.modal?.name === 'talk-privately'" v-bind="store.modal.props" />
       <StatusDialog v-if="store.modal?.name === 'status'" />
       <AppDialog v-if="store.modal?.name === 'create-channel'" title="Create a channel" @close="closeModal"><CreateChannel /></AppDialog>
       <ChannelSettings v-if="store.modal?.name === 'channel-settings'" :channel-id="store.modal.props.id" />

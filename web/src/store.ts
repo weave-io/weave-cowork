@@ -14,6 +14,7 @@ import { toast } from './toast'
 import { canvasArrived, loadCanvasKinds, loadCanvasServices, type CanvasUpdate } from './canvases'
 import { workspaceTouched } from './workspace-canvases'
 import { clearOutgoing, settle, whenSent } from './sending'
+import { loadSideFeed, side } from './sideState'
 import type { PrivateLine } from './refusals'
 import type { AutomationAuthor } from './automations'
 
@@ -70,7 +71,7 @@ export const store = reactive({
 })
 
 // a message the server has confirmed goes into the conversation at once (its live copy may come before or after: it lands once)
-whenSent(p => applyEvent(store.feed, 'post-created', p))
+whenSent(p => { applyEvent(store.feed, 'post-created', p); if (side.feed) applyEvent(side.feed, 'post-created', p) })
 
 export const foldThreads = (channelId: number) => { store.folded = toggleFolded(store.folded, channelId) }
 
@@ -237,6 +238,7 @@ async function reloadFeed() {
   store.position = (await loadBootstrap()).position ?? store.position
   store.feed.channelId = null; store.feed.thread = null
   if (id != null && store.channels.some(c => c.id === id)) { await openChannel(id); await openThread(tid) }
+  if (side.feed?.thread && side.feed.channelId != null) await loadSideFeed(side.feed.thread.rootId, side.feed.channelId).catch(() => {})
 }
 
 let hub: signalR.HubConnection | null = null
@@ -254,6 +256,7 @@ function applyLive(evt: string, p: any) {
   if (typeof p?.at === 'number' && p.at > store.position) store.position = p.at
   if (evt === 'post-created') settle(p)          // one of this browser's outgoing messages, now the server's post
   applyEvent(store.feed, evt, p)
+  if (side.feed) applyEvent(side.feed, evt, p)      // the side conversation beside the thread (a thread in a direct message) is live too
   if (evt === 'thread-updated') threadChanged(p)
   // an artifact's card: a new version reaches whoever shows it
   if ((evt === 'post-created' || evt === 'post-updated') && p?.kind === 'artifact') artifactPostArrived(p as Post)
@@ -272,6 +275,7 @@ export async function catchUp() {
       if (m.name === 'canvas-updated') { canvasArrived(m.payload as CanvasUpdate, store.meId); continue }      // never new any more: nothing opens by itself
       if (m.name === 'post-created' || m.name === 'post-upsert') settle(m.payload)
       applyEvent(store.feed, m.name, m.payload)
+      if (side.feed) applyEvent(side.feed, m.name, m.payload)
     }
     if (r.messages.some((m: any) => m.name === 'thread-updated')) scheduleThreadList()
     if (r.head > store.position) store.position = r.head

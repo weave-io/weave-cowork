@@ -27,6 +27,9 @@ import OpenDocument from '../canvas/document/OpenDocument.vue'
 import { documentDialog } from '../../documents'
 import { ResizeHandle } from '@/components/ui/resize-handle'
 import { CANVAS, useElementWidth, usePanelWidth } from '../../panels'
+import SideTabs from './SideTabs.vue'
+import SideConversationPane from './SideConversationPane.vue'
+import { side } from '../../sideConversations'
 
 // A thread as a full conversation in the main area (its URL is its own, so it can be shared and reloaded): one header line with the channel it
 // hangs off (a link back to the post), its title (edited in place), its status, its workspace's branch and ⋯; every reply, tool row, ask and
@@ -81,6 +84,8 @@ const memoryOpen = ref(false)
 watch(() => t.value?.rootId ?? null, () => { memoryOpen.value = false })
 
 const titleRef = ref<InstanceType<typeof ThreadTitle> | null>(null)
+// a side conversation's tab is showing instead of the thread (side conversations, slice 3)
+const sideShowing = computed(() => !!t.value && side.threadId === t.value.rootId && side.tab !== 'thread')
 const shown = computed(() => t.value ? threadCanvases(t.value.replies) : [])
 // "3 canvases": every canvas the thread shows, in tabs, the first one in front
 function showAll() {
@@ -114,8 +119,12 @@ function showAll() {
             <MembersButton v-if="!isPhone && !open" />
           </span>
         </header>
+        <SideTabs :thread="t" />
+        <SideConversationPane v-if="sideShowing" :thread="t" :wide="!open && !isPhone" />
+        <template v-else>
         <ThreadConversation :thread="t" :wide="!open" />
         <div :class="!isPhone && !open && 'mx-auto w-full max-w-[944px]'"><ThreadEnd :thread="t"><PoolWaitHint :agents="t.agents" /><Composer :placeholder="replyPlaceholder(t.agents)" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" :automation="t.root.threadAutomation" /></template></Composer></ThreadEnd></div>
+        </template>
       </template>
       <div v-else class="grid flex-1 place-items-center"><Spinner /></div>
     </main>

@@ -17,12 +17,17 @@ import { replyPlaceholder } from './threads/session'
 import WorkspaceButton from './threads/WorkspaceButton.vue'
 import AccessChip from './threads/AccessChip.vue'
 import { canvas } from '../artifacts'
+import SideTabs from './threads/SideTabs.vue'
+import SideConversationPane from './threads/SideConversationPane.vue'
+import { side } from '../sideConversations'
 
 // A thread's quick look beside the channel (from a post's "N replies"); "Open full view" gives it the main area.
 const emit = defineEmits<{ close: [] }>()
 const router = useRouter()
 const t = computed(() => store.feed.thread)
 const titleRef = ref<InstanceType<typeof ThreadTitle> | null>(null)
+// a side conversation's tab is showing instead of the thread (side conversations, slice 3)
+const sideShowing = computed(() => !!t.value && side.threadId === t.value.rootId && side.tab !== 'thread')
 const full = () => { if (t.value && store.feed.channelId != null) router.push(threadPath(store.feed.channelId, t.value.rootId)) }
 // the canvas opens by itself for whoever started the thread: from the quick look, that means the full view, with the artifact in the canvas
 watch(() => t.value?.rootId ?? null, id => { canvas.panel = id }, { immediate: true })
@@ -51,10 +56,14 @@ async function send(text: string, fileIds: string[] = []) {
         <Button variant="toolbar-icon" size="toolbar" aria-label="Close thread" @click="emit('close')"><X :size="16" /></Button>
       </span>
     </div>
-    <ThreadConversation :thread="t" />
-    <ThreadEnd :thread="t">
-      <PoolWaitHint :agents="t.agents" />
-      <Composer :placeholder="replyPlaceholder(t.agents)" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" :automation="t.root.threadAutomation" /></template></Composer>
-    </ThreadEnd>
+    <SideTabs :thread="t" />
+    <SideConversationPane v-if="sideShowing" :thread="t" />
+    <template v-else>
+      <ThreadConversation :thread="t" />
+      <ThreadEnd :thread="t">
+        <PoolWaitHint :agents="t.agents" />
+        <Composer :placeholder="replyPlaceholder(t.agents)" :channel-id="t.root.channelId" :thread-id="t.rootId" @send="send"><template #under><SessionLines :agents="t.agents" :automation="t.root.threadAutomation" /></template></Composer>
+      </ThreadEnd>
+    </template>
   </aside>
 </template>
