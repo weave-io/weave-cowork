@@ -4,6 +4,11 @@ namespace CoWork.Server;
 /// The search index: an SQLite FTS5 table (`porter unicode61`, so "rounds" finds "rounding") of what people and agents wrote.
 /// One document per post (`MessagePosted`) and one per agent answer (`AgentReplied` segments are appended to it as they come).
 /// A deleted or redacted message leaves the index for good; a deleted channel takes its documents with it.
+/// A document canvas is one search document, found by its title and its latest named version's text (`DocumentVersionNamed`; a newer version's
+/// words replace the older's). An artifact is one, found by the title and path of its latest version that isn't redacted, worked out again from
+/// Artifacts' own tables on every `ArtifactPublished` and `ArtifactRedacted`, so a rebuild comes to the same rows; with every version redacted
+/// it leaves the index. Its files' contents aren't in the events, so they aren't searched (a document artifact's text comes through its
+/// document's named versions).
 /// Who may see a document is NOT stored here: it follows from its channel, checked in the query (<see cref="Search"/>).
 /// </summary>
 public sealed class SearchProjection : IAsyncProjection
@@ -66,6 +71,26 @@ public sealed class SearchProjection : IAsyncProjection
                 x.Execute("UPDATE search_docs SET gone=1 WHERE kind='message' AND ref_id=@post", new { post });
                 break;
             }
+            case "DocumentVersionNamed":
+            {
+                var canvas = e.Long("canvasId");
+                var title = x.Scalar<string?>("SELECT title FROM canvases WHERE id=@canvas", new { canvas }) ?? "";
+                var id = x.Scalar<long?>("SELECT id FROM search_docs WHERE kind='document' AND ref_id=@canvas", new { canvas })
+                    ?? Add(x, "document", canvas, e.Long("channelId"), e.LongOrNull("threadId"), e.ActorId, e)!.Value;
+                x.Execute("UPDATE search_docs SET author_id=@by, position=@pos, occurred_at=@at WHERE id=@id", new { id, by = e.ActorId, pos = e.Position, at = e.OccurredAt });
+                Words(x, id, title, e.Str("text") ?? "");
+                break;
+            }
+            case "ArtifactPublished":
+            {
+                var artifact = e.Long("artifactId");
+                Add(x, "artifact", artifact, e.Long("channelId"), ThreadProjection.ThreadOf(e), e.ActorId, e);
+                IndexArtifact(x, artifact, e);
+                break;
+            }
+            case "ArtifactRedacted":
+                IndexArtifact(x, e.Long("artifactId"), e);
+                break;
             case "ChannelDeleted":
             {
                 var ch = e.Long("channelId");
@@ -74,6 +99,33 @@ public sealed class SearchProjection : IAsyncProjection
                 break;
             }
         }
+    }
+
+    /// <summary>An artifact as Artifacts' tables have it now: found by its latest version that isn't redacted (its title, and its path), or not
+    /// at all when every version is.</summary>
+    private static void IndexArtifact(ProjectionContext x, long artifact, StoredEvent e)
+    {
+        var id = x.Scalar<long?>("SELECT id FROM search_docs WHERE kind='artifact' AND ref_id=@artifact", new { artifact });
+        if (id is null) return;
+        var latest = x.Query<(string Title, string Path, long By, long At)>(@"SELECT v.title, a.path, v.published_by, v.created_at
+            FROM artifacts a JOIN artifact_versions v ON v.artifact_id = a.id WHERE a.id=@artifact AND v.redacted=0 ORDER BY v.version DESC LIMIT 1", new { artifact }).ToList();
+        if (latest.Count == 0)
+        {
+            // every version redacted: found by nothing it used to say
+            x.Execute("DELETE FROM search_fts WHERE rowid=@id", new { id });
+            x.Execute("UPDATE search_docs SET gone=1, position=@pos, occurred_at=@at WHERE id=@id", new { id, pos = e.Position, at = e.OccurredAt });
+            return;
+        }
+        var v = latest[0];
+        x.Execute("UPDATE search_docs SET gone=0, author_id=@by, position=@pos, occurred_at=@at WHERE id=@id", new { id, by = v.By, pos = e.Position, at = v.At });
+        Words(x, id.Value, v.Title, v.Path);
+    }
+
+    /// <summary>What a document is found by, replacing what it was found by before.</summary>
+    private static void Words(ProjectionContext x, long id, string title, string body)
+    {
+        x.Execute("DELETE FROM search_fts WHERE rowid=@id", new { id });
+        x.Execute("INSERT INTO search_fts(rowid, title, body) VALUES (@id,@title,@body)", new { id, title, body });
     }
 
     /// <summary>A thread's title goes on its opening post's document (titles rank 4x), so the thread is found by its name.</summary>
