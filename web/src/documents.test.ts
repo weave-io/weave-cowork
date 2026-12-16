@@ -4,6 +4,7 @@ import { SharedDocument, fromBase64, toBase64 } from './documents'
 import { localAwareness, mirrorCarets, caretKey } from './components/canvas/document/awareness'
 import { doingAt, fromMarkdown, toMarkdown } from './components/canvas/document/rich'
 import { languageOfFile, lineLabel } from './components/canvas/document/code'
+import { sourceWords } from './canvas/document-source'
 
 /** A hub that keeps one merged document, as the server does, and relays each browser's change to the others at once. */
 function aHub() {
@@ -145,16 +146,13 @@ describe('a code document\'s language', () => {
 })
 
 describe('a document\'s source, in words', () => {
-  it('says the artifact and version it was opened from', async () => {
-    const { sourceWords } = await import('./canvas/document-kind')
+  it('says the artifact and version it was opened from', () => {
     expect(sourceWords({ kind: 'artifact', path: 'specs/split-payments.md', version: 1 })).toBe('from split-payments.md v1')
   })
-  it('says the artifact version it was last saved as', async () => {
-    const { sourceWords } = await import('./canvas/document-kind')
+  it('says the artifact version it was last saved as', () => {
     expect(sourceWords({ kind: 'artifact', path: 'specs/split-payments.md', version: 1 }, [{ number: 1, name: 'Ready for review', by: 2, at: 0, artifactVersion: 2 }])).toBe('split-payments.md · saved as v2')
   })
-  it('says a new one is in CoWork', async () => {
-    const { sourceWords } = await import('./canvas/document-kind')
+  it('says a new one is in CoWork', () => {
     expect(sourceWords({ kind: 'cowork' })).toBe('In CoWork')
   })
 })
@@ -190,8 +188,7 @@ describe('an agent\'s suggestion in rich text', () => {
 })
 
 describe('a document from a repository', () => {
-  it('says its repository and branch', async () => {
-    const { sourceWords } = await import('./canvas/document-kind')
+  it('says its repository and branch', () => {
     expect(sourceWords({ kind: 'repository', repository: 'lumen-labs/checkout-app', branch: 'rosa/split-payments', path: 'src/checkout/split.ts' })).toBe('checkout-app · rosa/split-payments')
   })
 })
