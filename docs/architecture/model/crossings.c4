@@ -66,6 +66,8 @@ model {
   cowork.library.filingQueue -[crossing]-> cowork.conversation.threads.threadProjection "reads channels (a source's project), threads and posts (an archived thread's title), and canvases (a document's title), as each event comes"
   cowork.library.filingQueue -[crossing]-> cowork.identity.access.seesChannel "what waits is read under Access.SeesChannel for people and channel_audience (Search.AgentSees) for the librarian"
   cowork.library.cards -[crossing]-> cowork.identity.access.seesChannel "File card and Confirm card read channel_audience: is the source, and the fact it replaces, in the holder's boundary"
+  cowork.library.filingRounds -[crossing]-> cowork.conversation.threads.threadProjection "reads channels and channel_members (an audience, and whether the holder is in a private channel) and projects (the name); Open thread is Conversation's command, called inside Start filing round"
+  cowork.library.filingRounds -[crossing]-> cowork.identity.directory "writes the library's own row in members (kind library), as an automation's, so a round's opening has an author"
 
   // Connections reading Conversation's tables
   cowork.connections.access.requestAccess -[crossing]-> cowork.conversation.threads.threadProjection "reads threads, channels, open_turns: a task's project, branch, turn, and whether it's resolved"

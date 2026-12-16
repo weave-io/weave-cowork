@@ -11,8 +11,9 @@
 // Confirm card and Skip source (Cards), Topics, the Filing queue, Topic facts, cowork_topic_facts and the role holder's tools (cowork_filing_queue,
 // cowork_file_card, cowork_confirm_card, cowork_skip_source, cowork_topics), the Library screen's topic page and Filing tab, and the Library API's
 // …/library/facts and …/library/filing, in contexts/library.c4 and cowork.c4. A thread archived without being resolved waits in the queue too (the
-// thread-lifecycle board). What's left: Filing rounds, Correct and Withdraw card (CardWithdrawn puts a source back: FilingQueue.WaitAgain),
-// flagging facts, and vectors.
+// thread-lifecycle board). Built and applied with them: Filing rounds (decided 16 December 2026: one per audience, a project's public channels in
+// its library channel, each private channel the librarian is in in that channel). What's left: Correct and Withdraw card (CardWithdrawn puts a
+// source back: FilingQueue.WaitAgain), flagging facts, and vectors.
 
 diff library 'Library: the librarian and the catalogue' {
   description '''
@@ -35,10 +36,6 @@ diff library 'Library: the librarian and the catalogue' {
     extend cowork.library {
       // built and applied (slice 3): Cards with Draft card, the Catalogue (contexts/library.c4). What's left of Cards: File, Confirm, Correct and
       // Withdraw card (CardFiled, CardConfirmed, CardCorrected, CardWithdrawn, FactReplaced), below as relations to cowork.library.cards
-      filingRounds = part 'Filing rounds' {
-        #proposed #automation
-        description 'every hour, for each project whose filing queue is not empty and no round is open: Give work to the role holder, the queue as its work. One task, one harness session, for the whole round'
-      }
       withdraw = part 'Withdraw on removal' {
         #proposed #automation
         description 'whenever a card’s source goes away (MessageRedacted, MessageDeleted, ChannelDeleted, an artifact redacted): Withdraw card at once, which puts the source back in the queue without what was removed. Runs with the library on or off'
@@ -50,12 +47,6 @@ diff library 'Library: the librarian and the catalogue' {
     }
 
 
-    cowork.library.filingRounds -> cowork.library.filingQueue 'what waits' {
-      #proposed
-    }
-    cowork.library.filingRounds -> cowork.agents.tasks.giveWork 'Give work: the role holder, the round' {
-      #proposed
-    }
     cowork.library.withdraw -> cowork.library.cards 'Withdraw card' {
       #proposed
     }
@@ -98,12 +89,13 @@ diff library 'Library: the librarian and the catalogue' {
 
     dynamic view filingRound {
       title 'A filing round files a people’s thread (proposed)'
-      description 'Rosa resolves “Packaging v3 sign-off”, which no agent worked; the librarian files it at 15:00 and €12 replaces €10.'
-      cowork.web.conversationScreens -> cowork.conversation.posts 'Rosa: Resolve, with an outcome'
-      cowork.conversation.posts -> cowork.events 'ThreadResolved'
+      description 'Rosa archives “Packaging v3 sign-off”, which no agent worked; the 15:00 public round, in Growth’s library channel, files it and €12 replaces €10. A private channel’s sources wait for a round of their own, in that channel.'
+      cowork.web.conversationScreens -> cowork.conversation.posts 'Rosa: Archive thread'
+      cowork.conversation.posts -> cowork.events 'ThreadArchived'
       cowork.events.inlineProjections -> cowork.library.filingQueue 'Packaging v3 sign-off waits'
-      cowork.library.filingRounds -> cowork.library.filingQueue '15:00: 4 waiting in Growth'
-      cowork.library.filingRounds -> cowork.agents.tasks.giveWork 'Give work: librarian, the round'
+      cowork.library.filingRounds -> cowork.library.filingQueue '15:00: 4 waiting in Growth’s public channels'
+      cowork.library.filingRounds -> cowork.events 'MessagePosted in growth-library, FilingRoundStarted'
+      cowork.library.filingRounds -> cowork.agents.tasks.giveWork 'Give work for Growth: librarian, the round'
       harness -> cowork.tools.readChannel 'cowork_read_channel: the thread'
       harness -> cowork.tools.libraryTools 'cowork_file_card: topics, facts, replaces'
       cowork.tools.libraryTools -> cowork.library.cards 'File card'

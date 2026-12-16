@@ -61,7 +61,7 @@
 <main>
 
 <header style="display:grid;gap:10px">
-  <span class="eyebrow">Event model · agreed 16 December 2026 · slices 2 to 5 built (the librarian role; cards from agents’ own threads; filing, confirming and answering from the catalogue)</span>
+  <span class="eyebrow">Event model · agreed 16 December 2026 · slices 2 to 5 built (the librarian role; cards from agents’ own threads; filing rounds, confirming and answering from the catalogue)</span>
   <h1>Library: the librarian and the catalogue</h1>
   <p class="lede">Rosa resolves <i>Packaging v3 sign-off</i>, a thread no agent worked: it waits in Growth's filing queue, and at 15:00 the librarian files its card, and €12 replaces €10. fixer resolves <i>Upgrade screen copy</i> and drafts its own card, which the next round confirms. Sam asks @librarian for the latest and it answers from the catalogue. Alex redacts a post and its card is withdrawn and filed again. Time runs left to right. Screens, automations and outside systems are on top, commands and views in the middle, and below them the events, one lane per bounded context. The same change in the architecture model is <code>proposals/library.c4</code> (diff <code>library</code>); the idea and its prototype are <code>ideas/library-catalogue/</code> and <code>mockups/cowork/library-catalogue.html</code>.</p>
 </header>
@@ -93,7 +93,7 @@
   </ul>
   <h3>Tensions</h3>
   <ul>
-    <li><b>A filing round is a task, and a task needs a thread.</b> Give work is a mention's command: it opens or joins a thread in a channel. A round is nobody's conversation. Proposed: each round is a thread in the project's library, shown on its Filing tab, not in a channel people read.</li>
+    <li><b>A filing round is a task, and a task needs a thread.</b> Resolved (16 December 2026): one round per audience. A project's public channels share a round whose thread is in the project's library channel (a channel of kind <code>library</code>, not in the sidebar, read from the Filing tab by the project's members); each private channel the librarian is in gets a round in that channel. The library starts the thread, so Give work goes for the project, and the leads answer.</li>
     <li><b>One tool call, two contexts.</b> <code>cowork_resolve_thread</code> records Conversation's outcome (<code>ThreadResolved</code>) and sends Library's Draft card. They are two commands, each decided by its own context; a refused draft never stops the thread resolving.</li>
     <li><b>Who may read a card is Conversation's rule.</b> The catalogue checks <code>Access.SeesChannel</code> for each source, as search does today. Until Conversation offers that as a contract, it is a shortcut to record in <code>crossings.c4</code>.</li>
   </ul>
@@ -129,7 +129,7 @@
     ['a1', 'auto', 1, row.top, 'Filing rounds', '15:00 · 4 waiting · no round open'],
     ['c2', 'command', 2, row.mid, 'Give work', 'librarian (the role holder) · the round'],
     ['e2', 'event', 2, row.ag, 'TaskAccepted', 'the 15:00 round · in Growth’s library'],
-    ['h2', 'hot', 1, row.ag + 8, 'A filing round is a task, and a task needs a thread', '', W, 82],
+    ['h2', 'hot', 1, row.ag + 8, 'Resolved: a round’s thread is in the library channel, or in its private channel', '', W, 82],
     ['x3', 'ext', 3, row.top, 'librarian · harness session', 'reads the thread, writes the card'],
     ['c3', 'command', 3, row.mid, 'File card', 'role holder only · topics · facts · replaces'],
     ['e3', 'event', 3, row.li, 'CardFiled', 'library-growth · Packaging v3 sign-off'],

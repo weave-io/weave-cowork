@@ -333,7 +333,7 @@ says "D" (18% `--running`), an artifact's "A" (18% `--queued`). Above the cards,
 timeline, a 64px date column, a 10px `--accent` dot with a 3px `--accent-dim` ring and the fact; what a fact replaced sits right
 below it, indented 22px a level, its dot `--muted` and its text struck through. The header's right has two quiet tabs,
 **Catalogue** and **Filing** (with its count in a `text/8` pill), styled as the topic rows; the Filing tab lists what waits
-(the same squares, `to file` as `.status-pill.waiting`, `to confirm` as `.status-pill.working`) and, for leads, the topic changes.
+(the same squares, `to file` as `.status-pill.waiting`, `to confirm` as `.status-pill.working`), the filing rounds each person may see (a `Clock`, the audience as a link to the round's thread, `going` as `.status-pill.working` or `done`) and, for leads, the topic changes. A project's library channel (kind `library`) is never in the sidebar.
 
 ### Settings
 

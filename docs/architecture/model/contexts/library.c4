@@ -3,12 +3,13 @@
 // built-in librarian in Agents (contexts/agents.c4) and Project settings › Library in the web app; slice 3, cards from agents' own threads (Draft
 // card), the catalogue, cowork_catalogue_search (cowork.c4) and the Library screen; slices 4 and 5, the librarian filing and confirming cards (File
 // card, Confirm card, Skip source), the filing queue, topics, what replaces what, topic facts, the librarian's tools and the Library screen's
-// topic page and Filing tab. What's left of the planned change (filing rounds, correcting and withdrawing cards, vectors) is in proposals/library.c4.
+// topic page and Filing tab; and the hourly filing rounds, one per audience (decided 16 December 2026). What's left of the planned change
+// (correcting and withdrawing cards, vectors) is in proposals/library.c4.
 
 model {
   extend cowork {
     library = context 'Library' {
-      description 'what a project knows, filed once: the librarian role, cards an agent drafts as it resolves its own thread, the filing queue the librarian works through (filing, confirming, skipping), topics, what replaces what, and the catalogue of them; filing rounds, withdrawing and vectors are proposed (src/CoWork.Server/Library/*.cs, stream library-{project})'
+      description 'what a project knows, filed once: the librarian role, cards an agent drafts as it resolves its own thread, the filing queue the librarian works through (filing, confirming, skipping), topics, what replaces what, and the catalogue of them; and the hourly filing rounds, one per audience; withdrawing and vectors are proposed (src/CoWork.Server/Library/*.cs, stream library-{project})'
 
       role = part 'Librarian role' {
         #command
@@ -25,6 +26,10 @@ model {
       topics = part 'Topics' {
         #command
         description 'Add topic, Rename topic, Merge topics (LibraryTopics.cs): the role holder only, decided against Project libraries and library_topics (compared without case; a rename onto another topic is refused: merge instead). TopicAdded, TopicRenamed (topic, to), TopicsMerged (topics, into); the catalogue moves the cards, and leads see each change on the Filing tab'
+      }
+      filingRounds = part 'Filing rounds' {
+        #automation
+        description 'FilingRounds.cs, FilingRoundTimer (hourly; COWORK_FILING_ROUND_SECONDS for live checks): its to-do (Due) is each audience with sources waiting in a project whose library is on, with no round open and none started within the hour: the project’s public channels together, and each private channel the holder is in. Start filing round: the first one makes the project’s library channel (ChannelCreated, kind library: public in the project, not in the sidebar, read from the Filing tab) and the library’s member row (LibraryChannelOpened); the library posts the round’s opening in the library channel, or in the private channel itself, and opens its thread (MessagePosted, ThreadStarted, as a run), and FilingRoundStarted records its sources; then Give work for the project to the holder. In a round’s thread the librarian’s tools read and file only its audience’s (RoundScope), and the leads answer for it. A round is open until its first turn ends or its thread is resolved or archived (filing_rounds, inline)'
       }
       topicFacts = part 'Topic facts' {
         #projection
@@ -80,4 +85,10 @@ model {
   cowork.web.libraryScreens -[contract]-> cowork.library.libraryApi 'a topic’s facts; the Filing tab' {
     technology 'HTTP GET /api/projects/{id}/library/facts?topic=, …/library/filing'
   }
+  cowork.library.filingRounds -> cowork.library.filingQueue 'what waits, per audience'
+  cowork.library.filingRounds -> cowork.library.projectLibraries 'on, and who holds the role'
+  cowork.library.filingRounds -> cowork.events 'LibraryChannelOpened, ChannelCreated (kind library), MessagePosted, ThreadStarted, FilingRoundStarted'
+  cowork.library.filingRounds -> cowork.agents.tasks.giveWork 'Give work for the project: the holder, the round'
+  cowork.events.inlineProjections -> cowork.library.filingRounds 'FilingRoundStarted, LibraryChannelOpened; TurnEnded, TurnFailed, ThreadResolved, ThreadArchived end a round'
+  cowork.tools.libraryTools -> cowork.library.filingRounds 'in a round’s thread: only its audience'
 }
