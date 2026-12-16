@@ -131,15 +131,17 @@ public sealed class AppHub : Hub
 
     // ---- shared state (writing together, slice 1) ----
 
-    /// <summary>A shared document's whole state (a Yjs update, base64), its canvas's version, and who wrote what (Yjs client id → member), to open
-    /// it with; edits since reach the browser as <c>canvas-update</c>, with the clients they brought. Refused unless the caller sees the canvas's thread.</summary>
+    /// <summary>A shared document's whole state (a Yjs update, base64), its canvas's version, who wrote what (Yjs client id → member), and the most
+    /// one edit may be (bytes), to open it with; edits since reach the browser as <c>canvas-update</c>, with the clients they brought. Refused unless
+    /// the caller sees the canvas's thread.</summary>
     public object OpenDocument(long canvasId)
     {
         SeesCanvas(canvasId);
         try
         {
             var (state, version, authors) = _docs.Open(canvasId);
-            return new { canvasId, state = Convert.ToBase64String(state), version, authors = authors.ToDictionary(a => a.Key.ToString(), a => a.Value) };
+            return new { canvasId, state = Convert.ToBase64String(state), version, authors = authors.ToDictionary(a => a.Key.ToString(), a => a.Value),
+                maxEditBytes = SharedDocuments.MaxUpdateBytes };
         }
         catch (EditRefusedException e) { throw new HubException(e.Message); }
     }

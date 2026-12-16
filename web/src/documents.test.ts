@@ -384,6 +384,65 @@ describe('a change the server refuses', () => {
   })
 })
 
+/** A server that keeps one merged document and refuses an edit bigger than one may be, in its words, as SharedDocuments does, and tells the
+ *  browser that most when it opens the document. `sent` is the size of every edit that reached it. */
+function aServerThatTakesEditsUpTo(maxEditBytes: number) {
+  const server = new Y.Doc()
+  const hub = { sent: [] as number[] }
+  const browser = async () => {
+    const d = new SharedDocument(7, async (method, _canvas, update) => {
+      if (method === 'OpenDocument') return { state: toBase64(Y.encodeStateAsUpdate(server)), version: 1, maxEditBytes }
+      const bytes = fromBase64(update as string)
+      hub.sent.push(bytes.length)
+      if (bytes.length > maxEditBytes) throw new Error(`An unexpected error occurred invoking 'Edit' on the server. HubException: One edit is at most ${Math.floor(maxEditBytes / 1024)} KB; that one is ${Math.floor(bytes.length / 1024)} KB.`)
+      Y.applyUpdate(server, bytes)
+      return undefined
+    })
+    await d.open()
+    return d
+  }
+  return { server, hub, browser }
+}
+const aPasteOf400KB = 'x'.repeat(400 * 1024)
+
+describe('an edit too big for one message to the hub', () => {
+  it('isn\'t sent: the hub would close the connection over it before the server could refuse it', async () => {
+    const { hub, browser } = aServerThatTakesEditsUpTo(256 * 1024)
+    const d = await browser()
+    d.doc.getText('code').insert(0, aPasteOf400KB)
+    await answered()
+    expect(hub.sent.filter(bytes => bytes > 256 * 1024)).toEqual([])
+  })
+
+  it('says why in the server\'s words', async () => {
+    const { browser } = aServerThatTakesEditsUpTo(256 * 1024)
+    const d = await browser()
+    d.doc.getText('code').insert(0, aPasteOf400KB)
+    await answered()
+    expect(d.error).toBe('One edit is at most 256 KB; that one is 400 KB.')
+  })
+
+  it('is taken back out of the document, as one the server refuses', async () => {
+    const { server, browser } = aServerThatTakesEditsUpTo(256 * 1024)
+    const d = await browser()
+    d.doc.getText('code').insert(0, 'export const split = 2\n')
+    await answered()
+    d.doc.getText('code').insert(23, aPasteOf400KB)
+    await answered()
+    expect(d.doc.getText('code').toString()).toBe(server.getText('code').toString())
+  })
+
+  it('doesn\'t hold up what the same person types after it', async () => {
+    const { server, browser } = aServerThatTakesEditsUpTo(256 * 1024)
+    const d = await browser()
+    d.doc.getText('code').insert(0, aPasteOf400KB)
+    await answered()
+    d.doc.getText('code').insert(0, 'ok')
+    await answered()
+    expect(server.getText('code').toString()).toBe('ok')
+  })
+})
+
 describe('carets from presence', () => {
   const user = (id: number) => ({ name: id === 2 ? 'Rosa' : 'Sam', color: '#C2410C', colorLight: '#C2410C33', agent: false })
   const caret = { anchor: { type: null, tname: null, item: { client: 1, clock: 3 }, assoc: 0 }, head: { type: null, tname: null, item: { client: 1, clock: 3 }, assoc: 0 } }

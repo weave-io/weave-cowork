@@ -175,7 +175,9 @@ var sso = SsoOptions.From(builder.Configuration);
 builder.Services.AddSingleton(sso);
 builder.Services.AddSignalR().AddHubOptions<AppHub>(o =>
 {
-    o.MaximumReceiveMessageSize = 512 * 1024;           // an edit of a shared document (up to 256 KB, in base64) rides on one message
+    // an edit of a shared document (up to 256 KB, in base64) rides on one message; a bigger one would close the connection before the server could
+    // refuse it in words, so a browser never sends one (OpenDocument tells it the most)
+    o.MaximumReceiveMessageSize = 512 * 1024;
 }).AddHubOptions<RunnerHub>(o =>
 {
     // a runner that dies hard (or whose connection is dropped silently, e.g. behind a port proxy) is noticed within seconds

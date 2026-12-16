@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CoWork.Server.Tests.Artifacts;
@@ -117,6 +118,16 @@ public class EditDocumentTests
 
         using var sams = Editor.From(state);
         Assert.Equal("export function split() {}", sams.Text);
+    }
+
+    [Fact]
+    public async Task OpenDocument_SaysTheMostOneEditMayBe_SoABrowserNeverSendsOneTheHubWouldDropTheConnectionOver()
+    {
+        await using var w = await SplitPaymentsSpec.OpenedByRosa();
+
+        var opened = await w.SamsBrowser.Hub.InvokeAsync<JsonElement>("OpenDocument", w.Document);
+
+        Assert.Equal(256 * 1024, opened.GetProperty("maxEditBytes").GetInt32());
     }
 
     [Fact]
