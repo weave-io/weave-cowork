@@ -115,7 +115,7 @@ model {
         description "SideConversationAbout(): after the Channel check refuses a thread, cowork_read_channel({ threadId }) is allowed when the caller's thread is a side conversation about that thread (its root, in a direct message, carries MessagePosted.about) and its person sees the thread's channel now (Access.CanSee), checked on every read. That thread only; CoworkToolCalled's detail says onBehalfOf. A tension (crossings.c4)"
       }
       readChannel = part 'cowork_read_channel' {
-        description 'Read(): a channel or a thread, oldest first; a thread’s posts each with its id and how to cite one ([post 221], which people’s screens show as a link to it); around: [postId, …] reads only those posts of a thread and the post before and after each'
+        description 'Read(): a channel or a thread, oldest first; a thread’s posts each with its id and how to cite one ([post 221], which people’s screens show as a link to it); around: [postId, …] reads only those posts of a thread and the post before and after each; after: postId reads only the posts after it (what a side conversation’s agent is told is new). Reading the thread a side conversation is about records how far it read (ThreadReadByAgent, SideConversations.ThreadReadByAgent)'
       }
       searchTool = part 'cowork_search' {
         description 'catches up, then Search.Run(): outcomes first, then documents and artifacts, threads and messages'

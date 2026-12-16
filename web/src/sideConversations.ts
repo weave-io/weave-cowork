@@ -5,9 +5,9 @@ import type { Post } from './types'
 import { threadPath } from './threads'
 import { avatarColor } from './avatarColors'
 import { memberById, store } from './store'
-import { side, drafts, type PendingSide, type ReplyDraft, type SideConversation } from './sideState'
+import { side, drafts, type PendingSide, type ReplyDraft, type SideConversation, type SideRead } from './sideState'
 
-export { side, type SideConversation, drafts, loadDrafts, type ReplyDraft, type DraftToPlace } from './sideState'
+export { side, type SideConversation, type SideRead, drafts, loadDrafts, type ReplyDraft, type DraftToPlace } from './sideState'
 
 // Side conversations (Conversation): Talk privately on a post or a thread. The agents a person may talk to privately are the ones they could
 // message directly (GET /direct/agents); the others are greyed out with the reason. Picking one opens a tab beside the thread (slice 3), where the
@@ -120,7 +120,7 @@ export async function sendFirst(about: SideAbout, text: string, clientId: string
   const r = await talkPrivately(about, p.agentId, text, p.projectId, clientId)
   const listed = await loadBeside(about.threadId).catch(() => null)
   if (side.threadId !== about.threadId) return
-  side.list = listed ?? [...side.list, { threadId: r.threadId, channelId: r.channelId, agentId: p.agentId, postId: p.postId, lastAt: Date.now(), agentInChannel: true, personal: false }]
+  side.list = listed ?? [...side.list, { threadId: r.threadId, channelId: r.channelId, agentId: p.agentId, postId: p.postId, lastAt: Date.now(), agentInChannel: true, personal: false, newReplies: null, reads: [] }]
   side.pending = null
   showTab(r.threadId)
   void loadLatestSides()
@@ -202,4 +202,32 @@ export function putInReplyBox(router: Router, d: ReplyDraft) {
   drafts.placed[d.id] = 'placed'
   if (side.threadId === d.threadId) showTab('thread')
   if (store.feed.thread?.rootId !== d.threadId) router.push(threadPath(d.channelId, d.threadId))
+}
+
+/** The Thread tab's count while a side conversation shows (slice 4, "3 new"): the replies its agent hasn't read. Nothing while the thread shows,
+ * before the agent has read it, or when it has read everything. */
+export function newForTheThreadTab(): number | null {
+  if (typeof side.tab !== 'number') return null
+  const n = side.list.find(s => s.threadId === side.tab)?.newReplies
+  return n ? n : null
+}
+
+/** The line in a side conversation each time its agent read the thread: the first time, the thread and how many posts; after that, how many new
+ * replies ("researcher read 3 new replies since it last read"). */
+export function readLine(handle: string, read: SideRead, title: string): { lead: string; bold: string; rest: string } {
+  if (read.first) return { lead: `${handle} read the thread`, bold: title, rest: `(${read.posts} ${read.posts === 1 ? 'post' : 'posts'})` }
+  return { lead: `${handle} read`, bold: `${read.posts} new ${read.posts === 1 ? 'reply' : 'replies'}`, rest: 'since it last read' }
+}
+
+/** A quiet line among a thread's replies, where its time falls. */
+export interface TimedLine { at: number; key: string; lead: string; bold: string; rest: string }
+
+/** Where lines go among a thread's replies, given when each part starts: before the first part that started after the line, or at the end. */
+export function linesAt<L extends { at: number }>(starts: number[], lines: L[]): L[][] {
+  const at: L[][] = Array.from({ length: starts.length + 1 }, () => [])
+  for (const l of lines) {
+    const i = starts.findIndex(s => s > l.at)
+    at[i < 0 ? starts.length : i].push(l)
+  }
+  return at
 }

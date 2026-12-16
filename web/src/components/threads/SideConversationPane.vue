@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { Lock, Info } from 'lucide-vue-next'
 import { channelMembers, markThreadRead, memberById, store } from '../../store'
 import { send as sendMessage, sending, newClientId } from '../../sending'
-import { aboutChip, bannerOf, excerpt, sendFirst, side } from '../../sideConversations'
+import { aboutChip, bannerOf, excerpt, readLine, sendFirst, side } from '../../sideConversations'
 import { loadSideFeed } from '../../sideState'
 import { toast } from '../../toast'
 import type { ThreadState } from '../../types'
@@ -25,6 +25,8 @@ const banner = computed(() => current.value
   ? bannerOf(handle.value, channel.value?.name ?? '', current.value.agentInChannel, current.value.personal)
   : bannerOf(handle.value, channel.value?.name ?? '', channelMembers(channel.value).some(m => m.id === agentId.value), agent.value?.ownerId != null))
 const title = computed(() => props.thread.summary?.title || excerpt(props.thread.root.body, 60))
+// slice 4: a line each time the agent read the thread ("researcher read 3 new replies since it last read"), where it stands among the replies
+const lines = computed(() => (current.value?.reads ?? []).map((r, i) => ({ at: r.at, key: `read-${i}`, ...readLine(handle.value, r, title.value) })))
 const chip = computed(() => aboutChip(side.tab === 'new' && side.pending?.postId != null ? side.pending.label : null, title.value))
 
 const t = computed(() => side.feed?.thread && side.feed.thread.rootId === side.tab ? side.feed.thread : null)
@@ -51,7 +53,7 @@ async function send(text: string, fileIds: string[] = []) {
 </script>
 <template>
   <div class="feed-priv flex min-h-0 flex-1 flex-col" data-testid="side-conversation" :data-agent="agent?.handle">
-    <ThreadConversation v-if="t" :thread="t" :wide="wide" plain>
+    <ThreadConversation v-if="t" :thread="t" :wide="wide" plain :lines="lines">
       <template #before><div class="banner" :class="banner.outside && 'outside'" data-testid="side-banner"><Lock :size="14" aria-hidden="true" /><span><b>{{ banner.lead }}</b> {{ banner.rest }}</span></div></template>
     </ThreadConversation>
     <div v-else class="thin-scrollbar min-h-0 flex-1 overflow-auto px-1.5 py-2.5">

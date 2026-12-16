@@ -996,4 +996,20 @@ views {
     cowork.tools.readChannel -> cowork.conversation.threads.threadProjection 'posts, oldest first, with ids to cite'
     cowork.tools.caller -> cowork.tools.record 'CoworkToolCalled, onBehalfOf Alex'
   }
+
+  // Side conversations, slice 4: new since it last read
+  dynamic view newSinceItRead {
+    title 'Three replies later, researcher reads only what’s new'
+    description 'researcher read thread 212 up to post 223; three replies follow; Alex’s follow-up is wrapped with new-replies="3".'
+    cowork.tools.readChannel -> cowork.events 'ThreadReadByAgent in thread-340: researcher, thread 212, up to 223'
+    cowork.events.inlineProjections -> cowork.conversation.sideConversations.lastRead 'side conversation 340: up to 223'
+    person -> cowork.web.conversationScreens 'Alex, in the side conversation: did anyone check old orders?'
+    cowork.web.conversationScreens -> cowork.conversation.posts.postsApi 'a reply in thread 340'
+    cowork.conversation.posts.postsApi -> cowork.conversation.dispatcher.onPost 'Post()'
+    cowork.conversation.dispatcher.onPost -> cowork.conversation.mentionPolicy 'a person’s reply in a thread with a task'
+    cowork.conversation.mentionPolicy -> cowork.agents.tasks.takeReply 'Take reply: researcher'
+    cowork.runners.delivery.sendPrompt -> cowork.conversation.dispatcher.aboutWrap 'about-thread="212" new-replies="3"'
+    cowork.conversation.dispatcher.aboutWrap -> cowork.conversation.sideConversations.lastRead 'posts in 212 after 223: 3'
+    harness -> cowork.tools.readChannel 'cowork_read_channel({ threadId: 212, after: 223 }): the 3 new replies only'
+  }
 }

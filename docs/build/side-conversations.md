@@ -70,6 +70,11 @@ Each is one logical piece, in its own Fleet session, with its tests, CI green, a
 4. **New since it last read.** Reading a thread records how far the side conversation's task read
    (`ThreadReadByAgent`); the wrap adds `new-replies`; the Thread tab shows "3 new" while you're in the side
    conversation. *Demo: three replies later, researcher is told 3 are new and reads only those.* After slice 3.
+   **Built 16 December 2026:** `ThreadReadByAgent {agentId, threadId, upTo, posts, first}` in the side conversation's stream, only when a
+   read goes further; `side_reads` (migration 063); `cowork_read_channel({ threadId, after })` reads only the posts after one; every later
+   message in a side conversation carries `about-thread` and, once the agent has read, `new-replies` (0 too) with the `after` call to make.
+   `GET /api/threads/{id}/side-conversations` adds `newReplies` and `reads`, for the Thread tab's count and a line in the side conversation
+   each time it read (the first read's line too, as the prototype's step 4 shows it). Live check `tests/live/side-conversations-new.mjs`.
 5. **A draft reply.** A tool `cowork_draft_reply({ text })` in side conversations; `ReplyDrafted` in the person's
    stream; the draft card ("Put it in my reply box", Copy); the thread's reply box with "Drafted with researcher. It
    posts as you." The post is an ordinary post by the person. *Demo: researcher drafts a reply, Alex puts it in the

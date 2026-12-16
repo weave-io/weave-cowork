@@ -78,15 +78,22 @@ public sealed class Dispatcher
     public sealed record Quote(long? ArtifactId, int Version, string Title, string? Path, long? CanvasId = null, string? Kind = null, long? At = null, string? Named = null);
 
     /// <summary>What a side conversation's message is about (Conversation): the thread it was started from, the post in it if it was started from
-    /// one, and the channel that thread is in. The agent is told, not given them (rule 3).</summary>
-    public sealed record About(long ThreadId, long? PostId, string Channel);
+    /// one, and the channel that thread is in. The agent is told, not given them (rule 3). Once it has read the thread (slice 4), how far
+    /// (<see cref="UpTo"/>) and how many replies came after (<see cref="NewReplies"/>), for it to read only those.</summary>
+    public sealed record About(long ThreadId, long? PostId, string Channel, long? UpTo = null, int NewReplies = 0);
 
     /// <summary>AGENTS.md rule 4: say who's speaking (and, for a reply written under the canvas, what about; for a side conversation's message,
     /// which thread and post it is about, for the agent to read with cowork_read_channel when it needs to, and that a reply for it is a draft).</summary>
     public static string Wrap(string handle, string name, bool owner, string channel, long threadId, string text, Quote? quote = null, About? about = null) =>
         $"<cowork-message from=\"@{Esc(handle)}\" name=\"{Esc(name)}\" owner=\"{(owner ? "true" : "false")}\" channel=\"#{Esc(channel)}\" thread=\"{threadId}\"" +
         (about is null ? "" : $" about-thread=\"{about.ThreadId}\"" + (about.PostId is { } aboutPost ? $" about-post=\"{aboutPost}\"" : "") +
-            $" about=\"a private conversation about a thread in #{Esc(about.Channel)}, which nobody there sees; read it with cowork_read_channel({{ threadId: {about.ThreadId} }}) when you need to; you never post there from here: when they ask for a reply to send there, write it with cowork_draft_reply\"") +
+            (about.UpTo is not null ? $" new-replies=\"{about.NewReplies}\"" : "") +
+            $" about=\"a private conversation about a thread in #{Esc(about.Channel)}, which nobody there sees; " + (about.UpTo switch
+            {
+                null => $"read it with cowork_read_channel({{ threadId: {about.ThreadId} }}) when you need to",
+                { } _ when about.NewReplies == 0 => "nothing is new in it since you last read it",
+                { } upTo => $"{about.NewReplies} {(about.NewReplies == 1 ? "reply is" : "replies are")} new since you last read it; read only those with cowork_read_channel({{ threadId: {about.ThreadId}, after: {upTo} }}) when you need to",
+            }) + "; you never post there from here: when they ask for a reply to send there, write it with cowork_draft_reply\"") +
         (quote switch
         {
             null => "",

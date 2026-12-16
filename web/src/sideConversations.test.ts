@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { aboutChip, aboutOf, bannerOf, chipsInto, citesOf, inPickerOrder, pickerLine, placeCards, projectFor, side, withDraft, type ReplyDraft, type TalkableAgent } from './sideConversations'
+import { aboutChip, aboutOf, bannerOf, chipsInto, citesOf, inPickerOrder, linesAt, newForTheThreadTab, pickerLine, placeCards, projectFor, readLine, side, withDraft, type ReplyDraft, type SideConversation, type TalkableAgent } from './sideConversations'
 import { store } from './store'
 import type { Member, Post } from './types'
 
@@ -148,5 +148,57 @@ describe('Putting a draft in the reply box', () => {
 
   it('keeps a draft put there before once Alex changed it', () => {
     expect(withDraft('By order date, right?', 'By order date?', 'Cut-over by order date?')).toBe('Cut-over by order date?\nBy order date, right?')
+  })
+})
+
+/** A side conversation beside the thread whose agent has read up to some post: newReplies is how many came after. */
+const aSide = (threadId: number, newReplies: number | null): SideConversation =>
+  ({ threadId, channelId: 9, agentId: 3, postId: null, lastAt: 0, agentInChannel: true, personal: true, newReplies, reads: [] })
+
+describe('the Thread tab’s count of what’s new', () => {
+  beforeEach(() => { side.list = [aSide(340, 3), aSide(341, null)]; side.pending = null })
+
+  it('says how many replies the agent hasn’t read while its side conversation shows', () => {
+    side.tab = 340
+    expect(newForTheThreadTab()).toBe(3)
+  })
+
+  it('says nothing while the thread itself shows', () => {
+    side.tab = 'thread'
+    expect(newForTheThreadTab()).toBeNull()
+  })
+
+  it('says nothing before the agent has read the thread', () => {
+    side.tab = 341
+    expect(newForTheThreadTab()).toBeNull()
+  })
+
+  it('says nothing when the agent has read everything', () => {
+    side.list = [aSide(340, 0)]
+    side.tab = 340
+    expect(newForTheThreadTab()).toBeNull()
+  })
+})
+
+describe('the line when the agent reads the thread', () => {
+  it('names the thread and how many posts the first time', () => {
+    expect(readLine('researcher', { at: 1, agentId: 3, posts: 6, first: true }, 'Refunds round VAT…'))
+      .toEqual({ lead: 'researcher read the thread', bold: 'Refunds round VAT…', rest: '(6 posts)' })
+  })
+
+  it('says how many new replies it read after that', () => {
+    expect(readLine('researcher', { at: 1, agentId: 3, posts: 3, first: false }, 'Refunds round VAT…'))
+      .toEqual({ lead: 'researcher read', bold: '3 new replies', rest: 'since it last read' })
+  })
+
+  it('says one new reply in the singular', () => {
+    expect(readLine('researcher', { at: 1, agentId: 3, posts: 1, first: false }, 'x').bold).toBe('1 new reply')
+  })
+})
+
+describe('where the lines go among a thread’s replies', () => {
+  it('puts each line before the first reply that came after it, and the rest at the end', () => {
+    const lines = [{ at: 15 }, { at: 25 }, { at: 99 }]
+    expect(linesAt([10, 20, 30], lines)).toEqual([[], [lines[0]], [lines[1]], [lines[2]]])
   })
 })

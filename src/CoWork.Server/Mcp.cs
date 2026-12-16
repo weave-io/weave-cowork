@@ -106,8 +106,8 @@ public sealed class Mcp
     /// Brief 13: and the design guide, read before a page is written (as a skill where the harness has it, else through the tool).
     /// </summary>
     public const string Instructions =
-        "CoWork's tools for this thread: cowork_read_channel({ channel?, limit?, threadId?, around? }) reads a channel or a thread you take part in " +
-        "(with threadId, around: [postId, …] reads only those posts and the one before and after each, so you read just what you quote); " +
+        "CoWork's tools for this thread: cowork_read_channel({ channel?, limit?, threadId?, around?, after? }) reads a channel or a thread you take part in " +
+        "(with threadId, around: [postId, …] reads only those posts and the one before and after each, so you read just what you quote; after: postId reads only the posts after it); " +
         "cowork_search({ query, limit? }) searches what you may see: outcomes, documents and artifacts, threads and messages; cowork_catalogue_search({ query?, topic? }) searches what " +
         "projects' libraries filed (cards: topics and dated facts, each from a finished thread), so look there first for what was decided before; " +
         "cowork_resolve_thread({ summary, title?, card? }) resolves this thread with an outcome when the work is done, and when the project's library is on, " +
@@ -140,11 +140,12 @@ public sealed class Mcp
     }
 
     static JsonArray AllTools() => new([
-        Tool("cowork_read_channel", "Read the latest messages of a channel you take part in (by default this thread's channel), oldest first, with who wrote each and which have threads. Give threadId to read one thread instead, and around to read only some of its posts.",
+        Tool("cowork_read_channel", "Read the latest messages of a channel you take part in (by default this thread's channel), oldest first, with who wrote each and which have threads. Give threadId to read one thread instead, and around to read only some of its posts, or after to read only what's new.",
             new JsonObject { ["channel"] = Prop("string", "The channel's name, like #checkout-app. Default: this thread's channel."), ["limit"] = Prop("integer", "How many messages, 1 to 100 (default 30)."),
                 ["threadId"] = Prop("integer", "Read this thread (its opening post and replies) instead."),
                 ["around"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "integer" },
-                    ["description"] = "With threadId: read only these posts (ids from cowork_search) and the post before and after each, oldest first." } }),
+                    ["description"] = "With threadId: read only these posts (ids from cowork_search) and the post before and after each, oldest first." },
+                ["after"] = Prop("integer", "With threadId: read only the posts after this one (the replies that are new since you last read).") }),
         Tool("cowork_search", "Search the conversations you may see: outcomes of resolved threads first, then documents (by their latest named version) and artifacts (by title and path), then threads and messages. Words, \"a phrase\", in:#channel, from:@someone.",
             new JsonObject { ["query"] = Prop("string", "What to look for."), ["limit"] = Prop("integer", "At most this many of each kind (default 8).") }, "query"),
         Tool("cowork_resolve_thread", "Mark this thread done, with an outcome people see on the post, in the thread and in search: a short title and a summary of what was found or done. Use it when the work is finished. " +
@@ -303,13 +304,23 @@ public sealed class Mcp
             string Said(PostRow p) => p.Kind switch { "outcome" => "(outcome) " + p.Body, "artifact" => Shown(p), "canvas" => Opened(p), _ => p.Body };
             if (args["around"] is JsonArray around)
                 return Around(threadId, tch, thread, around, behalf?.Id, p => $"[{When(p.CreatedAt)}] (post {p.Id}) {Name(p.AuthorId)}: {Said(p)}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
-            sb.Line($"Thread {threadId} in #{tch.Name}{(ThreadCommands.IsArchived(new ReadContext(c), threadId) ? " (archived: read only)" : "")}, oldest first. {CiteHow}");
-            foreach (var p in thread)
+            // after: only what came after a post (a side conversation's agent told new-replies reads only those)
+            var after = (long?)args["after"];
+            var shown = after is { } a ? thread.Where(p => p.Id > a).ToList() : thread;
+            ReadInASideConversation(c, who, threadId, shown.Select(p => p.Id).ToList());
+            object detail = behalf is null ? new { threadId, channel = tch.Name, after } : new { threadId, channel = tch.Name, after, onBehalfOf = behalf.Id };
+            if (after is not null && shown.Count == 0) return ($"Nothing in thread {threadId} after post {after}.", false, detail);
+            var archived = ThreadCommands.IsArchived(new ReadContext(c), threadId) ? " (archived: read only)" : "";
+            sb.Line(after is null ? $"Thread {threadId} in #{tch.Name}{archived}, oldest first. {CiteHow}"
+                : $"Thread {threadId} in #{tch.Name}{archived}: the {shown.Count} {(shown.Count == 1 ? "post" : "posts")} after post {after}, oldest first. {CiteHow}");
+            foreach (var p in shown)
                 sb.Line($"[{When(p.CreatedAt)}] (post {p.Id}) {Name(p.AuthorId)}: {Said(p)}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
-            return (sb.ToString().TrimEnd(), false, behalf is null ? new { threadId, channel = tch.Name } : new { threadId, channel = tch.Name, onBehalfOf = behalf.Id });
+            return (sb.ToString().TrimEnd(), false, detail);
         }
         if (args["around"] is JsonArray)
             return ("around reads posts of one thread: give threadId with it.", true, new { });
+        if (args["after"] is not null)
+            return ("after reads posts of one thread: give threadId with it.", true, new { });
         var asked = ((string?)args["channel"])?.Trim().TrimStart('#').ToLowerInvariant();
         var channelId = string.IsNullOrEmpty(asked) ? c.ExecuteScalar<long>("SELECT channel_id FROM threads WHERE root_id=@t", new { t = who.ThreadId })
             : c.ExecuteScalar<long?>("SELECT id FROM channels WHERE name=@asked", new { asked }) ?? 0;
@@ -326,6 +337,15 @@ public sealed class Mcp
             sb.Line();
         }
         return (sb.ToString().TrimEnd(), false, new { channel = ch.Name, count = posts.Count });
+    }
+
+    /// <summary>A side conversation's agent read the thread it's about (slice 4): how far, in the side conversation's own stream. Anywhere else,
+    /// nothing. A read is never refused for this.</summary>
+    private void ReadInASideConversation(SqliteConnection c, Caller who, long threadId, IReadOnlyList<long> read)
+    {
+        if (c.ExecuteScalar<long?>(SideConversations.AboutSql, new { side = who.ThreadId }) != threadId) return;      // not a side conversation about it: no write
+        try { _store.Append(ctx => SideConversations.ThreadReadByAgent(ctx, who.ThreadId, who.AgentId, threadId, read)); }
+        catch (Exception e) { _log.LogWarning(e, "couldn't record how far a side conversation read thread {ThreadId}", threadId); }
     }
 
     /// <summary>Only the posts asked for and the one before and after each, in the thread's order; "…" where posts are left out.</summary>

@@ -51,6 +51,7 @@ builder.Services.AddSingleton<IInlineProjection, ServiceProjection>();
 builder.Services.AddSingleton<IInlineProjection, LaterProjection>();
 builder.Services.AddSingleton<IInlineProjection, DraftReplyProjection>();     // Conversation's draft replies, from a person's own stream
 builder.Services.AddSingleton<IInlineProjection, DirectProjection>();
+builder.Services.AddSingleton<IInlineProjection, SideReadProjection>();       // side conversations: how far each one's agent read the thread it's about
 builder.Services.AddSingleton<IInlineProjection, FileProjection>();
 builder.Services.AddSingleton<IInlineProjection, CustomEmojiProjection>();
 builder.Services.AddSingleton<IInlineProjection, MemoryProjection>();        // Agents' memory: layers, days of use (from TaskAccepted), what harness sessions started with
