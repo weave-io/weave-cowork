@@ -99,7 +99,7 @@
   <ul>
     <li><b>Inline is an optimisation.</b> <i>Stop a done thread’s sandbox</i> may run right after the resolve’s append; nothing needs it within 100 ms.</li>
     <li><b>Stored names stay.</b> <code>ThreadResolved</code>, <code>ThreadReopened</code>, <code>SandboxSuspending</code>, <code>SandboxDeleteRequested</code>, <code>SandboxKept</code> keep their shapes. The setting <code>sandbox_retention_seconds</code> becomes “archive a done thread after”, read where it is.</li>
-    <li><b>Existing threads.</b> Done threads older than 7 days and threads quiet for 30 days are archived by the timer the first time it runs, as CoWork. Their histories stay. <b>Built</b> (slice 4): the upgrade reads <i>Threads to archive</i> from the log once (migration 058), and the timer archives at most 25 threads a second, oldest first, one write each, so a big server catches up without holding the write lock.</li>
+    <li><b>Existing threads.</b> Done threads older than 7 days and threads quiet for 30 days are archived by the timer the first time it runs, as CoWork. Their histories stay. <b>Built</b> (slice 4): the upgrade reads <i>Threads to archive</i> from the log once (migration 059), and the timer archives at most 25 threads a second, oldest first, one write each, so a big server catches up without holding the write lock.</li>
   </ul>
 </section>
 
