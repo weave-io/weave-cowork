@@ -133,8 +133,8 @@ public static class DocumentApi
     /// <summary>What the canvas's view says about a document: its source (an artifact's path, title and the version it was opened from), format and
     /// language, named versions (each a name on one of the canvas's versions), the agents let write directly, its open suggestions, and, when an
     /// earlier version is asked for (<paramref name="version"/>, a stream version), its text then: a named version's as it was named, any other's
-    /// from the edits recorded up to it (Canvas history).</summary>
-    public static object Info(SqliteConnection c, CanvasRow row, int? version, long me = 0)
+    /// from the edits recorded up to it (<paramref name="stateAt"/>: SharedDocuments.StateAt).</summary>
+    public static object Info(SqliteConnection c, CanvasRow row, int? version, long me = 0, Func<int, byte[]>? stateAt = null)
     {
         var input = JsonNode.Parse(row.Input) as JsonObject;
         var source = input?["source"] as JsonObject;
@@ -163,7 +163,7 @@ public static class DocumentApi
         var format = DocumentCanvas.Format(input);
         string? text = null;
         if (version is { } v && v >= 1 && v <= row.Version)
-            text = versions.FirstOrDefault(n => n.Version == v)?.Text ?? TextOf(CanvasHistory.DocumentAt(c, row.Id, v), format);
+            text = versions.FirstOrDefault(n => n.Version == v)?.Text ?? (stateAt is null ? null : TextOf(stateAt(v), format));
         return new
         {
             source = src, format, language = (string?)input?["language"],

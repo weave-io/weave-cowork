@@ -69,18 +69,4 @@ public sealed class CanvasHistory : IInlineProjection
             "SELECT from_version, to_version, started_at, ended_at, authors, services FROM canvas_history WHERE canvas_id=@canvasId ORDER BY from_version DESC", new { canvasId })
         .Select(r => new Version((int)r.From, (int)r.To, r.Start, r.End, JsonSerializer.Deserialize<List<long>>(r.Authors) ?? [], JsonSerializer.Deserialize<List<string>>(r.Services) ?? []))
         .ToList();
-
-    /// <summary>A document as it was at stream version <paramref name="version"/>: every edit recorded up to it (its DocumentEdited), merged. Read
-    /// from the canvas's stream, since the Shared documents view keeps only the document now.</summary>
-    public static byte[] DocumentAt(SqliteConnection c, long canvasId, int version)
-    {
-        var updates = c.Query<string>("SELECT data FROM events WHERE stream_id=@stream AND type='DocumentEdited' AND version<=@version ORDER BY version",
-                new { stream = Canvases.Stream(canvasId), version })
-            .SelectMany(data =>
-            {
-                using var json = JsonDocument.Parse(data);
-                return json.RootElement.GetProperty("updates").EnumerateArray().Select(u => Convert.FromBase64String(u.GetString()!)).ToList();
-            });
-        return SharedDocuments.Merge(null, updates);
-    }
 }

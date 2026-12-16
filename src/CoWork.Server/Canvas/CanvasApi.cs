@@ -34,10 +34,10 @@ public static class CanvasApi
             if (channel is null || !Access.CanSee(c, channel.Value, AppHub.MemberId(ctx.User))) return Err(404, "No such thread.");
             return Results.Ok(ThreadCanvases.Of(c, id));
         });
-        api.MapGet("/canvases/{id:long}", (long id, int? version, HttpContext ctx, Db db, CanvasRegistry registry, CanvasFrames frames) =>
+        api.MapGet("/canvases/{id:long}", (long id, int? version, HttpContext ctx, Db db, CanvasRegistry registry, CanvasFrames frames, SharedDocuments docs) =>
         {
             using var c = db.Open();
-            return View(c, id, AppHub.MemberId(ctx.User), version, registry, frames) is { } view ? Results.Ok(view) : Err(404, "No such canvas.");
+            return View(c, id, AppHub.MemberId(ctx.User), version, registry, frames, docs) is { } view ? Results.Ok(view) : Err(404, "No such canvas.");
         });
         // the kinds' canvas services: whether each is online, for canvases of service kinds ("Waiting for forge-service")
         api.MapGet("/canvas-services", (Db db, CanvasRegistry registry) =>
@@ -97,7 +97,7 @@ public static class CanvasApi
     /// <summary>Canvas state as the app reads it, for <paramref name="me"/>: the canvas at <paramref name="version"/> (default: its latest) and its
     /// versions, or null when there's no such canvas or this person doesn't see its thread. Read from one snapshot, so a change that commits
     /// meanwhile is on all of it or none of it (never a version the canvas says it doesn't have yet).</summary>
-    public static object? View(SqliteConnection c, long id, long me, int? version, CanvasRegistry registry, CanvasFrames frames) => Db.Snapshot(c, () =>
+    public static object? View(SqliteConnection c, long id, long me, int? version, CanvasRegistry registry, CanvasFrames frames, SharedDocuments? docs = null) => Db.Snapshot(c, () =>
     {
         var row = Visible(c, id, me);
         if (row is null) return null;
@@ -122,7 +122,7 @@ public static class CanvasApi
             // a frame kind's page, at a signed address on the artifact origin (30 minutes; asked for again before then)
             frame = kind is null ? null : frames.Address(kind.Declaration), postId = row.PostId,
             // a document's source, format and named versions, and the text of the version asked for (a stream version, named or not)
-            document = row.Kind == DocumentCanvas.Id ? DocumentApi.Info(c, row, version, me) : null,
+            document = row.Kind == DocumentCanvas.Id ? DocumentApi.Info(c, row, version, me, docs is null ? null : v => docs.StateAt(row.Id, v)) : null,
         };
     });
 
