@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  answersFor, canTurnOn, cardLine, holdsFrom, librarian, others, parseLibraryPath, pickTopic, topicLine,
-  type CatalogueCard, type LibraryAgent, type ProjectLibrary,
+  answersFor, canTurnOn, cardLine, factLine, holdsFrom, librarian, others, parseLibraryPath, pickTopic, queueAction, queueLine, queueTitle, timeline,
+  topicChangeLine, topicLine, type CatalogueCard, type LibraryAgent, type ProjectLibrary, type QueuedSource, type TopicFact,
 } from './library'
 
 const theLibrarian: LibraryAgent = { id: 7, handle: 'librarian', displayName: 'Librarian', builtIn: true }
@@ -95,5 +95,79 @@ describe('the catalogue', () => {
   })
   it('reads no library from a project\'s automations', () => {
     expect(parseLibraryPath('/p/12/automations')).toBeNull()
+  })
+})
+
+describe('a card the librarian filed', () => {
+  const filed = (over: Partial<CatalogueCard> = {}) => upgradeCopy({
+    how: 'filed', sourceAt: new Date(2026, 8, 3).getTime(), draftedBy: { id: 7, handle: 'librarian', displayName: 'Librarian' }, confirmed: true, ...over,
+  })
+  it('says when its source finished and who filed it', () => {
+    expect(cardLine(filed(), now)).toBe('#pricing · 3 Sep · 1 fact · filed by Librarian')
+  })
+  it('says how many of its facts were replaced', () => {
+    expect(cardLine(filed({ facts: [upgradeCopy().facts[0], { ...upgradeCopy().facts[0], id: 'fact-2', replacedBy: 'fact-9', replacedAt: 0 }] }), now)).toContain('2 facts, 1 replaced')
+  })
+  it('says a document version is a document', () => {
+    expect(cardLine(filed({ source: { ...upgradeCopy().source, kind: 'document', version: 4 } }), now)).toBe('document version 4 · #pricing · 3 Sep · 1 fact · filed by Librarian')
+  })
+})
+
+const fact = (id: string, over: Partial<TopicFact> = {}): TopicFact => ({
+  id, text: `Fact ${id}`, holdsFrom: null, posts: [], replacedAt: null, replaced: [],
+  card: { id: 'card-1', confirmed: true, how: 'filed', sourceAt: new Date(2026, 8, 3).getTime(), source: { kind: 'thread', threadId: 42, channelId: 3, channelName: 'pricing', title: 'Packaging v3 sign-off' }, by: 'Librarian' },
+  ...over,
+})
+
+describe('a topic\'s latest facts', () => {
+  it('puts what a fact replaced right below it, struck through', () => {
+    const v = { topic: 'Pricing', inForce: [fact('a', { replaced: [fact('old')] }), fact('b')], earlier: [] }
+    expect(timeline(v).map(l => [l.fact.id, l.replaced, l.depth])).toEqual([['a', false, 0], ['old', true, 1], ['b', false, 0]])
+  })
+  it('puts what a replaced fact replaced in turn below it', () => {
+    const v = { topic: 'Pricing', inForce: [fact('a', { replaced: [fact('b', { replaced: [fact('c')] })] })], earlier: [] }
+    expect(timeline(v).map(l => l.depth)).toEqual([0, 1, 2])
+  })
+  it('ends with the topic\'s other replaced facts', () => {
+    const v = { topic: 'Pricing', inForce: [fact('a')], earlier: [fact('gone', { replacedAt: 1 })] }
+    expect(timeline(v).map(l => [l.fact.id, l.replaced])).toEqual([['a', false], ['gone', true]])
+  })
+  it('says where a fact in force was decided', () => {
+    expect(factLine({ fact: fact('a'), replaced: false, depth: 0 }, now)).toBe('from Packaging v3 sign-off · #pricing')
+  })
+  it('says when a replaced fact was replaced', () => {
+    expect(factLine({ fact: fact('old', { replacedAt: new Date(2026, 8, 3).getTime() }), replaced: true, depth: 1 }, now)).toBe('replaced on 3 Sep · from Packaging v3 sign-off · #pricing')
+  })
+  it('says a fact from a draft nobody confirmed is unconfirmed', () => {
+    expect(factLine({ fact: fact('a', { card: { ...fact('a').card, confirmed: false } }), replaced: false, depth: 0 }, now)).toBe('from Packaging v3 sign-off · #pricing · unconfirmed')
+  })
+})
+
+const queued = (over: Partial<QueuedSource> = {}): QueuedSource => ({
+  source: 'thread-42', kind: 'thread', title: 'Packaging v3 sign-off', name: null, version: 0, channelId: 3, channelName: 'pricing', threadId: 42,
+  how: 'archived', finishedBy: 'Rosa', finishedAt: new Date(2026, 11, 16, 10).getTime(), cardId: null, draftedBy: null, ...over,
+})
+
+describe('the Filing tab', () => {
+  it('asks the librarian to file a source nobody drafted', () => {
+    expect(queueAction(queued())).toBe('to file')
+  })
+  it('asks the librarian to confirm a draft', () => {
+    expect(queueAction(queued({ cardId: 'card-1', draftedBy: 'fixer' }))).toBe('to confirm')
+  })
+  it('says who finished a source and when', () => {
+    expect(queueLine(queued(), now)).toBe('#pricing · archived by Rosa on 16 Dec')
+  })
+  it('says which agent drafted a card that waits', () => {
+    expect(queueLine(queued({ how: 'resolved', cardId: 'card-1', draftedBy: 'fixer' }), now)).toBe('#pricing · drafted by fixer as it resolved on 16 Dec')
+  })
+  it('names a document by its version and its name', () => {
+    expect(queueTitle(queued({ kind: 'document', title: 'Pricing v3', version: 4, name: 'Final' }))).toBe('Pricing v3 · version 4 “Final”')
+  })
+  it('says a topic was merged into another', () => {
+    expect(topicChangeLine({ kind: 'merged', topics: ['Pricing', 'Prices'], into: 'Pricing and packaging', by: 'Librarian', at: 0 })).toBe('Merged Pricing and Prices into Pricing and packaging')
+  })
+  it('says a topic was renamed', () => {
+    expect(topicChangeLine({ kind: 'renamed', topics: ['Upsell'], into: 'Upgrades', by: 'Librarian', at: 0 })).toBe('Renamed Upsell to Upgrades')
   })
 })
