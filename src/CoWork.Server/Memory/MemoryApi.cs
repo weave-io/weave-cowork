@@ -8,14 +8,17 @@ namespace CoWork.Server;
 public record MemoryBody(string? Layer, long? OwnerId, string? Text);
 public record MemorySharedBody(bool Shared);
 public record MemorySettingsBody(string? Learn);
+public record MemoryMoveBody(string? Layer, long? OwnerId);
 
 /// <summary>
-/// The memory pages and a thread's "What it started with" (Agents; memory, slices 1 and 2). Privacy is the cornerstone: every route checks who
+/// The memory pages and a thread's "What it started with" (Agents; memory, slices 1 to 3). Privacy is the cornerstone: every route checks who
 /// may see the layer, and a layer (or a memory in it) the caller may not see answers 404, never 403, since whether it exists is not theirs to know.
 /// A project's memory is seen by whoever sees the project, and anyone in it may edit or forget a memory; leads and admins add one. An agent's own
 /// memory is seen by whoever sees the agent (in Settings: its owner, admins, the people of projects it's enabled in), and only whoever answers
 /// for it (its owner, an admin) adds, edits or forgets one. A person's own memory (Memory › Yours) is seen, changed and exported by them alone:
 /// admins included, anyone else gets 404, no list or count names it, and "What it started with" never shows or counts it to anyone else.
+/// A channel's own memory (a private channel's, a group message's) is seen, edited and forgotten only by the people who may see that channel now:
+/// someone who left it gets 404 like anyone else, and it is never added to from the page (only what agents learn there goes in).
 /// </summary>
 public static class MemoryApi
 {
@@ -37,7 +40,14 @@ public static class MemoryApi
                 .Where(a => SeesAgent(c, a.Id, me)).Select(a => Summary(c, MemoryRules.Agent, a.Id, a.Handle, me));
             // yours first, and only yours: nobody else's own memory is listed, or counted, to anyone
             var yours = Access.IsActivePerson(c, me) ? [Summary(c, MemoryRules.Person, me, "Yours", me)] : Array.Empty<object>();
-            return Results.Ok(new { layers = yours.Concat(projects).Concat(agents), cap = new { project = MemoryRules.ProjectCap, agent = MemoryRules.AgentCap, person = MemoryRules.PersonCap }, budget = MemoryRules.Budget });
+            // a private channel's or a group message's memory: a tab for each one the person is in that has memories
+            var channels = c.Query<long>("SELECT DISTINCT owner_id FROM memories WHERE layer=@layer AND state='kept'", new { layer = MemoryRules.Channel })
+                .Where(ch => Sees(c, MemoryRules.Channel, ch, me))
+                .Select(ch => (Id: ch, Name: MemoryCommands.OwnerName((sql, a) => c.ExecuteScalar<string?>(sql, a), MemoryRules.Channel, ch) ?? ""))
+                .Select(ch => (ch, Summary: Summary(c, MemoryRules.Channel, ch.Id, ch.Name, me))).Where(x => MemoryCommands.Layer(c, MemoryRules.Channel, x.ch.Id).Count > 0)
+                .OrderBy(x => x.ch.Name, StringComparer.OrdinalIgnoreCase).Select(x => x.Summary);
+            return Results.Ok(new { layers = yours.Concat(projects).Concat(channels).Concat(agents), budget = MemoryRules.Budget,
+                cap = new { project = MemoryRules.ProjectCap, channel = MemoryRules.ChannelCap, agent = MemoryRules.AgentCap, person = MemoryRules.PersonCap } });
         });
 
         g.MapGet("/memory/{layer}/{ownerId:long}", (string layer, long ownerId, HttpContext ctx, Db db) =>
@@ -79,6 +89,30 @@ public static class MemoryApi
             Change(id, Me(ctx), db, m => MemoryCommands.Undo(store, m, Me(ctx))));
         g.MapPost("/memory/{id}/restore", (string id, HttpContext ctx, Db db, IEventStore store) =>
             Change(id, Me(ctx), db, m => MemoryCommands.Restore(store, m, Me(ctx))));
+
+        // Move: where a memory may go, and moving it there. Only to a layer whose people may all see where it was learned (MemoryCommands.MayMove),
+        // so nothing moves out of a private channel or a group message into its project. A layer the caller may not see answers 404.
+        g.MapGet("/memory/{id}/moves", (string id, HttpContext ctx, Db db) =>
+        {
+            var me = Me(ctx);
+            using var c = db.Open();
+            var m = MemoryCommands.Find(c, id);
+            if (m is null || !Sees(c, m.Layer, m.OwnerId, me)) return NoSuchLayer;
+            return Results.Ok(new { moves = Moves(c, m, me) });
+        });
+        g.MapPost("/memory/{id}/move", (string id, MemoryMoveBody b, HttpContext ctx, Db db, IEventStore store) =>
+        {
+            var me = Me(ctx);
+            if (b.Layer is not { } layer || b.OwnerId is not { } owner) return Err(400, "Say where to move it.");
+            using (var c = db.Open())
+            {
+                var m = MemoryCommands.Find(c, id);
+                if (m is null || !Sees(c, m.Layer, m.OwnerId, me) || !Sees(c, layer, owner, me)) return NoSuchLayer;
+                if (!CanChange(c, m.Layer, m.OwnerId, me) || !CanMoveInto(c, layer, owner, me))
+                    return Err(403, layer == MemoryRules.Project ? "Only the project's leads and admins move a memory into its memory." : "You may not move this memory there.");
+            }
+            return Change(id, me, db, m => MemoryCommands.Move(store, m, layer, owner, me));
+        });
         // your own memory: keep a lesson that waited for you, mark one fine in shared threads, your switch, export, forget everything
         g.MapPost("/memory/{id}/keep", (string id, HttpContext ctx, Db db, IEventStore store) =>
             Change(id, Me(ctx), db, m => MemoryCommands.Keep(store, m, Me(ctx))));
@@ -186,7 +220,8 @@ public static class MemoryApi
         app.Services.GetRequiredService<IEventStore>().Subscribe(batch =>
         {
             var changed = batch.Where(e => e.StreamId.StartsWith("memory-", StringComparison.Ordinal))
-                .Select(e => (Layer: e.Str("layer") ?? "", OwnerId: e.LongOrNull("ownerId") ?? 0)).Distinct().ToList();
+                .SelectMany(e => e.Str("toLayer") is { } to ? new[] { (Layer: e.Str("layer") ?? "", OwnerId: e.LongOrNull("ownerId") ?? 0), (Layer: to, OwnerId: e.Long("toOwnerId")) }
+                    : [(Layer: e.Str("layer") ?? "", OwnerId: e.LongOrNull("ownerId") ?? 0)]).Distinct().ToList();
             if (changed.Count == 0) return;
             var db = app.Services.GetRequiredService<Db>();
             _ = Task.Run(async () =>
@@ -221,6 +256,8 @@ public static class MemoryApi
         MemoryRules.Agent => SeesAgent(c, ownerId, me),
         // a person's own memory: them alone. Not admins, not leads, not an agent's owner
         MemoryRules.Person => ownerId == me && Access.IsActivePerson(c, me),
+        // a channel's own memory: whoever may see the channel now (a private channel's or a group message's people; admins only if they're in it)
+        MemoryRules.Channel => Access.IsActivePerson(c, me) && Access.CanSee(c, ownerId, me),
         _ => false,
     };
 
@@ -234,14 +271,36 @@ public static class MemoryApi
     {
         MemoryRules.Project => Access.CanEditProject(c, ownerId, me),
         MemoryRules.Person => Sees(c, layer, ownerId, me),
+        MemoryRules.Channel => false,
         _ => Api.CanAdminAgent(c, ownerId, me),
     };
+
+    /// <summary>Who may move a memory into a layer: a project's leads and admins (as for adding to it), anyone who sees a channel.</summary>
+    static bool CanMoveInto(SqliteConnection c, string layer, long ownerId, long me) => layer switch
+    {
+        MemoryRules.Project => Access.CanEditProject(c, ownerId, me),
+        MemoryRules.Channel => Sees(c, layer, ownerId, me),
+        _ => false,
+    };
+
+    /// <summary>Where a memory may move, as its card and the memory page offer it: for a channel's memory, the project its channel is in, with
+    /// whether it may and why not. Nothing more in this slice.</summary>
+    static List<object> Moves(SqliteConnection c, MemoryRow m, long me)
+    {
+        var moves = new List<object>();
+        if (m.Layer != MemoryRules.Channel) return moves;
+        if (c.ExecuteScalar<long?>("SELECT project_id FROM channels WHERE id=@ch", new { ch = m.OwnerId }) is not { } project || !Sees(c, MemoryRules.Project, project, me)) return moves;
+        var why = MemoryCommands.MayMove(new ReadContext(c), m, MemoryRules.Project, project)
+            ?? (CanMoveInto(c, MemoryRules.Project, project, me) ? null : "Only the project's leads and admins move a memory into its memory.");
+        moves.Add(new { layer = MemoryRules.Project, ownerId = project, name = MemoryCommands.OwnerName((sql, a) => c.ExecuteScalar<string?>(sql, a), MemoryRules.Project, project), allowed = why is null, why });
+        return moves;
+    }
 
     /// <summary>Anyone in the project edits or forgets a project memory; only whoever answers for an agent changes its own; only you change yours.</summary>
     static bool CanChange(SqliteConnection c, string layer, long ownerId, long me) => layer switch
     {
         MemoryRules.Project => Access.CanSeeProject(c, ownerId, me),
-        MemoryRules.Person => Sees(c, layer, ownerId, me),
+        MemoryRules.Person or MemoryRules.Channel => Sees(c, layer, ownerId, me),
         _ => Api.CanAdminAgent(c, ownerId, me),
     };
 
@@ -284,7 +343,7 @@ public static class MemoryApi
         var kept = MemoryCommands.Layer(c, layer, ownerId);
         return new
         {
-            layer, ownerId, name, count = kept.Count, cap = MemoryRules.Cap(layer), tokens = kept.Sum(m => MemoryRules.Tokens(StartsWith.Line(m.Memory))),
+            layer, ownerId, name, group = layer == MemoryRules.Channel && !name.StartsWith('#'), count = kept.Count, cap = MemoryRules.Cap(layer), tokens = kept.Sum(m => MemoryRules.Tokens(StartsWith.Line(m.Memory))),
             canAdd = CanAdd(c, layer, ownerId, me), canChange = CanChange(c, layer, ownerId, me),
         };
     }

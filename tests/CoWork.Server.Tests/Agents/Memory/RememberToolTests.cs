@@ -5,7 +5,7 @@ namespace CoWork.Server.Tests.Agents.Memory;
 
 /// <summary>
 /// cowork_remember and cowork_forget (Agents; memory, slice 1): an agent keeps a lesson where it learned it. A thread in a channel everyone in
-/// the project may see keeps it in the project's memory, with a card in the thread; anywhere else nothing is saved yet, and the agent hears why.
+/// the project may see keeps it in the project's memory, with a card in the thread; a private channel's goes to that channel's (ChannelMemoryTests); a public channel outside any project keeps nothing yet, and the agent hears why.
 /// </summary>
 public class RememberToolTests
 {
@@ -70,22 +70,6 @@ public class RememberToolTests
 
         var saved = t.W.App.Events("MemorySaved").Single();
         Assert.Equal(("told", (long?)t.W.Sam.Id, (long?)null), (saved.Str("kind"), saved.LongOrNull("toldBy"), saved.LongOrNull("lifetime")));
-    }
-
-    [Fact]
-    public async Task Remember_InAPrivateChannel_IsRefusedForNowWithTheReason()
-    {
-        var w = await TeamAgentWorld.ResearcherInCheckoutApp();
-        var incident = (await (await w.Rosa.Http.PostAsJsonAsync("/api/channels", new { name = "payments-incident", isPrivate = true, projectId = w.ProjectId })).Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("id").GetInt64();
-        (await w.Rosa.Http.PutAsync($"/api/channels/{incident}/members/{w.ResearcherId}", null)).EnsureSuccessStatusCode();
-        var thread = (await w.Rosa.Post(incident, "@researcher stop the retries for Northwind")).GetProperty("id").GetInt64();
-        var create = await w.Pool.Next<CoWork.Contracts.CreateSandbox>();
-        await using var t = new ResearcherThread(w, thread, await w.Start(create.Spec));
-        await t.Box.NextDelivery();
-
-        var refused = await t.Remember("Northwind's refunds are paused until 5 Jan; don't retry failed ones.");
-
-        Assert.Equal((true, 0), (refused.Error && refused.Text.Contains("private channel"), t.W.App.Events("MemorySaved").Count));
     }
 
     [Fact]

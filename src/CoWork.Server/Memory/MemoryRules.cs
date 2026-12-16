@@ -4,21 +4,22 @@ using System.Text.RegularExpressions;
 namespace CoWork.Server;
 
 /// <summary>
-/// Memory (Agents; ideas/memory, slices 1 and 2): what agents carry from one thread to the next. A memory belongs to one layer: a project's
-/// (every agent in the project starts with it), an agent's own (told by whoever answers for it) or a person's own (theirs alone: what they told an
-/// agent, and what agents learned in their direct messages). It was <b>told</b> by a person or <b>learned</b> by an agent. These are its rules,
+/// Memory (Agents; ideas/memory, slices 1 to 3): what agents carry from one thread to the next. A memory belongs to one layer: a project's
+/// (every agent in the project starts with it), a channel's own (what was learned in a private channel, or a channel not everyone in its project
+/// may see, or a group message: only that channel's people see it, and only its threads start with it), an agent's own (told by whoever answers
+/// for it) or a person's own (theirs alone: what they told an agent, and what agents learned in their direct messages). It was <b>told</b> by a person or <b>learned</b> by an agent. These are its rules,
 /// the same wherever a memory is saved.
 /// </summary>
 public static class MemoryRules
 {
-    public const string Project = "project", Agent = "agent", Person = "person";
+    public const string Project = "project", Channel = "channel", Agent = "agent", Person = "person";
     public const string Told = "told", Learned = "learned";
 
     /// <summary>The longest memory, in characters: a fact in a sentence or two, never a document.</summary>
     public const int MaxLength = 400;
     /// <summary>The longest "how it knows", in characters.</summary>
     public const int MaxHowLength = 160;
-    public const int ProjectCap = 40, AgentCap = 15, PersonCap = 30;
+    public const int ProjectCap = 40, ChannelCap = 15, AgentCap = 15, PersonCap = 30;
     /// <summary>A person's switch "What agents learn about you": keep what they learn, with Undo; ask me first (the default); never.</summary>
     public const string Keep = "keep", Ask = "ask", Never = "never";
     /// <summary>How many days of use a learned memory lasts: days a task started in its layer, not calendar days, so a quiet week doesn't empty
@@ -28,7 +29,11 @@ public static class MemoryRules
     public const int Budget = 2000;
 
     public static string Stream(string layer, long ownerId) => $"memory-{layer}-{ownerId}";
-    public static int Cap(string layer) => layer switch { Agent => AgentCap, Person => PersonCap, _ => ProjectCap };
+    public static int Cap(string layer) => layer switch { Agent => AgentCap, Person => PersonCap, Channel => ChannelCap, _ => ProjectCap };
+
+    /// <summary>Whether a layer's texts are kept out of the event store (in memory_texts), so forgetting one deletes it and can't be undone: a
+    /// person's, and a channel's (a private channel's or a group message's, whose people can change: someone who left mustn't read it back).</summary>
+    public static bool KeptApart(string layer) => layer is Person or Channel;
     public static string NewId() => "mem-" + Guid.NewGuid().ToString("N")[..10];
 
     /// <summary>Roughly how many tokens a text costs a model: a quarter of its characters, rounded up.</summary>

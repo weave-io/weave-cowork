@@ -36,6 +36,56 @@ public static class MemoryWorld
         return await w.Opened((await r.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>()).GetProperty("threadId"));
     }
 
+    /// <summary>Rosa makes the private #payments-incident in Checkout app (Sam isn't in it; Rosa adds the researcher) and asks the researcher
+    /// <paramref name="text"/> there, or, when the channel exists, starts another thread in it.</summary>
+    public static async Task<ResearcherThread> InPaymentsIncident(this TeamAgentWorld w, string text = "@researcher stop the retries for Northwind")
+    {
+        var incident = w.PaymentsIncident() ?? await w.MakePaymentsIncident();
+        return await w.Opened(await w.Rosa.Post(incident, text));
+    }
+
+    /// <summary>The private #payments-incident, if Rosa made it.</summary>
+    public static long? PaymentsIncident(this TeamAgentWorld w) => w.App.Sql().ExecuteScalar<long?>("SELECT id FROM channels WHERE name='payments-incident'");
+
+    static async Task<long> MakePaymentsIncident(this TeamAgentWorld w)
+    {
+        var incident = (await (await w.Rosa.Http.PostAsJsonAsync("/api/channels", new { name = "payments-incident", isPrivate = true, projectId = w.ProjectId }))
+            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
+        (await w.Rosa.Http.PutAsync($"/api/channels/{incident}/members/{w.ResearcherId}", null)).EnsureSuccessStatusCode();
+        return incident;
+    }
+
+    /// <summary><paramref name="who"/> joins #payments-incident (Rosa adds them).</summary>
+    public static async Task JoinsPaymentsIncident(this TeamAgentWorld w, Person who) =>
+        (await w.Rosa.Http.PutAsync($"/api/channels/{w.PaymentsIncident()}/members/{who.Id}", null)).EnsureSuccessStatusCode();
+
+    /// <summary><paramref name="who"/> leaves #payments-incident.</summary>
+    public static async Task LeavesPaymentsIncident(this TeamAgentWorld w, Person who) =>
+        (await who.Http.DeleteAsync($"/api/channels/{w.PaymentsIncident()}/members/{who.Id}")).EnsureSuccessStatusCode();
+
+    /// <summary>Rosa starts a group message with Sam and the researcher (working in Checkout app) and asks it <paramref name="text"/> there, or, when
+    /// that group message exists, starts another thread in it.</summary>
+    public static async Task<ResearcherThread> InAGroupMessage(this TeamAgentWorld w, string text = "@researcher which of the refund tests are flaky?")
+    {
+        var group = (await (await w.Rosa.Http.PostAsJsonAsync("/api/direct", new { memberIds = new[] { w.Sam.Id, w.ResearcherId }, projectId = w.ProjectId }))
+            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
+        return await w.Opened(await w.Rosa.Post(group, text));
+    }
+
+    /// <summary>The channel a thread is in.</summary>
+    public static long ChannelOf(this ResearcherThread t) => t.W.App.Sql().ExecuteScalar<long>("SELECT channel_id FROM posts WHERE id=@t", new { t = t.Thread });
+
+    /// <summary><paramref name="who"/> moves a memory to another layer.</summary>
+    public static Task<HttpResponseMessage> Move(this Person who, string memoryId, string layer, long ownerId) =>
+        who.Http.PostAsJsonAsync($"/api/memory/{memoryId}/move", new { layer, ownerId });
+
+    /// <summary>The layers the memory page lists for <paramref name="who"/>, as "layer-ownerId".</summary>
+    public static async Task<List<string>> Layers(this Person who)
+    {
+        var page = await who.Http.GetFromJsonAsync<JsonElement>("/api/memory");
+        return page.GetProperty("layers").EnumerateArray().Select(l => $"{l.GetProperty("layer").GetString()}-{l.GetProperty("ownerId").GetInt64()}").ToList();
+    }
+
     /// <summary>The researcher's thread on a post that just gave it work: its sandbox starts and the runner has the first message.</summary>
     static async Task<ResearcherThread> Opened(this TeamAgentWorld w, JsonElement post)
     {

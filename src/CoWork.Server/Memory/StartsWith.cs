@@ -5,9 +5,10 @@ using System.Text.Json;
 namespace CoWork.Server;
 
 /// <summary>
-/// What a harness session starts with (Agents; memory, slices 1 and 2): for one agent in one thread, the memories everyone who can talk to it
+/// What a harness session starts with (Agents; memory, slices 1 to 3): for one agent in one thread, the memories everyone who can talk to it
 /// (<see cref="WhoCanTalk"/>) may see, since anyone who can talk to the agent can ask it what it was told. A project's memory goes in where they
-/// all see the project; the agent's own where they all see the agent. Of people's own memories, only the memory of whoever gave the work, and
+/// all see the project; a channel's own (a private channel's, a group message's) only in that channel's threads, where they all see the channel;
+/// the agent's own where they all see the agent. Of people's own memories, only the memory of whoever gave the work, and
 /// all of it only where they alone can talk to the agent, for good (their direct message with it); anywhere else only the memories they marked
 /// fine in shared threads whose sources (the channels each was learned from) everyone there may see. Nobody else's, ever.
 /// Told before learned, then the most used, within the budget: shared layers first, so what they load never depends on anyone's own memory, then
@@ -35,6 +36,12 @@ public static class StartsWith
         {
             var name = ctx.Scalar<string>("SELECT name FROM projects WHERE id=@project", new { project }) ?? "";
             shared.AddRange(MemoryCommands.Layer(ctx, MemoryRules.Project, project).Select(m => (m.Memory, $"{name}'s memory")));
+        }
+        // the thread's own channel's memory, and no other channel's: what was learned in #payments-incident stays in #payments-incident
+        if (ChannelOf(ctx, threadId) is { } channel && WhoCanTalk.AllSeeChannel(ctx, talkers.People, channel))
+        {
+            var name = MemoryCommands.OwnerName((sql, a) => ctx.Scalar<string?>(sql, a), MemoryRules.Channel, channel) ?? "";
+            shared.AddRange(MemoryCommands.Layer(ctx, MemoryRules.Channel, channel).Select(m => (m.Memory, MemoryCommands.LayerName(MemoryRules.Channel, name))));
         }
         if (WhoCanTalk.AllSeeAgent(ctx, talkers.People, agentId))
         {
@@ -68,6 +75,10 @@ public static class StartsWith
     /// <summary>Whether everyone who can talk to the agent may see every channel a person's memory was learned from.</summary>
     static bool SourcesSeenByAll(IDecisionContext ctx, string memoryId, IReadOnlySet<long> people) =>
         ctx.Query<long>("SELECT channel_id FROM memory_sources WHERE memory_id=@memoryId", new { memoryId }).All(ch => WhoCanTalk.AllSeeChannel(ctx, people, ch));
+
+    /// <summary>The thread's channel.</summary>
+    static long? ChannelOf(IDecisionContext ctx, long threadId) =>
+        ctx.Scalar<long?>("SELECT channel_id FROM threads WHERE root_id=@threadId", new { threadId });
 
     /// <summary>The project the thread's channel is in (a direct message's is the project its team agent works in), or null.</summary>
     public static long? ProjectOf(IDecisionContext ctx, long threadId) =>

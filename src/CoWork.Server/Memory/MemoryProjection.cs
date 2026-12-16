@@ -3,11 +3,11 @@ using System.Text.Json.Nodes;
 namespace CoWork.Server;
 
 /// <summary>
-/// Memory layers, days of use and what harness sessions started with (Agents; memory, slices 1 and 2), inline. A memory's events are in its
-/// layer's stream (memory-project-{id}, memory-agent-{id}, memory-person-{id}); a save an agent made in a project's thread has a card there, a
-/// post of kind <c>memory</c> that follows the memory (edited, forgotten, brought back). A person's memory has no card and no text in its events:
-/// its text is read from memory_texts (kept by Memory's commands, outside the events), and blanked here when it's forgotten, so a rebuild gives
-/// the same. Days of use are the days a task started in a layer (TaskAccepted); expiry is computed from them when read, never recorded.
+/// Memory layers, days of use and what harness sessions started with (Agents; memory, slices 1 to 3), inline. A memory's events are in its
+/// layer's stream (memory-project-{id}, memory-channel-{id}, memory-agent-{id}, memory-person-{id}); a save an agent made in a project's or a
+/// channel's thread has a card there, a post of kind <c>memory</c> that follows the memory (edited, forgotten, brought back, moved). A person's
+/// memory has no card; neither a person's nor a channel's has its text in its events: it is read from memory_texts (kept by Memory's commands,
+/// outside the events), and blanked here when it's forgotten, so a rebuild gives the same. Days of use are the days a task started in a layer (TaskAccepted); expiry is computed from them when read, never recorded.
 /// </summary>
 public sealed class MemoryProjection : IInlineProjection
 {
@@ -42,8 +42,10 @@ public sealed class MemoryProjection : IInlineProjection
                             ["lifetime"] = e.LongOrNull("lifetime"), ["state"] = "kept",
                         },
                     };
-                    x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position) VALUES (@card,@ch,@t,@a,@body,'memory',@meta,@at,@pos)",
-                        new { card, ch = e.Long("channelId"), t = e.Long("threadId"), a = e.ActorId, body = e.Str("text"), meta = meta.ToJsonString(), at = e.OccurredAt, pos = e.Position });
+                    // a channel's memory: the card's text is read from memory_texts too (the channel's people are the thread's)
+                    x.Execute(@"INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position)
+                        VALUES (@card,@ch,@t,@a,COALESCE(@body,(SELECT text FROM memory_texts WHERE memory_id=@id),''),'memory',@meta,@at,@pos)",
+                        new { card, id, ch = e.Long("channelId"), t = e.Long("threadId"), a = e.ActorId, body = e.Str("text"), meta = meta.ToJsonString(), at = e.OccurredAt, pos = e.Position });
                 }
                 break;
             }
@@ -54,16 +56,29 @@ public sealed class MemoryProjection : IInlineProjection
             case "MemoryEdited":
                 x.Execute("UPDATE memories SET text=COALESCE(@text,(SELECT text FROM memory_texts WHERE memory_id=@id),text), changed_by=@by, changed_at=@at WHERE id=@id",
                     new { id = e.Str("memoryId"), text = e.Str("text"), by = e.ActorId, at = e.OccurredAt });
-                x.Execute("UPDATE posts SET body=@text, position=@pos WHERE id=(SELECT post_id FROM memories WHERE id=@id)",
-                    new { id = e.Str("memoryId"), text = e.Str("text"), at = e.OccurredAt, pos = e.Position });
+                x.Execute("UPDATE posts SET body=(SELECT text FROM memories WHERE id=@id), position=@pos WHERE id=(SELECT post_id FROM memories WHERE id=@id)",
+                    new { id = e.Str("memoryId"), pos = e.Position });
                 break;
             case "MemoryForgotten":
                 // forgotten: it leaves the layer and no harness session starts with it again; Undo on its card brings it back
-                // a person's: its text was deleted, so nothing of it stays here either
+                // a person's or a channel's: its text was deleted, so nothing of it stays here either, its card included
                 x.Execute(@"UPDATE memories SET state='forgotten', changed_by=@by, changed_at=@at,
-                    text=CASE WHEN layer='person' THEN '' ELSE text END, how=CASE WHEN layer='person' THEN NULL ELSE how END WHERE id=@id", new { id = e.Str("memoryId"), by = e.ActorId, at = e.OccurredAt });
+                    text=CASE WHEN layer IN ('person','channel') THEN '' ELSE text END, how=CASE WHEN layer IN ('person','channel') THEN NULL ELSE how END WHERE id=@id",
+                    new { id = e.Str("memoryId"), by = e.ActorId, at = e.OccurredAt });
+                x.Execute("UPDATE posts SET body='', meta=json_remove(meta, '$.memory.how') WHERE id=(SELECT post_id FROM memories WHERE id=@id AND layer='channel')", new { id = e.Str("memoryId") });
                 Card(x, e, "forgotten");
                 break;
+            case "MemoryMoved":
+            {
+                // to another layer: a text kept apart that moved where texts are in the events comes with the event
+                var id = e.Str("memoryId");
+                x.Execute("UPDATE memories SET layer=@layer, owner_id=@owner, text=COALESCE(@text,text), how=COALESCE(@how,how), changed_by=@by, changed_at=@at WHERE id=@id",
+                    new { id, layer = e.Str("toLayer"), owner = e.Long("toOwnerId"), text = e.Str("text"), how = e.Str("how"), by = e.ActorId, at = e.OccurredAt });
+                x.Execute(@"UPDATE posts SET meta=json_set(meta, '$.memory.layer', @layer, '$.memory.ownerId', @owner, '$.memory.ownerName', @name, '$.memory.how', (SELECT how FROM memories WHERE id=@id)),
+                    body=(SELECT text FROM memories WHERE id=@id), position=@pos WHERE id=(SELECT post_id FROM memories WHERE id=@id)",
+                    new { id, layer = e.Str("toLayer"), owner = e.Long("toOwnerId"), name = e.Str("toOwnerName"), pos = e.Position });
+                break;
+            }
             case "MemoryKept":
                 // a lesson its person kept: its days of use count from now
                 x.Execute("UPDATE memories SET state='kept', since=@at, changed_by=@by, changed_at=@at WHERE id=@id AND state='suggested'", new { id = e.Str("memoryId"), by = e.ActorId, at = e.OccurredAt });
@@ -92,12 +107,14 @@ public sealed class MemoryProjection : IInlineProjection
                 foreach (var id in ids) x.Execute("UPDATE memories SET uses=uses+1 WHERE id=@id", new { id });
                 break;
             }
-            // days of use: a task started in a project, for an agent, and for a person
+            // days of use: a task started in a project, in a channel, for an agent, and for a person
             case "TaskAccepted":
             {
                 var day = MemoryRules.Day(e.OccurredAt);
                 if (e.LongOrNull("projectId") is { } project)
                     x.Execute("INSERT OR IGNORE INTO memory_days(layer, owner_id, day) VALUES ('project',@project,@day)", new { project, day });
+                if (e.LongOrNull("channelId") is { } channel)
+                    x.Execute("INSERT OR IGNORE INTO memory_days(layer, owner_id, day) VALUES ('channel',@channel,@day)", new { channel, day });
                 x.Execute("INSERT OR IGNORE INTO memory_days(layer, owner_id, day) VALUES ('agent',@agent,@day)", new { agent = e.Long("agentId"), day });
                 // and for whoever gave the work: a person's learned memories last their days of use
                 if (e.OnBehalfOf is { } person)
