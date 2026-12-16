@@ -1,9 +1,11 @@
 // The built-in Document kind (the server's DocumentCanvas, writing together, slice 1): a canvas people and agents write in at the same time,
 // its state shared (a Yjs document, @/documents). Rich text that reads and writes Markdown, or code in its language. Its source says where it
 // lives: in CoWork, or an artifact's version, where naming a version makes the artifact's next one. The version picker lists its named
-// versions; picking one shows it read-only, and "Now" is the document being written. The byline is its source ("In CoWork", "from
+// versions and the versions its edits were grouped into (Canvas history, ./history); picking one shows it read-only, and "Now" is the document
+// being written. The byline is its source ("In CoWork", "from
 // report.md v3").
-import { canvasData, canvasThreadLink } from '@/canvases'
+import { canvasData, canvasThreadLink, type CanvasData } from '@/canvases'
+import { canvasVersions, entryFor } from './history'
 import { pickVersion } from '@/artifacts'
 import { memberById } from '@/store'
 import { documentView } from '@/documents'
@@ -24,7 +26,7 @@ export interface DocumentInfo {
   writers: number[]
   /** agents' open suggestions */
   suggestions?: DocumentSuggestion[]
-  /** a named version's text, when one was asked for */
+  /** an earlier version's text, when one was asked for (named or not) */
   text?: string | null
 }
 
@@ -32,6 +34,13 @@ const firstName = (id: number | null | undefined) => {
   const m = id != null ? memberById(id) : null
   return m ? (m.kind === 'agent' ? m.handle : m.displayName.split(' ')[0]) : 'someone'
 }
+
+/** A document's versions for the picker: "Now", then its named versions and the versions its edits were grouped into (Canvas history), newest
+ *  first. Each is a stream version of the canvas; "Now" is 0, the document being written. */
+const versionsOf = (c: CanvasData) => canvasVersions({
+  history: c.history ?? [], named: c.document?.versions ?? [], latest: c.latest, nowVersion: 0, now: Date.now(), nameOf: firstName,
+  current: { version: 0, label: 'Now', sub: 'everyone writing' },
+})
 
 export const documentKind: CanvasKindDeclaration = {
   id: 'document',
@@ -48,17 +57,19 @@ export const documentKind: CanvasKindDeclaration = {
     if (!c) return null
     const d = c.document
     const opener = memberById(c.openedBy)
-    const named = tab.version != null ? d?.versions.find(v => v.number === tab.version) : null
+    const versions = versionsOf(c)
+    // an earlier version (tab.version, a stream version): a named one, or one of the versions its edits were grouped into
+    const earlier = tab.version != null ? entryFor(versions, tab.version) : null
+    const named = tab.version != null ? d?.versions.find(v => v.version === tab.version) ?? null : null
     return {
       title: c.title,
-      by: firstName(named?.by ?? c.openedBy),
+      by: firstName(named?.by ?? earlier?.by?.[0] ?? c.openedBy),
       byline: sourceWords(d?.source, d?.versions),
       agent: opener?.kind === 'agent' ? opener.handle : 'an agent',
       version: tab.version ?? 0,
-      versions: [{ version: 0, label: 'Now · everyone writing' }, ...(d?.versions ?? []).slice().reverse()
-        .map(v => ({ version: v.number, label: `v${v.number} · ${v.name} · by ${firstName(v.by)}` }))],
+      versions,
       body: DocumentView,
-      props: { canvas: c, tab: `document:${c.id}`, threadId: place.threadId, named },
+      props: { canvas: c, tab: `document:${c.id}`, threadId: place.threadId, earlier: tab.version != null ? { words: earlier?.words ?? `version ${tab.version}`, named: named?.number ?? null } : null },
       link: canvasThreadLink(place.origin, place.channelId, place.threadId, c.id, tab.version),
       page: null,
       actions: [],
@@ -74,6 +85,7 @@ export const documentKind: CanvasKindDeclaration = {
   },
 
   load(tab) { void loadCanvas(tab.id, tab.version) },
+  refresh(tab) { void loadCanvas(tab.id, null, true); if (tab.version != null) void loadCanvas(tab.id, tab.version, true) },
 
   /** 0 is "Now": the document being written */
   pickVersion(tab, version) { pickVersion(tab.id, version === 0 ? null : version, 'document') },

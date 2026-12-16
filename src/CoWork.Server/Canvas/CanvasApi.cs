@@ -34,10 +34,10 @@ public static class CanvasApi
             if (channel is null || !Access.CanSee(c, channel.Value, AppHub.MemberId(ctx.User))) return Err(404, "No such thread.");
             return Results.Ok(ThreadCanvases.Of(c, id));
         });
-        api.MapGet("/canvases/{id:long}", (long id, int? version, HttpContext ctx, Db db, CanvasRegistry registry, CanvasFrames frames) =>
+        api.MapGet("/canvases/{id:long}", (long id, int? version, HttpContext ctx, Db db, CanvasRegistry registry, CanvasFrames frames, SharedDocuments docs) =>
         {
             using var c = db.Open();
-            return View(c, id, AppHub.MemberId(ctx.User), version, registry, frames) is { } view ? Results.Ok(view) : Err(404, "No such canvas.");
+            return View(c, id, AppHub.MemberId(ctx.User), version, registry, frames, docs) is { } view ? Results.Ok(view) : Err(404, "No such canvas.");
         });
         // the kinds' canvas services: whether each is online, for canvases of service kinds ("Waiting for forge-service")
         api.MapGet("/canvas-services", (Db db, CanvasRegistry registry) =>
@@ -97,7 +97,7 @@ public static class CanvasApi
     /// <summary>Canvas state as the app reads it, for <paramref name="me"/>: the canvas at <paramref name="version"/> (default: its latest) and its
     /// versions, or null when there's no such canvas or this person doesn't see its thread. Read from one snapshot, so a change that commits
     /// meanwhile is on all of it or none of it (never a version the canvas says it doesn't have yet).</summary>
-    public static object? View(SqliteConnection c, long id, long me, int? version, CanvasRegistry registry, CanvasFrames frames) => Db.Snapshot(c, () =>
+    public static object? View(SqliteConnection c, long id, long me, int? version, CanvasRegistry registry, CanvasFrames frames, SharedDocuments? docs = null) => Db.Snapshot(c, () =>
     {
         var row = Visible(c, id, me);
         if (row is null) return null;
@@ -112,6 +112,8 @@ public static class CanvasApi
             version = shown, latest = row.Version, status = row.Status, openedBy = row.OpenedBy, behalf = row.Behalf, by = at?.ById ?? row.ChangedBy, at = at?.At ?? row.UpdatedAt,
             byService = (at is null ? row.ChangedByService : at.ByService) is { } made ? CanvasServices.NameOf(made) : null,
             versions = versions.Select(x => new { version = x.Version, change = x.Change, by = x.ById, behalf = x.Behalf, at = x.At, byService = x.ByService is { } s ? CanvasServices.NameOf(s) : null }).Reverse(),
+            // its versions as people pick them (Canvas history): its changes grouped by quiet gaps, newest first; each shows the canvas at `to`
+            history = CanvasHistory.Of(c, id).Select(h => new { from = h.From, to = h.To, start = h.Start, end = h.End, by = h.By, services = h.Services.Select(CanvasServices.NameOf) }),
             // a shared kind's canvas is written by edits (Edit document on the app hub), whatever version it's at
             can = new { write = row.Status == "open" && kind?.Declaration.Package is not { Removed: true }
                 && (kind?.Declaration.Shared == true || shown == row.Version && kind?.Declaration.StateSchema is not null && kind is not ServiceCanvas) },
@@ -119,8 +121,8 @@ public static class CanvasApi
             removed = kind?.Declaration.Package is { Removed: true },
             // a frame kind's page, at a signed address on the artifact origin (30 minutes; asked for again before then)
             frame = kind is null ? null : frames.Address(kind.Declaration), postId = row.PostId,
-            // a document's source, format and named versions (a version asked for is a named version's number: its text comes with it)
-            document = row.Kind == DocumentCanvas.Id ? DocumentApi.Info(c, row, version, me) : null,
+            // a document's source, format and named versions, and the text of the version asked for (a stream version, named or not)
+            document = row.Kind == DocumentCanvas.Id ? DocumentApi.Info(c, row, version, me, docs is null ? null : v => docs.StateAt(row.Id, v)) : null,
         };
     });
 

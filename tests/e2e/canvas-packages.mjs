@@ -158,7 +158,7 @@ try {
   const rb = await boardFrame(r)
   expect(await counts(rb) === 'To do 3, Doing 2, Done 1', `the board opened by itself for Rosa, who started the thread, drawn by Board's own page in the frame: ${await counts(rb)}`)
   await boardCard(s).waitFor()
-  expect(clean(await boardCard(s).locator('[data-testid=canvas-card-meta]').textContent()).startsWith('board · v1'), `Sam gets the board's card in the thread: ${clean(await boardCard(s).locator('[data-testid=canvas-card-meta]').textContent())}`)
+  expect(clean(await boardCard(s).locator('[data-testid=canvas-card-meta]').textContent()).startsWith('board · opened'), `Sam gets the board's card in the thread: ${clean(await boardCard(s).locator('[data-testid=canvas-card-meta]').textContent())}`)
   await boardCard(s).locator('[data-testid=canvas-card-open]').click()
   const sb = await boardFrame(s)
 

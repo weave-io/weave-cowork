@@ -38,7 +38,7 @@ export const artifactKind: CanvasKindDeclaration = {
       by: memberById(v.publishedBy)?.displayName ?? agent,
       agent,
       version: v.version,
-      versions: a.versions.map(x => ({ version: x.version, label: `v${x.version} · ${at(x.at)}${x.redacted ? ' · redacted' : ''}` })),
+      versions: a.versions.map(x => ({ version: x.version, label: `v${x.version} · ${at(x.at)}${x.redacted ? ' · redacted' : ''}`, mark: 'plain' as const })),
       body: ArtifactView,
       props: { artifact: a, version: v },
       link: canvasLink(place.origin, place.channelId, place.threadId, a.id, tab.version),

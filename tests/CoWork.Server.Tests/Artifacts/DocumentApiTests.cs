@@ -118,10 +118,10 @@ public class DocumentApiTests
         var (state, _) = await w.RosasBrowser.Open(w.Document);
         using var rosa = Editor.From(state);
         await w.RosasBrowser.Edit(w.Document, rosa.Type("export const split = 2"));
-        (await NameAVersion(w.Sam, w.Document, "Ready for review")).EnsureSuccessStatusCode();
+        var named = await (await NameAVersion(w.Sam, w.Document, "Ready for review")).Content.ReadFromJsonAsync<JsonElement>();
         await w.RosasBrowser.Edit(w.Document, rosa.Type(" // and more"));
 
-        var doc = (await w.Rosa.Http.GetFromJsonAsync<JsonElement>($"/api/canvases/{w.Document}?version=1")).GetProperty("document");
+        var doc = (await w.Rosa.Http.GetFromJsonAsync<JsonElement>($"/api/canvases/{w.Document}?version={named.GetProperty("version").GetInt32()}")).GetProperty("document");
 
         Assert.Equal("export const split = 2", doc.GetProperty("text").GetString());
     }

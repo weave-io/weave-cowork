@@ -10,7 +10,8 @@ export interface DocumentSource {
   written?: { branch: string; commit: string | null; at: number; pullRequest: string | null } | null
   requestedBy?: number | null; standing?: boolean; lead?: boolean
 }
-export interface NamedVersion { number: number; name: string; by: number; at: number; artifactVersion?: number | null }
+/** A named version: a name on one of the document's versions, the stream version it was named at (`version`). */
+export interface NamedVersion { number: number; name: string; by: number; at: number; artifactVersion?: number | null; version: number }
 
 /** Where a document lives, for its byline: "In CoWork", "from report.md v3", "report.md · saved as v4" once it was saved as a version. */
 export function sourceWords(s: DocumentSource | undefined, versions: NamedVersion[] = []): string {

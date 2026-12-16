@@ -64,8 +64,11 @@ public sealed class CanvasProjection : IInlineProjection
             {
                 // a document's named version: its text then, to go back to; its card and the thread's canvases say it
                 var id = e.Long("canvasId");
-                x.Execute(@"INSERT INTO document_versions(canvas_id, number, name, text, by_id, at, artifact_version) VALUES (@id,@n,@name,@text,@by,@at,@av)",
-                    new { id, n = e.Long("number"), name = e.Str("name"), text = e.Str("text"), by = e.ActorId ?? 0, at = e.OccurredAt, av = e.LongOrNull("artifactVersion") });
+                // a name on one of the canvas's versions: the stream version it was named at
+                x.Execute(@"INSERT INTO document_versions(canvas_id, number, name, text, by_id, at, artifact_version, version) VALUES (@id,@n,@name,@text,@by,@at,@av,@v)",
+                    new { id, n = e.Long("number"), name = e.Str("name"), text = e.Str("text"), by = e.ActorId ?? 0, at = e.OccurredAt, av = e.LongOrNull("artifactVersion"), v = e.Version });
+                // the canvas is at the version it names, so a link or a quote may name it
+                x.Execute("UPDATE canvases SET version=@v WHERE id=@id", new { id, v = e.Version });
                 Listed(x, e, id, "UPDATE thread_canvases SET version=@v, by_id=@by, updated_at=@at, position=@pos WHERE kind<>'artifact' AND canvas_id=@id");
                 break;
             }

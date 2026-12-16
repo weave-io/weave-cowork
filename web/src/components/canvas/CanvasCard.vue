@@ -12,7 +12,8 @@ import { threadPath } from '@/threads'
 import { Button } from '@/components/ui/button'
 import { KindChip } from '@/components/ui/kind-chip'
 
-// A canvas's card in the thread (mockups/cowork/canvas-kinds.html): its kind's icon, its title, its kind and version, and Open. Conversation's
+// A canvas's card in the thread (mockups/cowork/canvas-kinds.html): its kind's icon, its title, its kind and when it was last changed (no
+// version number: a canvas changes with every edit, and its versions are picked by time, mockups/cowork/canvas-versions.html), and Open. Conversation's
 // thread view builds it from CanvasOpened and keeps its version in step. In the full view, Open shows it in the canvas beside the thread; from
 // the quick look it opens the full view with the canvas.
 const props = defineProps<{ post: Post }>()
@@ -49,7 +50,7 @@ function open() {
       <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
         <KindChip :label="kind" />
         <span v-if="kind === 'document'" data-testid="canvas-card-meta">{{ named ?? 'written together' }}<template v-if="m.status === 'closed'"> · closed</template><template v-else-if="when"> · {{ named ? 'named' : 'opened' }} {{ when }}</template></span>
-        <span v-else data-testid="canvas-card-meta">{{ kind }} · {{ live ? 'live' : `v${m.version ?? 1}` }}<template v-if="m.status === 'closed'"> · closed</template><template v-else-if="when"> · {{ !live && (m.version ?? 1) > 1 ? 'updated' : 'opened' }} {{ when }}</template></span>
+        <span v-else data-testid="canvas-card-meta">{{ kind }}<template v-if="live"> · live</template><template v-if="m.status === 'closed'"> · closed</template><template v-else-if="when"> · {{ !live && (m.version ?? 1) > 1 ? 'updated' : 'opened' }} {{ when }}</template></span>
         <span v-if="here.length" class="flex items-center gap-1" data-testid="canvas-card-here"><span class="flex -space-x-1"><MemberAvatar v-for="x in here.slice(0, 4)" :key="x.id" :member="x" size="xs" class="ring-2 ring-card-bg" /></span>{{ here.length }} here</span>
       </div>
     </div>

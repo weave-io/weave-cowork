@@ -113,6 +113,10 @@ model {
           #projection
           description 'per canvas: kind, key, input, title, state, version, status; who changed what in each version (canvases, canvas_versions)'
         }
+        canvasHistory = part 'Canvas history' {
+          #projection
+          description 'a canvas’s versions as people pick them: its changes (CanvasOpened, CanvasStateChanged, DocumentEdited) grouped until nobody changed it for 5 minutes, or 30 minutes of steady work, each named by its time and who changed it and showing the canvas at its last change; no event of its own, no number (CanvasHistory, canvas_history). A document’s earlier version is its edits replayed up to it'
+        }
         threadCanvases = part 'Canvases in a thread' {
           #projection
           description 'the thread’s canvases, artifacts included (from ArtifactPublished, ArtifactRedacted), and which open by themselves for whoever started the thread (thread_canvases)'
@@ -309,6 +313,8 @@ model {
   cowork.artifacts.canvases.changeState -> cowork.events 'CanvasStateChanged, ExpectedVersion on canvas-{id}'
   cowork.artifacts.canvases.closeCanvas -> cowork.events 'CanvasClosed'
   cowork.events.inlineProjections -> cowork.artifacts.canvases.canvasState 'CanvasOpened, CanvasStateChanged, CanvasClosed'
+  cowork.events.inlineProjections -> cowork.artifacts.canvases.canvasHistory 'CanvasOpened, CanvasStateChanged, DocumentEdited'
+  cowork.artifacts.canvasApi -> cowork.artifacts.canvases.canvasHistory 'reads (the version picker; a document’s text at a version)'
   cowork.events.inlineProjections -> cowork.artifacts.canvases.threadCanvases 'CanvasOpened, CanvasStateChanged, CanvasClosed, ArtifactPublished, ArtifactRedacted'
   cowork.events.asyncProjections -> cowork.artifacts.canvases.agentReads 'CoworkToolCalled for cowork_canvas_read'
   cowork.conversation.live.publisher -> cowork.artifacts.canvases.threadCanvases "canvas-updated: a canvas in a thread changed, or is new for whoever started it"

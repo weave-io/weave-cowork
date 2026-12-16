@@ -155,7 +155,7 @@ try {
   expect(planTab[0] === 'plan' && planTab[1] === 'plan' && new URL(r.url()).searchParams.get('canvas') === String(plan),
     `its tab is a plan, beside the artifacts' tabs, and the address says ?canvas=${plan}`)
   await planCard(s).waitFor()
-  expect(clean(await planCard(s).locator('[data-testid=canvas-card-meta]').textContent()).startsWith('plan · v1'), `Sam gets the plan's card in the thread: ${clean(await planCard(s).locator('[data-testid=canvas-card-meta]').textContent())}`)
+  expect(clean(await planCard(s).locator('[data-testid=canvas-card-meta]').textContent()).startsWith('plan · opened'), `Sam gets the plan's card in the thread: ${clean(await planCard(s).locator('[data-testid=canvas-card-meta]').textContent())}`)
   await planCard(s).locator('[data-testid=canvas-card-open]').click()
   const sp = await planFrame(s)
   await rp.click('[data-testid=plan-step]:nth-child(2)')

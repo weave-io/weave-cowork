@@ -3,7 +3,8 @@
 // all, so a package's kind needs nothing in the web app. Its tab is the canvas's title and the kind's id as its chip; the ask box quotes the
 // canvas and the version shown. A service kind (the server's ServiceCanvas) is drawn the same way: its canvas service gives the state, so
 // its versions are "by forge-service", and while the service is away the tab has a ring and the canvas says it waits for it.
-import { canvasData, canvasThreadLink, loadCanvas, waitingForService } from '@/canvases'
+import { canvasVersions, entryFor } from './history'
+import { canvasData, canvasThreadLink, loadCanvas, waitingForService, type CanvasData } from '@/canvases'
 import { pickVersion } from '@/artifacts'
 import { memberById } from '@/store'
 import FrameView from '@/components/canvas/FrameView.vue'
@@ -27,6 +28,10 @@ const firstName = (id: number | null | undefined) => {
   const m = id != null ? memberById(id) : null
   return m ? (m.kind === 'agent' ? m.handle : m.displayName.split(' ')[0]) : 'someone'
 }
+
+/** A frame or service kind's canvas's versions for the picker: the canvas now, then its changes grouped by quiet gaps (Canvas history). */
+const versionsOf = (c: CanvasData) => canvasVersions({ history: c.history ?? [], latest: c.latest, nowVersion: c.latest, now: Date.now(), nameOf: firstName,
+  current: { version: c.latest, label: 'Now', sub: c.status === 'closed' ? 'closed' : 'as it is now' } })
 
 export function frameKind(k: ServerCanvasKind): CanvasKindDeclaration {
   return {
@@ -56,9 +61,10 @@ export function frameKind(k: ServerCanvasKind): CanvasKindDeclaration {
         agent: opener?.kind === 'agent' ? opener.handle : 'the agent',
         version: c.version,
         live: k.shared === true || undefined,
-        versions: k.shared ? [] : c.versions.map(v => ({ version: v.version, label: `v${v.version} · by ${v.byService ?? firstName(v.by)}${v.change === 'closed' ? ' · closed' : ''}` })),
+        // its changes grouped into versions by quiet gaps (Canvas history); the newest is the canvas now. A shared state is live: no versions
+        versions: k.shared ? [] : versionsOf(c),
         body: FrameView,
-        props: { canvas: c, label: k.label, waiting },
+        props: { canvas: c, label: k.label, waiting, words: c.version < c.latest ? entryFor(versionsOf(c), c.version)?.words ?? `v${c.version}` : null },
         link: canvasThreadLink(place.origin, place.channelId, place.threadId, c.id, tab.version),
         page: null,
         actions: [],
@@ -68,6 +74,7 @@ export function frameKind(k: ServerCanvasKind): CanvasKindDeclaration {
     },
 
     load(tab) { void loadCanvas(tab.id, tab.version) },
+    refresh(tab) { void loadCanvas(tab.id, null, true); if (tab.version != null) void loadCanvas(tab.id, tab.version, true) },
 
     /** the latest version means "follow the latest" */
     pickVersion(tab, version) {

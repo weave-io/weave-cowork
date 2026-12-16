@@ -35,6 +35,7 @@ builder.Services.AddSingleton<IInlineProjection, ThreadProjection>();
 builder.Services.AddSingleton<IInlineProjection, TaskStates>();               // Agents' task states, after the thread's own tables
 builder.Services.AddSingleton<IInlineProjection, SandboxProjection>();
 builder.Services.AddSingleton<IInlineProjection, ArtifactProjection>();
+builder.Services.AddSingleton<IInlineProjection, CanvasHistory>();           // Artifacts' canvas history, before Canvas state (which empties a deleted channel's canvases)
 builder.Services.AddSingleton<IInlineProjection, CanvasProjection>();
 builder.Services.AddSingleton<IInlineProjection, CanvasPackageProjection>();
 builder.Services.AddSingleton<IInlineProjection, ConnectionPackageProjection>();
@@ -268,6 +269,14 @@ if (migrated.Any(m => m.EndsWith("039_account_wide.sql")))
 // a server that had threads before tasks: its task states are read from the log once (an agent in a thread is an accepted task)
 if (migrated.Any(m => m.EndsWith("040_tasks.sql") || m.EndsWith("041_take_reply.sql")))
     app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<TaskStates>().Single(), "tasks", "task_threads");
+
+// a server that had canvases before canvas history: their versions are read from the log once
+if (migrated.Any(m => m.EndsWith("053_canvas_history.sql")))
+{
+    app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<CanvasHistory>().Single(), "canvas_history");
+    // (replayed alone, a deleted channel's canvases were already gone: their versions go too)
+    db.Open().Using(c => c.Execute("DELETE FROM canvas_history WHERE canvas_id NOT IN (SELECT id FROM canvases)"));
+}
 
 // Start server (Hosting): the server says when it starts on a version it hasn't run before
 Hosting.StartServer(app.Services.GetRequiredService<IEventStore>(), app.Services.GetRequiredService<CoWork.Contracts.BuildVersion>());

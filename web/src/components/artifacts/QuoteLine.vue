@@ -5,6 +5,9 @@ import { CornerDownRight } from 'lucide-vue-next'
 import type { Post } from '@/types'
 import { canvas, openInCanvas } from '@/artifacts'
 import { threadPath } from '@/threads'
+import { dayOf, timeOf } from '@/canvas/history'
+
+const quoteTime = (at: number, now: number) => { const d = dayOf(at, now); return d === 'Today' ? timeOf(at) : `${d === 'Yesterday' ? 'yesterday' : d} ${timeOf(at)}` }
 
 // A reply written under the canvas quotes what its author was looking at (an artifact, or another canvas) and its version; clicking it shows
 // that version.
@@ -14,6 +17,11 @@ const q = computed(() => props.post.meta?.quote ?? {})
 // a shared state (a document, a package's shared kind) quoted as it is now has no version (0): a document's versions are the ones someone
 // named, and the quote opens it as it is
 const now = computed(() => q.value.canvasId != null && !q.value.version)
+// which version: an artifact's number; a canvas's named version, or when that version was made (its versions have no numbers, Canvas history);
+// a quote from before either was recorded says the number
+const which = computed(() => q.value.canvasId != null && q.value.named ? String(q.value.named)
+  : q.value.canvasId != null && typeof q.value.at === 'number' ? `as of ${quoteTime(q.value.at, Date.now())}`
+  : `v${q.value.version}`)
 function open() {
   const root = props.post.threadId
   if (root == null) return
@@ -27,6 +35,6 @@ function open() {
 <template>
   <button type="button" class="mt-0.5 mb-0.5 flex max-w-full cursor-pointer items-center gap-1 rounded-[6px] border-0 bg-transparent p-0 text-left text-[12.5px] text-muted hover:text-accent-text" data-testid="post-quote" @click="open">
     <CornerDownRight :size="13" class="shrink-0" aria-hidden="true" />
-    <span class="min-w-0 truncate">About <b class="font-semibold text-text">{{ q.title }}</b><template v-if="!now"> · v{{ q.version }}</template></span>
+    <span class="min-w-0 truncate">About <b class="font-semibold text-text">{{ q.title }}</b><template v-if="!now"> · {{ which }}</template></span>
   </button>
 </template>
