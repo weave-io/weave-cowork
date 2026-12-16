@@ -1,6 +1,9 @@
 # Side conversations: talk privately with an agent about a thread
 
-**Status:** prototype · **Contexts:** Conversation, Agents, Runners · **Updated:** 2026-12-16
+**Status:** agreed · **Contexts:** Conversation, Agents, Runners · **Updated:** 2026-12-16
+
+**Agreed on 16 December 2026** with every recommendation below; being built from
+[the build brief](../../docs/build/side-conversations.md).
 
 **In one line:** from any post or thread, talk privately with an agent about it. The agent reads the thread when it
 needs to and can write you a draft reply, and nobody in the thread sees any of it.
@@ -75,7 +78,7 @@ Drawn as an event model; nothing here is built yet.
 
 ## New words
 
-Proposed, none settled:
+Settled on 16 December 2026 and added to AGENTS.md:
 
 - **side conversation** (Conversation): a direct message with an agent about one thread, started from that thread and
   shown beside it only to the person who started it. The button is **Talk privately**. Not "ask privately": an ask is
@@ -83,7 +86,9 @@ Proposed, none settled:
 - **draft reply** (Conversation): text an agent writes for a person's reply box in a thread; it posts only when that
   person sends it, as them.
 
-## Unknowns
+## Decided (16 December 2026)
+
+The user took every recommendation (marked below).
 
 1. **Which agents can you talk to privately?**
    - **(A) Any agent you could already message directly: your own personal agent and team agents in a project you're
@@ -134,3 +139,4 @@ Proposed, none settled:
 ## History
 
 - 2026-12-16 · prototype · written down from the user's question; prototype and unknowns put to the user.
+- 2026-12-16 · agreed · the user took every recommendation and said to build it; words settled; build brief written.

@@ -1,0 +1,70 @@
+# Build brief: side conversations
+
+[ideas/side-conversations](../../ideas/side-conversations/README.md), which the user agreed on 16 December 2026 with
+every recommendation, and said to build ("let's build this").
+
+- **Prototype:** [mockups/cowork/side-conversations.html](../../mockups/cowork/side-conversations.html), with "Beside
+  the thread" and "This thread, because you can" chosen. Build what it shows, and nothing more.
+- **Planned change:** `sideConversations` in
+  [docs/architecture/model/proposals/side-conversations.c4](../architecture/model/proposals/side-conversations.c4).
+  Each slice applies its part.
+- **Event-model board:**
+  [docs/architecture/event-model/side-conversations.html](../architecture/event-model/side-conversations.html).
+
+**The demo sentence:** Alex presses Talk privately on fixer's message in Rosa's thread and picks researcher. A tab only
+Alex sees opens beside the thread. researcher reads the thread, including one in a private channel it isn't in, and
+answers with cites. When the thread moves on, it's told how many replies are new. It drafts a reply, which Alex sends
+from the thread as Alex. Nobody in the thread sees any of it.
+
+## The decisions (16 December 2026)
+
+1. **Which agents:** any agent you could already message directly: your own personal agent, and team agents in a project
+   you're in that they're enabled in. Someone else's personal agent is greyed out with the reason
+   (`DirectAgentProblem`).
+2. **A new harness session**, never the thread's own. The thread's harness sessions never hear about it.
+3. **Beside the thread**, as a tab only you see ("researcher · only you"), and under Direct messages too. It is stored as
+   your direct message with the agent: a thread in that direct message, per "a DM with an agent is a thread per message".
+4. **What it may read:** the thread it's about, because the person can see it now, for this side conversation only. It
+   stops when they lose access. The screen says where the text goes (a personal agent: "your machine, where researcher
+   runs"). This widens an agent's boundary by a person's: a tension, marked in the model.
+5. **Keeping up:** each message tells the agent how many replies are new since it last read the thread; it reads them
+   itself (rule 3).
+6. **Back into the thread:** a draft reply in the person's reply box; they send it as themselves, with no "drafted by"
+   mark. The agent never posts in the thread from a side conversation.
+7. **Nobody in the thread knows.** As for any direct message, a personal agent's owner can read its threads.
+8. **Words:** button **Talk privately**; the thing is a **side conversation**; the agent's text is a **draft reply**
+   (AGENTS.md).
+
+## Pull requests, in order
+
+Each is one logical piece, in its own Fleet session, with its tests, CI green, a live check with a real harness
+(OpenCode 2.4.1, `tests/live/lib.mjs`) on andromeda, and screenshots of the real app under
+`docs/screens/side-conversations/`, as AGENTS.md says.
+
+0. **The planned change and the board.** `proposals/side-conversations.c4` (diff `sideConversations`) with its flows,
+   and `event-model/side-conversations.html`, each naming the other. Nothing built. *Runs beside slice 1.*
+1. **Talk privately starts a side conversation.** "Talk privately" on a post's hover tools and in the thread's ⋯ menu,
+   with the agent picker (who you may message; others greyed out with the reason). A command (`TalkPrivately`) checks
+   that the person sees the thread and may message the agent, and produces what a direct message does today, with
+   `about: { threadId, postId }` on `MessagePosted`. `Dispatcher.Wrap` adds `about-thread` and `about-post`. Until
+   slice 3 it opens the direct message's thread. *Demo: Alex presses Talk privately on fixer's message, picks
+   researcher, and researcher answers about that thread in their direct message; nobody in the thread sees anything.*
+2. **It reads the thread because you can.** `cowork_read_channel({ threadId })` also allows the thread a side
+   conversation is about while its person can see it; the side conversation's banner says so and where the text goes.
+   The tension goes in the model. *Demo: researcher answers about a thread in #payments-incidents, which it isn't in;
+   after Alex leaves the channel, it can't read it.* After slice 1.
+3. **Beside the thread.** A view of side conversations by person and thread; the thread pane's tabs ("Thread",
+   "researcher · only you"), the private look, the about card and the reply box's about chip, the Direct messages row's
+   "about …" line, and cites: posts the agent names jump to that post in the Thread tab (the thread's read output gives
+   post ids to cite). *Demo: Alex talks to researcher in a tab beside the thread and clicks a cite to land on Sam's
+   reply.* After slice 1.
+4. **New since it last read.** Reading a thread records how far the side conversation's task read
+   (`ThreadReadByAgent`); the wrap adds `new-replies`; the Thread tab shows "3 new" while you're in the side
+   conversation. *Demo: three replies later, researcher is told 3 are new and reads only those.* After slice 3.
+5. **A draft reply.** A tool `cowork_draft_reply({ text })` in side conversations; `ReplyDrafted` in the person's
+   stream; the draft card ("Put it in my reply box", Copy); the thread's reply box with "Drafted with researcher. It
+   posts as you." The post is an ordinary post by the person. *Demo: researcher drafts a reply, Alex puts it in the
+   reply box, edits a word and sends it; Rosa sees Alex's post and nothing else.* After slice 1.
+
+Slices 2, 3 and 5 run side by side once slice 1 is merged; 4 follows 3. A new question during a slice goes back to the
+user; anything extra is asked about, not added.
