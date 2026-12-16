@@ -1,3 +1,7 @@
+using Dapper;
+using System.Net.Http.Json;
+using System.Text.Json;
+
 namespace CoWork.Server.Tests.Agents;
 
 /// <summary>cowork_search: an agent searches what it may see, never a channel outside its boundary, and finds outcomes first.</summary>
@@ -42,5 +46,45 @@ public class SearchToolTests
         var (found, _) = await McpCall.Tool(t.W.App, t.Token, "cowork_search", new { query = "finance" });
 
         Assert.StartsWith("Outcomes:\n- What finance wants (thread", found);
+    }
+
+    /// <summary><see cref="ResearcherThread.AfterSamsNoteAndAPrivateLeadsChannel"/>, with a named document in Rosa's thread ("Refund rules",
+    /// in #checkout-app) and one in Alex's private #leads ("Refund budget"), both about partial refunds.</summary>
+    static async Task<ResearcherThread> RefundDocumentsInBothChannels()
+    {
+        var t = await ResearcherThread.AfterSamsNoteAndAPrivateLeadsChannel();
+        await NamedDocument(t.W.Rosa, t.Thread, "Refund rules", "Partial refunds round half-even per line.");
+        var leads = t.W.App.Sql().ExecuteScalar<long>("SELECT id FROM channels WHERE name='leads'");
+        var budget = (await t.W.Alex.Post(leads, "Refund budget")).GetProperty("id").GetInt64();
+        await t.W.Alex.Post(leads, "Written up below", budget);
+        await NamedDocument(t.W.Alex, budget, "Refund budget", "Partial refunds may cost 40k in Q4.");
+        return t;
+    }
+
+    static async Task NamedDocument(Person who, long thread, string title, string text)
+    {
+        var r = await who.Http.PostAsJsonAsync($"/api/threads/{thread}/documents", new { title, input = new { format = "markdown", source = new { kind = "cowork" }, text } });
+        var canvas = (await r.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>()).GetProperty("canvasId").GetInt64();
+        (await who.Http.PostAsJsonAsync($"/api/canvases/{canvas}/versions", new { name = "First" })).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task Search_FindsADocumentInTheAgentsChannels()
+    {
+        await using var t = await RefundDocumentsInBothChannels();
+
+        var (found, _) = await McpCall.Tool(t.W.App, t.Token, "cowork_search", new { query = "half-even" });
+
+        Assert.Contains("Documents:\n- Refund rules (document, canvas", found);
+    }
+
+    [Fact]
+    public async Task Search_NeverFindsADocumentInAPrivateChannelTheAgentIsNotIn()
+    {
+        await using var t = await RefundDocumentsInBothChannels();
+
+        var (found, _) = await McpCall.Tool(t.W.App, t.Token, "cowork_search", new { query = "partial refunds" });
+
+        Assert.DoesNotContain("Refund budget", found);
     }
 }
