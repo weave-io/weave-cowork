@@ -168,11 +168,13 @@ try {
   // 7. Alex presses Talk privately in the incident thread's ⋯ and asks researcher
   await a.goto(`${BASE}/c/${incidents}/threads/${incident}`); await a.waitForSelector(`[data-post="${incident}"]`)
   await a.click('[data-testid=thread-more]'); await a.click('[data-testid=thread-talk-privately]')
-  await a.click('[data-testid=talk-privately-agents] [data-agent=researcher]'); await a.waitForSelector('[data-testid=talk-privately]')
-  await a.fill('[data-testid=talk-privately-text]', 'What did Rosa find caused the failed card payments, and is it fixed yet?')
-  await a.click('[data-testid=talk-privately-send]')
-  await a.waitForURL(u => new URL(u).pathname.startsWith(`/c/${dm}/threads/`) && new URL(u).pathname !== `/c/${dm}/threads/${side}`)
-  const side2 = Number(new URL(a.url()).pathname.split('/').pop())
+  await a.click('[data-testid=talk-privately-agents] [data-agent=researcher]'); await a.waitForSelector('[data-testid=side-tab-new][data-agent=researcher][aria-selected=true]')
+  expect(clean(await a.textContent('[data-testid=side-banner]')).startsWith("researcher isn't in #payments-incidents. It may read this thread, and only this thread, because you can."), 'the banner says researcher reads it because Alex can')
+  await a.fill('[data-testid=side-conversation] [data-testid=composer]', 'What did Rosa find caused the failed card payments, and is it fixed yet?')
+  await a.press('[data-testid=side-conversation] [data-testid=composer]', 'Enter')
+  await a.waitForSelector('[data-testid=side-tab][data-agent=researcher][aria-selected=true]')
+  const side2 = Number(await a.getAttribute('[data-testid=side-tab][data-agent=researcher]', 'data-side'))
+  expect(side2 !== side && sql(`select channel_id from threads where root_id=${side2}`)[0]?.channel_id === dm, "it is a new thread in Alex's direct message with researcher")
   const sideTurns = () => sql(`select count(*) n from events where stream_id='thread-${side2}' and type in ('TurnEnded','TurnFailed')`)[0].n
   await until("researcher's answer about the incident", () => sideTurns() >= 1, LONG)
   const onBehalf = readsOf(incident).filter(e => !e.refused)
@@ -180,7 +182,7 @@ try {
   const answer2 = await until("researcher's post", () => sql(`select body from posts where thread_id=${side2} and author_id=${ids.researcher} and kind='text' order by id desc limit 1`)[0]?.body)
   console.log('  researcher said: ' + clean(answer2))
   expect(/1[,.]?000|limit/i.test(answer2), 'and its answer uses what Rosa found (the limit)')
-  await a.waitForSelector(`[data-post] :text("${clean(answer2).slice(0, 30).replace(/"/g, '\\"')}")`).catch(() => {})
+  await a.waitForSelector(`[data-testid=side-conversation] [data-post]:has-text("${clean(answer2).slice(0, 30).replace(/"/g, '\\"')}")`).catch(() => {})
   await a.mouse.move(1, 1); await shots(a, 'slice2-1-reads-because-alex-can')
   // 8. Alex leaves #payments-incidents and asks again: researcher's read is refused, and it says it can't read it now
   expect((await api(a, 'DELETE', `/channels/${incidents}/members/${ids.alex}`)).status === 200, 'Alex leaves #payments-incidents')
