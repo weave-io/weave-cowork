@@ -37,6 +37,9 @@ public static partial class Api
             if (!HandleRx.IsMatch(handle)) return Err(400, "Agent names are 2–31 characters: lowercase letters, numbers, - and _.");
             if (ReservedAgentHandles.Contains(handle)) return Err(400, $"@{handle} is the address of New agent in Settings. Pick another name.");
             var teamAgent = b.Placement == "pool";
+            // one CoWork knows how to make (the built-in librarian) is an ordinary team agent, and there is one at a time
+            if (b.BuiltIn is not null && b.BuiltIn != BuiltInLibrarian.Name) return Err(400, "CoWork has no built-in agent by that name.");
+            if (b.BuiltIn is not null && !teamAgent) return Err(400, "The built-in librarian is a team agent.");
             // a team agent runs one harness profile; one made without naming it (as before profiles) gets the one its image says
             var profile = teamAgent ? (b.HarnessProfile is { } named ? HarnessProfiles.Find(named) : HarnessProfiles.Of(null, b.Image)) : null;
             if (teamAgent && profile is null) return Err(400, "Pick a harness: OpenCode 2.4.1, Claude Code or your own image.");
@@ -52,11 +55,13 @@ public static partial class Api
             }
             else if (string.IsNullOrWhiteSpace(b.AgentFolder)) return Err(400, "Add the agent folder it works in.");
             var code = Tokens.NewCode();
-            long id = 0; var taken = false; string? misfit = null;
+            long id = 0; var taken = false; var builtInTaken = false; string? misfit = null;
             store.Append(d =>
             {
                 taken = d.Scalar<int>("SELECT COUNT(*) FROM members WHERE handle=@handle", new { handle }) > 0;
                 if (taken) return Array.Empty<NewEvent>();
+                builtInTaken = b.BuiltIn is not null && d.Scalar<int>("SELECT COUNT(*) FROM agents a JOIN members m ON m.id=a.member_id WHERE a.built_in=@builtIn AND m.removed=0", new { builtIn = b.BuiltIn }) > 0;
+                if (builtInTaken) return Array.Empty<NewEvent>();
                 // a team agent's calls go to the model provider it names; one that names none gets the server's first (there may be none yet)
                 var provider = teamAgent ? b.ModelProviderId ?? d.Scalar<long?>("SELECT MIN(id) FROM model_providers WHERE removed=0") : null;
                 misfit = teamAgent ? Misfit(d, kinds, profile!, provider, b.Model!.Trim(), named: b.ModelProviderId is not null) : null;
@@ -68,6 +73,7 @@ public static partial class Api
                         agentId = id, handle, displayName = string.IsNullOrWhiteSpace(b.DisplayName) ? handle : b.DisplayName.Trim(), ownerId = me,
                         about = b.About ?? "", instructions = b.Instructions ?? "", harnessCommand = cmd, workspace = (string?)null, recordToolOutput = false,
                         placement = "pool", image, model = b.Model!.Trim(), modelProviderId = provider, harnessProfile = profile!.Id,
+                        builtIn = b.BuiltIn,           // "librarian": the built-in librarian (a stored name: it stays)
                     }
                     : (object)new
                     {
@@ -79,11 +85,29 @@ public static partial class Api
                 d.Execute("INSERT OR REPLACE INTO runner_secrets(agent_id, token_hash, code_hash) VALUES (@id, NULL, @h)", new { id, h = Tokens.Hash(code) });
                 return new[] { created, new NewEvent($"agent-{id}", "EnrolmentCodeIssued", new { agentId = id, expiresAt = expires }, me, CausedByIndex: 0) };
             });
-            if (taken) return Err(409, "That name is taken.");
+            if (taken) return Err(409, b.BuiltIn is not null ? $"@{handle} is taken. Give the librarian another name." : "That name is taken.");
+            if (builtInTaken) return Err(409, "The built-in librarian is already set up.");
             if (misfit is not null) return Err(400, misfit);
             await rt.ToAll("bootstrap-changed");
             if (teamAgent) return Results.Ok(new { agentId = id, handle, teamAgent = true });
             return Results.Ok(CodeResponse(ctx, id, code, handle));
+        });
+
+        // the agents CoWork knows how to make (the built-in librarian), for the card in Settings › Agents: whether it's set up, and what its form
+        // starts from
+        authed.MapGet("/agents/built-in", (HttpContext ctx, Db db) =>
+        {
+            using var c = db.Open();
+            if (!Access.IsAdmin(c, Me(ctx))) return Err(403, "Only admins can do that.");
+            var librarian = BuiltInLibrarian.Find(c);
+            return Results.Ok(new
+            {
+                librarian = new
+                {
+                    agentId = librarian?.Id, handle = librarian?.Handle ?? BuiltInLibrarian.Handle,
+                    displayName = librarian?.DisplayName ?? BuiltInLibrarian.DisplayName, about = BuiltInLibrarian.About, instructions = BuiltInLibrarian.Instructions,
+                },
+            });
         });
 
         // the harnesses a team agent can run: what the dialog offers (the server knows a profile by its name, template and API; the runner, how)

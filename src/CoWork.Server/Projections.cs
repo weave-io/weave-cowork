@@ -13,6 +13,7 @@ public static class Projections
         "hosting_updates", "hosting", "saved_posts", "reminders", "pins", "direct_allowed", "scheduled_messages", "files", "thread_labels", "custom_emoji",
         "automation_run_steps", "automation_runs", "automation_todo", "automation_versions", "automations",
         "memories", "memory_days", "memory_loads",
+        "libraries", "library_team_agents", "library_enabled",
     };
 
     public static void Clear(ProjectionContext x)
