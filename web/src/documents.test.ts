@@ -93,12 +93,15 @@ function statusesShown(d: SharedDocument) {
 }
 
 /** A browser's document whose app hub can be cut and brought back: while it's cut, Edit fails in the browser at once, as SignalR's does while it
- *  reconnects; every change the server took is in `taken`. */
+ *  reconnects; every change the server took is in `taken`, and once it `refuses`, it refuses every change. */
 async function aDocumentWhoseHubCanBeCut() {
-  const hub = { live: true, taken: [] as string[] }
+  const hub = { live: true, refuses: false, taken: [] as string[] }
+  const server = new Y.Doc()
   const d = new SharedDocument(7, async (method, _canvas, update) => {
     if (!hub.live) throw new Error('Cannot send data if the connection is not in the \'Connected\' State.')
-    if (method === 'OpenDocument') return { state: toBase64(Y.encodeStateAsUpdate(new Y.Doc())), version: 1 }
+    if (method === 'OpenDocument') return { state: toBase64(Y.encodeStateAsUpdate(server)), version: 1 }
+    if (hub.refuses) throw new Error('An unexpected error occurred invoking \'Edit\' on the server. HubException: "Split payments" is closed, so it can\'t change.')
+    Y.applyUpdate(server, fromBase64(update as string))
     hub.taken.push(update as string)
     return undefined
   })
@@ -221,6 +224,163 @@ describe('the save status under a document', () => {
     const d = await aDocumentWhoseEditsFailIn(15, 'An unexpected error occurred invoking \'Edit\' on the server.')
     await typing(d, 1, 1000)
     expect(d.error).toBe('The server couldn\'t save that change.')
+  })
+})
+
+/** A hub like {@link aHub} whose server refuses an edit over `limit` bytes, as the server does over 256 KB, with its words. */
+function aHubThatRefusesEditsOver(limit: number) {
+  const server = new Y.Doc()
+  const browsers: SharedDocument[] = []
+  const refused: string[] = []
+  const invoke = (from: () => SharedDocument) => async (method: string, _canvas: unknown, update?: unknown) => {
+    if (method === 'OpenDocument') return { state: toBase64(Y.encodeStateAsUpdate(server)), version: 1 }
+    const bytes = fromBase64(update as string)
+    if (bytes.length > limit) {
+      refused.push(update as string)
+      throw new Error(`An unexpected error occurred invoking 'Edit' on the server. HubException: One edit is at most ${limit} bytes; that one is ${bytes.length}.`)
+    }
+    Y.applyUpdate(server, bytes)
+    for (const b of browsers) if (b !== from()) b.remote(update as string)
+    return undefined
+  }
+  return {
+    server, refused,
+    async browser() { let me: SharedDocument; const d = new SharedDocument(7, invoke(() => me)); me = d; browsers.push(d); await d.open(); return d },
+  }
+}
+const aBigPaste = '// a pasted log line\n'.repeat(100)
+/** Lets every answer from the hub arrive. */
+const answered = () => new Promise(done => setTimeout(done, 0))
+
+describe('a change the server refuses', () => {
+  it('is taken back out of the document in the browser that made it', async () => {
+    const hub = aHubThatRefusesEditsOver(1000)
+    const rosa = await hub.browser()
+    rosa.doc.getText('code').insert(0, 'export const split = 2\n')
+    await answered()
+    rosa.doc.getText('code').insert(23, aBigPaste)
+    await answered()
+    expect(rosa.doc.getText('code').toString()).toBe('export const split = 2\n')
+  })
+
+  it('gives back the text it replaced', async () => {
+    const hub = aHubThatRefusesEditsOver(1000)
+    const rosa = await hub.browser()
+    const code = rosa.doc.getText('code')
+    code.insert(0, 'export const split = 2\n')
+    await answered()
+    rosa.doc.transact(() => { code.delete(0, 23); code.insert(0, aBigPaste) })
+    await answered()
+    expect(code.toString()).toBe('export const split = 2\n')
+  })
+
+  it('leaves the browser with what the server has', async () => {
+    const hub = aHubThatRefusesEditsOver(1000)
+    const rosa = await hub.browser()
+    const code = rosa.doc.getText('code')
+    code.insert(0, 'export const split = 2\n')
+    await answered()
+    rosa.doc.transact(() => { code.delete(13, 5); code.insert(13, aBigPaste) })
+    await answered()
+    expect(code.toString()).toBe(hub.server.getText('code').toString())
+  })
+
+  it('leaves everyone who sees the document with the same text', async () => {
+    const hub = aHubThatRefusesEditsOver(1000)
+    const rosa = await hub.browser(), sam = await hub.browser()
+    const code = rosa.doc.getText('code')
+    code.insert(0, 'export const split = 2\n')
+    await answered()
+    rosa.doc.transact(() => { code.delete(13, 5); code.insert(13, aBigPaste) })
+    await answered()
+    expect(sam.doc.getText('code').toString()).toBe(code.toString())
+  })
+
+  it('is taken back when the server refuses every change, as for a closed document', async () => {
+    const hub = aHubThatRefusesEditsOver(1000)
+    const rosa = await hub.browser()
+    const code = rosa.doc.getText('code')
+    code.insert(0, 'export const split = 2\n')
+    await answered()
+    const closed = new SharedDocument(7, async (method) => {
+      if (method === 'OpenDocument') return { state: toBase64(Y.encodeStateAsUpdate(hub.server)), version: 1 }
+      throw new Error('An unexpected error occurred invoking \'Edit\' on the server. HubException: "Split payments" is closed, so it can\'t change.')
+    })
+    await closed.open()
+    closed.doc.getText('code').delete(0, 7)
+    await answered()
+    expect(closed.doc.getText('code').toString()).toBe('export const split = 2\n')
+  })
+
+  it('typed while the hub was away is taken back when the server refuses it once the hub is back', async () => {
+    const { d, hub } = await aDocumentWhoseHubCanBeCut()
+    d.doc.getText('code').insert(0, 'kept')
+    await answered()
+    hub.live = false
+    d.doc.getText('code').insert(4, ' and refused')
+    await answered()
+    hub.refuses = true
+    hub.live = true
+    await d.reconnected()
+    await answered()
+    expect(d.doc.getText('code').toString()).toBe('kept')
+  })
+
+  it('doesn\'t hold up what the same person types after it', async () => {
+    const hub = aHubThatRefusesEditsOver(1000)
+    const rosa = await hub.browser(), sam = await hub.browser()
+    rosa.doc.getText('code').insert(0, aBigPaste)
+    await answered()
+    rosa.doc.getText('code').insert(0, 'ok')
+    await answered()
+    expect(sam.doc.getText('code').toString()).toBe('ok')
+  })
+
+  it('isn\'t sent again by a reconnect', async () => {
+    const hub = aHubThatRefusesEditsOver(1000)
+    const rosa = await hub.browser()
+    rosa.doc.getText('code').insert(0, aBigPaste)
+    await answered()
+    await rosa.reconnected()
+    await answered()
+    expect(hub.refused.length).toBe(1)
+  })
+
+  it('a reconnect sends only what the server doesn\'t have, so a document bigger than one edit still reconnects', async () => {
+    const hub = aHubThatRefusesEditsOver(1000)
+    const rosa = await hub.browser()
+    for (let i = 0; i < 20; i++) { rosa.doc.getText('code').insert(0, 'const a = 1\n'.repeat(8)); await answered() }
+    await rosa.reconnected()
+    await answered()
+    expect(hub.refused.length).toBe(0)
+  })
+
+  it('keeps saying why while what the browser sends to put it right is taken', async () => {
+    const hub = aHubThatRefusesEditsOver(1000)
+    const rosa = await hub.browser()
+    rosa.doc.getText('code').insert(0, aBigPaste)
+    await answered()
+    expect(rosa.error).toMatch(/^One edit is at most 1000 bytes; that one is \d+\.$/)
+  })
+
+  it('stops saying why once the person\'s next change is taken', async () => {
+    const hub = aHubThatRefusesEditsOver(1000)
+    const rosa = await hub.browser()
+    rosa.doc.getText('code').insert(0, aBigPaste)
+    await answered()
+    rosa.doc.getText('code').insert(0, 'ok')
+    await answered()
+    expect(rosa.error).toBeNull()
+  })
+
+  it('keeps saying why when someone else\'s change arrives', async () => {
+    const hub = aHubThatRefusesEditsOver(1000)
+    const rosa = await hub.browser(), sam = await hub.browser()
+    rosa.doc.getText('code').insert(0, aBigPaste)
+    await answered()
+    sam.doc.getText('code').insert(0, 'ok')
+    await answered()
+    expect(rosa.error).not.toBeNull()
   })
 })
 
