@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Dapper;
+using Microsoft.Data.Sqlite;
 using YDotNet.Document;
 using YDotNet.Document.Transactions;
 
@@ -20,17 +21,28 @@ public sealed class EditRefusedException(int status, string why) : Exception(why
 /// <item>It is merged at once into the canvas's live document, kept in memory while anyone edits it, and relayed at once to everyone who sees the
 /// thread but the connection it came from (<c>canvas-update</c> on the app hub).</item>
 /// <item>It is recorded in batches: one DocumentEdited per author (and whoever an agent acts for), in canvas-{id}, with that author's updates
-/// since their last, at most every <see cref="BatchEvery"/> while they type, when they leave and when the server stops. Typing every key
-/// would be an event per key.</item>
-/// <item>Its document's state is the Shared documents view (<c>canvas_documents</c>, inline from DocumentEdited): every update recorded, merged
-/// into one Yjs state, which is the snapshot a document opens from and what an agent reads.</item>
+/// since their last, once they've been quiet for <see cref="QuietFor"/>, at most every <see cref="RecordAtLeastEvery"/> while they keep typing
+/// (Hocuspocus's defaults), when they leave and when the server stops. Typing every key would be an event per key. A browser sends its whole
+/// document again after a reconnect, so a server that stops without recording loses nothing a browser still has; an edit no browser holds (an
+/// agent's) is recorded at once.</item>
+/// <item>Its document's state is the Shared documents view, inline from DocumentEdited, kept as a snapshot and a tail (as y-leveldb and Automerge
+/// do): each DocumentEdited appends its updates to the tail (<c>document_updates</c>), which is folded into the snapshot (<c>canvas_documents</c>)
+/// only once it holds more than <see cref="FoldAfter"/> updates or more bytes than the snapshot, so recording a batch costs the batch's size, not the
+/// document's. <see cref="State"/> merges the two: what a document opens from and what an agent reads.</item>
 /// </list>
 /// </summary>
 public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry registry, Realtime rt, TimeProvider time, ILogger<SharedDocuments> log)
 {
     public const int MaxUpdateBytes = 256 * 1024;
     public const int MaxStateBytes = 4 * 1024 * 1024;
-    public static TimeSpan BatchEvery = TimeSpan.FromSeconds(2);
+    /// <summary>An author's batch is recorded once they've been quiet this long...</summary>
+    public static TimeSpan QuietFor = TimeSpan.FromSeconds(2);
+    /// <summary>...or once it has waited this long while they keep typing.</summary>
+    public static TimeSpan RecordAtLeastEvery = TimeSpan.FromSeconds(10);
+    /// <summary>A tail with more updates than this is folded into the snapshot, whatever its size. A keystroke's update takes about 5 µs to apply,
+    /// so opening a document with a full tail costs a few milliseconds more than its snapshot alone (a 1 MB one takes about 16 ms), while a large
+    /// document is rewritten only once per this many updates (about two minutes of three people typing).</summary>
+    public const int FoldAfter = 2000;
     /// <summary>A live document nobody has edited for this long, with nothing waiting to be recorded, leaves memory.</summary>
     public static TimeSpan KeepIdle = TimeSpan.FromMinutes(10);
 
@@ -40,7 +52,8 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
         public readonly List<byte[]> Updates = [];
         /// <summary>The Yjs clients whose writing these updates carried first: theirs, for who wrote what.</summary>
         public readonly HashSet<ulong> Clients = [];
-        public DateTimeOffset Since;
+        /// <summary>When its first update came, and its last.</summary>
+        public DateTimeOffset Since, Last;
     }
 
     sealed class Live(Doc doc, long threadId, long channelId, long bytes)
@@ -111,13 +124,16 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
             if (!live.Pending.TryGetValue(key, out var batch)) live.Pending[key] = batch = new Batch { By = by, Since = now };
             batch.Updates.Add(update);
             batch.Clients.UnionWith(clients);
+            batch.Last = now;
         }
         finally { Monitor.Exit(live); }
+        // no browser holds it (an agent's): nothing would send it again if the server stopped before its batch was due
+        if (fromConnection is null) Record(canvasId, live, b => b.By.MemberId == by.MemberId && b.By.OnBehalfOf == by.OnBehalfOf);
         var payload = new { canvasId, threadId = live.ThreadId, update = Convert.ToBase64String(update), by = by.MemberId, clients };
         await (fromConnection is null ? rt.ToChannel(live.ChannelId, "canvas-update", payload) : rt.ToChannelExcept(live.ChannelId, fromConnection, "canvas-update", payload));
     }
 
-    /// <summary>Records every batch waiting at least <see cref="BatchEvery"/>, and lets go of documents idle for <see cref="KeepIdle"/>. Returns how many
+    /// <summary>Records every batch whose author has been quiet for <see cref="QuietFor"/>, or that has waited <see cref="RecordAtLeastEvery"/>, and lets go of documents idle for <see cref="KeepIdle"/>. Returns how many
     /// DocumentEdited it recorded.</summary>
     public int FlushDue()
     {
@@ -125,7 +141,7 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
         var n = 0;
         foreach (var (id, live) in _live)
         {
-            n += Record(id, live, b => now - b.Since >= BatchEvery);
+            n += Record(id, live, b => now - b.Last >= QuietFor || now - b.Since >= RecordAtLeastEvery);
             lock (live) if (live.Pending.Count == 0 && now - live.Touched >= KeepIdle && _live.TryRemove(new(id, live))) live.Doc.Dispose();
         }
         return n;
@@ -184,11 +200,14 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
         lock (_loading)
         {
             if (_live.TryGetValue(canvasId, out have)) return have;
-            var state = c.ExecuteScalar<byte[]?>("SELECT state FROM canvas_documents WHERE canvas_id=@canvasId", new { canvasId }) ?? [];
+            var (snapshot, tail) = Db.Snapshot(c, () => Stored(c, canvasId, null));
             var doc = new Doc();
-            if (state.Length > 0)
-                using (var tx = doc.WriteTransaction()) tx.ApplyV1(state);
-            var live = new Live(doc, row.ThreadId, row.ChannelId, state.Length) { Touched = time.GetUtcNow() };
+            using (var tx = doc.WriteTransaction())
+            {
+                if (snapshot.Length > 0) tx.ApplyV1(snapshot);
+                foreach (var u in tail) tx.ApplyV1(u);
+            }
+            var live = new Live(doc, row.ThreadId, row.ChannelId, snapshot.Length + tail.Sum(u => (long)u.Length)) { Touched = time.GetUtcNow() };
             foreach (var (client, member) in c.Query<(long Client, long Member)>("SELECT client_id, member_id FROM document_authors WHERE canvas_id=@canvasId", new { canvasId }))
                 live.Authors[(ulong)client] = member;
             _live[canvasId] = live;
@@ -202,7 +221,44 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
         return tx.StateDiffV1(null!);
     }
 
-    /// <summary>The Shared documents view: a document's state, every recorded update merged (DocumentEdited, in CanvasProjection).</summary>
+    // ---- the Shared documents view: a snapshot and a tail ----
+
+    /// <summary>A document's recorded state (the Shared documents view): its snapshot with its tail merged in, one Yjs update (v1) holding the
+    /// whole document. Every reader of what's stored reads it here; one that writes the document reads <see cref="Open"/>, which has what's waiting
+    /// to be recorded too. Inside <paramref name="tx"/> it reads that transaction's view.</summary>
+    public static byte[] State(SqliteConnection c, long canvasId, SqliteTransaction? tx = null)
+    {
+        var (snapshot, tail) = Db.Snapshot(c, () => Stored(c, canvasId, tx));
+        return tail.Count == 0 ? snapshot : Merge(snapshot, tail);
+    }
+
+    static (byte[] Snapshot, List<byte[]> Tail) Stored(SqliteConnection c, long canvasId, SqliteTransaction? tx) =>
+        (c.ExecuteScalar<byte[]?>("SELECT state FROM canvas_documents WHERE canvas_id=@canvasId", new { canvasId }, tx) ?? [],
+         c.Query<byte[]>("SELECT data FROM document_updates WHERE canvas_id=@canvasId ORDER BY version, n", new { canvasId }, tx).ToList());
+
+    /// <summary>DocumentEdited, in the Shared documents view: its updates go on the document's tail, and the tail is folded into the snapshot once it
+    /// holds more than <see cref="FoldAfter"/> updates or more bytes than the snapshot. Folding depends only on what's stored, so a rebuild from the
+    /// events makes the same snapshots. Nothing else writes the snapshot's row, so its blob is written only when it's folded.</summary>
+    public static void Recorded(ProjectionContext x, long canvasId, int version, IReadOnlyList<byte[]> updates, long at)
+    {
+        for (var n = 0; n < updates.Count; n++)
+            x.Execute("INSERT INTO document_updates(canvas_id, version, n, data) VALUES (@canvasId,@version,@n,@data)", new { canvasId, version, n, data = updates[n] });
+        var (count, bytes) = x.Query<(long, long)>("SELECT COUNT(*), COALESCE(SUM(length(data)), 0) FROM document_updates WHERE canvas_id=@canvasId", new { canvasId }).Single();
+        var snapshot = x.Scalar<long?>("SELECT length(state) FROM canvas_documents WHERE canvas_id=@canvasId", new { canvasId }) ?? 0;
+        if (count > FoldAfter || bytes > snapshot) Fold(x, canvasId, version, at);
+    }
+
+    static void Fold(ProjectionContext x, long canvasId, int version, long at)
+    {
+        var (snapshot, tail) = Stored(x.Conn, canvasId, x.Tx);
+        var edits = x.Scalar<int>("SELECT COUNT(DISTINCT version) FROM document_updates WHERE canvas_id=@canvasId", new { canvasId });
+        x.Execute(@"INSERT INTO canvas_documents(canvas_id, state, edits, updated_at, folded_through) VALUES (@canvasId,@state,@edits,@at,@version)
+            ON CONFLICT(canvas_id) DO UPDATE SET state=excluded.state, edits=canvas_documents.edits+excluded.edits, updated_at=excluded.updated_at, folded_through=excluded.folded_through",
+            new { canvasId, state = Merge(snapshot, tail), edits, at, version });
+        x.Execute("DELETE FROM document_updates WHERE canvas_id=@canvasId", new { canvasId });
+    }
+
+    /// <summary>A Yjs state with updates merged into it.</summary>
     public static byte[] Merge(byte[]? state, IEnumerable<byte[]> updates)
     {
         using var doc = new Doc();
@@ -215,7 +271,7 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
     }
 }
 
-/// <summary>Records shared documents' edits in batches: every half second, what's been waiting <see cref="SharedDocuments.BatchEvery"/>; all of it when
+/// <summary>Records shared documents' edits in batches: every half second, what's been waiting <see cref="SharedDocuments.QuietFor"/>; all of it when
 /// the server stops.</summary>
 public sealed class SharedDocumentsRecorder(SharedDocuments docs) : BackgroundService
 {

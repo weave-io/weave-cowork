@@ -9,7 +9,7 @@ namespace CoWork.Server;
 /// thread (<c>thread_canvases</c>) from it and from Artifacts' own events, ArtifactPublished and ArtifactRedacted, so an artifact is a canvas
 /// without a second set of events. A canvas opened by an agent, and an artifact shown with open "canvas", is new for whoever started the
 /// thread: <c>opens</c> and <c>fresh_at</c> say so, and the canvas host opens it. A shared kind's edits (DocumentEdited) build Shared documents
-/// (<c>canvas_documents</c>, <see cref="SharedDocuments"/>).
+/// (a snapshot in <c>canvas_documents</c> and a tail in <c>document_updates</c>, <see cref="SharedDocuments"/>).
 /// </summary>
 public sealed class CanvasProjection : IInlineProjection
 {
@@ -44,14 +44,10 @@ public sealed class CanvasProjection : IInlineProjection
             }
             case "DocumentEdited":
             {
-                // a shared kind's edits: merged into its state; the canvas moves to the stream's version, and nothing else changes (its card and
-                // the thread's canvases wait for a named version: an edit every couple of seconds would make them churn)
+                // a shared kind's edits: on its document's tail (folded into its snapshot now and then); the canvas moves to the stream's version,
+                // and nothing else changes (its card and the thread's canvases wait for a named version: an edit every few seconds would make them churn)
                 var id = e.Long("canvasId");
-                var old = x.Scalar<byte[]?>("SELECT state FROM canvas_documents WHERE canvas_id=@id", new { id });
-                var state = SharedDocuments.Merge(old, e.Data.GetProperty("updates").EnumerateArray().Select(u => Convert.FromBase64String(u.GetString()!)));
-                x.Execute(@"INSERT INTO canvas_documents(canvas_id, state, edits, updated_at) VALUES (@id,@state,1,@at)
-                    ON CONFLICT(canvas_id) DO UPDATE SET state=excluded.state, edits=canvas_documents.edits+1, updated_at=excluded.updated_at",
-                    new { id, state, at = e.OccurredAt });
+                SharedDocuments.Recorded(x, id, e.Version, e.Data.GetProperty("updates").EnumerateArray().Select(u => Convert.FromBase64String(u.GetString()!)).ToList(), e.OccurredAt);
                 x.Execute("UPDATE canvases SET version=@v, changed_by=@by, changed_by_service=NULL, updated_at=@at WHERE id=@id", new { id, v = e.Version, by = e.ActorId ?? 0, at = e.OccurredAt });
                 // who wrote what: the clients whose writing it carried first are its author's, or whoever wrote the text it started from (an
                 // artifact's); the first author of a client keeps it
@@ -151,6 +147,7 @@ public sealed class CanvasProjection : IInlineProjection
             {
                 var ch = e.Long("channelId");
                 x.Execute("DELETE FROM canvas_versions WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
+                x.Execute("DELETE FROM document_updates WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
                 x.Execute("DELETE FROM canvas_documents WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
                 x.Execute("DELETE FROM document_authors WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
                 x.Execute("DELETE FROM document_versions WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });

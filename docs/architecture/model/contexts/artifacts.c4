@@ -35,7 +35,7 @@ model {
         }
         editDocument = part 'Edit document' {
           #command
-          description 'one author’s change (a Yjs update), accepted whatever the state, since the CRDT merges it: refuses only a closed or read-only document, a kind that isn’t shared, an edit over 256 KB or a document over 4 MB; recorded as one DocumentEdited per author at most every 2 s, when they leave and when the server stops, with the Yjs clients it carried first (who wrote what) (SharedDocuments.Edit, SharedDocumentsRecorder)'
+          description 'one author’s change (a Yjs update), accepted whatever the state, since the CRDT merges it: refuses only a closed or read-only document, a kind that isn’t shared, an edit over 256 KB or a document over 4 MB; recorded as one DocumentEdited per author once they’ve been quiet for 2 s, at most every 10 s while they keep typing, when they leave and when the server stops (a browser sends its whole document again after a reconnect), and at once for an edit no browser holds (an agent’s), with the Yjs clients it carried first (who wrote what) (SharedDocuments.Edit, SharedDocumentsRecorder)'
         }
         nameVersion = part 'Name version' {
           #command
@@ -71,7 +71,7 @@ model {
         }
         documentText = part 'Document text' {
           #projection
-          description 'per document: its merged Yjs state, the snapshot it opens from (canvas_documents), who wrote what (document_authors: the member each Yjs client is), its named versions (document_versions), its suggestions and the agents let write directly (document_suggestions, document_writers); read as Markdown or code with DocumentText, the same node names as the browser’s editor (Canvas/DocumentText.cs, YjsAttributes.cs)'
+          description 'per document: its Yjs state as a snapshot (canvas_documents) and a tail of the updates recorded since (document_updates), which DocumentEdited appends to and which is folded into the snapshot once it holds more than 2000 updates or more bytes than the snapshot; what it opens from and an agent reads is the two merged (SharedDocuments.State); who wrote what (document_authors: the member each Yjs client is), its named versions (document_versions), its suggestions and the agents let write directly (document_suggestions, document_writers); read as Markdown or code with DocumentText, the same node names as the browser’s editor (Canvas/DocumentText.cs, YjsAttributes.cs)'
         }
       }
 
