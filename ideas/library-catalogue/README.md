@@ -1,6 +1,6 @@
 # The librarian's catalogue: filing and finding what CoWork knows, cheaply
 
-**Status:** prototype · **Contexts:** Agents, Conversation, Artifacts, Runners · **Updated:** 2026-12-16
+**Status:** agreed (all of it, 16 Dec 2026) · **Contexts:** Library (new), Agents, Conversation, Artifacts, Runners · **Updated:** 2026-12-16
 
 **In one line:** a built-in team agent, the librarian, answers "what do we know about X, and what's the latest?" from a
 catalogue that the server keeps. The catalogue holds the facts in finished threads and documents, with what each one
@@ -9,6 +9,16 @@ replaced, so an answer reads a few cards instead of every thread.
 Prototype: [`mockups/cowork/library-catalogue.html`](../../mockups/cowork/library-catalogue.html) (14 steps with
 Play; switch between proposals A, B and C on every view; a cost calculator; the decisions with recommendations).
 Screenshots: [`docs/screens/ideas/library-catalogue/`](../../docs/screens/ideas/library-catalogue/).
+
+## Decided (16 December 2026)
+
+The user: "I agree with your recommendations, and I do believe there needs to be a term minted in our vocabulary like
+Library, and it's a separate context." So every recommendation under Unknowns below, and:
+
+- **Library is a bounded context of its own**, with its words settled in AGENTS.md (library, librarian, catalogue,
+  card, fact, replaces, topic, filing queue, filing round).
+- **Planned change:** `library`, in `docs/architecture/model/proposals/library.c4`. **Board:**
+  `docs/architecture/event-model/library.html`. **Brief:** `docs/build/library.md`.
 
 ## Why
 
@@ -248,3 +258,4 @@ Thin slices, in order, each with its demo sentence (assuming unknown 1 (a)):
 - 2026-12-16 · prototype · written up with its clickable prototype, from the user's question about a library agent.
 - 2026-12-16 · prototype · the librarian as a role, apart from the catalogue the server keeps (the user asked how the
   two relate), and how the role comes with CoWork.
+- 2026-12-16 · agreed · all six recommendations, and Library as a bounded context; words settled, planned change and board drawn.

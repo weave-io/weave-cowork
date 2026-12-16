@@ -131,6 +131,7 @@ before using it.
 | **Connections** | what CoWork may act on outside, for whom, and for how long | connection, connection kind, connection package, connection service, connection protocol, resource, account-wide, access, standing access, credential broker, git proxy, tool gateway |
 | **Runners** | running harness sessions | runner (the process, on a machine or in a sandbox), machine, harness session, workspace (a thread's), adapter (ACP) |
 | **Artifacts** | what agents show | artifact, version, page, canvas, canvas kind, canvas package, viewer, canvas service, action, document, source, shared state, presence, follow, suggestion |
+| **Library** | what a project knows, filed once | library, librarian (a role), catalogue, card, fact, replaces, topic, filing queue, filing round |
 | **Voice** | talking live | voice channel, call, room |
 | **Automations** | work that starts without a mention | automation, trigger, step, run, approval, schedule, incoming webhook, outgoing webhook, form |
 | **Hosting** | what this installation runs | version, updater, update, follows main |
@@ -228,6 +229,17 @@ before using it.
     another: started, then updated or failed, and when it failed, whether it went back. An updater **follows main**;
     never "release channel" (channel is Conversation's word). A runner's and a pool's versions stay with Runners and
     Sandboxing.
+  - **Library words** (settled 16 December 2026, `mockups/cowork/library-catalogue.html`, `ideas/library-catalogue/`):
+    **Library** is a bounded context of its own. A project's **library** is what it knows, filed once. The **librarian**
+    is a role: whoever holds it keeps the library (files, confirms, keeps topics, settles facts) and answers from it.
+    One team agent per project holds it: CoWork's built-in team agent `@librarian`, unless a lead gives it to another.
+    The **catalogue** is the library's cards, facts and topics, kept by the server as events in `library-{project}` and
+    the views built from them, with no model in it; never "memory", and never bare "index" (search's). A **card** is
+    what's filed about one finished source (a resolved thread, a named document version, an artifact version): its
+    topics, its facts and the posts they came from. An agent drafts its own thread's card as it resolves; the librarian
+    confirms it. A **fact** is one dated statement on a card, which a later fact can **replace**; never "claim"
+    (Identity's). A **topic** groups cards across channels. A **filing round** is one harness session in which the
+    librarian files what waits in the **filing queue**. A card is seen only by people who see every one of its sources.
 - **Stored names stay.** Event types and their values (`RunnerEnrolled`, `PoolCreated`, `placement: "pool"`, a role
   of `"member"`) are never rewritten: map them to the settled word where they're read. Anything deployed runners and
   pools send (hub addresses, enrol routes, JSON fields, the CLI) keeps its old name as an alias for at least a release.
