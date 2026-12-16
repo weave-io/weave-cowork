@@ -236,13 +236,17 @@ public sealed class Workspaces
         return new(rel == "." ? wt : Path.Combine(wt, rel), "worktree", w.Branch, top, w.WorkspaceId);
     }
 
-    /// <summary>A worktree on the thread's own branch: a new branch from <paramref name="from"/>, or the branch again if it is already there.</summary>
+    /// <summary>A worktree on the thread's own branch: the branch again if it is already there; else a new branch from the repository's own
+    /// copy of it, if it has one (a thread continuing an archived one works on that thread's branch, which may have been pushed from elsewhere);
+    /// else a new branch from <paramref name="from"/>.</summary>
     private static async Task AddWorktree(string repo, string wt, string branch, string from)
     {
         await Git(repo, TimeSpan.FromMinutes(1), "worktree", "prune");                   // a worktree folder deleted by hand would block the path
         Directory.CreateDirectory(Path.GetDirectoryName(wt)!);
         if (await TryGit(repo, "rev-parse", "--verify", "--quiet", "refs/heads/" + branch) is not null)
             await Git(repo, TimeSpan.FromMinutes(2), "worktree", "add", wt, branch);
+        else if (from.StartsWith("origin/", StringComparison.Ordinal) && await TryGit(repo, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/" + branch) is not null)
+            await Git(repo, TimeSpan.FromMinutes(2), "worktree", "add", "-b", branch, wt, "origin/" + branch);
         else
             await Git(repo, TimeSpan.FromMinutes(2), "worktree", "add", "-b", branch, wt, from);
     }
