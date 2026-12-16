@@ -3,6 +3,7 @@ import { artifacts } from '@/artifacts'
 import type { Artifact, ArtifactVersion } from '@/artifacts'
 import { canvasKind, declaredCanvasKinds, declaredViewers, viewerFor, type CanvasTab } from '@/canvas'
 import { frameKind, type ServerCanvasKind } from '@/canvas/frame-kind'
+import { documentKind } from '@/canvas/document-kind'
 import { canvases, canvasServices, type CanvasData } from '@/canvases'
 import { store } from '@/store'
 import type { Member } from '@/types'
@@ -18,8 +19,37 @@ describe('a package kind whose state is shared', () => {
       versions: [{ version: 1, change: 'opened', by: 5, behalf: null, at: 0 }] }, at: Date.now() }
   })
 
+  it('quotes it as it is now, never its canvas\'s version', () => {
+    expect(frameKind(NOTES).view(tab, IN_THE_THREAD)!.quote).toEqual({ canvasId: 32, version: 0 })
+  })
+
   it('is live: no versions to pick, since everyone writes it at once', () => {
     expect([frameKind(NOTES).live, frameKind(NOTES).view(tab, IN_THE_THREAD)!.live, frameKind(NOTES).view(tab, IN_THE_THREAD)!.versions]).toEqual([true, true, []])
+  })
+})
+
+describe('the document kind', () => {
+  // "Split payments spec", canvas 21, opened by Rosa (member 3) and written in since: its canvas is at version 37, one per recorded batch of
+  // edits, and Rosa named one version, v1 "Ready for review"
+  const aDocument = (): CanvasData => ({
+    id: 21, kind: 'document', threadId: 1, channelId: 2, title: 'Split payments spec', key: null, input: { format: 'markdown' }, state: null, version: 37, latest: 37,
+    status: 'open', openedBy: 3, behalf: null, by: 3, at: 0, can: { write: true }, frame: null, postId: 50, versions: [],
+    document: { source: { kind: 'cowork' }, format: 'markdown', language: null, versions: [{ number: 1, name: 'Ready for review', by: 3, at: 0 }], writers: [] },
+  } as unknown as CanvasData)
+  const docTab = (version: number | null = null): CanvasTab => ({ kind: 'document', id: 21, version })
+  beforeEach(() => {
+    for (const k of Object.keys(canvases.byKey)) delete canvases.byKey[k]
+    canvases.byKey['21@latest'] = { data: aDocument(), at: Date.now() }
+    canvases.byKey['21@1'] = { data: aDocument(), at: Date.now() }
+    store.members = [{ id: 3, kind: 'person', handle: 'rosa', displayName: 'Rosa Delgado' }] as Member[]
+  })
+
+  it('quotes the document as it is now with no version, not its canvas\'s version', () => {
+    expect(documentKind.view(docTab(), IN_THE_THREAD)!.quote).toEqual({ canvasId: 21, version: 0 })
+  })
+
+  it('quotes a named version by its number', () => {
+    expect(documentKind.view(docTab(1), IN_THE_THREAD)!.quote).toEqual({ canvasId: 21, version: 1 })
   })
 })
 

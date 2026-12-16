@@ -45,8 +45,11 @@ sealed class SplitPaymentsSpec : IAsyncDisposable
     }
 
     /// <summary>Rosa's thread's document, as the Shared documents view has it (what's been recorded).</summary>
-    public string RecordedText(long? canvas = null) =>
-        DocumentText.Code(App.Sql().ExecuteScalar<byte[]?>("SELECT state FROM canvas_documents WHERE canvas_id=@id", new { id = canvas ?? Document }) ?? []);
+    public string RecordedText(long? canvas = null)
+    {
+        using var c = App.Sql();
+        return DocumentText.Code(SharedDocuments.State(c, canvas ?? Document));
+    }
 
     public List<StoredEvent> Edits => App.Events("DocumentEdited");
 

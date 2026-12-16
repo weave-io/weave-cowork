@@ -146,4 +146,41 @@ public class SharedPackageStateTests
         using (var tx = doc.WriteTransaction()) tx.ApplyV1(state);
         using (var tx = doc.ReadTransaction()) Assert.Equal("Ship it on Tuesday", note.String(tx));
     }
+
+    // ---- a reply under it ----
+
+    /// <summary>The wall after Rosa wrote a note in it, recorded: its canvas moved to version 2 (DocumentEdited follows its stream).</summary>
+    static async Task<ResearcherThread> ARetroWallRosaWroteIn()
+    {
+        var t = await ARetroWallInRosasThread();
+        await using var rosas = t.W.Rosa.Hub();
+        await rosas.StartAsync();
+        await rosas.InvokeAsync("Edit", 1L, Convert.ToBase64String(ANote("Ship it on Tuesday")));
+        t.W.App.Services.GetRequiredService<SharedDocuments>().FlushAll();
+        return t;
+    }
+
+    static Task<HttpResponseMessage> RosaQuotesTheWall(ResearcherThread t, int version) =>
+        t.W.Rosa.Http.PostAsJsonAsync($"/api/channels/{t.W.Channel}/posts", new { body = "group these by team", threadId = t.Thread, quote = new { canvasId = 1L, version } });
+
+    [Fact]
+    public async Task Reply_QuotingASharedPackageCanvasAsItIsNow_QuotesNoVersionOfIt()
+    {
+        await using var t = await ARetroWallRosaWroteIn();
+
+        var reply = await RosaQuotesTheWall(t, 0);
+
+        reply.EnsureSuccessStatusCode();
+        Assert.Equal(0, (await reply.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("meta").GetProperty("quote").GetProperty("version").GetInt32());
+    }
+
+    [Fact]
+    public async Task Reply_QuotingASharedPackageCanvasAtItsCanvasVersion_IsRefused()
+    {
+        await using var t = await ARetroWallRosaWroteIn();
+
+        var reply = await RosaQuotesTheWall(t, 2);
+
+        Assert.Equal(HttpStatusCode.BadRequest, reply.StatusCode);
+    }
 }

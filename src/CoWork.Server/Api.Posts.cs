@@ -17,7 +17,7 @@ public static partial class Api
                 reactions.GetValueOrDefault(p.Id), p.HasThread ? AutomationRuns.ThreadStartedBy(c, p.Id) : null)));
         });
 
-        authed.MapPost("/channels/{id:long}/posts", async (long id, PostBody b, HttpContext ctx, Db db, Dispatcher d) =>
+        authed.MapPost("/channels/{id:long}/posts", async (long id, PostBody b, HttpContext ctx, Db db, Dispatcher d, CanvasRegistry kinds) =>
         {
             var me = Me(ctx);                          // the author is the caller, never the body
             Dispatcher.Quote? quote = null;
@@ -59,7 +59,7 @@ public static partial class Api
                 }
                 if (b.Quote is { CanvasId: { } canvasId } cq)
                 {
-                    if (b.ThreadId is null || Canvases.Find(c, canvasId) is not { } cv || cv.ThreadId != b.ThreadId || cq.Version < 1 || cq.Version > cv.Version) return Err(400, "That canvas isn't in this thread.");
+                    if (b.ThreadId is null || Canvases.Find(c, canvasId) is not { } cv || cv.ThreadId != b.ThreadId || !Quotable(c, kinds, cv, cq.Version)) return Err(400, "That canvas isn't in this thread.");
                     quote = new Dispatcher.Quote(null, cq.Version, cv.Title, null, canvasId, cv.Kind);
                 }
                 else if (b.Quote is { ArtifactId: { } artifactId } q)
@@ -149,6 +149,14 @@ public static partial class Api
             return ok ? Results.Ok(new { ok = true }) : Err(error == "forbidden" ? 403 : 400, error == "forbidden" ? "Only the agent's owner can answer this." : error!);
         });
     }
+
+    /// <summary>Whether a reply may quote a canvas at <paramref name="version"/>: one of its versions; for a shared kind (a document, a package's
+    /// shared state) 0, as it is now, or a document's named version. A shared kind's canvas version moves with every recorded batch of edits, so
+    /// it's no version anyone sees.</summary>
+    static bool Quotable(Microsoft.Data.Sqlite.SqliteConnection c, CanvasRegistry kinds, CanvasRow canvas, int version) =>
+        kinds.Find(canvas.Kind)?.Declaration.Shared == true
+            ? version == 0 || canvas.Kind == DocumentCanvas.Id && c.ExecuteScalar<int>("SELECT COUNT(*) FROM document_versions WHERE canvas_id=@id AND number=@version", new { id = canvas.Id, version }) == 1
+            : version >= 1 && version <= canvas.Version;
 
     /// <summary>The text post a caller may delete or redact (they can see its channel, and wrote it, own the agent that wrote it, or are an admin), or the error to send.</summary>
     static (PostRow? Post, IResult? Error) Editable(Db db, long id, long me)
