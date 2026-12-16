@@ -14,7 +14,7 @@ import { toast } from './toast'
 import { canvasArrived, loadCanvasKinds, loadCanvasServices, type CanvasUpdate } from './canvases'
 import { workspaceTouched } from './workspace-canvases'
 import { clearOutgoing, settle, whenSent } from './sending'
-import { loadSideFeed, side } from './sideState'
+import { loadDrafts, loadSideFeed, side } from './sideState'
 import type { PrivateLine } from './refusals'
 import type { AutomationAuthor } from './automations'
 
@@ -316,6 +316,7 @@ function startHub() {
   })
   hub.on('canvas-live', (p: { id: number }) => workspaceTouched(p))       // an agent worked in a thread: its workspace canvases ask again
   hub.on('canvas-kinds-changed', () => { store.canvasKindsVersion++; void loadCanvasKinds(); void loadCanvasServices() })
+  hub.on('draft-reply', (p: { sideThreadId: number }) => { void loadDrafts(p.sideThreadId) })   // an agent drafted a reply for this person (only they hear it)
   hub.on('memory-changed', () => { store.memoryVersion++ })             // a memory was saved, edited, forgotten or brought back in a layer this person sees
   hub.on('automations-changed', () => { store.automationsVersion++ })     // a run started, took a step or ended: Runs and the list ask again
   hub.on('updates-changed', () => { store.updatesVersion++; loadBootstrap().catch(() => {}) })   // the updater reported: the bar and Updates

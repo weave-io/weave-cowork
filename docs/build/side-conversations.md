@@ -74,6 +74,10 @@ Each is one logical piece, in its own Fleet session, with its tests, CI green, a
    stream; the draft card ("Put it in my reply box", Copy); the thread's reply box with "Drafted with researcher. It
    posts as you." The post is an ordinary post by the person. *Demo: researcher drafts a reply, Alex puts it in the
    reply box, edits a word and sends it; Rosa sees Alex's post and nothing else.* After slice 1.
+   **Built 16 December 2026:** `DraftReplies.cs`, `GET /api/threads/{id}/drafts`, `draft-reply` on `/hubs/app`; the tool is offered (and
+   named in the MCP instructions) only in a side conversation. Every draft is kept, newest last; "Put it in my reply box" replaces only an
+   empty box or the draft put there last, untouched, and never what the person typed (it stays under the draft). Live check
+   `tests/live/side-conversations-draft-reply.mjs`.
 
 Slices 2, 3 and 5 run side by side once slice 1 is merged; 4 follows 3. A new question during a slice goes back to the
 user; anything extra is asked about, not added.

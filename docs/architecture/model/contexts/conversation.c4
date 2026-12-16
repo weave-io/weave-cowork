@@ -62,6 +62,14 @@ model {
           #projection
           description "SideConversations.cs: the view behind the thread pane's tabs (\"researcher · only you\") and the Direct messages row's \"about …\" line, read from the thread projection: a direct message's thread whose first message has MessagePosted.about (posts.meta.about), started by the person asking, in a direct message they're in with one agent. Each says whether the agent is in the thread's channel (channel_audience) and whether it's a personal agent, for the banner. Only that person reads it"
         }
+        draftReply = part 'Draft reply' {
+          #command
+          description "DraftReplies.Draft(), sent by cowork_draft_reply: in a side conversation's turn (its root is a direct message's post with about), for its person (the root's author) and the thread it's about. Refused anywhere else, with no text, when the person no longer sees that thread, or when it's archived. ReplyDrafted in person-{id}, by the agent, with the thread, the side conversation and the text; never in the thread's stream"
+        }
+        replyBox = part 'Draft replies' {
+          #projection
+          description "DraftReplyProjection (reply_drafts, 061_reply_drafts.sql): a person's draft replies by thread and side conversation, every one kept, newest last. The side conversation shows each as a card under the agent's reply in its turn (\"Put it in my reply box\", Copy); putting it in fills the thread's reply box (\"Drafted with researcher. It posts as you.\"), replacing only an empty box or the draft put there last, untouched. Sending is an ordinary post by the person, with no drafted-by mark. Only that person reads it"
+        }
       }
 
       mentionPolicy = part 'Mention policy' {
@@ -295,6 +303,13 @@ model {
   cowork.conversation.sideConversations.talkPrivately -> cowork.events 'ChannelCreated (kind direct), MemberAdded, MessagePosted (about: threadId, postId)'
   cowork.runners.delivery.sendPrompt -> cowork.conversation.dispatcher.aboutWrap 'a side conversation’s prompt'
   cowork.conversation.dispatcher.aboutWrap -> cowork.conversation.threads.threadProjection 'MessagePosted.about of the side conversation’s root (posts.meta)'
+  cowork.conversation.sideConversations.draftReply -> cowork.identity.access.seesChannel 'does its person still see the thread?'
+  cowork.conversation.sideConversations.draftReply -> cowork.events 'ReplyDrafted, in person-{id}'
+  cowork.events.inlineProjections -> cowork.conversation.sideConversations.replyBox 'ReplyDrafted'
+  cowork.web.conversationScreens -[contract]-> cowork.conversation.sideConversations.replyBox 'draft replies' {
+    technology 'HTTP GET /api/threads/{id}/drafts (yours only: for that thread, or drafted in it); draft-reply on /hubs/app to that person'
+    description '[{id, agentId, threadId, sideThreadId, text, at, postId, channelId, channel, threadTitle, canReply}]: postId is the agent’s reply its card sits under; where it would go is named only while the person sees that thread. DraftReplyCard.vue; the reply box is Composer.vue. Sending it is POST /api/channels/{id}/posts as the person.'
+  }
   cowork.conversation.posts.directMessages -> cowork.conversation.live.realtime 'who may hear changed'
   cowork.conversation.posts.channelsApi -> cowork.conversation.live.realtime 'who may hear changed'
   cowork.conversation.posts.threadsApi -> cowork.conversation.threads.threadList 'lists'

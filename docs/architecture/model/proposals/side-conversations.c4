@@ -1,8 +1,9 @@
 // Agreed with the user on 16 December 2026, with every recommendation, and the words "side conversation", "Talk privately"
 // and "draft reply" (ideas/side-conversations/README.md, mockups/cowork/side-conversations.html). Slice 1 (Talk privately and
 // the wrap's about-thread and about-post), slice 2 (Read on the person's behalf: cowork.c4, its tension in crossings.c4, the flow
-// readsBecauseYouCan in views.c4) and slice 3 (the view behind the tabs beside the thread) are built and in the model
-// (contexts/conversation.c4); what's left here is slices 4 and 5, and the flows. A diff changes
+// readsBecauseYouCan in views.c4), slice 3 (the view behind the tabs beside the thread) and slice 5 (a draft reply: Draft reply, Draft
+// replies, cowork_draft_reply) are built and in the model (contexts/conversation.c4, cowork.c4); what's left here is slice 4, and the
+// flows. A diff changes
 // nothing until it is applied: each slice of docs/build/side-conversations.md applies its own part, marked "Slice n" below, in
 // the pull request that builds it. Its board is docs/architecture/event-model/side-conversations.html.
 // Event names, routes and fields below are proposed. Stored names (MessagePosted, ChannelCreated, MemberAdded, TurnStarted)
@@ -31,40 +32,13 @@ diff sideConversations 'Side conversations: talk privately with an agent about a
         #proposed #projection
         description "view: from ThreadReadByAgent, the last post of the thread it's about that each side conversation's task has read; the wrap counts new-replies from it, and the Thread tab shows \"3 new\" while the person is in the side conversation"
       }
-
-      // Slice 5: a draft reply
-      draftReply = part 'Draft reply' {
-        #proposed #command
-        description "command, sent by cowork_draft_reply: in a side conversation's turn, for its person and the thread it's about; ReplyDrafted in person-{id}, with the agent, the thread and the text. Refused anywhere but a side conversation"
-      }
-      replyBox = part 'Draft replies' {
-        #proposed #projection
-        description "view: a person's draft replies by thread, from ReplyDrafted; the draft card's \"Put it in my reply box\" and the thread's reply box (\"Drafted with researcher. It posts as you.\") read it. Sending is an ordinary post by the person, with no drafted-by mark"
-      }
     }
 
-    extend cowork.tools {
-      // Slice 5: a draft reply
-      draftReplyTool = part 'cowork_draft_reply' {
-        #proposed
-        description '{ text }: in a turn of a side conversation only, sends Draft reply for its person and the thread it’s about; anywhere else it says it can’t'
-      }
-    }
 
     // Slice 4
     cowork.tools.readChannel -> cowork.events 'ThreadReadByAgent {task, thread, upTo}, in the side conversation’s thread stream'
     cowork.events.inlineProjections -> cowork.conversation.sideConversations.lastRead 'ThreadReadByAgent'
     cowork.conversation.dispatcher.aboutWrap -> cowork.conversation.sideConversations.lastRead 'new-replies: posts after upTo'
-
-    // Slice 5
-    cowork.tools.openTurn -> cowork.tools.draftReplyTool 'in a side conversation’s turn'
-    cowork.tools.draftReplyTool -> cowork.conversation.sideConversations.draftReply 'Draft reply, for its person'
-    cowork.conversation.sideConversations.draftReply -> cowork.events 'ReplyDrafted, in person-{id}'
-    cowork.events.inlineProjections -> cowork.conversation.sideConversations.replyBox 'ReplyDrafted'
-    cowork.web.conversationScreens -[contract]-> cowork.conversation.sideConversations.replyBox 'draft replies' {
-      technology 'HTTP GET /api/threads/{id}/drafts (yours only); draft-reply on /hubs/app to that person'
-      description '[{id, agentId, text, at}]. "Put it in my reply box" fills the thread’s composer; sending it is POST /api/channels/{id}/posts as the person. Proposed route.'
-    }
   }
 
   views {

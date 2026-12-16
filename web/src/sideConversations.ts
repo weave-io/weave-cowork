@@ -5,9 +5,9 @@ import type { Post } from './types'
 import { threadPath } from './threads'
 import { avatarColor } from './avatarColors'
 import { memberById, store } from './store'
-import { side, type PendingSide, type SideConversation } from './sideState'
+import { side, drafts, type PendingSide, type ReplyDraft, type SideConversation } from './sideState'
 
-export { side, type SideConversation } from './sideState'
+export { side, type SideConversation, drafts, loadDrafts, type ReplyDraft, type DraftToPlace } from './sideState'
 
 // Side conversations (Conversation): Talk privately on a post or a thread. The agents a person may talk to privately are the ones they could
 // message directly (GET /direct/agents); the others are greyed out with the reason. Picking one opens a tab beside the thread (slice 3), where the
@@ -170,4 +170,36 @@ export function openAbout(router: Router, threadId: number, postId: number | nul
   if (side.threadId === threadId && store.feed.thread?.rootId === threadId) { flashPost(postId ?? threadId); return }
   const t = aboutThread(threadId)
   if (t && t !== 'gone') router.push({ path: threadPath(t.channelId, threadId), query: { post: String(postId ?? threadId) } })
+}
+
+// Draft replies (slice 5): in a side conversation the agent may write a reply for this person's reply box in the thread it's about
+// (cowork_draft_reply). Each draft is a card in the side conversation; "Put it in my reply box" puts its text in the thread's reply box, where
+// they may change it and send it as themselves (an ordinary post, no mark). Every draft is kept, newest last: they pick the one they want.
+
+/** Where each draft's card shows in its side conversation: under the agent's reply in the turn it was drafted in, if that's there; else after
+ *  everything, in the order they were drafted. */
+export function placeCards(list: ReplyDraft[], postIds: number[]): { under: Map<number, ReplyDraft[]>; after: ReplyDraft[] } {
+  const shown = new Set(postIds), under = new Map<number, ReplyDraft[]>(), after: ReplyDraft[] = []
+  for (const d of list) {
+    if (d.postId != null && shown.has(d.postId)) under.set(d.postId, [...(under.get(d.postId) ?? []), d])
+    else after.push(d)
+  }
+  return { under, after }
+}
+
+/** What the reply box holds once a draft is put in it. Empty, or still holding the draft put there last, untouched: the new draft. Anything
+ *  they typed is never replaced: the draft goes above it. */
+export function withDraft(current: string, lastPlaced: string | null, draft: string): string {
+  if (!current.trim() || current === lastPlaced) return draft
+  return `${draft}\n${current}`
+}
+
+/** "Put it in my reply box": the draft goes to the thread's reply box, and the thread shows. Beside the thread (its tab is open there), the
+ *  Thread tab; from Direct messages, the thread itself, which opens on its Thread tab. */
+export function putInReplyBox(router: Router, d: ReplyDraft) {
+  if (!d.canReply || d.channelId == null) return
+  drafts.toPlace = { draftId: d.id, agentId: d.agentId, channelId: d.channelId, threadId: d.threadId, text: d.text }
+  drafts.placed[d.id] = 'placed'
+  if (side.threadId === d.threadId) showTab('thread')
+  if (store.feed.thread?.rootId !== d.threadId) router.push(threadPath(d.channelId, d.threadId))
 }

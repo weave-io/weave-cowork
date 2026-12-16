@@ -10,6 +10,8 @@ import { archivedLine, poolWaits, shortDay } from '../../threads'
 import { Archive, Clock } from 'lucide-vue-next'
 import ToolRun from './ToolRun.vue'
 import { segments } from './turn'
+import DraftReplyCard from './DraftReplyCard.vue'
+import { drafts, loadDrafts, placeCards } from '../../sideConversations'
 
 // A thread's conversation: the opening post, every reply, tool rows, asks, cards and the outcome. It follows the end while the reader is
 // there: whether they were is measured before the new rows grow it (a sandbox's card is tall).
@@ -33,6 +35,11 @@ watch(last, async () => {
   if (s && atEnd) s.scrollTop = s.scrollHeight
 }, { flush: 'post' })
 watch(() => props.thread.rootId, async () => { await nextTick(); if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight }, { immediate: true })
+
+// a side conversation (its root is about another thread): the agent's draft replies, each under its reply in the turn it drafted it in
+const isSide = computed(() => props.thread.root.meta?.about?.threadId != null)
+watch(() => props.thread.rootId, id => { if (isSide.value) void loadDrafts(id) }, { immediate: true })
+const cards = computed(() => placeCards(isSide.value ? drafts.bySide[props.thread.rootId] ?? [] : [], props.thread.replies.map(r => r.id)))
 
 const nameOf = (id: number) => memberById(id)?.displayName ?? 'Someone'
 const isOnline = (a: ThreadAgent) => a.placement === 'pool' ? a.online : memberById(a.id)?.online ?? a.online
@@ -63,9 +70,11 @@ const thinking = computed(() => {
         <ToolRun v-if="seg.kind === 'tools'" :posts="seg.posts" :live="live(i)" :until="live(i) ? null : until(i) ?? seg.posts.at(-1)!.createdAt" />
         <template v-else>
           <PostItem :post="seg.post" in-thread />
+          <DraftReplyCard v-for="d in cards.under.get(seg.post.id) ?? []" :key="d.id" :draft="d" />
           <p v-if="waits.get(seg.post.id)" class="-mt-1 mb-1 ml-[56px] flex items-center gap-1.5 text-xs text-idle-text" data-testid="post-waits" :data-post="seg.post.id"><Clock :size="12" aria-hidden="true" />{{ waits.get(seg.post.id) }}</p>
         </template>
       </template>
+      <DraftReplyCard v-for="d in cards.after" :key="d.id" :draft="d" />
       <div v-for="a in thinking" :key="'t' + a.id" class="my-0.5 ml-[54px] flex items-center gap-2 py-0.5 text-[13px] text-muted" data-testid="live-line">
         <span class="live-glyph" aria-hidden="true"><i /><i /><i /><i /></span>{{ thread.agents.length > 1 ? `${a.handle} is thinking` : 'Thinking' }}
       </div>

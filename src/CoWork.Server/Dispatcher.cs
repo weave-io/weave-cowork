@@ -81,11 +81,11 @@ public sealed class Dispatcher
     public sealed record About(long ThreadId, long? PostId, string Channel);
 
     /// <summary>AGENTS.md rule 4: say who's speaking (and, for a reply written under the canvas, what about; for a side conversation's message,
-    /// which thread and post it is about, for the agent to read with cowork_read_channel when it needs to).</summary>
+    /// which thread and post it is about, for the agent to read with cowork_read_channel when it needs to, and that a reply for it is a draft).</summary>
     public static string Wrap(string handle, string name, bool owner, string channel, long threadId, string text, Quote? quote = null, About? about = null) =>
         $"<cowork-message from=\"@{Esc(handle)}\" name=\"{Esc(name)}\" owner=\"{(owner ? "true" : "false")}\" channel=\"#{Esc(channel)}\" thread=\"{threadId}\"" +
         (about is null ? "" : $" about-thread=\"{about.ThreadId}\"" + (about.PostId is { } aboutPost ? $" about-post=\"{aboutPost}\"" : "") +
-            $" about=\"a private conversation about a thread in #{Esc(about.Channel)}, which nobody there sees; read it with cowork_read_channel({{ threadId: {about.ThreadId} }}) when you need to\"") +
+            $" about=\"a private conversation about a thread in #{Esc(about.Channel)}, which nobody there sees; read it with cowork_read_channel({{ threadId: {about.ThreadId} }}) when you need to; you never post there from here: when they ask for a reply to send there, write it with cowork_draft_reply\"") +
         (quote switch
         {
             null => "",
