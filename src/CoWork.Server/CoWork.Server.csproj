@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Dapper" Version="2.1.*" />
+    <!-- Library, slice 7: the embedding model for cards' and documents' vectors, run on the CPU (Library/Vectors) -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
     <PackageReference Include="Markdig" Version="1.6.0" />
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.*" />
@@ -36,5 +38,12 @@
     <PackageReference Include="YDotNet.Native.Win32" Version="0.7.0" />
     <ProjectReference Include="..\CoWork.Contracts\CoWork.Contracts.csproj" />
   </ItemGroup>
+  <!-- ONNX Runtime's package also has builds for phones (an .aar, an .xcframework zip) and Windows import libraries (.lib): a server never
+       loads them, and they'd add 160 MB to every build. A build for one runtime (the image: -r linux-x64) keeps only that runtime's library. -->
+  <Target Name="DropOnnxRuntimeExtras" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(Extension)' == '.aar' or '%(Extension)' == '.zip' or '%(Extension)' == '.lib'" />
+    </ItemGroup>
+  </Target>
   <Import Project="..\OneNewline.props" />
 </Project>
