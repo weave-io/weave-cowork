@@ -62,6 +62,13 @@ public sealed class Realtime
     public Task ToChannelExcept(long channelId, string connectionId, string evt, object payload) =>
         _hub.Clients.GroupExcept(ChannelGroup(channelId), connectionId).SendAsync(evt, payload);
 
+    /// <summary>To every connection of these people only (what only they may know changed).</summary>
+    public Task ToPeople(IEnumerable<long> memberIds, string evt, object payload)
+    {
+        var conns = memberIds.Distinct().SelectMany(m => _conns.TryGetValue(m, out var set) ? set.Keys : Enumerable.Empty<string>()).ToList();
+        return conns.Count == 0 ? Task.CompletedTask : _hub.Clients.Clients(conns).SendAsync(evt, payload);
+    }
+
     public Task ToAll(string evt, object? payload = null) =>
         _hub.Clients.Group("all").SendAsync(evt, payload ?? new { });
 }

@@ -15,7 +15,8 @@ public record DeliverMessage(
     ThreadWorkspace? ThreadWorkspace = null,    // where the thread works, when its channel is in a project; else `Workspace` (the agent's own folder)
     string? SetupCommand = null,                // a sandbox: the project's setup command, run once per thread before the first prompt
     ToolServer[]? ToolServers = null,           // a sandbox: the project's outside tools, each an MCP server of its own on the server (added later: a runner from before ignores them)
-    AttachedFile[]? Files = null);              // files sent with the message: the runner fetches each into the workspace's attachments/ (added later: a runner from before ignores them)
+    AttachedFile[]? Files = null,               // files sent with the message: the runner fetches each into the workspace's attachments/ (added later: a runner from before ignores them)
+    string? Memory = null);                     // what the harness session starts with (Agents' memory), for its first prompt beside the instructions; never written to the workspace (added later: a runner from before ignores it)
 
 /// <summary>A file sent with a message to an agent (everyday conversation, slice 10): the runner fetches it with its own credential from
 /// GET /api/runner/files/{Id} (with the thread in X-Cowork-Thread) and writes it to attachments/{Name} in the thread's workspace.</summary>

@@ -51,6 +51,7 @@ builder.Services.AddSingleton<IInlineProjection, LaterProjection>();
 builder.Services.AddSingleton<IInlineProjection, DirectProjection>();
 builder.Services.AddSingleton<IInlineProjection, FileProjection>();
 builder.Services.AddSingleton<IInlineProjection, CustomEmojiProjection>();
+builder.Services.AddSingleton<IInlineProjection, MemoryProjection>();        // Agents' memory: layers, days of use (from TaskAccepted), what harness sessions started with
 builder.Services.AddSingleton<IInlineProjection, AutomationProjection>();     // Automations: automations, their to-do and run states
 builder.Services.AddSingleton<IEventStore, SqliteEventStore>();
 builder.Services.AddSingleton<IAsyncProjection, AuditProjection>();          // async projections: after the commit, from a checkpoint, rebuildable from zero
@@ -361,6 +362,7 @@ ToolGateway.Map(app);
 HostingApi.Map(app);
 ServicesApi.Map(app);
 AutomationsApi.Map(app);
+MemoryApi.Map(app);
 Api.Map(app);
 app.MapFallback(async ctx =>
 {

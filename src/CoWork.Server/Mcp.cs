@@ -109,7 +109,7 @@ public sealed class Mcp
         "CoWork's tools for this thread: cowork_read_channel({ channel?, limit?, threadId?, around? }) reads a channel or a thread you take part in " +
         "(with threadId, around: [postId, …] reads only those posts and the one before and after each, so you read just what you quote); " +
         "cowork_search({ query, limit? }) searches what you may see: outcomes, documents and artifacts, threads and messages; cowork_resolve_thread({ summary, title? }) resolves this thread with an outcome when " +
-        "the work is done; cowork_remind({ when, what }) sets a reminder for whoever gave you this work, for something that can't be done now; cowork_show({ path, title?, open? }) shows people a report, document, image or table you made. cowork_show takes the path of " +
+        "the work is done; cowork_remember({ text, how, kind?, replaces? }) keeps a lesson for the project so every agent in it starts its next threads knowing it (what to do, not only what went wrong; never a secret), and cowork_forget({ id }) drops one that's wrong; cowork_remind({ when, what }) sets a reminder for whoever gave you this work, for something that can't be done now; cowork_show({ path, title?, open? }) shows people a report, document, image or table you made. cowork_show takes the path of " +
         "a file, never its content: write the file inside your workspace (your working directory) first, for example reports/<name>/index.html, then " +
         "call cowork_show with that path. A file outside the workspace, like one in /tmp, can't be shown. Before you write a page to show, read CoWork's " +
         "design guide: the cowork-design skill if you have it, otherwise cowork_design_guide({}). Pages can't load anything from the internet; fonts come " +
@@ -145,7 +145,7 @@ public sealed class Mcp
         RemindTool.Definition(),
         DraftTool.Definition(),
         Forums.ToolDefinition(),
-        .. CanvasTools.Definitions(), .. DocumentTools.Definitions(), .. AccessTools.Definitions()]);
+        .. CanvasTools.Definitions(), .. DocumentTools.Definitions(), .. AccessTools.Definitions(), .. MemoryTools.Definitions()]);
 
     static JsonObject Tool(string name, string description, JsonObject props, params string[] required) => new()
     {
@@ -172,9 +172,11 @@ public sealed class Mcp
             {
                 case "cowork_read_channel": r = Read(who, args); break;
                 case "cowork_search": await _views.CatchUpAsync(); r = SearchFor(who, args); break;
-                case "cowork_resolve_thread" or "cowork_show" or RemindTool.Name or DraftTool.Name or Forums.ToolName or CanvasTools.OpenTool or CanvasTools.WriteTool or CanvasTools.ActTool or DocumentTools.EditTool or DocumentTools.SuggestTool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
+                case "cowork_resolve_thread" or "cowork_show" or RemindTool.Name or DraftTool.Name or Forums.ToolName or CanvasTools.OpenTool or CanvasTools.WriteTool or CanvasTools.ActTool or DocumentTools.EditTool or DocumentTools.SuggestTool or MemoryTools.RememberTool or MemoryTools.ForgetTool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
                 case "cowork_resolve_thread": r = Resolve(who, args); break;
                 case RemindTool.Name: r = RemindTool.Remind(_db, _store, who, args); break;
+                case MemoryTools.RememberTool: r = MemoryTools.Remember(_db, _store, who, args); break;
+                case MemoryTools.ForgetTool: r = MemoryTools.Forget(_db, _store, who, args); break;
                 case DraftTool.Name: r = DraftTool.Draft(_db, _automations, who, args); break;
                 case Forums.ToolName: r = Forums.TagTool(_db, _store, who, args); break;
                 case "cowork_show": r = await _artifacts.Show(who, args); break;

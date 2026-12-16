@@ -258,7 +258,7 @@ public static partial class Api
     static object CodeResponse(HttpContext ctx, long id, string code, string? handle = null) =>
         new { agentId = id, handle, code, expiresInMinutes = 10, command = $"cowork-runner connect {ctx.Request.Scheme}://{ctx.Request.Host} --code {code}" };
 
-    static bool CanAdminAgent(Microsoft.Data.Sqlite.SqliteConnection c, long agentId, long me)
+    internal static bool CanAdminAgent(Microsoft.Data.Sqlite.SqliteConnection c, long agentId, long me)
     {
         var owner = c.QueryFirstOrDefault<long?>("SELECT owner_id FROM agents WHERE member_id=@agentId", new { agentId });
         return owner is not null && Access.IsActivePerson(c, me) && (owner == me || Access.IsAdmin(c, me));

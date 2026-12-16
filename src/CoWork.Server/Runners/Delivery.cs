@@ -49,6 +49,7 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
                 // Pause all agents: a paused project's messages wait until its agents are resumed
                 busy.UnionWith(ctx.Query<long>(@"SELECT t.root_id FROM threads t JOIN channels c ON c.id=t.channel_id JOIN projects p ON p.id=c.project_id WHERE p.paused_at IS NOT NULL"));
                 var seen = new HashSet<long>();
+                var loads = new List<NewEvent>();      // after every TurnStarted, so the sends below find theirs by index
                 foreach (var r in ctx.Query<Deliveries.Row>(Deliveries.Queued, new { agentId }))
                 {
                     if (!seen.Add(r.ThreadId) || busy.Contains(r.ThreadId)) continue;
@@ -68,11 +69,12 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
                     // files sent with the message: the runner fetches them into the workspace before the prompt
                     var attached = r.PostId is { } pid ? ctx.Query<PostFile>("SELECT id, name, size, type FROM files WHERE post_id=@pid ORDER BY created_at", new { pid })
                         .Select(f => new AttachedFile(f.Id, Files.SafeName(f.Name), f.Size)).ToArray() : [];
+                    var memory = MemoryFor(ctx, r, agentId, turn, loads);
                     sends.Add((r, turn, new DeliverMessage(r.Position, r.ThreadId, agentId, agent.Handle, agent.Instructions ?? "",
                         JsonSerializer.Deserialize<string[]>(agent.HarnessCommand!)!, agent.AgentFolder ?? "", prompt, record, project, where, string.IsNullOrWhiteSpace(setup) ? null : setup, tools,
-                        attached.Length > 0 ? attached : null), to));
+                        attached.Length > 0 ? attached : null, memory), to));
                 }
-                return evs;
+                return evs.Concat(loads).ToList();
             });
             for (var i = 0; i < sends.Count; i++)
             {
@@ -89,6 +91,23 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
         }
         finally { _lock.Release(); }
         foreach (var (thread, behalf) in pendingSandboxes) await _sandboxes.Ensure(thread, agentId, behalf);
+    }
+
+    /// <summary>What the agent's harness session starts with in the thread (Agents' memory): chosen at its first turn there, and recorded with
+    /// ids only (MemoryLoaded); every later turn sends the same memories, so a harness session the runner starts again begins as the first did.
+    /// The runner puts it in the first prompt of a harness session only.</summary>
+    private static string? MemoryFor(IDecisionContext ctx, Deliveries.Row r, long agentId, string turn, List<NewEvent> loads)
+    {
+        var started = ctx.Scalar<int>("SELECT COUNT(*) FROM events WHERE stream_id=@s AND type='TurnStarted' AND json_extract(data,'$.agentId')=@agentId",
+            new { s = $"thread-{r.ThreadId}", agentId }) > 0;
+        if (started) return StartsWith.Render(StartsWith.Frozen(ctx, r.ThreadId, agentId));
+        var loaded = StartsWith.Choose(ctx, r.ThreadId, agentId);
+        if (loaded.Memories.Count == 0) return null;
+        loads.Add(new NewEvent($"thread-{r.ThreadId}", "MemoryLoaded", new
+        {
+            threadId = r.ThreadId, agentId, memoryIds = loaded.Memories.Select(m => m.Memory.Id).ToArray(), tokens = loaded.Tokens, leftOut = loaded.LeftOut,
+        }, agentId, r.Behalf, turn));
+        return StartsWith.Render(loaded.Memories);
     }
 
     /// <summary>The prompt a waiting reply becomes, and the posts it is about: the text stored with a MessageDelivered, or else the post a task took

@@ -41,6 +41,8 @@ export const store = reactive({
   automations: [] as AutomationAuthor[],
   /** goes up when a run starts, takes a step or ends (automations-changed), so Runs and a run's page ask again */
   automationsVersion: 0,
+  /** goes up when a memory layer this person may see changes (memory-changed), so the memory page and "What it started with" ask again */
+  memoryVersion: 0,
   channels: [] as Channel[],
   projects: [] as Project[],
   feed: { channelId: null, posts: [], thread: null } as FeedState,
@@ -307,6 +309,7 @@ function startHub() {
   })
   hub.on('canvas-live', (p: { id: number }) => workspaceTouched(p))       // an agent worked in a thread: its workspace canvases ask again
   hub.on('canvas-kinds-changed', () => { store.canvasKindsVersion++; void loadCanvasKinds(); void loadCanvasServices() })
+  hub.on('memory-changed', () => { store.memoryVersion++ })             // a memory was saved, edited, forgotten or brought back in a layer this person sees
   hub.on('automations-changed', () => { store.automationsVersion++ })     // a run started, took a step or ended: Runs and the list ask again
   hub.on('updates-changed', () => { store.updatesVersion++; loadBootstrap().catch(() => {}) })   // the updater reported: the bar and Updates
   hub.on('bootstrap-changed', () => {

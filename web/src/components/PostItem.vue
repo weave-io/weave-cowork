@@ -32,6 +32,7 @@ import ServiceBadge from './ServiceBadge.vue'
 import { fromLine } from '../services'
 import SandboxCard from './SandboxCard.vue'
 import OutcomeCard from './OutcomeCard.vue'
+import MemoryCard from './MemoryCard.vue'
 import ArtifactCard from './artifacts/ArtifactCard.vue'
 import CanvasCard from './canvas/CanvasCard.vue'
 import QuoteLine from './artifacts/QuoteLine.vue'
@@ -223,6 +224,8 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
   <SandboxCard v-else-if="post.kind === 'sandbox'" :post="post" />
 
   <OutcomeCard v-else-if="post.kind === 'outcome'" :post="post" />
+
+  <MemoryCard v-else-if="post.kind === 'memory'" :post="post" />
 
   <ArtifactCard v-else-if="post.kind === 'artifact'" :post="post" />
   <CanvasCard v-else-if="post.kind === 'canvas'" :post="post" />

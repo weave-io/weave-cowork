@@ -39,6 +39,7 @@ import ForumView from '../components/threads/ForumView.vue'
 import NewMessage from '../components/modals/NewMessage.vue'
 import StatusDialog from '../components/modals/StatusDialog.vue'
 import LaterView from './LaterView.vue'
+import MemoryView from './MemoryView.vue'
 import PinsButton from '../components/PinsButton.vue'
 import { Toast } from '@/components/ui/toast'
 import AgentActivity from '../components/modals/AgentActivity.vue'
@@ -70,8 +71,10 @@ const artifactPage = computed(() => { const m = /^\/artifacts\/(\d+)\/?$/.exec(r
 const scroller = ref<HTMLElement | null>(null)
 const searching = computed(() => route.path === '/search')
 const activityPage = computed(() => route.path === '/activity' || route.path === '/later')
+// /memory: the memory layers this person may see (memory, slice 1)
+const memoryPage = computed(() => route.path === '/memory')
 // a page that isn't a channel: whatever channel was open stays loaded, but isn't read while you're away from it
-const away = computed(() => searching.value || activityPage.value || settingsPlace.value != null)
+const away = computed(() => searching.value || activityPage.value || memoryPage.value || settingsPlace.value != null)
 const laterPage = computed(() => route.path === '/later')
 // a direct message with one agent and nobody else (slice 7): every message goes to it, each its own thread
 const directAgent = computed(() => { const c = currentChannel.value; if (c?.kind !== 'direct') return null; const others = directPeople(c); return others.length === 1 && others[0].kind === 'agent' ? others[0] : null })
@@ -218,6 +221,7 @@ async function send(text: string, fileIds: string[] = []) {
         </template>
         <SearchView v-else-if="searching" />
         <LaterView v-else-if="laterPage" />
+        <MemoryView v-else-if="memoryPage" />
         <ActivityView v-else-if="activityPage" />
         <AutomationsPage v-else-if="automationsPage != null" :key="`${automationsPage.projectId}-${automationsPage.automation}-${automationsPage.runs}-${automationsPage.run}`" :project-id="automationsPage.projectId" :automation="automationsPage.automation" :runs="automationsPage.runs" :run="automationsPage.run" class="min-h-0 min-w-0 flex-1" />
         <ArtifactPage v-else-if="artifactPage != null" :id="artifactPage" />

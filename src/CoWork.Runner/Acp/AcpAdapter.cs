@@ -108,8 +108,7 @@ public sealed class AcpAdapter : IAsyncDisposable
             var (sessionId, first) = await EnsureSession(proc, key, m);
             if (_sandbox && !string.IsNullOrWhiteSpace(m.SetupCommand)) await Setup(m);
             if (m.Files is { Length: > 0 } files) await Attach(m.ThreadId, files);
-            // the agent's instructions go in the first prompt of each session, before the first message
-            var text = first && !string.IsNullOrWhiteSpace(m.Instructions) ? $"{m.Instructions.Trim()}\n\n{m.Text}" : m.Text;
+            var text = first ? FirstPrompt(m) : m.Text;
             var result = await proc.Client.Request("session/prompt", new JsonObject
             {
                 ["sessionId"] = sessionId,
@@ -130,6 +129,11 @@ public sealed class AcpAdapter : IAsyncDisposable
             gate.Release();
         }
     }
+
+    /// <summary>The first prompt of a harness session: the agent's instructions, then what it starts with from CoWork's memory, then the message.
+    /// Memory goes only here, never into a file in the workspace, where the agent's work (and a commit) could carry it off.</summary>
+    public static string FirstPrompt(DeliverMessage m) =>
+        string.Join("\n\n", new[] { m.Instructions, m.Memory }.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!.Trim()).Append(m.Text));
 
     /// <summary>Stops the thread's turn: asks its harness to cancel the session's prompt (ACP session/cancel). The harness then ends the prompt
     /// with stopReason "cancelled", and the turn ends as any turn does. Returns false when this runner has no running session for the thread.</summary>

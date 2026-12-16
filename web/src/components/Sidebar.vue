@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Check, Bell, Smile, Search, Settings, Settings2, FolderPlus, Folder, Copy, Bookmark, Zap } from 'lucide-vue-next'
+import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Check, Bell, Smile, Search, Settings, Settings2, FolderPlus, Folder, Copy, Bookmark, Zap, Brain } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { searchShortcut } from '../search'
 import { versionForReport, versionLabel } from '../version'
@@ -46,6 +46,9 @@ const activity = computed(() => route.path === '/activity')
 function openActivity() { navOpen.value = false; if (!activity.value) router.push('/activity') }
 const laterOpen = computed(() => route.path === '/later')
 function openLater() { navOpen.value = false; if (!laterOpen.value) router.push('/later') }
+// Memory (memory, slice 1): what agents carry from one thread to the next, in the layers this person may see
+const memoryOpen = computed(() => route.path === '/memory')
+function openMemory() { navOpen.value = false; if (!memoryOpen.value) router.push('/memory') }
 // the server menu's quick actions, then Settings (docs/build/settings.md): what used to be its dialogs are Settings' pages
 function openSettings() { navOpen.value = false; router.push('/settings') }
 function openSearch() { navOpen.value = false; if (!searching.value) router.push('/search') }
@@ -94,6 +97,9 @@ async function copyVersion() {
       <button type="button" class="chan" :class="{ active: laterOpen }" :aria-current="laterOpen ? 'page' : undefined" data-testid="later" @click="openLater">
         <Bookmark :size="14" class="shrink-0" aria-hidden="true" /><span class="truncate">Later</span>
         <span v-if="store.unread.later" class="ml-auto text-[12px] text-muted" data-testid="later-count">{{ store.unread.later }}</span>
+      </button>
+      <button type="button" class="chan" :class="{ active: memoryOpen }" :aria-current="memoryOpen ? 'page' : undefined" data-testid="memory-nav" @click="openMemory">
+        <Brain :size="14" class="shrink-0" aria-hidden="true" /><span class="truncate">Memory</span>
       </button>
       <button type="button" class="chan" :class="{ active: searching }" :aria-current="searching ? 'page' : undefined" data-testid="search-nav" @click="openSearch">
         <Search :size="14" class="shrink-0" aria-hidden="true" /><span class="truncate">Search</span>

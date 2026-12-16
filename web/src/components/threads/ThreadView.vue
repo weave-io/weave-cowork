@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Menu, Layers, ChevronRight } from 'lucide-vue-next'
+import { Menu, Layers, ChevronRight, Brain } from 'lucide-vue-next'
 import { store } from '../../store'
 import { send as sendMessage } from '../../sending'
 import { isPhone, navOpen } from '../../layout'
@@ -21,6 +21,7 @@ import WorkspaceButton from './WorkspaceButton.vue'
 import AccessChip from './AccessChip.vue'
 import MembersButton from '../shell/MembersButton.vue'
 import CanvasHost from '../canvas/CanvasHost.vue'
+import StartedWithPanel from './StartedWithPanel.vue'
 import OpenDocument from '../canvas/document/OpenDocument.vue'
 import { documentDialog } from '../../documents'
 import { ResizeHandle } from '@/components/ui/resize-handle'
@@ -74,6 +75,10 @@ const wrap = ref<HTMLElement | null>(null)
 const room = useElementWidth(wrap)
 const canvasWidth = usePanelWidth(CANVAS, () => room.value, r => Math.min(860, Math.max(420, r * 0.48)))
 
+// "What <agent> started with" (memory, slice 1): a panel beside the thread, from the header's Memory button; closed when another thread opens
+const memoryOpen = ref(false)
+watch(() => t.value?.rootId ?? null, () => { memoryOpen.value = false })
+
 const titleRef = ref<InstanceType<typeof ThreadTitle> | null>(null)
 const shown = computed(() => t.value ? threadCanvases(t.value.replies) : [])
 // "3 canvases": every canvas the thread shows, in tabs, the first one in front
@@ -100,6 +105,9 @@ function showAll() {
             <Layers :size="12" aria-hidden="true" />{{ shown.length }}<span class="max-sm:hidden">&nbsp;{{ shown.length === 1 ? 'canvas' : 'canvases' }}</span></button>
           <span class="ml-auto flex min-w-0 shrink items-center gap-0.5">
             <WorkspaceButton :agents="t.agents" :compact="isPhone" />
+            <button type="button" class="flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-btn border-0 bg-transparent px-2 text-[12.5px] text-muted transition-colors hover:bg-text/6 hover:text-text"
+              :class="[memoryOpen && 'bg-text/6 text-text', isPhone && 'w-7 justify-center px-0']" :aria-pressed="memoryOpen" title="What the agents started with"
+              data-testid="thread-memory" @click="memoryOpen = !memoryOpen"><Brain :size="15" aria-hidden="true" /><span v-if="!isPhone">Memory</span></button>
             <ThreadMenu v-if="channel" :thread="t" :channel-id="channel.id" @rename="titleRef?.edit()" />
             <MembersButton v-if="!isPhone && !open" />
           </span>
@@ -109,6 +117,7 @@ function showAll() {
       </template>
       <div v-else class="grid flex-1 place-items-center"><Spinner /></div>
     </main>
+    <StartedWithPanel v-if="memoryOpen && t" :thread-id="t.rootId" class="border-border" :class="isPhone ? 'fixed inset-0 z-40 w-full' : 'w-[340px] shrink-0 border-l'" @close="memoryOpen = false" />
     <ResizeHandle v-if="open && t && channel && !isPhone && !canvas.full" :panel="canvasWidth" />
     <OpenDocument v-if="t && documentDialog.threadId === t.rootId" :thread-id="t.rootId" @close="documentDialog.threadId = null" />
     <CanvasHost v-if="open && t && channel" :channel-id="channel.id" :thread-id="t.rootId"

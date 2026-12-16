@@ -50,6 +50,9 @@ model {
         acpClient = part 'ACP client' {
           description 'JSON-RPC over stdio (AcpClient.cs)'
         }
+        memoryPrompt = part 'Memory in the first prompt' {
+          description "AcpAdapter.FirstPrompt(): DeliverMessage.Memory goes in the first prompt of a harness session, after the instructions; never written to the workspace. A runner from before ignores it"
+        }
         harnessHome = part 'Harness home' {
           description "a scratch home per project; a personal agent's owner sign-in is linked in (HarnessHome.cs)"
         }
