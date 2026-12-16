@@ -53,5 +53,16 @@
     "get_team": ["read the team {query}", "Read the team {query}"],
     "list_projects": ["list projects", "Listed projects"],
     "get_document": ["read a document", "Read a document"]
+  },
+  "documents": {
+    "issue": {
+      "noun": "issue", "example": "LUM-142", "pattern": "^([A-Za-z][A-Za-z0-9_]{0,9})-\\d{1,9}$",
+      "read": {
+        "tool": "get_issue", "arguments": { "id": "{id}" }, "title": "/title", "text": "/description", "revision": "/updatedAt", "url": "/url",
+        "fields": { "State": "/status", "Priority": "/priority/name", "Assignee": "/assignee", "Team": "/team" }
+      },
+      "write": { "tool": "save_issue", "arguments": { "id": "{id}", "description": "{text}" } },
+      "note": { "tool": "save_comment", "arguments": { "issueId": "{id}", "body": "{text}" } }
+    }
   }
 }

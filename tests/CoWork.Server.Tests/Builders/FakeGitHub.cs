@@ -61,6 +61,13 @@ public sealed class FakeGitHub : IAsyncDisposable
         return sha;
     }
 
+    /// <summary>lumen-labs' issues (owner/repo#n → title, body, updated), and the comments left on them.</summary>
+    public readonly ConcurrentDictionary<string, (string Title, string Body, string Updated)> Issues = new(new Dictionary<string, (string, string, string)>
+    {
+        ["lumen-labs/checkout-app#88"] = ("Split payments: the cent goes missing", "When an order splits, one cent can go missing.\n\n- [ ] Round each share", "2026-12-14T10:00:00Z"),
+    });
+    public readonly ConcurrentQueue<(string Issue, string Body)> IssueComments = new();
+
     bool HasToken(HttpContext ctx) => Minted.Any(m => m.Token == ctx.Request.Headers.Authorization.ToString().Replace("Bearer ", ""));
 
     public static async Task<FakeGitHub> Start()
@@ -137,6 +144,29 @@ public sealed class FakeGitHub : IAsyncDisposable
             me.Pulls.Enqueue(($"{owner}/{repo}", (string)body["head"]!, (string)body["base"]!, (string)body["title"]!));
             var n = me.Pulls.Count;
             return Results.Json(new { number = n, html_url = $"{me.Url}/{owner}/{repo}/pull/{n}" }, statusCode: 201);
+        });
+        app.MapGet("/repos/{owner}/{repo}/issues/{n:int}", (string owner, string repo, int n, HttpContext ctx) =>
+        {
+            if (!me.HasToken(ctx)) return Results.Json(new { message = "Bad credentials" }, statusCode: 401);
+            if (!me.Issues.TryGetValue($"{owner}/{repo}#{n}", out var i)) return Results.Json(new { message = "Not Found" }, statusCode: 404);
+            return Results.Json(new { number = n, title = i.Title, body = i.Body, updated_at = i.Updated, state = "open", html_url = $"{me.Url}/{owner}/{repo}/issues/{n}",
+                labels = new[] { new { name = "checkout" } }, assignees = new[] { new { login = "rosa" } } });
+        });
+        app.MapPatch("/repos/{owner}/{repo}/issues/{n:int}", async (string owner, string repo, int n, HttpContext ctx) =>
+        {
+            if (!me.HasToken(ctx)) return Results.Json(new { message = "Bad credentials" }, statusCode: 401);
+            var key = $"{owner}/{repo}#{n}";
+            if (!me.Issues.TryGetValue(key, out var i)) return Results.Json(new { message = "Not Found" }, statusCode: 404);
+            var body = (await JsonNode.ParseAsync(ctx.Request.Body))!.AsObject();
+            me.Issues[key] = (i.Title, (string?)body["body"] ?? i.Body, DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"));
+            return Results.Json(new { number = n, updated_at = me.Issues[key].Updated });
+        });
+        app.MapPost("/repos/{owner}/{repo}/issues/{n:int}/comments", async (string owner, string repo, int n, HttpContext ctx) =>
+        {
+            if (!me.HasToken(ctx)) return Results.Json(new { message = "Bad credentials" }, statusCode: 401);
+            var body = (await JsonNode.ParseAsync(ctx.Request.Body))!.AsObject();
+            me.IssueComments.Enqueue(($"{owner}/{repo}#{n}", (string?)body["body"] ?? ""));
+            return Results.Json(new { id = me.IssueComments.Count }, statusCode: 201);
         });
         // git smart HTTP for lumen-labs' repositories: it remembers what came (and with which credential) and answers as GitHub would
         app.Map("/{owner}/{repo}/{**rest}", async (string owner, string repo, string rest, HttpContext ctx) =>

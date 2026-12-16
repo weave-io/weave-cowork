@@ -118,11 +118,28 @@ public sealed class FakeLinear : IAsyncDisposable
         ["PAY-7"] = ("team-payments", "Payouts in yen are off by one"),
     };
 
-    static JsonObject IssueJson(string identifier)
+    /// <summary>Each issue's description and when it was last updated, as get_issue answers them; save_issue with an id changes them.</summary>
+    public readonly ConcurrentDictionary<string, (string Description, string UpdatedAt)> Descriptions = new(new Dictionary<string, (string, string)>
+    {
+        ["LUM-142"] = ("A refund of three lines rounds once, so it drifts by a cent from the receipt.\n\n## Acceptance criteria\n\n- Each line rounds on its own.", "2026-12-14T10:42:00.000Z"),
+        ["PAY-7"] = ("Yen has no minor unit.", "2026-12-14T09:00:00.000Z"),
+    });
+
+    /// <summary>Someone edits an issue's description in Linear itself.</summary>
+    public void EditInLinear(string identifier, string description) => Descriptions[identifier] = (description, DateTimeOffset.UtcNow.AddSeconds(Descriptions.Count).ToString("o"));
+
+    JsonObject IssueJson(string identifier)
     {
         var (team, title) = Issues[identifier];
         var t = Teams.First(x => x.Id == team);
-        return new JsonObject { ["id"] = identifier, ["uuid"] = "uuid-" + identifier.ToLowerInvariant(), ["title"] = title, ["team"] = t.Name, ["teamId"] = t.Id };
+        var (description, updated) = Descriptions.GetValueOrDefault(identifier, ("", "2026-12-14T09:00:00.000Z"));
+        // as the real get_issue answers: the identifier as id, the team's name and id, the status and priority, the address and when it was updated
+        return new JsonObject
+        {
+            ["id"] = identifier, ["uuid"] = "uuid-" + identifier.ToLowerInvariant(), ["title"] = title, ["description"] = description, ["status"] = "In Progress",
+            ["priority"] = new JsonObject { ["value"] = 2, ["name"] = "High" }, ["assignee"] = "Rosa", ["url"] = $"https://linear.app/lumen-labs/issue/{identifier}",
+            ["updatedAt"] = updated, ["team"] = t.Name, ["teamId"] = t.Id,
+        };
     }
 
     static JsonObject Text(JsonNode json, bool error = false) => new() { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = json.ToJsonString() }), ["isError"] = error };
@@ -149,6 +166,9 @@ public sealed class FakeLinear : IAsyncDisposable
                 Comments.AddOrUpdate(A("issueId") ?? "", _ => [A("body") ?? ""], (_, l) => { l.Add(A("body") ?? ""); return l; });
                 return Text(new JsonObject { ["id"] = "comment-" + Comments.Values.Sum(l => l.Count), ["body"] = A("body") });
             case "save_project": return Text(new JsonObject { ["id"] = "project-new", ["name"] = A("name") });
+            case "save_issue" when A("id") is { } edited && Issues.ContainsKey(edited):
+                if (A("description") is { } d) Descriptions[edited] = (d, DateTimeOffset.UtcNow.ToString("o"));
+                return Text(IssueJson(edited));
             case "save_issue": return Text(new JsonObject { ["id"] = "LUM-143", ["uuid"] = "uuid-lum-143", ["title"] = A("title"), ["team"] = "Checkout", ["teamId"] = "team-checkout" });
             default: return Text(new JsonObject { ["error"] = "Unknown tool" }, true);
         }

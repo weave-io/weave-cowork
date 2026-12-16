@@ -29,7 +29,7 @@ public sealed record GitHubOptions(string ApiUrl, string WebUrl)
 /// each with a token for that one repository (pull requests: <c>pull_requests: write</c>).</item>
 /// </list>
 /// </summary>
-public sealed class GitHubConnections(GitHubOptions options, IHttpClientFactory? http = null) : IConnectionKind, IRepositoryFiles
+public sealed class GitHubConnections(GitHubOptions options, IHttpClientFactory? http = null) : IConnectionKind, IRepositoryFiles, IOutsideDocuments
 {
     const string AppId = "appId", AppName = "appName";
     // a client from the factory per request, as the factory means it to be used: one kept in this singleton would hold the factory's handler,
@@ -43,7 +43,7 @@ public sealed class GitHubConnections(GitHubOptions options, IHttpClientFactory?
     public string Description => "Install CoWork's app on your organisation";
     public string? GitHost => "github.com";
     public (string One, string Many) ResourceNoun => ("repository", "repositories");
-    public string SetupNote => "Make the app on GitHub first: its permissions are Contents (read and write) and Metadata (read), and its Setup URL is {callback}. " +
+    public string SetupNote => "Make the app on GitHub first: its permissions are Contents, Issues and Pull requests (read and write) and Metadata (read), and its Setup URL is {callback}. " +
         "Then enter its details here. The private key is kept encrypted on this server.";
     public string Summary(ConnectionRow connection) => $"CoWork's app on the {connection.Account} organisation";
 
@@ -134,13 +134,14 @@ public sealed class GitHubConnections(GitHubOptions options, IHttpClientFactory?
 
     // ---- documents: a repository's files (IRepositoryFiles) ----
 
-    async Task<string> RepoToken(KindSetup setup, ConnectionRow connection, string repository, AccessLevel level, bool pulls, CancellationToken ct)
+    async Task<string> RepoToken(KindSetup setup, ConnectionRow connection, string repository, AccessLevel level, bool pulls, CancellationToken ct, string? issues = null)
     {
         var slash = repository.IndexOf('/');
         if (slash <= 0 || !string.Equals(repository[..slash], connection.Account, StringComparison.OrdinalIgnoreCase))
             throw new ConnectionException($"{repository} isn't in {connection.Account}'s GitHub.");
         var permissions = new JsonObject { ["contents"] = level == AccessLevel.Write ? "write" : "read" };
         if (pulls) permissions["pull_requests"] = "write";
+        if (issues is not null) permissions["issues"] = issues;
         var body = new JsonObject { ["repositories"] = new JsonArray(repository[(slash + 1)..]), ["permissions"] = permissions };
         var res = await Send(HttpMethod.Post, $"/app/installations/{connection.ExternalId}/access_tokens", AppToken(setup), body, ct);
         return (string?)res["token"] ?? throw new ConnectionException("GitHub gave no token.");
@@ -199,6 +200,45 @@ public sealed class GitHubConnections(GitHubOptions options, IHttpClientFactory?
         }
         if (status >= 400) throw new ConnectionException($"GitHub said {status} opening the pull request.");
         return new PullRequestOpened((int?)res["number"] ?? 0, (string?)res["html_url"] ?? "");
+    }
+
+    // ---- documents: an issue's body (IOutsideDocuments), lumen-labs/checkout-app#88 ----
+
+    public IReadOnlyList<OutsideDocumentKind> DocumentKinds { get; } = [new("issue", "issue", "lumen-labs/checkout-app#88", true)];
+
+    static readonly System.Text.RegularExpressions.Regex IssueId = new(@"^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d{1,9})$");
+
+    public string? ResourceNamed(string kind, string id) => kind == "issue" && IssueId.Match(id) is { Success: true } m ? m.Groups[1].Value : null;
+
+    (string Repository, string Number) Issue(string id) => IssueId.Match(id) is { Success: true } m ? (m.Groups[1].Value, m.Groups[2].Value) : throw new ConnectionException($"{id} isn't an issue like lumen-labs/checkout-app#88.");
+
+    public async Task<OutsideDocument?> ReadDocumentAsync(KindSetup setup, ConnectionRow connection, string kind, string id, CancellationToken ct)
+    {
+        var (repo, n) = Issue(id);
+        var token = await RepoToken(setup, connection, repo, AccessLevel.Read, false, ct, issues: "read");
+        var (status, res) = await Call(HttpMethod.Get, $"/repos/{repo}/issues/{n}", token, null, ct);
+        if (status == 404) return null;
+        if (status >= 400) throw new ConnectionException($"GitHub said {status} for {id}.");
+        var fields = new List<OutsideField> { new("State", (string?)res["state"] ?? "open") };
+        if (res["labels"] is JsonArray { Count: > 0 } labels) fields.Add(new("Labels", string.Join(", ", labels.Select(l => (string?)l?["name"]).OfType<string>())));
+        if (res["assignees"] is JsonArray { Count: > 0 } people) fields.Add(new("Assignees", string.Join(", ", people.Select(p => (string?)p?["login"]).OfType<string>())));
+        return new OutsideDocument((string?)res["title"] ?? id, (string?)res["body"] ?? "", (string?)res["updated_at"] ?? "", (string?)res["html_url"], fields);
+    }
+
+    public async Task<string> SaveDocumentAsync(KindSetup setup, ConnectionRow connection, string kind, string id, string text, CancellationToken ct)
+    {
+        var (repo, n) = Issue(id);
+        var token = await RepoToken(setup, connection, repo, AccessLevel.Read, false, ct, issues: "write");
+        var (status, res) = await Call(HttpMethod.Patch, $"/repos/{repo}/issues/{n}", token, new JsonObject { ["body"] = text }, ct);
+        if (status >= 400) throw new ConnectionException($"GitHub said {status} saving {id}.");
+        return (string?)res["updated_at"] ?? "";
+    }
+
+    public async Task NoteAsync(KindSetup setup, ConnectionRow connection, string kind, string id, string text, CancellationToken ct)
+    {
+        var (repo, n) = Issue(id);
+        var token = await RepoToken(setup, connection, repo, AccessLevel.Read, false, ct, issues: "write");
+        await Call(HttpMethod.Post, $"/repos/{repo}/issues/{n}/comments", token, new JsonObject { ["body"] = text }, ct);
     }
 
     /// <summary>A call whose status the caller reads (a missing file, a stale commit), rather than one that throws on any error.</summary>
