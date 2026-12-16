@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { bringEveryone, connectPresence, edgeOf, faces, follow, followMeArrived, followersOf, followingIn, names, parseTab, presence, presenceArrived, reportWhere, scrollToShow, WHERE_EVERY_MS } from './presence'
+import { bringEveryone, connectPresence, edgeOf, faces, follow, followMeArrived, followersOf, followingIn, names, parseTab, presence, presenceArrived, presenceReconnected, reportWhere, scrollToShow, WHERE_EVERY_MS } from './presence'
 
 // Alex (1) looks at Rosa's thread (40): Rosa (2) is in the spec (document:7), Sam (3) and researcher (9) in the plan (plan:4).
 const ALEX = 1, ROSA = 2, SAM = 3, RESEARCHER = 9, THREAD = 40
@@ -10,7 +10,7 @@ function rosasThread() {
   presenceArrived({ threadId: THREAD, members: [at(ALEX, 'document:7', 0), at(ROSA, 'document:7', 0.5), at(SAM, 'plan:4'), at(RESEARCHER, 'plan:4', 0.1)] })
 }
 
-beforeEach(() => { presence.byThread = {}; presence.following = null; presence.bringing = null })
+beforeEach(() => { presence.byThread = {}; presence.heard = {}; presence.following = null; presence.bringing = null })
 
 describe('faces in the canvas header', () => {
   it('shows everyone else, whoever is on the tab shown first and the others away', () => {
@@ -63,6 +63,32 @@ describe('following', () => {
     follow(THREAD, ROSA)
     await bringEveryone(THREAD, true)
     expect([followingIn(THREAD), presence.bringing]).toEqual([null, THREAD])
+  })
+})
+
+describe('presence as the hub tells it', () => {
+  // the hub numbers each presence it sends (sequence): two people moving at once can have the later one reach this browser first
+  const rosaAndSamFollowAlex = { threadId: THREAD, sequence: 5, members: [at(ROSA, 'plan:4', 0, ALEX), at(SAM, 'plan:4', 0, ALEX)] }
+  const onlySamFollowsAlex = { threadId: THREAD, sequence: 4, members: [at(ROSA, 'plan:4', 0), at(SAM, 'plan:4', 0, ALEX)] }
+
+  it('a presence older than one already heard doesn\'t replace it', () => {
+    presenceArrived(rosaAndSamFollowAlex)
+    presenceArrived(onlySamFollowsAlex)
+    expect(followersOf(THREAD, ALEX).map(e => e.memberId)).toEqual([ROSA, SAM])
+  })
+
+  it('a newer presence replaces the one before', () => {
+    presenceArrived(onlySamFollowsAlex)
+    presenceArrived(rosaAndSamFollowAlex)
+    expect(followersOf(THREAD, ALEX).map(e => e.memberId)).toEqual([ROSA, SAM])
+  })
+
+  it('after a reconnect, what the server says is taken even though it counts from the start again (it may have restarted)', async () => {
+    presenceArrived({ ...rosaAndSamFollowAlex, sequence: 50 })
+    connectPresence(async () => onlySamFollowsAlex)
+    reportWhere(THREAD, 'plan:4', { scroll: 0 }, null)
+    await presenceReconnected()
+    expect(followersOf(THREAD, ALEX).map(e => e.memberId)).toEqual([SAM])
   })
 })
 

@@ -231,8 +231,8 @@ model {
     technology 'HTTP GET /api/canvas-kinds'
   }
   cowork.web.canvas.canvasHost -[contract]-> cowork.conversation.live.appHub 'presence' {
-    technology 'SignalR /hubs/app: Where(threadId, tab, position, following), Presence(threadId), FollowMe(threadId, on); server → browser: canvas-presence, follow-me'
-    description 'Every call checks that the person sees the thread (and that the tab is one of its canvases); a position is at most 4 KB. Presence goes to the thread’s channel group only; follow-me only to the people in the thread’s canvases.'
+    technology 'SignalR /hubs/app: Where(threadId, tab, position, following), Presence(threadId) → { threadId, sequence, members }; server → browser: canvas-presence { threadId, sequence, members }, follow-me; FollowMe(threadId, on)'
+    description 'Every call checks that the person sees the thread (and that the tab is one of its canvases); a position is at most 4 KB. Presence goes to the thread’s channel group only; follow-me only to the people in the thread’s canvases. Each presence is the whole thread’s, numbered (sequence) by how many times presence had changed on the server: two people moving at once can have the later one reach a browser first, so a browser keeps the highest it has heard since it connected and drops an older one.'
   }
   cowork.conversation.live.appHub -> cowork.artifacts.presence 'who is where, in memory'
   cowork.web.canvas.canvasHost -[contract]-> cowork.conversation.live.appHub 'shared state' {

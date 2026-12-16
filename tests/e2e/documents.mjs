@@ -56,6 +56,10 @@ const paste = (p, text) => p.locator(':focus').evaluate((el, t) => {
   const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', t)
   el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
 }, text)
+/** A browser's app hub connecting again once the server is back: its new WebSocket's first answer (the hub's handshake). Wait on it, not on
+ *  "Saved": a document still says "Saved" while the server is away, as long as nothing of this browser's is waiting for it. */
+const hubBack = (p) => p.waitForEvent('websocket', { predicate: ws => ws.url().includes('/hubs/app'), timeout: 60000 })
+  .then(ws => ws.waitForEvent('framereceived', { timeout: 60000 }))
 const caretOf = (p, name) => p.waitForSelector(`${canvas} .doc-caret-flag:has-text("${name}"), ${canvas} .cm-ySelectionInfo:text-is("${name}")`)
 
 let passed = false
@@ -297,8 +301,10 @@ try {
     await until(`block ${i + 1} of the settlement log recorded`, async () => recorded(ts) > was)
   }
   const before400 = recorded(ts)
+  const back = [r, a].map(hubBack)
   await cw.stopServer('SIGKILL')
   await cw.startServer()
+  await Promise.all(back)
   await until('the reconnected browsers saying Saved again', async () => (await r.$(`${canvas} [data-testid=document-saved]`)) && (await a.$(`${canvas} [data-testid=document-saved]`)))
   await r.click(code); await r.keyboard.press('Control+Home'); await r.keyboard.press('End'); await r.keyboard.type(' // after the crash', { delay: 20 })
   await a.waitForSelector(`${code}:has-text("after the crash")`, { timeout: 20000 })

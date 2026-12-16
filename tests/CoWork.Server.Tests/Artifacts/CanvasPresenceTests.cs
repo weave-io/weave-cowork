@@ -74,6 +74,30 @@ public class CanvasPresenceTests
     }
 
     [Fact]
+    public async Task Where_NumbersEachPresenceAfterTheOneBefore_SoABrowserCanTellAnOlderOneThatArrivesLate()
+    {
+        await using var w = await World.RosasPlanWithRosaAndSamConnected();
+        await w.RosaIsAt(0.4);
+        var before = (await w.NextSamHears()).GetProperty("sequence").GetInt64();
+
+        await w.RosaIsAt(0.5);
+
+        Assert.True((await w.NextSamHears()).GetProperty("sequence").GetInt64() > before);
+    }
+
+    [Fact]
+    public async Task Presence_IsNumberedAsTheLastPresenceSent()
+    {
+        await using var w = await World.RosasPlanWithRosaAndSamConnected();
+        await w.RosaIsAt(0.4);
+        var sent = (await w.NextSamHears()).GetProperty("sequence").GetInt64();
+
+        var asked = await w.SamsBrowser.InvokeAsync<JsonElement>("Presence", w.Thread);
+
+        Assert.Equal(sent, asked.GetProperty("sequence").GetInt64());
+    }
+
+    [Fact]
     public async Task Where_WithNoTab_TakesThemOutOfTheThreadsCanvases()
     {
         await using var w = await World.RosasPlanWithRosaAndSamConnected();

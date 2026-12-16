@@ -13,10 +13,22 @@ export const presence = reactive({
   following: null as null | { threadId: number; memberId: number; brought: boolean },
   /** the thread in whose canvases this person brought everyone here */
   bringing: null as number | null,
+  /** the highest sequence heard for each thread's presence since this connection started */
+  heard: {} as Record<number, number>,
 })
 
-/** The hub's canvas-presence: the whole thread's presence each time. */
-export function presenceArrived(p: { threadId: number; members: PresenceEntry[] }) { presence.byThread[p.threadId] = p.members }
+/** What the hub says of a thread's presence: everyone in it, numbered (sequence) by how many times presence had changed on the server. */
+export interface ThreadPresence { threadId: number; sequence?: number; members: PresenceEntry[] }
+
+/** The hub's canvas-presence (and its answer to Presence): the whole thread's presence each time. Two people moving at once can have the
+ *  later presence reach this browser first, so one numbered before what's already here is dropped: it would undo a move that already showed. */
+export function presenceArrived(p: ThreadPresence) {
+  if (p.sequence != null) {
+    if (p.sequence < (presence.heard[p.threadId] ?? -1)) return
+    presence.heard[p.threadId] = p.sequence
+  }
+  presence.byThread[p.threadId] = p.members
+}
 
 export const othersIn = (threadId: number, meId: number | null) => (presence.byThread[threadId] ?? []).filter(e => e.memberId !== meId)
 /** Who else is on a tab (kind:id). */
@@ -80,16 +92,18 @@ export function reportWhere(threadId: number, tab: string | null, position: Pres
   if (!timer) timer = setTimeout(flush, tab == null ? 0 : WHERE_EVERY_MS)
 }
 
-/** After a reconnect the server has forgotten this connection: say it again, and ask who is there. */
+/** After a reconnect the server has forgotten this connection, and may have restarted and be counting presence from the start: forget the
+ *  sequences heard, say where this person is again, and ask who is there. */
 export async function presenceReconnected() {
   said = null
-  if (want) { flush(); if (invoke && want.tab != null) presenceArrived(await invoke('Presence', want.threadId) as { threadId: number; members: PresenceEntry[] }) }
+  presence.heard = {}
+  if (want) { flush(); if (invoke && want.tab != null) presenceArrived(await invoke('Presence', want.threadId) as ThreadPresence) }
 }
 
 /** Who is in a thread's canvases now, for a canvas host that opens. */
 export async function loadPresence(threadId: number) {
   if (!invoke) return
-  try { presenceArrived(await invoke('Presence', threadId) as { threadId: number; members: PresenceEntry[] }) } catch { /* not live: it comes with the next change */ }
+  try { presenceArrived(await invoke('Presence', threadId) as ThreadPresence) } catch { /* not live: it comes with the next change */ }
 }
 
 // ---- follow ----
