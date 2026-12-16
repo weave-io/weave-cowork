@@ -42,24 +42,34 @@ export class SharedDocument {
 
   /** "Saving…" under the document: a change of this browser's has waited longer than {@link SAYS_SAVING_AFTER} for the server to take it.
    *  The server takes every key at once (it relays it to everyone and records it with the author's next batch), so a person typing sees
-   *  "Saved" throughout, and "Saving…" only when the server is slow or away; someone else's typing never touches it. */
+   *  "Saved" throughout, and "Saving…" only when the server is slow or away; someone else's typing never touches it. A change that never
+   *  reached the server (the hub was reconnecting, or the connection went while it was on its way) stays untaken until a reconnect has sent
+   *  the whole state, so the document says "Saving…" while the server is away and "Saved" once it has everything again. */
   saving = false
   /** when each change the server hasn't taken yet was sent, oldest first */
   private unanswered = new Map<number, number>()
   private sent = 0
   private overdue: ReturnType<typeof setTimeout> | null = null
 
-  private send(update: Uint8Array) {
+  /** Sends a change; `everything` is the whole state, which covers every change sent before it. */
+  private send(update: Uint8Array, everything = false) {
     const n = this.sent++
     this.unanswered.set(n, Date.now())
     this.checkOverdue()
     this.invoke('Edit', this.canvasId, toBase64(update))
-      .then(() => { this.error = null })
-      .catch((e: unknown) => {
-        // not live (a reconnect sends the whole state); refused (closed, read only, too big): say so
-        if (e instanceof Error && /refused|can't|isn't|too big|closed|read.only/i.test(e.message)) this.error = e.message.replace(/^.*HubException: /, '')
+      .then(() => {
+        this.error = null
+        for (const k of this.unanswered.keys()) if (k === n || everything && k < n) this.unanswered.delete(k)
       })
-      .finally(() => { this.unanswered.delete(n); this.checkOverdue(); this.changed() })
+      .catch((e: unknown) => {
+        const message = e instanceof Error ? e.message : ''
+        // never reached the server (SignalR's own errors: not live, or the connection went): the reconnect sends it with the whole state
+        if (!/on the server/.test(message)) return
+        this.unanswered.delete(n)
+        // refused (closed, read only, too big): say so
+        if (/refused|can't|isn't|too big|closed|read.only/i.test(message)) this.error = message.replace(/^.*HubException: /, '')
+      })
+      .finally(() => { this.checkOverdue(); this.changed() })
   }
 
   /** Whether the oldest change still unanswered has waited too long; if not yet, looks again when it would have. */
@@ -93,7 +103,7 @@ export class SharedDocument {
   /** After a reconnect: the server's state again, and the whole of this browser's (the server merges what it already had). */
   async reconnected() {
     this.ready = false
-    try { await this.open(); this.send(Y.encodeStateAsUpdate(this.doc)) } catch { /* the next reconnect tries again */ }
+    try { await this.open(); this.send(Y.encodeStateAsUpdate(this.doc), true) } catch { /* the next reconnect tries again */ }
   }
 
   onChange(f: () => void) { this.listeners.add(f); return () => this.listeners.delete(f) }
