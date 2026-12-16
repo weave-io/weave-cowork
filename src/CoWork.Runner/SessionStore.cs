@@ -20,14 +20,22 @@ public sealed class SessionStore
 
     public void Set(long thread, string sessionId)
     {
-        lock (_lock)
-        {
-            _map[thread] = sessionId;
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
-            var tmp = _path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(_map));
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            File.Move(tmp, _path, overwrite: true);
-        }
+        lock (_lock) { _map[thread] = sessionId; Save(); }
+    }
+
+    /// <summary>The thread ended (it was archived): its harness session is never loaded again.</summary>
+    public void Forget(long thread)
+    {
+        lock (_lock) if (_map.Remove(thread)) Save();
+    }
+
+    /// <summary>Writes the map (under the lock), readable by its owner only.</summary>
+    private void Save()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
+        var tmp = _path + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(_map));
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        File.Move(tmp, _path, overwrite: true);
     }
 }

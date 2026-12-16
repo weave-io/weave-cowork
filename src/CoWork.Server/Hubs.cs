@@ -182,8 +182,9 @@ public sealed class AppHub : Hub
 public sealed class RunnerHub : Hub
 {
     private readonly Dispatcher _d;
+    private readonly EndHarnessSessions _ends;
     private readonly ILogger<RunnerHub> _log;
-    public RunnerHub(Dispatcher d, ILogger<RunnerHub> log) { _d = d; _log = log; }
+    public RunnerHub(Dispatcher d, EndHarnessSessions ends, ILogger<RunnerHub> log) { _d = d; _ends = ends; _log = log; }
     private long AgentId => (long)Context.GetHttpContext()!.Items["agentId"]!;
     private long? BoundThread => Context.GetHttpContext()!.Items.TryGetValue("threadId", out var t) ? t as long? : null;
     private long? SandboxId => Context.GetHttpContext()!.Items.TryGetValue("sandboxId", out var s) ? s as long? : null;
@@ -198,6 +199,7 @@ public sealed class RunnerHub : Hub
             var host = Context.GetHttpContext()!.Request.Headers["X-Cowork-Host"].ToString();
             var tokenHash = (string)Context.GetHttpContext()!.Items["runnerTokenHash"]!;
             await _d.RunnerConnected(AgentId, Context.ConnectionId, string.IsNullOrWhiteSpace(host) ? null : host, tokenHash, version);
+            _ends.Wake();           // archived threads' harness sessions it hasn't ended yet (End harness sessions)
         }
         await base.OnConnectedAsync();
     }
@@ -234,5 +236,13 @@ public sealed class RunnerHub : Hub
     {
         Check(r.ThreadId, "ask for permission");
         if (!_d.OnPermission(AgentId, r)) Refuse(r.ThreadId, "ask for permission", NoOpenTurn);
+    }
+
+    /// <summary>A personal agent's runner answers EndThread (thread archive): it ended the archived thread's harness session, and says what became of
+    /// its worktree. A sandbox's runner never does: archiving deletes its volume.</summary>
+    public void HarnessSessionEnded(HarnessSessionEnded r)
+    {
+        if (SandboxId is not null) Refuse(r.ThreadId, "end a thread's harness session", "A sandbox's runner doesn't end threads: archiving deletes its sandbox's volume.");
+        if (!_ends.Ended(AgentId, r)) Refuse(r.ThreadId, "end a thread's harness session", "That thread isn't archived, or this agent isn't in it.");
     }
 }

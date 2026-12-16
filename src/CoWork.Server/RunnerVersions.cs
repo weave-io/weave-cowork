@@ -25,13 +25,16 @@ public static class RunnerVersions
 
     /// <summary>What a runner that answers workspace view <paramref name="workspaceView"/> can't do with this server, in words people read; null
     /// when it can do everything, or doesn't say (then nobody knows). Each version of the workspace view added one thing (<see cref="WorkspaceView"/>).</summary>
-    public static string? Stops(int? workspaceView) => workspaceView switch
+    /// <param name="inSandbox">A sandbox's runner: it's never sent EndThread (version 4; archiving deletes its volume), so version 3 does all it's asked.</param>
+    public static string? Stops(int? workspaceView, bool inSandbox = false) => workspaceView switch
     {
         null => null,
         >= WorkspaceView.Version => null,
+        3 when inSandbox => null,
         < 1 => "The Changes and Preview canvases need a newer runner.",
         1 => "The Preview canvas needs a newer runner.",
-        _ => "Preview’s actions need a newer runner.",
+        2 => "Preview’s actions need a newer runner.",
+        _ => "Removing archived threads’ worktrees needs a newer runner.",
     };
 
     /// <summary>The version as RunnerConnected, PoolConnected and SandboxConnected record it: <c>{ commit, date (ms), workspaceView }</c>.</summary>
@@ -48,11 +51,11 @@ public static class RunnerVersions
     }
 
     /// <summary>The line Where agents run and the agent's owner read: the runner's version, how it stands beside the server's, and what it stops.</summary>
-    public static object Line(BuildVersion server, string? commit, long? date, int? workspaceView) => new
+    public static object Line(BuildVersion server, string? commit, long? date, int? workspaceView, bool inSandbox = false) => new
     {
         commit, shortCommit = commit is { Length: > 7 } s ? s[..7] : commit, date,
         compared = Compare(server, commit, date),
-        stops = commit is null ? null : Stops(workspaceView),
+        stops = commit is null ? null : Stops(workspaceView, inSandbox),
     };
 
     /// <summary>The line for a personal agent's runner, from what it said when it last connected; null if it never connected.</summary>
@@ -69,7 +72,7 @@ public static class RunnerVersions
     {
         var r = c.QueryFirstOrDefault<(long? ConnectedAt, string? Commit, long? Date, long? View)>(
             "SELECT runner_connected_at, runner_commit, runner_commit_date, runner_workspace_view FROM sandboxes WHERE id=@sandboxId", new { sandboxId });
-        return r.ConnectedAt is null ? null : Line(server, r.Commit, r.Date, (int?)r.View);
+        return r.ConnectedAt is null ? null : Line(server, r.Commit, r.Date, (int?)r.View, inSandbox: true);
     }
 
     /// <summary>The line for a pool, from what it said when it last connected; null if it never connected.</summary>

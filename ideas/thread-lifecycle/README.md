@@ -83,3 +83,5 @@ change is `docs/architecture/model/proposals/thread-archive.c4` (`threadArchive`
   its own.
 - 2026-12-16 · building · slices in `docs/build/thread-archive.md`. Slice 1 built: resolving stops the thread's sandbox at
   once (Stop a done thread's sandbox), the volume kept.
+- 2026-12-16 · building · slice 6 built: archiving ends a personal agent's harness session on its runner and removes the
+  thread's worktree, the branch kept when it has commits (End harness sessions, EndThread).

@@ -87,7 +87,7 @@
     <li><b>Archived is a fact in the thread’s own stream</b> (<code>ThreadArchived</code> in <code>thread-{root}</code>), with who archived it and why: a person, done 7 days, or quiet 30 days. Only <b>Archive thread</b> produces it. A person may archive when they started the thread, answer for one of its agents, or lead the project; the timers archive as CoWork. Agents never do. <b>Built 16 December 2026</b> for a person (slice 3: <code>ThreadCommands.ArchiveThread</code>, <code>POST /api/threads/{id}/archive</code>); the timers are slice 4.</li>
     <li><b>Nothing is lost.</b> Every event of an archived thread stays as it was. The thread list moves it to Archived, search marks it archived and keeps it, and agents read it with <code>cowork_search</code> and <code>cowork_read_channel</code>. The librarian’s catalogue (<code>ideas/library-catalogue</code>) files it like any finished thread. An archived thread never changes again, so it can move to cold storage later. <b>Built</b> (slice 3): Archived in the list (<code>?archived=true</code>), search’s <code>archived</code> mark, and <i>Task states</i> ending the thread’s tasks (<code>over</code>), which a later <code>ThreadReopened</code> never brings back.</li>
     <li><b>Resolving frees the slot</b> (built, 16 December 2026). <i>Stop a done thread’s sandbox</i> sends the existing Suspend (reason done) as soon as <code>ThreadResolved</code> is recorded and the turn that resolved it has ended, instead of waiting for the 15-minute idle time. The volume stays, so a follow-up resumes the same workspace. The thread says “fixer’s sandbox stopped: the thread is done.” under its outcome.</li>
-    <li><b>Archiving frees the rest.</b> <i>Retire an archived thread’s sandbox</i> sends the existing Delete (the branch kept if it has changes) once the sandbox has stopped; it replaces Retire, 7 days after done (<b>built</b>, slice 3: <code>Sandboxes.RetireArchived</code>, <code>SandboxDeleteRequested</code> because archived). <i>End harness sessions</i> sends a personal agent’s runner <b>EndThread</b> (runner link, version 4), now or when it next connects; the runner ends the harness session, forgets it, and removes the worktree, keeping the branch if it has changes.</li>
+    <li><b>Archiving frees the rest.</b> <i>Retire an archived thread’s sandbox</i> sends the existing Delete (the branch kept if it has changes) once the sandbox has stopped; it replaces Retire, 7 days after done (<b>built</b>, slice 3: <code>Sandboxes.RetireArchived</code>, <code>SandboxDeleteRequested</code> because archived). <i>End harness sessions</i> sends a personal agent’s runner <b>EndThread</b> (runner link, version 4), now or when it next connects, for any <code>ThreadArchived</code>; the runner ends the harness session (ACP <code>session/close</code>), forgets it, and removes the worktree, keeping the branch if it has commits (and the whole worktree if it has changes not committed, as a volume is kept). Its answer becomes <b>Record harness session ended</b>: <code>HarnessSessionEnded</code>, after which it’s never sent again (<b>built</b>, slice 6: <code>EndHarnessSessions</code>, <code>AcpAdapter.EndThread</code>, <code>Workspaces.End</code>).</li>
     <li><b>An archived thread takes no posts.</b> A post there is refused (<b>built</b>, slice 3: a post or an edit answers 409 <code>{archived: true}</code>, and Reopen is refused), and the composer offers <b>Continue in a new thread</b>, which posts in the same channel quoting the outcome and opens a thread that continues the archived one. The mention policy gives its agents the work as usual.</li>
   </ul>
   <h3>Tensions</h3>
@@ -146,7 +146,7 @@
     ['a8', 'auto', 8, row.top, 'End harness sessions', 'now, or when the runner next connects'],
     ['c9', 'command', 9, row.mid, 'End thread', 'EndThread 187, runner link version 4'],
     ['x9', 'ext', 9, row.top, 'Sam’s runner', 'ends the harness session, removes the worktree, keeps the branch'],
-    ['e9', 'event', 9, row.rn, 'HarnessSessionEnded', 'thread-187 · researcher, Sam’s runner answered'],
+    ['e9', 'event', 9, row.rn, 'HarnessSessionEnded', 'thread-187 · Record harness session ended, from Sam’s runner’s answer'],
 
     ['v10', 'view', 10, row.mid, 'Thread list, search', 'both under Archived; in search, marked archived'],
     ['u10', 'ui', 10, row.top, 'Sam · search, the librarian', '“duplicate refunds”: thread 212, archived'],
@@ -161,7 +161,7 @@
     ['u3', 'c3'], ['c3', 'e3'], ['c3', 'e3b', true],
     ['e0', 'v4'], ['v4', 'a4'], ['a4', 'c5'], ['c5', 'e5'],
     ['e3', 'v6'], ['v6', 'a6'], ['a6', 'c7'], ['c7', 'e7'],
-    ['e5', 'v8'], ['v8', 'a8'], ['a8', 'c9'], ['c9', 'x9', true], ['c9', 'e9'],
+    ['e3', 'v8', true], ['e5', 'v8'], ['v8', 'a8'], ['a8', 'c9'], ['c9', 'x9'], ['x9', 'e9'],
     ['e5', 'v10'], ['v10', 'u10', true],
     ['u11', 'c11'], ['c11', 'e11'], ['c11', 'e11b', true],
   ];
@@ -180,7 +180,7 @@
     el('line', { x1: 0, x2: width, y1: l.y, y2: l.y, stroke: 'var(--lane-line)' });
     const t = el('text', { x: 14, y: l.y + 20, class: 'lane-label' }); t.textContent = l.label;
   });
-  const slices = [[0, 2, 'Resolving frees the slot · built'], [3, 3, 'Rosa archives · built'], [4, 5, 'The timer archives'], [6, 9, 'What it held is freed · the volume built'], [10, 10, 'Still found · built'], [11, 11, 'Continue']];
+  const slices = [[0, 2, 'Resolving frees the slot · built'], [3, 3, 'Rosa archives · built'], [4, 5, 'The timer archives'], [6, 9, 'What it held is freed · built'], [10, 10, 'Still found · built'], [11, 11, 'Continue']];
   slices.forEach(([a, b, label], i) => {
     const x = col(a) - 12;
     const t = el('text', { x: x + 2, y: 22, class: 'slice-label' }); t.textContent = `${i + 1} · ${label}`;

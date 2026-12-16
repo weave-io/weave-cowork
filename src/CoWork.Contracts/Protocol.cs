@@ -58,6 +58,29 @@ public record PermissionAnswerMsg(string RequestId, string? OptionId);   // null
 /// message ignores it, and the turn runs to its end.</summary>
 public record StopTurn(long ThreadId);
 
+/// <summary>Server → runner, "EndThread" (thread archive, slice 6; the runner link's version 4, <see cref="WorkspaceView.Version"/>): the thread is
+/// archived, so a personal agent's runner ends the thread's harness session (ACP session/cancel first if a turn somehow runs, then session/close
+/// when the harness can), forgets it in its session store so it is never session/loaded again, stops the harness process if no other thread uses
+/// it, and removes the thread's worktree: the branch is kept if it has commits not on its base and deleted if not; a worktree with changes not
+/// committed is kept whole, as a sandbox's volume is. It finds the workspace the way <see cref="ReadWorkspaceChanges"/> does, after a restart too.
+/// Then it answers with <see cref="Contracts.HarnessSessionEnded"/>. Never sent into a sandbox (archiving deletes its volume). A runner from before
+/// has no handler and ignores it; it's sent again each time the runner connects until it answers.</summary>
+public record EndThread(long ThreadId, long? ProjectId = null, ThreadWorkspace? ThreadWorkspace = null, string? AgentFolder = null, string? BaseBranch = null);
+
+/// <summary>Runner → server, "HarnessSessionEnded": the runner's answer to <see cref="EndThread"/>. <see cref="Worktree"/> says what became of the
+/// thread's workspace: <c>removed</c>, <c>kept</c> (it has changes not committed) or <c>none</c> (nothing of the thread's own to remove: a plain
+/// folder or the agent folder is used as it is, or it was gone already). <see cref="Branch"/> is the thread's branch and <see cref="BranchKept"/>
+/// whether it stays; <see cref="Reason"/> says why it was kept, in words people read.</summary>
+public record HarnessSessionEnded(long ThreadId, string Worktree, string? Branch = null, bool BranchKept = false, string? Reason = null);
+
+/// <summary>The names of <see cref="Contracts.EndThread"/> (server → runner) and its answer <see cref="Contracts.HarnessSessionEnded"/> (a runner hub method).</summary>
+public static class ThreadEnd
+{
+    public const string EndThread = "EndThread", HarnessSessionEnded = "HarnessSessionEnded";
+    /// <summary>What became of a thread's workspace (<see cref="Contracts.HarnessSessionEnded.Worktree"/>).</summary>
+    public const string Removed = "removed", Kept = "kept", None = "none";
+}
+
 public static class StreamKinds
 {
     public const string Text = "text", ToolStart = "toolStart", ToolEnd = "toolEnd", ToolUpdate = "toolUpdate", TurnEnded = "turnEnded", Error = "error", Workspace = "workspace";
@@ -155,8 +178,9 @@ public static class ArtifactLimits
 /// needs updating. <see cref="Version"/> goes up when a request or an answer changes in a way an older side can't read.</summary>
 public static class WorkspaceView
 {
-    /// <summary>1: ReadWorkspaceChanges (Changes). 2: OpenPreviewTunnel (Preview). 3: PreviewAct (Preview's actions: read, click, screenshot).</summary>
-    public const int Version = 3;
+    /// <summary>1: ReadWorkspaceChanges (Changes). 2: OpenPreviewTunnel (Preview). 3: PreviewAct (Preview's actions: read, click, screenshot).
+    /// 4: <see cref="Contracts.EndThread"/> (thread archive: an archived thread's harness session ends and its worktree goes).</summary>
+    public const int Version = 4;
     /// <summary>Server → runner: <see cref="ReadWorkspaceChanges"/>, answered with <see cref="WorkspaceChanges"/>.</summary>
     public const string ReadChanges = "ReadWorkspaceChanges";
     /// <summary>Server → runner: <see cref="Contracts.OpenPreviewTunnel"/>, answered with <see cref="PreviewTunnelOpened"/>; then the runner opens

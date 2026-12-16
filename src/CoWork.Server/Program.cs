@@ -129,6 +129,8 @@ builder.Services.AddSingleton<CanvasFrames>();
 builder.Services.AddSingleton<PackageViewers>();
 builder.Services.AddSingleton<Delivery>();          // Runners: Send prompt
 builder.Services.AddSingleton<Dispatcher>();
+builder.Services.AddSingleton<EndHarnessSessions>();  // Runners: End harness sessions (an archived thread's, on a personal agent's runner)
+builder.Services.AddHostedService(sp => sp.GetRequiredService<EndHarnessSessions>());
 // Connections: the company's accounts in outside services, every service a connection kind behind IConnectionKind (GitHub's app built in;
 // every other service a connection package's kind, Linear's shipping with CoWork)
 builder.Services.AddHttpClient();

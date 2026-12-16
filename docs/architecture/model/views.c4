@@ -940,6 +940,24 @@ views {
     cowork.sandboxing.pools.poolHub -> cowork.events 'SandboxKept: the branch has changes'
   }
 
+  dynamic view archiveEndsTheHarnessSession {
+    title 'Archiving ends a personal agent’s harness session'
+    description 'Thread archive, slice 6: Sam archives his thread with researcher, his personal agent; Sam’s runner closes the harness session, forgets it, and removes the worktree, keeping the branch because it has a commit. Offline, the runner is sent EndThread when it next connects. Any ThreadArchived does it, a timer’s too.'
+    person -> cowork.web.conversationScreens 'Sam: Archive'
+    cowork.web.conversationScreens -> cowork.conversation.archive.archiveCommand 'POST /api/threads/187/archive'
+    cowork.conversation.archive.archiveCommand -> cowork.events 'ThreadArchived: by Sam, a person'
+    cowork.runners.endSessions -> cowork.events 'thread 187: researcher, no HarnessSessionEnded yet'
+    cowork.runners.endSessions -> cowork.runners.runnerHub 'EndThread 187'
+    cowork.runners.runnerHub -> cowork.runners.runner.serverLink 'over the runner link (version 4)'
+    cowork.runners.runner.serverLink -> cowork.runners.adapter.endThread 'EndThread'
+    cowork.runners.adapter.endThread -> harness 'session/close'
+    cowork.runners.adapter.endThread -> cowork.runners.runner.sessions 'forget the harness session'
+    cowork.runners.adapter.endThread -> cowork.runners.workspaces 'remove the worktree; cowork/refund-187 has a commit, so it stays'
+    cowork.runners.runner.serverLink -> cowork.runners.runnerHub 'HarnessSessionEnded: removed, branch kept'
+    cowork.runners.runnerHub -> cowork.runners.endSessions 'Record harness session ended'
+    cowork.runners.endSessions -> cowork.events 'HarnessSessionEnded, by researcher'
+  }
+
   dynamic view findArchived {
     title 'An archived thread is still found'
     description 'Thread archive: a month later an agent searches for duplicate refunds; the archived thread is a result like any other, marked archived, and it still reads it.'

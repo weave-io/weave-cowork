@@ -23,7 +23,7 @@ pull request, with its tests, CI green and a live check with a real harness; eac
 | 3 | Archiving | Rosa archives a done thread: it moves to Archived, read only, still found in search, and its volume is deleted. | built (session main-58): Archive thread (`ThreadArchived` in thread-{root}, who and why "person"; `POST /api/threads/{id}/archive`, 403 / 409), the done banner with Archive and its dialog, the archived note and line, the list's Archived row and `?archived=true`; posts, edits and Reopen answer 409 {archived: true}; Task states end the thread's tasks (`over`); search marks it archived; Retire an archived thread's sandbox replaces the 7-day Retire (migration 057) |
 | 4 | The timers | A done thread archives itself after 7 days, and one nobody resolved after 30 days without a post. | not started |
 | 5 | Continue in a new thread | Sam continues an archived thread in a new one that links back. | not started |
-| 6 | A personal agent's harness session and worktree | Archiving Sam's thread ends researcher's harness session and removes its worktree on Sam's machine. | not started |
+| 6 | A personal agent's harness session and worktree | Archiving Sam's thread ends researcher's harness session and removes its worktree on Sam's machine. | built (session main-66): End harness sessions (`EndHarnessSessions`) sends a personal agent's runner EndThread for any ThreadArchived, now or when it next connects, once per connection; the runner (`AcpAdapter.EndThread`, `Workspaces.End`) cancels a running turn, closes the harness session (ACP `session/close`), forgets it, stops the harness if no other thread uses it, and removes the worktree, keeping the branch if it has commits and the whole worktree if it has changes not committed; its answer is recorded as `HarnessSessionEnded`. The runner link's version 4 |
 
 ## 1 · Resolving frees the slot
 
@@ -41,3 +41,31 @@ reasons leave them out, and nothing older is rewritten.
 
 The architecture model has `stopOnDone` in `contexts/sandboxing.c4` and the flow `resolveFreesTheSlot` in `views.c4`.
 Live check: `tests/live/resolve-frees-the-slot.mjs`.
+
+## 6 · A personal agent's harness session and worktree
+
+**End harness sessions** (Runners, `Runners/EndHarnessSessions.cs`) is an automation over archived threads with a personal
+agent in them and no `HarnessSessionEnded` from that agent yet, a query on the log. It wakes on any `ThreadArchived` (a
+person's or a timer's) and when a runner connects, and every 5 seconds besides, and sends the agent's runner **EndThread**
+(`CoWork.Contracts`, the runner link's version 4) with where the thread worked, as a delivery says it, so a restarted
+runner finds the worktree again. It's sent once per runner connection: a runner from before has no handler and ignores
+it, and gets it again each time it connects. A team agent's thread is never in it: its sandbox's volume is deleted
+instead.
+
+The runner (`AcpAdapter.EndThread`) stops a turn that somehow runs (ACP `session/cancel`), closes the harness session when
+the harness says it can (`sessionCapabilities.close`, as OpenCode 2.4.1 does: ACP `session/close`), forgets it in the
+session store so it's never loaded again, revokes its tools credential, and stops the harness process when no other
+thread uses it (by its process group, never by name). Then `Workspaces.End` removes the thread's own place, as a
+sandbox's volume is handled: a worktree with changes to tracked files not committed is kept whole; otherwise it's
+removed, and its branch is deleted when it has no commits that aren't on its base (`origin/<branch>` for a repository,
+the branch it started from for a git folder) and kept when it has. Only a `cowork/…` branch is ever deleted. A thread's
+own empty folder (no workspace) is removed; a plain folder and the agent folder stay. The runner answers with
+**HarnessSessionEnded** (removed, kept or none; the branch and whether it stays; why), which **Record harness session
+ended** stores as `HarnessSessionEnded` in the thread's stream, by the agent, once; it's refused for a thread that isn't
+archived or an agent that isn't in it. Nothing shows on screen.
+
+Where agents run says "Removing archived threads' worktrees needs a newer runner." for a personal agent's runner that
+answers version 3; a sandbox's runner at version 3 is not flagged, since it is never sent EndThread.
+
+The architecture model has `endSessions` and `adapter.endThread` in `contexts/runners.c4` and the flow
+`archiveEndsTheHarnessSession` in `views.c4`. Live check: `tests/live/thread-archive-end-thread.mjs`.

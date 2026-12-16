@@ -68,6 +68,9 @@ model {
         setup = part 'Setup command' {
           description "in a sandbox: the project's setup command, once per thread"
         }
+        endThread = part 'End a thread' {
+          description "EndThread (thread archive): stops a turn that somehow runs (ACP session/cancel), closes the thread's harness session when the harness can (ACP session/close), forgets it in the session store and revokes its tools credential, stops the harness process if no other thread uses it, then removes the thread's worktree: the branch is deleted when it has no commits that aren't on its base, kept otherwise; a worktree with changes not committed is kept whole, as a sandbox's volume is. A plain folder and the agent folder stay. Answers HarnessSessionEnded (AcpAdapter.EndThread, Workspaces.End)"
+        }
         profiles = part 'Pointing a harness at the gateway' {
          
           description "in a sandbox, by profile: OpenCode's config with the cowork provider (GatewayConfig.WriteOpenCode, today), or Claude Code's environment, ANTHROPIC_BASE_URL at 127.0.0.1:3129/gateway and ANTHROPIC_AUTH_TOKEN a placeholder that server.sock replaces, with its small model set to the agent's model"
@@ -75,7 +78,7 @@ model {
       }
 
       workspaces = part 'Workspaces' {
-        description "a thread's worktree on cowork/<slug>, a folder, an empty folder or the agent folder; in a sandbox, its volume (Workspaces.cs)"
+        description "a thread's worktree on cowork/<slug>, a folder, an empty folder or the agent folder; in a sandbox, its volume. A thread's worktree stays until the thread is archived (Workspaces.cs)"
       }
 
       runnerHub = part 'Runner hub' {
@@ -96,6 +99,11 @@ model {
           #automation
           description "Delivery.SendPrompts(): when the runner or the thread's sandbox is connected and the agent is idle in that thread (and its project isn't paused), the oldest waiting reply, wrapped with who's speaking (PromptOf()); TurnStarted holds the exact prompt, then Deliver. No sandbox connected: Ensure(). WorkspaceOf(): where the thread works"
         }
+      }
+
+      endSessions = part 'End harness sessions' {
+        #automation
+        description "automation over archived threads with a personal agent (a query on the log: ThreadArchived, whoever archived it, and no HarnessSessionEnded from that agent yet): EndThread to the agent's runner, now or when it next connects, once per connection; Record harness session ended turns the runner's answer into HarnessSessionEnded, after which it's never sent again. Never into a sandbox: Retire an archived thread's sandbox deletes its volume (Runners/EndHarnessSessions.cs)"
       }
 
       workspaceViews = part 'Workspace views' {
@@ -141,8 +149,11 @@ model {
       a runner from before ignores it and the turn runs to its end), CollectArtifact, Revoked; and, answered by the runner
       (a client result), the Workspace view: ReadWorkspaceChanges → WorkspaceChanges (version 1), OpenPreviewTunnel → PreviewTunnelOpened
       (version 2), then the tunnel's WebSocket at /api/runner/tunnels/{id}; PreviewAct → PreviewActed (version 3). A runner from before has no
-      handler, and the server says it needs updating.
-      Runner to server: Stream (StreamEvent), RequestPermission (PermissionRequestMsg). Uploads: POST /api/runner/artifacts/{requestId}.
+      handler, and the server says it needs updating. EndThread (version 4, thread archive; a personal agent's runner only): the runner ends the
+      archived thread's harness session and removes its worktree, then answers with HarnessSessionEnded; a runner from before ignores it, and
+      it's sent again each time the runner connects until it answers.
+      Runner to server: Stream (StreamEvent), RequestPermission (PermissionRequestMsg), HarnessSessionEnded (the answer to EndThread: what
+      became of the worktree and its branch). Uploads: POST /api/runner/artifacts/{requestId}.
       Files sent with a message (DeliverMessage.Files, AttachedFile): GET /api/runner/files/{id}, into the workspace's attachments/ before the prompt.
       A personal agent's runner connects directly; a sandbox's runner connects through server.sock, which adds its thread token.
       As it connects, a runner says its version in the optional X-Cowork-Version header (RunnerVersion: its commit, the commit's date, the
@@ -152,6 +163,10 @@ model {
     link https://github.com/weave-io/weave-cowork/blob/main/src/CoWork.Contracts/Protocol.cs 'Protocol.cs'
   }
   cowork.runners.delivery.sendPrompt -> cowork.runners.runnerHub 'Deliver'
+  cowork.runners.endSessions -> cowork.runners.runnerHub 'EndThread (runner link, version 4)'
+  cowork.runners.endSessions -> cowork.events 'queries the log: ThreadArchived, HarnessSessionEnded; records HarnessSessionEnded'
+  cowork.runners.runnerHub -> cowork.runners.endSessions "HarnessSessionEnded, the runner's answer"
+  cowork.runners.endSessions -> cowork.runners.delivery.sendPrompt 'Delivery.WorkspaceOf(): where the thread worked, as a prompt says'
   cowork.runners.delivery.sendPrompt -> cowork.runners.delivery.promptsToSend 'the oldest, per idle thread'
   cowork.runners.delivery.sendPrompt -> cowork.conversation.dispatcher.wrap "says who's speaking"
   cowork.runners.delivery.sendPrompt -> cowork.conversation.dispatcher.route 'which connection?'
@@ -172,6 +187,10 @@ model {
   cowork.runners.runner.serverLink -> cowork.runners.runner.runnerConfig 'its token'
   cowork.runners.runner.serverLink -> cowork.runners.runner.artifactFiles 'CollectArtifact'
   cowork.runners.runner.serverLink -> cowork.runners.runner.workspaceView 'ReadWorkspaceChanges'
+  cowork.runners.runner.serverLink -> cowork.runners.adapter.endThread 'EndThread'
+  cowork.runners.adapter.endThread -> cowork.runners.runner.sessions 'forgets the harness session'
+  cowork.runners.adapter.endThread -> cowork.runners.workspaces 'removes the worktree; keeps the branch if it has commits'
+  cowork.runners.adapter.endThread -> cowork.runners.adapter.harnessProcess 'stopped when no other thread uses it'
   cowork.runners.runner.workspaceView -> cowork.runners.workspaces "finds the thread's workspace; git diff against the merge base"
   cowork.runners.workspaceViews -> cowork.runners.runnerHub 'ReadWorkspaceChanges, to the runner serving the agent in the thread'
   cowork.runners.previewTunnels -> cowork.runners.runnerHub 'OpenPreviewTunnel, to the runner serving the agent in the thread'
