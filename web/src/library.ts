@@ -191,11 +191,21 @@ export interface QueuedSource {
   cardId: string | null; draftedBy: string | null
 }
 export interface TopicChange { kind: 'added' | 'renamed' | 'merged' | string; topics: string[]; into: string | null; by: string | null; at: number }
+/** A filing round: its thread (in the project's library channel for its public channels, or in the private channel it files), how many sources it
+ *  started with and how many of them are filed, confirmed or skipped now, and whether it's still going. */
+export interface FilingRound {
+  threadId: number; channelId: number; channelName: string
+  audience: 'public' | 'channel' | string
+  sources: number; handled: number
+  startedAt: number; endedAt: number | null
+}
 export interface FilingView {
   on: boolean
   /** who holds the librarian role, by name */
   librarian: string | null
   waiting: QueuedSource[]
+  /** the rounds this person may see, newest first */
+  rounds?: FilingRound[]
   /** for the project's leads only; null for anyone else */
   topicChanges: TopicChange[] | null
 }
@@ -227,4 +237,18 @@ export function topicChangeLine(t: TopicChange): string {
   if (t.kind === 'renamed') return `Renamed ${names} to ${t.into}`
   if (t.kind === 'merged') return `Merged ${names} into ${t.into}`
   return `Added ${names}`
+}
+
+/** "16 Dec, 15:00": when a round started. */
+export function at(ms: number, now: Date = new Date()): string {
+  const d = new Date(ms)
+  return `${day(d, now)}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** A round's title: "The project's public channels", "#upgrades". */
+export const roundTitle = (r: FilingRound, project: string): string => (r.audience === 'public' ? `${project}'s public channels` : `#${r.channelName}`)
+
+/** Under a round: "16 Dec, 15:00 · 2 of 3 handled · going", "… · 3 of 3 handled · done". */
+export function roundLine(r: FilingRound, now: Date = new Date()): string {
+  return [at(r.startedAt, now), `${r.handled} of ${r.sources} handled`, r.endedAt == null ? 'going' : 'done'].join(' · ')
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   answersFor, canTurnOn, cardLine, factLine, holdsFrom, librarian, others, parseLibraryPath, pickTopic, queueAction, queueLine, queueTitle, timeline,
-  topicChangeLine, topicLine, type CatalogueCard, type LibraryAgent, type ProjectLibrary, type QueuedSource, type TopicFact,
+  roundLine, roundTitle, topicChangeLine, topicLine, type CatalogueCard, type LibraryAgent, type ProjectLibrary, type QueuedSource, type TopicFact,
 } from './library'
 
 const theLibrarian: LibraryAgent = { id: 7, handle: 'librarian', displayName: 'Librarian', builtIn: true }
@@ -169,5 +169,21 @@ describe('the Filing tab', () => {
   })
   it('says a topic was renamed', () => {
     expect(topicChangeLine({ kind: 'renamed', topics: ['Upsell'], into: 'Upgrades', by: 'Librarian', at: 0 })).toBe('Renamed Upsell to Upgrades')
+  })
+})
+
+describe('a filing round', () => {
+  const round = { threadId: 91, channelId: 7, channelName: 'growth-library', audience: 'public', sources: 3, handled: 2, startedAt: new Date(2026, 11, 16, 15, 0).getTime(), endedAt: null }
+  it('names the public channels it files for', () => {
+    expect(roundTitle(round, 'Growth')).toBe("Growth's public channels")
+  })
+  it('names the private channel it files', () => {
+    expect(roundTitle({ ...round, audience: 'channel', channelName: 'upgrades' }, 'Growth')).toBe('#upgrades')
+  })
+  it('says when it started, how much of it is handled and that it is going', () => {
+    expect(roundLine(round, now)).toBe('16 Dec, 15:00 · 2 of 3 handled · going')
+  })
+  it('says a round whose turn ended is done', () => {
+    expect(roundLine({ ...round, handled: 3, endedAt: 1 }, now)).toBe('16 Dec, 15:00 · 3 of 3 handled · done')
   })
 })

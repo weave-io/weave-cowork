@@ -35,7 +35,7 @@ const directs = computed(() => store.channels.filter(c => c.kind === 'direct').s
 const voices = computed(() => store.channels.filter(c => c.kind === 'voice' && c.projectId == null))
 const groups = computed(() => store.projects.map(p => ({
   project: p,
-  channels: store.channels.filter(c => c.projectId === p.id && c.kind !== 'direct').sort((a, b) => Number(a.kind === 'voice') - Number(b.kind === 'voice') || a.name.localeCompare(b.name)),
+  channels: store.channels.filter(c => c.projectId === p.id && c.kind !== 'direct' && c.kind !== 'library').sort((a, b) => Number(a.kind === 'voice') - Number(b.kind === 'voice') || a.name.localeCompare(b.name)),
 })))
 const route = useRoute(), router = useRouter()
 // Automations: each project's row, with how many it has; open while its list or one of them is showing

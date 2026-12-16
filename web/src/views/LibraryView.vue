@@ -6,7 +6,7 @@ import { projectById, store } from '../store'
 import { isPhone, navOpen } from '../layout'
 import {
   cardLine, day, factLine, holdsFrom, kindLetter, loadCards, loadFiling, loadTopicFacts, loadTopics, pickTopic, queueAction, queueLine, queueTitle, timeline,
-  topicChangeLine, topicLine, type CatalogueCard, type CatalogueTopic, type FilingView, type TopicFactsView,
+  roundLine, roundTitle, topicChangeLine, topicLine, type CatalogueCard, type CatalogueTopic, type FilingView, type TopicFactsView,
 } from '../library'
 import { threadPath } from '../threads'
 import { Button } from '@/components/ui/button'
@@ -92,6 +92,21 @@ const allReplaced = (c: CatalogueCard) => c.facts.length > 0 && c.facts.every(f 
             <div class="text-[12px] text-muted" data-testid="library-queued-line">{{ queueLine(q) }}</div>
           </div>
         </article>
+
+        <template v-if="filing?.rounds?.length">
+          <div class="mt-6 mb-1 text-[12px] font-medium text-muted">Filing rounds</div>
+          <p class="m-0 mb-1 text-[12px] text-muted">Every hour while anything waits: one for {{ project?.name }}'s public channels, and one in each private channel the librarian is in.</p>
+          <article v-for="r in filing.rounds" :key="r.threadId" class="flex items-start gap-2.5 border-b border-border px-0.5 py-2.5 last:border-b-0" data-testid="library-round" :data-thread="r.threadId">
+            <Clock :size="16" class="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+            <div class="grid min-w-0 flex-1 gap-0.5">
+              <div class="flex min-w-0 items-center gap-x-2">
+                <RouterLink :to="threadPath(r.channelId, r.threadId)" class="min-w-0 truncate text-[13.5px] font-medium text-text hover:underline" data-testid="library-round-thread">{{ roundTitle(r, project?.name ?? 'The project') }}</RouterLink>
+                <span class="status-pill shrink-0" :class="r.endedAt == null ? 'working' : 'done'">{{ r.endedAt == null ? 'going' : 'done' }}</span>
+              </div>
+              <div class="text-[12px] text-muted" data-testid="library-round-line">{{ roundLine(r) }}</div>
+            </div>
+          </article>
+        </template>
 
         <template v-if="filing?.topicChanges">
           <div class="mt-6 mb-1 text-[12px] font-medium text-muted">Topic changes</div>
