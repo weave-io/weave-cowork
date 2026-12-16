@@ -38,7 +38,8 @@ function hold(id: number | null) {
 watch(() => props.earlier ? null : props.canvas.id, hold, { immediate: true })
 onBeforeUnmount(() => hold(null))
 
-const ready = computed(() => { void tick.value; return !!shared.value?.ready })
+// once open, the editor stays through a reconnect (the person may be typing in it)
+const opened = computed(() => { void tick.value; return !!shared.value?.opened })
 const saving = computed(() => { void tick.value; return !!shared.value?.saving })
 const error = computed(() => { void tick.value; return shared.value?.error ?? null })
 const editable = computed(() => props.canvas.can.write && props.canvas.status === 'open')
@@ -76,12 +77,12 @@ async function nameIt() {
     <template v-else>
       <SourceBar v-if="doc && doc.source.kind !== 'cowork' && doc.source.kind !== 'artifact'" :canvas-id="canvas.id" :source="doc.source" :editable="editable" where="top" />
       <Suggestions :canvas-id="canvas.id" :suggestions="doc?.suggestions ?? []" :writers="doc?.writers ?? []" :editable="editable" :markdown="doc?.format !== 'code'" />
-      <div v-if="!ready || !shared" class="grid flex-1 place-items-center"><Spinner /></div>
+      <div v-if="!opened || !shared" class="grid flex-1 place-items-center"><Spinner /></div>
       <CodeEditor v-else-if="doc?.format === 'code'" :shared="shared" :thread-id="threadId" :tab="tab" :title="canvas.title" :language="doc?.language ?? null" :editable="editable" :suggestions="doc?.suggestions ?? []" class="min-h-0 flex-1" />
       <RichEditor v-else :shared="shared" :thread-id="threadId" :tab="tab" :title="canvas.title" :editable="editable" :suggestions="doc?.suggestions ?? []" :canvas-id="canvas.id" class="min-h-0 flex-1" />
       <div class="mt-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-muted" data-testid="document-foot">
         <span v-if="error" class="text-error-text" data-testid="document-error">{{ error }}</span>
-        <template v-else-if="ready">
+        <template v-else-if="opened">
           <span v-if="saving" data-testid="document-saving">Saving…</span>
           <span v-else class="inline-flex items-center gap-1 text-running-text" data-testid="document-saved"><Check :size="12" />Saved</span>
           <span class="max-sm:hidden">Every change shows for everyone as it's typed.</span>

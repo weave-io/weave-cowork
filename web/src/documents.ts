@@ -32,6 +32,9 @@ export class SharedDocument {
   readonly doc = new Y.Doc()
   /** the server has the state and this browser's changes go out as they're made */
   ready = false
+  /** the server's state has been merged in at least once, so an editor can show it. A reconnect doesn't take it away: whoever is typing keeps
+   *  their editor while the server's state comes again, and what they type meanwhile waits to go with it. */
+  opened = false
   /** changes made before the server answered, or while it was away: sent together once it's back */
   private waiting: { update: Uint8Array; change: Change }[] = []
   /** takes back a change the server refused; it records nothing itself */
@@ -147,6 +150,7 @@ export class SharedDocument {
     const state = fromBase64(r.state)
     Y.applyUpdate(this.doc, state, REMOTE)
     this.ready = true
+    this.opened = true
     if (this.waiting.length) { this.send(Y.mergeUpdates(this.waiting.map(w => w.update)), this.waiting.map(w => w.change)); this.waiting = [] }
     this.changed()
     return state
