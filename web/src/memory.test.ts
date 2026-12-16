@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { budgetPercent, byLayer, cardLine, channelCardNote, countLine, goneForGood, lastUsedLine, layerTitle, lifeBars, lifeLine, memoryTabs, movedLine, moveLabel, offTheRecordLine, tokensLine, yourCardLine, type LayerSummary } from './memory'
+import { budgetPercent, byLayer, cardLine, channelCardNote, countLine, goneForGood, lastUsedLine, layerTitle, forgetsWhat, lifeBars, lifeLine, memoryTabs, runnerToUpdateLine, movedLine, moveLabel, offTheRecordLine, tokensLine, yourCardLine, type LayerSummary } from './memory'
 
 describe('memory', () => {
+  it('asks before turning memory off, since it forgets everything', () => {
+    expect(forgetsWhat({ mode: 'on', layersOff: [] }, { mode: 'off', layersOff: [] }, 'Lumen Labs')).toContain('Every memory in every layer is forgotten')
+  })
+
+  it("says turning People off deletes people's texts", () => {
+    expect(forgetsWhat({ mode: 'on', layersOff: [] }, { mode: 'on', layersOff: ['person'] }, 'Lumen Labs')).toBe("People: every memory there is forgotten, and its text deleted. It can't be undone.")
+  })
+
+  it('asks nothing when no layer is turned off', () => {
+    expect(forgetsWhat({ mode: 'on', layersOff: ['person'] }, { mode: 'paused', layersOff: ['person'] }, 'Lumen Labs')).toBeNull()
+  })
+
+  it("says where a runner from before memory runs", () => {
+    expect(runnerToUpdateLine({ agentId: 9, handle: 'fixer', where: 'rosas-laptop', sandbox: false, shortCommit: null }))
+      .toBe("fixer's runner on rosas-laptop is from before memory, so its harness sessions start without what agents remember. Update cowork-runner there.")
+  })
+
   it("names Lumen Labs' memory with a plain apostrophe", () => {
     expect(layerTitle('server', 'Lumen Labs')).toBe("Lumen Labs' memory")
   })

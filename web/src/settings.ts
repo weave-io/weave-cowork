@@ -5,7 +5,7 @@ import { ref } from 'vue'
 
 export type SettingsSection =
   | 'get-started' | 'profile' | 'agents' | 'where-agents-run' | 'models' | 'new-project' | 'people' | 'services' | 'connections' | 'canvas-packages'
-  | 'general' | 'emoji' | 'updates' | 'audit'
+  | 'general' | 'emoji' | 'updates' | 'audit' | 'memory'
 
 export interface SettingsItem {
   /** the section, or `project` for a project's settings */
@@ -53,6 +53,8 @@ export function settingsGroups(w: WhoAndWhat): SettingsGroup[] {
         item('where-agents-run', 'Where agents run', { dot: w.poolOffline ? 'A pool is offline' : undefined }),
         item('models', 'Models'),
       ] : [item('where-agents-run', 'Your machines')]),
+      // memory's knobs: everyone sees them, each changes only their own (memory, slice 4)
+      item('memory', 'Memory'),
     ] },
     { label: 'Projects', items: [
       ...w.projects.map(p => ({ id: 'project' as const, label: p.name, path: projectSettingsPath(p.id), projectId: p.id, note: p.role === 'lead' ? 'lead' : undefined })),
@@ -90,7 +92,7 @@ export const reservedAgentHandles: readonly string[] = ['new']
 export const agentSettingsPath = (handle: string) =>
   reservedAgentHandles.includes(handle) ? `/settings/agents/@${encodeURIComponent(handle)}` : `/settings/agents/${encodeURIComponent(handle)}`
 
-const SECTIONS: readonly string[] = ['get-started', 'profile', 'agents', 'where-agents-run', 'models', 'new-project', 'people', 'services', 'connections', 'canvas-packages', 'general', 'emoji', 'updates', 'audit']
+const SECTIONS: readonly string[] = ['get-started', 'profile', 'agents', 'where-agents-run', 'models', 'new-project', 'people', 'services', 'connections', 'canvas-packages', 'general', 'emoji', 'updates', 'audit', 'memory']
 
 /** Where a path is in Settings: /settings, /settings/<section>, /settings/projects/<id>, /settings/agents/new, /settings/agents/<handle> (or @<handle>); null when
  *  it isn't Settings. An unknown section is the list. */
