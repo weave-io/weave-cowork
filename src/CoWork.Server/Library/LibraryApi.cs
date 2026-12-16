@@ -40,6 +40,27 @@ public static class LibraryApi
             if (!Access.CanSeeProject(c, projectId, me)) return Err(404, "No such project.");
             return Results.Ok(Db.Snapshot(c, () => new { topic, cards = Catalogue.Cards(c, me, projectId: projectId, topic: topic, limit: 200).Select(k => CardDto(c, k)).ToList() }));
         });
+        // a topic's facts (Topic facts): in force, newest first, and what each replaced, from the cards the reader sees
+        g.MapGet("/facts", (long projectId, string? topic, HttpContext ctx, Db db) =>
+        {
+            using var c = db.Open();
+            var me = Me(ctx);
+            if (!Access.CanSeeProject(c, projectId, me)) return Err(404, "No such project.");
+            if (string.IsNullOrWhiteSpace(topic)) return Err(400, "Say which topic.");
+            return Results.Ok(Db.Snapshot(c, () =>
+            {
+                var t = Catalogue.FactsOf(c, projectId, topic, me);
+                return new { topic = t?.Topic ?? Cards.TopicName(topic), inForce = t?.InForce.Select(f => TopicFactDto(c, f)).ToList() ?? [], earlier = t?.Earlier.Select(f => TopicFactDto(c, f)).ToList() ?? [] };
+            }));
+        });
+        // the Filing tab: what waits in the queue (each line only to someone who sees its source), and, for leads, each topic change
+        g.MapGet("/filing", (long projectId, HttpContext ctx, Db db) =>
+        {
+            using var c = db.Open();
+            var me = Me(ctx);
+            if (!Access.CanSeeProject(c, projectId, me)) return Err(404, "No such project.");
+            return Results.Ok(Db.Snapshot(c, () => Filing(c, projectId, me)));
+        });
         g.MapPut("", async (long projectId, LibraryBody b, HttpContext ctx, Db db, Realtime rt, IEventStore store) =>
         {
             var me = Me(ctx);
@@ -67,14 +88,51 @@ public static class LibraryApi
         });
     }
 
-    /// <summary>A card as the Library screen shows it: its source (a link to the thread), topics, facts, who drafted it and whether it's confirmed.</summary>
+    /// <summary>A card as the Library screen shows it: its source (a link to the thread it's in), topics, facts (and what replaced them), who drafted or
+    /// filed it, when its source finished, and whether it's confirmed.</summary>
     static object CardDto(SqliteConnection c, CatalogueCard k) => new
     {
-        id = k.Id, source = new { kind = k.Source.Kind, threadId = k.Source.ThreadId, channelId = k.Source.ChannelId, channelName = k.Source.ChannelName, title = k.Source.Title },
-        topics = k.Topics, facts = k.Facts.Select(f => new { id = f.Id, text = f.Text, holdsFrom = f.HoldsFrom, posts = f.Posts }),
+        id = k.Id,
+        source = new { kind = k.Source.Kind, threadId = k.Source.ThreadId, channelId = k.Source.ChannelId, channelName = k.Source.ChannelName, title = k.Source.Title, version = k.Source.Version },
+        topics = k.Topics, facts = k.Facts.Select(f => new { id = f.Id, text = f.Text, holdsFrom = f.HoldsFrom, posts = f.Posts, replacedBy = f.ReplacedBy, replacedAt = f.ReplacedAt }),
         draftedBy = Q.Member(c, k.DraftedBy) is { } m ? new { id = m.Id, handle = m.Handle, displayName = m.DisplayName } : null,
-        draftedAt = k.DraftedAt, confirmed = k.Confirmed,
+        draftedAt = k.DraftedAt, confirmed = k.Confirmed, how = k.How, sourceAt = k.SourceAt,
     };
+
+    /// <summary>A fact under a topic: the fact, the card it's on (as <see cref="CardDto"/> says it, without its other facts), and what it replaced.</summary>
+    static object TopicFactDto(SqliteConnection c, TopicFact x) => new
+    {
+        id = x.Fact.Id, text = x.Fact.Text, holdsFrom = x.Fact.HoldsFrom, posts = x.Fact.Posts, replacedAt = x.Fact.ReplacedAt,
+        card = new
+        {
+            id = x.Card.Id, confirmed = x.Card.Confirmed, how = x.Card.How, sourceAt = x.Card.SourceAt,
+            source = new { kind = x.Card.Source.Kind, threadId = x.Card.Source.ThreadId, channelId = x.Card.Source.ChannelId, channelName = x.Card.Source.ChannelName, title = x.Card.Source.Title, version = x.Card.Source.Version },
+            by = Q.Member(c, x.Card.DraftedBy)?.DisplayName,
+        },
+        replaced = x.Replaced.Select(r => TopicFactDto(c, r)).ToList(),
+    };
+
+    /// <summary>The Filing tab: who keeps the library, what waits that <paramref name="me"/> sees, and, for a lead, the topic changes.</summary>
+    static object Filing(SqliteConnection c, long projectId, long me)
+    {
+        var library = Libraries.Of(c, projectId);
+        string? NameOf(long? id) => id is { } m ? Q.Member(c, m)?.DisplayName : null;
+        var lead = Access.IsLead(c, projectId, me);
+        return new
+        {
+            on = library?.IsOn ?? false,
+            librarian = NameOf(library?.HolderId),
+            waiting = FilingQueue.Waiting(c, projectId, me, Access.SeesChannel).Select(q => new
+            {
+                source = q.Source, kind = q.Kind, title = q.Title, name = q.Name, version = q.Version, channelId = q.ChannelId, channelName = q.ChannelName, threadId = q.ThreadId,
+                how = q.How, finishedBy = NameOf(q.FinishedBy), finishedAt = q.FinishedAt, cardId = q.CardId, draftedBy = NameOf(q.DraftedBy),
+            }).ToList(),
+            topicChanges = lead ? FilingQueue.TopicChanges(c, projectId).Select(t => new
+            {
+                kind = t.Kind, topics = System.Text.Json.JsonSerializer.Deserialize<string[]>(t.Topics) ?? [], into = t.IntoTopic, by = NameOf(t.ChangedBy), at = t.At,
+            }).ToList() : null,
+        };
+    }
 
     /// <summary>For the sidebar's Library rows (bootstrap): the projects <paramref name="me"/> sees whose library is on.</summary>
     public static List<long> Bootstrap(SqliteConnection c, long me) =>

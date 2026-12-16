@@ -74,27 +74,11 @@ public static class Cards
             return Refuse($"{project}'s library is off, so no card was drafted.", project);
 
         var notes = new List<string>();
-        var topics = draft.Card.Topics.Select(TopicName).Where(s => s.Length > 0).DistinctBy(s => s.ToLowerInvariant()).ToList();
-        if (topics.Count > MaxTopics) { notes.Add($"A card has at most {MaxTopics} topics: {string.Join(", ", topics.Skip(MaxTopics))} left out."); topics = topics.Take(MaxTopics).ToList(); }
+        var topics = CleanTopics(draft.Card.Topics, notes);
         if (topics.Count == 0) return Refuse("A card needs at least one topic.", project);
 
-        // the posts a fact came from are the thread's own: its opening post and its replies
-        var asked = draft.Card.Facts.SelectMany(f => f.Posts).Distinct().ToList();
-        var ours = asked.Count == 0 ? new HashSet<long>()
-            : d.Query<long>("SELECT id FROM posts WHERE id IN @asked AND (id=@t OR thread_id=@t)", new { asked, t }).ToHashSet();
-        var outside = asked.Where(p => !ours.Contains(p)).ToList();
-        if (outside.Count > 0) notes.Add($"Posts {string.Join(", ", outside)} aren't in thread {t}, so no fact cites them.");
-
-        var facts = new List<FactDraft>();
-        foreach (var f in draft.Card.Facts)
-        {
-            var text = string.Join(' ', f.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-            if (text.Length == 0) continue;
-            if (text.Length > MaxFactLength) text = text[..MaxFactLength].TrimEnd() + "…";
-            var from = Day(f.HoldsFrom);
-            if (f.HoldsFrom is { Length: > 0 } given && from is null) notes.Add($"\"{given}\" isn't a date (yyyy-mm-dd), so \"{Short(text)}\" has none.");
-            facts.Add(new FactDraft(text, from, f.Posts.Where(ours.Contains).Distinct().ToList()));
-        }
+        var ours = PostsOf(d, t, draft.Card.Facts.SelectMany(f => f.Posts), notes);
+        var facts = draft.Card.Facts.Select(f => CleanFact(f, ours, notes)).OfType<FactDraft>().ToList();
         if (facts.Count > MaxFacts) { notes.Add($"A card has at most {MaxFacts} facts: the last {facts.Count - MaxFacts} were left out."); facts = facts.Take(MaxFacts).ToList(); }
         if (facts.Count == 0) return Refuse("A card needs at least one fact.", project);
 
@@ -110,6 +94,38 @@ public static class Cards
         return new CardDecision(events, cardId, project, null, notes);
 
         CardDecision Refuse(string why, string? p = null) => new([], null, p, why, []);
+    }
+
+    /// <summary>A card's topics as given: trimmed, without repeats (compared without case), at most <see cref="MaxTopics"/>; what was left out goes in <paramref name="notes"/>.</summary>
+    internal static List<string> CleanTopics(IEnumerable<string> given, List<string> notes)
+    {
+        var topics = given.Select(TopicName).Where(s => s.Length > 0).DistinctBy(s => s.ToLowerInvariant()).ToList();
+        if (topics.Count > MaxTopics) { notes.Add($"A card has at most {MaxTopics} topics: {string.Join(", ", topics.Skip(MaxTopics))} left out."); topics = topics.Take(MaxTopics).ToList(); }
+        return topics;
+    }
+
+    /// <summary>Of the posts <paramref name="asked"/>, those that are thread <paramref name="thread"/>'s own (its opening post and its replies): the
+    /// only posts a fact may cite. The others are named in <paramref name="notes"/>.</summary>
+    internal static HashSet<long> PostsOf(IDecisionContext d, long thread, IEnumerable<long> asked, List<string> notes)
+    {
+        var list = asked.Distinct().ToList();
+        var ours = list.Count == 0 ? new HashSet<long>()
+            : d.Query<long>("SELECT id FROM posts WHERE id IN @list AND (id=@thread OR thread_id=@thread)", new { list, thread }).ToHashSet();
+        var outside = list.Where(p => !ours.Contains(p)).ToList();
+        if (outside.Count > 0) notes.Add($"Posts {string.Join(", ", outside)} aren't in thread {thread}, so no fact cites them.");
+        return ours;
+    }
+
+    /// <summary>A fact as the catalogue keeps it: its spaces collapsed, at most <see cref="MaxFactLength"/> characters, a day or none, only
+    /// <paramref name="ours"/> as its posts; null when it says nothing.</summary>
+    internal static FactDraft? CleanFact(FactDraft f, HashSet<long> ours, List<string> notes)
+    {
+        var text = string.Join(' ', f.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length == 0) return null;
+        if (text.Length > MaxFactLength) text = text[..MaxFactLength].TrimEnd() + "…";
+        var from = Day(f.HoldsFrom);
+        if (f.HoldsFrom is { Length: > 0 } given && from is null) notes.Add($"\"{given}\" isn't a date (yyyy-mm-dd), so \"{Short(text)}\" has none.");
+        return new FactDraft(text, from, f.Posts.Where(ours.Contains).Distinct().ToList());
     }
 
     /// <summary>yyyy-mm-dd, from a date or a date and time; null when it isn't one.</summary>

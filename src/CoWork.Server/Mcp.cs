@@ -109,7 +109,9 @@ public sealed class Mcp
         "CoWork's tools for this thread: cowork_read_channel({ channel?, limit?, threadId?, around?, after? }) reads a channel or a thread you take part in " +
         "(with threadId, around: [postId, …] reads only those posts and the one before and after each, so you read just what you quote; after: postId reads only the posts after it); " +
         "cowork_search({ query, limit? }) searches what you may see: outcomes, documents and artifacts, threads and messages; cowork_catalogue_search({ query?, topic? }) searches what " +
-        "projects' libraries filed (cards: topics and dated facts, each from a finished thread), so look there first for what was decided before; " +
+        "projects' libraries filed (cards: topics and dated facts, each from a finished thread), so look there first for what was decided before, and cowork_topic_facts({ topic, project? }) " +
+        "gives a topic's facts in force, newest first, with what each replaced; the librarian keeps a library with cowork_filing_queue({ project? }), cowork_confirm_card({ card, topics?, replaces? }), " +
+        "cowork_file_card({ source, topics, facts: [{ text, holdsFrom?, posts?, replaces? }] }), cowork_skip_source({ source, why }) and cowork_topics({ action, … }); " +
         "cowork_resolve_thread({ summary, title?, card? }) resolves this thread with an outcome when the work is done, and when the project's library is on, " +
         "card: { topics, facts: [{ text, holdsFrom?, posts? }] } files what it decided or found for others to find; cowork_remember({ text, how, kind?, for?, replaces? }) keeps a lesson for the project so every agent in it starts its next threads knowing it, and what the person you work for tells you (\"from now on …\") for them alone (what to do, not only what went wrong; never a secret), and cowork_forget({ id }) drops one that's wrong; cowork_remind({ when, what }) sets a reminder for whoever gave you this work, for something that can't be done now; cowork_show({ path, title?, open? }) shows people a report, document, image or table you made. cowork_show takes the path of " +
         "a file, never its content: write the file inside your workspace (your working directory) first, for example reports/<name>/index.html, then " +
@@ -155,6 +157,7 @@ public sealed class Mcp
             new JsonObject { ["summary"] = Prop("string", "What was found or done, in a few sentences or bullet lines."), ["title"] = Prop("string", "A short title for the outcome (default: the summary's first line)."),
                 ["card"] = CatalogueTools.CardProperty() }, "summary"),
         CatalogueTools.SearchDefinition(),
+        .. FilingTools.Definitions(),
         Artifacts.ToolDefinition(),
         Tool("cowork_design_guide", "How to design a page you show with cowork_show so it looks chosen for its subject: how much design it needs, palette, type from " +
             "CoWork's font kit, layout, light and dark themes, phone width and copy. Read it before you write a page's HTML or CSS.", new JsonObject()),
@@ -189,6 +192,13 @@ public sealed class Mcp
                 case "cowork_read_channel": r = Read(who, args); break;
                 case "cowork_search": await _views.CatchUpAsync(); r = SearchFor(who, args); break;
                 case CatalogueTools.SearchTool: await _views.CatchUpAsync(); r = CatalogueTools.Search(_db, who, args); break;
+                case FilingTools.TopicFactsTool: await _views.CatchUpAsync(); r = FilingTools.TopicFacts(_db, who, args); break;
+                case FilingTools.QueueTool: await _views.CatchUpAsync(); r = FilingTools.Queue(_db, who, args); break;
+                case FilingTools.TopicsTool: await _views.CatchUpAsync(); r = FilingTools.TopicsCall(_db, _store, who, args, InOpenTurn(who)); break;
+                case FilingTools.FileTool or FilingTools.ConfirmTool or FilingTools.SkipTool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
+                case FilingTools.FileTool: r = FilingTools.File(_db, _store, who, args); break;
+                case FilingTools.ConfirmTool: r = FilingTools.Confirm(_db, _store, who, args); break;
+                case FilingTools.SkipTool: r = FilingTools.Skip(_db, _store, who, args); break;
                 case "cowork_resolve_thread" or "cowork_show" or RemindTool.Name or DraftTool.Name or Forums.ToolName or CanvasTools.OpenTool or CanvasTools.WriteTool or CanvasTools.ActTool or DocumentTools.EditTool or DocumentTools.SuggestTool or MemoryTools.RememberTool or MemoryTools.ForgetTool or DraftReplies.Tool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
                 case "cowork_resolve_thread": r = Resolve(who, args); break;
                 case RemindTool.Name: r = RemindTool.Remind(_db, _store, who, args); break;
