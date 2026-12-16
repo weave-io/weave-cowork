@@ -125,7 +125,7 @@ before using it.
 |---------|--------------|-----------|
 | **Identity** | who someone is and what they may join | person, sign-in (OIDC issuer + subject), sign-in provider, invite, admin, service |
 | **Conversation** | what people and agents say | member (a person or an agent, nothing else), channel, post, thread, reply, archived, side conversation, draft reply, mention, client id (the id a browser gives a message before sending it: the same client id from the same author is the same post), private line (what only the person who mentioned an agent sees under their post when the agent didn't take it), request (something only a person can do, in their inbox with one button, that would let an agent take work it couldn't; never "ask") |
-| **Agents** | who an agent is and who answers for it | agent, team agent, personal agent, owner (a personal agent's), who answers, instructions, harness command, agent folder, ask, task |
+| **Agents** | who an agent is and who answers for it | agent, team agent, personal agent, owner (a personal agent's), who answers, instructions, harness command, agent folder, ask, task, memory (told, learned) |
 | **Projects** | the work an agent may touch | project, lead, contributor, repository, folder, branch, network list, budget |
 | **Sandboxing** | where a thread's harness runs | pool (its kind: podman, Kubernetes, …; online or offline), pool protocol, sandbox (offline, lost), sandbox template, thread token, egress proxy, start afresh |
 | **Connections** | what CoWork may act on outside, for whom, and for how long | connection, connection kind, connection package, connection service, connection protocol, resource, account-wide, access, standing access, credential broker, git proxy, tool gateway |
@@ -246,6 +246,13 @@ before using it.
     confirms it. A **fact** is one dated statement on a card, which a later fact can **replace**; never "claim"
     (Identity's). A **topic** groups cards across channels. A **filing round** is one harness session in which the
     librarian files what waits in the **filing queue**. A card is seen only by people who see every one of its sources.
+  - **Memory words** (settled 16 December 2026, `mockups/cowork/memory.html`, `ideas/memory/`): **memory** (Agents) is what
+    agents carry from one thread to the next: a layer's list ("Checkout app's memory") and one item in it ("fixer
+    remembered…", "3 memories"); never "note", which is a canvas note's. Each memory belongs to one layer: Lumen Labs (the
+    server), a project, a private channel or group message, an agent, or a person. It was **told** (by a person) or
+    **learned** (by an agent). A thread **off the record** saves no memories. Privacy is the cornerstone: a person's memory
+    is seen only by them (admins included), a memory is loaded only into a harness session that only people who may see it
+    can talk to, and forgetting deletes its text.
 - **Stored names stay.** Event types and their values (`RunnerEnrolled`, `PoolCreated`, `placement: "pool"`, a role
   of `"member"`) are never rewritten: map them to the settled word where they're read. Anything deployed runners and
   pools send (hub addresses, enrol routes, JSON fields, the CLI) keeps its old name as an alias for at least a release.

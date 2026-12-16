@@ -1,12 +1,18 @@
 # Memory: what agents carry from one thread to the next
 
-**Status:** prototype · **Contexts:** Agents, Runners, Projects, Conversation · **Updated:** 2026-12-16
+**Status:** agreed · **Contexts:** Agents, Runners, Projects, Conversation, Identity · **Updated:** 2026-12-16
 
 **In one line:** agents remember short lessons and people's preferences as they work, in layers (yours, the agent's,
 the project's, a private channel's, the company's), and every harness session starts with the layers that apply to it.
 
 Prototype and proposals: [`mockups/cowork/memory.html`](../../mockups/cowork/memory.html) (three proposals, then
 privacy, proposal B clicked through in 13 steps with Play; switch between Alex, Rosa and Sam; the knobs; the decisions).
+
+## Decided (16 December 2026)
+
+The user agreed to **proposal B, layered memory, with every recommendation** below (decisions 1 to 10) and the words
+memory, told, learned and off the record. Privacy, as written below, is the cornerstone. The planned change is
+`docs/architecture/model/proposals/memory.c4` (`memory`) and its board `docs/architecture/event-model/memory.html`.
 
 ## Why
 
@@ -205,5 +211,6 @@ None of these is settled until the user agrees.
 ## History
 
 - 2026-12-16 · prototype · three proposals and a clickable prototype of B, from the user's question.
+- 2026-12-16 · agreed · proposal B with every recommendation; planned change and board drawn.
 - 2026-12-16 · prototype · privacy made the cornerstone (the user): rules enforced by the server, the "anyone who can
   talk to the agent can ask it" rule, direct messages, agents' own memory told only, compliance as a decision.
