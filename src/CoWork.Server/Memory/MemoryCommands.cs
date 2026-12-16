@@ -26,7 +26,12 @@ public sealed class MemoryRow
     /// <summary>A person's memory marked "fine in shared threads".</summary>
     public bool Shared { get; set; }
     public string? ReplacedBy { get; set; }
+    /// <summary>A suggestion: the memories it takes the place of once it's kept (JSON array of ids), such as the two project memories a lesson
+    /// learned in two projects was suggested for Lumen Labs from.</summary>
+    public string? TakesPlaceOf { get; set; }
     public long CreatedAt { get; set; }
+
+    public string[] TakesThePlaceOf() => TakesPlaceOf is { } j ? JsonSerializer.Deserialize<string[]>(j) ?? [] : [];
 }
 
 /// <summary>Remember: what to keep, in which layer, by whom. The layer is decided before this (where it was learned, or the memory page's);
@@ -36,7 +41,8 @@ public sealed record Remember(string Layer, long OwnerId, string Kind, string Te
 {
     /// <summary>A person's memory: the channels it was learned from (<see cref="MemorySources"/>).</summary>
     public IReadOnlyList<long> Sources { get; init; } = [];
-    /// <summary>A lesson about a person who asked to be asked first: it waits for them (MemorySuggested) instead of being kept.</summary>
+    /// <summary>It waits (MemorySuggested) instead of being kept: a lesson about a person who asked to be asked first waits for them; one for
+    /// Lumen Labs' memory waits for an admin.</summary>
     public bool Suggest { get; init; }
 }
 
@@ -44,8 +50,9 @@ public sealed record Remember(string Layer, long OwnerId, string Kind, string Te
 public sealed record Remembered(string? MemoryId, string? Replaced = null, bool LearnedAgain = false, bool AlreadyKnown = false, string? Refused = null, int? Lifetime = null, bool Suggested = false);
 
 /// <summary>
-/// Memory's commands (Agents; memory, slices 1 to 3): Remember, edit, forget, undo, bring back and move; for a person's own memory also keep (a
-/// suggestion), mark fine in shared threads, forget everything, and their switch. Each decides against the layer as it is inside the write, so two
+/// Memory's commands (Agents; memory, slices 1 to 4): Remember, edit, forget, undo, bring back, move and keep (a suggestion); suggest for Lumen
+/// Labs (a person's, or the automation's for a lesson learned in two projects); for a person's own memory also mark fine in shared threads, forget
+/// everything, and their switch. Each decides against the layer as it is inside the write, so two
 /// saves can't both take the last place in a full layer. Who may is checked by the caller (an agent's turn, Access for a person).
 /// A person's memory and a channel's (<see cref="MemoryRules.KeptApart"/>) never put their text in an event: the text (and how the agent knows)
 /// goes in memory_texts, in the same transaction, and the events keep ids only. Forget deletes that row, with SQLite's secure delete, so a
@@ -74,6 +81,7 @@ public static class MemoryCommands
     /// <summary>A layer's owner as people read it: the project's name, the agent's handle, the person's display name.</summary>
     public static string? OwnerName(Func<string, object, string?> scalar, string layer, long ownerId) => layer switch
     {
+        MemoryRules.Server => scalar("SELECT value FROM settings WHERE key='server_name'", new { }) ?? "This server",
         MemoryRules.Project => scalar("SELECT name FROM projects WHERE id=@ownerId", new { ownerId }),
         // a channel by its name; a group message by its people
         MemoryRules.Channel => scalar(@"SELECT CASE WHEN ch.kind='direct' THEN (SELECT group_concat(display_name, ', ') FROM (SELECT m.display_name FROM channel_members cm
@@ -84,14 +92,19 @@ public static class MemoryCommands
         _ => null,
     };
 
-    /// <summary>"Checkout app's memory" is the project's; "#payments-incident's memory" a channel's, "the group message's memory (Rosa, Sam)" a
-    /// group message's; "fixer's own memory" the agent's; "Rosa's own memory" the person's.</summary>
+    /// <summary>"Lumen Labs' memory" is the server's; "Checkout app's memory" a project's; "#payments-incident's memory" a channel's, "the group
+    /// message's memory (Rosa, Sam)" a group message's; "fixer's own memory" the agent's; "Rosa's own memory" the person's.</summary>
     public static string LayerName(string layer, string name) => layer switch
     {
-        MemoryRules.Project => $"{name}'s memory",
-        MemoryRules.Channel => name.StartsWith('#') ? $"{name}'s memory" : $"the group message's memory ({name})",
+        MemoryRules.Server or MemoryRules.Project => $"{ProjectTools.Possessive(name)} memory",
+        MemoryRules.Channel => name.StartsWith('#') ? $"{ProjectTools.Possessive(name)} memory" : $"the group message's memory ({name})",
         _ => $"{name}'s own memory",
     };
+
+    /// <summary>Whether this memory's text is kept out of the events (in memory_texts): every memory of a layer that keeps its texts apart, and a
+    /// suggestion for Lumen Labs made from a person's own memory, until an admin keeps it.</summary>
+    static bool TextApart(IDecisionContext ctx, MemoryRow m) =>
+        MemoryRules.KeptApart(m.Layer) || ctx.Scalar<int>("SELECT COUNT(*) FROM memory_texts WHERE memory_id=@id", new { id = m.Id }) > 0;
 
     /// <summary>SQLite overwrites what it deletes, on this connection, so a forgotten text leaves nothing in the database file's free pages.</summary>
     static void SecureDelete(IDecisionContext ctx) => ctx.Execute("PRAGMA secure_delete=ON");
@@ -122,8 +135,7 @@ public static class MemoryCommands
             var personal = cmd.Layer == MemoryRules.Person;
             var apart = MemoryRules.KeptApart(cmd.Layer);
             var all = Layer(ctx, cmd.Layer, cmd.OwnerId, withExpired: true);
-            // suggestions waiting for their person take a place too, so keeping one never overfills the layer
-            var waiting = personal ? ctx.Query<MemoryRow>("SELECT * FROM memories WHERE layer=@layer AND owner_id=@owner AND state='suggested'", new { layer = cmd.Layer, owner = cmd.OwnerId }).ToList() : [];
+            var waiting = ctx.Query<MemoryRow>("SELECT * FROM memories WHERE layer=@layer AND owner_id=@owner AND state='suggested'", new { layer = cmd.Layer, owner = cmd.OwnerId }).ToList();
             var active = all.Where(m => !MemoryRules.IsExpired(m.DaysLeft)).ToList();
             MemoryRow? replaced = null;
             if (!string.IsNullOrWhiteSpace(cmd.Replaces))
@@ -139,7 +151,15 @@ public static class MemoryCommands
                     .Select(m => (m.Memory, Score: MemoryText.Similarity(m.Memory.Text, text))).Where(m => m.Score >= MemoryText.SameLesson)
                     .OrderByDescending(m => m.Score).Select(m => m.Memory).FirstOrDefault()
                 : null;
-            if (replaced is null && active.Count + waiting.Count >= MemoryRules.Cap(cmd.Layer))
+            // what waits for an admin (Lumen Labs) replaces nothing until it's kept, whatever it names
+            var suggest = cmd.Suggest && (replaced is null && relearned is null || cmd.Layer == MemoryRules.Server);
+            // suggestions waiting for their person take a place too, so keeping one never overfills the layer; elsewhere what waits is capped apart
+            if (suggest && !personal && waiting.Count >= MemoryRules.Cap(cmd.Layer))
+            {
+                outcome = new(null, Refused: $"{layerName} has {waiting.Count} suggestions waiting already: it takes no more until someone keeps or drops one. Nothing was saved.");
+                return [];
+            }
+            if (!(suggest && !personal) && replaced is null && active.Count + (personal ? waiting.Count : 0) >= MemoryRules.Cap(cmd.Layer))
             {
                 outcome = new(null, Refused: $"{layerName} is full ({MemoryRules.Cap(cmd.Layer)} memories). Save this with replaces set to the id of one it can take the place of, or forget one first. Nothing was saved.");
                 return [];
@@ -150,10 +170,10 @@ public static class MemoryCommands
                 : MemoryRules.LearnedLifetime;
             var previous = replaced ?? relearned;
             var id = MemoryRules.NewId();
-            // a project's save gets a card in its thread, a post everyone there sees; a person's has none: only they see it, from their own view
-            long? postId = !personal && cmd.ThreadId is not null && cmd.ChannelId is not null ? ctx.NextId("posts") : null;
+            // a project's save gets a card in its thread, a post everyone there sees; a person's has none: only they see it, from their own view;
+            // nor has a suggestion for Lumen Labs, which only admins see until one of them keeps it
+            long? postId = !personal && !suggest && cmd.ThreadId is not null && cmd.ChannelId is not null ? ctx.NextId("posts") : null;
             var stream = MemoryRules.Stream(cmd.Layer, cmd.OwnerId);
-            var suggest = personal && cmd.Suggest && previous is null;
             if (apart)
                 ctx.Execute("INSERT OR REPLACE INTO memory_texts(memory_id, person_id, channel_id, text, how) VALUES (@id,@person,@channel,@text,@how)",
                     new { id, person = personal ? cmd.OwnerId : (long?)null, channel = personal ? (long?)null : cmd.OwnerId, text, how });
@@ -164,7 +184,8 @@ public static class MemoryCommands
                     memoryId = id, layer = cmd.Layer, ownerId = cmd.OwnerId, ownerName = personal ? null : name, kind = cmd.Kind,
                     text = apart ? null : text, how = apart ? null : how, toldBy = cmd.ToldBy,
                     threadId = cmd.ThreadId, channelId = cmd.ChannelId, postId, lifetime, relearned = (previous?.Relearned ?? 0) + (relearned is null ? 0 : 1),
-                    replaces = previous?.Id, learnedAgain = relearned is not null, sources = personal ? cmd.Sources.Distinct().ToArray() : null,
+                    replaces = suggest ? null : previous?.Id, learnedAgain = relearned is not null, sources = personal ? cmd.Sources.Distinct().ToArray() : null,
+                    takesThePlaceOf = suggest && previous is not null ? new[] { previous.Id } : null,
                 }, cmd.SavedBy, cmd.Behalf, cmd.Turn),
             };
             if (suggest) { outcome = new(id, Lifetime: lifetime, Suggested: true); return events; }
@@ -183,9 +204,9 @@ public static class MemoryCommands
         text = (text ?? "").Trim();
         if (MemoryRules.Problem(text) is { } problem) return problem.Replace(" Nothing was saved.", "");
         if (m.State is not ("kept" or "suggested")) return "That memory isn't kept any more.";
-        var apart = MemoryRules.KeptApart(m.Layer);
         store.Append(ctx =>
         {
+            var apart = TextApart(ctx, m);
             if (apart) { SecureDelete(ctx); ctx.Execute("UPDATE memory_texts SET text=@text WHERE memory_id=@id", new { id = m.Id, text }); }
             return [new NewEvent(MemoryRules.Stream(m.Layer, m.OwnerId), "MemoryEdited", new { memoryId = m.Id, layer = m.Layer, ownerId = m.OwnerId, text = apart ? null : text }, by)];
         });
@@ -198,8 +219,8 @@ public static class MemoryCommands
         if (m.State is not ("kept" or "suggested")) return "That memory isn't kept any more.";
         store.Append(ctx =>
         {
-            DeleteText(ctx, m);
-            return [new NewEvent(MemoryRules.Stream(m.Layer, m.OwnerId), "MemoryForgotten", new { memoryId = m.Id, layer = m.Layer, ownerId = m.OwnerId }, by, behalf, turn)];
+            var deleted = DeleteText(ctx, m);
+            return [new NewEvent(MemoryRules.Stream(m.Layer, m.OwnerId), "MemoryForgotten", new { memoryId = m.Id, layer = m.Layer, ownerId = m.OwnerId, textDeleted = deleted ? true : (bool?)null }, by, behalf, turn)];
         });
         return null;
     }
@@ -228,6 +249,7 @@ public static class MemoryCommands
         if (m.State != "forgotten") return "That memory was replaced by another; edit that one instead.";
         if (m.Layer == MemoryRules.Person) return "A memory of yours that was forgotten is gone for good: its text was deleted.";
         if (MemoryRules.KeptApart(m.Layer)) return "A channel's memory that was forgotten is gone for good: its text was deleted.";
+        if (m.Text.Length == 0) return "That memory was forgotten for good: its text was deleted.";
         string? refused = null;
         var stream = MemoryRules.Stream(m.Layer, m.OwnerId);
         store.Append(ctx =>
@@ -245,15 +267,21 @@ public static class MemoryCommands
         return refused;
     }
 
-    /// <summary>A person's or a channel's memory forgotten: its text deleted (secure delete), so nothing of what it said is left.</summary>
-    static void DeleteText(IDecisionContext ctx, MemoryRow m)
+    /// <summary>A memory whose text is kept apart forgotten: its text deleted (secure delete), so nothing of what it said is left. Whether it had one.</summary>
+    static bool DeleteText(IDecisionContext ctx, MemoryRow m)
     {
-        if (!MemoryRules.KeptApart(m.Layer)) return;
+        if (!TextApart(ctx, m)) return false;
         SecureDelete(ctx);
         ctx.Execute("DELETE FROM memory_texts WHERE memory_id=@id", new { id = m.Id });
+        return true;
     }
 
-    /// <summary>Keep a lesson that waited for its person (Ask me first): MemoryKept. Refused when their memory is full.</summary>
+    /// <summary>
+    /// Keep a memory that waited (MemoryKept): a lesson about a person who asked to be asked first, by them; a suggestion for Lumen Labs, by an
+    /// admin; a project's agents' lesson where its leads keep them. Refused when the layer is full. A suggestion that takes the place of others
+    /// (the project memories a lesson learned in two projects came from, the person's own memory it was suggested from) replaces each that is
+    /// still kept. A text kept apart only while it waited (a person's, suggested for Lumen Labs) goes into the event: it's everyone's now.
+    /// </summary>
     public static string? Keep(IEventStore store, MemoryRow m, long by)
     {
         if (m.State == "kept") return null;
@@ -261,10 +289,92 @@ public static class MemoryCommands
         string? refused = null;
         store.Append(ctx =>
         {
-            if (Layer(ctx, m.Layer, m.OwnerId).Count >= MemoryRules.Cap(m.Layer)) { refused = $"Your memory is full ({MemoryRules.Cap(m.Layer)}): forget one first."; return []; }
-            return [new NewEvent(MemoryRules.Stream(m.Layer, m.OwnerId), "MemoryKept", new { memoryId = m.Id, layer = m.Layer, ownerId = m.OwnerId }, by)];
+            if (Layer(ctx, m.Layer, m.OwnerId).Count >= MemoryRules.Cap(m.Layer))
+            {
+                var name = LayerName(m.Layer, OwnerName((sql, a) => ctx.Scalar<string?>(sql, a), m.Layer, m.OwnerId) ?? "");
+                refused = m.Layer == MemoryRules.Person ? $"Your memory is full ({MemoryRules.Cap(m.Layer)}): forget one first." : $"{name} is full ({MemoryRules.Cap(m.Layer)}): forget one first.";
+                return [];
+            }
+            string? text = null, how = null;
+            if (!MemoryRules.KeptApart(m.Layer) && TextApart(ctx, m))
+            {
+                (text, how) = ctx.Query<(string Text, string? How)>("SELECT text, how FROM memory_texts WHERE memory_id=@id", new { id = m.Id }).First();
+                SecureDelete(ctx);
+                ctx.Execute("DELETE FROM memory_texts WHERE memory_id=@id", new { id = m.Id });
+            }
+            var events = new List<NewEvent> { new(MemoryRules.Stream(m.Layer, m.OwnerId), "MemoryKept", new { memoryId = m.Id, layer = m.Layer, ownerId = m.OwnerId, text, how }, by) };
+            var list = m.TakesThePlaceOf();
+            foreach (var old in ctx.Query<MemoryRow>("SELECT * FROM memories WHERE id IN @list AND state='kept'", new { list }))
+                events.Add(new(MemoryRules.Stream(old.Layer, old.OwnerId), "MemoryReplaced", new { memoryId = old.Id, layer = old.Layer, ownerId = old.OwnerId, replacedBy = m.Id, why = "kept in its place" }, by));
+            return events;
         });
         return refused;
+    }
+
+    /// <summary>
+    /// Suggest for Lumen Labs (SuggestServerMemory), by a person who isn't an admin: a memory they may change (their own, a project's) waits for
+    /// an admin in memory-server (MemorySuggested), and once kept it takes the place of the one it came from. The rule is Move's: whoever sees the
+    /// suggestion (the admins) must see every place it came from, and a channel's memory never goes. A person's text stays out of the events,
+    /// kept apart as theirs (forgetting everything about them deletes it), until an admin keeps it.
+    /// </summary>
+    public static string? SuggestForServer(IEventStore store, MemoryRow m, long by)
+    {
+        if (m.State != "kept") return "That memory isn't kept any more.";
+        if (m.Layer == MemoryRules.Server) return null;
+        string? refused = null;
+        store.Append(ctx =>
+        {
+            if (MayMove(ctx, m, MemoryRules.Server, 0) is { } why) { refused = why; return []; }
+            var waiting = ctx.Query<MemoryRow>("SELECT * FROM memories WHERE layer=@server AND state IN ('kept','suggested')", new { server = MemoryRules.Server }).ToList();
+            if (waiting.Any(x => x.State == "suggested" && x.TakesThePlaceOf().Contains(m.Id))) { refused = "It's waiting for an admin already."; return []; }
+            if (waiting.Any(x => string.Equals(x.Text, m.Text, StringComparison.OrdinalIgnoreCase))) { refused = "Lumen Labs' memory already says that."; return []; }
+            if (waiting.Count(x => x.State == "suggested") >= MemoryRules.ServerCap) { refused = $"{MemoryRules.ServerCap} suggestions are waiting for an admin already: try again once they've kept or dropped some."; return []; }
+            var id = MemoryRules.NewId();
+            var apart = MemoryRules.KeptApart(m.Layer);
+            if (apart)
+                ctx.Execute("INSERT INTO memory_texts(memory_id, person_id, channel_id, text, how) VALUES (@id,@person,NULL,@text,@how)",
+                    new { id, person = m.Layer == MemoryRules.Person ? m.OwnerId : (long?)null, text = m.Text, how = m.How });
+            return [new NewEvent(MemoryRules.Stream(MemoryRules.Server, 0), "MemorySuggested", new
+            {
+                memoryId = id, layer = MemoryRules.Server, ownerId = 0L, kind = m.Kind, text = apart ? null : m.Text, how = apart ? null : m.How, toldBy = m.ToldBy,
+                lifetime = m.Lifetime, relearned = m.Relearned, takesThePlaceOf = new[] { m.Id }, fromLayer = m.Layer,
+            }, by)];
+        });
+        return refused;
+    }
+
+    /// <summary>
+    /// Suggest for Lumen Labs, by the automation "a lesson learned in two projects" (<see cref="SuggestForLumenLabs"/>): two kept project memories
+    /// in different projects that say the same lesson (<see cref="MemoryText"/>), neither suggested before and not already in Lumen Labs' memory,
+    /// wait for the admins as one (MemorySuggested in memory-server, by CoWork). It says what the newer one says; learned in two places, it lasts
+    /// as long as a lesson learned again. Kept (Make it Lumen Labs'), it replaces both. Admins may see every project's memory, so nothing reaches
+    /// them that they couldn't read; once kept, everyone sees it, which is the admin's call. Whether one was suggested.
+    /// </summary>
+    public static bool SuggestLearnedInTwoProjects(IEventStore store, string first, string second)
+    {
+        var suggested = false;
+        store.Append(ctx =>
+        {
+            suggested = false;
+            var pair = ctx.Query<MemoryRow>("SELECT * FROM memories WHERE id IN @ids AND layer=@project AND state='kept'", new { ids = new[] { first, second }, project = MemoryRules.Project }).ToList();
+            if (pair.Count != 2 || pair[0].OwnerId == pair[1].OwnerId || MemoryText.Similarity(pair[0].Text, pair[1].Text) < MemoryText.SameLesson) return [];
+            var server = ctx.Query<MemoryRow>("SELECT * FROM memories WHERE layer=@server", new { server = MemoryRules.Server }).ToList();
+            if (server.Any(x => x.TakesThePlaceOf().Intersect([first, second]).Any())) return [];
+            if (server.Any(x => x.State is "kept" or "suggested" && pair.Any(p => MemoryText.Similarity(x.Text, p.Text) >= MemoryText.SameLesson))) return [];
+            if (server.Count(x => x.State == "suggested") >= MemoryRules.ServerCap) return [];
+            var newer = pair.OrderByDescending(p => p.Since).ThenByDescending(p => p.CreatedAt).First();
+            var learned = pair.Any(p => p.Kind == MemoryRules.Learned);
+            var names = pair.Select(p => OwnerName((sql, a) => ctx.Scalar<string?>(sql, a), MemoryRules.Project, p.OwnerId) ?? "a project").OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+            suggested = true;
+            return [new NewEvent(MemoryRules.Stream(MemoryRules.Server, 0), "MemorySuggested", new
+            {
+                memoryId = MemoryRules.NewId(), layer = MemoryRules.Server, ownerId = 0L, kind = learned ? MemoryRules.Learned : MemoryRules.Told, text = newer.Text,
+                how = $"Learned in {names[0]} and in {names[1]}.", toldBy = learned ? null : newer.ToldBy,
+                lifetime = learned ? MemoryRules.Relearned(pair.Max(p => p.Lifetime)) : (int?)null, relearned = pair.Max(p => p.Relearned) + 1,
+                takesThePlaceOf = pair.OrderBy(p => p.CreatedAt).Select(p => p.Id).ToArray(), learnedInTwoProjects = true,
+            }, null)];
+        });
+        return suggested;
     }
 
     /// <summary>Mark a person's memory fine in shared threads, or not: MemoryMarkedShared, MemoryUnmarkedShared.</summary>
@@ -285,11 +395,16 @@ public static class MemoryCommands
         store.Append(ctx =>
         {
             var ids = ctx.Query<string>("SELECT id FROM memories WHERE layer=@layer AND owner_id=@person AND state<>'forgotten'", new { layer = MemoryRules.Person, person });
+            // and what they suggested for Lumen Labs from their own memory that still waits: its text is theirs until an admin keeps it
+            var suggested = ctx.Query<string>(@"SELECT m.id FROM memories m JOIN memory_texts t ON t.memory_id=m.id WHERE t.person_id=@person AND m.layer=@server AND m.state='suggested'",
+                new { person, server = MemoryRules.Server }).ToList();
             SecureDelete(ctx);
             ctx.Execute("DELETE FROM memory_texts WHERE person_id=@person", new { person });
-            forgotten = ids.Count;
+            forgotten = ids.Count + suggested.Count;
             var stream = MemoryRules.Stream(MemoryRules.Person, person);
-            return ids.Select(id => new NewEvent(stream, "MemoryForgotten", new { memoryId = id, layer = MemoryRules.Person, ownerId = person, everything = true }, by)).ToList();
+            return ids.Select(id => new NewEvent(stream, "MemoryForgotten", new { memoryId = id, layer = MemoryRules.Person, ownerId = person, everything = true }, by))
+                .Concat(suggested.Select(id => new NewEvent(MemoryRules.Stream(MemoryRules.Server, 0), "MemoryForgotten", new { memoryId = id, layer = MemoryRules.Server, ownerId = 0L, textDeleted = true }, by)))
+                .ToList();
         });
         return forgotten;
     }
@@ -307,8 +422,9 @@ public static class MemoryCommands
         scalar("SELECT learn FROM memory_settings WHERE person_id=@person", new { person }) ?? MemoryRules.Ask;
 
     /// <summary>Where Remember keeps what an agent saves in a thread: a layer and its owner, or why nothing is saved there.
-    /// <paramref name="Direct"/>: learned in a direct message, whose one person's own memory is the only place it may go.</summary>
-    public sealed record Place(string? Layer, long OwnerId, string? Refused = null, bool Direct = false);
+    /// <paramref name="Direct"/>: learned in a direct message, whose one person's own memory is the only place it may go.
+    /// <paramref name="Suggest"/>: it waits for an admin (Lumen Labs' memory is theirs to keep).</summary>
+    public sealed record Place(string? Layer, long OwnerId, string? Refused = null, bool Direct = false, bool Suggest = false);
 
     /// <summary>
     /// Where an agent's save in a thread is kept. Never the agent's choice of layer, only of whom it is about:
@@ -318,8 +434,8 @@ public static class MemoryCommands
     /// <item>What the person the turn is for told it (<paramref name="kind"/> told), or anything about them (<paramref name="forWhom"/> "person"):
     /// their own memory (with the channel as a source, so it never goes where someone who can't see the channel can talk to the agent).</item>
     /// <item>Any other lesson, or a told memory for everyone (<paramref name="forWhom"/> "project"): the project's memory from a channel every
-    /// person in the project may see; from a private channel, or one not everyone in its project may see, that channel's own memory. A public
-    /// channel outside any project is refused for now.</item>
+    /// person in the project may see; from a private channel, or one not everyone in its project may see, that channel's own memory; from a public
+    /// channel outside any project (which everyone sees), a suggestion for Lumen Labs' memory, which waits for an admin.</item>
     /// </list>
     /// </summary>
     public static Place WhereToKeep(SqliteConnection c, long threadId, string agent, string kind, string? forWhom, long? behalf)
@@ -338,16 +454,17 @@ public static class MemoryCommands
                 : new(null, 0, $"This turn isn't for anyone, so there's nobody's own memory to keep it in. Nothing was saved.");
         // where not everyone who sees the project's memory may look: the channel's own memory, which only its people see
         if (ch.IsPrivate || (ch.ProjectId is { } inProject && !EveryoneInTheProjectSees(c, inProject, ch.Id))) return new(MemoryRules.Channel, ch.Id);
-        if (ch.ProjectId is not { } project)
-            return new(null, 0, $"#{ch.Name} isn't in a project, so there's no project memory to keep this in. Nothing was saved.");
+        if (ch.ProjectId is not { } project) return new(MemoryRules.Server, 0, Suggest: true);
         return new(MemoryRules.Project, project);
     }
 
     /// <summary>
     /// Move: a memory to another layer, by a person. Only to a layer whose people may all see where the memory came from (the channel it was
     /// learned in, every channel it was learned from, or, for one told on the memory page, its own layer), so nothing learned in a private channel
-    /// or a group message moves where someone who can't see it would read it: not into its project. This slice moves into a project's or a
-    /// channel's memory. MemoryMoved, in the stream it leaves; its text follows the layer's rule (<see cref="MemoryRules.KeptApart"/>).
+    /// or a group message moves where someone who can't see it would read it: not into its project. It moves into Lumen Labs' memory (by an admin;
+    /// anyone else suggests it, <see cref="SuggestForServer"/>), a project's, a channel's or a person's own. MemoryMoved, in the stream it leaves;
+    /// its text follows the layer's rule (<see cref="MemoryRules.KeptApart"/>): into the events when it leaves a person's or a channel's memory for
+    /// one that keeps its texts there, out of them (into memory_texts) the other way.
     /// </summary>
     public static string? Move(IEventStore store, MemoryRow m, string toLayer, long toOwner, long by)
     {
@@ -375,21 +492,34 @@ public static class MemoryCommands
     }
 
     /// <summary>Why a memory may not move to a layer, or null when it may: everyone who may see that layer must see every place the memory came
-    /// from. This slice moves into a project's or a channel's memory only.</summary>
+    /// from. For Lumen Labs' memory that's its admins, who keep what goes in (an admin moves it, or keeps what someone else suggested): what
+    /// everyone sees once it's kept is the admin's call, as when they add one. A private channel's or a group message's memory never goes there.</summary>
     public static string? MayMove(IDecisionContext ctx, MemoryRow m, string toLayer, long toOwner)
     {
-        if (toLayer is not (MemoryRules.Project or MemoryRules.Channel)) return "A memory moves into a project's or a channel's memory.";
-        var audience = toLayer == MemoryRules.Project
-            ? ctx.Query<long>(@"SELECT pe.member_id FROM people pe JOIN members m ON m.id=pe.member_id WHERE m.removed=0
-                AND (pe.role='admin' OR pe.member_id IN (SELECT member_id FROM project_members WHERE project_id=@toOwner))", new { toOwner }).ToList()
-            : ctx.Query<long>(@"SELECT px.member_id FROM people px JOIN members mx ON mx.id=px.member_id, channels ch
-                WHERE ch.id=@toOwner AND mx.removed=0 AND " + Access.SeesChannel.Replace("@m", "px.member_id"), new { toOwner }).ToList();
+        if (toLayer is not (MemoryRules.Server or MemoryRules.Project or MemoryRules.Channel or MemoryRules.Person))
+            return "A memory moves into Lumen Labs', a project's, a channel's or a person's own memory.";
+        if (toLayer == MemoryRules.Server && m.Layer == MemoryRules.Channel)
+            return "What was learned in a private channel or a group message stays with its people, so it can't go to Lumen Labs' memory.";
+        var audience = toLayer switch
+        {
+            MemoryRules.Server => ctx.Query<long>("SELECT pe.member_id FROM people pe JOIN members m ON m.id=pe.member_id WHERE m.removed=0 AND pe.role='admin'").ToList(),
+            MemoryRules.Person => [toOwner],
+            MemoryRules.Project => ctx.Query<long>(@"SELECT pe.member_id FROM people pe JOIN members m ON m.id=pe.member_id WHERE m.removed=0
+                AND (pe.role='admin' OR pe.member_id IN (SELECT member_id FROM project_members WHERE project_id=@toOwner))", new { toOwner }).ToList(),
+            _ => ctx.Query<long>(@"SELECT px.member_id FROM people px JOIN members mx ON mx.id=px.member_id, channels ch
+                WHERE ch.id=@toOwner AND mx.removed=0 AND " + Access.SeesChannel.Replace("@m", "px.member_id"), new { toOwner }).ToList(),
+        };
         var name = OwnerName((sql, a) => ctx.Scalar<string?>(sql, a), toLayer, toOwner) ?? "that memory";
-        var where = toLayer == MemoryRules.Project ? name : name.StartsWith('#') ? name : "that group message";
+        var where = toLayer switch
+        {
+            MemoryRules.Server or MemoryRules.Project => name,
+            MemoryRules.Person => $"{name}'s own",
+            _ => name.StartsWith('#') ? name : "that group message",
+        };
         var channels = Sources(ctx, m);
         if ((channels.Count == 0 && m.Layer == MemoryRules.Project && !WhoCanTalk.AllSeeProject(ctx, audience, m.OwnerId))
             || channels.Any(ch => !WhoCanTalk.AllSeeChannel(ctx, audience, ch)))
-            return $"Not everyone who sees {where}'s memory may see where this was learned, so it can't move there.";
+            return $"Not everyone who sees {(where.EndsWith("'s own") ? where : ProjectTools.Possessive(where))} memory may see where this was learned, so it can't move there.";
         return null;
     }
 

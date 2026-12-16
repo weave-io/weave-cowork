@@ -52,6 +52,10 @@ public static class WhoCanTalk
     public static bool AllSeeChannel(IDecisionContext ctx, IEnumerable<long> people, long channelId) =>
         people.All(p => ctx.Scalar<int>("SELECT COUNT(*) FROM channels ch WHERE ch.id=@channelId AND " + Access.SeesChannel, new { channelId, m = p }) > 0);
 
+    /// <summary>Whether everyone in <paramref name="people"/> may see Lumen Labs' memory: every person of the server who hasn't left.</summary>
+    public static bool AllSeeServer(IDecisionContext ctx, IEnumerable<long> people) =>
+        people.All(p => ctx.Scalar<int>("SELECT COUNT(*) FROM people pe JOIN members m ON m.id=pe.member_id WHERE pe.member_id=@p AND m.removed=0", new { p }) > 0);
+
     /// <summary>Whether everyone in <paramref name="people"/> may see the project (its people and admins), and so its memory.</summary>
     public static bool AllSeeProject(IDecisionContext ctx, IEnumerable<long> people, long projectId) =>
         people.All(p => ctx.Scalar<int>(@"SELECT COUNT(*) FROM people pe JOIN members m ON m.id=pe.member_id WHERE pe.member_id=@p AND m.removed=0

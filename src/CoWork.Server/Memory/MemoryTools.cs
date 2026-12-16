@@ -29,7 +29,8 @@ public static class MemoryTools
                 "and would act differently for knowing: how this project really behaves, traps, how people want to be worked with. Say what to do, not only what " +
                 "went wrong. One fact in a sentence or two (400 characters at most), with dates written out. Don't save secrets, what the repository already records, " +
                 "or details of this task. Where it's kept follows from where you are, not your choice: a lesson goes to this project's memory (people in the thread " +
-                "see it, with Undo), or, in a private channel or a group message, to that channel's own memory, used only in its threads; what the person you work " +
+                "see it, with Undo), or, in a private channel or a group message, to that channel's own memory, used only in its threads; in a channel outside any " +
+                "project, it's suggested for the whole server's memory and waits for an admin; what the person you work " +
                 "for told you (\"from now on …\") goes to their own memory, which only they see; in a direct message, everything goes to that person's own memory. " +
                 "A thread off the record keeps nothing. A lesson learned lasts 7 days of use, longer each time it's learned again; a told one until it's forgotten.",
             ["inputSchema"] = new JsonObject
@@ -91,7 +92,7 @@ public static class MemoryTools
             return ($"{layerOwner} asked agents not to keep what they learn about them. Nothing was saved.", true, new { saved = false });
         var r = MemoryCommands.Remember(store, new Remember(where.Layer!, where.OwnerId, kind, (string?)args["text"] ?? "", how, who.AgentId,
             kind == MemoryRules.Told ? behalf : null, behalf, who.ThreadId, channel, (string?)args["replaces"], turn)
-        { Sources = sources, Suggest = kind == MemoryRules.Learned && learn == MemoryRules.Ask });
+        { Sources = sources, Suggest = where.Suggest || (kind == MemoryRules.Learned && learn == MemoryRules.Ask) });
         if (r.Refused is { } why) return (why, true, new { saved = false });
         var layerName = MemoryCommands.LayerName(where.Layer!, layerOwner ?? "");
         if (r.AlreadyKnown) return ($"{layerName} already says that ({r.MemoryId}). Nothing new was saved.", false, new { memoryId = r.MemoryId, alreadyKnown = true });
@@ -104,6 +105,12 @@ public static class MemoryTools
                 return ($"Suggested for {layerName} as {r.MemoryId}: {layerOwner} asked to be asked first, so it waits for them to keep it. Only they see it.{quiet}", false, new { memoryId = r.MemoryId, suggested = true });
             return ($"Remembered for {layerOwner} only, as {r.MemoryId}{(r.Replaced is { } was ? $", in place of {was}" : "")}: their own memory, which only they see. You start with it in threads only " +
                 $"{layerOwner} is in, and in work they give you elsewhere only if they mark it fine in shared threads.{quiet} {life}", false, new { memoryId = r.MemoryId, replaced = r.Replaced });
+        }
+        if (where.Layer == MemoryRules.Server)
+        {
+            // a public channel outside any project: everyone sees it, so the lesson may be everyone's, but Lumen Labs' memory is the admins' to keep
+            return ($"Suggested for {layerName} as {r.MemoryId}: this channel isn't in a project, and what's learned here goes to {layerName}, which every agent " +
+                $"starts with, so it waits for an admin to keep it. Until then nobody starts with it.", false, new { memoryId = r.MemoryId, suggested = true });
         }
         if (where.Layer == MemoryRules.Channel)
         {

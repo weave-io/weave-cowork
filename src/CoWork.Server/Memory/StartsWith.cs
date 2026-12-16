@@ -5,8 +5,9 @@ using System.Text.Json;
 namespace CoWork.Server;
 
 /// <summary>
-/// What a harness session starts with (Agents; memory, slices 1 to 3): for one agent in one thread, the memories everyone who can talk to it
-/// (<see cref="WhoCanTalk"/>) may see, since anyone who can talk to the agent can ask it what it was told. A project's memory goes in where they
+/// What a harness session starts with (Agents; memory, slices 1 to 4): for one agent in one thread, the memories everyone who can talk to it
+/// (<see cref="WhoCanTalk"/>) may see, since anyone who can talk to the agent can ask it what it was told. Lumen Labs' memory goes in everywhere
+/// they're all people of the server (everyone sees it); a project's memory where they
 /// all see the project; a channel's own (a private channel's, a group message's) only in that channel's threads, where they all see the channel;
 /// the agent's own where they all see the agent. Of people's own memories, only the memory of whoever gave the work, and
 /// all of it only where they alone can talk to the agent, for good (their direct message with it); anywhere else only the memories they marked
@@ -32,10 +33,15 @@ public static class StartsWith
     {
         var talkers = WhoCanTalk.For(ctx, threadId, agentId);
         var shared = new List<(MemoryRow Memory, string LayerName)>();
+        if (WhoCanTalk.AllSeeServer(ctx, talkers.People))
+        {
+            var name = MemoryCommands.OwnerName((sql, a) => ctx.Scalar<string?>(sql, a), MemoryRules.Server, 0) ?? "";
+            shared.AddRange(MemoryCommands.Layer(ctx, MemoryRules.Server, 0).Select(m => (m.Memory, MemoryCommands.LayerName(MemoryRules.Server, name))));
+        }
         if (ProjectOf(ctx, threadId) is { } project && WhoCanTalk.AllSeeProject(ctx, talkers.People, project))
         {
             var name = ctx.Scalar<string>("SELECT name FROM projects WHERE id=@project", new { project }) ?? "";
-            shared.AddRange(MemoryCommands.Layer(ctx, MemoryRules.Project, project).Select(m => (m.Memory, $"{name}'s memory")));
+            shared.AddRange(MemoryCommands.Layer(ctx, MemoryRules.Project, project).Select(m => (m.Memory, MemoryCommands.LayerName(MemoryRules.Project, name))));
         }
         // the thread's own channel's memory, and no other channel's: what was learned in #payments-incident stays in #payments-incident
         if (ChannelOf(ctx, threadId) is { } channel && WhoCanTalk.AllSeeChannel(ctx, talkers.People, channel))

@@ -3,8 +3,8 @@ using System.Text.Json.Nodes;
 namespace CoWork.Server;
 
 /// <summary>
-/// Memory layers, days of use and what harness sessions started with (Agents; memory, slices 1 to 3), inline. A memory's events are in its
-/// layer's stream (memory-project-{id}, memory-channel-{id}, memory-agent-{id}, memory-person-{id}); a save an agent made in a project's or a
+/// Memory layers, days of use and what harness sessions started with (Agents; memory, slices 1 to 4), inline. A memory's events are in its
+/// layer's stream (memory-server, memory-project-{id}, memory-channel-{id}, memory-agent-{id}, memory-person-{id}); a save an agent made in a project's or a
 /// channel's thread has a card there, a post of kind <c>memory</c> that follows the memory (edited, forgotten, brought back, moved). A person's
 /// memory has no card; neither a person's nor a channel's has its text in its events: it is read from memory_texts (kept by Memory's commands,
 /// outside the events), and blanked here when it's forgotten, so a rebuild gives the same. Days of use are the days a task started in a layer (TaskAccepted); expiry is computed from them when read, never recorded.
@@ -20,12 +20,14 @@ public sealed class MemoryProjection : IInlineProjection
             {
                 var id = e.Str("memoryId")!;
                 // a person's memory: its text and how are kept apart (memory_texts), never in the event; gone once it's forgotten
-                x.Execute(@"INSERT OR REPLACE INTO memories(id, layer, owner_id, kind, text, how, saved_by, told_by, thread_id, channel_id, post_id, lifetime, relearned, since, state, created_at)
+                // a suggestion the automation made (a lesson learned in two projects) has no member behind it: CoWork's, 0
+                var takes = e.Data.TryGetProperty("takesThePlaceOf", out var tp) && tp.ValueKind == System.Text.Json.JsonValueKind.Array ? tp.GetRawText() : null;
+                x.Execute(@"INSERT OR REPLACE INTO memories(id, layer, owner_id, kind, text, how, saved_by, told_by, thread_id, channel_id, post_id, lifetime, relearned, since, state, takes_place_of, created_at)
                     VALUES (@id,@layer,@owner,@kind,COALESCE(@text,(SELECT text FROM memory_texts WHERE memory_id=@id),''),COALESCE(@how,(SELECT how FROM memory_texts WHERE memory_id=@id)),
-                        @by,@told,@thread,@channel,@post,@lifetime,@relearned,@at,@state,@at)",
+                        @by,@told,@thread,@channel,@post,@lifetime,@relearned,@at,@state,@takes,@at)",
                     new
                     {
-                        id, layer = e.Str("layer"), owner = e.Long("ownerId"), kind = e.Str("kind"), text = e.Str("text"), how = e.Str("how"), by = e.ActorId,
+                        id, layer = e.Str("layer"), owner = e.Long("ownerId"), kind = e.Str("kind"), text = e.Str("text"), how = e.Str("how"), by = e.ActorId ?? 0, takes,
                         told = e.LongOrNull("toldBy"), thread = e.LongOrNull("threadId"), channel = e.LongOrNull("channelId"), post = e.LongOrNull("postId"),
                         lifetime = e.LongOrNull("lifetime"), relearned = e.LongOrNull("relearned") ?? 0, at = e.OccurredAt, state = e.Type == "MemorySuggested" ? "suggested" : "kept",
                     });
@@ -61,10 +63,11 @@ public sealed class MemoryProjection : IInlineProjection
                 break;
             case "MemoryForgotten":
                 // forgotten: it leaves the layer and no harness session starts with it again; Undo on its card brings it back
-                // a person's or a channel's: its text was deleted, so nothing of it stays here either, its card included
+                // a person's or a channel's (or a suggestion for Lumen Labs holding a person's text): its text was deleted, so nothing of it stays
+                // here either, its card included
                 x.Execute(@"UPDATE memories SET state='forgotten', changed_by=@by, changed_at=@at,
-                    text=CASE WHEN layer IN ('person','channel') THEN '' ELSE text END, how=CASE WHEN layer IN ('person','channel') THEN NULL ELSE how END WHERE id=@id",
-                    new { id = e.Str("memoryId"), by = e.ActorId, at = e.OccurredAt });
+                    text=CASE WHEN layer IN ('person','channel') OR @deleted THEN '' ELSE text END, how=CASE WHEN layer IN ('person','channel') OR @deleted THEN NULL ELSE how END WHERE id=@id",
+                    new { id = e.Str("memoryId"), by = e.ActorId, at = e.OccurredAt, deleted = e.Bool("textDeleted") });
                 x.Execute("UPDATE posts SET body='', meta=json_remove(meta, '$.memory.how') WHERE id=(SELECT post_id FROM memories WHERE id=@id AND layer='channel')", new { id = e.Str("memoryId") });
                 Card(x, e, "forgotten");
                 break;
@@ -80,8 +83,9 @@ public sealed class MemoryProjection : IInlineProjection
                 break;
             }
             case "MemoryKept":
-                // a lesson its person kept: its days of use count from now
-                x.Execute("UPDATE memories SET state='kept', since=@at, changed_by=@by, changed_at=@at WHERE id=@id AND state='suggested'", new { id = e.Str("memoryId"), by = e.ActorId, at = e.OccurredAt });
+                // a suggestion kept (by its person, an admin, a lead): its days of use count from now; a text kept apart while it waited comes with it
+                x.Execute("UPDATE memories SET state='kept', since=@at, changed_by=@by, changed_at=@at, text=COALESCE(@text,text), how=COALESCE(@how,how) WHERE id=@id AND state='suggested'",
+                    new { id = e.Str("memoryId"), by = e.ActorId, at = e.OccurredAt, text = e.Str("text"), how = e.Str("how") });
                 break;
             case "MemoryMarkedShared":
             case "MemoryUnmarkedShared":
@@ -107,10 +111,11 @@ public sealed class MemoryProjection : IInlineProjection
                 foreach (var id in ids) x.Execute("UPDATE memories SET uses=uses+1 WHERE id=@id", new { id });
                 break;
             }
-            // days of use: a task started in a project, in a channel, for an agent, and for a person
+            // days of use: a task started anywhere (Lumen Labs'), in a project, in a channel, for an agent, and for a person
             case "TaskAccepted":
             {
                 var day = MemoryRules.Day(e.OccurredAt);
+                x.Execute("INSERT OR IGNORE INTO memory_days(layer, owner_id, day) VALUES ('server',0,@day)", new { day });
                 if (e.LongOrNull("projectId") is { } project)
                     x.Execute("INSERT OR IGNORE INTO memory_days(layer, owner_id, day) VALUES ('project',@project,@day)", new { project, day });
                 if (e.LongOrNull("channelId") is { } channel)
