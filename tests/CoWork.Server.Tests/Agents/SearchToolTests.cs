@@ -87,4 +87,14 @@ public class SearchToolTests
 
         Assert.DoesNotContain("Refund budget", found);
     }
+
+    [Fact]
+    public async Task Search_ThatFindsSomething_SaysAMentionInTheReplyGivesAnAgentWork()
+    {
+        await using var t = await ResearcherThread.AfterSamsNoteAndAPrivateLeadsChannel();
+
+        var (found, _) = await McpCall.Tool(t.W.App, t.Token, "cowork_search", new { query = "refunds" });
+
+        Assert.EndsWith(Mcp.MentionHow, found);
+    }
 }

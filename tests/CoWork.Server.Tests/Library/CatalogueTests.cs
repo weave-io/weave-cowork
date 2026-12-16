@@ -17,7 +17,20 @@ public class CatalogueTests
         var (found, _) = await t.CatalogueSearch(new { query = "button" });
 
         Assert.Matches("^1 card for \"button\":\n- card-[0-9a-f]{10}: “Upgrade screen copy” \\(thread \\d+ in #checkout-app, Checkout app; drafted by researcher, unconfirmed\\)\\. Topics: Upgrades\\.\n"
-            + "  - fact-[0-9a-f]{10} \\(from 2026-12-14\\): The upgrade button says \"Move to Team\"\\.$", found);
+            + "  - fact-[0-9a-f]{10} \\(from 2026-12-14\\): The upgrade button says \"Move to Team\"\\.\n", found);
+    }
+
+    /// <summary>A fact is what an agent wrote, mentions included: an answer that copies one must not give the agent it mentions work.</summary>
+    [Fact]
+    public async Task CatalogueSearch_ThatFindsACard_SaysAMentionInTheReplyGivesAnAgentWork()
+    {
+        await using var t = await ResearcherThread.StartedBy(w => w.Rosa, "@researcher settle the upgrade screen's copy");
+        await t.W.LibraryOn();
+        await t.ResolveWithCard(CardWorld.UpgradeCopy());
+
+        var (found, _) = await t.CatalogueSearch(new { query = "button" });
+
+        Assert.EndsWith(Mcp.MentionHow, found);
     }
 
     [Fact]

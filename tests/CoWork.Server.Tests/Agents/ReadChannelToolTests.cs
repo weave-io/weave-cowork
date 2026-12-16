@@ -135,4 +135,36 @@ public class ReadChannelToolTests
     /// <summary>The posts read, by the "(post 12)" on each line, in the order they were read.</summary>
     internal static long[] PostsRead(string read) =>
         System.Text.RegularExpressions.Regex.Matches(read, @"^\[[^\]]+\] \(post (\d+)\)", System.Text.RegularExpressions.RegexOptions.Multiline).Select(m => long.Parse(m.Groups[1].Value)).ToArray();
+
+    /// <summary>A post is read as written, mentions included, and an agent that quoted one gave the agent it mentions work (16 December 2026):
+    /// whatever quotes what members wrote says what a mention in the reply does.</summary>
+    [Fact]
+    public async Task ReadChannel_OfAChannel_SaysAMentionInTheReplyGivesAnAgentWork()
+    {
+        await using var t = await ResearcherThread.AfterSamsNoteAndAPrivateLeadsChannel();
+
+        var (read, _) = await McpCall.Tool(t.W.App, t.Token, "cowork_read_channel", new { });
+
+        Assert.Contains(Mcp.MentionHow, read);
+    }
+
+    [Fact]
+    public async Task ReadChannel_OfAThread_SaysAMentionInTheReplyGivesAnAgentWork()
+    {
+        await using var t = await ResearcherThread.AfterSamsNoteAndAPrivateLeadsChannel();
+
+        var (read, _) = await McpCall.Tool(t.W.App, t.Token, "cowork_read_channel", new { threadId = t.Thread });
+
+        Assert.Contains(Mcp.MentionHow, read);
+    }
+
+    [Fact]
+    public async Task ReadChannel_AroundAPost_SaysAMentionInTheReplyGivesAnAgentWork()
+    {
+        await using var t = await ResearcherThread.AfterSamsNoteAndAPrivateLeadsChannel();
+
+        var (read, _) = await McpCall.Tool(t.W.App, t.Token, "cowork_read_channel", new { threadId = t.Thread, around = new[] { t.Thread } });
+
+        Assert.Contains(Mcp.MentionHow, read);
+    }
 }

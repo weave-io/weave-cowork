@@ -65,6 +65,16 @@ public class CanvasReadToolTests
     }
 
     [Fact]
+    public async Task Read_SaysAMentionInTheReplyGivesAnAgentWork()
+    {
+        await using var t = await AQ1LaunchPlanInRosasThread();
+
+        var (text, _) = await Read(t);
+
+        Assert.EndsWith(Mcp.MentionHow, text);
+    }
+
+    [Fact]
     public async Task Read_RecordsOnlyTheToolCall()
     {
         await using var t = await AQ1LaunchPlanInRosasThread();

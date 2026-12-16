@@ -77,6 +77,7 @@ public static class CatalogueTools
             foreach (var f in k.Facts)
                 sb.Line($"  - {f.Id}{(f.HoldsFrom is null ? "" : $" (from {f.HoldsFrom})")}: {f.Text}{(f.Posts.Length == 0 ? "" : $" [posts {string.Join(", ", f.Posts)}]")}");
         }
+        sb.Line(Mcp.MentionHow);
         return (sb.ToString().TrimEnd(), false, new { query, topic, found = cards.Count, cards = cards.Select(k => k.Id).ToArray() });
     }
 }

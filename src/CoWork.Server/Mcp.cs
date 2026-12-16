@@ -129,7 +129,9 @@ public sealed class Mcp
         "by itself and fails until someone allows it: then end your turn, and you get a message when they answer. Push only to your thread's branch " +
         "(cowork/<thread>), and name the person who asked as co-author in each commit (a Co-authored-by line). " +
         "Outside tools (an issue tracker …), when the project has them, are MCP servers of their own beside these, through CoWork and as CoWork: the project's own " +
-        "teams you read without asking; a write, or another team, asks by itself and fails until someone allows it, like a clone.";
+        "teams you read without asking; a write, or another team, asks by itself and fails until someone allows it, like a clone. " +
+        "Your reply is posted as written, so an @handle in it mentions that member, and an agent you mention is given work: when you quote or sum up " +
+        "what a tool gave you, name members by their name, without @, and mention someone only to give them work or ask them something on purpose.";
 
     /// <summary>CoWork's tools for a thread. cowork_draft_reply is offered only in a side conversation (side conversations, slice 5).</summary>
     static JsonArray Tools(bool sideConversation)
@@ -259,6 +261,15 @@ public sealed class Mcp
     public const string CiteHow = "To point people to a post you used, write [post <id>] with its id right after what you took from it, like [post 221]: they see it as a link to that post.";
 
     /// <summary>
+    /// How a reply mentions on purpose, said wherever a tool's output carries what members wrote. Posts are read as written, mentions included, and
+    /// an agent that quoted or summed one up copied its "@handle" into its reply, which mentioned that agent and gave it work (16 December 2026:
+    /// the librarian gave fixer work by quoting "drafted by @fixer"). Rewriting the mention in the output didn't stop it ("Fixer (handle fixer)"
+    /// was still written back as @fixer); saying what a mention does did.
+    /// </summary>
+    public const string MentionHow = "In your reply, @handle mentions that member, and an agent you mention is given work: mention someone only to give them work " +
+        "or ask them something on purpose. When you quote or sum up what you read here, name members by their name, without @.";
+
+    /// <summary>
     /// Read on the person's behalf (side conversations, slice 2): when the caller's thread is a side conversation about
     /// <paramref name="threadId"/>, the person it is with and whether they see that thread's channel now; else null. A side conversation is a
     /// thread (<see cref="SideConversations.Of(SqliteConnection, long)"/>). Checked on every read, so it stops as soon as they can't see the thread.
@@ -308,8 +319,8 @@ public sealed class Mcp
             object detail = behalf is null ? new { threadId, channel = tch.Name, after } : new { threadId, channel = tch.Name, after, onBehalfOf = behalf.Id };
             if (after is not null && shown.Count == 0) return ($"Nothing in thread {threadId} after post {after}.", false, detail);
             var archived = ThreadCommands.IsArchived(new ReadContext(c), threadId) ? " (archived: read only)" : "";
-            sb.Line(after is null ? $"Thread {threadId} in #{tch.Name}{archived}, oldest first. {CiteHow}"
-                : $"Thread {threadId} in #{tch.Name}{archived}: the {shown.Count} {(shown.Count == 1 ? "post" : "posts")} after post {after}, oldest first. {CiteHow}");
+            sb.Line(after is null ? $"Thread {threadId} in #{tch.Name}{archived}, oldest first. {CiteHow} {MentionHow}"
+                : $"Thread {threadId} in #{tch.Name}{archived}: the {shown.Count} {(shown.Count == 1 ? "post" : "posts")} after post {after}, oldest first. {CiteHow} {MentionHow}");
             foreach (var p in shown)
                 sb.Line($"[{When(p.CreatedAt)}] (post {p.Id}) {Name(p.AuthorId)}: {Said(p)}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
             return (sb.ToString().TrimEnd(), false, detail);
@@ -325,7 +336,7 @@ public sealed class Mcp
             return ($"{who.Handle} can't read #{asked}: it isn't a channel {who.Handle} takes part in, so it's outside its boundary.", true, new { channel = asked });
         var posts = c.Query<PostRow>(Q.PostSelect + " WHERE p.channel_id=@channelId AND p.thread_id IS NULL AND p.kind='text' ORDER BY p.id DESC LIMIT @limit", new { channelId, limit }).Reverse().ToList();
         var project = ch.ProjectId is { } pid ? Projects.Get(c, pid)?.Name : null;
-        sb.Line($"#{ch.Name}{(project is null ? "" : $" ({project})")}, the last {posts.Count} messages, oldest first:");
+        sb.Line($"#{ch.Name}{(project is null ? "" : $" ({project})")}, the last {posts.Count} messages, oldest first. {MentionHow}");
         var reactions = Reactions.Of(c, posts.Select(p => p.Id));
         foreach (var p in posts)
         {
@@ -354,7 +365,7 @@ public sealed class Mcp
         if (at.Count == 0) return ($"None of those posts are in thread {threadId}.", true, new { threadId, missing });
         var shown = at.SelectMany(i => new[] { i - 1, i, i + 1 }).Where(i => i >= 0 && i < thread.Count).Distinct().Order().ToList();
         var sb = new StringBuilder();
-        sb.Line($"Thread {threadId} in #{ch.Name}: posts {string.Join(", ", at.Select(i => thread[i].Id))} and the posts beside them, oldest first. {CiteHow}");
+        sb.Line($"Thread {threadId} in #{ch.Name}: posts {string.Join(", ", at.Select(i => thread[i].Id))} and the posts beside them, oldest first. {CiteHow} {MentionHow}");
         for (var k = 0; k < shown.Count; k++)
         {
             if (k == 0 ? shown[0] > 0 : shown[k] > shown[k - 1] + 1) sb.Line("…");
@@ -404,6 +415,7 @@ public sealed class Mcp
         if (documents.Count > 0) { sb.Line("Documents:"); foreach (var d in documents) sb.Line($"- {Clean((string?)d!["title"])} ({Found(d)}, thread {d["threadId"]} in #{d["channelName"]}{Archived(d)}): {Clean((string?)d["snippet"])}"); }
         if (threads.Count > 0) { sb.Line("Threads:"); foreach (var t in threads) sb.Line($"- thread {t!["rootId"]} in #{t["channelName"]}{Archived(t)}: {Clean((string?)t["title"])}{(t["match"] is JsonObject mm ? $" … post {mm["postId"]}: " + Clean((string?)mm["snippet"]) : "")}"); }
         if (messages.Count > 0) { sb.Line("Messages:"); foreach (var m in messages) sb.Line($"- #{m!["channelName"]}{(m["threadId"] is JsonValue tv ? $" (thread {tv}, post {m["postId"]})" : $" (post {m["postId"]})")}: {Clean((string?)m["snippet"])}"); }
+        sb.Line(MentionHow);
         var channels = outcomes.Concat(documents).Concat(threads).Concat(messages).Select(x => (string?)x!["channelName"]).Distinct().ToArray();
         return (sb.ToString().TrimEnd(), false, new { query, found, channels });
 

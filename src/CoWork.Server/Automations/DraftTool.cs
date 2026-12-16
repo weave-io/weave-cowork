@@ -101,7 +101,7 @@ public static class DraftTool
             if (!string.IsNullOrEmpty(whoAnswers))
             {
                 var named = c.ExecuteScalar<long?>("SELECT id FROM members WHERE kind='person' AND removed=0 AND lower(handle)=lower(@whoAnswers)", new { whoAnswers });
-                if (named is null) return No($"There's nobody called @{whoAnswers} here.");
+                if (named is null) return No($"There's no person with the handle {whoAnswers} here.");
                 forPerson = named.Value;
             }
             if (forPerson == 0) return No("Say who answers its asks and approvals (whoAnswers, as @handle): this turn isn't for anyone.");

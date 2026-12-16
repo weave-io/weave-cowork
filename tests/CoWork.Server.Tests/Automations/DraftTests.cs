@@ -33,6 +33,21 @@ public class DraftTests
 
     static Task<(string Text, bool Error)> Draft(AutomationsWorld w, long thread, object args) => McpCall.Tool(w.App, w.Fixer.Token, "cowork_draft_automation", args, thread);
 
+    /// <summary>Who answers is a person; naming an agent is refused, and the refusal doesn't write it as @handle, which an answer that copied it
+    /// would turn into a mention giving that agent work.</summary>
+    [Fact]
+    public async Task Draft_WithAnAgentToAnswerIt_IsRefusedWithoutWritingTheAgentAsAMention()
+    {
+        var (w, thread) = await RosaAsksFixerForADigest();
+        await using var _ = w;
+
+        var (refused, error) = await Draft(w, thread, new { name = "Friday digest", whoAnswers = "@fixer",
+            when = new { kind = "schedule", days = new[] { "fri" }, at = "16:00", channel = "#checkout-app" },
+            steps = new object[] { new { kind = "giveWork", agent = "fixer", instruction = "Write up the week in Checkout app." } } });
+
+        Assert.Equal(("There's no person with the handle fixer here.", true), (refused, error));
+    }
+
     [Fact]
     public async Task Draft_RecordsAutomationDrafted_AsADraftThatDoesNothing()
     {
