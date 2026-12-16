@@ -498,6 +498,8 @@ public static class MemoryApi
         {
             layer, ownerId, name, group = layer == MemoryRules.Channel && !name.StartsWith('#'), count = kept.Count, cap = MemoryRules.Cap(layer), tokens = kept.Sum(m => MemoryRules.Tokens(StartsWith.Line(m.Memory))),
             canAdd = CanAdd(c, layer, ownerId, me), canChange = CanChange(c, layer, ownerId, me), canKeep = CanKeep(c, layer, ownerId, me),
+            // a project's knob for its agents' memories: now, suggest or off, so the page says how they're kept
+            saves = layer == MemoryRules.Project ? MemoryPolicy.ForProject(c, ownerId).Saves : null,
         };
     }
 

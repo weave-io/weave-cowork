@@ -122,7 +122,7 @@ const openThread = (m: MemoryItem) => { if (m.threadId != null && m.channelId !=
           <div class="mb-3 flex flex-wrap items-start gap-3">
             <div class="grid min-w-0 flex-1 gap-1">
               <h3 class="m-0 text-[15px] font-semibold" data-testid="memory-layer-title">{{ layerTitle(summary.layer, summary.name) }}</h3>
-              <p class="m-0 max-w-[62ch] text-[13px] text-muted">{{ layerAbout(summary.layer, summary.name) }}</p>
+              <p class="m-0 max-w-[62ch] text-[13px] text-muted">{{ layerAbout(summary.layer, summary.name, summary.saves) }}</p>
               <span class="text-[12px] text-muted" data-testid="memory-count">{{ countLine(summary) }}</span>
             </div>
             <Button v-if="summary.canAdd && !adding" size="sm" variant="outline" class="gap-1" data-testid="memory-add" @click="adding = true"><Plus :size="14" aria-hidden="true" />Add a memory</Button>

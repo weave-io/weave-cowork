@@ -19,7 +19,7 @@ export interface MemoryItem {
   lifetime: number | null; daysLeft: number | null; relearned: number; uses: number; state?: 'kept' | 'suggested' | 'forgotten' | 'replaced'
 }
 /** A layer as the page lists it. A channel's is named by the channel ("#payments-incident") or, for a group message (group), by its people. */
-export interface LayerSummary { layer: MemoryLayer; ownerId: number; name: string; group?: boolean; count: number; cap: number; tokens: number; canAdd: boolean; canChange: boolean; canKeep?: boolean }
+export interface LayerSummary { layer: MemoryLayer; ownerId: number; name: string; group?: boolean; count: number; cap: number; tokens: number; canAdd: boolean; canChange: boolean; canKeep?: boolean; saves?: 'now' | 'suggest' | 'off' | null }
 /** Where a memory may move, and if not, why: a channel's memory is offered its project, which it may move to only when everyone there may see the
  * channel; yours, the project it was learned in and Lumen Labs'; a project's, Lumen Labs'. Into Lumen Labs', anyone but an admin suggests (suggest). */
 export interface MemoryMove { layer: MemoryLayer; ownerId: number; name: string; allowed: boolean; why: string | null; suggest?: boolean }
@@ -116,14 +116,14 @@ export const movedLine = (to: Pick<MemoryMove, 'name' | 'suggest' | 'layer'>) =>
 export const goneForGood = (layer: MemoryLayer) => layer === 'person' || layer === 'channel'
 
 /** What the page says a layer is for. */
-export function layerAbout(layer: MemoryLayer, name: string): string {
+export function layerAbout(layer: MemoryLayer, name: string, saves?: 'now' | 'suggest' | 'off' | null): string {
   if (layer === 'server') return 'Every agent in every project starts with these. Only admins add or change them; agents and people suggest.'
   if (layer === 'person') return 'How you like to be worked with. Only you see it: not admins, not leads, not the agents\' owners, and nobody else can tell whether it has anything in it. Deleted if you leave.'
   if (layer === 'channel') return name.startsWith('#')
     ? `What agents learned in ${name}, a channel not everyone in its project may see. Only its people see this, and agents start with it only in its threads. Forgetting one deletes it.`
     : `What agents learned in your group message with ${name}. Only its people see this, and agents start with it only there, never in a project. Forgetting one deletes it.`
   return layer === 'project'
-    ? `Every agent in ${name} starts with these. Anyone in the project can edit or forget one. Agents save straight away, with Undo.`
+    ? `Every agent in ${name} starts with these. Anyone in the project can edit or forget one. ${saves === 'suggest' ? 'Agents\' memories wait for a lead to keep them.' : saves === 'off' ? 'Its leads turned agents\' memories off.' : 'Agents save straight away, with Undo.'}`
     : `Only what whoever answers for ${name} told it: its craft and where it runs. What ${name} learns goes to the project where it learned it, so nothing it learns in one project reaches another.`
 }
 

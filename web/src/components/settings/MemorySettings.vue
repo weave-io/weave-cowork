@@ -95,7 +95,7 @@ const agentWho = computed(() => `${agent.value?.team ? 'Admins, as it is a team 
             <button v-for="o in LIFETIMES" :key="o.v" type="button" :aria-pressed="server.lifetime === o.v" :disabled="!server.canChange || busy" :data-v="o.v" @click="setServer({ lifetime: o.v })">{{ o.l }}</button>
           </div>
         </div>
-        <div class="knob fixed"><Lock :size="13" aria-hidden="true" /><span>People's own memories and direct messages: admins can't read, count or export them. Turning "People" off forgets them all.</span></div>
+        <div class="knob always"><Lock :size="13" aria-hidden="true" /><span>People's own memories and direct messages: admins can't read, count or export them. Turning "People" off forgets them all.</span></div>
       </section>
 
       <section class="box" data-testid="memory-knobs-project" :data-can-change="project?.canChange">
@@ -175,7 +175,7 @@ const agentWho = computed(() => `${agent.value?.team ? 'Admins, as it is a team 
 .seg button:not([aria-pressed='true']):not(:disabled):hover { color: var(--text); }
 .seg button:disabled { cursor: default; }
 .seg button:disabled:not([aria-pressed='true']) { opacity: 0.6; }
-.fixed { display: flex; grid-template-columns: none; gap: 6px; align-items: flex-start; font-size: 12.5px; color: var(--muted); }
+.always { display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; color: var(--muted); }
 .pick { min-width: 0; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius-btn); background: transparent; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; padding: 1px 6px; }
 .link { justify-self: start; border: 0; padding: 0; background: transparent; color: var(--accent-text); font-size: 12.5px; cursor: pointer; }
 .link:hover { text-decoration: underline; }

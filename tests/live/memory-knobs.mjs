@@ -116,7 +116,7 @@ try {
 
   // 2. the budget, and cowork_recall
   for (let n = 1; n <= 12; n++)
-    await api(r, 'POST', '/memory', { layer: 'project', ownerId: projects['checkout-app'], text: `Lesson ${n}: ` + `refund step ${n} checks the ledger before it posts. `.repeat(7).trim() })
+    await api(a, 'POST', '/memory', { layer: 'project', ownerId: projects['checkout-app'], text: `Lesson ${n}: ` + `refund step ${n} checks the ledger before it posts. `.repeat(7).trim() })
   await a.goto(`${BASE}/settings/memory`); await a.waitForSelector('[data-testid=memory-knobs-server][data-can-change=true]')
   await a.click('[data-testid=memory-knobs-server] [data-knob=budget] [data-v="1000"]')
   await until('the budget', () => sql('select budget from memory_server_settings')[0]?.budget === 1000)

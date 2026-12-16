@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { budgetPercent, byLayer, cardLine, channelCardNote, countLine, goneForGood, lastUsedLine, layerTitle, forgetsWhat, lifeBars, lifeLine, memoryTabs, runnerToUpdateLine, movedLine, moveLabel, offTheRecordLine, tokensLine, yourCardLine, type LayerSummary } from './memory'
+import { budgetPercent, byLayer, cardLine, channelCardNote, countLine, goneForGood, lastUsedLine, layerTitle, forgetsWhat, layerAbout, lifeBars, lifeLine, memoryTabs, runnerToUpdateLine, movedLine, moveLabel, offTheRecordLine, tokensLine, yourCardLine, type LayerSummary } from './memory'
 
 describe('memory', () => {
+  it("says a project's agents' memories wait for a lead when its leads chose suggestions", () => {
+    expect(layerAbout('project', 'Payments API', 'suggest')).toContain("Agents' memories wait for a lead to keep them.")
+  })
+
   it('asks before turning memory off, since it forgets everything', () => {
     expect(forgetsWhat({ mode: 'on', layersOff: [] }, { mode: 'off', layersOff: [] }, 'Lumen Labs')).toContain('Every memory in every layer is forgotten')
   })
