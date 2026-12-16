@@ -81,7 +81,7 @@ public sealed class Mcp
                     ["protocolVersion"] = (string?)m["params"]?["protocolVersion"] ?? Protocol,
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
                     ["serverInfo"] = new JsonObject { ["name"] = "cowork", ["version"] = "0.7" },
-                    ["instructions"] = Instructions,
+                    ["instructions"] = InASideConversation(who) ? Instructions + " " + DraftReplies.Instructions : Instructions,
                 })!;
             case "ping": return (JsonObject)Result(new JsonObject())!;
             case "tools/list": return (JsonObject)Result(new JsonObject { ["tools"] = Tools(InASideConversation(who)) })!;

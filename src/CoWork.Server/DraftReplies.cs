@@ -16,6 +16,14 @@ public static class DraftReplies
     public const string Tool = "cowork_draft_reply";
     public const int MostChars = 8000;
 
+    /// <summary>What a side conversation's harness is told up front, after CoWork's instructions. OpenCode 2.4.1 lists only the instructions to
+    /// the model before it looks a tool up (code mode): in the live check (16 December 2026) researcher, asked for a reply, wrote it in its answer
+    /// until the instructions named the tool.</summary>
+    public const string Instructions =
+        "This thread is a side conversation: a private conversation with one person about another thread, which nobody there sees. You never post in " +
+        "that thread. When they ask for a reply, a message or an answer to send there, write it with cowork_draft_reply({ text }): it goes in their reply " +
+        "box there, and they send it as themselves. Don't paste the reply into your answer; say in a line what you drafted.";
+
     public static JsonObject Definition() => new()
     {
         ["name"] = Tool,
@@ -66,7 +74,7 @@ public static class DraftReplies
 
     /// <summary>A person's drafts for a thread: those for their reply box in it, or those drafted in it when it's their side conversation, oldest
     /// first. Each says the post its card sits under (the agent's last reply in the turn it was drafted in; none yet: after everything) and
-    /// where it would go: the thread's title and channel, and whether they can still reply there (they see it, and it isn't archived). A thread
+    /// where it would go: the thread's title (as its header says it) and channel, and whether they can still reply there (they see it, and it isn't archived). A thread
     /// they no longer see is named by nothing.</summary>
     public static List<object> Of(SqliteConnection c, long person, long thread)
     {
@@ -78,8 +86,7 @@ public static class DraftReplies
         {
             var root = Q.Post(c, t);
             if (root is not { ThreadId: null } || !Access.CanSee(c, root.ChannelId, person)) return (Sees: false, ChannelId: (long?)null, Channel: (string?)null, Title: (string?)null, Archived: false);
-            var title = c.ExecuteScalar<string?>("SELECT title FROM threads WHERE root_id=@t", new { t });
-            return (true, root.ChannelId, Q.Channel(c, root.ChannelId)?.Name, string.IsNullOrWhiteSpace(title) ? Opening(root.Body) : title, ThreadCommands.IsArchived(new ReadContext(c), t));
+            return (true, root.ChannelId, Q.Channel(c, root.ChannelId)?.Name, ThreadList.TitleFor(c, t) ?? ThreadList.AutoTitle(root.Body), ThreadCommands.IsArchived(new ReadContext(c), t));
         });
         return rows.Select(d =>
         {
@@ -90,13 +97,6 @@ public static class DraftReplies
                 channelId = w.ChannelId, channel = w.Channel, threadTitle = w.Title, canReply = w.Sees && !w.Archived,
             };
         }).ToList();
-    }
-
-    /// <summary>A thread with no title is named by how its opening post starts.</summary>
-    static string Opening(string body)
-    {
-        var one = string.Join(' ', body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return one.Length > 60 ? one[..59].TrimEnd() + "…" : one;
     }
 
     /// <summary>Whoever a draft is for hears that their drafts changed (draft-reply on /hubs/app), and nobody else.</summary>

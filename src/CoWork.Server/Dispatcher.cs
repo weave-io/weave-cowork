@@ -85,7 +85,7 @@ public sealed class Dispatcher
     public static string Wrap(string handle, string name, bool owner, string channel, long threadId, string text, Quote? quote = null, About? about = null) =>
         $"<cowork-message from=\"@{Esc(handle)}\" name=\"{Esc(name)}\" owner=\"{(owner ? "true" : "false")}\" channel=\"#{Esc(channel)}\" thread=\"{threadId}\"" +
         (about is null ? "" : $" about-thread=\"{about.ThreadId}\"" + (about.PostId is { } aboutPost ? $" about-post=\"{aboutPost}\"" : "") +
-            $" about=\"a private conversation about a thread in #{Esc(about.Channel)}, which nobody there sees; read it with cowork_read_channel({{ threadId: {about.ThreadId} }}) when you need to; you never post there from here, but you can write them a reply to send there themselves with cowork_draft_reply\"") +
+            $" about=\"a private conversation about a thread in #{Esc(about.Channel)}, which nobody there sees; read it with cowork_read_channel({{ threadId: {about.ThreadId} }}) when you need to; you never post there from here: when they ask for a reply to send there, write it with cowork_draft_reply\"") +
         (quote switch
         {
             null => "",

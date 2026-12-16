@@ -125,6 +125,18 @@ public class DraftReplyTests
     }
 
     [Fact]
+    public async Task Drafts_NameTheThreadByItsTitle()
+    {
+        await using var s = await SideConversation.AlexTalksToReviewer();
+        await s.W.Rosa.Post(s.W.Channel, "Order 4471 paid 47.83 and got 47.84 back.", s.Thread);
+        (await s.W.Rosa.Http.PutAsJsonAsync($"/api/threads/{s.Thread}/title", new { title = "Refunds round VAT differently from the cart" })).EnsureSuccessStatusCode();
+
+        await s.DraftReply(Draft);
+
+        Assert.Equal("Refunds round VAT differently from the cart", (await s.DraftsFor(s.W.Alex, s.Side)).Single().GetProperty("threadTitle").GetString());
+    }
+
+    [Fact]
     public async Task Drafts_ForAThreadThePersonNoLongerSees_SayTheyCantReplyAndNameNothing()
     {
         long leads = 0;
@@ -201,6 +213,28 @@ public class DraftReplyTests
         var (_, body) = await McpCall.Send(w.App, w.Reviewer.Token, "tools/list", thread: thread);
 
         Assert.DoesNotContain("cowork_draft_reply", body!["result"]!["tools"]!.AsArray().Select(t => (string?)t!["name"]));
+    }
+
+    [Fact]
+    public async Task Initialize_InASideConversation_InstructionsSayARequestedReplyIsADraft()
+    {
+        await using var s = await SideConversation.AlexTalksToReviewer();
+
+        var (_, body) = await McpCall.Send(s.W.App, s.W.Reviewer.Token, "initialize", new { protocolVersion = "2025-06-18" }, s.Side);
+
+        Assert.Contains("write it with cowork_draft_reply({ text })", (string?)body!["result"]!["instructions"]);
+    }
+
+    [Fact]
+    public async Task Initialize_InAnOrdinaryThread_InstructionsLeaveDraftReplyOut()
+    {
+        await using var w = await PersonalAgentWorld.ReviewerInCheckoutApp();
+        var thread = (await w.Alex.Post(w.Channel, "@reviewer why do refunds come out a cent off?")).GetProperty("id").GetInt64();
+        await w.Reviewer.NextDelivery();
+
+        var (_, body) = await McpCall.Send(w.App, w.Reviewer.Token, "initialize", new { protocolVersion = "2025-06-18" }, thread);
+
+        Assert.DoesNotContain("cowork_draft_reply", (string?)body!["result"]!["instructions"]);
     }
 
     [Fact]

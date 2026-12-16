@@ -132,6 +132,9 @@ model {
       remindTool = part 'cowork_remind' {
         description "RemindTool.cs: in a turn, sets a reminder for whoever gave the agent the work (the turn's behalf) and nobody else; ReminderSet in that person's stream, set by the agent"
       }
+      draftReplyTool = part 'cowork_draft_reply' {
+        description 'DraftReplies.cs: { text }, offered only in a side conversation (tools/list), in a turn: sends Draft reply for its person and the thread it’s about; anywhere else it says it can’t'
+      }
       rememberTool = part 'cowork_remember, cowork_forget' {
         description 'MemoryTools.cs: in a turn, keeps a lesson where it was learned (with how it knows, and replaces), or forgets one of this project’s'
       }
@@ -200,6 +203,8 @@ model {
   cowork.tools.openTurn -> cowork.tools.resolve 'in a turn'
   cowork.tools.openTurn -> cowork.tools.remindTool 'in a turn'
   cowork.tools.remindTool -> cowork.events 'ReminderSet, set by the agent, in person-{id}'
+  cowork.tools.openTurn -> cowork.tools.draftReplyTool 'in a side conversation’s turn'
+  cowork.tools.draftReplyTool -> cowork.conversation.sideConversations.draftReply 'Draft reply, for its person'
   cowork.tools.openTurn -> cowork.tools.showTool 'in a turn'
   cowork.tools.openTurn -> cowork.tools.canvasOpenTool 'in a turn'
   cowork.tools.openTurn -> cowork.tools.canvasWriteTool 'in a turn'
