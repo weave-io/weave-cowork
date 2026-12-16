@@ -68,7 +68,7 @@ model {
         }
         replyBox = part 'Draft replies' {
           #projection
-          description "DraftReplyProjection (reply_drafts, 060_reply_drafts.sql): a person's draft replies by thread and side conversation, every one kept, newest last. The side conversation shows each as a card under the agent's reply in its turn (\"Put it in my reply box\", Copy); putting it in fills the thread's reply box (\"Drafted with researcher. It posts as you.\"), replacing only an empty box or the draft put there last, untouched. Sending is an ordinary post by the person, with no drafted-by mark. Only that person reads it"
+          description "DraftReplyProjection (reply_drafts, 061_reply_drafts.sql): a person's draft replies by thread and side conversation, every one kept, newest last. The side conversation shows each as a card under the agent's reply in its turn (\"Put it in my reply box\", Copy); putting it in fills the thread's reply box (\"Drafted with researcher. It posts as you.\"), replacing only an empty box or the draft put there last, untouched. Sending is an ordinary post by the person, with no drafted-by mark. Only that person reads it"
         }
       }
 
