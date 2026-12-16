@@ -1,11 +1,13 @@
 import { get, post, put, del } from './api'
+import type { ThreadSummary } from './types'
 
-// Memory (Agents; memory, slices 1 and 2): what agents carry from one thread to the next, in layers: a project's memory (every agent in the
-// project starts with it), an agent's own (told by whoever answers for it), and yours (only you ever see it: what you told agents, and what
-// they learned in your direct messages). A memory was told by a person or learned by an agent; a learned one lasts some days of use, told ones
+// Memory (Agents; memory, slices 1 to 3): what agents carry from one thread to the next, in layers: a project's memory (every agent in the
+// project starts with it), a channel's own (what was learned in a private channel or a group message: only its people see it, only its threads
+// start with it), an agent's own (told by whoever answers for it), and yours (only you ever see it: what you told agents, and what they learned
+// in your direct messages). A thread off the record saves nothing new. A memory was told by a person or learned by an agent; a learned one lasts some days of use, told ones
 // until someone forgets them. Words: memory, told, learned; never "note".
 
-export type MemoryLayer = 'project' | 'agent' | 'person'
+export type MemoryLayer = 'project' | 'channel' | 'agent' | 'person'
 export type Learn = 'keep' | 'ask' | 'never'
 
 export interface MemoryItem {
@@ -15,7 +17,10 @@ export interface MemoryItem {
   threadId: number | null; channelId?: number | null; threadTitle: string | null
   lifetime: number | null; daysLeft: number | null; relearned: number; uses: number; state?: 'kept' | 'suggested' | 'forgotten' | 'replaced'
 }
-export interface LayerSummary { layer: MemoryLayer; ownerId: number; name: string; count: number; cap: number; tokens: number; canAdd: boolean; canChange: boolean }
+/** A layer as the page lists it. A channel's is named by the channel ("#payments-incident") or, for a group message (group), by its people. */
+export interface LayerSummary { layer: MemoryLayer; ownerId: number; name: string; group?: boolean; count: number; cap: number; tokens: number; canAdd: boolean; canChange: boolean }
+/** Where a memory may move, and if not, why: a channel's memory is offered its project, which it may move to only when everyone there may see the channel. */
+export interface MemoryMove { layer: MemoryLayer; ownerId: number; name: string; allowed: boolean; why: string | null }
 export interface LayerPage { summary: LayerSummary; memories: MemoryItem[] }
 /** What of your own memory an agent started with: only ever yours, and only shown to you. */
 export interface StartedWithYours { tokens: number; leftOut: number; forgottenSince: number; alone: boolean; memories: MemoryItem[] }
@@ -49,6 +54,8 @@ export const editMemory = (id: string, text: string) => put(`/memory/${id}`, { t
 export const forgetMemory = (id: string) => del(`/memory/${id}`)
 export const undoMemory = (id: string) => post(`/memory/${id}/undo`)
 export const restoreMemory = (id: string) => post(`/memory/${id}/restore`)
+export const loadMoves = (id: string) => get<{ moves: MemoryMove[] }>(`/memory/${id}/moves`)
+export const moveMemory = (id: string, layer: MemoryLayer, ownerId: number) => post(`/memory/${id}/move`, { layer, ownerId })
 export const loadYours = (me: number) => get<YoursPage>(`/memory/person/${me}`)
 export const loadYourCards = (threadId: number) => get<{ cards: YourCard[] }>(`/threads/${threadId}/memory/yours`)
 export const keepMemory = (id: string) => post(`/memory/${id}/keep`)
@@ -77,12 +84,22 @@ export function yourCardLine(agent: string, c: Pick<YourCard, 'kind' | 'state'>)
 
 export const MAX_LENGTH = 400
 
-/** A layer's heading: "Checkout app's memory", "fixer's own memory". */
-export const layerTitle = (layer: MemoryLayer, name: string) => layer === 'person' ? 'Your memory' : layer === 'project' ? `${name}'s memory` : `${name}'s own memory`
+/** A layer's heading: "Checkout app's memory", "#payments-incident's memory", "Group message's memory", "fixer's own memory". */
+export function layerTitle(layer: MemoryLayer, name: string): string {
+  if (layer === 'person') return 'Your memory'
+  if (layer === 'channel') return name.startsWith('#') ? `${name}'s memory` : 'Group message’s memory'
+  return layer === 'project' ? `${name}'s memory` : `${name}'s own memory`
+}
+
+/** Whether a layer's forgotten memories are gone for good (their text deleted): yours, and a channel's. */
+export const goneForGood = (layer: MemoryLayer) => layer === 'person' || layer === 'channel'
 
 /** What the page says a layer is for. */
 export function layerAbout(layer: MemoryLayer, name: string): string {
   if (layer === 'person') return 'How you like to be worked with. Only you see it: not admins, not leads, not the agents\' owners, and nobody else can tell whether it has anything in it. Deleted if you leave.'
+  if (layer === 'channel') return name.startsWith('#')
+    ? `What agents learned in ${name}, a channel not everyone in its project may see. Only its people see this, and agents start with it only in its threads. Forgetting one deletes it.`
+    : `What agents learned in your group message with ${name}. Only its people see this, and agents start with it only there, never in a project. Forgetting one deletes it.`
   return layer === 'project'
     ? `Every agent in ${name} starts with these. Anyone in the project can edit or forget one. Agents save straight away, with Undo.`
     : `Only what whoever answers for ${name} told it: its craft and where it runs. What ${name} learns goes to the project where it learned it, so nothing it learns in one project reaches another.`
@@ -128,16 +145,33 @@ export function byLayer<T extends { layerName: string | null }>(memories: T[]): 
 export const savedLine = (name: string | null | undefined, at: number) =>
   `${name ?? 'someone'} · ${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`
 
-/** The card's first line: "fixer remembered for Checkout app", or "fixer remembered what Sam said for Checkout app". */
-export function cardLine(agent: string, m: Pick<MemoryCardMeta, 'kind' | 'ownerName'>, toldBy: string | null): string {
-  const where = m.ownerName ?? 'the project'
+/** The card's first line: "fixer remembered for Checkout app", "fixer remembered for #payments-incident", "fixer remembered for this group
+ * message", or "fixer remembered what Sam said for Checkout app". */
+export function cardLine(agent: string, m: Pick<MemoryCardMeta, 'kind' | 'ownerName'> & { layer?: MemoryLayer }, toldBy: string | null): string {
+  const where = m.layer === 'channel' && !m.ownerName?.startsWith('#') ? 'this group message' : m.ownerName ?? 'the project'
   return m.kind === 'told' ? `${agent} remembered what ${toldBy ?? 'someone'} said for ${where}` : `${agent} remembered for ${where}`
 }
 
-/** The tabs of the memory page: projects by name, then one for agents (when there are any to see). */
+/** The tabs of the memory page: yours, projects by name, each private channel or group message you're in that has memories, then one for
+ * agents (when there are any to see). */
 export function memoryTabs(layers: LayerSummary[]): { key: string; label: string; count: number }[] {
   const yours = layers.filter(l => l.layer === 'person').map(l => ({ key: 'yours', label: 'Yours', count: l.count }))
   const projects = layers.filter(l => l.layer === 'project').map(l => ({ key: `project-${l.ownerId}`, label: l.name, count: l.count }))
+  const channels = layers.filter(l => l.layer === 'channel').map(l => ({ key: `channel-${l.ownerId}`, label: l.name, count: l.count }))
   const agents = layers.filter(l => l.layer === 'agent')
-  return [...yours, ...projects, ...(agents.length ? [{ key: 'agents', label: 'Agents', count: agents.reduce((n, a) => n + a.count, 0) }] : [])]
+  return [...yours, ...projects, ...channels, ...(agents.length ? [{ key: 'agents', label: 'Agents', count: agents.reduce((n, a) => n + a.count, 0) }] : [])]
+}
+
+/** What a channel's card says under the memory: why it was kept there and not in the project. */
+export const channelCardNote = (ownerName: string | null) => ownerName?.startsWith('#')
+  ? `Kept for ${ownerName} only: not everyone in its project may see it, so agents start with this only in its threads.`
+  : 'Kept for this group message only: agents start with it only here, never in a project.'
+
+/** Off the record (memory, slice 3): memory off for a thread, or back on. The thread's summary comes back, and every browser hears it changed. */
+export const setOffTheRecord = (threadId: number, off: boolean) => put<ThreadSummary>(`/threads/${threadId}/off-the-record`, { off })
+
+/** The banner at the top of a thread off the record: "Sam turned memory off for this thread: …" ("You turned …" for them). */
+export function offTheRecordLine(byName: string | null, byYou: boolean): string {
+  const who = byYou ? 'You' : (byName ?? 'Someone')
+  return `${who} turned memory off for this thread: agents start with what they know, and nothing new is saved from here.`
 }

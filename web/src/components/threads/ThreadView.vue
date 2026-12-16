@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Menu, Layers, ChevronRight, Brain } from 'lucide-vue-next'
+import { Menu, Layers, ChevronRight, Brain, Ghost } from 'lucide-vue-next'
 import { store } from '../../store'
 import { send as sendMessage } from '../../sending'
 import { isPhone, navOpen } from '../../layout'
@@ -107,6 +107,7 @@ function showAll() {
           </button>
           <ThreadTitle ref="titleRef" :thread="t" />
           <span v-if="t.summary?.archived" class="status-pill archived shrink-0" data-testid="thread-archived-pill">archived</span>
+          <span v-if="t.summary?.offTheRecord" class="flex shrink-0 items-center gap-1 rounded-full bg-text/8 px-2 py-px text-[12px] text-muted" title="Off the record: nothing new is saved to memory from this thread" data-testid="thread-off-the-record-pill"><Ghost :size="12" aria-hidden="true" /><span class="max-sm:hidden">off the record</span></span>
           <AccessChip :agents="t.agents" />
           <button v-if="shown.length" type="button" class="flex shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-accent-dim px-2 py-px text-[12px] font-medium text-accent-text hover:brightness-110" title="Canvases in this thread" data-testid="thread-canvases" @click="showAll">
             <Layers :size="12" aria-hidden="true" />{{ shown.length }}<span class="max-sm:hidden">&nbsp;{{ shown.length === 1 ? 'canvas' : 'canvases' }}</span></button>
