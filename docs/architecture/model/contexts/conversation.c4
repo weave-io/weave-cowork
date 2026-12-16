@@ -30,7 +30,7 @@ model {
           description 'Wrap(): <cowork-message from=… >, with the artifact or canvas for a reply written under the canvas; when a prompt is sent; TurnStarted keeps it'
         }
         aboutWrap = part 'What it’s about' {
-          description 'Wrap() on <cowork-message> for a side conversation’s message: about-thread and about-post from its MessagePosted.about (Delivery.AboutOf, from the post’s meta), and a line saying to read it with cowork_read_channel. No thread text goes in (rule 3)'
+          description 'Wrap() on <cowork-message> for every message in a side conversation: about-thread and about-post from its first message’s MessagePosted.about (Delivery.AboutOf, from posts.meta), and, once its agent has read the thread, new-replies: how many came after what it read (lastRead), with a line saying to read only those with cowork_read_channel({ threadId, after }). No thread text goes in (rule 3)'
         }
         route = part 'Where it goes' {
           description "ConnectionFor(): a team agent's sandbox for that thread, else the agent's runner"
@@ -60,7 +60,11 @@ model {
         }
         sideList = part 'Side conversations by person and thread' {
           #projection
-          description "SideConversations.cs: the view behind the thread pane's tabs (\"researcher · only you\") and the Direct messages row's \"about …\" line, read from the thread projection: a direct message's thread whose first message has MessagePosted.about (posts.meta.about), started by the person asking, in a direct message they're in with one agent. Each says whether the agent is in the thread's channel (channel_audience) and whether it's a personal agent, for the banner. Only that person reads it"
+          description "SideConversations.cs: the view behind the thread pane's tabs (\"researcher · only you\") and the Direct messages row's \"about …\" line, read from the thread projection: a direct message's thread whose first message has MessagePosted.about (posts.meta.about), started by the person asking, in a direct message they're in with one agent. Each says whether the agent is in the thread's channel (channel_audience) and whether it's a personal agent, for the banner, and, from lastRead, how many replies its agent hasn't read (the Thread tab's \"3 new\") and each time it read (a line in the side conversation). Only that person reads it"
+        }
+        lastRead = part 'What each side conversation read' {
+          #projection
+          description "SideReadProjection (SideConversations.cs), inline, table side_reads: from ThreadReadByAgent {agentId, threadId, upTo, posts, first} in the side conversation's own stream (thread-{side}), never the read thread's, so nothing reaches its live updates. Recorded by cowork_read_channel when a read goes further than the last. The wrap counts new-replies from the latest; the tabs beside the thread read it"
         }
         draftReply = part 'Draft reply' {
           #command
@@ -293,7 +297,7 @@ model {
   }
   cowork.web.conversationScreens -[contract]-> cowork.conversation.sideConversations.sideList 'the tabs beside a thread' {
     technology 'HTTP GET /api/threads/{id}/side-conversations (yours only; 404 when you can’t see the thread); GET /api/side-conversations (the latest in each of your direct messages); the side conversation’s thread is GET /api/threads/{id}, live as any thread in a channel you hear'
-    description '[{threadId, channelId, agentId, postId, lastAt, agentInChannel, personal}]: a tab per side conversation (SideTabs.vue), its banner, the about card on its first message and the reply box’s about chip; [{channelId, threadId, aboutThreadId, aboutTitle, lastAt}]: the Direct messages row’s “about …” line. An agent’s answer cites posts as [post 221] (cowork_read_channel says how), which the web turns into chips that open that post in the Thread tab.'
+    description '[{threadId, channelId, agentId, postId, lastAt, agentInChannel, personal, newReplies, reads: [{at, agentId, posts, first}]}]: a tab per side conversation (SideTabs.vue), its banner, the about card on its first message and the reply box’s about chip; [{channelId, threadId, aboutThreadId, aboutTitle, lastAt}]: the Direct messages row’s “about …” line. An agent’s answer cites posts as [post 221] (cowork_read_channel says how), which the web turns into chips that open that post in the Thread tab.'
   }
   cowork.conversation.sideConversations.sideList -> cowork.conversation.threads.threadProjection 'MessagePosted.about on a direct message thread’s first message (posts.meta)'
   cowork.conversation.sideConversations.sideList -> cowork.identity.access.seesChannel 'the Direct messages line: only about a thread the person sees now'
@@ -310,6 +314,10 @@ model {
     technology 'HTTP GET /api/threads/{id}/drafts (yours only: for that thread, or drafted in it); draft-reply on /hubs/app to that person'
     description '[{id, agentId, threadId, sideThreadId, text, at, postId, channelId, channel, threadTitle, canReply}]: postId is the agent’s reply its card sits under; where it would go is named only while the person sees that thread. DraftReplyCard.vue; the reply box is Composer.vue. Sending it is POST /api/channels/{id}/posts as the person.'
   }
+  cowork.tools.readChannel -> cowork.events 'ThreadReadByAgent {agentId, threadId, upTo, posts, first}, in the side conversation’s thread stream'
+  cowork.events.inlineProjections -> cowork.conversation.sideConversations.lastRead 'ThreadReadByAgent'
+  cowork.conversation.dispatcher.aboutWrap -> cowork.conversation.sideConversations.lastRead 'new-replies: posts after upTo'
+  cowork.conversation.sideConversations.sideList -> cowork.conversation.sideConversations.lastRead 'newReplies and reads'
   cowork.conversation.posts.directMessages -> cowork.conversation.live.realtime 'who may hear changed'
   cowork.conversation.posts.channelsApi -> cowork.conversation.live.realtime 'who may hear changed'
   cowork.conversation.posts.threadsApi -> cowork.conversation.threads.threadList 'lists'

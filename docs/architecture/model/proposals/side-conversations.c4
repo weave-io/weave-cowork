@@ -1,9 +1,9 @@
 // Agreed with the user on 16 December 2026, with every recommendation, and the words "side conversation", "Talk privately"
 // and "draft reply" (ideas/side-conversations/README.md, mockups/cowork/side-conversations.html). Slice 1 (Talk privately and
 // the wrap's about-thread and about-post), slice 2 (Read on the person's behalf: cowork.c4, its tension in crossings.c4, the flow
-// readsBecauseYouCan in views.c4), slice 3 (the view behind the tabs beside the thread) and slice 5 (a draft reply: Draft reply, Draft
-// replies, cowork_draft_reply) are built and in the model (contexts/conversation.c4, cowork.c4); what's left here is slice 4, and the
-// flows. A diff changes
+// readsBecauseYouCan in views.c4), slice 3 (the view behind the tabs beside the thread), slice 4 (lastRead and new-replies, the flow
+// newSinceItRead in views.c4) and slice 5 (a draft reply: Draft reply, Draft replies, cowork_draft_reply) are built and in the model
+// (contexts/conversation.c4, cowork.c4); what's left here is the flows. A diff changes
 // nothing until it is applied: each slice of docs/build/side-conversations.md applies its own part, marked "Slice n" below, in
 // the pull request that builds it. Its board is docs/architecture/event-model/side-conversations.html.
 // Event names, routes and fields below are proposed. Stored names (MessagePosted, ChannelCreated, MemberAdded, TurnStarted)
@@ -25,20 +25,8 @@ diff sideConversations 'Side conversations: talk privately with an agent about a
     7 Nobody in the thread knows. As for any direct message, a personal agent's owner can read its threads.
   '''
 
+  // Everything the diff added is built (slices 1 to 5); only the flows below are left.
   add {
-    extend cowork.conversation.sideConversations {
-      // Slice 4: new since it last read
-      lastRead = part 'What each side conversation read' {
-        #proposed #projection
-        description "view: from ThreadReadByAgent, the last post of the thread it's about that each side conversation's task has read; the wrap counts new-replies from it, and the Thread tab shows \"3 new\" while the person is in the side conversation"
-      }
-    }
-
-
-    // Slice 4
-    cowork.tools.readChannel -> cowork.events 'ThreadReadByAgent {task, thread, upTo}, in the side conversation’s thread stream'
-    cowork.events.inlineProjections -> cowork.conversation.sideConversations.lastRead 'ThreadReadByAgent'
-    cowork.conversation.dispatcher.aboutWrap -> cowork.conversation.sideConversations.lastRead 'new-replies: posts after upTo'
   }
 
   views {
@@ -68,22 +56,6 @@ diff sideConversations 'Side conversations: talk privately with an agent about a
       cowork.web.conversationScreens -> cowork.conversation.sideConversations.sideList 'GET /api/threads/212/side-conversations: researcher · only you'
       cowork.web.conversationScreens -> cowork.conversation.posts.postsApi 'the side conversation’s posts, from the direct message'
       person -> cowork.web.conversationScreens 'Alex clicks a cite: Sam’s reply, post 221, in the Thread tab'
-    }
-
-    // Slice 4
-    dynamic view newSinceItRead {
-      title 'Three replies later, researcher reads only what’s new (proposed)'
-      description 'researcher read thread 212 up to post 223; three replies follow; Alex’s follow-up is wrapped with new-replies="3".'
-      cowork.tools.readChannel -> cowork.events 'ThreadReadByAgent: task-340-researcher, thread 212, up to 223'
-      cowork.events.inlineProjections -> cowork.conversation.sideConversations.lastRead 'side conversation 340: up to 223'
-      person -> cowork.web.conversationScreens 'Alex, in the side conversation: did anyone check old orders?'
-      cowork.web.conversationScreens -> cowork.conversation.posts.postsApi 'a reply in thread 340'
-      cowork.conversation.posts.postsApi -> cowork.conversation.dispatcher.onPost 'Post()'
-      cowork.conversation.dispatcher.onPost -> cowork.conversation.mentionPolicy 'a person’s reply in a thread with a task'
-      cowork.conversation.mentionPolicy -> cowork.agents.tasks.takeReply 'Take reply: researcher'
-      cowork.runners.delivery.sendPrompt -> cowork.conversation.dispatcher.aboutWrap 'about-thread="212" new-replies="3"'
-      cowork.conversation.dispatcher.aboutWrap -> cowork.conversation.sideConversations.lastRead 'posts in 212 after 223: 3'
-      harness -> cowork.tools.readChannel 'reads thread 212 from 224'
     }
 
     // Slice 5
