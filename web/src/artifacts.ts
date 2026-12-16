@@ -18,7 +18,7 @@ export interface Artifact {
   /** a canvas package that draws this file type (its fileTypes), on in the artifact's project; its page's signed address */
   viewer?: { kind: string; label: string; frame: string | null } | null
 }
-export type ArtifactKind = 'html' | 'markdown' | 'image' | 'svg' | 'csv' | 'json' | 'pdf' | 'file'
+export type ArtifactKind = 'html' | 'markdown' | 'image' | 'svg' | 'csv' | 'json' | 'pdf' | 'word' | 'file'
 
 // An artifact's chip and words come from the viewer declared for its kind (@/canvas).
 /** A page's address with the app's light or dark in its fragment (brief 13). The fragment never reaches the server; the script CoWork adds to

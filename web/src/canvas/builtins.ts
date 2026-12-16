@@ -14,6 +14,7 @@ import DocumentViewer from '@/components/canvas/viewers/DocumentViewer.vue'
 import TableViewer from '@/components/canvas/viewers/TableViewer.vue'
 import DataViewer from '@/components/canvas/viewers/DataViewer.vue'
 import FileViewer from '@/components/canvas/viewers/FileViewer.vue'
+import WordViewer from '@/components/canvas/viewers/WordViewer.vue'
 
 declareViewer({ id: 'html', chip: 'html', words: 'page', icon: File, thumbnail: 'page', source: 'url', component: PageViewer })
 declareViewer({ id: 'markdown', chip: 'md', words: 'document', icon: FileText, thumbnail: 'icon', source: 'text', component: DocumentViewer })
@@ -22,6 +23,7 @@ declareViewer({ id: 'svg', chip: 'svg', words: 'image', icon: ImageIcon, thumbna
 declareViewer({ id: 'csv', chip: 'csv', words: 'table', icon: Table2, thumbnail: 'icon', source: 'text', component: TableViewer })
 declareViewer({ id: 'json', chip: 'json', words: 'data', icon: Braces, thumbnail: 'icon', source: 'text', component: DataViewer })
 declareViewer({ id: 'pdf', chip: 'pdf', words: 'PDF', icon: FileType, thumbnail: 'icon', source: 'url', component: PdfViewer })
+declareViewer({ id: 'word', chip: 'docx', words: 'Word document', icon: FileText, thumbnail: 'icon', source: 'url', component: WordViewer })
 declareViewer({ id: 'file', chip: 'file', words: 'file', icon: File, thumbnail: 'icon', source: 'none', component: FileViewer })
 
 declareCanvasKind(artifactKind)
