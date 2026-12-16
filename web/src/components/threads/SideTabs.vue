@@ -2,7 +2,7 @@
 import { computed, watch } from 'vue'
 import { Lock } from 'lucide-vue-next'
 import { memberById, store } from '../../store'
-import { loadBeside, showTab, side } from '../../sideConversations'
+import { loadBeside, newForTheThreadTab, showTab, side } from '../../sideConversations'
 import type { ThreadState } from '../../types'
 
 // The tabs beside a thread (side conversations, slice 3, mockups/cowork/side-conversations.html "Beside the thread"): "Thread", and one per side
@@ -27,11 +27,13 @@ const tabs = computed(() => [
   ...(side.pending ? [{ key: 'new' as const, agent: memberById(side.pending.agentId) }] : []),
 ])
 const mine = computed(() => side.threadId === props.thread.rootId)
+// slice 4: while a side conversation shows, the Thread tab says how many replies its agent hasn't read ("3 new")
+const agentShowing = computed(() => memberById(side.list.find(s => s.threadId === side.tab)?.agentId ?? 0))
 </script>
 <template>
   <div v-if="mine && tabs.length" class="thin-scrollbar flex shrink-0 gap-0.5 overflow-x-auto border-b border-border px-2.5" role="tablist" aria-label="The thread and your side conversations" data-testid="side-tabs">
     <button type="button" role="tab" class="tab" :aria-selected="side.tab === 'thread'" data-testid="thread-tab" @click="showTab('thread')">
-      Thread<!-- slice 4: "3 new" goes here, while a side conversation is showing -->
+      Thread<span v-if="newForTheThreadTab()" class="cnt" data-testid="thread-tab-new" :title="`${agentShowing?.handle ?? 'The agent'} hasn't read these yet`">{{ newForTheThreadTab() }} new</span>
     </button>
     <button v-for="t in tabs" :key="t.key" type="button" role="tab" class="tab priv" :aria-selected="side.tab === t.key"
       :data-testid="t.key === 'new' ? 'side-tab-new' : 'side-tab'" :data-agent="t.agent?.handle" :data-side="t.key" @click="showTab(t.key)">
@@ -47,4 +49,5 @@ const mine = computed(() => side.threadId === props.thread.rootId)
 .tab.priv[aria-selected="true"] { border-color: var(--private); }
 .tab.priv svg { color: var(--private); }
 .only { font-size: 11px; color: var(--muted); font-weight: 400; }
+.cnt { font-size: 11px; line-height: 16px; background: var(--accent); color: #fff; border-radius: 999px; padding: 0 6px; font-weight: 600; }
 </style>

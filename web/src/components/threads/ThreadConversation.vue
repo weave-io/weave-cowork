@@ -8,7 +8,8 @@ import YourMemoryCards from './YourMemoryCards.vue'
 import OutgoingPost from '../OutgoingPost.vue'
 import { outgoingIn } from '../../sending'
 import { archivedLine, poolWaits, shortDay } from '../../threads'
-import { Archive, Clock } from 'lucide-vue-next'
+import { Archive, BookOpen, Clock } from 'lucide-vue-next'
+import { linesAt, type TimedLine } from '../../sideConversations'
 import ToolRun from './ToolRun.vue'
 import { segments } from './turn'
 import DraftReplyCard from './DraftReplyCard.vue'
@@ -17,7 +18,8 @@ import { drafts, loadDrafts, placeCards } from '../../sideConversations'
 // A thread's conversation: the opening post, every reply, tool rows, asks, cards and the outcome. It follows the end while the reader is
 // there: whether they were is measured before the new rows grow it (a sandbox's card is tall).
 // plain: a side conversation's thread (slice 3), with no "N replies" line after its first message; #before goes above it (its banner)
-const props = defineProps<{ thread: ThreadState; wide?: boolean; plain?: boolean }>()
+// lines: quiet lines among the replies, each where its time falls (a side conversation's "researcher read 3 new replies since it last read")
+const props = defineProps<{ thread: ThreadState; wide?: boolean; plain?: boolean; lines?: TimedLine[] }>()
 const scroller = ref<HTMLElement | null>(null)
 defineExpose({ scroller })
 
@@ -53,6 +55,7 @@ const live = (i: number) => {
   const s = parts.value[i]
   return s.kind === 'tools' && (s.posts.some(p => p.meta?.status !== 'completed' && p.meta?.status !== 'failed') || (i === parts.value.length - 1 && busy(s.agentId)))
 }
+const placed = computed(() => linesAt(parts.value.map(s => (s.kind === 'post' ? s.post : s.posts[0]).createdAt), props.lines ?? []))
 const until = (i: number) => { const next = parts.value[i + 1]; return next ? (next.kind === 'post' ? next.post : next.posts[0]).createdAt : null }
 // an agent whose turn goes on with nothing running and nothing being written yet: a live line of its own says it's thinking
 const thinking = computed(() => {
@@ -68,6 +71,7 @@ const thinking = computed(() => {
       <PostItem :post="thread.root" in-thread />
       <div v-if="!plain" class="mx-2.5 my-2 flex items-center gap-2.5 text-xs text-muted"><span class="h-px flex-1 bg-border" />{{ replies() }} {{ replies() === 1 ? 'reply' : 'replies' }}<span class="h-px flex-1 bg-border" /></div>
       <template v-for="(seg, i) in parts" :key="seg.kind === 'tools' ? 'run' + seg.posts[0].id : seg.post.id">
+        <p v-for="l in placed[i]" :key="l.key" class="quiet-line" data-testid="read-line"><BookOpen :size="13" aria-hidden="true" /><span>{{ l.lead }} <b>{{ l.bold }}</b> {{ l.rest }}</span></p>
         <ToolRun v-if="seg.kind === 'tools'" :posts="seg.posts" :live="live(i)" :until="live(i) ? null : until(i) ?? seg.posts.at(-1)!.createdAt" />
         <template v-else>
           <PostItem :post="seg.post" in-thread />
@@ -76,6 +80,7 @@ const thinking = computed(() => {
         </template>
       </template>
       <DraftReplyCard v-for="d in cards.after" :key="d.id" :draft="d" />
+      <p v-for="l in placed[parts.length]" :key="l.key" class="quiet-line" data-testid="read-line"><BookOpen :size="13" aria-hidden="true" /><span>{{ l.lead }} <b>{{ l.bold }}</b> {{ l.rest }}</span></p>
       <div v-for="a in thinking" :key="'t' + a.id" class="my-0.5 ml-[54px] flex items-center gap-2 py-0.5 text-[13px] text-muted" data-testid="live-line">
         <span class="live-glyph" aria-hidden="true"><i /><i /><i /><i /></span>{{ thread.agents.length > 1 ? `${a.handle} is thinking` : 'Thinking' }}
       </div>
@@ -93,3 +98,8 @@ const thinking = computed(() => {
     </div>
   </div>
 </template>
+<style scoped>
+.quiet-line { display: flex; align-items: center; gap: 7px; margin: 2px 0; padding: 2px 10px 2px 54px; font-size: 12.5px; color: var(--muted); }
+.quiet-line b { color: var(--text); font-weight: 500; }
+.quiet-line svg { flex: none; }
+</style>

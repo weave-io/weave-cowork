@@ -4,7 +4,16 @@ import type { FeedState, ThreadState } from './types'
 
 /** One side conversation beside a thread, as GET /threads/{id}/side-conversations says it (side conversations, slice 3): its own thread in the
  * person's direct message with the agent, the post it was started from (none: the whole thread), when it last moved, and what its banner says. */
-export interface SideConversation { threadId: number; channelId: number; agentId: number; postId: number | null; lastAt: number; agentInChannel: boolean; personal: boolean }
+export interface SideConversation {
+  threadId: number; channelId: number; agentId: number; postId: number | null; lastAt: number; agentInChannel: boolean; personal: boolean
+  /** slice 4: how many replies of the thread the agent hasn't read; null until it first reads it */
+  newReplies: number | null
+  /** slice 4: each time the agent read the thread, for the lines in the side conversation */
+  reads: SideRead[]
+}
+
+/** One time a side conversation's agent read the thread it's about: when, how many posts it hadn't read before, and whether it was its first. */
+export interface SideRead { at: number; agentId: number; posts: number; first: boolean }
 
 /** A side conversation picked in Talk privately and not sent yet: its tab is open, and its first message is typed there. */
 export interface PendingSide { agentId: number; postId: number | null; projectId: number | null; label: string }
