@@ -1,7 +1,9 @@
-# syntax=docker/dockerfile:1
 # Weave CoWork server: bun builds the web app, dotnet publishes the server, a non-root user runs it.
 
-FROM docker.io/oven/bun:1 AS web
+# bun's own image (oven/bun on Docker Hub), through Google's anonymous pull-through mirror of Docker Hub: Docker Hub's sign-in
+# refused the shared CI runners on 16 Dec 2026, and nothing here needs it. The build also uses only what the Dockerfile
+# frontend built into BuildKit (and buildah) understands, so it names no external one (no "# syntax=" line).
+FROM mirror.gcr.io/oven/bun:1 AS web
 WORKDIR /src/web
 COPY web/package.json web/bun.lock* ./
 RUN bun install --frozen-lockfile || bun install
