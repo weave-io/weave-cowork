@@ -8,7 +8,6 @@ import { pickVersion } from '@/artifacts'
 import { renderDocument } from '@/render'
 import { handles } from '@/store'
 import { toast } from '@/toast'
-import type { NamedVersion } from '@/canvas/document-kind'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import RichEditor from './RichEditor.vue'
@@ -17,9 +16,11 @@ import Suggestions from './Suggestions.vue'
 import SourceBar from './SourceBar.vue'
 
 // The Document kind's body: the document everyone is writing (its shared state, held while this shows it), in the rich text or the code
-// editor, with agents' open suggestions over it; or one of its named versions, read-only. Under it: whether this person's changes have reached the server, and "Name a version"
+// editor, with agents' open suggestions over it; or an earlier version (named, or one its edits were grouped into), read-only. Under it: whether this person's changes have reached the server, and "Name a version"
 // (for an artifact's document, saving it as the artifact's next version).
-const props = defineProps<{ canvas: CanvasData; tab: string; threadId: number; named: NamedVersion | null }>()
+// `earlier`: an earlier version shown read-only, what it's called ("v2, “Ready for review”", "today 14:02–14:31, by Rosa and Sam") and its
+// number if someone named it; its text is the canvas's document.text
+const props = defineProps<{ canvas: CanvasData; tab: string; threadId: number; earlier: { words: string; named: number | null } | null }>()
 const doc = computed(() => props.canvas.document)
 const shared = shallowRef<SharedDocument | null>(null)
 const tick = ref(0)
@@ -34,14 +35,14 @@ function hold(id: number | null) {
   off = d.onChange(() => { tick.value++ })
   shared.value = d
 }
-watch(() => props.named ? null : props.canvas.id, hold, { immediate: true })
+watch(() => props.earlier ? null : props.canvas.id, hold, { immediate: true })
 onBeforeUnmount(() => hold(null))
 
 const ready = computed(() => { void tick.value; return !!shared.value?.ready })
 const saving = computed(() => { void tick.value; return (shared.value?.pending ?? 0) > 0 })
 const error = computed(() => { void tick.value; return shared.value?.error ?? null })
 const editable = computed(() => props.canvas.can.write && props.canvas.status === 'open')
-const html = computed(() => props.named && doc.value?.format !== 'code' ? renderDocument(doc.value?.text ?? '', null, handles.value) : '')
+const html = computed(() => props.earlier && doc.value?.format !== 'code' ? renderDocument(doc.value?.text ?? '', null, handles.value) : '')
 
 // ---- naming a version ----
 const naming = ref(false), name = ref(''), busy = ref(false)
@@ -61,10 +62,10 @@ async function nameIt() {
 }
 </script>
 <template>
-  <div class="flex h-full min-h-0 flex-col" data-testid="document" :data-format="doc?.format" :data-named="named?.number">
-    <template v-if="named">
+  <div class="flex h-full min-h-0 flex-col" data-testid="document" :data-format="doc?.format" :data-named="earlier?.named ?? undefined" :data-earlier="earlier ? '' : undefined">
+    <template v-if="earlier">
       <div class="mb-2 flex flex-wrap items-center gap-2 rounded-[8px] bg-accent-dim px-2.5 py-1.5 text-[12.5px]" data-testid="document-named">
-        You're looking at v{{ named.number }}, “{{ named.name }}”, read-only.
+        You're looking at {{ earlier.words }}, read-only.
         <Button variant="outline" size="sm" class="ml-auto h-7 px-2.5 text-[12.5px]" @click="pickVersion(canvas.id, null, 'document')">Back to now</Button>
       </div>
       <div class="thin-scrollbar min-h-0 flex-1 overflow-auto" data-doc-scroller>

@@ -2,6 +2,7 @@
 // in an artifact canvas. Both are declarations, so a kind or a viewer is added by declaring it, never by another branch in a switch. Built-in
 // ones are declared in ./builtins.ts; frame kinds from the server's declarations (GET /api/canvas-kinds) by ./frame-kind.ts. Pure of the
 // browser, so testable.
+import type { VersionEntry } from './history'
 import type { Component } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 
@@ -36,7 +37,8 @@ export interface CanvasView {
   by: string
   agent: string
   version: number
-  versions: { version: number; label: string }[]
+  /** the version picker's entries (./history): the canvas now, its named versions and the versions its changes were grouped into */
+  versions: VersionEntry[]
   body: Component
   props: Record<string, unknown>
   /** "Copy link", and "Open full view" (null: the kind has no page of its own) */
@@ -71,6 +73,8 @@ export interface CanvasKindDeclaration {
   /** fetch (or fetch again) what the tab shows */
   load(tab: CanvasTab): void
   pickVersion(tab: CanvasTab, version: number): void
+  /** fetch what the tab shows again, now (the version picker opened: versions made since it loaded) */
+  refresh?(tab: CanvasTab): void
 }
 
 const viewers = new Map<string, ViewerDeclaration>()

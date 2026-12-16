@@ -150,7 +150,7 @@ describe('a document\'s source, in words', () => {
     expect(sourceWords({ kind: 'artifact', path: 'specs/split-payments.md', version: 1 })).toBe('from split-payments.md v1')
   })
   it('says the artifact version it was last saved as', () => {
-    expect(sourceWords({ kind: 'artifact', path: 'specs/split-payments.md', version: 1 }, [{ number: 1, name: 'Ready for review', by: 2, at: 0, artifactVersion: 2 }])).toBe('split-payments.md · saved as v2')
+    expect(sourceWords({ kind: 'artifact', path: 'specs/split-payments.md', version: 1 }, [{ number: 1, name: 'Ready for review', by: 2, at: 0, artifactVersion: 2, version: 4 }])).toBe('split-payments.md · saved as v2')
   })
   it('says a new one is in CoWork', () => {
     expect(sourceWords({ kind: 'cowork' })).toBe('In CoWork')

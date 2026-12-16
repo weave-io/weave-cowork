@@ -19,6 +19,7 @@ import { newClientId } from '../../sending'
 import { CANVAS_HOST } from './bridge'
 import CanvasFaces from './CanvasFaces.vue'
 import PresenceStage from './PresenceStage.vue'
+import VersionPicker from './VersionPicker.vue'
 
 // The canvas host beside a thread's full view (mockup A), one for every canvas kind: a tab per open canvas (its identity is kind + id), its
 // version picker, full screen, its own page, copy link, close; and "Ask … to change this…", which posts the person's reply in the thread
@@ -33,6 +34,13 @@ const kindOf = (t: CanvasTab) => findCanvasKind(t.kind)
 const tabName = (t: CanvasTab) => kindOf(t)?.tab(t) ?? { title: '…', chip: t.kind }
 const tab = computed(() => activeTab())
 const view = computed(() => tab.value ? kindOf(tab.value)?.view(tab.value, { channelId: props.channelId, threadId: props.threadId, origin: location.origin }) ?? null : null)
+// what a reply from the ask box says it quotes: "as it is now", "v2, “Ready for review”", "as it was at 14:31 today"
+const quoteWords = computed(() => {
+  const v = view.value
+  if (!v || v.live || v.version === 0) return 'as it is now'
+  const at = v.versions.find(x => x.version === v.version)
+  return at?.mark === 'now' ? 'as it is now' : at?.quote ?? `v${v.version}`
+})
 const picked = computed({
   get: () => view.value?.version ?? 0,
   set: (n: number) => { if (tab.value) kindOf(tab.value)?.pickVersion(tab.value, n) },
@@ -127,9 +135,7 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
       <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-[12.5px] text-muted">
         <b class="min-w-0 truncate text-[13.5px] font-semibold text-text" data-testid="canvas-title">{{ view.title }}</b>
         <span v-if="view.live" class="inline-flex items-center gap-[5px] rounded-full bg-running/14 px-2 text-[12px] leading-5 whitespace-nowrap text-running-text" data-testid="canvas-live"><span class="live-glyph" aria-hidden="true"><i /><i /><i /><i /></span>live</span>
-        <select v-else v-model.number="picked" class="h-7 rounded-[7px] border border-border bg-main-bg px-2 text-[12px] text-text" aria-label="Version" data-testid="canvas-version">
-          <option v-for="x in view.versions" :key="x.version" :value="x.version">{{ x.label }}</option>
-        </select>
+        <VersionPicker v-else v-model="picked" :versions="view.versions" @open="tab && kindOf(tab)?.refresh?.(tab)" />
         <span v-if="view.offline" class="inline-flex items-center gap-1.5 whitespace-nowrap text-idle-text" data-testid="canvas-byline"><span class="size-2 shrink-0 rounded-full border-[1.5px] border-idle" aria-hidden="true" />{{ view.offline }}</span>
         <span v-else class="whitespace-nowrap" data-testid="canvas-byline">{{ view.byline ?? `by ${view.by}` }}</span>
         <span class="ml-auto flex items-center gap-1">
@@ -162,7 +168,7 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
           <input ref="ask$" v-model="text" class="min-w-0 flex-1 border-0 bg-transparent text-sm text-text outline-none placeholder:text-muted" :placeholder="`Ask ${view.agent} to change this…`" :aria-label="`Ask ${view.agent} to change this`" data-testid="canvas-ask" />
           <Button type="submit" size="icon-sm" class="size-7 rounded-full" :disabled="!text.trim() || sending" aria-label="Send" data-testid="canvas-send"><ArrowUp :size="15" /></Button>
         </div>
-        <div class="px-2 text-[12px] text-muted" :class="error && 'text-error-text'">{{ error || `Goes into the thread as your reply, quoting “${view.title}” ${view.live || view.version === 0 ? 'as it is now' : `v${view.version}`}.` }}</div>
+        <div class="px-2 text-[12px] text-muted" :class="error && 'text-error-text'">{{ error || `Goes into the thread as your reply, quoting “${view.title}” ${quoteWords}.` }}</div>
       </form>
     </template>
     <div v-else class="grid flex-1 place-items-center"><Spinner /></div>

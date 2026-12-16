@@ -19,7 +19,8 @@ import { avatarColor } from '@/avatarColors'
 // A kind whose state is shared gets it as a Yjs document's updates instead, and every kind gets presence: the frame says where its person is,
 // and hears where everyone else on the canvas is (writing together, decision 9).
 // A service kind's frame is drawn the same way; while its canvas service is away, a band over it says so, and it shows its last state, dimmed.
-const props = defineProps<{ canvas: CanvasData; label: string; waiting?: CanvasService | null }>()
+// `words`: what an earlier version is called ("today 14:02–14:31, by Rosa and Sam", Canvas history), while one is shown
+const props = defineProps<{ canvas: CanvasData; label: string; waiting?: CanvasService | null; words?: string | null }>()
 const host = inject(CANVAS_HOST, null)
 const frame = ref<HTMLIFrameElement | null>(null)
 const MAX_PATCH = 256 * 1024
@@ -40,7 +41,7 @@ const answer = (id: unknown, ok: boolean, rest: Record<string, unknown>) => post
 
 async function write(id: unknown, patch: unknown, ifVersion: unknown) {
   const c = props.canvas
-  if (!c.can.write) return answer(id, false, { error: old.value ? `You're looking at v${c.version}, which is read-only.` : `This ${props.label.toLowerCase()} can't be changed.` })
+  if (!c.can.write) return answer(id, false, { error: old.value ? `You're looking at ${props.words ?? `v${c.version}`}, which is read-only.` : `This ${props.label.toLowerCase()} can't be changed.` })
   if (!Array.isArray(patch) || !Number.isInteger(ifVersion) || JSON.stringify(patch).length > MAX_PATCH) return answer(id, false, { error: 'A change is a JSON Patch with the version it\'s against.' })
   try {
     const r = await patchApi<{ version: number }>(`/canvases/${c.id}/state`, { patch, ifVersion })
@@ -135,8 +136,8 @@ watch(resolved, () => post({ type: 'theme', theme: theme() }), { flush: 'post' }
 <template>
   <div class="flex h-full min-h-[440px] flex-col gap-2" data-testid="frame-view" :data-kind="canvas.kind" :data-version="canvas.version">
     <div v-if="old" class="flex flex-wrap items-center gap-2 rounded-[8px] bg-accent-dim px-2.5 py-1.5 text-[12.5px]" data-testid="canvas-old-version">
-      You're looking at v{{ canvas.version }}, read-only.
-      <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-medium text-accent-text" data-testid="canvas-back-to-latest" @click="pickVersion(canvas.id, null, canvas.kind)">Back to v{{ canvas.latest }}</button>
+      You're looking at {{ words ?? `v${canvas.version}` }}, read-only.
+      <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-medium text-accent-text" data-testid="canvas-back-to-latest" @click="pickVersion(canvas.id, null, canvas.kind)">Back to now</button>
     </div>
     <div v-if="waiting" class="rounded-[8px] border border-idle/45 bg-idle/10 px-3 py-2.5 text-[13px]" role="status" data-testid="service-waiting">
       <b class="flex items-center gap-2 font-semibold text-idle-text"><span class="pulse size-2 shrink-0 rounded-full border-[1.5px] border-idle" aria-hidden="true" />Waiting for {{ waiting.name }}</b>

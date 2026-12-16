@@ -71,7 +71,13 @@ describe('a service kind', () => {
   })
 
   it('says its versions were made by its service', () => {
-    expect(frameKind(FORGE).view(prTab, IN_THE_THREAD)!.versions.map(v => v.label)).toEqual(['v2 · by forge-service', 'v1 · by researcher'])
+    const opened = new Date(2026, 11, 15, 9, 0).getTime(), served = new Date(2026, 11, 15, 9, 20).getTime()
+    canvases.byKey['31@latest'] = { data: { ...aPullRequest(), version: 3, latest: 3, history: [
+      { from: 3, to: 3, start: served + 600_000, end: served + 600_000, by: [5] },
+      { from: 2, to: 2, start: served, end: served, by: [], services: ['forge-service'] },
+      { from: 1, to: 1, start: opened, end: opened, by: [5] },
+    ] }, at: Date.now() }
+    expect(frameKind(FORGE).view(prTab, IN_THE_THREAD)!.versions[1].sub).toMatch(/ · forge-service$/)
   })
 
   it('says it comes from its service while the service is online', () => {
@@ -205,9 +211,16 @@ describe('a frame kind', () => {
     expect(kind().view(planTab(), IN_THE_THREAD)).toMatchObject({ agent: 'researcher', by: 'Rosa', version: 2, quote: { canvasId: 12, version: 2 } })
   })
 
-  it('lists every version for the picker, saying who made it', () => {
-    loaded(aPlan())
-    expect(kind().view(planTab(), IN_THE_THREAD)!.versions.map(v => v.label)).toEqual(['v2 · by Rosa', 'v1 · by researcher'])
+  it('lists the plan now, then its changes grouped into versions, newest first', () => {
+    const opened = new Date(2026, 11, 15, 9, 0).getTime(), ticked = new Date(2026, 11, 15, 9, 20).getTime()
+    loaded(aPlan({ history: [{ from: 2, to: 2, start: ticked, end: ticked, by: [3] }, { from: 1, to: 1, start: opened, end: opened, by: [5] }] }))
+    expect(kind().view(planTab(), IN_THE_THREAD)!.versions.map(v => [v.version, v.mark])).toEqual([[2, 'now'], [1, 'auto']])
+  })
+
+  it('says who changed each version', () => {
+    const opened = new Date(2026, 11, 15, 9, 0).getTime(), ticked = new Date(2026, 11, 15, 9, 20).getTime()
+    loaded(aPlan({ version: 3, latest: 3, history: [{ from: 3, to: 3, start: ticked + 900_000, end: ticked + 900_000, by: [5] }, { from: 2, to: 2, start: ticked, end: ticked, by: [3] }, { from: 1, to: 1, start: opened, end: opened, by: [5] }] }))
+    expect(kind().view(planTab(), IN_THE_THREAD)!.versions[1].sub).toMatch(/ · Rosa$/)
   })
 
   it('links to the canvas in its thread, with no page of its own', () => {

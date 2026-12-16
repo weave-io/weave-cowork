@@ -16,6 +16,8 @@ export interface CanvasData {
   id: number; kind: string; threadId: number; channelId: number; title: string; key: string | null
   input: unknown; state: unknown; version: number; latest: number; status: 'open' | 'closed'
   openedBy: number; behalf: number | null; by: number; at: number; versions: CanvasVersion[]
+  /** its versions as people pick them: its changes grouped by quiet gaps, newest first (Canvas history, ./canvas/history) */
+  history?: import('./canvas/history').CanvasHistoryEntry[]
   /** the version shown was made by a canvas service (forge-service), not a member */
   byService?: string | null
   can: { write: boolean }
