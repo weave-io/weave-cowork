@@ -32,6 +32,7 @@ model {
   cowork.agents.memory.layers -[crossing]-> cowork.conversation.threads.threadProjection "MemoryProjection inserts a save's card (a post of kind memory) in its thread and updates it"
   cowork.agents.memory.remember -[crossing]-> cowork.projects.projectList.roles 'reads project_members, projects: who is in the project, its name'
   cowork.agents.memory.whoCanTalk -[crossing]-> cowork.projects.projectList.roles 'reads project_members, project_agents and people: who sees the project and the agent, and who is an admin'
+  cowork.agents.memory.whoCanTalkOrRead -[crossing]-> cowork.conversation.threads.threadProjection 'reads threads and channels: the thread\'s channel, and who sees it'
   cowork.agents.memory.whoCanTalk -[crossing]-> cowork.conversation.threads.threadProjection 'reads threads, thread_agents and channel_members: the thread\'s channel, its agents, a direct message\'s people'
   cowork.agents.memory.remember -[crossing]-> cowork.conversation.threads.threadProjection "reads posts (a side conversation's about) and CoworkToolCalled events (what the agent read) for a person's memory's sources"
   cowork.agents.memory.remember -[crossing]-> cowork.conversation.threads.offTheRecord 'calls OffTheRecord.Who(), which reads threads.off_record_by, inside its decision: is the thread off the record?'
@@ -80,8 +81,8 @@ model {
 
   // CoWork tools
   cowork.tools.channelCheck -[crossing]-> cowork.projects.projectList 'the channel_audience view'
-  cowork.tools.channelCheck -[crossing]-> cowork.agents.memory.whoCanTalk 'calls WhoCanTalk.For: who can talk to the agent in this thread, whose sight bounds what it reads'
-  cowork.tools.channelCheck -[crossing]-> cowork.identity.access.seesChannel 'Access.SeesChannel for each person who can talk to it: does every one of them see the channel'
+  cowork.tools.channelCheck -[crossing]-> cowork.agents.memory.whoCanTalkOrRead 'calls WhoCanTalkOrRead.For: who can talk to the agent in this thread or read it there, whose sight bounds what it reads'
+  cowork.tools.channelCheck -[crossing]-> cowork.identity.access.seesChannel 'Access.SeesChannel for each person who can talk to it or read it: does every one of them see the channel'
   // Side conversations (slice 2): a tension. cowork_read_channel reads what the agent may read here (AgentReads); in a side conversation it is
   // widened by a person's, for the one thread it is about, while they can see it
   cowork.tools.onBehalf -[crossing]-> cowork.identity.access.seesChannel "tension: an agent may read a thread because the person it works for in this side conversation sees it now (Access.CanSee for that person, not the agent's channel_audience); reads posts.meta's about for the side conversation's thread"
