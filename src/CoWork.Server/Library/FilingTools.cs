@@ -108,10 +108,13 @@ public static class FilingTools
         return (null, "This thread isn't in a project: say which project.");
     }
 
-    /// <summary>What the caller reads: what everyone who can talk to it in this thread may see (<see cref="AgentReads"/>); in a filing round's
-    /// thread, only the round's audience within that.</summary>
-    public static string Visibility(SqliteConnection c, Mcp.Caller who) =>
-        FilingRounds.ScopeOf(new ReadContext(c), who.ThreadId) is { } round ? $"{AgentReads.Sql(c, who.ThreadId, who.AgentId)} AND {round.Sql}" : AgentReads.Sql(c, who.ThreadId, who.AgentId);
+    /// <summary>What the caller reads, as a condition on a channel <c>ch</c>: what it files from in this thread (<see cref="Filing.Channels(IDecisionContext, long, long, RoundScope?)"/>,
+    /// the rule Library's commands decide with), so the queue lists only what File card, Confirm card and Skip source accept.</summary>
+    public static string Visibility(SqliteConnection c, Mcp.Caller who)
+    {
+        var d = new ReadContext(c);
+        return "ch.id IN (" + string.Join(',', Filing.Channels(d, who.ThreadId, who.AgentId, FilingRounds.ScopeOf(d, who.ThreadId)).DefaultIfEmpty(0)) + ")";
+    }
 
     static string Day(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
     static string Name(SqliteConnection c, long? id) => id is { } m ? Q.Member(c, m)?.DisplayName ?? "someone" : "CoWork";
@@ -192,7 +195,7 @@ public static class FilingTools
         store.Append(d =>
         {
             var turn = TurnOf(d, who);
-            decided = decide(d, new Librarian(who.AgentId, turn.Behalf, turn.Turn, FilingRounds.ScopeOf(d, who.ThreadId)));
+            decided = decide(d, new Librarian(who.AgentId, who.ThreadId, turn.Behalf, turn.Turn, FilingRounds.ScopeOf(d, who.ThreadId)));
             return decided.Events;
         });
         return decided!;

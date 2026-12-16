@@ -6,9 +6,10 @@ public sealed record FactToFile(FactDraft Fact, IReadOnlyList<string> Replaces);
 /// <summary>One link the librarian makes as it confirms a draft: the draft's fact <paramref name="Fact"/> replaces <paramref name="Replaces"/>.</summary>
 public sealed record Replacement(string Fact, string Replaces);
 
-/// <summary>The role holder's turn, as Library's commands record it: who, and for whom and in which turn; in a filing round's thread, the round's
+/// <summary>The role holder's turn, as Library's commands record it: who, in which thread (what it files from follows from it:
+/// <see cref="Filing.Channels(IDecisionContext, Librarian)"/>), and for whom and in which turn; in a filing round's thread, the round's
 /// <paramref name="Scope"/>, outside which it files nothing.</summary>
-public sealed record Librarian(long AgentId, long? Behalf = null, string? Turn = null, RoundScope? Scope = null);
+public sealed record Librarian(long AgentId, long ThreadId, long? Behalf = null, string? Turn = null, RoundScope? Scope = null);
 
 /// <summary>What a command of the librarian's decided: its events, or why it was refused; <paramref name="Project"/> is the project's name,
 /// <paramref name="CardId"/> the card it filed or confirmed, <paramref name="NewTopics"/> the topics it added to the project, and
@@ -22,7 +23,8 @@ public sealed record FilingDecision(IReadOnlyList<NewEvent> Events, string? Refu
 /// <summary>
 /// The librarian's commands for cards (docs/build/library.md, slices 4 and 5; ideas/library-catalogue, "The librarian is a role"): File card,
 /// Confirm card and Skip source, decided in Library against Project libraries: the caller holds the librarian role in the project, whose library is
-/// on. The source or draft is in the project's filing queue (<see cref="FilingQueue"/>), in a channel the holder takes part in (its boundary).
+/// on. The source or draft is in the project's filing queue (<see cref="FilingQueue"/>), in a channel the holder files from in its thread
+/// (<see cref="Channels(IDecisionContext, long, long, RoundScope?)"/>, the same rule the queue is read with).
 /// Events in <c>library-{project}</c>: CardFiled, CardConfirmed, FactRecorded (as Draft card's), FactReplaced, SourceSkipped, and TopicAdded for a
 /// topic the project didn't have.
 /// </summary>
@@ -43,10 +45,30 @@ public static class Filing
         return $"Only the librarian keeps {project}'s library: {name} holds the role there.";
     }
 
-    static bool Sees(IDecisionContext d, long agentId, long channelId) =>
-        d.Scalar<int>("SELECT COUNT(*) FROM channel_audience WHERE channel_id=@channelId AND member_id=@agentId", new { channelId, agentId }) > 0;
+    /// <summary>
+    /// The channels the librarian files from in <paramref name="threadId"/>, the one rule for its filing queue (<see cref="FilingTools.Visibility"/>)
+    /// and its commands (File card, Confirm card, Skip source and the facts they replace): what it may read there (<see cref="AgentReads"/>: what
+    /// everyone who can talk to it or read it there may see), and in a filing round's thread (<paramref name="round"/>) only the round's audience
+    /// within that.
+    /// </summary>
+    public static IReadOnlySet<long> Channels(IDecisionContext d, long threadId, long agentId, RoundScope? round)
+    {
+        var reads = AgentReads.Channels(d, threadId, agentId);
+        if (round is null || reads.Count == 0) return reads;
+        return d.Query<long>($"SELECT ch.id FROM channels ch WHERE ch.id IN @reads AND {round.Sql}", new { reads = reads.ToArray() }).ToHashSet();
+    }
 
-    static string ChannelName(IDecisionContext d, long channelId) => "#" + (d.Scalar<string?>("SELECT name FROM channels WHERE id=@channelId", new { channelId }) ?? channelId.ToString());
+    public static IReadOnlySet<long> Channels(IDecisionContext d, Librarian who) => Channels(d, who.ThreadId, who.AgentId, who.Scope);
+
+    /// <summary>Why <paramref name="who"/> may not file <paramref name="what"/> from <paramref name="channelId"/>, or null when it may. Outside what
+    /// it may read here, the same answer whether the source exists or not.</summary>
+    static string? NotFiledHere(IDecisionContext d, Librarian who, long channelId, string what)
+    {
+        if (Channels(d, who).Contains(channelId)) return null;
+        return who.Scope is not null && AgentReads.Channels(d, who.ThreadId, who.AgentId).Contains(channelId) ? OutsideTheRound(what) : Unavailable(what);
+    }
+
+    static string Unavailable(string what) => $"{what} isn't available here: you file only what everyone who can talk to you or read you in this thread may see.";
 
     /// <summary>The source as the queue holds it, in any project (a channel is in one project).</summary>
     static QueuedSource? Queued(IDecisionContext d, string kind, long refId, int version) =>
@@ -74,8 +96,7 @@ public static class Filing
         var q = Queued(d, parsed.Kind, parsed.RefId, parsed.Version);
         if (q is null) return (null, $"{source} isn't in a filing queue: only finished sources (resolved threads, named document versions, artifact versions) wait to be filed.", null);
         if (NotTheLibrarian(d, q.ProjectId, who.AgentId, out var project) is { } not) return (null, not, project);
-        if (!Sees(d, who.AgentId, q.ChannelId)) return (null, $"{q.Source} is in {ChannelName(d, q.ChannelId)}, which you don't take part in, so you can't file it.", project);
-        if (who.Scope is { } round && !round.Holds(d, q.ChannelId)) return (null, OutsideTheRound(q.Source), project);
+        if (NotFiledHere(d, who, q.ChannelId, q.Source) is { } elsewhere) return (null, elsewhere, project);
         if (q.State != "waiting") return (null, $"{q.Source} was {q.State} already{(q.CardId is null ? "" : $" ({q.CardId})")}: a source is filed once.", project);
         if (q.CardId is { } draft)
             return (null, $"{q.Source} has a card an agent drafted, {draft}: confirm it with cowork_confirm_card instead.", project);
@@ -120,8 +141,7 @@ public static class Filing
         var q = Drafted(d, cardId);
         if (q is null) return FilingDecision.Refuse($"There's no draft {cardId} in a filing queue: only cards agents drafted as they resolved their threads are confirmed.");
         if (NotTheLibrarian(d, q.ProjectId, who.AgentId, out var project) is { } not) return FilingDecision.Refuse(not, project);
-        if (!Sees(d, who.AgentId, q.ChannelId)) return FilingDecision.Refuse($"{cardId} is about a thread in {ChannelName(d, q.ChannelId)}, which you don't take part in, so you can't confirm it.", project);
-        if (who.Scope is { } round && !round.Holds(d, q.ChannelId)) return FilingDecision.Refuse(OutsideTheRound(cardId), project);
+        if (NotFiledHere(d, who, q.ChannelId, cardId) is { } elsewhere) return FilingDecision.Refuse(elsewhere, project);
         if (q.State != "waiting") return FilingDecision.Refuse($"{cardId} was {q.State} already.", project);
 
         var notes = new List<string>();
@@ -186,12 +206,14 @@ public static class Filing
     {
         foreach (var twice in links.GroupBy(l => l.Replaces).Where(g => g.Count() > 1))
             return $"{twice.Key} is replaced by one fact, not {twice.Count()}: give the link once.";
+        if (links.Count == 0) return null;
+        var files = Channels(d, who);
         foreach (var l in links)
         {
             // Card sources' facts still on a card that isn't withdrawn
             var old = d.Query<(string Id, long ProjectId, string CardId, long ChannelId, string? ReplacedBy)>(@"SELECT f.fact_id, c.project_id, f.card_id, c.channel_id, f.replaced_by
                 FROM library_facts f JOIN library_cards c ON c.card_id = f.card_id WHERE f.fact_id=@id AND c.withdrawn=0", new { id = l.Replaces }).FirstOrDefault();
-            if (old.Id is null || old.ProjectId != projectId || !Sees(d, who.AgentId, old.ChannelId) || who.Scope?.Holds(d, old.ChannelId) == false)
+            if (old.Id is null || old.ProjectId != projectId || !files.Contains(old.ChannelId))
                 return $"There's no fact {l.Replaces} in this library that you may see: search the catalogue (cowork_catalogue_search, cowork_topic_facts) for the fact's id.";
             if (old.CardId == cardId) return $"{l.Replaces} is on this card: a fact replaces one filed before it.";
             if (old.ReplacedBy is { } by) return $"{l.Replaces} was replaced already, by {by}: if this fact replaces that one, link it to {by}.";
