@@ -72,7 +72,7 @@ public sealed class FakeLedgerService : IAsyncDisposable
         var conn = Conn = FakePool.HubFor(_app, ConnectionProtocol.Hub, Token);
         conn.On<ConnectionServiceAccountRequest, ConnectionServiceAccount>(ConnectionProtocol.Account, _ => new("Lumen Labs' Ledger, as svc-cowork", "svc-cowork"));
         conn.On<ConnectionServiceReachRequest, ConnectionServiceReach>(ConnectionProtocol.Reach, _ =>
-            new([new("eu", "EU book", "EU"), new("us", "US book", "US")]));
+            new([new("eu", "EU", "EU"), new("us", "US", "US")]));
         conn.On<ConnectionServicePlace, ConnectionServicePlaced>(ConnectionProtocol.Place, p =>
         {
             Places.Enqueue(p);

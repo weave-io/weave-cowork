@@ -190,6 +190,8 @@ public sealed class TaskAccess(Db db, IEventStore store, ConnectionKinds kinds, 
                 {
                     ["resource"] = label, ["level"] = level, ["through"] = through, ["requestId"] = requestId,
                     ["what"] = found.Kind is IToolKind tk ? tk.The(found.Resource.Id, found.Resource.Name) : null, ["tool"] = found.IsTool,
+                    // a connection service carries it out with its own credential, not as CoWork; a tool that always asks says so
+                    ["service"] = (found.Kind as ServiceKind)?.Package.ServiceName, ["alwaysAsks"] = alwaysAsks ? true : null,
                 }), behalf, turn.Turn);
             var answerer = Name(ctx, Dispatcher.Answerers(ctx, a, t, ctx.Scalar<long>("SELECT owner_id FROM agents WHERE member_id=@a", new { a })).Answerer);
             outcome = new("asking", $"CoWork asked {answerer} for {level} access to {label}; try again once they allow it.", answerer, con, res);
