@@ -81,7 +81,7 @@ model {
         }
         toArchive = part 'Threads to archive' {
           #projection
-          description 'view (ThreadsToArchive in ArchiveTimers.cs, table threads_to_archive): each thread not archived, when it was done (ThreadResolved; ThreadReopened clears it) and when it last had a post (ThreadStarted, MessagePosted)'
+          description 'view (ThreadsToArchive in ArchiveTimers.cs, table threads_to_archive): each thread not archived, when it was done (ThreadResolved; ThreadReopened clears it) and when it last had a post (ThreadStarted, MessagePosted, AgentReplied)'
         }
         archiveTimers = part 'Archive done and quiet threads' {
           #automation
@@ -194,7 +194,7 @@ model {
     description 'Archive answers 403 for anyone who may not, 409 while a turn runs or an ask waits, or once it is archived. A post or an edit in an archived thread answers 409 {archived: true}.'
   }
   cowork.conversation.archive.archiveCommand -> cowork.events 'ThreadArchived'
-  cowork.events.inlineProjections -> cowork.conversation.archive.toArchive 'ThreadStarted, MessagePosted, ThreadResolved, ThreadReopened, ThreadArchived'
+  cowork.events.inlineProjections -> cowork.conversation.archive.toArchive 'ThreadStarted, MessagePosted, AgentReplied, ThreadResolved, ThreadReopened, ThreadArchived'
   cowork.conversation.archive.archiveTimers -> cowork.conversation.archive.toArchive 'reads'
   cowork.conversation.archive.archiveTimers -> cowork.conversation.archive.archiveCommand 'Archive thread, as CoWork'
   cowork.events.inlineProjections -> cowork.conversation.threads.threadList 'ThreadArchived: moves to Archived'

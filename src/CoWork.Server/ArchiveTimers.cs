@@ -5,7 +5,8 @@ namespace CoWork.Server;
 
 /// <summary>
 /// Threads to archive (Conversation, thread archive slice 4): a view of when each thread was done and when it last had a post, which
-/// <see cref="ArchiveTimers"/> works through. A thread enters it when it starts; a post in it moves its last post on; resolving it marks it done
+/// <see cref="ArchiveTimers"/> works through. A thread enters it when it starts; a post in it (someone's, or an agent's answer) moves its last
+/// post on; resolving it marks it done
 /// and reopening it (ThreadReopened, or a reply stored before Take reply recorded that, see <see cref="LogEras"/>) clears that; archiving takes it
 /// out. Its only table is <c>threads_to_archive</c>.
 /// </summary>
@@ -21,6 +22,10 @@ public sealed class ThreadsToArchive : IInlineProjection
             case "MessagePosted" when e.LongOrNull("threadId") is { } thread:
                 x.Execute(@"INSERT INTO threads_to_archive(thread_id, done_at, last_post_at) VALUES (@thread, NULL, @at)
                     ON CONFLICT(thread_id) DO UPDATE SET last_post_at=MAX(last_post_at, excluded.last_post_at)", new { thread, at = e.OccurredAt });
+                break;
+            // an agent's answer is a post in the thread too: its last words move the last post on
+            case "AgentReplied":
+                x.Execute("UPDATE threads_to_archive SET last_post_at=MAX(last_post_at, @at) WHERE thread_id=@t", new { at = e.OccurredAt, t = ThreadProjection.ThreadOf(e) });
                 break;
             case "ThreadResolved":
                 x.Execute("UPDATE threads_to_archive SET done_at=@at WHERE thread_id=@t", new { at = e.OccurredAt, t = ThreadProjection.ThreadOf(e) });

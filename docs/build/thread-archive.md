@@ -45,7 +45,7 @@ Live check: `tests/live/resolve-frees-the-slot.mjs`.
 ## 4 · The timers
 
 **Threads to archive** (Conversation, `ThreadsToArchive` in `ArchiveTimers.cs`) is a view of when each thread was done
-(`ThreadResolved`; `ThreadReopened` clears it) and when it last had a post (`ThreadStarted`, `MessagePosted`); archiving
+(`ThreadResolved`; `ThreadReopened` clears it) and when it last had a post (`ThreadStarted`, `MessagePosted`, an agent's `AgentReplied`); archiving
 takes it out. **Archive done and quiet threads** (`ArchiveTimers.Run`) works through it every second from the sandbox
 reaper, with the time passed in: a done thread the setting's time after it was resolved, a thread nobody resolved after 30
 days without a post, neither while a turn runs or an ask waits. It sends slice 3's Archive thread as CoWork (by nobody),

@@ -144,6 +144,22 @@ public class ArchiveTimersTests
     }
 
     [Fact]
+    public async Task Run_AThreadWhoseAgentAnsweredLessThan30DaysAgo_LeavesIt()
+    {
+        var (w, thread) = await RosaAskedReviewer();
+        await using var t = new ARosaThread(w, thread);
+        var asked = w.App.Sql().ExecuteScalar<long>("SELECT created_at FROM posts WHERE id=@thread", new { thread });
+        await Wait.Until(() => Db.Now() > asked, "the clock to pass Rosa's post");
+        await w.Reviewer.Say(thread, "Which currency rounds wrong?");
+        await TurnEnds(w, thread);
+        var answered = w.App.Events("AgentReplied").Last().OccurredAt;
+
+        t.Timers.Run(answered + 30 * Day - 1);
+
+        Assert.Empty(t.Archived);
+    }
+
+    [Fact]
     public async Task Run_AThreadWhoseTurnStillRuns_LeavesIt()
     {
         var (w, thread) = await RosaAskedReviewer();

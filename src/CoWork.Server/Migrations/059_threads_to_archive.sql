@@ -1,5 +1,5 @@
 -- The archive timers (thread archive, slice 4, 16 December 2026). Threads to archive is Conversation's view of when each thread was done and when
--- it last had a post (from ThreadStarted, MessagePosted, ThreadResolved, ThreadReopened and ThreadArchived); Archive done and quiet threads works
+-- it last had a post (from ThreadStarted, MessagePosted, AgentReplied, ThreadResolved, ThreadReopened and ThreadArchived); Archive done and quiet threads works
 -- through it. The server reads the log once to fill it (Program.cs). A thread the timers archive says after how long, by which rule.
 CREATE TABLE threads_to_archive (
   thread_id INTEGER PRIMARY KEY,
