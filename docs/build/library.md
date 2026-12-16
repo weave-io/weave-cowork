@@ -1,6 +1,6 @@
 # Build brief: the library
 
-**Status:** agreed (16 December 2026). Built: slice 1 (#236), slice 2 (#238) and slice 3 (#250).
+**Status:** agreed (16 December 2026). Built: slice 1 (#236), slice 2 (#238), slice 3 (#250) and slice 6 (#260).
 
 [ideas/library-catalogue](../../ideas/library-catalogue/README.md), which the user agreed on 16 December 2026 ("I agree
 with your recommendations", and Library as a bounded context of its own). That takes every recommendation in the
@@ -93,6 +93,24 @@ desktop and phone), as AGENTS.md says. Screenshots go in `docs/screens/library/`
 6. **Withdraw and correct.** Alex redacts a post and the fact that came only from it is gone within a second.
    - Withdraw on removal (automation), `CardWithdrawn`, back into the queue; Correct card for people who see every
      source; flag facts nobody has confirmed in six months.
+   - **Built** (#260): **Card sources**, an inline view (`library_cards`, `library_facts`, `library_fact_posts`), marks a card's withdrawal due in
+     the commit that removes a source: `MessageRedacted` or `MessageDeleted` of a post a fact cites or of the thread's opening post, or
+     `ChannelDeleted` of its channel. From that commit the catalogue's reads leave the card out, so no screen or tool reads it again even before
+     the async catalogue catches up. **Withdraw on removal** (a background service woken by those events, every 5 s besides; library on or off)
+     sends Withdraw card: `CardWithdrawn { cardId, projectId, why, postId, source, removedFacts }` (`removedFacts`: those that came only from what
+     went away). The catalogue drops the card, its facts and words, keeping for the Library screen's banner only where, when, why and how many
+     facts (`catalogue_withdrawals`; shown for a week to people who see the channel). A redaction also rewrites the words of every fact that
+     cited the post in `FactRecorded` and `CardCorrected`, as Conversation rewrites the post's own; Draft card leaves out posts already deleted or
+     redacted. **Back into the queue** waits for slice 4's filing queue, which reads `CardWithdrawn`'s `source`. Artifact and document sources
+     come with slice 4's File card; today every card's source is a thread.
+   - **Correct card**: `POST /api/projects/{id}/library/cards/{cardId}/corrections` with `{ facts: [{ factId, text?, holdsFrom?, remove? }],
+     removeTopics }`. A person (never an agent: 403) who sees every source (else 403); a card keeps a fact and a topic (400); a withdrawn card
+     can't be corrected (409); library on or off. `CardCorrected { cardId, projectId, facts, topicsRemoved }`, its actor the person; the card says
+     "corrected by Rosa" on the screen and in `cowork_catalogue_search`.
+   - **Flag stale facts**: every hour by the server's `TimeProvider`, a fact on a card that isn't withdrawn and that nobody has confirmed,
+     corrected or replaced in six months is flagged (`FactFlagged { factId, cardId, projectId, untouchedSince }`), library on or off; a
+     correction takes the flag off. The card and `cowork_catalogue_search` say "possibly out of date". Confirmed and replaced (slice 4) will
+     touch the fact too: they update `library_facts.touched_at`.
 7. **Vectors for cards.** "seat price" finds the pricing cards.
    - A small embedding model run in the server for cards and document versions; hybrid ranking with FTS5. Measure the
      memory it takes and say so in the pull request.

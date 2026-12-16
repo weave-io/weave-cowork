@@ -7,8 +7,11 @@
 // and their relations are in contexts/library.c4 and contexts/agents.c4. Built and applied: slice 3 (cards from agents' own threads; 16 December
 // 2026): Cards with Draft card (CardDrafted, FactRecorded), the Catalogue, cowork_catalogue_search, the resolve → Draft card relation, the Library
 // screen's topics and cards (cowork.web.libraryScreens) and the Library API's GET …/library/topics and …/library/cards, in contexts/library.c4 and
-// cowork.c4. What's left: File, Confirm, Correct and Withdraw card, topics, the filing queue and rounds, withdrawing, topic facts (and
-// cowork_topic_facts), vectors, the role holder's tools, and the Library screen's topic facts and Correct.
+// cowork.c4. Built and applied: slice 6 (withdraw and correct; 16 December 2026): Withdraw on removal, Card sources, Correct card (CardCorrected),
+// Withdraw card (CardWithdrawn), Flag fact (FactFlagged, sent by the automation Flag stale facts rather than the role holder: it needs no judgement),
+// POST …/cards/{id}/corrections and the Library screen's Correct, banner and flagged facts, in contexts/library.c4 and cowork.c4. What's left: File
+// and Confirm card, topics, the filing queue (which puts a withdrawn card's thread back) and rounds, topic facts (and cowork_topic_facts), vectors,
+// the role holder's tools, and the Library screen's topic facts.
 
 diff library 'Library: the librarian and the catalogue' {
   description '''
@@ -29,11 +32,12 @@ diff library 'Library: the librarian and the catalogue' {
   add {
     // built and applied: the context, the librarian role, Project libraries and the Library API (contexts/library.c4)
     extend cowork.library {
-      // built and applied (slice 3): Cards with Draft card, the Catalogue (contexts/library.c4). What's left of Cards: File, Confirm, Correct and
-      // Withdraw card (CardFiled, CardConfirmed, CardCorrected, CardWithdrawn, FactReplaced), below as relations to cowork.library.cards
+      // built and applied (slice 3): Cards with Draft card, the Catalogue (contexts/library.c4); (slice 6) Correct and Withdraw card, Flag fact,
+      // Card sources, Withdraw on removal, Flag stale facts. What's left of Cards: File and Confirm card (CardFiled, CardConfirmed, FactReplaced),
+      // below as relations to cowork.library.cards
       topics = part 'Topics' {
         #proposed #command
-        description 'Add, Rename, Merge, Split topic; Flag fact (nobody has confirmed it in six months). The role holder only; leads see each change. TopicAdded, TopicRenamed, TopicsMerged, TopicSplit, FactFlagged'
+        description 'Add, Rename, Merge, Split topic. The role holder only; leads see each change. TopicAdded, TopicRenamed, TopicsMerged, TopicSplit'
       }
       filingQueue = part 'Filing queue' {
         #proposed #projection
@@ -42,10 +46,6 @@ diff library 'Library: the librarian and the catalogue' {
       filingRounds = part 'Filing rounds' {
         #proposed #automation
         description 'every hour, for each project whose filing queue is not empty and no round is open: Give work to the role holder, the queue as its work. One task, one harness session, for the whole round'
-      }
-      withdraw = part 'Withdraw on removal' {
-        #proposed #automation
-        description 'whenever a card’s source goes away (MessageRedacted, MessageDeleted, ChannelDeleted, an artifact redacted): Withdraw card at once, which puts the source back in the queue without what was removed. Runs with the library on or off'
       }
       topicFacts = part 'Topic facts' {
         #proposed #projection
@@ -81,10 +81,10 @@ diff library 'Library: the librarian and the catalogue' {
     cowork.library.cards -> cowork.library.role 'is the caller the role holder?' {
       #proposed
     }
-    cowork.library.cards -> cowork.events 'CardFiled, CardConfirmed, CardWithdrawn, FactReplaced' {
+    cowork.library.cards -> cowork.events 'CardFiled, CardConfirmed, FactReplaced' {
       #proposed
     }
-    cowork.library.topics -> cowork.events 'TopicAdded, TopicsMerged, FactFlagged' {
+    cowork.library.topics -> cowork.events 'TopicAdded, TopicsMerged' {
       #proposed
     }
     cowork.events.inlineProjections -> cowork.library.filingQueue 'ThreadResolved, DocumentVersionNamed, ArtifactPublished, CardDrafted, CardWithdrawn' {
@@ -96,23 +96,17 @@ diff library 'Library: the librarian and the catalogue' {
     cowork.library.filingRounds -> cowork.agents.tasks.giveWork 'Give work: the role holder, the round' {
       #proposed
     }
-    cowork.library.withdraw -> cowork.library.cards 'Withdraw card' {
-      #proposed
-    }
     cowork.events.asyncProjections -> cowork.library.topicFacts 'library-{project}, after commit' {
       #proposed
     }
     cowork.library.catalogue -> cowork.library.vectors 'cards and document versions' {
       #proposed
     }
-    cowork.web.libraryScreens -[contract]-> cowork.library.libraryApi 'a topic’s facts, corrects a card' {
+    cowork.web.libraryScreens -[contract]-> cowork.library.libraryApi 'a topic’s facts' {
       #proposed
-      technology 'HTTP GET /api/projects/{id}/library/topics/{topic}, …/library/cards/{id}, POST …/cards/{id}/corrections'
+      technology 'HTTP GET /api/projects/{id}/library/topics/{topic}, …/library/cards/{id}'
     }
     cowork.library.libraryApi -> cowork.library.topicFacts 'reads' {
-      #proposed
-    }
-    cowork.library.libraryApi -> cowork.library.cards 'Correct card' {
       #proposed
     }
   }
@@ -165,10 +159,11 @@ diff library 'Library: the librarian and the catalogue' {
     }
 
     dynamic view redactionWithdraws {
-      title 'A redacted post takes its card with it (proposed)'
-      description 'Alex redacts a post in “Packaging v3 sign-off”; the card is withdrawn at once and filed again without it.'
+      title 'A redacted post takes its card with it, and it is filed again (proposed)'
+      description 'Alex redacts a post in “Packaging v3 sign-off”; the card is withdrawn at once (built: views.c4, cardWithdrawnOnRedaction) and the next round files it again without it (proposed).'
       cowork.web.conversationScreens -> cowork.conversation.posts 'Alex: Redact'
       cowork.conversation.posts -> cowork.events 'MessageRedacted'
+      cowork.events.inlineProjections -> cowork.library.cardSources 'card 77’s withdrawal is due'
       cowork.library.withdraw -> cowork.library.cards 'Withdraw card'
       cowork.library.cards -> cowork.events 'CardWithdrawn'
       cowork.events.asyncProjections -> cowork.library.catalogue 'the card is gone'

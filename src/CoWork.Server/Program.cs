@@ -58,6 +58,7 @@ builder.Services.AddSingleton<IInlineProjection, MemoryProjection>();        // 
 builder.Services.AddHostedService<ForgetPeopleWhoLeft>();                     // Agents' memory: whenever a person leaves, forget their memory and delete its texts
 builder.Services.AddSingleton<IInlineProjection, AutomationProjection>();     // Automations: automations, their to-do and run states
 builder.Services.AddSingleton<IInlineProjection, LibraryProjection>();        // Library: project libraries and who holds the librarian role
+builder.Services.AddSingleton<IInlineProjection, CardSources>();              // Library: cards' sources and the posts facts cite; withdrawals due
 builder.Services.AddSingleton<IEventStore, SqliteEventStore>();
 builder.Services.AddSingleton<IAsyncProjection, AuditProjection>();          // async projections: after the commit, from a checkpoint, rebuildable from zero
 builder.Services.AddSingleton<IAsyncProjection, UnreadProjection>();
@@ -161,6 +162,10 @@ builder.Services.AddSingleton<GitProxy>();
 builder.Services.AddSingleton<ToolGateway>();
 builder.Services.AddSingleton<AccessTools>();
 builder.Services.AddHostedService<AccessAutomations>();
+builder.Services.AddSingleton<WithdrawOnRemoval>();                            // Library's automations: a source goes away, its card is withdrawn at once;
+builder.Services.AddHostedService(sp => sp.GetRequiredService<WithdrawOnRemoval>());
+builder.Services.AddSingleton<FlagStaleFacts>();                               // and facts nobody has touched in six months are flagged
+builder.Services.AddHostedService(sp => sp.GetRequiredService<FlagStaleFacts>());
 // Identity: services, callers that are neither people nor agents (CI jobs), known by an OIDC issuer and the claims to match
 builder.Services.AddHttpClient(ServiceTokens.HttpClientName, h => h.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddSingleton<ServicePresets>();
@@ -293,6 +298,11 @@ if (migrated.Any(m => m.EndsWith("053_canvas_history.sql")))
 // a server that had team agents and projects before the Library: its view of them is read from the log once
 if (migrated.Any(m => m.EndsWith("058_library.sql")))
     app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<LibraryProjection>().Single(), "libraries", "library_team_agents", "library_enabled");
+
+// a server that had cards before withdrawing (Library, slice 6): Card sources is read from the log once, and a post redacted since then
+// withdraws its card
+if (migrated.Any(m => m.EndsWith("066_library_withdraw.sql")))
+    app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<CardSources>().Single(), CardSources.Tables);
 
 // a server that had threads before the archive timers: Threads to archive is read from the log once (thread archive, slice 4); the timers then
 // archive its old done and quiet threads, a round at a time

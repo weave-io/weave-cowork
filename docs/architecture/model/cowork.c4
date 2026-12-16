@@ -63,7 +63,7 @@ model {
         description 'inside Settings, under Projects: /settings/projects/<id> (/p/<id> lands there); views/ProjectSettings.vue (with its Canvases, and its Library: on, off, who holds the librarian role, library.ts), modals/NewProject.vue (also Settings › New project), modals/AddAgentToProject.vue'
       }
       libraryScreens = part 'Library screens' {
-        description 'Library in the sidebar, for each project whose library is on: /p/<id>/library, its topics with counts and a topic’s cards (the source thread as a link, facts with their dates, who drafted it, unconfirmed) (views/LibraryView.vue, library.ts). Project settings › Library is in projectScreens'
+        description 'Library in the sidebar, for each project whose library is on: /p/<id>/library, its topics with counts and a topic’s cards (the source thread as a link, facts with their dates, flagged ones possibly out of date, who drafted it, unconfirmed, corrected by), a banner for each card withdrawn in the last week because a source went away, and Correct on a card for a person who sees every source (a fact’s words or date, a fact or a topic taken off) (views/LibraryView.vue, library.ts). Project settings › Library is in projectScreens'
       }
       connectionsScreen = part 'Connections screen' {
         description "inside Settings, admins: Settings › Connections, the company's connections, Connect a service, a kind's app set up once; connecting a service comes back to it (components/settings/Connections.vue)"
@@ -124,7 +124,7 @@ model {
         description "Resolve(): this thread's outcome; with a card (topics, facts), Library's Draft card after it, whose refusal only says why no card was filed"
       }
       catalogueSearch = part 'cowork_catalogue_search' {
-        description 'CatalogueTools.cs: any agent; catches up, then the catalogue’s cards whose every source is in its boundary, by their topics and facts or one topic, each with its facts, source thread and whether it is confirmed'
+        description 'CatalogueTools.cs: any agent; catches up, then the catalogue’s cards whose every source is in its boundary, by their topics and facts or one topic, each with its facts (flagged ones possibly out of date), source thread, whether it is confirmed and who corrected it; never a card that lost a source'
       }
       showTool = part 'cowork_show' {
         description 'Artifacts.Show(): a file from the workspace'

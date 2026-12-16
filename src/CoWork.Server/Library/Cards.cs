@@ -78,12 +78,15 @@ public static class Cards
         if (topics.Count > MaxTopics) { notes.Add($"A card has at most {MaxTopics} topics: {string.Join(", ", topics.Skip(MaxTopics))} left out."); topics = topics.Take(MaxTopics).ToList(); }
         if (topics.Count == 0) return Refuse("A card needs at least one topic.", project);
 
-        // the posts a fact came from are the thread's own: its opening post and its replies
+        // the posts a fact came from are the thread's own: its opening post and its replies, and not one that was deleted or redacted
         var asked = draft.Card.Facts.SelectMany(f => f.Posts).Distinct().ToList();
-        var ours = asked.Count == 0 ? new HashSet<long>()
-            : d.Query<long>("SELECT id FROM posts WHERE id IN @asked AND (id=@t OR thread_id=@t)", new { asked, t }).ToHashSet();
-        var outside = asked.Where(p => !ours.Contains(p)).ToList();
+        var found = asked.Count == 0 ? []
+            : d.Query<(long Id, bool Gone)>("SELECT id, deleted=1 OR body=@redacted FROM posts WHERE id IN @asked AND (id=@t OR thread_id=@t)", new { asked, t, redacted = Redaction.Text }).ToList();
+        var ours = found.Where(p => !p.Gone).Select(p => p.Id).ToHashSet();
+        var outside = asked.Where(p => !found.Any(f => f.Id == p)).ToList();
         if (outside.Count > 0) notes.Add($"Posts {string.Join(", ", outside)} aren't in thread {t}, so no fact cites them.");
+        var gone = found.Where(p => p.Gone).Select(p => p.Id).ToList();
+        if (gone.Count > 0) notes.Add($"Posts {string.Join(", ", gone)} were deleted or redacted, so no fact cites them.");
 
         var facts = new List<FactDraft>();
         foreach (var f in draft.Card.Facts)
@@ -113,7 +116,7 @@ public static class Cards
     }
 
     /// <summary>yyyy-mm-dd, from a date or a date and time; null when it isn't one.</summary>
-    static string? Day(string? s)
+    public static string? Day(string? s)
     {
         if (string.IsNullOrWhiteSpace(s)) return null;
         s = s.Trim();
