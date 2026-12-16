@@ -66,6 +66,36 @@ public class TeamAgentInProjectTests
     }
 
     [Fact]
+    public async Task Boundary_OfATeamAgent_SaysItsHarnesssOwnMemoryIsOff()
+    {
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
+
+        var b = await BoundaryOfTheResearcher(w);
+
+        Assert.EndsWith("The harness's own memory is off, so nothing it remembers by itself reaches another thread.", LinesOf(b)["remembers"]);
+    }
+
+    [Fact]
+    public async Task Boundary_OfATeamAgentOnItsOwnImage_SaysWhatItsHarnessRemembersStaysOnTheThreadsVolume()
+    {
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
+        var scout = await ATeamAgentOnItsOwnImageIn(w);
+
+        var b = await w.Alex.Http.GetFromJsonAsync<JsonElement>($"/api/projects/{w.ProjectId}/agents/{scout}/boundary");
+
+        Assert.EndsWith("If the harness in its image keeps a memory of its own, it stays on that thread's volume and never reaches another thread.", LinesOf(b)["remembers"]);
+    }
+
+    /// <summary>scout: a team agent Alex makes from Lumen Labs' own image, whose harness CoWork doesn't know.</summary>
+    static async Task<long> ATeamAgentOnItsOwnImageIn(TeamAgentWorld w)
+    {
+        var made = await w.Alex.Http.PostAsJsonAsync("/api/agents", new { handle = "scout", about = "Lumen Labs' own harness", instructions = "Be brief.", harnessCommand = "lumen-agent acp",
+            placement = "pool", image = "registry.lumen.example/scout:3", model = "claude-haiku-4.5" });
+        made.EnsureSuccessStatusCode();
+        return (await made.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("agentId").GetInt64();
+    }
+
+    [Fact]
     public async Task ProjectSettings_ListTheTeamAgentAsSandboxedOnAPool()
     {
         await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();

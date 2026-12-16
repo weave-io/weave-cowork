@@ -3,7 +3,7 @@ using CoWork.Runner.Acp;
 
 namespace CoWork.Runner.Tests.Sandboxing;
 
-/// <summary>In a sandbox, OpenCode gets the model gateway as its only model provider, and no thread token: the pool host adds it.</summary>
+/// <summary>In a sandbox, OpenCode gets the model gateway as its only model provider, and no thread token: the pool host adds it. Its own memory is off.</summary>
 public class GatewayConfigTests : IDisposable
 {
     readonly string _home = Path.Combine(Path.GetTempPath(), $"cowork-sb-{Guid.NewGuid():N}");
@@ -25,6 +25,12 @@ public class GatewayConfigTests : IDisposable
     public void WriteOpenCode_EnablesTheGatewayAsTheOnlyModelProvider()
     {
         Assert.Equal(new[] { "cowork" }, TheConfigWritten().GetProperty("enabled_providers").EnumerateArray().Select(x => x.GetString()));
+    }
+
+    [Fact]
+    public void WriteOpenCode_TurnsOpenCodesOwnMemoryOff()
+    {
+        Assert.False(TheConfigWritten().GetProperty("experimental").GetProperty("home_memory").GetBoolean());
     }
 
     [Fact]

@@ -7,6 +7,11 @@ namespace CoWork.Runner.Acp;
 /// and speaks the API of the agent's model provider. For OpenCode that is a provider in its config: `@ai-sdk/openai-compatible` for OpenAI's chat
 /// API or `@ai-sdk/anthropic` for Anthropic's messages API (OpenCode 2.4.1 bundles both), with the gateway as `baseURL` and a key that isn't the
 /// thread token: the pool host adds the token on its way out (<see cref="ServerForwarder"/>).
+///
+/// OpenCode's own memory stays off (Memory: "the harnesses' own memory", ideas/memory). In 2.4.1 that is the experimental flag <c>home_memory</c> (a memory/, docs/ and
+/// scripts/ folder, tidied by a daily session that reads the day's conversations), off in release builds and only for sessions in the home
+/// folder, which a sandbox's never are (they're in /work/repo). The config says so anyway, so <c>OPENCODE_FLAGS=all</c> or a later default
+/// can't turn it on: a per-flag setting outranks <c>all_flags</c>.
 /// </summary>
 public static class GatewayConfig
 {
@@ -36,6 +41,8 @@ public static class GatewayConfig
             },
             ["model"] = $"{Provider}/{model}",
             ["small_model"] = $"{Provider}/{model}",
+            // OpenCode's own memory, off: CoWork's memory is the only one that carries from one thread to the next
+            ["experimental"] = new JsonObject { ["home_memory"] = false },
         };
         var path = Path.Combine(dir, "opencode.json");
         File.WriteAllText(path, cfg.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
