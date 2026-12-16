@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 import { SharedDocument, fromBase64, toBase64 } from './documents'
 import { localAwareness, mirrorCarets, caretKey } from './components/canvas/document/awareness'
@@ -62,6 +62,79 @@ describe('shared state', () => {
     rosa.doc.getText('code').insert(0, 'early')
     await rosa.open()
     expect([sent.length, sam.doc.getText('code').toString()]).toEqual([1, 'early'])
+  })
+})
+
+/** A browser's document on a server that takes each change `after` ms after it's sent, or never. */
+async function aDocumentOnAServerThatAnswersIn(after: number | 'never') {
+  const d = new SharedDocument(7, async (method) => {
+    if (method === 'OpenDocument') return { state: toBase64(Y.encodeStateAsUpdate(new Y.Doc())), version: 1 }
+    await new Promise(done => { if (after !== 'never') setTimeout(done, after) })
+    return undefined
+  })
+  await d.open()
+  return d
+}
+/** Someone typing `keys` keys into it, one every `every` ms. */
+async function typing(d: SharedDocument, keys: number, every: number) {
+  for (let i = 0; i < keys; i++) { d.doc.getText('code').insert(i, 'x'); await vi.advanceTimersByTimeAsync(every) }
+}
+/** Someone else's keys arriving from the server, one every `every` ms. */
+async function someoneElseTyping(d: SharedDocument, keys: number, every: number) {
+  const theirs = new Y.Doc()
+  theirs.on('update', (u: Uint8Array) => d.remote(toBase64(u), 3, [theirs.clientID]))
+  for (let i = 0; i < keys; i++) { theirs.getText('code').insert(i, 'y'); await vi.advanceTimersByTimeAsync(every) }
+}
+/** Every save status the document shows from now on, in order, each change once ("Saved" is false, "Saving…" true). */
+function statusesShown(d: SharedDocument) {
+  const shown = [d.saving]
+  d.onChange(() => { if (shown.at(-1) !== d.saving) shown.push(d.saving) })
+  return shown
+}
+
+describe('the save status under a document', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('stays "Saved" while someone types and the server takes each key at once', async () => {
+    const d = await aDocumentOnAServerThatAnswersIn(15)
+    const shown = statusesShown(d)
+    await typing(d, 40, 60)
+    expect(shown).toEqual([false])
+  })
+
+  it('stays "Saved" while someone types faster than the server answers, as long as each key is taken within a second', async () => {
+    const d = await aDocumentOnAServerThatAnswersIn(300)
+    const shown = statusesShown(d)
+    await typing(d, 60, 40)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(shown).toEqual([false])
+  })
+
+  it('stays "Saved" while someone else types', async () => {
+    const d = await aDocumentOnAServerThatAnswersIn(15)
+    const shown = statusesShown(d)
+    await someoneElseTyping(d, 40, 60)
+    expect(shown).toEqual([false])
+  })
+
+  it('says "Saving…" once a change has waited a second for the server', async () => {
+    const d = await aDocumentOnAServerThatAnswersIn('never')
+    await typing(d, 1, 1000)
+    expect(d.saving).toBe(true)
+  })
+
+  it('doesn\'t say "Saving…" before a change has waited a second', async () => {
+    const d = await aDocumentOnAServerThatAnswersIn('never')
+    await typing(d, 1, 999)
+    expect(d.saving).toBe(false)
+  })
+
+  it('goes back to "Saved" once the server has taken everything', async () => {
+    const d = await aDocumentOnAServerThatAnswersIn(2500)
+    const shown = statusesShown(d)
+    await typing(d, 1, 3000)
+    expect(shown).toEqual([false, true, false])
   })
 })
 

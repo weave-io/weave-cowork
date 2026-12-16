@@ -39,7 +39,7 @@ watch(() => props.earlier ? null : props.canvas.id, hold, { immediate: true })
 onBeforeUnmount(() => hold(null))
 
 const ready = computed(() => { void tick.value; return !!shared.value?.ready })
-const saving = computed(() => { void tick.value; return (shared.value?.pending ?? 0) > 0 })
+const saving = computed(() => { void tick.value; return !!shared.value?.saving })
 const error = computed(() => { void tick.value; return shared.value?.error ?? null })
 const editable = computed(() => props.canvas.can.write && props.canvas.status === 'open')
 const html = computed(() => props.earlier && doc.value?.format !== 'code' ? renderDocument(doc.value?.text ?? '', null, handles.value) : '')

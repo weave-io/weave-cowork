@@ -17,6 +17,9 @@ type Invoke = (method: string, ...args: unknown[]) => Promise<unknown>
  *  a client's member from the first edit that carried its writing). */
 export interface OpenAnswer { state: string; version: number; authors?: Record<string, number> }
 
+/** How long a change may wait for the server before the document says "Saving…" (ms). */
+export const SAYS_SAVING_AFTER = 1000
+
 /** One canvas's shared state in this browser. */
 export class SharedDocument {
   readonly doc = new Y.Doc()
@@ -37,18 +40,36 @@ export class SharedDocument {
     })
   }
 
-  /** changes sent that the server hasn't said it has yet ("Saving…") */
-  pending = 0
+  /** "Saving…" under the document: a change of this browser's has waited longer than {@link SAYS_SAVING_AFTER} for the server to take it.
+   *  The server takes every key at once (it relays it to everyone and records it with the author's next batch), so a person typing sees
+   *  "Saved" throughout, and "Saving…" only when the server is slow or away; someone else's typing never touches it. */
+  saving = false
+  /** when each change the server hasn't taken yet was sent, oldest first */
+  private unanswered = new Map<number, number>()
+  private sent = 0
+  private overdue: ReturnType<typeof setTimeout> | null = null
 
   private send(update: Uint8Array) {
-    this.pending++; this.changed()
+    const n = this.sent++
+    this.unanswered.set(n, Date.now())
+    this.checkOverdue()
     this.invoke('Edit', this.canvasId, toBase64(update))
       .then(() => { this.error = null })
       .catch((e: unknown) => {
         // not live (a reconnect sends the whole state); refused (closed, read only, too big): say so
         if (e instanceof Error && /refused|can't|isn't|too big|closed|read.only/i.test(e.message)) this.error = e.message.replace(/^.*HubException: /, '')
       })
-      .finally(() => { this.pending--; this.changed() })
+      .finally(() => { this.unanswered.delete(n); this.checkOverdue(); this.changed() })
+  }
+
+  /** Whether the oldest change still unanswered has waited too long; if not yet, looks again when it would have. */
+  private checkOverdue() {
+    if (this.overdue) { clearTimeout(this.overdue); this.overdue = null }
+    const oldest: number | undefined = this.unanswered.values().next().value
+    const waited = oldest === undefined ? 0 : Date.now() - oldest
+    const saving = oldest !== undefined && waited >= SAYS_SAVING_AFTER
+    if (saving !== this.saving) { this.saving = saving; this.changed() }
+    if (oldest !== undefined && !saving) this.overdue = setTimeout(() => this.checkOverdue(), SAYS_SAVING_AFTER - waited)
   }
 
   /** Asks the server for the state and merges it in; anything made meanwhile goes out after. */
@@ -78,7 +99,7 @@ export class SharedDocument {
   onChange(f: () => void) { this.listeners.add(f); return () => this.listeners.delete(f) }
   private changed() { for (const f of this.listeners) f() }
 
-  destroy() { this.doc.destroy(); this.listeners.clear() }
+  destroy() { if (this.overdue) clearTimeout(this.overdue); this.doc.destroy(); this.listeners.clear() }
 }
 
 // ---- the documents this browser shows, by canvas: kept while an editor holds one ----
