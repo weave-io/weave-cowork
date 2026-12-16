@@ -190,3 +190,6 @@ See `mockups/cowork/connection-packages-decisions.html` for the options, costs a
 - 2026-12-15 · agreed · slice 1 built, but lookups: Linear is a connection package that ships with CoWork (#161), an admin installs
   and removes packages in Connections → Packages (#163), and each tool connection has an account-wide resource a lead grants. Lookups
   (and a package over several MCP servers) wait on the two Google facts, which need a Google account nobody has given this build yet.
+- 2026-12-16 · agreed · slice 2 built: a connection service enrols with a one-time code, connects out to /hubs/connections and
+  answers Account and Reach (#207), and the tool gateway sends a service's tools through it, with tools that always ask and results
+  filtered by resource (#211); the example is examples/connection-services/ledger. Lookups still wait on the Google facts.
