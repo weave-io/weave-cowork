@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { aboutChip, aboutOf, bannerOf, chipsInto, citesOf, inPickerOrder, pickerLine, projectFor, side, type TalkableAgent } from './sideConversations'
+import { aboutChip, aboutOf, bannerOf, chipsInto, citesOf, inPickerOrder, pickerLine, placeCards, projectFor, side, withDraft, type ReplyDraft, type TalkableAgent } from './sideConversations'
 import { store } from './store'
 import type { Member, Post } from './types'
 
@@ -112,5 +112,41 @@ describe('what a side conversation is about', () => {
   it('is nothing for a post in an ordinary thread', () => {
     side.feed = null
     expect(aboutOf(post(51, 50))).toBeNull()
+  })
+})
+
+// researcher's drafts in Alex's side conversation (thread 340) about Rosa's thread 212 in #checkout-app
+const draft = (id: string, postId: number | null): ReplyDraft => ({ id, agentId: 10, threadId: 212, sideThreadId: 340, text: 'Cut-over by order date or refund date?',
+  at: 0, postId, channelId: 3, channel: 'checkout-app', threadTitle: 'Refunds round VAT differently from the cart', canReply: true })
+
+describe('A draft reply’s card in the side conversation', () => {
+  it('sits under researcher’s reply in the turn it drafted it in', () => {
+    expect(placeCards([draft('d1', 342)], [341, 342, 343]).under.get(342)?.map(d => d.id)).toEqual(['d1'])
+  })
+
+  it('comes after everything while that reply isn’t there yet', () => {
+    expect(placeCards([draft('d1', 342)], [341]).after.map(d => d.id)).toEqual(['d1'])
+  })
+
+  it('comes after everything when the turn wrote no reply', () => {
+    expect(placeCards([draft('d1', null)], [341]).after.map(d => d.id)).toEqual(['d1'])
+  })
+})
+
+describe('Putting a draft in the reply box', () => {
+  it('fills an empty reply box with the draft', () => {
+    expect(withDraft('', null, 'Cut-over by order date?')).toBe('Cut-over by order date?')
+  })
+
+  it('keeps what Alex typed, under the draft', () => {
+    expect(withDraft('Also: thanks fixer!', null, 'Cut-over by order date?')).toBe('Cut-over by order date?\nAlso: thanks fixer!')
+  })
+
+  it('swaps a draft put there before, untouched, for the newer one', () => {
+    expect(withDraft('By order date?', 'By order date?', 'Cut-over by order date?')).toBe('Cut-over by order date?')
+  })
+
+  it('keeps a draft put there before once Alex changed it', () => {
+    expect(withDraft('By order date, right?', 'By order date?', 'Cut-over by order date?')).toBe('Cut-over by order date?\nBy order date, right?')
   })
 })

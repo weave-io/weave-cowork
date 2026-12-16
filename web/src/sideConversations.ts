@@ -171,3 +171,55 @@ export function openAbout(router: Router, threadId: number, postId: number | nul
   const t = aboutThread(threadId)
   if (t && t !== 'gone') router.push({ path: threadPath(t.channelId, threadId), query: { post: String(postId ?? threadId) } })
 }
+
+// Draft replies (slice 5): in a side conversation the agent may write a reply for this person's reply box in the thread it's about
+// (cowork_draft_reply). Each draft is a card in the side conversation; "Put it in my reply box" puts its text in the thread's reply box, where
+// they may change it and send it as themselves (an ordinary post, no mark). Every draft is kept, newest last: they pick the one they want.
+
+/** One draft reply, as GET /threads/{id}/drafts says it: where it would go (none when they can't see that thread any more), and the agent's
+ *  reply in the side conversation its card sits under (none yet: after everything). */
+export interface ReplyDraft {
+  id: string; agentId: number; threadId: number; sideThreadId: number; text: string; at: number; postId: number | null
+  channelId: number | null; channel: string | null; threadTitle: string | null; canReply: boolean
+}
+
+/** A draft on its way to a thread's reply box: the reply box of that thread takes it when it's there (it may open after). */
+export interface DraftToPlace { draftId: string; agentId: number; channelId: number; threadId: number; text: string }
+
+export const drafts = reactive({
+  /** each side conversation's drafts, by its thread */
+  bySide: {} as Record<number, ReplyDraft[]>,
+  /** what became of each draft put in a reply box in this page: in it, or sent from it */
+  placed: {} as Record<string, 'placed' | 'sent'>,
+  toPlace: null as DraftToPlace | null,
+})
+
+export async function loadDrafts(sideThreadId: number) {
+  try { drafts.bySide[sideThreadId] = (await get<ReplyDraft[]>(`/threads/${sideThreadId}/drafts`)).filter(d => d.sideThreadId === sideThreadId) }
+  catch { /* signed out, or it isn't theirs */ }
+}
+
+/** Where each draft's card shows in its side conversation: under the agent's reply in the turn it was drafted in, if that's there; else after
+ *  everything, in the order they were drafted. */
+export function placeCards(list: ReplyDraft[], postIds: number[]): { under: Map<number, ReplyDraft[]>; after: ReplyDraft[] } {
+  const shown = new Set(postIds), under = new Map<number, ReplyDraft[]>(), after: ReplyDraft[] = []
+  for (const d of list) {
+    if (d.postId != null && shown.has(d.postId)) under.set(d.postId, [...(under.get(d.postId) ?? []), d])
+    else after.push(d)
+  }
+  return { under, after }
+}
+
+/** What the reply box holds once a draft is put in it. Empty, or still holding the draft put there last, untouched: the new draft. Anything
+ *  they typed is never replaced: the draft goes above it. */
+export function withDraft(current: string, lastPlaced: string | null, draft: string): string {
+  if (!current.trim() || current === lastPlaced) return draft
+  return `${draft}\n${current}`
+}
+
+/** "Put it in my reply box": the draft goes to the thread's reply box. The caller opens the thread. */
+export function putInReplyBox(d: ReplyDraft) {
+  if (!d.canReply || d.channelId == null) return
+  drafts.toPlace = { draftId: d.id, agentId: d.agentId, channelId: d.channelId, threadId: d.threadId, text: d.text }
+  drafts.placed[d.id] = 'placed'
+}

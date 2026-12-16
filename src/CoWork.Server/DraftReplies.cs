@@ -65,13 +65,39 @@ public static class DraftReplies
     }
 
     /// <summary>A person's drafts for a thread: those for their reply box in it, or those drafted in it when it's their side conversation, oldest
-    /// first. Each says the post its card sits under: the agent's last reply in the turn it was drafted in (none yet: after everything).</summary>
-    public static IEnumerable<object> Of(SqliteConnection c, long person, long thread) =>
-        c.Query<(string Id, long AgentId, long ThreadId, long SideThreadId, string Text, long CreatedAt, long? PostId)>(@"
+    /// first. Each says the post its card sits under (the agent's last reply in the turn it was drafted in; none yet: after everything) and
+    /// where it would go: the thread's title and channel, and whether they can still reply there (they see it, and it isn't archived). A thread
+    /// they no longer see is named by nothing.</summary>
+    public static List<object> Of(SqliteConnection c, long person, long thread)
+    {
+        var rows = c.Query<(string Id, long AgentId, long ThreadId, long SideThreadId, string Text, long CreatedAt, long? PostId)>(@"
             SELECT d.id, d.agent_id, d.thread_id, d.side_thread_id, d.text, d.created_at,
                    (SELECT MAX(p.id) FROM posts p WHERE d.turn IS NOT NULL AND p.thread_id=d.side_thread_id AND p.turn=d.turn AND p.author_id=d.agent_id AND p.kind='text' AND p.deleted=0) AS post_id
-            FROM reply_drafts d WHERE d.person_id=@person AND (d.thread_id=@thread OR d.side_thread_id=@thread) ORDER BY d.created_at, d.rowid", new { person, thread })
-        .Select(d => (object)new { id = d.Id, agentId = d.AgentId, threadId = d.ThreadId, sideThreadId = d.SideThreadId, text = d.Text, at = d.CreatedAt, postId = d.PostId });
+            FROM reply_drafts d WHERE d.person_id=@person AND (d.thread_id=@thread OR d.side_thread_id=@thread) ORDER BY d.created_at, d.rowid", new { person, thread }).ToList();
+        var where = rows.Select(d => d.ThreadId).Distinct().ToDictionary(t => t, t =>
+        {
+            var root = Q.Post(c, t);
+            if (root is not { ThreadId: null } || !Access.CanSee(c, root.ChannelId, person)) return (Sees: false, ChannelId: (long?)null, Channel: (string?)null, Title: (string?)null, Archived: false);
+            var title = c.ExecuteScalar<string?>("SELECT title FROM threads WHERE root_id=@t", new { t });
+            return (true, root.ChannelId, Q.Channel(c, root.ChannelId)?.Name, string.IsNullOrWhiteSpace(title) ? Opening(root.Body) : title, ThreadCommands.IsArchived(new ReadContext(c), t));
+        });
+        return rows.Select(d =>
+        {
+            var w = where[d.ThreadId];
+            return (object)new
+            {
+                id = d.Id, agentId = d.AgentId, threadId = d.ThreadId, sideThreadId = d.SideThreadId, text = d.Text, at = d.CreatedAt, postId = d.PostId,
+                channelId = w.ChannelId, channel = w.Channel, threadTitle = w.Title, canReply = w.Sees && !w.Archived,
+            };
+        }).ToList();
+    }
+
+    /// <summary>A thread with no title is named by how its opening post starts.</summary>
+    static string Opening(string body)
+    {
+        var one = string.Join(' ', body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return one.Length > 60 ? one[..59].TrimEnd() + "…" : one;
+    }
 
     /// <summary>Whoever a draft is for hears that their drafts changed (draft-reply on /hubs/app), and nobody else.</summary>
     public static void Notify(WebApplication app)

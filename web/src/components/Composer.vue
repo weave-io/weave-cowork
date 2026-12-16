@@ -3,16 +3,17 @@ import { computed, ref, watch } from 'vue'
 import { ClipboardList } from 'lucide-vue-next'
 import FormDialog from './automations/FormDialog.vue'
 import type { AutomationAuthor } from '../automations'
-import { ArrowUp, Clock, Plus, FileText, X, Bold, Italic, Strikethrough, Code, SquareCode, Link, List, Type } from 'lucide-vue-next'
+import { ArrowUp, Clock, Plus, FileText, X, Bold, Italic, Strikethrough, Code, SquareCode, Link, List, Type, Pencil } from 'lucide-vue-next'
 import { upload } from '../api'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { later, schedule, sendLaterPresets, dueLabel } from '../later'
 import { toast } from '../toast'
 import { useRouter } from 'vue-router'
-import { store, channelMembers, currentChannel } from '../store'
+import { store, channelMembers, currentChannel, memberById } from '../store'
 import { Button } from '@/components/ui/button'
 import AgentBadge from './AgentBadge.vue'
 import { sending } from '../sending'
+import { drafts, withDraft } from '../sideConversations'
 
 // channelId and threadId say which conversation this composer writes to: a message that didn't send comes back here to edit
 // tone 'private': a side conversation's reply box, its border in the private line (side conversations, slice 3); its #top slot holds the about chip
@@ -40,6 +41,18 @@ watch(() => sending.edit, e => {
   requestAnimationFrame(() => { el.value?.focus(); el.value?.setSelectionRange(e.body.length, e.body.length) })
 }, { immediate: true })
 
+// "Put it in my reply box" on a draft reply (side conversations, slice 5): the draft comes to this thread's reply box. It replaces only an
+// empty box or the draft put here last, untouched; anything typed stays, under it. Once sent it's an ordinary post, with no mark.
+const drafted = ref<{ draftId: string; agentId: number; text: string } | null>(null)
+watch(() => drafts.toPlace, d => {
+  if (!d || props.threadId == null || d.channelId !== props.channelId || d.threadId !== props.threadId) return
+  text.value = withDraft(text.value, drafted.value?.text ?? null, d.text)
+  drafted.value = { draftId: d.draftId, agentId: d.agentId, text: d.text }
+  drafts.toPlace = null
+  requestAnimationFrame(() => { el.value?.focus(); el.value?.setSelectionRange(text.value.length, text.value.length) })
+}, { immediate: true })
+const draftedWith = computed(() => drafted.value && text.value.trim() ? memberById(drafted.value.agentId)?.displayName ?? 'an agent' : null)
+
 function insert(handle: string) {
   const pos = el.value?.selectionStart ?? text.value.length
   const before = text.value.slice(0, pos).replace(/@[a-zA-Z0-9_-]*$/, `@${handle} `)
@@ -60,6 +73,7 @@ function send() {
   if (!t && !files.value.length) return
   if (files.value.some(f => !f.id)) return                 // still uploading
   emit('send', t, files.value.map(f => f.id!)); text.value = ''; files.value = []
+  if (drafted.value) { drafts.placed[drafted.value.draftId] = 'sent'; drafted.value = null }
 }
 // files (slice 10): uploaded into the channel as they're picked, sent with the message; an agent it goes to gets them in its workspace
 const files = ref<{ key: string; name: string; size: number; id: string | null; error: string | null }[]>([])
@@ -170,6 +184,7 @@ const sendAtCustom = () => { const at = new Date(custom.value).getTime(); if (at
       <Button size="icon-sm" class="size-7 rounded-full" :disabled="!ready" aria-label="Send" @click="send"><ArrowUp :size="15" /></Button>
     </div>
     </div>
+    <p v-if="draftedWith" class="m-0 flex items-center gap-1.5 px-2 pt-1.5 text-[12.5px] text-muted" data-testid="drafted-with"><Pencil :size="12" aria-hidden="true" />Drafted with {{ draftedWith }}. It posts as you.</p>
     <slot name="under" />
   </div>
 </template>

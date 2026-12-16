@@ -114,6 +114,35 @@ public class DraftReplyTests
     }
 
     [Fact]
+    public async Task Drafts_SayWhereTheReplyWouldGo()
+    {
+        await using var s = await SideConversation.AlexTalksToReviewer();
+
+        await s.DraftReply(Draft);
+
+        var draft = (await s.DraftsFor(s.W.Alex, s.Side)).Single();
+        Assert.Equal((s.W.Channel, "checkout-app", true), (draft.GetProperty("channelId").GetInt64(), draft.GetProperty("channel").GetString(), draft.GetProperty("canReply").GetBoolean()));
+    }
+
+    [Fact]
+    public async Task Drafts_ForAThreadThePersonNoLongerSees_SayTheyCantReplyAndNameNothing()
+    {
+        long leads = 0;
+        await using var s = await SideConversation.AlexTalksToReviewer(async w =>
+        {
+            leads = await w.Rosa.Channel("leads", priv: true);
+            (await w.Rosa.Http.PutAsync($"/api/channels/{leads}/members/{w.Alex.Id}", null)).EnsureSuccessStatusCode();
+            return leads;
+        });
+        await s.DraftReply(Draft);
+
+        (await s.W.Rosa.Http.DeleteAsync($"/api/channels/{leads}/members/{s.W.Alex.Id}")).EnsureSuccessStatusCode();
+
+        var draft = (await s.DraftsFor(s.W.Alex, s.Side)).Single();
+        Assert.Equal((false, JsonValueKind.Null, JsonValueKind.Null), (draft.GetProperty("canReply").GetBoolean(), draft.GetProperty("threadTitle").ValueKind, draft.GetProperty("channel").ValueKind));
+    }
+
+    [Fact]
     public async Task DraftReply_WithNoText_IsRefused()
     {
         await using var s = await SideConversation.AlexTalksToReviewer();
