@@ -966,4 +966,18 @@ views {
     cowork.conversation.search.searchQuery -> cowork.conversation.search.searchIndex 'outcomes first; archived ones too, marked archived'
     harness -> cowork.tools.readChannel 'cowork_read_channel: thread 212, archived, read only'
   }
+
+  // Side conversations, slice 2: it reads the thread because you can
+  dynamic view readsBecauseYouCan {
+    title 'researcher reads a thread because Alex can'
+    description 'The thread is in #payments-incidents, a private channel researcher isn’t in. It may read it for this side conversation while Alex sees it; after Alex leaves the channel, it can’t. The tension is marked.'
+    harness -> cowork.tools.caller 'cowork_read_channel { threadId: 230 }'
+    cowork.tools.caller -> cowork.tools.openTurn 'side conversation thread 352, researcher'
+    cowork.tools.openTurn -> cowork.tools.channelCheck '#payments-incidents?'
+    cowork.tools.channelCheck -> cowork.tools.onBehalf 'researcher isn’t in it'
+    cowork.tools.onBehalf -> cowork.identity.access.seesChannel 'is thread 352 about 230, and does Alex see #payments-incidents now?'
+    cowork.tools.onBehalf -> cowork.tools.readChannel 'yes: this thread only'
+    cowork.tools.readChannel -> cowork.conversation.threads.threadProjection 'posts, oldest first, with ids to cite'
+    cowork.tools.caller -> cowork.tools.record 'CoworkToolCalled, onBehalfOf Alex'
+  }
 }

@@ -234,6 +234,19 @@ public sealed class Mcp
     /// to that post. Plain text, so any harness can write it.</summary>
     public const string CiteHow = "To point people to a post you used, write [post <id>] with its id right after what you took from it, like [post 221]: they see it as a link to that post.";
 
+    /// <summary>
+    /// Read on the person's behalf (side conversations, slice 2): when the caller's thread is a side conversation about
+    /// <paramref name="threadId"/>, the person it is with and whether they see that thread's channel now; else null. A side conversation is a
+    /// thread whose root, in a direct message, carries <c>about</c> (MessagePosted's, set only by Talk privately); its person is the root's
+    /// author. Checked on every read, so it stops as soon as they can't see the thread. A tension: the agent's boundary widened by a person's,
+    /// for one thread (crossings.c4).
+    /// </summary>
+    static (MemberRow Person, bool SeesNow)? SideConversationAbout(SqliteConnection c, Caller who, long threadId, long channelId) =>
+        c.QueryFirstOrDefault<long?>(@"SELECT p.author_id FROM posts p JOIN channels ch ON ch.id=p.channel_id
+            WHERE p.id=@t AND p.thread_id IS NULL AND ch.kind='direct' AND json_extract(p.meta,'$.about.threadId')=@threadId", new { t = who.ThreadId, threadId }) is { } m
+            && Q.Member(c, m) is { Kind: "person" } person
+            ? (person, Access.CanSee(c, channelId, m)) : null;
+
     static string When(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
 
     private (string, bool, object) Read(Caller who, JsonObject args)
@@ -248,18 +261,29 @@ public sealed class Mcp
         if ((long?)args["threadId"] is { } threadId)
         {
             var root = Q.Post(c, threadId);
-            if (root is null || root.ThreadId is not null || Visible(c, who.AgentId, root.ChannelId) is not { } tch)
+            if (root is null || root.ThreadId is not null)
                 return ($"{who.Handle} can't read thread {threadId}: it isn't in a channel {who.Handle} takes part in.", true, new { threadId });
+            var tch = Visible(c, who.AgentId, root.ChannelId);
+            MemberRow? behalf = null;
+            if (tch is null)
+            {
+                // not a channel the agent is in: only the thread its side conversation is about, while its person sees it
+                var side = SideConversationAbout(c, who, threadId, root.ChannelId);
+                if (side is not { SeesNow: true })
+                    return ($"{who.Handle} can't read thread {threadId}: it isn't in a channel {who.Handle} takes part in"
+                        + (side is { Person: var p } ? $", and {p.DisplayName}, who this side conversation is with, can't see it now." : "."), true, new { threadId });
+                (behalf, tch) = (side.Value.Person, Q.Channel(c, root.ChannelId)!);
+            }
             var replies = c.Query<PostRow>(Q.PostSelect + " WHERE p.thread_id=@threadId AND p.kind IN ('text','outcome','artifact','canvas') ORDER BY p.id", new { threadId }).ToList();
             var thread = replies.Prepend(root).ToList();
             var threadReactions = Reactions.Of(c, thread.Select(p => p.Id));
             string Said(PostRow p) => p.Kind switch { "outcome" => "(outcome) " + p.Body, "artifact" => Shown(p), "canvas" => Opened(p), _ => p.Body };
             if (args["around"] is JsonArray around)
-                return Around(threadId, tch, thread, around, p => $"[{When(p.CreatedAt)}] (post {p.Id}) {Name(p.AuthorId)}: {Said(p)}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
+                return Around(threadId, tch, thread, around, behalf?.Id, p => $"[{When(p.CreatedAt)}] (post {p.Id}) {Name(p.AuthorId)}: {Said(p)}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
             sb.Line($"Thread {threadId} in #{tch.Name}{(ThreadCommands.IsArchived(new ReadContext(c), threadId) ? " (archived: read only)" : "")}, oldest first. {CiteHow}");
             foreach (var p in thread)
                 sb.Line($"[{When(p.CreatedAt)}] (post {p.Id}) {Name(p.AuthorId)}: {Said(p)}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
-            return (sb.ToString().TrimEnd(), false, new { threadId, channel = tch.Name });
+            return (sb.ToString().TrimEnd(), false, behalf is null ? new { threadId, channel = tch.Name } : new { threadId, channel = tch.Name, onBehalfOf = behalf.Id });
         }
         if (args["around"] is JsonArray)
             return ("around reads posts of one thread: give threadId with it.", true, new { });
@@ -282,7 +306,7 @@ public sealed class Mcp
     }
 
     /// <summary>Only the posts asked for and the one before and after each, in the thread's order; "…" where posts are left out.</summary>
-    static (string, bool, object) Around(long threadId, ChannelRow ch, IReadOnlyList<PostRow> thread, JsonArray around, Func<PostRow, string> line)
+    static (string, bool, object) Around(long threadId, ChannelRow ch, IReadOnlyList<PostRow> thread, JsonArray around, long? onBehalfOf, Func<PostRow, string> line)
     {
         var asked = around.Select(n => n is JsonValue v && v.TryGetValue<long>(out var id) ? id : 0).Where(id => id > 0).ToHashSet();
         var at = thread.Select((p, i) => (p.Id, i)).Where(x => asked.Contains(x.Id)).Select(x => x.i).ToList();
@@ -298,7 +322,8 @@ public sealed class Mcp
         }
         if (shown[^1] < thread.Count - 1) sb.Line("…");
         if (missing.Count > 0) sb.Line($"Not in this thread: {string.Join(", ", missing)}.");
-        return (sb.ToString().TrimEnd(), false, new { threadId, channel = ch.Name, posts = shown.Select(i => thread[i].Id).ToArray() });
+        var posts = shown.Select(i => thread[i].Id).ToArray();
+        return (sb.ToString().TrimEnd(), false, onBehalfOf is null ? new { threadId, channel = ch.Name, posts } : new { threadId, channel = ch.Name, posts, onBehalfOf });
     }
 
     /// <summary>A post's reactions at the end of its line: "  (reactions: 👍 Rosa, Sam; 👀 reviewer)".</summary>

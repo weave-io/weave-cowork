@@ -108,6 +108,9 @@ model {
       channelCheck = part 'Channel check' {
         description 'Visible(), Search.AgentSees: only channels the agent takes part in (channel_audience)'
       }
+      onBehalf = part 'Read on the person’s behalf' {
+        description "SideConversationAbout(): after the Channel check refuses a thread, cowork_read_channel({ threadId }) is allowed when the caller's thread is a side conversation about that thread (its root, in a direct message, carries MessagePosted.about) and its person sees the thread's channel now (Access.CanSee), checked on every read. That thread only; CoworkToolCalled's detail says onBehalfOf. A tension (crossings.c4)"
+      }
       readChannel = part 'cowork_read_channel' {
         description 'Read(): a channel or a thread, oldest first; a thread’s posts each with its id and how to cite one ([post 221], which people’s screens show as a link to it); around: [postId, …] reads only those posts of a thread and the post before and after each'
       }
@@ -185,6 +188,8 @@ model {
   cowork.tools.caller -> cowork.tools.openTurn 'then'
   cowork.tools.openTurn -> cowork.tools.channelCheck 'then'
   cowork.tools.channelCheck -> cowork.tools.readChannel 'allowed'
+  cowork.tools.channelCheck -> cowork.tools.onBehalf 'a thread not in a channel the agent is in'
+  cowork.tools.onBehalf -> cowork.tools.readChannel 'allowed: the thread this side conversation is about, while its person sees it'
   cowork.tools.channelCheck -> cowork.tools.searchTool 'allowed'
   cowork.tools.openTurn -> cowork.tools.resolve 'in a turn'
   cowork.tools.openTurn -> cowork.tools.remindTool 'in a turn'
