@@ -23,7 +23,7 @@ const frees = computed(() => whatArchivingFrees(props.thread.agents))
 function continueIt() {
   const s = props.thread.summary
   const outcome = props.thread.replies.find(r => r.kind === 'outcome' && r.id === s?.status?.outcomePostId)
-  openModal('continue-thread', { threadId: props.thread.rootId, channelId: props.thread.root.channelId, title: s?.title ?? '', outcome: s?.status?.outcome ?? null,
+  openModal('continue-thread', { threadId: props.thread.rootId, channelId: props.thread.root.channelId, title: s?.title ?? '', outcome: outcome?.meta?.summary ?? s?.status?.outcome ?? null,
     branch: outcome?.meta?.branch?.name ?? null })
 }
 async function archive() {

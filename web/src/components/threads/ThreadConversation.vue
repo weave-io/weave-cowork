@@ -76,7 +76,7 @@ const thinking = computed(() => {
         <span class="flex min-w-0 flex-wrap items-center gap-2"><Link2 :size="13" class="shrink-0 text-muted" aria-hidden="true" /><b class="min-w-0 font-semibold">Continues “{{ thread.summary.continues.title }}”</b>
           <span v-if="thread.summary.continues.archived" class="status-pill archived">archived</span></span>
         <span v-if="thread.summary.continues.outcome || thread.summary.continues.branch" class="min-w-0 text-muted" data-testid="continues-outcome">
-          <template v-if="thread.summary.continues.outcome">Outcome: {{ thread.summary.continues.outcome }}</template><template v-if="thread.summary.continues.outcome && thread.summary.continues.branch"> · </template><template v-if="thread.summary.continues.branch">branch <code class="break-all">{{ thread.summary.continues.branch }}</code></template>
+          <template v-if="thread.summary.continues.outcome">Outcome: {{ thread.summary.continues.summary || thread.summary.continues.outcome }}</template><template v-if="thread.summary.continues.outcome && thread.summary.continues.branch"> · </template><template v-if="thread.summary.continues.branch">branch <code class="break-all">{{ thread.summary.continues.branch }}</code></template>
         </span>
       </RouterLink>
       <PostItem :post="thread.root" in-thread />
