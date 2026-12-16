@@ -116,7 +116,7 @@ public class DocumentHistoryTests
     static async Task Recorded(SplitPaymentsSpec w, Editor editor, string typed, int edits)
     {
         await w.RosasBrowser.Edit(w.Document, editor.Type(typed));
-        w.Clock.Pass(SharedDocuments.BatchEvery);
+        w.Clock.Pass(SharedDocuments.QuietFor);
         w.Docs.FlushDue();
         await Wait.Until(() => w.Edits.Count == edits, $"{edits} DocumentEdited");
     }

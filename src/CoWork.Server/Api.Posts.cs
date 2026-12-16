@@ -155,10 +155,13 @@ public static partial class Api
     }
 
     /// <summary>Whether a reply may quote a canvas at <paramref name="version"/>: one of its versions (its stream's, as Canvas history and a
-    /// document's named versions name them); for a shared kind (a document, a package's shared state) also 0, as it is now, since its version
-    /// moves with every recorded batch of edits. The quote never shows the number: it says the named version, or when that version was made.</summary>
+    /// document's named versions name them). A shared kind's version moves with every recorded batch of edits, so it's also quoted as it is
+    /// now (0); a package's shared state has no versions to show (it's live), so only as it is now. The quote never shows the number: it says
+    /// the named version, or when that version was made.</summary>
     static bool Quotable(Microsoft.Data.Sqlite.SqliteConnection c, CanvasRegistry kinds, CanvasRow canvas, int version) =>
-        version <= canvas.Version && (version >= 1 || version == 0 && kinds.Find(canvas.Kind)?.Declaration.Shared == true);
+        kinds.Find(canvas.Kind)?.Declaration.Shared == true
+            ? version == 0 || canvas.Kind == DocumentCanvas.Id && version >= 1 && version <= canvas.Version
+            : version >= 1 && version <= canvas.Version;
 
     /// <summary>The text post a caller may delete or redact (they can see its channel, and wrote it, own the agent that wrote it, or are an admin), or the error to send.</summary>
     static (PostRow? Post, IResult? Error) Editable(Db db, long id, long me)

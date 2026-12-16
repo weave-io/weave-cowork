@@ -4,8 +4,9 @@ using System.Text.Json;
 
 namespace CoWork.Server.Tests.Artifacts;
 
-/// <summary>A reply written under a document quotes it as it is now, or one of its named versions: a document's versions are the ones someone
-/// named ("v2 · Ready for review"), never its canvas's version, which moves with every recorded batch of edits.</summary>
+/// <summary>A reply written under a document quotes it as it is now (0), or an earlier version of it: a named one or one its edits were grouped
+/// into (Canvas history), by the canvas's stream version, which the quote never shows: it says the named version, or when that version was
+/// made.</summary>
 public class DocumentQuoteTests
 {
     static Task<HttpResponseMessage> RosaQuotes(SplitPaymentsSpec w, int version) =>
@@ -32,24 +33,35 @@ public class DocumentQuoteTests
     }
 
     [Fact]
-    public async Task Reply_QuotingADocumentsCanvasVersionThatNoOneNamed_IsRefused()
+    public async Task Reply_QuotingAnEarlierVersionOfADocument_SaysWhenThatVersionWasMade()
     {
         await using var w = await TheDocumentAfterRosaTyped();
 
         var reply = await RosaQuotes(w, 2);
 
+        reply.EnsureSuccessStatusCode();
+        Assert.Equal(w.App.Events("DocumentEdited").Single().OccurredAt, (await reply.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("meta").GetProperty("quote").GetProperty("at").GetInt64());
+    }
+
+    [Fact]
+    public async Task Reply_QuotingAVersionTheDocumentDoesntHave_IsRefused()
+    {
+        await using var w = await TheDocumentAfterRosaTyped();
+
+        var reply = await RosaQuotes(w, 9);
+
         Assert.Equal(HttpStatusCode.BadRequest, reply.StatusCode);
     }
 
     [Fact]
-    public async Task Reply_QuotingADocumentsNamedVersion_QuotesThatVersion()
+    public async Task Reply_QuotingADocumentsNamedVersion_QuotesTheVersionItNames()
     {
         await using var w = await TheDocumentAfterRosaTyped();
-        (await w.Rosa.Http.PostAsJsonAsync($"/api/canvases/{w.Document}/versions", new { name = "Ready for review" })).EnsureSuccessStatusCode();
+        var named = await (await w.Rosa.Http.PostAsJsonAsync($"/api/canvases/{w.Document}/versions", new { name = "Ready for review" })).Content.ReadFromJsonAsync<JsonElement>();
 
-        var reply = await RosaQuotes(w, 1);
+        var reply = await RosaQuotes(w, named.GetProperty("version").GetInt32());
 
         reply.EnsureSuccessStatusCode();
-        Assert.Equal(1, (await reply.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("meta").GetProperty("quote").GetProperty("version").GetInt32());
+        Assert.Equal(named.GetProperty("version").GetInt32(), (await reply.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("meta").GetProperty("quote").GetProperty("version").GetInt32());
     }
 }
