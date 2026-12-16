@@ -213,8 +213,9 @@ public static class MemoryCommands
         {
             DeleteText(ctx, m);
             var events = new List<NewEvent> { new(stream, "MemoryForgotten", new { memoryId = m.Id, layer = m.Layer, ownerId = m.OwnerId, undo = true }, by) };
-            foreach (var old in ctx.Query<string>("SELECT id FROM memories WHERE replaced_by=@id AND state='replaced'", new { id = m.Id }))
-                events.Add(new(stream, "MemoryRestored", new { memoryId = old, layer = m.Layer, ownerId = m.OwnerId }, by));
+            // each in its own layer's stream: a save that moved since leaves what it replaced where it was
+            foreach (var old in ctx.Query<MemoryRow>("SELECT * FROM memories WHERE replaced_by=@id AND state='replaced'", new { id = m.Id }))
+                events.Add(new(MemoryRules.Stream(old.Layer, old.OwnerId), "MemoryRestored", new { memoryId = old.Id, layer = old.Layer, ownerId = old.OwnerId }, by));
             return events;
         });
         return null;
@@ -232,12 +233,13 @@ public static class MemoryCommands
         store.Append(ctx =>
         {
             var events = new List<NewEvent>();
-            var back = ctx.Query<string>("SELECT id FROM memories WHERE state='kept' AND id IN (SELECT json_extract(data,'$.replaces') FROM events WHERE stream_id=@stream AND type='MemorySaved' AND json_extract(data,'$.memoryId')=@id)",
-                new { stream, id = m.Id }).ToList();
+            // what it replaced when it was saved: its MemorySaved is in the stream it was saved in, which isn't its own after a Move
+            var back = ctx.Query<MemoryRow>("SELECT * FROM memories WHERE state='kept' AND id IN (SELECT json_extract(data,'$.replaces') FROM events WHERE type='MemorySaved' AND json_extract(data,'$.memoryId')=@id)",
+                new { id = m.Id }).ToList();
             if (back.Count == 0 && Layer(ctx, m.Layer, m.OwnerId).Count >= MemoryRules.Cap(m.Layer))
             { refused = $"That memory's layer is full ({MemoryRules.Cap(m.Layer)}): forget one first."; return []; }
             events.Add(new(stream, "MemoryRestored", new { memoryId = m.Id, layer = m.Layer, ownerId = m.OwnerId }, by));
-            foreach (var old in back) events.Add(new(stream, "MemoryReplaced", new { memoryId = old, layer = m.Layer, ownerId = m.OwnerId, replacedBy = m.Id, why = "replaced" }, by));
+            foreach (var old in back) events.Add(new(MemoryRules.Stream(old.Layer, old.OwnerId), "MemoryReplaced", new { memoryId = old.Id, layer = old.Layer, ownerId = old.OwnerId, replacedBy = m.Id, why = "replaced" }, by));
             return events;
         });
         return refused;

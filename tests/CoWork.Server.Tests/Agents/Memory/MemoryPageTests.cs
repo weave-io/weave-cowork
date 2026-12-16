@@ -125,6 +125,35 @@ public class MemoryPageTests
     }
 
     [Fact]
+    public async Task BringBack_AMovedMemoryThatReplacedOne_ReplacesItAgain()
+    {
+        await using var t = await ResearcherThread.StartedBy(w => w.Sam, "@researcher CI says duplicate migration 054");
+        await t.Remember(MemoryWorld.MigrationTrap);
+        await t.Remember("Migrations are numbered by hand; renumber yours after every rebase.", replaces: t.W.App.SavedId());
+        var id = t.W.App.SavedId();
+        (await t.W.Alex.Move(id, "project", await t.W.PaymentsApi())).EnsureSuccessStatusCode();
+        (await t.W.Sam.Http.PostAsync($"/api/memory/{id}/undo", null)).EnsureSuccessStatusCode();
+
+        (await t.W.Sam.Http.PostAsync($"/api/memory/{id}/restore", null)).EnsureSuccessStatusCode();
+
+        Assert.Empty(await t.W.Rosa.Texts("project", t.W.ProjectId));
+    }
+
+    [Fact]
+    public async Task Undo_OfAMovedSaveThatReplacedOne_BringsTheOldOneBackInItsOwnLayersStream()
+    {
+        await using var t = await ResearcherThread.StartedBy(w => w.Sam, "@researcher CI says duplicate migration 054");
+        await t.Remember(MemoryWorld.MigrationTrap);
+        await t.Remember("Migrations are numbered by hand; renumber yours after every rebase.", replaces: t.W.App.SavedId());
+        var id = t.W.App.SavedId();
+        (await t.W.Alex.Move(id, "project", await t.W.PaymentsApi())).EnsureSuccessStatusCode();
+
+        (await t.W.Sam.Http.PostAsync($"/api/memory/{id}/undo", null)).EnsureSuccessStatusCode();
+
+        Assert.Equal($"memory-project-{t.W.ProjectId}", t.W.App.Events("MemoryRestored").Single().StreamId);
+    }
+
+    [Fact]
     public async Task AgentMemory_WhoeverAnswersForIt_AddsWhatTheyTell()
     {
         var w = await TeamAgentWorld.ResearcherInCheckoutApp();
