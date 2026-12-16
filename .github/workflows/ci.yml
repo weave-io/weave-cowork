@@ -111,7 +111,7 @@ jobs:
   # The server's tests, split by bounded context into shards that run side by side (tests/server-test-shards.sh says
   # which namespaces each takes; its last shard, "rest", takes every test the others don't, so none is left out). Each
   # test starts a server, so they don't run in parallel inside one process: 1,879 of them took 27 to 35 minutes in one
-  # job on 15 December 2026, and a slow runner hit the job's limit. Four shards take about 7 to 9 minutes each.
+  # job on 15 December 2026, and a slow runner hit the job's limit. Five shards (Agents on its own since 16 December 2026, when rest neared its limit).
   server-tests:
     name: Server tests (${{ matrix.shard }})
     needs: changes
@@ -121,7 +121,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [conversation, artifacts, sandboxing, rest]
+        shard: [conversation, artifacts, sandboxing, agents, rest]
     steps:
       - uses: actions/checkout@v7
 

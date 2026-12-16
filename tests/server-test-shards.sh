@@ -6,14 +6,16 @@
 # the root namespace, and any context added later, so a new namespace is never left out of CI.
 # Keep the shards about even (each test starts a server, about 0.85 s): on 15 December 2026, from CI's server.trx,
 #   conversation 6.8 min, artifacts 6.3, sandboxing 6.6, rest (Agents 3.2, Projects 2.0, Connections 1.7) 6.9.
+# By 16 December 2026 rest took 18 minutes of its 20 (Agents had grown with memory and the library), so Agents has a shard of its own.
 set -euo pipefail
 
 declare -A SHARDS=(
   [conversation]="Conversation Voice Runners Hosting"
   [artifacts]="Artifacts Identity"
   [sandboxing]="Sandboxing EventStore"
+  [agents]="Agents"
 )
-ORDER=(conversation artifacts sandboxing rest)
+ORDER=(conversation artifacts sandboxing agents rest)
 PREFIX=CoWork.Server.Tests
 
 if [ $# -eq 0 ]; then printf '%s\n' "${ORDER[@]}"; exit 0; fi
