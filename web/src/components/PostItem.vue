@@ -9,7 +9,7 @@ import DraftCard from './automations/DraftCard.vue'
 import { Check, X, FileText, Pencil, Search, Terminal, Wrench, Globe, Trash2, Brain, MessageSquare, ShieldQuestion, Link2, ListChecks, SmilePlus } from 'lucide-vue-next'
 import type { Component } from 'vue'
 import type { Post } from '../types'
-import { authorById, memberById, handles, store } from '../store'
+import { authorById, memberById, handles, store, channelLabel } from '../store'
 import { renderBody } from '../render'
 import { post as postApi, put, del } from '../api'
 import { toggled } from '../reactions'
@@ -106,7 +106,8 @@ const pinnedBy = computed(() => props.post.pinnedBy != null ? (props.post.pinned
 const mine = computed(() => props.post.authorId === store.meId && props.post.kind === 'text')
 const editing = ref(false)
 const history = ref(false)
-const channelName = computed(() => store.channels.find(c => c.id === props.post.channelId)?.name ?? '')
+// where the message is, as its edit history says it: "#checkout-app", or "the conversation with researcher" (never a direct message's stored name)
+const channelName = computed(() => store.channels.find(c => c.id === props.post.channelId)?.kind === 'direct' ? `the conversation with ${channelLabel(props.post.channelId)}` : channelLabel(props.post.channelId))
 // an agent's answer in a thread: ✅ and 🛑 are signals it acts on (slice 2)
 const agentAnswer = computed(() => author.value?.kind === 'agent' && props.post.threadId != null && props.post.kind === 'text')
 // reactions (everyday conversation, slice 1): shown at once, then as the server recorded them; the live update follows for everyone else

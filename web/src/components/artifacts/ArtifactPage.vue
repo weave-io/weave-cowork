@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ChevronLeft, Download, Link2, Check, FileQuestion, Menu } from 'lucide-vue-next'
-import { memberById, store } from '@/store'
+import { channelLabel, memberById, store } from '@/store'
 import { isPhone, navOpen } from '@/layout'
 import { artifactById, artifacts, loadArtifact } from '@/artifacts'
 import { threadPath } from '@/threads'
@@ -35,7 +35,7 @@ onBeforeUnmount(() => clearInterval(refresh))
     <template v-if="a && v">
       <header class="flex min-h-[52px] shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2 sm:px-4">
         <Button v-if="isPhone" variant="toolbar-icon" size="toolbar-lg" aria-label="Open menu" @click="navOpen = true"><Menu :size="18" /></Button>
-        <Button variant="ghost" size="sm" class="h-8 gap-1 px-2 text-[13px] text-muted" data-testid="artifact-back" @click="back"><ChevronLeft :size="15" />Back to the thread<template v-if="channel && !isPhone"> in #{{ channel.name }}</template></Button>
+        <Button variant="ghost" size="sm" class="h-8 gap-1 px-2 text-[13px] text-muted" data-testid="artifact-back" @click="back"><ChevronLeft :size="15" />Back to the thread<template v-if="channel && !isPhone"> in {{ channelLabel(channel.id) }}</template></Button>
         <h2 class="m-0 flex min-w-0 items-center gap-2 text-[15px] font-semibold"><KindChip :kind="v.kind" /><span class="truncate" data-testid="artifact-page-title">{{ v.title }}</span></h2>
         <select :value="v.version" class="h-8 rounded-[7px] border border-border bg-main-bg px-2 text-[12.5px] text-text" aria-label="Version" data-testid="artifact-page-version" @change="pick(Number(($event.target as HTMLSelectElement).value))">
           <option v-for="x in a.versions" :key="x.version" :value="x.version">v{{ x.version }} · {{ at(x.at) }}{{ x.redacted ? ' · redacted' : '' }}</option>

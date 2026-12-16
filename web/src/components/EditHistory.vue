@@ -8,7 +8,7 @@ import AppDialog from './AppDialog.vue'
 
 // A message's edit history (everyday conversation, slice 3): every version, newest first, each with what changed from the one before and
 // which agents were told. Everyone who can see the message can see this.
-const props = defineProps<{ postId: number; author: string; channel: string }>()
+const props = defineProps<{ postId: number; author: string; /** where the message is, as people read it: "#checkout-app", "the conversation with researcher" */ channel: string }>()
 const emit = defineEmits<{ close: [] }>()
 interface Version { edited: boolean; body: string; at: number; by: number | null; toldAgentIds: number[] }
 const shown = ref<{ v: Version; parts: DiffPart[] }[] | null>(null)
@@ -22,7 +22,7 @@ onMounted(async () => {
 const told = (v: Version) => v.toldAgentIds.length ? ` · ${v.toldAgentIds.map(id => memberById(id)?.displayName ?? 'an agent').join(', ')} ${v.toldAgentIds.length === 1 ? 'was' : 'were'} told` : ''
 </script>
 <template>
-  <AppDialog title="Edit history" :description="`${author}'s message in #${channel}. Everyone who can see the message can see its history.`" wide @close="emit('close')">
+  <AppDialog title="Edit history" :description="`${author}'s message in ${channel}. Everyone who can see the message can see its history.`" wide @close="emit('close')">
     <div v-if="error" class="text-[13px] text-error-text">{{ error }}</div>
     <div v-else-if="!shown" class="text-[13px] text-muted">Loading…</div>
     <div v-else class="grid gap-2.5" data-testid="edit-history">

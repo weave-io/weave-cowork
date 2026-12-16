@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Hash, Lock, Menu, Layers, ChevronRight } from 'lucide-vue-next'
+import { Menu, Layers, ChevronRight } from 'lucide-vue-next'
 import { store } from '../../store'
 import { send as sendMessage } from '../../sending'
 import { isPhone, navOpen } from '../../layout'
@@ -10,6 +10,7 @@ import { loadCanvas } from '../../canvases'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import Composer from '../Composer.vue'
+import ChannelName from '../ChannelName.vue'
 import PoolWaitHint from './PoolWaitHint.vue'
 import SessionLines from './SessionLines.vue'
 import ThreadConversation from './ThreadConversation.vue'
@@ -91,7 +92,7 @@ function showAll() {
           <Button v-if="isPhone" variant="toolbar-icon" size="toolbar-lg" aria-label="Open menu" data-testid="phone-menu" @click="navOpen = true"><Menu :size="18" /></Button>
           <button v-if="channel && !isPhone" type="button" class="flex shrink-0 cursor-pointer items-center gap-0.5 rounded-[5px] border-0 bg-transparent p-0 text-[13px] text-muted hover:text-text"
             title="Back to the post in the channel" data-testid="thread-channel-link" @click="toPost">
-            <Lock v-if="channel.isPrivate" :size="13" aria-hidden="true" /><Hash v-else :size="13" aria-hidden="true" />{{ channel.name }}<ChevronRight :size="14" class="opacity-60" aria-hidden="true" />
+            <ChannelName :channel-id="channel.id" /><ChevronRight :size="14" class="opacity-60" aria-hidden="true" />
           </button>
           <ThreadTitle ref="titleRef" :thread="t" />
           <AccessChip :agents="t.agents" />

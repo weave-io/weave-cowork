@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Hash, Lock, Menu, MessagesSquare } from 'lucide-vue-next'
+import { Menu, MessagesSquare } from 'lucide-vue-next'
 import { get, ApiError } from '../../api'
 import { store, memberById } from '../../store'
 import { isPhone, navOpen } from '../../layout'
@@ -13,6 +13,7 @@ import { ErrorNote } from '@/components/ui/error-note'
 import { Spinner } from '@/components/ui/spinner'
 import { RelativeTime } from '@/components/ui/relative-time'
 import MemberAvatar from '../MemberAvatar.vue'
+import ChannelName from '../ChannelName.vue'
 import ThreadStatusPill from '../ThreadStatusPill.vue'
 import ThreadDot from './ThreadDot.vue'
 
@@ -53,7 +54,7 @@ const open = (t: ThreadSummary) => { navOpen.value = false; router.push(threadPa
       <h2 class="m-0 flex min-w-0 items-center gap-1.5 text-[15px] font-semibold whitespace-nowrap">
         <MessagesSquare :size="16" class="shrink-0 text-muted" aria-hidden="true" />Threads
         <button v-if="channel" type="button" class="flex min-w-0 cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 text-[13px] font-normal text-muted hover:text-accent-text hover:underline" data-testid="threads-channel-link" @click="router.push(`/c/${channel.id}`)">
-          in <Lock v-if="channel.isPrivate" :size="12" class="ml-0.5" aria-hidden="true" /><Hash v-else :size="12" class="ml-0.5" aria-hidden="true" /><span class="truncate">{{ channel.name }}</span>
+          in <ChannelName :channel-id="channel.id" :size="12" class="ml-0.5" />
         </button>
       </h2>
     </header>

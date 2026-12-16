@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Search, Menu, MessageSquare, X, Hash, CircleCheck } from 'lucide-vue-next'
+import { Search, Menu, MessageSquare, X, CircleCheck } from 'lucide-vue-next'
 import { get, ApiError } from '../api'
 import { store, authorById, me } from '../store'
 import { isPhone, navOpen } from '../layout'
@@ -14,6 +14,7 @@ import { RelativeTime } from '@/components/ui/relative-time'
 import MemberAvatar from '../components/MemberAvatar.vue'
 import AgentBadge from '../components/AgentBadge.vue'
 import Highlighted from '../components/Highlighted.vue'
+import ChannelName from '../components/ChannelName.vue'
 
 interface ThreadHit {
   rootId: number; channelId: number; channelName: string; authorId: number; at: number; title: string; replyCount: number; matches: number
@@ -36,7 +37,9 @@ const lastIn = ref<string[]>([])
 watch(results, r => { if (r && !r.empty) lastIn.value = channelsOf(r) })
 function channelsOf(r: Results) {
   const n = new Map<string, number>()
-  for (const name of [...r.threads.items.map(t => t.channelName), ...r.messages.items.map(m => m.channelName)]) n.set(name, (n.get(name) ?? 0) + 1)
+  // a direct message has no name to filter by (its stored name means nothing to people), so it offers no chip
+  const named = [...r.threads.items, ...r.messages.items].filter(h => store.channels.find(c => c.id === h.channelId)?.kind !== 'direct')
+  for (const name of named.map(h => h.channelName)) n.set(name, (n.get(name) ?? 0) + 1)
   return [...n.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0])
 }
 const chips = computed(() => {
@@ -144,7 +147,7 @@ const isAgent = (id: number) => authorById(id)?.kind === 'agent'
               <Highlighted :text="o.snippet" class="block text-[13px] text-text" />
               <span class="meta">
                 <MemberAvatar :member="authorById(o.authorId)" size="xs" />{{ name(o.authorId) }}<template v-if="o.askedBy"> · asked by {{ name(o.askedBy) }}</template>
-                <span class="flex items-center"><Hash :size="11" aria-hidden="true" />{{ o.channelName }}</span>
+                <ChannelName :channel-id="o.channelId" :name="o.channelName" :size="11" />
                 <RelativeTime :at="o.at" compact class="ml-auto" />
               </span>
             </button>
@@ -158,7 +161,7 @@ const isAgent = (id: number) => authorById(id)?.kind === 'agent'
               <span v-if="t.match" class="block text-[13px] text-muted"><b class="font-semibold text-text">{{ name(t.match.authorId) }}</b>: <Highlighted :text="t.match.snippet" class="text-text" /></span>
               <span class="meta">
                 <MemberAvatar :member="authorById(t.authorId)" size="xs" />{{ name(t.authorId) }}
-                <span class="flex items-center"><Hash :size="11" aria-hidden="true" />{{ t.channelName }}</span>
+                <ChannelName :channel-id="t.channelId" :name="t.channelName" :size="11" />
                 <span class="font-semibold text-accent-text">{{ t.replyCount === 1 ? '1 reply' : `${t.replyCount} replies` }}</span>
                 <span v-for="h in t.agents" :key="h" class="rounded-[5px] bg-accent-dim px-1.5 font-mono text-[11px] text-accent-text">@{{ h }}</span>
                 <RelativeTime :at="t.at" compact class="ml-auto" />
@@ -175,7 +178,7 @@ const isAgent = (id: number) => authorById(id)?.kind === 'agent'
               <Highlighted :text="m.snippet" class="block text-[13.5px] break-words" />
               <span class="meta">
                 <MemberAvatar :member="authorById(m.authorId)" size="xs" />{{ name(m.authorId) }}<AgentBadge v-if="isAgent(m.authorId)" />
-                <span class="flex items-center"><Hash :size="11" aria-hidden="true" />{{ m.channelName }}</span>
+                <ChannelName :channel-id="m.channelId" :name="m.channelName" :size="11" />
                 <span v-if="m.threadTitle" class="max-w-full min-w-0 truncate">· thread “{{ m.threadTitle }}”</span>
                 <RelativeTime :at="m.at" compact class="ml-auto" />
               </span>
