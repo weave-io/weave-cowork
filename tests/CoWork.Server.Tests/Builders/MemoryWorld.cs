@@ -75,6 +75,16 @@ public static class MemoryWorld
     /// <summary>The channel a thread is in.</summary>
     public static long ChannelOf(this ResearcherThread t) => t.W.App.Sql().ExecuteScalar<long>("SELECT channel_id FROM posts WHERE id=@t", new { t = t.Thread });
 
+    /// <summary>Alex makes a second project, "Payments API", with Rosa and Sam and its channel #payments, and enables the researcher there.</summary>
+    public static async Task<long> PaymentsApi(this TeamAgentWorld w)
+    {
+        var p = await w.Alex.Http.PostAsJsonAsync("/api/projects", new { name = "Payments API", about = "Payouts and refunds", memberIds = new[] { w.Rosa.Id, w.Sam.Id },
+            folder = new { kind = "repository", name = "payments", url = "/srv/git/payments-api.git", branch = "main" }, channels = new[] { new { name = "payments", kind = "text" } } });
+        var project = (await p.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
+        (await w.Alex.Http.PutAsJsonAsync($"/api/projects/{project}/agents/{w.ResearcherId}", new { takesWorkFrom = "members" })).EnsureSuccessStatusCode();
+        return project;
+    }
+
     /// <summary><paramref name="who"/> moves a memory to another layer.</summary>
     public static Task<HttpResponseMessage> Move(this Person who, string memoryId, string layer, long ownerId) =>
         who.Http.PostAsJsonAsync($"/api/memory/{memoryId}/move", new { layer, ownerId });
