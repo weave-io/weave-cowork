@@ -323,6 +323,14 @@ try {
     if (!/^One edit is at most 256 KB; that one is \d+ KB\.$/.test(error)) throw new Error(`FAILED: the document says "${error}" under a paste too big for one edit`)
     await p.waitForSelector(`${code}:has-text("a pasted log line")`, { state: 'detached', timeout: 20000 }).catch(() => { throw new Error(`FAILED: the refused paste is still in ${who}'s split.ts`) })
     await pause(p, 400)
+    // the view stays where the paste ended (the end of split.ts) while the caret goes back: back up to split.ts's first lines, as a person scrolls
+    await p.locator(`${canvas} [data-doc-scroller]`).evaluate(el => { el.scrollTop = 0 })
+    await pause(p, 200)
+    const under = await p.evaluate(() => {
+      const g = document.querySelector('[data-testid=canvas] .cm-gutters')?.getBoundingClientRect(), c = document.querySelector('[data-testid=canvas] .cm-content')?.getBoundingClientRect()
+      return g && c ? Math.round(g.right - c.left) : 0
+    })
+    if (under > 1) throw new Error(`FAILED: once the paste was taken back, ${who}'s split.ts has its text ${under} px under its line numbers`)
     const still = clean(await p.locator(`${canvas} [data-testid=document-error]`).textContent({ timeout: 2000 }).catch(() => ''))
     if (still !== error) throw new Error(`FAILED: once the paste was taken back, the document says "${still}", not why it was refused`)
     await shot(p, `document-edit-too-big-${theme}`)
