@@ -55,11 +55,11 @@ model {
         }
         writeBack = part 'Write back to source' {
           #command
-          description 'Commit to branch (decision 12, 15 December 2026): a repository’s file commits straight to the branch it came from, as CoWork, naming everyone who edited it since (Co-authored-by); to the thread’s own branch, cowork/<thread>, with a pull request into it, when that branch is the default or a protected one; without the project’s standing access, a request to a lead (CommitRequested), whose commit it then is; refused while the source has a change nobody brought in (Canvas/DocumentSources.cs)'
+          description 'Commit to branch (decision 12, 15 December 2026): a repository’s file commits straight to the branch it came from, as CoWork, naming everyone who edited it since (Co-authored-by); to the thread’s own branch, cowork/<thread>, with a pull request into it, when that branch is the default or a protected one; without the project’s standing access, a request to a lead (CommitRequested), whose commit it then is. An issue (slice 3): Save to Linear (or GitHub) saves its description through its connection kind, as CoWork, then leaves a comment naming who edited it (decided by recommendation, 15 December 2026); a page from a service is read only here (decision 8). Refused while the source has a change nobody brought in (Canvas/DocumentSources.cs)'
         }
         noteOutsideChange = part 'Note outside change' {
           #command
-          description 'the source moved (a new revision of the file on its branch): recorded once per revision, with its text (SourceChanged); bringing it in makes each change where its lines are now (SourceBroughtIn, DocumentMerge)'
+          description 'the source moved (a new revision of the file on its branch, an issue or a page edited in its own service): recorded once per revision, with its text and fields (SourceChanged); a page read only here takes it in at once; bringing it in makes each change where its lines are now (SourceBroughtIn, DocumentMerge)'
         }
         behindSource = part 'Documents behind their source' {
           #projection
@@ -67,7 +67,7 @@ model {
         }
         checkSources = part 'Check sources' {
           #automation
-          description 'whenever a document from outside is open, asks its connection for the file’s revision on its branch every 30 s, producing Note outside change (DocumentSourcesChecker)'
+          description 'whenever a document from outside is open, asks its connection for its revision every 30 s (a file on its branch; an issue’s or a page’s, through its connection kind), producing Note outside change (DocumentSourcesChecker)'
         }
         documentText = part 'Document text' {
           #projection
@@ -260,6 +260,8 @@ model {
   cowork.artifacts.documents.checkSources -> repoHost 'the file’s revision on its branch, through the git host kind (IRepositoryFiles)'
   cowork.artifacts.documents.writeBack -> repoHost 'commits the file (or to cowork/<thread>, and a pull request), as CoWork, naming every editor'
   cowork.artifacts.documents.writeBack -> cowork.connections.access.standing 'may this project write there?'
+  cowork.artifacts.documents.checkSources -> cowork.connections.connectionList.kinds 'an issue’s or a page’s revision (IOutsideDocuments: a package’s documents in connection.json, GitHub’s issues)'
+  cowork.artifacts.documents.writeBack -> cowork.connections.connectionList.kinds 'saves an issue’s description as CoWork, and a comment naming who edited'
   cowork.tools.docReadTool -> cowork.artifacts.documents.documentText 'reads'
   cowork.tools.docEditTool -> cowork.artifacts.documents.suggestChange 'Suggest change, or edit where let'
   cowork.web.canvas.documentEditors -> cowork.artifacts.documents.decideSuggestion 'Accept, Reject; Let researcher write directly'

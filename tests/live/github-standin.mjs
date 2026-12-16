@@ -73,7 +73,7 @@ export async function startGitHubStandIn({ dir, port = 0, setupUrl = '' }) {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
         res.end(`<!doctype html><meta charset="utf-8"><title>Install ${m[1]}</title><body style="font:15px system-ui;margin:48px">
           <p style="color:#666">A stand-in for GitHub, on this machine</p><h1>Install ${m[1]}</h1><p>on <b>${ORG}</b>, for all repositories: ${repos().join(', ') || 'none yet'}.</p>
-          <p>It asks for: Contents (read and write) and Metadata (read).</p><a id="install" href="${back}" style="display:inline-block;padding:8px 16px;background:#1f883d;color:#fff;border-radius:6px;text-decoration:none">Install</a></body>`)
+          <p>It asks for: Contents, Issues and Pull requests (read and write) and Metadata (read).</p><a id="install" href="${back}" style="display:inline-block;padding:8px 16px;background:#1f883d;color:#fff;border-radius:6px;text-decoration:none">Install</a></body>`)
         return
       }
       m = /^\/app\/installations\/(\d+)$/.exec(u.pathname)

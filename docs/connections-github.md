@@ -38,7 +38,7 @@ In the organisation: **Settings → Developer settings → GitHub Apps → New G
 | Callback URL | leave empty, and leave **Request user authorization (OAuth) during installation** unticked |
 | Setup URL | `<your CoWork address>/api/connections/callback`, for example `http://127.0.0.1:5886/api/connections/callback`, and tick **Redirect on update**. CoWork's Connections dialog shows this address too. A local address works: GitHub sends the browser there, not a request of its own. |
 | Webhook | untick **Active**: CoWork doesn't use webhooks |
-| Repository permissions | **Contents: Read and write**. **Metadata: Read-only** (GitHub adds it). Nothing else. |
+| Repository permissions | **Contents: Read and write**. **Issues: Read and write** and **Pull requests: Read and write** (documents: an issue written together and saved back, a commit to a default or protected branch as a pull request). **Metadata: Read-only** (GitHub adds it). Nothing else. |
 | Where can this GitHub App be installed? | **Only on this account** |
 
 Press **Create GitHub App**. On the app's page:
