@@ -55,6 +55,8 @@ Each is one logical piece, in its own Fleet session, with its tests, CI green, a
    conversation is about while its person can see it; the side conversation's banner says so and where the text goes.
    The tension goes in the model. *Demo: researcher answers about a thread in #payments-incidents, which it isn't in;
    after Alex leaves the channel, it can't read it.* After slice 1.
+   **Built 16 December 2026:** the rule (`SideConversationAbout()` in `Mcp.cs`, `CoworkToolCalled` detail `onBehalfOf`) and
+   the tension (`crossings.c4`); the banner comes with the tab in slice 3. Live check `tests/live/side-conversations.mjs`.
 3. **Beside the thread.** A view of side conversations by person and thread; the thread pane's tabs ("Thread",
    "researcher · only you"), the private look, the about card and the reply box's about chip, the Direct messages row's
    "about …" line, and cites: posts the agent names jump to that post in the Thread tab (the thread's read output gives

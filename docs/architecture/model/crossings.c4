@@ -67,6 +67,9 @@ model {
 
   // CoWork tools
   cowork.tools.channelCheck -[crossing]-> cowork.projects.projectList 'the channel_audience view'
+  // Side conversations (slice 2): a tension. cowork_read_channel's boundary is the agent's channels (channel_audience); in a side conversation it is
+  // widened by a person's, for the one thread it is about, while they can see it
+  cowork.tools.onBehalf -[crossing]-> cowork.identity.access.seesChannel "tension: an agent may read a thread because the person it works for in this side conversation sees it now (Access.CanSee for that person, not the agent's channel_audience); reads posts.meta's about for the side conversation's thread"
 
   // Automations (slice 1): Give work's first half, the instruction in the trigger post's thread, is written by the run itself, as a service's post is
   cowork.automations.runSteps -[crossing]-> cowork.conversation.threads.threadProjection "writes MessagePosted (the automation's instruction) and Open thread (ThreadCommands) in the trigger post's thread, not through a Post command"
