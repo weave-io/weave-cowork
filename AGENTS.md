@@ -124,7 +124,7 @@ before using it.
 | Context | What it owns | Its words |
 |---------|--------------|-----------|
 | **Identity** | who someone is and what they may join | person, sign-in (OIDC issuer + subject), sign-in provider, invite, admin, service |
-| **Conversation** | what people and agents say | member (a person or an agent, nothing else), channel, post, thread, reply, archived, mention, client id (the id a browser gives a message before sending it: the same client id from the same author is the same post), private line (what only the person who mentioned an agent sees under their post when the agent didn't take it), request (something only a person can do, in their inbox with one button, that would let an agent take work it couldn't; never "ask") |
+| **Conversation** | what people and agents say | member (a person or an agent, nothing else), channel, post, thread, reply, archived, side conversation, draft reply, mention, client id (the id a browser gives a message before sending it: the same client id from the same author is the same post), private line (what only the person who mentioned an agent sees under their post when the agent didn't take it), request (something only a person can do, in their inbox with one button, that would let an agent take work it couldn't; never "ask") |
 | **Agents** | who an agent is and who answers for it | agent, team agent, personal agent, owner (a personal agent's), who answers, instructions, harness command, agent folder, ask, task |
 | **Projects** | the work an agent may touch | project, lead, contributor, repository, folder, branch, network list, budget |
 | **Sandboxing** | where a thread's harness runs | pool (its kind: podman, Kubernetes, …; online or offline), pool protocol, sandbox (offline, lost), sandbox template, thread token, egress proxy, start afresh |
@@ -219,6 +219,12 @@ before using it.
     but its whole history stays: in search (marked archived), read only from the channel's Archived list, and readable by
     agents. Nobody posts in it ("Continue in a new thread" links back), so it can later move to cold storage. Never
     "closed" or "deleted". **Done** (resolved) still means finished but reopenable.
+  - **side conversation** (Conversation, settled 16 December 2026, `mockups/cowork/side-conversations.html`): a direct
+    message with an agent about one thread, started with **Talk privately** on a post or the thread, and shown beside
+    that thread only to the person who started it (and under their direct messages). It is its own harness session; the
+    agent may read the thread it's about because that person can. Never "ask privately": an ask is an agent's permission
+    request. A **draft reply** is text an agent writes for a person's reply box in a thread; it posts only when that
+    person sends it, as them, with no mark.
   - **service** (Identity, settled 15 December 2026): a caller that is neither a person nor an agent, such as
     checkout-app CI, known by an OIDC issuer and the claims to match; it may post in channels an admin names and
     nothing else, and isn't a member. Always "a service such as …", never bare: a **canvas service** is Artifacts'.

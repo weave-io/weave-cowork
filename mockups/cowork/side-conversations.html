@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork prototype: talk to an agent privately about a thread</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+/* CoWork's tokens (web/src/assets/main.css, docs/design-system.md) */
+:root {
+  --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --error: #ef4444; --error-text: #EF5E5F;
+  --hover: rgba(255,255,255,.045); --active: rgba(255,255,255,.08);
+  --private: #a78bfa; --private-dim: rgba(167,139,250,.10); --private-line: rgba(167,139,250,.35);
+  --radius-card: 10px; --radius-btn: 8px; --radius-composer: 14px;
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --alex: #0f9b8e; --rosa: #d9541e; --sam: #c42b6e;
+  --ag-reviewer: #4d7c0f; --ag-fixer: #b45309; --ag-researcher: #7c3aed;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --main-bg: #F3F2EF; --panel-bg: #FFFFFF; --card-bg: #FFFFFF;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --error: #dc2626; --error-text: #B92323;
+  --hover: rgba(26,25,24,.045); --active: rgba(26,25,24,.075);
+  --private: #6d4fc4; --private-dim: rgba(109,79,196,.07); --private-line: rgba(109,79,196,.32);
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 14px; height: 14px; }
+svg.i.xs { width: 12px; height: 12px; }
+
+/* ---------- the walk-through around the mockup (not part of the app) ---------- */
+.bar { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1480px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 3px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--active); color: var(--text); font-weight: 500; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 14px 20px 60px; }
+.lede { color: var(--muted); max-width: 900px; margin: 0 0 10px; font-size: 14px; }
+.lede b { color: var(--text); font-weight: 600; }
+.variants { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.variants .vl { display: inline-flex; gap: 8px; align-items: center; }
+.rec { font-size: 10.5px; font-weight: 600; color: var(--running-text); margin-left: 4px; }
+.stepper { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.stepper button { border: 0; background: none; border-radius: 999px; padding: 3px 10px 3px 4px; font-size: 12.5px; color: var(--muted); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.stepper button b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--active); font-size: 11px; font-weight: 600; }
+.stepper button:hover { color: var(--text); background: var(--hover); }
+.stepper button[aria-current="step"] { color: var(--text); background: var(--accent-dim); }
+.stepper button[aria-current="step"] b { background: var(--accent); color: #fff; }
+.caption { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; margin: 0 0 10px; padding: 9px 12px; border-radius: var(--radius-card); background: var(--panel-bg); border: 1px solid var(--border); font-size: 13.5px; }
+.caption .n { font-weight: 600; white-space: nowrap; }
+.caption .tx { color: var(--faint); flex: 1; min-width: 0; }
+.caption .tx b { color: var(--text); font-weight: 600; }
+.caption .cnav { display: flex; gap: 6px; flex: none; }
+.pbtn { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 3px 12px; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.pbtn:hover { background: var(--hover); }
+.pbtn:disabled { opacity: .4; cursor: default; }
+
+/* ---------- the app ---------- */
+.stage { container-type: inline-size; margin: 0 auto; }
+.stage.phone { width: min(391px, 100%); }
+.app { height: 720px; display: grid; grid-template-columns: 56px 236px minmax(0,1fr) 420px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--main-bg); position: relative; }
+.rail { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; }
+.rail .logo { width: 26px; height: 26px; border-radius: 8px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12px; margin-bottom: 8px; }
+.rail button { width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; cursor: default; }
+.rail button.on { background: var(--active); color: var(--text); }
+.side { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ws { padding: 12px 14px 10px 10px; font-weight: 600; font-size: 14px; }
+.nav { flex: 1; overflow: auto; padding: 0 8px 8px 0; }
+.row { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 8px; border-radius: 8px; font-size: 13px; color: var(--faint); white-space: nowrap; min-width: 0; border: 0; background: none; width: 100%; text-align: left; cursor: default; }
+.row.open { background: var(--active); color: var(--text); }
+.row .ico { color: var(--muted); display: grid; place-items: center; width: 16px; flex: none; }
+.row .name { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.row .sub { display: block; font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.row.two { padding-top: 4px; padding-bottom: 4px; align-items: flex-start; }
+.row.two .ico { margin-top: 2px; }
+.row.new { animation: fadeup 300ms ease-out; }
+.group { padding: 14px 8px 4px 8px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.me { display: flex; align-items: center; gap: 9px; padding: 10px 14px 12px 10px; font-size: 13px; }
+.me .st { display: block; font-size: 11.5px; color: var(--muted); }
+
+.av { width: 32px; height: 32px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; }
+.av.sm { width: 22px; height: 22px; font-size: 9.5px; }
+.av.xs { width: 18px; height: 18px; font-size: 8.5px; }
+.av.agent { border-radius: 8px; }
+.av.sm.agent { border-radius: 6px; }
+.av.xs.agent { border-radius: 5px; }
+.avs { display: inline-flex; }
+.avs .av + .av { margin-left: -6px; box-shadow: 0 0 0 2px var(--panel-bg); }
+
+.main, .right { background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.hdr { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--border); min-width: 0; }
+.hdr .t { font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 6px; white-space: nowrap; min-width: 0; }
+.hdr .t .tt { overflow: hidden; text-overflow: ellipsis; }
+.hdr .topic { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hdr .sp { flex: 1; }
+.hbtn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; cursor: pointer; font-size: 13px; color: var(--muted); white-space: nowrap; flex: none; }
+.hbtn:hover { background: var(--hover); color: var(--text); }
+.hbtn.back { display: none; }
+
+/* tabs beside a thread: the thread, and your side conversations */
+.ttabs { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--border); flex: none; overflow-x: auto; }
+.ttabs button { border: 0; background: none; padding: 8px 10px; font-size: 13px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.ttabs button:hover { color: var(--text); }
+.ttabs button[aria-selected="true"] { color: var(--text); border-color: var(--accent); font-weight: 500; }
+.ttabs button.priv[aria-selected="true"] { border-color: var(--private); }
+.ttabs button.priv svg { color: var(--private); }
+.ttabs .cnt { font-size: 11px; background: var(--accent); color: #fff; border-radius: 999px; padding: 0 6px; font-weight: 600; }
+.ttabs .only { font-size: 11px; color: var(--muted); font-weight: 400; }
+
+.feed { flex: 1; overflow: auto; padding: 12px 0; min-height: 0; }
+.feed.priv { background: linear-gradient(var(--private-dim), var(--private-dim)), var(--panel-bg); }
+.post { position: relative; display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 12px; padding: 6px 16px; border-radius: 8px; }
+.post:hover { background: color-mix(in srgb, var(--text) 2.5%, transparent); }
+.post .who { display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap; font-weight: 600; font-size: 13.5px; }
+.post .who .tm { color: var(--muted); font-size: 12px; font-weight: 400; }
+.post .body { overflow-wrap: anywhere; }
+.post .body p { margin: 2px 0 6px; }
+.post .body p:last-child { margin-bottom: 1px; }
+.post.flash { background: var(--accent-dim); transition: background 1.2s; }
+.post.newp { animation: fadeup 300ms ease-out; }
+@keyframes fadeup { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .post.newp, .row.new { animation: none; } }
+.chip-ag { font-size: 9.5px; font-weight: 700; letter-spacing: .05em; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); vertical-align: 1px; }
+.chip-own { font-size: 11.5px; font-weight: 400; color: var(--muted); }
+.mention { background: var(--accent-dim); color: var(--accent-text); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.daysep { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; padding: 6px 16px; }
+.daysep::before, .daysep::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.tline { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 3px 8px 3px 6px; margin-left: -6px; border-radius: 6px; font-size: 13px; color: var(--muted); max-width: 100%; border: 0; background: none; cursor: pointer; text-align: left; }
+.tline:hover { background: var(--hover); }
+.tline .tn { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tline .rc { color: var(--accent-text); white-space: nowrap; }
+.glyph { display: inline-grid; grid-template-columns: 3px 3px; gap: 2px; width: 8px; height: 8px; flex: none; }
+.glyph i { background: var(--running); border-radius: 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .glyph i { animation: breathe 1.4s ease-in-out infinite; }
+  .glyph i:nth-child(2), .glyph i:nth-child(3) { animation-delay: .35s; }
+  .glyph i:nth-child(4) { animation-delay: .7s; }
+  @keyframes breathe { 50% { opacity: .25; } }
+}
+.rx { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--border); background: var(--hover); font-size: 12px; margin-top: 4px; }
+
+/* hover toolbar and its menu */
+.ptools { position: absolute; right: 12px; top: -14px; display: none; gap: 1px; padding: 2px; background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--menu-shadow); z-index: 3; }
+.post:hover .ptools, .post.tools-on .ptools { display: flex; }
+.ptools button { height: 26px; min-width: 28px; border: 0; background: none; border-radius: 6px; color: var(--muted); display: inline-flex; gap: 5px; align-items: center; justify-content: center; cursor: pointer; font-size: 12.5px; padding: 0 6px; }
+.ptools button:hover, .ptools button.on { background: var(--hover); color: var(--text); }
+.ptools button.priv svg { color: var(--private); }
+.menu { position: absolute; z-index: 20; width: 300px; max-width: calc(100% - 16px); background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--menu-shadow); padding: 4px; font-size: 13px; }
+.menu .lab { color: var(--muted); font-size: 12px; padding: 6px 8px 4px; }
+.pick { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; border: 0; background: none; width: 100%; text-align: left; cursor: pointer; }
+.pick:hover { background: var(--hover); }
+.pick.dis { cursor: default; }
+.pick.dis:hover { background: none; }
+.pick.dis .pn, .pick.dis .av { opacity: .55; }
+.pick .pn { font-size: 13.5px; font-weight: 500; display: flex; gap: 6px; align-items: center; }
+.pick .ps { font-size: 12px; color: var(--muted); }
+.pick > div { min-width: 0; flex: 1; }
+.pick.hlp { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: -2px; }
+
+/* private things: the banner, the about card, lines, cites, the draft */
+.pbanner { margin: 0 16px 10px; display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--muted); padding: 8px 10px; border-radius: var(--radius-btn); border: 1px dashed var(--private-line); }
+.pbanner > svg { color: var(--private); margin-top: 2px; }
+.pbanner b { color: var(--text); font-weight: 500; }
+.pbanner.warn { border-color: color-mix(in srgb, var(--idle) 45%, transparent); border-style: solid; background: color-mix(in srgb, var(--idle) 7%, transparent); }
+.pbanner.warn > svg { color: var(--idle-text); }
+.pbanner .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.about { display: grid; gap: 3px; border-left: 3px solid var(--private-line); padding: 4px 0 4px 10px; margin: 4px 0 6px; font-size: 12.5px; color: var(--muted); max-width: 560px; }
+.about .al { display: flex; gap: 6px; align-items: flex-start; }
+.about .al svg { margin-top: 3px; }
+.about .al > span { flex: 1; min-width: 0; }
+.about .al b { color: var(--text); font-weight: 500; }
+.about .aq { color: var(--faint); font-size: 13px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.about button.go { border: 0; background: none; color: var(--accent-text); cursor: pointer; padding: 0; font-size: 12.5px; font-weight: 500; }
+.line { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); padding: 2px 16px 2px 60px; }
+.line b { color: var(--text); font-weight: 500; }
+.line svg { color: var(--muted); }
+.cites { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.cite { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px 0 3px; border-radius: 999px; border: 1px solid var(--border-strong); background: none; font-size: 12px; color: var(--faint); cursor: pointer; }
+.cite:hover { background: var(--hover); color: var(--text); }
+.draft { border: 1px solid var(--border-strong); border-radius: var(--radius-card); background: var(--card-bg); padding: 10px 12px; display: grid; gap: 8px; max-width: 520px; margin-top: 4px; }
+.draft .dt { display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; color: var(--muted); }
+.draft .dt svg { margin-top: 3px; }
+.draft .dt span { flex: 1; min-width: 0; }
+.draft .dt b { color: var(--text); font-weight: 500; }
+.draft .dx { font-size: 13.5px; padding: 6px 10px; border-radius: 8px; background: var(--hover); }
+.draft .acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.draft .done { font-size: 12.5px; color: var(--running-text); display: inline-flex; gap: 5px; align-items: center; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; border: 1px solid var(--border-strong); background: transparent; padding: 0 11px; border-radius: var(--radius-btn); cursor: pointer; font-weight: 500; white-space: nowrap; font-size: 12.5px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.ghost { border-color: transparent; color: var(--muted); }
+.btn:not(:disabled):hover { filter: brightness(1.08); }
+.hl { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; border-radius: 8px; }
+@media (prefers-reduced-motion: no-preference) { .hl { animation: hlp 1.6s ease-out 1; } @keyframes hlp { from { outline-color: var(--accent); outline-offset: 6px; } } }
+
+/* composer */
+.comp { padding: 4px 12px 10px; flex: none; }
+.cbox { border: 1px solid var(--border-strong); border-radius: var(--radius-composer); background: var(--card-bg); }
+.cbox.privbox { border-color: var(--private-line); }
+.cbox.filled { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.cabout { display: flex; align-items: center; gap: 6px; padding: 7px 10px 0; font-size: 12px; color: var(--muted); min-width: 0; }
+.cabout .ac { display: inline-flex; align-items: center; gap: 5px; border-radius: 6px; padding: 1px 7px 1px 5px; background: var(--private-dim); border: 1px solid var(--private-line); color: var(--faint); min-width: 0; max-width: 100%; }
+.cabout .ac span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cabout .ac svg { color: var(--private); }
+.crow { display: flex; align-items: flex-end; gap: 6px; padding: 6px 6px 6px 12px; min-height: 42px; }
+.crow .tx { flex: 1; min-width: 0; color: var(--text); font-size: 14px; padding: 3px 0; white-space: pre-wrap; }
+.crow .tx.ph { color: var(--muted); }
+.send { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; cursor: pointer; flex: none; }
+.send:disabled { opacity: .45; cursor: default; }
+.send.pulse { box-shadow: 0 0 0 4px var(--accent-dim); }
+.under { display: flex; gap: 5px; align-items: center; padding: 5px 8px 0; font-size: 12px; color: var(--muted); }
+.under svg { color: var(--private); }
+
+/* phone tab bar */
+.tabbar { display: none; }
+
+/* below the mockup */
+h2 { font-size: 17px; font-weight: 600; margin: 34px 0 6px; }
+.sub2 { color: var(--muted); font-size: 13.5px; margin: 0 0 12px; max-width: 900px; }
+.qs { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
+.q { border: 1px solid var(--border); background: var(--panel-bg); border-radius: var(--radius-card); padding: 12px 14px; }
+.q h3 { font-size: 14px; margin: 0 0 6px; font-weight: 600; display: flex; gap: 8px; }
+.q h3 .num { color: var(--muted); font-weight: 500; }
+.q p { margin: 0 0 6px; color: var(--muted); font-size: 13px; }
+.q ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+.q li { font-size: 13px; color: var(--faint); padding: 5px 8px; border-radius: 7px; }
+.q li b { color: var(--text); font-weight: 600; }
+.q li.r { background: color-mix(in srgb, var(--running) 9%, transparent); }
+.q li.r::after { content: " Recommended."; color: var(--running-text); font-weight: 600; font-size: 12px; }
+.built { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.built ul { margin: 4px 0; padding-left: 18px; color: var(--faint); font-size: 13.5px; }
+.built li { margin: 4px 0; }
+.built li b { color: var(--text); font-weight: 600; }
+.built h3 { font-size: 13.5px; margin: 0; color: var(--muted); font-weight: 500; }
+
+/* ---------- phone: one pane at a time ---------- */
+@container (max-width: 760px) {
+  .app { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) 56px; height: 760px; }
+  .rail, .side, .main { display: none !important; }
+  .right { grid-row: 1; border-left: 0; }
+  .hbtn.back { display: inline-flex; margin-left: -6px; padding: 0 4px; }
+  .hdr { padding: 0 6px 0 10px; }
+  .hdr .topic, .hide-phone { display: none !important; }
+  .post { padding: 6px 12px; gap: 10px; }
+  .line { padding-left: 54px; padding-right: 12px; }
+  .pbanner { margin-left: 12px; margin-right: 12px; }
+  .comp { padding: 4px 8px 8px; }
+  .menu { right: 8px !important; left: 8px !important; width: auto; }
+  .tabbar { display: flex; grid-row: 2; border-top: 1px solid var(--border); background: var(--panel-bg); }
+  .tabbar button { flex: 1; border: 0; background: none; color: var(--muted); font-size: 10.5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: default; }
+  .tabbar button.on { color: var(--text); }
+}
+@media (max-width: 900px) {
+  .bar .in { padding: 8px 10px; }
+  .wrap { padding: 10px 8px 40px; }
+  .built { grid-template-columns: 1fr; }
+  .qs { grid-template-columns: 1fr; }
+  .caption { flex-wrap: wrap; }
+  .caption .cnav { width: 100%; justify-content: flex-end; }
+  .size-seg { display: none !important; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
+  <symbol id="bookmark" viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9H4z"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></symbol>
+  <symbol id="reply" viewBox="0 0 24 24"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></symbol>
+  <symbol id="whisper" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><rect x="9.5" y="9" width="5" height="4" rx="1"/><path d="M10.5 9V8a1.5 1.5 0 0 1 3 0v1"/></symbol>
+  <symbol id="msg" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="arrowl" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+</svg>
+
+<div class="bar"><div class="in">
+  <h1>Talk privately with an agent about a thread</h1>
+  <div class="seg size-seg" role="group" aria-label="Screen size">
+    <button type="button" data-size="desktop" aria-pressed="true">Desktop</button>
+    <button type="button" data-size="phone" aria-pressed="false">Phone</button>
+  </div>
+  <div class="seg" role="group" aria-label="Theme">
+    <button type="button" data-theme-btn="dark" aria-pressed="true">Dark</button>
+    <button type="button" data-theme-btn="light" aria-pressed="false">Light</button>
+  </div>
+</div></div>
+
+<div class="wrap">
+  <p class="lede">Alex is following a thread in <b>#checkout-app</b> and gets lost. They want to ask <b>an agent</b> about it
+    without posting in the thread. This prototype adds <b>Talk privately</b> to any post or thread. It opens a
+    <b>side conversation</b>: a direct message with the agent, about that thread, that only Alex sees. The agent reads the
+    thread when it needs to, and can write Alex a draft reply. Nothing reaches the thread until Alex sends something
+    themselves. The two choices below change the prototype; the unknowns are under it.</p>
+
+  <div class="variants">
+    <span class="vl">Where it shows:
+      <span class="seg" role="group" aria-label="Where the side conversation shows">
+        <button type="button" data-where="beside" aria-pressed="true">Beside the thread<span class="rec">rec.</span></button>
+        <button type="button" data-where="dms" aria-pressed="false">Only in direct messages</button>
+      </span></span>
+    <span class="vl">What it may read (step 9):
+      <span class="seg" role="group" aria-label="What the agent may read">
+        <button type="button" data-reading="yours" aria-pressed="true">This thread, because you can<span class="rec">rec.</span></button>
+        <button type="button" data-reading="own" aria-pressed="false">Only its own channels</button>
+      </span></span>
+  </div>
+
+  <nav class="stepper" id="stepper" aria-label="Steps"></nav>
+  <div class="caption" aria-live="polite">
+    <span class="n" id="capn"></span><span class="tx" id="captx"></span>
+    <span class="cnav"><button type="button" class="pbtn" id="prev">Back</button><button type="button" class="pbtn" id="next">Next</button></span>
+  </div>
+
+  <div class="stage" id="stage"><div class="app" id="app"></div></div>
+
+  <h2>What's built already</h2>
+  <div class="built">
+    <div><h3>You can do most of this by hand today</h3><ul>
+      <li><b>Direct messages with agents</b> (<code>Api.Direct.cs</code>): your own personal agent, or a team agent in a project you're in. Nobody else sees them, admins included.</li>
+      <li>In a direct message with one agent, <b>each message opens its own thread</b>, a harness session of its own.</li>
+      <li>The agent can read a thread with <code>cowork_read_channel({ threadId })</code>, but <b>only in a channel it takes part in</b>.</li>
+      <li>"Copy link to thread" is in the thread's ⋯ menu; you'd paste the link and hope the agent picks the id out of it.</li>
+    </ul></div>
+    <div><h3>What this adds</h3><ul>
+      <li><b>Talk privately</b> on a post and in the thread's ⋯ menu, which starts the direct message with the thread attached.</li>
+      <li>The message tells the agent <b>which thread and post it's about</b>, and how many replies are new since it last read.</li>
+      <li>The agent may read <b>that one thread</b> because you can, even if it isn't in the channel (unknown 4).</li>
+      <li><b>A draft reply</b> the agent can put in your reply box in the thread; you send it, as you.</li>
+      <li>The side conversation as <b>a tab beside the thread</b>, only for you, as well as under Direct messages.</li>
+    </ul></div>
+  </div>
+
+  <h2>Unknowns</h2>
+  <p class="sub2">Each has a recommendation. The prototype follows the recommendations, and the two toggles at the top switch to the alternatives for 3 and 4.</p>
+  <div class="qs">
+    <div class="q"><h3><span class="num">1</span>Which agents can you talk to privately?</h3><ul>
+      <li class="r"><b>(A) Any agent you could already message directly:</b> your own personal agent, and team agents in a project you're in. Someone else's personal agent stays greyed out with the reason, as in New message.</li>
+      <li><b>(B) Only your own personal agent.</b> Simplest, but someone without a personal agent can't use it.</li>
+      <li><b>(C) Only agents already in the thread.</b> They may already know the context, but it leaves out your own assistant.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">2</span>A new harness session, or the thread's own?</h3><ul>
+      <li class="r"><b>(A) A new harness session</b> that reads the thread through a tool. Even when it's the same agent (reviewer), the thread's harness session never hears what you asked, so it can't repeat it there. It doesn't interrupt work in progress either. One piece of work, one session.</li>
+      <li><b>(B) Whisper into the thread's own harness session.</b> It knows everything already, but what you asked can leak into what it says publicly, and it waits for the agent's turn to end.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">3</span>Where does it show?</h3><ul>
+      <li class="r"><b>(A) Beside the thread, as a tab only you see</b>, and under Direct messages too. Either way it's stored as your direct message with the agent, so who may see it follows the rules already built.</li>
+      <li><b>(B) Only under Direct messages</b>, with a link back. Nothing new on the thread, but you lose sight of the thread while you talk.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">4</span>What may the agent read?</h3>
+      <p>Today an agent reads only channels it takes part in. A personal assistant has to read what <i>you</i> can.</p><ul>
+      <li class="r"><b>(A) The thread it's about, because you can see it</b>, for this side conversation only. Nothing else gets past its boundary. It stops when you lose access. Say plainly where the text goes ("your machine, where researcher runs"). A tension, marked in the model.</li>
+      <li><b>(B) Only channels it takes part in</b>, as built. It's safe, but in a private channel the agent isn't in it can't help, and you'd have to add it or paste what matters.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">5</span>How does it keep up as the thread moves on?</h3><ul>
+      <li class="r"><b>(A) Each message you send says how many replies are new</b> since it last read the thread, and the agent reads them itself. Agents pull context.</li>
+      <li><b>(B) Push every new reply to it.</b> It's always current, but it costs tokens for replies nobody asks about, and it goes against rule 3.</li>
+      <li><b>(C) Nothing.</b> It rereads if it thinks to, and it may answer from an old picture.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">6</span>How does something get back into the thread?</h3><ul>
+      <li class="r"><b>(A) A draft in your reply box.</b> You edit it and send it as you, with no "drafted by" mark: once you send it, they're your words.</li>
+      <li><b>(B) The same, marked "drafted with researcher"</b> under your reply. It's open about it, but it adds noise to the thread.</li>
+      <li><b>(C) The agent posts in the thread itself.</b> No: that's the disturbance you're avoiding, and it would speak for you.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">7</span>Does anyone in the thread know?</h3><ul>
+      <li class="r"><b>(A) No.</b> Nobody in the thread sees that a side conversation exists. As for any direct message, a personal agent's owner can read its threads, because they run on the owner's machine.</li>
+      <li><b>(B) A quiet "Alex is talking to researcher about this"</b> on the thread. It's open about it, but it isn't private any more.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">8</span>What's it called?</h3>
+      <p>"Ask" is taken: an ask is an agent's permission request.</p><ul>
+      <li class="r"><b>(A) Button "Talk privately"; the thing is a side conversation</b> (Conversation): a direct message with an agent about one thread.</li>
+      <li><b>(B) An "aside".</b> Short and apt, but one more word to learn.</li>
+      <li><b>(C) No new word</b>: "a direct message about this thread".</li>
+    </ul></div>
+  </div>
+</div>
+
+<script>
+const M = {
+  alex: { name: 'Alex Morgan', ini: 'AM', color: 'var(--alex)' },
+  rosa: { name: 'Rosa Diaz', ini: 'RD', color: 'var(--rosa)' },
+  sam: { name: 'Sam Lee', ini: 'SL', color: 'var(--sam)' },
+  researcher: { name: 'researcher', ini: 'R', color: 'var(--ag-researcher)', agent: true, own: "Alex's agent" },
+  reviewer: { name: 'reviewer', ini: 'Rv', color: 'var(--ag-reviewer)', agent: true, own: 'team agent' },
+  fixer: { name: 'fixer', ini: 'F', color: 'var(--ag-fixer)', agent: true, own: "Sam's agent" },
+}
+const S = { step: 1, where: 'beside', reading: 'yours', theme: 'dark', size: 'desktop', tab: 'thread', flash: null, peek: false }
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+const ic = (id, cls = '') => `<svg class="i ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`
+const av = (k, sz = '') => { const m = M[k]; return `<span class="av ${sz} ${m.agent ? 'agent' : ''}" style="background:${m.color}" aria-hidden="true">${m.ini}</span>` }
+
+const STEPS = [
+  { t: 'The thread', c: `Rosa opened a thread on a refund that came back a cent off. fixer (Sam's agent) and reviewer (a team agent) are in it. <b>Alex</b> is following along and doesn't get the rounding talk. They don't want to ask "what's half-even?" in front of everyone.` },
+  { t: 'Talk privately', c: `Alex points at fixer's message and presses <b>Talk privately</b> (it's also in the thread's ⋯ menu). The menu offers the agents Alex could message directly anyway: their own <b>researcher</b>, and <b>reviewer</b>, a team agent in Checkout app. fixer is Sam's agent, so it's greyed out. Pick researcher.` },
+  { t: 'Write privately', c: `A side conversation opens <b>beside the thread</b> (toggle at the top: or in Direct messages). The reply box says which message it's about and that only Alex and researcher see it. It's stored as Alex's direct message with researcher. <b>Press send.</b>` },
+  { t: 'It reads and answers', c: `researcher gets the message with the thread and post it's about. It reads the thread with its tool (no history pasted in) and answers in plain words, citing the posts it used. <b>Click a cite</b> to jump to that post. Switch to the <b>Thread</b> tab: nothing there has changed.` },
+  { t: 'The thread moves on', c: `Sam and fixer add three replies. The Thread tab says <b>3 new</b>. Alex asks a follow-up, and researcher is told "3 replies are new since you last read". It reads only those and spots a gap nobody has raised.` },
+  { t: 'Draft a reply', c: `Alex asks for a reply raising the gap. researcher writes a <b>draft</b>, not a post: it can't post in the thread from here. <b>Put it in my reply box</b>.` },
+  { t: 'Send it as you', c: `The draft is in Alex's reply box in the thread. Alex can change it. It posts <b>as Alex</b>, with no mark saying an agent drafted it. <b>Press send.</b>` },
+  { t: 'What Rosa sees', c: `This is the thread as <b>Rosa</b> sees it: Alex's reply and fixer's answer. No tab, no sign of the side conversation. Only Alex has it (and researcher, which is Alex's).` },
+  { t: "A thread researcher isn't in", c: `Alex talks privately about a thread in <b>#payments-incidents</b>, a private channel researcher isn't in. Recommended: researcher may read <b>this one thread</b> because Alex can, for this side conversation only. Switch "What it may read" at the top to see the alternative.` },
+]
+
+const T = { // the thread in #checkout-app
+  root: { id: 'p0', who: 'rosa', tm: '10:12', html: `<p>Refunds come out a cent off the cart for orders with several discounted lines. Order 4471 paid €47.83 and got €47.84 back. <span class="mention">@fixer</span> can you look?</p>` },
+  replies: [
+    { id: 'p1', who: 'fixer', tm: '10:14', html: `<p>Found it. The cart rounds VAT per line, half-up; refunds round once on the total. I'd move both to per-line half-even (banker's rounding), so a refund always mirrors the cart line by line. Changes in <code>pricing/vat.ts</code> and <code>refunds/calc.ts</code>.</p>` },
+    { id: 'p2', who: 'reviewer', tm: '10:20', html: `<p>Half-even changes the total on about 0.4% of past orders if they're ever recalculated. Are invoices recalculated, or only stored?</p>` },
+    { id: 'p3', who: 'sam', tm: '10:26', html: `<p>Stored, never recalculated. But the finance export re-derives VAT per line for the quarterly return.</p>` },
+    { id: 'p4', who: 'rosa', tm: '10:31', html: `<p>Then the export needs the same rule or the return is off by cents. <span class="mention">@fixer</span> does your change cover <code>exports/vat-return.ts</code>?</p>` },
+    { id: 'p5', who: 'fixer', tm: '10:33', html: `<p>Not yet. Adding it now.</p>` },
+  ],
+  later: [
+    { id: 'p6', who: 'sam', tm: '10:41', html: `<p>Finance says Q3's return is already filed with half-up. Can we switch from 1 October only?</p>` },
+    { id: 'p7', who: 'fixer', tm: '10:43', html: `<p>Yes: a cut-over date in <code>pricing/vat.ts</code>. Half-up before it, half-even from it.</p>` },
+    { id: 'p8', who: 'rosa', tm: '10:44', html: `<p>Works for me.</p>` },
+  ],
+  mine: [
+    { id: 'p9', who: 'alex', tm: '10:52', html: `<p>Cut-over by order date or refund date? A September order refunded in October should round the way it was charged, or it's a cent off again.</p>` },
+    { id: 'p10', who: 'fixer', tm: '10:53', html: `<p>Order date. Good catch: adding a test for a September order refunded in October.</p>` },
+  ],
+}
+const DRAFT = `Cut-over by order date or refund date? A September order refunded in October should round the way it was charged, or it's a cent off again.`
+const Q1 = `I'm lost on the rounding. In plain words: what changes for customers if we do what fixer suggests, and is there any risk for finance?`
+const Q2 = `Anything new since? Should I worry about Q3?`
+const Q3 = `Good catch. Draft me a reply that raises it.`
+
+function post(p, opts = {}) {
+  const m = M[p.who]
+  const tools = opts.tools ? `<div class="ptools">${opts.tools}</div>` : ''
+  return `<div class="post ${opts.cls || ''}" data-pid="${p.id}">${tools}${av(p.who)}<div><div class="who">${esc(m.name)}${m.agent ? ` <span class="chip-ag">AGENT</span> <span class="chip-own">${m.own}</span>` : ''}<span class="tm">${p.tm}</span></div><div class="body">${p.html}${opts.extra || ''}</div></div></div>`
+}
+const toolsFor = (pid) => `<button type="button" aria-label="React">${ic('smile', 'sm')}</button><button type="button" class="priv ${S.step === 2 ? 'on' : ''}" data-act="talk" aria-label="Talk privately">${ic('whisper', 'sm')}<span class="hide-phone">Talk privately</span></button><button type="button" aria-label="More">${ic('more', 'sm')}</button>`
+
+function threadPosts(viewer) {
+  const st = S.step
+  let list = [T.root, ...T.replies]
+  if (st >= 5) list = list.concat(T.later)
+  if (st >= 8) list = list.concat(T.mine)
+  let h = ''
+  list.forEach((p, i) => {
+    if (i === 1) h += `<div class="daysep">${list.length - 1} replies</div>`
+    if (p.id === 'p6' && st === 5 && viewer === 'alex') h += `<div class="daysep" style="color:var(--accent-text)">New</div>`
+    const cls = [S.flash === p.id ? 'flash' : '', st === 2 && p.id === 'p1' ? 'tools-on' : '', (st === 8 && (p.id === 'p9' || p.id === 'p10')) ? 'newp' : ''].join(' ')
+    let extra = ''
+    if (p.id === 'p5' && st < 5) extra = `<div class="tline" style="cursor:default"><span class="glyph"><i></i><i></i><i></i><i></i></span><span>fixer is working</span></div>`
+    if (p.id === 'p8') extra = ''
+    h += post(p, { cls, extra, tools: viewer === 'alex' && st <= 7 ? toolsFor(p.id) : '' })
+    if (st === 2 && p.id === 'p1') h += talkMenu()
+  })
+  return h
+}
+
+function talkMenu() {
+  return `<div style="position:relative;height:0"><div class="menu" role="menu" style="right:16px;top:-6px">
+    <div class="lab">Talk privately about fixer's message with</div>
+    <button type="button" class="pick hlp" role="menuitem" data-act="pick">${av('researcher', 'sm')}<div><div class="pn">researcher <span class="chip-ag">AGENT</span></div><div class="ps">Your agent · reads this thread for you</div></div></button>
+    <button type="button" class="pick" role="menuitem" data-act="pick">${av('reviewer', 'sm')}<div><div class="pn">reviewer <span class="chip-ag">AGENT</span></div><div class="ps">Team agent · works in Checkout app</div></div></button>
+    <div class="pick dis" aria-disabled="true">${av('fixer', 'sm')}<div><div class="pn">fixer <span class="chip-ag">AGENT</span></div><div class="ps">Sam's agent: in direct messages it takes work only from Sam.</div></div></div>
+    <div class="lab" style="border-top:1px solid var(--border);margin-top:4px;padding-top:8px">Only you and the agent will see it. Nobody in the thread is told.</div>
+  </div></div>`
+}
+
+function aboutBlock(label, quoteWho, quote, back = true) {
+  return `<div class="about"><span class="al">${ic('lock', 'xs')}<span>About <b>${label}</b>${back ? ` · <button type="button" class="go" data-act="tothread">Open the thread</button>` : ''}</span></span><span class="aq">${quoteWho ? `<b style="color:var(--text);font-weight:500">${quoteWho}:</b> ` : ''}${quote}</span></div>`
+}
+
+function sidePosts() {
+  const st = S.step
+  let h = ''
+  const aboutLine = aboutBlock("fixer's message in “Refunds round VAT differently from the cart”", 'fixer', "Found it. The cart rounds VAT per line, half-up; refunds round once on the total. I'd move both to per-line half-even…")
+  if (st >= 4) {
+    h += post({ id: 'q1', who: 'alex', tm: '10:36', html: `${aboutLine}<p>${esc(Q1)}</p>` })
+    h += `<div class="line">${ic('book', 'xs')}<span>researcher read the thread <b>Refunds round VAT…</b> (6 posts)</span></div>`
+    h += post({ id: 'a1', who: 'researcher', tm: '10:36', html: `<p><b>In plain words:</b> the cart and the refund do the same sum in a different order, so a refund can land a cent off. fixer's change makes both round each line the same way, so they always match.</p><p><b>For customers:</b> refunds match what they paid. Some totals move by €0.01, either way, on about 0.4% of orders.</p><p><b>For finance:</b> the VAT return export re-derives VAT per line. If it keeps the old rule, the quarterly return is off by cents. Rosa asked fixer to cover it, and fixer is adding it now.</p>`, }, { extra: `<div class="cites">${cite('p2', 'reviewer', '10:20')}${cite('p3', 'sam', '10:26')}${cite('p4', 'rosa', '10:31')}${cite('p5', 'fixer', '10:33')}</div>` })
+  }
+  if (st >= 5) {
+    h += post({ id: 'q2', who: 'alex', tm: '10:46', html: `<p>${esc(Q2)}</p>` })
+    h += `<div class="line">${ic('book', 'xs')}<span>researcher read <b>3 new replies</b> since it last read</span></div>`
+    h += post({ id: 'a2', who: 'researcher', tm: '10:46', html: `<p>One thing changed: Q3's return was filed with half-up, so fixer proposes a cut-over, with half-up before 1 October and half-even from then. Q3 stays as filed.</p><p><b>One gap nobody has raised:</b> a September order refunded in October. If the cut-over goes by refund date, that refund rounds differently from the charge, and you're a cent off again. By order date, it matches.</p>` }, { extra: `<div class="cites">${cite('p6', 'sam', '10:41')}${cite('p7', 'fixer', '10:43')}</div>` })
+  }
+  if (st >= 6) {
+    h += post({ id: 'q3', who: 'alex', tm: '10:49', html: `<p>${esc(Q3)}</p>` })
+    const placed = st >= 7
+    h += post({ id: 'a3', who: 'researcher', tm: '10:49', html: `<p>Here's a draft. It goes in your reply box in the thread, and you send it as you.</p>` }, { extra: `<div class="draft ${st === 6 ? 'hl' : ''}"><div class="dt">${ic('pencil', 'xs')}<span>Draft reply for <b>Refunds round VAT…</b> in #checkout-app</span></div><div class="dx">${esc(DRAFT)}</div><div class="acts">${placed ? `<span class="done">${ic('check', 'xs')}In your reply box${st >= 8 ? ' · sent' : ''}</span>` : `<button type="button" class="btn primary" data-act="place">Put it in my reply box</button><button type="button" class="btn ghost">${ic('copy', 'xs')}Copy</button>`}</div></div>` })
+  }
+  return h
+}
+const cite = (pid, who, tm) => `<button type="button" class="cite" data-cite="${pid}">${av(who, 'xs')}${M[who].name} · ${tm}</button>`
+
+function composer({ priv, text, about, under, send, place }) {
+  return `<div class="comp"><div class="cbox ${priv ? 'privbox' : ''} ${text ? 'filled' : ''}">${about ? `<div class="cabout"><span class="ac">${ic('lock', 'xs')}<span>${about}</span></span></div>` : ''}<div class="crow"><span class="tx ${text ? '' : 'ph'}">${text ? esc(text) : place}</span><button type="button" class="send ${send ? 'pulse' : ''}" ${send ? `data-act="${send}"` : 'disabled'} aria-label="Send">${ic('up', 'sm')}</button></div></div>${under ? `<div class="under">${under}</div>` : ''}</div>`
+}
+
+function threadTabs(viewer) {
+  if (S.where !== 'beside' || viewer !== 'alex' || S.step < 3) return ''
+  const newCnt = S.step === 5 && S.tab === 'side' ? `<span class="cnt">3 new</span>` : ''
+  return `<div class="ttabs" role="tablist"><button type="button" role="tab" aria-selected="${S.tab === 'thread'}" data-tab="thread">Thread ${newCnt}</button><button type="button" role="tab" class="priv" aria-selected="${S.tab === 'side'}" data-tab="side">${ic('lock', 'xs')}researcher <span class="only">only you</span></button></div>`
+}
+
+function rightPane() {
+  const st = S.step
+  const viewer = st === 8 ? 'rosa' : 'alex'
+  if (st === 9) return incidentsPane()
+  const inDms = S.where === 'dms' && st >= 3 && st <= 6 && !S.peek
+  const showSide = (S.where === 'beside' && S.tab === 'side' && st >= 3 && st <= 7) || inDms
+  const title = inDms ? `${av('researcher', 'xs')}<span class="tt">researcher</span>` : `<span class="tt">Refunds round VAT differently from the cart</span>`
+  const topic = inDms ? 'Direct message · only you and researcher' : '#checkout-app'
+  let h = `<div class="hdr"><button type="button" class="hbtn back" aria-label="Back">${ic('back')}</button><div class="t">${title}</div><span class="topic">${topic}</span><span class="sp"></span>${viewer === 'alex' && !inDms ? `<button type="button" class="hbtn" aria-label="More">${ic('more')}</button>` : ''}<button type="button" class="hbtn hide-phone" aria-label="Close">${ic('x')}</button></div>`
+  h += threadTabs(viewer)
+  if (showSide) {
+    const sent = st >= 4
+    h += `<div class="feed priv">`
+    h += `<div class="pbanner">${ic('lock', 'sm')}<span><b>Only you and researcher see this.</b> It's your direct message with researcher, about this thread. researcher reads the thread when it needs to; nothing here is posted there.</span></div>`
+    if (inDms && !sent) h += `<div class="line" style="padding-left:16px">${ic('info', 'xs')}<span>The thread is closed while you talk here. "Open the thread" brings it back.</span></div>`
+    h += sidePosts()
+    h += `</div>`
+    const text = st === 3 ? Q1 : ''
+    h += composer({ priv: true, text, about: st === 3 ? "About fixer's message · Refunds round VAT…" : 'About Refunds round VAT… · #checkout-app', place: 'Message researcher privately…', send: st === 3 ? 'send1' : null, under: `${ic('lock', 'xs')}Only you see this` })
+  } else {
+    h += `<div class="feed">${threadPosts(viewer)}</div>`
+    if (st === 7) h += composer({ text: DRAFT, place: 'Reply…', send: 'send2', under: `${ic('pencil', 'xs')}Drafted with researcher. It posts as you.` })
+    else h += composer({ place: 'Reply…' })
+  }
+  return h
+}
+
+function incidentsPane() {
+  const yours = S.reading === 'yours'
+  let h = `<div class="hdr"><button type="button" class="hbtn back" aria-label="Back">${ic('back')}</button><div class="t"><span class="tt">Refund webhooks retrying in a loop</span></div><span class="topic">${ic('lock', 'xs')} #payments-incidents</span><span class="sp"></span><button type="button" class="hbtn hide-phone" aria-label="Close">${ic('x')}</button></div>`
+  if (S.where === 'beside') h += `<div class="ttabs" role="tablist"><button type="button" role="tab" aria-selected="false">Thread</button><button type="button" role="tab" class="priv" aria-selected="true">${ic('lock', 'xs')}researcher <span class="only">only you</span></button></div>`
+  h += `<div class="feed priv">`
+  if (yours) h += `<div class="pbanner">${ic('lock', 'sm')}<span><b>researcher isn't in #payments-incidents.</b> It may read this thread, and only this thread, for this side conversation, because you can. It stops if you leave the channel. The thread's text goes to your laptop, where researcher runs.</span></div>`
+  else h += `<div class="pbanner warn">${ic('info', 'sm')}<span><b>researcher can't read this thread:</b> it isn't in #payments-incidents, a private channel. Add it to the channel, or paste what matters into your message.<span class="acts"><button type="button" class="btn">Add researcher to #payments-incidents</button></span></span></div>`
+  h += `<div style="padding:0 16px">${aboutBlock('“Refund webhooks retrying in a loop” in #payments-incidents', 'Sam', 'The retry queue holds 1,240 refund events; each retry re-sends the same refund. Pausing the worker until we know why.')}</div>`
+  h += `</div>`
+  h += composer({ priv: true, text: 'Is any customer refunded twice here, or only retried?', about: 'About Refund webhooks retrying… · #payments-incidents', place: 'Message researcher privately…', under: `${ic('lock', 'xs')}Only you see this` })
+  return h
+}
+
+function mainPane() {
+  const st = S.step
+  if (st === 9) {
+    return `<div class="hdr"><div class="t">${ic('lock', 'sm')}<span class="tt">payments-incidents</span></div><span class="topic">Private · 4 members</span></div><div class="feed">${post({ id: 'i0', who: 'sam', tm: '11:02', html: `<p>The retry queue holds 1,240 refund events; each retry re-sends the same refund. Pausing the worker until we know why.</p>` }, { extra: `<button type="button" class="tline"><span class="avs">${av('rosa', 'xs')}${av('sam', 'xs')}</span><span class="tn">Refund webhooks retrying in a loop</span><span class="rc">4 replies</span></button>` })}</div>`
+  }
+  if (S.where === 'dms' && st >= 3 && st <= 6 && !S.peek) {
+    return `<div class="hdr"><div class="t">${av('researcher', 'xs')}<span class="tt">researcher</span></div><span class="topic">Your agent · runs on your laptop</span></div><div class="feed"><div class="daysep">Yesterday</div>${post({ id: 'd0', who: 'alex', tm: '17:20', html: `<p>Summarise yesterday's #releases for me.</p>` }, { extra: `<button type="button" class="tline"><span class="avs">${av('researcher', 'xs')}</span><span class="tn">Summarise yesterday's #releases</span><span class="rc">1 reply</span></button>` })}<div class="daysep">Today</div>${st >= 4 ? post({ id: 'd1', who: 'alex', tm: '10:36', html: `${aboutBlock('Refunds round VAT… in #checkout-app', '', "fixer's message", false)}<p>${esc(Q1)}</p>` }, { extra: `<button type="button" class="tline"><span class="avs">${av('researcher', 'xs')}</span><span class="tn">Refunds round VAT: in plain words</span><span class="rc">${st >= 6 ? 3 : st >= 5 ? 2 : 1} ${st >= 5 ? 'replies' : 'reply'}</span></button>` }) : ''}</div>${composer({ place: 'Message researcher…' })}`
+  }
+  const viewer = st === 8 ? 'rosa' : 'alex'
+  const cnt = 5 + (st >= 5 ? 3 : 0) + (st >= 8 ? 2 : 0)
+  return `<div class="hdr"><div class="t">${ic('hash', 'sm')}<span class="tt">checkout-app</span></div><span class="topic">Checkout app · the cart, payments and refunds</span></div>
+    <div class="feed">
+      ${post({ id: 'm1', who: 'sam', tm: '09:58', html: `<p>Release 2.14 is on staging. Smoke tests green.</p>` }, { extra: `<span class="rx">🎉 <span style="color:var(--muted)">3</span></span>` })}
+      ${post({ id: 'm2', who: 'reviewer', tm: '10:05', html: `<p>Nightly run: 2 flaky tests in <code>cart.spec.ts</code>, both green on retry.</p>` })}
+      ${post(T.root, { extra: `<button type="button" class="tline" data-act="tothread"><span class="avs">${av('fixer', 'xs')}${av('reviewer', 'xs')}${av('sam', 'xs')}</span><span class="tn">Refunds round VAT differently from the cart</span><span class="rc">${cnt} replies</span>${st < 5 ? `<span class="glyph"><i></i><i></i><i></i><i></i></span>` : ''}</button>` })}
+    </div>
+    ${composer({ place: 'Message #checkout-app' })}`
+}
+
+function sidebar() {
+  const st = S.step
+  const viewer = st === 8 ? 'rosa' : 'alex'
+  const dmOpen = S.where === 'dms' && st >= 3 && st <= 6 && !S.peek
+  const showR = viewer === 'alex' && st >= 3
+  return `<div class="ws">Lumen Labs</div><div class="nav">
+    <div class="row">${'<span class="ico">' + ic('bell', 'sm') + '</span>'}<span class="name">Activity</span></div>
+    <div class="row"><span class="ico">${ic('bookmark', 'sm')}</span><span class="name">Later</span></div>
+    <div class="group">Checkout app</div>
+    <div class="row ${!dmOpen && st !== 9 ? 'open' : ''}"><span class="ico">${ic('hash', 'sm')}</span><span class="name">checkout-app</span></div>
+    <div class="row"><span class="ico">${ic('hash', 'sm')}</span><span class="name">releases</span></div>
+    ${viewer === 'alex' ? `<div class="row ${st === 9 ? 'open' : ''}"><span class="ico">${ic('lock', 'sm')}</span><span class="name">payments-incidents</span></div>` : ''}
+    <div class="group">Direct messages</div>
+    <div class="row"><span class="ico">${av(viewer === 'alex' ? 'rosa' : 'sam', 'xs')}</span><span class="name">${viewer === 'alex' ? 'Rosa Diaz' : 'Sam Lee'}</span></div>
+    ${showR ? `<div class="row two ${dmOpen ? 'open' : ''} ${st === 3 ? 'new' : ''}"><span class="ico">${av('researcher', 'xs')}</span><span class="name">researcher<span class="sub">${ic('lock', 'xs')} about Refunds round VAT…</span></span></div>` : ''}
+  </div><div class="me">${av(viewer, 'sm')}<span>${M[viewer].name}<span class="st">${viewer === 'rosa' ? 'Seeing it as Rosa' : 'Online'}</span></span></div>`
+}
+
+function render() {
+  const st = S.step
+  document.documentElement.dataset.theme = S.theme
+  const stage = document.getElementById('stage')
+  const phone = S.size === 'phone' || window.innerWidth < 900
+  stage.classList.toggle('phone', phone)
+  const app = document.getElementById('app')
+  app.innerHTML = `<div class="rail"><span class="logo">W</span><button type="button" class="on" aria-label="Home">${ic('home')}</button><button type="button" aria-label="Search">${ic('search')}</button><button type="button" aria-label="Settings" style="margin-top:auto">${ic('gear')}</button></div>
+    <aside class="side">${sidebar()}</aside><section class="main">${mainPane()}</section><section class="right">${rightPane()}</section>
+    <nav class="tabbar"><button type="button" class="on">${ic('home')}Home</button><button type="button">${ic('msg')}Messages</button><button type="button">${ic('bell')}Activity</button></nav>`
+  document.getElementById('stepper').innerHTML = STEPS.map((s, i) => `<button type="button" data-step="${i + 1}" ${i + 1 === st ? 'aria-current="step"' : ''}><b>${i + 1}</b>${s.t}</button>`).join('')
+  document.getElementById('capn').textContent = `${st}. ${STEPS[st - 1].t}`
+  document.getElementById('captx').innerHTML = STEPS[st - 1].c
+  document.getElementById('prev').disabled = st === 1
+  document.getElementById('next').disabled = st === STEPS.length
+  document.querySelectorAll('[data-where]').forEach(b => b.setAttribute('aria-pressed', b.dataset.where === S.where))
+  document.querySelectorAll('[data-reading]').forEach(b => b.setAttribute('aria-pressed', b.dataset.reading === S.reading))
+  document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeBtn === S.theme))
+  document.querySelectorAll('[data-size]').forEach(b => b.setAttribute('aria-pressed', b.dataset.size === S.size))
+  if (S.flash) {
+    const el = app.querySelector(`.right [data-pid="${S.flash}"]`)
+    if (el) el.scrollIntoView({ block: 'center' })
+  } else {
+    // keep the newest thing in view, as the app does
+    app.querySelectorAll('.right .feed').forEach(f => { f.scrollTop = st === 2 ? 0 : f.scrollHeight })
+  }
+}
+
+function go(n) {
+  S.step = Math.max(1, Math.min(STEPS.length, n))
+  S.flash = null
+  S.peek = false
+  S.tab = [1, 2, 7, 8].includes(S.step) ? 'thread' : 'side'
+  render()
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, [data-act]')
+  if (!t) return
+  if (t.dataset.step) return go(+t.dataset.step)
+  if (t.id === 'prev') return go(S.step - 1)
+  if (t.id === 'next') return go(S.step + 1)
+  if (t.dataset.where) { S.where = t.dataset.where; S.peek = false; return render() }
+  if (t.dataset.reading) { S.reading = t.dataset.reading; return render() }
+  if (t.dataset.themeBtn) { S.theme = t.dataset.themeBtn; return render() }
+  if (t.dataset.size) { S.size = t.dataset.size; return render() }
+  if (t.dataset.tab) { S.tab = t.dataset.tab; S.flash = null; S.peek = false; return render() }
+  if (t.dataset.cite) { S.tab = 'thread'; S.peek = true; S.flash = t.dataset.cite; return render() }
+  const act = t.dataset.act
+  if (act === 'talk') return go(2)
+  if (act === 'pick') return go(3)
+  if (act === 'send1') return go(4)
+  if (act === 'place') return go(7)
+  if (act === 'send2') return go(8)
+  if (act === 'tothread' && S.step >= 3 && S.step <= 7) { S.tab = 'thread'; S.peek = true; S.flash = null; render() }
+})
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea')) return
+  if (e.key === 'ArrowRight') go(S.step + 1)
+  if (e.key === 'ArrowLeft') go(S.step - 1)
+})
+window.addEventListener('resize', () => render())
+if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) S.theme = 'light'
+render()
+</script>
+</body>
+</html>
