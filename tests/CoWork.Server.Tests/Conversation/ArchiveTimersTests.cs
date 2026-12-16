@@ -160,6 +160,16 @@ public class ArchiveTimersTests
     }
 
     [Fact]
+    public async Task Run_AQuietThreadWithAPersonalAgent_EndsItsHarnessSessionOnItsRunner()
+    {
+        await using var t = await AThreadNobodyResolved();
+
+        t.TimePasses(30 * Day + Minute);
+
+        Assert.Equal(t.Thread, (await t.W.Reviewer.NextEnd()).ThreadId);
+    }
+
+    [Fact]
     public async Task Run_AThreadWhoseTurnStillRuns_LeavesIt()
     {
         var (w, thread) = await RosaAskedReviewer();
