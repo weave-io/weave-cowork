@@ -8,8 +8,12 @@ export interface PackageDeclares {
   service: string | null
   reaches: string[]
   connects: { authorize: string; scopes: string; extras: string[] } | null
-  resource: { one: string; many: string; listedBy: string | null; matchedBy: string[]; namedBy: string[]; patterns: boolean; accountWide?: string | null }
+  resource: { one: string; many: string; listedBy: string | null; matchedBy: string[]; namedBy: string[]; patterns: boolean; accountWide?: string | null
+    /** arguments that name something only the service can place (a file), and the tool CoWork asks first */
+    lookups?: { arguments: string[]; tool: string; read: string }[] }
   account: string | null
+  /** the account is the sign-in's own (its ID token), for a service with no tool that says whom CoWork acts as */
+  accountFromSignIn?: boolean
   tools: PackageTool[]
   unknownWrites: boolean
   whoAsked: { tool: string; into: string }[]
@@ -34,13 +38,14 @@ export function packageRows(p: PackageDeclares): { k: string; v: string }[] {
     { k: 'Who asked goes in', v: p.whoAsked.length ? list(p.whoAsked.map(w => `${w.tool}'s ${w.into}`)) + '.' : "Nowhere in the service: CoWork's own record says who asked." },
   ]
   return [
-    { k: 'Reaches', v: `Its hosted MCP server at ${list(p.reaches)}. Nothing of the package runs on this server.` },
+    { k: 'Reaches', v: `${p.reaches.length > 1 ? 'Its hosted MCP servers' : 'Its hosted MCP server'} at ${list(p.reaches)}. Nothing of the package runs on this server.` },
     { k: 'Connects as', v: `The company, by OAuth on ${p.connects?.authorize}${p.connects?.scopes ? `, asking for ${p.connects.scopes}` : ''}${p.connects?.extras.length ? ` (${p.connects.extras.join(', ')})` : ''}. CoWork keeps the token, encrypted. Never a person's login.` },
-    { k: 'Its account', v: `What ${p.account} says, once connected.` },
+    { k: 'Its account', v: p.accountFromSignIn ? 'The account that signs in when an admin connects it: CoWork\'s own, never a person\'s.' : `What ${p.account} says, once connected.` },
     { k: 'A resource is', v: `A ${p.resource.one}, listed by ${p.resource.listedBy}. Leads give projects ${p.resource.many} one by one.` },
-    { k: 'How a call names one', v: p.resource.namedBy.length
+    { k: 'How a call names one', v: (p.resource.namedBy.length
       ? `By ${list(p.resource.namedBy)}${p.resource.patterns ? ', including identifiers that carry it' : ''}, matched by ${list(p.resource.matchedBy)}.`
-      : `It doesn't say: CoWork can't tell which ${p.resource.one} a call is about, so writes are refused.` },
+      : `It doesn't say: CoWork can't tell which ${p.resource.one} a call is about, so writes are refused.`)
+      + (p.resource.lookups ?? []).map(l => ` A call that names ${list(l.arguments)} is placed by asking ${l.tool} first (its ${l.read}), as the company, once per task${p.resource.accountWide ? `; none there is account-wide` : ''}.`).join('') },
     { k: 'Writes', v: `A call writes unless its tool says it only reads (readOnlyHint). A tool that says nothing ${p.unknownWrites ? 'writes' : 'reads'}.` },
     { k: 'Who asked goes in', v: p.whoAsked.length ? list(p.whoAsked.map(w => `${w.tool}'s ${w.into}`)) + '.' : "Nowhere in the service: CoWork's own record says who asked." },
   ]
