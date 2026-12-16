@@ -165,9 +165,22 @@ public sealed class SandboxProjection : IInlineProjection
                 break;
             }
             case "SandboxSuspending":
+            {
                 x.Execute("UPDATE sandboxes SET state='suspending', reason=@r WHERE id=@id", new { r = e.Str("reason"), id = e.Long("sandboxId") });
                 Card(x, e, m => { m["state"] = "suspending"; m["idleSeconds"] = e.LongOrNull("idleSeconds"); m["why"] = e.Str("reason"); m["by"] = e.LongOrNull("by"); });
+                // a done thread's sandbox: a line in the thread, after its outcome, says the slot is free and the workspace stays
+                if (e.LongOrNull("linePostId") is { } line)
+                {
+                    var agentId = e.Long("agentId");
+                    var handle = x.Scalar<string>("SELECT handle FROM members WHERE id=@agentId", new { agentId }) ?? "the agent";
+                    var pool = e.LongOrNull("poolId") is { } p ? x.Scalar<string>("SELECT name FROM pools WHERE id=@p", new { p }) : null;
+                    x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position) VALUES (@id,@ch,@t,@a,@body,'notice',@meta,@at,@pos)",
+                        new { id = line, ch = e.Long("channelId"), t = ThreadProjection.ThreadOf(e), a = agentId, body = $"{handle}’s sandbox stopped: the thread is done.",
+                              meta = new JsonObject { ["sandboxStopped"] = true, ["sandboxId"] = e.Long("sandboxId"), ["agentId"] = agentId, ["pool"] = pool, ["why"] = e.Str("reason") }.ToJsonString(),
+                              at = e.OccurredAt, pos = e.Position });
+                }
                 break;
+            }
             case "SandboxSuspended":
                 x.Execute("UPDATE sandboxes SET state='suspended' WHERE id=@id", new { id = e.Long("sandboxId") });
                 Card(x, e, m => { m["state"] = "suspended"; m["suspendedAt"] = e.OccurredAt; if (e.Str("why") is { } why) { m["why"] = why; m["pool"] = e.Str("poolName"); } });
@@ -1038,9 +1051,15 @@ public sealed class Sandboxes
                 poolId = null;
                 var s = ctx.Query<SandboxRow>("SELECT * FROM sandboxes WHERE id=@sandboxId", new { sandboxId }).FirstOrDefault();
                 if (s is null || s.State != "running") return Array.Empty<NewEvent>();
+                // a done thread's sandbox stops only while the thread is still done and nothing waits for it
+                if (reason == Done && (ctx.Query<long>(DoneAndQuiet, new { id = (long?)sandboxId }).Count == 0 || !NothingQueued(ctx, sandboxId))) return Array.Empty<NewEvent>();
                 poolId = s.PoolId;
                 ctx.Execute("UPDATE thread_tokens SET revoked_at=@now WHERE sandbox_id=@sandboxId AND revoked_at IS NULL", new { now = Db.Now(), sandboxId });
-                return new[] { new NewEvent($"thread-{s.ThreadId}", "SandboxSuspending", new { sandboxId, agentId = s.AgentId, postId = s.PostId, poolId = s.PoolId, reason, idleSeconds, by }, by ?? s.AgentId, s.RequestedBy) };
+                // the thread says why it stopped, under its outcome
+                var line = reason == Done ? ctx.NextId("posts") : (long?)null;
+                var channelId = reason == Done ? ctx.Scalar<long>("SELECT channel_id FROM threads WHERE root_id=@t", new { t = s.ThreadId }) : (long?)null;
+                return new[] { new NewEvent($"thread-{s.ThreadId}", "SandboxSuspending", new { sandboxId, agentId = s.AgentId, postId = s.PostId, poolId = s.PoolId, reason, idleSeconds, by, linePostId = line, channelId },
+                    by ?? s.AgentId, s.RequestedBy) };
             });
         }
         finally { _lock.Release(); }
@@ -1083,6 +1102,36 @@ public sealed class Sandboxes
         await PlaceWaiting();
     }
 
+    /// <summary>The reason a done thread's sandbox stops (ideas/thread-lifecycle: resolving frees the slot).</summary>
+    public const string Done = "done";
+
+    /// <summary>What <see cref="StopDone"/> works through: running sandboxes in done threads, with no turn in flight and nothing queued for them.
+    /// The turn that resolved a thread finishes first.</summary>
+    const string DoneAndQuiet = @"SELECT s.id FROM sandboxes s JOIN threads t ON t.root_id=s.thread_id
+        WHERE s.state='running' AND t.resolved_at IS NOT NULL AND (@id IS NULL OR s.id=@id)
+        AND NOT EXISTS (SELECT 1 FROM open_turns o WHERE o.thread_id=s.thread_id AND o.agent_id=s.agent_id)";
+
+    static bool NothingQueued(IDecisionContext ctx, long sandboxId)
+    {
+        var s = ctx.Query<SandboxRow>("SELECT * FROM sandboxes WHERE id=@sandboxId", new { sandboxId }).First();
+        return ctx.Scalar<int>(Deliveries.QueuedIn, new { agentId = s.AgentId, stream = $"thread-{s.ThreadId}" }) == 0;
+    }
+
+    /// <summary>Done threads' sandboxes that may stop now.</summary>
+    public List<long> DoneThreads()
+    {
+        using var c = _db.Open();
+        var read = new ReadContext(c);
+        return c.Query<long>(DoneAndQuiet, new { id = (long?)null }).Where(id => NothingQueued(read, id)).ToList();
+    }
+
+    /// <summary>Stop a done thread's sandbox (an automation over <see cref="DoneThreads"/>; the reaper runs it every second): Suspend, reason done,
+    /// so the pool has the slot back at once instead of after the idle time. Its volume stays, so a follow-up resumes it; the thread says so.</summary>
+    public async Task StopDone()
+    {
+        foreach (var id in DoneThreads()) await Suspend(id, Done, 0);
+    }
+
     /// <summary>Running sandboxes with no turn in flight, nothing queued, and nothing happening for the idle time.</summary>
     public List<long> Idle(int idleSeconds)
     {
@@ -1119,7 +1168,7 @@ public sealed class ReadContext(Microsoft.Data.Sqlite.SqliteConnection c) : IDec
     public int Execute(string sql, object? args = null) => throw new InvalidOperationException("read only");
 }
 
-/// <summary>Suspends sandboxes that have been idle for the server's idle time (Server settings; 15 minutes unless changed).</summary>
+/// <summary>Suspends done threads' sandboxes at once, and sandboxes that have been idle for the server's idle time (Server settings; 15 minutes unless changed).</summary>
 public sealed class SandboxReaper(Sandboxes sandboxes, ILogger<SandboxReaper> log) : BackgroundService
 {
     public static TimeSpan Every = TimeSpan.FromSeconds(1);
@@ -1132,6 +1181,7 @@ public sealed class SandboxReaper(Sandboxes sandboxes, ILogger<SandboxReaper> lo
             {
                 await sandboxes.CheckPools(Db.Now());
                 var idle = sandboxes.IdleSeconds();
+                await sandboxes.StopDone();
                 foreach (var id in sandboxes.Idle(idle)) await sandboxes.Suspend(id, "idle", idle);
                 await sandboxes.Retire(sandboxes.RetentionSeconds());
             }

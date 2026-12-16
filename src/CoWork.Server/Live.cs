@@ -141,6 +141,7 @@ public static class Effects
                     break;
                 case "SandboxStarted": case "SandboxResumed": case "SandboxConnected": case "SandboxSuspending": case "SandboxSuspended": case "SandboxFailed": case "SandboxDeleted":
                     if (e.LongOrNull("postId") is { } card) Post(EffectKind.PostUpdated, card, e.Position);
+                    if (e.Type == "SandboxSuspending" && e.LongOrNull("linePostId") is { } stopped) Post(EffectKind.PostCreated, stopped, e.Position);     // a done thread's sandbox stopped
                     if (e.Type == "SandboxDeleted") foreach (var o in c.Query<long>("SELECT id FROM posts WHERE thread_id=@t AND kind='outcome'", new { t })) Post(EffectKind.PostUpdated, o, e.Position);
                     Thread(t, e.Position); break;
                 // the reply that ends a team agent's turn says what the turn used: it changes with each model call, and when the turn ends
