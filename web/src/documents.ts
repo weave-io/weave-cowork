@@ -37,8 +37,10 @@ export class SharedDocument {
     })
   }
 
-  /** changes sent that the server hasn't said it has yet ("Saving…") */
+  /** changes sent that the server hasn't said it has yet */
   pending = 0
+  /** "Saving…" under the document */
+  get saving() { return this.pending > 0 }
 
   private send(update: Uint8Array) {
     this.pending++; this.changed()
