@@ -1,6 +1,6 @@
 # Build brief: the library
 
-**Status:** agreed (16 December 2026). Built: slice 1 (#236), slice 2 (#238) and slice 3 (#PRNUM).
+**Status:** agreed (16 December 2026). Built: slice 1 (#236), slice 2 (#238) and slice 3 (#250).
 
 [ideas/library-catalogue](../../ideas/library-catalogue/README.md), which the user agreed on 16 December 2026 ("I agree
 with your recommendations", and Library as a bounded context of its own). That takes every recommendation in the
@@ -65,13 +65,13 @@ desktop and phone), as AGENTS.md says. Screenshots go in `docs/screens/library/`
    - `LibraryTurnedOn`, `LibraryTurnedOff`, `LibrarianRoleGiven` in `library-{project}`; Project settings › Library.
    - The built-in team agent `librarian`, made once, its instructions CoWork's (editable), its model an admin's choice.
    - Apply `library` (the context), `role`, `builtInLibrarian` and the settings screen to the model.
-3. **Cards from agents' own threads.** Built in #PRNUM. fixer resolves "Upgrade screen copy", and its card shows under Upgrades,
+3. **Cards from agents' own threads.** Built in #250. fixer resolves "Upgrade screen copy", and its card shows under Upgrades,
    marked unconfirmed.
    - `cowork_resolve_thread` takes optional topics and facts; it sends Draft card beside the outcome (a refused draft
      never stops the thread resolving).
    - `CardDrafted`, `FactRecorded`; the Catalogue view (FTS5, the card's sources, the all-sources rule);
      `cowork_catalogue_search`; the Library screen's topic list and cards.
-   - **Built** (#PRNUM): `cowork_resolve_thread`'s optional `card: { topics, facts: [{ text, holdsFrom?, posts? }] }` sends Draft card
+   - **Built** (#250): `cowork_resolve_thread`'s optional `card: { topics, facts: [{ text, holdsFrom?, posts? }] }` sends Draft card
      (`Cards.Decide`) after the outcome, in its own append. Refused (the answer says why, and the thread is resolved all the same) unless the
      agent takes part in the thread and the channel's project has its library on, and with no topic or no fact. Topics are trimmed, their
      spaces collapsed, compared without case, at most 5; facts at most 20; a `holdsFrom` that isn't yyyy-mm-dd and posts outside the thread
