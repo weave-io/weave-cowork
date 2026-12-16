@@ -24,9 +24,12 @@ public sealed record GitHubOptions(string ApiUrl, string WebUrl)
 /// server's connect callback, with <c>installation_id</c>.</item>
 /// <item>Reach: the installation's repositories (<c>GET /installation/repositories</c>), with a token for the installation.</item>
 /// <item>Mint: an installation access token narrowed to one repository and <c>contents: read|write</c>, which GitHub makes valid for an hour.</item>
+/// <item>Documents (writing together, slice 2): a file on a branch through the contents API (its blob sha is its revision), a branch's head and
+/// protection, a commit of one file on top of the blob it was read at (GitHub refuses a stale one: 409), a branch (git refs) and a pull request,
+/// each with a token for that one repository (pull requests: <c>pull_requests: write</c>).</item>
 /// </list>
 /// </summary>
-public sealed class GitHubConnections(GitHubOptions options, IHttpClientFactory? http = null) : IConnectionKind
+public sealed class GitHubConnections(GitHubOptions options, IHttpClientFactory? http = null) : IConnectionKind, IRepositoryFiles
 {
     const string AppId = "appId", AppName = "appName";
     // a client from the factory per request, as the factory means it to be used: one kept in this singleton would hold the factory's handler,
@@ -127,6 +130,96 @@ public sealed class GitHubConnections(GitHubOptions options, IHttpClientFactory?
         rsa.ImportFromPem(setup.Secret);
         var sig = rsa.SignData(Encoding.ASCII.GetBytes($"{head}.{claims}"), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         return $"{head}.{claims}.{B64(sig)}";
+    }
+
+    // ---- documents: a repository's files (IRepositoryFiles) ----
+
+    async Task<string> RepoToken(KindSetup setup, ConnectionRow connection, string repository, AccessLevel level, bool pulls, CancellationToken ct)
+    {
+        var slash = repository.IndexOf('/');
+        if (slash <= 0 || !string.Equals(repository[..slash], connection.Account, StringComparison.OrdinalIgnoreCase))
+            throw new ConnectionException($"{repository} isn't in {connection.Account}'s GitHub.");
+        var permissions = new JsonObject { ["contents"] = level == AccessLevel.Write ? "write" : "read" };
+        if (pulls) permissions["pull_requests"] = "write";
+        var body = new JsonObject { ["repositories"] = new JsonArray(repository[(slash + 1)..]), ["permissions"] = permissions };
+        var res = await Send(HttpMethod.Post, $"/app/installations/{connection.ExternalId}/access_tokens", AppToken(setup), body, ct);
+        return (string?)res["token"] ?? throw new ConnectionException("GitHub gave no token.");
+    }
+
+    static string Escape(string path) => string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
+
+    public async Task<RepositoryFile?> ReadFileAsync(KindSetup setup, ConnectionRow connection, string repository, string branch, string path, CancellationToken ct)
+    {
+        var token = await RepoToken(setup, connection, repository, AccessLevel.Read, false, ct);
+        var (status, res) = await Call(HttpMethod.Get, $"/repos/{repository}/contents/{Escape(path)}?ref={Uri.EscapeDataString(branch)}", token, null, ct);
+        if (status == 404) return null;
+        if (status >= 400) throw new ConnectionException($"GitHub said {status} for {path} on {branch}.");
+        if ((string?)res["type"] is { } type && type != "file") throw new ConnectionException($"{path} on {branch} isn't a file.");
+        var content = ((string?)res["content"] ?? "").Replace("\n", "").Replace("\r", "");
+        return new RepositoryFile(Encoding.UTF8.GetString(Convert.FromBase64String(content)), (string?)res["sha"] ?? "");
+    }
+
+    public async Task<BranchHead?> BranchAsync(KindSetup setup, ConnectionRow connection, string repository, string branch, CancellationToken ct)
+    {
+        var token = await RepoToken(setup, connection, repository, AccessLevel.Read, false, ct);
+        var (status, res) = await Call(HttpMethod.Get, $"/repos/{repository}/branches/{Uri.EscapeDataString(branch)}", token, null, ct);
+        if (status == 404) return null;
+        if (status >= 400) throw new ConnectionException($"GitHub said {status} for the branch {branch}.");
+        return new BranchHead((string?)res["commit"]?["sha"] ?? "", (bool?)res["protected"] ?? false);
+    }
+
+    public async Task<FileCommitted> CommitFileAsync(KindSetup setup, ConnectionRow connection, string repository, string branch, string path, string text, string? revision, string message, CancellationToken ct)
+    {
+        var token = await RepoToken(setup, connection, repository, AccessLevel.Write, false, ct);
+        var body = new JsonObject { ["message"] = message, ["content"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(text)), ["branch"] = branch };
+        if (revision is not null) body["sha"] = revision;
+        var (status, res) = await Call(HttpMethod.Put, $"/repos/{repository}/contents/{Escape(path)}", token, body, ct);
+        if (status is 409 or 422 && revision is not null) throw new BranchMovedException($"{path} changed on {branch} since it was read.");
+        if (status >= 400) throw new ConnectionException($"GitHub said {status}{((string?)res["message"] is { } m ? $": {m}" : "")}.");
+        return new FileCommitted((string?)res["commit"]?["sha"] ?? "", (string?)res["content"]?["sha"] ?? "");
+    }
+
+    public async Task CreateBranchAsync(KindSetup setup, ConnectionRow connection, string repository, string branch, string fromCommit, CancellationToken ct)
+    {
+        var token = await RepoToken(setup, connection, repository, AccessLevel.Write, false, ct);
+        var (status, res) = await Call(HttpMethod.Post, $"/repos/{repository}/git/refs", token, new JsonObject { ["ref"] = $"refs/heads/{branch}", ["sha"] = fromCommit }, ct);
+        if (status == 422 && ((string?)res["message"] ?? "").Contains("exists", StringComparison.OrdinalIgnoreCase)) return;
+        if (status >= 400) throw new ConnectionException($"GitHub said {status} making the branch {branch}.");
+    }
+
+    public async Task<PullRequestOpened> OpenPullRequestAsync(KindSetup setup, ConnectionRow connection, string repository, string head, string into, string title, string body, CancellationToken ct)
+    {
+        var token = await RepoToken(setup, connection, repository, AccessLevel.Write, true, ct);
+        var (status, res) = await Call(HttpMethod.Post, $"/repos/{repository}/pulls", token, new JsonObject { ["title"] = title, ["head"] = head, ["base"] = into, ["body"] = body }, ct);
+        if (status == 422)
+        {
+            var owner = repository[..repository.IndexOf('/')];
+            var (_, open) = await Call(HttpMethod.Get, $"/repos/{repository}/pulls?state=open&head={Uri.EscapeDataString($"{owner}:{head}")}&base={Uri.EscapeDataString(into)}", token, null, ct);
+            if (open is JsonArray { Count: > 0 } list) return new PullRequestOpened((int?)list[0]!["number"] ?? 0, (string?)list[0]!["html_url"] ?? "");
+        }
+        if (status >= 400) throw new ConnectionException($"GitHub said {status} opening the pull request.");
+        return new PullRequestOpened((int?)res["number"] ?? 0, (string?)res["html_url"] ?? "");
+    }
+
+    /// <summary>A call whose status the caller reads (a missing file, a stale commit), rather than one that throws on any error.</summary>
+    async Task<(int Status, JsonNode Body)> Call(HttpMethod method, string path, string bearer, JsonObject? body, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(method, options.ApiUrl + path);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        req.Headers.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
+        req.Headers.TryAddWithoutValidation("User-Agent", "cowork-connections/0.1");
+        if (body is not null) req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+        HttpResponseMessage res;
+        try { res = await Http.SendAsync(req, ct); }
+        catch (HttpRequestException e) { throw new ConnectionException($"GitHub couldn't be reached ({e.Message})."); }
+        using (res)
+        {
+            var text = await res.Content.ReadAsStringAsync(ct);
+            JsonNode node;
+            try { node = (text.Length == 0 ? null : JsonNode.Parse(text)) ?? new JsonObject(); } catch (JsonException) { node = new JsonObject(); }
+            return ((int)res.StatusCode, node);
+        }
     }
 
     async Task<JsonNode> Send(HttpMethod method, string path, string bearer, JsonObject? body, CancellationToken ct)
