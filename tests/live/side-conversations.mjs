@@ -1,8 +1,9 @@
-// Live check: side conversations, slice 1 (Talk privately starts a side conversation). Starts its own server (BASE, default
+// Live check: side conversations, slices 1 (Talk privately starts a side conversation) and 2 (it reads the thread because you can). Starts its own server (BASE, default
 // http://127.0.0.1:5886) and two real runners with a real harness (OpenCode): researcher, Alex's agent, and fixer, Sam's. Rosa asks fixer in
 // #checkout-app; Alex presses Talk privately on fixer's answer, sees fixer greyed out with why, picks researcher and asks it about the thread.
 // researcher is told which thread and post (not given them), reads the thread itself and answers in Alex's direct message with it. Rosa's thread
-// shows nothing of it. Screenshots go to docs/screens/side-conversations/.
+// shows nothing of it. Then Rosa's incident thread in #payments-incidents, a private channel researcher isn't in: researcher reads it because
+// Alex can, and after Alex leaves the channel its reads are refused. Screenshots go to docs/screens/side-conversations/.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/side-conversations.mjs
 import { spawn, execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -71,8 +72,8 @@ try {
   await a.goto(BASE); await setUp(a, 'alex', 'Alex Morgan')
   await join(r, 'rosa', 'Rosa Delgado'); await join(s, 'sam', 'Sam Okafor')
   const checkout = (await api(a, 'POST', '/channels', { name: 'checkout-app', isPrivate: false })).body.id
-  // Sam brings fixer and Alex brings researcher, each on a real runner with a real harness; both are in #checkout-app (reading a thread in a
-  // channel the agent isn't in is slice 2)
+  // Sam brings fixer and Alex brings researcher, each on a real runner with a real harness; both are in #checkout-app (a thread in a channel
+  // researcher isn't in comes after, in #payments-incidents)
   await newAgent(s, {
     kind: 'personal', handle: 'fixer', about: 'Fixes the checkout app', harness: HARNESS, folder: `${MACHINES.fixer.dir}/own-workspace`,
     instructions: 'You are fixer, on the Lumen Labs checkout app. Answer in two short sentences. Never use tools.', connect: connect('fixer', 'sams-laptop'),
@@ -154,6 +155,45 @@ try {
   expect(await a.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'nothing overflows on a phone')
   await shots(a, 'slice1-6-phone')
   await a.setViewportSize({ width: 1440, height: 860 })
+
+  // Slice 2: it reads the thread because you can. Rosa's incident thread is in #payments-incidents, a private channel with Alex in it and not
+  // researcher. Alex talks privately with researcher about it: researcher reads it on Alex's behalf. Once Alex leaves the channel, it can't.
+  const incidents = (await api(r, 'POST', '/channels', { name: 'payments-incidents', isPrivate: true })).body.id
+  expect((await api(r, 'PUT', `/channels/${incidents}/members/${ids.alex}`)).status === 200, 'Rosa adds Alex to #payments-incidents')
+  expect(sql(`select count(*) n from channel_audience where channel_id=${incidents} and member_id=${ids.researcher}`)[0].n === 0, "researcher isn't in #payments-incidents")
+  const incident = (await api(r, 'POST', `/channels/${incidents}/posts`, { body: 'Card payments fail for orders over 1,000 euros since 09:40. About 30 orders so far.' })).body.id
+  await api(r, 'POST', `/channels/${incidents}/posts`, { body: "Found it: the payment provider lowered our single-payment limit to 1,000 euros overnight. I've asked them to put it back.", threadId: incident })
+  const readsOf = (t) => sql(`select data from events where type='CoworkToolCalled' and json_extract(data,'$.agentId')=${ids.researcher}`).map(e => JSON.parse(e.data))
+    .filter(e => e.tool === 'cowork_read_channel' && e.detail?.threadId === t)
+  // 7. Alex presses Talk privately in the incident thread's ⋯ and asks researcher
+  await a.goto(`${BASE}/c/${incidents}/threads/${incident}`); await a.waitForSelector(`[data-post="${incident}"]`)
+  await a.click('[data-testid=thread-more]'); await a.click('[data-testid=thread-talk-privately]')
+  await a.click('[data-testid=talk-privately-agents] [data-agent=researcher]'); await a.waitForSelector('[data-testid=talk-privately]')
+  await a.fill('[data-testid=talk-privately-text]', 'What did Rosa find caused the failed card payments, and is it fixed yet?')
+  await a.click('[data-testid=talk-privately-send]')
+  await a.waitForURL(u => new URL(u).pathname.startsWith(`/c/${dm}/threads/`) && new URL(u).pathname !== `/c/${dm}/threads/${side}`)
+  const side2 = Number(new URL(a.url()).pathname.split('/').pop())
+  const sideTurns = () => sql(`select count(*) n from events where stream_id='thread-${side2}' and type in ('TurnEnded','TurnFailed')`)[0].n
+  await until("researcher's answer about the incident", () => sideTurns() >= 1, LONG)
+  const onBehalf = readsOf(incident).filter(e => !e.refused)
+  expect(onBehalf.length > 0 && onBehalf.every(e => e.detail.onBehalfOf === ids.alex), "researcher read the incident thread on Alex's behalf: " + JSON.stringify(readsOf(incident)))
+  const answer2 = await until("researcher's post", () => sql(`select body from posts where thread_id=${side2} and author_id=${ids.researcher} and kind='text' order by id desc limit 1`)[0]?.body)
+  console.log('  researcher said: ' + clean(answer2))
+  expect(/1[,.]?000|limit/i.test(answer2), 'and its answer uses what Rosa found (the limit)')
+  await a.waitForSelector(`[data-post] :text("${clean(answer2).slice(0, 30).replace(/"/g, '\\"')}")`).catch(() => {})
+  await a.mouse.move(1, 1); await shots(a, 'slice2-1-reads-because-alex-can')
+  // 8. Alex leaves #payments-incidents and asks again: researcher's read is refused, and it says it can't read it now
+  expect((await api(a, 'DELETE', `/channels/${incidents}/members/${ids.alex}`)).status === 200, 'Alex leaves #payments-incidents')
+  const readsBefore = readsOf(incident).length
+  await api(a, 'POST', `/channels/${dm}/posts`, { body: 'Read the incident thread again with cowork_read_channel now: has Rosa said anything new since?', threadId: side2 })
+  await until("researcher's second answer", () => sideTurns() >= 2, LONG)
+  const after = readsOf(incident).slice(readsBefore)
+  expect(after.length > 0 && after.every(e => e.refused), "after Alex left, researcher's reads of the incident thread are refused: " + JSON.stringify(after))
+  const answer3 = sql(`select body from posts where thread_id=${side2} and author_id=${ids.researcher} and kind='text' order by id desc limit 1`)[0]?.body
+  console.log('  researcher said: ' + clean(answer3))
+  await a.goto(`${BASE}/c/${dm}/threads/${side2}`); await a.waitForSelector(`[data-post="${side2}"]`)
+  await a.waitForTimeout(600); await a.mouse.move(1, 1); await shots(a, 'slice2-2-after-alex-leaves')
+  expect(sql(`select count(*) n from events where type='TurnFailed'`)[0].n === 0, 'no turn failed')
   console.log('LIVE CHECK PASSED')
 } catch (e) {
   console.log('FAILED', e.message)
