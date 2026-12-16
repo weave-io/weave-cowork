@@ -7,8 +7,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CoWork.Server.Tests.Sandboxing;
 
 /// <summary>
-/// Sandboxing: a done thread's stopped sandbox is deleted after the retention time. While it is `deleting` the server waits for the pool to say
-/// deleted or kept; a pool that restarts meanwhile is asked again, and a reply that came in meanwhile goes in once the pool has answered.
+/// Sandboxing: an archived thread's stopped sandbox is deleted. While it is `deleting` the server waits for the pool to say deleted or kept; a
+/// pool that restarts meanwhile is asked again. A done thread whose delete the old 7-day retention asked for (before thread archive) still takes
+/// replies, and a reply that came in meanwhile goes in once the pool has answered.
 /// </summary>
 public class SandboxDeletionTests
 {
@@ -28,11 +29,11 @@ public class SandboxDeletionTests
         return spec;
     }
 
-    /// <summary>The retention time has passed: the server asks the pool to delete the sandbox, which is now `deleting`.</summary>
-    static async Task<DeleteSandbox> RetentionPassed(TeamAgentWorld w)
+    /// <summary>Rosa archives the thread: the server asks the pool to delete the sandbox, which is now `deleting`.</summary>
+    static async Task<DeleteSandbox> Archived(TeamAgentWorld w, SandboxSpec spec)
     {
-        await w.App.Services.GetRequiredService<Sandboxes>().Retire(retentionSeconds: 0);
-        return await w.Pool.Next<DeleteSandbox>();
+        (await w.Rosa.Http.PostAsync($"/api/threads/{spec.ThreadId}/archive", null)).EnsureSuccessStatusCode();
+        return await w.Pool.Next<DeleteSandbox>(seconds: 30);
     }
 
     static string? StateOf(TeamAgentWorld w, string sandboxId) =>
@@ -43,7 +44,7 @@ public class SandboxDeletionTests
     {
         await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var spec = await ADoneThreadWithAStoppedSandbox(w);
-        await RetentionPassed(w);
+        await Archived(w, spec);
 
         await w.Pool.GoOffline();
         await w.Pool.ComeBack();
@@ -57,7 +58,8 @@ public class SandboxDeletionTests
     {
         await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var spec = await ADoneThreadWithAStoppedSandbox(w);
-        var delete = await RetentionPassed(w);
+        await OldRetention.DeleteRequested(w, spec);
+        var delete = spec;
         await w.Rosa.Post(w.Channel, "@researcher one more thing", spec.ThreadId);
 
         await w.Pool.Report(delete.SandboxId, SandboxStates.Deleted);
@@ -70,7 +72,8 @@ public class SandboxDeletionTests
     {
         await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var spec = await ADoneThreadWithAStoppedSandbox(w);
-        var delete = await RetentionPassed(w);
+        await OldRetention.DeleteRequested(w, spec);
+        var delete = spec;
         await w.Rosa.Post(w.Channel, "@researcher one more thing", spec.ThreadId);
         await w.Pool.Report(delete.SandboxId, SandboxStates.Deleted);
         await w.Pool.Next<CreateSandbox>();
@@ -85,7 +88,8 @@ public class SandboxDeletionTests
     {
         await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         var spec = await ADoneThreadWithAStoppedSandbox(w);
-        var delete = await RetentionPassed(w);
+        await OldRetention.DeleteRequested(w, spec);
+        var delete = spec;
         await w.Rosa.Post(w.Channel, "@researcher one more thing", spec.ThreadId);
 
         await w.Pool.Report(delete.SandboxId, SandboxStates.Kept, "cowork/look-at-the-cart-3 has 1 commit not on main, so its volume is kept");
