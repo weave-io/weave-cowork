@@ -106,8 +106,9 @@ public sealed class Mcp
     /// Brief 13: and the design guide, read before a page is written (as a skill where the harness has it, else through the tool).
     /// </summary>
     public const string Instructions =
-        "CoWork's tools for this thread: cowork_read_channel({ channel?, limit?, threadId? }) reads a channel or a thread you take part in; " +
-        "cowork_search({ query, limit? }) searches what you may see; cowork_resolve_thread({ summary, title? }) resolves this thread with an outcome when " +
+        "CoWork's tools for this thread: cowork_read_channel({ channel?, limit?, threadId?, around? }) reads a channel or a thread you take part in " +
+        "(with threadId, around: [postId, …] reads only those posts and the one before and after each, so you read just what you quote); " +
+        "cowork_search({ query, limit? }) searches what you may see: outcomes, documents and artifacts, threads and messages; cowork_resolve_thread({ summary, title? }) resolves this thread with an outcome when " +
         "the work is done; cowork_remind({ when, what }) sets a reminder for whoever gave you this work, for something that can't be done now; cowork_show({ path, title?, open? }) shows people a report, document, image or table you made. cowork_show takes the path of " +
         "a file, never its content: write the file inside your workspace (your working directory) first, for example reports/<name>/index.html, then " +
         "call cowork_show with that path. A file outside the workspace, like one in /tmp, can't be shown. Before you write a page to show, read CoWork's " +
@@ -129,10 +130,12 @@ public sealed class Mcp
         "teams you read without asking; a write, or another team, asks by itself and fails until someone allows it, like a clone.";
 
     static JsonArray Tools() => new([
-        Tool("cowork_read_channel", "Read the latest messages of a channel you take part in (by default this thread's channel), oldest first, with who wrote each and which have threads. Give threadId to read one thread instead.",
+        Tool("cowork_read_channel", "Read the latest messages of a channel you take part in (by default this thread's channel), oldest first, with who wrote each and which have threads. Give threadId to read one thread instead, and around to read only some of its posts.",
             new JsonObject { ["channel"] = Prop("string", "The channel's name, like #checkout-app. Default: this thread's channel."), ["limit"] = Prop("integer", "How many messages, 1 to 100 (default 30)."),
-                ["threadId"] = Prop("integer", "Read this thread (its opening post and replies) instead.") }),
-        Tool("cowork_search", "Search the conversations you may see: outcomes of resolved threads first, then threads and messages. Words, \"a phrase\", in:#channel, from:@someone.",
+                ["threadId"] = Prop("integer", "Read this thread (its opening post and replies) instead."),
+                ["around"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "integer" },
+                    ["description"] = "With threadId: read only these posts (ids from cowork_search) and the post before and after each, oldest first." } }),
+        Tool("cowork_search", "Search the conversations you may see: outcomes of resolved threads first, then documents (by their latest named version) and artifacts (by title and path), then threads and messages. Words, \"a phrase\", in:#channel, from:@someone.",
             new JsonObject { ["query"] = Prop("string", "What to look for."), ["limit"] = Prop("integer", "At most this many of each kind (default 8).") }, "query"),
         Tool("cowork_resolve_thread", "Mark this thread done, with an outcome people see on the post, in the thread and in search: a short title and a summary of what was found or done. Use it when the work is finished.",
             new JsonObject { ["summary"] = Prop("string", "What was found or done, in a few sentences or bullet lines."), ["title"] = Prop("string", "A short title for the outcome (default: the summary's first line).") }, "summary"),
@@ -241,14 +244,19 @@ public sealed class Mcp
             var root = Q.Post(c, threadId);
             if (root is null || root.ThreadId is not null || Visible(c, who.AgentId, root.ChannelId) is not { } tch)
                 return ($"{who.Handle} can't read thread {threadId}: it isn't in a channel {who.Handle} takes part in.", true, new { threadId });
-            sb.Line($"Thread {threadId} in #{tch.Name}, oldest first:");
             var replies = c.Query<PostRow>(Q.PostSelect + " WHERE p.thread_id=@threadId AND p.kind IN ('text','outcome','artifact','canvas') ORDER BY p.id", new { threadId }).ToList();
-            var threadReactions = Reactions.Of(c, replies.Select(p => p.Id).Append(root.Id));
-            sb.Line($"[{When(root.CreatedAt)}] {Name(root.AuthorId)}: {root.Body}{Reacted(threadReactions.GetValueOrDefault(root.Id), Name)}");
-            foreach (var p in replies)
-                sb.Line($"[{When(p.CreatedAt)}] {Name(p.AuthorId)}: {p.Kind switch { "outcome" => "(outcome) " + p.Body, "artifact" => Shown(p), "canvas" => Opened(p), _ => p.Body }}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
+            var thread = replies.Prepend(root).ToList();
+            var threadReactions = Reactions.Of(c, thread.Select(p => p.Id));
+            string Said(PostRow p) => p.Kind switch { "outcome" => "(outcome) " + p.Body, "artifact" => Shown(p), "canvas" => Opened(p), _ => p.Body };
+            if (args["around"] is JsonArray around)
+                return Around(threadId, tch, thread, around, p => $"[{When(p.CreatedAt)}] (post {p.Id}) {Name(p.AuthorId)}: {Said(p)}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
+            sb.Line($"Thread {threadId} in #{tch.Name}, oldest first:");
+            foreach (var p in thread)
+                sb.Line($"[{When(p.CreatedAt)}] {Name(p.AuthorId)}: {Said(p)}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
             return (sb.ToString().TrimEnd(), false, new { threadId, channel = tch.Name });
         }
+        if (args["around"] is JsonArray)
+            return ("around reads posts of one thread: give threadId with it.", true, new { });
         var asked = ((string?)args["channel"])?.Trim().TrimStart('#').ToLowerInvariant();
         var channelId = string.IsNullOrEmpty(asked) ? c.ExecuteScalar<long>("SELECT channel_id FROM threads WHERE root_id=@t", new { t = who.ThreadId })
             : c.ExecuteScalar<long?>("SELECT id FROM channels WHERE name=@asked", new { asked }) ?? 0;
@@ -265,6 +273,26 @@ public sealed class Mcp
             sb.Line();
         }
         return (sb.ToString().TrimEnd(), false, new { channel = ch.Name, count = posts.Count });
+    }
+
+    /// <summary>Only the posts asked for and the one before and after each, in the thread's order; "…" where posts are left out.</summary>
+    static (string, bool, object) Around(long threadId, ChannelRow ch, IReadOnlyList<PostRow> thread, JsonArray around, Func<PostRow, string> line)
+    {
+        var asked = around.Select(n => n is JsonValue v && v.TryGetValue<long>(out var id) ? id : 0).Where(id => id > 0).ToHashSet();
+        var at = thread.Select((p, i) => (p.Id, i)).Where(x => asked.Contains(x.Id)).Select(x => x.i).ToList();
+        var missing = asked.Except(thread.Select(p => p.Id)).Order().ToList();
+        if (at.Count == 0) return ($"None of those posts are in thread {threadId}.", true, new { threadId, missing });
+        var shown = at.SelectMany(i => new[] { i - 1, i, i + 1 }).Where(i => i >= 0 && i < thread.Count).Distinct().Order().ToList();
+        var sb = new StringBuilder();
+        sb.Line($"Thread {threadId} in #{ch.Name}: posts {string.Join(", ", at.Select(i => thread[i].Id))} and the posts beside them, oldest first:");
+        for (var k = 0; k < shown.Count; k++)
+        {
+            if (k == 0 ? shown[0] > 0 : shown[k] > shown[k - 1] + 1) sb.Line("…");
+            sb.Line(line(thread[shown[k]]));
+        }
+        if (shown[^1] < thread.Count - 1) sb.Line("…");
+        if (missing.Count > 0) sb.Line($"Not in this thread: {string.Join(", ", missing)}.");
+        return (sb.ToString().TrimEnd(), false, new { threadId, channel = ch.Name, posts = shown.Select(i => thread[i].Id).ToArray() });
     }
 
     /// <summary>A post's reactions at the end of its line: "  (reactions: 👍 Rosa, Sam; 👀 reviewer)".</summary>
@@ -295,13 +323,25 @@ public sealed class Mcp
         var res = System.Text.Json.JsonSerializer.SerializeToNode(Search.Run(c, who.AgentId, q, limit, 0, Search.AgentSees))!;
         string Clean(string? s) => (s ?? "").Replace(Search.HitStart.ToString(), "").Replace(Search.HitEnd.ToString(), "");
         var sb = new StringBuilder();
-        var outcomes = res["outcomes"]!["items"]!.AsArray(); var threads = res["threads"]!["items"]!.AsArray(); var messages = res["messages"]!["items"]!.AsArray();
-        if (outcomes.Count + threads.Count + messages.Count == 0) return ($"Nothing found for \"{query}\" in what {who.Handle} may see.", false, new { query, found = 0 });
+        var outcomes = res["outcomes"]!["items"]!.AsArray(); var documents = res["documents"]!["items"]!.AsArray();
+        var threads = res["threads"]!["items"]!.AsArray(); var messages = res["messages"]!["items"]!.AsArray();
+        var found = outcomes.Count + documents.Count + threads.Count + messages.Count;
+        if (found == 0) return ($"Nothing found for \"{query}\" in what {who.Handle} may see.", false, new { query, found = 0 });
         if (outcomes.Count > 0) { sb.Line("Outcomes:"); foreach (var o in outcomes) sb.Line($"- {Clean((string?)o!["title"])} (thread {o["threadId"]} in #{o["channelName"]}): {Clean((string?)o["snippet"])}"); }
-        if (threads.Count > 0) { sb.Line("Threads:"); foreach (var t in threads) sb.Line($"- thread {t!["rootId"]} in #{t["channelName"]}: {Clean((string?)t["title"])}{(t["match"] is JsonObject mm ? " … " + Clean((string?)mm["snippet"]) : "")}"); }
-        if (messages.Count > 0) { sb.Line("Messages:"); foreach (var m in messages) sb.Line($"- #{m!["channelName"]}{(m["threadId"] is JsonValue tv ? $" (thread {tv})" : "")}: {Clean((string?)m["snippet"])}"); }
-        var channels = outcomes.Concat(threads).Concat(messages).Select(x => (string?)x!["channelName"]).Distinct().ToArray();
-        return (sb.ToString().TrimEnd(), false, new { query, found = outcomes.Count + threads.Count + messages.Count, channels });
+        if (documents.Count > 0) { sb.Line("Documents:"); foreach (var d in documents) sb.Line($"- {Clean((string?)d!["title"])} ({Found(d)}, thread {d["threadId"]} in #{d["channelName"]}): {Clean((string?)d["snippet"])}"); }
+        if (threads.Count > 0) { sb.Line("Threads:"); foreach (var t in threads) sb.Line($"- thread {t!["rootId"]} in #{t["channelName"]}: {Clean((string?)t["title"])}{(t["match"] is JsonObject mm ? $" … post {mm["postId"]}: " + Clean((string?)mm["snippet"]) : "")}"); }
+        if (messages.Count > 0) { sb.Line("Messages:"); foreach (var m in messages) sb.Line($"- #{m!["channelName"]}{(m["threadId"] is JsonValue tv ? $" (thread {tv}, post {m["postId"]})" : $" (post {m["postId"]})")}: {Clean((string?)m["snippet"])}"); }
+        var channels = outcomes.Concat(documents).Concat(threads).Concat(messages).Select(x => (string?)x!["channelName"]).Distinct().ToArray();
+        return (sb.ToString().TrimEnd(), false, new { query, found, channels });
+
+        // a document by its canvas and named version (read it with cowork_doc_read); an artifact by its id and version
+        static string Found(JsonNode d)
+        {
+            var v = d["version"];
+            return (string?)d["kind"] == "document"
+                ? $"document, canvas {d["canvasId"]}{(v is null ? "" : $", version {v["number"]} “{v["name"]}”")}"
+                : $"artifact {d["artifactId"]}{(v is null ? "" : $" v{v["number"]}")}";
+        }
     }
 
     /// <summary>The thread is done: an outcome with what was found or done, how long it took, what it used and what became of its branch.</summary>

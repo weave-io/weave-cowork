@@ -74,10 +74,10 @@ model {
       search = part 'Search' {
         description 'what a person or an agent may find'
         searchQuery = part 'Search query' {
-          description 'outcomes first, then threads and messages; Access.SeesChannel or AgentSees (Search.cs)'
+          description 'outcomes first, then documents and artifacts, then threads and messages; Access.SeesChannel or AgentSees (Search.cs)'
         }
         searchIndex = part 'Search index' {
-          description 'async projection, full-text (SearchProjection.cs)'
+          description 'async projection, full-text (SearchProjection.cs): posts, agent answers, outcomes; a document by its title and latest named version; an artifact by the title and path of its latest version that isn’t redacted'
         }
       }
 
@@ -298,6 +298,8 @@ model {
   cowork.events.inlineProjections -> cowork.conversation.threads.threadProjection 'reactions on posts'
   cowork.events.inlineProjections -> cowork.conversation.threads.threadProjection 'thread and channel streams'
   cowork.events.asyncProjections -> cowork.conversation.search.searchIndex 'after commit'
+  cowork.artifacts.documents.nameVersion -> cowork.conversation.search.searchIndex 'DocumentVersionNamed: the document’s words'
+  cowork.artifacts.show -> cowork.conversation.search.searchIndex 'ArtifactPublished, ArtifactRedacted: the artifact’s latest version that isn’t redacted'
   cowork.events.asyncProjections -> cowork.conversation.unread 'after commit'
   cowork.events.asyncProjections -> cowork.conversation.refusals 'after commit'
   cowork.conversation.refusals -> cowork.identity.access 'who may fix it: owner, lead, admin, who manages the channel'

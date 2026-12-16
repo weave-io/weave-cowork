@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { threadPath } from './threads'
 
 // Search helpers: the server marks matching words in a snippet with \u0002 … \u0003 (never HTML), and filters are words in the box.
 
@@ -37,6 +38,17 @@ export function toggleFilter(q: string, filter: string): string {
 /** Where a result opens: the channel at the post, or the thread with the reply in view. */
 export function resultPath(r: { channelId: number; threadId?: number | null; postId: number }): string {
   return r.threadId ? `/c/${r.channelId}/t/${r.threadId}?post=${r.postId}` : `/c/${r.channelId}?post=${r.postId}`
+}
+
+/** What search finds that isn't a post: a document (by its latest named version) or an artifact (by its latest version that isn't redacted). */
+export interface DocumentHit {
+  kind: 'document' | 'artifact'; canvasId: number | null; artifactId: number | null; threadId: number; channelId: number; channelName: string
+  authorId: number | null; at: number; title: string; snippet: string; version: { number: number; name: string | null } | null
+}
+
+/** Where a document or artifact opens: its thread's full view with it open beside the thread, as a copied link does (?canvas=, or ?a=). */
+export function documentPath(d: Pick<DocumentHit, 'kind' | 'channelId' | 'threadId' | 'canvasId' | 'artifactId'>): string {
+  return d.kind === 'artifact' ? `${threadPath(d.channelId, d.threadId)}?a=${d.artifactId}` : `${threadPath(d.channelId, d.threadId)}?canvas=${d.canvasId}`
 }
 
 /** Ctrl+K / ⌘K counts this up: an open Search view takes the focus. */

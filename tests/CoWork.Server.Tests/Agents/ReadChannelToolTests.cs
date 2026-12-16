@@ -34,4 +34,62 @@ public class ReadChannelToolTests
 
         Assert.Contains("Rosa: @researcher what does finance want?", read);
     }
+
+    /// <summary>Rosa's thread with five replies after her question: "one" to "five".</summary>
+    static async Task<(ResearcherThread T, long[] Replies)> AThreadWithFiveReplies()
+    {
+        var t = await ResearcherThread.AfterSamsNoteAndAPrivateLeadsChannel();
+        var replies = new List<long>();
+        foreach (var word in new[] { "one", "two", "three", "four", "five" })
+            replies.Add((await t.W.Sam.Post(t.W.Channel, $"Reply {word}", t.Thread)).GetProperty("id").GetInt64());
+        return (t, replies.ToArray());
+    }
+
+    [Fact]
+    public async Task ReadChannel_AroundAPostOfAThread_ReadsItAndThePostBeforeAndAfterIt()
+    {
+        var (t, replies) = await AThreadWithFiveReplies();
+        await using var _t = t;
+
+        var (read, _) = await McpCall.Tool(t.W.App, t.Token, "cowork_read_channel", new { threadId = t.Thread, around = new[] { replies[2] } });
+
+        Assert.Equal(new[] { replies[1], replies[2], replies[3] }, PostsRead(read));
+    }
+
+    [Fact]
+    public async Task ReadChannel_AroundTwoPostsApart_ReadsBothWithTheirNeighboursInTheThreadsOrder()
+    {
+        var (t, replies) = await AThreadWithFiveReplies();
+        await using var _t = t;
+
+        var (read, _) = await McpCall.Tool(t.W.App, t.Token, "cowork_read_channel", new { threadId = t.Thread, around = new[] { replies[4], t.Thread } });
+
+        Assert.Equal(new[] { t.Thread, replies[0], replies[3], replies[4] }, PostsRead(read));
+    }
+
+    [Fact]
+    public async Task ReadChannel_AroundAPost_SaysEachPostsId()
+    {
+        var (t, replies) = await AThreadWithFiveReplies();
+        await using var _t = t;
+
+        var (read, _) = await McpCall.Tool(t.W.App, t.Token, "cowork_read_channel", new { threadId = t.Thread, around = new[] { replies[2] } });
+
+        Assert.Contains($"(post {replies[2]}) Sam: Reply three", read);
+    }
+
+    [Fact]
+    public async Task ReadChannel_AroundWithoutAThread_IsRefused()
+    {
+        var (t, replies) = await AThreadWithFiveReplies();
+        await using var _t = t;
+
+        var refused = await McpCall.Tool(t.W.App, t.Token, "cowork_read_channel", new { around = new[] { replies[2] } });
+
+        Assert.Equal(("around reads posts of one thread: give threadId with it.", true), refused);
+    }
+
+    /// <summary>The posts read, by the "(post 12)" on each line, in the order they were read.</summary>
+    static long[] PostsRead(string read) =>
+        System.Text.RegularExpressions.Regex.Matches(read, @"^\[[^\]]+\] \(post (\d+)\)", System.Text.RegularExpressions.RegexOptions.Multiline).Select(m => long.Parse(m.Groups[1].Value)).ToArray();
 }

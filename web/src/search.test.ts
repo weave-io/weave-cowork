@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { highlight, plain, hasFilter, toggleFilter, resultPath } from './search'
+import { highlight, plain, hasFilter, toggleFilter, resultPath, documentPath } from './search'
 
 // The server marks a hit in a snippet with \u0002 … \u0003.
 describe('highlight', () => {
@@ -58,5 +58,15 @@ describe('resultPath', () => {
 
   it('opens the thread at a reply', () => {
     expect(resultPath({ channelId: 2, threadId: 5, postId: 9 })).toBe('/c/2/t/5?post=9')
+  })
+})
+
+describe('documentPath', () => {
+  it('opens a document beside its thread', () => {
+    expect(documentPath({ kind: 'document', channelId: 2, threadId: 9, canvasId: 14, artifactId: null })).toBe('/c/2/threads/9?canvas=14')
+  })
+
+  it('opens an artifact beside its thread', () => {
+    expect(documentPath({ kind: 'artifact', channelId: 2, threadId: 9, canvasId: null, artifactId: 3 })).toBe('/c/2/threads/9?a=3')
   })
 })

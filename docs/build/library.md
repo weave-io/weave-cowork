@@ -1,6 +1,6 @@
 # Build brief: the library
 
-**Status:** agreed (16 December 2026), not built.
+**Status:** agreed (16 December 2026); slice 1 built (#236), the rest not yet.
 
 [ideas/library-catalogue](../../ideas/library-catalogue/README.md), which the user agreed on 16 December 2026 ("I agree
 with your recommendations", and Library as a bounded context of its own). That takes every recommendation in the
@@ -46,13 +46,17 @@ Rules from the design that hold in every slice:
 Each is one logical piece, with its tests, CI green, a live check and screenshots of the real app (dark and light,
 desktop and phone), as AGENTS.md says. Screenshots go in `docs/screens/library/`.
 
-1. **Documents and artifacts in search.** Sam's search for "packaging" finds the v3 document, not only the thread about
+1. **Documents and artifacts in search.** Built in #236. Sam's search for "packaging" finds the v3 document, not only the thread about
    it. No model, no Library context yet.
-   - `SearchProjection` indexes named document versions (`DocumentVersionNamed`, their text) and artifact versions
-     (`ArtifactPublished`, their text when they have some) as new document kinds, visible as their channel is; a
-     redacted artifact leaves the index.
-   - `cowork_read_channel` takes `around: [postId, …]` to read only those posts and their neighbours.
-   - The search page shows the new kinds. `DatabaseUpgradeTests`: leave the new answers' fields out as that test says.
+   - `SearchProjection` indexes a document by its title and its latest named version's text (`DocumentVersionNamed`;
+     a newer version's words replace the older's) and an artifact by the title and path of its latest version that
+     isn't redacted (worked out again on `ArtifactPublished` and `ArtifactRedacted`), as the kinds `document` and
+     `artifact`, visible as their channel is; with every version redacted, an artifact leaves the index. An artifact's
+     file contents aren't in its events, so they aren't searched: a document artifact's text comes through its
+     document's named versions.
+   - `cowork_read_channel` takes `around: [postId, …]` (with `threadId`) to read only those posts and their neighbours.
+   - The search page shows "Documents · n" between Outcomes and Threads; a hit opens its thread with the document or
+     artifact open. `cowork_search` lists them too. (`DatabaseUpgradeTests` doesn't compare search answers.)
 2. **The Library context, the role and the built-in librarian.** Rosa, a lead, turns Growth's library on; @librarian
    holds the role.
    - `LibraryTurnedOn`, `LibraryTurnedOff`, `LibrarianRoleGiven` in `library-{project}`; Project settings › Library.

@@ -170,6 +170,24 @@ def show_spec(turn):
     turn.write("specs/split-payments.md", SPEC)
     turn.show("specs/split-payments.md", "Split payments spec", "The spec is beside the thread.")
 
+# ---- search: an artifact found by its title and path (tests/e2e/search-documents.mjs) ----
+
+PACKAGING = """# Packaging tiers compared
+
+Three tiers for Lumen Labs' checkout app. Figures are invented for this check.
+
+| Tier | Seats | A month |
+|------|-------|---------|
+| Starter | 3 | €0 |
+| Team | 25 | €12 a seat |
+| Business | Unlimited | €20 a seat |
+"""
+
+@scenario("show-packaging")
+def show_packaging(turn):
+    turn.write("pricing/packaging-tiers.md", PACKAGING)
+    turn.show("pricing/packaging-tiers.md", "Packaging tiers compared", "The comparison is beside the thread.")
+
 # ---- writing together: a document people write in, through cowork_doc_read, _suggest and _edit (the document's canvas id in the prompt) ----
 
 def document_of(turn):
