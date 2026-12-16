@@ -4,9 +4,11 @@
 // is a bare repository on this machine (main with src/refunds.ts).
 //   1. Rosa asks fixer to change src/refunds.ts and commit it on the thread's branch, without pushing, then resolve the thread. Rosa archives it.
 //      Its sandbox stops, and the pool keeps its volume ("… has 1 commit not on main"): the branch exists only there.
-//   2. Sam continues it in a new thread, mentioning fixer. fixer gets a new sandbox on the same branch, which starts from the kept volume's
-//      branch: the new volume's HEAD is the archived thread's commit, and fixer names it from git log.
-//   3. The repository itself never got the branch: nothing was pushed.
+//   2. Sam continues it in a new thread, mentioning fixer. fixer gets a new sandbox on the same branch, on the pool with the kept volume, which
+//      starts from the kept volume's branch: the new volume's HEAD is the archived thread's commit, and fixer names it from git log.
+//   3. The kept volume goes once the new sandbox has started from it (Free a continued thread's kept volume: deleted because continued), and the
+//      archived thread's outcome says its commits went on in the thread that continues it.
+//   4. The repository itself never got the branch: nothing was pushed.
 // Starts its own server (default port 5888). Screenshots go to docs/screens/thread-archive/.
 //   COWORK_SANDBOX_IMAGE=<an image of this checkout's runner> CONFIGURATION=Release node tests/live/thread-continue-kept-work.mjs
 import { homedir } from 'node:os'
@@ -89,7 +91,18 @@ try {
   await until('the turn to end', () => sql(`select count(*) from open_turns where thread_id=${n}`)[0][0] === 0, LONG)
   await s.mouse.move(1, 1); await snap(s, 'continue-kept-work')
 
-  // 3. nothing was pushed: the repository still has only main
+  // 3. the kept volume goes, now that the commit lives in the new one; the archived thread's outcome says where its branch went on
+  await until('the kept volume to be deleted', () => sql(`select state from sandboxes where id=${firstBox}`)[0][0] === 'deleted', 60000)
+  const because = sql(`select json_extract(data,'$.because') from events where type='SandboxDeleteRequested' and json_extract(data,'$.sandboxId')=${firstBox} order by position`).map(x => x[0])
+  expect(because.join(',') === 'archived,continued', `sb-${firstBox} was asked to go when archived (kept), then once continued: deleted`)
+  let gone = false; try { podman('volume', 'exists', volume(firstBox)) } catch { gone = true }
+  expect(gone, `the pool no longer has ${volume(firstBox)}`)
+  const outcome = JSON.parse(sql(`select meta from posts where thread_id=${t} and kind='outcome' order by id desc limit 1`)[0][0]).branch
+  expect(outcome.state === 'kept' && outcome.reason === 'its commits went on in the thread that continues it', `the archived thread's outcome: ${outcome.name} · ${outcome.reason}`)
+  await r.goto(`${BASE}/c/${CH}/threads/${t}`); await r.waitForSelector('[data-testid=archived-note]')
+  await r.mouse.move(1, 1); await snap(r, 'continue-kept-work-archived-outcome')
+
+  // 4. nothing was pushed: the repository still has only main
   expect(git(REPOS, '--git-dir', BARE, 'branch', '--format=%(refname:short)') === 'main', 'the repository still has only main: nothing was pushed')
   console.log('  thread-' + n + ': ' + sql(`select type from events where stream_id='thread-${n}' order by position`).map(e => e[0]).join(', '))
   console.log('\nContinue in a new thread, with work never pushed: LIVE CHECK PASSED')

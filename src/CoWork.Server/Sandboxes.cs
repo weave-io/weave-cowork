@@ -81,7 +81,7 @@ public sealed class SandboxProjection : IInlineProjection
                 var ws = e.Str("workspace");
                 var line = x.Scalar<int>("SELECT COUNT(*) FROM sandboxes WHERE state='waiting'");          // this one included: its place in the queue
                 // a resume whose pool is offline waits for that pool, which has its workspace
-                var offline = resume && e.LongOrNull("poolId") is { } itsPool
+                var offline = (resume || e.Bool("continues")) && e.LongOrNull("poolId") is { } itsPool
                     ? x.Query<(string Name, long? Since)>("SELECT name, offline_since FROM pools WHERE id=@itsPool", new { itsPool }).FirstOrDefault() : default;
                 var meta = new JsonObject
                 {
@@ -222,7 +222,8 @@ public sealed class SandboxProjection : IInlineProjection
             case "SandboxDeleted":
                 x.Execute("UPDATE sandboxes SET state='deleted' WHERE id=@id", new { id = e.Long("sandboxId") });
                 Card(x, e, m => m["state"] = "deleted");
-                Branch(x, e, "deleted", null);
+                if (e.Bool("continued")) Branch(x, e, "kept", "its commits went on in the thread that continues it");
+                else Branch(x, e, "deleted", null);
                 break;
 
             // a turn in a sandbox's thread keeps it busy: the idle clock starts again when a turn ends
@@ -411,7 +412,8 @@ public sealed class SandboxProjection : IInlineProjection
 /// <summary>Which pools are connected, on which connection, and how much room each said it has.</summary>
 public sealed class PoolRegistry
 {
-    public sealed record Entry(string Connection, int Slots, long MemoryMb);
+    /// <param name="Protocol">The pool protocol version it said it speaks in its hello (<see cref="PoolProtocol"/>).</param>
+    public sealed record Entry(string Connection, int Slots, long MemoryMb, int Protocol = PoolProtocol.Before);
     private readonly ConcurrentDictionary<long, Entry> _pools = new();
     public Entry? Get(long poolId) => _pools.TryGetValue(poolId, out var e) ? e : null;
     public bool IsOnline(long poolId) => _pools.ContainsKey(poolId);
@@ -658,13 +660,48 @@ public sealed class Sandboxes
         }
     }
 
+    /// <summary>Why a kept volume is deleted once a continuing thread's sandbox has started from it.</summary>
+    public const string Continued = "continued";
+
+    /// <summary>Free a continued thread's kept volume (Sandboxing, an automation every second in the sandbox reaper): an archived thread's volume
+    /// kept for its changes, from which a continuing thread's new sandbox started its branch (SandboxStarted with continuesFrom), goes. Its
+    /// commits are in the new volume now, so the pool deletes it unless it has changes not committed (Delete with CommitsCopied:
+    /// SandboxDeleteRequested because continued, then SandboxDeleted or SandboxKept). Asked once per kept volume.</summary>
+    public async Task FreeContinued()
+    {
+        List<SandboxRow> due;
+        using (var c = _db.Open())
+            due = c.Query<SandboxRow>(@"SELECT s.* FROM sandboxes s WHERE s.state='kept'
+                AND EXISTS (SELECT 1 FROM events e WHERE e.type='SandboxStarted' AND json_extract(e.data,'$.continuesFrom')=s.id)
+                AND NOT EXISTS (SELECT 1 FROM events e WHERE e.type='SandboxDeleteRequested' AND e.stream_id='thread-'||s.thread_id
+                  AND json_extract(e.data,'$.sandboxId')=s.id AND json_extract(e.data,'$.because')=@because)", new { because = Continued }).ToList();
+        foreach (var s in due)
+        {
+            if (s.PoolId is not { } poolId || !StartsFromKeptVolumes(poolId)) continue;        // its pool is away: next time
+            var asked = false;
+            await _lock.WaitAsync();
+            try
+            {
+                _store.Append(ctx =>
+                {
+                    asked = false;
+                    if (ctx.Scalar<string?>("SELECT state FROM sandboxes WHERE id=@id", new { id = s.Id }) != "kept") return Array.Empty<NewEvent>();
+                    asked = true;
+                    return new[] { new NewEvent($"thread-{s.ThreadId}", "SandboxDeleteRequested", new { sandboxId = s.Id, agentId = s.AgentId, poolId, because = Continued }, s.AgentId, s.RequestedBy) };
+                });
+            }
+            finally { _lock.Release(); }
+            if (asked) await AskToDelete(poolId, s, commitsCopied: true);
+        }
+    }
+
     /// <summary>Asks the pool to delete the sandbox's volume unless its branch has changes against the project's branch.</summary>
-    private async Task AskToDelete(long poolId, SandboxRow s)
+    private async Task AskToDelete(long poolId, SandboxRow s, bool commitsCopied = false)
     {
         if (_pools.Get(poolId)?.Connection is not { } conn) return;
         string? baseBranch;
         using (var c = _db.Open()) baseBranch = c.ExecuteScalar<string?>("SELECT w.branch FROM workspaces w WHERE w.project_id=@p AND w.kind='repository' ORDER BY w.id LIMIT 1", new { p = s.ProjectId });
-        try { await _poolHub.Clients.Client(conn).SendAsync("DeleteSandbox", new DeleteSandbox(Name(s.Id), true, s.Image, baseBranch ?? "main")); }
+        try { await _poolHub.Clients.Client(conn).SendAsync("DeleteSandbox", new DeleteSandbox(Name(s.Id), true, s.Image, baseBranch ?? "main", commitsCopied)); }
         catch (Exception e) { _log.LogWarning(e, "couldn't ask pool {Pool} to delete {Id}", poolId, s.Id); }
     }
 
@@ -714,15 +751,17 @@ public sealed class Sandboxes
         var id = row?.Id ?? ctx.NextId("sandboxes");
         var resume = row is not null && row.Starts > 0 && row.State is not ("deleted" or "lost");         // a deleted or lost workspace starts afresh
         var volumePool = resume ? row!.PoolId : null;
+        var keptPool = resume ? null : KeptPool(ctx, threadId, agentId);         // a thread that continues an archived one: the pool with its kept volume
         var cmd = JsonSerializer.Deserialize<string[]>(agent.HarnessCommand ?? "[]") ?? Array.Empty<string>();
         return new[]
         {
             new NewEvent($"thread-{threadId}", "SandboxRequested", new
             {
-                sandboxId = id, agentId, projectId = project, channelId, postId = ctx.NextId("posts"), resume, poolId = volumePool,
+                sandboxId = id, agentId, projectId = project, channelId, postId = ctx.NextId("posts"), resume, poolId = volumePool ?? keptPool,
                 image = agent.Image ?? DefaultImage, memoryMb = (long?)null, branch = where?.Branch ?? Projects.Branch(Projects.Slug("", threadId)),
                 harness = string.Join(' ', cmd.Select(a => a.Split('/').Last())), workspace = where is { Kind: "repository" } ? where.Name : null,
-                waiting = WaitingFor(ctx, volumePool ?? (resume ? null : KeptPoolOnline(ctx, threadId, agentId))), afreshFrom = afresh ? row?.PostId : null,
+                waiting = WaitingFor(ctx, volumePool ?? keptPool, keptPool is null ? "" : ": it has the archived thread's workspace"), afreshFrom = afresh ? row?.PostId : null,
+                continues = keptPool is not null,
             }, agentId, behalf),
         };
     }
@@ -734,26 +773,28 @@ public sealed class Sandboxes
         ctx.Query<SandboxRow>(@"SELECT s.* FROM threads t JOIN sandboxes s ON s.thread_id=t.continues AND s.agent_id=@agentId JOIN pools p ON p.id=s.pool_id
             WHERE t.root_id=@threadId AND s.state NOT IN ('deleted','lost') AND p.removed=0", new { threadId, agentId }).FirstOrDefault();
 
-    /// <summary>The pool a new sandbox has to start on: for one that continues an archived thread, the pool with the archived thread's kept
-    /// volume while that pool is online (it waits for room there); otherwise none, and any pool will do.</summary>
-    private long? StartsOnPool(IDecisionContext ctx, SandboxRow s, IReadOnlyCollection<Candidate> online) =>
-        KeptFor(ctx, s.ThreadId, s.AgentId)?.PoolId is { } kept && online.Any(c => c.Id == kept) ? kept : null;
+    /// <summary>The pool a new sandbox for a thread that continues an archived one has to start on: the pool with the archived thread's kept
+    /// volume, online or not (it waits for it, as a resume waits for its own), unless that pool is online and speaks a pool protocol from before
+    /// <see cref="PoolProtocol.ContinuesFromKeptVolume"/>, which couldn't start from it anyway. Null: any pool will do.</summary>
+    private long? KeptPool(IDecisionContext ctx, long threadId, long agentId) =>
+        KeptFor(ctx, threadId, agentId)?.PoolId is { } kept && (_pools.Get(kept) is not { } online || online.Protocol >= PoolProtocol.ContinuesFromKeptVolume) ? kept : null;
 
-    /// <summary>"Waiting for room on pool-01 (2 of 2 busy)", or why there is no room at all. A resume waits for the pool with its volume.</summary>
-    private string WaitingFor(IDecisionContext ctx, long? volumePool)
+    /// <summary>Whether the pool is online and speaks a pool protocol that starts a branch from a kept volume.</summary>
+    private bool StartsFromKeptVolumes(long poolId) => _pools.Get(poolId)?.Protocol >= PoolProtocol.ContinuesFromKeptVolume;
+
+    /// <summary>"Waiting for room on pool-01 (2 of 2 busy)", or why there is no room at all. A resume waits for the pool with its volume, and a
+    /// sandbox that continues an archived thread for the pool with its kept volume (<paramref name="why"/> says so).</summary>
+    private string WaitingFor(IDecisionContext ctx, long? volumePool, string why = "")
     {
         var online = Candidates(ctx);
         if (volumePool is { } vp)
-            return online.FirstOrDefault(c => c.Id == vp) is { } own ? $"Waiting for room on {own.Name} ({own.Busy} of {own.Slots} busy)"
-                : $"Waiting for {ctx.Scalar<string>("SELECT name FROM pools WHERE id=@vp", new { vp })} to come back online";
+            return online.FirstOrDefault(c => c.Id == vp) is { } own ? $"Waiting for room on {own.Name} ({own.Busy} of {own.Slots} busy){why}"
+                : $"Waiting for {ctx.Scalar<string>("SELECT name FROM pools WHERE id=@vp", new { vp })} to come back online{why}";
         if (online.Count == 0) return ctx.Scalar<int>("SELECT COUNT(*) FROM pools WHERE removed=0 AND enrolled_at IS NOT NULL") == 0
             ? "No pool is connected to this server yet" : "No pool is online";
         if (online.Count == 1) return $"Waiting for room on {online[0].Name} ({online[0].Busy} of {online[0].Slots} busy)";
         return $"Waiting for room ({online.Sum(p => p.Busy)} of {online.Sum(p => p.Slots)} busy on {online.Count} pools)";
     }
-
-    private long? KeptPoolOnline(IDecisionContext ctx, long threadId, long agentId) =>
-        KeptFor(ctx, threadId, agentId)?.PoolId is { } kept && Candidates(ctx).Any(c => c.Id == kept) ? kept : null;
 
     private sealed record Candidate(long Id, string Name, int Slots, int Busy, long MemoryMb);
     private List<Candidate> Candidates(IDecisionContext ctx)
@@ -782,14 +823,13 @@ public sealed class Sandboxes
                 _store.Append(ctx =>
                 {
                     placed = null;
-                    var online = Candidates(ctx);
-                    var room = online.Where(c => c.Busy < c.Slots).ToList();
+                    var room = Candidates(ctx).Where(c => c.Busy < c.Slots).ToList();
                     if (room.Count == 0) return Array.Empty<NewEvent>();
-                    // oldest first; a resume only fits the pool that has its volume, and so does a new sandbox that continues an archived thread
-                    // whose kept volume is on an online pool, so one waiting for its pool doesn't hold up the rest
+                    // oldest first; a resume only fits the pool that has its volume, and a new sandbox that continues an archived thread the pool
+                    // with its kept volume, so one waiting for its pool doesn't hold up the rest
                     var (w, pool) = ctx.Query<SandboxRow>(@"SELECT s.* FROM sandboxes s LEFT JOIN projects p ON p.id=s.project_id WHERE s.state='waiting' AND p.paused_at IS NULL
                             ORDER BY s.requested_at, s.id")
-                        .Select(s => { var only = s.Starts == 0 ? StartsOnPool(ctx, s, online) : s.PoolId; return (Row: s, Pool: room.FirstOrDefault(c => only is null || c.Id == only)); })
+                        .Select(s => { var only = s.Starts == 0 ? KeptPool(ctx, s.ThreadId, s.AgentId) : s.PoolId; return (Row: s, Pool: room.FirstOrDefault(c => only is null || c.Id == only)); })
                         .FirstOrDefault(x => x.Pool is not null);
                     if (w is null || pool is null) return Array.Empty<NewEvent>();
                     var token = MintToken(ctx, w);
@@ -861,7 +901,7 @@ public sealed class Sandboxes
             var (project, where) = Delivery.WorkspaceOf(ctx, s.ThreadId, agent, forPool: true);
             var cmd = JsonSerializer.Deserialize<string[]>(agent.HarnessCommand ?? "[]") ?? Array.Empty<string>();
             // a new volume for a thread that continues an archived one starts its branch from the archived thread's kept volume, on this pool
-            var keptHere = resume ? null : KeptFor(ctx, s.ThreadId, s.AgentId) is { } kept && kept.PoolId == poolId ? Name(kept.Id) : null;
+            var keptHere = !resume && StartsFromKeptVolumes(poolId) && KeptFor(ctx, s.ThreadId, s.AgentId) is { } kept && kept.PoolId == poolId ? Name(kept.Id) : null;
             spec = new SandboxSpec(Name(s.Id), s.ThreadId, s.AgentId, agent.Handle, project,
                 Template(c, agent, cmd),
                 where is { Kind: "repository" } ? new SandboxWorkspace("repository", where.Name, where.Url, where.BaseBranch, where.Branch, keptHere) : new SandboxWorkspace("none", null, null, null, where?.Branch ?? s.Branch ?? "cowork/thread"),
@@ -961,11 +1001,14 @@ public sealed class Sandboxes
                         pausedNow = s.ProjectId is { } sp && ctx.Scalar<long?>("SELECT paused_at FROM projects WHERE id=@sp", new { sp }) is not null;
                         var (_, where) = Delivery.WorkspaceOf(ctx, s.ThreadId, ctx.Query<MemberRow>(Q.MemberSelect + " WHERE m.id=@a", new { a = s.AgentId }).First(), forPool: true);
                         var pool = ctx.Scalar<string>("SELECT name FROM pools WHERE id=@poolId", new { poolId });
+                        // a new volume that started its branch from an archived thread's kept volume (as Send told the pool): Free a continued
+                        // thread's kept volume reads it
+                        var continuesFrom = s.State == "starting" && StartsFromKeptVolumes(poolId) && KeptFor(ctx, s.ThreadId, s.AgentId) is { } kept && kept.PoolId == poolId ? kept.Id : (long?)null;
                         return new[] { new NewEvent(stream, s.State == "resuming" ? "SandboxResumed" : "SandboxStarted", new
                         {
                             sandboxId = id, agentId = s.AgentId, postId = s.PostId, poolId, poolName = pool, image = s.Image, memoryMb = s.MemoryMb, branch = s.Branch,
                             workspace = where is { Kind: "repository" } ? where.Name : null, workspaceMs = r.WorkspaceMs, containerMs = r.ContainerMs,
-                            fresh = s.State == "resuming" && r.Reason == SandboxReasons.WorkspaceGone,
+                            fresh = s.State == "resuming" && r.Reason == SandboxReasons.WorkspaceGone, continuesFrom,
                         }, s.AgentId, s.RequestedBy) };
                     }
                     case SandboxStates.Suspended when s.State is "suspending" or "running" or "starting" or "resuming" or "offline":
@@ -980,7 +1023,14 @@ public sealed class Sandboxes
                     case SandboxStates.Deleted when s.State == "deleting":     // only ever an answer to DeleteSandbox; a second answer to the same ask comes too late
                         pump = true;                            // a reply that came in while it was deleting starts it afresh
                         ctx.Execute("UPDATE thread_tokens SET revoked_at=@now WHERE sandbox_id=@id AND revoked_at IS NULL", new { now = Db.Now(), id });
-                        return new[] { new NewEvent(stream, "SandboxDeleted", new { sandboxId = id, agentId = s.AgentId, postId = s.PostId, poolId, branch = s.Branch, branchDeleted = true }, s.AgentId, s.RequestedBy) };
+                    {
+                        // deleted because a continuing thread's volume has its branch now: the branch lives on there
+                        var continued = ctx.Scalar<string?>(@"SELECT json_extract(data,'$.because') FROM events WHERE type='SandboxDeleteRequested' AND stream_id=@stream
+                            AND json_extract(data,'$.sandboxId')=@id ORDER BY position DESC LIMIT 1", new { stream, id }) == Continued;
+                        return new[] { new NewEvent(stream, "SandboxDeleted", continued
+                            ? new { sandboxId = id, agentId = s.AgentId, postId = s.PostId, poolId, branch = s.Branch, branchDeleted = false, continued = true }
+                            : (object)new { sandboxId = id, agentId = s.AgentId, postId = s.PostId, poolId, branch = s.Branch, branchDeleted = true }, s.AgentId, s.RequestedBy) };
+                    }
                     case SandboxStates.Kept when s.State == "deleting":
                         pump = true;                            // a reply that came in while it was deleting resumes it
                         return new[] { new NewEvent(stream, "SandboxKept", new { sandboxId = id, agentId = s.AgentId, poolId, branch = s.Branch, reason = r.Reason ?? "it has changes" }, s.AgentId, s.RequestedBy) };
@@ -1200,6 +1250,7 @@ public sealed class SandboxReaper(Sandboxes sandboxes, ArchiveTimers archiveTime
                 foreach (var id in sandboxes.Idle(idle)) await sandboxes.Suspend(id, "idle", idle);
                 archiveTimers.Run(Db.Now());
                 await sandboxes.RetireArchived();
+                await sandboxes.FreeContinued();
             }
             catch (Exception e) { log.LogWarning(e, "couldn't check idle sandboxes"); }
         }
@@ -1227,7 +1278,7 @@ public sealed class PoolHub : Hub
             ? new { poolId = PoolId, slots, memoryMb, runtime, version = RunnerVersions.ForEvent(version) }
             : new { poolId = PoolId, slots, memoryMb, runtime };
         _store.Append(new[] { new NewEvent($"pool-{PoolId}", "PoolConnected", data) });
-        _pools.Set(PoolId, new PoolRegistry.Entry(Context.ConnectionId, slots, h.MemoryMb));
+        _pools.Set(PoolId, new PoolRegistry.Entry(Context.ConnectionId, slots, h.MemoryMb, h.Protocol is { } p && p > 0 ? p : PoolProtocol.Before));
         await _rt.ToAll("bootstrap-changed");
         await _sandboxes.OnHello(PoolId, h);
     }

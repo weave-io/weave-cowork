@@ -169,6 +169,16 @@ public class PoolLinkTests : IAsyncDisposable
         Assert.Equal("runsc", _hello!.Runtime);
     }
 
+    // ---- the pool protocol it speaks (thread archive: a continued thread's branch from a kept volume) ----
+
+    [Fact]
+    public async Task Hello_TellsTheServerWhichPoolProtocolItSpeaks()
+    {
+        await APoolConnectedToTheServer(GVisor());
+
+        Assert.Equal(PoolProtocol.ContinuesFromKeptVolume, _hello!.Protocol);
+    }
+
     // ---- its version (ideas/version-and-updates, decision 7) ----
 
     [Fact]
