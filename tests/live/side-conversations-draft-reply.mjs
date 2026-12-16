@@ -132,8 +132,10 @@ try {
   expect(mine.body === sent, "Alex's reply is what Alex sent, edited word and all")
   expect(!mine.meta || !/draft|researcher/i.test(mine.meta), 'with no drafted-by mark: ' + mine.meta)
   await a.waitForSelector('[data-testid=drafted-with]', { state: 'detached' })
-  await a.goto(`${BASE}/c/${talked.channelId}/threads/${side}`); await a.waitForSelector('[data-testid=draft-reply]')
-  await shots(a, 'slice5-3-back-in-the-side-conversation')
+  // back in the side conversation (in the page, as a person goes back), the card says it went in and was sent
+  await a.goBack(); await a.waitForSelector('[data-testid=draft-reply-placed]')
+  expect(clean(await a.textContent('[data-testid=draft-reply-placed]')) === 'In your reply box · sent', 'the card says "In your reply box · sent"')
+  await a.mouse.move(1, 1); await shots(a, 'slice5-3-back-in-the-side-conversation')
 
   // 5. Rosa sees Alex's post and nothing else: no card, no mark, no direct message
   await r.goto(`${BASE}/c/${checkout}/threads/${thread}`)
