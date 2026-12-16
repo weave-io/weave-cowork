@@ -22,14 +22,27 @@ export interface Draft {
   /** the projects to enable it in, by id */
   projects: number[]
   recordToolOutput: boolean
+  /** the agent CoWork knows how to make that this draft sets up ('librarian': the built-in librarian, Settings › Agents' card), and the name it's
+   *  shown by; null and '' for any other agent */
+  builtIn: 'librarian' | null
+  displayName: string
 }
 
 export const blankDraft = (): Draft => ({
   kind: null, step: 0, handle: '', about: '', instructions: '',
   harnessCommand: 'opencode acp', agentFolder: '', machine: null, takesWorkFrom: 'owner', channels: [],
   profileId: 'opencode-2.4.1', ownHarness: 'opencode acp', image: 'cowork-sandbox-opencode:2.4.1', providerId: null, model: '',
-  projects: [], recordToolOutput: false,
+  projects: [], recordToolOutput: false, builtIn: null, displayName: '',
 })
+
+/** What the server says about the built-in librarian (GET /api/agents/built-in): set up (its agent id) or not, and what its form starts from. */
+export interface BuiltInLibrarian { agentId: number | null; handle: string; displayName: string; about: string; instructions: string }
+
+/** Set up the built-in librarian: a team agent's draft, at Who it is, prefilled with its handle, its name, and CoWork's instructions. Its harness
+ *  and model are the admin's to pick; it needs no project, since a lead's turning a project's library on enables it there. */
+export function librarianDraft(l: BuiltInLibrarian): Draft {
+  return { ...blankDraft(), kind: 'team', step: 1, handle: l.handle, displayName: l.displayName, about: l.about, instructions: l.instructions, builtIn: 'librarian' }
+}
 
 /** The draft New agent works on, kept while you go elsewhere in Settings; Cancel and a created agent start a new one. */
 export const draft = reactive<Draft>(blankDraft())
@@ -104,14 +117,14 @@ export function missing(d: Draft, f: Facts): Partial<Record<StepName, string>> {
   if (!h) m['Who it is'] = 'Give it a name'
   else if (!validHandle(h)) m['Who it is'] = 'Its name: 2–31 lowercase letters, numbers, - and _'
   else if (reservedAgentHandles.includes(h)) m['Who it is'] = `@${h} is the address of New agent in Settings`
-  else if (f.takenHandles.includes(h)) m['Who it is'] = `@${h} is taken`
+  else if (f.takenHandles.includes(h)) m['Who it is'] = d.builtIn ? `@${h} is taken: give the librarian another name` : `@${h} is taken`
   if (d.kind === 'team') {
     if (f.profile?.ownImage && (!d.image.trim() || !d.ownHarness.trim())) m['Where it runs'] = 'Add its harness command and sandbox image'
     else if (!f.onlinePools.length) m['Where it runs'] = 'No pool online yet'
     if (!f.providers) m['Models'] = 'No model provider yet'
     else if (!f.provider || (f.profile && whyNot(f.profile, f.provider))) m['Models'] = 'Pick a model provider'
     else if (!d.model.trim()) m['Models'] = 'Pick a model'
-    if (!d.projects.length) m['What it may do'] = 'Enable it in a project'
+    if (!d.projects.length && !d.builtIn) m['What it may do'] = 'Enable it in a project'
   }
   if (d.kind === 'personal') {
     if (!d.harnessCommand.trim()) m['Where it runs'] = 'Add its harness command'
@@ -150,9 +163,9 @@ export function summary(d: Draft, f: Facts): SummaryLine[] {
     const ready = f.provider && d.model.trim() && !(f.profile && whyNot(f.profile, f.provider))
     lines.push(line('models', 'Models', ready ? `${d.model.trim()} from ${f.provider!.name}, through CoWork's gateway. The sandbox never sees the key.` : 'Needs a model provider', ready ? '' : 'miss'))
   } else if (personal) lines.push(line('models', 'Models', 'Whatever its harness is signed in to on your machine'))
-  lines.push(line('takesWorkFrom', 'Takes work from', team ? (names.length ? `Anyone in ${names.join(', ')}` : 'Nobody yet: enable it in a project')
+  lines.push(line('takesWorkFrom', 'Takes work from', team ? (names.length ? `Anyone in ${names.join(', ')}` : d.builtIn ? 'Anyone in a project whose lead turns its library on' : 'Nobody yet: enable it in a project')
     : personal ? (d.takesWorkFrom === 'owner' ? 'Only you' : `Anyone in ${names.length ? names.join(', ') : 'the projects it’s in'}`) : '—',
-    team && !names.length ? 'miss' : ''))
+    team && !names.length && !d.builtIn ? 'miss' : ''))
   const leads = unique(on.flatMap(p => p.leads))
   lines.push(line('asks', 'Its asks go to', team ? (leads.length ? `Whoever started the thread; then ${either(leads)} (lead) after 30 min` : 'Whoever started the thread, then the project’s leads')
     : personal ? `You, ${f.you}, always` : 'Depends on the kind'))

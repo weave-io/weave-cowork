@@ -118,6 +118,7 @@ async function create() {
   try {
     const body = d.kind === 'team'
       ? { handle: handle.value, about: d.about, instructions: d.instructions, placement: 'pool', harnessProfile: d.profileId, modelProviderId: d.providerId, model: d.model.trim(),
+          ...(d.builtIn ? { builtIn: d.builtIn, displayName: d.displayName } : {}),
           ...(profile.value?.ownImage ? { harnessCommand: d.ownHarness, image: d.image } : {}) }
       : { handle: handle.value, about: d.about, instructions: d.instructions, harnessCommand: d.harnessCommand, agentFolder: d.agentFolder }
     const r = await post<{ agentId: number; handle: string; command?: string; teamAgent?: boolean }>('/agents', body)
@@ -172,7 +173,8 @@ async function create() {
             </template>
             <template v-else-if="current === 'Who it is'">
               <h1 class="pt">Who it is</h1>
-              <p class="pd">This is how people meet it. You can change all of it later; threads already running keep what they started with.</p>
+              <p v-if="draft.builtIn" class="pd" data-testid="built-in-librarian-note">This is CoWork's built-in librarian: a team agent that keeps a project's library and answers from it. It starts with CoWork's instructions, which you can change. It does nothing until a project's lead turns its library on.</p>
+              <p v-else class="pd">This is how people meet it. You can change all of it later; threads already running keep what they started with.</p>
               <Field name="handle" label="Name" v-model="draft.handle" :placeholder="team ? 'reviewer' : 'scribe'" :hint="gaps['Who it is'] && draft.handle.trim() ? gaps['Who it is'] : `People mention it as ${name === 'your agent' ? '@name' : name}.`" />
               <Field name="about" label="About" v-model="draft.about" placeholder="Reviews pull requests for the checkout app" hint="One line, shown in the member list and when someone types @." />
               <Field name="instructions" label="Instructions" v-model="draft.instructions" textarea placeholder="You review code. Be concise, and say what you checked." hint="What it's told at the start of every thread. It pulls channel history itself when it needs it." />

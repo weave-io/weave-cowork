@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blankDraft, missing, projectReach, stepsFor, summary, typedSomething, type Draft, type Facts, type ProjectAnswer, type ProjectReach } from './newAgent'
+import { blankDraft, librarianDraft, missing, projectReach, stepsFor, summary, typedSomething, type Draft, type Facts, type ProjectAnswer, type ProjectReach } from './newAgent'
 import type { HarnessProfile, ModelProvider } from './modelProviders'
 
 // New agent, guided. Invented data: Lumen Labs, Alex (admin), Rosa (leads checkout-app), pool-01, the provider Lumen Anthropic.
@@ -137,5 +137,27 @@ describe('what a project gives its agents', () => {
 describe('a draft worth keeping', () => {
   it('is one with something typed in it', () => {
     expect([typedSomething(blankDraft()), typedSomething(draftOf({ kind: 'team' })), typedSomething(draftOf({ handle: 'rev' }))]).toEqual([false, false, true])
+  })
+})
+
+describe('setting up the built-in librarian', () => {
+  const cowork = { agentId: null, handle: 'librarian', displayName: 'Librarian', about: 'Keeps the project\'s library and answers from it', instructions: 'You are the librarian.' }
+  const librarian = (more: Partial<Draft> = {}) => ({ ...librarianDraft(cowork), providerId: 7, model: 'claude-sonnet-4.5', ...more })
+
+  it('starts a team agent at Who it is, with its handle, name and CoWork\'s instructions', () => {
+    const d = librarianDraft(cowork)
+    expect([d.kind, d.step, d.handle, d.displayName, d.instructions, d.builtIn]).toEqual(['team', 1, 'librarian', 'Librarian', 'You are the librarian.', 'librarian'])
+  })
+
+  it('needs no project: a lead turning a project\'s library on enables it there', () => {
+    expect(missing(librarian(), allSetUp({ projects: [] }))).toEqual({})
+  })
+
+  it('asks for another name when @librarian is taken', () => {
+    expect(missing(librarian(), allSetUp({ takenHandles: ['librarian'] }))['Who it is']).toBe('@librarian is taken: give the librarian another name')
+  })
+
+  it('says it takes work in the projects whose library is on', () => {
+    expect(summary(librarian(), allSetUp({ projects: [] })).find(l => l.key === 'takesWorkFrom')).toMatchObject({ value: 'Anyone in a project whose lead turns its library on', state: '' })
   })
 })
