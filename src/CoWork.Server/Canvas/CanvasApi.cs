@@ -120,7 +120,7 @@ public static class CanvasApi
             // a frame kind's page, at a signed address on the artifact origin (30 minutes; asked for again before then)
             frame = kind is null ? null : frames.Address(kind.Declaration), postId = row.PostId,
             // a document's source, format and named versions (a version asked for is a named version's number: its text comes with it)
-            document = row.Kind == DocumentCanvas.Id ? DocumentApi.Info(c, row, version) : null,
+            document = row.Kind == DocumentCanvas.Id ? DocumentApi.Info(c, row, version, me) : null,
         };
     });
 

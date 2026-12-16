@@ -24,6 +24,8 @@ builder.Services.AddSingleton<CanvasPresence>();
 builder.Services.AddSingleton<DocumentArtifacts>();
 builder.Services.AddSingleton<DocumentVersions>();
 builder.Services.AddSingleton<DocumentAgents>();
+builder.Services.AddSingleton<DocumentSources>();
+builder.Services.AddHostedService<DocumentSourcesChecker>();
 builder.Services.AddSingleton<DocumentTools>();
 builder.Services.AddSingleton(VoiceOptions.From(builder.Configuration));
 builder.Services.AddSingleton<IInlineProjection, DirectoryProjection>();        // projections run in this order, inside the transaction that appended the event
