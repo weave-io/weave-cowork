@@ -13,7 +13,7 @@ import { memberById, store } from '@/store'
 import { avatarColor } from '@/avatarColors'
 import { CANVAS_PRESENCE } from '../bridge'
 import { light, localAwareness, mirrorCarets, type CaretUser } from './awareness'
-import { CODE_TEXT, languageOf, lineLabel } from './code'
+import { CODE_TEXT, caretBackInView, languageOf, lineLabel } from './code'
 import { runsOf } from './authors'
 import { placeOf } from './suggestions'
 import type { DocumentSuggestion } from '@/canvas/document-kind'
@@ -121,7 +121,7 @@ onMounted(() => {
         lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), drawSelection(), highlightActiveLine(), indentOnInput(), bracketMatching(),
         syntaxHighlighting(highlight), theme, ...languageOf(props.language),
         keymap.of([...yUndoManagerKeymap, ...defaultKeymap, indentWithTab]),
-        yCollab(ytext, awareness, { undoManager }), authors, suggested,
+        yCollab(ytext, awareness, { undoManager }), caretBackInView(props.shared), authors, suggested,
         editable.of(EditorView.editable.of(props.editable)),
         EditorView.updateListener.of(u => { if (u.docChanged && u.transactions.some(tr => tr.isUserEvent('input') || tr.isUserEvent('delete'))) typedAt = Date.now(); if (u.selectionSet || u.docChanged || u.focusChanged) sayWhere() }),
         EditorView.contentAttributes.of({ 'data-testid': 'document-code' }),

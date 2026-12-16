@@ -123,6 +123,7 @@ export class SharedDocument {
     const merged = { insertions: Y.mergeDeleteSets(changes.map(c => c.insertions)), deletions: Y.mergeDeleteSets(changes.map(c => c.deletions)), meta: new Map() }
     this.takingBack.undoStack = [merged as never]
     this.takingBack.undo()
+    for (const f of this.takenBackListeners) f()
     const from = Y.decodeStateVector(Y.encodeStateVector(this.doc))
     for (const [client, clock] of Y.parseUpdateMeta(refused).from) from.set(client, Math.min(clock, from.get(client) ?? clock))
     this.send(Y.encodeStateAsUpdate(this.doc, Y.encodeStateVector(from)), [], { restores: true })
@@ -170,9 +171,13 @@ export class SharedDocument {
   }
 
   onChange(f: () => void) { this.listeners.add(f); return () => this.listeners.delete(f) }
+  /** Once a refused change has been taken back out of the document (its editors have already shown that): an editor brings its caret back
+   *  into view, as an undo does, since the person was looking where the change ended. */
+  onTakenBack(f: () => void) { this.takenBackListeners.add(f); return () => this.takenBackListeners.delete(f) }
+  private takenBackListeners = new Set<() => void>()
   private changed() { for (const f of this.listeners) f() }
 
-  destroy() { if (this.overdue) clearTimeout(this.overdue); this.doc.destroy(); this.listeners.clear() }
+  destroy() { if (this.overdue) clearTimeout(this.overdue); this.doc.destroy(); this.listeners.clear(); this.takenBackListeners.clear() }
 }
 
 // ---- the documents this browser shows, by canvas: kept while an editor holds one ----
