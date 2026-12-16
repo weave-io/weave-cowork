@@ -271,7 +271,7 @@ if (migrated.Any(m => m.EndsWith("040_tasks.sql") || m.EndsWith("041_take_reply.
     app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<TaskStates>().Single(), "tasks", "task_threads");
 
 // a server that had canvases before canvas history: their versions are read from the log once
-if (migrated.Any(m => m.EndsWith("050_canvas_history.sql")))
+if (migrated.Any(m => m.EndsWith("051_canvas_history.sql")))
 {
     app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<CanvasHistory>().Single(), "canvas_history");
     // (replayed alone, a deleted channel's canvases were already gone: their versions go too)
