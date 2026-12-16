@@ -1,7 +1,8 @@
 // Agreed with the user on 16 December 2026: proposal B of mockups/cowork/memory.html ("Layered: yours, the project's, the
 // company's"), with all its recommendations, and the words memory, told, learned and off the record (ideas/memory/README.md).
 // Privacy is the cornerstone (the user, 16 December 2026). Slices 1 (project and agent memory), 2 (your own memory and direct messages) and 3
-// (private channels, group messages and off the record), and the harnesses' own memory off (decision 8), are built and applied; the rest is not. A diff changes nothing until it is applied: apply it
+// (private channels, group messages and off the record), the harnesses' own memory off (decision 8), and slice 4's Lumen Labs memory and
+// promotion are built and applied; the knobs and cowork_recall are not. A diff changes nothing until it is applied: apply it
 // part by part in the pull requests that build it. Its board is docs/architecture/event-model/memory.html.
 // Event names below are proposed.
 
@@ -40,12 +41,8 @@ diff memory 'Memory: what agents carry from one thread to the next' {
     // slice 3 (private channels, group messages and off the record) is applied: a channel's own memory in Remember, Memory layers, What a harness
     // session starts with and Memory texts kept apart; Move (MemoryMoved) into a project's or a channel's memory; Off the record
     // (contexts/conversation.c4).
-    extend cowork.agents.memory {
-      promote = part 'Suggest for Lumen Labs' {
-        #proposed #automation
-        description 'automation: whenever the same lesson is saved in two projects (word overlap, as Fleet), MemorySuggested in memory-server for the admins; making it Lumen Labs’ replaces both'
-      }
-    }
+    // slice 4a (Lumen Labs' memory and promotion) is applied: Lumen Labs' layer in Remember, Memory layers and What a harness session starts with;
+    // Keep for suggestions; Move into Lumen Labs' and a person's own memory (SuggestForServer); Suggest for Lumen Labs (contexts/agents.c4).
 
     extend cowork.tools {
       recallTool = part 'cowork_recall' {
@@ -54,11 +51,8 @@ diff memory 'Memory: what agents carry from one thread to the next' {
       }
     }
 
-    // still to build: Lumen Labs' layer (Remember decides it from where it was learned), Move into it and into a person's or an agent's memory,
-    // Keep for a project's memories, the knobs, and the memory routes for them
+    // still to build: the knobs (server, project, agent) and the memory routes for them, cowork_recall and the budget's titles
     cowork.tools.recallTool -> cowork.agents.memory.startsWith 'allowed here?'
-    cowork.agents.memory.promote -> cowork.agents.memory.layers 'reads'
-    cowork.agents.memory.promote -> cowork.agents.memory.remember 'MemorySuggested for Lumen Labs'
   }
 
   views {
@@ -111,12 +105,13 @@ diff memory 'Memory: what agents carry from one thread to the next' {
     dynamic view twoProjectsBecomeOne {
       title 'A lesson from two projects becomes Lumen Labs’ (proposed)'
       description 'reviewer learned the same CI lesson in Checkout app and Payments API; Alex makes it everyone’s.'
-      cowork.events.inlineProjections -> cowork.agents.memory.layers 'the same lesson in two projects'
-      cowork.agents.memory.promote -> cowork.agents.memory.remember 'suggest it for Lumen Labs'
-      cowork.agents.memory.remember -> cowork.events 'MemorySuggested in memory-server'
+      cowork.events.inlineProjections -> cowork.agents.memory.promote 'researcher saved it in Payments API too'
+      cowork.agents.memory.promote -> cowork.agents.memory.layers 'the same lesson in two projects, never suggested'
+      cowork.agents.memory.promote -> cowork.agents.memory.change 'suggest it for Lumen Labs, as CoWork'
+      cowork.agents.memory.change -> cowork.events 'MemorySuggested in memory-server (only admins see it)'
       person -> cowork.web.memoryScreens 'Alex: Make it Lumen Labs’'
       cowork.web.memoryScreens -> cowork.agents.memory.change 'Keep, replacing both'
-      cowork.agents.memory.change -> cowork.events 'MemoryKept, MemoryForgotten ×2 (replaced)'
+      cowork.agents.memory.change -> cowork.events 'MemoryKept, MemoryReplaced ×2 (in each project’s stream)'
     }
   }
 }

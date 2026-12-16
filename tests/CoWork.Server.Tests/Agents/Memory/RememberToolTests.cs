@@ -73,15 +73,15 @@ public class RememberToolTests
     }
 
     [Fact]
-    public async Task Remember_InAChannelOutsideAnyProject_IsRefused()
+    public async Task Remember_InAPublicChannelOutsideAnyProject_WaitsForAnAdminInLumenLabsMemory()
     {
         var w = await TeamAgentWorld.ResearcherInCheckoutApp();
         await using var t = await ResearcherThread.StartedBy(x => x.Sam, "@researcher CI says duplicate migration 054", w);
         w.App.Sql().Execute("UPDATE channels SET project_id=NULL WHERE id=@c", new { c = w.Channel });
 
-        var refused = await t.Remember(MemoryWorld.MigrationTrap);
+        await t.Remember(MemoryWorld.MigrationTrap);
 
-        Assert.Equal("#checkout-app isn't in a project, so there's no project memory to keep this in. Nothing was saved.", refused.Text);
+        Assert.Equal("memory-server", w.App.Events("MemorySuggested").Single().StreamId);
     }
 
     [Fact]

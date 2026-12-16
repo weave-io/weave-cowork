@@ -1,7 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { budgetPercent, byLayer, cardLine, channelCardNote, countLine, goneForGood, lastUsedLine, layerTitle, lifeBars, lifeLine, memoryTabs, offTheRecordLine, tokensLine, yourCardLine, type LayerSummary } from './memory'
+import { budgetPercent, byLayer, cardLine, channelCardNote, countLine, goneForGood, lastUsedLine, layerTitle, lifeBars, lifeLine, memoryTabs, movedLine, moveLabel, offTheRecordLine, tokensLine, yourCardLine, type LayerSummary } from './memory'
 
 describe('memory', () => {
+  it("names Lumen Labs' memory with a plain apostrophe", () => {
+    expect(layerTitle('server', 'Lumen Labs')).toBe("Lumen Labs' memory")
+  })
+
+  it("puts Lumen Labs' tab last, after the agents", () => {
+    const l = (layer: LayerSummary['layer'], ownerId: number, name: string): LayerSummary => ({ layer, ownerId, name, count: 1, cap: 20, tokens: 10, canAdd: false, canChange: false })
+    expect(memoryTabs([l('person', 7, 'Yours'), l('project', 3, 'Checkout app'), l('agent', 9, 'fixer'), l('server', 0, 'Lumen Labs')]).map(t => t.key))
+      .toEqual(['yours', 'project-3', 'agents', 'server'])
+  })
+
+  it("offers Lumen Labs to someone who isn't an admin as a suggestion an admin agrees to", () => {
+    expect(moveLabel({ layer: 'server', name: 'Lumen Labs', suggest: true })).toBe('Lumen Labs · an admin agrees')
+  })
+
+  it('says a memory suggested for Lumen Labs waits for an admin', () => {
+    expect(movedLine({ layer: 'server', name: 'Lumen Labs', suggest: true })).toBe("Suggested for Lumen Labs' memory: it waits for an admin to keep it.")
+  })
+
   it('names a project layer and an agent layer', () => {
     expect([layerTitle('project', 'Checkout app'), layerTitle('agent', 'fixer')]).toEqual(["Checkout app's memory", "fixer's own memory"])
   })
