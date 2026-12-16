@@ -168,7 +168,7 @@ model {
       }
 
       activity = part 'Activity' {
-        description 'GET /api/activity (Activity.cs): the asks a person answers, unread replies in threads they take part in, reactions others added to their posts (not an agent\'s 👀), their private lines still waiting on someone; with /api/mentions and /api/requests, the Activity page that replaced the Mentions dialog. /api/unread counts asks too; reactions never count'
+        description 'GET /api/activity (Activity.cs): the asks a person answers, unread replies in threads they take part in, reactions others added to their posts (not an agent\'s 👀), their private lines still waiting on someone, runners to update (a personal agent’s runner, or for admins a sandbox image’s, from before memory: RunnersToUpdate, RunnerVersions.TakesMemory); with /api/mentions and /api/requests, the Activity page that replaced the Mentions dialog. /api/unread counts asks too; reactions never count'
       }
 
       unread = part 'Unread and mentions' {

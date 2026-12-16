@@ -94,6 +94,20 @@ public sealed class MemoryProjection : IInlineProjection
             case "MemorySettingsChanged":
                 x.Execute("INSERT INTO memory_settings(person_id, learn) VALUES (@p,@learn) ON CONFLICT(person_id) DO UPDATE SET learn=@learn", new { p = e.Long("personId"), learn = e.Str("learn") });
                 break;
+            // the knobs (MemoryPolicy): each a view of its latest event
+            case "MemoryServerSettingsChanged":
+                x.Execute(@"INSERT INTO memory_server_settings(id, mode, layers_off, budget, lifetime) VALUES (0,@mode,@off,@budget,@lifetime)
+                    ON CONFLICT(id) DO UPDATE SET mode=@mode, layers_off=@off, budget=@budget, lifetime=@lifetime",
+                    new { mode = e.Str("mode"), off = e.Data.GetProperty("layersOff").GetRawText(), budget = e.Long("budget"), lifetime = e.Str("lifetime") });
+                break;
+            case "MemoryProjectSettingsChanged":
+                x.Execute("INSERT INTO memory_project_settings(project_id, saves, edit) VALUES (@p,@saves,@edit) ON CONFLICT(project_id) DO UPDATE SET saves=@saves, edit=@edit",
+                    new { p = e.Long("projectId"), saves = e.Str("saves"), edit = e.Str("edit") });
+                break;
+            case "MemoryAgentSettingsChanged":
+                x.Execute("INSERT INTO memory_agent_settings(agent_id, starts_off, may_save) VALUES (@a,@off,@may) ON CONFLICT(agent_id) DO UPDATE SET starts_off=@off, may_save=@may",
+                    new { a = e.Long("agentId"), off = e.Data.GetProperty("startsOff").GetRawText(), may = e.Bool("maySave") ? 1 : 0 });
+                break;
             case "MemoryRestored":
                 x.Execute("UPDATE memories SET state='kept', replaced_by=NULL, changed_by=@by, changed_at=@at WHERE id=@id", new { id = e.Str("memoryId"), by = e.ActorId, at = e.OccurredAt });
                 Card(x, e, "kept");

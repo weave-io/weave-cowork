@@ -65,8 +65,10 @@ public static class MemoryCommands
         string layer, long ownerId, bool withExpired = false)
     {
         var used = days("SELECT day FROM memory_days WHERE layer=@layer AND owner_id=@ownerId", new { layer, ownerId }).ToList();
+        // how long a learned memory lasts is the server's knob: as saved (doubling), 28 days of use, or until forgotten
+        var lifetime = days("SELECT lifetime FROM memory_server_settings WHERE id=0", new { }).FirstOrDefault() ?? MemoryPolicy.Doubling;
         return rows("SELECT * FROM memories WHERE layer=@layer AND owner_id=@ownerId AND state='kept' ORDER BY created_at", new { layer, ownerId })
-            .Select(m => (m, MemoryRules.DaysLeft(m.Lifetime, m.Since, used)))
+            .Select(m => { m.Lifetime = MemoryPolicy.Lifetime(lifetime, m.Kind, m.Lifetime); return (m, MemoryRules.DaysLeft(m.Lifetime, m.Since, used)); })
             .Where(x => withExpired || !MemoryRules.IsExpired(x.Item2)).ToList();
     }
 
@@ -132,6 +134,21 @@ public static class MemoryCommands
             }
             var name = OwnerName((sql, a) => ctx.Scalar<string?>(sql, a), cmd.Layer, cmd.OwnerId) ?? "";
             var layerName = LayerName(cmd.Layer, name);
+            // the knobs: the server's (paused, off, the layer off), the agent's (may it save?) and the project's (agents' memories now, as
+            // suggestions a lead keeps, or not saved)
+            if (MemoryPolicy.NotSaved(MemoryPolicy.ForServer(ctx), cmd.Layer, layerName) is { } notSaved) { outcome = new(null, Refused: notSaved); return []; }
+            var suggestHere = cmd.Suggest;
+            if (ctx.Scalar<string?>("SELECT handle FROM members WHERE id=@id AND kind='agent'", new { id = cmd.SavedBy }) is { } agentHandle)
+            {
+                if (!MemoryPolicy.ForAgent(ctx, cmd.SavedBy).MaySave)
+                { outcome = new(null, Refused: $"Whoever answers for {agentHandle} turned off its saving what it learns. Nothing was saved."); return []; }
+                if (cmd.Layer == MemoryRules.Project)
+                {
+                    var saves = MemoryPolicy.ForProject(ctx, cmd.OwnerId).Saves;
+                    if (saves == MemoryPolicy.SaveOff) { outcome = new(null, Refused: $"{name}'s leads turned agents' memories off. Nothing was saved."); return []; }
+                    if (saves == MemoryPolicy.SaveSuggest) suggestHere = true;
+                }
+            }
             var personal = cmd.Layer == MemoryRules.Person;
             var apart = MemoryRules.KeptApart(cmd.Layer);
             var all = Layer(ctx, cmd.Layer, cmd.OwnerId, withExpired: true);
@@ -152,7 +169,7 @@ public static class MemoryCommands
                     .OrderByDescending(m => m.Score).Select(m => m.Memory).FirstOrDefault()
                 : null;
             // what waits for an admin (Lumen Labs) replaces nothing until it's kept, whatever it names
-            var suggest = cmd.Suggest && (replaced is null && relearned is null || cmd.Layer == MemoryRules.Server);
+            var suggest = suggestHere && (replaced is null && relearned is null || !personal);
             // suggestions waiting for their person take a place too, so keeping one never overfills the layer; elsewhere what waits is capped apart
             if (suggest && !personal && waiting.Count >= MemoryRules.Cap(cmd.Layer))
             {
@@ -324,6 +341,8 @@ public static class MemoryCommands
         string? refused = null;
         store.Append(ctx =>
         {
+            if (MemoryPolicy.NotSaved(MemoryPolicy.ForServer(ctx), MemoryRules.Server, LayerName(MemoryRules.Server, OwnerName((sql, a) => ctx.Scalar<string?>(sql, a), MemoryRules.Server, 0) ?? ""))
+                is { } off) { refused = off.Replace(" Nothing was saved.", ""); return []; }
             if (MayMove(ctx, m, MemoryRules.Server, 0) is { } why) { refused = why; return []; }
             var waiting = ctx.Query<MemoryRow>("SELECT * FROM memories WHERE layer=@server AND state IN ('kept','suggested')", new { server = MemoryRules.Server }).ToList();
             if (waiting.Any(x => x.State == "suggested" && x.TakesThePlaceOf().Contains(m.Id))) { refused = "It's waiting for an admin already."; return []; }
@@ -356,6 +375,7 @@ public static class MemoryCommands
         store.Append(ctx =>
         {
             suggested = false;
+            if (!MemoryPolicy.ForServer(ctx).InUse(MemoryRules.Server)) return [];
             var pair = ctx.Query<MemoryRow>("SELECT * FROM memories WHERE id IN @ids AND layer=@project AND state='kept'", new { ids = new[] { first, second }, project = MemoryRules.Project }).ToList();
             if (pair.Count != 2 || pair[0].OwnerId == pair[1].OwnerId || MemoryText.Similarity(pair[0].Text, pair[1].Text) < MemoryText.SameLesson) return [];
             var server = ctx.Query<MemoryRow>("SELECT * FROM memories WHERE layer=@server", new { server = MemoryRules.Server }).ToList();
@@ -473,6 +493,8 @@ public static class MemoryCommands
         string? refused = null;
         store.Append(ctx =>
         {
+            var toName = LayerName(toLayer, OwnerName((sql, a) => ctx.Scalar<string?>(sql, a), toLayer, toOwner) ?? "");
+            if (MemoryPolicy.NotSaved(MemoryPolicy.ForServer(ctx), toLayer, toName) is { } off) { refused = off.Replace(" Nothing was saved.", ""); return []; }
             if (MayMove(ctx, m, toLayer, toOwner) is { } why) { refused = why; return []; }
             if (Layer(ctx, toLayer, toOwner).Count >= MemoryRules.Cap(toLayer)) { refused = $"That memory is full ({MemoryRules.Cap(toLayer)}): forget one there first."; return []; }
             var name = OwnerName((sql, a) => ctx.Scalar<string?>(sql, a), toLayer, toOwner) ?? "";

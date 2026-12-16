@@ -110,7 +110,9 @@ public static partial class Api
                 failedRuns = AutomationsApi.FailedRunsFor(c, me, now),
                 approvals = AutomationsApi.ApprovalsFor(c, me),
                 // an automation that was paused, for who answers for it (a view, not a post)
-                pausedAutomations = AutomationsApi.PausedFor(c, me) });
+                pausedAutomations = AutomationsApi.PausedFor(c, me),
+                // a runner from before memory: its harness sessions start without it (Agents' memory: a view, not a post)
+                runnersToUpdate = Activity.RunnersToUpdate(c, me) });
         });
         authed.MapGet("/requests", async (HttpContext ctx, Db db, ProjectionRunner runner) =>
         {

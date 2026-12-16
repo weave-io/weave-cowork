@@ -100,9 +100,14 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
     {
         var started = ctx.Scalar<int>("SELECT COUNT(*) FROM events WHERE stream_id=@s AND type='TurnStarted' AND json_extract(data,'$.agentId')=@agentId",
             new { s = $"thread-{r.ThreadId}", agentId }) > 0;
-        if (started) return StartsWith.Render(StartsWith.Frozen(ctx, r.ThreadId, agentId));
+        if (started)
+        {
+            var frozen = StartsWith.Frozen(ctx, r.ThreadId, agentId);
+            return StartsWith.Render(frozen, StartsWith.ListedAgain(ctx, r.ThreadId, agentId, r.Behalf, frozen.Select(f => f.Memory.Id)));
+        }
         var loaded = StartsWith.Choose(ctx, r.ThreadId, agentId, r.Behalf);
-        if (loaded.Shared.Any())
+        // recorded too when everything went over the budget, so a harness session started again lists the same titles
+        if (loaded.Shared.Any() || loaded.Listed.Any(m => m.Layer != MemoryRules.Person))
             loads.Add(new NewEvent($"thread-{r.ThreadId}", "MemoryLoaded", new
             {
                 threadId = r.ThreadId, agentId, memoryIds = loaded.Shared.Select(m => m.Memory.Id).ToArray(), tokens = loaded.Tokens, leftOut = loaded.LeftOut,
@@ -113,7 +118,7 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
             {
                 threadId = r.ThreadId, agentId, layer = MemoryRules.Person, ownerId = person, personId = person, memoryIds = loaded.Personal.Select(m => m.Memory.Id).ToArray(), tokens = loaded.PersonTokens, leftOut = loaded.PersonLeftOut,
             }, agentId, r.Behalf, turn));
-        return StartsWith.Render(loaded.Memories);
+        return StartsWith.Render(loaded.Memories, loaded.Listed);
     }
 
     /// <summary>The prompt a waiting reply becomes, and the posts it is about: the text stored with a MessageDelivered, or else the post a task took

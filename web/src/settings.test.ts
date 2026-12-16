@@ -12,7 +12,7 @@ describe('the Settings list', () => {
   it('groups an admin’s sections as You, Agents, Projects, People, Outside services and Server', () => {
     expect(labels(alex())).toEqual([
       'You: Profile and appearance',
-      'Agents: Agents, Where agents run, Models',
+      'Agents: Agents, Where agents run, Models, Memory',
       'Projects: Checkout app, Docs site, New project',
       'People: People, Services',
       'Outside services: Connections, Canvas packages',
@@ -23,7 +23,7 @@ describe('the Settings list', () => {
   it('shows someone who isn’t an admin only what they can use: their own machines, no pools, models, services, connections or server', () => {
     expect(labels(sam())).toEqual([
       'You: Profile and appearance',
-      'Agents: Agents, Your machines',
+      'Agents: Agents, Your machines, Memory',
       'Projects: Docs site, New project',
       'People: People',
     ])
