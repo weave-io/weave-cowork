@@ -155,7 +155,7 @@ try {
   expect(handled(private2).join() === draft && handled(public2).join() === `thread-${signOff}`,
     `each round handled only its own: #upgrades ${JSON.stringify(handled(private2))}, public ${JSON.stringify(handled(public2))}`)
   expect(!/move to team|upgrade/i.test(said(public2)), 'the public round says nothing of #upgrades')
-  const replaced = S.sql(`select f.id, f.replaced_by, (select json_extract(data,'$.text') from events where type='FactRecorded' and json_extract(data,'$.factId')=f.replaced_by) from library_facts f where f.replaced_by is not null`)
+  const replaced = S.sql(`select f.fact_id, f.replaced_by, (select json_extract(data,'$.text') from events where type='FactRecorded' and json_extract(data,'$.factId')=f.replaced_by) from library_facts f where f.replaced_by is not null`)
   expect(replaced.some(x => x[0] === ten && /12/.test(x[2] ?? '')), `€12 replaces €10: ${JSON.stringify(replaced)}`)
   expect(replaced.some(x => x[0] === upgradeNow && /Move to Team/i.test(x[2] ?? '')), `fixer's "Move to Team" replaces "Upgrade now": ${JSON.stringify(replaced)}`)
   const confirmedUnder = JSON.parse(S.sql(`select json_extract(data,'$.topics') from events where type='CardConfirmed' and json_extract(data,'$.cardId')='${draft}'`)[0]?.[0] ?? '[]')
