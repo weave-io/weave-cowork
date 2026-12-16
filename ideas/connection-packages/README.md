@@ -1,6 +1,6 @@
 # Connection packages: any outside service, without changing CoWork
 
-**Status:** agreed · **Contexts:** Connections, Projects, Agents · **Updated:** 2026-12-15
+**Status:** built · **Contexts:** Connections, Projects, Agents · **Updated:** 2026-12-16
 
 **In one line:** a new outside service (Linear, Google Docs, an in-house system nobody has heard of) is added by
 installing a **connection package**, a folder that declares how CoWork connects to the service, what its resources
@@ -193,3 +193,7 @@ See `mockups/cowork/connection-packages-decisions.html` for the options, costs a
 - 2026-12-16 · agreed · slice 2 built: a connection service enrols with a one-time code, connects out to /hubs/connections and
   answers Account and Reach (#207), and the tool gateway sends a service's tools through it, with tools that always ask and results
   filtered by resource (#211); the example is examples/connection-services/ledger. Lookups still wait on the Google facts.
+- 2026-12-16 · built · lookups and packages over several MCP servers, with the Google Docs example package
+  (examples/connection-packages/google-docs) and a stand-in for Google's Drive and Docs MCP servers. The planned change is applied and
+  its file removed. Unverified until a run against the real Google (tests/live/google-docs.mjs, GOOGLE=real): that get_file_metadata
+  fills sharedDriveId for a file in a shared drive (its published schema says so), and that Google's MCP servers take the OAuth token.

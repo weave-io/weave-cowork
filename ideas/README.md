@@ -20,7 +20,7 @@ stages are in `mockups/cowork/foundations-roadmap.html`, and agreed work becomes
 | [CoWork from your own harness and shell](your-own-harness/README.md) | prototype | Identity, Conversation | The collaboration plan, Vercel board |
 | [Quotes and notes on the canvas](quotes-and-notes/README.md) | prototype | Artifacts, Conversation | The collaboration plan |
 | [Documents through connections](documents-and-connections/README.md) | prototype | Projects, Artifacts, Sandboxing | The collaboration plan |
-| [Connection packages: any outside service, without changing CoWork](connection-packages/README.md) | agreed | Connections, Projects, Agents | The user, 14 Dec 2026 |
+| [Connection packages: any outside service, without changing CoWork](connection-packages/README.md) | built | Connections, Projects, Agents | The user, 14 Dec 2026 |
 | [scribe and the library](scribe-and-the-library/README.md) | prototype | Agents, Artifacts | The collaboration plan |
 | [Thousands of threads](thousands-of-threads/README.md) | prototype | Sandboxing, Runners | The collaboration plan |
 | [CoWork's MCP server on the current revision](mcp-current-revision/README.md) | seed | Runners, Agents | The collaboration plan |
