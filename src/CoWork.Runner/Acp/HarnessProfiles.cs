@@ -8,6 +8,11 @@ public sealed record HarnessSetup(IReadOnlyDictionary<string, string> Env, strin
 /// gateway API its sandbox uses; how each harness is pointed there stays here (rule 1): OpenCode gets its config with the gateway as its only
 /// model provider (OpenAI's chat API or Anthropic's messages API, whichever the agent's provider speaks); Claude Code gets its environment, its
 /// base URL at the gateway and a token the pool host replaces with the thread token, its models set to the agent's, and no traffic of its own.
+///
+/// Either way the harness's own memory is off (Memory: "the harnesses' own memory", ideas/memory): CoWork's memory is the one people can see, undo and keep private, so a
+/// harness may not keep a second one of its own in a sandbox. Claude Code: CLAUDE_CODE_DISABLE_AUTO_MEMORY (checked with 2.1.341, 16 December
+/// 2026: its system prompt then has no "# Memory" section and no memory folder under ~/.claude/projects). OpenCode: see
+/// <see cref="GatewayConfig.WriteOpenCode"/>.
 /// </summary>
 public static class HarnessProfiles
 {
@@ -35,6 +40,8 @@ public static class HarnessProfiles
                 ["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1",
                 ["DISABLE_TELEMETRY"] = "1",
                 ["DISABLE_ERROR_REPORTING"] = "1",
+                // no auto memory: nothing it remembers by itself outlives the thread or reaches another (CoWork's memory is the only one)
+                ["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1",
             }, $"Claude Code, {model} through {server}/gateway");
         var path = GatewayConfig.WriteOpenCode(configHome, server + "/gateway/v1", model, modelKey, api ?? OpenAiChat);
         return new HarnessSetup(new Dictionary<string, string>(), $"{model} through {path}");

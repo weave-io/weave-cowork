@@ -8,7 +8,7 @@ namespace CoWork.Runner.Tests.Sandboxing;
 /// <summary>
 /// In a sandbox, the runner points the agent's harness at the gateway by its harness profile (the server names it; how stays in the runner):
 /// Claude Code through its environment, with a token the pool host replaces, the agent's model for its small model too, and no traffic of its
-/// own; OpenCode through its config, in the API the agent's model provider speaks.
+/// own; OpenCode through its config, in the API the agent's model provider speaks. Either way with the harness's own memory off.
 /// </summary>
 public class HarnessProfileTests : IDisposable
 {
@@ -65,6 +65,14 @@ public class HarnessProfileTests : IDisposable
         var said = await WhatTheHarnessWasGiven("DISABLE_AUTOUPDATER", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC");
 
         Assert.Contains("DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", said);
+    }
+
+    [Fact]
+    public async Task ClaudeCode_InASandbox_HasItsAutoMemoryOff()
+    {
+        var said = await WhatTheHarnessWasGiven("CLAUDE_CODE_DISABLE_AUTO_MEMORY");
+
+        Assert.Contains("CLAUDE_CODE_DISABLE_AUTO_MEMORY=1", said);
     }
 
     [Fact]
