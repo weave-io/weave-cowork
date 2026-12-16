@@ -21,6 +21,8 @@ public sealed class ArtifactCanvas : ICanvasKind
         new("csv", "table", [".csv"]),
         new("json", "data", [".json"]),
         new("pdf", "PDF", [".pdf"]),
+        // a Word file, read only (writing together, decision 7): drawn as a document; it's changed in Word, or opened as a document from its text
+        new("word", "Word document", [".docx"]),
     ];
     public static readonly ViewerDeclaration File = new("file", "file", []);
 
