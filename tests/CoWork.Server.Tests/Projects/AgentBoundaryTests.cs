@@ -95,6 +95,15 @@ public class AgentBoundaryTests
     }
 
     [Fact]
+    public async Task Boundary_OfAPersonalAgent_SaysItsHarnessMayKeepAMemoryOutsideCoWork()
+    {
+        var (w, preview) = await APreview();
+        await using var _ = w;
+
+        Assert.EndsWith("Its harness may also keep a memory of its own on testbox, outside CoWork: nobody in CoWork can see it or make it forget.", Line(preview, "remembers"));
+    }
+
+    [Fact]
     public async Task Boundary_PreviewingTheOwnerOnlyGrant_SaysOnlyItsOwner()
     {
         await using var w = await ProjectWorld.CheckoutApp(standup: true);

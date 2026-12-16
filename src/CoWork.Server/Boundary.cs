@@ -55,7 +55,9 @@ public static class Boundary
         lines.Add(new("reaches", "Reaches", $"Anything {machine} can. Its runner has no sandbox."));
         lines.Add(new("asks", "Asks", $"{ownerName}, its owner, whenever the harness asks permission. Everyone else sees that it's waiting for {ownerName}."));
         lines.Add(new("spends", "Spends", $"{ownerName}'s own model access on {machine}. CoWork doesn't count it."));
-        lines.Add(new("remembers", "Remembers", $"A data folder of its own for {project.Name} on {machine}: what its harness keeps here doesn't mix with its other projects, and its sign-in carries over."));
+        // Memory ("the harnesses' own memory", ideas/memory): a personal agent's harness is its owner's, so CoWork leaves its memory alone and says so plainly
+        lines.Add(new("remembers", "Remembers", $"A data folder of its own for {project.Name} on {machine}: what its harness keeps here doesn't mix with its other projects, and its sign-in carries over. "
+            + $"Its harness may also keep a memory of its own on {machine}, outside CoWork: nobody in CoWork can see it or make it forget."));
         lines.Add(new("stops", "Stops", $"When its turn ends; agent-to-agent turns stop after 3 without a person. While {machine} is offline, requests wait for it."));
 
         return new
@@ -90,7 +92,12 @@ public static class Boundary
         if (caps.ThreadTokens is { } tt || caps.ThreadUsd is not null) capText.Add("a thread at most " + string.Join(" or ", new[] { caps.ThreadTokens is { } a ? Budgets.Count(a, "tokens") : null, caps.ThreadUsd is { } b ? Budgets.Count(b, "usd") : null }.Where(x => x is not null)));
         if (caps.MonthTokens is not null || caps.MonthUsd is not null) capText.Add("a month " + string.Join(" or ", new[] { caps.MonthTokens is { } a ? Budgets.Count(a, "tokens") : null, caps.MonthUsd is { } b ? Budgets.Count(b, "usd") : null }.Where(x => x is not null)));
         lines.Add(new("spends", "Spends", $"The server's model access, through CoWork's gateway, counted per thread{(capText.Count == 0 ? "" : ": " + string.Join(", ", capText) + ", then it stops and a lead can raise it")}. No key is ever in the sandbox."));
-        lines.Add(new("remembers", "Remembers", "Each thread's volume on its pool: the copy of the repository and the harness's session, kept when the sandbox stops."));
+        // Memory ("the harnesses' own memory", ideas/memory): the runner turns the harness's own memory off in a sandbox by its profile; an image of the team's own runs a
+        // harness CoWork doesn't know, whose memory (if any) stays on the thread's volume
+        var ownMemory = HarnessProfiles.Of(agent.HarnessProfile, agent.Image).OwnImage
+            ? "If the harness in its image keeps a memory of its own, it stays on that thread's volume and never reaches another thread."
+            : "The harness's own memory is off, so nothing it remembers by itself reaches another thread.";
+        lines.Add(new("remembers", "Remembers", $"Each thread's volume on its pool: the copy of the repository and the harness's session, kept when the sandbox stops. {ownMemory}"));
         lines.Add(new("stops", "Stops", $"When its turn ends; after {Duration(idleSeconds)} idle the sandbox stops and its volume stays, so the next message picks up where it left off. Agent-to-agent turns stop after 3 without a person."));
         return new
         {
