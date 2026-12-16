@@ -147,6 +147,7 @@ public static class MemoryApi
             // what of the caller's own memory each agent started with: theirs alone, from their own stream; nobody else's is ever read here
             var mine = c.Query<(long AgentId, string Ids, int Tokens, int LeftOut, long LoadedAt)>(
                 "SELECT agent_id, ids, tokens, left_out, loaded_at FROM memory_person_loads WHERE thread_id=@id AND person_id=@me", new { id, me }).ToDictionary(x => x.AgentId);
+            var direct = c.ExecuteScalar<string>("SELECT kind FROM channels WHERE id=@channel", new { channel }) == "direct";
             return Results.Ok(new
             {
                 budget = MemoryRules.Budget,
@@ -172,7 +173,7 @@ public static class MemoryApi
                         yours = new
                         {
                             tokens = y.Tokens, leftOut = y.LeftOut, forgottenSince = yours.Length - yourKept.Count,
-                            alone = a.AgentId != 0 && c.ExecuteScalar<string>("SELECT kind FROM channels WHERE id=@channel", new { channel }) == "direct",
+                            alone = direct,
                             memories = yourKept.Select(m => Dto(c, m, null, me)),
                         },
                     };
