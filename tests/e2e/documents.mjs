@@ -8,7 +8,7 @@
 // (cowork_doc_suggest): Rosa accepts one and rejects the other, then lets it write directly, and its next change (cowork_doc_edit) lands at
 // once, with its caret, which Alex follows → Sam opens a code document, split.ts, and Rosa writes in it with him → the server is killed before
 // it records her last words, and her browser sends them again once it's back → with nobody in them, after a restart, both documents open from
-// what's stored (a snapshot and its tail) → Alex's reply under the spec quotes it as it is now, no version → a phone → a paste too big for one edit is refused, and the document says why. Screenshots dark and light, and a recording of Alex's view.
+// what's stored (a snapshot and its tail) → Alex's reply under the spec quotes it as it is now, no version → a phone → a paste too big for one edit is refused and taken back, the document says why, and what's typed after it reaches everyone. Screenshots dark and light, and a recording of Alex's view.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/documents.mjs
 //   PORT (default 5886), SHOTS_DIR (default docs/screens/writing-together/), VIDEO_DIR (set: Alex's view is recorded there as documents.webm),
 //   COWORK_CONFIGURATION (default Debug); build web/ and the server and runner first.
@@ -226,7 +226,7 @@ try {
   await pause(s, 800)
   await shot(s, 'document-code-dark')
 
-  // --- a crash: the server is killed before it records Rosa's last words, and her browser sends its whole document again when it's back ---
+  // --- a crash: the server is killed before it records Rosa's last words, and her browser sends what the server lacks again when it's back ---
   const recorded = (canvasId) => cw.sql(`select count(*) from events where type='DocumentEdited' and stream_id='canvas-${canvasId}'`)[0][0]
   await r.keyboard.type(' // and on refunds', { delay: 20 })
   await s.waitForSelector(`${code}:has-text("and on refunds")`)
@@ -234,7 +234,7 @@ try {
   await cw.stopServer('SIGKILL')
   await cw.startServer()
   await until('the words typed before the crash, sent again and recorded', async () => recorded(ts) > before)
-  ok('the server is killed before it records Rosa\'s last words; once it\'s back, her browser sends its whole document again and it\'s recorded')
+  ok('the server is killed before it records Rosa\'s last words; once it\'s back, her browser sends what the server lacks again and it\'s recorded')
 
   // --- what's stored: everyone leaves the documents, the server restarts, and they open from their snapshot and its tail ---
   await r.goto(`${BASE}/c/${channel}`); await s.goto(`${BASE}/c/${channel}`)
@@ -272,9 +272,12 @@ try {
   await shot(a, 'document-light')
   ok('the same in light, and on a phone')
 
-  // --- a paste too big for one edit: the server refuses it, and the document says why in the server's words (Rosa in dark, Alex in light) ---
+  // --- a paste too big for one edit: the server refuses it, the paste is taken back out of the document, and the document says why in the
+  // server's words until the person's next change, which Sam sees (Rosa in dark, Alex in light) ---
   const paste = '// a pasted log line, long enough to fill the buffer up with text\n'.repeat(4800)          // ~300 KB: over 256 KB, under the hub's 512 KB
-  for (const [p, theme] of [[r, 'dark'], [a, 'light']]) {
+  await s.goto(`${BASE}/c/${channel}/threads/${thread}?canvas=${ts}`)
+  await s.waitForSelector(`${code}:has-text("the cent goes first")`, { timeout: 40000 })
+  for (const [p, theme, who] of [[r, 'dark', 'Rosa'], [a, 'light', 'Alex']]) {
     await p.goto(`${BASE}/c/${channel}/threads/${thread}?canvas=${ts}`)
     await p.waitForSelector(`${code}:has-text("the cent goes first")`, { timeout: 40000 })
     await p.click(`${code} .cm-line:has-text("return")`)
@@ -282,11 +285,23 @@ try {
     await p.keyboard.insertText(paste)
     const error = clean(await (await p.waitForSelector(`${canvas} [data-testid=document-error]`, { timeout: 20000 })).textContent())
     if (!/^One edit is at most 256 KB; that one is \d+ KB\.$/.test(error)) throw new Error(`FAILED: the document says "${error}" under a paste too big for one edit`)
-    await p.locator(`${canvas} [data-doc-scroller]`).evaluate(el => { el.scrollTop = 0 })              // back to split.ts's own lines, above the paste
+    await p.waitForSelector(`${code}:has-text("a pasted log line")`, { state: 'detached', timeout: 20000 }).catch(() => { throw new Error(`FAILED: the refused paste is still in ${who}'s split.ts`) })
     await pause(p, 400)
+    const still = clean(await p.locator(`${canvas} [data-testid=document-error]`).textContent({ timeout: 2000 }).catch(() => ''))
+    if (still !== error) throw new Error(`FAILED: once the paste was taken back, the document says "${still}", not why it was refused`)
     await shot(p, `document-edit-too-big-${theme}`)
-    ok(`a paste of ${Math.round(paste.length / 1024)} KB in split.ts is refused, and the document says so under it (${theme}): "${error}"`)
+    ok(`a paste of ${Math.round(paste.length / 1024)} KB in split.ts is refused and taken back out of it, and the document says why under it (${theme}): "${error}"`)
+    // what they type next builds on the refused paste's Yjs items: the server has to have them (taken back) for Sam to see it
+    const line = `// checked by ${who}`
+    await p.click(`${code} .cm-line:has-text("return")`)
+    await p.keyboard.press('End'); await p.keyboard.press('Enter')
+    await p.keyboard.type(line, { delay: 25 })
+    await s.waitForSelector(`${code} .cm-line:has-text("${line}")`, { timeout: 20000 }).catch(() => { throw new Error(`FAILED: Sam never sees "${line}", typed after the refused paste`) })
+    await p.waitForSelector(`${canvas} [data-testid=document-error]`, { state: 'detached', timeout: 20000 }).catch(() => { throw new Error('FAILED: the reason stays under the document after the next change was taken') })
+    ok(`${who}'s next line after it reaches Sam at once, and the reason goes once it's taken: "${line}"`)
   }
+  if (clean(await s.locator(code).textContent()).includes('a pasted log line')) throw new Error('FAILED: Sam sees a refused paste')
+  ok('Sam never sees either refused paste')
   passed = true
 } catch (e) {
   console.log(e.message)
