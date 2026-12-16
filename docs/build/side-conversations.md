@@ -5,9 +5,10 @@ every recommendation, and said to build ("let's build this").
 
 - **Prototype:** [mockups/cowork/side-conversations.html](../../mockups/cowork/side-conversations.html), with "Beside
   the thread" and "This thread, because you can" chosen. Build what it shows, and nothing more.
-- **Planned change:** `sideConversations` in
-  [docs/architecture/model/proposals/side-conversations.c4](../architecture/model/proposals/side-conversations.c4).
-  Each slice applies its part.
+- **Planned change:** `sideConversations` in `docs/architecture/model/proposals/side-conversations.c4`. Each slice applied
+  its part; with all five built, the file is gone (16 December 2026): the parts are in `contexts/conversation.c4` and
+  `cowork.c4`, and the flows (`talkPrivatelyFlow`, `readsBecauseYouCan`, `besideTheThread`, `newSinceItRead`,
+  `draftReplyFlow`) in `views.c4`.
 - **Event-model board:**
   [docs/architecture/event-model/side-conversations.html](../architecture/event-model/side-conversations.html).
 
