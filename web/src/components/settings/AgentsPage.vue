@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Plus, ChevronRight } from 'lucide-vue-next'
+import { Plus, ChevronRight, LibraryBig } from 'lucide-vue-next'
+import { get } from '../../api'
 import { store, memberById } from '../../store'
+import { draft, librarianDraft, type BuiltInLibrarian } from '../../newAgent'
 import { agentSettingsPath, newAgentPath } from '../../settings'
 import { AGENT_FILTERS, agentsYouSee, filterAgents, inYourProjects, loadAgentsInYourProjects, type AgentFilter } from '../../agentsYouSee'
 import SettingsPage from './SettingsPage.vue'
@@ -22,6 +24,18 @@ const filter = ref<AgentFilter>('all')
 const agents = computed(() => filterAgents(seen.value, filter.value, store.meId))
 onMounted(loadAgentsInYourProjects)
 watch(() => [store.viewsVersion, store.projects.map(p => p.id).join()], loadAgentsInYourProjects)
+
+// the built-in librarian (Library, docs/build/library.md slice 2): admins set it up here, with the usual team-agent form prefilled; once it's set
+// up the card opens its page, where it's edited and removed like any team agent
+const librarian = ref<BuiltInLibrarian | null>(null)
+async function loadBuiltIn() { if (store.isAdmin) try { librarian.value = (await get<{ librarian: BuiltInLibrarian }>('/agents/built-in')).librarian } catch { /* the list still shows */ } }
+onMounted(loadBuiltIn)
+watch(() => store.members, loadBuiltIn)
+function setUpLibrarian() {
+  if (!librarian.value) return
+  Object.assign(draft, librarianDraft(librarian.value))
+  router.push(newAgentPath)
+}
 </script>
 <template>
   <SettingsPage title="Agents">
@@ -32,6 +46,17 @@ watch(() => [store.viewsVersion, store.projects.map(p => p.id).join()], loadAgen
     <template #actions><Button size="sm" data-testid="settings-new-agent" @click="router.push(newAgentPath)"><Plus :size="14" />New agent</Button></template>
     <div v-if="seen.length" class="mb-3 flex flex-wrap gap-1" role="group" aria-label="Show" data-testid="agent-filters">
       <Button v-for="f in AGENT_FILTERS" :key="f.id" variant="filter" size="sm" class="h-7 px-2.5 text-[12.5px]" :aria-pressed="filter === f.id" :data-active="filter === f.id" :data-filter="f.id" @click="filter = f.id">{{ f.label }}</Button>
+    </div>
+    <div v-if="librarian" class="built-in" data-testid="built-in-librarian" :data-set-up="librarian.agentId != null">
+      <span class="ico"><LibraryBig :size="17" aria-hidden="true" /></span>
+      <span class="min-w-0 flex-1">
+        <span class="flex flex-wrap items-center gap-2"><b class="font-semibold">{{ librarian.displayName }}</b><span class="pill">Built in</span><span v-if="librarian.agentId != null" class="text-[12.5px] text-muted">@{{ librarian.handle }}</span></span>
+        <span class="block text-[12.5px] text-muted">{{ librarian.agentId != null
+          ? 'A team agent that keeps a project’s library and answers from it. It holds the librarian role wherever a lead turns the library on.'
+          : 'A team agent CoWork knows how to make: it keeps a project’s library and answers from it. Set it up once; a project’s lead then turns its library on.' }}</span>
+      </span>
+      <Button v-if="librarian.agentId == null" size="sm" data-testid="set-up-librarian" @click="setUpLibrarian">Set up</Button>
+      <Button v-else size="sm" variant="outline" data-testid="open-librarian" @click="router.push(agentSettingsPath(librarian.handle))">Open</Button>
     </div>
     <h3 class="m-0 mb-1 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">Agents — {{ agents.length }}</h3>
     <EmptyState v-if="!seen.length" compact bordered title="No agents yet" description="Use New agent to make one." />
@@ -51,6 +76,10 @@ watch(() => [store.viewsVersion, store.projects.map(p => p.id).join()], loadAgen
   </SettingsPage>
 </template>
 <style scoped>
+.built-in { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 18px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card-bg); font-size: 13.5px; flex-wrap: wrap; }
+.built-in .ico { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-btn); background: var(--accent-dim); color: var(--accent-text); flex: none; }
+.built-in .pill { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500; color: var(--accent-text); background: var(--accent-dim); }
+@media (max-width: 639px) { .built-in > :last-child { margin-left: 44px; } }
 .row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 6px; margin: 0 -6px; border: 0; border-radius: var(--radius-btn); background: transparent; color: var(--text); text-align: left; cursor: pointer; font-size: 13.5px; transition: background var(--transition); }
 .row:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
 </style>

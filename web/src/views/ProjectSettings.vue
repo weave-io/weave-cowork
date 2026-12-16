@@ -15,6 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { confirmAction } from '@/components/ui/confirm'
 import { Switch } from '@/components/ui/switch'
 import CanvasKindIcon from '../components/canvas/CanvasKindIcon.vue'
+import { RelativeTime } from '@/components/ui/relative-time'
+import { answersFor, canTurnOn, librarian, others as otherLibrarians, type ProjectLibrary } from '../library'
 
 // A project's settings (Settings › Projects): what isn't conversation. Its repositories and folders (and where agents cloned them), its people with their roles, its agents with
 // where they run, who they take work from and who they ask, and the rules in force. Leads and admins change it.
@@ -125,6 +127,18 @@ async function choose(p: ProjectCanvases['packages'][number], on: boolean) {
   const was = p.enabled; p.enabled = on
   try { await put(`/projects/${props.projectId}/canvas-packages/${p.id}`, { enabled: on }); savedKind.value = p.id }
   catch (e) { p.enabled = was; error.value = e instanceof ApiError ? e.message : 'Try again.' }
+}
+// the library (Library, docs/build/library.md slice 2): a lead turns it on, which gives the librarian role to the built-in librarian unless they
+// give it to another team agent enabled in the project; everyone in the project sees who holds it
+const lib = ref<ProjectLibrary | null>(null), savedLib = ref(false), givingRole = ref(false)
+async function loadLibrary() { try { lib.value = await get(`/projects/${props.projectId}/library`) } catch { /* the page says why when the project can't load */ } }
+onMounted(loadLibrary)
+watch(() => [store.projects, store.members, props.projectId], loadLibrary)
+const holderLine = computed(() => lib.value ? librarian(lib.value) : null)
+async function changeLibrary(change: { on?: boolean; holderId?: number }) {
+  error.value = ''; savedLib.value = false
+  try { lib.value = await put(`/projects/${props.projectId}/library`, change); savedLib.value = true; givingRole.value = false }
+  catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.'; await loadLibrary() }
 }
 // repositories and folders
 const adding = ref(false), wsKind = ref<'repository' | 'folder'>('repository'), wsName = ref(''), wsUrl = ref(''), wsBranch = ref('main'), wsPath = ref(''), wsHost = ref('')
@@ -347,6 +361,45 @@ async function removeFolder(w: Settings['folders'][number]) {
           <div class="row text-[12.5px] text-muted">Agents here see the kinds that are on through <span class="font-mono">cowork_canvas_kinds</span>. An admin installs packages in Canvas packages.</div>
         </div>
 
+        <!-- library: the librarian role -->
+        <div v-if="lib && holderLine" class="card" data-testid="project-library" :data-on="lib.on">
+          <div class="card-head flex-wrap"><h3>Library</h3><span class="desc max-sm:order-last max-sm:basis-full">What {{ s.name }} knows, kept by its librarian</span>
+            <span v-if="!lib.canChange" class="pill ml-auto" data-testid="library-lead-only">Only a lead can change this</span></div>
+          <div class="row setrow">
+            <span class="sl">Library</span>
+            <span class="flex items-center gap-2">
+              <span v-if="savedLib" class="text-[12.5px] text-running-text" data-testid="library-saved">Saved.</span>
+              <Switch :model-value="lib.on" :disabled="!lib.canChange || !canTurnOn(lib)" :aria-label="`${s.name}'s library`" data-testid="library-switch"
+                :title="!lib.canChange ? 'Only a lead can change this' : !canTurnOn(lib) ? 'Give the librarian role to a team agent first' : undefined"
+                @update:model-value="changeLibrary({ on: $event === true })" />
+              <span class="w-6">{{ lib.on ? 'On' : 'Off' }}</span>
+            </span>
+          </div>
+          <div class="row setrow" data-testid="librarian-row" :data-state="holderLine.state">
+            <span class="sl">Librarian</span>
+            <span class="flex min-w-0 flex-wrap items-center justify-end gap-2">
+              <span :class="holderLine.state === 'vacant' || holderLine.state === 'needs-setup' ? 'text-idle-text' : ''" data-testid="librarian-holder">{{ holderLine.text }}</span>
+              <template v-if="lib.canChange && otherLibrarians(lib).length">
+                <Select v-if="givingRole" @update:model-value="v => changeLibrary({ holderId: Number(v) })">
+                  <SelectTrigger class="h-8 w-auto gap-1 text-[13px]" aria-label="Give the librarian role to" data-testid="librarian-pick"><SelectValue placeholder="Pick a team agent…" /></SelectTrigger>
+                  <SelectContent><SelectItem v-for="a in otherLibrarians(lib)" :key="a.id" :value="String(a.id)" :data-agent="a.handle">@{{ a.handle }}<template v-if="a.builtIn"> (built in)</template></SelectItem></SelectContent>
+                </Select>
+                <Button v-else size="sm" variant="outline" data-testid="give-librarian-role" @click="givingRole = true">{{ lib.holder ? 'Give the role to another team agent' : 'Give librarian role' }}</Button>
+              </template>
+            </span>
+          </div>
+          <div class="row setrow">
+            <span class="sl">Answers for the librarian</span>
+            <span data-testid="librarian-answers">{{ answersFor(s.name, lib.leads) }}</span>
+          </div>
+          <div class="row text-[12.5px] text-muted" data-testid="library-foot">
+            <template v-if="lib.on && lib.holder">Anyone in {{ s.name }} can mention @{{ lib.holder.handle }} in its channels.</template>
+            <template v-else-if="lib.canChange && holderLine.state === 'needs-setup' && !otherLibrarians(lib).length">Or enable a team agent in {{ s.name }} under Agents, and give it the role.</template>
+            <template v-else>Off: the librarian keeps nothing for {{ s.name }} yet.</template>
+            <template v-if="lib.changedBy && lib.changedAt"> Last changed by {{ lib.changedBy }}, <RelativeTime :at="lib.changedAt" />.</template>
+          </div>
+        </div>
+
         <!-- people -->
         <div class="card" data-testid="project-people">
           <div class="card-head"><h3>People</h3><span class="desc">{{ s.people.length }}</span>
@@ -468,6 +521,8 @@ async function removeFolder(w: Settings['folders'][number]) {
 .pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500; color: var(--muted); background: color-mix(in srgb, var(--text) 6%, transparent); white-space: nowrap; }
 .pill.acc { color: var(--accent-text); background: var(--accent-dim); }
 .pill.warn { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 14%, transparent); }
+.setrow { display: flex; justify-content: space-between; align-items: center; gap: 6px 12px; flex-wrap: wrap; font-size: 13.5px; }
+.setrow .sl { color: var(--muted); }
 table th { padding: 8px 14px; font-weight: 500; border-bottom: 1px solid var(--border); }
 table td { padding: 8px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 table tr:last-child td { border-bottom: 0; }

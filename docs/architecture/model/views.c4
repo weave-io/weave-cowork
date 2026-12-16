@@ -5,7 +5,7 @@ views {
     title 'CoWork: the context map'
     description 'The nine bounded contexts and what passes between them. The web app talks to every context: drill into it, or open Contracts. Drill into any context.'
     include person, harness, cowork.web, cowork.tools
-    include cowork.identity, cowork.conversation, cowork.agents, cowork.projects, cowork.sandboxing, cowork.runners, cowork.artifacts, cowork.voice, cowork.connections, cowork.hosting
+    include cowork.identity, cowork.conversation, cowork.agents, cowork.projects, cowork.sandboxing, cowork.runners, cowork.artifacts, cowork.voice, cowork.connections, cowork.hosting, cowork.library
     include signInProvider, modelProvider, mediaServer, repoHost
     exclude * -> * where kind is crossing
     exclude cowork.web -> *
@@ -17,7 +17,7 @@ views {
     title 'Contracts'
     description 'Only the agreed contracts: routes, hub methods, protocol records. Each side can change freely as long as its contract holds.'
     include cowork.web, harness, cowork.tools, cowork.identity, cowork.conversation, cowork.agents, cowork.projects,
-      cowork.sandboxing, cowork.runners, cowork.artifacts, cowork.voice, cowork.connections, signInProvider, mediaServer, repoHost, outsideTools
+      cowork.sandboxing, cowork.runners, cowork.artifacts, cowork.voice, cowork.connections, cowork.library, signInProvider, mediaServer, repoHost, outsideTools
     exclude * -> * where kind is not contract
   }
 
@@ -161,6 +161,13 @@ views {
   view egress of cowork.sandboxing.egress {
     title 'Egress proxy'
     include *
+  }
+
+  // Library
+  view library of cowork.library {
+    title 'Library'
+    description 'What a project knows, filed once. Built so far: the librarian role, held by the built-in librarian unless a lead gives it to another team agent; cards, topics and filing rounds are the planned change library.'
+    include *, cowork.agents.builtInLibrarian, cowork.web.projectScreens
   }
 
   // Runners

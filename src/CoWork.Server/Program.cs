@@ -53,6 +53,7 @@ builder.Services.AddSingleton<IInlineProjection, FileProjection>();
 builder.Services.AddSingleton<IInlineProjection, CustomEmojiProjection>();
 builder.Services.AddSingleton<IInlineProjection, MemoryProjection>();        // Agents' memory: layers, days of use (from TaskAccepted), what harness sessions started with
 builder.Services.AddSingleton<IInlineProjection, AutomationProjection>();     // Automations: automations, their to-do and run states
+builder.Services.AddSingleton<IInlineProjection, LibraryProjection>();        // Library: project libraries and who holds the librarian role
 builder.Services.AddSingleton<IEventStore, SqliteEventStore>();
 builder.Services.AddSingleton<IAsyncProjection, AuditProjection>();          // async projections: after the commit, from a checkpoint, rebuildable from zero
 builder.Services.AddSingleton<IAsyncProjection, UnreadProjection>();
@@ -281,6 +282,10 @@ if (migrated.Any(m => m.EndsWith("053_canvas_history.sql")))
     db.Open().Using(c => c.Execute("DELETE FROM canvas_history WHERE canvas_id NOT IN (SELECT id FROM canvases)"));
 }
 
+// a server that had team agents and projects before the Library: its view of them is read from the log once
+if (migrated.Any(m => m.EndsWith("058_library.sql")))
+    app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<LibraryProjection>().Single(), "libraries", "library_team_agents", "library_enabled");
+
 // Start server (Hosting): the server says when it starts on a version it hasn't run before
 Hosting.StartServer(app.Services.GetRequiredService<IEventStore>(), app.Services.GetRequiredService<CoWork.Contracts.BuildVersion>());
 
@@ -363,6 +368,7 @@ HostingApi.Map(app);
 ServicesApi.Map(app);
 AutomationsApi.Map(app);
 MemoryApi.Map(app);
+LibraryApi.Map(app);
 Api.Map(app);
 app.MapFallback(async ctx =>
 {

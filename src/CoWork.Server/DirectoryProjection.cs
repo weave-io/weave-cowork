@@ -88,12 +88,13 @@ public sealed class DirectoryProjection : IInlineProjection
             case "AgentCreated":
                 x.Execute("INSERT INTO members(id, kind, handle, display_name, created_at) VALUES (@id,'agent',@h,@n,@at)",
                     new { id = e.Long("agentId"), h = e.Str("handle"), n = e.Str("displayName"), at = e.OccurredAt });
-                x.Execute(@"INSERT INTO agents(member_id, owner_id, about, instructions, harness_command, workspace, record_tool_output, placement, image, model, harness_profile)
-                            VALUES (@id,@owner,@about,@ins,@cmd,@ws,@rec,@placement,@image,@model,@profile)",
+                x.Execute(@"INSERT INTO agents(member_id, owner_id, about, instructions, harness_command, workspace, record_tool_output, placement, image, model, harness_profile, built_in)
+                            VALUES (@id,@owner,@about,@ins,@cmd,@ws,@rec,@placement,@image,@model,@profile,@builtIn)",
                     new { id = e.Long("agentId"), owner = e.Long("ownerId"), about = e.Str("about") ?? "", ins = e.Str("instructions") ?? "", cmd = e.Data.GetProperty("harnessCommand").GetRawText(),
                           ws = e.Str("workspace") ?? "", rec = e.Bool("recordToolOutput") ? 1 : 0, placement = e.Str("placement") ?? "runner", image = e.Str("image"), model = e.Str("model"),
                           // a team agent from before profiles: the one its image says (stored names stay)
-                          profile = e.Str("placement") == "pool" ? HarnessProfiles.Of(e.Str("harnessProfile"), e.Str("image")).Id : null });
+                          profile = e.Str("placement") == "pool" ? HarnessProfiles.Of(e.Str("harnessProfile"), e.Str("image")).Id : null,
+                          builtIn = e.Str("builtIn") });         // one CoWork knows how to make: "librarian"
                 break;
             case "AgentEdited":
             {

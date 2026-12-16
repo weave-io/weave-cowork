@@ -18,6 +18,9 @@ model {
           description 'RemoveAgent(): turns end, sandboxes stop, the runner is cut off'
         }
       }
+      builtInLibrarian = part 'Built-in librarian' {
+        description 'a team agent CoWork knows how to make (Agents/BuiltInLibrarian.cs): an admin sets it up from Settings › Agents with the usual form, prefilled with handle librarian, name Librarian and CoWork’s instructions (Agents/librarian-instructions.md, editable); they pick its harness and model. AgentCreated says builtIn: "librarian", one at a time; edited and removed like any team agent. GET /api/agents/built-in (admins). It does nothing until a lead turns a project’s library on'
+      }
       boundary = part "Agent's boundary" {
         description 'what an agent sees, reaches and spends in a project, in sentences, for people (Boundary.cs)'
         personalBoundary = part 'Personal agent' {
@@ -113,6 +116,9 @@ model {
   cowork.web.settingsScreens -[contract]-> cowork.agents.agentList 'adds, changes, removes agents' {
     technology 'HTTP /api/agents, /api/agents/{id}'
     description 'AgentCreated, AgentEdited, AgentRemoved.'
+  }
+  cowork.web.settingsScreens -[contract]-> cowork.agents.builtInLibrarian 'sets up the built-in librarian' {
+    technology 'HTTP GET /api/agents/built-in, POST /api/agents (builtIn: librarian)'
   }
   cowork.web.settingsScreens -[contract]-> cowork.agents.activity 'what an agent did' {
     technology 'HTTP GET /api/agents/{id}/activity'

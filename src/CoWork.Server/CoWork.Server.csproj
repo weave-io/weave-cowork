@@ -14,6 +14,7 @@
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.*" />
     <EmbeddedResource Include="Migrations\*.sql" />
     <EmbeddedResource Include="Identity\service-presets.json" LogicalName="CoWork.Server.service-presets.json" />
+    <EmbeddedResource Include="Agents\librarian-instructions.md" LogicalName="CoWork.Server.librarian-instructions.md" />
     <!-- brief 13: the font kit and the scheme script every shown page gets (PageKit.cs); the fonts' licences sit beside them -->
     <EmbeddedResource Include="PageKit\fonts\*.woff2;PageKit\fonts\fonts.css" LogicalName="CoWork.Server.PageKit.fonts.%(Filename)%(Extension)" />
     <EmbeddedResource Include="PageKit\scheme.js" LogicalName="CoWork.Server.PageKit.scheme.js" />
