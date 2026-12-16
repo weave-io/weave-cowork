@@ -71,7 +71,7 @@ Each is one logical piece, in its own Fleet session, with its tests, CI green, a
    (`ThreadReadByAgent`); the wrap adds `new-replies`; the Thread tab shows "3 new" while you're in the side
    conversation. *Demo: three replies later, researcher is told 3 are new and reads only those.* After slice 3.
    **Built 16 December 2026:** `ThreadReadByAgent {agentId, threadId, upTo, posts, first}` in the side conversation's stream, only when a
-   read goes further; `side_reads` (migration 059); `cowork_read_channel({ threadId, after })` reads only the posts after one; every later
+   read goes further; `side_reads` (migration 060); `cowork_read_channel({ threadId, after })` reads only the posts after one; every later
    message in a side conversation carries `about-thread` and, once the agent has read, `new-replies` (0 too) with the `after` call to make.
    `GET /api/threads/{id}/side-conversations` adds `newReplies` and `reads`, for the Thread tab's count and a line in the side conversation
    each time it read (the first read's line too, as the prototype's step 4 shows it). Live check `tests/live/side-conversations-new.mjs`.
