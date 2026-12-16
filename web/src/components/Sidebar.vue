@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Check, Bell, Smile, Search, Settings, Settings2, FolderPlus, Folder, Copy, Bookmark, Zap, Brain } from 'lucide-vue-next'
+import { ChevronDown, Lock, Volume2, Plus, Mic, MicOff, LogOut, Palette, UserPlus, Bot, Check, Bell, Smile, Search, Settings, Settings2, FolderPlus, Folder, Copy, Bookmark, Zap, Brain, BookOpen } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { searchShortcut } from '../search'
 import { versionForReport, versionLabel } from '../version'
@@ -42,6 +42,10 @@ const route = useRoute(), router = useRouter()
 const automationsIn = (projectId: number) => store.automations.filter(a => a.projectId === projectId).length
 const automationsOpen = (projectId: number) => route.path.startsWith(`/p/${projectId}/automations`)
 function openAutomations(projectId: number) { navOpen.value = false; if (route.path !== `/p/${projectId}/automations`) router.push(`/p/${projectId}/automations`) }
+// Library (Library, slice 3): each project whose library is on, open while its catalogue is showing
+const libraryOn = (projectId: number) => store.libraries.includes(projectId)
+const libraryOpen = (projectId: number) => route.path === `/p/${projectId}/library`
+function openLibrary(projectId: number) { navOpen.value = false; if (!libraryOpen(projectId)) router.push(`/p/${projectId}/library`) }
 const searching = computed(() => route.path === '/search')
 const activity = computed(() => route.path === '/activity')
 function openActivity() { navOpen.value = false; if (!activity.value) router.push('/activity') }
@@ -121,6 +125,9 @@ watch(() => store.viewsVersion, () => { void loadLatestSides() }, { immediate: t
         <button type="button" class="chan" :class="{ active: automationsOpen(g.project.id) }" :aria-current="automationsOpen(g.project.id) ? 'page' : undefined" data-testid="project-automations" @click="openAutomations(g.project.id)">
           <Zap :size="14" class="shrink-0" aria-hidden="true" /><span class="truncate">Automations</span>
           <span class="ml-auto text-[12px] text-muted" data-testid="project-automations-count">{{ automationsIn(g.project.id) }}</span>
+        </button>
+        <button v-if="libraryOn(g.project.id)" type="button" class="chan" :class="{ active: libraryOpen(g.project.id) }" :aria-current="libraryOpen(g.project.id) ? 'page' : undefined" data-testid="sidebar-library" :data-project-id="g.project.id" @click="openLibrary(g.project.id)">
+          <BookOpen :size="14" class="shrink-0" aria-hidden="true" /><span class="truncate">Library</span>
         </button>
         <template v-for="c in g.channels" :key="c.id">
           <ChannelEntry v-if="c.kind !== 'voice'" :channel="c" :active="c.id === channelId" :active-thread="c.id === channelId ? threadId ?? null : null" @go="emit('go', $event)" />

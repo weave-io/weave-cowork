@@ -319,6 +319,13 @@ right) opens All threads on its Archived filter. An archived thread's pill is `.
 
 The agent, counts and the state's words go in the tooltip and the `aria-label`.
 
+Under a project's label, before its channels: **Automations** (a `Zap`, its count on the right) and, when the project's
+library is on, **Library** (a `BookOpen`). The Library screen (`views/LibraryView.vue`) is the prototype's catalogue: a
+210px topic list (each row `--muted`, the open one `text/8`, its card count on the right; a tab strip on a phone) beside
+the topic's cards, each a 20px "T" square (18% `--complete`, `--complete-text`), the source thread as a link, an
+`unconfirmed` `.status-pill.waiting`, a 12px `--muted` line, its facts as 6px `--accent` dots, and its other topics as
+`--accent-dim` pills.
+
 ### Settings
 
 Settings is one page beside the rail (`/settings/<section>`, [`settings.ts`](../web/src/settings.ts)): its own list takes the

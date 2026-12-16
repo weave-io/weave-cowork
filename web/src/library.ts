@@ -1,6 +1,9 @@
 // Library (docs/build/library.md, slice 2; the prototype mockups/cowork/library-catalogue.html, "The librarian's job", option "A role"): a
 // project's library, which a lead turns on, and the librarian role in it, held by the built-in librarian unless a lead gives it to another team
-// agent enabled in the project. What GET /api/projects/{id}/library answers, and what Project settings › Library says about it.
+// agent enabled in the project. What GET /api/projects/{id}/library answers, and what Project settings › Library says about it. Slice 3: the
+// catalogue, as the Library screen reads it.
+
+import { get } from './api'
 
 export interface LibraryAgent { id: number; handle: string; displayName: string; builtIn: boolean }
 
@@ -42,4 +45,67 @@ export const canTurnOn = (l: ProjectLibrary): boolean => l.on || !!l.holder || !
 export function answersFor(project: string, leads: string[]): string {
   const names = leads.length < 2 ? leads.join('') : `${leads.slice(0, -1).join(', ')} and ${leads[leads.length - 1]}`
   return names ? `${project}'s leads: ${names}` : `${project}'s leads`
+}
+
+// ---- the catalogue (docs/build/library.md, slice 3; the prototype's "The catalogue"): a project's topics, and a topic's cards ----
+
+export interface CatalogueTopic { name: string; cards: number }
+export interface CatalogueFact { id: string; text: string; holdsFrom: string | null; posts: number[] }
+export interface CatalogueCard {
+  id: string
+  /** what it was written from: a thread, in a channel, by its title */
+  source: { kind: 'thread'; threadId: number; channelId: number; channelName: string | null; title: string }
+  topics: string[]
+  facts: CatalogueFact[]
+  /** the agent that drafted it as it resolved its thread */
+  draftedBy: { id: number; handle: string; displayName: string } | null
+  draftedAt: number
+  /** the librarian confirms a draft (slice 4); until then it is unconfirmed */
+  confirmed: boolean
+}
+
+export const loadTopics = (projectId: number) => get<{ on: boolean; topics: CatalogueTopic[] }>(`/projects/${projectId}/library/topics`)
+export const loadCards = (projectId: number, topic: string | null) =>
+  get<{ topic: string | null; cards: CatalogueCard[] }>(`/projects/${projectId}/library/cards${topic ? `?topic=${encodeURIComponent(topic)}` : ''}`)
+
+/** Where a project's library opens, on a topic or its first. */
+export const libraryPath = (projectId: number, topic?: string | null) => `/p/${projectId}/library${topic ? `?topic=${encodeURIComponent(topic)}` : ''}`
+
+/** /p/:id/library: the project's id; null for any other address. */
+export function parseLibraryPath(path: string): number | null {
+  const m = /^\/p\/(\d+)\/library\/?$/.exec(path)
+  return m ? Number(m[1]) : null
+}
+
+/** The topic to show: the one asked for if the project has it (compared without case, as the catalogue compares topics), else the first. */
+export function pickTopic(topics: CatalogueTopic[], asked: string | null | undefined): string | null {
+  const want = asked?.trim().toLowerCase()
+  return topics.find(t => t.name.toLowerCase() === want)?.name ?? topics[0]?.name ?? null
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** Under a topic's name: "3 cards from 2 channels". */
+export function topicLine(cards: CatalogueCard[]): string {
+  const channels = new Set(cards.map(c => c.source.channelId)).size
+  return `${plural(cards.length, 'card')} from ${plural(channels, 'channel')}`
+}
+
+/** "14 Dec", or "14 Dec 2025" when it isn't this year. */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']        // not the locale's: en-GB says "Sept"
+export function day(at: Date, now: Date = new Date()): string {
+  const d = at.getDate(), m = MONTHS[at.getMonth()]
+  return at.getFullYear() === now.getFullYear() ? `${d} ${m}` : `${d} ${m} ${at.getFullYear()}`
+}
+
+/** A fact's date (yyyy-mm-dd), as "from 1 Oct": the day it holds from. */
+export function holdsFrom(f: CatalogueFact, now: Date = new Date()): string | null {
+  const m = f.holdsFrom ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(f.holdsFrom) : null
+  return m ? `from ${day(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])), now)}` : null
+}
+
+/** Under a card's title: "#pricing · resolved 9 Dec · 1 fact · drafted by fixer as it resolved". */
+export function cardLine(c: CatalogueCard, now: Date = new Date()): string {
+  const by = c.draftedBy ? `drafted by ${c.draftedBy.displayName} as it resolved` : 'drafted as its thread resolved'
+  return [c.source.channelName ? `#${c.source.channelName}` : null, `resolved ${day(new Date(c.draftedAt), now)}`, plural(c.facts.length, 'fact'), by].filter(Boolean).join(' · ')
 }

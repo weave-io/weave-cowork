@@ -108,8 +108,10 @@ public sealed class Mcp
     public const string Instructions =
         "CoWork's tools for this thread: cowork_read_channel({ channel?, limit?, threadId?, around? }) reads a channel or a thread you take part in " +
         "(with threadId, around: [postId, …] reads only those posts and the one before and after each, so you read just what you quote); " +
-        "cowork_search({ query, limit? }) searches what you may see: outcomes, documents and artifacts, threads and messages; cowork_resolve_thread({ summary, title? }) resolves this thread with an outcome when " +
-        "the work is done; cowork_remember({ text, how, kind?, replaces? }) keeps a lesson for the project so every agent in it starts its next threads knowing it (what to do, not only what went wrong; never a secret), and cowork_forget({ id }) drops one that's wrong; cowork_remind({ when, what }) sets a reminder for whoever gave you this work, for something that can't be done now; cowork_show({ path, title?, open? }) shows people a report, document, image or table you made. cowork_show takes the path of " +
+        "cowork_search({ query, limit? }) searches what you may see: outcomes, documents and artifacts, threads and messages; cowork_catalogue_search({ query?, topic? }) searches what " +
+        "projects' libraries filed (cards: topics and dated facts, each from a finished thread), so look there first for what was decided before; " +
+        "cowork_resolve_thread({ summary, title?, card? }) resolves this thread with an outcome when the work is done, and when the project's library is on, " +
+        "card: { topics, facts: [{ text, holdsFrom?, posts? }] } files what it decided or found for others to find; cowork_remember({ text, how, kind?, replaces? }) keeps a lesson for the project so every agent in it starts its next threads knowing it (what to do, not only what went wrong; never a secret), and cowork_forget({ id }) drops one that's wrong; cowork_remind({ when, what }) sets a reminder for whoever gave you this work, for something that can't be done now; cowork_show({ path, title?, open? }) shows people a report, document, image or table you made. cowork_show takes the path of " +
         "a file, never its content: write the file inside your workspace (your working directory) first, for example reports/<name>/index.html, then " +
         "call cowork_show with that path. A file outside the workspace, like one in /tmp, can't be shown. Before you write a page to show, read CoWork's " +
         "design guide: the cowork-design skill if you have it, otherwise cowork_design_guide({}). Pages can't load anything from the internet; fonts come " +
@@ -137,8 +139,11 @@ public sealed class Mcp
                     ["description"] = "With threadId: read only these posts (ids from cowork_search) and the post before and after each, oldest first." } }),
         Tool("cowork_search", "Search the conversations you may see: outcomes of resolved threads first, then documents (by their latest named version) and artifacts (by title and path), then threads and messages. Words, \"a phrase\", in:#channel, from:@someone.",
             new JsonObject { ["query"] = Prop("string", "What to look for."), ["limit"] = Prop("integer", "At most this many of each kind (default 8).") }, "query"),
-        Tool("cowork_resolve_thread", "Mark this thread done, with an outcome people see on the post, in the thread and in search: a short title and a summary of what was found or done. Use it when the work is finished.",
-            new JsonObject { ["summary"] = Prop("string", "What was found or done, in a few sentences or bullet lines."), ["title"] = Prop("string", "A short title for the outcome (default: the summary's first line).") }, "summary"),
+        Tool("cowork_resolve_thread", "Mark this thread done, with an outcome people see on the post, in the thread and in search: a short title and a summary of what was found or done. Use it when the work is finished. " +
+            "When the project's library is on, give a card too: its topics and facts go into the library, where people and agents find them later (the answer says whether it was filed).",
+            new JsonObject { ["summary"] = Prop("string", "What was found or done, in a few sentences or bullet lines."), ["title"] = Prop("string", "A short title for the outcome (default: the summary's first line)."),
+                ["card"] = CatalogueTools.CardProperty() }, "summary"),
+        CatalogueTools.SearchDefinition(),
         Artifacts.ToolDefinition(),
         Tool("cowork_design_guide", "How to design a page you show with cowork_show so it looks chosen for its subject: how much design it needs, palette, type from " +
             "CoWork's font kit, layout, light and dark themes, phone width and copy. Read it before you write a page's HTML or CSS.", new JsonObject()),
@@ -172,6 +177,7 @@ public sealed class Mcp
             {
                 case "cowork_read_channel": r = Read(who, args); break;
                 case "cowork_search": await _views.CatchUpAsync(); r = SearchFor(who, args); break;
+                case CatalogueTools.SearchTool: await _views.CatchUpAsync(); r = CatalogueTools.Search(_db, who, args); break;
                 case "cowork_resolve_thread" or "cowork_show" or RemindTool.Name or DraftTool.Name or Forums.ToolName or CanvasTools.OpenTool or CanvasTools.WriteTool or CanvasTools.ActTool or DocumentTools.EditTool or DocumentTools.SuggestTool or MemoryTools.RememberTool or MemoryTools.ForgetTool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
                 case "cowork_resolve_thread": r = Resolve(who, args); break;
                 case RemindTool.Name: r = RemindTool.Remind(_db, _store, who, args); break;
@@ -387,13 +393,31 @@ public sealed class Mcp
         if (string.IsNullOrEmpty(title)) title = summary.Split('\n', StringSplitOptions.RemoveEmptyEntries)[0].TrimStart('-', '*', ' ');
         if (title.Length > 120) title = title[..120].TrimEnd() + "…";
         long postId = 0;
-        _store.Append(ctx =>
+        (string? Turn, long? Behalf) turn = default;
+        var stored = _store.Append(ctx =>
         {
-            var turn = ctx.Query<(string? Turn, long? Behalf)>("SELECT turn, behalf FROM open_turns WHERE thread_id=@t AND agent_id=@a", new { t = who.ThreadId, a = who.AgentId }).FirstOrDefault();
+            turn = ctx.Query<(string? Turn, long? Behalf)>("SELECT turn, behalf FROM open_turns WHERE thread_id=@t AND agent_id=@a", new { t = who.ThreadId, a = who.AgentId }).FirstOrDefault();
             var (resolved, id) = Outcomes.Resolved(ctx, who.ThreadId, who.AgentId, title, summary, who.AgentId, turn.Behalf, turn.Turn);
             postId = id;
             return new[] { resolved };
         });
-        return ($"Thread {who.ThreadId} is done: \"{title}\". The outcome shows on the post, in the thread and in search.", false, new { postId, title });
+        var done = $"Thread {who.ThreadId} is done: \"{title}\". The outcome shows on the post, in the thread and in search.";
+        if (CardDraft.From(args["card"]) is not { } card) return (done, false, new { postId, title });
+
+        // Draft card: Library's command, decided on its own after the outcome, so a refused draft never stops the thread resolving
+        CardDecision? drafted = null;
+        try
+        {
+            _store.Append(d =>
+            {
+                drafted = Cards.Decide(d, new DraftCard(who.ThreadId, who.AgentId, card, turn.Behalf, turn.Turn, stored.FirstOrDefault()?.Position));
+                return drafted.Events;
+            });
+        }
+        catch (Exception e) { _log.LogWarning(e, "couldn't draft a card for thread {ThreadId}", who.ThreadId); }
+        if (drafted is not { CardId: { } cardId })
+            return ($"{done} No card was filed: {drafted?.Refused ?? "the library couldn't take it just now."}", false, new { postId, title, card = (string?)null, refused = drafted?.Refused });
+        var notes = drafted.Notes.Count == 0 ? "" : " " + string.Join(" ", drafted.Notes);
+        return ($"{done} Its card {cardId} is in {drafted.Project}'s library, unconfirmed until the librarian confirms it.{notes}", false, new { postId, title, card = cardId });
     }
 }

@@ -4,8 +4,11 @@
 // docs/architecture/event-model/library.html. Event names below are proposed.
 // Built and applied: slice 2 (the Library context, the librarian role, the built-in librarian; 16 December 2026): cowork.library with its parts
 // Librarian role, Project libraries and Library API, cowork.agents.builtInLibrarian, Project settings › Library (cowork.web.projectScreens)
-// and their relations are in contexts/library.c4 and contexts/agents.c4. What's left: cards, topics, the filing queue and rounds, withdrawing,
-// the catalogue, topic facts, vectors, the tools, the Library screens, and the Library API's routes for topics, cards and corrections.
+// and their relations are in contexts/library.c4 and contexts/agents.c4. Built and applied: slice 3 (cards from agents' own threads; 16 December
+// 2026): Cards with Draft card (CardDrafted, FactRecorded), the Catalogue, cowork_catalogue_search, the resolve → Draft card relation, the Library
+// screen's topics and cards (cowork.web.libraryScreens) and the Library API's GET …/library/topics and …/library/cards, in contexts/library.c4 and
+// cowork.c4. What's left: File, Confirm, Correct and Withdraw card, topics, the filing queue and rounds, withdrawing, topic facts (and
+// cowork_topic_facts), vectors, the role holder's tools, and the Library screen's topic facts and Correct.
 
 diff library 'Library: the librarian and the catalogue' {
   description '''
@@ -26,10 +29,8 @@ diff library 'Library: the librarian and the catalogue' {
   add {
     // built and applied: the context, the librarian role, Project libraries and the Library API (contexts/library.c4)
     extend cowork.library {
-      cards = part 'Cards' {
-        #proposed #command
-        description 'Draft card (the agent resolving its own thread), File card and Confirm card (the role holder only), Correct card (a person who sees every source), Withdraw card (the withdraw automation). A card names its source, its topics, its facts (each dated, and what it replaces) and the posts it came from. CardDrafted, CardFiled, CardConfirmed, CardCorrected, CardWithdrawn, FactRecorded, FactReplaced'
-      }
+      // built and applied (slice 3): Cards with Draft card, the Catalogue (contexts/library.c4). What's left of Cards: File, Confirm, Correct and
+      // Withdraw card (CardFiled, CardConfirmed, CardCorrected, CardWithdrawn, FactReplaced), below as relations to cowork.library.cards
       topics = part 'Topics' {
         #proposed #command
         description 'Add, Rename, Merge, Split topic; Flag fact (nobody has confirmed it in six months). The role holder only; leads see each change. TopicAdded, TopicRenamed, TopicsMerged, TopicSplit, FactFlagged'
@@ -46,10 +47,6 @@ diff library 'Library: the librarian and the catalogue' {
         #proposed #automation
         description 'whenever a card’s source goes away (MessageRedacted, MessageDeleted, ChannelDeleted, an artifact redacted): Withdraw card at once, which puts the source back in the queue without what was removed. Runs with the library on or off'
       }
-      catalogue = part 'Catalogue' {
-        #proposed #projection
-        description 'async projection: cards and facts (catalogue_cards, catalogue_facts), full-text (FTS5, topics weighted), and each card’s sources, so a card shows only to someone who sees every one (Access.SeesChannel). Rebuilt from library-{project}'
-      }
       topicFacts = part 'Topic facts' {
         #proposed #projection
         description 'per topic: the facts in force, newest first, and what each replaced; what the Library screen and cowork_topic_facts read'
@@ -61,9 +58,9 @@ diff library 'Library: the librarian and the catalogue' {
     }
 
     extend cowork.tools {
-      catalogueSearch = part 'cowork_catalogue_search, cowork_topic_facts' {
+      topicFactsTool = part 'cowork_topic_facts' {
         #proposed
-        description 'any agent: search the catalogue and read a topic’s facts, only cards whose sources the caller may see (reading as the person it answers, where that is built)'
+        description 'any agent: a topic’s facts in force and what each replaced, only from cards whose sources the caller may see (reading as the person it answers, where that is built)'
       }
       libraryTools = part 'cowork_file_card, cowork_confirm_card, cowork_topics' {
         #proposed
@@ -71,32 +68,20 @@ diff library 'Library: the librarian and the catalogue' {
       }
     }
 
-    extend cowork.web {
-      libraryScreens = part 'Library screens' {
-        #proposed
-        description 'Library in the sidebar: a project’s topics, a topic’s facts and cards, Correct (Project settings › Library is built, in cowork.web.projectScreens)'
-      }
-    }
 
-    cowork.tools.resolve -> cowork.library.cards 'Draft card, with the outcome' {
-      #proposed
-    }
     cowork.tools.libraryTools -> cowork.library.cards 'File card, Confirm card' {
       #proposed
     }
     cowork.tools.libraryTools -> cowork.library.topics 'Add, Merge topic' {
       #proposed
     }
-    cowork.tools.catalogueSearch -> cowork.library.catalogue 'search' {
-      #proposed
-    }
-    cowork.tools.catalogueSearch -> cowork.library.topicFacts 'a topic’s facts' {
+    cowork.tools.topicFactsTool -> cowork.library.topicFacts 'a topic’s facts' {
       #proposed
     }
     cowork.library.cards -> cowork.library.role 'is the caller the role holder?' {
       #proposed
     }
-    cowork.library.cards -> cowork.events 'CardDrafted, CardFiled, CardConfirmed, CardWithdrawn, FactRecorded, FactReplaced' {
+    cowork.library.cards -> cowork.events 'CardFiled, CardConfirmed, CardWithdrawn, FactReplaced' {
       #proposed
     }
     cowork.library.topics -> cowork.events 'TopicAdded, TopicsMerged, FactFlagged' {
@@ -114,16 +99,13 @@ diff library 'Library: the librarian and the catalogue' {
     cowork.library.withdraw -> cowork.library.cards 'Withdraw card' {
       #proposed
     }
-    cowork.events.asyncProjections -> cowork.library.catalogue 'library-{project}, after commit' {
-      #proposed
-    }
     cowork.events.asyncProjections -> cowork.library.topicFacts 'library-{project}, after commit' {
       #proposed
     }
     cowork.library.catalogue -> cowork.library.vectors 'cards and document versions' {
       #proposed
     }
-    cowork.web.libraryScreens -[contract]-> cowork.library.libraryApi 'reads topics and cards, corrects a card' {
+    cowork.web.libraryScreens -[contract]-> cowork.library.libraryApi 'a topic’s facts, corrects a card' {
       #proposed
       technology 'HTTP GET /api/projects/{id}/library/topics/{topic}, …/library/cards/{id}, POST …/cards/{id}/corrections'
     }
@@ -176,8 +158,8 @@ diff library 'Library: the librarian and the catalogue' {
       cowork.agents.tasks.giveWork -> cowork.events 'TaskAccepted'
       harness -> cowork.tools.catalogueSearch 'cowork_catalogue_search: pricing packaging'
       cowork.tools.catalogueSearch -> cowork.library.catalogue 'cards Sam may see'
-      harness -> cowork.tools.catalogueSearch 'cowork_topic_facts: Pricing and packaging'
-      cowork.tools.catalogueSearch -> cowork.library.topicFacts 'in force, and what they replaced'
+      harness -> cowork.tools.topicFactsTool 'cowork_topic_facts: Pricing and packaging'
+      cowork.tools.topicFactsTool -> cowork.library.topicFacts 'in force, and what they replaced'
       harness -> cowork.tools.readChannel 'cowork_read_channel: the two posts it quotes'
       harness -> cowork.conversation.posts 'the answer, with its sources'
     }
@@ -200,6 +182,6 @@ views {
   view libraryParts of cowork.library {
     title 'Library: the parts (proposed)'
     description 'The context the library proposal adds, and what it reaches. Pick the diff and To-be to see it.'
-    include *, cowork.tools.resolve, cowork.tools.catalogueSearch, cowork.tools.libraryTools, cowork.web.libraryScreens, cowork.agents.tasks.giveWork, cowork.agents.builtInLibrarian, cowork.events
+    include *, cowork.tools.resolve, cowork.tools.catalogueSearch, cowork.tools.topicFactsTool, cowork.tools.libraryTools, cowork.web.libraryScreens, cowork.agents.tasks.giveWork, cowork.agents.builtInLibrarian, cowork.events
   }
 }

@@ -62,6 +62,7 @@ builder.Services.AddSingleton<IAsyncProjection, ActivityProjection>();
 builder.Services.AddSingleton<IAsyncProjection, SearchProjection>();
 builder.Services.AddSingleton<IAsyncProjection, RefusalProjection>();
 builder.Services.AddSingleton<IAsyncProjection, CanvasReadProjection>();
+builder.Services.AddSingleton<IAsyncProjection, CatalogueProjection>();     // Library: the catalogue of cards, rebuildable from library-{project}
 builder.Services.AddSingleton<ProjectionRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ProjectionRunner>());
 builder.Services.AddSingleton<LiveQueue>();

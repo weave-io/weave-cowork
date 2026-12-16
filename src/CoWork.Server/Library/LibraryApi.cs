@@ -25,6 +25,21 @@ public static class LibraryApi
             if (!Access.CanSeeProject(c, projectId, me)) return Err(404, "No such project.");
             return Results.Ok(Db.Snapshot(c, () => View(c, projectId, me)));
         });
+        // the catalogue, as the Library screen reads it: a project's topics, and a topic's cards, only cards whose every source the reader sees
+        g.MapGet("/topics", (long projectId, HttpContext ctx, Db db) =>
+        {
+            using var c = db.Open();
+            var me = Me(ctx);
+            if (!Access.CanSeeProject(c, projectId, me)) return Err(404, "No such project.");
+            return Results.Ok(Db.Snapshot(c, () => new { on = Libraries.Of(c, projectId)?.IsOn ?? false, topics = Catalogue.Topics(c, projectId, me) }));
+        });
+        g.MapGet("/cards", (long projectId, string? topic, HttpContext ctx, Db db) =>
+        {
+            using var c = db.Open();
+            var me = Me(ctx);
+            if (!Access.CanSeeProject(c, projectId, me)) return Err(404, "No such project.");
+            return Results.Ok(Db.Snapshot(c, () => new { topic, cards = Catalogue.Cards(c, me, projectId: projectId, topic: topic, limit: 200).Select(k => CardDto(c, k)).ToList() }));
+        });
         g.MapPut("", async (long projectId, LibraryBody b, HttpContext ctx, Db db, Realtime rt, IEventStore store) =>
         {
             var me = Me(ctx);
@@ -51,6 +66,19 @@ public static class LibraryApi
             return Results.Ok(View(r, projectId, me));
         });
     }
+
+    /// <summary>A card as the Library screen shows it: its source (a link to the thread), topics, facts, who drafted it and whether it's confirmed.</summary>
+    static object CardDto(SqliteConnection c, CatalogueCard k) => new
+    {
+        id = k.Id, source = new { kind = k.Source.Kind, threadId = k.Source.ThreadId, channelId = k.Source.ChannelId, channelName = k.Source.ChannelName, title = k.Source.Title },
+        topics = k.Topics, facts = k.Facts.Select(f => new { id = f.Id, text = f.Text, holdsFrom = f.HoldsFrom, posts = f.Posts }),
+        draftedBy = Q.Member(c, k.DraftedBy) is { } m ? new { id = m.Id, handle = m.Handle, displayName = m.DisplayName } : null,
+        draftedAt = k.DraftedAt, confirmed = k.Confirmed,
+    };
+
+    /// <summary>For the sidebar's Library rows (bootstrap): the projects <paramref name="me"/> sees whose library is on.</summary>
+    public static List<long> Bootstrap(SqliteConnection c, long me) =>
+        c.Query<long>("SELECT project_id FROM libraries WHERE is_on=1 ORDER BY project_id").Where(p => Access.CanSeeProject(c, p, me)).ToList();
 
     /// <summary>What Project settings › Library shows: on or off, who holds the role (or that it is vacant, and why), who changed it last and
     /// when, who answers for the librarian (the project's leads), and who the role could go to.</summary>

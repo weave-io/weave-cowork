@@ -1,6 +1,6 @@
 # The librarian's catalogue: filing and finding what CoWork knows, cheaply
 
-**Status:** agreed (all of it, 16 Dec 2026); building, slice 2 built (the librarian role, #238) · **Contexts:** Library (new), Agents, Conversation, Artifacts, Runners · **Updated:** 2026-12-16
+**Status:** agreed (all of it, 16 Dec 2026); building, slices 2 and 3 built (the librarian role, #238; cards from agents' own threads, #250) · **Contexts:** Library (new), Agents, Conversation, Artifacts, Runners · **Updated:** 2026-12-16
 
 **In one line:** a built-in team agent, the librarian, answers "what do we know about X, and what's the latest?" from a
 catalogue that the server keeps. The catalogue holds the facts in finished threads and documents, with what each one
