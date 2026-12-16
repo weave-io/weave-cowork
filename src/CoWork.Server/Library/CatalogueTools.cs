@@ -15,7 +15,7 @@ public static class CatalogueTools
     {
         ["name"] = SearchTool,
         ["description"] = "Search what projects' libraries have filed: cards about finished threads, each with its topics and its dated facts, and the thread it came from. " +
-            "Look here first for what was decided or found before; then read the thread with cowork_read_channel (around the posts a fact came from) if you need more. " +
+            "Cards are found by their words and by what they mean, so \"seat price\" finds a card that says \"€12 a seat a month\". Look here first for what was decided or found before; then read the thread with cowork_read_channel (around the posts a fact came from) if you need more. " +
             "Only cards whose sources you may see. Unconfirmed cards are drafts the librarian hasn't confirmed yet; a fact marked possibly out of date " +
             "hasn't been confirmed in six months, so check its thread before relying on it.",
         ["inputSchema"] = new JsonObject
@@ -59,13 +59,16 @@ public static class CatalogueTools
         ["required"] = new JsonArray("topics", "facts"),
     };
 
-    public static (string, bool, object) Search(Db db, Mcp.Caller who, JsonObject args)
+    /// <summary>The cards for the words, by their words and (with the embedding model loaded) by their meaning, slice 7.</summary>
+    public static (string, bool, object) Search(Db db, Vectors vectors, Mcp.Caller who, JsonObject args)
     {
         var query = ((string?)args["query"])?.Trim() ?? "";
         var topic = ((string?)args["topic"])?.Trim();
-        if (SearchQuery.Parse(query).Terms.Count == 0 && string.IsNullOrEmpty(topic)) return ("Say what to look for, or a topic.", true, new { query });
+        var terms = SearchQuery.Parse(query).Terms;
+        if (terms.Count == 0 && string.IsNullOrEmpty(topic)) return ("Say what to look for, or a topic.", true, new { query });
+        var vector = vectors.Query(terms);
         using var c = db.Open();
-        var cards = Catalogue.Cards(c, who.AgentId, FilingTools.Visibility(c, who), topic: topic, query: query, limit: 10);      // in a filing round, its audience only
+        var cards = Catalogue.Cards(c, who.AgentId, FilingTools.Visibility(c, who), topic: topic, query: query, limit: 10, vector: vector);      // in a filing round, its audience only
         var what = string.IsNullOrEmpty(topic) ? $"\"{query}\"" : query.Length == 0 ? $"the topic {topic}" : $"\"{query}\" under {topic}";
         if (cards.Count == 0) return ($"No cards for {what} in what {who.Handle} may see.", false, new { query, topic, found = 0 });
         var sb = new StringBuilder();

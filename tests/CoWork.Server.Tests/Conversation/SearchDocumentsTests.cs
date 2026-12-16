@@ -12,16 +12,16 @@ public class SearchDocumentsTests
 {
     const string PricingText = "# Pricing and packaging v3\n\nTeam seats are €12 a month, billed yearly.";
 
-    sealed record Pricing(TestApp App, Person Alex, Person Rosa, Person Sam, long PricingChannel, long Thread, long Document) : IAsyncDisposable
+    internal sealed record Pricing(TestApp App, Person Alex, Person Rosa, Person Sam, long PricingChannel, long Thread, long Document) : IAsyncDisposable
     {
         public ValueTask DisposeAsync() { App.Dispose(); return ValueTask.CompletedTask; }
     }
 
     /// <summary>Lumen Labs with Alex (admin), Rosa and Sam: in #pricing, Rosa's thread "Packaging v3 sign-off" with the document "Pricing and
     /// packaging v3" (Sam replied, so it's a thread), whose version 1 is named "Ready for sign-off".</summary>
-    static async Task<Pricing> PackagingV3NamedByRosa()
+    internal static async Task<Pricing> PackagingV3NamedByRosa(TestApp? app = null)
     {
-        var app = new TestApp();
+        app ??= new TestApp();
         var alex = await app.Setup(); var rosa = await app.Join(alex, "rosa", "Rosa"); var sam = await app.Join(alex, "sam", "Sam");
         var pricing = await alex.Channel("pricing");
         var thread = (await rosa.Post(pricing, "Packaging v3 sign-off")).GetProperty("id").GetInt64();
@@ -32,9 +32,9 @@ public class SearchDocumentsTests
     }
 
     /// <summary><see cref="PackagingV3NamedByRosa"/>, and in Alex's private #leads (Sam isn't in it) the document "Discount ladder", named.</summary>
-    static async Task<(Pricing W, long Ladder)> PackagingV3AndAPrivateDiscountLadder()
+    internal static async Task<(Pricing W, long Ladder)> PackagingV3AndAPrivateDiscountLadder(TestApp? app = null)
     {
-        var w = await PackagingV3NamedByRosa();
+        var w = await PackagingV3NamedByRosa(app);
         var leads = await w.Alex.Channel("leads", priv: true);
         var thread = (await w.Alex.Post(leads, "Partner pricing")).GetProperty("id").GetInt64();
         await w.Alex.Post(leads, "A ladder, first", thread);
@@ -43,27 +43,27 @@ public class SearchDocumentsTests
         return (w, ladder);
     }
 
-    static async Task<long> OpenADocument(Person who, long thread, string title, string text)
+    internal static async Task<long> OpenADocument(Person who, long thread, string title, string text)
     {
         var r = await who.Http.PostAsJsonAsync($"/api/threads/{thread}/documents", new { title, input = new { format = "markdown", source = new { kind = "cowork" }, text } });
         r.EnsureSuccessStatusCode();
         return (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("canvasId").GetInt64();
     }
 
-    static async Task NameAVersion(Person who, long document, string name) =>
+    internal static async Task NameAVersion(Person who, long document, string name) =>
         (await who.Http.PostAsJsonAsync($"/api/canvases/{document}/versions", new { name })).EnsureSuccessStatusCode();
 
     /// <summary><paramref name="who"/> changes the document's words <paramref name="find"/> to <paramref name="replace"/>.</summary>
-    static async Task Change(Pricing w, Person who, string find, string replace)
+    internal static async Task Change(Pricing w, Person who, string find, string replace)
     {
         var docs = w.App.Services.GetRequiredService<SharedDocuments>();
         var change = DocumentChanges.Apply(docs.Open(w.Document).State, "markdown", new QuotedChange(find, replace));
         await docs.Edit(w.Document, new CanvasActor(who.Id), change.Update, fromConnection: null);
     }
 
-    static Task<JsonElement> Find(Person p, string q) => p.Http.GetFromJsonAsync<JsonElement>($"/api/search?q={Uri.EscapeDataString(q)}");
+    internal static Task<JsonElement> Find(Person p, string q) => p.Http.GetFromJsonAsync<JsonElement>($"/api/search?q={Uri.EscapeDataString(q)}");
     static JsonElement[] Documents(JsonElement r) => r.GetProperty("documents").GetProperty("items").EnumerateArray().ToArray();
-    static long[] CanvasesFound(JsonElement r) => Documents(r).Where(d => d.GetProperty("kind").GetString() == "document").Select(d => d.GetProperty("canvasId").GetInt64()).ToArray();
+    internal static long[] CanvasesFound(JsonElement r) => Documents(r).Where(d => d.GetProperty("kind").GetString() == "document").Select(d => d.GetProperty("canvasId").GetInt64()).ToArray();
     static long[] ArtifactsFound(JsonElement r) => Documents(r).Where(d => d.GetProperty("kind").GetString() == "artifact").Select(d => d.GetProperty("artifactId").GetInt64()).ToArray();
     static string Plain(string? s) => (s ?? "").Replace("\u0002", "").Replace("\u0003", "");
 

@@ -25,9 +25,10 @@ public sealed class Mcp
     private readonly CanvasTools _canvas;
     private readonly AccessTools _access;
     private readonly Automations _automations;
+    private readonly Vectors _vectors;
     private readonly DocumentTools _docs;
-    public Mcp(Db db, IEventStore store, ProjectionRunner views, Artifacts artifacts, CanvasTools canvas, AccessTools access, Automations automations, DocumentTools docs, ILogger<Mcp> log)
-    { _automations = automations; _db = db; _store = store; _views = views; _artifacts = artifacts; _canvas = canvas; _access = access; _docs = docs; _log = log; }
+    public Mcp(Db db, IEventStore store, ProjectionRunner views, Artifacts artifacts, CanvasTools canvas, AccessTools access, Automations automations, DocumentTools docs, Vectors vectors, ILogger<Mcp> log)
+    { _vectors = vectors; _automations = automations; _db = db; _store = store; _views = views; _artifacts = artifacts; _canvas = canvas; _access = access; _docs = docs; _log = log; }
 
     public sealed record Caller(long AgentId, long ThreadId, string Handle);
 
@@ -191,7 +192,7 @@ public sealed class Mcp
             {
                 case "cowork_read_channel": r = Read(who, args); break;
                 case "cowork_search": await _views.CatchUpAsync(); r = SearchFor(who, args); break;
-                case CatalogueTools.SearchTool: await _views.CatchUpAsync(); r = CatalogueTools.Search(_db, who, args); break;
+                case CatalogueTools.SearchTool: await _views.CatchUpAsync(); r = CatalogueTools.Search(_db, _vectors, who, args); break;
                 case FilingTools.TopicFactsTool: await _views.CatchUpAsync(); r = FilingTools.TopicFacts(_db, who, args); break;
                 case FilingTools.QueueTool: await _views.CatchUpAsync(); r = FilingTools.Queue(_db, who, args); break;
                 case FilingTools.TopicsTool: await _views.CatchUpAsync(); r = FilingTools.TopicsCall(_db, _store, who, args, InOpenTurn(who)); break;
@@ -420,7 +421,8 @@ public sealed class Mcp
         using var c = _db.Open();
         var q = SearchQuery.Parse(query);
         if (q.IsEmpty) return ("Say what to search for.", true, new { query });
-        var res = System.Text.Json.JsonSerializer.SerializeToNode(Search.Run(c, who.AgentId, q, limit, 0, FilingTools.Visibility(c, who)))!;      // and in a filing round, its audience only
+        var vector = _vectors.Query(q.Terms);
+        var res = System.Text.Json.JsonSerializer.SerializeToNode(Search.Run(c, who.AgentId, q, limit, 0, FilingTools.Visibility(c, who), vector))!;      // and in a filing round, its audience only
         string Clean(string? s) => (s ?? "").Replace(Search.HitStart.ToString(), "").Replace(Search.HitEnd.ToString(), "");
         var sb = new StringBuilder();
         var outcomes = res["outcomes"]!["items"]!.AsArray(); var documents = res["documents"]!["items"]!.AsArray();

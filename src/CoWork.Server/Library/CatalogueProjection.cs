@@ -10,12 +10,14 @@ namespace CoWork.Server;
 /// (<c>catalogue_fts</c>: title, topics, facts). Slice 6: <c>CardCorrected</c> changes a card's facts and topics and says who corrected it,
 /// <c>FactFlagged</c> marks a fact possibly out of date (a correction of it takes that off), and <c>CardWithdrawn</c> takes the card, its facts and
 /// its words out, leaving only what the Library screen's banner says (<c>catalogue_withdrawals</c>: no fact's words). Everything it needs is in the events, so a rebuild comes to the same rows. Who may see a card is NOT stored here: it follows from its sources' channels, checked in the query (<see cref="Catalogue"/>).
+/// A card's vector (<c>catalogue_vectors</c>, slice 7) is made by the vectoriser (<see cref="VectorFiller"/>) after this projection, outside its
+/// transaction; whatever changes the card's facts, topics or title deletes it (triggers, 069_library_vectors.sql), so it's made again.
 /// </summary>
 public sealed class CatalogueProjection : IAsyncProjection
 {
     public string Name => "catalogue";
     public string Title => "Library catalogue";
-    public string[] Tables => ["catalogue_fts", "catalogue_facts", "catalogue_card_topics", "catalogue_topics", "catalogue_sources", "catalogue_cards", "catalogue_titles", "catalogue_withdrawals"];
+    public string[] Tables => ["catalogue_vectors", "catalogue_fts", "catalogue_facts", "catalogue_card_topics", "catalogue_topics", "catalogue_sources", "catalogue_cards", "catalogue_titles", "catalogue_withdrawals"];
 
     public void Apply(ProjectionContext x, StoredEvent e)
     {

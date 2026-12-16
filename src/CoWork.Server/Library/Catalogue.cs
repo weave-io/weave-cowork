@@ -58,22 +58,32 @@ public static class Catalogue
 
     /// <summary>
     /// The cards <paramref name="me"/> may see: in one project or all, under one topic (compared without case) or any, matching
-    /// <paramref name="query"/>'s words (the source's title and the topics weigh 4x the facts) or all of them, newest first.
+    /// <paramref name="query"/>'s words (the source's title and the topics weigh 4x the facts) or all of them, newest first. With the query's
+    /// <paramref name="vector"/> (slice 7), cards close to it in meaning are found too, though they share none of its words: the two lists are
+    /// fused (<see cref="VectorMath.Fuse"/>), and the same rule decides which cards either may return.
     /// </summary>
-    public static List<CatalogueCard> Cards(SqliteConnection c, long me, string? visibility = null, long? projectId = null, string? topic = null, string? query = null, int limit = 50)
+    public static List<CatalogueCard> Cards(SqliteConnection c, long me, string? visibility = null, long? projectId = null, string? topic = null, string? query = null, int limit = 50,
+        QueryVector? vector = null)
     {
         var match = SearchQuery.Parse(query).Match();
         var key = string.IsNullOrWhiteSpace(topic) ? null : CoWork.Server.Cards.TopicKey(topic);      // the Cards command's rule: compared without case
-        var sql = (match is null
-                ? $"SELECT {CardColumns} FROM catalogue_cards k WHERE 1=1"
-                : $"SELECT {CardColumns} FROM catalogue_fts JOIN catalogue_cards k ON k.n = catalogue_fts.rowid WHERE catalogue_fts MATCH @match")
-            + (projectId is null ? "" : " AND k.project_id=@projectId")
+        // which cards the reader may have: the project, the topic, and every source in a channel they see
+        var mine = (projectId is null ? "" : " AND k.project_id=@projectId")
             + (key is null ? "" : " AND k.n IN (SELECT card_n FROM catalogue_card_topics WHERE key=@key)")
-            + " AND " + Sees(visibility ?? Access.SeesChannel)
-            + (match is null ? " ORDER BY COALESCE(k.source_at, k.drafted_at) DESC, k.n DESC" : " ORDER BY bm25(catalogue_fts, 4.0, 4.0, 1.0), k.n DESC")
-            + " LIMIT @limit";
-        var rows = c.Query<Row>(sql, new { match, projectId, key, m = me, limit }).ToList();
-        return rows.Select(r => Card(c, r)).ToList();
+            + " AND " + Sees(visibility ?? Access.SeesChannel);
+        var args = new { match, projectId, key, m = me, limit, model = vector?.Model };
+        List<long> ns;
+        if (match is null)
+            ns = c.Query<long>("SELECT k.n FROM catalogue_cards k WHERE 1=1" + mine + " ORDER BY COALESCE(k.source_at, k.drafted_at) DESC, k.n DESC LIMIT @limit", args).ToList();
+        else
+        {
+            var words = c.Query<long>("SELECT k.n FROM catalogue_fts JOIN catalogue_cards k ON k.n = catalogue_fts.rowid WHERE catalogue_fts MATCH @match" + mine
+                + " ORDER BY bm25(catalogue_fts, 4.0, 4.0, 1.0), k.n DESC LIMIT 100", args).ToList();
+            var near = vector is null ? [] : Vectors.Nearest(c, "SELECT k.n, v.vector FROM catalogue_vectors v JOIN catalogue_cards k ON k.n = v.card_n WHERE v.model=@model" + mine, args, vector);
+            ns = VectorMath.Fuse(words, near).Take(limit).ToList();
+        }
+        var rows = c.Query<Row>($"SELECT {CardColumns} FROM catalogue_cards k WHERE k.n IN @ns", new { ns }).ToDictionary(r => r.N);
+        return ns.Select(n => Card(c, rows[n])).ToList();
     }
 
     static CatalogueCard Card(SqliteConnection c, Row r)

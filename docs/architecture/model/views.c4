@@ -1078,6 +1078,8 @@ views {
     cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.pools.poolHub 'CreateSandbox on cowork/refund-webhook-retries-212, on the pool with 212’s kept volume (continues from sb-41)'
     cowork.sandboxing.pools.poolHub -> cowork.sandboxing.poolProcess.poolLink 'CreateSandbox'
     cowork.sandboxing.poolProcess.poolLink -> cowork.sandboxing.poolProcess.startSandbox 'a new volume: the branch from sb-41’s kept volume, commits never pushed included'
+    cowork.sandboxing.poolProcess.poolLink -> cowork.sandboxing.pools.poolHub 'Report running: SandboxStarted, continuesFrom sb-41'
+    cowork.sandboxing.sandboxes.freeContinued -> cowork.sandboxing.pools.poolHub 'DeleteSandbox sb-41, CommitsCopied (because continued)'
     harness -> cowork.tools.readChannel 'reads the archived thread it continues'
   }
 

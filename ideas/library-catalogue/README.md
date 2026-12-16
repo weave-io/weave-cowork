@@ -1,6 +1,6 @@
 # The librarian's catalogue: filing and finding what CoWork knows, cheaply
 
-**Status:** agreed (all of it, 16 Dec 2026); building, slices 2 to 6 built (the librarian role, #238; cards from agents' own threads, #250; the librarian files and confirms cards in filing rounds, and answers from the catalogue, #262; withdraw and correct, #260) · **Contexts:** Library (new), Agents, Conversation, Artifacts, Runners · **Updated:** 2026-12-16
+**Status:** built (16 Dec 2026): the librarian role, #238; cards from agents' own threads, #250; the librarian files and confirms cards in filing rounds, and answers from the catalogue, #262; withdraw and correct, #260; card vectors, #264 · **Contexts:** Library (new), Agents, Conversation, Artifacts, Runners · **Updated:** 2026-12-16
 
 **In one line:** a built-in team agent, the librarian, answers "what do we know about X, and what's the latest?" from a
 catalogue that the server keeps. The catalogue holds the facts in finished threads and documents, with what each one
@@ -18,7 +18,7 @@ Library, and it's a separate context." So every recommendation under Unknowns be
 - **Library is a bounded context of its own**, with its words settled in AGENTS.md (library, librarian, catalogue,
   card, fact, replaces, topic, filing queue, filing round).
 - **Where filing rounds run** (decided 16 December 2026, asked during slice 4): one round per audience, so nothing leaks between audiences. A project's **public channels** share a round, every hour while their sources wait and none is open: Give work to the role holder, in a round thread in the project's **library channel** (a channel of its own kind, not in the sidebar, shown on the Library screen's Filing tab and readable by the project's members). Each **private channel** the librarian was added to gets its own round, inside that channel, only in an hour when it has something waiting, so exactly its members see it. A round files only its own sources and never mentions another channel's; one round per audience is open at a time. The project's leads answer for the librarian in a round, as for a team agent's thread nobody started.
-- **Planned change:** `library`, in `docs/architecture/model/proposals/library.c4`. **Board:**
+- **Planned change:** `library`, applied in full (`docs/architecture/model/contexts/library.c4`; flows in `views.c4`). **Board:**
   `docs/architecture/event-model/library.html`. **Brief:** `docs/build/library.md`.
 
 ## Why

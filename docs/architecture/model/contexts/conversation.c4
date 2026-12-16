@@ -125,10 +125,10 @@ model {
       search = part 'Search' {
         description 'what a person or an agent may find'
         searchQuery = part 'Search query' {
-          description 'outcomes first, then documents and artifacts, then threads and messages; Access.SeesChannel for a person, or for an agent what it may read from its thread (AgentReads.Sql), as a visibility condition (Search.cs)'
+          description 'outcomes first, then documents and artifacts, then threads and messages; Access.SeesChannel for a person, or for an agent what it may read from its thread (AgentReads.Sql), as a visibility condition (Search.cs). With the embedding model loaded, documents are found by meaning too: their vectors, under the same condition, fused with the words’ ranking'
         }
         searchIndex = part 'Search index' {
-          description 'async projection, full-text (SearchProjection.cs): posts, agent answers, outcomes; a document by its title and latest named version; an artifact by the title and path of its latest version that isn’t redacted; an archived thread’s documents stay, marked archived'
+          description 'async projection, full-text (SearchProjection.cs): posts, agent answers, outcomes; a document by its title and latest named version; an artifact by the title and path of its latest version that isn’t redacted; an archived thread’s documents stay, marked archived; a newer named version drops the document’s vector (search_vectors), which Library’s vectoriser makes again'
         }
       }
 
