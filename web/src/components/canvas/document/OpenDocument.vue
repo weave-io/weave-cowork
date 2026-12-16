@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { FileText, FileCode, Upload } from 'lucide-vue-next'
-import { post } from '@/api'
+import { FileText, FileCode, Upload, GitBranch } from 'lucide-vue-next'
+import { get, post } from '@/api'
 import { artifactById, loadArtifact, openInCanvas, threadCanvases } from '@/artifacts'
 import { store } from '@/store'
 import { Button } from '@/components/ui/button'
@@ -14,7 +14,7 @@ import { languageOfFile } from './code'
 const props = defineProps<{ threadId: number }>()
 const emit = defineEmits<{ close: [] }>()
 
-type Pick = { kind: 'new' } | { kind: 'artifact'; id: number } | { kind: 'upload' }
+type Pick = { kind: 'new' } | { kind: 'artifact'; id: number } | { kind: 'upload' } | { kind: 'repository' }
 const pick = ref<Pick>({ kind: 'new' })
 const title = ref(''), format = ref<'rich' | 'code'>('rich'), fileName = ref('')
 const upload = ref<{ name: string; text: string } | null>(null)
@@ -25,6 +25,10 @@ const replies = computed(() => store.feed.thread?.rootId === props.threadId ? st
 const candidates = computed(() => threadCanvases(replies.value).filter(c => c.kind === 'artifact').map(c => artifactById(c.id))
   .filter((a): a is NonNullable<typeof a> => !!a && (a.kind === 'markdown' || (a.kind === 'file' || a.kind === 'json') && languageOfFile(a.path) != null)))
 onMounted(() => { for (const c of threadCanvases(replies.value)) if (c.kind === 'artifact') void loadArtifact(c.id) })
+// the project's repositories (its standing access): a file on a branch of one of them
+const repositories = ref<{ host: string; repository: string }[]>([])
+const repo = ref(''), branch = ref(''), path = ref('')
+onMounted(async () => { try { repositories.value = await get(`/threads/${props.threadId}/repositories`); repo.value = repositories.value[0]?.repository ?? '' } catch { /* none */ } })
 
 async function chosen(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0]
@@ -34,14 +38,15 @@ async function chosen(e: Event) {
   upload.value = { name: f.name, text: await f.text() }
 }
 
-const ready = computed(() => pick.value.kind === 'new' ? (format.value === 'rich' ? !!title.value.trim() : !!fileName.value.trim()) : pick.value.kind === 'upload' ? !!upload.value : true)
+const ready = computed(() => pick.value.kind === 'repository' ? !!repo.value && !!path.value.trim() : pick.value.kind === 'new' ? (format.value === 'rich' ? !!title.value.trim() : !!fileName.value.trim()) : pick.value.kind === 'upload' ? !!upload.value : true)
 
 async function open() {
   if (!ready.value || busy.value) return
   busy.value = true; error.value = ''
   const p = pick.value
   // a new rich document starts with its title as its heading, so it's never empty (two browsers opening an empty one would each add a line)
-  const body = p.kind === 'artifact' ? { input: { source: { kind: 'artifact', artifact: p.id } } }
+  const body = p.kind === 'repository' ? { input: { source: { kind: 'repository', repository: repo.value, branch: branch.value.trim() || undefined, path: path.value.trim().replace(/^\//, '') } } }
+    : p.kind === 'artifact' ? { input: { source: { kind: 'artifact', artifact: p.id } } }
     : p.kind === 'upload' ? { title: upload.value!.name, input: { source: { kind: 'cowork' }, ...formatOf(upload.value!.name), text: upload.value!.text } }
     : format.value === 'rich' ? { title: title.value.trim(), input: { source: { kind: 'cowork' }, format: 'markdown', text: `# ${title.value.trim()}\n\n` } }
     : { title: fileName.value.trim(), input: { source: { kind: 'cowork' }, format: 'code', language: languageOfFile(fileName.value.trim()) } }
@@ -75,6 +80,16 @@ const isPick = (p: Pick) => JSON.stringify(p) === JSON.stringify(pick.value)
         <div class="text-[12px] text-muted">From this thread</div>
         <button v-for="a in candidates" :key="a.id" type="button" class="opt" :class="isPick({ kind: 'artifact', id: a.id }) && 'on'" data-testid="open-document-artifact" :data-artifact="a.id" @click="pick = { kind: 'artifact', id: a.id }">
           <FileCode :size="16" class="text-muted" /><span><b>{{ a.path.split('/').pop() }}, version {{ a.version }}</b><small>{{ a.title }} · naming a version saves version {{ a.version + 1 }}</small></span></button>
+      </div>
+      <div v-if="repositories.length" class="grid gap-1.5">
+        <div class="text-[12px] text-muted">From a repository</div>
+        <button type="button" class="opt" :class="pick.kind === 'repository' && 'on'" data-testid="open-document-repository" @click="pick = { kind: 'repository' }">
+          <GitBranch :size="16" class="text-muted" /><span><b>A file in a repository</b><small>{{ repositories.map(r => r.repository.split('/').pop()).join(', ') }} · commit it back to its branch from the document</small></span></button>
+        <div v-if="pick.kind === 'repository'" class="ml-9 grid gap-2">
+          <select v-model="repo" class="field" aria-label="Repository" data-testid="open-document-repo"><option v-for="r in repositories" :key="r.repository" :value="r.repository">{{ r.repository }}</option></select>
+          <input v-model="branch" class="field font-mono" placeholder="Branch (its default if empty), e.g. rosa/split-payments" aria-label="Branch" data-testid="open-document-branch" />
+          <input v-model="path" class="field font-mono" placeholder="Path, e.g. src/checkout/split.ts" aria-label="Path" data-testid="open-document-path" @keydown.enter="open" />
+        </div>
       </div>
       <div class="grid gap-1.5">
         <div class="text-[12px] text-muted">Upload</div>

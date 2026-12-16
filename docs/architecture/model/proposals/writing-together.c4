@@ -1,8 +1,8 @@
 // Decided with the user on 14 December 2026 (all eleven recommendations in mockups/cowork/writing-together-plan.html; the
 // prototype is mockups/cowork/writing-together.html). Built so far, now in the model (contexts/artifacts.c4, cowork.c4): presence and follow; shared
 // state, the Document kind (from CoWork and from artifacts), its editors and named versions; agents' document tools and suggestions. Slice 1
-// is built, and so are canvas packages' shared state and presence through the canvas SDK (decision 9); what's left here is slices 2 and 3
-// (repository files, issues).
+// is built, and so are canvas packages' shared state and presence through the canvas SDK (decision 9) and slice 2 (repository files,
+// decision 12); what's left here is slice 3 (issues).
 // A diff changes nothing until it is applied: apply it part by part in the pull requests that build it.
 // Its board is docs/architecture/event-model/writing-together.html; the idea is ideas/writing-together/.
 // The words (document, source, presence, follow, suggestion, shared state) are settled in AGENTS.md. Event names below are proposed.
@@ -23,40 +23,17 @@ diff writingTogether 'Writing together: documents with presence and follow' {
     10 Slices: 1 presence and follow on every canvas, and the Document kind in CoWork and from artifacts; 2 repository files;
       3 Linear and GitHub issues.
     11 The words, as proposed.
+    12 (15 December 2026, the user) Commit to branch: straight to the branch the file came from, as CoWork with the project's standing write
+      access, naming every editor (Co-authored-by); to the thread's own branch (cowork/<thread>) with a pull request into it when that branch
+      is the repository's default or a protected one; agents' own pushes keep cowork/<thread> only; without standing write access, a request
+      to a lead. Built in slice 2.
   '''
 
   add {
-    extend cowork.artifacts.documents {
-        writeBack = part 'Write back to source' {
-          #proposed #command
-          description 'a repository file: commit to the branch it came from; an issue: save its body; as CoWork, naming everyone who edited since the last write back; refused while the source has a change nobody has looked at'
-        }
-        noteOutsideChange = part 'Note outside change' {
-          #proposed #command
-          description 'the source moved: a new commit on the branch, an issue edited in its own app; recorded once per new revision'
-        }
-        behindSource = part 'Documents behind their source' {
-          #proposed #projection
-          description 'open documents from outside, the revision each was opened or last written back at, and any newer one seen: the canvas’s "Changed in Linear at 11:05"'
-        }
-        checkSources = part 'Check sources' {
-          #proposed #automation
-          description 'whenever a document from outside is open, ask its connection for the source’s revision (every 30 s, or on its webhook), producing Note outside change'
-        }
-    }
 
 
-    cowork.artifacts.documents.writeBack -> cowork.events 'DocumentWrittenBack, WriteBackFailed'
-    cowork.artifacts.documents.noteOutsideChange -> cowork.events 'SourceChanged'
-    cowork.events.inlineProjections -> cowork.artifacts.documents.behindSource 'CanvasOpened, SourceChanged, DocumentWrittenBack'
-    cowork.artifacts.documents.checkSources -> cowork.artifacts.documents.behindSource 'reads: open documents from outside'
-    cowork.artifacts.documents.checkSources -> cowork.artifacts.documents.noteOutsideChange 'a newer revision'
     cowork.artifacts.documents.checkSources -> cowork.connections.toolGateway 'the issue’s revision, through its connection'
-    cowork.artifacts.documents.checkSources -> repoHost 'the branch’s head, with a read credential from the broker'
     cowork.artifacts.documents.writeBack -> cowork.connections.toolGateway 'saves an issue’s body, as CoWork, naming who edited'
-    cowork.artifacts.documents.writeBack -> cowork.connections.broker 'a write credential for the repository, for a commit'
-    cowork.artifacts.documents.writeBack -> repoHost 'commits to the branch, naming every editor (Co-authored-by)'
-    cowork.artifacts.documents.writeBack -> cowork.connections.access.standing 'may this project write there?'
   }
 
   views {
@@ -92,8 +69,7 @@ diff writingTogether 'Writing together: documents with presence and follow' {
       cowork.artifacts.documents.checkSources -> cowork.artifacts.documents.behindSource 'LUM-142, opened at 10:42'
       cowork.artifacts.documents.checkSources -> cowork.connections.toolGateway 'its revision now'
       cowork.artifacts.documents.checkSources -> cowork.artifacts.documents.noteOutsideChange 'changed at 11:05'
-      cowork.artifacts.documents.noteOutsideChange -> cowork.events 'SourceChanged'
-      cowork.events.inlineProjections -> cowork.artifacts.documents.behindSource 'LUM-142 is behind'
+        cowork.events.inlineProjections -> cowork.artifacts.documents.behindSource 'LUM-142 is behind'
       person -> cowork.web.canvas.documentEditors 'Alex sees the change, brings it in'
       cowork.web.canvas.documentEditors -> cowork.artifacts.documents.editDocument 'Edit document (the outside change)'
       person -> cowork.artifacts.documents.writeBack 'Save to Linear'

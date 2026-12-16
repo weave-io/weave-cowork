@@ -56,6 +56,9 @@ public sealed class CanvasProjection : IInlineProjection
                 // who wrote what: the clients whose writing it carried first are its author's, or whoever wrote the text it started from (an
                 // artifact's); the first author of a client keeps it
                 var writer = e.LongOrNull("writtenBy") ?? e.ActorId ?? 0;
+                // who edited it since it was last written back (the co-authors of its next commit); not its first text
+                if (e.LongOrNull("writtenBy") is null && e.Version > 2 && e.ActorId is { } editor)
+                    x.Execute("INSERT OR IGNORE INTO document_editors(canvas_id, member_id, first_at) VALUES (@id,@editor,@at)", new { id, editor, at = e.OccurredAt });
                 if (e.Data.TryGetProperty("clients", out var clients))
                     foreach (var cl in clients.EnumerateArray())
                         x.Execute("INSERT OR IGNORE INTO document_authors(canvas_id, client_id, member_id) VALUES (@id,@client,@writer)", new { id, client = cl.GetInt64(), writer });
@@ -68,6 +71,34 @@ public sealed class CanvasProjection : IInlineProjection
                 x.Execute(@"INSERT INTO document_versions(canvas_id, number, name, text, by_id, at, artifact_version) VALUES (@id,@n,@name,@text,@by,@at,@av)",
                     new { id, n = e.Long("number"), name = e.Str("name"), text = e.Str("text"), by = e.ActorId ?? 0, at = e.OccurredAt, av = e.LongOrNull("artifactVersion") });
                 Listed(x, e, id, "UPDATE thread_canvases SET version=@v, by_id=@by, updated_at=@at, position=@pos WHERE kind<>'artifact' AND canvas_id=@id");
+                break;
+            }
+            case "DocumentSourceOpened":
+                x.Execute(@"INSERT OR REPLACE INTO document_sources(canvas_id, kind, connection_id, resource, ref, path, base_text, base_rev)
+                    VALUES (@id,@kind,@con,@res,@ref,@path,@text,@rev)",
+                    new { id = e.Long("canvasId"), kind = e.Str("kind"), con = e.Long("connectionId"), res = e.Str("resource"), @ref = e.Str("ref"), path = e.Str("path"),
+                        text = e.Str("text") ?? "", rev = e.Str("revision") ?? "" });
+                break;
+            case "SourceChanged":
+                x.Execute("UPDATE document_sources SET outside_rev=@rev, outside_text=@text, outside_at=@at WHERE canvas_id=@id",
+                    new { id = e.Long("canvasId"), rev = e.Str("revision"), text = e.Str("text"), at = e.OccurredAt });
+                break;
+            case "SourceBroughtIn":
+                x.Execute("UPDATE document_sources SET base_rev=@rev, base_text=@text, outside_rev=NULL, outside_text=NULL, outside_at=NULL WHERE canvas_id=@id",
+                    new { id = e.Long("canvasId"), rev = e.Str("revision"), text = e.Str("text") ?? "" });
+                break;
+            case "CommitRequested":
+                x.Execute("UPDATE document_sources SET requested_by=@by, requested_at=@at WHERE canvas_id=@id", new { id = e.Long("canvasId"), by = e.ActorId, at = e.OccurredAt });
+                break;
+            case "DocumentWrittenBack":
+            {
+                // to the branch it came from: that's what the source holds now; to the thread's branch (a pull request): the source is as it was
+                var id = e.Long("canvasId");
+                if (e.Str("into") is null)
+                    x.Execute("UPDATE document_sources SET base_rev=@rev, base_text=@text WHERE canvas_id=@id", new { id, rev = e.Str("revision"), text = e.Str("text") ?? "" });
+                x.Execute(@"UPDATE document_sources SET write_ref=@branch, pull_request=COALESCE(@pr, pull_request), written_at=@at, written_commit=@commit,
+                    requested_by=NULL, requested_at=NULL WHERE canvas_id=@id", new { id, branch = e.Str("branch"), pr = e.Str("pullRequest"), at = e.OccurredAt, commit = e.Str("commit") });
+                x.Execute("DELETE FROM document_editors WHERE canvas_id=@id", new { id });
                 break;
             }
             case "SuggestionMade":
@@ -125,6 +156,8 @@ public sealed class CanvasProjection : IInlineProjection
                 x.Execute("DELETE FROM document_versions WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
                 x.Execute("DELETE FROM document_suggestions WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
                 x.Execute("DELETE FROM document_writers WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
+                x.Execute("DELETE FROM document_sources WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
+                x.Execute("DELETE FROM document_editors WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
                 x.Execute("DELETE FROM canvases WHERE channel_id=@ch", new { ch });
                 x.Execute("DELETE FROM thread_canvases WHERE channel_id=@ch", new { ch });
                 break;

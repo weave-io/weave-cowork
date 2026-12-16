@@ -5,7 +5,7 @@ namespace CoWork.Server;
 /// <summary>What a shared kind starts from: its whole first state (a Yjs update, empty to start empty), a title when the opener gave none (an
 /// artifact's), the input as it's recorded when the kind fills something in (a document from an artifact: its format and language), and who
 /// wrote that text when it isn't the opener (an artifact's: whoever published its version), for who wrote what.</summary>
-public sealed record SharedSeed(byte[] State, string? Title = null, JsonObject? Input = null, long? WrittenBy = null);
+public sealed record SharedSeed(byte[] State, string? Title = null, JsonObject? Input = null, long? WrittenBy = null, JsonObject? Source = null);
 
 /// <summary>A kind whose state is shared (<see cref="CanvasKindDeclaration.Shared"/>): Open canvas asks it what a new canvas starts from, which is
 /// recorded as the canvas's first edit (DocumentEdited, by the opener) in the same transaction as CanvasOpened.</summary>
@@ -14,6 +14,9 @@ public interface ISharedCanvasKind : ICanvasKind
     /// <summary>The first state of a canvas opened with this input in this thread, or null when it starts empty. Refuses (a
     /// <see cref="CanvasRefusedException"/>) a source the thread can't read.</summary>
     SharedSeed? Seed(IDecisionContext ctx, long threadId, JsonNode? input);
+    /// <summary>The input as it's keyed and recorded (a document's source gets its key: the same file on the same branch in a thread is the
+    /// same document).</summary>
+    JsonNode? Normalize(JsonNode? input) => input;
 }
 
 /// <summary>
@@ -40,11 +43,14 @@ public sealed class DocumentCanvas(ArtifactStore blobs) : ISharedCanvasKind
         "language": { "type": "string", "maxLength": 40, "description": "For code: its language, like ts or python." },
         "source": {
           "type": "object",
-          "description": "Where it lives: {\"kind\":\"cowork\"} for a new document, {\"kind\":\"artifact\",\"artifact\":<id>,\"version\":<n>} for an artifact's version (the latest when no version) in this thread.",
+          "description": "Where it lives: {\"kind\":\"cowork\"} for a new document, {\"kind\":\"artifact\",\"artifact\":<id>,\"version\":<n>} for an artifact's version (the latest when no version) in this thread, {\"kind\":\"repository\",\"repository\":\"lumen-labs/checkout-app\",\"branch\":\"rosa/split-payments\",\"path\":\"src/checkout/split.ts\"} for a file on a branch of one of the project's repositories.",
           "properties": {
-            "kind": { "enum": ["cowork", "artifact"] },
+            "kind": { "enum": ["cowork", "artifact", "repository"] },
             "artifact": { "type": "integer", "minimum": 1 },
-            "version": { "type": "integer", "minimum": 1 }
+            "version": { "type": "integer", "minimum": 1 },
+            "repository": { "type": "string" },
+            "branch": { "type": "string" },
+            "path": { "type": "string" }
           },
           "required": ["kind"]
         },
@@ -59,7 +65,7 @@ public sealed class DocumentCanvas(ArtifactStore blobs) : ISharedCanvasKind
         "{\"format\":\"markdown\",\"source\":{\"kind\":\"cowork\"},\"text\":\"# Title\\n…\"}, or an artifact's version with " +
         "{\"source\":{\"kind\":\"artifact\",\"artifact\":3}}. Everyone who sees the thread can open it and write in it.",
         CanvasKindDeclaration.BuiltIn, Schema, StateSchema: null, Actions: [], Viewers: [],
-        Key: "/source/artifact", Summary: "Documents people and agents write in together", Shared: true);
+        Key: "/source/key", Summary: "Documents people and agents write in together", Shared: true);
 
     public CanvasCheck CheckInput(JsonNode? input)
     {
@@ -72,7 +78,10 @@ public sealed class DocumentCanvas(ArtifactStore blobs) : ISharedCanvasKind
             case "artifact" when source!["artifact"] is JsonValue a && a.TryGetValue<long>(out var id) && id > 0
                 && (source["version"] is null || source["version"] is JsonValue v && v.TryGetValue<int>(out var n) && n > 0): break;
             case "artifact": return CanvasCheck.Refused("An artifact's document names the artifact (its id) and, if not its latest, the version: {\"kind\":\"artifact\",\"artifact\":3,\"version\":2}.");
-            default: return CanvasCheck.Refused("A document's source is cowork (a new document) or artifact (an artifact's version).");
+            case "repository" when source!["repository"] is JsonValue r && r.TryGetValue<string>(out var repo) && repo.Contains('/')
+                && source["path"] is JsonValue pv && pv.TryGetValue<string>(out var path) && path.Trim().Length > 0 && !path.Contains(".."): break;
+            case "repository": return CanvasCheck.Refused("A repository's file names its repository, branch and path: {\"kind\":\"repository\",\"repository\":\"lumen-labs/checkout-app\",\"branch\":\"main\",\"path\":\"README.md\"}.");
+            default: return CanvasCheck.Refused("A document's source is cowork (a new document), artifact (an artifact's version) or repository (a file on a branch).");
         }
         if (o["text"] is { } t && t.GetValueKind() != System.Text.Json.JsonValueKind.String) return CanvasCheck.Refused("A document's text is a string: Markdown, or the code.");
         if (System.Text.Encoding.UTF8.GetByteCount((string?)o["text"] ?? "") > MaxSeedBytes) return CanvasCheck.Refused($"A document starts from at most {MaxSeedBytes / 1024} KB of text.");
@@ -90,9 +99,37 @@ public sealed class DocumentCanvas(ArtifactStore blobs) : ISharedCanvasKind
     /// <summary>markdown or code (a document from an artifact is code unless the artifact is Markdown).</summary>
     public static string Format(JsonNode? input) => (string?)input?["format"] ?? "markdown";
 
+    public JsonNode? Normalize(JsonNode? input)
+    {
+        if (input?.DeepClone() is not JsonObject o || o["source"] is not JsonObject source) return input;
+        source["key"] = (string?)source["kind"] switch
+        {
+            "artifact" => ((long?)source["artifact"])?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "repository" => $"{((string?)source["repository"])?.Trim().Trim('/').ToLowerInvariant()}@{(string?)source["branch"]}:{((string?)source["path"])?.Trim().TrimStart('/')}",
+            _ => null,
+        };
+        return o;
+    }
+
     public SharedSeed? Seed(IDecisionContext ctx, long threadId, JsonNode? input)
     {
         var source = input?["source"] as JsonObject;
+        if ((string?)source?["kind"] == "repository")
+        {
+            // read through the connection before the command (DocumentSources.Prepare): the file's text, revision and connection are in the input
+            if ((string?)input?["text"] is not { } read || source!["connection"] is null || (string?)source["revision"] is null)
+                throw new CanvasRefusedException(400, "A repository's file opens through CoWork, which reads it first: open it from the canvas, or with cowork_canvas_open.");
+            var kept = (JsonObject)input!.DeepClone();
+            kept.Remove("text");
+            var format = Format(input);
+            var state = format == "code" ? DocumentText.FromCode(read) : DocumentText.FromMarkdown(read);
+            var path = (string)source["path"]!;
+            return new(state, System.IO.Path.GetFileName(path), kept, null, new JsonObject
+            {
+                ["kind"] = "repository", ["connectionId"] = (long)source["connection"]!, ["resource"] = (string?)source["repository"], ["ref"] = (string?)source["branch"],
+                ["path"] = path, ["revision"] = (string?)source["revision"], ["text"] = DocumentSources.AsDocumentWrites(read, format),
+            });
+        }
         if ((string?)source?["kind"] != "artifact")
         {
             // the text it starts from is its first edit, not part of its input

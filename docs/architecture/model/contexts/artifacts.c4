@@ -53,6 +53,22 @@ model {
           #command
           description 'a person who sees the thread lets one agent change one document without suggesting, or takes it back (DocumentWriterAllowed, DocumentWriterDisallowed)'
         }
+        writeBack = part 'Write back to source' {
+          #command
+          description 'Commit to branch (decision 12, 15 December 2026): a repository’s file commits straight to the branch it came from, as CoWork, naming everyone who edited it since (Co-authored-by); to the thread’s own branch, cowork/<thread>, with a pull request into it, when that branch is the default or a protected one; without the project’s standing access, a request to a lead (CommitRequested), whose commit it then is; refused while the source has a change nobody brought in (Canvas/DocumentSources.cs)'
+        }
+        noteOutsideChange = part 'Note outside change' {
+          #command
+          description 'the source moved (a new revision of the file on its branch): recorded once per revision, with its text (SourceChanged); bringing it in makes each change where its lines are now (SourceBroughtIn, DocumentMerge)'
+        }
+        behindSource = part 'Documents behind their source' {
+          #projection
+          description 'open documents from outside: where each lives, the text and revision it was last read, brought in or written at, a newer revision seen and its text, where a commit last went, who asked a lead (document_sources), and who edited since (document_editors): the canvas’s "Changed on rosa/split-payments at 11:05"'
+        }
+        checkSources = part 'Check sources' {
+          #automation
+          description 'whenever a document from outside is open, asks its connection for the file’s revision on its branch every 30 s, producing Note outside change (DocumentSourcesChecker)'
+        }
         documentText = part 'Document text' {
           #projection
           description 'per document: its merged Yjs state, the snapshot it opens from (canvas_documents), who wrote what (document_authors: the member each Yjs client is), its named versions (document_versions), its suggestions and the agents let write directly (document_suggestions, document_writers); read as Markdown or code with DocumentText, the same node names as the browser’s editor (Canvas/DocumentText.cs, YjsAttributes.cs)'
@@ -220,7 +236,7 @@ model {
     description 'Every call checks that the person sees the canvas’s thread. An update is a Yjs update (v1, base64), relayed at once to everyone else who sees the thread; after a reconnect the browser opens it again and sends its whole state (merging is idempotent).'
   }
   cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'documents' {
-    technology 'POST /api/threads/{id}/documents { title, input }, POST /api/canvases/{id}/versions { name }, POST /api/canvases/{id}/suggestions/{n}/accept|reject, PUT /api/canvases/{id}/writers/{agentId} { allowed }; GET /api/canvases/{id} has document { source, format, language, versions, writers, suggestions, text }'
+    technology 'POST /api/threads/{id}/documents { title, input }, GET /api/threads/{id}/repositories, POST /api/canvases/{id}/source/check|bring-in|commit, POST /api/canvases/{id}/versions { name }, POST /api/canvases/{id}/suggestions/{n}/accept|reject, PUT /api/canvases/{id}/writers/{agentId} { allowed }; GET /api/canvases/{id} has document { source, format, language, versions, writers, suggestions, text }'
   }
   cowork.conversation.live.appHub -> cowork.artifacts.documents.editDocument 'Edit document'
   cowork.artifacts.documents.editDocument -> cowork.artifacts.documents.sharedState 'merges, relays at once'
@@ -232,6 +248,14 @@ model {
   cowork.artifacts.documents.suggestChange -> cowork.artifacts.presence 'the agent, its caret where it wrote, for 30 s'
   cowork.artifacts.documents.decideSuggestion -> cowork.events 'SuggestionAccepted (and DocumentEdited, the agent’s, on behalf of who accepted), SuggestionRejected'
   cowork.artifacts.documents.letWrite -> cowork.events 'DocumentWriterAllowed, DocumentWriterDisallowed'
+  cowork.artifacts.documents.writeBack -> cowork.events 'DocumentWrittenBack, WriteBackFailed, CommitRequested'
+  cowork.artifacts.documents.noteOutsideChange -> cowork.events 'SourceChanged, SourceBroughtIn'
+  cowork.events.inlineProjections -> cowork.artifacts.documents.behindSource 'DocumentSourceOpened, SourceChanged, SourceBroughtIn, CommitRequested, DocumentWrittenBack'
+  cowork.artifacts.documents.checkSources -> cowork.artifacts.documents.behindSource 'reads: open documents from outside'
+  cowork.artifacts.documents.checkSources -> cowork.artifacts.documents.noteOutsideChange 'a newer revision'
+  cowork.artifacts.documents.checkSources -> repoHost 'the file’s revision on its branch, through the git host kind (IRepositoryFiles)'
+  cowork.artifacts.documents.writeBack -> repoHost 'commits the file (or to cowork/<thread>, and a pull request), as CoWork, naming every editor'
+  cowork.artifacts.documents.writeBack -> cowork.connections.access.standing 'may this project write there?'
   cowork.tools.docReadTool -> cowork.artifacts.documents.documentText 'reads'
   cowork.tools.docEditTool -> cowork.artifacts.documents.suggestChange 'Suggest change, or edit where let'
   cowork.web.canvas.documentEditors -> cowork.artifacts.documents.decideSuggestion 'Accept, Reject; Let researcher write directly'

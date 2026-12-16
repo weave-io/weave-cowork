@@ -74,6 +74,7 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
         {
             input = workspace.Stamp(input?.DeepClone() as JsonObject ?? new JsonObject(), by.MemberId);
         }
+        if (k is ISharedCanvasKind normalizing) input = normalizing.Normalize(input);
         var key = k.Declaration.KeyOf(input);
         CanvasOpenResult? result = null;
         store.Append(ctx =>
@@ -116,8 +117,16 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
                 result = new(id, kind, named, 1, Existing: false);
                 return [opened];
             }
-            result = new(id, kind, named, 2, Existing: false);
-            return [opened, SharedDocuments.Edited(id, threadId, place.Channel, [seed.State], by, YjsStateVector.ClientsOf(seed.State), seed.WrittenBy)];
+            var edited = SharedDocuments.Edited(id, threadId, place.Channel, [seed.State], by, YjsStateVector.ClientsOf(seed.State), seed.WrittenBy);
+            if (seed.Source is not { } source)
+            {
+                result = new(id, kind, named, 2, Existing: false);
+                return [opened, edited];
+            }
+            // where it lives outside CoWork, and what it held when it was read (Documents behind their source)
+            source["canvasId"] = id; source["threadId"] = threadId; source["channelId"] = place.Channel;
+            result = new(id, kind, named, 3, Existing: false);
+            return [opened, edited, new NewEvent(Stream(id), "DocumentSourceOpened", source, by.MemberId, by.OnBehalfOf, by.Correlation)];
         });
         return result!;
     }

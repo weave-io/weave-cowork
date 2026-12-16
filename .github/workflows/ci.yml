@@ -327,6 +327,12 @@ jobs:
           SHOTS_DIR: ${{ runner.temp }}/canvas-shots/
         run: node tests/e2e/canvas-shared.mjs
 
+      - name: Documents from a repository end to end
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/playwright/node_modules/playwright/index.mjs
+          SHOTS_DIR: ${{ runner.temp }}/canvas-shots/
+        run: node tests/e2e/document-repository.mjs
+
       - name: Keep the screenshots and logs
         if: always()
         uses: actions/upload-artifact@v7
@@ -338,6 +344,7 @@ jobs:
             ~/.cache/cowork-e2e-presence-*/*.log
             ~/.cache/cowork-e2e-documents-*/*.log
             ~/.cache/cowork-e2e-canvas-shared-*/*.log
+            ~/.cache/cowork-e2e-document-repository-*/*.log
           if-no-files-found: ignore
           retention-days: 14
 

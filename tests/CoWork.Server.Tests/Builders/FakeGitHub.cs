@@ -39,6 +39,30 @@ public sealed class FakeGitHub : IAsyncDisposable
 
     FakeGitHub(WebApplication app) { _app = app; }
 
+    // ---- repositories' files, for documents (writing together, slice 2): branches of files, as the contents, branches, refs and pulls APIs see them ----
+    public sealed class Branch { public Dictionary<string, (string Text, string Sha)> Files = new(); public string Head = Sha("start"); public bool Protected; }
+    /// <summary>Each repository's branches (owner/repo → branch → files), main to start with.</summary>
+    public readonly ConcurrentDictionary<string, ConcurrentDictionary<string, Branch>> Branches = new();
+    /// <summary>Every commit it took: repository, branch, path, message, text.</summary>
+    public readonly ConcurrentQueue<(string Repository, string Branch, string Path, string Message, string Text)> Commits = new();
+    /// <summary>Every pull request opened: repository, head, base, title.</summary>
+    public readonly ConcurrentQueue<(string Repository, string Head, string Into, string Title)> Pulls = new();
+    static string Sha(string s) => Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(s + Guid.NewGuid()))).ToLowerInvariant();
+
+    /// <summary>Puts <paramref name="text"/> at <paramref name="path"/> on <paramref name="branch"/> of lumen-labs/<paramref name="repo"/>, as if
+    /// someone pushed it there; returns its blob sha.</summary>
+    public string Put(string repo, string branch, string path, string text, bool? protect = null)
+    {
+        var b = Branches.GetOrAdd($"{Organisation}/{repo}", _ => new()).GetOrAdd(branch, _ => new Branch());
+        var sha = Sha(text);
+        b.Files[path] = (text, sha);
+        b.Head = Sha("commit");
+        if (protect is { } p) b.Protected = p;
+        return sha;
+    }
+
+    bool HasToken(HttpContext ctx) => Minted.Any(m => m.Token == ctx.Request.Headers.Authorization.ToString().Replace("Bearer ", ""));
+
     public static async Task<FakeGitHub> Start()
     {
         var b = WebApplication.CreateSlimBuilder();
@@ -66,6 +90,53 @@ public sealed class FakeGitHub : IAsyncDisposable
             var bearer = ctx.Request.Headers.Authorization.ToString().Replace("Bearer ", "");
             if (!me.Minted.Any(m => m.Token == bearer)) return Results.Json(new { message = "Bad credentials" }, statusCode: 401);
             return Results.Json(new { total_count = Repositories.Length, repositories = Repositories.Select(r => new { name = r, full_name = $"{Organisation}/{r}", @private = true, default_branch = "main" }) });
+        });
+        app.MapGet("/repos/{owner}/{repo}/contents/{**path}", (string owner, string repo, string path, HttpContext ctx) =>
+        {
+            if (!me.HasToken(ctx)) return Results.Json(new { message = "Bad credentials" }, statusCode: 401);
+            var branch = ctx.Request.Query["ref"].ToString();
+            if (!me.Branches.TryGetValue($"{owner}/{repo}", out var bs) || !bs.TryGetValue(branch, out var b) || !b.Files.TryGetValue(Uri.UnescapeDataString(path), out var f))
+                return Results.Json(new { message = "Not Found" }, statusCode: 404);
+            return Results.Json(new { type = "file", sha = f.Sha, encoding = "base64", content = Convert.ToBase64String(Encoding.UTF8.GetBytes(f.Text)) });
+        });
+        app.MapPut("/repos/{owner}/{repo}/contents/{**path}", async (string owner, string repo, string path, HttpContext ctx) =>
+        {
+            if (!me.HasToken(ctx)) return Results.Json(new { message = "Bad credentials" }, statusCode: 401);
+            var body = (await JsonNode.ParseAsync(ctx.Request.Body))!.AsObject();
+            var branch = (string)body["branch"]!; path = Uri.UnescapeDataString(path);
+            if (!me.Branches.TryGetValue($"{owner}/{repo}", out var bs) || !bs.TryGetValue(branch, out var b)) return Results.Json(new { message = "Branch not found" }, statusCode: 404);
+            var given = (string?)body["sha"];
+            if (b.Files.TryGetValue(path, out var was) ? given != was.Sha : given is not null) return Results.Json(new { message = $"{path} does not match {given}" }, statusCode: 409);
+            var text = Encoding.UTF8.GetString(Convert.FromBase64String((string)body["content"]!));
+            var sha = Sha(text);
+            b.Files[path] = (text, sha); b.Head = Sha("commit");
+            me.Commits.Enqueue(($"{owner}/{repo}", branch, path, (string)body["message"]!, text));
+            return Results.Json(new { content = new { sha, path }, commit = new { sha = b.Head } }, statusCode: 200);
+        });
+        app.MapGet("/repos/{owner}/{repo}/branches/{**branch}", (string owner, string repo, string branch, HttpContext ctx) =>
+        {
+            if (!me.HasToken(ctx)) return Results.Json(new { message = "Bad credentials" }, statusCode: 401);
+            if (!me.Branches.TryGetValue($"{owner}/{repo}", out var bs) || !bs.TryGetValue(Uri.UnescapeDataString(branch), out var b)) return Results.Json(new { message = "Branch not found" }, statusCode: 404);
+            return Results.Json(new { name = Uri.UnescapeDataString(branch), commit = new { sha = b.Head }, @protected = b.Protected });
+        });
+        app.MapPost("/repos/{owner}/{repo}/git/refs", async (string owner, string repo, HttpContext ctx) =>
+        {
+            if (!me.HasToken(ctx)) return Results.Json(new { message = "Bad credentials" }, statusCode: 401);
+            var body = (await JsonNode.ParseAsync(ctx.Request.Body))!.AsObject();
+            var name = ((string)body["ref"]!)["refs/heads/".Length..];
+            var bs = me.Branches.GetOrAdd($"{owner}/{repo}", _ => new());
+            if (bs.ContainsKey(name)) return Results.Json(new { message = "Reference already exists" }, statusCode: 422);
+            var from = bs.Values.FirstOrDefault(b => b.Head == (string?)body["sha"]) ?? new Branch();
+            bs[name] = new Branch { Files = new(from.Files), Head = from.Head };
+            return Results.Json(new { @ref = body["ref"]!.ToString() }, statusCode: 201);
+        });
+        app.MapPost("/repos/{owner}/{repo}/pulls", async (string owner, string repo, HttpContext ctx) =>
+        {
+            if (!me.HasToken(ctx)) return Results.Json(new { message = "Bad credentials" }, statusCode: 401);
+            var body = (await JsonNode.ParseAsync(ctx.Request.Body))!.AsObject();
+            me.Pulls.Enqueue(($"{owner}/{repo}", (string)body["head"]!, (string)body["base"]!, (string)body["title"]!));
+            var n = me.Pulls.Count;
+            return Results.Json(new { number = n, html_url = $"{me.Url}/{owner}/{repo}/pull/{n}" }, statusCode: 201);
         });
         // git smart HTTP for lumen-labs' repositories: it remembers what came (and with which credential) and answers as GitHub would
         app.Map("/{owner}/{repo}/{**rest}", async (string owner, string repo, string rest, HttpContext ctx) =>

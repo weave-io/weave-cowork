@@ -19,7 +19,8 @@ public static class DocumentApi
     public static void Map(RouteGroupBuilder api)
     {
         MapAgents(api);
-        api.MapPost("/threads/{id:long}/documents", (long id, OpenDocumentBody b, HttpContext ctx, Db db, Canvases canvases) =>
+        MapSources(api);
+        api.MapPost("/threads/{id:long}/documents", async (long id, OpenDocumentBody b, HttpContext ctx, Db db, Canvases canvases, DocumentSources sources) =>
         {
             var me = AppHub.MemberId(ctx.User);
             using (var c = db.Open())
@@ -29,7 +30,9 @@ public static class DocumentApi
             }
             try
             {
-                var r = canvases.Open(id, new CanvasActor(me), DocumentCanvas.Id, b.Input ?? new JsonObject { ["source"] = new JsonObject { ["kind"] = "cowork" } }, b.Title);
+                // a source outside CoWork is read first, through the project's connection
+                var input = await sources.Prepare(id, b.Input ?? new JsonObject { ["source"] = new JsonObject { ["kind"] = "cowork" } }, ctx.RequestAborted);
+                var r = canvases.Open(id, new CanvasActor(me), DocumentCanvas.Id, input, b.Title);
                 return Results.Ok(new { canvasId = r.CanvasId, kind = r.Kind, title = r.Title, version = r.Version, existing = r.Existing });
             }
             catch (CanvasRefusedException e) { return Results.Json(new { error = e.Message }, statusCode: e.Status); }
@@ -51,6 +54,51 @@ public static class DocumentApi
     }
 
     /// <summary>A person's answer to an agent in a document: accept or reject its suggestion, or let it write directly (or take that back).</summary>
+    static void MapSources(RouteGroupBuilder api)
+    {
+        IResult? NotSeen(HttpContext ctx, Db db, long id, out long me)
+        {
+            me = AppHub.MemberId(ctx.User);
+            using var c = db.Open();
+            return Canvases.Find(c, id) is { } row && Access.CanSee(c, row.ChannelId, me) ? null : Results.Json(new { error = "No such canvas." }, statusCode: 404);
+        }
+        static IResult Refused(CanvasRefusedException e) => Results.Json(new { error = e.Message }, statusCode: e.Status);
+        api.MapPost("/canvases/{id:long}/source/check", async (long id, HttpContext ctx, Db db, DocumentSources sources) =>
+        {
+            if (NotSeen(ctx, db, id, out _) is { } no) return no;
+            try { return Results.Ok(new { changed = await sources.CheckNow(id, ctx.RequestAborted) }); }
+            catch (CanvasRefusedException e) { return Refused(e); }
+            catch (ConnectionException e) { return Results.Json(new { error = e.Message }, statusCode: 502); }
+        });
+        api.MapPost("/canvases/{id:long}/source/bring-in", async (long id, HttpContext ctx, Db db, DocumentSources sources) =>
+        {
+            if (NotSeen(ctx, db, id, out var me) is { } no) return no;
+            try { var (landed, missed) = await sources.BringIn(id, me); return Results.Ok(new { landed, missed }); }
+            catch (CanvasRefusedException e) { return Refused(e); }
+        });
+        api.MapPost("/canvases/{id:long}/source/commit", async (long id, HttpContext ctx, Db db, DocumentSources sources) =>
+        {
+            if (NotSeen(ctx, db, id, out var me) is { } no) return no;
+            try
+            {
+                var w = await sources.Commit(id, me, ctx.RequestAborted);
+                return Results.Ok(new { outcome = w.Outcome, branch = w.Branch, commit = w.Commit, pullRequest = w.PullRequest, number = w.Number });
+            }
+            catch (CanvasRefusedException e) { return Refused(e); }
+        });
+        // the repositories a document may open from: the project's own (its standing access)
+        api.MapGet("/threads/{id:long}/repositories", (long id, HttpContext ctx, Db db) =>
+        {
+            var me = AppHub.MemberId(ctx.User);
+            using var c = db.Open();
+            var place = c.QueryFirstOrDefault<(long Channel, long? Project)>("SELECT t.channel_id, ch.project_id FROM threads t JOIN channels ch ON ch.id=t.channel_id WHERE t.root_id=@id", new { id });
+            if (place.Channel == 0 || !Access.CanSee(c, place.Channel, me)) return Results.Json(new { error = "No such thread." }, statusCode: 404);
+            var repos = place.Project is null ? [] : c.Query<(string Host, string Resource)>("SELECT host, resource FROM standing_access WHERE project_id=@p ORDER BY resource", new { p = place.Project })
+                .Select(r => new { host = r.Host, repository = r.Resource }).ToList();
+            return Results.Ok(repos);
+        });
+    }
+
     static void MapAgents(RouteGroupBuilder api)
     {
         IResult? Refused(HttpContext ctx, Db db, long id, out long me)
@@ -75,14 +123,31 @@ public static class DocumentApi
     /// <summary>What the canvas's view says about a document: its source (an artifact's path, title and the version it was opened from), format and
     /// language, named versions, the agents let write directly, its open suggestions, and the text of the named version <paramref name="named"/>
     /// when it's asked for.</summary>
-    public static object Info(SqliteConnection c, CanvasRow row, int? named)
+    public static object Info(SqliteConnection c, CanvasRow row, int? named, long me = 0)
     {
         var input = JsonNode.Parse(row.Input) as JsonObject;
         var source = input?["source"] as JsonObject;
         object src = (string?)source?["kind"] == "artifact" && (long?)source["artifact"] is { } artifactId
             && c.QueryFirstOrDefault<(string Path, string Title, int Version)>("SELECT path, title, version FROM artifacts WHERE id=@artifactId", new { artifactId }) is { Path: not null } a
             ? new { kind = "artifact", artifactId, version = (int?)source["version"] ?? a.Version, latest = a.Version, path = a.Path, title = a.Title }
-            : new { kind = "cowork" };
+            : (string?)source?["kind"] == "repository" && DocumentSources.Row(c, row.Id) is { } s
+            ? new
+            {
+                kind = "repository", repository = s.Resource, branch = s.Ref, path = s.Path, revision = s.BaseRev,
+                // a newer revision seen outside, not brought in yet: what changed, by lines
+                outside = s.OutsideRev is null ? null : new
+                {
+                    revision = s.OutsideRev, at = s.OutsideAt,
+                    changes = DocumentMerge.Diff(s.BaseText, s.OutsideText ?? "").Select(h => new { was = DocumentMerge.Lines(s.BaseText)[h.Start..h.End], now = h.Lines }),
+                },
+                editors = c.Query<long>("SELECT member_id FROM document_editors WHERE canvas_id=@id ORDER BY first_at", new { id = row.Id }),
+                written = s.WrittenAt is null ? null : new { branch = s.WriteRef, commit = s.WrittenCommit, at = s.WrittenAt, pullRequest = s.PullRequest },
+                requestedBy = s.RequestedBy,
+                standing = row.ProjectId is { } p && c.ExecuteScalar<int>("SELECT COUNT(*) FROM standing_access WHERE project_id=@p AND resource=@r COLLATE NOCASE", new { p, r = s.Resource }) > 0,
+                // whoever may answer a request to commit: a lead of the project, or an admin
+                lead = row.ProjectId is { } lp && Access.IsLead(c, lp, me) || Access.IsAdmin(c, me),
+            }
+            : (object)new { kind = "cowork" };
         var versions = DocumentVersions.Of(c, row.Id);
         return new
         {

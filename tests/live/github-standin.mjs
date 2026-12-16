@@ -8,7 +8,11 @@
 //     issued by the app's id, not expired); a token is narrowed to the repositories and permissions asked for, and valid for an hour;
 //   - GET /installation/repositories with an installation token: lumen-labs' repositories;
 //   - git smart HTTP for each bare repository under <dir>/repos/lumen-labs/*.git (git http-backend behind it), only with an installation token
-//     as the basic-auth password (x-access-token:<token>) that reaches that repository: fetch needs contents read, push contents write.
+//     as the basic-auth password (x-access-token:<token>) that reaches that repository: fetch needs contents read, push contents write;
+//   - for documents (writing together, slice 2), on the same bare repositories through git's plumbing: GET and PUT /repos/:o/:r/contents/:path
+//     (a file on a branch, its blob sha; a commit of one file on top of the blob it was read at, refused with 409 when it moved), GET
+//     /repos/:o/:r/branches/:branch (its head, and protected for a branch protect() named), POST /repos/:o/:r/git/refs (a branch) and
+//     POST/GET /repos/:o/:r/pulls (pull requests it remembers in me.pulls).
 // Every git request is logged with whether its token was good, so a check can prove that the git proxy added one and the sandbox had none.
 //   node tests/live/github-standin.mjs <dir> [port] [setup-url]     (or import { startGitHubStandIn } from it)
 import http from 'node:http'
@@ -36,7 +40,15 @@ export async function startGitHubStandIn({ dir, port = 0, setupUrl = '' }) {
   writeFileSync(`${dir}/app.pem`, privateKey, { mode: 0o600 })
   const tokens = new Map()            // token → { repositories: string[] | null, permissions, expires }
   const log = []                      // { method, path, service, token: 'good' | 'none' | 'bad' | 'narrow', repo }
-  const me = { url: '', privateKey, log, tokens, setupUrl, close: null }
+  const me = { url: '', privateKey, log, tokens, setupUrl, close: null, pulls: [], protectedBranches: new Set(), protect: (repo, branch) => me.protectedBranches.add(`${repo}@${branch}`) }
+  const git = (repo, args, opts = {}) => execFileSync('git', args, { cwd: `${dir}/repos/${ORG}/${repo}.git`, encoding: 'utf8', ...opts, env: { ...process.env, GIT_AUTHOR_NAME: `${APP_NAME}[bot]`, GIT_AUTHOR_EMAIL: 'cowork@users.noreply.example', GIT_COMMITTER_NAME: `${APP_NAME}[bot]`, GIT_COMMITTER_EMAIL: 'cowork@users.noreply.example', ...(opts.env ?? {}) } })
+  const tryGit = (repo, args, opts) => { try { return git(repo, args, { stdio: ['pipe', 'pipe', 'ignore'], ...opts }).trim() } catch { return null } }
+  // a REST call's installation token: good for this repository, and for what it needs
+  const bearer = (req, repo, need) => {
+    const t = tokens.get((req.headers.authorization ?? '').replace(/^(Bearer|token) /, ''))
+    if (!t || t.expires < Date.now() || (t.repositories && !t.repositories.includes(repo))) return false
+    return Object.entries(need).every(([k, v]) => v === 'read' ? !!t.permissions[k] : t.permissions[k] === 'write')
+  }
 
   const b64 = s => Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64')
   const fromTheApp = req => {
@@ -85,6 +97,66 @@ export async function startGitHubStandIn({ dir, port = 0, setupUrl = '' }) {
         if (!t || t.expires < Date.now()) return json(res, 401, { message: 'Bad credentials' })
         const list = repos().map(name => ({ name, full_name: `${ORG}/${name}`, private: true, default_branch: 'main', owner: { login: ORG } }))
         return json(res, 200, { total_count: list.length, repositories: list })
+      }
+      // documents: a repository's files, branches and pull requests, on the bare repository
+      m = /^\/repos\/([^/]+)\/([^/]+)\/(contents|branches)\/(.+)$/.exec(u.pathname)
+      if (m && m[1] === ORG && repos().includes(m[2])) {
+        const [, , repo, what, rest] = m, name = decodeURIComponent(rest)
+        if (what === 'branches' && req.method === 'GET') {
+          if (!bearer(req, repo, { contents: 'read' })) return json(res, 401, { message: 'Bad credentials' })
+          const head = tryGit(repo, ['rev-parse', '--verify', `refs/heads/${name}`])
+          return head ? json(res, 200, { name, commit: { sha: head }, protected: me.protectedBranches.has(`${repo}@${name}`) }) : json(res, 404, { message: 'Branch not found' })
+        }
+        if (what === 'contents' && req.method === 'GET') {
+          if (!bearer(req, repo, { contents: 'read' })) return json(res, 401, { message: 'Bad credentials' })
+          const branch = u.searchParams.get('ref') ?? 'main'
+          const blob = tryGit(repo, ['rev-parse', '--verify', `refs/heads/${branch}:${name}`])
+          if (!blob) return json(res, 404, { message: 'Not Found' })
+          const content = execFileSync('git', ['cat-file', 'blob', blob], { cwd: `${dir}/repos/${ORG}/${repo}.git` })
+          return json(res, 200, { type: 'file', path: name, sha: blob, encoding: 'base64', content: content.toString('base64') })
+        }
+        if (what === 'contents' && req.method === 'PUT') {
+          if (!bearer(req, repo, { contents: 'write' })) return json(res, 403, { message: 'Resource not accessible by integration' })
+          const b = JSON.parse((await body(req)).toString())
+          const head = tryGit(repo, ['rev-parse', '--verify', `refs/heads/${b.branch}`])
+          if (!head) return json(res, 404, { message: 'Branch not found' })
+          const now = tryGit(repo, ['rev-parse', '--verify', `${head}:${name}`])
+          if ((now ?? null) !== (b.sha ?? null)) return json(res, 409, { message: `${name} does not match ${b.sha}` })
+          const blob = git(repo, ['hash-object', '-w', '--stdin'], { input: Buffer.from(b.content, 'base64') }).trim()
+          const index = `${dir}/index-${randomBytes(6).toString('hex')}`
+          git(repo, ['read-tree', head], { env: { GIT_INDEX_FILE: index } })
+          git(repo, ['update-index', '--add', '--cacheinfo', `100644,${blob},${name}`], { env: { GIT_INDEX_FILE: index } })
+          const tree = git(repo, ['write-tree'], { env: { GIT_INDEX_FILE: index } }).trim()
+          const commit = git(repo, ['commit-tree', tree, '-p', head], { input: b.message }).trim()
+          git(repo, ['update-ref', `refs/heads/${b.branch}`, commit, head])
+          log.push({ method: 'PUT', path: u.pathname, service: 'contents', token: 'good', repo: `${ORG}/${repo}`, branch: b.branch, commit, at: Date.now() })
+          return json(res, 200, { content: { path: name, sha: blob }, commit: { sha: commit, message: b.message } })
+        }
+      }
+      m = /^\/repos\/([^/]+)\/([^/]+)\/(git\/refs|pulls)$/.exec(u.pathname)
+      if (m && m[1] === ORG && repos().includes(m[2])) {
+        const [, , repo, what] = m
+        if (what === 'git/refs' && req.method === 'POST') {
+          if (!bearer(req, repo, { contents: 'write' })) return json(res, 403, { message: 'Resource not accessible by integration' })
+          const b = JSON.parse((await body(req)).toString())
+          if (tryGit(repo, ['rev-parse', '--verify', b.ref])) return json(res, 422, { message: 'Reference already exists' })
+          git(repo, ['update-ref', b.ref, b.sha])
+          return json(res, 201, { ref: b.ref, object: { sha: b.sha } })
+        }
+        if (what === 'pulls' && req.method === 'POST') {
+          if (!bearer(req, repo, { pull_requests: 'write' })) return json(res, 403, { message: 'Resource not accessible by integration' })
+          const b = JSON.parse((await body(req)).toString())
+          if (me.pulls.some(p => p.repo === repo && p.head === b.head && p.base === b.base && p.state === 'open')) return json(res, 422, { message: 'A pull request already exists' })
+          const number = me.pulls.length + 1
+          const pr = { repo, number, head: b.head, base: b.base, title: b.title, body: b.body, state: 'open', html_url: `${me.url}/${ORG}/${repo}/pull/${number}` }
+          me.pulls.push(pr)
+          return json(res, 201, pr)
+        }
+        if (what === 'pulls' && req.method === 'GET') {
+          if (!bearer(req, repo, { contents: 'read' })) return json(res, 401, { message: 'Bad credentials' })
+          const head = (u.searchParams.get('head') ?? '').split(':').pop()
+          return json(res, 200, me.pulls.filter(p => p.repo === repo && p.state === 'open' && (!head || p.head === head) && (!u.searchParams.get('base') || p.base === u.searchParams.get('base'))))
+        }
       }
       // git smart HTTP: /lumen-labs/<repo>.git/info/refs?service=…, /git-upload-pack, /git-receive-pack
       m = /^\/([^/]+)\/([^/]+?)(?:\.git)?\/(info\/refs|git-upload-pack|git-receive-pack)$/.exec(u.pathname)

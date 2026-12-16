@@ -13,7 +13,7 @@ namespace CoWork.Server;
 /// works for any canvas in a channel the agent takes part in. What an agent reads from a canvas was written by people and agents, so it comes
 /// back marked as the canvas's content, not as instructions. Nothing prompts an agent when a person changes a canvas (agents pull).
 /// </summary>
-public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registry, CanvasKinds kinds, CanvasActions actions, CanvasServices services)
+public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registry, CanvasKinds kinds, CanvasActions actions, CanvasServices services, DocumentSources sources)
 {
     public const string KindsTool = "cowork_canvas_kinds", OpenTool = "cowork_canvas_open", ReadTool = CanvasReadProjection.Tool, WriteTool = "cowork_canvas_write",
         ActTool = "cowork_canvas_act";
@@ -95,13 +95,15 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
         return (sb.ToString().TrimEnd(), false, new { kinds = list.Select(k => k.Id).ToArray() });
     }
 
-    public (string, bool, object) Open(Mcp.Caller who, JsonObject args)
+    public async Task<(string, bool, object)> Open(Mcp.Caller who, JsonObject args)
     {
         var kind = ((string?)args["kind"])?.Trim() ?? "";
         if (kind.Length == 0) return ("Say which kind to open: cowork_canvas_kinds lists them.", true, new { });
         try
         {
-            var r = canvases.Open(who.ThreadId, Actor(who), kind, args["input"], (string?)args["title"], args["state"]);
+            // a document from a repository is read first, through the project's connection
+            var input = kind == DocumentCanvas.Id && args["input"] is JsonObject o ? await sources.Prepare(who.ThreadId, o) : args["input"];
+            var r = canvases.Open(who.ThreadId, Actor(who), kind, input, (string?)args["title"], args["state"]);
             var text = r.Existing
                 ? $"There's already a {kind} \"{r.Title}\" open in this thread with the same key: canvas {r.CanvasId}, at version {r.Version}. Nothing changed. " +
                   "Read it with cowork_canvas_read before you change it with cowork_canvas_write."

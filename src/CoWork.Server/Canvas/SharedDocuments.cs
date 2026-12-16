@@ -51,6 +51,7 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
         public long Bytes = bytes;
         public DateTimeOffset Touched;
         public readonly Dictionary<(long Member, long? Behalf), Batch> Pending = [];
+        public readonly object Recording = new();
         /// <summary>Who wrote what: the member each Yjs client in it is (recorded, and waiting to be).</summary>
         public readonly Dictionary<ulong, long> Authors = [];
     }
@@ -133,10 +134,20 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
     /// <summary>Records every batch waiting (the server stops).</summary>
     public int FlushAll() => _live.Sum(kv => Record(kv.Key, kv.Value, _ => true));
 
+    /// <summary>Records every batch waiting in one document (it's being committed or named: everyone's edits so far count).</summary>
+    public int FlushDocument(long canvasId) => _live.TryGetValue(canvasId, out var live) ? Record(canvasId, live, _ => true) : 0;
+
     /// <summary>Records a member's batches, in every document (they left: their connection closed).</summary>
     public int FlushFor(long memberId) => _live.Sum(kv => Record(kv.Key, kv.Value, b => b.By.MemberId == memberId));
 
     int Record(long canvasId, Live live, Func<Batch, bool> due)
+    {
+        // one recording of a document at a time, taking its batches and appending them as one step: a flush (a commit's) that starts while
+        // another (someone leaving) is under way waits for it, so what that one took is recorded when the flush returns
+        lock (live.Recording) return RecordNow(canvasId, live, due);
+    }
+
+    int RecordNow(long canvasId, Live live, Func<Batch, bool> due)
     {
         List<Batch> ready;
         lock (live)
