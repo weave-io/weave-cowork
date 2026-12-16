@@ -830,4 +830,78 @@ views {
     cowork.conversation.later.sendDue -> cowork.conversation.dispatcher.onPost 'Post() as Rosa, with its client id'
     cowork.conversation.later.sendDue -> cowork.events 'ScheduledMessageSent'
   }
+
+
+  // ---- Writing together (decided with the user 14 and 15 December 2026, built 15 and 16 December; ideas/writing-together/,
+  //      the board docs/architecture/event-model/writing-together.html) ----
+
+  view writingTogetherParts {
+    title 'Writing together: documents, presence and follow'
+    description 'The Document kind’s parts, presence and follow, the editors in the browser, agents’ document tools, and where a document’s source lives.'
+    include
+      cowork.artifacts.presence,
+      cowork.artifacts.documents.*,
+      cowork.artifacts.canvasRegistry.builtinKinds,
+      cowork.web.canvas.*,
+      cowork.web.packageFrame.canvasSdk,
+      cowork.conversation.live.appHub,
+      cowork.tools.docReadTool,
+      cowork.tools.docEditTool,
+      cowork.connections.connectionList.kinds,
+      cowork.connections.access.standing,
+      cowork.events.inlineProjections,
+      repoHost
+  }
+
+  dynamic view followAcrossCanvases {
+    title 'Alex follows Rosa from the spec to the plan and back'
+    description 'Rosa types in the split payments spec; Alex clicks her face and follows her to the Rollout plan and back. Her edits are relayed at once and recorded once she pauses (2 s quiet, at least every 10 s); where she is never is.'
+    person -> cowork.web.canvas.documentEditors 'Rosa types in Who pays what'
+    cowork.web.canvas.documentEditors -> cowork.web.canvas.canvasHost 'a Yjs update, her caret'
+    cowork.web.canvas.canvasHost -> cowork.conversation.live.appHub 'Edit, Where'
+    cowork.conversation.live.appHub -> cowork.artifacts.documents.editDocument 'Edit document'
+    cowork.artifacts.documents.editDocument -> cowork.artifacts.documents.sharedState 'merge, relay at once'
+    cowork.artifacts.documents.editDocument -> cowork.events 'DocumentEdited, one per pause'
+    cowork.conversation.live.appHub -> cowork.artifacts.presence 'Rosa: spec, Who pays what'
+    cowork.web.canvas.followUi -> cowork.artifacts.presence 'Alex clicks Rosa’s face: follow'
+    person -> cowork.web.canvas.followUi 'Rosa opens the Rollout plan; Alex’s view goes with her'
+  }
+
+  dynamic view agentSuggests {
+    title 'researcher suggests edge cases, Rosa accepts them'
+    description 'An agent writes as suggestions, naming the place by a quote; it shows as a member with a caret while it writes. A person can let it write directly instead.'
+    harness -> cowork.tools.docReadTool 'researcher reads the spec (cowork_doc_read)'
+    cowork.tools.docReadTool -> cowork.artifacts.documents.documentText 'its Markdown'
+    harness -> cowork.tools.docEditTool 'cowork_doc_suggest: three edge cases after "One card expires…"'
+    cowork.tools.docEditTool -> cowork.artifacts.documents.suggestChange 'Suggest change'
+    cowork.artifacts.documents.suggestChange -> cowork.events 'SuggestionMade'
+    cowork.tools.docEditTool -> cowork.artifacts.presence 'researcher: spec, Edge cases'
+    person -> cowork.web.canvas.documentEditors 'Rosa accepts'
+    cowork.web.canvas.documentEditors -> cowork.artifacts.documents.decideSuggestion 'Accept suggestion'
+    cowork.artifacts.documents.decideSuggestion -> cowork.events 'SuggestionAccepted, DocumentEdited (researcher, accepted by Rosa)'
+  }
+
+  dynamic view commitToBranch {
+    title 'Rosa and Alex commit split.ts to rosa/split-payments'
+    description 'Decision 12: straight to the branch the file came from, as CoWork, naming every editor; to cowork/<thread> with a pull request when that branch is the default or protected; a request to a lead without standing write access.'
+    person -> cowork.web.canvas.documentEditors 'Rosa: Commit to branch'
+    cowork.web.canvas.documentEditors -> cowork.artifacts.documents.writeBack 'POST /api/canvases/{id}/source/commit'
+    cowork.artifacts.documents.writeBack -> cowork.connections.access.standing 'may Checkout app write to checkout-app?'
+    cowork.artifacts.documents.writeBack -> repoHost 'the file on rosa/split-payments, as CoWork, Co-authored-by Alex'
+    cowork.artifacts.documents.writeBack -> cowork.events 'DocumentWrittenBack (or CommitRequested)'
+  }
+
+  dynamic view sourceChangedOutside {
+    title 'LUM-142 changes in Linear while it is open, then is saved'
+    description 'Saving back never overwrites a change made outside: it waits until someone has brought it in. Check sources runs every 30 s, or when someone asks.'
+    cowork.artifacts.documents.checkSources -> cowork.artifacts.documents.behindSource 'LUM-142, read at 10:42'
+    cowork.artifacts.documents.checkSources -> cowork.connections.connectionList.kinds 'its revision now (IOutsideDocuments)'
+    cowork.artifacts.documents.checkSources -> cowork.artifacts.documents.noteOutsideChange 'changed at 11:05'
+    cowork.artifacts.documents.noteOutsideChange -> cowork.events 'SourceChanged'
+    person -> cowork.web.canvas.documentEditors 'Alex sees the change, brings it in'
+    cowork.web.canvas.documentEditors -> cowork.artifacts.documents.editDocument 'Bring it in: an edit merged line by line'
+    person -> cowork.artifacts.documents.writeBack 'Save to Linear'
+    cowork.artifacts.documents.writeBack -> cowork.connections.connectionList.kinds 'the description as CoWork, then a comment naming Alex and Rosa'
+    cowork.artifacts.documents.writeBack -> cowork.events 'DocumentWrittenBack'
+  }
 }

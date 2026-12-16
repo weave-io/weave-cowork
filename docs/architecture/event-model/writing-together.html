@@ -61,9 +61,9 @@
 <main>
 
 <header style="display:grid;gap:10px">
-  <span class="eyebrow">Event model · decided 14 December 2026 · not built yet</span>
+  <span class="eyebrow">Event model · decided 14 December 2026 · built 15 and 16 December 2026</span>
   <h1>Writing together: documents with presence and follow</h1>
-  <p class="lede">Rosa opens the split payments spec and types; Alex follows her; researcher suggests edge cases and Rosa accepts them; LUM-142 changes in Linear while it's open, Alex brings the change in and saves it back. Time runs left to right. Screens, automations and outside systems are on top, commands and views in the middle, and below them the events, by bounded context. The same change in the architecture model is <code>proposals/writing-together.c4</code>; the idea is <code>ideas/writing-together/</code>, the prototype <code>mockups/cowork/writing-together.html</code>.</p>
+  <p class="lede">Rosa opens the split payments spec and types; Alex follows her; researcher suggests edge cases and Rosa accepts them; LUM-142 changes in Linear while it's open, Alex brings the change in and saves it back. Time runs left to right. Screens, automations and outside systems are on top, commands and views in the middle, and below them the events, by bounded context. The same change in the architecture model was <code>proposals/writing-together.c4</code>, applied and removed: its parts are in <code>contexts/artifacts.c4</code> and its flows in <code>views.c4</code> (<code>writingTogetherParts</code>, <code>followAcrossCanvases</code>, <code>agentSuggests</code>, <code>commitToBranch</code>, <code>sourceChangedOutside</code>); the idea is <code>ideas/writing-together/</code>, the prototype <code>mockups/cowork/writing-together.html</code>.</p>
 </header>
 
 <section>
@@ -98,7 +98,7 @@
   <h3>Notes</h3>
   <ul>
     <li><b>Inline is an optimisation.</b> <b>Document text</b> is projected in the same transaction as <code>DocumentEdited</code>, so <code>cowork_doc_read</code> sees what was just written.</li>
-    <li><b>Names.</b> All the event names here are proposed. <code>CanvasOpened</code> is the existing event, with the source in its input.</li>
+    <li><b>Names.</b> The events here are the ones built. <code>CanvasOpened</code> is the existing event, with the source in its input; a document from outside also gets <code>DocumentSourceOpened</code> in the same append. Built besides these: <code>DocumentVersionNamed</code>, <code>DocumentWriterAllowed</code> and <code>DocumentWriterDisallowed</code>, <code>SourceBroughtIn</code>, and <code>CommitRequested</code> (Commit to branch or Save without standing write access, a request to a lead).</li>
     <li><b>Decided 15 December 2026 (decision 12):</b> "Commit to branch" commits straight to the branch the file came from, as CoWork with the project's standing write access, naming every editor (Co-authored-by); to the thread's own branch (<code>cowork/&lt;thread&gt;</code>) with a pull request into it when that branch is the repository's default or a protected branch; and as a request to a lead without standing write access. Agents' own pushes keep <code>cowork/&lt;thread&gt;</code> only.</li>
   </ul>
 </section>
