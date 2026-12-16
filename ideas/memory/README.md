@@ -1,6 +1,6 @@
 # Memory: what agents carry from one thread to the next
 
-**Status:** agreed · **Contexts:** Agents, Runners, Projects, Conversation, Identity · **Updated:** 2026-12-16
+**Status:** building (slice 1 built) · **Contexts:** Agents, Runners, Projects, Conversation, Identity · **Updated:** 2026-12-16
 
 **In one line:** agents remember short lessons and people's preferences as they work, in layers (yours, the agent's,
 the project's, a private channel's, the company's), and every harness session starts with the layers that apply to it.
@@ -219,3 +219,5 @@ None of these is settled until the user agrees.
 - 2026-12-16 · agreed · proposal B with every recommendation; planned change and board drawn.
 - 2026-12-16 · prototype · privacy made the cornerstone (the user): rules enforced by the server, the "anyone who can
   talk to the agent can ask it" rule, direct messages, agents' own memory told only, compliance as a decision.
+- 2026-12-16 · building · slice 1 built: project and agent memory (cowork_remember, cowork_forget, the save's card, What it started
+  with, the Memory page); lessons from private channels, group and direct messages are refused until slices 2 and 3.
