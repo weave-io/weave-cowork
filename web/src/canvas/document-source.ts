@@ -2,7 +2,9 @@
 // (./document-kind) shows these as its byline; kept apart so what only words a source doesn't load the editors, the store and the hub with it.
 
 export interface DocumentSource {
-  kind: 'cowork' | 'artifact' | 'repository'; artifactId?: number; version?: number; latest?: number; path?: string; title?: string
+  kind: 'cowork' | 'artifact' | 'repository' | 'issue' | 'page'; artifactId?: number; version?: number; latest?: number; path?: string; title?: string
+  /** an issue or a page in a connected service: which (linear, Linear), its id there, its address, the fields that stay the service's */
+  service?: string; serviceName?: string; id?: string; url?: string | null; readOnly?: boolean; fields?: { label: string; value: string }[] | null
   /** a repository's file: where it is, and what changed outside since it was read */
   repository?: string; branch?: string; revision?: string
   outside?: { revision: string; at: number; changes: { was: string[]; now: string[] }[] } | null
@@ -16,6 +18,7 @@ export interface NamedVersion { number: number; name: string; by: number; at: nu
 /** Where a document lives, for its byline: "In CoWork", "from report.md v3", "report.md · saved as v4" once it was saved as a version. */
 export function sourceWords(s: DocumentSource | undefined, versions: NamedVersion[] = []): string {
   if (s?.kind === 'repository') return `${s.repository?.split('/').pop() ?? 'a repository'} · ${s.branch}`
+  if (s?.kind === 'issue' || s?.kind === 'page') return `${s.serviceName ?? s.service} · ${s.id}${s.readOnly ? ' · read only here' : ''}`
   if (s?.kind !== 'artifact') return 'In CoWork'
   const file = s.path?.split('/').pop() ?? s.title ?? 'an artifact'
   const saved = [...versions].reverse().find(v => v.artifactVersion != null)
