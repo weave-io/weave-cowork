@@ -61,7 +61,7 @@ model {
 
   // Library reading Conversation's tables
   cowork.library.cards -[crossing]-> cowork.conversation.threads.threadProjection "Draft card reads threads, channels, projects and thread_agents (the thread's channel and project, and whether the agent takes part in it) and posts (which posts are the thread's own)"
-  cowork.library.catalogue -[crossing]-> cowork.identity.access.seesChannel "the all-sources rule reads channels, channel_members and project_members (Access.SeesChannel) and channel_audience (an agent's boundary, Search.AgentSees)"
+  cowork.library.catalogue -[crossing]-> cowork.identity.access.seesChannel "the all-sources rule reads channels, channel_members and project_members (Access.SeesChannel) and, for an agent, what it may read from its thread (AgentReads.Sql: channel_audience and who can talk to it)"
   cowork.library.catalogue -[crossing]-> cowork.conversation.threads.threadProjection "a card's channel name is read as it is now (channels)"
   cowork.library.cards -[crossing]-> cowork.identity.access.seesChannel "Correct card reads members and people (is the caller a person?) and channels, channel_members and project_members (Access.SeesChannel: does the person see every source?)"
   cowork.library.cardSources -[crossing]-> cowork.conversation.threads.threadProjection "a redaction rewrites the words of facts that cited the post in the events table, beside Conversation's own rewrite (Redaction.RewriteEvents)"
@@ -79,7 +79,9 @@ model {
 
   // CoWork tools
   cowork.tools.channelCheck -[crossing]-> cowork.projects.projectList 'the channel_audience view'
-  // Side conversations (slice 2): a tension. cowork_read_channel's boundary is the agent's channels (channel_audience); in a side conversation it is
+  cowork.tools.channelCheck -[crossing]-> cowork.agents.memory.whoCanTalk 'calls WhoCanTalk.For: who can talk to the agent in this thread, whose sight bounds what it reads'
+  cowork.tools.channelCheck -[crossing]-> cowork.identity.access.seesChannel 'Access.SeesChannel for each person who can talk to it: does every one of them see the channel'
+  // Side conversations (slice 2): a tension. cowork_read_channel reads what the agent may read here (AgentReads); in a side conversation it is
   // widened by a person's, for the one thread it is about, while they can see it
   cowork.tools.onBehalf -[crossing]-> cowork.identity.access.seesChannel "tension: an agent may read a thread because the person it works for in this side conversation sees it now (Access.CanSee for that person, not the agent's channel_audience); reads posts.meta's about for the side conversation's thread"
 
