@@ -92,7 +92,9 @@ own empty folder (no workspace) is removed; a plain folder and the agent folder 
 A thread that continues an archived one (slice 5) takes its slug, so it works on the same branch, in the same worktree.
 An EndThread that reaches a runner late (it was away when the thread was archived, and someone continued the thread
 meanwhile) must not take that worktree away, so there are two guards. The server sends `KeepWorkspace` when a thread
-that isn't archived has the archived thread's slug. The runner never removes a worktree, or deletes its branch, while
+that isn't archived has the archived thread's slug, and then no `ThreadWorkspace`: a runner built between EndThread and
+`KeepWorkspace` (16 December 2026, a couple of hours) ignores the flag and would remove the workspace it's given, so it's
+given none and removes nothing. The runner never removes a worktree, or deletes its branch, while
 another of its live harness sessions works there. In both cases the archived thread's own harness session still ends
 and is forgotten. The runner answers with
 **HarnessSessionEnded** (removed, kept or none; the branch and whether it stays; why), which **Record harness session

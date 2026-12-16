@@ -70,15 +70,18 @@ public sealed class EndHarnessSessions(Db db, IEventStore store, RunnerRegistry 
         }
     }
 
-    /// <summary>EndThread for a session: where the thread worked, as a delivery says it, so a restarted runner finds its worktree again; and
-    /// whether to keep it, for a thread that continues this one.</summary>
+    /// <summary>EndThread for a session: where the thread worked, as a delivery says it, so a restarted runner finds its worktree again; or, for
+    /// a thread that continues this one, KeepWorkspace and no workspace at all. A runner from between EndThread and KeepWorkspace (16 December
+    /// 2026, a couple of hours) ignores KeepWorkspace and removes the workspace it's given; given none, it removes nothing.</summary>
     EndThread? Request(SessionToEnd s)
     {
         using var c = db.Open();
         var agent = c.QueryFirstOrDefault<MemberRow>(Q.MemberSelect + " WHERE m.id=@id", new { id = s.AgentId });
         if (agent is null) return null;
         var (project, where) = Delivery.WorkspaceOf(new ReadContext(c), s.ThreadId, agent);
-        return new EndThread(s.ThreadId, project, where, agent.AgentFolder, where?.BaseBranch, KeepWorkspace: IsContinued(c, s.ThreadId));
+        return IsContinued(c, s.ThreadId)
+            ? new EndThread(s.ThreadId, project, null, agent.AgentFolder, where?.BaseBranch, KeepWorkspace: true)
+            : new EndThread(s.ThreadId, project, where, agent.AgentFolder, where?.BaseBranch);
     }
 
     /// <summary>Whether a thread that isn't archived continues this one (Continue in a new thread): it takes the archived thread's slug, so it

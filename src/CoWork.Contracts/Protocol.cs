@@ -65,8 +65,9 @@ public record StopTurn(long ThreadId);
 /// committed is kept whole, as a sandbox's volume is. It finds the workspace the way <see cref="ReadWorkspaceChanges"/> does, after a restart too.
 /// Then it answers with <see cref="Contracts.HarnessSessionEnded"/>. Never sent into a sandbox (archiving deletes its volume). A runner from before
 /// has no handler and ignores it; it's sent again each time the runner connects until it answers. With <see cref="KeepWorkspace"/> (a thread
-/// that continues it works on its branch, Continue in a new thread) only the harness session ends: the worktree and the branch stay. Either way
-/// the runner never removes a worktree that another live harness session of its works in.</summary>
+/// that continues it works on its branch, Continue in a new thread) only the harness session ends: the worktree and the branch stay, and
+/// <see cref="ThreadWorkspace"/> is null, so a runner from before KeepWorkspace, which ignores it, has nothing to remove. Either way the runner
+/// never removes a worktree that another live harness session of its works in.</summary>
 public record EndThread(long ThreadId, long? ProjectId = null, ThreadWorkspace? ThreadWorkspace = null, string? AgentFolder = null, string? BaseBranch = null,
     bool KeepWorkspace = false);
 
