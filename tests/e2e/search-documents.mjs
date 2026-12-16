@@ -3,8 +3,8 @@
 // The demo: Alex sets up Lumen Labs with #pricing and a private #leads; Rosa and Sam join → Rosa asks researcher to compare the packaging
 // tiers, and it shows them (an artifact, pricing/packaging-tiers.md) → Rosa opens "Pricing and packaging v3" in that thread and names a version
 // "Ready for sign-off" → Alex writes "Partner packaging" in #leads, where Sam isn't, and names it → Sam's search for "packaging" finds the v3
-// document and the artifact under "Documents", between outcomes and threads, and not Alex's → Sam doesn't find "wholesale", which only Alex's
-// document says; Alex does → the arrow keys go through the documents before the threads → opening the document goes to its thread with it open,
+// document and the artifact under "Documents", between outcomes and threads, and not Alex's → Sam never gets Alex's document for "wholesale", which only it
+// says (by its words or its meaning); Alex does → the arrow keys go through the documents before the threads → opening the document goes to its thread with it open,
 // and opening the artifact the same. Screenshots dark and light, desktop and phone.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/search-documents.mjs
 //   PORT (default 5884), SHOTS_DIR (default docs/screens/library/), COWORK_CONFIGURATION (default Debug); build web/, the server and the runner first.
@@ -112,9 +112,10 @@ try {
   await s.waitForTimeout(300)
   await shot(s, 'search-documents-dark')
 
+  // with the embedding model loaded, a search also finds what's close in meaning (the v3 document, about seats), but only among what Sam sees
   await search(s, 'wholesale')
-  await s.waitForSelector('[data-testid=search-none]')
-  ok('Sam\'s search for "wholesale", which only Alex\'s private document says, finds nothing')
+  expect(await s.$(`[data-kind=document][data-canvas="${ladder}"]`) === null && !(await s.textContent('[data-testid=search-view]')).includes('Partner packaging'),
+    'Sam\'s search for "wholesale", which only Alex\'s private document says, never shows it, by its words or its meaning')
   await search(a, 'wholesale')
   await a.waitForSelector(`${documents} [data-kind=document][data-canvas="${ladder}"]`)
   ok('Alex, in #leads, finds "Partner packaging" by the same word')

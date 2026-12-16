@@ -89,6 +89,12 @@ builder.Services.AddSingleton<Gateway>();
 builder.Services.AddSingleton<Mcp>();
 // files beside the database: under the data directory (beside the database when only COWORK_DB is given)
 var filesDir = builder.Configuration["COWORK_DATA"] ?? (builder.Configuration["COWORK_DB"] is not null ? Path.GetDirectoryName(Path.GetFullPath(dbPath))! : dataDir);
+// Library: the embedding model the server runs for cards' and documents' vectors (COWORK_LIBRARY__VECTORS=off: words alone), and the vectoriser
+// that loads it and makes the vectors the catalogue and the search index are missing
+builder.Services.AddSingleton(VectorOptions.From(builder.Configuration, filesDir));
+builder.Services.AddSingleton<Vectors>();
+builder.Services.AddSingleton<VectorFiller>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<VectorFiller>());
 // the key ring that encrypts the server's secrets and signs the sign-in cookie: files under the data directory, never in the database, so a copy
 // of the database alone gives no secret away. Keys are only ever added, so an older copy of the database put back still decrypts.
 var keyRing = KeyRing.Path(builder.Configuration, filesDir);

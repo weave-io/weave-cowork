@@ -135,7 +135,8 @@ build() {
   (cd "$REPO/web" && bun install --frozen-lockfile >/dev/null && bun run build >/dev/null)
   build_says 2 "Building the server and the runner"
   rm -rf "$DATA/app.new" "$DATA/runner.new"
-  dotnet publish "$REPO/src/CoWork.Server/CoWork.Server.csproj" -c Release -o "$DATA/app.new" --nologo -v quiet
+  # linux-x64 only: ONNX Runtime's libraries for other systems stay out (the server fetches its embedding model into the data folder once)
+  dotnet publish "$REPO/src/CoWork.Server/CoWork.Server.csproj" -c Release -r linux-x64 --self-contained false -o "$DATA/app.new" --nologo -v quiet
   dotnet publish "$REPO/src/CoWork.Runner/CoWork.Runner.csproj" -c Release -r linux-x64 --self-contained true \
     -p:PublishSingleFile=true -o "$DATA/runner.new" --nologo -v quiet
   git -C "$REPO" rev-parse HEAD > "$DATA/app.new/.cowork-commit" 2>/dev/null || true   # which commit this build is

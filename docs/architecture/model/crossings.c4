@@ -65,6 +65,7 @@ model {
   cowork.library.catalogue -[crossing]-> cowork.conversation.threads.threadProjection "a card's channel name is read as it is now (channels)"
   cowork.library.cards -[crossing]-> cowork.identity.access.seesChannel "Correct card reads members and people (is the caller a person?) and channels, channel_members and project_members (Access.SeesChannel: does the person see every source?)"
   cowork.library.cardSources -[crossing]-> cowork.conversation.threads.threadProjection "a redaction rewrites the words of facts that cited the post in the events table, beside Conversation's own rewrite (Redaction.RewriteEvents)"
+  cowork.library.vectors -[crossing]-> cowork.conversation.search.searchIndex "the vectoriser reads search_docs and search_fts for a document's latest named version and writes its vector to search_vectors, beside the search index"
 
   // Connections reading Conversation's tables
   cowork.connections.access.requestAccess -[crossing]-> cowork.conversation.threads.threadProjection "reads threads, channels, open_turns: a task's project, branch, turn, and whether it's resolved"
