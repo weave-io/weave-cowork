@@ -241,6 +241,35 @@ svg.i.sm { width: 14px; height: 14px; }
 .big { font-size: 13.5px; padding: 12px 14px; border-radius: var(--radius-card); border: 1px solid var(--border-strong); background: var(--card-bg); }
 .big b { font-weight: 600; }
 
+/* the librarian's job */
+.rolegrid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.layer { border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--page); padding: 12px 14px; }
+.layer.role { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 5%, var(--page)); }
+.layer .lt { font-weight: 600; font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.layer .lt .muted { font-weight: 400; font-size: 12.5px; }
+.down { font-size: 12px; color: var(--muted); padding: 6px 0 6px 22px; position: relative; }
+.down::before { content: "↓"; position: absolute; left: 7px; }
+.chips2 { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips2 span { border: 1px solid var(--border-strong); border-radius: 999px; padding: 1px 9px; font-size: 12.5px; }
+.jobs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.job { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--page); font-size: 12.5px; color: var(--muted); }
+.job b { display: block; font-size: 13px; font-weight: 600; color: var(--text); }
+.job .cmd { font-family: var(--mono); font-size: 11px; color: var(--accent-text); margin-top: 4px; display: block; }
+.others { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+.others b { color: var(--text); font-weight: 500; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 12.5px; }
+.two .sh { color: var(--muted); margin-bottom: 4px; }
+.two code { display: inline-block; margin: 0 4px 4px 0; }
+.setrow { display: flex; justify-content: space-between; gap: 6px 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13px; flex-wrap: wrap; }
+.setrow .sl { color: var(--muted); }
+.toggle { width: 32px; height: 18px; border-radius: 999px; background: var(--accent); position: relative; flex: none; display: inline-block; vertical-align: middle; }
+.toggle::after { content: ""; position: absolute; right: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.pc { font-size: 12.5px; margin: 10px 0 0; padding-left: 18px; }
+.pc li { margin: 3px 0; }
+.pc li.plus::marker { content: "+  "; color: var(--running-text); }
+.pc li.minus::marker { content: "–  "; color: var(--error-text); }
+.crumb2 { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+
 /* decide */
 table.cmp { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.cmp th, table.cmp td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
@@ -260,6 +289,7 @@ table.cmp td.rec { background: color-mix(in srgb, var(--accent) 6%, transparent)
 .opt.rec { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .picked { margin-top: 14px; }
 
+@media (max-width: 1100px) { .rolegrid { grid-template-columns: 1fr; } }
 @media (max-width: 900px) {
   .flow { grid-template-columns: 1fr; }
   .arrow { min-height: 28px; transform: rotate(90deg); }
@@ -293,6 +323,7 @@ table.cmp td.rec { background: color-mix(in srgb, var(--accent) 6%, transparent)
   .brow { grid-template-columns: 1fr; gap: 4px; }
   .tl .ti { grid-template-columns: 54px 12px 1fr; gap: 8px; }
   table.cmp td:first-child { width: auto; }
+  .jobs, .two { grid-template-columns: 1fr; }
 }
 </style>
 </head>
@@ -320,13 +351,13 @@ table.cmp td.rec { background: color-mix(in srgb, var(--accent) 6%, transparent)
   <div class="seg" role="group" aria-label="Proposal" id="props"></div>
   <div class="seg" role="group" aria-label="Theme"><button data-th="dark" aria-pressed="true">Dark</button><button data-th="light" aria-pressed="false">Light</button></div>
   <span style="display:inline-flex;gap:6px;align-items:center">
-    <button class="pbtn" id="prev" aria-label="Previous step">◀</button><span class="stepn" id="stepn">1 / 14</span><button class="pbtn" id="next" aria-label="Next step">▶</button>
+    <button class="pbtn" id="prev" aria-label="Previous step">◀</button><span class="stepn" id="stepn">1 / 15</span><button class="pbtn" id="next" aria-label="Next step">▶</button>
     <button class="pbtn primary" id="play">▶ Play</button>
   </span>
 </div></div>
 
 <div class="wrap">
-  <p class="lede">The librarian is an ordinary <b>team agent</b> that ships with CoWork. What's new is underneath it: a <b>catalogue</b>, a view the server keeps of what was decided and written, which any agent can search with its tools.
+  <p class="lede">The <b>librarian</b> is a role: whoever holds it is responsible for a project's <b>catalogue</b>, which the server keeps from what was decided and written and any agent can search. CoWork ships a team agent that holds the role.
     The three proposals differ in <b>when the reading happens</b>: <b>A</b> when someone asks, <b>B</b> once, when a thread or document is finished, <b>C</b> for every message, into a knowledge graph. Pick a proposal above; each step shows the same moment under it.</p>
   <div class="caption"><span class="k" id="capk">Ask</span><span id="cap"></span></div>
   <div class="dots" id="dots" aria-label="Steps"></div>
@@ -336,7 +367,7 @@ table.cmp td.rec { background: color-mix(in srgb, var(--accent) 6%, transparent)
 
 <script>
 const I = (id, cls = '') => `<svg class="i ${cls}"><use href="#${id}"/></svg>`;
-const S = { view: 'ask', p: 'B', asker: 'sam', filer: 'librarian', redacted: false, step: 0,
+const S = { view: 'ask', p: 'B', asker: 'sam', filer: 'librarian', keeper: 'role', redacted: false, step: 0,
   cost: { threads: 300, tsize: 6000, docs: 60, qday: 40, tier: 'small' } };
 
 const PROPS = {
@@ -344,13 +375,14 @@ const PROPS = {
   B: { name: 'File it when it\'s finished', short: 'File when finished' },
   C: { name: 'Map everything', short: 'Map everything' },
 };
-const VIEWS = [['ask', 'Asking'], ['file', 'Filing'], ['cat', 'The catalogue'], ['cost', 'Cost'], ['decide', 'Compare and decide']];
+const VIEWS = [['ask', 'Asking'], ['role', 'The librarian\'s job'], ['file', 'Filing'], ['cat', 'The catalogue'], ['cost', 'Cost'], ['decide', 'Compare and decide']];
 
 const STEPS = [
   { view: 'ask', p: 'B', asker: 'sam', k: 'Ask', cap: 'Sam, in #checkout-app, asks the librarian for the latest on pricing and packaging. Under B it reads three catalogue cards, then opens the one thread it quotes.' },
   { view: 'ask', p: 'A', asker: 'sam', k: 'Ask', cap: 'The same question under A: nothing was filed, so the librarian searches messages, then reads two threads and a document in full. It gets there, but reads six times as much and has to work out from dates what replaced what.' },
   { view: 'ask', p: 'C', asker: 'sam', k: 'Ask', cap: 'Under C the graph already knows "Team plan → €12/seat, valid from 1 Oct". It answers fastest, but the pricing summary mixes in #deals, which Sam can\'t see, so it has to skip that summary.' },
   { view: 'ask', p: 'B', asker: 'rosa', k: 'Ask', cap: 'Rosa asks the same question. She\'s in #deals, so her answer has one more sentence, and Sam\'s answer never hinted it existed. The librarian reads as the person who asked.' },
+  { view: 'role', p: 'B', keeper: 'role', k: 'The librarian', cap: 'The librarian is a role: whoever holds it is responsible for a project\'s catalogue. It files, classifies, settles and weeds, through commands. The catalogue itself is the server\'s: events, and the index built from them, with no model in it. Compare how the role comes with CoWork on the right.' },
   { view: 'file', p: 'A', k: 'Filing', cap: '"Packaging v3 sign-off" is resolved. Under A that\'s all: its posts are already in the search index, and a local model adds a vector for each. No model reads it.' },
   { view: 'file', p: 'B', filer: 'librarian', k: 'Filing', cap: 'Under B the resolved thread joins the filing queue. At the next filing round the librarian reads it once and files a card: its topics, the facts with dates, and what they replace.' },
   { view: 'file', p: 'B', filer: 'agent', k: 'Filing', cap: 'Under B, when an agent worked the thread, it files its own card as it resolves: it already has the whole thread in its harness session, so filing costs only the card it writes.' },
@@ -359,8 +391,8 @@ const STEPS = [
   { view: 'cat', p: 'B', redacted: true, k: 'Catalogue', cap: 'Alex redacts a post in "Packaging v3 sign-off". Its card is withdrawn at once, and the librarian refiles the thread without that post. A card never outlives what it was written from.' },
   { view: 'cost', p: 'B', preset: 'team', k: 'Cost', cap: 'Monthly cost at Lumen Labs\' size: 60 people, 300 finished threads a week, 40 questions a day. With a small model every proposal costs a few dollars a month. What differs is how much each answer has to read: A reads six times as much as B.' },
   { view: 'cost', p: 'B', preset: 'big', k: 'Cost', cap: 'Ten times bigger, with a mid-size model. B costs less than A in total, though it reads every finished thread once, because each answer reads a fifth as much. C\'s filing grows with every message.' },
-  { view: 'decide', p: 'B', k: 'Decide', cap: 'Side by side. The recommendation is layered: A\'s index first (it is mostly built), B\'s cards on top of it, and C parked until a question it alone can answer comes up.' },
-  { view: 'decide', p: 'B', k: 'Decide', cap: 'The decisions that are yours, with a recommendation on each. Pick, and the summary at the bottom collects your choices.' },
+  { view: 'decide', p: 'B', part: 'table', k: 'Decide', cap: 'Side by side. The recommendation is layered: A\'s index first (it is mostly built), B\'s cards on top of it, and C parked until a question it alone can answer comes up.' },
+  { view: 'decide', p: 'B', part: 'qs', k: 'Decide', cap: 'The decisions that are yours, with a recommendation on each. Pick, and the summary at the bottom collects your choices.' },
 ];
 
 /* ---------- data ---------- */
@@ -547,6 +579,65 @@ function viewCat() {
   return shell('lib', main);
 }
 
+const KEEPERS = {
+  role: { name: 'A role, held by the built-in librarian', crumb: 'Growth · Project settings · Library', rows: [
+      ['Library', '<span class="toggle" aria-label="On"></span> On'],
+      ['Librarian', '@librarian (built in) <button class="btn sm">Give the role to another team agent</button>'],
+      ['Answers for the librarian', 'Growth\'s leads: Rosa'],
+      ['Topic changes', 'The librarian decides; leads see each one'],
+      ['Filing rounds', 'Every hour while anything waits'] ],
+    plus: ['One keeper per catalogue: one topic list, one judgement on what replaces what.', 'A team that wants its own harness or instructions gives the role to its own team agent; the catalogue doesn\'t change.', 'Permissions name the role, not an agent: only the keeper may file, merge topics or settle facts.'],
+    minus: ['One more idea to learn: a role in a project, like lead.'] },
+  fixed: { name: 'A built-in agent that is the librarian', crumb: 'Server settings · Agents · librarian', rows: [
+      ['librarian', '<span class="toggle" aria-label="On"></span> On · built in, can\'t be removed'],
+      ['Instructions', 'CoWork\'s, editable'],
+      ['Model', 'Small model (the gateway\'s)'],
+      ['Enabled in', 'Growth, Checkout app'] ],
+    plus: ['Simplest to explain: turn it on, enable it in a project.'],
+    minus: ['The job can\'t go to your own agent or harness.', 'The catalogue\'s permissions name one agent, so replacing it means a migration.'] },
+  preset: { name: 'A preset you make librarian agents from', crumb: 'Server settings · Agents · New team agent', rows: [
+      ['Start from', 'Librarian preset ▾'],
+      ['Name', 'librarian-growth'],
+      ['Projects', 'Growth'] ],
+    plus: ['Each department can have a librarian set up its own way.'],
+    minus: ['Two librarians in one project would classify the same things differently; someone must still decide whose catalogue it is.', 'CoWork has no agent templates: "template" only means a sandbox template.'] },
+};
+function viewRole() {
+  const job = (t, d, c) => `<div class="job"><b>${t}</b>${d}<span class="cmd">${c}</span></div>`;
+  const note = S.p === 'A' ? '<div class="banner warn" style="margin-bottom:10px"><span class="grow">Under A there is no catalogue to keep: the librarian only answers, and every answer starts from raw search.</span></div>'
+    : S.p === 'C' ? '<div class="banner warn" style="margin-bottom:10px"><span class="grow">Under C a pipeline builds the graph from every message; the librarian answers and could check summaries, but nobody is responsible for the classification.</span></div>' : '';
+  const layers = `<div>${note}
+    <div class="layer"><div class="lt">Sources <span class="muted">· Conversation, Artifacts</span></div><div class="chips2"><span>Resolved threads</span><span>Document versions</span><span>Decisions</span></div></div>
+    <div class="down">queued for filing when finished (an automation)</div>
+    <div class="layer role"><div class="lt">The librarian <span class="pill acc">a role</span><span class="muted">held by @librarian in Growth · answers to Growth's leads</span></div>
+      <div class="jobs">
+        ${job('Files', 'Writes the card for what nobody filed.', 'FileCard')}
+        ${job('Checks', 'Confirms a card an agent drafted as it resolved: puts it under the project\'s topics, links what its facts replace.', 'ConfirmCard')}
+        ${job('Classifies', 'Keeps the project\'s topic list: adds, renames, merges, splits.', 'AddTopic · MergeTopics')}
+        ${job('Settles', 'Two facts disagree and neither replaces the other: asks a lead which holds.', 'an ask → ReplaceFact')}
+        ${job('Weeds', 'Marks facts nobody has confirmed in six months as possibly out of date.', 'FlagFact')}
+        ${job('Answers', 'The reference desk: answers from the catalogue, reading as whoever asked.', 'reads only')}
+      </div>
+      <div class="others"><b>Others write through the same commands:</b> an agent drafts its own thread's card as it resolves (<code>DraftCard</code>), and the librarian confirms it; a person corrects a card whose sources they can all see (<code>CorrectCard</code>).</div></div>
+    <div class="down">commands become events: the only way into the catalogue</div>
+    <div class="layer"><div class="lt">The catalogue <span class="pill done">kept by the server</span><span class="muted">no model in it</span></div>
+      <div class="two"><div><div class="sh">Stored: events in Growth's catalogue stream</div><code>CardDrafted</code><code>CardFiled</code><code>FactRecorded</code><code>FactReplaced</code><code>TopicsMerged</code><code>CardWithdrawn</code></div>
+        <div><div class="sh">Indexed: views built from those events</div>words (FTS5) · vectors for cards · topics · latest facts first · who may see each card</div></div>
+      <p class="note">Rebuilt from its events whenever needed, and the same whichever agent holds the role. A redacted source withdraws its card through an automation, with the librarian on or off.</p></div>
+    <div class="down">read through tools and the Library screen</div>
+    <div class="layer"><div class="lt">Readers</div><div class="chips2"><span>Any agent: <code>cowork_catalogue_search</code></span><span>People: Library</span><span>The librarian, answering</span></div></div>
+  </div>`;
+  const k = KEEPERS[S.keeper];
+  const opts = `<div class="panel"><h2>How it comes with CoWork</h2>
+    <div class="seg" role="group" aria-label="How the librarian comes" style="margin:6px 0 12px">${Object.entries(KEEPERS).map(([id, x]) => `<button data-keeper="${id}" aria-pressed="${S.keeper === id}">${id === 'role' ? 'A role' : id === 'fixed' ? 'A built-in agent' : 'A preset'}</button>`).join('')}</div>
+    <div style="font-weight:600;font-size:13.5px;margin-bottom:6px">${k.name} ${S.keeper === 'role' ? '<span class="pill acc">recommended</span>' : ''}</div>
+    <div class="crumb2">${k.crumb}</div>
+    ${k.rows.map(r => `<div class="setrow"><span class="sl">${r[0]}</span><span>${r[1]}</span></div>`).join('')}
+    <ul class="pc">${k.plus.map(x => `<li class="plus">${x}</li>`).join('')}${k.minus.map(x => `<li class="minus">${x}</li>`).join('')}</ul>
+    <p class="note"><b>Library off:</b> nothing new is filed and topics stay as they are; the catalogue is still searchable, and still withdraws what's redacted.</p></div>`;
+  return `<div class="rolegrid">${layers}${opts}</div>`;
+}
+
 /* cost model: tokens a month, from the sliders; prices are list prices per million tokens, Nov 2026 */
 const TIERS = { small: { name: 'Small model', in: 0.10, out: 0.50, eg: 'e.g. Claude Haiku 5.5' }, mid: { name: 'Mid-size model', in: 2, out: 10, eg: 'e.g. Claude Sonnet 5.5' }, large: { name: 'Large model', in: 4, out: 20, eg: 'e.g. Claude Opus 5.5' } };
 const PRESETS = { team: { threads: 300, tsize: 6000, docs: 60, qday: 40, tier: 'small' }, big: { threads: 3000, tsize: 6000, docs: 600, qday: 400, tier: 'mid' } };
@@ -595,19 +686,23 @@ const QS = [
     ['layer', 'A now, then B on top, C parked', 'A is mostly built (FTS5 index, cowork_search). B adds cards, facts and the filing round. C waits until a question only a graph can answer comes up.', true],
     ['a', 'A only', 'Cheapest to build, no new events. Every answer re-reads threads and guesses what replaced what.'],
     ['c', 'Go straight to C', 'Best for "what are the themes across everything" questions. A graph database to run, every message read, summaries that are hard to keep within who may see what.'] ] },
-  { id: 'filer', h: '2. Who files the cards?', why: 'Filing is where B spends its tokens.', o: [
+  { id: 'keeper', h: '2. How the librarian comes with CoWork', why: 'The librarian is a role (responsible for a project\'s catalogue) as much as an agent.', o: [
+    ['role', 'A role in each project\'s library, held by the built-in librarian', 'A lead turns the library on; the built-in team agent keeps it unless the lead gives the role to another team agent. One keeper per catalogue, and the catalogue outlives whichever agent keeps it.', true],
+    ['fixed', 'A built-in agent that is the librarian', 'Simplest: one agent, on or off, enabled per project. Its instructions and model can change, but the job can\'t go to your own agent.'],
+    ['preset', 'A preset you make librarian agents from', 'As many as you like, each set up differently. Two in one project would classify the same things differently, and CoWork has no agent templates ("template" means a sandbox template).'] ] },
+  { id: 'filer', h: '3. Who files the cards?', why: 'Filing is where B spends its tokens.', o: [
     ['both', 'The agent that worked the thread, as it resolves; the librarian for everything else, in rounds', 'Agents\' threads cost almost nothing to file (the session already has the context). People\'s threads and documents go to the librarian, hourly, in one harness session per round.', true],
     ['lib', 'Only the librarian, in rounds', 'One place that decides what a card says, so cards are consistent. Reads agents\' threads a second time.'],
     ['server', 'The server, one model call per source, no harness', 'Fastest and cheapest per card, but it\'s not an agent, and it puts a model call in the server instead of behind the runner\'s adapter.'] ] },
-  { id: 'vec', h: '3. Vectors (finding "seat price" when you searched "pricing")', why: 'Today\'s search finds the words you typed, stemmed. Topics on cards cover much of the gap.', o: [
+  { id: 'vec', h: '4. Vectors (finding "seat price" when you searched "pricing")', why: 'Today\'s search finds the words you typed, stemmed. Topics on cards cover much of the gap.', o: [
     ['cards', 'A small local embedding model in the server, for cards and documents only', 'No tokens, no vendor, about 300 MB of memory. Thousands of cards stay small enough to search exactly, in SQLite (sqlite-vec).', true],
     ['none', 'None at first; measure what the words miss', 'Nothing new to run. The librarian tries other words itself, which costs a search or two per question.'],
     ['gw', 'The model provider\'s embeddings, through the gateway', 'Better vectors, a gateway route for embeddings, and not every provider has one.'] ] },
-  { id: 'what', h: '4. What gets filed?', why: 'Filing everything costs more and files chatter.', o: [
+  { id: 'what', h: '5. What gets filed?', why: 'Filing everything costs more and files chatter.', o: [
     ['finished', 'Resolved threads, document versions and decisions', 'Finished work only: what the catalogue is for. A busy channel\'s talk that never ends in a thread stays findable through search.', true],
     ['digest', 'Also a daily digest of each busy channel', 'Catches what\'s settled in passing. One filing per channel per day.'],
     ['outside', 'Also outside sources through connections (Linear, Drive …)', 'Copying outside content means copying its permissions. Better queried live, as Knowledge and answers proposes.'] ] },
-  { id: 'name', h: '5. The agent\'s name', why: 'Earlier ideas called it scribe; you called it a librarian.', o: [
+  { id: 'name', h: '6. The agent\'s name', why: 'Earlier ideas called it scribe; you called it a librarian.', o: [
     ['librarian', 'librarian', 'Says what it does: keeps the catalogue and answers from it.', true],
     ['scribe', 'scribe', 'The name in "scribe and the library" and "Knowledge and answers".'] ] },
 ];
@@ -626,7 +721,9 @@ function viewDecide() {
     </tbody></table></div>`;
   const qs = QS.map(q => `<div class="q"><h3>${q.h}</h3><p class="why">${q.why}</p>${q.o.map(o => `<label class="opt ${o[3] ? 'rec' : ''}"><input type="radio" name="${q.id}" value="${o[0]}" ${(S.picks[q.id] || QS.find(x => x.id === q.id).o.find(x => x[3])[0]) === o[0] ? 'checked' : ''}><span class="ot"><b>${o[1]}</b>${o[3] ? ' <span class="pill acc">recommended</span>' : ''}<span class="oc">${o[2]}</span></span></label>`).join('')}</div>`).join('');
   const picked = QS.map(q => { const v = S.picks[q.id] || q.o.find(x => x[3])[0]; return `${q.h.split('. ')[0]}: ${q.o.find(o => o[0] === v)[1]}`; }).join(' · ');
-  return `${S.step === 12 ? table : ''}${S.step === 13 ? qs + `<div class="banner picked"><span class="grow"><b>Your picks</b> · ${picked}</span></div>` : ''}${S.step !== 12 && S.step !== 13 ? table + '<div style="height:14px"></div>' + qs : ''}`;
+  const part = STEPS[S.step].view === 'decide' ? STEPS[S.step].part : null;
+  const pickbar = `<div class="banner picked"><span class="grow"><b>Your picks</b> · ${picked}</span></div>`;
+  return part === 'table' ? table : part === 'qs' ? qs + pickbar : table + '<div style="height:14px"></div>' + qs + pickbar;
 }
 S.picks = {};
 
@@ -638,7 +735,7 @@ function render() {
   const st = STEPS[S.step];
   document.getElementById('capk').textContent = st.k;
   document.getElementById('cap').textContent = st.cap;
-  const v = { ask: viewAsk, file: viewFile, cat: viewCat, cost: viewCost, decide: viewDecide }[S.view];
+  const v = { ask: viewAsk, role: viewRole, file: viewFile, cat: viewCat, cost: viewCost, decide: viewDecide }[S.view];
   document.getElementById('stage').innerHTML = v();
 }
 function go(i) {
@@ -649,6 +746,7 @@ function go(i) {
   if (st.filer) S.filer = st.filer;
   if ('redacted' in st) S.redacted = st.redacted;
   if (st.preset) S.cost = { ...PRESETS[st.preset] };
+  if (st.keeper) S.keeper = st.keeper;
   render();
 }
 let timer = null;
@@ -667,6 +765,7 @@ document.addEventListener('click', (e) => {
   if (b.dataset.th) { document.documentElement.dataset.theme = b.dataset.th; document.querySelectorAll('[data-th]').forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
   if (b.dataset.p) { S.p = b.dataset.p; if (S.view === 'cat' && S.p !== 'B') S.view = 'file'; render(); return; }
   if (b.dataset.view) { S.view = b.dataset.view; if (S.view === 'cat') S.p = 'B'; render(); return; }
+  if (b.dataset.keeper) { S.keeper = b.dataset.keeper; render(); return; }
   if (b.dataset.filer) { S.filer = b.dataset.filer; render(); return; }
   if (b.dataset.tier) { S.cost.tier = b.dataset.tier; render(); return; }
   if (b.dataset.preset) { S.cost = { ...PRESETS[b.dataset.preset] }; render(); return; }

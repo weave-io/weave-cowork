@@ -96,6 +96,31 @@ and $0.50 out, a mid-size model at $2 and $10.
 - Assumptions are on the prototype's cost view. They're estimates to compare the proposals with, not measurements.
   The first slice should measure them.
 
+## The librarian is a role; the catalogue is the server's
+
+The librarian is not only an agent: it is **responsible** for a project's catalogue, the way a lead is responsible
+for a project. So the design keeps two things apart:
+
+- **The librarian (judgement).** A role in a project: whoever holds it files what nobody filed, confirms the cards
+  agents drafted, keeps the project's topic list (adds, renames, merges, splits), settles two facts that disagree (an
+  ask to whoever answers for it: the project's leads), marks facts nobody has confirmed in six months, and answers
+  questions. Each of these is a command (`FileCard`, `ConfirmCard`, `AddTopic`, `MergeTopics`, `ReplaceFact`,
+  `FlagFact`), and the decision behind each command checks that the caller holds the role.
+- **The catalogue (memory).** Not the librarian's own: events in the project's catalogue stream (`CardDrafted`,
+  `CardFiled`, `FactRecorded`, `FactReplaced`, `TopicsMerged`, `CardWithdrawn`) and the views the server builds from
+  them (words, vectors for cards, topics, latest facts first, who may see each card). There is no model in it. It
+  can be rebuilt from its events at any time, and stays the same whichever agent holds the role.
+- **Others write through the same commands, without the role:** an agent drafts its own thread's card as it resolves
+  (`DraftCard`), which the librarian confirms, the way a publisher supplies draft catalogue data that a library
+  finalises; a person corrects a card whose sources they can all see (`CorrectCard`).
+- **Everyone reads:** any agent through `cowork_catalogue_search`, people in the Library screen, the librarian when it
+  answers. Reading needs no librarian, so it costs nothing beyond the search.
+- **Library off:** nothing new is filed and the topics stay as they are, but the catalogue stays searchable, and a
+  redacted source still withdraws its card (an automation, not the librarian).
+
+The catalogue and the role could be a bounded context of their own (**Library**, proposed), between Conversation and
+Artifacts, which owns catalogue, card, fact, topic, filing round and the librarian role.
+
 ## Does it need a specialised database?
 
 No, not for A or B. SQLite already has FTS5 (BM25 ranking, stemming). Cards and facts are ordinary tables built from
@@ -116,9 +141,8 @@ As an event model, for B:
 | A source goes away | none | `MessageRedacted`, `MessageDeleted`, `ChannelDeleted` | catalogue drops it | "whenever a source of a card goes away, withdraw the card and queue the source again" → `WithdrawCard` → `CardWithdrawn` |
 | Ask | as Knowledge and answers: `AskQuestion` | `QuestionAsked`, `QuestionAnswered` | the answer | the librarian answers, reading as the asker |
 
-- **Agents:** the librarian ships with CoWork as a built-in team agent, off until an admin turns it on and picks its
-  model, then enabled per project like any other. Its only privilege is filing cards and suggesting. It never changes
-  a source.
+- **Agents:** the librarian role is held by a team agent. CoWork ships one that holds it (unknown 2). Its only
+  privileges are the catalogue's commands. It never changes a source.
 - **Conversation:** the catalogue is a view built from Conversation's and Artifacts' events. New tools for every agent:
   `cowork_catalogue_search`, `cowork_topic_facts`. `cowork_read_thread` gets an `around` to read only quoted posts.
 - **Runners:** filing rounds and answers are harness sessions like any other, so the server never runs a model
@@ -132,8 +156,10 @@ As an event model, for B:
 
 None of these is settled until the user agrees.
 
-- **librarian** (proposed): the built-in team agent that keeps the catalogue and answers from it. Earlier ideas
-  called it scribe (unknown 5).
+- **librarian** (proposed): the role of keeping a project's catalogue (filing, classifying, settling, weeding) and
+  answering from it, held by one team agent per project. CoWork's built-in team agent `@librarian` holds it unless a
+  lead gives it to another. Earlier ideas called the agent scribe (unknown 6).
+- **Library** (proposed): a bounded context owning the catalogue and the librarian role.
 - **catalogue** (proposed): a project's index of what was filed: cards, facts and topics. Not "index", which is
   search's.
 - **card** (proposed): what gets filed about one source (a thread, a document version, a decision): topics, facts,
@@ -149,18 +175,24 @@ None of these is settled until the user agrees.
    events, a queue and two tools; C waits for a question only a graph can answer); (b) A only (cheapest to build;
    answers stay slow and guess what replaced what); (c) C straight away (a graph database, every message read,
    summaries that are hard to keep within who may see what).
-2. **Who files the cards.** (a) the agent that worked a thread, as it resolves, and the librarian in hourly filing
+2. **How the librarian comes with CoWork.** (a) a role in each project's library, held by the built-in team agent
+   unless a lead gives it to another team agent (recommended: one keeper per catalogue, your own harness possible, and
+   permissions name the role, not an agent); (b) a built-in agent that is the librarian (simplest; the job can't go to
+   your own agent, and replacing it means migrating the catalogue's permissions); (c) a preset to make librarian
+   agents from (several per project would classify the same things differently; CoWork has no agent templates, since
+   "template" means a sandbox template).
+3. **Who files the cards.** (a) the agent that worked a thread, as it resolves, and the librarian in hourly filing
    rounds for everything else (recommended: agent threads cost almost nothing to file); (b) only the librarian, in
    rounds (consistent cards, reads agent threads twice); (c) the server, one model call per source without a harness
    (cheapest, but not an agent, and a model call in the server).
-3. **Vectors.** (a) a small local embedding model in the server, for cards and documents only (recommended: no
+4. **Vectors.** (a) a small local embedding model in the server, for cards and documents only (recommended: no
    tokens, no vendor, about 300 MB of memory, e.g. EmbeddingGemma); (b) none at first, and measure what words miss
    (the librarian tries other words itself); (c) the model provider's embeddings through a new gateway route (better
    vectors; not every provider has one).
-4. **What gets filed.** (a) resolved threads, document versions and decisions (recommended); (b) also a daily digest
+5. **What gets filed.** (a) resolved threads, document versions and decisions (recommended); (b) also a daily digest
    of each busy channel; (c) also outside sources through connections. That means copying their content and
    permissions, which Knowledge and answers recommends querying live instead.
-5. **The agent's name.** (a) librarian (recommended: what it does); (b) scribe (the earlier ideas' name).
+6. **The agent's name.** (a) librarian (recommended: what it does); (b) scribe (the earlier ideas' name).
 
 ## What it would take
 
@@ -214,3 +246,5 @@ Thin slices, in order, each with its demo sentence (assuming unknown 1 (a)):
 ## History
 
 - 2026-12-16 · prototype · written up with its clickable prototype, from the user's question about a library agent.
+- 2026-12-16 · prototype · the librarian as a role, apart from the catalogue the server keeps (the user asked how the
+  two relate), and how the role comes with CoWork.
