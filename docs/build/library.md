@@ -1,6 +1,6 @@
 # Build brief: the library
 
-**Status:** agreed (16 December 2026); slice 1 built (#236), the rest not yet.
+**Status:** agreed (16 December 2026). Built: slice 1 (#236) and slice 2 (#PRNUM).
 
 [ideas/library-catalogue](../../ideas/library-catalogue/README.md), which the user agreed on 16 December 2026 ("I agree
 with your recommendations", and Library as a bounded context of its own). That takes every recommendation in the
@@ -58,7 +58,10 @@ desktop and phone), as AGENTS.md says. Screenshots go in `docs/screens/library/`
    - The search page shows "Documents · n" between Outcomes and Threads; a hit opens its thread with the document or
      artifact open. `cowork_search` lists them too. (`DatabaseUpgradeTests` doesn't compare search answers.)
 2. **The Library context, the role and the built-in librarian.** Rosa, a lead, turns Growth's library on; @librarian
-   holds the role.
+   holds the role. **Built** (#PRNUM): only a project's leads change its library (an admin who doesn't lead it can't); turning
+   it on gives the role to the built-in librarian and enables it in the project, or is refused ("An admin sets up the
+   librarian first") when the server has none and the lead names no other team agent; a holder taken out of the project
+   or removed leaves the role vacant.
    - `LibraryTurnedOn`, `LibraryTurnedOff`, `LibrarianRoleGiven` in `library-{project}`; Project settings › Library.
    - The built-in team agent `librarian`, made once, its instructions CoWork's (editable), its model an admin's choice.
    - Apply `library` (the context), `role`, `builtInLibrarian` and the settings screen to the model.

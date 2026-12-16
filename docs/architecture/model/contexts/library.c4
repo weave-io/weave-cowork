@@ -1,0 +1,34 @@
+// Library: what a project knows, filed once (agreed with the user on 16 December 2026: ideas/library-catalogue, docs/build/library.md).
+// Built so far: slice 2, the context, the librarian role and its API (src/CoWork.Server/Library/*.cs, stream library-{project}), with the
+// built-in librarian in Agents (contexts/agents.c4) and Project settings › Library in the web app. What's left of the planned change (cards,
+// topics, filing rounds, the catalogue, withdrawing, vectors) is in proposals/library.c4.
+
+model {
+  extend cowork {
+    library = context 'Library' {
+      description 'what a project knows, filed once: the librarian role so far; cards, facts, topics and the catalogue are proposed (src/CoWork.Server/Library/*.cs, stream library-{project})'
+
+      role = part 'Librarian role' {
+        #command
+        description 'Turn library on, Turn library off, Give librarian role (Libraries.Decide): a lead of the project only (the API checks it); one holder, a team agent enabled in the project, decided from its own view (library_team_agents and library_enabled, built from AgentCreated, AgentAddedToProject, AgentRemovedFromProject and AgentRemoved). Turning it on with nobody holding the role gives it to the built-in librarian, enabling it in the project (Projects’ AgentAddedToProject), or is refused when an admin hasn’t set one up. LibraryTurnedOn, LibraryTurnedOff, LibrarianRoleGiven'
+      }
+      projectLibraries = part 'Project libraries' {
+        #projection
+        description 'inline (LibraryProjection.cs, libraries): each project’s library, on or off, who holds the role, who last changed it and when; a holder taken out of the project or removed leaves the role vacant, saying who left and why. Filled once from the log when a server upgrades (Program.cs)'
+      }
+      libraryApi = part 'Library API' {
+        description 'GET /api/projects/{id}/library (anyone in the project: on, the holder or why it is vacant, who answers for the librarian, who the role can go to), PUT …/library (on, off, the holder; leads only) (LibraryApi.cs)'
+      }
+    }
+  }
+
+  cowork.library.libraryApi -> cowork.library.role 'Turn on, Turn off, Give librarian role'
+  cowork.library.libraryApi -> cowork.library.projectLibraries 'reads'
+  cowork.library.role -> cowork.library.projectLibraries 'is the agent a team agent enabled here?'
+  cowork.library.role -> cowork.events 'LibraryTurnedOn, LibraryTurnedOff, LibrarianRoleGiven; AgentAddedToProject for the built-in librarian'
+  cowork.events.inlineProjections -> cowork.library.projectLibraries 'library-{project}; AgentCreated, AgentAddedToProject, AgentRemovedFromProject, AgentRemoved'
+  cowork.library.role -> cowork.agents.builtInLibrarian 'holds the role by default'
+  cowork.web.projectScreens -[contract]-> cowork.library.libraryApi 'a project’s library: on, off, the role' {
+    technology 'HTTP GET, PUT /api/projects/{id}/library'
+  }
+}
