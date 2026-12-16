@@ -100,6 +100,28 @@ public class ReadChannelToolTests
     }
 
     [Fact]
+    public async Task ReadChannel_AfterAPostOfAThread_ReadsOnlyThePostsAfterIt()
+    {
+        var (t, replies) = await AThreadWithFiveReplies();
+        await using var _t = t;
+
+        var (read, _) = await McpCall.Tool(t.W.App, t.Token, "cowork_read_channel", new { threadId = t.Thread, after = replies[2] });
+
+        Assert.Equal(new[] { replies[3], replies[4] }, PostsRead(read));
+    }
+
+    [Fact]
+    public async Task ReadChannel_AfterTheLastPostOfAThread_SaysNothingIsNew()
+    {
+        var (t, replies) = await AThreadWithFiveReplies();
+        await using var _t = t;
+
+        var read = await McpCall.Tool(t.W.App, t.Token, "cowork_read_channel", new { threadId = t.Thread, after = replies[4] });
+
+        Assert.Equal(($"Nothing in thread {t.Thread} after post {replies[4]}.", false), read);
+    }
+
+    [Fact]
     public async Task ReadChannel_AroundWithoutAThread_IsRefused()
     {
         var (t, replies) = await AThreadWithFiveReplies();
@@ -111,6 +133,6 @@ public class ReadChannelToolTests
     }
 
     /// <summary>The posts read, by the "(post 12)" on each line, in the order they were read.</summary>
-    static long[] PostsRead(string read) =>
+    internal static long[] PostsRead(string read) =>
         System.Text.RegularExpressions.Regex.Matches(read, @"^\[[^\]]+\] \(post (\d+)\)", System.Text.RegularExpressions.RegexOptions.Multiline).Select(m => long.Parse(m.Groups[1].Value)).ToArray();
 }

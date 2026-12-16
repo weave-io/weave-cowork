@@ -146,15 +146,20 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
         var title = post.ThreadId is null
             ? ctx.Scalar<string?>("SELECT t.title FROM threads t JOIN channels c ON c.id=t.channel_id WHERE t.root_id=@id AND c.kind='forum'", new { id = post.Id }) : null;
         var text = (title is not null && title != post.Body ? $"{title}\n\n{post.Body}" : post.Body) + Files.ForTheAgent(files);
-        return (Dispatcher.Wrap(author.Handle, author.DisplayName, agent.OwnerId == post.AuthorId, channel, r.ThreadId, text, QuoteOf(post.Meta), AboutOf(ctx, post.Meta)), new[] { post.Id });
+        return (Dispatcher.Wrap(author.Handle, author.DisplayName, agent.OwnerId == post.AuthorId, channel, r.ThreadId, text, QuoteOf(post.Meta), AboutOf(ctx, post, agent.Id)), new[] { post.Id });
     }
 
-    /// <summary>The thread (and post) a side conversation's message is about, from its meta, with the channel that thread is in.</summary>
-    private static Dispatcher.About? AboutOf(IDecisionContext ctx, string? meta)
+    /// <summary>The thread (and post) a side conversation's message is about, from its opening message's meta (the message itself, or the first in
+    /// its thread), with the channel that thread is in; and, once the agent has read that thread, how many replies are new since (slice 4).</summary>
+    private static Dispatcher.About? AboutOf(IDecisionContext ctx, PostRow post, long agentId)
     {
+        var meta = post.ThreadId is { } root ? ctx.Scalar<string?>("SELECT meta FROM posts WHERE id=@root", new { root }) : post.Meta;
         if (meta is null || JsonNode.Parse(meta)?["about"] is not JsonObject a || (long?)a["threadId"] is not { } thread) return null;
         var channel = ctx.Scalar<string?>("SELECT c.name FROM posts p JOIN channels c ON c.id=p.channel_id WHERE p.id=@thread", new { thread }) ?? "";
-        return new Dispatcher.About(thread, (long?)a["postId"], channel);
+        var side = post.ThreadId ?? post.Id;
+        var upTo = ctx.Scalar<long?>(SideConversations.LastReadSql, new { side, agent = agentId });
+        var fresh = upTo is { } u ? ctx.Scalar<int>(SideConversations.NewRepliesSql, new { about = thread, upTo = u }) : 0;
+        return new Dispatcher.About(thread, (long?)a["postId"], channel, upTo, fresh);
     }
 
     /// <summary>The artifact or canvas a post quotes (a reply written under the canvas), from its meta.</summary>

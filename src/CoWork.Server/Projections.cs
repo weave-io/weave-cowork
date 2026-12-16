@@ -15,6 +15,7 @@ public static class Projections
         "memories", "memory_days", "memory_loads", "memory_sources", "memory_settings", "memory_person_loads",
         "libraries", "library_team_agents", "library_enabled",
         "threads_to_archive",
+        "side_reads",
     };
 
     public static void Clear(ProjectionContext x)
