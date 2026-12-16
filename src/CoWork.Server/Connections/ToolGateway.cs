@@ -36,6 +36,8 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
     readonly ConcurrentDictionary<long, Tools> _tools = new();                     // per connection: its servers' tools, as the harness sees them
     // what each lookup said, kept for the task: (thread, agent, connection, value) → the resource's id, or "" for none (account-wide)
     readonly ConcurrentDictionary<(long Thread, long Agent, long Connection, string Value), string> _lookedUp = new();
+    // which of those a row in the thread has said yet: the first call that goes out after a lookup says it, even when that call first had to ask
+    readonly ConcurrentDictionary<(long Thread, long Agent, long Connection, string Value), bool> _lookupShown = new();
 
     /// <summary>A connection's tools across its package's MCP servers: as the harness sees them, and which server and tool each name is. A name
     /// two servers share is given as {server}_{name} for both.</summary>
@@ -184,6 +186,8 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
         }
 
         // what the call names that only the service can place (a file, by its id): ask it first, as the company, and keep the answer for the task
+        var lookedUp = new List<(string Tool, string Resource)>();          // what this call asked first, for the thread's row
+        var lookedUpKeys = new List<(long, long, long, string)>();
         foreach (var (value, lookup) in scope.Lookups ?? [])
         {
             var key = (task.ThreadId, task.AgentId, con.Id, value);
@@ -194,6 +198,12 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
                 try { found = PackageRules.StringAt(await CallAsCompany(kind, setup, con, lookupServer, lookupTool, new JsonObject { [lookup.With] = value }, ct), lookup.Read) ?? ""; }
                 catch (ConnectionException e) { return Refuse($"CoWork couldn't tell which {kind.Name} {kind.ResourceNoun.One} {value} is in, so it didn't send the call: {e.Message}", null, "failed"); }
                 _lookedUp[key] = found;
+            }
+            if (!_lookupShown.ContainsKey(key))
+            {
+                var at = lookup.Tool.IndexOf('/');
+                lookedUp.Add((at > 0 ? lookup.Tool[(at + 1)..] : lookup.Tool, found.Length > 0 ? found : kind.AccountWide is not null ? Resource.AccountWideId : ""));
+                lookedUpKeys.Add(key);
             }
             if (found.Length > 0) scope = scope with { Named = [.. scope.Named, found] };
             else if (kind.AccountWide is not null) scope = scope with { Named = [.. scope.Named, Resource.AccountWideId] };
@@ -233,7 +243,9 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
         catch (Exception e) when (e is ConnectionException or ToolServerError)
         {
             log.LogWarning("tool gateway: {Kind} {Tool} for thread {Thread}: {Message}", kind.Name, name, task.ThreadId, e.Message);
-            return Refuse(e is ToolServerError ? $"{kind.Name} said: {e.Message}" : e.Message, teams, "failed");
+            Record(task, con, kind, call, teams, level, "failed", Said(kind, lookedUp, reachable));
+            foreach (var k in lookedUpKeys) _lookupShown[k] = true;
+            return ToolError(e is ToolServerError ? $"{kind.Name} said: {e.Message}" : e.Message);
         }
 
         // on the way back: what names a team this task can't read is left out, or, when the whole answer is about one, asked for
@@ -254,7 +266,8 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
             }
         if (leftOut > 0 && result["content"] is JsonArray more)
             more.Add(new JsonObject { ["type"] = "text", ["text"] = $"CoWork left out {leftOut} item{(leftOut == 1 ? "" : "s")} from {kind.ResourceNoun.Many} this task can't read. Name one to ask for it." });
-        Record(task, con, kind, call, teams, level, (bool?)result["isError"] == true ? "failed" : "done");
+        Record(task, con, kind, call, teams, level, (bool?)result["isError"] == true ? "failed" : "done", Said(kind, lookedUp, reachable));
+        foreach (var k in lookedUpKeys) _lookupShown[k] = true;
         return result as JsonObject ?? new JsonObject { ["content"] = new JsonArray() };
     }
 
@@ -339,7 +352,18 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
     /// <summary>OutsideToolCalled, in the task's stream: the agent, on whose behalf, the connection, the tool, the teams and level, and what came
     /// of it (done, failed, asked, refused). Never the call's arguments, which could hold anything. What it did, or failed to, gets a row in the
     /// thread.</summary>
-    void Record(ThreadTokenRow task, ConnectionRow con, IToolKind kind, ToolCall call, IReadOnlyList<Resource> teams, string level, string outcome)
+    /// <summary>What each lookup this call made said, for the thread's row: "get_file_metadata" said "the Checkout shared drive", or that the file
+    /// is in no shared drive, so account-wide.</summary>
+    static object[] Said(IToolKind kind, IReadOnlyList<(string Tool, string Resource)> lookedUp, IReadOnlyList<Resource> reachable) =>
+        lookedUp.Select(l => (object)new
+        {
+            tool = l.Tool,
+            said = l.Resource == Resource.AccountWideId ? $"it's in no {kind.ResourceNoun.One}, so it's account-wide"
+                : l.Resource.Length == 0 ? $"it's in no {kind.ResourceNoun.One}"
+                : kind.The(l.Resource, reachable.FirstOrDefault(r => r.Id == l.Resource)?.Name),
+        }).ToArray();
+
+    void Record(ThreadTokenRow task, ConnectionRow con, IToolKind kind, ToolCall call, IReadOnlyList<Resource> teams, string level, string outcome, object[]? lookups = null)
     {
         try
         {
@@ -357,6 +381,8 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
                     {
                         threadId = t, agentId = a, connectionId = con.Id, kind = kind.Id, tool = call.Tool, level, outcome,
                         resources = teams.Select(r => new { id = r.Id, name = r.Name }).ToArray(),
+                        // what CoWork asked the service first, to place the call (a lookup), and what it said; never the call's arguments
+                        lookups = lookups is { Length: > 0 } ? lookups : null,
                         summary, via = $"{(kind is ServiceKind sk ? sk.Package.ServiceName : "as CoWork")}{(asker is null ? "" : $" · asked by {asker}")}", askedBy = behalf,
                         postId = row ? ctx.NextId("posts") : (long?)null,
                         channelId = ctx.Scalar<long>("SELECT channel_id FROM threads WHERE root_id=@t", new { t }),

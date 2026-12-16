@@ -168,4 +168,43 @@ public class LookupTests
 
         Assert.Equal("account-wide", Assert.Single(w.App.Events("AccessRequested")).Str("resource"));
     }
+
+    [Fact]
+    public async Task Call_PlacedByALookup_RecordsWhatTheLookupSaidForTheThreadsRow()
+    {
+        var (w, t) = await RosasThread("drive-checkout");
+        await using var _ = w;
+
+        await w.CallTool(t, "read_doc", new { documentId = "doc-refund-rules" });
+
+        var meta = JsonNode.Parse(w.App.Sql().ExecuteScalar<string>("SELECT meta FROM posts WHERE kind='tool'"))!;
+        Assert.Equal(("get_file_metadata", "the Checkout shared drive"), ((string?)meta["lookups"]![0]!["tool"], (string?)meta["lookups"]![0]!["said"]));
+    }
+
+    [Fact]
+    public async Task Call_ADocItLookedUpAlreadyInTheTask_RecordsNoLookup()
+    {
+        var (w, t) = await RosasThread("drive-checkout");
+        await using var _ = w;
+        await w.CallTool(t, "read_doc", new { documentId = "doc-refund-rules" });
+
+        await w.CallTool(t, "read_doc", new { documentId = "doc-refund-rules" });
+
+        var metas = w.App.Sql().Query<string>("SELECT meta FROM posts WHERE kind='tool' ORDER BY id").Select(m => JsonNode.Parse(m)!).ToList();
+        Assert.Equal((true, false), (metas[0]["lookups"] is not null, metas[1]?.AsObject().ContainsKey("lookups") ?? true));
+    }
+
+    [Fact]
+    public async Task Call_AfterAnAskForTheDocsDrive_SaysWhatTheLookupSaidOnTheRowOfTheCallThatWentOut()
+    {
+        var (w, t) = await RosasThread("drive-checkout");
+        await using var _ = w;
+        await w.CallTool(t, "read_doc", new { documentId = "doc-my-notes" });            // asks for account-wide: no row
+        await w.InTheProject("account-wide");
+
+        await w.CallTool(t, "read_doc", new { documentId = "doc-my-notes" });
+
+        var meta = JsonNode.Parse(w.App.Sql().ExecuteScalar<string>("SELECT meta FROM posts WHERE kind='tool'"))!;
+        Assert.Equal("it's in no shared drive, so it's account-wide", (string?)meta["lookups"]![0]!["said"]);
+    }
 }
