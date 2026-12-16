@@ -47,8 +47,9 @@ public sealed class TaskStates : IInlineProjection
                 break;
             case "MessageDelivered" when !e.Bool("system"):
             case "TaskTookReply":
-                // new work for a done thread opens it again (as Sandboxes' projection reopens the thread)
-                x.Execute("UPDATE tasks SET state='accepted' WHERE thread_id=@t AND state='done'", new { t = ThreadProjection.ThreadOf(e) });
+                // a reply stored before Take reply recorded ThreadReopened opened a done thread's tasks again by itself; since, only ThreadReopened does
+                if (LogEras.RepliesReopenedInProjections(x, e))
+                    x.Execute("UPDATE tasks SET state='accepted' WHERE thread_id=@t AND state='done'", new { t = ThreadProjection.ThreadOf(e) });
                 // an agent's reply that a task took is an agent turn (a stored MessageDelivered says chained)
                 if (e.Bool("chained") || e.LongOrNull("byAgent") is not null) Turns(x, ThreadProjection.ThreadOf(e), 1, "agent_turns+1");
                 break;

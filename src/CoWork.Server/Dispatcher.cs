@@ -303,7 +303,8 @@ public sealed class Dispatcher
                 {
                     var text = Wrap(author.Handle, author.DisplayName, a.OwnerId == author.Id, channel.Name, root,
                         $"I edited the message I gave you. It now says:\n\n{body}").Replace("<cowork-message ", "<cowork-message edited=\"true\" ");
-                    batch.Add(new NewEvent($"thread-{root}", "MessageDelivered", new { agentId = a.Id, postId, chained = false, edit = true, text }, null, authorId, NewTurn(), CausedByIndex: edited));
+                    var delivered = batch.Add(new NewEvent($"thread-{root}", "MessageDelivered", new { agentId = a.Id, postId, chained = false, edit = true, text }, null, authorId, NewTurn(), CausedByIndex: edited));
+                    ThreadCommands.ReopenThread(ctx, batch, root, authorId, causedByIndex: delivered);      // new work for a done thread opens it again
                     toPump.Add(a.Id);
                 }
                 // an agent mentioned for the first time in the edit goes through the mention policy, as a new post's mention does; removing a

@@ -93,7 +93,8 @@ public static class Tasks
 
     /// <summary>Take reply: does the agent's task take this post as a prompt? It takes work from whom the post is on behalf of (its grant, as Give
     /// work decides), and an agent's reply only under 3 agent turns in a row without a person. Records TaskTookReply (a turn id of its own, the
-    /// prompt's; the post it points at, never a copy of its text) or ReplyNotTaken with why. Returns why not, or null when it took it.</summary>
+    /// prompt's; the post it points at, never a copy of its text) or ReplyNotTaken with why; a reply it takes in a done thread reopens the thread
+    /// (Reopen thread). Returns why not, or null when it took it.</summary>
     public static ReplyRefusal? TakeReply(IDecisionContext ctx, Batch batch, TakeReply cmd, int? causedByIndex = null)
     {
         var stream = Stream(cmd.ThreadId, cmd.AgentId);
@@ -117,9 +118,10 @@ public static class Tasks
                 agent.Id, behalf, Causation: cmd.Cause.Event, CausedByIndex: causedByIndex));
             return not;
         }
-        batch.Add(new NewEvent(stream, "TaskTookReply", new { threadId = cmd.ThreadId, agentId = agent.Id, postId = cmd.PostId, byAgent = cmd.ByAgent, turn = cmd.Turn, run = cmd.Cause.Run },
+        var took = batch.Add(new NewEvent(stream, "TaskTookReply", new { threadId = cmd.ThreadId, agentId = agent.Id, postId = cmd.PostId, byAgent = cmd.ByAgent, turn = cmd.Turn, run = cmd.Cause.Run },
             agent.Id, behalf, "t-" + Guid.NewGuid().ToString("N")[..12], cmd.Cause.Event, causedByIndex));
         batch.Note($"{stream} took {cmd.PostId}");
+        ThreadCommands.ReopenThread(ctx, batch, cmd.ThreadId, behalf, causedByIndex: took);      // new work for a done thread opens it again
         if (cmd.ByAgent is not null) batch.CountOne(turns);
         return null;
     }

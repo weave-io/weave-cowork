@@ -305,9 +305,10 @@ public sealed class SandboxProjection : IInlineProjection
                 x.Execute("UPDATE threads SET resolved_post=NULL, resolved_at=NULL, resolved_by=NULL WHERE root_id=@t", new { t });
                 break;
             }
-            case "MessageDelivered" when !e.Bool("system"):
-            case "TaskTookReply":
-                // new work for a done thread opens it again (its outcome stays, as what was done then)
+            // a reply stored before Take reply recorded ThreadReopened opened a done thread again by itself (its outcome stays, as what was done
+            // then); since, only ThreadReopened does
+            case "MessageDelivered" when !e.Bool("system") && LogEras.RepliesReopenedInProjections(x, e):
+            case "TaskTookReply" when LogEras.RepliesReopenedInProjections(x, e):
                 if (x.Scalar<long?>("SELECT resolved_post FROM threads WHERE root_id=@t", new { t = ThreadProjection.ThreadOf(e) }) is { } open)
                 {
                     Meta(x, open, e.Position, m => { m["state"] = "reopened"; m["reopenedBy"] = e.OnBehalfOf; }, kind: "outcome");
