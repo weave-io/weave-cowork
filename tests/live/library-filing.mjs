@@ -1,12 +1,13 @@
-// Live check: the librarian files and confirms cards, and answers from the catalogue (docs/build/library.md, slices 4 and 5). A real server with
-// sign-in (Dex), a real pool (rootless podman) running a sandbox image of current code, and GitHub Copilot as the model provider. Rosa leads
-// Growth and turns its library on (the built-in librarian holds the role). Rosa and Sam settle "Packaging for launch" (€10) and "Upgrade
-// screen, first copy" ("Upgrade now") in #pricing between themselves, and Rosa archives both; Rosa asks @librarian to file what's waiting, and
-// it files them. Then fixer resolves "Upgrade screen copy" with a card ("Move to Team"), and Rosa and Sam settle "Packaging v3 sign-off" (€12
-// from 1 February) and Rosa archives it. Rosa's Filing tab shows both waiting; @librarian, asked again, confirms fixer's draft (its fact
-// replacing "Upgrade now") and files the sign-off, with €12 replacing €10. The topic page shows €12 first and €10
-// struck through below it. Sam asks @librarian in #checkout-app (another project) for the latest on pricing and gets €12, what it replaced and
-// where it was decided.
+// Live check: the librarian files and confirms cards in filing rounds, and answers from the catalogue (docs/build/library.md, slices 4 and 5).
+// A real server with sign-in (Dex), a real pool (rootless podman) running a sandbox image of current code, and GitHub Copilot as the model
+// provider; filing rounds every 30 s instead of every hour (COWORK_FILING_ROUND_SECONDS). Rosa leads Growth and turns its library on (the
+// built-in librarian holds the role). Growth has #pricing (public) and #upgrades (private: Rosa, fixer and the librarian). Rosa and Sam settle
+// "Packaging for launch" (€10) in #pricing and Rosa archives it; Rosa settles "Upgrade screen, first copy" ("Upgrade now") in #upgrades. A
+// public round, in Growth's library channel, files the first; a round in #upgrades files the second; neither says anything of the other's.
+// Then fixer resolves "Upgrade screen copy" in #upgrades with a card ("Move to Team"), and Rosa and Sam sign off "Packaging v3" (€12 from
+// 1 February) in #pricing: the #upgrades round confirms fixer's draft (its fact replacing "Upgrade now") and the public round files the sign-off
+// (€12 replacing €10). Sam's Filing tab shows the public rounds only. The topic page shows €12 first and €10 struck through below it. Sam asks
+// @librarian in #checkout-app (another project) for the latest on pricing and gets €12, what it replaced and where it was decided.
 //   COWORK_SANDBOX_IMAGE=cowork-sandbox-opencode:<a build of current code> PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/library-filing.mjs
 // Build the image first (TAG=… CTX=~/.cache/cowork-sandbox-build-<you> deploy/sandbox/build.sh), and the web app and the runner.
 // PORT (default 5886). Screenshots go to docs/screens/library/ (SHOTS_DIR moves them).
@@ -51,10 +52,11 @@ async function giveWork(page, channel, text) {
   expect(S.sql(`select count(*) from events where type='TurnFailed' and stream_id='thread-${thread}'`)[0][0] === 0, `thread ${thread}: the turn ended without failing`)
   return thread
 }
-/** Rosa opens `opening` in a channel, Sam answers in its thread, and Rosa (Growth's lead) archives it, nobody having resolved it. */
-async function peopleSettle(r, s, channel, opening, reply) {
+/** Rosa opens `opening` in a channel, `replier` (Sam's page, or Rosa's own) answers in its thread, and Rosa (Growth's lead) archives it, nobody
+ *  having resolved it. */
+async function peopleSettle(r, replier, channel, opening, reply) {
   const root = (await api(r, 'POST', `/channels/${channel}/posts`, { body: opening })).body.id
-  expect((await api(s, 'POST', `/channels/${channel}/posts`, { body: reply, threadId: root })).status === 200, `Sam answered in "${opening.slice(0, 40)}…"`)
+  expect((await api(replier, 'POST', `/channels/${channel}/posts`, { body: reply, threadId: root })).status === 200, `an answer in "${opening.slice(0, 40)}…"`)
   const archived = await api(r, 'POST', `/threads/${root}/archive`)
   expect(archived.status === 200, `Rosa archived thread ${root} (answered ${archived.status})`)
   return root
@@ -62,6 +64,18 @@ async function peopleSettle(r, s, channel, opening, reply) {
 /** The librarian's tool calls in a thread: tool, refused, detail. */
 const calls = (thread) => S.sql(`select json_extract(data,'$.tool'), json_extract(data,'$.refused'), json_extract(data,'$.detail') from events where type='CoworkToolCalled' and stream_id='thread-${thread}'`)
 const callLine = (thread) => calls(thread).map(c => `${c[0]}${c[1] ? ' (refused)' : ''}`).join(', ')
+const pos = () => S.sql('select coalesce(max(position),0) from events')[0][0]
+/** The first filing round matching `where` started after event position `after`, once it has ended (its first turn ended). */
+async function roundAfter(label, where, after) {
+  const t = await until(`the ${label} round to start`, () => S.sql(`select thread_id from filing_rounds where ${where} and position>${after} order by position limit 1`)[0]?.[0], 120000)
+  await until(`the ${label} round to end`, () => S.sql(`select ended_at from filing_rounds where thread_id=${t}`)[0]?.[0] != null, LONG)
+  expect(S.sql(`select count(*) from events where type='TurnFailed' and stream_id='thread-${t}'`)[0][0] === 0, `the ${label} round (thread ${t}) ended without failing: ${callLine(t)}`)
+  return t
+}
+/** Everything said in a round's thread, people's and the librarian's. */
+const said = (t) => S.sql(`select body from posts where (id=${t} or thread_id=${t}) and kind='text'`).map(x => x[0]).join(' ')
+/** The sources a round's librarian filed, confirmed or skipped. */
+const handled = (t) => calls(t).filter(c => ['cowork_file_card', 'cowork_confirm_card', 'cowork_skip_source'].includes(c[0]) && !c[1]).map(c => JSON.parse(c[2])).map(d => d.source ?? d.card)
 const factId = (re) => S.sql('select json_extract(data,\'$.factId\'), json_extract(data,\'$.text\') from events where type=\'FactRecorded\'').find(f => re.test(f[1]))?.[0]
 
 let poolKey = null
@@ -69,7 +83,7 @@ const browser = await launch()
 const R = await person(browser), M = await person(browser)
 const r = R.page, s = M.page
 try {
-  await S.startServer()
+  await S.startServer({ COWORK_FILING_ROUND_SECONDS: '30' })
   await r.goto(S.BASE); await setUp(r, 'rosa', 'Rosa')
   const code = (await api(r, 'POST', '/invites', {})).body.code
   await s.goto(`${S.BASE}/invite/${code}`); await ssoJoin(s, 'sam', 'Sam'); await s.waitForSelector('[data-channel=general]')
@@ -78,7 +92,7 @@ try {
   // the server's pool and models; Growth with #pricing, the Checkout app with #checkout-app; Sam in both
   await openSettings(r, 'where-agents-run'); await r.click('[data-testid=add-pool]')
   const command = clean(await r.textContent('[data-testid=pool-command]'))
-  S.startPool(command.replace(/--slots \d+/, '--slots 3').split(' ').slice(1))
+  S.startPool(command.replace(/--slots \d+/, '--slots 5').split(' ').slice(1))       // rounds' threads aren't resolved: their sandboxes stay until they're idle
   await r.waitForSelector('[data-testid=pool-connected]', { timeout: 60000 })
   poolKey = (await until('the pool to say its key', () => /labels cowork\.pool=(\S+);/.exec(S.pool.log), 60000))[1]
   await r.keyboard.press('Escape')
@@ -86,6 +100,7 @@ try {
   const growth = (await api(r, 'POST', '/projects', { name: 'Growth', about: 'Pricing, packaging and launches', memberIds: [sam], channels: [{ name: 'pricing', kind: 'text' }] })).body.id
   const checkout = (await api(r, 'POST', '/projects', { name: 'Checkout app', about: 'Cart and payment', memberIds: [sam], channels: [{ name: 'checkout-app', kind: 'text' }] })).body.id
   const pricing = S.sql("select id from channels where name='pricing'")[0][0]
+  const upgrades = (await api(r, 'POST', '/channels', { name: 'upgrades', isPrivate: true, projectId: growth })).body.id
   const checkoutApp = S.sql("select id from channels where name='checkout-app'")[0][0]
   const builtIn = (await api(r, 'GET', '/agents/built-in')).body.librarian
   const agent = (o) => api(r, 'POST', '/agents', { harnessCommand: 'opencode acp', placement: 'pool', image: SANDBOX_IMAGE, model: 'claude-haiku-4.5', ...o })
@@ -93,52 +108,73 @@ try {
   const fixer = (await agent({ handle: 'fixer', displayName: 'fixer', about: 'Settles copy and small product decisions',
     instructions: 'You settle small product decisions for Growth. When a piece of work is done, resolve the thread with cowork_resolve_thread, and give it a card for the library when the project has one.' })).body.agentId
   expect((await api(r, 'PUT', `/projects/${growth}/agents/${fixer}`, { takesWorkFrom: 'members' })).status === 200, 'fixer is enabled in Growth')
+  for (const m of [fixer, librarian]) await api(r, 'PUT', `/channels/${upgrades}/members/${m}`)
   expect((await api(r, 'PUT', `/projects/${growth}/library`, { on: true })).status === 200, 'Rosa turned Growth\'s library on')
   expect((await api(r, 'PUT', `/projects/${checkout}/agents/${librarian}`, { takesWorkFrom: 'members' })).status === 200, '@librarian is enabled in the Checkout app too')
   expect(S.sql(`select holder_id from libraries where project_id=${growth}`)[0][0] === librarian, 'the built-in librarian holds the role in Growth')
-  ok('Lumen Labs: a pool, GitHub Copilot, Growth (Rosa leads, Sam contributes) with #pricing and its library on, the Checkout app with #checkout-app, fixer and @librarian')
+  ok('Lumen Labs: a pool, GitHub Copilot, Growth (Rosa leads, Sam contributes) with #pricing, the private #upgrades and its library on, the Checkout app with #checkout-app, fixer and @librarian')
 
-  // --- 1. Rosa and Sam settle the launch price between themselves; the librarian files it ---
+  // --- 1. people settle things in #pricing and #upgrades; a public round and an #upgrades round each file their own ---
+  const p0 = pos()
   const launchThread = await peopleSettle(r, s, pricing, 'Packaging for launch\nThe Team plan is €10 a seat a month, from 14 June.', 'Agreed, €10 it is.')
-  const firstCopy = await peopleSettle(r, s, pricing, 'Upgrade screen, first copy\nThe upgrade button says "Upgrade now".', 'Fine by me for launch.')
-  expect(S.sql(`select count(*) from filing_queue where kind='thread' and ref_id in (${launchThread},${firstCopy}) and state='waiting'`)[0][0] === 2, '"Packaging for launch" and "Upgrade screen, first copy" wait in Growth\'s filing queue')
-  const round1 = await giveWork(r, pricing, '@librarian please file what\'s waiting in Growth\'s library.')
-  const round1States = S.sql(`select ref_id, state, card_id from filing_queue where kind='thread' and ref_id in (${launchThread},${firstCopy})`)
-  expect(round1States.every(x => x[1] === 'filed'), `@librarian filed both: ${JSON.stringify(round1States)} (its calls: ${callLine(round1)})`)
-  const ten = factId(/€\s?10|10\s?€|EUR ?10/i)
-  expect(!!ten, `a fact says €10 (${S.sql(`select json_extract(data,'$.text') from events where type='FactRecorded'`).map(x => x[0]).join(' | ')})`)
+  const firstCopy = await peopleSettle(r, r, upgrades, 'Upgrade screen copy for launch\nDecided: the upgrade button says "Upgrade now".', 'Signed off: that is the button\'s copy from launch on.')
+  const public1 = await roundAfter('first public', `audience='public' and project_id=${growth}`, p0)
+  const private1 = await roundAfter('first #upgrades', `audience='channel' and channel_id=${upgrades}`, p0)
+  expect(S.sql(`select ch.kind from channels ch join filing_rounds r on r.channel_id=ch.id where r.thread_id=${public1}`)[0][0] === 'library', 'the public round is in Growth\'s library channel')
+  const round1States = S.sql(`select ref_id, state from filing_queue where kind='thread' and ref_id in (${launchThread},${firstCopy})`)
+  expect(round1States.every(x => x[1] === 'filed'), `both filed: ${JSON.stringify(round1States)} (public: ${callLine(public1)}; #upgrades: ${callLine(private1)})`)
+  expect(handled(public1).join() === `thread-${launchThread}` && handled(private1).join() === `thread-${firstCopy}`,
+    `each round filed only its own: public ${JSON.stringify(handled(public1))}, #upgrades ${JSON.stringify(handled(private1))}`)
+  expect(!/upgrade now/i.test(said(public1)) && !/€\s?10/.test(said(private1)), 'neither round says anything of the other\'s sources')
+  const ten = factId(/€\s?10|10\s?€|EUR ?10/i), upgradeNow = factId(/Upgrade now/i)
+  expect(!!ten && !!upgradeNow, `facts say €10 and "Upgrade now" (${S.sql(`select json_extract(data,'$.text') from events where type='FactRecorded'`).map(x => x[0]).join(' | ')})`)
 
-  // --- 2. fixer drafts a card; Rosa and Sam sign off v3 and Rosa archives it ---
+  // --- 2. fixer drafts a card in #upgrades; Rosa and Sam sign off v3 in #pricing; the rounds start ---
+  const p1 = pos()
   const fixerAsk = '@fixer We settled this today, please write it down: resolve this thread now with cowork_resolve_thread, the outcome titled "Upgrade screen copy", '
     + 'and a card for the library with the topic "Upgrades" and this fact: "The upgrade button says \\"Move to Team\\"". Don\'t do anything else.'
-  const copy = await giveWork(r, pricing, fixerAsk)
+  const copy = await giveWork(r, upgrades, fixerAsk)
   const draft = S.sql(`select card_id from filing_queue where kind='thread' and ref_id=${copy}`)[0]?.[0]
   expect(!!draft, `fixer drafted a card for "Upgrade screen copy" (its calls: ${callLine(copy)})`)
   const signOff = await peopleSettle(r, s, pricing, 'Packaging v3 sign-off\nThe Team plan goes to €12 a seat a month from 1 February 2027. That replaces the €10 launch price.',
     'Signed off. Existing customers keep €10 until their renewal.')
 
-  // --- 3. Rosa's Filing tab: a draft to confirm and a thread to file ---
+  // --- 3. Rosa's Filing tab while the rounds go ---
+  await until('both rounds to start', () => S.sql(`select count(*) from filing_rounds where project_id=${growth} and position>${p1}`)[0][0] === 2, 120000)
   await r.goto(`${S.BASE}/p/${growth}/library?tab=filing`)
   await r.waitForSelector('[data-testid=library-filing]')
-  await until('two waiting', async () => (await r.$$('[data-testid=library-queued]')).length === 2, 30000)
-  const actions = await r.$$eval('[data-testid=library-queued-action]', els => els.map(e => e.textContent.trim()))
-  expect(actions.join(',') === 'to confirm,to file', `the Filing tab: fixer's draft to confirm, then the sign-off to file (${actions.join(', ')})`)
-  await shots(r, '11-filing-tab-waiting')
+  await until('Rosa\'s rounds', async () => (await r.$$('[data-testid=library-round]')).length === 4, 30000)
+  await shots(r, '11-filing-tab-rounds')
 
-  // --- 4. the librarian works through the queue: confirms the draft, files the sign-off, €12 replaces €10 ---
-  const round2 = await giveWork(r, pricing, '@librarian please file what\'s waiting in Growth\'s library. Link what replaces what.')
+  // --- 4. the #upgrades round confirms fixer's draft, the public round files the sign-off; what replaces what ---
+  const private2 = await roundAfter('second #upgrades', `audience='channel' and channel_id=${upgrades}`, p1)
+  const public2 = await roundAfter('second public', `audience='public' and project_id=${growth}`, p1)
   const states = S.sql(`select ref_id, state, card_id from filing_queue where kind='thread' and ref_id in (${copy},${signOff})`)
-  expect(states.every(x => x[1] !== 'waiting'), `the queue is empty: ${JSON.stringify(states)} (calls: ${callLine(round2)})`)
-  expect(states.find(x => x[0] === copy)?.[1] === 'confirmed', 'fixer\'s draft was confirmed')
-  expect(states.find(x => x[0] === signOff)?.[1] === 'filed', '"Packaging v3 sign-off" was filed')
+  expect(states.find(x => x[0] === copy)?.[1] === 'confirmed', `fixer's draft was confirmed (${callLine(private2)})`)
+  expect(states.find(x => x[0] === signOff)?.[1] === 'filed', `"Packaging v3 sign-off" was filed (${callLine(public2)})`)
+  expect(handled(private2).join() === draft && handled(public2).join() === `thread-${signOff}`,
+    `each round handled only its own: #upgrades ${JSON.stringify(handled(private2))}, public ${JSON.stringify(handled(public2))}`)
+  expect(!/move to team|upgrade/i.test(said(public2)), 'the public round says nothing of #upgrades')
   const replaced = S.sql(`select f.id, f.replaced_by, (select json_extract(data,'$.text') from events where type='FactRecorded' and json_extract(data,'$.factId')=f.replaced_by) from library_facts f where f.replaced_by is not null`)
   expect(replaced.some(x => x[0] === ten && /12/.test(x[2] ?? '')), `€12 replaces €10: ${JSON.stringify(replaced)}`)
+  expect(replaced.some(x => x[0] === upgradeNow && /Move to Team/i.test(x[2] ?? '')), `fixer's "Move to Team" replaces "Upgrade now": ${JSON.stringify(replaced)}`)
   const confirmedUnder = JSON.parse(S.sql(`select json_extract(data,'$.topics') from events where type='CardConfirmed' and json_extract(data,'$.cardId')='${draft}'`)[0]?.[0] ?? '[]')
-  expect(confirmedUnder.length > 0, `fixer's draft was confirmed under ${confirmedUnder.join(', ')} (it drafted Upgrades)`)
-  const upgradeNow = factId(/Upgrade now/i)
-  expect(replaced.some(x => x[0] === upgradeNow && /Move to Team/i.test(x[2] ?? '')), `fixer's "Move to Team" replaces "Upgrade now" (${upgradeNow}): ${JSON.stringify(replaced)}`)
+  ok(`fixer's draft was confirmed under ${confirmedUnder.join(', ')} (it drafted Upgrades)`)
 
-  // --- 5. the topic page: latest first, €10 struck through below €12 ---
+  // --- 5. who sees which round: Sam the public ones, in the library channel; Rosa the #upgrades ones too ---
+  const samRounds = (await api(s, 'GET', `/projects/${growth}/library/filing`)).body.rounds
+  expect(samRounds.length === 2 && samRounds.every(x => x.audience === 'public'), `Sam sees the two public rounds and not #upgrades': ${JSON.stringify(samRounds.map(x => x.audience))}`)
+  const libraryChannel = S.sql(`select channel_id from library_channels where project_id=${growth}`)[0][0]
+  await s.goto(`${S.BASE}/c/${libraryChannel}/t/${public2}`)
+  await s.waitForSelector('[data-testid=thread-panel]')
+  await s.waitForTimeout(1500)
+  await shots(s, '15-sam-reads-the-public-round', { phone: false, prepare: () => s.evaluate(() => document.querySelectorAll('.thin-scrollbar').forEach(el => { el.scrollTop = el.scrollHeight })) })
+  await r.goto(`${S.BASE}/c/${upgrades}/t/${private2}`)
+  await r.waitForSelector('[data-testid=thread-panel]')
+  await r.waitForTimeout(1500)
+  await shots(r, '16-rosa-reads-the-upgrades-round', { phone: false, prepare: () => r.evaluate(() => document.querySelectorAll('.thin-scrollbar').forEach(el => { el.scrollTop = el.scrollHeight })) })
+
+  // --- 6. the topic page: latest first, €10 struck through below €12 ---
   const topic = S.sql(`select t.name from library_topics t where t.project_id=${growth} and lower(t.name) like '%pric%' order by length(t.name) limit 1`)[0]?.[0]
   await r.goto(`${S.BASE}/p/${growth}/library?topic=${encodeURIComponent(topic)}`)
   await r.waitForSelector('[data-testid=library-latest]')
@@ -147,7 +183,7 @@ try {
   expect(at12 >= 0 && at10 > at12, `${topic}: €12 in force, €10 struck through below it: ${JSON.stringify(latest)}`)
   await shots(r, '12-topic-latest-first')
 
-  // --- 6. Sam asks @librarian in #checkout-app for the latest on pricing ---
+  // --- 7. Sam asks @librarian in #checkout-app for the latest on pricing ---
   const asked = await giveWork(s, checkoutApp, '@librarian What\'s the latest on our Team plan pricing? What did it replace, and where was it decided? Answer in a few sentences.')
   const used = calls(asked).map(c => c[0])
   const answer = S.sql(`select body from posts where thread_id=${asked} and kind='text' and author_id=${librarian} order by id`).map(x => x[0]).join(' ')
@@ -161,7 +197,7 @@ try {
   await s.waitForTimeout(1500)
   await shots(s, '13-sam-asks-the-librarian', { prepare: () => s.evaluate(() => document.querySelectorAll('.thin-scrollbar').forEach(el => { el.scrollTop = el.scrollHeight })) })
 
-  // --- 7. Rosa's Filing tab afterwards: nothing waits, and the topic changes ---
+  // --- 8. Rosa's Filing tab afterwards: nothing waits, and the topic changes ---
   await r.goto(`${S.BASE}/p/${growth}/library?tab=filing`)
   await r.waitForSelector('[data-testid=library-filing]')
   await r.waitForTimeout(800)
