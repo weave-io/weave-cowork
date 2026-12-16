@@ -1064,4 +1064,27 @@ views {
       cowork.tools.channelCheck, cowork.tools.onBehalf, cowork.tools.readChannel, cowork.tools.draftReplyTool, cowork.tools.openTurn,
       cowork.runners.delivery.sendPrompt
   }
+
+  dynamic view continueArchived {
+    title 'Sam continues an archived thread'
+    description 'Thread archive, slice 5: a post can’t go into the archived thread; Continue in a new thread opens one in the same channel that links back and quotes the outcome, and fixer gets a fresh sandbox on the archived thread’s branch and a new harness session.'
+    person -> cowork.web.conversationScreens 'Sam: Continue in a new thread'
+    cowork.web.conversationScreens -> cowork.conversation.archive.continueCommand 'POST /api/threads/212/continue'
+    cowork.conversation.archive.continueCommand -> cowork.conversation.dispatcher.onPost 'Post() in #checkout-app, continuing thread 212'
+    cowork.conversation.archive.continueCommand -> cowork.events 'MessagePosted, ThreadStarted (continues 212, its slug)'
+    cowork.conversation.dispatcher.onPost -> cowork.conversation.mentionPolicy '@fixer'
+    cowork.conversation.mentionPolicy -> cowork.agents.tasks.giveWork 'Give work: fixer, for Sam'
+    cowork.agents.tasks.giveWork -> cowork.events 'TaskAccepted'
+    cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.pools.poolHub 'CreateSandbox on cowork/refund-webhook-retries-212'
+    harness -> cowork.tools.readChannel 'reads the archived thread it continues'
+  }
+
+  view threadArchiveParts of cowork.conversation {
+    title 'A thread’s end: the parts'
+    description 'Thread archive (built 16 December 2026): what a thread’s end adds across Conversation, Sandboxing and Runners.'
+    include cowork.conversation.archive.*, cowork.conversation.threads.threadList, cowork.conversation.search.searchIndex, cowork.conversation.dispatcher.onPost,
+      cowork.web.conversationScreens, cowork.events, cowork.agents.tasks.taskStates, cowork.agents.tasks.takeReply,
+      cowork.sandboxing.sandboxes.stopOnDone, cowork.sandboxing.sandboxes.retireArchived, cowork.sandboxing.sandboxes.lifecycle,
+      cowork.runners.endSessions, cowork.runners.runnerHub, cowork.runners.adapter.endThread, cowork.runners.runner.sessions
+  }
 }
