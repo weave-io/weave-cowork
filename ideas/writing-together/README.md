@@ -1,6 +1,6 @@
 # Writing together: documents with presence and follow
 
-**Status:** built (slice 1); slices 2 and 3 agreed · **Contexts:** Artifacts, Conversation, Connections, Agents · **Updated:** 2026-12-15
+**Status:** built · **Contexts:** Artifacts, Conversation, Connections, Agents · **Updated:** 2026-12-16
 
 **In one line:** a Document canvas kind that people and agents write in at the same time, with everyone's cursor in
 their colour and **follow** (your view goes where someone else's goes, across the thread's canvases), for documents
@@ -58,11 +58,15 @@ agents suggest unless a person lets one write directly, follow crosses the threa
 people, a source changed outside is brought in before saving, Word files and Google Docs or Notion pages read only,
 shared state for packages after slice 1, the slices below, and the words.
 
-The planned change is `docs/architecture/model/proposals/writing-together.c4`; its board is
+The planned change was `docs/architecture/model/proposals/writing-together.c4`, applied part by part and removed once built: its
+parts are in `contexts/artifacts.c4`, its flows in `views.c4` (`writingTogetherParts`, `followAcrossCanvases`, `agentSuggests`,
+`commitToBranch`, `sourceChangedOutside`). Its board is
 `docs/architecture/event-model/writing-together.html`.
 
 Slices: **1** presence and follow on every canvas, and the Document kind in CoWork and from artifacts; **2** repository
 files; **3** Linear and GitHub issues; then shared state for canvas packages.
+
+- **Where a commit from a document goes (decision 12).** **Decided by the user, 15 December 2026 (decision 12, option C):** "Commit to branch" commits straight to the branch the file came from, as CoWork with the project's standing write access, naming every editor (Co-authored-by); except when that branch is the repository's default branch or a protected branch on the host, where CoWork commits to the thread's own branch (`cowork/<thread>`) and opens a pull request into it. Agents' own pushes keep today's rule (`cowork/<thread>` only). Without standing write access, Commit to branch becomes a request to a lead. Built in slice 2.
 
 ## Decided by recommendation, 15 December 2026
 
@@ -77,26 +81,32 @@ decision came up.
   Board, for an admin to install; it doesn't ship with CoWork.
 - **Agents and a package's shared state:** not read out yet (`cowork_canvas_read` says the state is shared); a package
   has no Markdown or text form CoWork could read for them.
-
-## Still open
-
-Nothing. The last open question is decided:
-
-- **Where a commit from a document goes (decision 12).** **Decided by the user, 15 December 2026 (decision 12, option C):** "Commit to branch" commits straight to the branch the file came from, as CoWork with the project's standing write access, naming every editor (Co-authored-by); except when that branch is the repository's default branch or a protected branch on the host, where CoWork commits to the thread's own branch (`cowork/<thread>`) and opens a pull request into it. Agents' own pushes keep today's rule (`cowork/<thread>` only). Without standing write access, Commit to branch becomes a request to a lead. Built in slice 2.
-
-- **Decided by recommendation, 15 Dec 2026 (slice 3):** saving an issue writes only its description, as CoWork, and then leaves a comment
+- **Slice 3, saving an issue:** it writes only its description, as CoWork, and then leaves a comment
   on the issue naming who edited it ("Edited in CoWork by Rosa and Alex."), rather than writing names into the description. An issue's other
   fields (state, priority, assignee, team) stay the tool's and show read only. A connection kind opens documents by declaring them: a
   package in its `connection.json` (`documents`: the tool that reads one by its id, the one that saves it, the one that leaves a note), GitHub
   in its own kind (the issues API; the app now asks for Issues and Pull requests, read and write). Without "Agents may write" on the team
   (or the repository in the project), Save is a request to a lead, as for commits.
-- **Decided by recommendation, 15 Dec 2026 (decision 8):** a page from a service opens read only (a document card in the thread, its text
+- **Decision 8, a page from a service:** it opens read only (a document card in the thread, its text
   for agents through `cowork_doc_read`, following the page as it changes there) when its package declares the document kind with no tool to
   save it. No package ships with a page kind yet: the Google Docs example package (`examples/connection-packages/google-docs`, #218,
   signed in as CoWork's own Google account) can declare `documents.page` (`docs/read_doc`, no save) once a run against the real Google
   shows what `read_doc` answers; Notion needs a connection service with the company's integration token.
-- **Built, 15 Dec 2026 (decision 7):** a Word file an agent shows (`.docx`) is drawn read only in the artifact viewer, as a document, made
+- **Decision 7, Word files:** a Word file an agent shows (`.docx`) is drawn read only in the artifact viewer, as a document, made
   from the file in the browser (mammoth, BSD-2-Clause) and cleaned like any post; it's changed in Word (Download).
+
+## Still open
+
+Nothing.
+
+## Left undone
+
+- Sources are checked every 30 seconds (or when someone asks), not by webhooks from GitHub or Linear.
+- A request to a lead (Commit to branch or Save without standing write access) shows in the document's canvas, not in the lead's inbox.
+- Linear's issue fields (`status`, `priority/name`, `assignee`, `team`) follow the stand-in, which matches Linear's MCP shapes as probed
+  read only; saving to the real Linear hasn't been run.
+- No package ships a page kind yet (decision 8 above); agents can't read a package's shared state (decision 9).
+- Merged or multi-line table cells; others' live edits inside a suggesting draft.
 
 ## Where it came from
 
@@ -121,3 +131,10 @@ Nothing. The last open question is decided:
   recommendation, 15 Dec 2026: suggesting mode is a draft of one's own (the document as it was when they started; others' changes show when they
   leave it), sent as one suggestion quoting the blocks it changed; someone else accepts or rejects it, and its author may withdraw it but not
   accept it; a table cell holds one line of text (as in a pipe table), Enter and Tab go to the next cell.
+- 2026-12-15 · built (slice 2, decision 12) · documents from a repository file: Commit to branch straight to its branch as CoWork with
+  Co-authored-by, or to `cowork/<thread>` with a pull request for a default or protected branch; changes on the branch noted and brought in (#212).
+- 2026-12-16 · built (slice 3, decision 8) · documents from a Linear or a GitHub issue, saved back as CoWork with a comment naming who edited;
+  pages read only here (#216).
+- 2026-12-16 · built (decision 7) · Word files read only in the artifact viewer (#217).
+- 2026-12-16 · built · the proposal applied and removed, its flows in `views.c4`, the board marked built. PRs: #199, #204, #205, #208 (decision 9),
+  #212, #213 (slice 1's gaps), #216, #217.

@@ -35,7 +35,7 @@ stages are in `mockups/cowork/foundations-roadmap.html`, and agreed work becomes
 | [Harness sign-in: subscriptions and keys, safely](harness-sign-in/README.md) | agreed (slice 1) | Agents, Sandboxing, Runners | The user, 4 Dec 2026 |
 | [A mention that can't reach the agent](mentions-that-cant-reach/README.md) | built | Conversation, Agents, Projects | The user, 12 Dec 2026 |
 | [Which version runs, and how its updates went](version-and-updates/README.md) | agreed | Hosting, Runners, Sandboxing | The user, 14 Dec 2026 |
-| [Writing together: documents with presence and follow](writing-together/README.md) | built (slice 1); slices 2 and 3 agreed | Artifacts, Conversation, Connections, Agents | The user, 14 Dec 2026 |
+| [Writing together: documents with presence and follow](writing-together/README.md) | built | Artifacts, Conversation, Connections, Agents | The user, 14 Dec 2026 |
 | [Working with other organisations: guests, shared channels, enquiries](other-organisations/README.md) | prototype | Identity, Conversation, Agents, Partners (new) | The whole product's map, 14 Dec 2026 |
 | [Agent mission control: running a team of agents from one place](mission-control/README.md) | prototype | Agents, Projects, Runners, Sandboxing, Connections | The whole-product map, 14 Dec 2026 |
 | [Knowledge and answers: catch up, ask, and find what was decided](knowledge-and-answers/README.md) | prototype | Conversation, Agents, Artifacts, Connections, Runners | The whole-product map, 14 Dec 2026 |
