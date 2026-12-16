@@ -301,7 +301,7 @@ if (migrated.Any(m => m.EndsWith("058_library.sql")))
 
 // a server that had cards before withdrawing (Library, slice 6): Card sources is read from the log once, and a post redacted since then
 // withdraws its card
-if (migrated.Any(m => m.EndsWith("064_library_withdraw.sql")))
+if (migrated.Any(m => m.EndsWith("065_library_withdraw.sql")))
     app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<CardSources>().Single(), CardSources.Tables);
 
 // a server that had threads before the archive timers: Threads to archive is read from the log once (thread archive, slice 4); the timers then
