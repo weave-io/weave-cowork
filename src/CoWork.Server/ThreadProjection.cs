@@ -94,6 +94,13 @@ public sealed class ThreadProjection : IInlineProjection
                 x.Execute("UPDATE threads SET archived_at=@at, archived_by=@by, archived_why=@why, archived_after=@after WHERE root_id=@t",
                     new { at = e.OccurredAt, by = e.ActorId, why = e.Str("why"), after = e.LongOrNull("after"), t = ThreadOf(e) });
                 break;
+            // off the record (memory, slice 3): memory off for the thread, by whoever started it or a lead, or back on
+            case "ThreadOffTheRecord":
+                x.Execute("UPDATE threads SET off_record_at=@at, off_record_by=@by WHERE root_id=@t", new { at = e.OccurredAt, by = e.ActorId, t = ThreadOf(e) });
+                break;
+            case "ThreadOnTheRecord":
+                x.Execute("UPDATE threads SET off_record_at=NULL, off_record_by=NULL WHERE root_id=@t", new { t = ThreadOf(e) });
+                break;
             case "AgentJoinedThread":
                 Restore(x, ThreadOf(e));
                 x.Execute("INSERT OR IGNORE INTO thread_agents(thread_id, agent_id) VALUES (@t,@a)", new { t = ThreadOf(e), a = e.Long("agentId") });

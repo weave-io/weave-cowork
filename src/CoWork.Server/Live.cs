@@ -133,6 +133,12 @@ public static class Effects
                 case "SandboxOffline": Thread(t, e.Position); break;
                 // a thread's end: its header, its post's thread line and the list say archived
                 case "ThreadArchived": Thread(t, e.Position); break;
+                // off the record and back: the thread's banner and its menu follow
+                case "ThreadOffTheRecord": case "ThreadOnTheRecord": Thread(t, e.Position); break;
+                // a memory moved to another layer: its card says where it is now
+                case "MemoryMoved":
+                    if (c.ExecuteScalar<long?>("SELECT post_id FROM memories WHERE id=@id", new { id = e.Str("memoryId") }) is { } movedCard) Post(EffectKind.PostUpdated, movedCard, e.Position);
+                    break;
                 // Connections: what a task may reach changed (the thread's header shows it); access ending says so in the thread
                 case "AccessRequested": case "AccessGranted": case "AccessRefused": case "BranchPushed":
                     Thread(e.Long("threadId"), e.Position); break;

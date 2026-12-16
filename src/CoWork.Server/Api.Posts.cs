@@ -94,7 +94,8 @@ public static partial class Api
             var replies = rows.Select(p => Q.PostDto(p, reactions: reactions.GetValueOrDefault(p.Id))).ToList();
             var startedBy = c.ExecuteScalar<long?>("SELECT started_by FROM threads WHERE root_id=@rootId", new { rootId }) ?? Me(ctx);
             return Results.Ok(new { root = Q.FullPostDto(c, rootId), replies, agents = d.ThreadAgentStatus(rootId), startedBy,
-                thread = ThreadList.Of(c, rootId), canRename = ThreadList.CanRename(c, rootId, Me(ctx)), canArchive = ThreadCommands.MayArchive(new ReadContext(c), rootId, Me(ctx)) });
+                thread = ThreadList.Of(c, rootId), canRename = ThreadList.CanRename(c, rootId, Me(ctx)), canArchive = ThreadCommands.MayArchive(new ReadContext(c), rootId, Me(ctx)),
+                canGoOffTheRecord = OffTheRecord.May(new ReadContext(c), rootId, Me(ctx)) });
         });
 
         // edit a message (everyday conversation, slice 3): only its author, only a message; the agents it was given to are told unless tellAgents is false
