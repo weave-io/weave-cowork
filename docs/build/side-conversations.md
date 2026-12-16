@@ -49,6 +49,8 @@ Each is one logical piece, in its own Fleet session, with its tests, CI green, a
    `about: { threadId, postId }` on `MessagePosted`. `Dispatcher.Wrap` adds `about-thread` and `about-post`. Until
    slice 3 it opens the direct message's thread. *Demo: Alex presses Talk privately on fixer's message, picks
    researcher, and researcher answers about that thread in their direct message; nobody in the thread sees anything.*
+   **Built 16 December 2026:** `POST /api/threads/{id}/side-conversations {agentId, postId, body, clientId, projectId}`,
+   live check `tests/live/side-conversations.mjs`.
 2. **It reads the thread because you can.** `cowork_read_channel({ threadId })` also allows the thread a side
    conversation is about while its person can see it; the side conversation's banner says so and where the text goes.
    The tension goes in the model. *Demo: researcher answers about a thread in #payments-incidents, which it isn't in;

@@ -1,5 +1,7 @@
 // Agreed with the user on 16 December 2026, with every recommendation, and the words "side conversation", "Talk privately"
-// and "draft reply" (ideas/side-conversations/README.md, mockups/cowork/side-conversations.html). Not built. A diff changes
+// and "draft reply" (ideas/side-conversations/README.md, mockups/cowork/side-conversations.html). Slice 1 (Talk privately and
+// the wrap's about-thread and about-post) is built and in the model (contexts/conversation.c4); what's left here is slices 2 to 5
+// and the flows. A diff changes
 // nothing until it is applied: each slice of docs/build/side-conversations.md applies its own part, marked "Slice n" below, in
 // the pull request that builds it. Its board is docs/architecture/event-model/side-conversations.html.
 // Event names, routes and fields below are proposed. Stored names (MessagePosted, ChannelCreated, MemberAdded, TurnStarted)
@@ -22,46 +24,27 @@ diff sideConversations 'Side conversations: talk privately with an agent about a
   '''
 
   add {
-    extend cowork.conversation {
-      sideConversations = part 'Side conversations' {
-        #proposed
-        description "a direct message with an agent about one thread, started from that thread and shown beside it only to the person who started it (ideas/side-conversations)"
-
-        // Slice 1: Talk privately starts a side conversation
-        talkPrivately = part 'Talk privately' {
-          #proposed #command
-          description "command: the person, an agent, a thread, a post (optional) and the text. Refused unless the person sees the thread now and may message the agent directly (DirectAgentProblem). Produces what a direct message does today: ChannelCreated (kind direct) and MemberAdded when there is none yet, then MessagePosted in it with about: { threadId, postId }, which the mention policy gives the agent as for any direct message"
-        }
-
-        // Slice 3: beside the thread
-        sideList = part 'Side conversations by person and thread' {
-          #proposed #projection
-          description "view: from MessagePosted.about in direct messages, each person's side conversations by the thread they're about (the agent, its last line); behind the thread pane's tabs (\"researcher · only you\") and the Direct messages row's \"about …\" line. Only that person reads it"
-        }
-
-        // Slice 4: new since it last read
-        lastRead = part 'What each side conversation read' {
-          #proposed #projection
-          description "view: from ThreadReadByAgent, the last post of the thread it's about that each side conversation's task has read; the wrap counts new-replies from it, and the Thread tab shows \"3 new\" while the person is in the side conversation"
-        }
-
-        // Slice 5: a draft reply
-        draftReply = part 'Draft reply' {
-          #proposed #command
-          description "command, sent by cowork_draft_reply: in a side conversation's turn, for its person and the thread it's about; ReplyDrafted in person-{id}, with the agent, the thread and the text. Refused anywhere but a side conversation"
-        }
-        replyBox = part 'Draft replies' {
-          #proposed #projection
-          description "view: a person's draft replies by thread, from ReplyDrafted; the draft card's \"Put it in my reply box\" and the thread's reply box (\"Drafted with researcher. It posts as you.\") read it. Sending is an ordinary post by the person, with no drafted-by mark"
-        }
+    extend cowork.conversation.sideConversations {
+      // Slice 3: beside the thread
+      sideList = part 'Side conversations by person and thread' {
+        #proposed #projection
+        description "view: from MessagePosted.about in direct messages, each person's side conversations by the thread they're about (the agent, its last line); behind the thread pane's tabs (\"researcher · only you\") and the Direct messages row's \"about …\" line. Only that person reads it"
       }
-    }
 
-    // Slices 1 and 4: the wrap says what it's about, not what it says
-    extend cowork.conversation.dispatcher {
-      aboutWrap = part 'What it’s about' {
-        #proposed
-        description 'Wrap() on <cowork-message>: about-thread and about-post from the side conversation’s first MessagePosted.about (slice 1); new-replies, the replies after what it last read (slice 4). No thread text goes in: the agent reads it with cowork_read_channel (rule 3)'
+      // Slice 4: new since it last read
+      lastRead = part 'What each side conversation read' {
+        #proposed #projection
+        description "view: from ThreadReadByAgent, the last post of the thread it's about that each side conversation's task has read; the wrap counts new-replies from it, and the Thread tab shows \"3 new\" while the person is in the side conversation"
+      }
+
+      // Slice 5: a draft reply
+      draftReply = part 'Draft reply' {
+        #proposed #command
+        description "command, sent by cowork_draft_reply: in a side conversation's turn, for its person and the thread it's about; ReplyDrafted in person-{id}, with the agent, the thread and the text. Refused anywhere but a side conversation"
+      }
+      replyBox = part 'Draft replies' {
+        #proposed #projection
+        description "view: a person's draft replies by thread, from ReplyDrafted; the draft card's \"Put it in my reply box\" and the thread's reply box (\"Drafted with researcher. It posts as you.\") read it. Sending is an ordinary post by the person, with no drafted-by mark"
       }
     }
 
@@ -77,18 +60,6 @@ diff sideConversations 'Side conversations: talk privately with an agent about a
         description '{ text }: in a turn of a side conversation only, sends Draft reply for its person and the thread it’s about; anywhere else it says it can’t'
       }
     }
-
-    // Slice 1
-    cowork.web.conversationScreens -[contract]-> cowork.conversation.sideConversations.talkPrivately 'Talk privately' {
-      technology 'HTTP POST /api/threads/{id}/side-conversations {agentId, postId, body, clientId}; GET /api/direct/agents (who you may message, and why not)'
-      description 'Returns the direct message and the side conversation’s thread. 403 when the person can’t see the thread, 400 with the reason when they may not message the agent. Proposed route: slice 1 settles it.'
-    }
-    cowork.conversation.sideConversations.talkPrivately -> cowork.identity.access.seesChannel 'does this person see the thread now?'
-    cowork.conversation.sideConversations.talkPrivately -> cowork.conversation.posts.directMessages 'finds or opens the direct message (DirectAgentProblem)'
-    cowork.conversation.sideConversations.talkPrivately -> cowork.conversation.dispatcher.onPost 'Post() in the direct message, with about'
-    cowork.conversation.sideConversations.talkPrivately -> cowork.events 'ChannelCreated (kind direct), MemberAdded, MessagePosted (about: threadId, postId)'
-    cowork.runners.delivery.sendPrompt -> cowork.conversation.dispatcher.aboutWrap 'a side conversation’s prompt'
-    cowork.conversation.dispatcher.aboutWrap -> cowork.conversation.threads.threadProjection 'MessagePosted.about of the side conversation’s root'
 
     // Slice 2: a tension. cowork_read_channel's boundary is the agent's channels (channel_audience); here it is widened by a
     // person's, for one thread, while they can see it. Fixing it or agreeing to keep it removes this line.

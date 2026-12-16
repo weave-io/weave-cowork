@@ -29,6 +29,9 @@ model {
         wrap = part "Say who's speaking" {
           description 'Wrap(): <cowork-message from=… >, with the artifact or canvas for a reply written under the canvas; when a prompt is sent; TurnStarted keeps it'
         }
+        aboutWrap = part 'What it’s about' {
+          description 'Wrap() on <cowork-message> for a side conversation’s message: about-thread and about-post from its MessagePosted.about (Delivery.AboutOf, from the post’s meta), and a line saying to read it with cowork_read_channel. No thread text goes in (rule 3)'
+        }
         route = part 'Where it goes' {
           description "ConnectionFor(): a team agent's sandbox for that thread, else the agent's runner"
         }
@@ -46,6 +49,14 @@ model {
         }
         recovery = part 'Interrupted turns' {
           description 'RecoverInterruptedTurns() at start-up; AbandonAgent() when an agent is removed'
+        }
+      }
+
+      sideConversations = part 'Side conversations' {
+        description "a direct message with an agent about one thread, started from that thread; only the person who started it sees it (ideas/side-conversations, docs/build/side-conversations.md)"
+        talkPrivately = part 'Talk privately' {
+          #command
+          description "Api.SideConversations.cs: the person, an agent, a thread, a post in it (optional) and the text. Refused unless the person sees the thread's channel now (404) and may message the agent directly (DirectAgentProblem, 400 with the reason). Opens their direct message with the agent as POST /direct does (OpenDirect: ChannelCreated, kind direct, and MemberAdded when there's none; a team agent works in the thread's project when it's enabled there), then Post() in it with about: { threadId, postId } on MessagePosted, which the mention policy gives the agent as for any direct message with one agent: a thread of its own, a new harness session. Nothing is recorded in the thread it's about"
         }
       }
 
@@ -238,6 +249,16 @@ model {
   cowork.conversation.posts -> cowork.identity.access 'may this person see or change it?'
   cowork.conversation.posts.channelsApi -> cowork.events 'ChannelCreated, MemberAdded …'
   cowork.conversation.posts.directMessages -> cowork.events 'ChannelCreated (kind direct), MemberAdded, DirectAgentAllowed'
+  cowork.web.conversationScreens -[contract]-> cowork.conversation.sideConversations.talkPrivately 'Talk privately' {
+    technology 'HTTP POST /api/threads/{id}/side-conversations {agentId, postId, body, clientId, projectId}; GET /api/direct/agents (who you may message, and why not)'
+    description 'Returns {channelId, threadId, postId, created}: the direct message and the side conversation’s thread (its root is the message). 404 when the person can’t see the thread, 400 with the reason when they may not message the agent. From a post’s tools and the thread’s ⋯ (TalkPrivatelyPicker.vue, TalkPrivately.vue).'
+  }
+  cowork.conversation.sideConversations.talkPrivately -> cowork.identity.access.seesChannel 'does this person see the thread now?'
+  cowork.conversation.sideConversations.talkPrivately -> cowork.conversation.posts.directMessages 'finds or opens the direct message (DirectAgentProblem, OpenDirect)'
+  cowork.conversation.sideConversations.talkPrivately -> cowork.conversation.dispatcher.onPost 'Post() in the direct message, with about'
+  cowork.conversation.sideConversations.talkPrivately -> cowork.events 'ChannelCreated (kind direct), MemberAdded, MessagePosted (about: threadId, postId)'
+  cowork.runners.delivery.sendPrompt -> cowork.conversation.dispatcher.aboutWrap 'a side conversation’s prompt'
+  cowork.conversation.dispatcher.aboutWrap -> cowork.conversation.threads.threadProjection 'MessagePosted.about of the side conversation’s root (posts.meta)'
   cowork.conversation.posts.directMessages -> cowork.conversation.live.realtime 'who may hear changed'
   cowork.conversation.posts.channelsApi -> cowork.conversation.live.realtime 'who may hear changed'
   cowork.conversation.posts.threadsApi -> cowork.conversation.threads.threadList 'lists'
