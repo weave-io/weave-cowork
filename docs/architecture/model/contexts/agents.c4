@@ -63,14 +63,14 @@ model {
         }
       }
       memory = part 'Memory' {
-        description "what agents carry from one thread to the next, in layers: a project's, a channel's own (a private channel's, a group message's), an agent's own and a person's own so far; its events in memory-{layer}-{id} (Memory/, ideas/memory; slices 1 to 3 of diff memory)"
+        description "what agents carry from one thread to the next, in layers: Lumen Labs' (the server's, memory-server), a project's, a channel's own (a private channel's, a group message's), an agent's own and a person's own; its events in memory-{layer}-{id} (Memory/, ideas/memory; slices 1 to 4 of diff memory)"
         remember = part 'Remember' {
           #command
-          description "MemoryCommands.Remember(), WhereToKeep(): from cowork_remember (an agent in an open turn) or a person on the memory page. A lesson goes to the project only when it was learned in a channel everyone in the project may see; from a private channel, one not everyone in its project may see, or a group message, to that channel's own memory (memory-channel-{id}), never the project's; what the person the turn is for told it, and anything learned in their direct message (side conversations included), to that person's own memory, with its sources (the channels it was learned from). A lesson about a person waits for them (MemorySuggested) unless they said keep, or is refused if they said never. Refused in a thread off the record, saying why. Refuses over 400 characters, a full layer (project 40, channel 15, agent 15, person 30) unless it replaces one, text that looks like a secret. MemorySaved (a project's or a channel's with a card post in the thread; a channel's and a person's with no text, a person's with no card), MemoryReplaced for one it takes the place of or a lesson learned again"
+          description "MemoryCommands.Remember(), WhereToKeep(): from cowork_remember (an agent in an open turn) or a person on the memory page. A lesson goes to the project only when it was learned in a channel everyone in the project may see; from a private channel, one not everyone in its project may see, or a group message, to that channel's own memory (memory-channel-{id}), never the project's; what the person the turn is for told it, and anything learned in their direct message (side conversations included), to that person's own memory, with its sources (the channels it was learned from). From a public channel outside any project, a suggestion for Lumen Labs' memory (MemorySuggested in memory-server), which waits for an admin; admins tell it from the memory page. A lesson about a person waits for them (MemorySuggested) unless they said keep, or is refused if they said never. Refused in a thread off the record, saying why. Refuses over 400 characters, a full layer (server 20, project 40, channel 15, agent 15, person 30) unless it replaces one, text that looks like a secret. MemorySaved (a project's or a channel's with a card post in the thread; a channel's and a person's with no text, a person's with no card), MemoryReplaced for one it takes the place of or a lesson learned again"
         }
         change = part 'Edit, forget, undo' {
           #command
-          description "MemoryCommands.Edit, Forget, Undo, Restore, Move, Keep, MarkShared, ForgetEverything, SetLearn: anyone in the project for its memory, anyone who may see a channel for its memory, whoever answers for an agent for its own, only the person for theirs. A person's or a channel's Forget deletes the text (secure delete) and can't be undone. Move goes only to a layer whose people may all see where the memory came from (MayMove), so nothing moves out of a private channel or a group message into its project; this slice moves into a project's or a channel's memory. MemoryEdited, MemoryForgotten, MemoryRestored (and MemoryReplaced again when a memory that replaced one comes back), MemoryMoved, MemoryKept, MemoryMarkedShared, MemoryUnmarkedShared, MemorySettingsChanged"
+          description "MemoryCommands.Edit, Forget, Undo, Restore, Move, Keep, SuggestForServer, MarkShared, ForgetEverything, SetLearn: admins for Lumen Labs', anyone in the project for its memory, anyone who may see a channel for its memory, whoever answers for an agent for its own, only the person for theirs. A person's or a channel's Forget deletes the text (secure delete) and can't be undone. Move goes only to a layer whose people may all see where the memory came from (MayMove), so nothing moves out of a private channel or a group message into its project or Lumen Labs': into Lumen Labs' (by an admin; anyone else's Move suggests it, its text kept apart while it waits if it was a person's), a project's, a channel's or a person's own. Keep keeps what waited (a person's lesson, by them; a suggestion for Lumen Labs, by an admin) and replaces what it takes the place of. MemoryEdited, MemoryForgotten, MemoryRestored (and MemoryReplaced again when a memory that replaced one comes back), MemoryMoved, MemoryKept, MemoryMarkedShared, MemoryUnmarkedShared, MemorySettingsChanged"
         }
         layers = part 'Memory layers' {
           #projection
@@ -83,17 +83,21 @@ model {
           #projection
           description "WhoCanTalk.cs: per thread and agent, the people whose posts can reach its harness session, directly or through another agent in the thread: the channel's people whose replies the agents' tasks take (their grants: the project's people, or only the owner), or a direct message's fixed members. Read from people, channel and project members and work grants when a harness session starts; nothing stored"
         }
+        promote = part 'Suggest for Lumen Labs' {
+          #automation
+          description "SuggestForLumenLabs.cs: whenever the same lesson is saved in two projects (word overlap, as Fleet's MemoryText), and at start, MemorySuggested in memory-server for the admins (SuggestLearnedInTwoProjects); Make it Lumen Labs' (Keep) replaces both project memories, Keep in projects drops it for good. Its to-do: pairs of kept project memories in different projects saying the same, in no suggestion before and not already in Lumen Labs' memory"
+        }
         forgetPerson = part "Forget a person's memory" {
           #automation
           description "ForgetPeopleWhoLeft.cs: whenever a person leaves (PersonRemoved), and at start, forgets every memory of theirs (their direct messages' included) as CoWork and deletes the texts. Its to-do: people who left with a memory or text left"
         }
         daysOfUse = part 'Days of use' {
           #projection
-          description 'MemoryProjection.cs (memory_days): the days a task started in a layer (a project, a channel, an agent, a person), from TaskAccepted. A learned memory lasts 7 days of use, doubling when learned again, up to 56; expiry is computed when read, never recorded'
+          description "MemoryProjection.cs (memory_days): the days a task started in a layer (anywhere for Lumen Labs', a project, a channel, an agent, a person), from TaskAccepted. A learned memory lasts 7 days of use, doubling when learned again, up to 56; expiry is computed when read, never recorded"
         }
         startsWith = part 'What a harness session starts with' {
           #projection
-          description "StartsWith.cs: for one agent in one thread, every layer everyone who can talk to it may see: its project's memory, the thread's own channel's memory (and no other channel's), its own, and of whoever gave the work, all of theirs only where they alone can talk to it for good (their direct message), else only those they marked fine in shared threads whose sources everyone there may see. Told before learned, then most used, within 2,000 tokens (shared layers first); expired ones left out. Chosen at its first turn in the thread and frozen: MemoryLoaded records the ids, never the text, the shared layers' in the thread's stream and a person's in theirs"
+          description "StartsWith.cs: for one agent in one thread, every layer everyone who can talk to it may see: Lumen Labs' memory (every person sees it), its project's memory, the thread's own channel's memory (and no other channel's), its own, and of whoever gave the work, all of theirs only where they alone can talk to it for good (their direct message), else only those they marked fine in shared threads whose sources everyone there may see. Told before learned, then most used, within 2,000 tokens (shared layers first); expired ones left out. Chosen at its first turn in the thread and frozen: MemoryLoaded records the ids, never the text, the shared layers' in the thread's stream and a person's in theirs"
         }
       }
       grantsView = part 'Who it takes work from' {
@@ -129,6 +133,9 @@ model {
   cowork.identity.people -> cowork.events 'PersonRemoved'
   cowork.events.inlineProjections -> cowork.agents.memory.forgetPerson 'PersonRemoved'
   cowork.agents.memory.forgetPerson -> cowork.agents.memory.change 'Forget everything, as CoWork'
+  cowork.events.inlineProjections -> cowork.agents.memory.promote 'a project memory saved, edited or kept'
+  cowork.agents.memory.promote -> cowork.agents.memory.layers 'reads'
+  cowork.agents.memory.promote -> cowork.agents.memory.change 'MemorySuggested for Lumen Labs'
   cowork.runners.delivery.sendPrompt -> cowork.agents.memory.startsWith "the agent's first turn in the thread: what does it start with?"
   cowork.runners.delivery.sendPrompt -> cowork.events 'MemoryLoaded (ids only)'
   cowork.runners.runner.serverLink -> cowork.runners.adapter.memoryPrompt 'Deliver, with Memory'

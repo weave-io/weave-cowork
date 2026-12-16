@@ -1,6 +1,6 @@
 # Memory: what agents carry from one thread to the next
 
-**Status:** building (slices 1 to 3, and the harnesses' own memory off, built) · **Contexts:** Agents, Runners, Projects, Conversation, Identity · **Updated:** 2026-12-16
+**Status:** building (slices 1 to 3, the harnesses' own memory off, and slice 4's Lumen Labs memory and promotion, built) · **Contexts:** Agents, Runners, Projects, Conversation, Identity · **Updated:** 2026-12-16
 
 **In one line:** agents remember short lessons and people's preferences as they work, in layers (yours, the agent's,
 the project's, a private channel's, the company's), and every harness session starts with the layers that apply to it.
@@ -243,3 +243,10 @@ None of these is settled until the user agrees.
   "not allowed from here"). Off the record (Conversation): `ThreadOffTheRecord` and `ThreadOnTheRecord` in `thread-{root}`, by whoever started
   the thread or a lead; Remember refuses there and says why, and agents still start with what they knew; a banner at the top of the thread, a
   pill in its header and an item in its ⋯. Memory › a tab for each private channel or group message you're in that has memories.
+- 2026-12-16 · building · slice 4a built: Lumen Labs' memory and promotion. The server's own layer (`memory-server`, 20 at most) is seen by
+  everyone and loaded in every harness session (Who can talk to it allowing); only admins add, keep, edit or forget one. What waits for them is
+  shown only to admins: an agent's lesson from a public channel outside any project (no longer refused), anyone else's Move into it (a person's
+  text stays out of the events until an admin keeps it, and Forget everything about me deletes it), and the automation "a lesson learned in two
+  projects" (word overlap, as Fleet), which Alex makes Lumen Labs' (Keep, replacing both project memories) or keeps in the projects (it isn't
+  suggested again). Keep works in every layer that has suggestions. Move goes into Lumen Labs' and a person's own memory too, never from a
+  private channel's or a group message's into Lumen Labs'. Restore and Undo after a Move use the right streams (#265).
