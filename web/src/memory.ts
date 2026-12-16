@@ -1,24 +1,39 @@
 import { get, post, put, del } from './api'
 
-// Memory (Agents; memory, slice 1): what agents carry from one thread to the next, in layers. This slice has a project's memory (every agent in
-// the project starts with it) and an agent's own (told by whoever answers for it). A memory was told by a person or learned by an agent; a learned
-// one lasts some days of use, told ones until someone forgets them. Words: memory, told, learned; never "note".
+// Memory (Agents; memory, slices 1 and 2): what agents carry from one thread to the next, in layers: a project's memory (every agent in the
+// project starts with it), an agent's own (told by whoever answers for it), and yours (only you ever see it: what you told agents, and what
+// they learned in your direct messages). A memory was told by a person or learned by an agent; a learned one lasts some days of use, told ones
+// until someone forgets them. Words: memory, told, learned; never "note".
 
-export type MemoryLayer = 'project' | 'agent'
+export type MemoryLayer = 'project' | 'agent' | 'person'
+export type Learn = 'keep' | 'ask' | 'never'
 
 export interface MemoryItem {
   id: string; layer: MemoryLayer; ownerId: number; kind: 'told' | 'learned'; text: string; how: string | null; createdAt: number
   savedBy: { id: number; name: string | null }; toldBy: { id: number; name: string | null } | null
   /** where it was learned: only to someone who may see that thread */
   threadId: number | null; channelId?: number | null; threadTitle: string | null
-  lifetime: number | null; daysLeft: number | null; relearned: number; uses: number
+  lifetime: number | null; daysLeft: number | null; relearned: number; uses: number; state?: 'kept' | 'suggested' | 'forgotten' | 'replaced'
 }
 export interface LayerSummary { layer: MemoryLayer; ownerId: number; name: string; count: number; cap: number; tokens: number; canAdd: boolean; canChange: boolean }
 export interface LayerPage { summary: LayerSummary; memories: MemoryItem[] }
+/** What of your own memory an agent started with: only ever yours, and only shown to you. */
+export interface StartedWithYours { tokens: number; leftOut: number; forgottenSince: number; alone: boolean; memories: MemoryItem[] }
 export interface StartedWith {
   budget: number
   agents: { agentId: number; handle: string; started: boolean; loadedAt: number | null; tokens: number; leftOut: number; forgottenSince: number
-    memories: { layer: MemoryLayer; ownerId: number; layerName: string | null; memory: MemoryItem }[] }[]
+    memories: { layer: MemoryLayer; ownerId: number; layerName: string | null; memory: MemoryItem }[]; yours?: StartedWithYours }[]
+}
+/** One of your memories on Memory › Yours: where it was learned and last used, and whether it may go into shared threads. */
+export interface YourMemory {
+  memory: MemoryItem; shared: boolean; learnedIn: string[]; waiting: boolean
+  lastUsed: { threadId: number | null; channelId: number | null; threadTitle: string | null; at: number; alone: boolean } | null
+}
+export interface YoursPage { summary: LayerSummary; memories: YourMemory[]; waiting: YourMemory[]; learn: Learn }
+/** A save to your own memory in a thread: a card only you see. */
+export interface YourCard {
+  id: string; agentId: number; kind: 'told' | 'learned'; text: string; how: string | null; state: 'kept' | 'suggested' | 'forgotten' | 'replaced'
+  shared: boolean; createdAt: number; toldBy: number | null; direct: boolean
 }
 /** A memory's card in a thread (a post of kind memory): which memory, where it was kept, and where it stands. */
 export interface MemoryCardMeta {
@@ -34,22 +49,48 @@ export const editMemory = (id: string, text: string) => put(`/memory/${id}`, { t
 export const forgetMemory = (id: string) => del(`/memory/${id}`)
 export const undoMemory = (id: string) => post(`/memory/${id}/undo`)
 export const restoreMemory = (id: string) => post(`/memory/${id}/restore`)
+export const loadYours = (me: number) => get<YoursPage>(`/memory/person/${me}`)
+export const loadYourCards = (threadId: number) => get<{ cards: YourCard[] }>(`/threads/${threadId}/memory/yours`)
+export const keepMemory = (id: string) => post(`/memory/${id}/keep`)
+export const markShared = (id: string, shared: boolean) => put(`/memory/${id}/shared`, { shared })
+export const setLearn = (learn: Learn) => put('/memory/settings', { learn })
+export const forgetEverything = () => del('/me/memory')
+export const EXPORT_URL = '/api/me/memory/export'
+
+/** "What agents learn about you": the choices, the default first. */
+export const LEARN_CHOICES: { value: Learn; label: string }[] = [
+  { value: 'ask', label: 'Ask me first' }, { value: 'keep', label: 'Keep it, with Undo' }, { value: 'never', label: 'Never' },
+]
+
+/** Where one of yours was last used: "Review the refunds PR (shared thread)" or "your direct message (only you)". */
+export function lastUsedLine(u: YourMemory['lastUsed']): string {
+  if (!u) return 'Not used yet'
+  const where = u.threadTitle ? `“${u.threadTitle}”` : 'a thread'
+  return `Last used in ${where} (${u.alone ? 'only you' : 'a shared thread you started'})`
+}
+
+/** The first line of a card for a save to your own memory: "reviewer remembered what you said, for you". */
+export function yourCardLine(agent: string, c: Pick<YourCard, 'kind' | 'state'>): string {
+  if (c.state === 'suggested') return `${agent} would like to remember this, for you`
+  return c.kind === 'told' ? `${agent} remembered what you said, for you` : `${agent} remembered, for you`
+}
 
 export const MAX_LENGTH = 400
 
 /** A layer's heading: "Checkout app's memory", "fixer's own memory". */
-export const layerTitle = (layer: MemoryLayer, name: string) => layer === 'project' ? `${name}'s memory` : `${name}'s own memory`
+export const layerTitle = (layer: MemoryLayer, name: string) => layer === 'person' ? 'Your memory' : layer === 'project' ? `${name}'s memory` : `${name}'s own memory`
 
 /** What the page says a layer is for. */
 export function layerAbout(layer: MemoryLayer, name: string): string {
+  if (layer === 'person') return 'How you like to be worked with. Only you see it: not admins, not leads, not the agents\' owners, and nobody else can tell whether it has anything in it. Deleted if you leave.'
   return layer === 'project'
     ? `Every agent in ${name} starts with these. Anyone in the project can edit or forget one. Agents save straight away, with Undo.`
     : `Only what whoever answers for ${name} told it: its craft and where it runs. What ${name} learns goes to the project where it learned it, so nothing it learns in one project reaches another.`
 }
 
 /** How long a memory lasts, in words: told ones until someone forgets them; learned ones the days of use they have left. */
-export function lifeLine(m: Pick<MemoryItem, 'kind' | 'lifetime' | 'daysLeft' | 'relearned'>): string {
-  if (m.kind === 'told' || m.lifetime == null) return 'kept until someone forgets it'
+export function lifeLine(m: Pick<MemoryItem, 'kind' | 'lifetime' | 'daysLeft' | 'relearned'> & { layer?: MemoryLayer }): string {
+  if (m.kind === 'told' || m.lifetime == null) return m.layer === 'person' ? 'kept until you forget it' : 'kept until someone forgets it'
   const left = Math.max(0, m.daysLeft ?? m.lifetime)
   const days = left === 0 ? 'last day of use' : `${left} of ${m.lifetime} days of use left`
   return m.relearned > 0 ? `${days} · learned again, kept longer` : days
@@ -95,7 +136,8 @@ export function cardLine(agent: string, m: Pick<MemoryCardMeta, 'kind' | 'ownerN
 
 /** The tabs of the memory page: projects by name, then one for agents (when there are any to see). */
 export function memoryTabs(layers: LayerSummary[]): { key: string; label: string; count: number }[] {
+  const yours = layers.filter(l => l.layer === 'person').map(l => ({ key: 'yours', label: 'Yours', count: l.count }))
   const projects = layers.filter(l => l.layer === 'project').map(l => ({ key: `project-${l.ownerId}`, label: l.name, count: l.count }))
   const agents = layers.filter(l => l.layer === 'agent')
-  return agents.length ? [...projects, { key: 'agents', label: 'Agents', count: agents.reduce((n, a) => n + a.count, 0) }] : projects
+  return [...yours, ...projects, ...(agents.length ? [{ key: 'agents', label: 'Agents', count: agents.reduce((n, a) => n + a.count, 0) }] : [])]
 }

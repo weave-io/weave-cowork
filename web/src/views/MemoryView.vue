@@ -10,11 +10,13 @@ import {
   MAX_LENGTH, type LayerPage, type LayerSummary, type MemoryItem, type MemoryLayer,
 } from '../memory'
 import { threadPath } from '../threads'
+import YourMemory from '../components/memory/YourMemory.vue'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Textarea } from '@/components/ui/textarea'
 
-// Memory (memory, slice 1; step 9 of mockups/cowork/memory.html): the layers this person may see. A tab per project they see, then Agents with
+// Memory (memory, slices 1 and 2; steps 9 and 11 of mockups/cowork/memory.html): the layers this person may see. Yours first (only you ever
+// see it: <YourMemory>), a tab per project they see, then Agents with
 // a picker of the agents they see. Told and learned memories, the days of use a learned one has left, where it was learned (only if they may see
 // that thread), and how whoever saved it knows. Anyone in a project edits or forgets its memories; leads and admins add to it; only whoever
 // answers for an agent changes its own memory.
@@ -96,8 +98,9 @@ const openThread = (m: MemoryItem) => { if (m.threadId != null && m.channelId !=
             :aria-pressed="selected?.ownerId === a.ownerId" :data-agent="a.ownerId" @click="agentId = a.ownerId">{{ a.name }}</button>
         </div>
 
-        <p v-if="pageError" class="text-[13px] text-error-text" data-testid="memory-error">{{ pageError }}</p>
-        <template v-if="summary && page">
+        <YourMemory v-if="tab === 'yours'" @changed="loadAll" />
+        <p v-if="pageError && tab !== 'yours'" class="text-[13px] text-error-text" data-testid="memory-error">{{ pageError }}</p>
+        <template v-if="summary && page && tab !== 'yours'">
           <div class="mb-3 flex flex-wrap items-start gap-3">
             <div class="grid min-w-0 flex-1 gap-1">
               <h3 class="m-0 text-[15px] font-semibold" data-testid="memory-layer-title">{{ layerTitle(summary.layer, summary.name) }}</h3>
