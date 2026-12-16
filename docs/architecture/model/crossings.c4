@@ -54,6 +54,11 @@ model {
   // Runners reaching into Conversation and Sandboxing (the Workspace view's server side)
   cowork.runners.workspaceViews -[crossing]-> cowork.sandboxing.sandboxes "reads sandboxes, pools: who a team agent's workspace canvas waits for"
 
+  // Library reading Conversation's tables
+  cowork.library.cards -[crossing]-> cowork.conversation.threads.threadProjection "Draft card reads threads, channels, projects and thread_agents (the thread's channel and project, and whether the agent takes part in it) and posts (which posts are the thread's own)"
+  cowork.library.catalogue -[crossing]-> cowork.identity.access.seesChannel "the all-sources rule reads channels, channel_members and project_members (Access.SeesChannel) and channel_audience (an agent's boundary, Search.AgentSees)"
+  cowork.library.catalogue -[crossing]-> cowork.conversation.threads.threadProjection "a card's channel name is read as it is now (channels)"
+
   // Connections reading Conversation's tables
   cowork.connections.access.requestAccess -[crossing]-> cowork.conversation.threads.threadProjection "reads threads, channels, open_turns: a task's project, branch, turn, and whether it's resolved"
   cowork.connections.access.perTask -[crossing]-> cowork.conversation.threads.threadProjection "TaskAccessView reads posts: whom an ask waits for"

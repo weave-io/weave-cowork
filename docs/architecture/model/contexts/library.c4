@@ -1,12 +1,13 @@
 // Library: what a project knows, filed once (agreed with the user on 16 December 2026: ideas/library-catalogue, docs/build/library.md).
 // Built so far: slice 2, the context, the librarian role and its API (src/CoWork.Server/Library/*.cs, stream library-{project}), with the
-// built-in librarian in Agents (contexts/agents.c4) and Project settings › Library in the web app. What's left of the planned change (cards,
-// topics, filing rounds, the catalogue, withdrawing, vectors) is in proposals/library.c4.
+// built-in librarian in Agents (contexts/agents.c4) and Project settings › Library in the web app; slice 3, cards from agents' own threads (Draft
+// card), the catalogue, cowork_catalogue_search (cowork.c4) and the Library screen. What's left of the planned change (filing, confirming,
+// correcting and withdrawing cards, topics, filing rounds, topic facts, vectors) is in proposals/library.c4.
 
 model {
   extend cowork {
     library = context 'Library' {
-      description 'what a project knows, filed once: the librarian role so far; cards, facts, topics and the catalogue are proposed (src/CoWork.Server/Library/*.cs, stream library-{project})'
+      description 'what a project knows, filed once: the librarian role, cards an agent drafts as it resolves its own thread, and the catalogue of them; filing rounds, confirming and topic facts are proposed (src/CoWork.Server/Library/*.cs, stream library-{project})'
 
       role = part 'Librarian role' {
         #command
@@ -17,7 +18,15 @@ model {
         description 'inline (LibraryProjection.cs, libraries): each project’s library, on or off, who holds the role, who last changed it and when; a holder taken out of the project or removed leaves the role vacant, saying who left and why. Filled once from the log when a server upgrades (Program.cs)'
       }
       libraryApi = part 'Library API' {
-        description 'GET /api/projects/{id}/library (anyone in the project: on, the holder or why it is vacant, who answers for the librarian, who the role can go to), PUT …/library (on, off, the holder; leads only) (LibraryApi.cs)'
+        description 'GET /api/projects/{id}/library (anyone in the project: on, the holder or why it is vacant, who answers for the librarian, who the role can go to), PUT …/library (on, off, the holder; leads only); GET …/library/topics and …/library/cards?topic= (anyone in the project: the catalogue, only cards whose every source they see); the projects whose library is on, in the bootstrap (LibraryApi.cs)'
+      }
+      cards = part 'Cards' {
+        #command
+        description 'Draft card (Cards.Decide), sent by cowork_resolve_thread beside the outcome and decided on its own, so a refused draft never stops the thread resolving: only from an agent that takes part in the thread, in a project whose library is on; a few topics (trimmed, compared without case) and dated facts, each citing only the thread’s own posts. A draft says nothing of what it replaces: the librarian links that when it confirms. CardDrafted (cardId, projectId, source: thread and channel, topics, agentId), FactRecorded (factId, cardId, projectId, text, holdsFrom, posts)'
+      }
+      catalogue = part 'Catalogue' {
+        #projection
+        description 'async projection (CatalogueProjection.cs: catalogue_cards, catalogue_sources, catalogue_topics, catalogue_card_topics, catalogue_facts; catalogue_titles, a thread’s title from Conversation’s ThreadResolved and ThreadRenamed; catalogue_fts, the source’s title and topics weighted 4x facts), rebuilt from library-{project} and those events; read by Catalogue.cs with the all-sources rule: a card shows only to someone who sees every one of its sources’ channels (Access.SeesChannel for people, an agent’s boundary for agents). Every card is unconfirmed until confirming is built'
       }
     }
   }
@@ -30,5 +39,14 @@ model {
   cowork.library.role -> cowork.agents.builtInLibrarian 'holds the role by default'
   cowork.web.projectScreens -[contract]-> cowork.library.libraryApi 'a project’s library: on, off, the role' {
     technology 'HTTP GET, PUT /api/projects/{id}/library'
+  }
+  cowork.tools.resolve -> cowork.library.cards 'Draft card, with the outcome'
+  cowork.library.cards -> cowork.library.projectLibraries 'is the library on?'
+  cowork.library.cards -> cowork.events 'CardDrafted, FactRecorded'
+  cowork.events.asyncProjections -> cowork.library.catalogue 'library-{project}; ThreadResolved, ThreadRenamed (a source’s title), after commit'
+  cowork.tools.catalogueSearch -> cowork.library.catalogue 'search, as the agent may see'
+  cowork.library.libraryApi -> cowork.library.catalogue 'reads topics and cards'
+  cowork.web.libraryScreens -[contract]-> cowork.library.libraryApi 'a project’s topics and a topic’s cards' {
+    technology 'HTTP GET /api/projects/{id}/library/topics, …/library/cards?topic='
   }
 }
