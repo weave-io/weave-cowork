@@ -37,7 +37,7 @@ import QuoteLine from './artifacts/QuoteLine.vue'
 import ThreadStatusPill from './ThreadStatusPill.vue'
 import ThreadDot from './threads/ThreadDot.vue'
 import PrivateLine from './PrivateLine.vue'
-import { accessAskAnswered, accessAskWhy, accessItems, accessLine } from './threads/access'
+import { accessAskAnswered, accessAskWhy, lookupsOf, accessItems, accessLine } from './threads/access'
 import { turnUsageLine } from './threads/session'
 import { canvas as canvasState, openInCanvas } from '../artifacts'
 import { threadPath } from '../threads'
@@ -78,6 +78,8 @@ const accessLater = computed(() => {
 })
 // a tool row that ran git against a repository this task may reach: what lets it (the access it used, and how long it lasts); a row for what
 // an agent did in an outside tool through the tool gateway says as whom, and who asked ("as CoWork · asked by Rosa")
+// what CoWork looked up first to place an outside tool call, for lines under its row
+const lookups = computed(() => props.post.kind === 'tool' && meta.value.outside ? lookupsOf(meta.value) : [])
 const via = computed(() => {
   if (props.post.kind === 'tool' && meta.value.outside) return meta.value.via as string | null
   if (props.post.kind !== 'tool' || !/\bgit\s+(clone|fetch|pull|push|ls-remote)\b/.test(props.post.body)) return null
@@ -148,7 +150,8 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
     </summary>
     <pre class="m-0 mt-0.5 ml-[6px] max-h-48 overflow-auto border-0 border-l border-border bg-transparent py-0.5 pl-3.5 font-mono text-[11.5px] whitespace-pre-wrap text-muted" data-testid="setup-output">{{ meta.output }}</pre>
   </details>
-  <div v-else-if="post.kind === 'tool'" class="my-0.5 ml-[54px] flex max-w-[560px] items-center gap-2 rounded-card border border-border bg-card-bg px-2.5 py-1 text-[12.5px]" data-testid="tool-row">
+  <div v-else-if="post.kind === 'tool'">
+  <div class="my-0.5 ml-[54px] flex max-w-[560px] items-center gap-2 rounded-card border border-border bg-card-bg px-2.5 py-1 text-[12.5px]" data-testid="tool-row">
     <component :is="toolIcon" :size="13" class="shrink-0 text-muted" aria-hidden="true" />
     <span v-if="!meta.outside && (meta.toolKind || 'tool') !== post.body.toLowerCase()" class="font-mono text-[11.5px] text-muted">{{ !meta.toolKind || meta.toolKind === 'other' ? 'tool' : meta.toolKind }}</span>
     <!-- what an agent did in an outside tool reads in full; what lets it gives way when the row is narrow -->
@@ -159,6 +162,11 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
       <template v-else-if="meta.status === 'failed'"><X :size="13" aria-hidden="true" />failed</template>
       <template v-else><Spinner size="xs" />running…</template>
     </span>
+  </div>
+  <!-- Connections: what CoWork asked the service first to place the call (a file's shared drive), under the row it placed -->
+  <div v-for="(l, i) in lookups" :key="i" class="ml-[54px] flex max-w-[560px] items-center gap-1.5 py-0.5 pl-[30px] text-[12px] text-muted" data-testid="tool-lookup">
+    <Search :size="12" class="shrink-0" aria-hidden="true" /><span>CoWork looked it up first: <span class="font-mono text-[11.5px]">{{ l.tool }}</span> said {{ l.said }}</span>
+  </div>
   </div>
 
   <!-- Connections: the agent asks for access to a repository; only whoever answers for it can allow it (a lead also for the project) -->

@@ -50,3 +50,9 @@ export function accessAskAnswered(meta: any, by: string, agent: string): string 
   if (meta?.status === 'denied') return `${by} denied it · ${agent} was told`
   return `${by} allowed it ${meta?.answer === 'project' ? 'for the project' : 'for this task'}${at(meta?.answeredAt)}`
 }
+
+/** What CoWork looked up first to place an outside tool call (a file's shared drive), from its row's meta: each lookup's tool and what it
+ *  said. Only well-formed ones; none for a row that looked nothing up. */
+export function lookupsOf(meta: any): { tool: string; said: string }[] {
+  return Array.isArray(meta?.lookups) ? meta.lookups.filter((l: any) => typeof l?.tool === 'string' && typeof l?.said === 'string') : []
+}

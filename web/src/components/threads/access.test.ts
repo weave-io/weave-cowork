@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AccessItem, ThreadAgent } from '../../types'
-import { accessAskAnswered, accessAskWhy, accessItems, accessLine } from './access'
+import { accessAskAnswered, accessAskWhy, accessItems, accessLine, lookupsOf } from './access'
 
 const item = (over: Partial<AccessItem>): AccessItem => ({
   resource: 'lumen-labs/checkout-app', level: 'write', state: 'granted', because: 'asked', scope: 'task', why: null,
@@ -58,5 +58,14 @@ describe('the access ask card', () => {
   })
   it('says an ask allowed for the project was', () => {
     expect(accessAskAnswered({ status: 'answered', answer: 'project' }, 'Alex', 'builder')).toBe('Alex allowed it for the project')
+  })
+})
+
+describe("an outside tool call's row", () => {
+  it('says what CoWork looked up first, and what it said', () => {
+    expect(lookupsOf({ lookups: [{ tool: 'get_file_metadata', said: 'the Checkout shared drive' }] })).toEqual([{ tool: 'get_file_metadata', said: 'the Checkout shared drive' }])
+  })
+  it('says nothing for a call that looked nothing up', () => {
+    expect(lookupsOf({ outside: true, via: 'as CoWork · asked by Rosa' })).toEqual([])
   })
 })

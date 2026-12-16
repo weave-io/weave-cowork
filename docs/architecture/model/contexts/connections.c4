@@ -127,7 +127,7 @@ model {
         description "each of the company's tool connections as an MCP server at /connections/{connection}/mcp, through server.sock, in front of the tool's hosted MCP server: per call, the teams it names and whether it writes (its kind says), checked against the task's access, standing or granted; a call that names no team is about the connection's account-wide resource, when its package declares one (decided 15 December 2026); a service kind's call is placed by its tool's declaration or by its connection service (Place), a tool declared with asks counts only access allowed in this task, and the call goes to the service (Call) instead of an MCP server, failing with a sentence when it's offline; a miss is Request access (cause gateway) and an MCP tool error saying whom CoWork asked; a write it can't place is refused, and a read of an item CoWork can't place goes through only when the task may read some team, filtered; who asked goes into what people read; the company's short-lived token on the way out; never a 401 (ToolGateway.cs)"
         recordCall = part 'Record tool call' {
           #command
-          description 'OutsideToolCalled: agent, on whose behalf, task, tool, teams, level and outcome (done, failed, asked, refused); never its arguments; what it did is a row in the thread'
+          description 'OutsideToolCalled: agent, on whose behalf, task, tool, teams, level and outcome (done, failed, asked, refused); never its arguments; what it did is a row in the thread, with a line for what CoWork looked up first to place it (lookups: the tool and what it said), on the first row that went out after the lookup'
         }
       }
     }

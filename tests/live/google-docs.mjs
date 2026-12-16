@@ -108,6 +108,9 @@ z.close()`, zip, `${REPO}/examples/connection-packages/google-docs`])
     `the read was placed in the ${SHARED_DRIVE} shared drive by the lookup (get_file_metadata → sharedDriveId), and went through without asking`)
   if (google) expect(google.log.filter(l => l.tool === 'get_file_metadata').length === 1 && google.log.some(l => l.server === 'docs' && l.tool === 'read_doc'),
     'CoWork asked Drive once, then sent read_doc to Docs')
+  await r.waitForSelector(`${panel} [data-testid=tool-lookup]`, { timeout: 30000 })
+  const lookedUp = clean(await r.locator(`${panel} [data-testid=tool-lookup]`).first().textContent())
+  expect(lookedUp === `CoWork looked it up first: get_file_metadata said the ${SHARED_DRIVE} shared drive`, `under the row: "${lookedUp}"`)
   await r.waitForFunction(() => /idle/.test(document.querySelector('[data-testid=thread-panel] [data-testid=agent-status]')?.textContent ?? ''), null, { timeout: LONG }).catch(() => {})
   await r.evaluate(() => document.querySelectorAll('.thin-scrollbar').forEach(el => { el.scrollTop = el.scrollHeight }))
   await snap(r, 'google-read')
@@ -123,6 +126,11 @@ z.close()`, zip, `${REPO}/examples/connection-packages/google-docs`])
   await r.click(`${panel} [data-testid=access-ask][data-status=pending] [data-answer=task]`)
   await until('builder to read it', () => called('read_doc') > 1, LONG)
   ok('Rosa allowed it for this task, and builder read the doc')
+  await r.waitForFunction(() => [...document.querySelectorAll('[data-testid=thread-panel] [data-testid=tool-lookup]')].some(el => /account-wide/.test(el.textContent ?? '')), null, { timeout: 30000 })
+  ok('under its row: "CoWork looked it up first: get_file_metadata said it\'s in no shared drive, so it\'s account-wide"')
+  await r.waitForFunction(() => /idle/.test(document.querySelector('[data-testid=thread-panel] [data-testid=agent-status]')?.textContent ?? ''), null, { timeout: LONG }).catch(() => {})
+  await r.evaluate(() => document.querySelectorAll('.thin-scrollbar').forEach(el => { el.scrollTop = el.scrollHeight }))
+  await snap(r, 'google-read-account-wide')
 
   // --- changing the doc is a write: it asks ---
   if (WRITE) {

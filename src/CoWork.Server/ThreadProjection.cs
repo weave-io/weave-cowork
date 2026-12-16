@@ -229,12 +229,21 @@ public sealed class ThreadProjection : IInlineProjection
             case "OutsideToolCalled" when e.LongOrNull("postId") is { } called:
                 x.Execute("INSERT INTO posts(id, channel_id, thread_id, author_id, body, kind, meta, created_at, position) VALUES (@id,@ch,@t,@a,@body,'tool',@meta,@at,@pos)",
                     new { id = called, ch = e.Long("channelId"), t = e.Long("threadId"), a = e.Long("agentId"), body = e.Str("summary"),
-                          meta = new JsonObject { ["outside"] = true, ["status"] = e.Str("outcome") == "done" ? "completed" : "failed", ["via"] = e.Str("via"), ["tool"] = e.Str("tool") }.ToJsonString(),
+                          meta = OutsideToolMeta(e).ToJsonString(),
                           at = e.OccurredAt, pos = e.Position });
                 break;
         }
         if (Activity(e) is { } active)
             x.Execute("UPDATE threads SET last_at=MAX(COALESCE(last_at,0),@at), last_position=MAX(COALESCE(last_position,0),@pos) WHERE root_id=@active", new { at = e.OccurredAt, pos = e.Position, active });
+    }
+
+    /// <summary>A tool row for what an agent did in an outside tool: done or failed, through what, and what CoWork looked up first to place the call
+    /// (a file's shared drive), for a line under the row; only when it looked something up, so older rows read as they always did.</summary>
+    static JsonObject OutsideToolMeta(StoredEvent e)
+    {
+        var meta = new JsonObject { ["outside"] = true, ["status"] = e.Str("outcome") == "done" ? "completed" : "failed", ["via"] = e.Str("via"), ["tool"] = e.Str("tool") };
+        if (e.Data.TryGetProperty("lookups", out var l) && l.ValueKind == System.Text.Json.JsonValueKind.Array && l.GetArrayLength() > 0) meta["lookups"] = JsonNode.Parse(l.GetRawText());
+        return meta;
     }
 
     /// <summary>The thread something new appeared in (a reply, an answer, a tool row, an ask, a notice, a card, an outcome), or null. The channel
