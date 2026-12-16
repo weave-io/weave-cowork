@@ -1,6 +1,8 @@
 // Agreed with the user on 16 December 2026: proposal B of mockups/cowork/thread-lifecycle.html ("Done, then archived"), with all
 // its recommendations, and the word "archived" (ideas/thread-lifecycle/README.md). Not built. A diff changes nothing until it is
 // applied: apply it part by part in the pull requests that build it. Its board is docs/architecture/event-model/thread-archive.html.
+// Applied so far: slice 1, Stop a done thread's sandbox (stopOnDone in contexts/sandboxing.c4, its flow resolveFreesTheSlot in views.c4);
+// slice 2, Take reply records ThreadReopened.
 // Event names below are proposed. Stored names (ThreadResolved, ThreadReopened, SandboxSuspending, SandboxDeleteRequested) never change.
 
 diff threadArchive 'A thread’s end: done, then archived' {
@@ -48,10 +50,6 @@ diff threadArchive 'A thread’s end: done, then archived' {
     }
 
     extend cowork.sandboxing.sandboxes {
-      stopOnDone = part 'Stop a done thread’s sandbox' {
-        #proposed #automation
-        description 'automation over done threads with a running sandbox: Suspend, reason done. Replaces waiting for the idle time after a thread is resolved'
-      }
       retireArchived = part 'Retire an archived thread’s sandbox' {
         #proposed #automation
         description "automation over archived threads with a volume: Delete, the branch kept if it has changes (SandboxDeleteRequested, SandboxDeleted or SandboxKept). Replaces Retire's 7 days after done"
@@ -86,7 +84,6 @@ diff threadArchive 'A thread’s end: done, then archived' {
     cowork.events.inlineProjections -> cowork.conversation.threads.threadList 'ThreadArchived: moves to Archived'
     cowork.events.inlineProjections -> cowork.agents.tasks.taskStates 'ThreadArchived: its tasks are over'
     cowork.events.asyncProjections -> cowork.conversation.search.searchIndex 'ThreadArchived: marked archived, nothing removed'
-    cowork.sandboxing.sandboxes.stopOnDone -> cowork.sandboxing.sandboxes.lifecycle 'Suspend, reason done'
     cowork.sandboxing.sandboxes.retireArchived -> cowork.sandboxing.sandboxes.lifecycle 'Delete, keep the branch if it changed'
     cowork.runners.endSessions -> cowork.runners.runnerHub 'EndThread (runner link, version 4)'
     cowork.runners.runner.serverLink -> cowork.runners.adapter.endThread 'EndThread'
@@ -94,19 +91,6 @@ diff threadArchive 'A thread’s end: done, then archived' {
   }
 
   views {
-    dynamic view resolveFreesTheSlot {
-      title 'Resolving frees the sandbox’s slot (proposed)'
-      description 'fixer resolves Rosa’s thread; its sandbox on pool-01 stops at once and the volume stays, so a follow-up resumes it.'
-      harness -> cowork.tools.resolve 'cowork_resolve_thread: Refunds go out once when the webhook retries'
-      cowork.tools.resolve -> cowork.events 'ThreadResolved'
-      cowork.events.inlineProjections -> cowork.agents.tasks.taskStates 'fixer’s task: done'
-      cowork.sandboxing.sandboxes.stopOnDone -> cowork.sandboxing.sandboxes.lifecycle 'Suspend sb-212, reason done'
-      cowork.sandboxing.sandboxes.lifecycle -> cowork.events 'SandboxSuspending'
-      cowork.sandboxing.sandboxes.lifecycle -> cowork.sandboxing.pools.poolHub 'SuspendSandbox'
-      cowork.sandboxing.pools.poolHub -> cowork.sandboxing.poolProcess.stopSandbox 'stop the container, keep the volume'
-      cowork.sandboxing.pools.poolHub -> cowork.events 'SandboxSuspended: pool-01 has a slot back'
-    }
-
     dynamic view personArchives {
       title 'Rosa archives a done thread (proposed)'
       description 'The thread leaves the list for Archived; fixer leaves; its volume goes and the branch stays; its history stays in search.'

@@ -81,3 +81,5 @@ change is `docs/architecture/model/proposals/thread-archive.c4` (`threadArchive`
   the librarian, with cold storage possible later.
 - 2026-12-16 · agreed · proposal B with all seven recommendations; planned change and board drawn. Built in a session of
   its own.
+- 2026-12-16 · building · slices in `docs/build/thread-archive.md`. Slice 1 built: resolving stops the thread's sandbox at
+  once (Stop a done thread's sandbox), the volume kept.

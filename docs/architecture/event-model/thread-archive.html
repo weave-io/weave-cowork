@@ -86,7 +86,7 @@
   <ul>
     <li><b>Archived is a fact in the thread’s own stream</b> (<code>ThreadArchived</code> in <code>thread-{root}</code>), with who archived it and why: a person, done 7 days, or quiet 30 days. Only <b>Archive thread</b> produces it. A person may archive when they started the thread, answer for one of its agents, or lead the project; the timers archive as CoWork. Agents never do.</li>
     <li><b>Nothing is lost.</b> Every event of an archived thread stays as it was. The thread list moves it to Archived, search marks it archived and keeps it, and agents read it with <code>cowork_search</code> and <code>cowork_read_channel</code>. The librarian’s catalogue (<code>ideas/library-catalogue</code>) files it like any finished thread. An archived thread never changes again, so it can move to cold storage later.</li>
-    <li><b>Resolving frees the slot.</b> <i>Stop a done thread’s sandbox</i> sends the existing Suspend (reason done) as soon as <code>ThreadResolved</code> is recorded, instead of waiting for the 15-minute idle time. The volume stays, so a follow-up resumes the same workspace.</li>
+    <li><b>Resolving frees the slot</b> (built, 16 December 2026). <i>Stop a done thread’s sandbox</i> sends the existing Suspend (reason done) as soon as <code>ThreadResolved</code> is recorded and the turn that resolved it has ended, instead of waiting for the 15-minute idle time. The volume stays, so a follow-up resumes the same workspace. The thread says “fixer’s sandbox stopped: the thread is done.” under its outcome.</li>
     <li><b>Archiving frees the rest.</b> <i>Retire an archived thread’s sandbox</i> sends the existing Delete (the branch kept if it has changes); it replaces today’s Retire, 7 days after done. <i>End harness sessions</i> sends a personal agent’s runner <b>EndThread</b> (runner link, version 4), now or when it next connects; the runner ends the harness session, forgets it, and removes the worktree, keeping the branch if it has changes.</li>
     <li><b>An archived thread takes no posts.</b> A post there is refused, and the composer offers <b>Continue in a new thread</b>, which posts in the same channel quoting the outcome and opens a thread that continues the archived one. The mention policy gives its agents the work as usual.</li>
   </ul>
@@ -180,7 +180,7 @@
     el('line', { x1: 0, x2: width, y1: l.y, y2: l.y, stroke: 'var(--lane-line)' });
     const t = el('text', { x: 14, y: l.y + 20, class: 'lane-label' }); t.textContent = l.label;
   });
-  const slices = [[0, 2, 'Resolving frees the slot'], [3, 3, 'Rosa archives'], [4, 5, 'The timer archives'], [6, 9, 'What it held is freed'], [10, 10, 'Still found'], [11, 11, 'Continue']];
+  const slices = [[0, 2, 'Resolving frees the slot · built'], [3, 3, 'Rosa archives'], [4, 5, 'The timer archives'], [6, 9, 'What it held is freed'], [10, 10, 'Still found'], [11, 11, 'Continue']];
   slices.forEach(([a, b, label], i) => {
     const x = col(a) - 12;
     const t = el('text', { x: x + 2, y: 22, class: 'slice-label' }); t.textContent = `${i + 1} · ${label}`;

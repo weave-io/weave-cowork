@@ -16,6 +16,10 @@ model {
         lifecycle = part 'Suspend and retire' {
           description 'idle: suspend, volume kept; done: delete unless its branch changed (SandboxReaper)'
         }
+        stopOnDone = part 'Stop a done thread’s sandbox' {
+          #automation
+          description 'automation over done threads with a running sandbox, their turn ended and nothing queued: Suspend, reason done, so the pool has the slot back at once instead of after the idle time; the volume stays, and the thread says so (StopDone in Sandboxes.cs, every second from SandboxReaper)'
+        }
         offline = part 'Offline and lost' {
           description 'pool gone 30 s: offline; pool removed: lost; Start afresh makes a new one'
         }
@@ -136,6 +140,7 @@ model {
   cowork.sandboxing.sandboxes.networkAsks -> cowork.sandboxing.pools.poolHub 'AllowEgress'
   cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.sandboxes.threadTokens 'a token for this start'
   cowork.sandboxing.sandboxes.lifecycle -> cowork.sandboxing.sandboxes.threadTokens 'revokes'
+  cowork.sandboxing.sandboxes.stopOnDone -> cowork.sandboxing.sandboxes.lifecycle 'Suspend, reason done'
   cowork.sandboxing.sandboxes.offline -> cowork.sandboxing.pools 'which pools are online'
   cowork.sandboxing.sandboxes -> cowork.events 'sandbox and pool events, EgressRefused'
   cowork.events.inlineProjections -> cowork.sandboxing.sandboxes.cards 'sandbox events, model usage'
