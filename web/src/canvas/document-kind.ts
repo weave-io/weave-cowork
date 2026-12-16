@@ -11,17 +11,10 @@ import { put } from '@/api'
 import { loadCanvas } from '@/canvases'
 import DocumentView from '@/components/canvas/document/DocumentView.vue'
 import type { CanvasKindDeclaration } from './registry'
+import { sourceWords, type DocumentSource, type NamedVersion } from './document-source'
 
-export interface DocumentSource {
-  kind: 'cowork' | 'artifact' | 'repository'; artifactId?: number; version?: number; latest?: number; path?: string; title?: string
-  /** a repository's file: where it is, and what changed outside since it was read */
-  repository?: string; branch?: string; revision?: string
-  outside?: { revision: string; at: number; changes: { was: string[]; now: string[] }[] } | null
-  editors?: number[]
-  written?: { branch: string; commit: string | null; at: number; pullRequest: string | null } | null
-  requestedBy?: number | null; standing?: boolean; lead?: boolean
-}
-export interface NamedVersion { number: number; name: string; by: number; at: number; artifactVersion?: number | null }
+export type { DocumentSource, NamedVersion }
+
 /** An agent's open suggestion: its text, named by a quote (Markdown for rich text), and what it becomes. */
 export interface DocumentSuggestion { number: number; by: number; find: string; replace: string; before?: string | null; after?: string | null; at: number }
 export interface DocumentInfo {
@@ -38,14 +31,6 @@ export interface DocumentInfo {
 const firstName = (id: number | null | undefined) => {
   const m = id != null ? memberById(id) : null
   return m ? (m.kind === 'agent' ? m.handle : m.displayName.split(' ')[0]) : 'someone'
-}
-/** Where a document lives, for its byline: "In CoWork", "from report.md v3", "report.md · saved as v4" once it was saved as a version. */
-export function sourceWords(s: DocumentSource | undefined, versions: NamedVersion[] = []): string {
-  if (s?.kind === 'repository') return `${s.repository?.split('/').pop() ?? 'a repository'} · ${s.branch}`
-  if (s?.kind !== 'artifact') return 'In CoWork'
-  const file = s.path?.split('/').pop() ?? s.title ?? 'an artifact'
-  const saved = [...versions].reverse().find(v => v.artifactVersion != null)
-  return saved ? `${file} · saved as v${saved.artifactVersion}` : `from ${file} v${s.version}`
 }
 
 export const documentKind: CanvasKindDeclaration = {
