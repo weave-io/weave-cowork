@@ -3,6 +3,7 @@ using Dapper;
 namespace CoWork.Server;
 
 public record ThreadTitleBody(string? Title);
+public record OffTheRecordBody(bool Off);
 
 /// <summary>Brief 8: threads you can find. The channel list's threads, a channel's "All threads", renaming a thread and reading it.</summary>
 public static partial class Api
@@ -53,6 +54,33 @@ public static partial class Api
                 case ThreadCommands.ArchiveRefusal.ArchivedAlready: return Archived();
             }
             await runner.CatchUpAsync();          // the list a browser asks for next has it under Archived (browsers hear ThreadArchived live)
+            using var c2 = db.Open();
+            return Results.Ok(ThreadList.Of(c2, id));
+        });
+
+        // Off the record (memory, slice 3): whoever started the thread or a lead turns memory off for it ({off: true}) or back on. 403 for anyone
+        // else, 409 once it's archived; asking for what it already is changes nothing.
+        authed.MapPut("/threads/{id:long}/off-the-record", async (long id, OffTheRecordBody b, HttpContext ctx, Db db, IEventStore store, ProjectionRunner runner) =>
+        {
+            var me = Me(ctx);
+            using (var c = db.Open())
+            {
+                var channel = c.ExecuteScalar<long?>("SELECT channel_id FROM threads WHERE root_id=@id", new { id });
+                if (channel is null || !Access.CanSee(c, channel.Value, me)) return Err(404, "No such thread.");
+            }
+            OffTheRecord.Refusal? refused = null;
+            store.Append(dc =>
+            {
+                var batch = new Batch();
+                refused = OffTheRecord.Set(dc, batch, id, b.Off, me);
+                return batch.Events;
+            });
+            switch (refused)
+            {
+                case OffTheRecord.Refusal.MayNot: return Err(403, "Only whoever started this thread or a project lead can take it off the record.");
+                case OffTheRecord.Refusal.Archived: return Archived();
+            }
+            await runner.CatchUpAsync();
             using var c2 = db.Open();
             return Results.Ok(ThreadList.Of(c2, id));
         });

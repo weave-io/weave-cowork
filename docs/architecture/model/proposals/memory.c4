@@ -1,14 +1,14 @@
 // Agreed with the user on 16 December 2026: proposal B of mockups/cowork/memory.html ("Layered: yours, the project's, the
 // company's"), with all its recommendations, and the words memory, told, learned and off the record (ideas/memory/README.md).
-// Privacy is the cornerstone (the user, 16 December 2026). Slices 1 (project and agent memory) and 2 (your own memory and direct messages), and
-// the harnesses' own memory off (decision 7), are built and applied; the rest is not. A diff changes nothing until it is applied: apply it
+// Privacy is the cornerstone (the user, 16 December 2026). Slices 1 (project and agent memory), 2 (your own memory and direct messages) and 3
+// (private channels, group messages and off the record), and the harnesses' own memory off (decision 8), are built and applied; the rest is not. A diff changes nothing until it is applied: apply it
 // part by part in the pull requests that build it. Its board is docs/architecture/event-model/memory.html.
 // Event names below are proposed.
 
 diff memory 'Memory: what agents carry from one thread to the next' {
   description '''
-    Agreed on 16 December 2026 (proposal B and all its recommendations):
-    1 A memory belongs to one layer: Lumen Labs (the server), a project, a private channel or group message, an agent, or a person.
+    Agreed on 16 December 2026 (proposal B and all its recommendations), numbered as the unknowns in ideas/memory/README.md:
+    1 Proposal B: a memory belongs to one layer: Lumen Labs (the server), a project, a private channel or group message, an agent, or a person.
       400 characters, told (by a person) or learned (by an agent); capped per layer (server 20, project 40, channel 15, agent 15, person 30).
     2 Loaded at the start of each harness session, within a budget (2,000 tokens by default): told before learned, most used first;
       the rest listed by title for cowork_recall. Frozen for that harness session. A tension with rule 3, kept on purpose: memories are
@@ -16,18 +16,19 @@ diff memory 'Memory: what agents carry from one thread to the next' {
     3 An agent's lesson goes to where it was learned: the project when every person in the project may see the channel, else that
       channel's own (a private channel, a group message), else the person's own (their direct message with the agent). Never chosen by
       the agent. An agent's own memory holds only what whoever answers for it told it.
-    4 Privacy rules the server enforces: a person's memory is seen, edited and exported only by them (admins can't read or count it);
+    4, 5 Privacy rules the server enforces (a person's memory in shared threads; lessons from private channels and direct messages, kept where
+      they were learned): a person's memory is seen, edited and exported only by them (admins can't read or count it);
       a memory is shown only to people who could see its source; a memory is loaded only into a harness session that only people who
       may see it can talk to (Who can talk to it); a person's memory goes into a shared thread only if they marked it "fine in shared
       threads" and they gave the work, and only where everyone may see its sources (a side conversation reads threads in
       channels the agent isn't in; it is stored as the person's direct message); forget deletes the text (a person's memories are kept outside the event store, or encrypted per
       person and the key dropped); a save that looks like a secret is refused.
-    5 Agents save straight away with Undo; a project's leads may switch it to suggestions a lead keeps, or off.
-    6 A learned memory lasts 7 days of use (days a task started in its layer), doubling each time the lesson is learned again, up to 56.
+    6 Agents save straight away with Undo; a project's leads may switch it to suggestions a lead keeps, or off.
+    7 A learned memory lasts 7 days of use (days a task started in its layer), doubling each time the lesson is learned again, up to 56.
       Told ones last until forgotten.
-    7 The harnesses' own memory is turned off in sandboxes (Claude Code's auto memory, OpenCode's), and owners of personal agents told.
-    8 Compliance: people's memories and direct messages' memories are left out of admin exports and audits; leaving deletes them.
-    9 Off the record: a thread whose starter or a lead turned memory off saves nothing new.
+    8 The harnesses' own memory is turned off in sandboxes (Claude Code's auto memory, OpenCode's), and owners of personal agents told.
+    9 Compliance: people's memories and direct messages' memories are left out of admin exports and audits; leaving deletes them.
+    10 Words: memory, told, learned, and off the record: a thread whose starter or a lead turned memory off saves nothing new.
   '''
 
   add {
@@ -36,6 +37,9 @@ diff memory 'Memory: what agents carry from one thread to the next' {
     // session starts with (contexts/agents.c4), cowork_remember and cowork_forget, the memory screens, and Memory in the first prompt.
     // slice 2 (your own memory and direct messages) is applied: People's memory texts, Who can talk to it, Forget a person's memory, and the
     // person side of Remember and Edit/forget/undo.
+    // slice 3 (private channels, group messages and off the record) is applied: a channel's own memory in Remember, Memory layers, What a harness
+    // session starts with and Memory texts kept apart; Move (MemoryMoved) into a project's or a channel's memory; Off the record
+    // (contexts/conversation.c4).
     extend cowork.agents.memory {
       promote = part 'Suggest for Lumen Labs' {
         #proposed #automation
@@ -50,20 +54,9 @@ diff memory 'Memory: what agents carry from one thread to the next' {
       }
     }
 
-    extend cowork.conversation.threads {
-      offTheRecord = part 'Off the record' {
-        #proposed #command
-        description "command: whoever started the thread or a lead turns memory off for it, or back on. ThreadOffTheRecord, ThreadOnTheRecord in thread-{root}"
-      }
-    }
-
-    // still to build: the layers of a private channel or group message and Lumen Labs (Remember decides them from where it was learned),
-    // Move, the knobs, and the memory routes for them
-    cowork.web.conversationScreens -> cowork.conversation.threads.offTheRecord 'Off the record'
-    cowork.conversation.threads.offTheRecord -> cowork.events 'ThreadOffTheRecord, ThreadOnTheRecord'
+    // still to build: Lumen Labs' layer (Remember decides it from where it was learned), Move into it and into a person's or an agent's memory,
+    // Keep for a project's memories, the knobs, and the memory routes for them
     cowork.tools.recallTool -> cowork.agents.memory.startsWith 'allowed here?'
-    cowork.agents.memory.change -> cowork.events 'MemoryMoved'
-    cowork.events.inlineProjections -> cowork.agents.memory.layers 'ThreadOffTheRecord'
     cowork.agents.memory.promote -> cowork.agents.memory.layers 'reads'
     cowork.agents.memory.promote -> cowork.agents.memory.remember 'MemorySuggested for Lumen Labs'
   }

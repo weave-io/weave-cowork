@@ -13,6 +13,7 @@ import { linesAt, type TimedLine } from '../../sideConversations'
 import ToolRun from './ToolRun.vue'
 import { segments } from './turn'
 import DraftReplyCard from './DraftReplyCard.vue'
+import OffTheRecordBanner from './OffTheRecordBanner.vue'
 import { drafts, loadDrafts, placeCards } from '../../sideConversations'
 
 // A thread's conversation: the opening post, every reply, tool rows, asks, cards and the outcome. It follows the end while the reader is
@@ -68,6 +69,7 @@ const thinking = computed(() => {
   <div ref="scroller" class="thin-scrollbar min-h-0 flex-1 overflow-auto px-1.5 py-2.5">
     <div :class="wide && 'mx-auto max-w-[920px]'">
       <slot name="before" />
+      <OffTheRecordBanner v-if="!plain" :thread="thread" />
       <PostItem :post="thread.root" in-thread />
       <div v-if="!plain" class="mx-2.5 my-2 flex items-center gap-2.5 text-xs text-muted"><span class="h-px flex-1 bg-border" />{{ replies() }} {{ replies() === 1 ? 'reply' : 'replies' }}<span class="h-px flex-1 bg-border" /></div>
       <template v-for="(seg, i) in parts" :key="seg.kind === 'tools' ? 'run' + seg.posts[0].id : seg.post.id">

@@ -233,7 +233,7 @@ export async function openThread(rootId: number | null) {
   if (store.feed.thread?.rootId === rootId) return
   const t = await get(`/threads/${rootId}`)
   if (store.feed.thread?.rootId === rootId) return
-  store.feed.thread = { rootId, root: t.root, replies: t.replies, agents: t.agents, startedBy: t.startedBy, summary: t.thread ?? null, canRename: !!t.canRename, canArchive: !!t.canArchive } as ThreadState
+  store.feed.thread = { rootId, root: t.root, replies: t.replies, agents: t.agents, startedBy: t.startedBy, summary: t.thread ?? null, canRename: !!t.canRename, canArchive: !!t.canArchive, canGoOffTheRecord: !!t.canGoOffTheRecord } as ThreadState
 }
 
 async function reloadFeed() {

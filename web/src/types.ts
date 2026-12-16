@@ -101,6 +101,8 @@ export interface ThreadState {
   canRename?: boolean
   /** whether this person may archive it: they started it, they answer for one of its agents, or they lead its project */
   canArchive?: boolean
+  /** whether this person may take it off the record, or back on: they started it, or they lead its project (memory, slice 3) */
+  canGoOffTheRecord?: boolean
 }
 /** A thread's end: when, by whom (null: CoWork) and why ('person'; the timers' 'done' and 'quiet'); for a timer, after how long in seconds (its
  * rule's time). */
@@ -116,6 +118,8 @@ export interface ThreadSummary {
   archived?: ThreadArchived | null
   /** a done thread's: when it is archived unless someone replies */
   archivesAt?: number | null
+  /** off the record: memory is off for it, since when and by whom; agents keep nothing new from it (memory, slice 3) */
+  offTheRecord?: { at: number; by: number } | null
 }
 /** A channel's threads in the list: the most recently active ones that belong there, and how many it has in all. */
 export interface ChannelThreads { channelId: number; total: number; threads: ThreadSummary[]; archived?: number }

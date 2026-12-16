@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { budgetPercent, byLayer, cardLine, countLine, lastUsedLine, layerTitle, lifeBars, lifeLine, memoryTabs, tokensLine, yourCardLine, type LayerSummary } from './memory'
+import { budgetPercent, byLayer, cardLine, channelCardNote, countLine, goneForGood, lastUsedLine, layerTitle, lifeBars, lifeLine, memoryTabs, offTheRecordLine, tokensLine, yourCardLine, type LayerSummary } from './memory'
 
 describe('memory', () => {
   it('names a project layer and an agent layer', () => {
@@ -80,5 +80,38 @@ describe('memory', () => {
 
   it('says what you told an agent was remembered for you', () => {
     expect(yourCardLine('reviewer', { kind: 'told', state: 'kept' })).toBe('reviewer remembered what you said, for you')
+  })
+
+  it("gives each private channel or group message you're in a tab after the projects", () => {
+    const layers: LayerSummary[] = [
+      { layer: 'project', ownerId: 3, name: 'Checkout app', count: 5, cap: 40, tokens: 300, canAdd: false, canChange: true },
+      { layer: 'channel', ownerId: 9, name: '#payments-incident', count: 1, cap: 15, tokens: 30, canAdd: false, canChange: true },
+      { layer: 'channel', ownerId: 12, name: 'Rosa, Sam', group: true, count: 2, cap: 15, tokens: 50, canAdd: false, canChange: true },
+    ]
+    expect(memoryTabs(layers).map(t => t.key)).toEqual(['project-3', 'channel-9', 'channel-12'])
+  })
+
+  it("names a private channel's memory by the channel", () => {
+    expect(layerTitle('channel', '#payments-incident')).toBe("#payments-incident's memory")
+  })
+
+  it("names a group message's memory without listing its people", () => {
+    expect(layerTitle('channel', 'Rosa, Sam')).toBe('Group message’s memory')
+  })
+
+  it("says a lesson from a group message was remembered for this group message", () => {
+    expect(cardLine('fixer', { kind: 'learned', ownerName: 'Rosa, Sam', layer: 'channel' }, null)).toBe('fixer remembered for this group message')
+  })
+
+  it("says a private channel's lesson is kept for that channel only", () => {
+    expect(channelCardNote('#payments-incident')).toContain('Kept for #payments-incident only')
+  })
+
+  it("treats a channel's forgotten memory as gone for good, like yours", () => {
+    expect([goneForGood('channel'), goneForGood('person'), goneForGood('project')]).toEqual([true, true, false])
+  })
+
+  it('says who took a thread off the record', () => {
+    expect(offTheRecordLine('Sam', false)).toBe('Sam turned memory off for this thread: agents start with what they know, and nothing new is saved from here.')
   })
 })

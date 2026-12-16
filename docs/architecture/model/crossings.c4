@@ -34,6 +34,8 @@ model {
   cowork.agents.memory.whoCanTalk -[crossing]-> cowork.projects.projectList.roles 'reads project_members, project_agents and people: who sees the project and the agent, and who is an admin'
   cowork.agents.memory.whoCanTalk -[crossing]-> cowork.conversation.threads.threadProjection 'reads threads, thread_agents and channel_members: the thread\'s channel, its agents, a direct message\'s people'
   cowork.agents.memory.remember -[crossing]-> cowork.conversation.threads.threadProjection "reads posts (a side conversation's about) and CoworkToolCalled events (what the agent read) for a person's memory's sources"
+  cowork.agents.memory.remember -[crossing]-> cowork.conversation.threads.offTheRecord 'calls OffTheRecord.Who(), which reads threads.off_record_by, inside its decision: is the thread off the record?'
+  cowork.conversation.threads.offTheRecord -[crossing]-> cowork.projects.projectList.roles "reads project_members: is the caller a lead of the thread's project?"
   cowork.agents.agentProjects -[crossing]-> cowork.projects.projectList.roles 'reads project_agents for its projects and grants, project_members for their leads'
 
   // Sandboxing reaching into Conversation and Projects

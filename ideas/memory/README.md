@@ -1,6 +1,6 @@
 # Memory: what agents carry from one thread to the next
 
-**Status:** building (slices 1 and 2, and the harnesses' own memory off, built) · **Contexts:** Agents, Runners, Projects, Conversation, Identity · **Updated:** 2026-12-16
+**Status:** building (slices 1 to 3, and the harnesses' own memory off, built) · **Contexts:** Agents, Runners, Projects, Conversation, Identity · **Updated:** 2026-12-16
 
 **In one line:** agents remember short lessons and people's preferences as they work, in layers (yours, the agent's,
 the project's, a private channel's, the company's), and every harness session starts with the layers that apply to it.
@@ -234,3 +234,12 @@ None of these is settled until the user agrees.
   direct message, else only those marked fine in shared threads, in work they gave, where everyone may see the sources. Memory › Yours, the
   private cards in a thread, Export mine, Forget everything about me, and forgetting a person who leaves. Memory tool calls are kept out of the
   thread's rows and the audit. A team agent's direct message in a project starts with that project's memory (its one person sees it).
+- 2026-12-16 · building · slice 3 built: private channels, group messages and off the record. A lesson learned in a private channel, a channel
+  not everyone in its project may see, or a group message goes to that channel's own memory (`memory-channel-{id}`), whatever the agent asked
+  for; it's seen only by the people who may see the channel now (someone who leaves it, or an admin outside it, gets 404), and loaded only in
+  that channel's threads when everyone who can talk to the agent may see it. Its texts are kept out of the event store like a person's, in
+  `memory_texts`, so forgetting one deletes it and nobody who left the channel can read it back from history. Move goes only to a layer whose
+  people may all see where the memory came from, so a private channel's memory never moves into its project (the card offers the project as
+  "not allowed from here"). Off the record (Conversation): `ThreadOffTheRecord` and `ThreadOnTheRecord` in `thread-{root}`, by whoever started
+  the thread or a lead; Remember refuses there and says why, and agents still start with what they knew; a banner at the top of the thread, a
+  pill in its header and an item in its ⋯. Memory › a tab for each private channel or group message you're in that has memories.

@@ -6,7 +6,7 @@ import { store } from '../store'
 import { isPhone, navOpen } from '../layout'
 import { toast } from '../toast'
 import {
-  addMemory, countLine, editMemory, forgetMemory, layerAbout, layerTitle, lifeBars, lifeLine, loadLayer, loadLayers, memoryTabs, restoreMemory, savedLine,
+  addMemory, countLine, editMemory, forgetMemory, goneForGood, layerAbout, layerTitle, lifeBars, lifeLine, loadLayer, loadLayers, memoryTabs, restoreMemory, savedLine,
   MAX_LENGTH, type LayerPage, type LayerSummary, type MemoryItem, type MemoryLayer,
 } from '../memory'
 import { threadPath } from '../threads'
@@ -15,8 +15,8 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Textarea } from '@/components/ui/textarea'
 
-// Memory (memory, slices 1 and 2; steps 9 and 11 of mockups/cowork/memory.html): the layers this person may see. Yours first (only you ever
-// see it: <YourMemory>), a tab per project they see, then Agents with
+// Memory (memory, slices 1 to 3; steps 5, 9 and 11 of mockups/cowork/memory.html): the layers this person may see. Yours first (only you ever
+// see it: <YourMemory>), a tab per project they see, a tab per private channel or group message they're in that has memories, then Agents with
 // a picker of the agents they see. Told and learned memories, the days of use a learned one has left, where it was learned (only if they may see
 // that thread), and how whoever saved it knows. Anyone in a project edits or forgets its memories; leads and admins add to it; only whoever
 // answers for an agent changes its own memory.
@@ -30,8 +30,8 @@ const page = ref<LayerPage | null>(null), pageError = ref<string | null>(null)
 
 const selected = computed<{ layer: MemoryLayer; ownerId: number } | null>(() => {
   if (tab.value === 'agents') { const a = agents.value.find(x => x.ownerId === agentId.value) ?? agents.value[0]; return a ? { layer: 'agent', ownerId: a.ownerId } : null }
-  const m = /^project-(\d+)$/.exec(tab.value)
-  return m ? { layer: 'project', ownerId: Number(m[1]) } : null
+  const m = /^(project|channel)-(\d+)$/.exec(tab.value)
+  return m ? { layer: m[1] as MemoryLayer, ownerId: Number(m[2]) } : null
 })
 
 async function loadAll() {
@@ -64,6 +64,8 @@ async function saveEdit(m: MemoryItem) { if (await act(() => editMemory(m.id, dr
 async function forget(m: MemoryItem) {
   if (!(await act(() => forgetMemory(m.id)))) return
   await loadPage()
+  // a channel's memory (like yours) keeps its text out of the events: forgetting it deletes it, so there's no Undo
+  if (goneForGood(m.layer)) { toast('Forgot it, for good: its text is deleted.'); await loadAll(); return }
   toast('Forgot it. No agent starts with it again.', { label: 'Undo', run: () => { act(() => restoreMemory(m.id)).then(loadPage) } })
 }
 async function add() {
@@ -121,7 +123,7 @@ const openThread = (m: MemoryItem) => { if (m.threadId != null && m.channelId !=
           </div>
 
           <EmptyState v-if="!page.memories.length" bordered :icon="Brain" title="Nothing yet"
-            :description="summary.layer === 'project' ? 'Agents remember what they learn in this project\'s channels, with Undo.' : `Only whoever answers for ${summary.name} adds to its own memory.`" />
+            :description="summary.layer === 'project' ? 'Agents remember what they learn in this project\'s channels, with Undo.' : summary.layer === 'channel' ? 'Agents remember what they learn here, with Undo.' : `Only whoever answers for ${summary.name} adds to its own memory.`" />
           <div v-for="m in page.memories" :key="m.id" class="grid grid-cols-[16px_minmax(0,1fr)_auto] items-start gap-2.5 border-b border-border px-1 py-3 last:border-b-0" data-testid="memory-row" :data-memory="m.id" :data-kind="m.kind">
             <Brain :size="16" class="mt-0.5 text-accent-text" aria-hidden="true" />
             <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">

@@ -19,11 +19,14 @@ public static class ThreadList
     /// <summary>A thread's end: when, by whom (null: CoWork) and why ("person"; the timers' "done", "quiet"); for a timer, after how long in
     /// seconds (its rule's time: "Archived 7 days after it was done.").</summary>
     public sealed record Archived(long At, long? By, string Why, long? After = null);
+    /// <summary>Off the record (memory, slice 3): since when, and who turned memory off for the thread.</summary>
+    public sealed record OffRecord(long At, long By);
     /// <param name="ArchivesAt">A done thread's: when it is archived unless someone replies (when it was resolved, plus the setting "Archive a
     /// done thread after").</param>
     public sealed record Summary(long RootId, long ChannelId, string Title, string TitleFrom, long StartedBy, IReadOnlyList<Agent> Agents,
         ThreadStatus.Status? Status, long LastAt, long CreatedAt, int Replies, long? ResolvedAt, int Unread, IReadOnlyList<string>? Tags = null,
-        [property: System.Text.Json.Serialization.JsonPropertyName("archived")] Archived? ArchivedAs = null, long? ArchivesAt = null);
+        [property: System.Text.Json.Serialization.JsonPropertyName("archived")] Archived? ArchivedAs = null, long? ArchivesAt = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] OffRecord? OffTheRecord = null);
 
     sealed class Row
     {
@@ -31,10 +34,11 @@ public static class ThreadList
         public string? Title { get; set; } public long? TitledAt { get; set; } public long? ResolvedPost { get; set; } public long? ResolvedAt { get; set; }
         public long? LastAt { get; set; } public string? Body { get; set; } public long CreatedAt { get; set; }
         public long? ArchivedAt { get; set; } public long? ArchivedBy { get; set; } public string? ArchivedWhy { get; set; } public long? ArchivedAfter { get; set; }
+        public long? OffRecordAt { get; set; } public long? OffRecordBy { get; set; }
     }
 
     const string Select = @"SELECT t.root_id, t.channel_id, t.started_by, t.title, t.titled_at, t.resolved_post, t.resolved_at, t.last_at, p.body, p.created_at,
-        t.archived_at, t.archived_by, t.archived_why, t.archived_after
+        t.archived_at, t.archived_by, t.archived_why, t.archived_after, t.off_record_at, t.off_record_by
         FROM threads t JOIN posts p ON p.id = t.root_id AND p.deleted = 0";
 
     static readonly Regex MentionRx = new(@"(?<![\w@])@[a-zA-Z0-9][a-zA-Z0-9_-]*", RegexOptions.Compiled);
@@ -78,7 +82,7 @@ public static class ThreadList
         var archived = r.ArchivedAt is { } at ? new Archived(at, r.ArchivedBy, r.ArchivedWhy ?? "person", r.ArchivedAfter) : null;
         var archivesAt = archived is null && r.ResolvedPost is not null && r.ResolvedAt is { } resolved ? resolved + ArchiveTimers.DoneSeconds(c) * 1000L : (long?)null;
         return new Summary(r.RootId, r.ChannelId, title, from, r.StartedBy, agents, ThreadStatus.Of(c, r.RootId), r.LastAt ?? r.CreatedAt, r.CreatedAt, replies, r.ResolvedAt, unread,
-            tags.Count > 0 ? tags : null, archived, archivesAt);
+            tags.Count > 0 ? tags : null, archived, archivesAt, r.OffRecordAt is { } off ? new OffRecord(off, r.OffRecordBy ?? 0) : null);
     }
 
     /// <summary>One thread, as everyone sees it (no unread count: that is each person's own).</summary>
