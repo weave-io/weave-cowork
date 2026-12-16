@@ -143,7 +143,7 @@ const allReplaced = (c: CatalogueCard) => c.facts.length > 0 && c.facts.every(f 
                   <div class="min-w-0">
                     <div class="what break-words text-[13.5px]">{{ l.fact.text }}<span v-if="holdsFrom(l.fact)" class="ml-1.5 text-[12px] whitespace-nowrap text-muted tabular-nums">{{ holdsFrom(l.fact) }}</span></div>
                     <div class="text-[12px] text-muted" data-testid="library-latest-from">
-                      <RouterLink :to="threadPath(l.fact.card.source.channelId, l.fact.card.source.threadId)" class="text-muted hover:underline">{{ factLine(l) }}</RouterLink>
+                      <RouterLink :to="threadPath(l.fact.card.source.channelId, l.fact.card.source.threadId)" class="from-link hover:underline">{{ factLine(l) }}</RouterLink>
                     </div>
                   </div>
                 </li>
@@ -197,5 +197,6 @@ const allReplaced = (c: CatalogueCard) => c.facts.length > 0 && c.facts.every(f 
 .tl-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
 .tl-item.old .tl-dot { background: var(--muted); box-shadow: none; }
 .tl-item.old .what { color: var(--muted); text-decoration: line-through; }
+.from-link { color: var(--muted); }      /* app.css colours every link; a fact's source stays quiet, as the prototype's "from …" line */
 @media (max-width: 640px) { .tl-item { grid-template-columns: 50px 10px 1fr; gap: 8px; padding-left: calc(var(--depth, 0) * 14px); } }
 </style>
