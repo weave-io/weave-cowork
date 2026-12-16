@@ -40,6 +40,7 @@ stages are in `mockups/cowork/foundations-roadmap.html`, and agreed work becomes
 | [Working with other organisations: guests, shared channels, enquiries](other-organisations/README.md) | prototype | Identity, Conversation, Agents, Partners (new) | The whole product's map, 14 Dec 2026 |
 | [Agent mission control: running a team of agents from one place](mission-control/README.md) | prototype | Agents, Projects, Runners, Sandboxing, Connections | The whole-product map, 14 Dec 2026 |
 | [Knowledge and answers: catch up, ask, and find what was decided](knowledge-and-answers/README.md) | prototype | Conversation, Agents, Artifacts, Connections, Runners | The whole-product map, 14 Dec 2026 |
+| [The librarian's catalogue: filing and finding what CoWork knows, cheaply](library-catalogue/README.md) | prototype | Agents, Conversation, Artifacts, Runners | The user, 16 Dec 2026 |
 | [Work tracking, built in: issues, triage, cycles, goals](work-tracking/README.md) | prototype | Work (new), Agents, Conversation, Projects | The whole-product map, 14 Dec 2026 |
 | [Packaged and operated: editions, installs, backups, health, hosted](packaged-and-operated/README.md) | prototype | Hosting, Sandboxing, Identity, Agents | The whole-product map, 14 Dec 2026 |
 | [Settings: one page to set up agents, projects, people and the server](settings/README.md) | built | Agents, Sandboxing, Projects, Identity, Connections, Hosting | The user, 15 Dec 2026 |

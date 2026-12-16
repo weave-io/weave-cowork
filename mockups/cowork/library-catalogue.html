@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The librarian's catalogue: three ways to file and find what CoWork knows</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+:root {
+  --rail-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20; --main-bg: #0d0d10;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --error: #ef4444; --error-text: #EF5E5F;
+  --hover: rgba(255,255,255,.045); --active: rgba(255,255,255,.08);
+  --side: #141418; --page: #0d0d10;
+  --radius-card: 10px; --radius-btn: 8px; --radius-panel: 12px; --radius-composer: 14px;
+  --t: 150ms cubic-bezier(.4,0,.2,1);
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --alex: #0f9b8e; --rosa: #d9541e; --sam: #c42b6e; --librarian: #4d7c0f; --fixer: #b45309;
+  --decision: #a78bfa; --decision-dim: rgba(167,139,250,.13);
+  --filing: #6365f1; --asking: #22a3b8;
+}
+:root[data-theme="light"] {
+  --rail-bg: #ffffff; --panel-bg: #ffffff; --card-bg: #ffffff; --main-bg: #F3F2EF;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --error: #dc2626; --error-text: #B92323;
+  --hover: rgba(26,25,24,.045); --active: rgba(26,25,24,.075);
+  --side: #F3F2EF; --page: #ffffff;
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+  --decision: #6d28d9; --decision-dim: rgba(109,40,217,.08);
+  --filing: #5B6EC7; --asking: #0e7f91;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+code { background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 14px; height: 14px; }
+.muted { color: var(--muted); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---------- the page around the prototype ---------- */
+.bar { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1480px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; flex-wrap: wrap; }
+.seg button { border: 0; background: none; padding: 3px 11px; border-radius: 999px; font-size: 13px; color: var(--muted); cursor: pointer; transition: background var(--t), color var(--t); white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--active); color: var(--text); font-weight: 500; }
+.seg button .pk { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 5px; font-size: 10.5px; font-weight: 700; margin-right: 5px; background: var(--active); color: var(--muted); }
+.seg button[aria-pressed="true"] .pk { background: var(--accent); color: #fff; }
+.pbtn { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 3px 12px; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.pbtn:hover { background: var(--hover); }
+.pbtn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.stepn { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 42px; text-align: center; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 14px 20px 60px; }
+.lede { color: var(--muted); max-width: 980px; margin: 0 0 12px; font-size: 14px; }
+.lede b { color: var(--text); font-weight: 600; }
+.caption { display: flex; gap: 10px; align-items: baseline; font-size: 14px; margin: 0 2px 8px; min-height: 24px; }
+.caption .k { flex: none; font-size: 11.5px; font-weight: 600; color: var(--accent-text); background: var(--accent-dim); border-radius: 999px; padding: 0 8px; line-height: 20px; }
+.dots { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 2px 14px; }
+.dots button { width: 26px; height: 22px; border-radius: 6px; border: 1px solid var(--border); background: none; color: var(--muted); font-size: 11px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.dots button[aria-current="step"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.views { margin-bottom: 12px; }
+
+/* ---------- the app shell (refresh look) ---------- */
+.app { height: 720px; display: flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--side); position: relative; }
+.rail { width: 56px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; background: var(--rail-bg); }
+.rail .logo { width: 28px; height: 20px; margin-bottom: 8px; }
+.rail button { width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.rail button.on { background: var(--active); color: var(--text); }
+.rail .end { margin-top: auto; }
+.side { width: 236px; flex: none; display: flex; flex-direction: column; min-width: 0; background: var(--side); }
+.ws { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 10px 10px; font-weight: 600; font-size: 14px; }
+.nav { flex: 1; overflow: auto; padding: 0 8px 8px 0; }
+.row { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; border-radius: 8px; font-size: 13px; color: var(--faint); cursor: pointer; white-space: nowrap; min-width: 0; border: 0; background: none; width: 100%; text-align: left; transition: background var(--t); }
+.row:hover { background: var(--hover); }
+.row.open { background: var(--active); color: var(--text); }
+.row .ico { color: var(--muted); display: grid; place-items: center; width: 16px; flex: none; }
+.row .name { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.row .newtag { font-size: 10.5px; font-weight: 600; color: var(--accent-text); background: var(--accent-dim); border-radius: 4px; padding: 0 5px; }
+.group { display: flex; align-items: center; gap: 6px; padding: 14px 8px 4px 8px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.me { display: flex; align-items: center; gap: 10px; padding: 10px 14px 12px 10px; font-size: 13px; }
+.av { width: 32px; height: 32px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; }
+.av.sm { width: 22px; height: 22px; font-size: 9.5px; }
+.av.agent { border-radius: 8px; }
+.av.sm.agent { border-radius: 6px; }
+.card { flex: 1; display: flex; min-width: 0; background: var(--page); border-left: 1px solid var(--border); position: relative; }
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.hdr { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--border); height: 48px; flex: none; min-width: 0; }
+.hdr .t { font-weight: 500; font-size: 14px; display: flex; align-items: center; gap: 6px; white-space: nowrap; min-width: 0; }
+.hdr .t .tt { overflow: hidden; text-overflow: ellipsis; }
+.hdr .topic { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hdr .sp { flex: 1; }
+.hbtn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; cursor: pointer; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.hbtn:hover { background: var(--hover); color: var(--text); }
+.phone-only { display: none !important; }
+.feed { flex: 1; overflow: auto; padding: 14px 0; }
+.feed > * { max-width: 860px; margin-left: auto; margin-right: auto; }
+.post { display: flex; gap: 12px; padding: 6px 20px; position: relative; }
+.post .who { font-weight: 600; font-size: 13.5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.post .when { color: var(--muted); font-size: 12px; font-weight: 400; }
+.post .chip-ag { font-size: 9.5px; font-weight: 700; letter-spacing: .05em; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); }
+.post .text { font-size: 14px; min-width: 0; flex: 1; }
+.post .text p { margin: 2px 0 6px; }
+.mention { background: var(--accent-dim); color: var(--accent-text); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.comp { padding: 6px 16px 10px; max-width: 860px; width: 100%; margin: 0 auto; flex: none; }
+.cbox { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-composer); min-height: 44px; padding: 6px 8px 6px 14px; background: var(--card-bg); }
+.cbox .ph { flex: 1; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cbox .send { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; opacity: .55; flex: none; }
+
+/* shared bits */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-btn); border: 1px solid var(--border-strong); background: none; cursor: pointer; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.btn:hover { background: var(--hover); }
+.btn.sm { height: 26px; padding: 0 9px; font-size: 12.5px; }
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 500; line-height: 18px; white-space: nowrap; }
+.pill.working { color: var(--running-text); background: color-mix(in srgb, var(--running) 14%, transparent); }
+.pill.done { color: var(--complete-text); background: color-mix(in srgb, var(--complete) 14%, transparent); }
+.pill.waiting { color: var(--idle-text); background: color-mix(in srgb, var(--idle) 15%, transparent); }
+.pill.err { color: var(--error-text); background: color-mix(in srgb, var(--error) 14%, transparent); }
+.pill.dec { color: var(--decision); background: var(--decision-dim); }
+.pill.old { color: var(--muted); background: var(--active); }
+.pill.acc { color: var(--accent-text); background: var(--accent-dim); }
+.h3 { font-size: 12.5px; font-weight: 500; color: var(--muted); margin: 20px 0 8px; display: flex; align-items: center; gap: 8px; }
+.banner { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-card); background: color-mix(in srgb, var(--accent) 6%, var(--page)); font-size: 13.5px; flex-wrap: wrap; }
+.banner .grow { flex: 1; min-width: 200px; }
+.banner.warn { background: color-mix(in srgb, var(--idle) 8%, var(--page)); border-color: color-mix(in srgb, var(--idle) 40%, transparent); }
+
+/* the answer */
+.ans { margin-top: 4px; border: 1px solid var(--border-strong); border-radius: var(--radius-panel); background: var(--card-bg); overflow: hidden; }
+.ans .ab { padding: 12px 16px 4px; font-size: 14px; line-height: 1.6; }
+.ans .ab p { margin: 0 0 8px; }
+.ans .hedge { color: var(--idle-text); }
+.cite { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; margin-left: 2px; border-radius: 5px; font-size: 10.5px; font-weight: 600; background: var(--accent-dim); color: var(--accent-text); vertical-align: 2px; border: 0; line-height: 1; }
+.srcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; padding: 6px 16px 12px; }
+.src { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--border); border-radius: 8px; background: var(--page); padding: 7px 9px; min-width: 0; font-size: 12.5px; }
+.src .n { font-size: 10.5px; font-weight: 600; color: var(--accent-text); min-width: 14px; }
+.src .st { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src .sm2 { display: block; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src > span:last-child { min-width: 0; flex: 1; }
+.src.old .st { text-decoration: line-through; color: var(--muted); }
+.how { border-top: 1px solid var(--border); }
+.how summary { list-style: none; cursor: pointer; display: flex; gap: 8px; align-items: center; padding: 9px 16px; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+.how summary::-webkit-details-marker { display: none; }
+.how summary .sp { flex: 1; }
+.how summary b { color: var(--text); font-weight: 500; }
+.how[open] summary .chev { transform: rotate(90deg); }
+.trace { padding: 0 16px 14px; display: grid; gap: 6px; }
+.tstep { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: start; font-size: 12.5px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--page); }
+.tstep .tn { width: 20px; height: 20px; border-radius: 6px; background: var(--active); display: grid; place-items: center; font-size: 10.5px; font-weight: 600; color: var(--muted); }
+.tstep .tc { font-family: var(--mono); font-size: 12px; word-break: break-word; }
+.tstep .tr { color: var(--muted); margin-top: 2px; }
+.tstep .tk { font-size: 11.5px; color: var(--muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tsum { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 12.5px; padding: 8px 10px; border-radius: 8px; background: var(--active); }
+.tsum b { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* filing */
+.flow { display: grid; grid-template-columns: minmax(0, 340px) 48px minmax(0, 1fr); gap: 14px; align-items: start; }
+.panel { border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--page); padding: 14px 16px; min-width: 0; }
+.panel h2 { font-size: 14px; font-weight: 600; margin: 0 0 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.panel .sub { font-size: 12.5px; color: var(--muted); margin: 0 0 10px; }
+.arrow { display: grid; place-items: center; height: 100%; color: var(--muted); min-height: 60px; }
+.arrow svg { width: 28px; height: 28px; }
+.mini { font-size: 12.5px; border-left: 2px solid var(--border-strong); padding: 2px 0 2px 10px; margin: 6px 0; }
+.mini b { font-weight: 600; }
+.outcome { margin-top: 10px; border: 1px solid color-mix(in srgb, var(--complete) 35%, transparent); background: color-mix(in srgb, var(--complete) 6%, var(--page)); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; }
+.kv { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; font-size: 13px; margin: 0; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; min-width: 0; }
+.fact { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; flex-wrap: wrap; }
+.fact:last-child { border-bottom: 0; }
+.fact .fv { flex: 1; min-width: 200px; }
+.fact.replaced .fv { color: var(--muted); text-decoration: line-through; }
+.rows { font-family: var(--mono); font-size: 11.5px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.rows div { display: grid; grid-template-columns: 54px 1fr 92px; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; }
+.rows div:last-child { border-bottom: 0; }
+.rows div span { overflow: hidden; text-overflow: ellipsis; }
+.rows .hd { background: var(--active); color: var(--muted); }
+.graph { width: 100%; max-width: 560px; height: auto; display: block; margin: 0 auto; }
+.graph text { font: 11px var(--sans); fill: var(--text); }
+.graph .lbl { fill: var(--muted); font-size: 10px; }
+.costline { display: flex; gap: 6px 18px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--muted); }
+.costline b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.note { font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }
+.note b { color: var(--text); font-weight: 500; }
+
+/* catalogue */
+.lib { flex: 1; display: flex; min-height: 0; }
+.lnav { width: 210px; flex: none; border-right: 1px solid var(--border); padding: 10px 8px; overflow: auto; }
+.lnav .lh { font-size: 12px; color: var(--muted); padding: 8px 8px 4px; font-weight: 500; }
+.lnav .row .c { font-size: 11.5px; color: var(--muted); }
+.lmain { flex: 1; overflow: auto; min-width: 0; }
+.lmain > .col { max-width: 820px; margin: 0 auto; padding: 18px 24px 30px; }
+.lmain h2 { font-size: 20px; font-weight: 600; margin: 0 0 2px; letter-spacing: -.01em; }
+.tl { display: grid; gap: 0; }
+.tl .ti { display: grid; grid-template-columns: 76px 14px 1fr; gap: 10px; align-items: start; padding: 6px 0; }
+.tl .td { font-size: 12px; color: var(--muted); text-align: right; padding-top: 1px; font-variant-numeric: tabular-nums; }
+.tl .tdot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
+.tl .ti.old .tdot { background: var(--muted); box-shadow: none; }
+.tl .tt2 { font-size: 13.5px; min-width: 0; }
+.tl .ti.old .tt2 .what { color: var(--muted); text-decoration: line-through; }
+.tl .tt2 .from { font-size: 12px; color: var(--muted); }
+.cardrow { display: flex; gap: 10px; align-items: flex-start; padding: 9px 2px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.cardrow .bd { flex: 1; min-width: 0; }
+.cardrow .l2 { font-size: 12px; color: var(--muted); }
+.kico { width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; flex: none; font-size: 9.5px; font-weight: 700; }
+.k-thread { background: color-mix(in srgb, var(--complete) 18%, transparent); color: var(--complete-text); }
+.k-doc { background: color-mix(in srgb, var(--librarian) 24%, transparent); color: var(--running-text); }
+.k-decision { background: var(--decision-dim); color: var(--decision); }
+
+/* cost */
+.cost { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.ctl { display: grid; gap: 12px; }
+.ctl label { display: grid; gap: 4px; font-size: 13px; }
+.ctl label .lv { display: flex; justify-content: space-between; gap: 8px; }
+.ctl label .lv b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ctl input[type=range] { width: 100%; accent-color: var(--accent); }
+.ctl .presets { display: flex; gap: 6px; flex-wrap: wrap; }
+.bars { display: grid; gap: 14px; }
+.brow { display: grid; grid-template-columns: 168px 1fr; gap: 12px; align-items: center; }
+.brow .bl { font-size: 13px; font-weight: 500; }
+.brow .bl small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+.btrack { display: flex; height: 26px; border-radius: 6px; overflow: hidden; background: var(--active); min-width: 0; }
+.btrack span { display: block; height: 100%; transition: width 240ms ease; }
+.btrack .f { background: var(--filing); }
+.btrack .q { background: var(--asking); }
+.btrack .x { background: repeating-linear-gradient(45deg, var(--muted) 0 4px, transparent 4px 8px); opacity: .5; }
+.bnum { font-size: 12.5px; color: var(--muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
+.bnum b { color: var(--text); font-weight: 600; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.big { font-size: 13.5px; padding: 12px 14px; border-radius: var(--radius-card); border: 1px solid var(--border-strong); background: var(--card-bg); }
+.big b { font-weight: 600; }
+
+/* decide */
+table.cmp { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.cmp th, table.cmp td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+table.cmp th { font-weight: 500; color: var(--muted); font-size: 12.5px; }
+table.cmp td:first-child { color: var(--muted); width: 170px; }
+table.cmp td.rec { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.good { color: var(--running-text); } .meh { color: var(--idle-text); } .bad { color: var(--error-text); }
+.tblwrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--page); }
+.q { border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--page); padding: 14px 16px; margin-bottom: 12px; }
+.q h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+.q .why { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+.opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; margin-top: 6px; cursor: pointer; font-size: 13px; }
+.opt:hover { background: var(--hover); }
+.opt input { margin-top: 3px; accent-color: var(--accent); }
+.opt .ot b { font-weight: 600; }
+.opt .ot .oc { display: block; color: var(--muted); font-size: 12.5px; }
+.opt.rec { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.picked { margin-top: 14px; }
+
+@media (max-width: 900px) {
+  .flow { grid-template-columns: 1fr; }
+  .arrow { min-height: 28px; transform: rotate(90deg); }
+  .cost { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .wrap { padding: 10px 8px 40px; }
+  .bar .in { padding: 8px 10px; gap: 6px 8px; }
+  .bar h1 { flex-basis: 100%; }
+  .app { height: 680px; }
+  .rail { display: none !important; }
+  .phone-only { display: inline-flex !important; }
+  .side { position: absolute; inset: 0 auto 0 0; z-index: 45; width: 86%; max-width: 300px; box-shadow: var(--menu-shadow); transform: translateX(-102%); transition: transform var(--t); }
+  .app.navopen .side { transform: none; }
+  .card { border-left: 0; }
+  .hdr { padding: 0 6px; }
+  .hdr .topic, .desk-only { display: none !important; }
+  .post { padding: 6px 10px; gap: 8px; }
+  .srcs { grid-template-columns: 1fr; padding: 6px 10px 10px; }
+  .ans .ab { padding: 10px 12px 4px; }
+  .trace { padding: 0 10px 12px; }
+  .tstep { grid-template-columns: 22px 1fr; }
+  .tstep .tk { grid-column: 2; text-align: left; }
+  .lib { flex-direction: column; }
+  .lnav { width: auto; border-right: 0; border-bottom: 1px solid var(--border); display: flex; gap: 4px; overflow-x: auto; padding: 6px 8px; flex: none; }
+  .lnav .lh { display: none; }
+  .lnav .row { width: auto; flex: none; }
+  .lmain > .col { padding: 14px 14px 24px; }
+  .kv { grid-template-columns: 1fr; gap: 0; }
+  .kv dd { margin-bottom: 6px; }
+  .brow { grid-template-columns: 1fr; gap: 4px; }
+  .tl .ti { grid-template-columns: 54px 12px 1fr; gap: 8px; }
+  table.cmp td:first-child { width: auto; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="chevd" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="chan" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M9 7h6"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+</svg>
+
+<div class="bar"><div class="in">
+  <h1>A librarian for CoWork: three ways to file and find</h1>
+  <div class="seg" role="group" aria-label="Proposal" id="props"></div>
+  <div class="seg" role="group" aria-label="Theme"><button data-th="dark" aria-pressed="true">Dark</button><button data-th="light" aria-pressed="false">Light</button></div>
+  <span style="display:inline-flex;gap:6px;align-items:center">
+    <button class="pbtn" id="prev" aria-label="Previous step">◀</button><span class="stepn" id="stepn">1 / 14</span><button class="pbtn" id="next" aria-label="Next step">▶</button>
+    <button class="pbtn primary" id="play">▶ Play</button>
+  </span>
+</div></div>
+
+<div class="wrap">
+  <p class="lede">The librarian is an ordinary <b>team agent</b> that ships with CoWork. What's new is underneath it: a <b>catalogue</b>, a view the server keeps of what was decided and written, which any agent can search with its tools.
+    The three proposals differ in <b>when the reading happens</b>: <b>A</b> when someone asks, <b>B</b> once, when a thread or document is finished, <b>C</b> for every message, into a knowledge graph. Pick a proposal above; each step shows the same moment under it.</p>
+  <div class="caption"><span class="k" id="capk">Ask</span><span id="cap"></span></div>
+  <div class="dots" id="dots" aria-label="Steps"></div>
+  <div class="views"><div class="seg" role="group" aria-label="View" id="views"></div></div>
+  <div id="stage"></div>
+</div>
+
+<script>
+const I = (id, cls = '') => `<svg class="i ${cls}"><use href="#${id}"/></svg>`;
+const S = { view: 'ask', p: 'B', asker: 'sam', filer: 'librarian', redacted: false, step: 0,
+  cost: { threads: 300, tsize: 6000, docs: 60, qday: 40, tier: 'small' } };
+
+const PROPS = {
+  A: { name: 'Search when asked', short: 'Search when asked' },
+  B: { name: 'File it when it\'s finished', short: 'File when finished' },
+  C: { name: 'Map everything', short: 'Map everything' },
+};
+const VIEWS = [['ask', 'Asking'], ['file', 'Filing'], ['cat', 'The catalogue'], ['cost', 'Cost'], ['decide', 'Compare and decide']];
+
+const STEPS = [
+  { view: 'ask', p: 'B', asker: 'sam', k: 'Ask', cap: 'Sam, in #checkout-app, asks the librarian for the latest on pricing and packaging. Under B it reads three catalogue cards, then opens the one thread it quotes.' },
+  { view: 'ask', p: 'A', asker: 'sam', k: 'Ask', cap: 'The same question under A: nothing was filed, so the librarian searches messages, then reads two threads and a document in full. It gets there, but reads six times as much and has to work out from dates what replaced what.' },
+  { view: 'ask', p: 'C', asker: 'sam', k: 'Ask', cap: 'Under C the graph already knows "Team plan → €12/seat, valid from 1 Oct". It answers fastest, but the pricing summary mixes in #deals, which Sam can\'t see, so it has to skip that summary.' },
+  { view: 'ask', p: 'B', asker: 'rosa', k: 'Ask', cap: 'Rosa asks the same question. She\'s in #deals, so her answer has one more sentence, and Sam\'s answer never hinted it existed. The librarian reads as the person who asked.' },
+  { view: 'file', p: 'A', k: 'Filing', cap: '"Packaging v3 sign-off" is resolved. Under A that\'s all: its posts are already in the search index, and a local model adds a vector for each. No model reads it.' },
+  { view: 'file', p: 'B', filer: 'librarian', k: 'Filing', cap: 'Under B the resolved thread joins the filing queue. At the next filing round the librarian reads it once and files a card: its topics, the facts with dates, and what they replace.' },
+  { view: 'file', p: 'B', filer: 'agent', k: 'Filing', cap: 'Under B, when an agent worked the thread, it files its own card as it resolves: it already has the whole thread in its harness session, so filing costs only the card it writes.' },
+  { view: 'file', p: 'C', k: 'Filing', cap: 'Under C every chunk of every message goes through a model that picks out entities and relations, and the "Pricing" summary is written again. It needs a graph database beside CoWork\'s SQLite.' },
+  { view: 'cat', p: 'B', redacted: false, k: 'Catalogue', cap: 'What B builds: Growth\'s catalogue. "Pricing and packaging" shows the latest facts first, what they replaced, and the cards they came from. Every line links to its source.' },
+  { view: 'cat', p: 'B', redacted: true, k: 'Catalogue', cap: 'Alex redacts a post in "Packaging v3 sign-off". Its card is withdrawn at once, and the librarian refiles the thread without that post. A card never outlives what it was written from.' },
+  { view: 'cost', p: 'B', preset: 'team', k: 'Cost', cap: 'Monthly cost at Lumen Labs\' size: 60 people, 300 finished threads a week, 40 questions a day. With a small model every proposal costs a few dollars a month. What differs is how much each answer has to read: A reads six times as much as B.' },
+  { view: 'cost', p: 'B', preset: 'big', k: 'Cost', cap: 'Ten times bigger, with a mid-size model. B costs less than A in total, though it reads every finished thread once, because each answer reads a fifth as much. C\'s filing grows with every message.' },
+  { view: 'decide', p: 'B', k: 'Decide', cap: 'Side by side. The recommendation is layered: A\'s index first (it is mostly built), B\'s cards on top of it, and C parked until a question it alone can answer comes up.' },
+  { view: 'decide', p: 'B', k: 'Decide', cap: 'The decisions that are yours, with a recommendation on each. Pick, and the summary at the bottom collects your choices.' },
+];
+
+/* ---------- data ---------- */
+const AV = (n, c, agent) => `<div class="av sm ${agent ? 'agent' : ''}" style="background:var(--${c})">${n}</div>`;
+const SRC = {
+  t1: { k: 'thread', t: 'Packaging v3 sign-off', m: '#pricing · resolved 3 Sep' },
+  t0: { k: 'thread', t: 'Packaging for launch', m: '#pricing · 14 Jun · replaced', old: true },
+  d3: { k: 'doc', t: 'Pricing and packaging v3', m: 'document · version 4 · 2 Sep' },
+  dl: { k: 'thread', t: 'Enterprise discount cap', m: '#deals · 28 Oct' },
+};
+const ANS = {
+  B: {
+    body: (rosa) => `<p>The latest is from <b>3 Sep</b>: Team is <b>€12 a seat a month from 1 Oct</b>, and existing customers keep €10 until their renewal<span class="cite">1</span>. That replaced the €10 agreed at launch on 14 Jun<span class="cite">2</span>.</p>
+      <p>The tiers and the 15% annual discount are in <i>Pricing and packaging v3</i>, version 4<span class="cite">3</span>. Nothing newer has been decided since.</p>
+      ${rosa ? '<p>On enterprise deals: discounts are capped at 20% without a lead\'s approval, since 28 Oct<span class="cite">4</span>.</p>' : ''}`,
+    srcs: (rosa) => ['t1', 't0', 'd3'].concat(rosa ? ['dl'] : []),
+    trace: [
+      ['cowork_catalogue_search({ query: "pricing packaging", latest: true })', '4 cards on the topic "Pricing and packaging", 2 replaced', '1.1k'],
+      ['cowork_topic_facts({ topic: "Pricing and packaging" })', '6 facts with dates; 2 replaced by later ones', '0.7k'],
+      ['cowork_read_thread({ thread: "Packaging v3 sign-off", around: [post 4182, post 4190] })', 'the two posts it quotes, to check the card', '1.9k'],
+    ],
+    sum: { tokens: '≈ 5k in · 0.3k out', time: '≈ 3 s', calls: '3 tool calls' },
+  },
+  A: {
+    body: (rosa) => `<p>The newest I found is from <b>3 Sep</b>: Team is <b>€12 a seat a month from 1 Oct</b>, existing customers keep €10 until renewal<span class="cite">1</span>. <span class="hedge">It looks like this replaced the €10 from 14 Jun<span class="cite">2</span>, going by the dates; nobody said so in that thread.</span></p>
+      <p>The tiers and the 15% annual discount are in <i>Pricing and packaging v3</i>, version 4<span class="cite">3</span>.</p>
+      ${rosa ? '<p>On enterprise deals: discounts are capped at 20% without a lead\'s approval<span class="cite">4</span>.</p>' : ''}`,
+    srcs: (rosa) => ['t1', 't0', 'd3'].concat(rosa ? ['dl'] : []),
+    trace: [
+      ['cowork_search({ query: "pricing packaging" })', '38 messages in 9 threads, newest first', '3.4k'],
+      ['cowork_search({ query: "seat price team plan" })', '21 messages; 6 new', '2.1k'],
+      ['cowork_read_thread({ thread: "Packaging v3 sign-off" })', '32 posts, read in full', '7.2k'],
+      ['cowork_read_thread({ thread: "Packaging for launch" })', '41 posts, read in full, to see what changed', '9.0k'],
+      ['cowork_doc_read({ doc: "Pricing and packaging v3" })', 'version 4, read in full', '6.8k'],
+    ],
+    sum: { tokens: '≈ 29k in · 0.4k out', time: '≈ 14 s', calls: '5 tool calls' },
+  },
+  C: {
+    body: (rosa) => `<p>The latest: Team is <b>€12 a seat a month</b>, valid from <b>1 Oct</b><span class="cite">1</span>; it replaced €10, valid 14 Jun to 30 Sep<span class="cite">2</span>. Existing customers keep €10 until renewal<span class="cite">1</span>.</p>
+      <p>Tiers and the 15% annual discount: <i>Pricing and packaging v3</i>, version 4<span class="cite">3</span>.</p>
+      ${rosa ? '<p>On enterprise deals: discounts are capped at 20% without a lead\'s approval<span class="cite">4</span>.</p>' : ''}`,
+    srcs: (rosa) => ['t1', 't0', 'd3'].concat(rosa ? ['dl'] : []),
+    trace: [
+      ['graph.edges({ entity: "Team plan", relation: "priced at" })', '€12 valid from 1 Oct; €10 valid 14 Jun – 30 Sep', '0.9k'],
+      ['graph.summary({ community: "Pricing" })', '', '—'],
+      ['cowork_read_thread({ thread: "Packaging v3 sign-off", around: [post 4182] })', 'the post the edge came from, to cite it', '1.6k'],
+    ],
+    skipped: (rosa) => rosa ? 'Rosa sees every source of the "Pricing" summary: read it (1.5k).' : 'Skipped: the "Pricing" summary was written from #deals too, which Sam can\'t see. A summary can only be shown to people who see all its sources.',
+    sum: { tokens: '≈ 4k in · 0.3k out', time: '≈ 3 s', calls: '3 calls' },
+  },
+};
+
+/* ---------- rendering ---------- */
+function side(open) {
+  const r = (ico, name, on, extra = '') => `<button class="row ${on ? 'open' : ''}"><span class="ico">${I(ico, 'sm')}</span><span class="name">${name}</span>${extra}</button>`;
+  return `<div class="ws">Lumen Labs ${I('chevd', 'sm')}</div><div class="nav">
+    ${r('search', 'Search', false)}${r('book', 'Library', open === 'lib', '<span class="newtag">new</span>')}
+    <div class="group">${I('folder', 'sm')} Checkout app</div>${r('hash', 'checkout-app', open === 'chk')}${r('hash', 'checkout-design', false)}
+    <div class="group">${I('folder', 'sm')} Growth</div>${r('hash', 'pricing', false)}${S.asker === 'rosa' ? r('lock', 'deals', false) : ''}${r('hash', 'launches', false)}
+    <div class="group">Agents</div>${r('users', 'librarian', false)}${r('users', 'fixer', false)}
+  </div><div class="me">${AV(S.asker === 'rosa' ? 'R' : 'S', S.asker, false)}<span>${S.asker === 'rosa' ? 'Rosa' : 'Sam'}</span></div>`;
+}
+function shell(open, main) {
+  return `<div class="app" id="app"><nav class="rail" aria-label="Sections"><svg class="logo" viewBox="0 0 28 20" aria-hidden="true"><path d="M1 3l5 14 4-9 4 9 4-9 4 9 5-14" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg><button class="on" aria-label="Channels">${I('chan')}</button><button aria-label="People">${I('users')}</button><button class="end" aria-label="Settings">${I('gear')}</button></nav>
+    <aside class="side">${side(open)}</aside><div class="card"><div class="main">${main}</div></div></div>`;
+}
+function srcCard(id, i) {
+  const s = SRC[id];
+  const k = s.k === 'doc' ? '<span class="kico k-doc">D</span>' : '<span class="kico k-thread">T</span>';
+  return `<div class="src ${s.old ? 'old' : ''}"><span class="n">${i + 1}</span>${k}<span><span class="st">${s.t}</span><span class="sm2">${s.m}</span></span></div>`;
+}
+function viewAsk() {
+  const a = ANS[S.p], rosa = S.asker === 'rosa';
+  const who = rosa ? ['R', 'rosa', 'Rosa'] : ['S', 'sam', 'Sam'];
+  const trace = a.trace.map((t, i) => {
+    const skipped = S.p === 'C' && i === 1;
+    const res = skipped ? a.skipped(rosa) : t[1];
+    const tok = skipped ? (rosa ? '1.5k' : 'skipped') : t[2];
+    return `<div class="tstep"><span class="tn">${i + 1}</span><div><div class="tc">${t[0]}</div><div class="tr">${res}</div></div><span class="tk">${tok}</span></div>`;
+  }).join('');
+  const sum = a.sum;
+  const main = `<div class="hdr"><button class="hbtn phone-only" data-nav aria-label="Channels">${I('menu')}</button><span class="t">${I('hash', 'sm')}<span class="tt">checkout-app</span></span><span class="topic">Checkout app</span><span class="sp"></span><button class="hbtn desk-only">${I('search', 'sm')} Search</button></div>
+    <div class="feed">
+      <div class="post">${AV(who[0], who[1])}<div class="text"><div class="who">${who[2]} <span class="when">10:42</span></div><p><span class="mention">@librarian</span> what's our latest on pricing and packaging? Writing the upgrade screen and want the right numbers.</p></div></div>
+      <div class="post">${AV('L', 'librarian', true)}<div class="text"><div class="who">librarian <span class="chip-ag">AGENT</span> <span class="when">10:42</span> <span class="pill acc">${S.p} · ${PROPS[S.p].short}</span></div>
+        <div class="ans"><div class="ab">${a.body(rosa)}</div>
+          <div class="srcs">${a.srcs(rosa).map(srcCard).join('')}</div>
+          <details class="how" open><summary>${I('chev', 'sm chev')} How this was answered <span class="sp"></span><b>${sum.tokens}</b> · ${sum.time} · read as ${who[2]}</summary>
+            <div class="trace">${trace}<div class="tsum"><span>${sum.calls}</span><span>Read <b>${sum.tokens}</b></span><span>First words after <b>${sum.time}</b></span><span>Only what ${who[2]} may see</span></div></div>
+          </details></div>
+      </div></div>
+    </div>
+    <div class="comp"><div class="cbox"><span class="ph">Message #checkout-app</span><button class="send" aria-label="Send">${I('up', 'sm')}</button></div></div>`;
+  return shell('chk', main);
+}
+
+function threadPanel() {
+  return `<div class="panel"><h2><span class="kico k-thread">T</span> Packaging v3 sign-off <span class="pill done">resolved</span></h2>
+    <p class="sub">#pricing · Growth · 32 posts · 2–3 Sep · ≈ 7k tokens</p>
+    <div class="mini"><b>Rosa</b> v3 is in the doc. Team goes to €12 a seat, Business stays at €24, annual is 15% off.</div>
+    <div class="mini"><b>Alex</b> What happens to people on €10 today?</div>
+    <div class="mini"><b>Sam</b> Grandfather them until renewal, otherwise support drowns.</div>
+    <div class="mini"><b>Rosa</b> Agreed. Starts 1 Oct. That replaces the launch pricing.</div>
+    <div class="outcome"><b>Outcome</b> · Team €12/seat from 1 Oct; existing customers keep €10 until renewal.</div></div>`;
+}
+function viewFile() {
+  let right = '';
+  if (S.p === 'A') {
+    right = `<div class="panel"><h2>Search index <span class="pill done">no model</span></h2>
+      <p class="sub">The FTS5 index CoWork has today, plus one vector per post from a small embedding model running in the server.</p>
+      <div class="rows"><div class="hd"><span>kind</span><span>text</span><span>vector</span></div>
+        <div><span>message</span><span>v3 is in the doc. Team goes to €12 a seat…</span><span>[.12 −.4 …]</span></div>
+        <div><span>message</span><span>What happens to people on €10 today?</span><span>[.08 .31 …]</span></div>
+        <div><span>message</span><span>Grandfather them until renewal…</span><span>[−.2 .17 …]</span></div>
+        <div><span>outcome</span><span>Team €12/seat from 1 Oct; existing…</span><span>[.15 −.33 …]</span></div>
+        <div><span>…</span><span>28 more</span><span></span></div></div>
+      <div class="costline"><span>Model tokens <b>0</b></span><span>Embedding <b>≈ 0.3 s</b> of CPU</span><span>New storage <b>≈ 50 KB</b></span><span>Visible to <b>whoever sees #pricing</b></span></div>
+      <p class="note">Nothing knows that €12 <b>replaced</b> €10: the librarian has to work that out every time someone asks, by reading both threads.</p></div>`;
+  } else if (S.p === 'B') {
+    const byAgent = S.filer === 'agent';
+    right = `<div class="panel"><h2>Catalogue card <span class="pill done">filed</span>
+        <span class="seg" role="group" aria-label="Who files" style="margin-left:auto"><button data-filer="librarian" aria-pressed="${!byAgent}">People's thread</button><button data-filer="agent" aria-pressed="${byAgent}">An agent's thread</button></span></h2>
+      <p class="sub">${byAgent ? 'fixer worked this thread. When it called <code>cowork_resolve_thread</code>, it filed the card with the outcome, from the harness session it already had.' : 'Filed by the librarian in the 14:00 filing round, one harness session that worked through the 23 sources queued since 13:00.'}</p>
+      <dl class="kv">
+        <dt>Topics</dt><dd><span class="pill acc">Pricing and packaging</span> <span class="pill acc">Upgrades</span></dd>
+        <dt>Facts</dt><dd>
+          <div class="fact"><span class="fv">Team plan: €12 a seat a month, from 1 Oct</span><span class="pill dec">replaces 14 Jun</span></div>
+          <div class="fact"><span class="fv">Existing customers keep €10 until renewal</span><span class="pill acc">new</span></div>
+          <div class="fact"><span class="fv">Business stays €24; annual is 15% off</span><span class="pill old">also in the v3 doc</span></div></dd>
+        <dt>Who</dt><dd>Rosa decided; Alex, Sam took part</dd>
+        <dt>Sources</dt><dd>outcome, posts 4182, 4185, 4190; <i>Pricing and packaging v3</i> v4</dd>
+        <dt>Seen by</dt><dd>whoever sees #pricing (every source must be visible)</dd>
+      </dl>
+      <div class="costline">${byAgent ? '<span>Extra reading <b>0</b> (cached)</span><span>Writes <b>≈ 0.5k</b> tokens</span><span>Cost <b>≈ $0.0003</b> small model</span>' : '<span>Reads <b>≈ 7.8k</b> tokens once</span><span>Writes <b>≈ 0.6k</b></span><span>Cost <b>≈ $0.001</b> small model</span>'}<span>Stored as events <b>CardFiled</b>, <b>FactReplaced</b></span></div>
+      <p class="note">The card says what replaced what, so later answers don't have to read the old thread again. People can correct a card, and the librarian can only file cards and suggest; it never changes a source.</p></div>`;
+  } else {
+    right = `<div class="panel"><h2>Knowledge graph <span class="pill waiting">re-summarised</span></h2>
+      <p class="sub">7 chunks, each read by a model for entities and relations; then the "Pricing" community summary is written again.</p>
+      <svg class="graph" viewBox="0 0 520 210" role="img" aria-label="Graph: Team plan priced at €12 from 1 Oct, previously €10; Business priced at €24; Rosa decided; existing customers grandfathered">
+        <g stroke="var(--border-strong)" stroke-width="1.5" fill="none">
+          <path d="M130 105 L260 45"/><path d="M130 105 L260 165" stroke-dasharray="4 4"/><path d="M130 105 L40 40"/><path d="M130 105 L40 175"/><path d="M390 105 L260 45"/><path d="M390 105 L480 40"/></g>
+        <g><circle cx="130" cy="105" r="28" fill="var(--accent-dim)" stroke="var(--accent)"/><text x="130" y="109" text-anchor="middle">Team plan</text>
+          <circle cx="260" cy="45" r="22" fill="var(--decision-dim)" stroke="var(--decision)"/><text x="260" y="49" text-anchor="middle">€12</text>
+          <circle cx="260" cy="165" r="22" fill="var(--active)" stroke="var(--border-strong)"/><text x="260" y="169" text-anchor="middle">€10</text>
+          <circle cx="40" cy="40" r="20" fill="var(--active)" stroke="var(--border-strong)"/><text x="40" y="44" text-anchor="middle">Rosa</text>
+          <circle cx="40" cy="175" r="24" fill="var(--active)" stroke="var(--border-strong)"/><text x="40" y="179" text-anchor="middle">Upgrades</text>
+          <circle cx="390" cy="105" r="28" fill="var(--accent-dim)" stroke="var(--accent)"/><text x="390" y="109" text-anchor="middle">Business</text>
+          <circle cx="480" cy="40" r="20" fill="var(--active)" stroke="var(--border-strong)"/><text x="480" y="44" text-anchor="middle">€24</text></g>
+        <text class="lbl" x="178" y="62">priced at · from 1 Oct</text><text class="lbl" x="166" y="158">until 30 Sep</text><text class="lbl" x="60" y="80">decided</text><text class="lbl" x="300" y="80">annual −15%</text>
+      </svg>
+      <div class="costline"><span>Reads <b>≈ 18k</b> tokens (chunks overlap, plus the summary)</span><span>Writes <b>≈ 4k</b></span><span>Cost <b>≈ $0.004</b> small model</span><span>Runs <b>a graph database</b> beside SQLite</span></div>
+      <p class="note">Every message gets read, not only finished work, and each new one can change a community summary. A summary written from #pricing and #deals together <b>can only be shown to people who see both</b>.</p></div>`;
+  }
+  return `<div class="flow">${threadPanel()}<div class="arrow">${I('arrow')}</div>${right}</div>`;
+}
+
+function viewCat() {
+  const red = S.redacted;
+  const main = `<div class="hdr"><button class="hbtn phone-only" data-nav aria-label="Channels">${I('menu')}</button><span class="t">${I('book', 'sm')}<span class="tt">Library</span></span><span class="topic">Growth · catalogue</span><span class="sp"></span><button class="hbtn desk-only">${I('clock', 'sm')} Filing: 4 waiting · next round 15:00</button></div>
+    <div class="lib"><nav class="lnav" aria-label="Topics"><div class="lh">Topics in Growth</div>
+      <button class="row open"><span class="name">Pricing and packaging</span><span class="c">14</span></button>
+      <button class="row"><span class="name">Upgrades</span><span class="c">9</span></button>
+      <button class="row"><span class="name">Launch plans</span><span class="c">22</span></button>
+      <button class="row"><span class="name">Trials</span><span class="c">6</span></button>
+      <button class="row"><span class="name">Churn</span><span class="c">11</span></button></nav>
+    <div class="lmain"><div class="col">
+      ${red ? `<div class="banner warn" style="margin-bottom:14px">${I('x', 'sm')}<span class="grow">A post in <b>Packaging v3 sign-off</b> was redacted at 14:12. Its card was withdrawn, and the librarian refiled the thread without that post at 14:13. One fact came only from that post and is gone.</span></div>` : ''}
+      <h2>Pricing and packaging</h2><p class="muted" style="margin:0 0 14px;font-size:13px">14 cards from 3 channels and 2 documents · kept by the librarian · last filed 3 Sep</p>
+      <div class="h3">Latest, newest first</div>
+      <div class="tl">
+        <div class="ti"><span class="td">3 Sep</span><span class="tdot"></span><div class="tt2"><div class="what">Team plan: €12 a seat a month, from 1 Oct</div><div class="from">from Packaging v3 sign-off · #pricing · decided by Rosa</div></div></div>
+        ${red ? '' : '<div class="ti"><span class="td">3 Sep</span><span class="tdot"></span><div class="tt2"><div class="what">Existing customers keep €10 until renewal</div><div class="from">from Packaging v3 sign-off · #pricing</div></div></div>'}
+        <div class="ti"><span class="td">2 Sep</span><span class="tdot"></span><div class="tt2"><div class="what">Annual plans are 15% off; Business stays €24</div><div class="from">from Pricing and packaging v3 · version 4</div></div></div>
+        <div class="ti old"><span class="td">14 Jun</span><span class="tdot"></span><div class="tt2"><div class="what">Team plan: €10 a seat a month</div><div class="from">replaced on 3 Sep · from Packaging for launch · #pricing</div></div></div>
+        <div class="ti old"><span class="td">14 Jun</span><span class="tdot"></span><div class="tt2"><div class="what">Annual plans are 10% off</div><div class="from">replaced on 2 Sep · from Pricing and packaging v2</div></div></div>
+      </div>
+      <div class="h3">Cards</div>
+      <div class="cardrow"><span class="kico k-thread">T</span><div class="bd"><div>Packaging v3 sign-off ${red ? '<span class="pill waiting">refiled 14:13</span>' : ''}</div><div class="l2">#pricing · resolved 3 Sep · ${red ? '2' : '3'} facts · filed by the librarian</div></div><button class="btn sm">Correct</button></div>
+      <div class="cardrow"><span class="kico k-doc">D</span><div class="bd"><div>Pricing and packaging v3 · version 4</div><div class="l2">document · 2 Sep · 4 facts · filed when the version was saved</div></div><button class="btn sm">Correct</button></div>
+      <div class="cardrow"><span class="kico k-thread">T</span><div class="bd"><div>Upgrade screen copy</div><div class="l2">#checkout-design · resolved 9 Sep · 1 fact · filed by fixer as it resolved</div></div><button class="btn sm">Correct</button></div>
+      <div class="cardrow"><span class="kico k-thread">T</span><div class="bd"><div>Packaging for launch <span class="pill old">replaced</span></div><div class="l2">#pricing · resolved 14 Jun · 3 facts, 2 replaced</div></div><button class="btn sm">Correct</button></div>
+      <p class="note">Library pages, the written-up topic that Knowledge and answers proposes, would be built on top of these cards, and only for topics people actually ask about.</p>
+    </div></div></div>`;
+  return shell('lib', main);
+}
+
+/* cost model: tokens a month, from the sliders; prices are list prices per million tokens, Nov 2026 */
+const TIERS = { small: { name: 'Small model', in: 0.10, out: 0.50, eg: 'e.g. Claude Haiku 5.5' }, mid: { name: 'Mid-size model', in: 2, out: 10, eg: 'e.g. Claude Sonnet 5.5' }, large: { name: 'Large model', in: 4, out: 20, eg: 'e.g. Claude Opus 5.5' } };
+const PRESETS = { team: { threads: 300, tsize: 6000, docs: 60, qday: 40, tier: 'small' }, big: { threads: 3000, tsize: 6000, docs: 600, qday: 400, tier: 'mid' } };
+function costs() {
+  const c = S.cost, t = TIERS[c.tier], wk = 4.33, days = 22, M = 1e6;
+  const corpus = (c.threads * c.tsize + c.docs * 4000) * wk;             // tokens finished a month
+  const q = c.qday * days;
+  const usd = (i, o) => (i * t.in + o * t.out) / M;
+  const A = { file: 0, ask: usd(q * 29000, q * 400) };
+  const B = { file: usd((c.threads * (c.tsize + 800) + c.docs * 4800) * wk, (c.threads + c.docs) * 600 * wk), ask: usd(q * 5000, q * 300) };
+  const C = { file: usd(corpus * 3, corpus * 0.6), ask: usd(q * 4000, q * 300) };
+  return { A, B, C, corpus, q };
+}
+const money = (v) => v < 0.995 ? '$' + v.toFixed(2) : v < 100 ? '$' + v.toFixed(v < 10 ? 2 : 0) : '$' + Math.round(v).toLocaleString('en');
+const k = (v) => v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : Math.round(v / 1000) + 'k';
+function viewCost() {
+  const c = S.cost, r = costs();
+  const max = Math.max(...['A', 'B', 'C'].map(p => r[p].file + r[p].ask)) || 1;
+  const bar = (p, extra) => {
+    const x = r[p], tot = x.file + x.ask;
+    return `<div class="brow"><div class="bl">${p} · ${PROPS[p].short}<small>${extra}</small></div><div><div class="btrack" role="img" aria-label="${p}: filing ${money(x.file)}, answering ${money(x.ask)} a month">
+      <span class="f" style="width:${x.file / max * 100}%"></span><span class="q" style="width:${x.ask / max * 100}%"></span></div>
+      <div class="bnum"><b>${money(tot)}</b> a month · filing ${money(x.file)} · answering ${money(x.ask)}${p === 'C' ? ' · plus a graph database to run' : ''}</div></div></div>`;
+  };
+  const sl = (id, label, min, maxv, step, val, fmt) => `<label>
+    <span class="lv"><span>${label}</span><b>${fmt(val)}</b></span><input type="range" data-cost="${id}" min="${min}" max="${maxv}" step="${step}" value="${val}"></label>`;
+  return `<div class="cost"><div class="panel ctl">
+      <div class="presets"><button class="btn sm" data-preset="team">Lumen Labs today</button><button class="btn sm" data-preset="big">Ten times bigger</button></div>
+      ${sl('threads', 'Threads finished a week', 50, 5000, 50, c.threads, v => v.toLocaleString('en'))}
+      ${sl('tsize', 'Average thread, in tokens', 1000, 30000, 1000, c.tsize, v => k(v))}
+      ${sl('docs', 'Document versions saved a week', 0, 1000, 10, c.docs, v => v.toLocaleString('en'))}
+      ${sl('qday', 'Questions to the librarian a day', 0, 1000, 10, c.qday, v => v.toLocaleString('en'))}
+      <div><div class="lv" style="font-size:13px;margin-bottom:4px">The librarian's model</div><div class="seg" role="group" aria-label="Model">${Object.entries(TIERS).map(([id, t]) => `<button data-tier="${id}" aria-pressed="${c.tier === id}">${t.name}</button>`).join('')}</div>
+        <div class="note">${TIERS[c.tier].eg}: $${TIERS[c.tier].in} in / $${TIERS[c.tier].out} out per million tokens (list prices, Nov 2026). An admin picks the model; CoWork names no vendor.</div></div>
+    </div>
+    <div class="panel"><h2>A month at this size</h2><p class="sub">${k(r.corpus)} tokens of finished threads and documents, ${r.q.toLocaleString('en')} questions.</p>
+      <div class="legend" style="margin-bottom:12px"><span><i style="background:var(--filing)"></i>Filing (once per source)</span><span><i style="background:var(--asking)"></i>Answering questions</span></div>
+      <div class="bars">${bar('A', 'reads ≈ 29k a question')}${bar('B', 'reads each source once, then ≈ 5k a question')}${bar('C', 'reads every message ≈ 3×, then ≈ 4k a question')}</div>
+      <div class="big" style="margin-top:16px">What decides the cost is <b>how much gets read to answer a question</b>, not indexing. A reads raw threads on every question; B pays once per finished thread and reads a few cards after that. A harness also re-sends its own instructions each turn (10–20k tokens, mostly cached), the same under every proposal.</div>
+      <p class="note">Assumptions: a filing round reads the source plus 800 tokens of instructions and writes 600; C reads each chunk about three times (overlap, entity merging, summaries); documents average 4k tokens; 22 working days. Embedding vectors cost nothing with a local model (≈ $0.02 per million tokens through a provider).</p>
+    </div></div>`;
+}
+
+const QS = [
+  { id: 'shape', h: '1. Which proposal, and in what order?', why: 'All three keep the librarian an ordinary team agent; they differ in what the server keeps for it.', o: [
+    ['layer', 'A now, then B on top, C parked', 'A is mostly built (FTS5 index, cowork_search). B adds cards, facts and the filing round. C waits until a question only a graph can answer comes up.', true],
+    ['a', 'A only', 'Cheapest to build, no new events. Every answer re-reads threads and guesses what replaced what.'],
+    ['c', 'Go straight to C', 'Best for "what are the themes across everything" questions. A graph database to run, every message read, summaries that are hard to keep within who may see what.'] ] },
+  { id: 'filer', h: '2. Who files the cards?', why: 'Filing is where B spends its tokens.', o: [
+    ['both', 'The agent that worked the thread, as it resolves; the librarian for everything else, in rounds', 'Agents\' threads cost almost nothing to file (the session already has the context). People\'s threads and documents go to the librarian, hourly, in one harness session per round.', true],
+    ['lib', 'Only the librarian, in rounds', 'One place that decides what a card says, so cards are consistent. Reads agents\' threads a second time.'],
+    ['server', 'The server, one model call per source, no harness', 'Fastest and cheapest per card, but it\'s not an agent, and it puts a model call in the server instead of behind the runner\'s adapter.'] ] },
+  { id: 'vec', h: '3. Vectors (finding "seat price" when you searched "pricing")', why: 'Today\'s search finds the words you typed, stemmed. Topics on cards cover much of the gap.', o: [
+    ['cards', 'A small local embedding model in the server, for cards and documents only', 'No tokens, no vendor, about 300 MB of memory. Thousands of cards stay small enough to search exactly, in SQLite (sqlite-vec).', true],
+    ['none', 'None at first; measure what the words miss', 'Nothing new to run. The librarian tries other words itself, which costs a search or two per question.'],
+    ['gw', 'The model provider\'s embeddings, through the gateway', 'Better vectors, a gateway route for embeddings, and not every provider has one.'] ] },
+  { id: 'what', h: '4. What gets filed?', why: 'Filing everything costs more and files chatter.', o: [
+    ['finished', 'Resolved threads, document versions and decisions', 'Finished work only: what the catalogue is for. A busy channel\'s talk that never ends in a thread stays findable through search.', true],
+    ['digest', 'Also a daily digest of each busy channel', 'Catches what\'s settled in passing. One filing per channel per day.'],
+    ['outside', 'Also outside sources through connections (Linear, Drive …)', 'Copying outside content means copying its permissions. Better queried live, as Knowledge and answers proposes.'] ] },
+  { id: 'name', h: '5. The agent\'s name', why: 'Earlier ideas called it scribe; you called it a librarian.', o: [
+    ['librarian', 'librarian', 'Says what it does: keeps the catalogue and answers from it.', true],
+    ['scribe', 'scribe', 'The name in "scribe and the library" and "Knowledge and answers".'] ] },
+];
+function viewDecide() {
+  const row = (label, a, b, c) => `<tr><td>${label}</td><td>${a}</td><td class="rec">${b}</td><td>${c}</td></tr>`;
+  const table = `<div class="tblwrap"><table class="cmp"><thead><tr><th></th><th>A · Search when asked</th><th>B · File when finished <span class="pill acc">recommended</span></th><th>C · Map everything</th></tr></thead><tbody>
+    ${row('Reading happens', 'On every question', 'Once per finished thread or document', 'For every message, again as summaries change')}
+    ${row('New storage', 'Vectors beside the FTS5 index', 'Cards and facts as events, a catalogue view (SQLite)', 'A graph database beside SQLite')}
+    ${row('"What\'s the latest?"', '<span class="meh">Guessed from dates</span>', '<span class="good">Facts say what they replace</span>', '<span class="good">Edges carry when they were valid</span>')}
+    ${row('"What do we know about X?"', '<span class="meh">Reads many threads</span>', '<span class="good">A topic\'s cards</span>', '<span class="good">Community summaries</span>')}
+    ${row('Who may see what', '<span class="good">As search does today</span>', '<span class="good">A card is seen only by who sees all its sources</span>', '<span class="bad">Summaries mix sources; hard to show safely</span>')}
+    ${row('A redacted post', '<span class="good">Leaves the index</span>', '<span class="good">Its card is withdrawn and refiled</span>', '<span class="meh">Edges and summaries to rebuild</span>')}
+    ${row('Answer time', '≈ 10–15 s', '≈ 3 s', '≈ 3 s')}
+    ${row('Monthly cost, Lumen Labs, small model', money(costs().A.file + costs().A.ask), money(costs().B.file + costs().B.ask), money(costs().C.file + costs().C.ask) + ' + a database')}
+    ${row('To build', 'Small: vectors, more sources in the index', 'Medium: card events, filing queue and rounds, catalogue tools and screen', 'Large: graph store, extraction, summaries, permissions per edge')}
+    </tbody></table></div>`;
+  const qs = QS.map(q => `<div class="q"><h3>${q.h}</h3><p class="why">${q.why}</p>${q.o.map(o => `<label class="opt ${o[3] ? 'rec' : ''}"><input type="radio" name="${q.id}" value="${o[0]}" ${(S.picks[q.id] || QS.find(x => x.id === q.id).o.find(x => x[3])[0]) === o[0] ? 'checked' : ''}><span class="ot"><b>${o[1]}</b>${o[3] ? ' <span class="pill acc">recommended</span>' : ''}<span class="oc">${o[2]}</span></span></label>`).join('')}</div>`).join('');
+  const picked = QS.map(q => { const v = S.picks[q.id] || q.o.find(x => x[3])[0]; return `${q.h.split('. ')[0]}: ${q.o.find(o => o[0] === v)[1]}`; }).join(' · ');
+  return `${S.step === 12 ? table : ''}${S.step === 13 ? qs + `<div class="banner picked"><span class="grow"><b>Your picks</b> · ${picked}</span></div>` : ''}${S.step !== 12 && S.step !== 13 ? table + '<div style="height:14px"></div>' + qs : ''}`;
+}
+S.picks = {};
+
+function render() {
+  document.getElementById('props').innerHTML = Object.entries(PROPS).map(([id, p]) => `<button data-p="${id}" aria-pressed="${S.p === id}"><span class="pk">${id}</span>${p.name}</button>`).join('');
+  document.getElementById('views').innerHTML = VIEWS.map(([id, n]) => `<button data-view="${id}" aria-pressed="${S.view === id}">${n}</button>`).join('');
+  document.getElementById('dots').innerHTML = STEPS.map((s, i) => `<button data-step="${i}" ${i === S.step ? 'aria-current="step"' : ''} aria-label="Step ${i + 1}">${i + 1}</button>`).join('');
+  document.getElementById('stepn').textContent = `${S.step + 1} / ${STEPS.length}`;
+  const st = STEPS[S.step];
+  document.getElementById('capk').textContent = st.k;
+  document.getElementById('cap').textContent = st.cap;
+  const v = { ask: viewAsk, file: viewFile, cat: viewCat, cost: viewCost, decide: viewDecide }[S.view];
+  document.getElementById('stage').innerHTML = v();
+}
+function go(i) {
+  S.step = Math.max(0, Math.min(STEPS.length - 1, i));
+  const st = STEPS[S.step];
+  S.view = st.view; S.p = st.p;
+  if (st.asker) S.asker = st.asker;
+  if (st.filer) S.filer = st.filer;
+  if ('redacted' in st) S.redacted = st.redacted;
+  if (st.preset) S.cost = { ...PRESETS[st.preset] };
+  render();
+}
+let timer = null;
+function stop() { clearInterval(timer); timer = null; document.getElementById('play').textContent = '▶ Play'; }
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'prev') { stop(); go(S.step - 1); return; }
+  if (b.id === 'next') { stop(); go(S.step + 1); return; }
+  if (b.id === 'play') {
+    if (timer) { stop(); return; }
+    b.textContent = '❚❚ Pause';
+    timer = setInterval(() => { if (S.step >= STEPS.length - 1) { stop(); return; } go(S.step + 1); }, 6500);
+    return;
+  }
+  if (b.dataset.step) { stop(); go(+b.dataset.step); return; }
+  if (b.dataset.th) { document.documentElement.dataset.theme = b.dataset.th; document.querySelectorAll('[data-th]').forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
+  if (b.dataset.p) { S.p = b.dataset.p; if (S.view === 'cat' && S.p !== 'B') S.view = 'file'; render(); return; }
+  if (b.dataset.view) { S.view = b.dataset.view; if (S.view === 'cat') S.p = 'B'; render(); return; }
+  if (b.dataset.filer) { S.filer = b.dataset.filer; render(); return; }
+  if (b.dataset.tier) { S.cost.tier = b.dataset.tier; render(); return; }
+  if (b.dataset.preset) { S.cost = { ...PRESETS[b.dataset.preset] }; render(); return; }
+  if (b.hasAttribute('data-nav')) { document.getElementById('app').classList.toggle('navopen'); return; }
+});
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.dataset.cost) { S.cost[t.dataset.cost] = +t.value; const y = window.scrollY; render(); window.scrollTo(0, y); document.querySelector(`[data-cost="${t.dataset.cost}"]`).focus(); }
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.type === 'radio') { S.picks[t.name] = t.value; const y = window.scrollY; render(); window.scrollTo(0, y); }
+});
+go(0);
+</script>
+</body>
+</html>
