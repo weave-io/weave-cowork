@@ -145,7 +145,7 @@ public sealed class Mcp
     }
 
     static JsonArray AllTools() => new([
-        Tool("cowork_read_channel", "Read the latest messages of a channel you may read here (one you take part in that everyone who can talk to you in this thread may see; by default this thread's channel), oldest first, with who wrote each and which have threads. Give threadId to read one thread instead, and around to read only some of its posts, or after to read only what's new.",
+        Tool("cowork_read_channel", "Read the latest messages of a channel you may read here (one you take part in that everyone who can talk to you or read this thread may see; by default this thread's channel), oldest first, with who wrote each and which have threads. Give threadId to read one thread instead, and around to read only some of its posts, or after to read only what's new.",
             new JsonObject { ["channel"] = Prop("string", "The channel's name, like #checkout-app. Default: this thread's channel."), ["limit"] = Prop("integer", "How many messages, 1 to 100 (default 30)."),
                 ["threadId"] = Prop("integer", "Read this thread (its opening post and replies) instead."),
                 ["around"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "integer" },

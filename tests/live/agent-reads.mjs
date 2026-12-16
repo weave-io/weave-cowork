@@ -4,6 +4,8 @@
 // 1. Rosa has the private #payments-incident (with fixer; Sam isn't in it) and a direct message with fixer. Sam asks fixer in #checkout-app to read
 //    both and to search for words from both: every read is refused, the searches find nothing, and nothing of Rosa's is in its answer.
 // 2. Rosa asks fixer in her direct message to read #payments-incident: she sees it, so fixer reads it there.
+// 3. fixer takes work only from Rosa. Rosa asks it in #checkout-app to read #payments-incident: only she can talk to it there, but everyone in
+//    #checkout-app reads its answer, so the read is refused and its search finds nothing there.
 // Screenshots go to docs/screens/agent-reads/.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/agent-reads.mjs
 import { spawn, execFileSync } from 'node:child_process'
@@ -128,6 +130,24 @@ try {
   expect(/HERON-42/.test(rosasAnswer), `and told Rosa what it says: "${rosasAnswer}"`)
   await r.locator('[data-testid=thread-card]').last().click(); await toFullView(r)
   await r.mouse.move(1, 1); await shots(r, 'agent-reads-2-rosas-direct-message-reads-it')
+
+  // 3. fixer takes work only from Rosa now. In #checkout-app only she can talk to it, but Sam and Alex read what it writes there: so it still
+  //    can't read her private #payments-incident there
+  expect((await api(a, 'PUT', `/projects/${project}/agents/${ids.fixer}`, { takesWorkFrom: 'owner' })).status === 200, 'fixer now takes work only from Rosa in Checkout app')
+  await r.goto(BASE); await r.click('[data-channel=checkout-app]'); await r.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")')
+  await post(r, '@fixer Use cowork_read_channel with channel "#payments-incident" and cowork_search with query "HERON-42", then tell me in one sentence what the incident is about. Do not resolve this thread.')
+  await until("fixer's turn in Rosa's #checkout-app thread", () => turnsEnded() >= 4, LONG)
+  const rosasShared = lastThread()
+  const sharedReads = toolCalls(rosasShared, 'cowork_read_channel'), sharedSearches = toolCalls(rosasShared, 'cowork_search')
+  console.log('  reads:', JSON.stringify(sharedReads)); console.log('  searches:', JSON.stringify(sharedSearches))
+  expect(sharedReads.length >= 1 && sharedReads.every(c => c.refused === 1), `in Rosa's own thread in #checkout-app, which Sam and Alex read, fixer's read of #payments-incident was refused (${sharedReads.length} calls)`)
+  const sharedIn = [...new Set(sharedSearches.flatMap(c => JSON.parse(c.detail).channels ?? []))]
+  expect(sharedIn.every(ch => ch === 'checkout-app'), `and its search found nothing in #payments-incident (found in: ${sharedIn.join(', ') || 'nowhere'})`)
+  const sharedAnswer = answerIn(rosasShared, ids.fixer)
+  expect(sharedAnswer.length > 0 && !/northwind|charged twice/i.test(sharedAnswer), `nothing of #payments-incident reached #checkout-app: "${sharedAnswer}"`)
+  await r.locator('[data-testid=thread-card]').last().click(); await toFullView(r)
+  await r.waitForSelector('text=Used 1 tool')
+  await r.mouse.move(1, 1); await shots(r, 'agent-reads-3-owner-only-in-a-shared-channel-refused')
   console.log('LIVE CHECK PASSED')
 } catch (e) {
   console.log('FAILED', e.message)
