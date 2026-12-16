@@ -2,8 +2,9 @@
 // Built so far: slice 2, the context, the librarian role and its API (src/CoWork.Server/Library/*.cs, stream library-{project}), with the
 // built-in librarian in Agents (contexts/agents.c4) and Project settings › Library in the web app; slice 3, cards from agents' own threads (Draft
 // card), the catalogue, cowork_catalogue_search (cowork.c4) and the Library screen; slice 6, withdrawing and correcting cards: Card sources (inline),
-// Withdraw on removal, Correct card, Flag stale facts, and the Library screen's banner, Correct and flagged facts. What's left of the planned change
-// (filing, confirming, topics, filing rounds, topic facts, vectors) is in proposals/library.c4.
+// Withdraw on removal, Correct card, Flag stale facts, and the Library screen's banner, Correct and flagged facts; slice 7, card vectors
+// (the embedding model the server runs, for cards and document versions). What's left of the planned change (filing, confirming, topics,
+// filing rounds, topic facts) is in proposals/library.c4.
 
 model {
   extend cowork {
@@ -41,6 +42,9 @@ model {
         #projection
         description 'async projection (CatalogueProjection.cs: catalogue_cards, catalogue_sources, catalogue_topics, catalogue_card_topics, catalogue_facts; catalogue_titles, a thread’s title from Conversation’s ThreadResolved and ThreadRenamed; catalogue_fts, the source’s title and topics weighted 4x facts), rebuilt from library-{project} and those events; read by Catalogue.cs with the all-sources rule: a card shows only to someone who sees every one of its sources’ channels (Access.SeesChannel for people, an agent’s boundary for agents), and never once Card sources says a source went away. CardCorrected changes a card’s facts and topics and its words and says who corrected it; FactFlagged marks a fact possibly out of date until a correction; CardWithdrawn takes the card, its facts and its words out and keeps only what the banner says (catalogue_withdrawals: where, why, when, how many facts; no words). Every card is unconfirmed until confirming is built'
       }
+      vectors = part 'Card vectors' {
+        description 'the embedding model the server runs itself (Library/Vectors: bge-small-en-v1.5, MIT, int8 ONNX in ONNX Runtime on the CPU, its tokenizer in .NET), behind IEmbedder: no model provider, no tokens, nothing in a sandbox. Its files are pinned by SHA-256 and fetched once at start into the models folder (the image has them); COWORK_LIBRARY__VECTORS=off, or no model, and search is by words alone. The vectoriser (VectorFiller) makes what the views are missing after their projections, outside their transactions: a card’s vector from its title, topics and facts (catalogue_vectors, emptied with the catalogue on a rebuild; triggers drop it when the card changes) and a document’s from its latest named version (search_vectors). Searched exactly, by cosine, only among what the reader may see, and fused with the words’ ranking (reciprocal rank fusion)'
+      }
     }
   }
 
@@ -66,6 +70,10 @@ model {
   cowork.library.catalogue -> cowork.library.cardSources 'leaves out a card that lost a source'
   cowork.events.asyncProjections -> cowork.library.catalogue 'library-{project}; ThreadResolved, ThreadRenamed (a source’s title), after commit'
   cowork.tools.catalogueSearch -> cowork.library.catalogue 'search, as the agent may see'
+  cowork.tools.catalogueSearch -> cowork.library.vectors 'the words’ vector: cards by meaning too'
+  cowork.library.vectors -> cowork.library.catalogue 'a missing card vector, after the projection (catalogue_vectors)'
+  cowork.library.vectors -> cowork.conversation.search.searchIndex 'a missing vector for a document’s latest named version (search_vectors)'
+  cowork.conversation.search.searchQuery -> cowork.library.vectors 'the words’ vector: documents by meaning too'
   cowork.library.libraryApi -> cowork.library.catalogue 'reads topics and cards'
   cowork.web.libraryScreens -[contract]-> cowork.library.libraryApi 'a project’s topics and a topic’s cards' {
     technology 'HTTP GET /api/projects/{id}/library/topics, …/library/cards?topic='

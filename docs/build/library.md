@@ -1,6 +1,6 @@
 # Build brief: the library
 
-**Status:** agreed (16 December 2026). Built: slice 1 (#236), slice 2 (#238), slice 3 (#250) and slice 6 (#260).
+**Status:** agreed (16 December 2026). Built: slice 1 (#236), slice 2 (#238), slice 3 (#250), slice 6 (#260) and slice 7 (#NNN).
 
 [ideas/library-catalogue](../../ideas/library-catalogue/README.md), which the user agreed on 16 December 2026 ("I agree
 with your recommendations", and Library as a bounded context of its own). That takes every recommendation in the
@@ -111,9 +111,21 @@ desktop and phone), as AGENTS.md says. Screenshots go in `docs/screens/library/`
      corrected or replaced in six months is flagged (`FactFlagged { factId, cardId, projectId, untouchedSince }`), library on or off; a
      correction takes the flag off. The card and `cowork_catalogue_search` say "possibly out of date". Confirmed and replaced (slice 4) will
      touch the fact too: they update `library_facts.touched_at`.
-7. **Vectors for cards.** "seat price" finds the pricing cards.
+7. **Vectors for cards.** "seat price" finds the pricing cards. **Built** (#NNN).
    - A small embedding model run in the server for cards and document versions; hybrid ranking with FTS5. Measure the
      memory it takes and say so in the pull request.
+   - **Built** (#NNN): bge-small-en-v1.5 (BAAI, MIT, not gated; 384 dimensions), int8 ONNX (34 MB) in ONNX Runtime on the CPU, one
+     thread, behind `IEmbedder`; its tokenizer (`WordPiece`) is .NET, checked against the model's own tokenizer's ids. Its two files are
+     pinned by SHA-256 (`EmbeddingModel.cs`): the image fetches them at build (`/app/models`); any other server fetches them once at start
+     into `{data}/models` (`COWORK_LIBRARY__MODELS` another folder, `COWORK_LIBRARY__MODELURL` a mirror), never at query time or in a
+     sandbox. `COWORK_LIBRARY__VECTORS=off`, a fetch that fails or a file that doesn't match: search is by words alone, as before.
+   - Vectors are views, not events: `catalogue_vectors` (a card's title, topics and facts; emptied with the catalogue on a rebuild, dropped by
+     triggers whenever a card's facts, topics or title change, gone with the card) and `search_vectors` (a document's title and latest named
+     version, dropped by a newer one). The vectoriser (`VectorFiller`) makes what's missing after the projections, outside their
+     transactions, and keeps a vector only if its item still says what it was made from.
+   - `cowork_catalogue_search`, `cowork_search`'s documents and the search page's Documents group fuse the words' ranking with the
+     vectors' (reciprocal rank fusion); a vector is compared only among what the caller may see, and counts only at a cosine of 0.56 or
+     more. The Library screen has no search, so it doesn't change.
 
 When the last slice is built, the diff is empty: its flows move to `views.c4`, `proposals/library.c4` is deleted, and
 the board and the idea say built.

@@ -10,8 +10,9 @@
 // cowork.c4. Built and applied: slice 6 (withdraw and correct; 16 December 2026): Withdraw on removal, Card sources, Correct card (CardCorrected),
 // Withdraw card (CardWithdrawn), Flag fact (FactFlagged, sent by the automation Flag stale facts rather than the role holder: it needs no judgement),
 // POST …/cards/{id}/corrections and the Library screen's Correct, banner and flagged facts, in contexts/library.c4 and cowork.c4. What's left: File
-// and Confirm card, topics, the filing queue (which puts a withdrawn card's thread back) and rounds, topic facts (and cowork_topic_facts), vectors,
-// the role holder's tools, and the Library screen's topic facts.
+// and Confirm card, topics, the filing queue (which puts a withdrawn card's thread back) and rounds, topic facts (and cowork_topic_facts),
+// the role holder's tools, and the Library screen's topic facts. Built and applied: slice 7 (card vectors; 16 December 2026): Card vectors and its
+// relations, in contexts/library.c4.
 
 diff library 'Library: the librarian and the catalogue' {
   description '''
@@ -51,10 +52,7 @@ diff library 'Library: the librarian and the catalogue' {
         #proposed #projection
         description 'per topic: the facts in force, newest first, and what each replaced; what the Library screen and cowork_topic_facts read'
       }
-      vectors = part 'Card vectors' {
-        #proposed
-        description 'a small embedding model run in the server (ONNX Runtime), for cards and document versions only; vectors kept beside the catalogue and searched exactly. No model provider, no tokens'
-      }
+      // built and applied (slice 7): Card vectors (contexts/library.c4)
     }
 
     extend cowork.tools {
@@ -97,9 +95,6 @@ diff library 'Library: the librarian and the catalogue' {
       #proposed
     }
     cowork.events.asyncProjections -> cowork.library.topicFacts 'library-{project}, after commit' {
-      #proposed
-    }
-    cowork.library.catalogue -> cowork.library.vectors 'cards and document versions' {
       #proposed
     }
     cowork.web.libraryScreens -[contract]-> cowork.library.libraryApi 'a topic’s facts' {
