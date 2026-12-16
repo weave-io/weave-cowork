@@ -283,7 +283,7 @@ tokens) and `web/src/components/`.
 | `StatusDot` | An 8px dot: online, working (pulses), waiting (amber, pulses), offline. |
 | `ThreadStatusPill` | A thread's state as a pill (All threads, search) or as plain coloured words (a post's thread line). |
 | `ThreadDot` | A thread's state in a fixed 16px slot (below). |
-| `Toast` (`toast()`) | A one-line confirmation of what you just did ("Saved to Later."), bottom centre on `--card-bg` with `--border-strong` and `--menu-shadow`, 13px, gone after about 3 seconds. Never for errors that need a decision (those are an `ErrorNote` or a card). |
+| `Toast` (`toast()`) | A one-line confirmation of what you just did ("Saved to Later."), bottom centre on `--card-bg` with `--border-strong` and `--menu-shadow`, 13px, gone after about 3 seconds. It may carry one action in `--accent-text` (`toast(text, { label: 'Undo', run })`, forgetting a memory), and then stays about 6 seconds. Never for errors that need a decision (those are an `ErrorNote` or a card). |
 | `ReactionBar`, `ReactionPicker` | A post's reactions: 24px pill chips (`text/4`, yours on `--accent-dim` with a 55% accent border), each emoji once with its count, or the agent's 20px avatar when only an agent added it. The picker is a menu: on an agent's answer the two signals come first, each saying what it does. |
 
 ## Patterns from the refresh
