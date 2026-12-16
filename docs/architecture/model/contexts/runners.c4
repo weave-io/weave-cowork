@@ -56,6 +56,9 @@ model {
         harnessHome = part 'Harness home' {
           description "a scratch home per project; a personal agent's owner sign-in is linked in (HarnessHome.cs)"
         }
+        harnessMemoryOff = part "The harness's own memory, off" {
+          description "in a sandbox, by profile: Claude Code's auto memory off (CLAUDE_CODE_DISABLE_AUTO_MEMORY, HarnessProfiles.ForGateway), OpenCode's home memory off (experimental.home_memory false, GatewayConfig.WriteOpenCode); an own image's harness keeps whatever it keeps on the thread's volume. A personal agent's harness is its owner's and is left alone: its boundary says so (Boundary.cs)"
+        }
         skills = part 'Skills' {
           description 'in a sandbox: the cowork-design SKILL.md (HarnessSkills.cs)'
         }

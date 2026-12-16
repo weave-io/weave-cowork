@@ -1,6 +1,6 @@
 # Memory: what agents carry from one thread to the next
 
-**Status:** building (slice 1 built) · **Contexts:** Agents, Runners, Projects, Conversation, Identity · **Updated:** 2026-12-16
+**Status:** building (slice 1 and the harnesses' own memory off built) · **Contexts:** Agents, Runners, Projects, Conversation, Identity · **Updated:** 2026-12-16
 
 **In one line:** agents remember short lessons and people's preferences as they work, in layers (yours, the agent's,
 the project's, a private channel's, the company's), and every harness session starts with the layers that apply to it.
@@ -27,6 +27,9 @@ What's there today, from the code:
 - A harness's own data is kept per agent and project (`src/CoWork.Runner/Acp/HarnessHome.cs`: `XDG_DATA_HOME` and
   `XDG_STATE_HOME` under the agent folder's `projects/<id>/harness`), so a harness's own memory, if it has one, already
   stays in its project, invisible to people.
+  Since decision 8 was built (16 December 2026), a sandbox's harness has its own memory off: Claude Code's auto memory
+  (`CLAUDE_CODE_DISABLE_AUTO_MEMORY`, `HarnessProfiles.cs`) and OpenCode's home memory (`experimental.home_memory`,
+  `GatewayConfig.cs`). A personal agent's harness is left alone, and its boundary says it may keep a memory of its own.
 - Skills reach sandboxes as files (`HarnessSkills.Install`) and through CoWork's MCP server (`cowork_design_guide`).
 
 ## Privacy: the cornerstone
@@ -221,3 +224,6 @@ None of these is settled until the user agrees.
   talk to the agent can ask it" rule, direct messages, agents' own memory told only, compliance as a decision.
 - 2026-12-16 · building · slice 1 built: project and agent memory (cowork_remember, cowork_forget, the save's card, What it started
   with, the Memory page); lessons from private channels, group and direct messages are refused until slices 2 and 3.
+- 2026-12-16 · building · decision 8 built: the harnesses' own memory off in sandboxes (Claude Code's auto memory; OpenCode's
+  home memory, already off in its releases and pinned off); an own image's harness keeps whatever it keeps on the thread's
+  volume; personal agents' boundaries say their harness may keep a memory of its own, outside CoWork.

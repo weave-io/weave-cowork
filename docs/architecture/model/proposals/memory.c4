@@ -1,6 +1,6 @@
 // Agreed with the user on 16 December 2026: proposal B of mockups/cowork/memory.html ("Layered: yours, the project's, the
 // company's"), with all its recommendations, and the words memory, told, learned and off the record (ideas/memory/README.md).
-// Privacy is the cornerstone (the user, 16 December 2026). Slice 1 (project and agent memory) is built and applied; the rest is not. A diff changes nothing until it is applied: apply it
+// Privacy is the cornerstone (the user, 16 December 2026). Slice 1 (project and agent memory) and the harnesses' own memory off (decision 7) are built and applied; the rest is not. A diff changes nothing until it is applied: apply it
 // part by part in the pull requests that build it. Its board is docs/architecture/event-model/memory.html.
 // Event names below are proposed.
 
@@ -30,6 +30,7 @@ diff memory 'Memory: what agents carry from one thread to the next' {
   '''
 
   add {
+    // the harnesses' own memory off is applied (cowork.runners.adapter.harnessMemoryOff, contexts/runners.c4).
     // slice 1 (project and agent memory) is applied: Memory with Remember, Edit/forget/undo, Memory layers, Days of use and What a harness
     // session starts with (contexts/agents.c4), cowork_remember and cowork_forget, the memory screens, and Memory in the first prompt.
     extend cowork.agents.memory {
@@ -62,13 +63,6 @@ diff memory 'Memory: what agents carry from one thread to the next' {
       offTheRecord = part 'Off the record' {
         #proposed #command
         description "command: whoever started the thread or a lead turns memory off for it, or back on. ThreadOffTheRecord, ThreadOnTheRecord in thread-{root}"
-      }
-    }
-
-    extend cowork.runners.adapter {
-      harnessMemoryOff = part "The harness's own memory, off" {
-        #proposed
-        description "HarnessHome: the harness's own memory (Claude Code's auto memory, OpenCode's) is turned off in a sandbox, and personal agents' owners are told"
       }
     }
 
