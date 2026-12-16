@@ -101,12 +101,18 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
         var started = ctx.Scalar<int>("SELECT COUNT(*) FROM events WHERE stream_id=@s AND type='TurnStarted' AND json_extract(data,'$.agentId')=@agentId",
             new { s = $"thread-{r.ThreadId}", agentId }) > 0;
         if (started) return StartsWith.Render(StartsWith.Frozen(ctx, r.ThreadId, agentId));
-        var loaded = StartsWith.Choose(ctx, r.ThreadId, agentId);
-        if (loaded.Memories.Count == 0) return null;
-        loads.Add(new NewEvent($"thread-{r.ThreadId}", "MemoryLoaded", new
-        {
-            threadId = r.ThreadId, agentId, memoryIds = loaded.Memories.Select(m => m.Memory.Id).ToArray(), tokens = loaded.Tokens, leftOut = loaded.LeftOut,
-        }, agentId, r.Behalf, turn));
+        var loaded = StartsWith.Choose(ctx, r.ThreadId, agentId, r.Behalf);
+        if (loaded.Shared.Any())
+            loads.Add(new NewEvent($"thread-{r.ThreadId}", "MemoryLoaded", new
+            {
+                threadId = r.ThreadId, agentId, memoryIds = loaded.Shared.Select(m => m.Memory.Id).ToArray(), tokens = loaded.Tokens, leftOut = loaded.LeftOut,
+            }, agentId, r.Behalf, turn));
+        // a person's own memories: in their stream, so the thread's says nothing about them (not even how many)
+        if (loaded.Person is { } person)
+            loads.Add(new NewEvent(MemoryRules.Stream(MemoryRules.Person, person), "MemoryLoaded", new
+            {
+                threadId = r.ThreadId, agentId, layer = MemoryRules.Person, ownerId = person, personId = person, memoryIds = loaded.Personal.Select(m => m.Memory.Id).ToArray(), tokens = loaded.PersonTokens, leftOut = loaded.PersonLeftOut,
+            }, agentId, r.Behalf, turn));
         return StartsWith.Render(loaded.Memories);
     }
 

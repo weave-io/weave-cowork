@@ -111,7 +111,7 @@ public sealed class Mcp
         "cowork_search({ query, limit? }) searches what you may see: outcomes, documents and artifacts, threads and messages; cowork_catalogue_search({ query?, topic? }) searches what " +
         "projects' libraries filed (cards: topics and dated facts, each from a finished thread), so look there first for what was decided before; " +
         "cowork_resolve_thread({ summary, title?, card? }) resolves this thread with an outcome when the work is done, and when the project's library is on, " +
-        "card: { topics, facts: [{ text, holdsFrom?, posts? }] } files what it decided or found for others to find; cowork_remember({ text, how, kind?, replaces? }) keeps a lesson for the project so every agent in it starts its next threads knowing it (what to do, not only what went wrong; never a secret), and cowork_forget({ id }) drops one that's wrong; cowork_remind({ when, what }) sets a reminder for whoever gave you this work, for something that can't be done now; cowork_show({ path, title?, open? }) shows people a report, document, image or table you made. cowork_show takes the path of " +
+        "card: { topics, facts: [{ text, holdsFrom?, posts? }] } files what it decided or found for others to find; cowork_remember({ text, how, kind?, for?, replaces? }) keeps a lesson for the project so every agent in it starts its next threads knowing it, and what the person you work for tells you (\"from now on …\") for them alone (what to do, not only what went wrong; never a secret), and cowork_forget({ id }) drops one that's wrong; cowork_remind({ when, what }) sets a reminder for whoever gave you this work, for something that can't be done now; cowork_show({ path, title?, open? }) shows people a report, document, image or table you made. cowork_show takes the path of " +
         "a file, never its content: write the file inside your workspace (your working directory) first, for example reports/<name>/index.html, then " +
         "call cowork_show with that path. A file outside the workspace, like one in /tmp, can't be shown. Before you write a page to show, read CoWork's " +
         "design guide: the cowork-design skill if you have it, otherwise cowork_design_guide({}). Pages can't load anything from the internet; fonts come " +
@@ -210,7 +210,8 @@ public sealed class Mcp
             }
         }
         catch (Exception e) { _log.LogWarning(e, "cowork tool {Tool} failed", name); r = ($"{name} failed: {e.Message}", true, new { }); }
-        Record(who, name, r.Error, r.Detail);
+        // a memory tool's call isn't recorded: whether it saved, and for whom, may be one person's alone (Memory, slice 2)
+        if (name is not (MemoryTools.RememberTool or MemoryTools.ForgetTool)) Record(who, name, r.Error, r.Detail);
         return (r.Text, r.Error, png);
     }
 
