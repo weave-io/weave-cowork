@@ -344,7 +344,7 @@ public static partial class Api
                 pools = a.Agent.IsTeamAgent ? c.Query<string>("SELECT name FROM pools WHERE removed=0 AND enrolled_at IS NOT NULL ORDER BY id").ToList() : null,
                 canChange = Access.CanEditProject(c, id, me) || a.Agent.OwnerId == me,
             }).ToList(),
-            channels = c.Query<ChannelRow>("SELECT * FROM channels WHERE project_id=@id AND kind<>'direct' ORDER BY kind='voice', name", new { id }).Where(ch => Access.CanSee(c, ch.Id, me))
+            channels = c.Query<ChannelRow>("SELECT * FROM channels WHERE project_id=@id AND kind NOT IN ('direct','library') ORDER BY kind='voice', name", new { id }).Where(ch => Access.CanSee(c, ch.Id, me))
                 .Select(ch => new { id = ch.Id, name = ch.Name, kind = ch.Kind, isPrivate = ch.IsPrivate }).ToList(),
             rules = Rules(folders, agents.Any(a => a.Agent.IsTeamAgent)),
             // the repository hosts the company's connections serve: sandboxes reach them through the git proxy, not the network list

@@ -33,7 +33,9 @@ public record RequestAccess(long ThreadId, long AgentId, string Resource, string
 /// <param name="Cause">What gave the work: the event (a post's MessagePosted, an agent's TurnEnded), or an outside run (an automation's).</param>
 /// <param name="Direct">The post is in a direct or group message, where a personal agent takes work only from its owner and whoever its owner
 /// let in there (everyday conversation).</param>
-public record GiveWork(long AgentId, long PostId, long ThreadId, long ChannelId, long? ProjectId, long For, WorkCause Cause, bool Direct = false);
+/// <param name="ForTheProject">CoWork gives the work on the project's behalf, for no one person (a filing round, Library): an agent enabled in the
+/// project takes it, and nobody started its thread, so the project's leads answer for it.</param>
+public record GiveWork(long AgentId, long PostId, long ThreadId, long ChannelId, long? ProjectId, long For, WorkCause Cause, bool Direct = false, bool ForTheProject = false);
 
 /// <summary>What gave a task its work: a stored event's position (it becomes TaskAccepted's causation), and/or the id of a run outside the event
 /// log (an automation's run), kept on TaskAccepted or WorkRefused as <c>run</c>.</summary>
@@ -74,7 +76,7 @@ public record WorkGiven(long AgentId, long ThreadId, WorkRefusal? Refused)
 /// <param name="Turn">For an agent's reply, the turn it was said in: the prompt is everything the agent said in that turn.</param>
 /// <param name="Direct">The direct or group message the post is in, where a personal agent takes work only from its owner and whoever its owner
 /// let in there; null anywhere else.</param>
-public record TakeReply(long AgentId, long ThreadId, long PostId, long? ProjectId, long From, WorkCause Cause, long? ByAgent = null, string? Turn = null, long? Direct = null);
+public record TakeReply(long AgentId, long ThreadId, long PostId, long? ProjectId, long From, WorkCause Cause, long? ByAgent = null, string? Turn = null, long? Direct = null, bool ForTheProject = false);
 
 /// <summary>Why a task didn't take a reply (stored as ReplyNotTaken's <c>reason</c>, lower case).</summary>
 public enum ReplyRefusal

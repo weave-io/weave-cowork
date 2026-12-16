@@ -5,11 +5,19 @@ namespace CoWork.Server;
 /// the librarian role, and who last changed it and when, from the <c>library-{project}</c> stream. A holder taken out of the project or removed
 /// leaves the role vacant, and the view says who left and why. <c>library_team_agents</c> and <c>library_enabled</c>: the team agents the role
 /// can go to (which is the built-in librarian) and the projects each is enabled in, built from Agents' and Projects' events, so Library decides
-/// from its own view, never from their tables.
+/// from its own view, never from their tables. And the filing queue (<see cref="FilingQueue"/>), which reads whether a library is on from
+/// <c>libraries</c> as each event comes, so it's replayed with it.
 /// </summary>
 public sealed class LibraryProjection : IInlineProjection
 {
     public void Apply(ProjectionContext x, StoredEvent e)
+    {
+        Libraries(x, e);
+        FilingQueue.Apply(x, e);           // the filing queue, and the facts and topics Library's commands decide from (slices 4 and 5)
+        FilingRounds.Apply(x, e);          // the library channel and filing rounds
+    }
+
+    static void Libraries(ProjectionContext x, StoredEvent e)
     {
         switch (e.Type)
         {

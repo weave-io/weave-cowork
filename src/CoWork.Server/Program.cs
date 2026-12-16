@@ -78,6 +78,8 @@ builder.Services.AddSingleton<PoolRegistry>();
 builder.Services.AddSingleton<SandboxRegistry>();
 builder.Services.AddSingleton<Sandboxes>();
 builder.Services.AddSingleton<ArchiveTimers>();
+builder.Services.AddSingleton<FilingRoundTimer>();                              // Library: an hourly filing round per audience with sources waiting
+builder.Services.AddHostedService(sp => sp.GetRequiredService<FilingRoundTimer>());
 builder.Services.AddHostedService<SandboxReaper>();
 if (int.TryParse(builder.Configuration["COWORK_POOL_GRACE_SECONDS"], out var graceSeconds) && graceSeconds > 0) Sandboxes.PoolGrace = TimeSpan.FromSeconds(graceSeconds);
 // model providers: any number, each of one kind behind IModelProviderKind; the gateway forwards a team agent's calls to its own provider
@@ -310,6 +312,12 @@ if (migrated.Any(m => m.EndsWith("058_library.sql")))
 // withdraws its card
 if (migrated.Any(m => m.EndsWith("066_library_withdraw.sql")))
     app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<CardSources>().Single(), CardSources.Tables);
+
+// a server that had libraries before filing: its filing queue, and the facts and topics the librarian's commands decide from, are read from the log
+// once (Library, slices 4 and 5), with Project libraries, which the queue reads as each event comes
+if (migrated.Any(m => m.EndsWith("070_library_filing.sql")))
+    app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<LibraryProjection>().Single(),
+        "libraries", "library_team_agents", "library_enabled", "filing_queue", "library_topics", "library_topic_changes", "library_channels", "filing_rounds");
 
 // a server that had threads before the archive timers: Threads to archive is read from the log once (thread archive, slice 4); the timers then
 // archive its old done and quiet threads, a round at a time

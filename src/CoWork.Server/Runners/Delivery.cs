@@ -143,6 +143,12 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
             var forHandle = (long?)run["forId"] is { } f ? ctx.Scalar<string>("SELECT handle FROM members WHERE id=@f", new { f }) : null;
             return (AutomationRuns.Prompt((string?)run["name"] ?? "", (long?)run["n"] ?? 0, forHandle, channel, r.ThreadId, post.Body), new[] { post.Id });
         }
+        // a filing round's opening (Library): CoWork gives the librarian the round, which files only the sources waiting for its audience
+        if (post.Meta is { } fm && JsonNode.Parse(fm)?["filingRound"] is JsonObject round)
+        {
+            var library = ctx.Scalar<string>("SELECT display_name FROM members WHERE id=@a", new { a = post.AuthorId }) ?? "The library";
+            return (FilingRoundPrompt(library, channel, r.ThreadId, post.Body, (string?)round["audience"] == RoundScope.Public), new[] { post.Id });
+        }
         // its author may be a person, an agent or a service (a CI job's post an automation gave work on): a service has a row in members only
         var author = ctx.Query<(string Handle, string DisplayName)>("SELECT handle, display_name FROM members WHERE id=@a", new { a = post.AuthorId }).First();
         // files sent with it: the agent is told where they are in its workspace (its runner fetches them first)
@@ -153,6 +159,16 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
         var text = (title is not null && title != post.Body ? $"{title}\n\n{post.Body}" : post.Body) + Files.ForTheAgent(files);
         return (Dispatcher.Wrap(author.Handle, author.DisplayName, agent.OwnerId == post.AuthorId, channel, r.ThreadId, text, QuoteOf(post.Meta), AboutOf(ctx, post, agent.Id),
             post.ThreadId is null ? ContinuesOf(ctx, post.Id) : null), new[] { post.Id });
+    }
+
+    /// <summary>A filing round as the librarian gets it (AGENTS.md rule 4: say who's speaking): from the project's library, about this round's sources only.</summary>
+    public static string FilingRoundPrompt(string library, string channel, long thread, string text, bool isPublic)
+    {
+        static string Esc(string s) => s.Replace("&", "&amp;").Replace("\"", "&quot;").Replace("<", "&lt;");
+        return $"<cowork-message from=\"library\" name=\"{Esc(library)}\" channel=\"#{Esc(channel)}\" thread=\"{thread}\" about=\"a filing round CoWork gave you as the librarian: " +
+            "read the queue with cowork_filing_queue, which in this thread lists only this round's sources, and confirm, file or skip each. " +
+            (isPublic ? "Everyone in the project reads this thread" : "Only this channel's members read this thread") +
+            ", so write about nothing else. The project's leads answer your asks here\">" + $"{text.Replace("</cowork-message", "&lt;/cowork-message")}</cowork-message>";
     }
 
     /// <summary>The archived thread a thread continues (Continue in a new thread), for the post that opened it, or null.</summary>

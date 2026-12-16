@@ -955,7 +955,7 @@ public sealed class Sandboxes
             return new[] { new NewEvent($"thread-{s.ThreadId}", "EgressRefused", new
             {
                 sandboxId = id, agentId = s.AgentId, host, port = r.Port, postId = ctx.NextId("posts"), channelId = ctx.Scalar<long>("SELECT channel_id FROM threads WHERE root_id=@t", new { t = s.ThreadId }),
-                ownerId = answerer, leadIds = leads, leadAfter = leads.Length == 0 ? (long?)null : Db.Now() + Dispatcher.LeadAfterMs,
+                ownerId = answerer, leadIds = leads, leadAfter = leads.Length == 0 ? (long?)null : Db.Now() + (answerer == 0 ? 0 : Dispatcher.LeadAfterMs),
                 why = $"It isn't on {project ?? "the project"}'s network list. Asked by {handle}, for {who}'s thread.",
             }, s.AgentId, turn.Behalf ?? s.RequestedBy, turn.Turn) };
         });

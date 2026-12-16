@@ -64,6 +64,7 @@ public class DatabaseUpgradeTests
         boot.AsObject().Remove("services");                  // nor were services (Identity, 15 December 2026): callers that aren't members
         boot.AsObject().Remove("automations");               // nor were automations (Automations, 15 December 2026): what they post has them as its author
         boot.AsObject().Remove("libraries");                 // nor were the projects whose library is on (Library, 16 December 2026)
+        boot.AsObject().Remove("libraryAuthors");            // nor were libraries as the authors of their filing rounds (Library, 16 December 2026)
         var feeds = new JsonObject(); var threads = new JsonObject();
         foreach (var ch in boot!["channels"]!.AsArray().Where(c => (string?)c!["kind"] == "text"))
         {

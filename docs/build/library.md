@@ -1,6 +1,6 @@
 # Build brief: the library
 
-**Status:** agreed (16 December 2026). Built: slice 1 (#236), slice 2 (#238), slice 3 (#250), slice 6 (#260) and slice 7 (#264).
+**Status:** built (16 December 2026): slice 1 (#236), slice 2 (#238), slice 3 (#250), slices 4 and 5 with the filing rounds (#262; slice 5 folded into 4), slice 6 (#260) and slice 7 (#264).
 
 [ideas/library-catalogue](../../ideas/library-catalogue/README.md), which the user agreed on 16 December 2026 ("I agree
 with your recommendations", and Library as a bounded context of its own). That takes every recommendation in the
@@ -8,8 +8,8 @@ idea's unknowns, listed below.
 
 - **Prototype:** [mockups/cowork/library-catalogue.html](../../mockups/cowork/library-catalogue.html), proposal B. Build
   what it shows, and nothing more. It uses invented data; the real pages show the server's.
-- **Planned change:** `library`, in `docs/architecture/model/proposals/library.c4`. Apply it part by part in the pull
-  requests that build it. **Board:** `docs/architecture/event-model/library.html`.
+- **Planned change:** `library`, applied in full with slices 4 and 5 (#262): the context is `docs/architecture/model/contexts/library.c4`,
+  its flows are in `views.c4`. **Board:** `docs/architecture/event-model/library.html`.
 - **Words:** AGENTS.md, "Library words". Code lives in `src/CoWork.Server/Library/`, tests by context and unit
   (`tests/…/Library/`).
 
@@ -32,6 +32,13 @@ its card is withdrawn at once.
 5. **Filed:** resolved threads, named document versions and artifact versions. Decisions once Knowledge and answers
    builds them.
 6. **The agent is called librarian.**
+7. **Where filing rounds run** (decided 16 December 2026, asked during slice 4): one round per audience, so nothing leaks between audiences. A
+project's **public channels** share a round, every hour while their sources wait and none is open: Give work to the role holder, in a
+round thread in the project's **library channel** (a channel of its own kind, not in the sidebar, shown on the Library screen's Filing tab
+and readable by the project's members). Each **private channel** the librarian was added to gets its own round, inside that channel, only
+in an hour when it has something waiting, so exactly its members see it. A round files only its own sources and never mentions another
+channel's; one round per audience is open at a time. The project's leads answer for the librarian in a round, as for a team agent's
+thread nobody started.
 
 Rules from the design that hold in every slice:
 
@@ -85,7 +92,33 @@ desktop and phone), as AGENTS.md says. Screenshots go in `docs/screens/library/`
      `cowork_file_card`, `cowork_confirm_card`, `cowork_topics`, `cowork_topic_facts`; the topic page (latest first,
      replaced below).
    - Live check with a real harness: a round files two sources and confirms one draft.
-5. **Answers from the catalogue.** Sam asks @librarian for the latest on pricing and gets it in seconds, with what it
+   - **Built** (#262, with slice 5 folded in). The **filing queue** is
+     inline (`FilingQueue.cs`, kept by `LibraryProjection`): per project whose library was on when they finished, a resolved thread
+     (`ThreadResolved`), a thread **archived** without being resolved (`ThreadArchived`, as the thread-lifecycle board says: a person
+     can't resolve a thread without an agent), a draft to confirm (`CardDrafted` takes its thread's place), a document's named version
+     and an artifact's version (the newest waits; a document's own artifact version waits as the document). A row stays once handled,
+     so a source is filed once; `FilingQueue.WaitAgain` is slice 6's seam for `CardWithdrawn`, and `ProjectsWaiting()` the rounds'
+     to-do. The role holder's **File card**, **Confirm card** and **Skip source** (`Filing.cs`) and **Add**, **Rename**, **Merge
+     topics** (`LibraryTopics.cs`) are decided against Project libraries (holds the role, library on), the queue, and the facts and
+     topics kept beside it; a source or a replaced fact outside the holder's boundary is refused, a draft can't be skipped, a fact is
+     replaced once. Events: `CardFiled { cardId, projectId, source: { kind, threadId | canvasId | artifactId, version, threadId,
+     channelId, title, at }, topics, agentId }`, `CardConfirmed { cardId, projectId, topics, agentId }`, `FactRecorded` (slice 3's),
+     `FactReplaced { projectId, factId, replaces, cardId, agentId }`, `SourceSkipped { projectId, source, why, agentId }`,
+     `TopicAdded { projectId, topic, agentId }`, `TopicRenamed { projectId, topic, to, agentId }`, `TopicsMerged { projectId, topics,
+     into, agentId }`. The catalogue marks cards drafted or filed and confirmed, and keeps what replaced each fact; **Topic facts**
+     (`Catalogue.FactsOf`) give the facts in force newest first, each with what it replaced. Tools: `cowork_filing_queue`,
+     `cowork_file_card`, `cowork_confirm_card`, `cowork_skip_source`, `cowork_topics` (the holder; anyone else is told who holds the
+     role) and `cowork_topic_facts` (any agent). The Library screen's topic page has **Latest, newest first** above the cards, and a
+     **Filing** tab (what waits, each line only to people who see its source; the rounds each person may see; topic changes for leads).
+   - **Filing rounds** (decision 7): `FilingRoundTimer` works through `FilingRounds.Due` (each audience with sources waiting, no round open,
+     none started within the hour; `COWORK_FILING_ROUND_SECONDS` for live checks). Start filing round makes the project's library channel
+     (`ChannelCreated`, kind `library`) and the library's member row (`LibraryChannelOpened { projectId, channelId, memberId, name }`) the
+     first time; the library posts the round's opening (in the library channel, or in the private channel) and opens its thread, and
+     `FilingRoundStarted { projectId, threadId, channelId, audience, sources, agentId }` records it. Then Agents' Give work, for the project
+     (`ForTheProject`: no person), to the holder; in a thread the library started, the leads answer at once. In a round's thread the
+     librarian's tools read and file only its audience's (`RoundScope`). A round is open until its first turn ends or its thread is resolved
+     or archived.
+5. **Answers from the catalogue.** Built with slice 4 (#262): the librarian's instructions and `cowork_topic_facts`. Sam asks @librarian for the latest on pricing and gets it in seconds, with what it
    replaced and where it was decided.
    - The librarian's instructions: catalogue first, open only the posts it quotes. Answers read only what the asker may
      see (Knowledge and answers' "reads as"; until that is built, the librarian's own boundary and the all-sources
@@ -127,5 +160,5 @@ desktop and phone), as AGENTS.md says. Screenshots go in `docs/screens/library/`
      vectors' (reciprocal rank fusion); a vector is compared only among what the caller may see, and counts only at a cosine of 0.56 or
      more. The Library screen has no search, so it doesn't change.
 
-When the last slice is built, the diff is empty: its flows move to `views.c4`, `proposals/library.c4` is deleted, and
+With the last slice built (#262), the diff was empty: its flows moved to `views.c4`, `proposals/library.c4` was deleted, and
 the board and the idea say built.

@@ -327,8 +327,14 @@ Under a project's label, before its channels: **Automations** (a `Zap`, its coun
 library is on, **Library** (a `BookOpen`). The Library screen (`views/LibraryView.vue`) is the prototype's catalogue: a
 210px topic list (each row `--muted`, the open one `text/8`, its card count on the right; a tab strip on a phone) beside
 the topic's cards, each a 20px "T" square (18% `--complete`, `--complete-text`), the source thread as a link, an
-`unconfirmed` `.status-pill.waiting`, a 12px `--muted` line, its facts as 6px `--accent` dots, and its other topics as
-`--accent-dim` pills. A fact nobody has confirmed in six months has an `--idle` dot and, after its date, a 12px `--idle-text`
+`unconfirmed` `.status-pill.waiting` (or `confirmed`, `.status-pill.done`), a 12px `--muted` line, its facts as 6px `--accent` dots
+(a replaced fact `--muted`, struck through, "replaced on …"), and its other topics as `--accent-dim` pills. A document's square
+says "D" (18% `--running`), an artifact's "A" (18% `--queued`). Above the cards, **Latest, newest first**: the prototype's
+timeline, a 64px date column, a 10px `--accent` dot with a 3px `--accent-dim` ring and the fact; what a fact replaced sits right
+below it, indented 22px a level, its dot `--muted` and its text struck through. The header's right has two quiet tabs,
+**Catalogue** and **Filing** (with its count in a `text/8` pill), styled as the topic rows; the Filing tab lists what waits
+(the same squares, `to file` as `.status-pill.waiting`, `to confirm` as `.status-pill.working`), the filing rounds each person may see (a `Clock`, the audience as a link to the round's thread, `going` as `.status-pill.working` or `done`) and, for leads, the topic changes. A project's library channel (kind `library`) is never in the sidebar.
+A fact nobody has confirmed in six months has an `--idle` dot and, after its date, a 12px `--idle-text`
 "possibly out of date" with a `Clock`. A person who may correct a card gets a small outline **Correct** button on its
 right; correcting turns the facts into a `Textarea` each (a `Trash2`/`Undo2` toolbar icon to take one off or keep it, and
 a date `Input` for "Holds from") and the topics into pills with an `X` (a removed one struck through on a 7% `--text`

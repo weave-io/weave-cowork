@@ -12,9 +12,11 @@ export interface Member {
  *  nothing else; it isn't a member, so it is never in member lists, @-autocomplete or grants. The web app needs it to show its posts. */
 export interface ServiceAuthor { id: number; kind: 'service'; displayName: string; removed: boolean; channelIds: number[] }
 /** Who wrote a post: a member (a person or an agent), a service, or an automation (Automations: what a lead's automation posts). */
-export type Author = Member | ServiceAuthor | AutomationAuthor
+/** A project's library (Library): not a member, but the author of its filing rounds' openings. */
+export interface LibraryAuthor { id: number; kind: 'library'; displayName: string; removed: boolean; projectId: number }
+export type Author = Member | ServiceAuthor | AutomationAuthor | LibraryAuthor
 export interface Channel {
-  id: number; name: string; kind: 'text' | 'voice' | 'direct' | 'forum';
+  id: number; name: string; kind: 'text' | 'voice' | 'direct' | 'forum' | 'library';
   /** a forum (slice 11): its tags, and the agent that answers every new post first */
   tags?: string[] | null; answeredBy?: number | null; topic: string; isPrivate: boolean; creatorId: number; memberIds: number[]; canManage: boolean
   /** the project the channel is in, or null outside any project */

@@ -20,7 +20,7 @@ public static class Asks
         return new NewEvent($"thread-{a.ThreadId}", "PermissionRequested", new
         {
             postId = ctx.NextId("posts"), channelId, requestId = a.RequestId, agentId = a.AgentId, ownerId = answerer, agentOwnerId = owner,
-            leadIds = leads, leadAfter = leads.Length == 0 ? (long?)null : Db.Now() + Dispatcher.LeadAfterMs,
+            leadIds = leads, leadAfter = leads.Length == 0 ? (long?)null : Db.Now() + (answerer == 0 ? 0 : Dispatcher.LeadAfterMs),
             title = a.Title, options = a.Options, why = a.Why, about = a.About, leadsOnly = a.LeadsOnly, projectLeadIds = projectLeads, details = a.Details,
         }, a.AgentId, behalf, turn);
     }

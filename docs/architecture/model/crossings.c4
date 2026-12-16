@@ -66,6 +66,11 @@ model {
   cowork.library.catalogue -[crossing]-> cowork.conversation.threads.threadProjection "a card's channel name is read as it is now (channels)"
   cowork.library.cards -[crossing]-> cowork.identity.access.seesChannel "Correct card reads members and people (is the caller a person?) and channels, channel_members and project_members (Access.SeesChannel: does the person see every source?)"
   cowork.library.cardSources -[crossing]-> cowork.conversation.threads.threadProjection "a redaction rewrites the words of facts that cited the post in the events table, beside Conversation's own rewrite (Redaction.RewriteEvents)"
+  cowork.library.filingQueue -[crossing]-> cowork.conversation.threads.threadProjection "reads channels (a source's project), threads and posts (an archived thread's title), and canvases (a document's title), as each event comes"
+  cowork.library.filingQueue -[crossing]-> cowork.identity.access.seesChannel "what waits is read under Access.SeesChannel for people and AgentReads (what everyone who can talk to the librarian in its thread may see) for the librarian"
+  cowork.library.cards -[crossing]-> cowork.identity.access.seesChannel "File card and Confirm card read channel_audience: is the source, and the fact it replaces, in the holder's boundary"
+  cowork.library.filingRounds -[crossing]-> cowork.conversation.threads.threadProjection "reads channels and channel_members (an audience, and whether the holder is in a private channel) and projects (the name); Open thread is Conversation's command, called inside Start filing round"
+  cowork.library.filingRounds -[crossing]-> cowork.identity.directory "writes the library's own row in members (kind library), as an automation's, so a round's opening has an author"
   cowork.library.vectors -[crossing]-> cowork.conversation.search.searchIndex "the vectoriser reads search_docs and search_fts for a document's latest named version and writes its vector to search_vectors, beside the search index"
 
   // Connections reading Conversation's tables

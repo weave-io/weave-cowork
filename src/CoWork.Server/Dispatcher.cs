@@ -167,7 +167,7 @@ public sealed class Dispatcher
     /// <see cref="WorkGiven"/>: refused with <see cref="WorkRefusal"/> (owner, members, runner: recorded as WorkRefused in the task's stream, so the
     /// person sees a private line; no agent or no post: nothing recorded).
     /// </summary>
-    public async Task<WorkGiven> GiveWork(long postId, long agentId, long forPerson, WorkCause cause)
+    public async Task<WorkGiven> GiveWork(long postId, long agentId, long forPerson, WorkCause cause, bool forTheProject = false)
     {
         var given = new WorkGiven(agentId, 0, WorkRefusal.NoPost);
         await _lock.WaitAsync();
@@ -181,8 +181,8 @@ public sealed class Dispatcher
                 var channel = ctx.Query<ChannelRow>("SELECT * FROM channels WHERE id=@c", new { c = post.ChannelId }).First();
                 var project = channel.ProjectId;
                 var root = post.ThreadId ?? post.Id;
-                given = Tasks.GiveWork(ctx, batch, new GiveWork(agentId, postId, root, post.ChannelId, project, forPerson, cause, DirectOf(channel) is not null));
-                if (given.Accepted) Tasks.TakeReply(ctx, batch, new TakeReply(agentId, root, postId, project, forPerson, cause, Direct: DirectOf(channel)));
+                given = Tasks.GiveWork(ctx, batch, new GiveWork(agentId, postId, root, post.ChannelId, project, forPerson, cause, DirectOf(channel) is not null, forTheProject));
+                if (given.Accepted) Tasks.TakeReply(ctx, batch, new TakeReply(agentId, root, postId, project, forPerson, cause, Direct: DirectOf(channel), ForTheProject: forTheProject));
                 return batch.Events;
             });
         }
@@ -817,7 +817,7 @@ public sealed class Dispatcher
                 var owner = ctx.Scalar<long>("SELECT owner_id FROM agents WHERE member_id=@agentId", new { agentId });
                 var (answerer, leads) = Answerers(ctx, agentId, r.ThreadId, owner);
                 return new[] { Ev(st, "PermissionRequested", new { postId = ctx.NextId("posts"), channelId = st.ChannelId, requestId = r.RequestId, agentId, ownerId = answerer, agentOwnerId = owner,
-                    leadIds = leads, leadAfter = leads.Length == 0 ? (long?)null : Db.Now() + LeadAfterMs, title = r.Title, options = r.Options }) };
+                    leadIds = leads, leadAfter = leads.Length == 0 ? (long?)null : Db.Now() + (answerer == 0 ? 0 : LeadAfterMs), title = r.Title, options = r.Options }) };
             });
         return true;
     }
@@ -836,13 +836,16 @@ public sealed class Dispatcher
     /// <summary>How long the person who started a team agent's thread has to answer before the project's leads may (decision 7).</summary>
     public static long LeadAfterMs = 30 * 60_000;
 
-    /// <summary>Who answers an agent's asks: a personal agent's owner; a team agent's in a project, whoever started the thread, and its leads as a fallback.</summary>
+    /// <summary>Who answers an agent's asks: a personal agent's owner; a team agent's in a project, whoever started the thread, and its leads as a fallback;
+    /// in a thread the project's library started (a filing round), no one person (0): the leads, at once.</summary>
     internal static (long Answerer, long[] Leads) Answerers(IDecisionContext ctx, long agentId, long threadId, long owner)
     {
         if (ctx.Scalar<string?>("SELECT placement FROM agents WHERE member_id=@agentId", new { agentId }) != "pool") return (owner, Array.Empty<long>());
         var started = ctx.Scalar<long?>("SELECT started_by FROM threads WHERE root_id=@threadId", new { threadId }) ?? owner;
         var leads = ctx.Query<long>(@"SELECT pm.member_id FROM project_members pm JOIN channels ch ON ch.project_id=pm.project_id JOIN threads t ON t.channel_id=ch.id
             WHERE t.root_id=@threadId AND pm.role='lead' AND pm.member_id<>@started ORDER BY pm.member_id", new { threadId, started }).ToArray();
+        // a thread the project's library started (a filing round, Library): no one person started it, so nobody answers first: the leads do, at once
+        if (ctx.Scalar<string?>("SELECT kind FROM members WHERE id=@started", new { started }) == "library") return (0, leads);
         return (started, leads);
     }
 

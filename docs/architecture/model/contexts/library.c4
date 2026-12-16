@@ -1,15 +1,17 @@
 // Library: what a project knows, filed once (agreed with the user on 16 December 2026: ideas/library-catalogue, docs/build/library.md).
 // Built so far: slice 2, the context, the librarian role and its API (src/CoWork.Server/Library/*.cs, stream library-{project}), with the
 // built-in librarian in Agents (contexts/agents.c4) and Project settings › Library in the web app; slice 3, cards from agents' own threads (Draft
-// card), the catalogue, cowork_catalogue_search (cowork.c4) and the Library screen; slice 6, withdrawing and correcting cards: Card sources (inline),
-// Withdraw on removal, Correct card, Flag stale facts, and the Library screen's banner, Correct and flagged facts; slice 7, card vectors
-// (the embedding model the server runs, for cards and document versions). What's left of the planned change (filing, confirming, topics,
-// filing rounds, topic facts) is in proposals/library.c4.
+// card), the catalogue, cowork_catalogue_search (cowork.c4) and the Library screen; slices 4 and 5, the librarian filing and confirming cards (File
+// card, Confirm card, Skip source), the filing queue, topics, what replaces what, topic facts, the librarian's tools and the Library screen's
+// topic page and Filing tab, and the hourly filing rounds, one per audience (decided 16 December 2026); slice 6, withdrawing and correcting cards:
+// Card sources (inline), Withdraw on removal, Correct card, Flag stale facts, and the Library screen's banner, Correct and flagged facts; slice 7,
+// card vectors (the embedding model the server runs, for cards and document versions). The planned change library is applied in full: its flows
+// are in views.c4.
 
 model {
   extend cowork {
     library = context 'Library' {
-      description 'what a project knows, filed once: the librarian role, cards an agent drafts as it resolves its own thread, the catalogue of them, withdrawing a card whose source went away, people correcting cards, and flagging facts nobody has touched in six months; filing rounds, confirming and topic facts are proposed (src/CoWork.Server/Library/*.cs, stream library-{project})'
+      description 'what a project knows, filed once: the librarian role, cards an agent drafts as it resolves its own thread, the filing queue the librarian works through in hourly filing rounds, one per audience (filing, confirming, skipping), topics, what replaces what, and the catalogue of them; withdrawing a card whose source went away, people correcting cards, and flagging facts nobody has touched in six months; and vectors for cards and document versions (src/CoWork.Server/Library/*.cs, stream library-{project})'
 
       role = part 'Librarian role' {
         #command
@@ -19,12 +21,28 @@ model {
         #projection
         description 'inline (LibraryProjection.cs, libraries): each project’s library, on or off, who holds the role, who last changed it and when; a holder taken out of the project or removed leaves the role vacant, saying who left and why. Filled once from the log when a server upgrades (Program.cs)'
       }
+      filingQueue = part 'Filing queue' {
+        #projection
+        description 'inline, kept by LibraryProjection (FilingQueue.cs, filing_queue): per project whose library was on when they finished, the sources not yet filed: a resolved thread (ThreadResolved), a thread archived without being resolved (ThreadArchived), a draft to confirm (CardDrafted), a document’s named version (DocumentVersionNamed) and an artifact’s version (ArtifactPublished; a newer version takes the older’s place). Emptied by CardFiled, CardConfirmed and SourceSkipped; a row stays once handled, so a source is filed once; FilingQueue.WaitAgain is the seam for CardWithdrawn. Also library_facts and library_topics, which Library’s commands decide from, and library_topic_changes for leads. Read under a boundary: the holder’s (channel_audience), a person’s (Access.SeesChannel). ProjectsWaiting() is the filing rounds’ to-do. Filled once from the log when a server upgrades (Program.cs)'
+      }
+      topics = part 'Topics' {
+        #command
+        description 'Add topic, Rename topic, Merge topics (LibraryTopics.cs): the role holder only, decided against Project libraries and library_topics (compared without case; a rename onto another topic is refused: merge instead). TopicAdded, TopicRenamed (topic, to), TopicsMerged (topics, into); the catalogue moves the cards, and leads see each change on the Filing tab'
+      }
+      filingRounds = part 'Filing rounds' {
+        #automation
+        description 'FilingRounds.cs, FilingRoundTimer (hourly; COWORK_FILING_ROUND_SECONDS for live checks): its to-do (Due) is each audience with sources waiting in a project whose library is on, with no round open and none started within the hour: the project’s public channels together, and each private channel the holder is in. Start filing round: the first one makes the project’s library channel (ChannelCreated, kind library: public in the project, not in the sidebar, read from the Filing tab) and the library’s member row (LibraryChannelOpened); the library posts the round’s opening in the library channel, or in the private channel itself, and opens its thread (MessagePosted, ThreadStarted, as a run), and FilingRoundStarted records its sources; then Give work for the project to the holder. In a round’s thread the librarian’s tools read and file only its audience’s (RoundScope), and the leads answer for it. A round is open until its first turn ends or its thread is resolved or archived (filing_rounds, inline)'
+      }
+      topicFacts = part 'Topic facts' {
+        #projection
+        description 'read from the catalogue (Catalogue.FactsOf): a topic’s facts in force, newest first by when their source finished, each with the facts it replaced (any topic, as far as the reader may see) and what those replaced; the topic’s other replaced facts under Earlier. The all-sources rule, as the catalogue applies it; what the Library screen’s topic page and cowork_topic_facts read'
+      }
       libraryApi = part 'Library API' {
-        description 'GET /api/projects/{id}/library (anyone in the project: on, the holder or why it is vacant, who answers for the librarian, who the role can go to), PUT …/library (on, off, the holder; leads only); GET …/library/topics (with the cards withdrawn in the last week whose source’s channel the reader sees, for the banner) and …/library/cards?topic= (anyone in the project: the catalogue, only cards whose every source they see, each saying who corrected it, which facts are flagged and whether the reader may correct it); POST …/library/cards/{cardId}/corrections (Correct card; answers the corrected card once the catalogue has it); the projects whose library is on, in the bootstrap (LibraryApi.cs)'
+        description 'GET /api/projects/{id}/library (anyone in the project: on, the holder or why it is vacant, who answers for the librarian, who the role can go to), PUT …/library (on, off, the holder; leads only); GET …/library/topics (with the cards withdrawn in the last week whose source’s channel the reader sees, for the banner), …/library/cards?topic= and …/library/facts?topic= (anyone in the project: the catalogue and a topic’s facts, only cards whose every source they see, each card saying who corrected it, which facts are flagged or replaced and whether the reader may correct it); GET …/library/filing (what waits that the reader sees, the filing rounds the reader may see, topic changes for leads); POST …/library/cards/{cardId}/corrections (Correct card; answers the corrected card once the catalogue has it); the projects whose library is on, in the bootstrap (LibraryApi.cs)'
       }
       cards = part 'Cards' {
         #command
-        description 'Draft card (Cards.Decide), sent by cowork_resolve_thread beside the outcome and decided on its own, so a refused draft never stops the thread resolving: only from an agent that takes part in the thread, in a project whose library is on; a few topics (trimmed, compared without case) and dated facts, each citing only the thread’s own posts. Posts deleted or redacted are left out. A draft says nothing of what it replaces: the librarian links that when it confirms. CardDrafted (cardId, projectId, source: thread and channel, topics, agentId), FactRecorded (factId, cardId, projectId, text, holdsFrom, posts). Withdraw card (Withdrawals.cs), sent only by Withdraw on removal: CardWithdrawn (cardId, projectId, why, postId, source, removedFacts: those that came only from what went away). Correct card (CardCorrections.cs), from the Library API: a person (never an agent) who sees every one of the card’s sources changes a fact’s words or date, or takes a fact or a topic off it; a card keeps one of each, and a withdrawn card can’t be corrected; library on or off. CardCorrected (cardId, projectId, facts: [{factId, text?, holdsFrom?, removed?}], topicsRemoved), its actor the person. Flag fact (FactFlags.Flag), sent only by Flag stale facts: FactFlagged (factId, cardId, projectId, untouchedSince)'
+        description 'Draft card (Cards.Decide), sent by cowork_resolve_thread beside the outcome and decided on its own, so a refused draft never stops the thread resolving: only from an agent that takes part in the thread, in a project whose library is on; a few topics (trimmed, compared without case) and dated facts, each citing only the thread’s own posts. Posts deleted or redacted are left out. A draft says nothing of what it replaces: the librarian links that when it confirms. CardDrafted (cardId, projectId, source: thread and channel, topics, agentId), FactRecorded (factId, cardId, projectId, text, holdsFrom, posts). Withdraw card (Withdrawals.cs), sent only by Withdraw on removal: CardWithdrawn (cardId, projectId, why, postId, source, removedFacts: those that came only from what went away). Correct card (CardCorrections.cs), from the Library API: a person (never an agent) who sees every one of the card’s sources changes a fact’s words or date, or takes a fact or a topic off it; a card keeps one of each, and a withdrawn card can’t be corrected; library on or off. CardCorrected (cardId, projectId, facts: [{factId, text?, holdsFrom?, removed?}], topicsRemoved), its actor the person. Flag fact (FactFlags.Flag), sent only by Flag stale facts: FactFlagged (factId, cardId, projectId, untouchedSince). The role holder’s File card, Confirm card and Skip source (Filing.cs), decided against Project libraries (holds the role, the library is on), the filing queue (the source waits, in a channel the holder takes part in, and in a round’s thread in its audience) and Card sources (which facts are there and what replaced them): topics mapped onto the project’s (TopicAdded for a new one), facts citing the source thread’s posts, and which facts already filed each replaces (the project’s, seen by the holder, not withdrawn, not replaced already). CardFiled (cardId, projectId, source: kind, thread or canvas or artifact, version, threadId, channelId, title, at; topics, agentId), CardConfirmed (cardId, projectId, topics, agentId), FactReplaced (projectId, factId, replaces, cardId, agentId), SourceSkipped (projectId, source, why, agentId)'
       }
       cardSources = part 'Card sources' {
         #projection
@@ -32,7 +50,7 @@ model {
       }
       withdraw = part 'Withdraw on removal' {
         #automation
-        description 'WithdrawOnRemoval.cs, a background service: wakes on MessageRedacted, MessageDeleted and ChannelDeleted (and every 5 s besides) and sends Withdraw card for each card in Card sources with a withdrawal due, at once; library on or off. The filing queue (slice 4) puts the thread back from CardWithdrawn’s source'
+        description 'WithdrawOnRemoval.cs, a background service: wakes on MessageRedacted, MessageDeleted and ChannelDeleted (and every 5 s besides) and sends Withdraw card for each card in Card sources with a withdrawal due, at once; library on or off. The filing queue puts the source back from CardWithdrawn’s source'
       }
       flagStale = part 'Flag stale facts' {
         #automation
@@ -40,7 +58,7 @@ model {
       }
       catalogue = part 'Catalogue' {
         #projection
-        description 'async projection (CatalogueProjection.cs: catalogue_cards, catalogue_sources, catalogue_topics, catalogue_card_topics, catalogue_facts; catalogue_titles, a thread’s title from Conversation’s ThreadResolved and ThreadRenamed; catalogue_fts, the source’s title and topics weighted 4x facts), rebuilt from library-{project} and those events; read by Catalogue.cs with the all-sources rule: a card shows only to someone who sees every one of its sources’ channels (Access.SeesChannel for people, an agent’s boundary for agents), and never once Card sources says a source went away. CardCorrected changes a card’s facts and topics and its words and says who corrected it; FactFlagged marks a fact possibly out of date until a correction; CardWithdrawn takes the card, its facts and its words out and keeps only what the banner says (catalogue_withdrawals: where, why, when, how many facts; no words). Every card is unconfirmed until confirming is built'
+        description 'async projection (CatalogueProjection.cs: catalogue_cards, catalogue_sources, catalogue_topics, catalogue_card_topics, catalogue_facts; catalogue_titles, a thread’s title from Conversation’s ThreadResolved and ThreadRenamed; catalogue_fts, the source’s title and topics weighted 4x facts), rebuilt from library-{project} and those events: cards drafted or filed, confirmed or not, sources that are threads, document versions or artifact versions, what replaced each fact and when, topics added, renamed and merged (their cards move); read by Catalogue.cs with the all-sources rule: a card shows only to someone who sees every one of its sources’ channels (Access.SeesChannel for people, an agent’s boundary for agents), and never once Card sources says a source went away. CardCorrected changes a card’s facts and topics and its words and says who corrected it; FactFlagged marks a fact possibly out of date until a correction; CardWithdrawn takes the card, its facts and its words out and keeps only what the banner says (catalogue_withdrawals: where, why, when, how many facts; no words).'
       }
       vectors = part 'Card vectors' {
         description 'the embedding model the server runs itself (Library/Vectors: bge-small-en-v1.5, MIT, int8 ONNX in ONNX Runtime on the CPU, its tokenizer in .NET), behind IEmbedder: no model provider, no tokens, nothing in a sandbox. Its files are pinned by SHA-256 and fetched once at start into the models folder (the image has them); COWORK_LIBRARY__VECTORS=off, or no model, and search is by words alone. The vectoriser (VectorFiller) makes what the views are missing after their projections, outside their transactions: a card’s vector from its title, topics and facts (catalogue_vectors, emptied with the catalogue on a rebuild; triggers drop it when the card changes) and a document’s from its latest named version (search_vectors). Searched exactly, by cosine, only among what the reader may see, and fused with the words’ ranking (reciprocal rank fusion)'
@@ -78,6 +96,30 @@ model {
   cowork.web.libraryScreens -[contract]-> cowork.library.libraryApi 'a project’s topics and a topic’s cards' {
     technology 'HTTP GET /api/projects/{id}/library/topics, …/library/cards?topic='
   }
+
+  cowork.events.inlineProjections -> cowork.library.filingQueue 'ThreadResolved, ThreadArchived, ThreadRenamed, DocumentVersionNamed, ArtifactPublished, ArtifactRedacted, ChannelDeleted; CardDrafted, CardFiled, CardConfirmed, SourceSkipped, FactRecorded, FactReplaced, TopicAdded, TopicRenamed, TopicsMerged'
+  cowork.library.filingQueue -> cowork.library.projectLibraries 'is the library on?'
+  cowork.tools.libraryTools -> cowork.library.filingQueue 'what waits, within the holder’s boundary'
+  cowork.tools.libraryTools -> cowork.library.cards 'File card, Confirm card, Skip source'
+  cowork.tools.libraryTools -> cowork.library.topics 'Add, Rename, Merge topics'
+  cowork.library.cards -> cowork.library.role 'does the caller hold the role here?'
+  cowork.library.cards -> cowork.library.filingQueue 'does the source wait? which facts and topics are there?'
+  cowork.library.cards -> cowork.events 'CardFiled, CardConfirmed, FactReplaced, SourceSkipped, TopicAdded'
+  cowork.library.topics -> cowork.library.role 'does the caller hold the role here?'
+  cowork.library.topics -> cowork.events 'TopicAdded, TopicRenamed, TopicsMerged'
+  cowork.library.topicFacts -> cowork.library.catalogue 'reads'
+  cowork.tools.topicFactsTool -> cowork.library.topicFacts 'a topic’s facts, as the agent may see'
+  cowork.library.libraryApi -> cowork.library.topicFacts 'reads'
+  cowork.library.libraryApi -> cowork.library.filingQueue 'reads what waits, as the reader may see'
+  cowork.web.libraryScreens -[contract]-> cowork.library.libraryApi 'a topic’s facts; the Filing tab' {
+    technology 'HTTP GET /api/projects/{id}/library/facts?topic=, …/library/filing'
+  }
+  cowork.library.filingRounds -> cowork.library.filingQueue 'what waits, per audience'
+  cowork.library.filingRounds -> cowork.library.projectLibraries 'on, and who holds the role'
+  cowork.library.filingRounds -> cowork.events 'LibraryChannelOpened, ChannelCreated (kind library), MessagePosted, ThreadStarted, FilingRoundStarted'
+  cowork.library.filingRounds -> cowork.agents.tasks.giveWork 'Give work for the project: the holder, the round'
+  cowork.events.inlineProjections -> cowork.library.filingRounds 'FilingRoundStarted, LibraryChannelOpened; TurnEnded, TurnFailed, ThreadResolved, ThreadArchived end a round'
+  cowork.tools.libraryTools -> cowork.library.filingRounds 'in a round’s thread: only its audience'
   cowork.web.libraryScreens -[contract]-> cowork.library.libraryApi 'corrects a card' {
     technology 'HTTP POST /api/projects/{id}/library/cards/{cardId}/corrections'
   }

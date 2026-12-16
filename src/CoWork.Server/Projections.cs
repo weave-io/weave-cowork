@@ -14,6 +14,7 @@ public static class Projections
         "automation_run_steps", "automation_runs", "automation_todo", "automation_versions", "automations",
         "memories", "memory_days", "memory_loads", "memory_sources", "memory_settings", "memory_person_loads",
         "libraries", "library_team_agents", "library_enabled", "library_fact_posts", "library_facts", "library_cards",
+        "filing_queue", "library_topics", "library_topic_changes", "library_channels", "filing_rounds",
         "threads_to_archive",
         "side_reads",
     };

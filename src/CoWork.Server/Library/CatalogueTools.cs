@@ -68,7 +68,7 @@ public static class CatalogueTools
         if (terms.Count == 0 && string.IsNullOrEmpty(topic)) return ("Say what to look for, or a topic.", true, new { query });
         var vector = vectors.Query(terms);
         using var c = db.Open();
-        var cards = Catalogue.Cards(c, who.AgentId, AgentReads.Sql(c, who.ThreadId, who.AgentId), topic: topic, query: query, limit: 10, vector: vector);
+        var cards = Catalogue.Cards(c, who.AgentId, FilingTools.Visibility(c, who), topic: topic, query: query, limit: 10, vector: vector);      // in a filing round, its audience only
         var what = string.IsNullOrEmpty(topic) ? $"\"{query}\"" : query.Length == 0 ? $"the topic {topic}" : $"\"{query}\" under {topic}";
         if (cards.Count == 0) return ($"No cards for {what} in what {who.Handle} may see.", false, new { query, topic, found = 0 });
         var sb = new StringBuilder();

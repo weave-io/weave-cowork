@@ -8,7 +8,8 @@ namespace CoWork.Server;
 /// <c>library-{project}</c> and Conversation's removals, in the commit that removes something. <c>library_cards</c>: a card's source thread and
 /// channel, its topics, and when a source went away, why (<c>due</c>): that is Withdraw on removal's to-do, and the catalogue's reads leave such a
 /// card out from that commit on, before the async catalogue has caught up. <c>library_facts</c> and <c>library_fact_posts</c>: the facts still on
-/// a card, when someone last touched each, whether it is flagged, and the posts each cites. Correct card and Flag fact decide from it.
+/// a card, when someone last touched each, whether it is flagged, what replaced it, and the posts each cites. Correct card, Flag fact and the
+/// librarian's File card and Confirm card decide from it.
 /// A redaction also rewrites the words of every fact that cited the redacted post, in the events that hold them (<c>FactRecorded</c>,
 /// <c>CardCorrected</c>), as Conversation rewrites the post's own: the catalogue never keeps a copy of what a source no longer says.
 /// </summary>
@@ -21,6 +22,7 @@ public sealed class CardSources : IInlineProjection
         switch (e.Type)
         {
             case "CardDrafted":
+            case "CardFiled":           // the librarian's (slices 4 and 5): a thread, a document's named version or an artifact's version, in a thread
             {
                 var source = e.Data.GetProperty("source");
                 var topics = e.Data.GetProperty("topics").EnumerateArray().Select(t => Cards.TopicName(t.GetString() ?? "")).Where(t => t.Length > 0).ToList();
@@ -57,6 +59,30 @@ public sealed class CardSources : IInlineProjection
                         new { card, topics = JsonSerializer.Serialize((JsonSerializer.Deserialize<List<string>>(json) ?? []).Where(t => !removed.Contains(Cards.TopicKey(t)))) });
                 break;
             }
+            // the topics the librarian put a draft under when it confirmed it, and topics renamed or merged (slices 4 and 5)
+            case "CardConfirmed":
+                x.Execute("UPDATE library_cards SET topics=@topics WHERE card_id=@card",
+                    new { card = e.Str("cardId"), topics = JsonSerializer.Serialize(e.Data.GetProperty("topics").EnumerateArray().Select(t => Cards.TopicName(t.GetString() ?? "")).Where(t => t.Length > 0)) });
+                break;
+            case "TopicRenamed":
+            case "TopicsMerged":
+            {
+                var into = Cards.TopicName((e.Type == "TopicRenamed" ? e.Str("to") : e.Str("into")) ?? "");
+                var from = (e.Type == "TopicRenamed" ? [e.Str("topic") ?? ""] : e.Data.GetProperty("topics").EnumerateArray().Select(t => t.GetString() ?? "").ToList())
+                    .Select(Cards.TopicKey).Append(Cards.TopicKey(into)).ToHashSet();
+                foreach (var (card, json) in x.Query<(string, string)>("SELECT card_id, topics FROM library_cards WHERE project_id=@p", new { p = e.Long("projectId") }).ToList())
+                {
+                    var topics = JsonSerializer.Deserialize<List<string>>(json) ?? [];
+                    if (!topics.Any(t => from.Contains(Cards.TopicKey(t)))) continue;
+                    var moved = topics.Select(t => from.Contains(Cards.TopicKey(t)) ? into : t).DistinctBy(Cards.TopicKey).ToList();
+                    x.Execute("UPDATE library_cards SET topics=@topics WHERE card_id=@card", new { card, topics = JsonSerializer.Serialize(moved) });
+                }
+                break;
+            }
+            // a later fact replaced it (slices 4 and 5): it was looked at, and what replaced it is what Library's commands link from now
+            case "FactReplaced":
+                x.Execute("UPDATE library_facts SET replaced_by=@by, flagged=0 WHERE fact_id=@old", new { by = e.Str("factId"), old = e.Str("replaces") });
+                break;
             case "CardWithdrawn":
                 x.Execute("UPDATE library_cards SET withdrawn=1, due=NULL, due_post=NULL, due_position=NULL WHERE card_id=@card", new { card = e.Str("cardId") });
                 break;
