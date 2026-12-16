@@ -1,6 +1,8 @@
 // A code document's parts, kept out of the component so they're testable: its shared text's name, the language a file's name or its declared
-// language picks, and what a caret is doing in words ("in split.ts, line 14").
+// language picks, what a caret is doing in words ("in split.ts, line 14"), and the caret back in view after a refused change is taken back.
 import type { Extension } from '@codemirror/state'
+import { ViewPlugin } from '@codemirror/view'
+import type { SharedDocument } from '@/documents'
 import { javascript } from '@codemirror/lang-javascript'
 import { python } from '@codemirror/lang-python'
 import { json } from '@codemirror/lang-json'
@@ -34,3 +36,8 @@ export function languageOf(language: string | null): Extension[] {
 /** What someone on a line is doing, in words for a face's tooltip and the follow bar. */
 export const lineLabel = (title: string, line: number, typing: boolean, agent = false) =>
   `${typing ? (agent ? 'writing in' : 'typing in') : 'in'} ${title}, line ${line}`
+
+/** When the document takes a refused change of this person's back out (a paste too big for one edit), the editor brings its caret back into
+ *  view, as an undo does: y-codemirror applies the take-back like anyone else's change, which leaves the view where the change ended. */
+export const caretBackInView = (shared: Pick<SharedDocument, 'onTakenBack'>): Extension =>
+  ViewPlugin.define(view => ({ destroy: shared.onTakenBack(() => view.dispatch({ scrollIntoView: true })) }))

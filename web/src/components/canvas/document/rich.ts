@@ -1,16 +1,17 @@
 // The rich text editor's parts, kept out of the component so they're testable: the schema (prosemirror-markdown's, so a document reads and
-// writes Markdown and the server's Markdown and Yjs conversions use the same node names), its keys and Markdown shortcuts, and what a caret is
-// doing in words ("in “Who pays what”").
+// writes Markdown and the server's Markdown and Yjs conversions use the same node names), its keys and Markdown shortcuts, what a caret is
+// doing in words ("in “Who pays what”"), and the caret back in view after a refused change is taken back.
 import { schema, toMarkdown, fromMarkdown } from './markdown'
 import type { Node } from 'prosemirror-model'
 import { keymap } from 'prosemirror-keymap'
 import { baseKeymap, chainCommands, exitCode, setBlockType, toggleMark } from 'prosemirror-commands'
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirror-schema-list'
 import { inputRules, textblockTypeInputRule, wrappingInputRule } from 'prosemirror-inputrules'
-import { TextSelection, type Command, type Plugin } from 'prosemirror-state'
+import { TextSelection, Plugin as PMPlugin, type Command, type Plugin } from 'prosemirror-state'
 import { addColumnAfter, addRowAfter, deleteColumn, deleteRow, deleteTable, goToNextCell, isInTable, tableEditing } from 'prosemirror-tables'
 import { redo, undo } from 'y-prosemirror'
 import { history, redo as draftRedo, undo as draftUndo } from 'prosemirror-history'
+import type { SharedDocument } from '@/documents'
 
 export { schema, toMarkdown, fromMarkdown }
 export const FRAGMENT = 'prosemirror'
@@ -112,3 +113,9 @@ export function doingAt(doc: Node, pos: number, typing: boolean, agent = false, 
   const verb = typing ? (agent ? 'writing in' : 'typing in') : 'in'
   return h ? `${verb} “${h}”` : title ? `${verb} ${title}` : typing ? (agent ? 'writing' : 'typing') : 'reading'
 }
+
+/** When the document takes a refused change of this person's back out (a paste too big for one edit), the editor brings its caret back into
+ *  view, as an undo does. y-prosemirror does it only while the editor has focus; this does it whether or not the person has moved on. */
+export const caretBackInView = (shared: Pick<SharedDocument, 'onTakenBack'>): Plugin => new PMPlugin({
+  view: view => ({ destroy: shared.onTakenBack(() => { if (!view.isDestroyed) view.dispatch(view.state.tr.scrollIntoView()) }) }),
+})

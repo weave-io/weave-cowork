@@ -17,7 +17,7 @@ import { memberById, store } from '@/store'
 import { avatarColor } from '@/avatarColors'
 import { CANVAS_PRESENCE } from '../bridge'
 import { light, localAwareness, mirrorCarets, ownCaret, type CaretUser } from './awareness'
-import { commands, doingAt, editorPlugins, FRAGMENT, inTable, schema } from './rich'
+import { caretBackInView, commands, doingAt, editorPlugins, FRAGMENT, inTable, schema } from './rich'
 import { changeBetween } from './markdown'
 import { richRuns } from './authors'
 import { placesIn } from './suggestions'
@@ -139,7 +139,7 @@ const suggesting = ref(false), changed = ref(false), sending = ref(false), sugge
 function plugins() {
   return suggesting.value ? [suggested, ...editorPlugins(true)] : [
     ySyncPlugin(type), yCursorPlugin(awareness, { cursorBuilder: caretFlag, selectionBuilder: (u: CaretUser) => ({ style: `background-color: ${u.colorLight}`, class: 'doc-selection' }) }),
-    yUndoPlugin(), authors, suggested, ...editorPlugins(),
+    yUndoPlugin(), caretBackInView(props.shared), authors, suggested, ...editorPlugins(),
   ]
 }
 

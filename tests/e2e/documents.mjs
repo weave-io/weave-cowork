@@ -323,9 +323,13 @@ try {
     if (!/^One edit is at most 256 KB; that one is \d+ KB\.$/.test(error)) throw new Error(`FAILED: the document says "${error}" under a paste too big for one edit`)
     await p.waitForSelector(`${code}:has-text("a pasted log line")`, { state: 'detached', timeout: 20000 }).catch(() => { throw new Error(`FAILED: the refused paste is still in ${who}'s split.ts`) })
     await pause(p, 400)
-    // the view stays where the paste ended (the end of split.ts) while the caret goes back: back up to split.ts's first lines, as a person scrolls
-    await p.locator(`${canvas} [data-doc-scroller]`).evaluate(el => { el.scrollTop = 0 })
-    await pause(p, 200)
+    // the view goes back with the caret, as an undo does: the line it's on (where they pasted, near the top) is on screen, with nobody scrolling
+    const caretShown = await p.evaluate(() => {
+      const box = document.querySelector('[data-testid=canvas] [data-doc-scroller]')?.getBoundingClientRect()
+      const line = document.querySelector('[data-testid=canvas] .cm-activeLine')?.getBoundingClientRect()
+      return !!box && !!line && line.top >= box.top && line.bottom <= box.bottom
+    })
+    if (!caretShown) throw new Error(`FAILED: once the paste was taken back, ${who}'s view stays where it ended, not where the caret went back to`)
     const under = await p.evaluate(() => {
       const g = document.querySelector('[data-testid=canvas] .cm-gutters')?.getBoundingClientRect(), c = document.querySelector('[data-testid=canvas] .cm-content')?.getBoundingClientRect()
       return g && c ? Math.round(g.right - c.left) : 0
