@@ -6,7 +6,7 @@
 the project's, a private channel's, the company's), and every harness session starts with the layers that apply to it.
 
 Prototype and proposals: [`mockups/cowork/memory.html`](../../mockups/cowork/memory.html) (three proposals, then
-proposal B clicked through in 12 steps with Play; switch between Alex, Rosa and Sam; the knobs; the decisions).
+privacy, proposal B clicked through in 13 steps with Play; switch between Alex, Rosa and Sam; the knobs; the decisions).
 
 ## Why
 
@@ -22,6 +22,31 @@ What's there today, from the code:
   `XDG_STATE_HOME` under the agent folder's `projects/<id>/harness`), so a harness's own memory, if it has one, already
   stays in its project, invisible to people.
 - Skills reach sandboxes as files (`HarnessSkills.Install`) and through CoWork's MCP server (`cowork_design_guide`).
+
+## Privacy: the cornerstone
+
+The user, 16 Dec 2026: strict controls, so that nobody can see another person's memories, private conversations or
+direct messages. These are rules the server enforces, not knobs and not instructions an agent is trusted to follow.
+Rule 3 matters most: **anyone who can talk to an agent can ask it what it was told**, so a memory may only be loaded
+where everyone who can talk to that harness session could see it anyway.
+
+1. **Your memory is yours.** Only you see, edit or export it. Admins can't read it, count it or export it; no tool reads
+   another person's memory. Deleted when you leave.
+2. **Shown only to people who could see its source**, on every page and in every list.
+3. **Loaded only where everyone who can talk to the agent may see it.** Your memories go into a harness session only when
+   you're the only person in it, unless you mark one "fine in shared threads" (off by default) and you gave the work.
+4. **Direct messages stay direct.** A lesson from your direct message with an agent goes to your own memory; from a group
+   message, to that group's. Never to a project or Lumen Labs; an agent never learns from a conversation it isn't in.
+5. **Agents carry nothing between projects.** A lesson is saved where it was learned; an agent's own memory holds only
+   what whoever answers for it told it.
+6. **Nothing silent.** Every save to your memory shows to you, with Undo; others don't see that it happened. You can see
+   every thread your memories were used in.
+7. **Forget means gone.** The text is deleted, including from the event store: the event keeps that something was
+   forgotten, never what (the text lives outside the stream, or is encrypted per person and the key dropped).
+8. **No secrets.** A save that looks like a key, token or password is refused.
+
+What's left: in a shared thread, an agent's replies can follow a preference you marked "fine in shared threads"; that's
+why the mark is per memory and off by default.
 
 ## What Fleet does (from its code, 16 Dec 2026)
 
@@ -40,19 +65,21 @@ What's there today, from the code:
    thread, with how fixer knows it, Undo, Edit and Move.
 2. Rosa tells reviewer "from now on: three findings at most". It goes to Rosa's own memory, shown only to her, with a
    choice to move it to the project or (with an admin) to Lumen Labs.
-3. Next morning Sam gives fixer new work. It starts with 10 memories (Lumen Labs, Checkout app, its own, Sam's); anyone
-   in the thread can open "What fixer started with". Rosa's aren't used: Sam gave the work.
-4. When Rosa gives reviewer work, her memories come along, and only she sees them in that list.
+3. Next morning Sam gives fixer new work. It starts with 10 memories (Lumen Labs, Checkout app, its own, one of Sam's
+   he marked fine in shared threads); anyone in the thread can open "What fixer started with", but only Sam sees his.
+4. When Rosa gives reviewer work in a shared thread, only the memory she marked "fine in shared threads" comes along.
 5. In the private #payments-incident, what fixer learns is kept for that channel only.
-6. "Remember we chose Tallyrate" is a decision: fixer offers Record as decision (the library) and remembers only a
+6. In her direct message with fixer, Rosa says she's dyslexic. It goes to her own memory, never a project, and is used
+   only where she's alone with an agent.
+7. "Remember we chose Tallyrate" is a decision: fixer offers Record as decision (the library) and remembers only a
    pointer to it.
-7. A thread off the record saves nothing new.
-8. Checkout app's memory page: told and learned, days of use left, learned again and kept longer, a pointer into the
+8. A thread off the record saves nothing new.
+9. Checkout app's memory page: told and learned, days of use left, learned again and kept longer, a pointer into the
    library.
-9. Payments API asks for a lead's OK; researcher's memory waits for Rosa.
-10. Sam's own memory and switches.
-11. A lesson learned in two projects; Alex makes it Lumen Labs'.
-12. The knobs, where each lives.
+10. Payments API asks for a lead's OK; researcher's memory waits for Rosa.
+11. Sam's own memory: where each was used, the shared-threads switch, export, forget everything.
+12. A lesson learned in two projects; Alex makes it Lumen Labs'.
+13. The knobs, where each lives.
 
 ## The proposals
 
@@ -105,14 +132,13 @@ As an event model:
 | Agents' memories | lead | straight away with Undo · as suggestions a lead keeps · not saved |
 | Who may edit or forget | lead | anyone in the project, leads see every change · leads only |
 | Starts with | admin (team agent) or owner (personal agent) | each layer on or off: all on |
-| May save | admin or owner | yes · only its own · no |
+| May save what it learns | admin or owner | yes · no (where it saves is always where it learned it) |
 | What agents learn about me | the person | ask me first · keep with Undo · never |
-| My memory is used | the person | when I gave the work · in any thread I'm in |
+| Fine in shared threads | the person, per memory | off · on (only in threads they start) |
 | Off the record | whoever started the thread, or a lead | off · on |
 
-Always true, not knobs: a memory is used only where its source could be seen; every save shows where it happened with
-Undo; anyone in a thread can see what each agent started with; your own memory is yours (admins can't read it) and is
-deleted when you leave; saves that look like secrets are refused; 400 characters each, capped per layer.
+Always true, not knobs: everything under Privacy; anyone in a thread can see what each agent started with, except other
+people's own memories (not even how many); 400 characters each, capped per layer.
 
 ## New words
 
@@ -130,10 +156,12 @@ None of these is settled until the user agrees.
    (`cowork_recall`; keeps rule 3, but agents forget to look); titles loaded, text through a tool.
 3. **Where an agent's lesson goes by default.** **The project's memory (recommended)**; the agent's own; the agent picks
    each time (Fleet's way).
-4. **Personal memory in shared threads.** **Used when that person gave the work (recommended)**; for everyone in the
-   thread; only in direct messages.
-5. **Lessons from private channels and direct messages.** **Kept for that channel only (recommended)**; not saved; saved
-   to the project with a person's OK.
+4. **Personal memory in shared threads (privacy).** **Only memories the person marks "fine in shared threads", only in
+   threads they start (recommended)**; never (strictest: "three findings at most" never reaches a team review); all of
+   them when they gave the work (weaker: anyone in the thread could ask the agent).
+5. **Lessons from private channels and direct messages (privacy).** **Kept where they were learned: the channel's, your
+   own, the group message's (recommended)**; not saved at all; saved to the project with a person's OK (the person could
+   be pressed into it).
 6. **Save straight away or suggest.** **Straight away with Undo, with a project knob for suggestions (recommended)**;
    always suggestions (Devin's way); always straight away (Fleet's way).
 7. **How long a learned memory lasts.** **Fleet's: 7 days of use, doubling, up to 56 (recommended)**; Copilot's 28 days;
@@ -141,14 +169,18 @@ None of these is settled until the user agrees.
 8. **The harnesses' own memory** (Claude Code's auto memory, files an agent writes in its agent folder). **Turn it off in
    sandboxes and tell personal agents' owners (recommended)**; leave it (a second, invisible memory per agent and
    project); read it in once, then turn it off.
-9. **Words.** **"memory", told and learned, off the record (recommended)**; "note" as in Fleet (and rename the canvas's
+9. **Compliance and personal memory (privacy).** **Left out of admin exports and audits; only the person exports theirs;
+   leaving deletes them (recommended)**; included in a legal-hold export readable only by a named compliance role (the
+   enterprise admin idea), never by admins in the app; kept 30 days after someone leaves.
+10. **Words.** **"memory", told and learned, off the record (recommended)**; "note" as in Fleet (and rename the canvas's
    notes); "lesson" and "preference".
 
 ## What it would take (B)
 
 1. **Project and agent memory** (Agents, Runners): told and learned, loaded at the start, saved with Undo, the memory
    page. *"fixer learns the migration trap in one thread and walks around it in the next."*
-2. **Your own memory** (Agents, Identity): "from now on" saved to you, used when you give the work, ask-me-first.
+2. **Your own memory and direct messages** (Agents, Identity, Conversation): "from now on" saved to you, loaded only
+   where you're alone with the agent or marked shared, ask-me-first, forget that deletes.
    *"reviewer keeps Rosa's three-findings rule; Sam's reviews are unchanged."*
 3. **Private channels and off the record** (Agents, Conversation). *"What fixer learns in #payments-incident never
    reaches #checkout-app."*
@@ -173,3 +205,5 @@ None of these is settled until the user agrees.
 ## History
 
 - 2026-12-16 · prototype · three proposals and a clickable prototype of B, from the user's question.
+- 2026-12-16 · prototype · privacy made the cornerstone (the user): rules enforced by the server, the "anyone who can
+  talk to the agent can ask it" rule, direct messages, agents' own memory told only, compliance as a decision.

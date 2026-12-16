@@ -281,6 +281,11 @@ table.t tr.grp td { color: var(--text); font-weight: 600; background: var(--pane
 .uq li.r::marker { color: var(--accent-text); font-weight: 600; }
 .uq .rb { font-size: 11px; font-weight: 600; color: var(--accent-text); background: var(--accent-dim); border-radius: 99px; padding: 0 7px; margin-left: 4px; }
 
+.priv { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 10px; }
+.pr { display: flex; gap: 10px; border: 1px solid var(--border); border-left: 3px solid var(--s-person); border-radius: 10px; background: var(--panel-bg); padding: 10px 12px; font-size: 13.5px; color: var(--faint); }
+.pr b { color: var(--text); font-weight: 600; }
+.pr .n { flex: none; width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--s-person) 16%, transparent); color: var(--s-person); font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+
 /* phone */
 @media (max-width: 1100px) { .props { grid-template-columns: 1fr; } .verdict { grid-template-columns: 1fr; } }
 @media (max-width: 760px) {
@@ -354,24 +359,39 @@ table.t tr.grp td { color: var(--text); font-weight: 600; background: var(--pane
 
 <div class="wrap">
   <nav class="toc" aria-label="On this page">
-    <a href="#answer">The short answer</a><a href="#proposals">Three proposals</a><a href="#prototype">Prototype (B)</a><a href="#knobs">Toggles and knobs</a><a href="#library">Memory and the library</a><a href="#model">How it fits</a><a href="#unknowns">Your decisions</a><a href="#sources">Fleet and others</a>
+    <a href="#answer">The short answer</a><a href="#privacy">Privacy</a><a href="#proposals">Three proposals</a><a href="#prototype">Prototype (B)</a><a href="#knobs">Toggles and knobs</a><a href="#library">Memory and the library</a><a href="#model">How it fits</a><a href="#unknowns">Your decisions</a><a href="#sources">Fleet and others</a>
   </nav>
 
   <section class="verdict" id="answer">
     <div>
       <h2>Yes, worth building, and both personal and shared</h2>
       <p>Fleet's memory works because it's <b>small, written as agents work, and loaded at the start</b>: tens of short lessons, each with a lifetime, that change how the next session behaves. CoWork needs the same, but CoWork has many people, so <b>who a memory belongs to decides who it's used for and who may see it</b>.</p>
-      <p>The recommendation is proposal <b>B: layered memory</b>. How a person likes to work is theirs; how the work is done is the project's; conventions are Lumen Labs'. Every memory says where it came from, and <b>it's only used where that could be seen</b>, the same rule the library uses.</p>
+      <p>The recommendation is proposal <b>B: layered memory</b>. How a person likes to work is theirs; how the work is done is the project's; conventions are Lumen Labs'. Every memory says where it came from, and <b>it's only shown and used where that could be seen</b>, the same rule the library uses.</p>
+      <p><b>Privacy is the cornerstone:</b> your memory, your private channels and your direct messages are never seen by anyone else, admins included, and never loaded into an agent that someone else can question.</p>
       <p>Memory and the library are different tools: <b>memory is how to work</b> (pushed, small, expires when unused); <b>the library is what we know and decided</b> (pulled, large, kept). A memory can point into the library; it never copies it.</p>
     </div>
     <div class="layers" aria-label="The layers in proposal B">
       <div class="layer"><span class="dot sc-org"></span><span><b>Lumen Labs</b><span class="d">Conventions for everyone: "never name customers in commits"</span></span><span class="w">admins</span></div>
       <div class="layer"><span class="dot sc-project"></span><span><b>Checkout app</b> (each project)<span class="d">How this project's work is done: traps, commands, rules</span></span><span class="w">agents · leads</span></div>
-      <div class="layer"><span class="dot sc-channel"></span><span><b>#payments-incident</b> (private channels)<span class="d">What was learnt where not everyone may look</span></span><span class="w">stays there</span></div>
-      <div class="layer"><span class="dot sc-agent"></span><span><b>fixer</b> (each agent)<span class="d">Its own craft and where it runs: Fleet's "machine" list</span></span><span class="w">who answers</span></div>
-      <div class="layer"><span class="dot sc-person"></span><span><b>Rosa</b> (each person)<span class="d">How she likes to be worked with. Only she sees it</span></span><span class="w">private</span></div>
+      <div class="layer"><span class="dot sc-channel"></span><span><b>#payments-incident</b> (private channels, group messages)<span class="d">What was learnt where not everyone may look</span></span><span class="w">stays there</span></div>
+      <div class="layer"><span class="dot sc-agent"></span><span><b>fixer</b> (each agent)<span class="d">What whoever answers for it told it; where it runs</span></span><span class="w">told only</span></div>
+      <div class="layer"><span class="dot sc-person"></span><span><b>Rosa</b> (each person, and her direct messages)<span class="d">How she likes to be worked with. Only she sees it</span></span><span class="w">only Rosa</span></div>
     </div>
   </section>
+
+  <h2 class="sec" id="privacy">Privacy: the cornerstone</h2>
+  <p class="sub">What's about a person stays theirs. These are rules the server enforces, not knobs and not instructions an agent is trusted to follow. The third is the one that matters most: <b>anyone who can talk to an agent can ask it what it was told</b>, so a memory may only be loaded where everyone who can talk to that harness session could see it anyway.</p>
+  <div class="priv">
+    <div class="pr"><span class="n">1</span><div><b>Your memory is yours.</b> Only you see, edit or export it. Admins can't read it, count it or export it, and no tool reads another person's memory. It's deleted when you leave.</div></div>
+    <div class="pr"><span class="n">2</span><div><b>Shown only to people who could see its source.</b> A memory from #payments-incident is shown only to that channel's members, on every page and in every list.</div></div>
+    <div class="pr"><span class="n">3</span><div><b>Loaded only where everyone who can talk to the agent may see it.</b> Your memories go into a harness session only when you're the only person in it, unless you mark one "fine in shared threads" (off by default) and you gave the work.</div></div>
+    <div class="pr"><span class="n">4</span><div><b>Direct messages stay direct.</b> A lesson from your direct message with an agent goes to your own memory; from a group message, to that group's. Never to a project or Lumen Labs, and an agent never learns from a conversation it isn't in.</div></div>
+    <div class="pr"><span class="n">5</span><div><b>Agents carry nothing between projects.</b> A lesson is saved where it was learned. An agent's own memory holds only what whoever answers for it told it, so nothing from one project reaches another.</div></div>
+    <div class="pr"><span class="n">6</span><div><b>Nothing silent.</b> Every save to your memory shows to you, with Undo. Others don't see that it happened. You can see every thread your memories were used in.</div></div>
+    <div class="pr"><span class="n">7</span><div><b>Forget means gone.</b> The text is deleted, not hidden, including from the event store: the event keeps that something was forgotten, never what.</div></div>
+    <div class="pr"><span class="n">8</span><div><b>No secrets.</b> A save that looks like a key, token or password is refused, whoever asks.</div></div>
+  </div>
+  <p class="sub" style="margin-top:10px">What's left: in a shared thread, an agent's replies can follow a preference you marked "fine in shared threads"; that's why the mark is per memory and off by default. Decisions 4, 5 and 9 below are the privacy ones.</p>
 
   <h2 class="sec" id="proposals">Three proposals</h2>
   <p class="sub">The same question each time: whose memory is it, who writes it, and when does an agent get it. All three keep Fleet's mechanics (short memories, saved as agents work, Undo on every save, learned ones expire after days of use unless learned again).</p>
@@ -388,7 +408,7 @@ table.t tr.grp td { color: var(--text); font-weight: 600; background: var(--pane
       <dl>
         <dt>Good</dt><dd>Smallest build (about one slice): no new sharing rules, who answers for the agent curates it.</dd>
         <dt>Costs</dt><dd><b>Every agent learns the same trap separately</b>; reviewer doesn't know what fixer found. Rosa's "from now on" lives in one agent and is visible to whoever else answers for it.</dd>
-        <dt>Leaks</dt><dd>A lesson from a private channel is used in every thread of that agent and project.</dd>
+        <dt>Privacy</dt><dd><b>Leaks</b>: a lesson from a private channel or a direct message is loaded in every thread of that agent and project, where anyone can ask the agent about it.</dd>
       </dl>
     </div>
     <div class="prop rec">
@@ -399,13 +419,13 @@ table.t tr.grp td { color: var(--text); font-weight: 600; background: var(--pane
         <div class="ly sc-org"><span class="scope sc-org">Lumen Labs</span><span class="w">admins</span></div>
         <div class="ly sc-project"><span class="scope sc-project">Checkout app</span><span class="w">agents, leads</span></div>
         <div class="ly sc-channel"><span class="scope sc-channel">#payments-incident</span><span class="w">that channel</span></div>
-        <div class="ly sc-agent"><span class="scope sc-agent">fixer</span><span class="w">its own craft</span></div>
+        <div class="ly sc-agent"><span class="scope sc-agent">fixer</span><span class="w">told only</span></div>
         <div class="ly sc-person"><span class="scope sc-person">Sam, who gave the work</span><span class="w">private</span></div>
       </div>
       <dl>
         <dt>Good</dt><dd>One lesson helps every agent in the project; your preferences follow you to any agent; leads own their project's memory as they own the project.</dd>
         <dt>Costs</dt><dd>About four slices. One rule to get right everywhere: <b>a memory is used only where its source could be seen</b>.</dd>
-        <dt>Leaks</dt><dd>None by design: private channels keep their own; your memory is used only when you gave the work.</dd>
+        <dt>Privacy</dt><dd>Enforced by the server: private channels and direct messages keep their own; your memory is loaded only where nobody else can question the agent, unless you mark one memory otherwise.</dd>
       </dl>
     </div>
     <div class="prop">
@@ -419,13 +439,13 @@ table.t tr.grp td { color: var(--text); font-weight: 600; background: var(--pane
       <dl>
         <dt>Good</dt><dd>One place, one permission model, one search; lessons get sources and versions for free.</dd>
         <dt>Costs</dt><dd>Waits for the library. <b>Every lesson goes through the librarian</b> (tokens, seconds) instead of a one-line save; library entries don't expire, so stale traps pile up; personal preferences don't fit a shared library.</dd>
-        <dt>Leaks</dt><dd>As safe as the library's "every source" rule.</dd>
+        <dt>Privacy</dt><dd>As safe as the library's "every source" rule for what's shown; loading "always" entries needs rule 3 on top.</dd>
       </dl>
     </div>
   </div>
 
   <h2 class="sec" id="prototype">Proposal B, clicked through</h2>
-  <p class="lede">Invented data from Lumen Labs. <b>Play</b> walks through twelve steps: fixer learns a trap, Rosa says "from now on", a new thread that starts knowing both, a private channel, a decision that belongs in the library, a thread off the record, then the memory pages and the knobs. Click anything in between, and switch who's signed in at the top.</p>
+  <p class="lede">Invented data from Lumen Labs. <b>Play</b> walks through thirteen steps: fixer learns a trap, Rosa says "from now on", a new thread that starts knowing both, a private channel, a direct message, a decision that belongs in the library, a thread off the record, then the memory pages and the knobs. Click anything in between, and switch who's signed in at the top.</p>
   <p class="caption" id="cap"><span class="k" id="capk">Step 1</span><span id="capt"></span></p>
   <div class="app" id="app"></div>
 
@@ -436,7 +456,7 @@ table.t tr.grp td { color: var(--text); font-weight: 600; background: var(--pane
     <tbody>
       <tr class="grp"><td colspan="4">The server (Lumen Labs)</td></tr>
       <tr><td>Memory</td><td>admin</td><td><span class="def">On</span> · Paused (kept, not used or saved) · Off and forget everything</td><td>Some companies won't want agents learning at all; pausing keeps what's there for an investigation.</td></tr>
-      <tr><td>Layers in use</td><td>admin</td><td>Lumen Labs · projects · private channels · agents · people: <span class="def">all on</span></td><td>A company may turn off personal memory (works councils, policy) and keep the rest.</td></tr>
+      <tr><td>Layers in use</td><td>admin</td><td>Lumen Labs · projects · private channels · agents · people: <span class="def">all on</span></td><td>A company may turn off personal memory (works councils, policy) and keep the rest. Off forgets that layer; admins can never read it instead.</td></tr>
       <tr><td>Budget per harness session</td><td>admin</td><td>1,000 · <span class="def">2,000</span> · 4,000 tokens</td><td>What memory costs on every thread. Over budget: told before learned, most used first; the rest listed by title so the agent can read them with a tool.</td></tr>
       <tr><td>How long a learned memory lasts</td><td>admin</td><td><span class="def">7 days of use, doubling each time it's learned again, up to 56</span> (Fleet) · 28 days (Copilot) · until forgotten</td><td>Traps get fixed; a memory nobody needs should go by itself. Told memories never expire.</td></tr>
       <tr class="grp"><td colspan="4">A project (Checkout app)</td></tr>
@@ -444,10 +464,10 @@ table.t tr.grp td { color: var(--text); font-weight: 600; background: var(--pane
       <tr><td>Who may edit or forget</td><td>lead</td><td><span class="def">Anyone in the project; leads see every change</span> · Leads only</td><td>The people who hit the trap are the ones who know when it's gone.</td></tr>
       <tr class="grp"><td colspan="4">An agent (fixer)</td></tr>
       <tr><td>Starts with</td><td>admin (team agent) · owner (personal agent)</td><td>Each layer on or off: <span class="def">all on</span></td><td>The librarian or a reviewer may want no personal preferences; an outside-facing agent may want no project traps.</td></tr>
-      <tr><td>May save</td><td>admin · owner</td><td><span class="def">Yes</span> · Only its own memory · No</td><td>An agent that answers strangers (enquiries) shouldn't write the project's memory.</td></tr>
+      <tr><td>May save what it learns</td><td>admin · owner</td><td><span class="def">Yes</span> · No</td><td>An agent that answers strangers (enquiries) shouldn't write anything. Where it saves isn't a choice: where it learned it.</td></tr>
       <tr class="grp"><td colspan="4">A person (each of us)</td></tr>
       <tr><td>What agents learn about me</td><td>the person</td><td>Kept, with Undo · <span class="def">Ask me first</span> · Never</td><td>"From now on…" is told and always kept; a guess like "Rosa likes short replies" should be your choice.</td></tr>
-      <tr><td>My memory is used</td><td>the person</td><td><span class="def">When I gave the work</span> · In any thread I'm in</td><td>In a shared thread, Rosa's preferences shouldn't steer the work Sam gave.</td></tr>
+      <tr><td>Fine in shared threads</td><td>the person, per memory</td><td><span class="def">Off</span> · On (only in threads I start)</td><td>Anyone in a shared thread can ask the agent what it was told, so each memory you allow there is your call.</td></tr>
       <tr class="grp"><td colspan="4">A thread</td></tr>
       <tr><td>Off the record</td><td>whoever started it, or a lead</td><td>On · <span class="def">Off</span></td><td>For a sensitive or throwaway thread: nothing new is saved, and it says so at the top.</td></tr>
     </tbody>
@@ -456,8 +476,8 @@ table.t tr.grp td { color: var(--text); font-weight: 600; background: var(--pane
     <div class="note"><h3>Not knobs: always true</h3><ul>
       <li>A memory is used only where its source could be seen (a private channel keeps its own).</li>
       <li>Every save shows where it happened, with Undo, Edit and Move; nothing is saved silently.</li>
-      <li>Anyone in a thread can see what each agent started with ("Started with 10 memories").</li>
-      <li>Your own memory is yours: nobody else sees it, admins included, and it's deleted when you leave.</li>
+      <li>Anyone in a thread can see what each agent started with, except other people's own memories: those, even how many, only their owner sees.</li>
+      <li>Everything under <a href="#privacy">Privacy</a>: your memory is yours, direct messages stay direct, nothing is loaded where someone who may not see it can question the agent.</li>
       <li>No secrets: a save that looks like a key or token is refused (Fleet only asks in its rules).</li>
       <li>Short: 400 characters each, capped per layer (Fleet: 40 per repository, 15 per machine).</li>
     </ul></div>
@@ -551,29 +571,31 @@ const M = [
   { id: 'p5', sc: 'project', o: 'project', k: 'told', t: 'Refund rounding is decided: read the library\'s "How refunds are rounded" before changing src/refunds.', by: 'Sam Okafor', from: 'Refunds drift by a cent', when: '10 Dec', life: 'kept', lib: true },
   { id: 'q1', sc: 'project', o: 'payments', k: 'learned', t: 'The tax API sandbox resets every night at 02:00 UTC; don\'t rely on fixtures across days.', by: 'researcher', from: 'Compare tax APIs', when: 'yesterday', how: 'Fixtures made on 14 Dec were gone on 15 Dec.', sugg: true },
   { id: 'q2', sc: 'project', o: 'payments', k: 'learned', t: 'CI cancels a shard at 15 minutes; rerun the failed jobs before looking for a bug.', by: 'reviewer', from: 'Payouts PR is red', when: '13 Dec', how: '#77 green on rerun.', life: [5, 7] },
-  { id: 'a1', sc: 'agent', o: 'fixer', k: 'learned', t: 'In this sandbox template bun is in ~/.bun/bin: put it on PATH before bun install.', by: 'fixer', from: 'Refunds drift by a cent', when: '8 Dec', how: '"bun: not found" until PATH was set.', life: [6, 7] },
-  { id: 'a2', sc: 'agent', o: 'fixer', k: 'learned', t: 'A flaky test: run it alone 20 times before changing code.', by: 'fixer', from: 'Checkout e2e flakes', when: '4 Dec', how: 'Learned again on 12 Dec.', life: [20, 28], relearned: true },
-  { id: 'r1', sc: 'person', o: 'rosa', k: 'told', t: 'Reviews: three findings at most, most severe first.', by: 'Rosa Delgado', from: 'Review the refunds PR', when: 'today', life: 'kept' },
+  { id: 'a1', sc: 'agent', o: 'fixer', k: 'told', t: 'In your sandbox template bun is in ~/.bun/bin: put it on PATH before bun install.', by: 'Alex Morgan', from: 'fixer\'s settings', when: '8 Dec', life: 'kept' },
+  { id: 'a2', sc: 'agent', o: 'fixer', k: 'told', t: 'A flaky test: run it alone 20 times before changing code.', by: 'Alex Morgan', from: 'fixer\'s settings', when: '4 Dec', life: 'kept' },
+  { id: 'r1', sc: 'person', o: 'rosa', k: 'told', t: 'Reviews: three findings at most, most severe first.', by: 'Rosa Delgado', from: 'Review the refunds PR', when: 'today', life: 'kept', shared: true },
   { id: 'r2', sc: 'person', o: 'rosa', k: 'learned', t: 'Rosa reads on her phone: short replies, no wide tables.', by: 'reviewer', from: 'Payouts PR is red', when: '13 Dec', how: 'Asked twice for "the short version".', life: [4, 7], asked: true },
-  { id: 's1', sc: 'person', o: 'sam', k: 'told', t: 'Put the Linear issue (CHK-…) in every commit message.', by: 'Sam Okafor', from: 'Refunds drift by a cent', when: '9 Dec', life: 'kept' },
+  { id: 's1', sc: 'person', o: 'sam', k: 'told', t: 'Put the Linear issue (CHK-…) in every commit message.', by: 'Sam Okafor', from: 'Refunds drift by a cent', when: '9 Dec', life: 'kept', shared: true },
+  { id: 'r3', sc: 'person', o: 'rosa', k: 'told', t: 'Rosa is dyslexic: in what you write for her, short sentences and lists, no walls of text.', by: 'Rosa Delgado', from: 'direct message with fixer', when: 'today', life: 'kept' },
   { id: 'c1', sc: 'channel', o: 'channel', k: 'learned', t: 'Northwind\'s refunds are paused until 5 Jan; don\'t retry failed ones.', by: 'fixer', from: 'Refund retries for Northwind', when: 'today', how: 'Rosa said so in the thread; retries were cancelled.', life: [7, 7] },
 ];
 const mem = id => M.find(m => m.id === id);
 
 /* ================= state ================= */
-const S = { step: 0, who: 'sam', view: 'thread', thread: 'mig', peek: false, tab: 'project', theme: 'dark', undone: {}, pick: { r1: 'me', inc: 'channel' }, kept: {}, promoted: false, offrec: true, knobs: {}, navopen: false };
+const S = { step: 0, who: 'sam', view: 'thread', thread: 'mig', peek: false, tab: 'project', theme: 'dark', undone: {}, pick: { r1: 'me', r1use: 'shared', r3use: 'solo', inc: 'channel' }, kept: {}, promoted: false, offrec: true, knobs: {}, navopen: false };
 
 const STEPS = [
   { who: 'sam', view: 'thread', thread: 'mig', peek: false, flash: 'm-p1', cap: 'fixer hits a trap in Sam\'s thread and remembers it for <b>Checkout app</b>. Everyone in the thread sees what was saved and how fixer knows it, with Undo, Edit and Move.' },
-  { who: 'rosa', view: 'thread', thread: 'review', peek: false, flash: 'm-r1', cap: 'Rosa says "from now on". reviewer saves it to <b>Rosa\'s own memory</b>: the card is only shown to her, and she can move it to the project if it\'s a rule for everyone.' },
-  { who: 'sam', view: 'thread', thread: 'new', peek: true, flash: 'peek', cap: 'Next morning Sam gives fixer new work. fixer <b>starts with 10 memories</b>, and anyone in the thread can see which. Rosa\'s aren\'t used: Sam gave this work.' },
-  { who: 'rosa', view: 'thread', thread: 'review', peek: true, flash: 'peek', cap: 'When <b>Rosa</b> gives reviewer work, her own memories come along, and only she sees them in this list. Sam\'s, in the same project, don\'t.' },
+  { who: 'rosa', view: 'thread', thread: 'review', peek: false, flash: 'm-r1', cap: 'Rosa says "from now on". reviewer saves it to <b>Rosa\'s own memory</b>. Only she sees the card; nobody else sees that anything was saved. Reviews are no secret, so she marks it fine in shared threads she starts.' },
+  { who: 'sam', view: 'thread', thread: 'new', peek: true, flash: 'peek', cap: 'Next morning Sam gives fixer new work. fixer <b>starts with 10 memories</b>, and anyone in the thread can see which, except Sam\'s own, which only he sees. Nobody else\'s are loaded.' },
+  { who: 'rosa', view: 'thread', thread: 'review', peek: true, flash: 'peek', cap: 'When <b>Rosa</b> gives reviewer work in a shared thread, only the memory she marked "fine in shared threads" comes along: anyone here could ask reviewer what it was told.' },
   { who: 'rosa', view: 'thread', thread: 'incident', peek: false, flash: 'm-c1', cap: 'In a <b>private channel</b> fixer learns something sensitive. It\'s kept for <b>#payments-incident</b> only, because Checkout app\'s memory is used in channels not everyone here can see.' },
+  { who: 'rosa', view: 'thread', thread: 'dm', peek: true, flash: 'm-r3', cap: 'In her <b>direct message</b> with fixer, Rosa tells it something personal. It goes to her own memory, never to a project, and stays for threads only she is in. Here, with nobody else to ask, fixer starts with all of hers.' },
   { who: 'sam', view: 'thread', thread: 'tally', peek: false, flash: 'dc', cap: '"Remember we chose Tallyrate" is a <b>decision</b>, not a lesson. fixer offers to record it in the library, and saves only a pointer to it.' },
   { who: 'sam', view: 'thread', thread: 'offrec', peek: false, flash: 'offb', cap: 'A thread <b>off the record</b>: whoever started it turned memory off. Agents still start with what they know, but nothing new is saved.' },
   { who: 'rosa', view: 'memory', tab: 'project', flash: 'mlist', cap: 'Rosa opens <b>Checkout app\'s memory</b>: told memories stay, learned ones show the days of use they have left, one points into the library.' },
   { who: 'rosa', view: 'memory', tab: 'payments', flash: 'm-q1', cap: '<b>Payments API</b> asks for a lead\'s OK. researcher\'s memory waits for Rosa to keep it, edit it or drop it.' },
-  { who: 'sam', view: 'memory', tab: 'yours', flash: 'yourknobs', cap: 'Sam\'s <b>own memory</b>: only he sees it. His switches say what agents may learn about him and when it\'s used.' },
+  { who: 'sam', view: 'memory', tab: 'yours', flash: 'yourknobs', cap: 'Sam\'s <b>own memory</b>: only he sees it, with where each was used and a switch for whether it may go into shared threads. Admins can\'t read or count it.' },
   { who: 'alex', view: 'memory', tab: 'org', flash: 'promo', cap: 'The same lesson was learned in <b>two projects</b>. Alex, an admin, makes it Lumen Labs\' memory, so every project starts with it.' },
   { who: 'alex', view: 'settings', flash: null, cap: 'The <b>knobs</b>, where each lives: the server\'s for admins, a project\'s for its leads, an agent\'s for whoever answers for it, yours for you.' },
 ];
@@ -585,7 +607,7 @@ const avA = (a, sz = '') => `<span class="av agent ${sz}" style="background:${AG
 const scope = (sc, o) => `<span class="scope sc-${sc}">${SCN[o] || o}</span>`;
 function life(m) {
   if (m.sugg) return `<span class="pill waiting">waiting for a lead</span>`;
-  if (m.life === 'kept') return `<span class="life">kept until someone forgets it</span>`;
+  if (m.life === 'kept') return `<span class="life">kept until ${m.sc === 'person' ? 'you forget' : 'someone forgets'} it</span>`;
   const [left, of] = m.life; const n = Math.round(5 * left / of);
   const bars = [0, 1, 2, 3, 4].map(i => `<i class="${i < n ? (left <= 2 ? 'low' : 'on') : ''}"></i>`).join('');
   return `<span class="life"><span class="bar5" aria-hidden="true">${bars}</span>${left} of ${of} days of use left${m.relearned ? ' · learned again, kept longer' : ''}</span>`;
@@ -612,6 +634,7 @@ function side() {
     <div class="threads">${r('incident', 'Refund retries for Northwind', 'threads')}</div>`}
     <div class="group">${ic('folder', 'sm')} Payments API</div>
     <button class="row"><span class="ico">${ic('hash', 'sm')}</span><span class="name">payments</span></button>
+    ${S.who === 'rosa' ? `<div class="group">Direct messages</div>${r('dm', 'fixer', 'lock')}` : ''}
   </div><div class="me">${avP(S.who)}<div><div style="font-weight:500">${P[S.who].n}</div><div class="muted" style="font-size:12px">${P[S.who].role}</div></div></div></div>`;
 }
 
@@ -634,7 +657,8 @@ function mcard(id, opts = {}) {
       ${m.how ? `<div class="l2">How ${m.by} knows: ${m.how}</div>` : ''}
       ${opts.note ? `<div class="l2">${opts.note}</div>` : ''}
       ${pick}
-      <div class="acts">${undone ? `<button class="btn sm" data-undo="${id}">Bring it back</button>` : `<button class="btn sm" data-undo="${id}">Undo</button><button class="btn sm ghost">${ic('pencil', 'sm')} Edit</button>${opts.pick ? '' : `<button class="btn sm ghost">Move to…</button>`}`}</div>
+      ${opts.pick2 ? `<div class="acts"><span class="muted" style="font-size:12px">${opts.pick2.label}</span><span class="pick" data-pickfor="${opts.pick2.key}">${opts.pick2.opts.map(([v, l]) => `<button data-pick="${v}" aria-pressed="${S.pick[opts.pick2.key] === v}">${l}</button>`).join('')}</span></div>` : ''}
+      <div class="acts">${undone ? `<button class="btn sm" data-undo="${id}">Bring it back</button>` : `<button class="btn sm" data-undo="${id}">Undo</button><button class="btn sm ghost">${ic('pencil', 'sm')} Edit</button>${opts.pick || opts.pick2 ? '' : `<button class="btn sm ghost">Move to…</button>`}`}</div>
     </div></div>`;
 }
 const THREADS = {
@@ -646,12 +670,16 @@ const THREADS = {
     post('rosa', `<p><span class="mention">@reviewer</span> have a look at lumen/checkout #240. And from now on: three findings at most, most severe first. I read these on my phone.</p>`, '10:02') +
     post('reviewer', `<p>Noted for every review you give me. Reading #240 now.</p>`, '10:02', true) +
     (S.who === 'rosa'
-      ? mcard('r1', { saver: 'reviewer', only: true, where: scope('person', 'rosa') + ' (you)', note: 'Used whenever you give an agent work, in any project. Move it to the project if it\'s a rule for everyone\'s reviews.', pick: { key: 'r1', opts: [['me', 'Just me'], ['project', 'Checkout app'], ['org', 'Lumen Labs · an admin agrees']] } })
-      : `<div class="mcard sc-person only" style="opacity:.8"><span class="ic">${ic('brain')}</span><div class="bd"><div class="l0">reviewer remembered something for Rosa</div><div class="l2">Only Rosa sees what. It's used when she gives the work.</div></div></div>`) },
+      ? mcard('r1', { saver: 'reviewer', only: true, where: scope('person', 'rosa') + ' (you)', note: 'Nobody else sees this card or that anything was saved. Move it to the project if it\'s a rule for everyone\'s reviews.', pick: { key: 'r1', opts: [['me', 'Just me'], ['project', 'Checkout app'], ['org', 'Lumen Labs · an admin agrees']] }, pick2: { key: 'r1use', label: 'Used in', opts: [['solo', 'Threads only I\'m in'], ['shared', 'Also shared threads I start']] } })
+      : '') },
+  dm: { title: 'fixer', ch: '#direct message', dm: true, lock: true, agent: 'fixer', by: 'rosa', status: '', body: () =>
+    post('rosa', `<p>From now on: I'm dyslexic, so keep what you write for me to short sentences and lists. No walls of text.</p>`, '12:10') +
+    post('fixer', `<p>Got it.</p><ul style="margin:2px 0;padding-left:18px"><li>Short sentences.</li><li>Lists, not paragraphs.</li><li>Only in what I write for you.</li></ul>`, '12:10', true) +
+    mcard('r3', { saver: 'fixer', only: true, where: scope('person', 'rosa') + ' (you)', note: 'From a direct message, so it can only go to your own memory. Not to a project, not to Lumen Labs.', pick2: { key: 'r3use', label: 'Used in', opts: [['solo', 'Threads only I\'m in'], ['shared', 'Also shared threads I start']] } }) },
   new: { title: 'Add partial refunds to the API', ch: '#checkout-app', agent: 'fixer', by: 'sam', status: '<span class="pill working">working</span>', body: () =>
     post('sam', `<p><span class="mention">@fixer</span> let's add <code>POST /refunds/{id}/lines</code> for partial refunds. CHK-244.</p>`, 'Tomorrow 08:40') +
     post('fixer', `<p>On it. I'll add migration <b>056</b>: main's last is 055 (I checked after rebasing). Tests use 0.50 refunds, since Paylane's test mode refuses less, and I've read the library's <i>How refunds are rounded</i> first.</p>`, '08:41', true) +
-    `<div class="banner quiet" style="font-size:13px">${ic('brain')}<span class="grow">fixer started with <b>10 memories</b> from Lumen Labs, Checkout app, its own and Sam's.</span><button class="btn sm" data-peek="1">See them</button></div>` },
+    `<div class="banner quiet" style="font-size:13px">${ic('brain')}<span class="grow">${S.who === 'sam' ? 'fixer started with <b>10 memories</b>: Lumen Labs\', Checkout app\'s, its own and one of yours.' : 'fixer started with <b>9 memories</b> you may see: Lumen Labs\', Checkout app\'s and its own.'}</span><button class="btn sm" data-peek="1">See them</button></div>` },
   incident: { title: 'Refund retries for Northwind', ch: '#payments-incident', lock: true, agent: 'fixer', by: 'rosa', status: '<span class="pill done">done</span>', body: () =>
     post('rosa', `<p><span class="mention">@fixer</span> stop the retry job for Northwind's failed refunds. Their refunds are paused until 5 Jan, and that stays in this channel.</p>`, '11:30') +
     post('fixer', `<p>Stopped: 41 retries cancelled. I tried to remember this for Checkout app; CoWork kept it here instead.</p>`, '11:33', true) +
@@ -669,36 +697,43 @@ const THREADS = {
 
 function peekPanel() {
   const th = THREADS[S.thread];
-  const giver = th.by;
-  const ids = ['o1', 'o2', 'p1', 'p2', 'p3', 'p4', 'p5'].concat(th.agent === 'fixer' ? ['a1', 'a2'] : []).concat(giver === 'sam' ? ['s1'] : ['r1', 'r2']);
-  const groups = [['org', 'org', 'Lumen Labs'], ['project', 'project', 'Checkout app'], ['agent', th.agent, th.agent + '\'s own'], ['person', giver, P[giver].n.split(' ')[0] + '\'s own, who gave the work']];
-  const shown = ids.filter(id => mem(id) && !S.undone[id]);
-  const tokens = shown.length * 70 + 40;
+  const giver = th.by, gname = P[giver].n.split(' ')[0];
+  const solo = !!th.dm;                       // only the giver can talk to the agent here
+  const isShared = id => id === 'r1' ? S.pick.r1use === 'shared' : id === 'r3' ? S.pick.r3use === 'shared' : !!mem(id).shared;
+  // what the server loads: rule 3 decides which of the giver's own memories may go in
+  const own = M.filter(m => m.sc === 'person' && m.o === giver && !S.undone[m.id]).map(m => m.id);
+  const ownUsed = own.filter(id => solo || isShared(id));
+  const ownHeld = own.length - ownUsed.length;
+  const base = solo ? ['a1', 'a2'] : ['o1', 'o2', 'p1', 'p2', 'p3', 'p4', 'p5'].concat(th.agent === 'fixer' ? ['a1', 'a2'] : []);
+  const ids = base.filter(id => !S.undone[id]);
+  const mine = S.who === giver;                // only the giver ever sees their own layer, even its size
+  const visible = ids.length + (mine ? ownUsed.length : 0);
+  const tokens = visible * 70 + 40;
+  const groups = [['org', 'org', 'Lumen Labs'], ['project', 'project', 'Checkout app'], ['agent', th.agent, th.agent + '\'s own, told by an admin']];
   const body = groups.map(([sc, o, label]) => {
-    const list = shown.filter(id => { const m = mem(id); return m.sc === sc && (sc !== 'agent' || m.o === o) && (sc !== 'person' || m.o === o); });
+    const list = ids.filter(id => { const m = mem(id); return m.sc === sc && (sc !== 'agent' || m.o === o); });
     if (!list.length) return '';
-    const hidden = sc === 'person' && S.who !== giver;
-    return `<div class="lgrp"><div class="lh">${scope(sc, o).replace(SCN[o] || o, label)}<span class="muted">${list.length}</span></div>${hidden
-      ? `<div class="lm muted">Only ${P[giver].n.split(' ')[0]} sees these.</div>`
-      : list.map(id => `<div class="lm">${mem(id).t}<div class="m">${mem(id).k} · ${mem(id).by} · ${mem(id).when}</div></div>`).join('')}</div>`;
-  }).join('');
-  const other = giver === 'sam' ? 'Rosa' : 'Sam';
+    return `<div class="lgrp"><div class="lh"><span class="scope sc-${sc}">${label}</span><span class="muted">${list.length}</span></div>${list.map(id => `<div class="lm">${mem(id).t}<div class="m">${mem(id).k} · ${mem(id).by} · ${mem(id).when}</div></div>`).join('')}</div>`;
+  }).join('') + (mine && ownUsed.length ? `<div class="lgrp"><div class="lh"><span class="scope sc-person">Yours · only you see this group</span><span class="muted">${ownUsed.length}</span></div>${ownUsed.map(id => `<div class="lm">${mem(id).t}<div class="m">${mem(id).k} · ${solo ? 'only you are in this conversation' : 'you marked it fine in shared threads'}</div></div>`).join('')}</div>` : '');
+  const notUsed = solo
+    ? `<div class="notused">${ic('lock', 'sm')}<span><b>Projects' and Lumen Labs' memories.</b> A direct message isn't in a project.</span></div>`
+    : (mine && ownHeld ? `<div class="notused">${ic('lock', 'sm')}<span><b>${ownHeld} of yours</b> ${ownHeld === 1 ? 'is' : 'are'} only for threads only you're in: others here could ask ${th.agent} about ${ownHeld === 1 ? 'it' : 'them'}.</span></div>` : '') +
+      (mine ? '' : `<div class="notused">${ic('lock', 'sm')}<span><b>${gname}'s own memories.</b> Only ${gname} sees whether any were used.</span></div>`) +
+      `<div class="notused">${ic('lock', 'sm')}<span><b>Anyone else's own memories.</b> Never loaded where someone else can talk to the agent.</span></div>` +
+      (S.who === 'sam' ? '' : `<div class="notused">${ic('lock', 'sm')}<span><b>#payments-incident's memory.</b> Only used in that private channel.</span></div>`) +
+      `<div class="notused">${ic('x', 'sm')}<span><b>Payments API's memory.</b> Another project.</span></div>`;
   return `<aside class="peek fadeup" id="peek"><div class="ph">${ic('brain')} What ${th.agent} started with<span style="flex:1"></span><button class="ibtn" data-peek="0" aria-label="Close">${ic('x')}</button></div><div class="pb">
-    <div style="font-size:13px">${shown.length} memories · about ${tokens.toLocaleString('en-GB')} of 2,000 tokens</div><div class="meter"><i style="width:${Math.min(100, tokens / 20)}%"></i></div>
+    <div style="font-size:13px">${visible} memories${mine ? '' : ' you may see'} · about ${tokens.toLocaleString('en-GB')} of 2,000 tokens</div><div class="meter"><i style="width:${Math.min(100, tokens / 20)}%"></i></div>
     <div class="muted" style="font-size:12px">Frozen when the harness session started, so memories saved since reach its next one.</div>
     ${body}
-    <div class="lgrp"><div class="lh"><span class="muted">Not used here</span></div>
-      <div class="notused">${ic('x', 'sm')}<span><b>${other}'s own memory.</b> ${P[giver].n.split(' ')[0]} gave this work.</span></div>
-      ${S.who === 'sam' ? '' : `<div class="notused">${ic('lock', 'sm')}<span><b>#payments-incident's memory (1).</b> Only used in that private channel.</span></div>`}
-      <div class="notused">${ic('x', 'sm')}<span><b>Payments API's memory.</b> Another project.</span></div>
-    </div></div></aside>`;
+    <div class="lgrp"><div class="lh"><span class="muted">Not loaded here</span></div>${notUsed}</div></div></aside>`;
 }
 
 function threadView() {
   const th = THREADS[S.thread];
   return `<div class="main"><div class="hdr"><button class="hbtn phone-only" data-nav="1" aria-label="Menu">${ic('menu')}</button>
       <span class="crumb">${th.lock ? ic('lock', 'sm') : ic('hash', 'sm')}${th.ch.slice(1)} ${ic('chev', 'sm')}</span>
-      <span class="t"><span class="tt">${th.title}</span></span><span class="desk-only">${th.status}</span>
+      <span class="t">${th.dm ? avA('fixer', 'xs') : ''}<span class="tt">${th.title}</span></span><span class="desk-only">${th.status}</span>
       <span class="sp"></span>
       ${th.off && S.offrec ? `<span class="pill plain">${ic('ghost', 'sm')} off the record</span>` : ''}
       <button class="hbtn ${S.peek ? 'on' : ''}" data-peek="${S.peek ? 0 : 1}" title="What the agents started with">${ic('brain')}<span class="desk-only">Memory</span></button>
@@ -738,15 +773,17 @@ function memoryView() {
       <div class="h3">Kept <span class="n">${S.kept.q1 ? 2 : 1}</span></div>${S.kept.q1 ? mrow(Object.assign({}, mem('q1'), { sugg: false, life: [7, 7] }), lead) : ''}${mrow(mem('q2'), lead)}`;
   } else if (S.tab === 'yours') {
     const list = M.filter(m => m.sc === 'person' && m.o === w);
-    const k = (key, q, h, opts) => `<div class="knob"><div class="q">${q}</div><div class="h">${h}</div><div class="seg" data-knob="${key}">${opts.map(([v, l]) => `<button data-v="${v}" aria-pressed="${(S.knobs[key] || opts.find(o => o[2])[0]) === v}">${l}</button>`).join('')}</div></div>`;
-    body = `<div class="mhead"><div class="grow"><h2><span class="scope sc-person"></span> Your memory</h2><p>How you like to be worked with. Only you see it, admins included, and it's deleted if you leave Lumen Labs.</p></div><button class="btn sm ghost">${ic('trash', 'sm')} Forget everything about me</button></div>
-      ${list.length ? list.map(m => mrow(m, true)).join('') : '<div class="muted">Nothing yet. Say "from now on…" to an agent, or add one here.</div>'}
-      <div class="sbox" id="yourknobs" style="margin-top:16px"><h4>${ic('gear', 'sm')} Your switches</h4>
-      ${k('learn', 'What agents learn about you', 'What you tell them ("from now on…") is always kept, with Undo.', [['keep', 'Keep it, with Undo'], ['ask', 'Ask me first', true], ['never', 'Never']])}
-      ${k('use', 'Your memory is used', 'In a shared thread, the person who gave the work decides how it\'s done.', [['gave', 'When I gave the work', true], ['any', 'In any thread I\'m in']])}
+    const used = { r1: ['Review the refunds PR', 'shared thread · you marked it'], r2: ['Direct message with fixer', 'only you'], r3: ['Direct message with fixer', 'only you'], s1: ['Add partial refunds to the API', 'shared thread · you marked it'] };
+    const isShared = m => m.id === 'r1' ? S.pick.r1use === 'shared' : m.id === 'r3' ? S.pick.r3use === 'shared' : S.knobs['sh-' + m.id] !== undefined ? S.knobs['sh-' + m.id] : !!m.shared;
+    const row = m => mrow(m, true).replace('</div><div class="acts">', `<div class="l2"><button class="toggle" role="switch" data-tog="sh-${m.id}" aria-checked="${isShared(m)}"><span class="sw"></span>Fine in shared threads I start</button><span>Last used: ${used[m.id][0]} (${used[m.id][1]})</span></div></div><div class="acts">`);
+    body = `<div class="mhead"><div class="grow"><h2><span class="scope sc-person"></span> Your memory</h2><p>How you like to be worked with. Only you see it: not admins, not leads, not the agents' owners. Nobody else can tell whether it has anything in it. Deleted if you leave Lumen Labs.</p></div><button class="btn sm ghost">${ic('trash', 'sm')} Forget everything about me</button><button class="btn sm ghost">Export mine</button></div>
+      ${list.length ? list.map(row).join('') : '<div class="muted">Nothing yet. Say "from now on…" to an agent, or add one here.</div>'}
+      <div class="sbox" id="yourknobs" style="margin-top:16px"><h4>${ic('lock', 'sm')} Your switches</h4>
+      <div class="knob"><div class="q">What agents learn about you</div><div class="h">What you tell them ("from now on…") is always kept, with Undo. This is for what they work out on their own.</div><div class="seg" data-knob="learn">${[['keep', 'Keep it, with Undo'], ['ask', 'Ask me first'], ['never', 'Never']].map(([v, l]) => `<button data-v="${v}" aria-pressed="${(S.knobs.learn || 'ask') === v}">${l}</button>`).join('')}</div></div>
+      <div class="knob"><div class="q">Shared threads</div><div class="h">A memory goes into a shared thread only if you mark it, and only in threads you start: anyone there could ask the agent what it was told. Direct messages and threads only you're in always use all of them.</div></div>
       </div>`;
   } else if (S.tab === 'agents') {
-    body = `<div class="mhead"><div class="grow"><h2><span class="scope sc-agent"></span> fixer's own memory</h2><p>Its craft, and where it runs (its sandbox template). Shown to whoever answers for fixer: admins, and leads of its projects.</p></div><div class="seg"><button aria-pressed="true">fixer</button><button aria-pressed="false">reviewer</button><button aria-pressed="false">researcher</button></div></div>
+    body = `<div class="mhead"><div class="grow"><h2><span class="scope sc-agent"></span> fixer's own memory</h2><p>Only what whoever answers for fixer told it: its craft and where it runs. What fixer learns goes to the project, channel or direct message where it learned it, so nothing it learns in one project reaches another.</p></div><div class="seg"><button aria-pressed="true">fixer</button><button aria-pressed="false">reviewer</button><button aria-pressed="false">researcher</button></div></div>
       ${M.filter(m => m.o === 'fixer').map(m => mrow(m, w !== 'sam')).join('')}`;
   } else if (S.tab === 'channel') {
     body = `<div class="mhead"><div class="grow"><h2><span class="scope sc-channel"></span> #payments-incident's memory</h2><p>A private channel of 3 people. Used only in its own threads, shown only to its members.</p></div></div>${mrow(mem('c1'), true)}`;
@@ -770,14 +807,14 @@ const KNOBS = [
     ['layers', 'Layers in use', 'Turn off a layer for everyone, e.g. people\'s own memory.', null, ['Lumen Labs', 'Projects', 'Private channels', 'Agents', 'People']],
     ['budget', 'Budget per harness session', 'Over budget: told before learned, most used first; the rest listed for the agent to read.', [['1k', '1,000 tokens'], ['2k', '2,000', 1], ['4k', '4,000']]],
     ['lifetime', 'A learned memory lasts', 'Learned again: twice as long, up to 56.', [['7', '7 days of use', 1], ['28', '28 days'], ['forever', 'Until forgotten']]],
-  ] },
+  ], fixed: 'People\'s own memories and direct messages: admins can\'t read, count or export them. Turning "People" off forgets them all.' },
   { box: 'Checkout app', sc: 'project', who: 'Leads: Rosa', need: 'rosa', items: [
     ['psave', 'Agents\' memories', 'Straight away shows each save in its thread with Undo. Payments API uses "As suggestions".', [['now', 'Straight away', 1], ['sugg', 'As suggestions'], ['no', 'Not saved']]],
     ['pedit', 'Who may edit or forget', '', [['any', 'Anyone in the project', 1], ['leads', 'Leads only']]],
   ] },
   { box: 'fixer', sc: 'agent', who: 'Admins, as fixer is a team agent', need: 'alex', items: [
     ['astart', 'Starts with', '', null, ['Lumen Labs', 'Project', 'Private channel', 'Its own', 'Who gave the work']],
-    ['asave', 'May save', '', [['yes', 'Yes', 1], ['own', 'Only its own'], ['no', 'No']]],
+    ['asave', 'May save what it learns', 'Always to where it learned it: a project, a private channel, a person\'s direct message.', [['yes', 'Yes', 1], ['no', 'No']]],
   ] },
   { box: 'Off the record', sc: 'channel', who: 'Whoever started a thread, or a lead', need: 'any', items: [
     ['off', 'In a thread\'s menu', 'Nothing new is saved from it; it says so at the top.', [['on', 'On'], ['off', 'Off', 1]]],
@@ -790,11 +827,11 @@ function settingsView() {
       ${b.items.map(([key, q, h, opts, toggles]) => `<div class="knob ${can ? '' : 'locked'}"><div class="q">${q}</div>${h ? `<div class="h">${h}</div>` : ''}
         ${opts ? `<div class="seg" data-knob="${key}">${opts.map(([v, l, d]) => `<button data-v="${v}" aria-pressed="${(S.knobs[key] || opts.find(o => o[2])[0]) === v}">${l}</button>`).join('')}</div>`
         : `<div style="display:flex;flex-wrap:wrap;gap:8px 14px">${toggles.map((t, i) => `<button class="toggle" role="switch" data-tog="${key}-${i}" aria-checked="${S.knobs[key + '-' + i] !== false}"><span class="sw"></span>${t}</button>`).join('')}</div>`}
-      </div>`).join('')}</div>`;
+      </div>`).join('')}${b.fixed ? `<div class="knob"><div class="h" style="display:flex;gap:6px;margin:0">${ic('lock', 'sm')}<span>${b.fixed}</span></div></div>` : ''}</div>`;
   }).join('');
   return `<div class="main"><div class="hdr"><button class="hbtn phone-only" data-nav="1" aria-label="Menu">${ic('menu')}</button><span class="t">${ic('gear')} Settings <span class="muted" style="font-weight:400">› Memory</span></span></div>
     <div class="body"><div class="col" style="max-width:1100px"><div class="sgrid" id="knobs">${boxes}</div>
-    <p class="muted" style="font-size:12.5px;margin-top:12px">Each person's own switches are on Memory › Yours. Every knob is in the table under the prototype.</p></div></div></div>`;
+    <p class="muted" style="font-size:12.5px;margin-top:12px">Each person's own switches are on Memory › Yours, where only they see them. Every knob is in the table under the prototype.</p></div></div></div>`;
 }
 
 /* ================= render ================= */
@@ -834,7 +871,7 @@ app.addEventListener('click', e => {
   else if (d.promote) S.promoted = true;
   else if (d.offrec) S.offrec = !S.offrec;
   else if (d.v) S.knobs[t.parentElement.dataset.knob] = d.v;
-  else if (d.tog) S.knobs[d.tog] = t.getAttribute('aria-checked') !== 'true';
+  else if (d.tog) { const on = t.getAttribute('aria-checked') !== 'true'; S.knobs[d.tog] = on; if (d.tog === 'sh-r1') S.pick.r1use = on ? 'shared' : 'solo'; if (d.tog === 'sh-r3') S.pick.r3use = on ? 'shared' : 'solo'; }
   else return;
   render();
 });
@@ -859,12 +896,13 @@ const U = [
   ['1 · Which proposal', [['A: each agent remembers for itself (Fleet as is, about one slice).'], ['B: layered memory, yours, the project\'s, private channels\', the agent\'s and Lumen Labs\' (about four slices).', 1], ['C: memory as part of the library (waits for the library; every lesson goes through the librarian).']]],
   ['2 · Pushed or pulled (rule 3: "agents pull context; we don\'t inject it")', [['Loaded at the start, within a budget, like the instructions: memories are learned instructions, and the library stays pulled.', 1], ['Only through a tool (cowork_recall): keeps rule 3, but agents forget to look, which is the trap memory exists for.'], ['Titles loaded, the text through a tool: cheaper, one more call each time.']]],
   ['3 · Where an agent\'s lesson goes by default', [['The project\'s memory, so every agent there gains from it.', 1], ['The agent\'s own; it\'s moved to the project by a person.'], ['The agent picks each time (Fleet\'s way: it chooses repository or machine).']]],
-  ['4 · Personal memory in shared threads', [['Used when that person gave the work.', 1], ['Used for everyone in the thread (preferences can conflict).'], ['Only in a person\'s direct messages with an agent.']]],
-  ['5 · Lessons from private channels and direct messages', [['Kept for that channel only, used only in its threads.', 1], ['Not saved at all.'], ['Saved to the project with a person\'s OK.']]],
+  ['4 · Personal memory in shared threads (privacy)', [['Only memories the person marks "fine in shared threads", and only in threads they start; the rest only where they\'re alone with the agent.', 1], ['Never: personal memory only in direct messages and threads only they are in (strictest; "three findings at most" then never reaches a team review).'], ['All of them when they gave the work (weaker: anyone in the thread could ask the agent what it was told).']]],
+  ['5 · Lessons from private channels and direct messages (privacy)', [['Kept where they were learned: a private channel\'s memory, your own from your direct message, a group message\'s own.', 1], ['Not saved at all from private channels and direct messages.'], ['Saved to the project with a person\'s OK (the person could be pressed into it).']]],
   ['6 · Agents save straight away or suggest', [['Straight away with Undo, and a project knob to ask a lead instead.', 1], ['Always suggestions a person keeps (Devin\'s way; slower to build up).'], ['Always straight away (Fleet\'s way; no knob).']]],
   ['7 · How long a learned memory lasts', [['Fleet\'s: 7 days of use, doubling when learned again, up to 56.', 1], ['Copilot\'s: 28 days, refreshed when used.'], ['Until a person forgets it.']]],
   ['8 · The harnesses\' own memory (Claude Code\'s auto memory, files an agent writes in its agent folder)', [['Turn it off in sandboxes and tell personal agents\' owners, so CoWork\'s memory is the one everyone can see.', 1], ['Leave it: each harness also remembers privately, per agent and project, where nobody can see or undo it.'], ['Read it in once, then turn it off.']]],
-  ['9 · Words (none settled yet)', [['"memory" for a layer\'s list and for one item ("fixer remembered…", "3 memories"), told and learned for how it came, off the record for a thread that saves nothing. Not "note": quotes and notes already uses it for the canvas.', 1], ['"note", as in Fleet, and rename the canvas\'s notes.'], ['"lesson" for learned and "preference" for told.']]],
+  ['9 · Compliance and personal memory (privacy)', [['Personal memories and direct messages\' memories are left out of admin exports and audits; only the person can export theirs; leaving deletes them.', 1], ['Included in a legal-hold export the way posts are, readable only by a named compliance role (the enterprise admin idea), never by admins in the app.'], ['Kept for 30 days after someone leaves, then deleted.']]],
+  ['10 · Words (none settled yet)', [['"memory" for a layer\'s list and for one item ("fixer remembered…", "3 memories"), told and learned for how it came, off the record for a thread that saves nothing. Not "note": quotes and notes already uses it for the canvas.', 1], ['"note", as in Fleet, and rename the canvas\'s notes.'], ['"lesson" for learned and "preference" for told.']]],
 ];
 document.getElementById('uqs').innerHTML = U.map(([h, opts]) => `<div class="uq"><h3>${h}</h3><ol type="a">${opts.map(([t, r]) => `<li class="${r ? 'r' : ''}">${t}${r ? '<span class="rb">recommended</span>' : ''}</li>`).join('')}</ol></div>`).join('');
 
