@@ -185,7 +185,9 @@ try {
   expect(new URL(a.url()).searchParams.get('a') === String(artifact), `clicking the card opened the canvas for Alex (the address says ?a=${artifact})`)
 
   // --- 4. the canvas: version picker, full screen, copy link, download, close, its own page ---
-  expect((await a.$$eval('[data-testid=canvas-version] option', os => os.map(o => o.textContent.trim()))).length === 1, 'the version picker has v1')
+  await a.click('[data-testid=canvas-version]')
+  expect((await a.locator('[data-testid=canvas-version-item]').count()) === 1, 'the version picker has v1')
+  await a.keyboard.press('Escape')
   await a.click('[data-testid=canvas-full]')
   await until('full screen', async () => !(await a.isVisible('[data-testid=thread-view]')), 5000)
   ok('full screen: the canvas has the whole area')
@@ -250,14 +252,16 @@ try {
   expect(true, `the open tabs (Rosa's and Alex's) and every card (${await cards.count()}) show v2`)
   const v2text = clean(await (await canvasFrame(r)).evaluate(() => document.body.innerText))
   expect(/50[,. ]?000|50k/i.test(v2text), 'v2 has the cost for 50,000 refunds a month')
-  const options = await r.$$eval('[data-testid=canvas-version] option', os => os.map(o => o.textContent.trim()))
+  await r.click('[data-testid=canvas-version]')
+  const options = await r.$$eval('[data-testid=canvas-version-label]', os => os.map(o => o.textContent.trim()))
   expect(options.length === 2 && options[0].startsWith('v2') && options[1].startsWith('v1'), 'the version picker: ' + options.join(', '))
+  await r.keyboard.press('Escape')
   await shots(r, '05-v2')
-  await r.selectOption('[data-testid=canvas-version]', '1')
+  await r.click('[data-testid=canvas-version]'); await r.click('[data-testid=canvas-version-item][data-version="1"]')
   await r.waitForSelector('[data-testid=canvas][data-version="1"]')
   const v1text = clean(await (await canvasFrame(r)).evaluate(() => document.body.innerText))
   expect(v1text !== v2text && new URL(r.url()).searchParams.get('v') === '1', 'v1 is still there, as it was (and the address says ?v=1)')
-  await r.selectOption('[data-testid=canvas-version]', '2'); await r.waitForSelector('[data-testid=canvas][data-version="2"]')
+  await r.click('[data-testid=canvas-version]'); await r.click('[data-testid=canvas-version-item][data-version="2"]'); await r.waitForSelector('[data-testid=canvas][data-version="2"]')
 
   // --- 6. Alex's personal agent reviewer shows a markdown document from its worktree ---
   await a.goto(`${BASE}/c/${channel()}`); await a.waitForSelector('[data-testid=channel-title]:has-text("checkout-app")')
