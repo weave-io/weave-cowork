@@ -31,6 +31,8 @@ public sealed class ThreadProjection : IInlineProjection
                 if (e.Data.TryGetProperty("form", out var filled) && filled.ValueKind == JsonValueKind.Object) (metaNode ??= new JsonObject())["form"] = JsonNode.Parse(filled.GetRawText());
                 // an agent's answer an automation's run posted (Automations): "via Friday digest"
                 if (e.Data.TryGetProperty("via", out var via) && via.ValueKind == JsonValueKind.Object) (metaNode ??= new JsonObject())["via"] = JsonNode.Parse(via.GetRawText());
+                // a side conversation's first message (Conversation): the thread, and the post in it, it is about
+                if (e.Data.TryGetProperty("about", out var about) && about.ValueKind == JsonValueKind.Object) (metaNode ??= new JsonObject())["about"] = JsonNode.Parse(about.GetRawText());
                 // files sent with it (slice 10): the post shows them, to download
                 if (e.Data.TryGetProperty("files", out var fs) && fs.ValueKind == JsonValueKind.Array && fs.GetArrayLength() > 0) (metaNode ??= new JsonObject())["files"] = JsonNode.Parse(fs.GetRawText());
                 var meta = metaNode?.ToJsonString();
