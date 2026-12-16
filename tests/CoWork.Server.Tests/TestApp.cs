@@ -443,7 +443,17 @@ public sealed class FakeSandbox : IAsyncDisposable
         return await Delivered.Reader.ReadAsync(cts.Token);
     }
     public Task Say(string text) => Conn.InvokeAsync("Stream", new StreamEvent(Spec.ThreadId, StreamKinds.Text, text));
-    public Task End() => Conn.InvokeAsync("Stream", new StreamEvent(Spec.ThreadId, StreamKinds.TurnEnded));
+    /// <summary>The harness's turn ends. As for the real runner (AcpAdapter logs an event it couldn't send and carries on), the server stopping the
+    /// sandbox meanwhile isn't an error: a done thread's sandbox stops as soon as its turn ends, and the server may cut this connection before
+    /// its answer to the turn's end arrives. Tests then wait for what the server recorded.</summary>
+    public async Task End()
+    {
+        try { await Conn.InvokeAsync("Stream", new StreamEvent(Spec.ThreadId, StreamKinds.TurnEnded)); }
+        catch (Exception)
+        {
+            if (await Task.WhenAny(Closed.Task, Task.Delay(TimeSpan.FromSeconds(5))) != Closed.Task) throw;
+        }
+    }
     public async ValueTask DisposeAsync() => await Conn.DisposeAsync();
 }
 
