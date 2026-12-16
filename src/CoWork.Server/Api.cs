@@ -101,7 +101,8 @@ public static partial class Api
             var services = ServicesApi.Bootstrap(c, visible);          // not members: the authors of services' posts, and where each may post
             var automations = AutomationsApi.Bootstrap(c, me);          // not members either: the authors of what automations post, and what each watches
             var libraries = LibraryApi.Bootstrap(c, me);                 // the projects whose library is on: Library in the sidebar
-            return Results.Ok(new { position, server = new { name = server, version = VersionDto(version) }, meId = me, isAdmin, members, channels, projects, services, automations, libraries,
+            var libraryAuthors = LibraryApi.Authors(c, me);              // not members: the authors of filing rounds' openings
+            return Results.Ok(new { position, server = new { name = server, version = VersionDto(version) }, meId = me, isAdmin, members, channels, projects, services, automations, libraries, libraryAuthors,
                 voice = new { enabled = vo.Enabled, url = vo.Url }, voicePresence = presence,
                 customEmoji = CustomEmoji.Names(c),       // the server's own emoji (slice 12), each at /api/emoji/{name}
                 pools = Sandboxes.PoolNotice(c, isAdmin),          // admins: pools offline, none online, threads waiting (null for everyone else)

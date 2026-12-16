@@ -4,7 +4,7 @@ import type { UpdateTrouble } from './updates'
 import * as signalR from '@microsoft/signalr'
 import { get, post, ApiError } from './api'
 import { applyEvent } from './reducer'
-import type { Author, Channel, ChannelThreads, FeedState, Member, PoolNotice, Post, Project, ServiceAuthor, ThreadState, ThreadSummary } from './types'
+import type { Author, Channel, ChannelThreads, FeedState, Member, LibraryAuthor, PoolNotice, Post, Project, ServiceAuthor, ThreadState, ThreadSummary } from './types'
 import { loadSaved, loadScheduled } from './later'
 import { loadFolded, patchSummary, toggleFolded } from './threads'
 import { artifactPostArrived, canvas } from './artifacts'
@@ -44,6 +44,8 @@ export const store = reactive({
   automationsVersion: 0,
   /** the projects this person sees whose library is on (Library): each has Library in the sidebar */
   libraries: [] as number[],
+  /** projects' libraries (Library): the authors of filing rounds' openings */
+  libraryAuthors: [] as LibraryAuthor[],
   /** goes up when a memory layer this person may see changes (memory-changed), so the memory page and "What it started with" ask again */
   memoryVersion: 0,
   channels: [] as Channel[],
@@ -111,7 +113,7 @@ export const memberById = (id: number) => store.members.find(m => m.id === id)
 export const serviceById = (id: number) => store.services.find(s => s.id === id)
 export const automationById = (id: number) => store.automations.find(a => a.id === id)
 /** Who wrote a post: a member, or a service or an automation (neither is ever a member). */
-export const authorById = (id: number): Author | undefined => memberById(id) ?? serviceById(id) ?? automationById(id)
+export const authorById = (id: number): Author | undefined => memberById(id) ?? serviceById(id) ?? automationById(id) ?? store.libraryAuthors.find(l => l.id === id)
 /** The automations that are on and watch a channel, for the line under its composer and its member list. */
 export const channelAutomations = (channelId: number | null | undefined) => {
   const project = store.channels.find(c => c.id === channelId)?.projectId ?? null
@@ -181,6 +183,7 @@ export async function loadBootstrap() {
   store.customEmoji = b.customEmoji ?? []
   store.projects = b.projects ?? []
   store.libraries = b.libraries ?? []
+  store.libraryAuthors = (b.libraryAuthors ?? []).map((l: { id: number; projectId: number; name: string }) => ({ id: l.id, kind: 'library' as const, displayName: l.name, removed: false, projectId: l.projectId }))
   store.voice = b.voice ?? { enabled: false, url: null }
   store.voicePresence = b.voicePresence ?? {}
   return b
@@ -203,7 +206,7 @@ export async function signOut() {
   await hub?.stop(); hub = null
   store.phase = 'signin'
   store.feed = { channelId: null, posts: [], thread: null }
-  store.members = []; store.channels = []; store.projects = []; store.libraries = []; store.threadList = {}
+  store.members = []; store.channels = []; store.projects = []; store.libraries = []; store.libraryAuthors = []; store.threadList = {}
   clearOutgoing()
 }
 

@@ -189,6 +189,18 @@ public class FilingRoundTests
     }
 
     [Fact]
+    public async Task Bootstrap_AfterTheFirstRound_NamesTheLibraryAsTheAuthorOfItsOpening()
+    {
+        await using var w = await FilingWorld.CheckoutAppWithItsLibraryOn();
+        await w.PeopleSettle();
+        await w.FilingRounds();
+
+        var bootstrap = await w.Sam.Http.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/bootstrap");
+
+        Assert.Equal(["Checkout app's library"], bootstrap.GetProperty("libraryAuthors").EnumerateArray().Select(l => l.GetProperty("name").GetString()));
+    }
+
+    [Fact]
     public async Task ProjectChannels_LeaveOutTheLibraryChannel()
     {
         await using var w = await FilingWorld.CheckoutAppWithItsLibraryOn();

@@ -143,6 +143,12 @@ public static class LibraryApi
         };
     }
 
+    /// <summary>For the bootstrap: the libraries of projects <paramref name="me"/> sees that have their own member row (the author of their filing
+    /// rounds' openings), as automations and services are the authors of theirs.</summary>
+    public static List<object> Authors(SqliteConnection c, long me) =>
+        c.Query<(long ProjectId, long MemberId, string Name)>("SELECT lc.project_id, lc.member_id, m.display_name FROM library_channels lc JOIN members m ON m.id = lc.member_id ORDER BY lc.project_id")
+            .Where(x => Access.CanSeeProject(c, x.ProjectId, me)).Select(x => (object)new { id = x.MemberId, projectId = x.ProjectId, name = x.Name }).ToList();
+
     /// <summary>For the sidebar's Library rows (bootstrap): the projects <paramref name="me"/> sees whose library is on.</summary>
     public static List<long> Bootstrap(SqliteConnection c, long me) =>
         c.Query<long>("SELECT project_id FROM libraries WHERE is_on=1 ORDER BY project_id").Where(p => Access.CanSeeProject(c, p, me)).ToList();

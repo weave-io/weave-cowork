@@ -190,7 +190,7 @@ public static class FilingRounds
 /// then Agents' Give work for the project (no person) to the role holder, on the round's opening post. Every hour by default;
 /// COWORK_FILING_ROUND_SECONDS changes it, for the live checks.
 /// </summary>
-public sealed class FilingRoundTimer(Db db, IEventStore store, Dispatcher dispatcher, IConfiguration config, ILogger<FilingRoundTimer> log) : BackgroundService
+public sealed class FilingRoundTimer(Db db, IEventStore store, Dispatcher dispatcher, Realtime rt, IConfiguration config, ILogger<FilingRoundTimer> log) : BackgroundService
 {
     public const int DefaultEverySeconds = 3600;
     public long EveryMs { get; } = (int.TryParse(config["COWORK_FILING_ROUND_SECONDS"], out var s) && s > 0 ? s : DefaultEverySeconds) * 1000L;
@@ -221,6 +221,7 @@ public sealed class FilingRoundTimer(Db db, IEventStore store, Dispatcher dispat
             FilingRounds.Started? s = null;
             var stored = store.Append(d => (s = FilingRounds.Start(d, a.ProjectId, a.ChannelId, now, EveryMs)).Events);
             if (s is not { Refused: null }) continue;
+            if (stored.Any(e => e.Type == "LibraryChannelOpened")) await rt.ToAll("bootstrap-changed");      // the library channel and its author are new to browsers
             var cause = stored.FirstOrDefault(e => e.Type == "FilingRoundStarted")?.Position;
             var given = await dispatcher.GiveWork(s.PostId, s.HolderId, 0, new WorkCause(cause, $"filing-round-{s.PostId}"), forTheProject: true);
             if (given.Refused is { } why) log.LogWarning("the librarian {Agent} didn't take filing round {Thread}: {Why}", s.HolderId, s.PostId, why);
