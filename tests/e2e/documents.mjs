@@ -6,12 +6,14 @@
 // their names → "Show who wrote what" tints their words in their colours → Alex follows Rosa to her caret → Rosa saves it as the artifact's
 // version 2, "Ready for review": the artifact's card says v2, and the document's picker lists it, read-only → researcher suggests two changes
 // (cowork_doc_suggest): Rosa accepts one and rejects the other, then lets it write directly, and its next change (cowork_doc_edit) lands at
-// once, with its caret, which Alex follows → Sam opens a code document, split.ts, and Rosa writes in it with him → a phone. Screenshots dark and light, and a recording of Alex's view.
+// once, with its caret, which Alex follows → Sam opens a code document, split.ts, and Rosa writes in it with him → the server is killed before
+// it records her last words, and her browser sends them again once it's back → with nobody in them, after a restart, both documents open from
+// what's stored (a snapshot and its tail) → Alex's reply under the spec quotes it as it is now, no version → a phone. Screenshots dark and light, and a recording of Alex's view.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/e2e/documents.mjs
 //   PORT (default 5886), SHOTS_DIR (default docs/screens/writing-together/), VIDEO_DIR (set: Alex's view is recorded there as documents.webm),
 //   COWORK_CONFIGURATION (default Debug); build web/ and the server and runner first.
 import { launch, person, expect, ok, setUp, ssoJoin, newAgent } from '../live/lib.mjs'
-import { scratch, REPO, toFullView } from './scratch.mjs'
+import { scratch, REPO, toFullView, until } from './scratch.mjs'
 import { mkdirSync, renameSync, readdirSync } from 'node:fs'
 
 const cw = scratch('documents', 5886)
@@ -199,6 +201,37 @@ try {
   ok('Sam opens split.ts as a code document and writes it; Rosa opens its card and writes in it with him, her caret named in his')
   await pause(s, 800)
   await shot(s, 'document-code-dark')
+
+  // --- a crash: the server is killed before it records Rosa's last words, and her browser sends its whole document again when it's back ---
+  const recorded = (canvasId) => cw.sql(`select count(*) from events where type='DocumentEdited' and stream_id='canvas-${canvasId}'`)[0][0]
+  await r.keyboard.type(' // and on refunds', { delay: 20 })
+  await s.waitForSelector(`${code}:has-text("and on refunds")`)
+  const before = recorded(ts)
+  await cw.stopServer('SIGKILL')
+  await cw.startServer()
+  await until('the words typed before the crash, sent again and recorded', async () => recorded(ts) > before)
+  ok('the server is killed before it records Rosa\'s last words; once it\'s back, her browser sends its whole document again and it\'s recorded')
+
+  // --- what's stored: everyone leaves the documents, the server restarts, and they open from their snapshot and its tail ---
+  await r.goto(`${BASE}/c/${channel}`); await s.goto(`${BASE}/c/${channel}`)
+  await cw.stopServer(); await cw.startServer()
+  await a.goto(`${BASE}/c/${channel}/threads/${thread}?canvas=${ts}`)
+  await a.waitForSelector(`${code}:has-text("the cent goes first // and on refunds")`, { timeout: 40000 })
+  await a.goto(`${BASE}/c/${channel}/threads/${thread}?canvas=${doc}`)
+  await a.waitForSelector(`${rich} p:has-text("Each card shows its share beside its form.")`, { timeout: 40000 })
+  await a.waitForSelector(`${rich} p:has-text("The cent goes on the card with the larger share.")`)
+  const tails = cw.sql(`select canvas_id, count(*) from document_updates group by canvas_id`)
+  ok(`after a restart, with nobody in them, both documents open with everything written (their tails now: ${JSON.stringify(tails)})`)
+
+  // --- a reply under the document quotes it as it is now, not its canvas's version ---
+  await a.fill(`${canvas} [data-testid=canvas-ask]`, 'Does the cent rule hold for refunds?')
+  await a.click(`${canvas} [data-testid=canvas-send]`)
+  const quote = await a.waitForSelector(`${threadView} [data-post]:has-text("Does the cent rule hold for refunds?") [data-testid=post-quote]`)
+  const quoted = clean(await quote.textContent())
+  if (/· v\d/.test(quoted)) throw new Error(`FAILED: the reply quotes a version of the document: "${quoted}"`)
+  ok(`a reply under the document quotes it as it is now: "${quoted}"`)
+  await pause(a, 400)
+  await shot(a, 'document-reply-quote-dark')
 
   // --- light, and a phone ---
   await s.evaluate(t => localStorage.setItem('weave:theme', t), 'light')

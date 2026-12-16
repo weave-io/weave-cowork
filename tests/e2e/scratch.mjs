@@ -26,7 +26,7 @@ export async function toFullView(page) {
   await Promise.race([page.waitForSelector(threadView), page.click('[data-testid=thread-panel] [data-testid=open-full-view]', { timeout: 10000 }).catch(() => {})])
   await page.waitForSelector(threadView)
 }
-const stopGroup = (p) => new Promise(res => { if (!p || p.exitCode !== null) return res(); p.once('exit', res); try { process.kill(-p.pid, 'SIGTERM') } catch { return res() } setTimeout(res, 8000) })
+const stopGroup = (p, signal = 'SIGTERM') => new Promise(res => { if (!p || p.exitCode !== null) return res(); p.once('exit', res); try { process.kill(-p.pid, signal) } catch { return res() } setTimeout(res, 8000) })
 
 /** A scratch CoWork named `name`, on PORT (default `port`): its folder is ~/.cache/cowork-e2e-<name>-<port>, made fresh, so two checks on two
  *  ports don't share anything. The server's and the runner's output go to log files there (never to a pipe that could close early). */
@@ -77,6 +77,8 @@ export function scratch(name, port) {
     },
     /** Stops the runner (SIGTERM to its group, as a person's Ctrl+C), so the server sees it leave. */
     async stopRunner() { await stopGroup(this.runner) },
+    /** Stops the server: SIGTERM lets it finish what it was doing (as a deploy does); SIGKILL is a crash. startServer starts it again. */
+    async stopServer(signal = 'SIGTERM') { await stopGroup(this.server, signal) },
     /** A query against the scratch server's database (python3's sqlite3; no sqlite3 CLI needed). */
     sql(q) { return JSON.parse(execFileSync('python3', ['-I', '-c', 'import sqlite3,sys,json;c=sqlite3.connect(sys.argv[1]);print(json.dumps(c.execute(sys.argv[2]).fetchall()))', DB, q]).toString()) },
     tail(p, n = 20) { return (p?.log ?? '').split('\n').slice(-n).join('\n') },
