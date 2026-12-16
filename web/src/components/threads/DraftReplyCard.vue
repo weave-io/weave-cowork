@@ -4,21 +4,16 @@ import { useRouter } from 'vue-router'
 import { Check, Copy, Pencil } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { drafts, putInReplyBox, type ReplyDraft } from '../../sideConversations'
-import { threadPath } from '../../threads'
 import { toast } from '../../toast'
 
 // A draft reply (side conversations, slice 5): what the agent wrote, in a side conversation, for this person's reply box in the thread it's
-// about. Only they see it. "Put it in my reply box" opens that thread with the text in its reply box; they send it, as themselves.
+// about. Only they see it. "Put it in my reply box" shows that thread (its Thread tab, beside it) with the text in its reply box; they send it, as
+// themselves.
 const props = defineProps<{ draft: ReplyDraft }>()
 const router = useRouter()
 const state = computed(() => drafts.placed[props.draft.id] ?? null)
 
-function place() {
-  const d = props.draft
-  if (!d.canReply || d.channelId == null) return
-  putInReplyBox(d)
-  router.push(threadPath(d.channelId, d.threadId))
-}
+const place = () => putInReplyBox(router, props.draft)
 async function copy() {
   try { await navigator.clipboard.writeText(props.draft.text); toast('Copied') } catch { toast("Couldn't copy it here. Select the text instead.") }
 }

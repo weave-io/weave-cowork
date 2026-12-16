@@ -14,10 +14,9 @@ import { toast } from './toast'
 import { canvasArrived, loadCanvasKinds, loadCanvasServices, type CanvasUpdate } from './canvases'
 import { workspaceTouched } from './workspace-canvases'
 import { clearOutgoing, settle, whenSent } from './sending'
-import { loadSideFeed, side } from './sideState'
+import { loadDrafts, loadSideFeed, side } from './sideState'
 import type { PrivateLine } from './refusals'
 import type { AutomationAuthor } from './automations'
-import { loadDrafts } from './sideConversations'
 
 export const store = reactive({
   phase: 'loading' as 'loading' | 'setup' | 'signin' | 'app',

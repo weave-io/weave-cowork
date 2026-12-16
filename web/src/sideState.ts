@@ -34,3 +34,28 @@ export async function loadSideFeed(threadId: number, channelId: number) {
   if (side.tab !== threadId) return
   side.feed = { channelId, posts: [], thread: { rootId: threadId, root: t.root, replies: t.replies, agents: t.agents, startedBy: t.startedBy, summary: t.thread ?? null } as ThreadState }
 }
+
+// Draft replies (side conversations, slice 5): kept here, beside the tabs, for the same reason (the store reloads them on draft-reply).
+/** One draft reply, as GET /threads/{id}/drafts says it: where it would go (none when they can't see that thread any more), and the agent's
+ *  reply in the side conversation its card sits under (none yet: after everything). */
+export interface ReplyDraft {
+  id: string; agentId: number; threadId: number; sideThreadId: number; text: string; at: number; postId: number | null
+  channelId: number | null; channel: string | null; threadTitle: string | null; canReply: boolean
+}
+
+/** A draft on its way to a thread's reply box: the reply box of that thread takes it when it's there (it may open after). */
+export interface DraftToPlace { draftId: string; agentId: number; channelId: number; threadId: number; text: string }
+
+export const drafts = reactive({
+  /** each side conversation's drafts, by its thread */
+  bySide: {} as Record<number, ReplyDraft[]>,
+  /** what became of each draft put in a reply box in this page: in it, or sent from it */
+  placed: {} as Record<string, 'placed' | 'sent'>,
+  toPlace: null as DraftToPlace | null,
+})
+
+export async function loadDrafts(sideThreadId: number) {
+  try { drafts.bySide[sideThreadId] = (await get<ReplyDraft[]>(`/threads/${sideThreadId}/drafts`)).filter(d => d.sideThreadId === sideThreadId) }
+  catch { /* signed out, or it isn't theirs */ }
+}
+

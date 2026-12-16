@@ -5,9 +5,9 @@ import type { Post } from './types'
 import { threadPath } from './threads'
 import { avatarColor } from './avatarColors'
 import { memberById, store } from './store'
-import { side, type PendingSide, type SideConversation } from './sideState'
+import { side, drafts, type PendingSide, type ReplyDraft, type SideConversation } from './sideState'
 
-export { side, type SideConversation } from './sideState'
+export { side, type SideConversation, drafts, loadDrafts, type ReplyDraft, type DraftToPlace } from './sideState'
 
 // Side conversations (Conversation): Talk privately on a post or a thread. The agents a person may talk to privately are the ones they could
 // message directly (GET /direct/agents); the others are greyed out with the reason. Picking one opens a tab beside the thread (slice 3), where the
@@ -176,29 +176,6 @@ export function openAbout(router: Router, threadId: number, postId: number | nul
 // (cowork_draft_reply). Each draft is a card in the side conversation; "Put it in my reply box" puts its text in the thread's reply box, where
 // they may change it and send it as themselves (an ordinary post, no mark). Every draft is kept, newest last: they pick the one they want.
 
-/** One draft reply, as GET /threads/{id}/drafts says it: where it would go (none when they can't see that thread any more), and the agent's
- *  reply in the side conversation its card sits under (none yet: after everything). */
-export interface ReplyDraft {
-  id: string; agentId: number; threadId: number; sideThreadId: number; text: string; at: number; postId: number | null
-  channelId: number | null; channel: string | null; threadTitle: string | null; canReply: boolean
-}
-
-/** A draft on its way to a thread's reply box: the reply box of that thread takes it when it's there (it may open after). */
-export interface DraftToPlace { draftId: string; agentId: number; channelId: number; threadId: number; text: string }
-
-export const drafts = reactive({
-  /** each side conversation's drafts, by its thread */
-  bySide: {} as Record<number, ReplyDraft[]>,
-  /** what became of each draft put in a reply box in this page: in it, or sent from it */
-  placed: {} as Record<string, 'placed' | 'sent'>,
-  toPlace: null as DraftToPlace | null,
-})
-
-export async function loadDrafts(sideThreadId: number) {
-  try { drafts.bySide[sideThreadId] = (await get<ReplyDraft[]>(`/threads/${sideThreadId}/drafts`)).filter(d => d.sideThreadId === sideThreadId) }
-  catch { /* signed out, or it isn't theirs */ }
-}
-
 /** Where each draft's card shows in its side conversation: under the agent's reply in the turn it was drafted in, if that's there; else after
  *  everything, in the order they were drafted. */
 export function placeCards(list: ReplyDraft[], postIds: number[]): { under: Map<number, ReplyDraft[]>; after: ReplyDraft[] } {
@@ -217,9 +194,12 @@ export function withDraft(current: string, lastPlaced: string | null, draft: str
   return `${draft}\n${current}`
 }
 
-/** "Put it in my reply box": the draft goes to the thread's reply box. The caller opens the thread. */
-export function putInReplyBox(d: ReplyDraft) {
+/** "Put it in my reply box": the draft goes to the thread's reply box, and the thread shows. Beside the thread (its tab is open there), the
+ *  Thread tab; from Direct messages, the thread itself, which opens on its Thread tab. */
+export function putInReplyBox(router: Router, d: ReplyDraft) {
   if (!d.canReply || d.channelId == null) return
   drafts.toPlace = { draftId: d.id, agentId: d.agentId, channelId: d.channelId, threadId: d.threadId, text: d.text }
   drafts.placed[d.id] = 'placed'
+  if (side.threadId === d.threadId) showTab('thread')
+  if (store.feed.thread?.rootId !== d.threadId) router.push(threadPath(d.channelId, d.threadId))
 }

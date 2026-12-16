@@ -1,7 +1,7 @@
 // Live check: side conversations, slice 5 (a draft reply). Starts its own server (BASE, default http://127.0.0.1:5887) and two real runners
 // with a real harness (OpenCode): researcher, Alex's agent, and fixer, Sam's. Rosa asks fixer in #checkout-app; Alex talks privately with
 // researcher about the thread and asks for a reply. researcher writes a draft with cowork_draft_reply, which shows as a card in the side
-// conversation; Alex puts it in the thread's reply box ("Drafted with researcher. It posts as you."), changes a word and sends it. Rosa sees
+// conversation's tab beside the thread; Alex puts it in the thread's reply box ("Drafted with researcher. It posts as you."), changes a word and sends it. Rosa sees
 // Alex's post, with no mark, and nothing else. Screenshots go to docs/screens/side-conversations/.
 //   PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/side-conversations-draft-reply.mjs
 import { spawn, execFileSync } from 'node:child_process'
@@ -108,34 +108,42 @@ try {
   const postsBefore = threadPosts()
   expect(sql(`select count(*) n from posts where (thread_id=${thread} or id=${thread}) and author_id=${ids.researcher}`)[0].n === 0, 'researcher posted nothing in the thread')
 
-  // 2. The draft is a card in the side conversation
-  await a.goto(`${BASE}/c/${talked.channelId}/threads/${side}`)
-  await a.waitForSelector('[data-testid=draft-reply]')
+  // 2. The draft is a card in the side conversation, in its tab beside the thread
+  await a.goto(`${BASE}/c/${checkout}/threads/${thread}`)
+  await a.click('[data-testid=side-tab][data-agent=researcher]')
+  await a.waitForSelector('[data-testid=side-conversation] [data-testid=draft-reply]')
   expect(clean(await a.textContent('[data-testid=draft-reply-text]')) === clean(draftText), 'the card shows the draft')
   expect(clean(await a.textContent('[data-testid=draft-reply]')).includes('in #checkout-app'), 'it says where it goes: #checkout-app')
   await a.mouse.move(1, 1); await shots(a, 'slice5-1-draft-card')
 
-  // 3. Put it in my reply box: the thread opens with the draft in its reply box, and says it posts as Alex
+  // 3. Put it in my reply box: the Thread tab shows, with the draft in its reply box, saying it posts as Alex
   await a.click('[data-testid=draft-reply-place]')
-  await a.waitForURL(u => new URL(u).pathname === `/c/${checkout}/threads/${thread}`)
   await a.waitForSelector('[data-testid=drafted-with]')
+  expect(new URL(a.url()).pathname === `/c/${checkout}/threads/${thread}` && await a.getAttribute('[data-testid=thread-tab]', 'aria-selected') === 'true', 'the Thread tab shows')
   expect(clean(await a.textContent('[data-testid=drafted-with]')) === 'Drafted with researcher. It posts as you.', 'the reply box says "Drafted with researcher. It posts as you."')
-  const box = await a.inputValue('[data-testid=composer]')
+  const box = await a.inputValue('[data-testid=thread-view] [data-testid=composer]')
   expect(box === draftText, 'the reply box holds the draft')
   await a.mouse.move(1, 1); await shots(a, 'slice5-2-in-the-reply-box')
 
   // 4. Alex changes a word and sends it: an ordinary post by Alex, with no mark
   const sent = box.includes('September') ? box.replace('September', 'late-September') : box + ' Thanks!'
-  await a.fill('[data-testid=composer]', sent)
+  await a.fill('[data-testid=thread-view] [data-testid=composer]', sent)
   await a.keyboard.press('Enter')
   const mine = await until("Alex's reply", () => sql(`select id, body, meta from posts where thread_id=${thread} and author_id=${ids.alex} order by id desc limit 1`)[0])
   expect(mine.body === sent, "Alex's reply is what Alex sent, edited word and all")
   expect(!mine.meta || !/draft|researcher/i.test(mine.meta), 'with no drafted-by mark: ' + mine.meta)
   await a.waitForSelector('[data-testid=drafted-with]', { state: 'detached' })
-  // back in the side conversation (in the page, as a person goes back), the card says it went in and was sent
-  await a.goBack(); await a.waitForSelector('[data-testid=draft-reply-placed]')
+  // back in researcher's tab, the card says it went in and was sent
+  await a.click('[data-testid=side-tab][data-agent=researcher]'); await a.waitForSelector('[data-testid=draft-reply-placed]')
   expect(clean(await a.textContent('[data-testid=draft-reply-placed]')) === 'In your reply box · sent', 'the card says "In your reply box · sent"')
   await a.mouse.move(1, 1); await shots(a, 'slice5-3-back-in-the-side-conversation')
+
+  // under Direct messages too: the side conversation's own thread shows the card, and its button opens the thread
+  await a.goto(`${BASE}/c/${talked.channelId}/threads/${side}`); await a.waitForSelector('[data-testid=draft-reply-place]')
+  await a.click('[data-testid=draft-reply-place]')
+  await a.waitForURL(u => new URL(u).pathname === `/c/${checkout}/threads/${thread}`)
+  expect(await a.inputValue('[data-testid=thread-view] [data-testid=composer]') === draftText, 'from Direct messages, the button opens the thread with the draft in its reply box')
+  await a.fill('[data-testid=thread-view] [data-testid=composer]', '')
 
   // 5. Rosa sees Alex's post and nothing else: no card, no mark, no direct message
   await r.goto(`${BASE}/c/${checkout}/threads/${thread}`)
@@ -149,7 +157,8 @@ try {
 
   // 6. On a phone, the card fits
   await a.setViewportSize({ width: 390, height: 844 })
-  await a.goto(`${BASE}/c/${talked.channelId}/threads/${side}`); await a.waitForSelector('[data-testid=draft-reply]')
+  await a.goto(`${BASE}/c/${checkout}/threads/${thread}`)
+  await a.click('[data-testid=side-tab][data-agent=researcher]'); await a.waitForSelector('[data-testid=draft-reply]')
   await a.locator('[data-testid=draft-reply]').scrollIntoViewIfNeeded()
   expect(await a.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'nothing overflows on a phone')
   await shots(a, 'slice5-5-phone')
