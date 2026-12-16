@@ -26,9 +26,14 @@ public sealed class CardSources : IInlineProjection
             {
                 var source = e.Data.GetProperty("source");
                 var topics = e.Data.GetProperty("topics").EnumerateArray().Select(t => Cards.TopicName(t.GetString() ?? "")).Where(t => t.Length > 0).ToList();
-                x.Execute(@"INSERT OR IGNORE INTO library_cards(card_id, project_id, source_kind, thread_id, channel_id, topics) VALUES (@card,@project,@kind,@thread,@channel,@topics)",
-                    new { card = e.Str("cardId"), project = e.Long("projectId"), kind = source.GetProperty("kind").GetString(), thread = source.GetProperty("threadId").GetInt64(),
-                          channel = source.GetProperty("channelId").GetInt64(), topics = JsonSerializer.Serialize(topics) });
+                var kind = source.GetProperty("kind").GetString() ?? "thread";
+                var thread = source.GetProperty("threadId").GetInt64();
+                long? version = source.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64() : null;
+                var sourceRef = kind switch { "document" => source.GetProperty("canvasId").GetInt64(), "artifact" => source.GetProperty("artifactId").GetInt64(), _ => thread };
+                x.Execute(@"INSERT OR IGNORE INTO library_cards(card_id, project_id, source_kind, thread_id, channel_id, topics, source_ref, source_version)
+                            VALUES (@card,@project,@kind,@thread,@channel,@topics,@sourceRef,@version)",
+                    new { card = e.Str("cardId"), project = e.Long("projectId"), kind, thread, channel = source.GetProperty("channelId").GetInt64(), topics = JsonSerializer.Serialize(topics),
+                          sourceRef, version });
                 break;
             }
             case "FactRecorded":
@@ -61,6 +66,8 @@ public sealed class CardSources : IInlineProjection
             }
             // the topics the librarian put a draft under when it confirmed it, and topics renamed or merged (slices 4 and 5)
             case "CardConfirmed":
+                // the librarian looked at its facts: none is stale from here
+                x.Execute("UPDATE library_facts SET touched_at=@at, flagged=0 WHERE card_id=@card", new { card = e.Str("cardId"), at = e.OccurredAt });
                 x.Execute("UPDATE library_cards SET topics=@topics WHERE card_id=@card",
                     new { card = e.Str("cardId"), topics = JsonSerializer.Serialize(e.Data.GetProperty("topics").EnumerateArray().Select(t => Cards.TopicName(t.GetString() ?? "")).Where(t => t.Length > 0)) });
                 break;
@@ -81,7 +88,7 @@ public sealed class CardSources : IInlineProjection
             }
             // a later fact replaced it (slices 4 and 5): it was looked at, and what replaced it is what Library's commands link from now
             case "FactReplaced":
-                x.Execute("UPDATE library_facts SET replaced_by=@by, flagged=0 WHERE fact_id=@old", new { by = e.Str("factId"), old = e.Str("replaces") });
+                x.Execute("UPDATE library_facts SET replaced_by=@by, flagged=0, touched_at=@at WHERE fact_id=@old", new { by = e.Str("factId"), old = e.Str("replaces"), at = e.OccurredAt });
                 break;
             case "CardWithdrawn":
                 x.Execute("UPDATE library_cards SET withdrawn=1, due=NULL, due_post=NULL, due_position=NULL WHERE card_id=@card", new { card = e.Str("cardId") });
@@ -96,14 +103,21 @@ public sealed class CardSources : IInlineProjection
             {
                 var p = e.Long("postId");
                 var why = e.Type == "MessageRedacted" ? "redacted" : "deleted";
+                // a thread card's opening post is its source; a document's or an artifact's card goes only with a post its facts cite
                 x.Execute(@"UPDATE library_cards SET due=@why, due_post=@p, due_position=@pos WHERE withdrawn=0 AND due IS NULL
-                    AND (thread_id=@p OR card_id IN (SELECT card_id FROM library_fact_posts WHERE post_id=@p))", new { p, why, pos = e.Position });
+                    AND ((source_kind='thread' AND thread_id=@p) OR card_id IN (SELECT card_id FROM library_fact_posts WHERE post_id=@p))", new { p, why, pos = e.Position });
                 if (e.Type == "MessageRedacted") RewriteFacts(x, p);
                 break;
             }
             case "ChannelDeleted":
                 x.Execute("UPDATE library_cards SET due='channel deleted', due_post=NULL, due_position=@pos WHERE withdrawn=0 AND due IS NULL AND channel_id=@ch",
                     new { ch = e.Long("channelId"), pos = e.Position });
+                break;
+            // an artifact's version redacted (every version, when it names none): a card filed about it loses its source
+            case "ArtifactRedacted":
+                x.Execute(@"UPDATE library_cards SET due='artifact redacted', due_post=NULL, due_position=@pos WHERE withdrawn=0 AND due IS NULL
+                    AND source_kind='artifact' AND source_ref=@artifact AND (@version IS NULL OR source_version=@version)",
+                    new { artifact = e.Long("artifactId"), version = e.LongOrNull("version"), pos = e.Position });
                 break;
         }
     }

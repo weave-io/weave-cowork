@@ -5,7 +5,8 @@
 // in the private #upgrades (Rosa, fixer), fixer resolves "Upgrade screen copy" with a card. Alex redacts his post: the card is gone from Rosa's
 // Library within a second (the API and the screen), with a banner, and none of the fact's words are left. Rosa corrects a fact on the other card,
 // which then says "corrected by Rosa"; Sam, who can't see #upgrades, gets no Correct button and a 403. Last, one fact is aged in the scratch
-// database (six months can't pass in a live check) and the server restarted, so Flag stale facts flags it on start.
+// database (six months can't pass in a live check) and the server restarted, so Flag stale facts flags it on start. Filing rounds run every 30 s
+// here: after the redaction the thread waits to be filed again, and the next round refiles it, which the banner then says.
 //   COWORK_SANDBOX_IMAGE=cowork-sandbox-opencode:<a build of current code> PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 node tests/live/library-withdraw.mjs
 // Build the image first (TAG=… CTX=~/.cache/cowork-sandbox-build-<you> deploy/sandbox/build.sh), and the web app and the runner.
 // PORT (default 5886). Screenshots go to docs/screens/library/ (SHOTS_DIR moves them).
@@ -73,7 +74,7 @@ const browser = await launch()
 const R = await person(browser), A = await person(browser), M = await person(browser)
 const r = R.page, a = A.page, s = M.page
 try {
-  await S.startServer()
+  await S.startServer({ COWORK_FILING_ROUND_SECONDS: '30' })
   await r.goto(S.BASE); await setUp(r, 'rosa', 'Rosa')
   for (const [page, handle, name] of [[a, 'alex', 'Alex'], [s, 'sam', 'Sam']]) {
     const code = (await api(r, 'POST', '/invites', {})).body.code
@@ -144,6 +145,14 @@ try {
   expect(words === 0 && !(await r.textContent('[data-testid=library-view]')).includes('€12'), 'none of the redacted fact\'s words are left: not in its events, the catalogue, its words or the screen')
   await shots(r, '11-redaction-withdraws')
 
+  // --- 3b. the withdrawn card's thread waits in the filing queue again; the next round files it without the redacted post, and the banner says so ---
+  await until('the thread to be filed again', () => ['filed', 'confirmed'].includes(S.sql(`select state from filing_queue where kind='thread' and ref_id=${t1}`)[0]?.[0]), 300000)
+  await openLibrary(r, growth, 'Upgrades')
+  await until('the banner to say it was refiled', async () => !!(await r.$('[data-testid=library-withdrawn-refiled]')), 30000)
+  const citing = S.sql(`select count(*) from library_fact_posts fp join library_cards c on c.card_id=fp.card_id where fp.post_id=${price} and c.withdrawn=0`)[0][0]
+  expect(citing === 0, `the thread was filed again, and no fact cites the redacted post; the banner says "${clean(await r.textContent('[data-testid=library-withdrawn]'))}"`)
+  await shots(r, '21-withdrawn-card-refiled')
+
   // --- 4. Rosa corrects a fact on "Upgrade screen copy" ---
   const button = card2.facts.find(f => /Move to Team/i.test(f.text))
   expect(!!button, `the card has the button's fact: ${JSON.stringify(card2.facts)}`)
@@ -162,7 +171,8 @@ try {
   // --- 5. Sam doesn't see #upgrades: no card, no Correct, and the API refuses ---
   await openLibrary(s, growth, 'Upgrades')
   await s.waitForTimeout(1000)
-  expect((await s.$$('[data-testid=library-correct]')).length === 0 && !(await s.$(`[data-card="${card2.id}"]`)), 'Sam sees no card from #upgrades and no Correct button')
+  // (the refiled "Packaging v3 sign-off" is from #pricing, which Sam sees, so he may correct that one)
+  expect(!(await s.$(`[data-card="${card2.id}"]`)), 'Sam sees no card from #upgrades, so no Correct button on it')
   const refused = await api(s, 'POST', `/projects/${growth}/library/cards/${card2.id}/corrections`, { facts: [{ factId: button.id, text: 'The upgrade button says Buy' }] })
   expect(refused.status === 403, `Sam's correction is refused: ${refused.status} ${JSON.stringify(refused.body)}`)
 
@@ -170,7 +180,7 @@ try {
   const other = card2.facts.find(f => f.id !== button.id)
   await S.stopServer()
   write(`update library_facts set touched_at = touched_at - ${200 * 24 * 3600 * 1000} where fact_id='${other.id}'`)
-  await S.startServer()
+  await S.startServer({ COWORK_FILING_ROUND_SECONDS: '30' })
   await until('Flag stale facts to flag it', () => S.sql("select count(*) from events where type='FactFlagged'")[0][0] === 1, 30000)
   await openLibrary(r, growth, 'Upgrades')
   if (!(await r.$('[data-testid=library-view]'))) { await ssoSignIn(r, 'rosa'); await openLibrary(r, growth, 'Upgrades') }

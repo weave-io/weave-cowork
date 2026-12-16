@@ -34,6 +34,7 @@ public sealed class CatalogueProjection : IAsyncProjection
                 var n = x.Scalar<long?>("SELECT n FROM catalogue_cards WHERE id=@cardId", new { cardId = e.Str("cardId") });
                 if (n is null) return;
                 x.Execute("UPDATE catalogue_cards SET confirmed=1, confirmed_by=@by WHERE n=@n", new { n, by = e.Long("agentId") });
+                x.Execute("UPDATE catalogue_facts SET flagged=0 WHERE card_n=@n", new { n });          // the librarian looked at its facts: none is possibly out of date
                 x.Execute("DELETE FROM catalogue_card_topics WHERE card_n=@n", new { n });          // the topics the librarian mapped the draft's onto
                 AddTopics(x, n.Value, e.Long("projectId"), e);
                 break;

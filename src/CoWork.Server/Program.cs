@@ -310,7 +310,7 @@ if (migrated.Any(m => m.EndsWith("058_library.sql")))
 
 // a server that had cards before withdrawing (Library, slice 6): Card sources is read from the log once, and a post redacted since then
 // withdraws its card
-if (migrated.Any(m => m.EndsWith("066_library_withdraw.sql")))
+if (migrated.Any(m => m.EndsWith("066_library_withdraw.sql") || m.EndsWith("071_library_card_sources.sql")))
     app.Services.GetRequiredService<IEventStore>().Replay(app.Services.GetServices<IInlineProjection>().OfType<CardSources>().Single(), CardSources.Tables);
 
 // a server that had libraries before filing: its filing queue, and the facts and topics the librarian's commands decide from, are read from the log

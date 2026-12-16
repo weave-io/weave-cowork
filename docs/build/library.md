@@ -110,6 +110,11 @@ desktop and phone), as AGENTS.md says. Screenshots go in `docs/screens/library/`
      `cowork_file_card`, `cowork_confirm_card`, `cowork_skip_source`, `cowork_topics` (the holder; anyone else is told who holds the
      role) and `cowork_topic_facts` (any agent). The Library screen's topic page has **Latest, newest first** above the cards, and a
      **Filing** tab (what waits, each line only to people who see its source; the rounds each person may see; topic changes for leads).
+   - **Joined to slice 6** (#262, and the follow-up that connected the seams): Card sources takes CardFiled, so a filed card goes when a post its facts
+     cite is redacted or deleted, or the artifact version it's about is redacted (ArtifactRedacted), as a drafted card does. `CardWithdrawn`
+     says `sourceGone` when the source itself went away (its channel, a thread's opening post, the artifact version); otherwise its source waits
+     in the filing queue again, and the banner says "refiled" once it's filed again. Confirming a card or replacing a fact touches its facts, so
+     they aren't flagged as stale, and confirming takes a flag off; a replaced fact is never flagged.
    - **Filing rounds** (decision 7): `FilingRoundTimer` works through `FilingRounds.Due` (each audience with sources waiting, no round open,
      none started within the hour; `COWORK_FILING_ROUND_SECONDS` for live checks). Start filing round makes the project's library channel
      (`ChannelCreated`, kind `library`) and the library's member row (`LibraryChannelOpened { projectId, channelId, memberId, name }`) the

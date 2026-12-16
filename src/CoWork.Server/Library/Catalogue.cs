@@ -22,7 +22,9 @@ public sealed record TopicFacts(string Topic, long ProjectId, string? Project, I
 public sealed record CatalogueTopic(string Name, int Cards);
 /// <summary>A card withdrawn because a source went away: where (its thread, by its title, and channel), why, when, and how many facts it had and
 /// how many came only from what went away.</summary>
-public sealed record CatalogueWithdrawal(string CardId, long ThreadId, long ChannelId, string? ChannelName, string Title, string Why, long? PostId, int Facts, int FactsOnly, long At);
+/// <summary>A card withdrawn because a source went away, as the banner says it; <paramref name="RefiledAt"/>: when its thread was filed again since.</summary>
+public sealed record CatalogueWithdrawal(string CardId, long ThreadId, long ChannelId, string? ChannelName, string Title, string Why, long? PostId, int Facts, int FactsOnly, long At,
+    long? RefiledAt = null);
 
 /// <summary>
 /// Reading the Catalogue (<see cref="CatalogueProjection"/>). The rule everywhere: a card is seen only by someone who sees every one of its
@@ -120,7 +122,10 @@ public static class Catalogue
             ORDER BY w.withdrawn_at DESC, w.position DESC LIMIT 5", new { projectId, since, m = me })
             .Select(w => new CatalogueWithdrawal(w.CardId, w.ThreadId, w.ChannelId, Q.Channel(c, w.ChannelId)?.Name,
                 c.ExecuteScalar<string?>("SELECT title FROM catalogue_titles WHERE thread_id=@t", new { t = w.ThreadId }) ?? $"Thread {w.ThreadId}",
-                w.Why, w.PostId, w.Facts, w.FactsOnly, w.At)).ToList();
+                w.Why, w.PostId, w.Facts, w.FactsOnly, w.At,
+                // filed or confirmed again since (the filing queue: a withdrawn card's thread waits again)
+                c.ExecuteScalar<long?>("SELECT MAX(done_at) FROM filing_queue WHERE kind='thread' AND ref_id=@t AND state IN ('filed','confirmed') AND done_at>=@at",
+                    new { t = w.ThreadId, at = w.At }))).ToList();
 
     /// <summary>
     /// A topic's facts (Topic facts, slices 4 and 5) in a project, as <paramref name="me"/> may see them: the facts of the topic's cards that nothing

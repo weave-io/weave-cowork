@@ -88,6 +88,8 @@ export interface CatalogueWithdrawal {
   /** how many facts the card had, and how many of them came only from what went away */
   facts: number; factsOnly: number
   at: number
+  /** when its thread was filed again since, if it was */
+  refiledAt?: number | null
 }
 
 export const loadTopics = (projectId: number) =>
@@ -288,6 +290,7 @@ export function withdrawnLine(w: CatalogueWithdrawal, now: Date = new Date()): {
   const when = at(new Date(w.at), now)
   const opening = w.postId !== null && w.postId === w.threadId
   const what = w.why === 'channel deleted' ? { before: 'The channel of', after: `was deleted at ${when}` }
+    : w.why === 'artifact redacted' ? { before: 'An artifact filed from', after: `was redacted at ${when}` }
     : opening ? { before: 'The opening post of', after: `was ${w.why} at ${when}` }
     : { before: 'A post in', after: `was ${w.why} at ${when}` }
   const gone = opening || w.postId === null ? (w.facts === 1 ? 'Its fact is gone.' : `All ${w.facts} of its facts are gone.`)
@@ -296,6 +299,9 @@ export function withdrawnLine(w: CatalogueWithdrawal, now: Date = new Date()): {
     : `${w.factsOnly} facts came only from that post and are gone.`
   return { before: what.before, title: w.title, after: `${what.after}, so its card was withdrawn. ${gone}` }
 }
+
+/** The banner's pill once the thread was filed again: "refiled 14:13". */
+export const refiled = (w: CatalogueWithdrawal, now: Date = new Date()): string | null => (w.refiledAt ? `refiled ${at(new Date(w.refiledAt), now)}` : null)
 
 // ---- Correct card (slice 6): a person who sees every source changes a fact's words or date, or takes a fact or a topic off it ----
 
