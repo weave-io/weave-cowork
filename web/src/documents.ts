@@ -93,10 +93,11 @@ export class SharedDocument {
       if (!restores) this.takeBack(changes, update)
     }
     if (update.length > this.maxEditBytes) {
-      // refused here, in the server's words (SharedDocuments.Edit's): over the app hub's message limit it couldn't refuse it itself. Once the
-      // change's own transaction is done, as when the server answers: taking it back is a transaction of its own.
+      // refused here, in the server's words (SharedDocuments.Edit's): over the app hub's message limit it couldn't refuse it itself. In the
+      // browser's next task, as when the server answers: taking it back is a change of its own, after the editor has finished with this one
+      // (within the same task, CodeMirror is left scrolled sideways under its line numbers)
       const why = `One edit is at most ${Math.floor(this.maxEditBytes / 1024)} KB; that one is ${Math.floor(update.length / 1024)} KB.`
-      void Promise.resolve().then(() => { refused(why); this.checkOverdue(); this.changed() })
+      setTimeout(() => { refused(why); this.checkOverdue(); this.changed() })
       return
     }
     this.invoke('Edit', this.canvasId, toBase64(update))
