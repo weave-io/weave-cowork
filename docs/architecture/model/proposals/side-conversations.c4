@@ -1,7 +1,7 @@
 // Agreed with the user on 16 December 2026, with every recommendation, and the words "side conversation", "Talk privately"
 // and "draft reply" (ideas/side-conversations/README.md, mockups/cowork/side-conversations.html). Slice 1 (Talk privately and
-// the wrap's about-thread and about-post) is built and in the model (contexts/conversation.c4); what's left here is slices 2 to 5
-// and the flows. A diff changes
+// the wrap's about-thread and about-post) and slice 3 (the view behind the tabs beside the thread) are built and in the model
+// (contexts/conversation.c4); what's left here is slices 2, 4 and 5, and the flows. A diff changes
 // nothing until it is applied: each slice of docs/build/side-conversations.md applies its own part, marked "Slice n" below, in
 // the pull request that builds it. Its board is docs/architecture/event-model/side-conversations.html.
 // Event names, routes and fields below are proposed. Stored names (MessagePosted, ChannelCreated, MemberAdded, TurnStarted)
@@ -25,12 +25,6 @@ diff sideConversations 'Side conversations: talk privately with an agent about a
 
   add {
     extend cowork.conversation.sideConversations {
-      // Slice 3: beside the thread
-      sideList = part 'Side conversations by person and thread' {
-        #proposed #projection
-        description "view: from MessagePosted.about in direct messages, each person's side conversations by the thread they're about (the agent, its last line); behind the thread pane's tabs (\"researcher · only you\") and the Direct messages row's \"about …\" line. Only that person reads it"
-      }
-
       // Slice 4: new since it last read
       lastRead = part 'What each side conversation read' {
         #proposed #projection
@@ -52,7 +46,7 @@ diff sideConversations 'Side conversations: talk privately with an agent about a
       // Slice 2: it reads the thread because you can
       onBehalf = part 'Read on the person’s behalf' {
         #proposed
-        description "after the Channel check refuses a thread: allowed when this harness session is a side conversation about that thread and its person sees the thread's channel now (Access.SeesChannel). The thread's read output gives post ids to cite (slice 3). A tension, marked below"
+        description "after the Channel check refuses a thread: allowed when this harness session is a side conversation about that thread and its person sees the thread's channel now (Access.SeesChannel). The thread's read output gives post ids to cite (built in slice 3). A tension, marked below"
       }
       // Slice 5: a draft reply
       draftReplyTool = part 'cowork_draft_reply' {
@@ -66,13 +60,6 @@ diff sideConversations 'Side conversations: talk privately with an agent about a
     cowork.tools.channelCheck -> cowork.tools.onBehalf 'not a channel the agent is in'
     cowork.tools.onBehalf -> cowork.tools.readChannel 'allowed: the thread this side conversation is about'
     cowork.tools.onBehalf -[crossing]-> cowork.identity.access.seesChannel "tension: an agent may read a thread because the person it works for in this side conversation sees it now (Access.SeesChannel for that person, not the agent's channel_audience)"
-
-    // Slice 3
-    cowork.web.conversationScreens -[contract]-> cowork.conversation.sideConversations.sideList 'the tabs beside a thread' {
-      technology 'HTTP GET /api/threads/{id}/side-conversations (yours only); thread-updated for the direct message as today'
-      description '[{threadId, agentId, channelId, lastAt}]: the tab "researcher · only you" per side conversation; the about card and the reply box’s about chip. A cite names a post id and opens the Thread tab on it. Proposed route.'
-    }
-    cowork.events.inlineProjections -> cowork.conversation.sideConversations.sideList 'MessagePosted with about, in direct messages'
 
     // Slice 4
     cowork.tools.readChannel -> cowork.events 'ThreadReadByAgent {task, thread, upTo}, in the side conversation’s thread stream'

@@ -107,19 +107,19 @@ try {
   expect(clean(await a.textContent('[data-testid=talk-privately-agents] [data-agent=fixer] [data-testid=talk-privately-why]')) === "Sam Okafor's agent: it takes work only from Sam Okafor here.", 'with why: it takes work only from Sam')
   await a.mouse.move(1000, 600); await shots(a, 'slice1-1-talk-privately-picker')
 
-  // 2. Alex picks researcher and writes privately, about fixer's message
+  // 2. Alex picks researcher and writes privately, about fixer's message, in a tab beside the thread (slice 3: no dialog)
   await a.click('[data-testid=talk-privately-agents] [data-agent=researcher]')
-  await a.waitForSelector('[data-testid=talk-privately]')
-  expect(clean(await a.textContent('[data-testid=talk-privately-about]')).startsWith("About fixer's message in"), "the dialog says it's about fixer's message")
-  await a.fill('[data-testid=talk-privately-text]', "I'm lost on this. In plain words: what is this thread about, and what did fixer say causes it?")
+  await a.waitForSelector('[data-testid=side-tab-new][data-agent=researcher][aria-selected=true]')
+  expect(clean(await a.textContent('[data-testid=side-about-chip]')).startsWith("About fixer's message"), "the reply box says it's about fixer's message")
+  await a.fill('[data-testid=side-conversation] [data-testid=composer]', "I'm lost on this. In plain words: what is this thread about, and what did fixer say causes it?")
   await shots(a, 'slice1-2-write-privately')
-  await a.click('[data-testid=talk-privately-send]')
+  await a.press('[data-testid=side-conversation] [data-testid=composer]', 'Enter')
 
-  // 3. It opens Alex's direct message with researcher, in the thread the message started; researcher reads the thread itself and answers
-  await a.waitForURL(u => /\/c\/\d+\/threads\/\d+$/.test(new URL(u).pathname) && !new URL(u).pathname.startsWith(`/c/${checkout}/`))
+  // 3. It is Alex's direct message with researcher, a thread of its own there, in its tab; researcher reads the thread itself and answers
+  await a.waitForSelector('[data-testid=side-tab][data-agent=researcher][aria-selected=true]')
   const dm = sql("select id from channels where kind='direct'")[0].id
   const side = sql(`select root_id from threads where channel_id=${dm}`)[0].root_id
-  expect(new URL(a.url()).pathname === `/c/${dm}/threads/${side}`, "Talk privately opens the direct message's thread it started")
+  expect(await a.getAttribute('[data-testid=side-tab][data-agent=researcher]', 'data-side') === String(side), "the tab is the direct message's thread it started")
   await until("researcher's answer", () => sql(`select count(*) n from events where stream_id='thread-${side}' and type in ('TurnEnded','TurnFailed')`)[0].n >= 1, LONG)
   const prompt = JSON.parse(sql(`select data from events where stream_id='thread-${side}' and type='TurnStarted'`)[0].data).prompt
   expect(prompt.includes(`about-thread="${thread}" about-post="${fixersPost}"`), 'researcher is told which thread and post it is about')
@@ -146,11 +146,11 @@ try {
   await a.hover('[data-testid=talk-privately-agents] [data-agent=researcher]'); await shots(a, 'slice1-5-thread-menu')
   await a.keyboard.press('Escape'); await a.keyboard.press('Escape')
 
-  // 6. On a phone: the post's tool is an icon, and the dialog fits
+  // 6. On a phone: the post's tool is an icon, and the tab fits
   await a.setViewportSize({ width: 390, height: 844 })
   await a.goto(`${BASE}/c/${checkout}/threads/${thread}`); await a.waitForSelector(fixers)
   await a.hover(fixers); await a.click(`${fixers} [data-testid=post-talk-privately]`)
-  await a.click('[data-testid=talk-privately-agents] [data-agent=researcher]'); await a.waitForSelector('[data-testid=talk-privately]')
+  await a.click('[data-testid=talk-privately-agents] [data-agent=researcher]'); await a.waitForSelector('[data-testid=side-tab-new]')
   expect(await a.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'nothing overflows on a phone')
   await shots(a, 'slice1-6-phone')
   await a.setViewportSize({ width: 1440, height: 860 })
