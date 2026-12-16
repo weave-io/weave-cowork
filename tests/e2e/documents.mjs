@@ -197,6 +197,15 @@ try {
   await shot(a, 'document-agent-writes-dark')
   await a.keyboard.press('Escape')
 
+  // --- a Word file, read only (decision 7) ---
+  await a.fill(`${threadView} [data-testid=composer]`, 'And the refund policy, the Word file (canvas:show-word)'); await a.keyboard.press('Enter')
+  await answered(a, 'The refund policy is beside the thread')
+  const word = published(thread).at(-1)
+  await a.waitForSelector(`${canvas}[data-artifact="${word.artifactId}"] [data-testid=artifact-word-doc] h1:has-text("Refund policy")`)
+  expect(word.kind === 'word' && await a.locator(`${canvas} [data-testid=artifact-word-doc] strong:has-text("Partial refunds")`).count() === 1,
+    'researcher shows refunds.docx: a Word file, drawn read only as a document (its heading, its bold), with "Download it to change it in Word"')
+  await pause(a, 500); await shot(a, 'document-word-dark')
+
   // --- a code document ---
   await s.click(`${canvas} [data-testid=canvas-open-document]`)
   await s.click('[data-testid=open-document-code]')

@@ -196,6 +196,28 @@ def doc_edit(turn):
     edited, error = turn.tool("cowork_doc_edit", {"canvasId": doc, "find": "then everyone.", "replace": "then everyone. Support gets the runbook a week before."})
     turn.say("I added the support runbook to Rollout." if not error else f"I couldn't change it: {edited}")
 
+# a Word file (writing together, decision 7: read only in the artifact viewer): the smallest .docx Word opens, made here with zipfile
+WORD_XML = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+    '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Refund policy</w:t></w:r></w:p>'
+    '<w:p><w:r><w:t>A refund goes back to the cards in the same proportions.</w:t></w:r></w:p>'
+    '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Partial refunds</w:t></w:r><w:r><w:t> of one line touch one card.</w:t></w:r></w:p></w:body></w:document>')
+
+@scenario("show-word")
+def show_word(turn):
+    import io, zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+            '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+        z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
+        z.writestr("word/document.xml", WORD_XML)
+    full = os.path.join(turn.cwd, "policies/refunds.docx")
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, "wb") as f: f.write(buf.getvalue())
+    turn.show("policies/refunds.docx", "Refund policy", "The refund policy is beside the thread.")
+
 @scenario("show-table")
 def show_table(turn):
     turn.write("data/refunds.csv", "order,customer,amount,tax\nLL-1042,Rosa Delgado,€48.00,€8.33\nLL-1043,Sam Okafor,€12.50,€2.17\n"

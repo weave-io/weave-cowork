@@ -77,7 +77,7 @@ model {
           description 'the Document kind: rich text (ProseMirror, the prosemirror-markdown schema with prosemirror-tables’ tables) and code (CodeMirror 6), each bound to the shared Yjs document (y-prosemirror, y-codemirror.next), others’ carets and selections in their colours from presence, "Show who wrote what", named versions read-only, a suggesting mode (a draft of one’s own, sent as one suggestion), suggestions underlined in place across paragraphs, and "Open a document" (documents.ts, canvas/document-kind.ts, components/canvas/document/*)'
         }
         nativeViews = part 'Native views' {
-          description 'built-in kinds drawn in CoWork’s look: the artifact viewers for a page, document, image, table, data, PDF, else the download (components/canvas/viewers/*, components/artifacts/ArtifactView.vue)'
+          description 'built-in kinds drawn in CoWork’s look: the artifact viewers for a page, document, image, table, data, PDF, a Word file (read only, drawn as a document in the browser: decision 7), else the download (components/canvas/viewers/*, components/artifacts/ArtifactView.vue)'
         }
       }
       packageFrame = part 'Package frame' {

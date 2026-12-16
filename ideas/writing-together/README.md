@@ -95,6 +95,8 @@ Nothing. The last open question is decided:
   save it. No package ships with a page kind yet: the Google Docs example package (`examples/connection-packages/google-docs`, #218,
   signed in as CoWork's own Google account) can declare `documents.page` (`docs/read_doc`, no save) once a run against the real Google
   shows what `read_doc` answers; Notion needs a connection service with the company's integration token.
+- **Built, 15 Dec 2026 (decision 7):** a Word file an agent shows (`.docx`) is drawn read only in the artifact viewer, as a document, made
+  from the file in the browser (mammoth, BSD-2-Clause) and cleaned like any post; it's changed in Word (Download).
 
 ## Where it came from
 
