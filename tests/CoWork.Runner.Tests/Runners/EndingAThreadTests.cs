@@ -179,6 +179,56 @@ public class EndingAThreadTests : IDisposable
         Assert.Equal((ThreadEnd.None, true), (ended.Worktree, File.Exists(Path.Combine(agentFolder, "d.txt"))));
     }
 
+    // ---- a thread that continues it (Continue in a new thread works on the archived thread's branch) ----------------------------------
+
+    /// <summary>Thread 21 continues Rosa's thread 11: the same branch, so the same worktree.</summary>
+    static DeliverMessage TheThreadThatContinuesIt(string bare) => AMessage(21, "WHERE", 7, RosasThreadOn(bare));
+
+    [Fact]
+    public async Task EndThread_ArrivingAfterAThreadThatContinuesItStartedWorking_LeavesTheWorktreeItWorksIn()
+    {
+        var bare = _machine.ACheckoutAppRepository();
+        var sink = new RecordingSink();
+        await using var adapter = _machine.AnAdapter(sink);
+        var cwd = await RosasThreadWorked(adapter, sink, bare);
+        await sink.Turn(adapter, TheThreadThatContinuesIt(bare));
+
+        var ended = await adapter.EndThread(EndOf(11, 7, RosasThreadOn(bare)));
+
+        Assert.Equal((ThreadEnd.Kept, true, true), (ended.Worktree, File.Exists(Path.Combine(cwd, "rosa.txt")), TheCloneHasBranch("cowork/rounding-11")));
+        Assert.Equal("another thread works in it, so its worktree is kept", ended.Reason);
+    }
+
+    [Fact]
+    public async Task EndThread_ArrivingAfterAThreadThatContinuesItStartedWorking_StillEndsItsOwnHarnessSession()
+    {
+        var bare = _machine.ACheckoutAppRepository();
+        var sink = new RecordingSink();
+        var store = new SessionStore(_machine.SessionStorePath);
+        await using var adapter = _machine.AnAdapter(sink, store);
+        await RosasThreadWorked(adapter, sink, bare);
+        await sink.Turn(adapter, TheThreadThatContinuesIt(bare));
+
+        await adapter.EndThread(EndOf(11, 7, RosasThreadOn(bare)));
+
+        Assert.Equal((null, true), (store.Get(11), store.Get(21) is not null));
+    }
+
+    [Fact]
+    public async Task EndThread_WithKeepWorkspace_EndsTheHarnessSessionAndLeavesTheWorktree()
+    {
+        var bare = _machine.ACheckoutAppRepository();
+        var sink = new RecordingSink();
+        var store = new SessionStore(_machine.SessionStorePath);
+        await using var adapter = _machine.AnAdapter(sink, store);
+        var cwd = await RosasThreadWorked(adapter, sink, bare);
+
+        var ended = await adapter.EndThread(EndOf(11, 7, RosasThreadOn(bare)) with { KeepWorkspace = true });
+
+        Assert.Equal((ThreadEnd.Kept, true, true, (string?)null), (ended.Worktree, Directory.Exists(cwd), TheCloneHasBranch("cowork/rounding-11"), store.Get(11)));
+        Assert.Equal("a thread that continues it works there, so its worktree is kept", ended.Reason);
+    }
+
     // ---- the harness session -----------------------------------------------------------------------------------------------------------
 
     [Fact]

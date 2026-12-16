@@ -77,7 +77,14 @@ thread uses it (by its process group, never by name). Then `Workspaces.End` remo
 sandbox's volume is handled: a worktree with changes to tracked files not committed is kept whole; otherwise it's
 removed, and its branch is deleted when it has no commits that aren't on its base (`origin/<branch>` for a repository,
 the branch it started from for a git folder) and kept when it has. Only a `cowork/…` branch is ever deleted. A thread's
-own empty folder (no workspace) is removed; a plain folder and the agent folder stay. The runner answers with
+own empty folder (no workspace) is removed; a plain folder and the agent folder stay.
+
+A thread that continues an archived one (slice 5) takes its slug, so it works on the same branch, in the same worktree.
+An EndThread that reaches a runner late (it was away when the thread was archived, and someone continued the thread
+meanwhile) must not take that worktree away, so there are two guards. The server sends `KeepWorkspace` when a thread
+that isn't archived has the archived thread's slug. The runner never removes a worktree, or deletes its branch, while
+another of its live harness sessions works there. In both cases the archived thread's own harness session still ends
+and is forgotten. The runner answers with
 **HarnessSessionEnded** (removed, kept or none; the branch and whether it stays; why), which **Record harness session
 ended** stores as `HarnessSessionEnded` in the thread's stream, by the agent, once; it's refused for a thread that isn't
 archived or an agent that isn't in it. Nothing shows on screen.

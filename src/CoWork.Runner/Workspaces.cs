@@ -101,10 +101,12 @@ public sealed class Workspaces
     /// is untracked, as a sandbox's volume is) and its branch deleted when it has no commits that aren't on <paramref name="baseBranch"/>, kept
     /// otherwise; a worktree with changes to tracked files not committed is kept whole. A thread's own empty folder (no workspace) is removed.
     /// A plain folder and the agent folder are used as they are and stay, and so does a sandbox's workspace (its volume goes with the sandbox).
-    /// Only a branch named cowork/… is ever deleted, so a person's own branches in their git folder are never touched.</summary>
-    public async Task<EndedWorkspace> End(long? projectId, ThreadWorkspace? w, string? baseBranch)
+    /// Only a branch named cowork/… is ever deleted, so a person's own branches in their git folder are never touched. A place that
+    /// <paramref name="inUse"/> says another thread works in (a thread that continues this one, on its branch) is kept as it is.</summary>
+    public async Task<EndedWorkspace> End(long? projectId, ThreadWorkspace? w, string? baseBranch, Func<string, bool>? inUse = null)
     {
         if (Fixed is not null || w is null) return new(ThreadEnd.None);
+        inUse ??= _ => false;
         var slug = Slug(w.Branch);
         switch (w.Kind)
         {
@@ -113,7 +115,7 @@ public sealed class Workspaces
                 if (w.Url is null) return new(ThreadEnd.None);
                 var key = $"{Safe(w.Name)}-{Hash8(w.Url)}";
                 var b = FirstOf(baseBranch, w.BaseBranch, "main");
-                return await RemoveWorktree(Path.Combine(_root, "repos", key), Path.Combine(_root, "worktrees", key, slug), w.Branch, b, $"origin/{b}");
+                return await RemoveWorktree(Path.Combine(_root, "repos", key), Path.Combine(_root, "worktrees", key, slug), w.Branch, b, $"origin/{b}", inUse);
             }
             case "folder":
             {
@@ -123,12 +125,13 @@ public sealed class Workspaces
                 var wt = Path.Combine(_root, "worktrees", $"folder-{Safe(w.Name)}-{Hash8(top)}", slug);
                 // the branch it was protected from pushing to is the one it started from (Prepare wrote it in the worktree's own config)
                 var b = FirstOf(Directory.Exists(wt) ? (await TryGit(wt, "config", "--worktree", "--get", "cowork.protectedBranch"))?.Trim() : null, baseBranch, w.BaseBranch, "main");
-                return await RemoveWorktree(top, wt, w.Branch, b, b);
+                return await RemoveWorktree(top, wt, w.Branch, b, b, inUse);
             }
             default:
             {
                 var d = Path.Combine(_root, "projects", (projectId ?? 0).ToString(), "threads", slug);
                 if (!Directory.Exists(d)) return new(ThreadEnd.None);
+                if (inUse(d)) return new(ThreadEnd.Kept, null, false, InUse);
                 Directory.Delete(d, recursive: true);
                 Log?.Invoke($"removed {d}");
                 return new(ThreadEnd.Removed);
@@ -136,13 +139,14 @@ public sealed class Workspaces
         }
     }
 
-    private async Task<EndedWorkspace> RemoveWorktree(string repo, string wt, string branch, string baseName, string baseRef)
+    private async Task<EndedWorkspace> RemoveWorktree(string repo, string wt, string branch, string baseName, string baseRef, Func<string, bool> inUse)
     {
         var gate = Locks.GetOrAdd(repo, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync();
         try
         {
             if (!Directory.Exists(wt)) return new(ThreadEnd.None, branch, BranchKept: await TryGit(repo, "rev-parse", "--verify", "--quiet", "refs/heads/" + branch) is not null);
+            if (inUse(wt)) return new(ThreadEnd.Kept, branch, true, InUse);
             if (await TryGit(wt, "status", "--porcelain", "--untracked-files=no") is not { } status)
                 return new(ThreadEnd.Kept, branch, true, $"couldn't look at {branch}, so its worktree is kept");
             var changed = status.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
@@ -162,6 +166,9 @@ public sealed class Workspaces
         }
         finally { gate.Release(); }
     }
+
+    /// <summary>Why a place another thread works in stays.</summary>
+    public const string InUse = "another thread works in it, so its worktree is kept";
 
     private static string FirstOf(params string?[] candidates) => candidates.First(c => !string.IsNullOrWhiteSpace(c))!;
     private static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";

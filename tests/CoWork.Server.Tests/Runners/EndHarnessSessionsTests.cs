@@ -137,6 +137,43 @@ public class EndHarnessSessionsTests
         Assert.Empty(toEnd);
     }
 
+    /// <summary>Sam continues the archived thread in a new one, as Continue in a new thread records it: ThreadStarted on a new post, with the
+    /// archived thread's slug (so it works on the same branch) and which thread it continues.</summary>
+    static async Task<long> SamContinues(ProjectWorld w, long archived)
+    {
+        var post = Id(await w.Sam.Post(w.Channel, "Picking the rounding up again"));
+        var slug = w.App.Sql().ExecuteScalar<string>("SELECT slug FROM threads WHERE root_id=@archived", new { archived });
+        w.App.Services.GetRequiredService<IEventStore>().Append(new[] { new NewEvent($"thread-{post}", "ThreadStarted",
+            new { rootId = post, channelId = w.Channel, startedBy = w.Sam.Id, slug, continues = archived }, null, w.Sam.Id) });
+        return post;
+    }
+
+    [Fact]
+    public async Task EndThread_ForAThreadNobodyContinues_HasTheRunnerRemoveItsWorkspace()
+    {
+        await using var w = await CheckoutApp();
+        await RosaArchivedHerThreadWithReviewer(w);
+
+        var end = await w.Reviewer.NextEnd();
+
+        Assert.False(end.KeepWorkspace);
+    }
+
+    [Fact]
+    public async Task EndThread_ReachingARunnerAfterSomeoneContinuedTheThread_KeepsTheWorkspaceTheNewThreadWorksIn()
+    {
+        await using var w = await CheckoutApp();
+        var thread = await ReviewerWorkedOn(w, "@reviewer please fix the rounding");
+        await RunnerGoesOffline(w);
+        await Archive(w, thread);
+        await SamContinues(w, thread);
+
+        await w.Reviewer.Connect();
+
+        var end = await w.Reviewer.NextEnd();
+        Assert.Equal((thread, true), (end.ThreadId, end.KeepWorkspace));
+    }
+
     // ---- the runner's answer ----------------------------------------------------------------------------------------------------------
 
     [Fact]

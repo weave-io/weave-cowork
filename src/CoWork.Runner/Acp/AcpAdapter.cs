@@ -176,11 +176,25 @@ public sealed class AcpAdapter : IAsyncDisposable
             Mcp?.Revoke?.Invoke(thread);
             _workspaces.TryRemove(thread, out _); _recordOutput.TryRemove(thread, out _); _tools.TryRemove(thread, out _);
             await StopIfUnused(key);
-            var place = await _places.End(r.ProjectId, r.ThreadWorkspace, r.BaseBranch);
+            // a thread that continues this one works on its branch, in the same worktree: the server says so (KeepWorkspace), and a live harness
+            // session of this runner that works there keeps it too (an EndThread that arrives late, after the runner was away)
+            var place = r.KeepWorkspace
+                ? new EndedWorkspace(ThreadEnd.Kept, r.ThreadWorkspace?.Branch, r.ThreadWorkspace?.Branch is not null, KeptForTheThreadThatContinuesIt)
+                : await _places.End(r.ProjectId, r.ThreadWorkspace, r.BaseBranch, WorkedInByAnotherThread);
             Log?.Invoke($"thread {thread}: archived; its workspace: {place.Worktree}{(place.Reason is { } why ? $" ({why})" : "")}");
             return new HarnessSessionEnded(thread, place.Worktree, place.Branch, place.BranchKept, place.Reason);
         }
         finally { if (held) gate.Release(); }
+    }
+
+    public const string KeptForTheThreadThatContinuesIt = "a thread that continues it works there, so its worktree is kept";
+
+    /// <summary>Whether a live harness session of this runner works in <paramref name="place"/> or a folder inside it.</summary>
+    private bool WorkedInByAnotherThread(string place)
+    {
+        var p = Path.GetFullPath(place).TrimEnd(Path.DirectorySeparatorChar);
+        return _workspaces.Values.Select(w => Path.GetFullPath(w).TrimEnd(Path.DirectorySeparatorChar))
+            .Any(w => w == p || w.StartsWith(p + Path.DirectorySeparatorChar, StringComparison.Ordinal));
     }
 
     /// <summary>Stops the harness process for <paramref name="key"/> when no thread's session is in it and no delivery is on its way to one. A
