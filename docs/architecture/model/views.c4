@@ -1067,7 +1067,7 @@ views {
 
   dynamic view continueArchived {
     title 'Sam continues an archived thread'
-    description 'Thread archive, slice 5: a post can’t go into the archived thread; Continue in a new thread opens one in the same channel that links back and quotes the outcome, and fixer gets a fresh sandbox on the archived thread’s branch and a new harness session.'
+    description 'Thread archive, slice 5: a post can’t go into the archived thread; Continue in a new thread opens one in the same channel that links back and quotes the outcome, and fixer gets a fresh sandbox on the archived thread’s branch (started from its kept volume when it was kept, so commits never pushed come too) and a new harness session.'
     person -> cowork.web.conversationScreens 'Sam: Continue in a new thread'
     cowork.web.conversationScreens -> cowork.conversation.archive.continueCommand 'POST /api/threads/212/continue'
     cowork.conversation.archive.continueCommand -> cowork.conversation.dispatcher.onPost 'Post() in #checkout-app, continuing thread 212'
@@ -1075,7 +1075,9 @@ views {
     cowork.conversation.dispatcher.onPost -> cowork.conversation.mentionPolicy '@fixer'
     cowork.conversation.mentionPolicy -> cowork.agents.tasks.giveWork 'Give work: fixer, for Sam'
     cowork.agents.tasks.giveWork -> cowork.events 'TaskAccepted'
-    cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.pools.poolHub 'CreateSandbox on cowork/refund-webhook-retries-212'
+    cowork.sandboxing.sandboxes.scheduler -> cowork.sandboxing.pools.poolHub 'CreateSandbox on cowork/refund-webhook-retries-212, on the pool with 212’s kept volume (continues from sb-41)'
+    cowork.sandboxing.pools.poolHub -> cowork.sandboxing.poolProcess.poolLink 'CreateSandbox'
+    cowork.sandboxing.poolProcess.poolLink -> cowork.sandboxing.poolProcess.startSandbox 'a new volume: the branch from sb-41’s kept volume, commits never pushed included'
     harness -> cowork.tools.readChannel 'reads the archived thread it continues'
   }
 

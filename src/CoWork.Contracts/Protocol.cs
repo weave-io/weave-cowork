@@ -113,7 +113,11 @@ public record PoolHello(int Slots, long MemoryMb, string[] Running, string? Runt
 public record SandboxTemplate(string Image, string[] HarnessCommand, string? Model, string? Profile = null, string? GatewayApi = null);
 
 /// <summary>The thread's workspace inside the sandbox: a repository is copied from the pool's mirror onto <see cref="Branch"/>.</summary>
-public record SandboxWorkspace(string Kind, string? Name, string? Url, string? BaseBranch, string Branch);    // Kind: repository | none
+/// <param name="ContinuesFrom">For a thread that continues an archived one (Continue in a new thread): the archived thread's sandbox on this
+/// pool, whose volume was kept for its changes. Its <see cref="Branch"/> may exist only there (commits never pushed), so a new volume starts
+/// the branch from that volume's when the pool still has it. Added later: a server from before sends none, and a pool from before ignores it
+/// (the branch then starts from the repository's, or from <see cref="BaseBranch"/>).</param>
+public record SandboxWorkspace(string Kind, string? Name, string? Url, string? BaseBranch, string Branch, string? ContinuesFrom = null);    // Kind: repository | none
 
 public record SandboxLimits(long MemoryMb, double? Cpus = null);
 
