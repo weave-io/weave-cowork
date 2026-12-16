@@ -12,6 +12,7 @@ stages are in `mockups/cowork/foundations-roadmap.html`, and agreed work becomes
 |------|--------|----------|-----------|
 | [Tasks: threads that agents take from a queue](tasks/README.md) | seed | Conversation, Agents, Runners | Vercel board |
 | [Thread states and labels you can wait on](thread-states-and-labels/README.md) | seed | Conversation | Linear's agent sessions, Vercel board |
+| [A thread's life cycle: when a thread ends, and what it frees](thread-lifecycle/README.md) | prototype | Conversation, Agents, Sandboxing, Runners | The user, 16 Dec 2026 |
 | [Agents that start themselves](agents-that-start-themselves/README.md) | seed | Agents, Conversation | Vercel board, the collaboration plan |
 | [Threads that sync with GitHub, Slack and Linear](sync-with-other-tools/README.md) | seed | Conversation, Identity | Vercel board, the collaboration plan |
 | [CI and deployments that post as themselves](ci-and-deployments-post/README.md) | seed | Identity, Conversation | Vercel board |
