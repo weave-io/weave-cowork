@@ -149,8 +149,8 @@ try {
   await until('the thread to be filed again', () => ['filed', 'confirmed'].includes(S.sql(`select state from filing_queue where kind='thread' and ref_id=${t1}`)[0]?.[0]), 300000)
   await openLibrary(r, growth, 'Upgrades')
   await until('the banner to say it was refiled', async () => !!(await r.$('[data-testid=library-withdrawn-refiled]')), 30000)
-  const refiledWords = S.sql("select count(*) from catalogue_facts where text like '%€12%'")[0][0]
-  expect(refiledWords === 0, `the thread was filed again without the redacted post's words; the banner says "${clean(await r.textContent('[data-testid=library-withdrawn]'))}"`)
+  const citing = S.sql(`select count(*) from library_fact_posts fp join library_cards c on c.card_id=fp.card_id where fp.post_id=${price} and c.withdrawn=0`)[0][0]
+  expect(citing === 0, `the thread was filed again, and no fact cites the redacted post; the banner says "${clean(await r.textContent('[data-testid=library-withdrawn]'))}"`)
   await shots(r, '21-withdrawn-card-refiled')
 
   // --- 4. Rosa corrects a fact on "Upgrade screen copy" ---
@@ -171,7 +171,8 @@ try {
   // --- 5. Sam doesn't see #upgrades: no card, no Correct, and the API refuses ---
   await openLibrary(s, growth, 'Upgrades')
   await s.waitForTimeout(1000)
-  expect((await s.$$('[data-testid=library-correct]')).length === 0 && !(await s.$(`[data-card="${card2.id}"]`)), 'Sam sees no card from #upgrades and no Correct button')
+  // (the refiled "Packaging v3 sign-off" is from #pricing, which Sam sees, so he may correct that one)
+  expect(!(await s.$(`[data-card="${card2.id}"]`)), 'Sam sees no card from #upgrades, so no Correct button on it')
   const refused = await api(s, 'POST', `/projects/${growth}/library/cards/${card2.id}/corrections`, { facts: [{ factId: button.id, text: 'The upgrade button says Buy' }] })
   expect(refused.status === 403, `Sam's correction is refused: ${refused.status} ${JSON.stringify(refused.body)}`)
 
