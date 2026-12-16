@@ -61,7 +61,7 @@
 <main>
 
 <header style="display:grid;gap:10px">
-  <span class="eyebrow">Event model · agreed 16 December 2026 (proposal B and all its recommendations); slice 1 (project and agent memory) built 16 December 2026</span>
+  <span class="eyebrow">Event model · agreed 16 December 2026 (proposal B and all its recommendations); slices 1 (project and agent memory) and 2 (your own memory and direct messages) built 16 December 2026</span>
   <h1>Memory: what agents carry from one thread to the next</h1>
   <p class="lede">fixer learns a trap in Sam’s thread and remembers it for Checkout app; in her direct message, Rosa tells fixer something personal, which only she will ever see; reviewer starts a new harness session in a shared thread with only what everyone there may see; Sam takes a thread off the record; Rosa leaves and her memory goes with her; a lesson from two projects becomes Lumen Labs’. Time runs left to right. The same change in the architecture model is <code>proposals/memory.c4</code> (<code>memory</code>); the idea is <code>ideas/memory/</code> and the prototype <code>mockups/cowork/memory.html</code>.</p>
 </header>
@@ -130,12 +130,12 @@
 
     ['x2', 'ext', 2, row.top, 'fixer · its harness', 'in Rosa’s direct message: short sentences and lists'],
     ['c2', 'command', 2, row.mid, 'Remember', 'as fixer; a direct message: only Rosa’s own'],
-    ['e2', 'event', 2, row.a1, 'MemorySaved', 'memory-person-7 · told · ids only, the text kept apart'],
+    ['e2', 'event', 2, row.a1, 'MemorySaved', 'memory-person-7 · told · ids only, the text in memory_texts'],
     ['u3', 'ui', 3, row.top, 'Rosa · her direct message', 'only she sees the card, or that it happened'],
     ['v3', 'view', 3, row.mid, 'Memory layers', 'Rosa’s: 3, for Rosa alone'],
 
     ['e4', 'event', 4, row.a1, 'TaskAccepted', 'task-240-reviewer · Rosa gave the work in #checkout-app'],
-    ['v4', 'view', 4, row.mid, 'Who can talk to it', 'thread 240, reviewer: 14 people in Checkout app'],
+    ['v4', 'view', 4, row.mid, 'Who can talk to it', 'thread 240, reviewer: 14 people in Checkout app (read when it starts, not stored)'],
     ['v5', 'view', 5, row.mid, 'What a harness session starts with', 'Lumen Labs 2, Checkout app 5, Rosa’s marked 1 of 3'],
     ['h5', 'hot', 5, row.a1 + 8, 'Pushed, not pulled: rule 3 says agents pull context. Memories are learned instructions; kept on purpose', '', W, 92],
     ['a6', 'auto', 6, row.top, 'Send prompt', 'a new harness session for reviewer'],

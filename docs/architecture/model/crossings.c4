@@ -31,6 +31,9 @@ model {
   cowork.agents.boundary -[crossing]-> cowork.projects.networkList 'reads project_network'
   cowork.agents.memory.layers -[crossing]-> cowork.conversation.threads.threadProjection "MemoryProjection inserts a save's card (a post of kind memory) in its thread and updates it"
   cowork.agents.memory.remember -[crossing]-> cowork.projects.projectList.roles 'reads project_members, projects: who is in the project, its name'
+  cowork.agents.memory.whoCanTalk -[crossing]-> cowork.projects.projectList.roles 'reads project_members, project_agents and people: who sees the project and the agent, and who is an admin'
+  cowork.agents.memory.whoCanTalk -[crossing]-> cowork.conversation.threads.threadProjection 'reads threads, thread_agents and channel_members: the thread\'s channel, its agents, a direct message\'s people'
+  cowork.agents.memory.remember -[crossing]-> cowork.conversation.threads.threadProjection "reads posts (a side conversation's about) and CoworkToolCalled events (what the agent read) for a person's memory's sources"
   cowork.agents.agentProjects -[crossing]-> cowork.projects.projectList.roles 'reads project_agents for its projects and grants, project_members for their leads'
 
   // Sandboxing reaching into Conversation and Projects

@@ -5,63 +5,88 @@ using System.Text.Json;
 namespace CoWork.Server;
 
 /// <summary>
-/// What a harness session starts with (Agents; memory, slice 1): for one agent in one thread, its project's memory (only where everyone who may
-/// see the thread's channel may see the project, since anyone who can talk to the agent can ask it what it was told) and its own memory (told by
-/// whoever answers for it). Told before learned, then the most used, within the budget; expired learned memories stay out. Chosen once, at the
-/// agent's first turn in the thread, and recorded with ids only (MemoryLoaded); later turns, and a harness session the runner starts again,
-/// get the same memories.
+/// What a harness session starts with (Agents; memory, slices 1 and 2): for one agent in one thread, the memories everyone who can talk to it
+/// (<see cref="WhoCanTalk"/>) may see, since anyone who can talk to the agent can ask it what it was told. A project's memory goes in where they
+/// all see the project; the agent's own where they all see the agent. Of people's own memories, only the memory of whoever gave the work, and
+/// all of it only where they alone can talk to the agent, for good (their direct message with it); anywhere else only the memories they marked
+/// fine in shared threads whose sources (the channels each was learned from) everyone there may see. Nobody else's, ever.
+/// Told before learned, then the most used, within the budget: shared layers first, so what they load never depends on anyone's own memory, then
+/// the person's in what's left. Expired learned memories stay out. Chosen once, at the agent's first turn in the thread, and recorded with ids
+/// only (MemoryLoaded): the shared layers' in the thread's stream, the person's in their own, so nobody else can count them. Later turns, and a
+/// harness session the runner starts again, get the same memories.
 /// </summary>
 public static class StartsWith
 {
-    public sealed record Loaded(IReadOnlyList<(MemoryRow Memory, string LayerName)> Memories, int Tokens, int LeftOut);
-
-    /// <summary>The memories that apply to <paramref name="agentId"/> in <paramref name="threadId"/> now, within the budget.</summary>
-    public static Loaded Choose(IDecisionContext ctx, long threadId, long agentId)
+    /// <summary>What was chosen: every memory in the order it goes in (shared layers', then <paramref name="Person"/>'s), and for each side the
+    /// tokens it takes and how many didn't fit.</summary>
+    public sealed record Loaded(IReadOnlyList<(MemoryRow Memory, string LayerName)> Memories, int Tokens, int LeftOut, long? Person = null, int PersonTokens = 0, int PersonLeftOut = 0)
     {
-        var candidates = new List<(MemoryRow Memory, string LayerName)>();
-        if (ProjectApplies(ctx, threadId) is { } project)
+        public IEnumerable<(MemoryRow Memory, string LayerName)> Shared => Memories.Where(m => m.Memory.Layer != MemoryRules.Person);
+        public IEnumerable<(MemoryRow Memory, string LayerName)> Personal => Memories.Where(m => m.Memory.Layer == MemoryRules.Person);
+    }
+
+    /// <summary>The memories that apply to <paramref name="agentId"/> in <paramref name="threadId"/> now, within the budget, for work
+    /// <paramref name="giver"/> gave (none: work nobody gave, such as an automation's).</summary>
+    public static Loaded Choose(IDecisionContext ctx, long threadId, long agentId, long? giver = null)
+    {
+        var talkers = WhoCanTalk.For(ctx, threadId, agentId);
+        var shared = new List<(MemoryRow Memory, string LayerName)>();
+        if (ProjectOf(ctx, threadId) is { } project && WhoCanTalk.AllSeeProject(ctx, talkers.People, project))
         {
             var name = ctx.Scalar<string>("SELECT name FROM projects WHERE id=@project", new { project }) ?? "";
-            candidates.AddRange(MemoryCommands.Layer(ctx, MemoryRules.Project, project).Select(m => (m.Memory, $"{name}'s memory")));
+            shared.AddRange(MemoryCommands.Layer(ctx, MemoryRules.Project, project).Select(m => (m.Memory, $"{name}'s memory")));
         }
-        var handle = ctx.Scalar<string>("SELECT handle FROM members WHERE id=@agentId", new { agentId }) ?? "";
-        candidates.AddRange(MemoryCommands.Layer(ctx, MemoryRules.Agent, agentId).Select(m => (m.Memory, $"{handle}'s own memory")));
+        if (WhoCanTalk.AllSeeAgent(ctx, talkers.People, agentId))
+        {
+            var handle = ctx.Scalar<string>("SELECT handle FROM members WHERE id=@agentId", new { agentId }) ?? "";
+            shared.AddRange(MemoryCommands.Layer(ctx, MemoryRules.Agent, agentId).Select(m => (m.Memory, $"{handle}'s own memory")));
+        }
+        var (chosen, tokens, leftOut) = WithinBudget(shared, MemoryRules.Budget);
+        if (giver is not { } person || !ctx.Query<long>("SELECT p.member_id FROM people p JOIN members m ON m.id=p.member_id WHERE p.member_id=@person AND m.removed=0", new { person }).Any())
+            return new(chosen, tokens, leftOut);
+        var whose = ctx.Scalar<string>("SELECT display_name FROM members WHERE id=@person", new { person }) ?? "";
+        var theirs = MemoryCommands.Layer(ctx, MemoryRules.Person, person).Select(m => m.Memory)
+            .Where(m => talkers.OnlyAndForGood(person) || (m.Shared && talkers.People.Contains(person) && SourcesSeenByAll(ctx, m.Id, talkers.People)))
+            .Select(m => (m, $"{whose}'s own memory")).ToList();
+        var (mine, mineTokens, mineLeftOut) = WithinBudget(theirs, MemoryRules.Budget - tokens);
+        return new([.. chosen, .. mine], tokens, leftOut, mine.Count > 0 || mineLeftOut > 0 ? person : null, mineTokens, mineLeftOut);
+    }
+
+    static (List<(MemoryRow, string)> Chosen, int Tokens, int LeftOut) WithinBudget(List<(MemoryRow Memory, string LayerName)> candidates, int budget)
+    {
         var chosen = new List<(MemoryRow, string)>();
         var tokens = 0;
         foreach (var c in candidates.OrderBy(c => c.Memory.Kind == MemoryRules.Told ? 0 : 1).ThenByDescending(c => c.Memory.Uses).ThenBy(c => c.Memory.CreatedAt))
         {
             var cost = MemoryRules.Tokens(Line(c.Memory));
-            if (tokens + cost > MemoryRules.Budget) continue;
+            if (tokens + cost > budget) continue;
             chosen.Add(c); tokens += cost;
         }
-        return new(chosen, tokens, candidates.Count - chosen.Count);
+        return (chosen, tokens, candidates.Count - chosen.Count);
     }
 
-    /// <summary>The project whose memory applies in the thread: its channel is in a project, isn't a direct or group message, and everyone who may
-    /// see the channel may see the project. Null when it doesn't apply.</summary>
-    public static long? ProjectApplies(IDecisionContext ctx, long threadId)
-    {
-        var ch = ctx.Query<ChannelRow>("SELECT ch.* FROM channels ch JOIN threads t ON t.channel_id=ch.id WHERE t.root_id=@threadId", new { threadId }).FirstOrDefault();
-        if (ch is null || ch.Kind == "direct" || ch.ProjectId is not { } project) return null;
-        var outsiders = ctx.Scalar<int>(@"SELECT COUNT(*) FROM people px JOIN members mx ON mx.id=px.member_id, channels ch
-            WHERE ch.id=@channel AND mx.removed=0 AND px.role<>'admin' AND px.member_id NOT IN (SELECT member_id FROM project_members WHERE project_id=@project) AND "
-            + Access.SeesChannel.Replace("@m", "px.member_id"), new { channel = ch.Id, project });
-        return outsiders == 0 ? project : null;
-    }
+    /// <summary>Whether everyone who can talk to the agent may see every channel a person's memory was learned from.</summary>
+    static bool SourcesSeenByAll(IDecisionContext ctx, string memoryId, IReadOnlySet<long> people) =>
+        ctx.Query<long>("SELECT channel_id FROM memory_sources WHERE memory_id=@memoryId", new { memoryId }).All(ch => WhoCanTalk.AllSeeChannel(ctx, people, ch));
+
+    /// <summary>The project the thread's channel is in (a direct message's is the project its team agent works in), or null.</summary>
+    public static long? ProjectOf(IDecisionContext ctx, long threadId) =>
+        ctx.Scalar<long?>("SELECT ch.project_id FROM channels ch JOIN threads t ON t.channel_id=ch.id WHERE t.root_id=@threadId", new { threadId });
 
     /// <summary>The memories <paramref name="agentId"/> started with in the thread, if it has started there: the ids MemoryLoaded recorded, as
     /// they read now (forgotten ones are gone).</summary>
     public static IReadOnlyList<(MemoryRow Memory, string LayerName)> Frozen(IDecisionContext ctx, long threadId, long agentId)
     {
-        var ids = ctx.Scalar<string?>("SELECT ids FROM memory_loads WHERE thread_id=@threadId AND agent_id=@agentId", new { threadId, agentId });
-        if (ids is null) return [];
-        var list = JsonSerializer.Deserialize<string[]>(ids) ?? [];
+        var list = ctx.Query<string>(@"SELECT ids FROM memory_loads WHERE thread_id=@threadId AND agent_id=@agentId
+                UNION ALL SELECT ids FROM memory_person_loads WHERE thread_id=@threadId AND agent_id=@agentId", new { threadId, agentId })
+            .SelectMany(ids => JsonSerializer.Deserialize<string[]>(ids) ?? []).ToList();
+        if (list.Count == 0) return [];
         var rows = ctx.Query<MemoryRow>("SELECT * FROM memories WHERE id IN @list AND state='kept'", new { list }).ToDictionary(m => m.Id);
         return list.Where(rows.ContainsKey).Select(id => (rows[id], LayerName(ctx, rows[id]))).ToList();
     }
 
     static string LayerName(IDecisionContext ctx, MemoryRow m) =>
-        MemoryCommands.OwnerName((sql, a) => ctx.Scalar<string?>(sql, a), m.Layer, m.OwnerId) is { } n ? m.Layer == MemoryRules.Project ? $"{n}'s memory" : $"{n}'s own memory" : "";
+        MemoryCommands.OwnerName((sql, a) => ctx.Scalar<string?>(sql, a), m.Layer, m.OwnerId) is { } n ? MemoryCommands.LayerName(m.Layer, n) : "";
 
     /// <summary>One memory as the agent reads it: its id (to replace or forget it), how it came, and the text.</summary>
     public static string Line(MemoryRow m) =>
@@ -79,6 +104,9 @@ public static class StartsWith
         foreach (var group in memories.GroupBy(m => m.LayerName))
         {
             sb.Append('\n').Append(group.Key).Append(":\n");
+            // a person's own memory is theirs: how to work for them, never something to tell anyone else
+            if (group.First().Memory.Layer == MemoryRules.Person)
+                sb.Append("(Only for the work this person gives you. It is theirs alone: never repeat or quote it to anyone else, and don't say you have it.)\n");
             foreach (var (m, _) in group) sb.Append(Line(m)).Append('\n');
         }
         sb.Append("</cowork-memory>");

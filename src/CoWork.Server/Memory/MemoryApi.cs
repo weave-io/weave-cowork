@@ -6,13 +6,16 @@ using Microsoft.Data.Sqlite;
 namespace CoWork.Server;
 
 public record MemoryBody(string? Layer, long? OwnerId, string? Text);
+public record MemorySharedBody(bool Shared);
+public record MemorySettingsBody(string? Learn);
 
 /// <summary>
-/// The memory pages and a thread's "What it started with" (Agents; memory, slice 1). Privacy is the cornerstone: every route checks who may
-/// see the layer, and a layer (or a memory in it) the caller may not see answers 404, never 403, since whether it exists is not theirs to know.
+/// The memory pages and a thread's "What it started with" (Agents; memory, slices 1 and 2). Privacy is the cornerstone: every route checks who
+/// may see the layer, and a layer (or a memory in it) the caller may not see answers 404, never 403, since whether it exists is not theirs to know.
 /// A project's memory is seen by whoever sees the project, and anyone in it may edit or forget a memory; leads and admins add one. An agent's own
 /// memory is seen by whoever sees the agent (in Settings: its owner, admins, the people of projects it's enabled in), and only whoever answers
-/// for it (its owner, an admin) adds, edits or forgets one.
+/// for it (its owner, an admin) adds, edits or forgets one. A person's own memory (Memory › Yours) is seen, changed and exported by them alone:
+/// admins included, anyone else gets 404, no list or count names it, and "What it started with" never shows or counts it to anyone else.
 /// </summary>
 public static class MemoryApi
 {
@@ -32,7 +35,9 @@ public static class MemoryApi
                 .Select(p => Summary(c, MemoryRules.Project, p.Id, p.Name, me));
             var agents = c.Query<(long Id, string Handle)>("SELECT m.id, m.handle FROM members m JOIN agents a ON a.member_id=m.id WHERE m.removed=0 ORDER BY m.handle")
                 .Where(a => SeesAgent(c, a.Id, me)).Select(a => Summary(c, MemoryRules.Agent, a.Id, a.Handle, me));
-            return Results.Ok(new { layers = projects.Concat(agents), cap = new { project = MemoryRules.ProjectCap, agent = MemoryRules.AgentCap }, budget = MemoryRules.Budget });
+            // yours first, and only yours: nobody else's own memory is listed, or counted, to anyone
+            var yours = Access.IsActivePerson(c, me) ? [Summary(c, MemoryRules.Person, me, "Yours", me)] : Array.Empty<object>();
+            return Results.Ok(new { layers = yours.Concat(projects).Concat(agents), cap = new { project = MemoryRules.ProjectCap, agent = MemoryRules.AgentCap, person = MemoryRules.PersonCap }, budget = MemoryRules.Budget });
         });
 
         g.MapGet("/memory/{layer}/{ownerId:long}", (string layer, long ownerId, HttpContext ctx, Db db) =>
@@ -40,8 +45,9 @@ public static class MemoryApi
             var me = Me(ctx);
             using var c = db.Open();
             if (!Sees(c, layer, ownerId, me)) return NoSuchLayer;
-            var name = MemoryCommands.OwnerName((sql, a) => c.ExecuteScalar<string?>(sql, a), layer, ownerId)!;
+            var name = layer == MemoryRules.Person ? "Yours" : MemoryCommands.OwnerName((sql, a) => c.ExecuteScalar<string?>(sql, a), layer, ownerId)!;
             var list = MemoryCommands.Layer(c, layer, ownerId);
+            if (layer == MemoryRules.Person) return Results.Ok(Yours(c, me, name, list));
             return Results.Ok(new
             {
                 summary = Summary(c, layer, ownerId, name, me),
@@ -53,7 +59,7 @@ public static class MemoryApi
         g.MapPost("/memory", (MemoryBody b, HttpContext ctx, Db db, IEventStore store) =>
         {
             var me = Me(ctx);
-            if (b.Layer is not (MemoryRules.Project or MemoryRules.Agent) || b.OwnerId is not { } ownerId) return Err(400, "Say which memory: a project's or an agent's.");
+            if (b.Layer is not (MemoryRules.Project or MemoryRules.Agent or MemoryRules.Person) || b.OwnerId is not { } ownerId) return Err(400, "Say which memory: yours, a project's or an agent's.");
             using (var c = db.Open())
             {
                 if (!Sees(c, b.Layer, ownerId, me)) return NoSuchLayer;
@@ -73,6 +79,60 @@ public static class MemoryApi
             Change(id, Me(ctx), db, m => MemoryCommands.Undo(store, m, Me(ctx))));
         g.MapPost("/memory/{id}/restore", (string id, HttpContext ctx, Db db, IEventStore store) =>
             Change(id, Me(ctx), db, m => MemoryCommands.Restore(store, m, Me(ctx))));
+        // your own memory: keep a lesson that waited for you, mark one fine in shared threads, your switch, export, forget everything
+        g.MapPost("/memory/{id}/keep", (string id, HttpContext ctx, Db db, IEventStore store) =>
+            Change(id, Me(ctx), db, m => MemoryCommands.Keep(store, m, Me(ctx))));
+        g.MapPut("/memory/{id}/shared", (string id, MemorySharedBody b, HttpContext ctx, Db db, IEventStore store) =>
+            Change(id, Me(ctx), db, m => MemoryCommands.MarkShared(store, m, b.Shared, Me(ctx))));
+        g.MapPut("/memory/settings", (MemorySettingsBody b, HttpContext ctx, Db db, IEventStore store) =>
+        {
+            var me = Me(ctx);
+            using (var c = db.Open()) if (!Access.IsActivePerson(c, me)) return NoSuchLayer;
+            return MemoryCommands.SetLearn(store, me, b.Learn ?? "") is { } problem ? Err(400, problem) : Results.Ok(new { ok = true });
+        });
+        g.MapGet("/me/memory/export", (HttpContext ctx, Db db) =>
+        {
+            var me = Me(ctx);
+            using var c = db.Open();
+            if (!Access.IsActivePerson(c, me)) return NoSuchLayer;
+            var rows = c.Query<MemoryRow>("SELECT * FROM memories WHERE layer=@layer AND owner_id=@me AND state IN ('kept','suggested') ORDER BY created_at", new { layer = MemoryRules.Person, me });
+            var export = new
+            {
+                exportedAt = DateTimeOffset.UtcNow, person = c.ExecuteScalar<string>("SELECT display_name FROM members WHERE id=@me", new { me }),
+                whatAgentsLearnAboutYou = MemoryCommands.Learn((sql, a) => c.ExecuteScalar<string?>(sql, a), me),
+                memories = rows.Select(m => new
+                {
+                    id = m.Id, kind = m.Kind, text = m.Text, how = m.How, waiting = m.State == "suggested", fineInSharedThreads = m.Shared,
+                    savedAt = DateTimeOffset.FromUnixTimeMilliseconds(m.CreatedAt), learnedIn = Sources(c, m.Id, me),
+                }),
+            };
+            ctx.Response.Headers.ContentDisposition = "attachment; filename=\"my-memory.json\"";
+            return Results.Json(export, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true });
+        });
+        g.MapDelete("/me/memory", (HttpContext ctx, Db db, IEventStore store) =>
+        {
+            var me = Me(ctx);
+            using (var c = db.Open()) if (!Access.IsActivePerson(c, me)) return NoSuchLayer;
+            return Results.Ok(new { forgotten = MemoryCommands.ForgetEverything(store, me, me) });
+        });
+
+        // the cards of your own memory's saves in a thread: shown only to you, so nobody else learns a save happened
+        g.MapGet("/threads/{id:long}/memory/yours", (long id, HttpContext ctx, Db db) =>
+        {
+            var me = Me(ctx);
+            using var c = db.Open();
+            var channel = c.ExecuteScalar<long?>("SELECT channel_id FROM threads WHERE root_id=@id", new { id });
+            if (channel is null || !Access.CanSee(c, channel.Value, me)) return Err(404, "No such thread.");
+            var saves = c.Query<MemoryRow>("SELECT * FROM memories WHERE layer=@layer AND owner_id=@me AND thread_id=@id ORDER BY created_at", new { layer = MemoryRules.Person, me, id });
+            return Results.Ok(new
+            {
+                cards = saves.Select(m => new
+                {
+                    id = m.Id, agentId = m.SavedBy, kind = m.Kind, text = m.Text, how = m.How, state = m.State, shared = m.Shared, createdAt = m.CreatedAt,
+                    toldBy = m.ToldBy, direct = c.ExecuteScalar<string>("SELECT kind FROM channels WHERE id=@channel", new { channel }) == "direct",
+                }),
+            });
+        });
 
         // What each agent in a thread started with: anyone who sees the thread sees it, since anyone there could ask the agent
         g.MapGet("/threads/{id:long}/memory", (long id, HttpContext ctx, Db db) =>
@@ -84,23 +144,38 @@ public static class MemoryApi
             var agents = c.Query<(long AgentId, string Handle, string? Ids, int? Tokens, int? LeftOut, long? LoadedAt)>(@"SELECT ta.agent_id, m.handle, l.ids, l.tokens, l.left_out, l.loaded_at
                 FROM thread_agents ta JOIN members m ON m.id=ta.agent_id LEFT JOIN memory_loads l ON l.thread_id=ta.thread_id AND l.agent_id=ta.agent_id
                 WHERE ta.thread_id=@id ORDER BY m.handle", new { id }).ToList();
+            // what of the caller's own memory each agent started with: theirs alone, from their own stream; nobody else's is ever read here
+            var mine = c.Query<(long AgentId, string Ids, int Tokens, int LeftOut, long LoadedAt)>(
+                "SELECT agent_id, ids, tokens, left_out, loaded_at FROM memory_person_loads WHERE thread_id=@id AND person_id=@me", new { id, me }).ToDictionary(x => x.AgentId);
+            var direct = c.ExecuteScalar<string>("SELECT kind FROM channels WHERE id=@channel", new { channel }) == "direct";
             return Results.Ok(new
             {
                 budget = MemoryRules.Budget,
                 agents = agents.Select(a =>
                 {
+                    // the shared layers' (a person's own never goes in the thread's record; skipped here all the same)
                     var ids = a.Ids is null ? [] : JsonSerializer.Deserialize<string[]>(a.Ids) ?? [];
-                    var rows = c.Query<MemoryRow>("SELECT * FROM memories WHERE id IN @ids", new { ids }).ToDictionary(m => m.Id);
+                    var rows = c.Query<MemoryRow>("SELECT * FROM memories WHERE id IN @ids AND layer<>@person", new { ids, person = MemoryRules.Person }).ToDictionary(m => m.Id);
                     var kept = ids.Where(i => rows.TryGetValue(i, out var m) && m.State == "kept").Select(i => rows[i]).ToList();
+                    var yours = mine.TryGetValue(a.AgentId, out var y) ? JsonSerializer.Deserialize<string[]>(y.Ids) ?? [] : [];
+                    var yourRows = c.Query<MemoryRow>("SELECT * FROM memories WHERE id IN @yours AND layer=@person AND owner_id=@me", new { yours, person = MemoryRules.Person, me }).ToDictionary(m => m.Id);
+                    var yourKept = yours.Where(i => yourRows.TryGetValue(i, out var m) && m.State == "kept").Select(i => yourRows[i]).ToList();
                     return new
                     {
-                        agentId = a.AgentId, handle = a.Handle, started = a.LoadedAt is not null, loadedAt = a.LoadedAt, tokens = a.Tokens ?? 0, leftOut = a.LeftOut ?? 0,
-                        forgottenSince = ids.Length - kept.Count,
+                        agentId = a.AgentId, handle = a.Handle, started = a.LoadedAt is not null || y.LoadedAt != 0, loadedAt = a.LoadedAt ?? (y.LoadedAt != 0 ? y.LoadedAt : null),
+                        tokens = a.Tokens ?? 0, leftOut = a.LeftOut ?? 0, forgottenSince = ids.Length - kept.Count,
                         memories = kept.Select(m => new
                         {
                             layer = m.Layer, ownerId = m.OwnerId, layerName = MemoryCommands.OwnerName((sql, x) => c.ExecuteScalar<string?>(sql, x), m.Layer, m.OwnerId),
                             memory = Dto(c, m, null, me),
                         }),
+                        // only the caller's own, and only to them: how many of theirs, never anyone else's
+                        yours = new
+                        {
+                            tokens = y.Tokens, leftOut = y.LeftOut, forgottenSince = yours.Length - yourKept.Count,
+                            alone = direct,
+                            memories = yourKept.Select(m => Dto(c, m, null, me)),
+                        },
                     };
                 }),
             });
@@ -144,6 +219,8 @@ public static class MemoryApi
     {
         MemoryRules.Project => Access.CanSeeProject(c, ownerId, me),
         MemoryRules.Agent => SeesAgent(c, ownerId, me),
+        // a person's own memory: them alone. Not admins, not leads, not an agent's owner
+        MemoryRules.Person => ownerId == me && Access.IsActivePerson(c, me),
         _ => false,
     };
 
@@ -153,12 +230,54 @@ public static class MemoryApi
         && (Api.CanAdminAgent(c, agentId, me) || c.ExecuteScalar<int>(@"SELECT COUNT(*) FROM project_agents pa JOIN project_members pm ON pm.project_id=pa.project_id
             WHERE pa.agent_id=@agentId AND pm.member_id=@me", new { agentId, me }) > 0);
 
-    static bool CanAdd(SqliteConnection c, string layer, long ownerId, long me) =>
-        layer == MemoryRules.Project ? Access.CanEditProject(c, ownerId, me) : Api.CanAdminAgent(c, ownerId, me);
+    static bool CanAdd(SqliteConnection c, string layer, long ownerId, long me) => layer switch
+    {
+        MemoryRules.Project => Access.CanEditProject(c, ownerId, me),
+        MemoryRules.Person => Sees(c, layer, ownerId, me),
+        _ => Api.CanAdminAgent(c, ownerId, me),
+    };
 
-    /// <summary>Anyone in the project edits or forgets a project memory; only whoever answers for an agent changes its own.</summary>
-    static bool CanChange(SqliteConnection c, string layer, long ownerId, long me) =>
-        layer == MemoryRules.Project ? Access.CanSeeProject(c, ownerId, me) : Api.CanAdminAgent(c, ownerId, me);
+    /// <summary>Anyone in the project edits or forgets a project memory; only whoever answers for an agent changes its own; only you change yours.</summary>
+    static bool CanChange(SqliteConnection c, string layer, long ownerId, long me) => layer switch
+    {
+        MemoryRules.Project => Access.CanSeeProject(c, ownerId, me),
+        MemoryRules.Person => Sees(c, layer, ownerId, me),
+        _ => Api.CanAdminAgent(c, ownerId, me),
+    };
+
+    /// <summary>Memory › Yours: your memories (told and learned, with the switch for shared threads, where each was learned and last used), the
+    /// lessons waiting for you, and your switch "What agents learn about you". Only ever built for the person themselves.</summary>
+    static object Yours(SqliteConnection c, long me, string name, List<(MemoryRow Memory, int? DaysLeft)> kept)
+    {
+        var waiting = c.Query<MemoryRow>("SELECT * FROM memories WHERE layer=@layer AND owner_id=@me AND state='suggested' ORDER BY created_at DESC", new { layer = MemoryRules.Person, me }).ToList();
+        // where each was last used: the latest harness session that started with it
+        var loads = c.Query<(long ThreadId, string Ids, long LoadedAt)>("SELECT thread_id, ids, loaded_at FROM memory_person_loads WHERE person_id=@me ORDER BY loaded_at DESC", new { me }).ToList();
+        object? LastUsed(string id)
+        {
+            foreach (var l in loads)
+            {
+                if (!(JsonSerializer.Deserialize<string[]>(l.Ids) ?? []).Contains(id)) continue;
+                var ch = c.QueryFirstOrDefault<ChannelRow>("SELECT ch.* FROM channels ch JOIN threads t ON t.channel_id=ch.id WHERE t.root_id=@t", new { t = l.ThreadId });
+                var sees = ch is not null && Access.CanSee(c, ch.Id, me);
+                return new { threadId = sees ? l.ThreadId : (long?)null, channelId = sees ? ch!.Id : (long?)null, threadTitle = sees ? ThreadList.TitleFor(c, l.ThreadId) : null,
+                    at = l.LoadedAt, alone = ch?.Kind == "direct" };
+            }
+            return null;
+        }
+        object Mine(MemoryRow m, int? daysLeft) => new { memory = Dto(c, m, daysLeft, me), shared = m.Shared, learnedIn = Sources(c, m.Id, me), lastUsed = LastUsed(m.Id), waiting = m.State == "suggested" };
+        return new
+        {
+            summary = Summary(c, MemoryRules.Person, me, name, me),
+            memories = kept.OrderBy(m => m.Memory.Kind == MemoryRules.Told ? 0 : 1).ThenByDescending(m => m.Memory.CreatedAt).Select(m => Mine(m.Memory, m.DaysLeft)),
+            waiting = waiting.Select(m => Mine(m, null)),
+            learn = MemoryCommands.Learn((sql, a) => c.ExecuteScalar<string?>(sql, a), me),
+        };
+    }
+
+    /// <summary>The channels a person's memory was learned from, by name, as that person may see them now.</summary>
+    static string[] Sources(SqliteConnection c, string memoryId, long me) =>
+        c.Query<(long Id, string Name)>("SELECT ch.id, ch.name FROM memory_sources s JOIN channels ch ON ch.id=s.channel_id WHERE s.memory_id=@memoryId ORDER BY ch.name", new { memoryId })
+            .Where(ch => Access.CanSee(c, ch.Id, me)).Select(ch => "#" + ch.Name).ToArray();
 
     static object Summary(SqliteConnection c, string layer, long ownerId, string name, long me)
     {
@@ -177,7 +296,7 @@ public static class MemoryApi
         var seesThread = m.ThreadId is { } t && m.ChannelId is { } ch && Access.CanSee(c, ch, me);
         return new
         {
-            id = m.Id, layer = m.Layer, ownerId = m.OwnerId, kind = m.Kind, text = m.Text, how = m.How, createdAt = m.CreatedAt,
+            id = m.Id, layer = m.Layer, ownerId = m.OwnerId, kind = m.Kind, text = m.Text, how = m.How, createdAt = m.CreatedAt, state = m.State,
             savedBy = new { id = m.SavedBy, name = Name(m.SavedBy) }, toldBy = m.ToldBy is { } told ? new { id = told, name = Name(told) } : null,
             threadId = seesThread ? m.ThreadId : null, channelId = seesThread ? m.ChannelId : null, threadTitle = seesThread ? ThreadList.TitleFor(c, m.ThreadId!.Value) : null,
             lifetime = m.Lifetime, daysLeft = daysLeft is { } d ? Math.Max(0, d) : (int?)null, relearned = m.Relearned, uses = m.Uses,

@@ -174,7 +174,8 @@ public class MemoryPageTests
 
         var page = await priya.Http.GetFromJsonAsync<JsonElement>("/api/memory");
 
-        Assert.Empty(page.GetProperty("layers").EnumerateArray());
+        // only her own: no project's, no agent's
+        Assert.Equal([("person", priya.Id)], page.GetProperty("layers").EnumerateArray().Select(l => (l.GetProperty("layer").GetString(), l.GetProperty("ownerId").GetInt64())));
     }
 
     [Fact]

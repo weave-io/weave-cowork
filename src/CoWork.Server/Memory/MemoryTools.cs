@@ -4,25 +4,32 @@ using Dapper;
 namespace CoWork.Server;
 
 /// <summary>
-/// cowork_remember and cowork_forget (Agents; memory, slice 1): an agent keeps a lesson where it learned it, during its turn. Where is never
-/// the agent's choice: a thread in a channel every person in the project may see keeps it in the project's memory, and every agent in the
-/// project starts with it; anywhere else nothing is saved yet, and the agent is told why. The save shows in the thread as a card with Undo.
-/// An agent's own memory is only what whoever answers for it told it, from the memory page.
+/// cowork_remember and cowork_forget (Agents; memory, slices 1 and 2): an agent keeps a memory where it learned it, during its turn. Where is
+/// never the agent's choice (<see cref="MemoryCommands.WhereToKeep"/>): a lesson from a channel every person in the project may see goes to the
+/// project's memory; what the person it works for told it ("from now on…") goes to their own memory, as does anything learned in their direct
+/// message (a side conversation is one). A lesson about a person waits for them when they asked to be asked first. A project's save shows in the
+/// thread as a card with Undo; a person's shows only to them, and nobody else learns it happened. An agent's own memory is only what whoever
+/// answers for it told it, from the memory page.
 /// </summary>
 public static class MemoryTools
 {
     public const string RememberTool = "cowork_remember", ForgetTool = "cowork_forget";
+
+    /// <summary>Whether a tool call's title names a memory tool (OpenCode: "cowork_remember Rosa reads…"; Claude Code: "mcp__cowork__cowork_remember"):
+    /// such a call is kept out of the thread's rows and the audit, since what it says, or even that it happened, may be one person's.</summary>
+    public static bool Names(string? title) => title is not null && (title.Contains(RememberTool, StringComparison.Ordinal) || title.Contains(ForgetTool, StringComparison.Ordinal));
 
     public static JsonObject[] Definitions() =>
     [
         new()
         {
             ["name"] = RememberTool,
-            ["description"] = "Remember a lesson for this project, so every agent in it starts its next threads knowing it. Save what a later thread couldn't easily " +
-                "find out again and would act differently for knowing: how this project really behaves, traps, what people here want. Say what to do, not only what " +
+            ["description"] = "Remember something so you, and other agents, start later threads knowing it. Save what a later thread couldn't easily find out again " +
+                "and would act differently for knowing: how this project really behaves, traps, how people want to be worked with. Say what to do, not only what " +
                 "went wrong. One fact in a sentence or two (400 characters at most), with dates written out. Don't save secrets, what the repository already records, " +
-                "or details of this task. People in the thread see what you saved, with Undo. A lesson learned lasts 7 days of use, longer each time it's learned again; " +
-                "what a person told you (\"from now on …\") lasts until someone forgets it.",
+                "or details of this task. Where it's kept follows from where you are, not your choice: a lesson goes to this project's memory (people in the thread " +
+                "see it, with Undo); what the person you work for told you (\"from now on …\") goes to their own memory, which only they see; in a direct message, " +
+                "everything goes to that person's own memory. A lesson learned lasts 7 days of use, longer each time it's learned again; a told one until it's forgotten.",
             ["inputSchema"] = new JsonObject
             {
                 ["type"] = "object",
@@ -31,6 +38,7 @@ public static class MemoryTools
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "The memory: one fact in a sentence or two." },
                     ["how"] = new JsonObject { ["type"] = "string", ["description"] = "How you know it holds, in a few words people can check: what you saw or checked (\"CI failed with duplicate migration 054 after #212 merged\"). Not its kind." },
                     ["kind"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("learned", "told"), ["description"] = "learned (you found it out; the default) or told (the person you're working for said it)." },
+                    ["for"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("person", "project"), ["description"] = "Only to override the default: project for something the person told you that is a rule for everyone in the project; person for a lesson about how the person you work for likes to work (it may wait for them to keep it)." },
                     ["replaces"] = new JsonObject { ["type"] = "string", ["description"] = "The id of a memory this one corrects or takes the place of (mem-…), from the memories you started with." },
                 },
                 ["required"] = new JsonArray("text", "how"),
@@ -39,7 +47,7 @@ public static class MemoryTools
         new()
         {
             ["name"] = ForgetTool,
-            ["description"] = "Forget a memory of this project that is wrong or out of date, by its id (mem-…). People in the project can bring it back.",
+            ["description"] = "Forget a memory that is wrong or out of date, by its id (mem-…): this project's, or the person you work for asked you to forget one of theirs. People in the project can bring a project's back; a person's is gone for good.",
             ["inputSchema"] = new JsonObject
             {
                 ["type"] = "object",
@@ -51,29 +59,51 @@ public static class MemoryTools
 
     public static (string, bool, object) Remember(Db db, IEventStore store, Mcp.Caller who, JsonObject args)
     {
-        long project; long channel; long? behalf; string? turn; string? projectName;
+        var kind = (string?)args["kind"] == MemoryRules.Told ? MemoryRules.Told : MemoryRules.Learned;
+        var forWhom = (string?)args["for"] is MemoryRules.Person or MemoryRules.Project ? (string?)args["for"] : null;
+        MemoryCommands.Place where; long channel; long? behalf; string? turn; string? layerOwner; long[] sources = []; string learn = MemoryRules.Keep; bool sharedThread;
         using (var c = db.Open())
         {
-            var (where, refused) = MemoryCommands.WhereLearned(c, who.ThreadId, who.Handle);
-            if (refused is not null) return (refused, true, new { thread = who.ThreadId, saved = false });
-            project = where!.Value;
-            projectName = Projects.Get(c, project)?.Name;
-            channel = c.ExecuteScalar<long>("SELECT channel_id FROM threads WHERE root_id=@t", new { t = who.ThreadId });
             (turn, behalf) = c.QueryFirstOrDefault<(string? Turn, long? Behalf)>("SELECT turn, behalf FROM open_turns WHERE thread_id=@t AND agent_id=@a", new { t = who.ThreadId, a = who.AgentId });
+            where = MemoryCommands.WhereToKeep(c, who.ThreadId, who.Handle, kind, forWhom, behalf);
+            if (where.Refused is { } refused) return (refused, true, new { thread = who.ThreadId, saved = false });
+            channel = c.ExecuteScalar<long>("SELECT channel_id FROM threads WHERE root_id=@t", new { t = who.ThreadId });
+            layerOwner = MemoryCommands.OwnerName((sql, a) => c.ExecuteScalar<string?>(sql, a), where.Layer!, where.OwnerId);
+            sharedThread = !where.Direct;
+            if (where.Layer == MemoryRules.Person)
+            {
+                sources = MemoryCommands.SourcesOf(c, who.ThreadId, who.AgentId);
+                learn = MemoryCommands.Learn((sql, a) => c.ExecuteScalar<string?>(sql, a), where.OwnerId);
+            }
         }
-        var kind = (string?)args["kind"] == MemoryRules.Told ? MemoryRules.Told : MemoryRules.Learned;
         if (kind == MemoryRules.Told && behalf is null)
             return ($"A told memory is what the person {who.Handle} works for said, and this turn isn't for anyone. Save it as learned. Nothing was saved.", true, new { saved = false });
+        // in a direct message, a told memory is what its one person said, and nobody else's turn is taken there
+        if (kind == MemoryRules.Told && where.Layer == MemoryRules.Person && behalf != where.OwnerId)
+            return ($"A told memory is what {layerOwner} said, and this turn isn't for them. Save it as learned. Nothing was saved.", true, new { saved = false });
         var how = (string?)args["how"];
         // a lesson says how the agent knows it, in words people can check ("learned" alone, say, tells them nothing)
         if (kind == MemoryRules.Learned && (how ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length < 3)
             return ("Say how you know it holds (how), in a few words: what you saw or checked, like \"#212 and #216 both added 054; CI passed after renumbering\". Nothing was saved.", true, new { saved = false });
-        var r = MemoryCommands.Remember(store, new Remember(MemoryRules.Project, project, kind, (string?)args["text"] ?? "", how, who.AgentId,
-            kind == MemoryRules.Told ? behalf : null, behalf, who.ThreadId, channel, (string?)args["replaces"], turn));
+        if (where.Layer == MemoryRules.Person && kind == MemoryRules.Learned && learn == MemoryRules.Never)
+            return ($"{layerOwner} asked agents not to keep what they learn about them. Nothing was saved.", true, new { saved = false });
+        var r = MemoryCommands.Remember(store, new Remember(where.Layer!, where.OwnerId, kind, (string?)args["text"] ?? "", how, who.AgentId,
+            kind == MemoryRules.Told ? behalf : null, behalf, who.ThreadId, channel, (string?)args["replaces"], turn)
+        { Sources = sources, Suggest = kind == MemoryRules.Learned && learn == MemoryRules.Ask });
         if (r.Refused is { } why) return (why, true, new { saved = false });
-        if (r.AlreadyKnown) return ($"{projectName}'s memory already says that ({r.MemoryId}). Nothing new was saved.", false, new { memoryId = r.MemoryId, alreadyKnown = true });
+        var layerName = MemoryCommands.LayerName(where.Layer!, layerOwner ?? "");
+        if (r.AlreadyKnown) return ($"{layerName} already says that ({r.MemoryId}). Nothing new was saved.", false, new { memoryId = r.MemoryId, alreadyKnown = true });
         var life = r.Lifetime is { } days ? $"It lasts {days} days of use{(r.LearnedAgain ? ", longer than before, since it was learned again" : "")}." : "It lasts until someone forgets it.";
-        return ($"Remembered for {projectName} as {r.MemoryId}{(r.Replaced is { } old ? $", in place of {old}" : "")}. Every agent in {projectName} starts its next threads with it; " +
+        if (where.Layer == MemoryRules.Person)
+        {
+            // nobody else may learn that a person's memory was saved, so the agent is told not to say so where others read
+            var quiet = sharedThread ? $" Others in this thread don't see that you saved it: don't mention it here." : "";
+            if (r.Suggested)
+                return ($"Suggested for {layerName} as {r.MemoryId}: {layerOwner} asked to be asked first, so it waits for them to keep it. Only they see it.{quiet}", false, new { memoryId = r.MemoryId, suggested = true });
+            return ($"Remembered for {layerOwner} only, as {r.MemoryId}{(r.Replaced is { } was ? $", in place of {was}" : "")}: their own memory, which only they see. You start with it in threads only " +
+                $"{layerOwner} is in, and in work they give you elsewhere only if they mark it fine in shared threads.{quiet} {life}", false, new { memoryId = r.MemoryId, replaced = r.Replaced });
+        }
+        return ($"Remembered for {layerOwner} as {r.MemoryId}{(r.Replaced is { } old ? $", in place of {old}" : "")}. Every agent in {layerOwner} starts its next threads with it; " +
             $"people in this thread see it with Undo. {life}", false, new { memoryId = r.MemoryId, replaced = r.Replaced, learnedAgain = r.LearnedAgain });
     }
 
@@ -83,15 +113,18 @@ public static class MemoryTools
         long? behalf; string? turn; MemoryRow? m; long? project;
         using (var c = db.Open())
         {
-            var (where, _) = MemoryCommands.WhereLearned(c, who.ThreadId, who.Handle);
-            project = where;
-            m = MemoryCommands.Find(c, id);
             (turn, behalf) = c.QueryFirstOrDefault<(string? Turn, long? Behalf)>("SELECT turn, behalf FROM open_turns WHERE thread_id=@t AND agent_id=@a", new { t = who.ThreadId, a = who.AgentId });
+            var where = MemoryCommands.WhereToKeep(c, who.ThreadId, who.Handle, MemoryRules.Learned, MemoryRules.Project, behalf);
+            project = where.Layer == MemoryRules.Project ? where.OwnerId : null;
+            m = MemoryCommands.Find(c, id);
         }
-        // only this project's memory, and only from a thread whose lessons it may keep: anything else is as if it weren't there
-        if (m is null || m.State != "kept" || m.Layer != MemoryRules.Project || m.OwnerId != project)
-            return ($"There's no memory {id} that {who.Handle} may forget here.", true, new { memoryId = id });
-        MemoryCommands.Forget(store, m, who.AgentId, behalf, turn);
-        return ($"Forgot {id}. No agent starts with it again; people in the project can bring it back.", false, new { memoryId = id });
+        // this project's memory from a thread whose lessons it may keep, or a memory of the person this turn is for; anything else is as if it
+        // weren't there, so nobody can tell whether someone else's memory exists
+        var mayForget = m is { State: "kept" or "suggested" } && ((m.Layer == MemoryRules.Project && m.OwnerId == project) || (m.Layer == MemoryRules.Person && m.OwnerId == behalf));
+        if (!mayForget) return ($"There's no memory {id} that {who.Handle} may forget here.", true, new { memoryId = id });
+        MemoryCommands.Forget(store, m!, who.AgentId, behalf, turn);
+        return m!.Layer == MemoryRules.Person
+            ? ($"Forgot {id}, for good: its text is deleted.", false, new { memoryId = id })
+            : ($"Forgot {id}. No agent starts with it again; people in the project can bring it back.", false, new { memoryId = id });
     }
 }

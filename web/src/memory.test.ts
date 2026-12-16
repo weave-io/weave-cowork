@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { budgetPercent, byLayer, cardLine, countLine, layerTitle, lifeBars, lifeLine, memoryTabs, tokensLine, type LayerSummary } from './memory'
+import { budgetPercent, byLayer, cardLine, countLine, lastUsedLine, layerTitle, lifeBars, lifeLine, memoryTabs, tokensLine, yourCardLine, type LayerSummary } from './memory'
 
 describe('memory', () => {
   it('names a project layer and an agent layer', () => {
@@ -56,5 +56,29 @@ describe('memory', () => {
       { layer: 'agent', ownerId: 8, name: 'reviewer', count: 1, cap: 15, tokens: 40, canAdd: false, canChange: false },
     ]
     expect(memoryTabs(layers)).toEqual([{ key: 'project-3', label: 'Checkout app', count: 5 }, { key: 'agents', label: 'Agents', count: 3 }])
+  })
+
+  it('puts your own memory first, as Yours', () => {
+    const layers: LayerSummary[] = [
+      { layer: 'person', ownerId: 7, name: 'Yours', count: 2, cap: 30, tokens: 40, canAdd: true, canChange: true },
+      { layer: 'project', ownerId: 3, name: 'Checkout app', count: 5, cap: 40, tokens: 300, canAdd: false, canChange: true },
+    ]
+    expect(memoryTabs(layers).map(t => t.key)).toEqual(['yours', 'project-3'])
+  })
+
+  it('says a told memory of yours lasts until you forget it', () => {
+    expect(lifeLine({ kind: 'told', lifetime: null, daysLeft: null, relearned: 0, layer: 'person' })).toBe('kept until you forget it')
+  })
+
+  it("says where one of yours was last used, and whether you were alone there", () => {
+    expect(lastUsedLine({ threadId: 4, channelId: 2, threadTitle: 'Review the refunds PR', at: 0, alone: false })).toBe('Last used in “Review the refunds PR” (a shared thread you started)')
+  })
+
+  it('says a lesson waiting for you would like to be remembered', () => {
+    expect(yourCardLine('fixer', { kind: 'learned', state: 'suggested' })).toBe('fixer would like to remember this, for you')
+  })
+
+  it('says what you told an agent was remembered for you', () => {
+    expect(yourCardLine('reviewer', { kind: 'told', state: 'kept' })).toBe('reviewer remembered what you said, for you')
   })
 })

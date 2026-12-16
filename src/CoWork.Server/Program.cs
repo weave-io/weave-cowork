@@ -54,6 +54,7 @@ builder.Services.AddSingleton<IInlineProjection, DirectProjection>();
 builder.Services.AddSingleton<IInlineProjection, FileProjection>();
 builder.Services.AddSingleton<IInlineProjection, CustomEmojiProjection>();
 builder.Services.AddSingleton<IInlineProjection, MemoryProjection>();        // Agents' memory: layers, days of use (from TaskAccepted), what harness sessions started with
+builder.Services.AddHostedService<ForgetPeopleWhoLeft>();                     // Agents' memory: whenever a person leaves, forget their memory and delete its texts
 builder.Services.AddSingleton<IInlineProjection, AutomationProjection>();     // Automations: automations, their to-do and run states
 builder.Services.AddSingleton<IInlineProjection, LibraryProjection>();        // Library: project libraries and who holds the librarian role
 builder.Services.AddSingleton<IEventStore, SqliteEventStore>();

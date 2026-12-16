@@ -41,6 +41,7 @@ public sealed class Dispatcher
         public StringBuilder Pending = new(), Said = new();
         public int Segment, RunLen; public long LastFlush;
         public Dictionary<string, long> Tools = new();
+        public HashSet<string> MemoryTools = new();  // tool calls that named a memory tool: never shown or stored (Memory, slice 2)
         public Timer? Timer; public bool Closed;
     }
 
@@ -643,6 +644,17 @@ public sealed class Dispatcher
                         if (Environment.TickCount64 - st.LastFlush >= FlushIntervalMs) FlushLocked(st); else ArmFlush(st);
                     }
                 }
+                break;
+            // a memory tool's call (cowork_remember, cowork_forget) is kept out of the thread's rows, the audit and the events: what it says, or even
+            // that a person's memory was saved, is theirs alone. A project's save shows as its card instead.
+            case StreamKinds.ToolStart when MemoryTools.Names(e.Title):
+                if (e.ToolId is not null) lock (st.Gate) st.MemoryTools.Add(e.ToolId);
+                break;
+            case StreamKinds.ToolEnd or StreamKinds.ToolUpdate when e.ToolId is not null && (st.MemoryTools.Contains(e.ToolId) || MemoryTools.Names(e.Title)):
+                // a row that started as something else ("execute") and turned out to be a memory call keeps its first title, and no output
+                lock (st.Gate) st.MemoryTools.Add(e.ToolId);
+                if (e.Kind == StreamKinds.ToolEnd && st.Tools.TryGetValue(e.ToolId, out var row))
+                    lock (st.Gate) _store.Append(new[] { Ev(st, "ToolCallFinished", new { postId = row, toolId = e.ToolId, status = e.Status ?? "completed" }) });
                 break;
             case StreamKinds.ToolStart:
                 lock (st.Gate)
