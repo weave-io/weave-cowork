@@ -1,6 +1,6 @@
 # Build brief: the library
 
-**Status:** agreed (16 December 2026). Built: slice 1 (#236), slice 2 (#238), slice 3 (#250) and slice 6 (#PR).
+**Status:** agreed (16 December 2026). Built: slice 1 (#236), slice 2 (#238), slice 3 (#250) and slice 6 (#260).
 
 [ideas/library-catalogue](../../ideas/library-catalogue/README.md), which the user agreed on 16 December 2026 ("I agree
 with your recommendations", and Library as a bounded context of its own). That takes every recommendation in the
@@ -93,7 +93,7 @@ desktop and phone), as AGENTS.md says. Screenshots go in `docs/screens/library/`
 6. **Withdraw and correct.** Alex redacts a post and the fact that came only from it is gone within a second.
    - Withdraw on removal (automation), `CardWithdrawn`, back into the queue; Correct card for people who see every
      source; flag facts nobody has confirmed in six months.
-   - **Built** (#PR): **Card sources**, an inline view (`library_cards`, `library_facts`, `library_fact_posts`), marks a card's withdrawal due in
+   - **Built** (#260): **Card sources**, an inline view (`library_cards`, `library_facts`, `library_fact_posts`), marks a card's withdrawal due in
      the commit that removes a source: `MessageRedacted` or `MessageDeleted` of a post a fact cites or of the thread's opening post, or
      `ChannelDeleted` of its channel. From that commit the catalogue's reads leave the card out, so no screen or tool reads it again even before
      the async catalogue catches up. **Withdraw on removal** (a background service woken by those events, every 5 s besides; library on or off)
