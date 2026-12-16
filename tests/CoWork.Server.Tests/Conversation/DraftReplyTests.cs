@@ -204,6 +204,17 @@ public class DraftReplyTests
     }
 
     [Fact]
+    public async Task ToolsList_InASideConversationWhoseOpeningMessageWasDeleted_StillOffersDraftReply()
+    {
+        await using var s = await SideConversation.AlexTalksToReviewer();
+        (await s.W.Alex.Http.DeleteAsync($"/api/posts/{s.Side}")).EnsureSuccessStatusCode();
+
+        var (_, body) = await McpCall.Send(s.W.App, s.W.Reviewer.Token, "tools/list", thread: s.Side);
+
+        Assert.Contains("cowork_draft_reply", body!["result"]!["tools"]!.AsArray().Select(t => (string?)t!["name"]));
+    }
+
+    [Fact]
     public async Task ToolsList_InAnOrdinaryThread_LeavesDraftReplyOut()
     {
         await using var w = await PersonalAgentWorld.ReviewerInCheckoutApp();

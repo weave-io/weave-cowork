@@ -37,39 +37,29 @@ public static class DraftReplies
         },
     };
 
-    /// <summary>The side conversation a thread is: the thread it's about and the person who started it (its root's author), or null when the
-    /// thread isn't one. A side conversation's root is a message in a direct message that carries <c>about</c>.</summary>
-    public static (long Thread, long Person)? SideConversationOf(SqliteConnection c, long rootId)
-    {
-        var root = c.QueryFirstOrDefault<(string? Meta, long AuthorId, string Kind)>(
-            "SELECT p.meta, p.author_id, ch.kind FROM posts p JOIN channels ch ON ch.id=p.channel_id WHERE p.id=@rootId AND p.thread_id IS NULL AND p.deleted=0", new { rootId });
-        if (root.Kind != "direct" || string.IsNullOrEmpty(root.Meta) || JsonNode.Parse(root.Meta)?["about"]?["threadId"] is not JsonValue v || !v.TryGetValue<long>(out var thread)) return null;
-        return (thread, root.AuthorId);
-    }
-
     /// <summary>Draft reply: the command cowork_draft_reply sends. Refused anywhere but a side conversation's turn, for a thread its person no
     /// longer sees or that is archived, and with no text.</summary>
     public static (string, bool, object) Draft(Db db, IEventStore store, Mcp.Caller who, JsonObject args)
     {
         using var c = db.Open();
-        if (SideConversationOf(c, who.ThreadId) is not { } side)
+        if (SideConversations.Of(c, who.ThreadId) is not { } side)
             return ($"{Tool} works only in a side conversation: a private conversation with someone about a thread. Here, answer in the thread.", true, new { sideConversation = false });
         var text = ((string?)args["text"])?.Trim() ?? "";
         if (text.Length == 0) return ("Write the reply first: the text they'd send in the thread.", true, new { });
         if (text.Length > MostChars) return ($"That's too long for a reply ({MostChars:N0} characters at most).", true, new { });
         var person = Q.Member(c, side.Person);
-        var root = Q.Post(c, side.Thread);
+        var root = Q.Post(c, side.About);
         if (person is not { Kind: "person", Removed: false } || root is not { ThreadId: null } || !Access.CanSee(c, root.ChannelId, side.Person))
-            return ($"{person?.DisplayName ?? "They"} can't see thread {side.Thread} any more, so there's nowhere to put a reply.", true, new { threadId = side.Thread });
-        if (ThreadCommands.IsArchived(new ReadContext(c), side.Thread))
-            return ($"Thread {side.Thread} is archived: nobody posts in it any more, so there's nowhere to put a reply.", true, new { threadId = side.Thread });
+            return ($"{person?.DisplayName ?? "They"} can't see thread {side.About} any more, so there's nowhere to put a reply.", true, new { threadId = side.About });
+        if (ThreadCommands.IsArchived(new ReadContext(c), side.About))
+            return ($"Thread {side.About} is archived: nobody posts in it any more, so there's nowhere to put a reply.", true, new { threadId = side.About });
         var turn = c.ExecuteScalar<string?>("SELECT turn FROM open_turns WHERE thread_id=@t AND agent_id=@a", new { t = who.ThreadId, a = who.AgentId });
         var draftId = "draft-" + Guid.NewGuid().ToString("N")[..12];
         store.Append([new NewEvent($"person-{side.Person}", "ReplyDrafted",
-            new { draftId, personId = side.Person, agentId = who.AgentId, threadId = side.Thread, sideThreadId = who.ThreadId, text }, who.AgentId, side.Person, turn)]);
+            new { draftId, personId = side.Person, agentId = who.AgentId, threadId = side.About, sideThreadId = who.ThreadId, text }, who.AgentId, side.Person, turn)]);
         var channel = Q.Channel(c, root.ChannelId)!.Name;
-        return ($"Drafted. It's a card in this conversation for {person.DisplayName}, who can put it in their reply box in thread {side.Thread} in #{channel}, change it and send it as themselves. Nothing was posted in the thread.",
-            false, new { draftId, threadId = side.Thread });
+        return ($"Drafted. It's a card in this conversation for {person.DisplayName}, who can put it in their reply box in thread {side.About} in #{channel}, change it and send it as themselves. Nothing was posted in the thread.",
+            false, new { draftId, threadId = side.About });
     }
 
     /// <summary>A person's drafts for a thread: those for their reply box in it, or those drafted in it when it's their side conversation, oldest
