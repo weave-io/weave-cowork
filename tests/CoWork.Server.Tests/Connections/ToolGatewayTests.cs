@@ -189,11 +189,11 @@ public class ToolGatewayTests
     }
 
     [Fact]
-    public async Task Call_AfterTheThreadWasResolved_IsRefused()
+    public async Task Call_InTheTurnThatResolvedTheThread_IsRefused()
     {
         var (w, t) = await RosasThread(writes: true);
         await using var _ = w;
-        await t.Resolve();
+        await t.ResolveInItsTurn();
 
         var (text, error) = await w.CallTool(t, "get_issue", new { id = "LUM-142" });
 

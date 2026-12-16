@@ -41,7 +41,7 @@ public class SearchToolTests
     public async Task Search_AfterAThreadIsResolved_FindsItsOutcomeFirst()
     {
         await using var t = await ResearcherThread.AfterSamsNoteAndAPrivateLeadsChannel();
-        await t.Resolve();
+        await t.ResolveInItsTurn();
 
         var (found, _) = await McpCall.Tool(t.W.App, t.Token, "cowork_search", new { query = "finance" });
 

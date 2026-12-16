@@ -30,13 +30,23 @@ public sealed record ResearcherThread(TeamAgentWorld W, long Thread, FakeSandbox
         return await StartedBy(x => x.Rosa, "@researcher what does finance want? Then resolve this.", w);
     }
 
-    /// <summary>The researcher resolves the thread with the outcome "What finance wants" and its turn ends.</summary>
+    /// <summary>The researcher resolves the thread with the outcome "What finance wants" and its turn ends. Once it has ended, the server stops
+    /// the done thread's sandbox (<see cref="Sandboxes.StopDone"/>, every second) and its thread token stops working, so a step that calls CoWork
+    /// with <see cref="Token"/> after the thread was resolved resolves it with <see cref="ResolveInItsTurn"/> instead.</summary>
     public async Task Resolve()
     {
-        await Box.Say("Finance wants partial refunds by January.");
-        await McpCall.Tool(W.App, Token, "cowork_resolve_thread", new { title = "What finance wants", summary = "- Partial refunds by January.\n- The tax step rounds per line, so refunds drift by a cent." });
+        await ResolveInItsTurn();
         await Box.End();
         await Wait.Until(() => W.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type='TurnEnded'") == 1, "the turn");
+    }
+
+    /// <summary>The researcher resolves the thread with the outcome "What finance wants", and its turn is still open: what it calls next with
+    /// <see cref="Token"/> it calls from inside the turn that resolved the thread, while its sandbox still runs.</summary>
+    public async Task ResolveInItsTurn()
+    {
+        await Box.Say("Finance wants partial refunds by January.");
+        var (_, error) = await McpCall.Tool(W.App, Token, "cowork_resolve_thread", new { title = "What finance wants", summary = "- Partial refunds by January.\n- The tax step rounds per line, so refunds drift by a cent." });
+        Assert.False(error);
     }
 
     public async ValueTask DisposeAsync() { await Box.DisposeAsync(); await W.DisposeAsync(); }
