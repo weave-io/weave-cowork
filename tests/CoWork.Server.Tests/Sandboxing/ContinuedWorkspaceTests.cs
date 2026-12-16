@@ -177,6 +177,18 @@ public class ContinuedWorkspaceTests
 
     // ---- The pool with the kept volume removed ----
 
+    [Fact]
+    public async Task Continue_WhileThePoolWithTheKeptVolumeIsOffline_MarksItsCardAsStartingFromTheArchivedThreadsWorkspace()
+    {
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
+        var archived = await AVolumeKeptForItsChanges(w);
+        await w.Pool.GoOffline();
+
+        await SamContinues(w, archived);
+
+        Assert.True(ContinuingCard(w, archived).GetProperty("continues").GetBoolean());
+    }
+
     static async Task Remove(TeamAgentWorld w, FakePool pool) => (await w.Alex.Http.DeleteAsync($"/api/pools/{pool.PoolId}")).EnsureSuccessStatusCode();
 
     [Fact]
@@ -235,6 +247,17 @@ public class ContinuedWorkspaceTests
 
         var card = ContinuingCard(w, archived);
         Assert.Equal(("No pool is connected to this server yet", false), (card.GetProperty("waiting").GetString(), card.TryGetProperty("offline", out _)));
+    }
+
+    [Fact]
+    public async Task RemovingThePoolWithTheKeptVolume_WhileTheContinuationWaitsForIt_NoLongerMarksItsCardAsStartingFromThatWorkspace()
+    {
+        await using var w = await TeamAgentWorld.ResearcherInCheckoutApp();
+        var archived = await AContinuationWaitingForTheKeptVolumesOfflinePool(w);
+
+        await Remove(w, w.Pool);
+
+        Assert.False(ContinuingCard(w, archived).TryGetProperty("continues", out _));
     }
 
     [Fact]

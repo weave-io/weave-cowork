@@ -94,6 +94,7 @@ public sealed class SandboxProjection : IInlineProjection
                         Step("harness", "todo", $"Start `{harness}`")),
                 };
                 if (offline.Since is { } since) Offline(meta, offline.Name, since);
+                if (e.Bool("continues")) meta["continues"] = true;          // a continuing thread's new sandbox, waiting for the pool with the archived thread's kept workspace
                 if (e.Str("keptLost") is { } lostWith) meta["keptLost"] = lostWith;          // the archived thread's kept workspace went with a removed pool
                 // Start afresh: the lost card says who started it afresh; this card is the new start
                 if (e.LongOrNull("afreshFrom") is { } lostCard) Meta(x, lostCard, e.Position, m => m["afreshBy"] = e.OnBehalfOf);
@@ -203,7 +204,7 @@ public sealed class SandboxProjection : IInlineProjection
                 // branch as the repository has it, and its card says what never got pushed went with that pool
                 Card(x, e, m =>
                 {
-                    m.Remove("offline");
+                    m.Remove("offline"); m.Remove("continues");
                     m["keptLost"] = e.Str("poolName"); m["waiting"] = e.Str("waiting");
                     SetStep(m, "pool", "waiting", WaitingText(e.Str("waiting"), (int?)m["line"] ?? 1), null);
                 });

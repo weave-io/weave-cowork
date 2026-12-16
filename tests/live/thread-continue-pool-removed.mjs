@@ -4,7 +4,8 @@
 // The world of connections-world.mjs, with a repository: a real pool (rootless podman under gVisor), a real OpenCode in its sandbox, fixer a
 // team agent in Checkout app, whose repository checkout-app is a bare repository on this machine (main with src/refunds.ts).
 //   1. Rosa asks fixer to change src/refunds.ts and commit it, without pushing, then resolve the thread. Rosa archives it; the pool keeps its volume.
-//   2. pool-01 stops. Sam continues the thread, mentioning fixer: the new sandbox waits for pool-01, which has the archived thread's workspace.
+//   2. pool-01 stops. Sam continues the thread, mentioning fixer: the new sandbox waits for pool-01, which has the archived thread's workspace, and
+//      its card says fixer starts a new sandbox from that work when pool-01 is back (not that it picks up where it was).
 //   3. Alex removes pool-01: the continuing thread's card stops waiting for it and says what never got pushed went with it.
 //   4. Alex adds pool-02: fixer's new sandbox starts there from the branch as the repository has it (main: no commit), the card still says so.
 // Starts its own server (default port 5887). Screenshots go to docs/screens/thread-archive/.
@@ -78,6 +79,13 @@ try {
   const n = Number(s.url().match(/\/threads\/(\d+)$/)[1])
   await until('the new sandbox to wait', () => sql(`select count(*) from sandboxes where thread_id=${n} and state='waiting'`)[0][0] === 1, 15000)
   expect(card(n).waiting === `Waiting for ${poolName} to come back online: it has the archived thread's workspace`, `the new sandbox waits for ${poolName}: "${card(n).waiting}"`)
+  // its footer says what happens when the pool is back (a new sandbox from the archived thread's work), not that fixer picks up where it was
+  await s.waitForSelector('[data-testid=sandbox-card][data-continues=true][data-offline=true][data-state=waiting]')
+  const offline = await footer(s)
+  expect(offline.includes(`The archived thread’s work is on ${poolName}. When ${poolName} is back, fixer starts a new sandbox from it. Replies sent now wait in order.`),
+    `Sam's card says fixer starts a new sandbox from the archived thread's work when ${poolName} is back: "${offline}"`)
+  expect(!offline.includes('picks up where'), 'and not that fixer picks up where it was')
+  await s.mouse.move(1, 1); await snap(s, 'continue-pool-offline-waiting')
 
   // 3. Alex removes the pool: the card stops waiting for it and says what never got pushed went with it
   expect((await status(a, 'DELETE', `/pools/${poolId}`)).status === 200, `Alex removed ${poolName}`)
