@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using CoWork.Contracts;
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
+using CoWork.Server.Tests.Projects;
 using static CoWork.Server.Tests.Sandboxing.ArchivedWorkspaceTests;
 
 namespace CoWork.Server.Tests.Sandboxing;
