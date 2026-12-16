@@ -84,7 +84,7 @@ public sealed class Mcp
                     ["instructions"] = Instructions,
                 })!;
             case "ping": return (JsonObject)Result(new JsonObject())!;
-            case "tools/list": return (JsonObject)Result(new JsonObject { ["tools"] = Tools() })!;
+            case "tools/list": return (JsonObject)Result(new JsonObject { ["tools"] = Tools(InASideConversation(who)) })!;
             case "tools/call":
             {
                 var name = (string?)m["params"]?["name"] ?? "";
@@ -131,7 +131,15 @@ public sealed class Mcp
         "Outside tools (an issue tracker …), when the project has them, are MCP servers of their own beside these, through CoWork and as CoWork: the project's own " +
         "teams you read without asking; a write, or another team, asks by itself and fails until someone allows it, like a clone.";
 
-    static JsonArray Tools() => new([
+    /// <summary>CoWork's tools for a thread. cowork_draft_reply is offered only in a side conversation (side conversations, slice 5).</summary>
+    static JsonArray Tools(bool sideConversation)
+    {
+        var tools = AllTools();
+        if (sideConversation) tools.Add(DraftReplies.Definition());
+        return tools;
+    }
+
+    static JsonArray AllTools() => new([
         Tool("cowork_read_channel", "Read the latest messages of a channel you take part in (by default this thread's channel), oldest first, with who wrote each and which have threads. Give threadId to read one thread instead, and around to read only some of its posts.",
             new JsonObject { ["channel"] = Prop("string", "The channel's name, like #checkout-app. Default: this thread's channel."), ["limit"] = Prop("integer", "How many messages, 1 to 100 (default 30)."),
                 ["threadId"] = Prop("integer", "Read this thread (its opening post and replies) instead."),
@@ -178,12 +186,13 @@ public sealed class Mcp
                 case "cowork_read_channel": r = Read(who, args); break;
                 case "cowork_search": await _views.CatchUpAsync(); r = SearchFor(who, args); break;
                 case CatalogueTools.SearchTool: await _views.CatchUpAsync(); r = CatalogueTools.Search(_db, who, args); break;
-                case "cowork_resolve_thread" or "cowork_show" or RemindTool.Name or DraftTool.Name or Forums.ToolName or CanvasTools.OpenTool or CanvasTools.WriteTool or CanvasTools.ActTool or DocumentTools.EditTool or DocumentTools.SuggestTool or MemoryTools.RememberTool or MemoryTools.ForgetTool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
+                case "cowork_resolve_thread" or "cowork_show" or RemindTool.Name or DraftTool.Name or Forums.ToolName or CanvasTools.OpenTool or CanvasTools.WriteTool or CanvasTools.ActTool or DocumentTools.EditTool or DocumentTools.SuggestTool or MemoryTools.RememberTool or MemoryTools.ForgetTool or DraftReplies.Tool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
                 case "cowork_resolve_thread": r = Resolve(who, args); break;
                 case RemindTool.Name: r = RemindTool.Remind(_db, _store, who, args); break;
                 case MemoryTools.RememberTool: r = MemoryTools.Remember(_db, _store, who, args); break;
                 case MemoryTools.ForgetTool: r = MemoryTools.Forget(_db, _store, who, args); break;
                 case DraftTool.Name: r = DraftTool.Draft(_db, _automations, who, args); break;
+                case DraftReplies.Tool: r = DraftReplies.Draft(_db, _store, who, args); break;
                 case Forums.ToolName: r = Forums.TagTool(_db, _store, who, args); break;
                 case "cowork_show": r = await _artifacts.Show(who, args); break;
                 case "cowork_design_guide": r = (Skills.Design.Body, false, new { skill = Skills.Design.Name }); break;
@@ -224,6 +233,13 @@ public sealed class Mcp
     {
         using var c = _db.Open();
         return c.ExecuteScalar<int>("SELECT COUNT(*) FROM open_turns WHERE thread_id=@t AND agent_id=@a", new { t = who.ThreadId, a = who.AgentId }) > 0;
+    }
+
+    /// <summary>Whether the caller's thread is a side conversation: a person's private conversation with this agent about a thread.</summary>
+    private bool InASideConversation(Caller who)
+    {
+        using var c = _db.Open();
+        return DraftReplies.SideConversationOf(c, who.ThreadId) is not null;
     }
 
     private (string, bool, object) OutsideATurn(Caller who, string tool)

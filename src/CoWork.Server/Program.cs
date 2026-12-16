@@ -49,6 +49,7 @@ builder.Services.AddSingleton<IInlineProjection, ModelProviderProjection>();
 builder.Services.AddSingleton<IInlineProjection, HostingProjection>();
 builder.Services.AddSingleton<IInlineProjection, ServiceProjection>();
 builder.Services.AddSingleton<IInlineProjection, LaterProjection>();
+builder.Services.AddSingleton<IInlineProjection, DraftReplyProjection>();     // Conversation's draft replies, from a person's own stream
 builder.Services.AddSingleton<IInlineProjection, DirectProjection>();
 builder.Services.AddSingleton<IInlineProjection, FileProjection>();
 builder.Services.AddSingleton<IInlineProjection, CustomEmojiProjection>();
@@ -379,6 +380,7 @@ ServicesApi.Map(app);
 AutomationsApi.Map(app);
 MemoryApi.Map(app);
 LibraryApi.Map(app);
+DraftReplies.Notify(app);
 Api.Map(app);
 app.MapFallback(async ctx =>
 {

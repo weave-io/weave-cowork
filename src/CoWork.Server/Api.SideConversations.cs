@@ -61,6 +61,16 @@ public static partial class Api
             using var c = db.Open();
             return Results.Ok(SideConversations.LatestPerDirectMessage(c, Me(ctx)));
         });
+
+        // Draft replies (slice 5): this person's drafts for a thread (for their reply box in it), or drafted in it (their side conversation's
+        // cards). Only theirs: nobody else's drafts, and nothing for a thread they can't see.
+        authed.MapGet("/threads/{rootId:long}/drafts", (long rootId, HttpContext ctx, Db db) =>
+        {
+            var me = Me(ctx);
+            using var c = db.Open();
+            if (Q.Post(c, rootId) is not { ThreadId: null } root || !Access.CanSee(c, root.ChannelId, me)) return Err(404, "No such thread.");
+            return Results.Ok(DraftReplies.Of(c, me, rootId));
+        });
     }
 
     /// <summary>Where a side conversation with this agent works when the person doesn't say: a personal agent in its own direct message (no project);
