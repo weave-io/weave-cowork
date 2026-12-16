@@ -204,6 +204,24 @@ describe('the save status under a document', () => {
     await typing(d, 1, 1000)
     expect([d.saving, d.error]).toEqual([false, '"Split payments" is closed, so it can\'t change.'])
   })
+
+  it('says why when the server refuses a change for being too big', async () => {
+    const d = await aDocumentWhoseEditsFailIn(15, 'An unexpected error occurred invoking \'Edit\' on the server. HubException: One edit is at most 256 KB; that one is 300 KB.')
+    await typing(d, 1, 1000)
+    expect(d.error).toBe('One edit is at most 256 KB; that one is 300 KB.')
+  })
+
+  it('says why when the server refuses a change because the document is full', async () => {
+    const d = await aDocumentWhoseEditsFailIn(15, 'An unexpected error occurred invoking \'Edit\' on the server. HubException: A document holds at most 4 MB.')
+    await typing(d, 1, 1000)
+    expect(d.error).toBe('A document holds at most 4 MB.')
+  })
+
+  it('says the server couldn\'t save a change when the server fails without saying why', async () => {
+    const d = await aDocumentWhoseEditsFailIn(15, 'An unexpected error occurred invoking \'Edit\' on the server.')
+    await typing(d, 1, 1000)
+    expect(d.error).toBe('The server couldn\'t save that change.')
+  })
 })
 
 describe('carets from presence', () => {
