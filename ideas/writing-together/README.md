@@ -92,8 +92,9 @@ Nothing. The last open question is decided:
   (or the repository in the project), Save is a request to a lead, as for commits.
 - **Decided by recommendation, 15 Dec 2026 (decision 8):** a page from a service opens read only (a document card in the thread, its text
   for agents through `cowork_doc_read`, following the page as it changes there) when its package declares the document kind with no tool to
-  save it. No Notion or Google Docs package ships: their hosted MCP servers sign in as a person, which CoWork's connections don't (people's
-  own accounts are out of the first version, 13 Dec 2026); a connection service with the company's own integration token can serve them.
+  save it. No package ships with a page kind yet: the Google Docs example package (`examples/connection-packages/google-docs`, #218,
+  signed in as CoWork's own Google account) can declare `documents.page` (`docs/read_doc`, no save) once a run against the real Google
+  shows what `read_doc` answers; Notion needs a connection service with the company's integration token.
 
 ## Where it came from
 
