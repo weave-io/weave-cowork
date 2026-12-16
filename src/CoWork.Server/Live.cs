@@ -70,6 +70,11 @@ public static class Effects
                     if (e.LongOrNull("threadId") is { } root) Thread(root, e.Position);
                     break;
                 case "ThreadStarted": Thread(e.Long("rootId"), e.Position); break;
+                // a memory an agent saved in a thread (Agents): its card appears, then follows the memory (edited, forgotten, brought back)
+                case "MemorySaved" when e.LongOrNull("postId") is { } memoryCard: Post(EffectKind.PostCreated, memoryCard, e.Position); Thread(e.Long("threadId"), e.Position); break;
+                case "MemoryEdited": case "MemoryForgotten": case "MemoryRestored": case "MemoryReplaced":
+                    if (c.ExecuteScalar<long?>("SELECT post_id FROM memories WHERE id=@id", new { id = e.Str("memoryId") }) is { } memoryPost) Post(EffectKind.PostUpdated, memoryPost, e.Position);
+                    break;
                 // an automation's approval (Automations): its card appears in the run's thread, then says what came of it
                 case "ApprovalAsked": Post(EffectKind.PostCreated, e.Long("postId"), e.Position); Thread(e.Long("threadId"), e.Position); break;
                 case "ApprovalGiven": case "ApprovalDeclined": case "ApprovalExpired": Post(EffectKind.PostUpdated, e.Long("postId"), e.Position); Thread(e.Long("threadId"), e.Position); break;

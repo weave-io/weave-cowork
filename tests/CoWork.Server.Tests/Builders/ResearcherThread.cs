@@ -7,6 +7,8 @@ namespace CoWork.Server.Tests;
 public sealed record ResearcherThread(TeamAgentWorld W, long Thread, FakeSandbox Box) : IAsyncDisposable
 {
     public string Token => Box.Spec.ThreadToken;
+    /// <summary>What the runner in the sandbox was sent first: the opening post, and what the harness session starts with.</summary>
+    public CoWork.Contracts.DeliverMessage? First { get; init; }
 
     /// <summary><paramref name="who"/> asks the researcher <paramref name="text"/> in #checkout-app, in <paramref name="w"/> or a new world.</summary>
     public static async Task<ResearcherThread> StartedBy(Func<TeamAgentWorld, Person> who, string text, TeamAgentWorld? w = null)
@@ -14,8 +16,7 @@ public sealed record ResearcherThread(TeamAgentWorld W, long Thread, FakeSandbox
         w ??= await TeamAgentWorld.ResearcherInCheckoutApp();
         var (thread, create) = await w.Ask(who(w), text);
         var box = await w.Start(create.Spec);
-        await box.NextDelivery();
-        return new ResearcherThread(w, thread, box);
+        return new ResearcherThread(w, thread, box) { First = await box.NextDelivery() };
     }
 
     /// <summary>Sam has said what finance wants in #checkout-app and Alex has a private #leads (the researcher isn't in it) with the budget in
