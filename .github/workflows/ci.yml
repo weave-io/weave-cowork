@@ -68,6 +68,10 @@ jobs:
               - 'src/CoWork.Server/Hubs.cs'
               - 'web/src/workspace-canvases*'
               - 'web/src/canvases*'
+              - 'src/CoWork.Server/Search.cs'
+              - 'src/CoWork.Server/SearchProjection.cs'
+              - 'web/src/views/SearchView.vue'
+              - 'web/src/search.ts'
               - 'src/CoWork.Runner/**'
               - 'src/CoWork.Contracts/**'
               - 'tests/e2e/**'
@@ -345,6 +349,12 @@ jobs:
           SHOTS_DIR: ${{ runner.temp }}/canvas-shots/
         run: node tests/e2e/document-issue.mjs
 
+      - name: Documents in search end to end
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/playwright/node_modules/playwright/index.mjs
+          SHOTS_DIR: ${{ runner.temp }}/canvas-shots/
+        run: node tests/e2e/search-documents.mjs
+
       - name: Keep the screenshots and logs
         if: always()
         uses: actions/upload-artifact@v7
@@ -359,6 +369,7 @@ jobs:
             ~/.cache/cowork-e2e-document-repository-*/*.log
             ~/.cache/cowork-e2e-document-suggesting-*/*.log
             ~/.cache/cowork-e2e-document-issue-*/*.log
+            ~/.cache/cowork-e2e-search-documents-*/*.log
           if-no-files-found: ignore
           retention-days: 14
 
