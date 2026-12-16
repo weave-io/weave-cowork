@@ -2,7 +2,8 @@
 // its recommendations, and the word "archived" (ideas/thread-lifecycle/README.md). Not built. A diff changes nothing until it is
 // applied: apply it part by part in the pull requests that build it. Its board is docs/architecture/event-model/thread-archive.html.
 // Applied so far: slice 1, Stop a done thread's sandbox (stopOnDone in contexts/sandboxing.c4, its flow resolveFreesTheSlot in views.c4);
-// slice 2, Take reply records ThreadReopened.
+// slice 2, Take reply records ThreadReopened; slice 6, End harness sessions and End a thread (contexts/runners.c4, its flow
+// archiveEndsTheHarnessSession in views.c4; the runner's part of timerArchives below is built).
 // Event names below are proposed. Stored names (ThreadResolved, ThreadReopened, SandboxSuspending, SandboxDeleteRequested) never change.
 
 diff threadArchive 'A thread’s end: done, then archived' {
@@ -44,19 +45,7 @@ diff threadArchive 'A thread’s end: done, then archived' {
 
     // Retire an archived thread's sandbox is built and applied (16 December 2026, slice 3): contexts/sandboxing.c4
 
-    extend cowork.runners {
-      endSessions = part 'End harness sessions' {
-        #proposed #automation
-        description "automation over archived threads with a personal agent: EndThread to the agent's runner, now or when it next connects"
-      }
-    }
-
-    extend cowork.runners.adapter {
-      endThread = part 'End a thread' {
-        #proposed
-        description "the runner's answer to EndThread: closes the thread's harness session (ACP session/cancel if a turn somehow runs), forgets it in the session store, removes the thread's worktree and keeps its branch if it has changes (AcpAdapter, Workspaces)"
-      }
-    }
+    // End harness sessions and End a thread are built and applied (16 December 2026, slice 6): contexts/runners.c4
 
     // the contract for archive (POST /api/threads/{id}/archive, ?archived=true) is applied; Continue adds its own
     cowork.web.conversationScreens -[contract]-> cowork.conversation.archive.continueCommand 'Continue in a new thread' {
@@ -68,9 +57,6 @@ diff threadArchive 'A thread’s end: done, then archived' {
     cowork.conversation.archive.continueCommand -> cowork.conversation.dispatcher.onPost 'Post(), opening a thread that continues the archived one'
     cowork.conversation.archive.continueCommand -> cowork.events 'MessagePosted, ThreadStarted (continues)'
     cowork.events.inlineProjections -> cowork.conversation.archive.toArchive 'ThreadResolved, ThreadReopened, MessagePosted, ThreadArchived'
-    cowork.runners.endSessions -> cowork.runners.runnerHub 'EndThread (runner link, version 4)'
-    cowork.runners.runner.serverLink -> cowork.runners.adapter.endThread 'EndThread'
-    cowork.runners.adapter.endThread -> cowork.runners.runner.sessions 'forgets the harness session'
   }
 
   views {
