@@ -334,6 +334,13 @@ timeline, a 64px date column, a 10px `--accent` dot with a 3px `--accent-dim` ri
 below it, indented 22px a level, its dot `--muted` and its text struck through. The header's right has two quiet tabs,
 **Catalogue** and **Filing** (with its count in a `text/8` pill), styled as the topic rows; the Filing tab lists what waits
 (the same squares, `to file` as `.status-pill.waiting`, `to confirm` as `.status-pill.working`), the filing rounds each person may see (a `Clock`, the audience as a link to the round's thread, `going` as `.status-pill.working` or `done`) and, for leads, the topic changes. A project's library channel (kind `library`) is never in the sidebar.
+A fact nobody has confirmed in six months has an `--idle` dot and, after its date, a 12px `--idle-text`
+"possibly out of date" with a `Clock`. A person who may correct a card gets a small outline **Correct** button on its
+right; correcting turns the facts into a `Textarea` each (a `Trash2`/`Undo2` toolbar icon to take one off or keep it, and
+a date `Input` for "Holds from") and the topics into pills with an `X` (a removed one struck through on a 7% `--text`
+tint), with Save and Cancel. Above the topic, each card withdrawn in the last week gets a banner: a `CircleX` in
+`--idle-text`, the thread's title as a link, on `--idle` 8% over `--main-bg` with a 40% `--idle` border (the prototype's
+`.banner.warn`).
 
 ### Settings
 

@@ -40,8 +40,8 @@ public sealed class ProjectWaiting
 /// never resolved, as the thread-lifecycle board says), a draft to confirm (CardDrafted: the thread's row then waits for its draft), a document's
 /// named version (DocumentVersionNamed) and an artifact's version (ArtifactPublished; a newer version of either takes the older's place, and a
 /// document's own artifact version waits as the document). Emptied by CardFiled, CardConfirmed and SourceSkipped; a row stays once handled, so a
-/// source is filed once. It also keeps what Library's commands decide from: each project's facts (<c>library_facts</c>: what replaced them) and
-/// topics (<c>library_topics</c>), and each topic change for the leads (<c>library_topic_changes</c>).
+/// source is filed once, until its card is withdrawn (CardWithdrawn: it waits again). It also keeps each project's topics (<c>library_topics</c>), which
+/// Library's commands decide from, and each topic change for the leads (<c>library_topic_changes</c>); what replaced each fact is Card sources'.
 /// Who may see a waiting source is NOT stored: it follows from its channel, checked in the query, as the catalogue's rule.
 /// </summary>
 public static class FilingQueue
@@ -160,17 +160,9 @@ public static class FilingQueue
                     new { project = e.Long("projectId"), kind, refId, version, why = e.Str("why"), by = e.ActorId, at = e.OccurredAt });
                 break;
             }
-            // slice 6's CardWithdrawn puts its source back with WaitAgain
-
-            case "FactRecorded":
-            {
-                var card = e.Str("cardId");
-                x.Execute("INSERT OR IGNORE INTO library_facts(id, project_id, card_id, channel_id) VALUES (@id,@project,@card,@channel)",
-                    new { id = e.Str("factId"), project = e.Long("projectId"), card, channel = x.Scalar<long?>("SELECT channel_id FROM filing_queue WHERE card_id=@card", new { card }) ?? 0 });
-                break;
-            }
-            case "FactReplaced":
-                x.Execute("UPDATE library_facts SET replaced_by=@by WHERE id=@old", new { by = e.Str("factId"), old = e.Str("replaces") });
+            // a withdrawn card (slice 6) puts its source back in the queue, to be filed again without what went away
+            case "CardWithdrawn":
+                WaitAgain(x, e.Str("cardId")!);
                 break;
 
             case "TopicAdded":
@@ -199,7 +191,7 @@ public static class FilingQueue
         }
     }
 
-    /// <summary>The seam for withdrawing a card (slice 6): its source waits again, with no card.</summary>
+    /// <summary>A withdrawn card's source waits again, with no card.</summary>
     public static void WaitAgain(ProjectionContext x, string cardId) =>
         x.Execute("UPDATE filing_queue SET state='waiting', card_id=NULL, drafted_by=NULL, done_by=NULL, done_at=NULL, why=NULL WHERE card_id=@cardId", new { cardId });
 

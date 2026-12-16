@@ -1,13 +1,14 @@
 import { get, post, put, del } from './api'
 import type { ThreadSummary } from './types'
 
-// Memory (Agents; memory, slices 1 to 3): what agents carry from one thread to the next, in layers: a project's memory (every agent in the
+// Memory (Agents; memory, slices 1 to 4): what agents carry from one thread to the next, in layers: Lumen Labs' (the server's: every agent
+// everywhere starts with it; only admins keep what goes in, and agents and people suggest), a project's memory (every agent in the
 // project starts with it), a channel's own (what was learned in a private channel or a group message: only its people see it, only its threads
 // start with it), an agent's own (told by whoever answers for it), and yours (only you ever see it: what you told agents, and what they learned
 // in your direct messages). A thread off the record saves nothing new. A memory was told by a person or learned by an agent; a learned one lasts some days of use, told ones
 // until someone forgets them. Words: memory, told, learned; never "note".
 
-export type MemoryLayer = 'project' | 'channel' | 'agent' | 'person'
+export type MemoryLayer = 'server' | 'project' | 'channel' | 'agent' | 'person'
 export type Learn = 'keep' | 'ask' | 'never'
 
 export interface MemoryItem {
@@ -18,10 +19,16 @@ export interface MemoryItem {
   lifetime: number | null; daysLeft: number | null; relearned: number; uses: number; state?: 'kept' | 'suggested' | 'forgotten' | 'replaced'
 }
 /** A layer as the page lists it. A channel's is named by the channel ("#payments-incident") or, for a group message (group), by its people. */
-export interface LayerSummary { layer: MemoryLayer; ownerId: number; name: string; group?: boolean; count: number; cap: number; tokens: number; canAdd: boolean; canChange: boolean }
-/** Where a memory may move, and if not, why: a channel's memory is offered its project, which it may move to only when everyone there may see the channel. */
-export interface MemoryMove { layer: MemoryLayer; ownerId: number; name: string; allowed: boolean; why: string | null }
-export interface LayerPage { summary: LayerSummary; memories: MemoryItem[] }
+export interface LayerSummary { layer: MemoryLayer; ownerId: number; name: string; group?: boolean; count: number; cap: number; tokens: number; canAdd: boolean; canChange: boolean; canKeep?: boolean }
+/** Where a memory may move, and if not, why: a channel's memory is offered its project, which it may move to only when everyone there may see the
+ * channel; yours, the project it was learned in and Lumen Labs'; a project's, Lumen Labs'. Into Lumen Labs', anyone but an admin suggests (suggest). */
+export interface MemoryMove { layer: MemoryLayer; ownerId: number; name: string; allowed: boolean; why: string | null; suggest?: boolean }
+/** A memory that waits to be kept, shown only to whoever may keep it, with the memories it takes the place of once kept (those they may see). */
+export interface WaitingMemory {
+  memory: MemoryItem; learnedInTwoProjects: boolean
+  takesThePlaceOf: { id: string; layer: MemoryLayer; ownerId: number; name: string | null; text: string; state: string; createdAt: number; savedBy: string | null }[]
+}
+export interface LayerPage { summary: LayerSummary; memories: MemoryItem[]; waiting?: WaitingMemory[] }
 /** What of your own memory an agent started with: only ever yours, and only shown to you. */
 export interface StartedWithYours { tokens: number; leftOut: number; forgottenSince: number; alone: boolean; memories: MemoryItem[] }
 export interface StartedWith {
@@ -59,6 +66,9 @@ export const moveMemory = (id: string, layer: MemoryLayer, ownerId: number) => p
 export const loadYours = (me: number) => get<YoursPage>(`/memory/person/${me}`)
 export const loadYourCards = (threadId: number) => get<{ cards: YourCard[] }>(`/threads/${threadId}/memory/yours`)
 export const keepMemory = (id: string) => post(`/memory/${id}/keep`)
+/** Where a suggestion came from, in a line: "Checkout app · researcher, 9 Dec". */
+export const fromLine = (f: WaitingMemory['takesThePlaceOf'][number]) =>
+  `${f.name ?? 'a project'} · ${f.savedBy ?? 'someone'}, ${new Date(f.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
 export const markShared = (id: string, shared: boolean) => put(`/memory/${id}/shared`, { shared })
 export const setLearn = (learn: Learn) => put('/memory/settings', { learn })
 export const forgetEverything = () => del('/me/memory')
@@ -84,18 +94,30 @@ export function yourCardLine(agent: string, c: Pick<YourCard, 'kind' | 'state'>)
 
 export const MAX_LENGTH = 400
 
-/** A layer's heading: "Checkout app's memory", "#payments-incident's memory", "Group message's memory", "fixer's own memory". */
+/** "Lumen Labs'", "Checkout app's". */
+export const possessive = (name: string) => name.endsWith('s') ? `${name}'` : `${name}'s`
+
+/** A layer's heading: "Lumen Labs' memory", "Checkout app's memory", "#payments-incident's memory", "Group message's memory", "fixer's own memory". */
 export function layerTitle(layer: MemoryLayer, name: string): string {
   if (layer === 'person') return 'Your memory'
-  if (layer === 'channel') return name.startsWith('#') ? `${name}'s memory` : 'Group message’s memory'
-  return layer === 'project' ? `${name}'s memory` : `${name}'s own memory`
+  if (layer === 'channel') return name.startsWith('#') ? `${possessive(name)} memory` : 'Group message’s memory'
+  return layer === 'project' || layer === 'server' ? `${possessive(name)} memory` : `${name}'s own memory`
 }
+
+/** Where a memory may move, as the Move menu says it: "Lumen Labs · an admin agrees" when it only suggests it. */
+export const moveLabel = (to: Pick<MemoryMove, 'name' | 'suggest' | 'layer'>) => to.layer === 'person' ? 'Just you' : to.suggest ? `${to.name} · an admin agrees` : to.name
+
+/** What a toast says once a memory moved: "Moved to Checkout app's memory." or, for a suggestion, that it waits for an admin. */
+export const movedLine = (to: Pick<MemoryMove, 'name' | 'suggest' | 'layer'>) => to.suggest
+  ? `Suggested for ${possessive(to.name)} memory: it waits for an admin to keep it.`
+  : `Moved to ${to.layer === 'person' ? 'your own memory' : `${possessive(to.name)} memory`}.`
 
 /** Whether a layer's forgotten memories are gone for good (their text deleted): yours, and a channel's. */
 export const goneForGood = (layer: MemoryLayer) => layer === 'person' || layer === 'channel'
 
 /** What the page says a layer is for. */
 export function layerAbout(layer: MemoryLayer, name: string): string {
+  if (layer === 'server') return 'Every agent in every project starts with these. Only admins add or change them; agents and people suggest.'
   if (layer === 'person') return 'How you like to be worked with. Only you see it: not admins, not leads, not the agents\' owners, and nobody else can tell whether it has anything in it. Deleted if you leave.'
   if (layer === 'channel') return name.startsWith('#')
     ? `What agents learned in ${name}, a channel not everyone in its project may see. Only its people see this, and agents start with it only in its threads. Forgetting one deletes it.`
@@ -152,14 +174,15 @@ export function cardLine(agent: string, m: Pick<MemoryCardMeta, 'kind' | 'ownerN
   return m.kind === 'told' ? `${agent} remembered what ${toldBy ?? 'someone'} said for ${where}` : `${agent} remembered for ${where}`
 }
 
-/** The tabs of the memory page: yours, projects by name, each private channel or group message you're in that has memories, then one for
- * agents (when there are any to see). */
+/** The tabs of the memory page: yours, projects by name, each private channel or group message you're in that has memories, one for agents
+ * (when there are any to see), then Lumen Labs'. */
 export function memoryTabs(layers: LayerSummary[]): { key: string; label: string; count: number }[] {
   const yours = layers.filter(l => l.layer === 'person').map(l => ({ key: 'yours', label: 'Yours', count: l.count }))
   const projects = layers.filter(l => l.layer === 'project').map(l => ({ key: `project-${l.ownerId}`, label: l.name, count: l.count }))
   const channels = layers.filter(l => l.layer === 'channel').map(l => ({ key: `channel-${l.ownerId}`, label: l.name, count: l.count }))
   const agents = layers.filter(l => l.layer === 'agent')
-  return [...yours, ...projects, ...channels, ...(agents.length ? [{ key: 'agents', label: 'Agents', count: agents.reduce((n, a) => n + a.count, 0) }] : [])]
+  const server = layers.filter(l => l.layer === 'server').map(l => ({ key: 'server', label: l.name, count: l.count }))
+  return [...yours, ...projects, ...channels, ...(agents.length ? [{ key: 'agents', label: 'Agents', count: agents.reduce((n, a) => n + a.count, 0) }] : []), ...server]
 }
 
 /** What a channel's card says under the memory: why it was kept there and not in the project. */

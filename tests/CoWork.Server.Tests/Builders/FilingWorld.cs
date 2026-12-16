@@ -63,7 +63,7 @@ public static class FilingWorld
     }
 
     public static List<string> FactsOf(this TeamAgentWorld w, string cardId) =>
-        w.App.Sql().Query<string>("SELECT id FROM library_facts WHERE card_id=@cardId ORDER BY rowid", new { cardId }).ToList();
+        w.App.Sql().Query<string>("SELECT fact_id FROM library_facts WHERE card_id=@cardId ORDER BY rowid", new { cardId }).ToList();
 
     /// <summary>The sources waiting in the Checkout app's queue, whoever may see them.</summary>
     public static List<string> Waiting(this TeamAgentWorld w) =>
@@ -85,7 +85,7 @@ public static class FilingWorld
     public static string FilingRows(this TestApp app)
     {
         using var c = app.Sql();
-        return string.Join('\n', new[] { "filing_queue", "library_facts", "library_topics", "library_topic_changes" }
+        return string.Join('\n', new[] { "filing_queue", "library_topics", "library_topic_changes", "library_channels", "filing_rounds" }
             .SelectMany(t => c.Query($"SELECT * FROM {t} ORDER BY 1, 2, 3").Select(r => t + ": " + string.Join('|', ((IDictionary<string, object?>)r).Values))));
     }
 

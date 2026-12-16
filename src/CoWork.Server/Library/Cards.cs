@@ -109,10 +109,14 @@ public static class Cards
     internal static HashSet<long> PostsOf(IDecisionContext d, long thread, IEnumerable<long> asked, List<string> notes)
     {
         var list = asked.Distinct().ToList();
-        var ours = list.Count == 0 ? new HashSet<long>()
-            : d.Query<long>("SELECT id FROM posts WHERE id IN @list AND (id=@thread OR thread_id=@thread)", new { list, thread }).ToHashSet();
-        var outside = list.Where(p => !ours.Contains(p)).ToList();
+        // and not one that was deleted or redacted (slice 6)
+        var found = list.Count == 0 ? []
+            : d.Query<(long Id, bool Gone)>("SELECT id, deleted=1 OR body=@redacted FROM posts WHERE id IN @list AND (id=@thread OR thread_id=@thread)", new { list, thread, redacted = Redaction.Text }).ToList();
+        var ours = found.Where(p => !p.Gone).Select(p => p.Id).ToHashSet();
+        var outside = list.Where(p => !found.Any(f => f.Id == p)).ToList();
         if (outside.Count > 0) notes.Add($"Posts {string.Join(", ", outside)} aren't in thread {thread}, so no fact cites them.");
+        var gone = found.Where(p => p.Gone).Select(p => p.Id).ToList();
+        if (gone.Count > 0) notes.Add($"Posts {string.Join(", ", gone)} were deleted or redacted, so no fact cites them.");
         return ours;
     }
 
@@ -129,7 +133,7 @@ public static class Cards
     }
 
     /// <summary>yyyy-mm-dd, from a date or a date and time; null when it isn't one.</summary>
-    static string? Day(string? s)
+    public static string? Day(string? s)
     {
         if (string.IsNullOrWhiteSpace(s)) return null;
         s = s.Trim();

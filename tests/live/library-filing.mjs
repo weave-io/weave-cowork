@@ -144,7 +144,7 @@ try {
   await r.goto(`${S.BASE}/p/${growth}/library?tab=filing`)
   await r.waitForSelector('[data-testid=library-filing]')
   await until('Rosa\'s rounds', async () => (await r.$$('[data-testid=library-round]')).length === 4, 30000)
-  await shots(r, '11-filing-tab-rounds')
+  await shots(r, '15-filing-tab-rounds')
 
   // --- 4. the #upgrades round confirms fixer's draft, the public round files the sign-off; what replaces what ---
   const private2 = await roundAfter('second #upgrades', `audience='channel' and channel_id=${upgrades}`, p1)
@@ -168,11 +168,11 @@ try {
   await s.goto(`${S.BASE}/c/${libraryChannel}/t/${public2}`)
   await s.waitForSelector('[data-testid=thread-panel]')
   await s.waitForTimeout(1500)
-  await shots(s, '15-sam-reads-the-public-round', { phone: false, prepare: () => s.evaluate(() => document.querySelectorAll('.thin-scrollbar').forEach(el => { el.scrollTop = el.scrollHeight })) })
+  await shots(s, '19-sam-reads-the-public-round', { phone: false, prepare: () => s.evaluate(() => document.querySelectorAll('.thin-scrollbar').forEach(el => { el.scrollTop = el.scrollHeight })) })
   await r.goto(`${S.BASE}/c/${upgrades}/t/${private2}`)
   await r.waitForSelector('[data-testid=thread-panel]')
   await r.waitForTimeout(1500)
-  await shots(r, '16-rosa-reads-the-upgrades-round', { phone: false, prepare: () => r.evaluate(() => document.querySelectorAll('.thin-scrollbar').forEach(el => { el.scrollTop = el.scrollHeight })) })
+  await shots(r, '20-rosa-reads-the-upgrades-round', { phone: false, prepare: () => r.evaluate(() => document.querySelectorAll('.thin-scrollbar').forEach(el => { el.scrollTop = el.scrollHeight })) })
 
   // --- 6. the topic page: latest first, €10 struck through below €12 ---
   const topic = S.sql(`select t.name from library_topics t where t.project_id=${growth} and lower(t.name) like '%pric%' order by length(t.name) limit 1`)[0]?.[0]
@@ -181,7 +181,7 @@ try {
   const latest = await r.$$eval('[data-testid=library-latest-fact]', els => els.map(e => ({ text: e.textContent.replace(/\s+/g, ' ').trim(), replaced: e.dataset.replaced === 'true' })))
   const at12 = latest.findIndex(l => /12/.test(l.text) && !l.replaced), at10 = latest.findIndex(l => /€\s?10/.test(l.text) && l.replaced && /replaced on/.test(l.text))
   expect(at12 >= 0 && at10 > at12, `${topic}: €12 in force, €10 struck through below it: ${JSON.stringify(latest)}`)
-  await shots(r, '12-topic-latest-first')
+  await shots(r, '16-topic-latest-first')
 
   // --- 7. Sam asks @librarian in #checkout-app for the latest on pricing ---
   const asked = await giveWork(s, checkoutApp, '@librarian What\'s the latest on our Team plan pricing? What did it replace, and where was it decided? Answer in a few sentences.')
@@ -195,7 +195,7 @@ try {
   await s.goto(`${S.BASE}/c/${checkoutApp}/t/${asked}`)
   await s.waitForSelector('[data-testid=thread-panel]')
   await s.waitForTimeout(1500)
-  await shots(s, '13-sam-asks-the-librarian', { prepare: () => s.evaluate(() => document.querySelectorAll('.thin-scrollbar').forEach(el => { el.scrollTop = el.scrollHeight })) })
+  await shots(s, '17-sam-asks-the-librarian', { prepare: () => s.evaluate(() => document.querySelectorAll('.thin-scrollbar').forEach(el => { el.scrollTop = el.scrollHeight })) })
 
   // --- 8. Rosa's Filing tab afterwards: nothing waits, and the topic changes ---
   await r.goto(`${S.BASE}/p/${growth}/library?tab=filing`)
@@ -203,7 +203,7 @@ try {
   await r.waitForTimeout(800)
   expect((await r.$$('[data-testid=library-queued]')).length === 0, 'nothing waits on the Filing tab')
   ok(`topic changes Rosa sees: ${(await r.$$eval('[data-testid=library-topic-change]', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()))).join(' | ')}`)
-  await shots(r, '14-filing-tab-done', { phone: false })
+  await shots(r, '18-filing-tab-done', { phone: false })
   ok('all done')
 } catch (e) {
   console.error(e.message)

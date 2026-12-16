@@ -12,8 +12,10 @@
 // cowork_file_card, cowork_confirm_card, cowork_skip_source, cowork_topics), the Library screen's topic page and Filing tab, and the Library API's
 // …/library/facts and …/library/filing, in contexts/library.c4 and cowork.c4. A thread archived without being resolved waits in the queue too (the
 // thread-lifecycle board). Built and applied with them: Filing rounds (decided 16 December 2026: one per audience, a project's public channels in
-// its library channel, each private channel the librarian is in in that channel). What's left: Correct and Withdraw card (CardWithdrawn puts a
-// source back: FilingQueue.WaitAgain), flagging facts, and vectors.
+// its library channel, each private channel the librarian is in in that channel). Built and applied: slice 6 (withdraw and correct; 16 December
+// 2026): Withdraw on removal, Card sources, Correct card (CardCorrected), Withdraw card (CardWithdrawn, which puts the source back in the filing
+// queue), Flag fact (FactFlagged, sent by the automation Flag stale facts), POST …/cards/{id}/corrections and the Library screen's Correct,
+// banner and flagged facts. What's left: vectors.
 
 diff library 'Library: the librarian and the catalogue' {
   description '''
@@ -32,105 +34,19 @@ diff library 'Library: the librarian and the catalogue' {
   '''
 
   add {
-    // built and applied: the context, the librarian role, Project libraries and the Library API (contexts/library.c4)
+    // built and applied: everything but vectors (contexts/library.c4, contexts/agents.c4, cowork.c4)
     extend cowork.library {
-      // built and applied (slice 3): Cards with Draft card, the Catalogue (contexts/library.c4). What's left of Cards: File, Confirm, Correct and
-      // Withdraw card (CardFiled, CardConfirmed, CardCorrected, CardWithdrawn, FactReplaced), below as relations to cowork.library.cards
-      withdraw = part 'Withdraw on removal' {
-        #proposed #automation
-        description 'whenever a card’s source goes away (MessageRedacted, MessageDeleted, ChannelDeleted, an artifact redacted): Withdraw card at once, which puts the source back in the queue without what was removed. Runs with the library on or off'
-      }
       vectors = part 'Card vectors' {
         #proposed
         description 'a small embedding model run in the server (ONNX Runtime), for cards and document versions only; vectors kept beside the catalogue and searched exactly. No model provider, no tokens'
       }
     }
 
-
-    cowork.library.withdraw -> cowork.library.cards 'Withdraw card' {
-      #proposed
-    }
-    cowork.library.cards -> cowork.events 'CardWithdrawn, CardCorrected' {
-      #proposed
-    }
-    cowork.events.inlineProjections -> cowork.library.filingQueue 'CardWithdrawn: the source waits again' {
-      #proposed
-    }
-    cowork.library.topics -> cowork.events 'TopicSplit, FactFlagged' {
-      #proposed
-    }
     cowork.library.catalogue -> cowork.library.vectors 'cards and document versions' {
       #proposed
     }
-    cowork.web.libraryScreens -[contract]-> cowork.library.libraryApi 'corrects a card' {
-      #proposed
-      technology 'HTTP POST /api/projects/{id}/library/cards/{id}/corrections'
-    }
-    cowork.library.libraryApi -> cowork.library.cards 'Correct card' {
-      #proposed
-    }
   }
 
-  views {
-    dynamic view agentFilesItsCard {
-      title 'An agent files its own thread’s card (proposed)'
-      description 'fixer resolves “Upgrade screen copy”; its card is drafted from the session it already has, and the librarian confirms it in the next round.'
-      harness -> cowork.tools.resolve 'cowork_resolve_thread: outcome, topics, facts'
-      cowork.tools.resolve -> cowork.library.cards 'Draft card'
-      cowork.library.cards -> cowork.events 'ThreadResolved, CardDrafted'
-      cowork.events.inlineProjections -> cowork.library.filingQueue 'a draft to confirm'
-      cowork.events.asyncProjections -> cowork.library.catalogue 'the draft, marked unconfirmed'
-      cowork.library.filingRounds -> cowork.agents.tasks.giveWork 'Give work: librarian, the 15:00 round'
-      harness -> cowork.tools.libraryTools 'cowork_confirm_card: topic Upgrades, replaces fact 311'
-      cowork.tools.libraryTools -> cowork.library.cards 'Confirm card'
-      cowork.library.cards -> cowork.events 'CardConfirmed, FactReplaced'
-      cowork.events.asyncProjections -> cowork.library.topicFacts 'Upgrades: newest first'
-    }
-
-    dynamic view filingRound {
-      title 'A filing round files a people’s thread (proposed)'
-      description 'Rosa archives “Packaging v3 sign-off”, which no agent worked; the 15:00 public round, in Growth’s library channel, files it and €12 replaces €10. A private channel’s sources wait for a round of their own, in that channel.'
-      cowork.web.conversationScreens -> cowork.conversation.posts 'Rosa: Archive thread'
-      cowork.conversation.posts -> cowork.events 'ThreadArchived'
-      cowork.events.inlineProjections -> cowork.library.filingQueue 'Packaging v3 sign-off waits'
-      cowork.library.filingRounds -> cowork.library.filingQueue '15:00: 4 waiting in Growth’s public channels'
-      cowork.library.filingRounds -> cowork.events 'MessagePosted in growth-library, FilingRoundStarted'
-      cowork.library.filingRounds -> cowork.agents.tasks.giveWork 'Give work for Growth: librarian, the round'
-      harness -> cowork.tools.readChannel 'cowork_read_channel: the thread'
-      harness -> cowork.tools.libraryTools 'cowork_file_card: topics, facts, replaces'
-      cowork.tools.libraryTools -> cowork.library.cards 'File card'
-      cowork.library.cards -> cowork.library.role 'the librarian holds the role in Growth'
-      cowork.library.cards -> cowork.events 'CardFiled, FactRecorded, FactReplaced'
-      cowork.events.asyncProjections -> cowork.library.catalogue 'the card, its sources'
-      cowork.library.catalogue -> cowork.library.vectors 'a vector for the card'
-    }
-
-    dynamic view askTheLibrarian {
-      title 'Sam asks the librarian for the latest (proposed)'
-      description 'Sam mentions @librarian in #checkout-app; it answers from three cards and quotes one thread.'
-      cowork.web.conversationScreens -> cowork.conversation.posts 'Sam: @librarian what’s our latest on pricing?'
-      cowork.conversation.posts -> cowork.agents.tasks.giveWork 'the mention'
-      cowork.agents.tasks.giveWork -> cowork.events 'TaskAccepted'
-      harness -> cowork.tools.catalogueSearch 'cowork_catalogue_search: pricing packaging'
-      cowork.tools.catalogueSearch -> cowork.library.catalogue 'cards Sam may see'
-      harness -> cowork.tools.topicFactsTool 'cowork_topic_facts: Pricing and packaging'
-      cowork.tools.topicFactsTool -> cowork.library.topicFacts 'in force, and what they replaced'
-      harness -> cowork.tools.readChannel 'cowork_read_channel: the two posts it quotes'
-      harness -> cowork.conversation.posts 'the answer, with its sources'
-    }
-
-    dynamic view redactionWithdraws {
-      title 'A redacted post takes its card with it (proposed)'
-      description 'Alex redacts a post in “Packaging v3 sign-off”; the card is withdrawn at once and filed again without it.'
-      cowork.web.conversationScreens -> cowork.conversation.posts 'Alex: Redact'
-      cowork.conversation.posts -> cowork.events 'MessageRedacted'
-      cowork.library.withdraw -> cowork.library.cards 'Withdraw card'
-      cowork.library.cards -> cowork.events 'CardWithdrawn'
-      cowork.events.asyncProjections -> cowork.library.catalogue 'the card is gone'
-      cowork.events.inlineProjections -> cowork.library.filingQueue 'the thread waits again'
-      cowork.library.filingRounds -> cowork.agents.tasks.giveWork 'next round: file it again'
-    }
-  }
 }
 
 views {

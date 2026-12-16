@@ -108,9 +108,10 @@ public static class FilingTools
         return (null, "This thread isn't in a project: say which project.");
     }
 
-    /// <summary>What the caller reads: its boundary; in a filing round's thread, only the round's audience within it.</summary>
+    /// <summary>What the caller reads: what everyone who can talk to it in this thread may see (<see cref="AgentReads"/>); in a filing round's
+    /// thread, only the round's audience within that.</summary>
     public static string Visibility(SqliteConnection c, Mcp.Caller who) =>
-        FilingRounds.ScopeOf(new ReadContext(c), who.ThreadId) is { } round ? $"{Search.AgentSees} AND {round.Sql}" : Search.AgentSees;
+        FilingRounds.ScopeOf(new ReadContext(c), who.ThreadId) is { } round ? $"{AgentReads.Sql(c, who.ThreadId, who.AgentId)} AND {round.Sql}" : AgentReads.Sql(c, who.ThreadId, who.AgentId);
 
     static string Day(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
     static string Name(SqliteConnection c, long? id) => id is { } m ? Q.Member(c, m)?.DisplayName ?? "someone" : "CoWork";
@@ -136,7 +137,7 @@ public static class FilingTools
             if (q.CardId is { } card)
             {
                 sb.Line($"- {card}: a card {Name(c, q.DraftedBy)} drafted of {q.Source}, “{q.Title}” {where}, {finished}. To confirm (cowork_confirm_card).");
-                var k = Catalogue.Cards(c, who.AgentId, Search.AgentSees, projectId: p, limit: 500).FirstOrDefault(x => x.Id == card);
+                var k = Catalogue.Cards(c, who.AgentId, sees, projectId: p, limit: 500).FirstOrDefault(x => x.Id == card);
                 if (k is null) { sb.Line("  (its facts are still being filed: read the queue again in a moment)"); continue; }
                 sb.Line($"  Topics: {string.Join(", ", k.Topics)}.");
                 foreach (var f in k.Facts) sb.Line($"  - {f.Id}{(f.HoldsFrom is null ? "" : $" (from {f.HoldsFrom})")}: {f.Text}");

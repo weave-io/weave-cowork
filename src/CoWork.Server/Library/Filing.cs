@@ -130,7 +130,7 @@ public static class Filing
         if (names.Count == 0) return FilingDecision.Refuse("A card needs at least one topic.", project);
 
         var links = replaces.Select(r => new Replacement(r.Fact.Trim(), r.Replaces.Trim())).ToList();
-        var own = d.Query<string>("SELECT id FROM library_facts WHERE card_id=@cardId", new { cardId }).ToHashSet();
+        var own = d.Query<string>("SELECT fact_id FROM library_facts WHERE card_id=@cardId", new { cardId }).ToHashSet();
         if (links.FirstOrDefault(l => !own.Contains(l.Fact)) is { } stranger)
             return FilingDecision.Refuse($"{stranger.Fact} isn't one of {cardId}'s facts: it has {string.Join(", ", own.Order())}.", project);
         if (Links(d, who, q.ProjectId, cardId, links) is { } bad) return FilingDecision.Refuse(bad, project);
@@ -188,8 +188,9 @@ public static class Filing
             return $"{twice.Key} is replaced by one fact, not {twice.Count()}: give the link once.";
         foreach (var l in links)
         {
-            var old = d.Query<(string Id, long ProjectId, string CardId, long ChannelId, string? ReplacedBy)>(
-                "SELECT id, project_id, card_id, channel_id, replaced_by FROM library_facts WHERE id=@id", new { id = l.Replaces }).FirstOrDefault();
+            // Card sources' facts still on a card that isn't withdrawn
+            var old = d.Query<(string Id, long ProjectId, string CardId, long ChannelId, string? ReplacedBy)>(@"SELECT f.fact_id, c.project_id, f.card_id, c.channel_id, f.replaced_by
+                FROM library_facts f JOIN library_cards c ON c.card_id = f.card_id WHERE f.fact_id=@id AND c.withdrawn=0", new { id = l.Replaces }).FirstOrDefault();
             if (old.Id is null || old.ProjectId != projectId || !Sees(d, who.AgentId, old.ChannelId) || who.Scope?.Holds(d, old.ChannelId) == false)
                 return $"There's no fact {l.Replaces} in this library that you may see: search the catalogue (cowork_catalogue_search, cowork_topic_facts) for the fact's id.";
             if (old.CardId == cardId) return $"{l.Replaces} is on this card: a fact replaces one filed before it.";

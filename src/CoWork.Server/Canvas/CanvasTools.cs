@@ -182,7 +182,7 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
         // a live kind (Changes) reads out what its runner says now, asked before the snapshot: the rest is read from one snapshot as for any kind
         string? live = null;
         if ((string?)args["kind"] != ArtifactCanvas.Id && (long?)args["canvasId"] is { } id && Canvases.Find(c, id) is { } row
-            && Sees(c, who.AgentId, row.ChannelId) && registry.Find(row.Kind) is ILiveCanvasKind kind)
+            && Sees(c, who, row.ChannelId) && registry.Find(row.Kind) is ILiveCanvasKind kind)
             live = await kind.ReadLive(row);
         return Read(c, who, args, live);
     }
@@ -194,7 +194,7 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
         if ((long?)args["canvasId"] is not { } id) return ("Say which canvas: canvasId.", true, new { });
         if ((string?)args["kind"] == ArtifactCanvas.Id) return ReadArtifact(c, who, id);
         var row = Canvases.Find(c, id);
-        if (row is null || !Sees(c, who.AgentId, row.ChannelId)) return ($"There's no canvas {id} in a channel {who.Handle} takes part in.", true, new { canvasId = id });
+        if (row is null || !Sees(c, who, row.ChannelId)) return ($"There's no canvas {id} in a channel {who.Handle} takes part in.", true, new { canvasId = id });
         var kind = registry.Find(row.Kind);
         var versions = Canvases.Versions(c, id);
         var last = CanvasReadProjection.LastRead(c, who.AgentId, row.Kind, id);
@@ -240,7 +240,7 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
     (string, bool, object) ReadArtifact(SqliteConnection c, Mcp.Caller who, long id)
     {
         var a = c.QueryFirstOrDefault<(string Title, string Path, int Version, long ChannelId)?>("SELECT title, path, version, channel_id FROM artifacts WHERE id=@id", new { id });
-        if (a is not { } art || !Sees(c, who.AgentId, art.ChannelId)) return ($"There's no artifact {id} in a channel {who.Handle} takes part in.", true, new { canvasId = id, kind = ArtifactCanvas.Id });
+        if (a is not { } art || !Sees(c, who, art.ChannelId)) return ($"There's no artifact {id} in a channel {who.Handle} takes part in.", true, new { canvasId = id, kind = ArtifactCanvas.Id });
         var text = registry.Find(ArtifactCanvas.Id)!.Read(new CanvasReading(art.Title, new JsonObject { ["path"] = art.Path }, null, art.Version));
         return ($"<canvas-content canvas=\"{id}\" kind=\"artifact\" version=\"{art.Version}\">\n{text}\n</canvas-content>\n{ContentNote}", false,
             new { canvasId = id, kind = ArtifactCanvas.Id, version = art.Version });
@@ -249,9 +249,8 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
     static long? ProjectOf(SqliteConnection c, long threadId) =>
         c.ExecuteScalar<long?>("SELECT ch.project_id FROM threads t JOIN channels ch ON ch.id=t.channel_id WHERE t.root_id=@threadId", new { threadId });
 
-    /// <summary>The agent takes part in the channel (its boundary), as for cowork_read_channel.</summary>
-    static bool Sees(SqliteConnection c, long agentId, long channelId) =>
-        c.ExecuteScalar<int>("SELECT COUNT(*) FROM channel_audience WHERE channel_id=@channelId AND member_id=@agentId", new { channelId, agentId }) > 0;
+    /// <summary>The agent may read the channel from the caller's thread (<see cref="AgentReads"/>), as for cowork_read_channel.</summary>
+    static bool Sees(SqliteConnection c, Mcp.Caller who, long channelId) => AgentReads.Reads(c, who.ThreadId, who.AgentId, channelId);
 
     /// <summary>The agent, in its turn: for whoever it acts for there, in that turn.</summary>
     CanvasActor Actor(Mcp.Caller who)

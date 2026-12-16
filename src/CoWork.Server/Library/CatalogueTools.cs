@@ -16,7 +16,8 @@ public static class CatalogueTools
         ["name"] = SearchTool,
         ["description"] = "Search what projects' libraries have filed: cards about finished threads, each with its topics and its dated facts, and the thread it came from. " +
             "Look here first for what was decided or found before; then read the thread with cowork_read_channel (around the posts a fact came from) if you need more. " +
-            "Only cards whose sources you may see. Unconfirmed cards are drafts the librarian hasn't confirmed yet.",
+            "Only cards whose sources you may see. Unconfirmed cards are drafts the librarian hasn't confirmed yet; a fact marked possibly out of date " +
+            "hasn't been confirmed in six months, so check its thread before relying on it.",
         ["inputSchema"] = new JsonObject
         {
             ["type"] = "object",
@@ -73,9 +74,13 @@ public static class CatalogueTools
         {
             // who drafted it by name, never as @handle: an answer that copies it would mention that agent and give it work
             var by = Q.Member(c, k.DraftedBy)?.DisplayName ?? "an agent";
-            sb.Line($"- {k.Id}: “{k.Source.Title}” (thread {k.Source.ThreadId} in #{k.Source.ChannelName}{(k.Project is null ? "" : $", {k.Project}")}; drafted by {by}, {(k.Confirmed ? "confirmed" : "unconfirmed")}). Topics: {string.Join(", ", k.Topics)}.");
+            var corrected = k.CorrectedBy is { } who2 ? $", corrected by {Q.Member(c, who2)?.DisplayName ?? "someone"}" : "";
+            sb.Line($"- {k.Id}: “{k.Source.Title}” (thread {k.Source.ThreadId} in #{k.Source.ChannelName}{(k.Project is null ? "" : $", {k.Project}")}; drafted by {by}, {(k.Confirmed ? "confirmed" : "unconfirmed")}{corrected}). Topics: {string.Join(", ", k.Topics)}.");
             foreach (var f in k.Facts)
-                sb.Line($"  - {f.Id}{(f.HoldsFrom is null ? "" : $" (from {f.HoldsFrom})")}: {f.Text}{(f.Posts.Length == 0 ? "" : $" [posts {string.Join(", ", f.Posts)}]")}");
+            {
+                var about = new[] { f.HoldsFrom is null ? null : $"from {f.HoldsFrom}", f.Flagged ? "possibly out of date: nobody has confirmed it in six months" : null }.OfType<string>().ToList();
+                sb.Line($"  - {f.Id}{(about.Count == 0 ? "" : $" ({string.Join("; ", about)})")}: {f.Text}{(f.Posts.Length == 0 ? "" : $" [posts {string.Join(", ", f.Posts)}]")}");
+            }
         }
         sb.Line(Mcp.MentionHow);
         return (sb.ToString().TrimEnd(), false, new { query, topic, found = cards.Count, cards = cards.Select(k => k.Id).ToArray() });

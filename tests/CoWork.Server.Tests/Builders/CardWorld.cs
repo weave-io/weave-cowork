@@ -73,7 +73,7 @@ public static class CardWorld
     public static string CatalogueRows(this TestApp app)
     {
         using var c = app.Sql();
-        return string.Join('\n', new[] { "catalogue_cards", "catalogue_sources", "catalogue_topics", "catalogue_card_topics", "catalogue_facts", "catalogue_titles" }
+        return string.Join('\n', new[] { "catalogue_cards", "catalogue_sources", "catalogue_topics", "catalogue_card_topics", "catalogue_facts", "catalogue_titles", "catalogue_withdrawals" }
             .SelectMany(t => c.Query($"SELECT * FROM {t} ORDER BY 1, 2").Select(r => t + ": " + string.Join('|', ((IDictionary<string, object?>)r).Values))))
             + "\nfts: " + string.Join('|', c.Query<string>("SELECT rowid || ':' || title || ':' || topics || ':' || facts FROM catalogue_fts ORDER BY rowid"));
     }

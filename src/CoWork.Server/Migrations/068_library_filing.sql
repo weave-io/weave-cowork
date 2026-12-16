@@ -28,16 +28,9 @@ CREATE TABLE filing_queue (
 CREATE INDEX filing_queue_state ON filing_queue(project_id, state);
 CREATE INDEX filing_queue_card ON filing_queue(card_id);
 
--- What Library's commands decide from: each project's facts (which card, from which channel, and what replaced it) and topics (compared
--- without case; `added`: a topic the librarian added, kept even with no cards).
-CREATE TABLE library_facts (
-  id TEXT PRIMARY KEY,
-  project_id INTEGER NOT NULL,
-  card_id TEXT NOT NULL,
-  channel_id INTEGER NOT NULL,
-  replaced_by TEXT
-);
-CREATE INDEX library_facts_card ON library_facts(card_id);
+-- What Library's commands decide from: what replaced each fact (Card sources' library_facts, slice 6, which keeps the facts still on a card), and
+-- each project's topics (compared without case; `added`: a topic the librarian added, kept even with no cards).
+ALTER TABLE library_facts ADD COLUMN replaced_by TEXT;
 CREATE TABLE library_topics (
   project_id INTEGER NOT NULL,
   key TEXT NOT NULL,

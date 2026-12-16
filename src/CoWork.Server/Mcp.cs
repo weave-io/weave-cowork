@@ -144,13 +144,13 @@ public sealed class Mcp
     }
 
     static JsonArray AllTools() => new([
-        Tool("cowork_read_channel", "Read the latest messages of a channel you take part in (by default this thread's channel), oldest first, with who wrote each and which have threads. Give threadId to read one thread instead, and around to read only some of its posts, or after to read only what's new.",
+        Tool("cowork_read_channel", "Read the latest messages of a channel you may read here (one you take part in that everyone who can talk to you in this thread may see; by default this thread's channel), oldest first, with who wrote each and which have threads. Give threadId to read one thread instead, and around to read only some of its posts, or after to read only what's new.",
             new JsonObject { ["channel"] = Prop("string", "The channel's name, like #checkout-app. Default: this thread's channel."), ["limit"] = Prop("integer", "How many messages, 1 to 100 (default 30)."),
                 ["threadId"] = Prop("integer", "Read this thread (its opening post and replies) instead."),
                 ["around"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "integer" },
                     ["description"] = "With threadId: read only these posts (ids from cowork_search) and the post before and after each, oldest first." },
                 ["after"] = Prop("integer", "With threadId: read only the posts after this one (the replies that are new since you last read).") }),
-        Tool("cowork_search", "Search the conversations you may see: outcomes of resolved threads first, then documents (by their latest named version) and artifacts (by title and path), then threads and messages. Words, \"a phrase\", in:#channel, from:@someone.",
+        Tool("cowork_search", "Search the conversations you may read here (as for cowork_read_channel): outcomes of resolved threads first, then documents (by their latest named version) and artifacts (by title and path), then threads and messages. Words, \"a phrase\", in:#channel, from:@someone.",
             new JsonObject { ["query"] = Prop("string", "What to look for."), ["limit"] = Prop("integer", "At most this many of each kind (default 8).") }, "query"),
         Tool("cowork_resolve_thread", "Mark this thread done, with an outcome people see on the post, in the thread and in search: a short title and a summary of what was found or done. Use it when the work is finished. " +
             "When the project's library is on, give a card too: its topics and facts go into the library, where people and agents find them later (the answer says whether it was filed).",
@@ -262,18 +262,15 @@ public sealed class Mcp
         return ($"{tool} works only during {who.Handle}'s turn in thread {who.ThreadId}, and {who.Handle} has no open turn there.", true, new { thread = who.ThreadId, openTurn = false });
     }
 
-    /// <summary>The channel, if the agent takes part in it (its boundary: added to it, or in the project it belongs to).</summary>
-    static ChannelRow? Visible(SqliteConnection c, long agentId, long channelId) =>
-        c.ExecuteScalar<int>("SELECT COUNT(*) FROM channel_audience WHERE channel_id=@channelId AND member_id=@agentId", new { channelId, agentId }) > 0 ? Q.Channel(c, channelId) : null;
-
-    /// <summary>As <see cref="Visible(SqliteConnection, long, long)"/>, and in a filing round's thread only its audience's channels and the round's own
-    /// (Library: a round's thread is read by its audience, so the librarian reads nothing else there).</summary>
-    static ChannelRow? Visible(SqliteConnection c, Caller who, long channelId)
+    /// <summary>The channel, if the agent may read it from the caller's thread (<see cref="AgentReads"/>): one it takes part in that everyone who
+    /// can talk to it there may see.</summary>
+    static ChannelRow? Readable(SqliteConnection c, Caller who, long channelId)
     {
-        if (Visible(c, who.AgentId, channelId) is not { } ch) return null;
-        var round = FilingRounds.ScopeOf(new ReadContext(c), who.ThreadId);
-        var home = round is null ? 0 : c.ExecuteScalar<long>("SELECT channel_id FROM threads WHERE root_id=@t", new { t = who.ThreadId });
-        return round is null || channelId == home || round.Holds(new ReadContext(c), channelId) ? ch : null;
+        if (!AgentReads.Reads(c, who.ThreadId, who.AgentId, channelId)) return null;
+        // in a filing round's thread (Library), only its audience's channels and the round's own: its audience reads the thread
+        if (FilingRounds.ScopeOf(new ReadContext(c), who.ThreadId) is { } round
+            && channelId != c.ExecuteScalar<long>("SELECT channel_id FROM threads WHERE root_id=@t", new { t = who.ThreadId }) && !round.Holds(new ReadContext(c), channelId)) return null;
+        return Q.Channel(c, channelId);
     }
 
     /// <summary>How an agent cites a post it read (side conversations, slice 3): the post's id in brackets, which people's screens turn into a link
@@ -314,16 +311,16 @@ public sealed class Mcp
         {
             var root = Q.Post(c, threadId);
             if (root is null || root.ThreadId is not null)
-                return ($"{who.Handle} can't read thread {threadId}: it isn't in a channel {who.Handle} takes part in.", true, new { threadId });
-            var tch = Visible(c, who, root.ChannelId);
+                return (AgentReads.Refusal($"Thread {threadId}", who.Handle), true, new { threadId });
+            var tch = Readable(c, who, root.ChannelId);
             MemberRow? behalf = null;
             if (tch is null)
             {
-                // not a channel the agent is in: only the thread its side conversation is about, while its person sees it
+                // not a channel it may read here: only the thread its side conversation is about, while its person sees it
                 var side = SideConversationAbout(c, who, threadId, root.ChannelId);
-                if (side is not { SeesNow: true })
-                    return ($"{who.Handle} can't read thread {threadId}: it isn't in a channel {who.Handle} takes part in"
-                        + (side is { Person: var p } ? $", and {p.DisplayName}, who this side conversation is with, can't see it now." : "."), true, new { threadId });
+                if (side is { Person: var p, SeesNow: false })
+                    return ($"{who.Handle} can't read thread {threadId}: {p.DisplayName}, who this side conversation is with, can't see it now.", true, new { threadId });
+                if (side is null) return (AgentReads.Refusal($"Thread {threadId}", who.Handle), true, new { threadId });
                 (behalf, tch) = (side.Value.Person, Q.Channel(c, root.ChannelId)!);
             }
             var replies = c.Query<PostRow>(Q.PostSelect + " WHERE p.thread_id=@threadId AND p.kind IN ('text','outcome','artifact','canvas') ORDER BY p.id", new { threadId }).ToList();
@@ -352,8 +349,8 @@ public sealed class Mcp
         var asked = ((string?)args["channel"])?.Trim().TrimStart('#').ToLowerInvariant();
         var channelId = string.IsNullOrEmpty(asked) ? c.ExecuteScalar<long>("SELECT channel_id FROM threads WHERE root_id=@t", new { t = who.ThreadId })
             : c.ExecuteScalar<long?>("SELECT id FROM channels WHERE name=@asked", new { asked }) ?? 0;
-        if (Visible(c, who, channelId) is not { } ch)
-            return ($"{who.Handle} can't read #{asked}: it isn't a channel {who.Handle} takes part in, so it's outside its boundary.", true, new { channel = asked });
+        if (Readable(c, who, channelId) is not { } ch)
+            return (AgentReads.Refusal($"#{asked}", who.Handle), true, new { channel = asked });
         var posts = c.Query<PostRow>(Q.PostSelect + " WHERE p.channel_id=@channelId AND p.thread_id IS NULL AND p.kind='text' ORDER BY p.id DESC LIMIT @limit", new { channelId, limit }).Reverse().ToList();
         var project = ch.ProjectId is { } pid ? Projects.Get(c, pid)?.Name : null;
         sb.Line($"#{ch.Name}{(project is null ? "" : $" ({project})")}, the last {posts.Count} messages, oldest first. {MentionHow}");
@@ -422,7 +419,7 @@ public sealed class Mcp
         using var c = _db.Open();
         var q = SearchQuery.Parse(query);
         if (q.IsEmpty) return ("Say what to search for.", true, new { query });
-        var res = System.Text.Json.JsonSerializer.SerializeToNode(Search.Run(c, who.AgentId, q, limit, 0, FilingTools.Visibility(c, who)))!;      // in a filing round, its audience only
+        var res = System.Text.Json.JsonSerializer.SerializeToNode(Search.Run(c, who.AgentId, q, limit, 0, FilingTools.Visibility(c, who)))!;      // and in a filing round, its audience only
         string Clean(string? s) => (s ?? "").Replace(Search.HitStart.ToString(), "").Replace(Search.HitEnd.ToString(), "");
         var sb = new StringBuilder();
         var outcomes = res["outcomes"]!["items"]!.AsArray(); var documents = res["documents"]!["items"]!.AsArray();

@@ -101,6 +101,17 @@ public class FilingQueueTests
     }
 
     [Fact]
+    public async Task FilingQueue_ACardWithdrawnBecauseAPostWasRedacted_PutsItsThreadBackToBeFiledAgain()
+    {
+        await using var k = await PricingCard.Resolved();
+
+        await k.Redact(k.PricePost);
+        await k.Withdrawn();
+
+        Assert.Equal([$"thread-{k.T.Thread}"], k.W.Waiting());
+    }
+
+    [Fact]
     public async Task FilingQueue_ReplayedFromTheLog_IsTheSameQueue()
     {
         await using var w = await FilingWorld.CheckoutAppWithItsLibraryOn();
@@ -114,7 +125,7 @@ public class FilingQueueTests
         var before = w.App.FilingRows();
 
         w.App.Services.GetRequiredService<IEventStore>().Replay(w.App.Services.GetServices<IInlineProjection>().OfType<LibraryProjection>().Single(),
-            "libraries", "library_team_agents", "library_enabled", "filing_queue", "library_facts", "library_topics", "library_topic_changes");
+            "libraries", "library_team_agents", "library_enabled", "filing_queue", "library_topics", "library_topic_changes", "library_channels", "filing_rounds");
 
         Assert.Equal(before, w.App.FilingRows());
     }

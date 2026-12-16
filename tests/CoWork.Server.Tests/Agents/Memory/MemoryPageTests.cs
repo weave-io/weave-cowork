@@ -203,8 +203,8 @@ public class MemoryPageTests
 
         var page = await priya.Http.GetFromJsonAsync<JsonElement>("/api/memory");
 
-        // only her own: no project's, no agent's
-        Assert.Equal([("person", priya.Id)], page.GetProperty("layers").EnumerateArray().Select(l => (l.GetProperty("layer").GetString(), l.GetProperty("ownerId").GetInt64())));
+        // only her own and Lumen Labs' (everyone's): no project's, no agent's
+        Assert.Equal([("person", priya.Id), ("server", 0L)], page.GetProperty("layers").EnumerateArray().Select(l => (l.GetProperty("layer").GetString(), l.GetProperty("ownerId").GetInt64())));
     }
 
     [Fact]
