@@ -49,12 +49,15 @@ export async function startLinearStandIn({ port = 0 } = {}) {
   const access = new Set(); let refresh = null
   const log = []                // { method, tool, args, token: 'good' | 'none' | 'bad' }
   const comments = {}           // identifier → [{ body, by }]
-  const me = { url: '', log, comments, access, close: null }
+  const updated = Object.fromEntries(Object.keys(ISSUES).map(k => [k, '2026-12-14T10:42:00.000Z']))
+  // someone edits an issue's description in Linear itself (writing together: a change outside, which the document notes)
+  const editInLinear = (id, description) => { ISSUES[id].description = description; updated[id] = new Date().toISOString() }
+  const me = { url: '', log, comments, access, close: null, issues: ISSUES, editInLinear }
   const token = (p) => p + randomBytes(12).toString('hex')
   const json = (res, status, body, headers = {}) => { res.writeHead(status, { 'Content-Type': 'application/json', ...headers }); res.end(JSON.stringify(body)) }
   const body = req => new Promise(r => { const chunks = []; req.on('data', d => chunks.push(d)); req.on('end', () => r(Buffer.concat(chunks).toString())) })
   const verdict = req => { const b = (req.headers.authorization ?? '').replace(/^Bearer /, ''); return !b ? 'none' : access.has(b) ? 'good' : 'bad' }
-  const issue = id => { const i = ISSUES[id.toUpperCase()]; if (!i) return null; const t = TEAMS.find(t => t.id === i.team); return { id: id.toUpperCase(), uuid: 'uuid-' + id.toLowerCase(), title: i.title, description: i.description, status: 'Todo', team: t.name, teamId: t.id } }
+  const issue = id => { const i = ISSUES[id.toUpperCase()]; if (!i) return null; const t = TEAMS.find(t => t.id === i.team); return { id: id.toUpperCase(), uuid: 'uuid-' + id.toLowerCase(), title: i.title, description: i.description, updatedAt: updated[id.toUpperCase()], url: `https://linear.app/${WORKSPACE.urlKey}/issue/${id.toUpperCase()}`, priority: { value: 2, name: 'High' }, assignee: 'Rosa', status: 'Todo', team: t.name, teamId: t.id } }
   const text = (v, isError = false) => ({ content: [{ type: 'text', text: JSON.stringify(v) }], isError })
   const call = (name, a) => {
     switch (name) {
@@ -69,7 +72,11 @@ export async function startLinearStandIn({ port = 0 } = {}) {
         ;(comments[id] ??= []).push({ body: a.body ?? '', by: 'CoWork' })
         return text({ id: `comment-${comments[id].length}`, body: a.body, author: 'CoWork' })
       }
-      case 'save_issue': return text({ id: 'LUM-143', uuid: 'uuid-lum-143', title: a.title ?? '', team: 'Checkout', teamId: 'team-checkout' })
+      case 'save_issue': {
+        const id = (a.id ?? '').toUpperCase()
+        if (id && ISSUES[id]) { if (typeof a.description === 'string') { ISSUES[id].description = a.description; updated[id] = new Date().toISOString() } return text(issue(id)) }
+        return text({ id: 'LUM-143', uuid: 'uuid-lum-143', title: a.title ?? '', team: 'Checkout', teamId: 'team-checkout' })
+      }
       default: return text({ error: `Unknown tool ${name}` }, true)
     }
   }

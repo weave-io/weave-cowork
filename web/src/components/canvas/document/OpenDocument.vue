@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { FileText, FileCode, Upload, GitBranch } from 'lucide-vue-next'
+import { FileText, FileCode, Upload, GitBranch, CircleDot } from 'lucide-vue-next'
 import { get, post } from '@/api'
 import { artifactById, loadArtifact, openInCanvas, threadCanvases } from '@/artifacts'
 import { store } from '@/store'
@@ -14,7 +14,7 @@ import { languageOfFile } from './code'
 const props = defineProps<{ threadId: number }>()
 const emit = defineEmits<{ close: [] }>()
 
-type Pick = { kind: 'new' } | { kind: 'artifact'; id: number } | { kind: 'upload' } | { kind: 'repository' }
+type Pick = { kind: 'new' } | { kind: 'artifact'; id: number } | { kind: 'upload' } | { kind: 'repository' } | { kind: 'outside'; service: string; doc: string }
 const pick = ref<Pick>({ kind: 'new' })
 const title = ref(''), format = ref<'rich' | 'code'>('rich'), fileName = ref('')
 const upload = ref<{ name: string; text: string } | null>(null)
@@ -29,6 +29,11 @@ onMounted(() => { for (const c of threadCanvases(replies.value)) if (c.kind === 
 const repositories = ref<{ host: string; repository: string }[]>([])
 const repo = ref(''), branch = ref(''), path = ref('')
 onMounted(async () => { try { repositories.value = await get(`/threads/${props.threadId}/repositories`); repo.value = repositories.value[0]?.repository ?? '' } catch { /* none */ } })
+// the connected services whose documents open by an id: an issue (saved back), a page (read only here)
+interface DocumentService { service: string; name: string; kinds: { kind: string; noun: string; example: string | null; writes: boolean }[] }
+const services = ref<DocumentService[]>([])
+const outsideId = ref('')
+onMounted(async () => { try { services.value = await get(`/threads/${props.threadId}/document-services`) } catch { /* none */ } })
 
 async function chosen(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0]
@@ -38,14 +43,15 @@ async function chosen(e: Event) {
   upload.value = { name: f.name, text: await f.text() }
 }
 
-const ready = computed(() => pick.value.kind === 'repository' ? !!repo.value && !!path.value.trim() : pick.value.kind === 'new' ? (format.value === 'rich' ? !!title.value.trim() : !!fileName.value.trim()) : pick.value.kind === 'upload' ? !!upload.value : true)
+const ready = computed(() => pick.value.kind === 'outside' ? !!outsideId.value.trim() : pick.value.kind === 'repository' ? !!repo.value && !!path.value.trim() : pick.value.kind === 'new' ? (format.value === 'rich' ? !!title.value.trim() : !!fileName.value.trim()) : pick.value.kind === 'upload' ? !!upload.value : true)
 
 async function open() {
   if (!ready.value || busy.value) return
   busy.value = true; error.value = ''
   const p = pick.value
   // a new rich document starts with its title as its heading, so it's never empty (two browsers opening an empty one would each add a line)
-  const body = p.kind === 'repository' ? { input: { source: { kind: 'repository', repository: repo.value, branch: branch.value.trim() || undefined, path: path.value.trim().replace(/^\//, '') } } }
+  const body = p.kind === 'outside' ? { input: { source: { kind: p.doc, service: p.service, id: outsideId.value.trim() } } }
+    : p.kind === 'repository' ? { input: { source: { kind: 'repository', repository: repo.value, branch: branch.value.trim() || undefined, path: path.value.trim().replace(/^\//, '') } } }
     : p.kind === 'artifact' ? { input: { source: { kind: 'artifact', artifact: p.id } } }
     : p.kind === 'upload' ? { title: upload.value!.name, input: { source: { kind: 'cowork' }, ...formatOf(upload.value!.name), text: upload.value!.text } }
     : format.value === 'rich' ? { title: title.value.trim(), input: { source: { kind: 'cowork' }, format: 'markdown', text: `# ${title.value.trim()}\n\n` } }
@@ -90,6 +96,20 @@ const isPick = (p: Pick) => JSON.stringify(p) === JSON.stringify(pick.value)
           <input v-model="branch" class="field font-mono" placeholder="Branch (its default if empty), e.g. rosa/split-payments" aria-label="Branch" data-testid="open-document-branch" />
           <input v-model="path" class="field font-mono" placeholder="Path, e.g. src/checkout/split.ts" aria-label="Path" data-testid="open-document-path" @keydown.enter="open" />
         </div>
+      </div>
+      <div v-if="services.length" class="grid gap-1.5">
+        <div class="text-[12px] text-muted">From a connection</div>
+        <template v-for="sv in services" :key="sv.service">
+          <template v-for="k in sv.kinds" :key="k.kind">
+            <button type="button" class="opt" :class="pick.kind === 'outside' && pick.service === sv.service && pick.doc === k.kind && 'on'" data-testid="open-document-outside" :data-service="sv.service" :data-kind="k.kind"
+              @click="pick = { kind: 'outside', service: sv.service, doc: k.kind }; outsideId = ''">
+              <CircleDot :size="16" class="text-muted" /><span><b>{{ k.noun === 'issue' ? `A ${sv.name} issue` : `A ${sv.name} ${k.noun}` }}</b>
+                <small>{{ k.example ? `e.g. ${k.example} · ` : '' }}{{ k.writes ? `save its description back to ${sv.name}; its fields stay there` : 'read only here' }}</small></span></button>
+            <div v-if="pick.kind === 'outside' && pick.service === sv.service && pick.doc === k.kind" class="ml-9 grid gap-2">
+              <input v-model="outsideId" class="field font-mono" :placeholder="k.example ?? 'Its id'" :aria-label="`The ${k.noun}'s id`" data-testid="open-document-outside-id" @keydown.enter="open" />
+            </div>
+          </template>
+        </template>
       </div>
       <div class="grid gap-1.5">
         <div class="text-[12px] text-muted">Upload</div>

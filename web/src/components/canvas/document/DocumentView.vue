@@ -74,7 +74,7 @@ async function nameIt() {
       </div>
     </template>
     <template v-else>
-      <SourceBar v-if="doc?.source.kind === 'repository'" :canvas-id="canvas.id" :source="doc.source" :editable="editable" where="top" />
+      <SourceBar v-if="doc && doc.source.kind !== 'cowork' && doc.source.kind !== 'artifact'" :canvas-id="canvas.id" :source="doc.source" :editable="editable" where="top" />
       <Suggestions :canvas-id="canvas.id" :suggestions="doc?.suggestions ?? []" :writers="doc?.writers ?? []" :editable="editable" :markdown="doc?.format !== 'code'" />
       <div v-if="!ready || !shared" class="grid flex-1 place-items-center"><Spinner /></div>
       <CodeEditor v-else-if="doc?.format === 'code'" :shared="shared" :thread-id="threadId" :tab="tab" :title="canvas.title" :language="doc?.language ?? null" :editable="editable" :suggestions="doc?.suggestions ?? []" class="min-h-0 flex-1" />
@@ -86,13 +86,13 @@ async function nameIt() {
           <span v-else class="inline-flex items-center gap-1 text-running-text" data-testid="document-saved"><Check :size="12" />Saved</span>
           <span class="max-sm:hidden">Every change shows for everyone as it's typed.</span>
         </template>
-        <span v-if="doc?.source.kind === 'repository'" class="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1.5"><SourceBar :canvas-id="canvas.id" :source="doc.source" :editable="editable" where="foot" /></span>
+        <span v-if="doc && doc.source.kind !== 'cowork' && doc.source.kind !== 'artifact'" class="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1.5"><SourceBar :canvas-id="canvas.id" :source="doc.source" :editable="editable" where="foot" /></span>
         <form v-if="naming" class="ml-auto flex items-center gap-1.5" @submit.prevent="nameIt">
           <input v-model="name" class="h-7 w-48 rounded-[7px] border border-border bg-main-bg px-2 text-[12.5px] text-text outline-none focus:border-accent/60" placeholder="Ready for review" aria-label="The version's name" data-testid="document-version-name" autofocus @keydown.esc.prevent="naming = false" />
           <Button type="submit" size="sm" class="h-7 px-2.5 text-[12.5px]" :disabled="!name.trim() || busy" data-testid="document-version-save">{{ artifact ? 'Save' : 'Name it' }}</Button>
           <Button type="button" variant="ghost" size="sm" class="h-7 px-2.5 text-[12.5px]" @click="naming = false">Cancel</Button>
         </form>
-        <Button v-else-if="editable" variant="outline" size="sm" class="h-7 px-2.5 text-[12.5px]" :class="doc?.source.kind !== 'repository' && 'ml-auto'" data-testid="document-name-version" @click="naming = true">{{ nameLabel }}</Button>
+        <Button v-else-if="editable" variant="outline" size="sm" class="h-7 px-2.5 text-[12.5px]" :class="(doc?.source.kind === 'cowork' || doc?.source.kind === 'artifact') && 'ml-auto'" data-testid="document-name-version" @click="naming = true">{{ nameLabel }}</Button>
       </div>
     </template>
   </div>

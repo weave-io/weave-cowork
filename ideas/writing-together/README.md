@@ -84,6 +84,18 @@ Nothing. The last open question is decided:
 
 - **Where a commit from a document goes (decision 12).** **Decided by the user, 15 December 2026 (decision 12, option C):** "Commit to branch" commits straight to the branch the file came from, as CoWork with the project's standing write access, naming every editor (Co-authored-by); except when that branch is the repository's default branch or a protected branch on the host, where CoWork commits to the thread's own branch (`cowork/<thread>`) and opens a pull request into it. Agents' own pushes keep today's rule (`cowork/<thread>` only). Without standing write access, Commit to branch becomes a request to a lead. Built in slice 2.
 
+- **Decided by recommendation, 15 Dec 2026 (slice 3):** saving an issue writes only its description, as CoWork, and then leaves a comment
+  on the issue naming who edited it ("Edited in CoWork by Rosa and Alex."), rather than writing names into the description. An issue's other
+  fields (state, priority, assignee, team) stay the tool's and show read only. A connection kind opens documents by declaring them: a
+  package in its `connection.json` (`documents`: the tool that reads one by its id, the one that saves it, the one that leaves a note), GitHub
+  in its own kind (the issues API; the app now asks for Issues and Pull requests, read and write). Without "Agents may write" on the team
+  (or the repository in the project), Save is a request to a lead, as for commits.
+- **Decided by recommendation, 15 Dec 2026 (decision 8):** a page from a service opens read only (a document card in the thread, its text
+  for agents through `cowork_doc_read`, following the page as it changes there) when its package declares the document kind with no tool to
+  save it. No package ships with a page kind yet: the Google Docs example package (`examples/connection-packages/google-docs`, #218,
+  signed in as CoWork's own Google account) can declare `documents.page` (`docs/read_doc`, no save) once a run against the real Google
+  shows what `read_doc` answers; Notion needs a connection service with the company's integration token.
+
 ## Where it came from
 
 - The user, 14 December 2026: multiplayer document editing like Google Docs, with following, for any document (markdown,

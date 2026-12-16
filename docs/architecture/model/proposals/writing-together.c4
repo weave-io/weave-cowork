@@ -2,7 +2,8 @@
 // prototype is mockups/cowork/writing-together.html). Built so far, now in the model (contexts/artifacts.c4, cowork.c4): presence and follow; shared
 // state, the Document kind (from CoWork and from artifacts), its editors and named versions; agents' document tools and suggestions. Slice 1
 // is built, and so are canvas packages' shared state and presence through the canvas SDK (decision 9) and slice 2 (repository files,
-// decision 12); what's left here is slice 3 (issues).
+// decision 12) and slice 3 (issues, and pages read only here); what's left here is its flows, which move to views.c4 when Word files
+// (decision 7) are built.
 // A diff changes nothing until it is applied: apply it part by part in the pull requests that build it.
 // Its board is docs/architecture/event-model/writing-together.html; the idea is ideas/writing-together/.
 // The words (document, source, presence, follow, suggestion, shared state) are settled in AGENTS.md. Event names below are proposed.
@@ -32,8 +33,6 @@ diff writingTogether 'Writing together: documents with presence and follow' {
   add {
 
 
-    cowork.artifacts.documents.checkSources -> cowork.connections.toolGateway 'the issue’s revision, through its connection'
-    cowork.artifacts.documents.writeBack -> cowork.connections.toolGateway 'saves an issue’s body, as CoWork, naming who edited'
   }
 
   views {

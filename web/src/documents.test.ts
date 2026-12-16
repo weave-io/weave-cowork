@@ -192,3 +192,12 @@ describe('a document from a repository', () => {
     expect(sourceWords({ kind: 'repository', repository: 'lumen-labs/checkout-app', branch: 'rosa/split-payments', path: 'src/checkout/split.ts' })).toBe('checkout-app · rosa/split-payments')
   })
 })
+
+describe('a document from a service', () => {
+  it('says the service and the issue', async () => {
+    expect(sourceWords({ kind: 'issue', service: 'linear', serviceName: 'Linear', id: 'LUM-142' })).toBe('Linear · LUM-142')
+  })
+  it('says when a page is read only here', async () => {
+    expect(sourceWords({ kind: 'page', service: 'wiki', serviceName: 'Wiki', id: 'refund-policy', readOnly: true })).toBe('Wiki · refund-policy · read only here')
+  })
+})

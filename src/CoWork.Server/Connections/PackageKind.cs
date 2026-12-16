@@ -15,7 +15,7 @@ namespace CoWork.Server;
 /// used. Which account it is and what it reaches come through the service's own MCP tools, as the package says (Linear: get_workspace,
 /// list_teams).
 /// </summary>
-public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets secrets, IHttpClientFactory? http = null) : IPackageKind
+public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets secrets, IHttpClientFactory? http = null) : IPackageKind, IOutsideDocuments
 {
     /// <summary>The most pages of resources a list is read to.</summary>
     public const int MostPages = 20;
@@ -150,6 +150,56 @@ public sealed class PackageKind(ConnectionPackage package, ConnectionSecrets sec
         TokenAsync(setup, connection, false, ct);
 
     public Uri GitUpstream(string resource) => throw new NotSupportedException($"{Name} isn't a git host.");
+
+    // ---- documents its connection.json declares (writing together): read by their id, saved back, a note naming who edited ----
+
+    public IReadOnlyList<OutsideDocumentKind> DocumentKinds =>
+        (package.Documents ?? new Dictionary<string, PackageDocumentRule>()).Values.Select(d => new OutsideDocumentKind(d.Kind, d.Noun, d.Example, d.Write is not null)).ToList();
+
+    PackageDocumentRule Rule(string kind) => package.Documents?.GetValueOrDefault(kind) ?? throw new ConnectionException($"{Name} has no {kind}s that open as documents.");
+
+    public string? ResourceNamed(string kind, string id)
+    {
+        if (package.Documents?.GetValueOrDefault(kind) is not { } d) return null;
+        if (d.Pattern is null) return Resource.AccountWideId;
+        var m = d.Pattern.Match(id);
+        return !m.Success ? null : m.Groups.Count > 1 && m.Groups[1].Success ? m.Groups[1].Value : Resource.AccountWideId;
+    }
+
+    async Task<JsonNode?> CallAs(KindSetup setup, ConnectionRow connection, PackageCall call, JsonObject args, CancellationToken ct)
+    {
+        var (url, tool) = Target(call.Tool);
+        try { return await McpClient.CallToolAsync(Http, url, Name, (await TokenAsync(setup, connection, false, ct)).Password, tool, args, ct); }
+        catch (UnauthorizedAccessException) { return await McpClient.CallToolAsync(Http, url, Name, (await TokenAsync(setup, connection, true, ct)).Password, tool, args, ct); }
+    }
+
+    public async Task<OutsideDocument?> ReadDocumentAsync(KindSetup setup, ConnectionRow connection, string kind, string id, CancellationToken ct)
+    {
+        var d = Rule(kind);
+        JsonNode? answer;
+        try { answer = await CallAs(setup, connection, d.Read, d.Read.With(id), ct); }
+        catch (ConnectionException e) when (e.Message.Contains("not found", StringComparison.OrdinalIgnoreCase)) { return null; }
+        if (answer is null) return null;
+        var text = PackageRules.StringAt(answer, d.Text) ?? "";
+        var revision = (d.Revision is null ? null : PackageRules.StringAt(answer, d.Revision))
+            ?? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16];
+        var fields = d.Fields.Select(f => (f.Label, Value: PackageRules.StringAt(answer, f.Pointer))).Where(f => !string.IsNullOrWhiteSpace(f.Value))
+            .Select(f => new OutsideField(f.Label, f.Value!)).ToList();
+        return new OutsideDocument(PackageRules.StringAt(answer, d.Title) ?? id, text, revision, d.Url is null ? null : PackageRules.StringAt(answer, d.Url), fields);
+    }
+
+    public async Task<string> SaveDocumentAsync(KindSetup setup, ConnectionRow connection, string kind, string id, string text, CancellationToken ct)
+    {
+        var d = Rule(kind);
+        if (d.Write is null) throw new ConnectionException($"A {Name} {d.Noun} is read only here.");
+        await CallAs(setup, connection, d.Write, d.Write.With(id, text), ct);
+        return (await ReadDocumentAsync(setup, connection, kind, id, ct))?.Revision ?? "";
+    }
+
+    public async Task NoteAsync(KindSetup setup, ConnectionRow connection, string kind, string id, string text, CancellationToken ct)
+    {
+        if (Rule(kind).Note is { } note) await CallAs(setup, connection, note, note.With(id, text), ct);
+    }
 
     public async Task<ShortLivedCredential> TokenAsync(KindSetup setup, ConnectionRow connection, bool renew, CancellationToken ct)
     {

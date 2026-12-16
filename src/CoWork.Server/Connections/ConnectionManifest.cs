@@ -48,6 +48,29 @@ public sealed record PackageResource(string Kind, string One, string Many, strin
 /// it (it has the <see cref="Editing"/> argument), only when the call sets that argument.</summary>
 public sealed record PackageWhoAsked(string Into, string? Editing);
 
+/// <summary>A call to one of the service's tools, its arguments with <c>{id}</c> and <c>{text}</c> standing for the document's id and text.</summary>
+public sealed record PackageCall(string Tool, JsonObject Arguments)
+{
+    public JsonObject With(string id, string? text = null)
+    {
+        JsonNode? Fill(JsonNode? n) => n switch
+        {
+            JsonValue v when v.TryGetValue<string>(out var s) => s == "{id}" ? id : s == "{text}" ? text ?? "" : s.Replace("{id}", id).Replace("{text}", text ?? ""),
+            JsonObject o => new JsonObject(o.Select(kv => KeyValuePair.Create(kv.Key, Fill(kv.Value)))),
+            JsonArray a => new JsonArray(a.Select(Fill).ToArray()),
+            _ => n?.DeepClone(),
+        };
+        return (JsonObject)Fill(Arguments)!;
+    }
+}
+
+/// <summary>How a package's kind opens one kind of document by its id (writing together): an issue, a page. <see cref="Pattern"/> matches its
+/// id and gives, as its first group, how it names its resource (a team's key); <see cref="Read"/> is the tool that reads it and the pointers to
+/// its title, text, revision, address and fields; <see cref="Write"/> saves its text (none: read only here); <see cref="Note"/> leaves a note
+/// people in the service read (a comment naming who edited it).</summary>
+public sealed record PackageDocumentRule(string Kind, string Noun, string? Example, Regex? Pattern, PackageCall Read, string Title, string Text, string? Revision,
+    string? Url, IReadOnlyList<(string Label, string Pointer)> Fields, PackageCall? Write, PackageCall? Note);
+
 /// <summary>What a call would do and what it did, for asks and the thread's rows: the first pair whose arguments the call has.</summary>
 public sealed record PackageWords(IReadOnlyList<(string Now, string Past)> Choices);
 
@@ -66,7 +89,7 @@ public sealed record PackageTool(string Name, string Description, JsonObject Inp
 public sealed record ConnectionPackage(string Id, string Version, string Title, string? Publisher, string? Summary, string Says, string SetupNote,
     string Connected, PackageOAuth? OAuth, IReadOnlyList<PackageMcpServer> Mcp, PackageAccountRule? Account, PackageResource Resource,
     bool UnknownWrites, IReadOnlyDictionary<string, PackageWhoAsked> WhoAsked, IReadOnlyDictionary<string, PackageWords> Words, string? Icon,
-    bool ShipsWithCoWork, bool Service = false, IReadOnlyList<PackageTool>? Tools = null)
+    bool ShipsWithCoWork, bool Service = false, IReadOnlyList<PackageTool>? Tools = null, IReadOnlyDictionary<string, PackageDocumentRule>? Documents = null)
 {
     /// <summary>How people see a service package's connection service: its id and "-service" (ledger-service).</summary>
     public string ServiceName => $"{Id}-service";
@@ -309,6 +332,29 @@ public static class ConnectionManifest
             tools.Add(new PackageTool(name, description ?? "", (JsonObject?)input?.DeepClone() ?? new JsonObject(), pointer, placed, writesTool, asks));
         }
 
+        // documents it opens by their id (writing together): an issue's description, a page read only here
+        var documents = new Dictionary<string, PackageDocumentRule>(StringComparer.Ordinal);
+        foreach (var (kind, d) in m?["documents"] as JsonObject ?? [])
+        {
+            var at = $"\"documents.{kind}\"";
+            if (!Regex.IsMatch(kind, "^[a-z][a-z0-9-]{0,31}$")) { problems.Add($"{at}: a document kind is named in lower case, like issue"); continue; }
+            PackageCall? Call(string field)
+            {
+                if (d?[field] is not JsonObject c) return null;
+                if (S(c, "tool") is not { } tool) { problems.Add($"{at}.{field} names the tool it calls"); return null; }
+                return new PackageCall(tool, (c["arguments"] as JsonObject)?.DeepClone().AsObject() ?? new JsonObject());
+            }
+            var read = Call("read");
+            if (read is null) { problems.Add($"{at}.read is the tool that reads one by its id: {{ \"tool\": \"get_issue\", \"arguments\": {{ \"id\": \"{{id}}\" }}, \"text\": \"/description\" }}"); continue; }
+            var rd = (JsonObject)d!["read"]!;
+            var text = S(rd, "text"); var titleAt = S(rd, "title") ?? "/title";
+            if (!Pointer(text)) { problems.Add($"{at}.read.text is the pointer to its text in what the tool answers, like \"/description\""); continue; }
+            Regex? pattern = null;
+            if (S(d, "pattern") is { } p) try { pattern = new Regex(p, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)); } catch (ArgumentException) { problems.Add($"{at}.pattern isn't a regular expression"); }
+            var fields = (rd["fields"] as JsonObject ?? []).Select(kv => (kv.Key, (string?)kv.Value ?? "")).Where(f => Pointer(f.Item2)).ToList();
+            documents[kind] = new PackageDocumentRule(kind, S(d, "noun") ?? kind, S(d, "example"), pattern, read, titleAt, text!, S(rd, "revision"), S(rd, "url"), fields, Call("write"), Call("note"));
+        }
+
         string? icon = null;
         if (files.TryGetValue("icon.svg", out var svg))
         {
@@ -318,7 +364,7 @@ public static class ConnectionManifest
 
         if (problems.Count > 0) throw new ConnectionManifestException(id ?? "?", problems);
         return new ConnectionPackage(id!, version, title!, publisher, summary, says, setupNote, connected, auth, mcp, service ? null : accountRule, resource!,
-            unknown == "write", whoAsked, words, icon, shipsWithCoWork, service, tools);
+            unknown == "write", whoAsked, words, icon, shipsWithCoWork, service, tools, documents);
     }
 
     /// <summary>Reads connection.json's bytes.</summary>

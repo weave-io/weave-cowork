@@ -116,6 +116,7 @@ public static class CanvasApi
             history = CanvasHistory.Of(c, id).Select(h => new { from = h.From, to = h.To, start = h.Start, end = h.End, by = h.By, services = h.Services.Select(CanvasServices.NameOf) }),
             // a shared kind's canvas is written by edits (Edit document on the app hub), whatever version it's at
             can = new { write = row.Status == "open" && kind?.Declaration.Package is not { Removed: true }
+                && !(kind is DocumentCanvas && DocumentCanvas.IsReadOnly(JsonNode.Parse(row.Input)))
                 && (kind?.Declaration.Shared == true || shown == row.Version && kind?.Declaration.StateSchema is not null && kind is not ServiceCanvas) },
             shared = kind?.Declaration.Shared == true,
             removed = kind?.Declaration.Package is { Removed: true },

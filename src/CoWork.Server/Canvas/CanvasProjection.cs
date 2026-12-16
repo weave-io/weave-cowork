@@ -73,14 +73,17 @@ public sealed class CanvasProjection : IInlineProjection
                 break;
             }
             case "DocumentSourceOpened":
-                x.Execute(@"INSERT OR REPLACE INTO document_sources(canvas_id, kind, connection_id, resource, ref, path, base_text, base_rev)
-                    VALUES (@id,@kind,@con,@res,@ref,@path,@text,@rev)",
+                x.Execute(@"INSERT OR REPLACE INTO document_sources(canvas_id, kind, connection_id, resource, ref, path, base_text, base_rev, title, url, fields, read_only)
+                    VALUES (@id,@kind,@con,@res,@ref,@path,@text,@rev,@title,@url,@fields,@ro)",
                     new { id = e.Long("canvasId"), kind = e.Str("kind"), con = e.Long("connectionId"), res = e.Str("resource"), @ref = e.Str("ref"), path = e.Str("path"),
-                        text = e.Str("text") ?? "", rev = e.Str("revision") ?? "" });
+                        text = e.Str("text") ?? "", rev = e.Str("revision") ?? "", title = e.Str("title"), url = e.Str("url"),
+                        fields = e.Data.TryGetProperty("fields", out var f) && f.ValueKind == System.Text.Json.JsonValueKind.Array ? f.GetRawText() : null,
+                        ro = e.Data.TryGetProperty("readOnly", out var ro) && ro.ValueKind == System.Text.Json.JsonValueKind.True ? 1 : 0 });
                 break;
             case "SourceChanged":
-                x.Execute("UPDATE document_sources SET outside_rev=@rev, outside_text=@text, outside_at=@at WHERE canvas_id=@id",
-                    new { id = e.Long("canvasId"), rev = e.Str("revision"), text = e.Str("text"), at = e.OccurredAt });
+                x.Execute("UPDATE document_sources SET outside_rev=@rev, outside_text=@text, outside_at=@at, fields=COALESCE(@fields, fields) WHERE canvas_id=@id",
+                    new { id = e.Long("canvasId"), rev = e.Str("revision"), text = e.Str("text"), at = e.OccurredAt,
+                        fields = e.Data.TryGetProperty("fields", out var cf) && cf.ValueKind == System.Text.Json.JsonValueKind.Array ? cf.GetRawText() : null });
                 break;
             case "SourceBroughtIn":
                 x.Execute("UPDATE document_sources SET base_rev=@rev, base_text=@text, outside_rev=NULL, outside_text=NULL, outside_at=NULL WHERE canvas_id=@id",

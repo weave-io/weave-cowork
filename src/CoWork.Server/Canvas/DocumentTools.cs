@@ -58,7 +58,10 @@ public sealed class DocumentTools(Db db, SharedDocuments docs, DocumentAgents ag
         var sb = new StringBuilder();
         sb.Append($"Document \"{row.Title}\": canvas {id} in thread {row.ThreadId}, {(format == "code" ? "code" : "rich text, as Markdown")}{(row.Status == "closed" ? ", closed" : "")}.\n");
         if (DocumentSources.Row(c, id) is { } src)
-            sb.Append($"It's {src.Path} on {src.Ref} in {src.Resource}; people commit it to the branch from the canvas{(src.OutsideRev is null ? "" : ", and it changed on the branch since: someone brings that in first")}.\n");
+            sb.Append(src.Kind == "repository"
+                ? $"It's {src.Path} on {src.Ref} in {src.Resource}; people commit it to the branch from the canvas{(src.OutsideRev is null ? "" : ", and it changed on the branch since: someone brings that in first")}.\n"
+                : src.ReadOnly ? $"It's the {src.Ref} {src.Path}{(src.Title is null ? "" : $", \"{src.Title}\"")}, read only here: it's written in its own service.\n"
+                : $"It's the description of the {src.Ref} {src.Path}{(src.Title is null ? "" : $", \"{src.Title}\"")}; its other fields stay the service's, and people save it back from the canvas{(src.OutsideRev is null ? "" : "; it changed there since, and someone brings that in first")}.\n");
         sb.Append(mayWrite ? "A person let you write directly in it: cowork_doc_edit changes it at once.\n"
             : "You suggest changes in it (cowork_doc_suggest, or cowork_doc_edit, which suggests here): people accept or reject them.\n");
         var here = presence.In(row.ThreadId).Where(e => e.Tab == $"{DocumentCanvas.Id}:{id}" && e.MemberId != who.AgentId).ToList();
