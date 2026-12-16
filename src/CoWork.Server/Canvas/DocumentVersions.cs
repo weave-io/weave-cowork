@@ -10,6 +10,8 @@ public sealed class NamedVersionRow
 {
     public long CanvasId { get; set; } public int Number { get; set; } public string Name { get; set; } = ""; public string Text { get; set; } = "";
     public long ById { get; set; } public long At { get; set; } public int? ArtifactVersion { get; set; }
+    /// <summary>The canvas's stream version it was named at: the version it names.</summary>
+    public int Version { get; set; }
 }
 
 /// <summary>
@@ -22,7 +24,8 @@ public sealed class DocumentVersions(IEventStore store, Db db, SharedDocuments d
 {
     public const int MaxName = 80;
 
-    public sealed record Named(int Number, string Name, int? ArtifactVersion);
+    /// <summary>A named version: its number and name, the artifact version it was saved as, and the canvas's stream version it names.</summary>
+    public sealed record Named(int Number, string Name, int? ArtifactVersion, int Version = 0);
 
     public async Task<Named> Name(long canvasId, long person, string? name, CancellationToken ct = default)
     {
@@ -42,7 +45,7 @@ public sealed class DocumentVersions(IEventStore store, Db db, SharedDocuments d
         try
         {
             Named? named = null;
-            store.Append(ctx =>
+            var stored = store.Append(ctx =>
             {
                 var number = ctx.Scalar<int>("SELECT COALESCE(MAX(number), 0) FROM document_versions WHERE canvas_id=@canvasId", new { canvasId }) + 1;
                 var events = new List<NewEvent>();
@@ -60,12 +63,12 @@ public sealed class DocumentVersions(IEventStore store, Db db, SharedDocuments d
                 named = new(number, words, artifactVersion);
                 return events;
             });
-            return named!;
+            return named! with { Version = stored.Single(e => e.Type == "DocumentVersionNamed").Version };
         }
         finally { if (file is { } f) artifacts.Release(f.Sha); }
     }
 
     public static IReadOnlyList<NamedVersionRow> Of(SqliteConnection c, long canvasId) =>
-        c.Query<NamedVersionRow>("SELECT canvas_id AS CanvasId, number, name, text, by_id AS ById, at, artifact_version AS ArtifactVersion FROM document_versions WHERE canvas_id=@canvasId ORDER BY number",
+        c.Query<NamedVersionRow>("SELECT canvas_id AS CanvasId, number, name, text, by_id AS ById, at, artifact_version AS ArtifactVersion, COALESCE(version, 0) AS Version FROM document_versions WHERE canvas_id=@canvasId ORDER BY number",
             new { canvasId }).ToList();
 }

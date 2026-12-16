@@ -48,7 +48,7 @@ public static class DocumentApi
             try
             {
                 var named = await versions.Name(id, me, b.Name, ctx.RequestAborted);
-                return Results.Ok(new { number = named.Number, name = named.Name, artifactVersion = named.ArtifactVersion });
+                return Results.Ok(new { number = named.Number, name = named.Name, artifactVersion = named.ArtifactVersion, version = named.Version });
             }
             catch (CanvasRefusedException e) { return Results.Json(new { error = e.Message }, statusCode: e.Status); }
         });
@@ -131,9 +131,10 @@ public static class DocumentApi
     }
 
     /// <summary>What the canvas's view says about a document: its source (an artifact's path, title and the version it was opened from), format and
-    /// language, named versions, the agents let write directly, its open suggestions, and the text of the named version <paramref name="named"/>
-    /// when it's asked for.</summary>
-    public static object Info(SqliteConnection c, CanvasRow row, int? named, long me = 0)
+    /// language, named versions (each a name on one of the canvas's versions), the agents let write directly, its open suggestions, and, when an
+    /// earlier version is asked for (<paramref name="version"/>, a stream version), its text then: a named version's as it was named, any other's
+    /// from the edits recorded up to it (Canvas history).</summary>
+    public static object Info(SqliteConnection c, CanvasRow row, int? version, long me = 0)
     {
         var input = JsonNode.Parse(row.Input) as JsonObject;
         var source = input?["source"] as JsonObject;
@@ -159,13 +160,19 @@ public static class DocumentApi
             }
             : (object)new { kind = "cowork" };
         var versions = DocumentVersions.Of(c, row.Id);
+        var format = DocumentCanvas.Format(input);
+        string? text = null;
+        if (version is { } v && v >= 1 && v <= row.Version)
+            text = versions.FirstOrDefault(n => n.Version == v)?.Text ?? TextOf(CanvasHistory.DocumentAt(c, row.Id, v), format);
         return new
         {
-            source = src, format = DocumentCanvas.Format(input), language = (string?)input?["language"],
-            versions = versions.Select(v => new { number = v.Number, name = v.Name, by = v.ById, at = v.At, artifactVersion = v.ArtifactVersion }),
+            source = src, format, language = (string?)input?["language"],
+            versions = versions.Select(n => new { number = n.Number, name = n.Name, by = n.ById, at = n.At, artifactVersion = n.ArtifactVersion, version = n.Version }),
             writers = DocumentAgents.Writers(c, row.Id),
             suggestions = DocumentAgents.Open(c, row.Id).Select(x => new { number = x.Number, by = x.ById, find = x.Find, replace = x.Replace, before = x.Before, after = x.After, at = x.At }),
-            text = named is { } n ? versions.FirstOrDefault(v => v.Number == n)?.Text : null,
+            text,
         };
     }
+
+    static string TextOf(byte[] state, string format) => format == "code" ? DocumentText.Code(state) : DocumentText.Markdown(state);
 }

@@ -112,6 +112,8 @@ public static class CanvasApi
             version = shown, latest = row.Version, status = row.Status, openedBy = row.OpenedBy, behalf = row.Behalf, by = at?.ById ?? row.ChangedBy, at = at?.At ?? row.UpdatedAt,
             byService = (at is null ? row.ChangedByService : at.ByService) is { } made ? CanvasServices.NameOf(made) : null,
             versions = versions.Select(x => new { version = x.Version, change = x.Change, by = x.ById, behalf = x.Behalf, at = x.At, byService = x.ByService is { } s ? CanvasServices.NameOf(s) : null }).Reverse(),
+            // its versions as people pick them (Canvas history): its changes grouped by quiet gaps, newest first; each shows the canvas at `to`
+            history = CanvasHistory.Of(c, id).Select(h => new { from = h.From, to = h.To, start = h.Start, end = h.End, by = h.By, services = h.Services.Select(CanvasServices.NameOf) }),
             // a shared kind's canvas is written by edits (Edit document on the app hub), whatever version it's at
             can = new { write = row.Status == "open" && kind?.Declaration.Package is not { Removed: true }
                 && (kind?.Declaration.Shared == true || shown == row.Version && kind?.Declaration.StateSchema is not null && kind is not ServiceCanvas) },
@@ -119,7 +121,7 @@ public static class CanvasApi
             removed = kind?.Declaration.Package is { Removed: true },
             // a frame kind's page, at a signed address on the artifact origin (30 minutes; asked for again before then)
             frame = kind is null ? null : frames.Address(kind.Declaration), postId = row.PostId,
-            // a document's source, format and named versions (a version asked for is a named version's number: its text comes with it)
+            // a document's source, format and named versions, and the text of the version asked for (a stream version, named or not)
             document = row.Kind == DocumentCanvas.Id ? DocumentApi.Info(c, row, version, me) : null,
         };
     });

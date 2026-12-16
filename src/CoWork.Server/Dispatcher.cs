@@ -72,7 +72,9 @@ public sealed class Dispatcher
 
     /// <summary>A reply about what the canvas shows: an artifact (the version the person was looking at, and the path it came from in the agent's
     /// workspace), or another canvas (its id, its kind and the version they were looking at).</summary>
-    public sealed record Quote(long? ArtifactId, int Version, string Title, string? Path, long? CanvasId = null, string? Kind = null);
+    /// <summary>What a reply written under the canvas is about: an artifact's version, or a canvas at a version (its stream's), with when that
+    /// version was made (<see cref="At"/>) and, for a document, the named version it is, if it is one (<see cref="Named"/>, "v2 · Ready for review").</summary>
+    public sealed record Quote(long? ArtifactId, int Version, string Title, string? Path, long? CanvasId = null, string? Kind = null, long? At = null, string? Named = null);
 
     /// <summary>AGENTS.md rule 4: say who's speaking (and, for a reply written under the canvas, what about).</summary>
     public static string Wrap(string handle, string name, bool owner, string channel, long threadId, string text, Quote? quote = null) =>
@@ -202,7 +204,7 @@ public sealed class Dispatcher
                 var mentions = Mentions(body).ToArray();
                 object posted = quote is null ? new { postId, channelId, threadId, body = body, mentions, clientId }
                     : quote.CanvasId is { } canvasId
-                        ? new { postId, channelId, threadId, body = body, mentions, clientId, quote = (object)new { canvasId, kind = quote.Kind, version = quote.Version, title = quote.Title } }
+                        ? new { postId, channelId, threadId, body = body, mentions, clientId, quote = (object)new { canvasId, kind = quote.Kind, version = quote.Version, title = quote.Title, at = quote.At, named = quote.Named } }
                         : new { postId, channelId, threadId, body = body, mentions, clientId, quote = (object)new { artifactId = quote.ArtifactId, version = quote.Version, title = quote.Title, path = quote.Path } };
                 // files sent with it: the post carries them, and each agent it goes to is told where they are in its workspace
                 if (files is { Count: > 0 })

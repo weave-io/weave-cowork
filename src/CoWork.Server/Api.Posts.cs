@@ -60,7 +60,11 @@ public static partial class Api
                 if (b.Quote is { CanvasId: { } canvasId } cq)
                 {
                     if (b.ThreadId is null || Canvases.Find(c, canvasId) is not { } cv || cv.ThreadId != b.ThreadId || !Quotable(c, kinds, cv, cq.Version)) return Err(400, "That canvas isn't in this thread.");
-                    quote = new Dispatcher.Quote(null, cq.Version, cv.Title, null, canvasId, cv.Kind);
+                    // when that version was made, and which named version it is, if it is one: what the quote says in place of a number
+                    var at = cq.Version == 0 ? null : c.ExecuteScalar<long?>("SELECT occurred_at FROM events WHERE stream_id=@stream AND version=@v", new { stream = Canvases.Stream(canvasId), v = cq.Version });
+                    var named = c.Query<(long Number, string Name)>("SELECT number, name FROM document_versions WHERE canvas_id=@canvasId AND version=@v", new { canvasId, v = cq.Version })
+                        .Select(n => $"v{n.Number} · {n.Name}").FirstOrDefault();
+                    quote = new Dispatcher.Quote(null, cq.Version, cv.Title, null, canvasId, cv.Kind, at, named);
                 }
                 else if (b.Quote is { ArtifactId: { } artifactId } q)
                 {
@@ -150,13 +154,11 @@ public static partial class Api
         });
     }
 
-    /// <summary>Whether a reply may quote a canvas at <paramref name="version"/>: one of its versions; for a shared kind (a document, a package's
-    /// shared state) 0, as it is now, or a document's named version. A shared kind's canvas version moves with every recorded batch of edits, so
-    /// it's no version anyone sees.</summary>
+    /// <summary>Whether a reply may quote a canvas at <paramref name="version"/>: one of its versions (its stream's, as Canvas history and a
+    /// document's named versions name them); for a shared kind (a document, a package's shared state) also 0, as it is now, since its version
+    /// moves with every recorded batch of edits. The quote never shows the number: it says the named version, or when that version was made.</summary>
     static bool Quotable(Microsoft.Data.Sqlite.SqliteConnection c, CanvasRegistry kinds, CanvasRow canvas, int version) =>
-        kinds.Find(canvas.Kind)?.Declaration.Shared == true
-            ? version == 0 || canvas.Kind == DocumentCanvas.Id && c.ExecuteScalar<int>("SELECT COUNT(*) FROM document_versions WHERE canvas_id=@id AND number=@version", new { id = canvas.Id, version }) == 1
-            : version >= 1 && version <= canvas.Version;
+        version <= canvas.Version && (version >= 1 || version == 0 && kinds.Find(canvas.Kind)?.Declaration.Shared == true);
 
     /// <summary>The text post a caller may delete or redact (they can see its channel, and wrote it, own the agent that wrote it, or are an admin), or the error to send.</summary>
     static (PostRow? Post, IResult? Error) Editable(Db db, long id, long me)
