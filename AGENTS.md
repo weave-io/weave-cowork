@@ -124,7 +124,7 @@ before using it.
 | Context | What it owns | Its words |
 |---------|--------------|-----------|
 | **Identity** | who someone is and what they may join | person, sign-in (OIDC issuer + subject), sign-in provider, invite, admin, service |
-| **Conversation** | what people and agents say | member (a person or an agent, nothing else), channel, post, thread, reply, mention, client id (the id a browser gives a message before sending it: the same client id from the same author is the same post), private line (what only the person who mentioned an agent sees under their post when the agent didn't take it), request (something only a person can do, in their inbox with one button, that would let an agent take work it couldn't; never "ask") |
+| **Conversation** | what people and agents say | member (a person or an agent, nothing else), channel, post, thread, reply, archived, mention, client id (the id a browser gives a message before sending it: the same client id from the same author is the same post), private line (what only the person who mentioned an agent sees under their post when the agent didn't take it), request (something only a person can do, in their inbox with one button, that would let an agent take work it couldn't; never "ask") |
 | **Agents** | who an agent is and who answers for it | agent, team agent, personal agent, owner (a personal agent's), who answers, instructions, harness command, agent folder, ask, task |
 | **Projects** | the work an agent may touch | project, lead, contributor, repository, folder, branch, network list, budget |
 | **Sandboxing** | where a thread's harness runs | pool (its kind: podman, Kubernetes, …; online or offline), pool protocol, sandbox (offline, lost), sandbox template, thread token, egress proxy, start afresh |
@@ -213,6 +213,11 @@ before using it.
     draft them. An agent's words post as the agent "via" the automation; fixed text posts as the automation, which is
     not a member. A **form** is a set of questions in a channel; filling it in posts as you. Webhooks are always
     "incoming" or "outgoing".
+  - **archived** (Conversation, settled 16 December 2026, `mockups/cowork/thread-lifecycle.html`): a thread's end. An
+    archived thread has left its channel's list, its agents have left it and its sandbox and harness sessions are freed,
+    but its whole history stays: in search (marked archived), read only from the channel's Archived list, and readable by
+    agents. Nobody posts in it ("Continue in a new thread" links back), so it can later move to cold storage. Never
+    "closed" or "deleted". **Done** (resolved) still means finished but reopenable.
   - **service** (Identity, settled 15 December 2026): a caller that is neither a person nor an agent, such as
     checkout-app CI, known by an OIDC issuer and the claims to match; it may post in channels an admin names and
     nothing else, and isn't a member. Always "a service such as …", never bare: a **canvas service** is Artifacts'.

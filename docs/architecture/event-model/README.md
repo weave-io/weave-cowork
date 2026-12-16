@@ -17,6 +17,7 @@ and automations a flow has. The diff shows which parts and contracts change. Eac
 | [writing-together.html](writing-together.html) | Rosa writes the split payments spec and Alex follows her; researcher suggests edge cases and Rosa accepts them; LUM-142 changes in Linear while it's open and Alex brings it in before saving | `writingTogether` (applied, removed) | built 15 and 16 December 2026 (slices 1 to 3, decisions 7, 8, 9 and 12) |
 | [everyday-conversation.html](everyday-conversation.html) | Rosa's ✅ resolves reviewer's thread, an edit reaches reviewer, a scheduled message goes out, reviewer sets Rosa a reminder, a direct message becomes a thread | `everydayConversation` (applied, removed) | built 15 December 2026 (slices 1 to 12) |
 | [automations.html](automations.html) | checkout-app CI posts a failed deploy as itself, Rosa's automation gives fixer the work for Rosa; a webhook and a schedule start runs; Rosa approves the Friday digest and it posts via the automation | `automations` | agreed 15 December 2026, not built |
+| [thread-archive.html](thread-archive.html) | fixer resolves Rosa's thread and its sandbox stops; Rosa archives it; CoWork archives Sam's quiet thread; the volume and Sam's harness session and worktree are freed; the archived thread is still found; Sam continues it in a new thread | `threadArchive` | agreed 16 December 2026 (proposal B, every recommendation), not built |
 
 ## How a board is laid out
 

@@ -1,6 +1,6 @@
 # A thread's life cycle: when a thread ends, and what it frees
 
-**Status:** prototype · **Contexts:** Conversation, Agents, Sandboxing, Runners · **Updated:** 2026-12-16
+**Status:** agreed (proposal B, every recommendation) · **Contexts:** Conversation, Agents, Sandboxing, Runners · **Updated:** 2026-12-16
 
 **In one line:** a thread gets an end, **archived**. Resolving it frees its sandbox's slot at once; archiving it (a
 person or a timer) takes it out of the list, ends its agents' harness sessions and frees the sandbox's volume and the
@@ -56,8 +56,9 @@ cheaper store. Not in the first version.
 
 ## Unknowns
 
-Written up with options, costs and a recommendation in the prototype's "Decisions for you". The word is decided:
-**archived**.
+Decided on 16 December 2026: **proposal B, with every recommendation below**, and the word **archived**. The planned
+change is `docs/architecture/model/proposals/thread-archive.c4` (`threadArchive`), its board
+`docs/architecture/event-model/thread-archive.html`.
 
 1. Which shape: A, B or C. Recommend B.
 2. Should resolving stop the sandbox at once? Recommend yes.
@@ -78,3 +79,5 @@ Written up with options, costs and a recommendation in the prototype's "Decision
 - 2026-12-16 · prototype · three proposals and their decisions in `mockups/cowork/thread-lifecycle.html`.
 - 2026-12-16 · the user settled the word **archived**, and that an archived thread keeps its history for search and
   the librarian, with cold storage possible later.
+- 2026-12-16 · agreed · proposal B with all seven recommendations; planned change and board drawn. Built in a session of
+  its own.

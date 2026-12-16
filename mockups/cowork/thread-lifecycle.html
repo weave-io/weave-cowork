@@ -350,7 +350,9 @@ tr:last-child td { border-bottom: 0; }
     <h3>A tension in what’s built</h3>
     <p class="tension">A done thread opens again inside a <b>projection</b>: the projection for <code>MessageDelivered</code> and <code>TaskTookReply</code> clears <code>resolved_post</code> with no <code>ThreadReopened</code> event. So “reopened” isn’t a fact anyone can read back from the thread’s stream. Whichever proposal you pick, I’d move it into the decision that takes the reply, which records <code>ThreadReopened</code> (B also refuses the reply when the thread is archived). If a proposal is agreed, it gets a planned change in <code>docs/architecture/model/proposals/</code> and a board in <code>docs/architecture/event-model/</code> before it’s built.</p>
 
-    <h2 id="decisions">Decisions for you</h2>
+    <h2 id="decisions">Decisions</h2>
+    <div class="dec"><h3>Agreed on 16 December 2026: proposal B, with every recommendation below</h3>
+      <p class="r" style="color:var(--faint)">The planned change is <code>docs/architecture/model/proposals/thread-archive.c4</code> and its board <code>docs/architecture/event-model/thread-archive.html</code>.</p></div>
     <div class="dec"><h3>Decided: the word is <b>archived</b></h3>
       <p class="r" style="color:var(--faint)">You, 16 December 2026: an archived thread is hidden, not deleted. Its history stays for search, people and the librarian, and it can move to cold storage later.</p></div>
     <div class="dec"><h3>1. Which shape</h3>
