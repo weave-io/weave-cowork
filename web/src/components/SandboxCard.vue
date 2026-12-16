@@ -8,13 +8,13 @@ import { formatTime } from '@/lib/format'
 import { Spinner } from '@/components/ui/spinner'
 import { Button } from '@/components/ui/button'
 import { stoppedFooter } from '../sandbox-stopped'
-import { keptWorkLost } from '../sandbox-continued'
+import { keptWorkLost, keptWorkWaits } from '../sandbox-continued'
 
 // A team agent's sandbox starting for a thread (step 4 of mockups/cowork/projects.html): the pool picked, the sandbox started, the
 // workspace ready, the harness starting. The server writes the rows as the pool reports; the card says when it stopped and why. Brief 1.1
 // (mockups/cowork/pool-offline.html): a resume waiting for its pool while that pool is offline, the pool back, a sandbox that can't come back
 // (its pool was removed, with Start afresh), and a resume that found its workspace gone. Thread archive: a continuing thread's new sandbox
-// starting elsewhere because the pool with the archived thread's kept workspace was removed (keptLost).
+// waiting for the offline pool with the archived thread's kept workspace (continues), or starting elsewhere because that pool was removed (keptLost).
 const props = defineProps<{ post: Post }>()
 const meta = computed(() => props.post.meta ?? {})
 const steps = computed<SandboxStep[]>(() => meta.value.steps ?? [])
@@ -36,6 +36,7 @@ const footer = computed(() => {
   switch (m.state) {
     case 'waiting':
       if (keptLost.value) return keptWorkLost(keptLost.value, handle.value, 'waiting')
+      if (offline.value && m.continues) return `Offline since ${formatTime(m.offline.since)}. ${keptWorkWaits(pool, handle.value)}`
       if (offline.value) return `Offline since ${formatTime(m.offline.since)}. The sandbox’s workspace is on ${pool}, so ${handle.value} picks up where it was when ${pool} is back. Replies sent now wait in order.`
       return 'The message goes in as soon as the harness is ready. Replies sent now wait in order.'
     case 'starting': case 'resuming':
@@ -75,7 +76,7 @@ async function startAfresh() {
 }
 </script>
 <template>
-  <div class="my-1.5 ml-[54px] max-w-[560px] max-sm:ml-0" data-testid="sandbox-card" :data-state="meta.state" :data-resume="meta.resume ? 'true' : 'false'" :data-offline="offline ? 'true' : undefined" :data-kept-lost="keptLost ? 'true' : undefined" :data-folded="ready && !open ? 'true' : undefined">
+  <div class="my-1.5 ml-[54px] max-w-[560px] max-sm:ml-0" data-testid="sandbox-card" :data-state="meta.state" :data-resume="meta.resume ? 'true' : 'false'" :data-offline="offline ? 'true' : undefined" :data-kept-lost="keptLost ? 'true' : undefined" :data-continues="meta.continues ? 'true' : undefined" :data-folded="ready && !open ? 'true' : undefined">
     <button v-if="ready" type="button" class="flex max-w-full cursor-pointer items-center gap-1.5 rounded-[6px] border-0 bg-transparent py-0.5 pr-1.5 pl-0 text-left text-[13px] text-muted transition-colors hover:text-text"
       :aria-expanded="open" data-testid="sandbox-ready" @click="open = !open">
       <ChevronRight :size="14" class="shrink-0 transition-transform" :class="open && 'rotate-90'" aria-hidden="true" />
