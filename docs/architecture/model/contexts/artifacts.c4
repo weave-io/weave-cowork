@@ -71,7 +71,7 @@ model {
         }
         documentText = part 'Document text' {
           #projection
-          description 'per document: its Yjs state as a snapshot (canvas_documents) and a tail of the updates recorded since (document_updates), which DocumentEdited appends to and which is folded into the snapshot once it holds more than 2000 updates or more bytes than the snapshot; what it opens from and an agent reads is the two merged (SharedDocuments.State); who wrote what (document_authors: the member each Yjs client is), its named versions (document_versions), its suggestions and the agents let write directly (document_suggestions, document_writers); read as Markdown (GFM pipe tables as table nodes) or code with DocumentText, the same node names as the browser’s editor (Canvas/DocumentText.cs, YjsAttributes.cs)'
+          description 'per document: its Yjs state as a snapshot (canvas_documents) and a tail of the updates recorded since (document_updates), which DocumentEdited appends to and which is folded into the snapshot once it holds more than 2000 updates or more bytes than the snapshot; what it opens from and an agent reads is the two merged (SharedDocuments.State), and its state at a version of its stream is the snapshot and the tail up to it, or its DocumentEdited replayed up to it when the snapshot holds later ones (SharedDocuments.StateAt); who wrote what (document_authors: the member each Yjs client is), its named versions (document_versions), its suggestions and the agents let write directly (document_suggestions, document_writers); read as Markdown (GFM pipe tables as table nodes) or code with DocumentText, the same node names as the browser’s editor (Canvas/DocumentText.cs, YjsAttributes.cs)'
         }
       }
 

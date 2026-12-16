@@ -118,4 +118,49 @@ public class DocumentStateTests
         using var c = w.App.Sql();
         Assert.EndsWith("// per card\n// refunds go back to each card", DocumentText.Code(SharedDocuments.State(c, fees)));
     }
+
+    // ---- a document's state at a version of its stream ----
+
+    static int VersionOf(SplitPaymentsSpec w, long canvas) =>
+        w.App.Sql().ExecuteScalar<int>("SELECT version FROM canvases WHERE id=@canvas", new { canvas });
+
+    [Fact]
+    public async Task StateAt_AVersionInTheTail_HasTheEditsUpToItAndNoneAfter()
+    {
+        await using var w = await SplitPaymentsSpec.OpenedByRosa();
+        var fees = ALargeDocument(w);
+        await RosaTypesAndItsRecorded(w, fees, "// refunds");
+        var refunds = VersionOf(w, fees);
+        await RosaTypesAndItsRecorded(w, fees, " go back to each card");
+
+        var state = w.Docs.StateAt(fees, refunds);
+
+        Assert.EndsWith("// per card\n// refunds", DocumentText.Code(state));
+    }
+
+    [Fact]
+    public async Task StateAt_AVersionFoldedIntoTheSnapshot_ReplaysItsEditsUpToIt()
+    {
+        await using var w = await SplitPaymentsSpec.OpenedByRosa();
+        await RosaTypesAndItsRecorded(w, w.Document, "export function split() {}");       // a small document: each edit is folded in at once
+        var split = VersionOf(w, w.Document);
+        await RosaTypesAndItsRecorded(w, w.Document, "\n// the first card takes the cent: when a total doesn't split evenly, the card with the larger share pays the odd cent, so the two charges always add up to the order's total");   // bigger than the snapshot: folded in too
+
+        var state = w.Docs.StateAt(w.Document, split);
+
+        Assert.Equal("export function split() {}", DocumentText.Code(state));
+    }
+
+    [Fact]
+    public async Task StateAt_ItsLatestVersion_IsWhatsRecorded()
+    {
+        await using var w = await SplitPaymentsSpec.OpenedByRosa();
+        var fees = ALargeDocument(w);
+        await RosaTypesAndItsRecorded(w, fees, "// refunds go back to each card");
+
+        var state = w.Docs.StateAt(fees, VersionOf(w, fees));
+
+        using var c = w.App.Sql();
+        Assert.Equal(DocumentText.Code(SharedDocuments.State(c, fees)), DocumentText.Code(state));
+    }
 }
