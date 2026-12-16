@@ -1,12 +1,18 @@
 # Memory: what agents carry from one thread to the next
 
-**Status:** prototype · **Contexts:** Agents, Runners, Projects, Conversation · **Updated:** 2026-12-16
+**Status:** agreed · **Contexts:** Agents, Runners, Projects, Conversation, Identity · **Updated:** 2026-12-16
 
 **In one line:** agents remember short lessons and people's preferences as they work, in layers (yours, the agent's,
 the project's, a private channel's, the company's), and every harness session starts with the layers that apply to it.
 
 Prototype and proposals: [`mockups/cowork/memory.html`](../../mockups/cowork/memory.html) (three proposals, then
 privacy, proposal B clicked through in 13 steps with Play; switch between Alex, Rosa and Sam; the knobs; the decisions).
+
+## Decided (16 December 2026)
+
+The user agreed to **proposal B, layered memory, with every recommendation** below (decisions 1 to 10) and the words
+memory, told, learned and off the record. Privacy, as written below, is the cornerstone. The planned change is
+`docs/architecture/model/proposals/memory.c4` (`memory`) and its board `docs/architecture/event-model/memory.html`.
 
 ## Why
 
@@ -47,6 +53,11 @@ where everyone who can talk to that harness session could see it anyway.
 
 What's left: in a shared thread, an agent's replies can follow a preference you marked "fine in shared threads"; that's
 why the mark is per memory and off by default.
+
+**Side conversations** ([side-conversations](../side-conversations/README.md), agreed 16 Dec 2026) are stored as your
+direct message with the agent, so what an agent learns in one goes to your own memory. There the agent may read a thread
+in a channel you see and it doesn't, so a personal memory keeps its sources (the channels it was learned from), and even
+one marked "fine in shared threads" is loaded only where everyone who can talk to the agent may see those channels.
 
 ## What Fleet does (from its code, 16 Dec 2026)
 
@@ -205,5 +216,6 @@ None of these is settled until the user agrees.
 ## History
 
 - 2026-12-16 · prototype · three proposals and a clickable prototype of B, from the user's question.
+- 2026-12-16 · agreed · proposal B with every recommendation; planned change and board drawn.
 - 2026-12-16 · prototype · privacy made the cornerstone (the user): rules enforced by the server, the "anyone who can
   talk to the agent can ask it" rule, direct messages, agents' own memory told only, compliance as a decision.
