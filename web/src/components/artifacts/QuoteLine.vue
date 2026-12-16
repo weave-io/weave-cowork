@@ -11,8 +11,9 @@ import { threadPath } from '@/threads'
 const props = defineProps<{ post: Post }>()
 const router = useRouter()
 const q = computed(() => props.post.meta?.quote ?? {})
-// a document quoted as it is now has no version (0): its versions are the ones someone named, and the quote opens it as it is
-const now = computed(() => q.value.kind === 'document' && !q.value.version)
+// a shared state (a document, a package's shared kind) quoted as it is now has no version (0): a document's versions are the ones someone
+// named, and the quote opens it as it is
+const now = computed(() => q.value.canvasId != null && !q.value.version)
 function open() {
   const root = props.post.threadId
   if (root == null) return

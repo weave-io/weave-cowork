@@ -19,8 +19,15 @@ describe('a package kind whose state is shared', () => {
       versions: [{ version: 1, change: 'opened', by: 5, behalf: null, at: 0 }] }, at: Date.now() }
   })
 
+  it('quotes it as it is now, never its canvas\'s version', () => {
+    expect(frameKind(NOTES).view(tab, IN_THE_THREAD)!.quote).toEqual({ canvasId: 32, version: 0 })
+  })
+
   it('is live: no versions to pick, since everyone writes it at once', () => {
     expect([frameKind(NOTES).live, frameKind(NOTES).view(tab, IN_THE_THREAD)!.live, frameKind(NOTES).view(tab, IN_THE_THREAD)!.versions]).toEqual([true, true, []])
+  })
+})
+
 describe('the document kind', () => {
   // "Split payments spec", canvas 21, opened by Rosa (member 3) and written in since: its canvas is at version 37, one per recorded batch of
   // edits, and Rosa named one version, v1 "Ready for review"

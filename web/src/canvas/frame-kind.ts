@@ -62,7 +62,8 @@ export function frameKind(k: ServerCanvasKind): CanvasKindDeclaration {
         link: canvasThreadLink(place.origin, place.channelId, place.threadId, c.id, tab.version),
         page: null,
         actions: [],
-        quote: { canvasId: c.id, version: c.version },
+        // a shared state's canvas version moves with every recorded batch of edits: it's quoted as it is now (0), never as a version
+        quote: { canvasId: c.id, version: k.shared ? 0 : c.version },
       }
     },
 
