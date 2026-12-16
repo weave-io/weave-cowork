@@ -148,6 +148,7 @@ public static partial class Api
         MapReactions(authed);
         MapLater(authed);
         MapDirect(authed);
+        MapSideConversations(authed);
         MapScheduled(authed);
         Files.Map(app, authed);
         Forums.Map(authed);

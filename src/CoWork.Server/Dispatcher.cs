@@ -76,9 +76,16 @@ public sealed class Dispatcher
     /// version was made (<see cref="At"/>) and, for a document, the named version it is, if it is one (<see cref="Named"/>, "v2 · Ready for review").</summary>
     public sealed record Quote(long? ArtifactId, int Version, string Title, string? Path, long? CanvasId = null, string? Kind = null, long? At = null, string? Named = null);
 
-    /// <summary>AGENTS.md rule 4: say who's speaking (and, for a reply written under the canvas, what about).</summary>
-    public static string Wrap(string handle, string name, bool owner, string channel, long threadId, string text, Quote? quote = null) =>
+    /// <summary>What a side conversation's message is about (Conversation): the thread it was started from, the post in it if it was started from
+    /// one, and the channel that thread is in. The agent is told, not given them (rule 3).</summary>
+    public sealed record About(long ThreadId, long? PostId, string Channel);
+
+    /// <summary>AGENTS.md rule 4: say who's speaking (and, for a reply written under the canvas, what about; for a side conversation's message,
+    /// which thread and post it is about, for the agent to read with cowork_read_channel when it needs to).</summary>
+    public static string Wrap(string handle, string name, bool owner, string channel, long threadId, string text, Quote? quote = null, About? about = null) =>
         $"<cowork-message from=\"@{Esc(handle)}\" name=\"{Esc(name)}\" owner=\"{(owner ? "true" : "false")}\" channel=\"#{Esc(channel)}\" thread=\"{threadId}\"" +
+        (about is null ? "" : $" about-thread=\"{about.ThreadId}\"" + (about.PostId is { } aboutPost ? $" about-post=\"{aboutPost}\"" : "") +
+            $" about=\"a private conversation about a thread in #{Esc(about.Channel)}, which nobody there sees; read it with cowork_read_channel({{ threadId: {about.ThreadId} }}) when you need to\"") +
         (quote switch
         {
             null => "",
@@ -182,8 +189,9 @@ public sealed class Dispatcher
     /// <summary>A new post in a forum (slice 11): its title and tags.</summary>
     public sealed record ForumPost(string Title, IReadOnlyList<string> Tags);
 
+    /// <param name="about">For a side conversation's first message: the thread (and post) it is about. Recorded on MessagePosted.</param>
     public async Task<long?> Post(long authorId, long channelId, long? threadId, string body, Quote? quote = null, string? clientId = null, IReadOnlyList<PostFile>? files = null,
-        ForumPost? forum = null)
+        ForumPost? forum = null, About? about = null)
     {
         long postId = 0; var elsewhere = false; var toPump = new List<long>();
         await _lock.WaitAsync();
@@ -211,6 +219,13 @@ public sealed class Dispatcher
                 {
                     var node = JsonSerializer.SerializeToNode(posted, WebJson)!.AsObject();
                     node["files"] = JsonSerializer.SerializeToNode(files, WebJson);
+                    posted = node;
+                }
+                // a side conversation's first message: the thread (and post) it is about
+                if (about is not null)
+                {
+                    var node = JsonSerializer.SerializeToNode(posted, WebJson)!.AsObject();
+                    node["about"] = new JsonObject { ["threadId"] = about.ThreadId, ["postId"] = about.PostId };
                     posted = node;
                 }
                 batch.Posts[postId] = forum?.Title ?? body;         // what a thread opened on it is named by: a forum post's title

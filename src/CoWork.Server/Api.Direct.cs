@@ -30,24 +30,7 @@ public static partial class Api
                     if (m.Kind == "agent" && DirectAgentProblem(c, m, me, others, b.ProjectId) is { } problem) return Err(400, problem);
                 }
             }
-            var everyone = others.Append(me).OrderBy(x => x).ToArray();
-            long id = 0; var created = false;
-            store.Append(d =>
-            {
-                created = false;
-                // the conversation these people already have, if any: same people, nobody else
-                id = d.Query<long>("SELECT id FROM channels WHERE kind='direct' AND project_id IS @project", new { project = b.ProjectId }).FirstOrDefault(ch =>
-                    d.Query<long>("SELECT member_id FROM channel_members WHERE channel_id=@ch ORDER BY member_id", new { ch }).SequenceEqual(everyone));
-                if (id != 0) return Array.Empty<NewEvent>();
-                id = d.NextId("channels"); created = true;
-                var evs = new List<NewEvent>
-                {
-                    new($"channel-{id}", "ChannelCreated", new { channelId = id, name = "dm-" + Guid.NewGuid().ToString("N")[..10], topic = "", isPrivate = true, kind = "direct", creatorId = me, projectId = b.ProjectId }, me),
-                };
-                foreach (var m in everyone) evs.Add(new NewEvent($"channel-{id}", "MemberAdded", new { channelId = id, memberId = m }, me, CausedByIndex: 0));
-                return evs;
-            });
-            if (created) { foreach (var m in everyone) await rt.Refresh(m); await rt.ToAll("bootstrap-changed"); }
+            var (id, created) = await OpenDirect(store, rt, me, others, b.ProjectId);
             return Results.Ok(new { id, created });
         });
 
@@ -85,6 +68,31 @@ public static partial class Api
             await runner.CatchUpAsync();
             return Results.Ok(new { ok = true });
         });
+    }
+
+    /// <summary>The direct or group message <paramref name="me"/> has with <paramref name="others"/> (and in that project, if any): the one there is
+    /// (same people, nobody else), or a new one, ChannelCreated and MemberAdded for each. Who may be in it is the caller's to check first.</summary>
+    static async Task<(long Id, bool Created)> OpenDirect(IEventStore store, Realtime rt, long me, long[] others, long? projectId)
+    {
+        var everyone = others.Append(me).Distinct().OrderBy(x => x).ToArray();
+        long id = 0; var created = false;
+        store.Append(d =>
+        {
+            created = false;
+            // the conversation these people already have, if any: same people, nobody else
+            id = d.Query<long>("SELECT id FROM channels WHERE kind='direct' AND project_id IS @project", new { project = projectId }).FirstOrDefault(ch =>
+                d.Query<long>("SELECT member_id FROM channel_members WHERE channel_id=@ch ORDER BY member_id", new { ch }).SequenceEqual(everyone));
+            if (id != 0) return Array.Empty<NewEvent>();
+            id = d.NextId("channels"); created = true;
+            var evs = new List<NewEvent>
+            {
+                new($"channel-{id}", "ChannelCreated", new { channelId = id, name = "dm-" + Guid.NewGuid().ToString("N")[..10], topic = "", isPrivate = true, kind = "direct", creatorId = me, projectId }, me),
+            };
+            foreach (var m in everyone) evs.Add(new NewEvent($"channel-{id}", "MemberAdded", new { channelId = id, memberId = m }, me, CausedByIndex: 0));
+            return evs;
+        });
+        if (created) { foreach (var m in everyone) await rt.Refresh(m); await rt.ToAll("bootstrap-changed"); }
+        return (id, created);
     }
 
     /// <summary>Why this agent can't be in a direct or group message this person starts, or null: their own personal agent may; another person's

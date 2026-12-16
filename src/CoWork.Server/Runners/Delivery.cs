@@ -121,7 +121,15 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
         var title = post.ThreadId is null
             ? ctx.Scalar<string?>("SELECT t.title FROM threads t JOIN channels c ON c.id=t.channel_id WHERE t.root_id=@id AND c.kind='forum'", new { id = post.Id }) : null;
         var text = (title is not null && title != post.Body ? $"{title}\n\n{post.Body}" : post.Body) + Files.ForTheAgent(files);
-        return (Dispatcher.Wrap(author.Handle, author.DisplayName, agent.OwnerId == post.AuthorId, channel, r.ThreadId, text, QuoteOf(post.Meta)), new[] { post.Id });
+        return (Dispatcher.Wrap(author.Handle, author.DisplayName, agent.OwnerId == post.AuthorId, channel, r.ThreadId, text, QuoteOf(post.Meta), AboutOf(ctx, post.Meta)), new[] { post.Id });
+    }
+
+    /// <summary>The thread (and post) a side conversation's message is about, from its meta, with the channel that thread is in.</summary>
+    private static Dispatcher.About? AboutOf(IDecisionContext ctx, string? meta)
+    {
+        if (meta is null || JsonNode.Parse(meta)?["about"] is not JsonObject a || (long?)a["threadId"] is not { } thread) return null;
+        var channel = ctx.Scalar<string?>("SELECT c.name FROM posts p JOIN channels c ON c.id=p.channel_id WHERE p.id=@thread", new { thread }) ?? "";
+        return new Dispatcher.About(thread, (long?)a["postId"], channel);
     }
 
     /// <summary>The artifact or canvas a post quotes (a reply written under the canvas), from its meta.</summary>
