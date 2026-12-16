@@ -16,7 +16,7 @@ public class CatalogueTests
 
         var (found, _) = await t.CatalogueSearch(new { query = "button" });
 
-        Assert.Matches("^1 card for \"button\":\n- card-[0-9a-f]{10}: “Upgrade screen copy” \\(thread \\d+ in #checkout-app, Checkout app; drafted by @researcher, unconfirmed\\)\\. Topics: Upgrades\\.\n"
+        Assert.Matches("^1 card for \"button\":\n- card-[0-9a-f]{10}: “Upgrade screen copy” \\(thread \\d+ in #checkout-app, Checkout app; drafted by researcher, unconfirmed\\)\\. Topics: Upgrades\\.\n"
             + "  - fact-[0-9a-f]{10} \\(from 2026-12-14\\): The upgrade button says \"Move to Team\"\\.$", found);
     }
 

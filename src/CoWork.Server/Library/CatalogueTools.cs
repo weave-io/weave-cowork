@@ -71,8 +71,9 @@ public static class CatalogueTools
         sb.Line($"{cards.Count} {(cards.Count == 1 ? "card" : "cards")} for {what}:");
         foreach (var k in cards)
         {
-            var by = Q.Member(c, k.DraftedBy)?.Handle ?? "an agent";
-            sb.Line($"- {k.Id}: “{k.Source.Title}” (thread {k.Source.ThreadId} in #{k.Source.ChannelName}{(k.Project is null ? "" : $", {k.Project}")}; drafted by @{by}, {(k.Confirmed ? "confirmed" : "unconfirmed")}). Topics: {string.Join(", ", k.Topics)}.");
+            // who drafted it by name, never as @handle: an answer that copies it would mention that agent and give it work
+            var by = Q.Member(c, k.DraftedBy)?.DisplayName ?? "an agent";
+            sb.Line($"- {k.Id}: “{k.Source.Title}” (thread {k.Source.ThreadId} in #{k.Source.ChannelName}{(k.Project is null ? "" : $", {k.Project}")}; drafted by {by}, {(k.Confirmed ? "confirmed" : "unconfirmed")}). Topics: {string.Join(", ", k.Topics)}.");
             foreach (var f in k.Facts)
                 sb.Line($"  - {f.Id}{(f.HoldsFrom is null ? "" : $" (from {f.HoldsFrom})")}: {f.Text}{(f.Posts.Length == 0 ? "" : $" [posts {string.Join(", ", f.Posts)}]")}");
         }
