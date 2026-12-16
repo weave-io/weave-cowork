@@ -83,10 +83,20 @@ export function doneBanner(s: ThreadSummary | null | undefined): string | null {
   return `Archived on ${shortDay(s.archivesAt)} unless someone replies.`
 }
 
-/** Who archived the thread, for the line at its end: "Rosa archived this thread." (CoWork's timers say which rule did it). */
+/** How long, in words: "7 days", "1 hour", "20 seconds" (whole days, hours or minutes when it is one, else seconds). */
+export function span(seconds: number): string {
+  const n = Math.round(seconds), unit = (k: number, word: string) => `${n / k} ${word}${n === k ? '' : 's'}`
+  if (n >= 86400 && n % 86400 === 0) return unit(86400, 'day')
+  if (n >= 3600 && n % 3600 === 0) return unit(3600, 'hour')
+  if (n >= 60 && n % 60 === 0) return unit(60, 'minute')
+  return `${n} second${n === 1 ? '' : 's'}`
+}
+
+/** Who archived the thread, for the line at its end: "Rosa archived this thread."; CoWork's timers say which rule did it, with its time then:
+ * "Archived 7 days after it was done.", "Archived after 30 days without a post." */
 export function archivedLine(a: ThreadArchived, nameOf: (id: number) => string): string {
-  if (a.why === 'done') return 'Archived 7 days after it was done.'
-  if (a.why === 'quiet') return 'Archived after 30 days without a post.'
+  if (a.why === 'done') return `Archived ${span(a.after ?? 7 * 86400)} after it was done.`
+  if (a.why === 'quiet') return `Archived after ${span(a.after ?? 30 * 86400)} without a post.`
   return `${a.by != null ? nameOf(a.by) : 'CoWork'} archived this thread.`
 }
 

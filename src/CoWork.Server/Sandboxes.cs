@@ -328,6 +328,7 @@ public sealed class SandboxProjection : IInlineProjection
                     x.Execute("UPDATE threads SET resolved_post=NULL, resolved_at=NULL, resolved_by=NULL WHERE root_id=@t", new { t = ThreadProjection.ThreadOf(e) });
                 }
                 break;
+            // its stored name, from when it kept a done thread's volume: now "Archive a done thread after" (ArchiveTimers.DoneSeconds reads it)
             case "SandboxRetentionSet":
                 x.Execute("INSERT OR REPLACE INTO settings VALUES ('sandbox_retention_seconds', @s)", new { s = e.Long("seconds").ToString() });
                 break;
@@ -486,7 +487,6 @@ public sealed class Sandboxes
 {
     public const string DefaultImage = "cowork-sandbox-opencode:2.4.1";
     public const int DefaultIdleSeconds = 15 * 60;
-    public const int DefaultRetentionSeconds = 7 * 24 * 3600;
     private readonly Db _db;
     private readonly IEventStore _store;
     private readonly PoolRegistry _pools;
@@ -1164,8 +1164,8 @@ public sealed class ReadContext(Microsoft.Data.Sqlite.SqliteConnection c) : IDec
 }
 
 /// <summary>Suspends done threads' sandboxes at once, and sandboxes that have been idle for the server's idle time (Server settings; 15 minutes unless
-/// changed), and retires archived threads' stopped sandboxes.</summary>
-public sealed class SandboxReaper(Sandboxes sandboxes, ILogger<SandboxReaper> log) : BackgroundService
+/// changed), archives done and quiet threads (Conversation's <see cref="ArchiveTimers"/>), and retires archived threads' stopped sandboxes.</summary>
+public sealed class SandboxReaper(Sandboxes sandboxes, ArchiveTimers archiveTimers, ILogger<SandboxReaper> log) : BackgroundService
 {
     public static TimeSpan Every = TimeSpan.FromSeconds(1);
     protected override async Task ExecuteAsync(CancellationToken ct)
@@ -1179,6 +1179,7 @@ public sealed class SandboxReaper(Sandboxes sandboxes, ILogger<SandboxReaper> lo
                 var idle = sandboxes.IdleSeconds();
                 await sandboxes.StopDone();
                 foreach (var id in sandboxes.Idle(idle)) await sandboxes.Suspend(id, "idle", idle);
+                archiveTimers.Run(Db.Now());
                 await sandboxes.RetireArchived();
             }
             catch (Exception e) { log.LogWarning(e, "couldn't check idle sandboxes"); }

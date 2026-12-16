@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest'
-import { parseChannelPath, threadState, patchSummary, loadFolded, toggleFolded, threadPath, threadsPath, doneBanner, archivedLine, whatArchivingFrees } from './threads'
+import { parseChannelPath, threadState, patchSummary, loadFolded, toggleFolded, threadPath, threadsPath, doneBanner, archivedLine, whatArchivingFrees, span } from './threads'
 import { applyEvent } from './reducer'
 import type { FeedState, Post, ThreadAgent, ThreadSummary } from './types'
 
@@ -145,9 +145,22 @@ describe('archivedLine', () => {
   it('names the person who archived it', () => {
     expect(archivedLine({ at: 1, by: ROSA, why: 'person' }, nameOf)).toBe('Rosa archived this thread.')
   })
-  it('says which rule archived a thread CoWork archived', () => {
-    expect(archivedLine({ at: 1, by: null, why: 'quiet' }, nameOf)).toBe('Archived after 30 days without a post.')
+  it("says a thread CoWork archived because it was quiet was archived after the rule's time without a post", () => {
+    expect(archivedLine({ at: 1, by: null, why: 'quiet', after: 30 * 86400 }, nameOf)).toBe('Archived after 30 days without a post.')
   })
+  it("says a thread CoWork archived because it was done was archived the setting's time after it was done", () => {
+    expect(archivedLine({ at: 1, by: null, why: 'done', after: 7 * 86400 }, nameOf)).toBe('Archived 7 days after it was done.')
+  })
+  it("says the setting's time as it was when the thread was archived", () => {
+    expect(archivedLine({ at: 1, by: null, why: 'done', after: 20 }, nameOf)).toBe('Archived 20 seconds after it was done.')
+  })
+})
+
+describe('span', () => {
+  it('says whole days in days', () => { expect(span(86400)).toBe('1 day') })
+  it('says whole hours in hours', () => { expect(span(2 * 3600)).toBe('2 hours') })
+  it('says whole minutes in minutes', () => { expect(span(15 * 60)).toBe('15 minutes') })
+  it('says anything else in seconds', () => { expect(span(90 * 60 + 5)).toBe('5405 seconds') })
 })
 
 describe('whatArchivingFrees', () => {

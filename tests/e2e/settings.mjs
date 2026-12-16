@@ -1,5 +1,5 @@
 // Settings (docs/build/settings.md, slice 1): one page beside the rail. Alex (an admin) opens Settings from the rail and finds pools under
-// Agents › Where agents run, with the sandboxes' idle and retention times beside them; "← Lumen Labs" and Escape go back to the channel Alex
+// Agents › Where agents run, with the sandboxes' idle time and when a done thread is archived beside them; "← Lumen Labs" and Escape go back to the channel Alex
 // was in. Every section opens as a page; the server menu keeps its quick actions and Settings; a project's gear, its old address and the return
 // from connecting a service land in Settings. Rosa, who isn't an admin, sees only what she could open before. On a phone, the list comes first,
 // then a page with a back button. An agent's page (slice 2): Alex opens @reviewer, a team agent, from Agents, enables it in Checkout app and

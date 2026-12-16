@@ -2,8 +2,9 @@
 // its recommendations, and the word "archived" (ideas/thread-lifecycle/README.md). Not built. A diff changes nothing until it is
 // applied: apply it part by part in the pull requests that build it. Its board is docs/architecture/event-model/thread-archive.html.
 // Applied so far: slice 1, Stop a done thread's sandbox (stopOnDone in contexts/sandboxing.c4, its flow resolveFreesTheSlot in views.c4);
-// slice 2, Take reply records ThreadReopened; slice 6, End harness sessions and End a thread (contexts/runners.c4, its flow
-// archiveEndsTheHarnessSession in views.c4; the runner's part of timerArchives below is built).
+// slice 2, Take reply records ThreadReopened; slice 3, Archive thread and Retire an archived thread's sandbox; slice 4, Threads to archive and
+// Archive done and quiet threads (contexts/conversation.c4); slice 6, End harness sessions and End a thread (contexts/runners.c4, its flow
+// archiveEndsTheHarnessSession in views.c4). The flow timerArchives, built by slices 4 and 6, is in views.c4. Continue (slice 5) is left.
 // Event names below are proposed. Stored names (ThreadResolved, ThreadReopened, SandboxSuspending, SandboxDeleteRequested) never change.
 
 diff threadArchive 'A thread’s end: done, then archived' {
@@ -27,16 +28,9 @@ diff threadArchive 'A thread’s end: done, then archived' {
   '''
 
   add {
-    // Archive and Archive thread (a person archives) are built and applied (16 December 2026, slice 3): contexts/conversation.c4
+    // Archive and Archive thread (a person archives) are built and applied (16 December 2026, slice 3), Threads to archive and Archive done and
+    // quiet threads (slice 4): contexts/conversation.c4
     extend cowork.conversation.archive {
-        toArchive = part 'Threads to archive' {
-          #proposed #projection
-          description 'view: done threads by when they were resolved; threads never resolved by their last post; neither with an open turn or a waiting ask'
-        }
-        archiveTimers = part 'Archive done and quiet threads' {
-          #proposed #automation
-          description 'automation over Threads to archive: done for 7 days (the setting), or 30 days without a post: Archive thread, as CoWork'
-        }
         continueCommand = part 'Continue in a new thread' {
           #proposed #command
           description 'command: a new post in the archived thread’s channel, quoting its outcome, which opens a thread that continues it (ThreadStarted continues: thread-{root}); the mention policy then gives its agents the work as usual'
@@ -52,26 +46,12 @@ diff threadArchive 'A thread’s end: done, then archived' {
       technology 'HTTP POST /api/threads/{id}/continue {body}'
       description 'A post to an archived thread answers 409 {archived: true}, and the composer offers Continue in a new thread.'
     }
-    cowork.conversation.archive.archiveTimers -> cowork.conversation.archive.toArchive 'reads'
-    cowork.conversation.archive.archiveTimers -> cowork.conversation.archive.archiveCommand 'Archive thread, as CoWork'
     cowork.conversation.archive.continueCommand -> cowork.conversation.dispatcher.onPost 'Post(), opening a thread that continues the archived one'
     cowork.conversation.archive.continueCommand -> cowork.events 'MessagePosted, ThreadStarted (continues)'
-    cowork.events.inlineProjections -> cowork.conversation.archive.toArchive 'ThreadResolved, ThreadReopened, MessagePosted, ThreadArchived'
   }
 
   views {
 
-    dynamic view timerArchives {
-      title 'A thread nobody resolved archives itself (proposed)'
-      description 'Sam’s thread with researcher, a personal agent, has had no post for 30 days; CoWork archives it, and Sam’s runner ends the harness session and removes the worktree.'
-      cowork.events.inlineProjections -> cowork.conversation.archive.toArchive '30 days since the last post, nothing running'
-      cowork.conversation.archive.archiveTimers -> cowork.conversation.archive.archiveCommand 'Archive thread, as CoWork'
-      cowork.conversation.archive.archiveCommand -> cowork.events 'ThreadArchived: quiet 30 days'
-      cowork.runners.endSessions -> cowork.runners.runnerHub 'EndThread 187'
-      cowork.runners.runnerHub -> cowork.runners.runner.serverLink 'over the runner link'
-      cowork.runners.runner.serverLink -> cowork.runners.adapter.endThread 'EndThread'
-      cowork.runners.adapter.endThread -> cowork.runners.runner.sessions 'forget the harness session'
-    }
 
     dynamic view continueArchived {
       title 'Sam continues an archived thread (proposed)'

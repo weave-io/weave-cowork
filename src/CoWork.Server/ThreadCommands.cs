@@ -60,8 +60,9 @@ public static class ThreadCommands
     }
 
     /// <summary>Archive thread: ThreadArchived in thread-{root}, by <paramref name="by"/> (null: CoWork, for the timers), saying why ("person";
-    /// the timers' "done" and "quiet"). Refused for anyone who may not, while a turn runs or an ask waits, and when it's archived already.</summary>
-    public static ArchiveRefusal? ArchiveThread(IDecisionContext ctx, Batch batch, long thread, long? by, string why)
+    /// the timers' "done" and "quiet") and, for a timer, after how long (<paramref name="afterSeconds"/>: the rule's time). Refused for anyone who
+    /// may not, while a turn runs or an ask waits, and when it's archived already.</summary>
+    public static ArchiveRefusal? ArchiveThread(IDecisionContext ctx, Batch batch, long thread, long? by, string why, long? afterSeconds = null)
     {
         if (by is { } person && !MayArchive(ctx, thread, person)) return ArchiveRefusal.MayNot;
         if (batch.Knows($"thread-{thread} archived") || IsArchived(ctx, thread)) return ArchiveRefusal.ArchivedAlready;
@@ -69,7 +70,8 @@ public static class ThreadCommands
             || ctx.Scalar<int>("SELECT COUNT(*) FROM posts WHERE thread_id=@thread AND kind='ask' AND deleted=0 AND json_extract(meta,'$.status')='pending'", new { thread }) > 0)
             return ArchiveRefusal.Busy;
         var channelId = ctx.Scalar<long>("SELECT channel_id FROM threads WHERE root_id=@thread", new { thread });
-        batch.Add(new NewEvent($"thread-{thread}", "ThreadArchived", new { threadId = thread, channelId, why }, by));
+        batch.Add(new NewEvent($"thread-{thread}", "ThreadArchived",
+            afterSeconds is { } after ? new { threadId = thread, channelId, why, after } : new { threadId = thread, channelId, why }, by));
         batch.Note($"thread-{thread} archived");
         return null;
     }

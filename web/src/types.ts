@@ -102,8 +102,9 @@ export interface ThreadState {
   /** whether this person may archive it: they started it, they answer for one of its agents, or they lead its project */
   canArchive?: boolean
 }
-/** A thread's end: when, by whom (null: CoWork) and why ('person'; the timers' 'done' and 'quiet'). */
-export interface ThreadArchived { at: number; by: number | null; why: 'person' | 'done' | 'quiet' | string }
+/** A thread's end: when, by whom (null: CoWork) and why ('person'; the timers' 'done' and 'quiet'); for a timer, after how long in seconds (its
+ * rule's time). */
+export interface ThreadArchived { at: number; by: number | null; why: 'person' | 'done' | 'quiet' | string; after?: number | null }
 /** A thread as the channel list and All threads show it. `unread` is this person's own (0 where the server can't know whose it is). */
 export interface ThreadSummary {
   rootId: number; channelId: number; title: string; titleFrom: 'outcome' | 'renamed' | 'words'; startedBy: number

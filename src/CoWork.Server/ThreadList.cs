@@ -16,10 +16,11 @@ public static class ThreadList
     public const long DoneShownMs = 24 * 60 * 60 * 1000;
 
     public sealed record Agent(long Id, string Handle, string DisplayName);
-    /// <summary>A thread's end: when, by whom (null: CoWork) and why ("person"; the timers' "done", "quiet").</summary>
-    public sealed record Archived(long At, long? By, string Why);
-    /// <param name="ArchivesAt">A done thread's: when it is archived unless someone replies (when it was resolved, plus the setting that keeps a
-    /// done thread's volume).</param>
+    /// <summary>A thread's end: when, by whom (null: CoWork) and why ("person"; the timers' "done", "quiet"); for a timer, after how long in
+    /// seconds (its rule's time: "Archived 7 days after it was done.").</summary>
+    public sealed record Archived(long At, long? By, string Why, long? After = null);
+    /// <param name="ArchivesAt">A done thread's: when it is archived unless someone replies (when it was resolved, plus the setting "Archive a
+    /// done thread after").</param>
     public sealed record Summary(long RootId, long ChannelId, string Title, string TitleFrom, long StartedBy, IReadOnlyList<Agent> Agents,
         ThreadStatus.Status? Status, long LastAt, long CreatedAt, int Replies, long? ResolvedAt, int Unread, IReadOnlyList<string>? Tags = null,
         [property: System.Text.Json.Serialization.JsonPropertyName("archived")] Archived? ArchivedAs = null, long? ArchivesAt = null);
@@ -29,11 +30,11 @@ public static class ThreadList
         public long RootId { get; set; } public long ChannelId { get; set; } public long StartedBy { get; set; }
         public string? Title { get; set; } public long? TitledAt { get; set; } public long? ResolvedPost { get; set; } public long? ResolvedAt { get; set; }
         public long? LastAt { get; set; } public string? Body { get; set; } public long CreatedAt { get; set; }
-        public long? ArchivedAt { get; set; } public long? ArchivedBy { get; set; } public string? ArchivedWhy { get; set; }
+        public long? ArchivedAt { get; set; } public long? ArchivedBy { get; set; } public string? ArchivedWhy { get; set; } public long? ArchivedAfter { get; set; }
     }
 
     const string Select = @"SELECT t.root_id, t.channel_id, t.started_by, t.title, t.titled_at, t.resolved_post, t.resolved_at, t.last_at, p.body, p.created_at,
-        t.archived_at, t.archived_by, t.archived_why
+        t.archived_at, t.archived_by, t.archived_why, t.archived_after
         FROM threads t JOIN posts p ON p.id = t.root_id AND p.deleted = 0";
 
     static readonly Regex MentionRx = new(@"(?<![\w@])@[a-zA-Z0-9][a-zA-Z0-9_-]*", RegexOptions.Compiled);
@@ -74,16 +75,11 @@ public static class ThreadList
         var agents = c.Query<Agent>("SELECT m.id, m.handle, m.display_name FROM thread_agents ta JOIN members m ON m.id = ta.agent_id WHERE ta.thread_id=@t ORDER BY m.handle", new { t = r.RootId }).ToList();
         var replies = c.ExecuteScalar<int>("SELECT COUNT(*) FROM posts WHERE thread_id=@t AND kind='text' AND deleted=0", new { t = r.RootId });
         var tags = Forums.TagsOf(c, r.RootId);
-        var archived = r.ArchivedAt is { } at ? new Archived(at, r.ArchivedBy, r.ArchivedWhy ?? "person") : null;
-        var archivesAt = archived is null && r.ResolvedPost is not null && r.ResolvedAt is { } resolved ? resolved + DoneKeptSeconds(c) * 1000L : (long?)null;
+        var archived = r.ArchivedAt is { } at ? new Archived(at, r.ArchivedBy, r.ArchivedWhy ?? "person", r.ArchivedAfter) : null;
+        var archivesAt = archived is null && r.ResolvedPost is not null && r.ResolvedAt is { } resolved ? resolved + ArchiveTimers.DoneSeconds(c) * 1000L : (long?)null;
         return new Summary(r.RootId, r.ChannelId, title, from, r.StartedBy, agents, ThreadStatus.Of(c, r.RootId), r.LastAt ?? r.CreatedAt, r.CreatedAt, replies, r.ResolvedAt, unread,
             tags.Count > 0 ? tags : null, archived, archivesAt);
     }
-
-    /// <summary>How long a done thread stays before it is archived: the setting that kept a done thread's volume (Server settings; 7 days unless
-    /// changed). The timers that archive it come in slice 4 of thread archive.</summary>
-    static int DoneKeptSeconds(SqliteConnection c) =>
-        int.TryParse(c.ExecuteScalar<string?>("SELECT value FROM settings WHERE key='sandbox_retention_seconds'"), out var s) && s > 0 ? s : Sandboxes.DefaultRetentionSeconds;
 
     /// <summary>One thread, as everyone sees it (no unread count: that is each person's own).</summary>
     public static Summary? Of(SqliteConnection c, long rootId) =>
