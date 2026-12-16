@@ -20,6 +20,9 @@ import EditHistory from './EditHistory.vue'
 import PostMenu from './PostMenu.vue'
 import { Pin, CircleStop } from 'lucide-vue-next'
 import { stoppedLineDetail } from '../sandbox-stopped'
+import TalkPrivatelyPicker from './threads/TalkPrivatelyPicker.vue'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { MessageSquareLock } from 'lucide-vue-next'
 import { toast } from '../toast'
 import { statusLine } from '../status'
 
@@ -109,6 +112,9 @@ const editing = ref(false)
 const history = ref(false)
 // where the message is, as its edit history says it: "#checkout-app", or "the conversation with researcher" (never a direct message's stored name)
 const channelName = computed(() => store.channels.find(c => c.id === props.post.channelId)?.kind === 'direct' ? `the conversation with ${channelLabel(props.post.channelId)}` : channelLabel(props.post.channelId))
+// side conversations (slice 1): talk privately with an agent about this post's thread; not in a direct message, which is private already
+const talkable = computed(() => reactable.value && store.channels.find(c => c.id === props.post.channelId)?.kind !== 'direct')
+const talkLabel = computed(() => props.post.authorId === store.meId ? 'your message' : `${author.value?.kind === 'agent' ? author.value.handle : author.value?.displayName ?? 'this'}'s message`)
 // an agent's answer in a thread: ✅ and 🛑 are signals it acts on (slice 2)
 const agentAnswer = computed(() => author.value?.kind === 'agent' && props.post.threadId != null && props.post.kind === 'text')
 // reactions (everyday conversation, slice 1): shown at once, then as the server recorded them; the live update follows for everyone else
@@ -328,6 +334,15 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
       <!-- the post's tools on hover: react, and reply in a thread when it has none yet -->
       <div class="absolute top-1 right-2 hidden items-center gap-1 group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex" data-testid="post-tools">
         <Button v-if="mine && !editing" variant="outline" size="sm" class="h-7 w-7 px-0" aria-label="Edit" title="Edit" data-testid="post-edit" @click="editing = true"><Pencil :size="12" aria-hidden="true" /></Button>
+        <DropdownMenu v-if="talkable">
+          <DropdownMenuTrigger as-child>
+            <Button variant="outline" size="sm" class="h-7 gap-1 px-2 text-[12px] max-sm:w-7 max-sm:px-0" aria-label="Talk privately" title="Talk privately with an agent about this" data-testid="post-talk-privately">
+              <MessageSquareLock :size="12" aria-hidden="true" /><span class="max-sm:hidden">Talk privately</span></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" class="w-[290px]">
+            <TalkPrivatelyPicker :about="{ threadId: post.threadId ?? post.id, postId: post.id, channelId: post.channelId }" :label="talkLabel" />
+          </DropdownMenuContent>
+        </DropdownMenu>
         <PostMenu v-if="reactable" :post="post" @said="toast" />
         <ReactionPicker :signals="agentAnswer" @pick="react">
           <Button variant="outline" size="sm" class="h-7 w-7 px-0" aria-label="Add a reaction" data-testid="post-react"><SmilePlus :size="13" aria-hidden="true" /></Button>
