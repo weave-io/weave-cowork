@@ -1,0 +1,51 @@
+{
+  "id": "google-docs",
+  "version": "1.0.0",
+  "engines": { "cowork-connections": "^1" },
+  "title": "Google Docs",
+  "publisher": "Lumen Labs IT",
+  "summary": "Docs and Drive files in your Google Workspace, as CoWork's own account",
+  "connect": {
+    "oauth": {
+      "authorize": "https://accounts.google.com/o/oauth2/v2/auth",
+      "token": "https://oauth2.googleapis.com/token",
+      "scopes": "openid email https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/documents",
+      "extras": { "access_type": "offline", "prompt": "consent" }
+    },
+    "says": "Sign in as CoWork's own account in your Google Workspace",
+    "setupNote": "Make an OAuth client in Google Cloud for your Workspace (a Web application), with {callback} as its redirect URI, and turn on the Google Drive and Google Docs APIs and their MCP servers. Enter its client ID and secret here. Then connect and sign in as CoWork's own account, not yours: CoWork acts as it, and nobody leaving breaks it. The secret is kept encrypted on this server.",
+    "connected": "CoWork's account, {account}"
+  },
+  "mcp": [
+    { "name": "docs", "url": "https://docsmcp.googleapis.com/mcp/v1" },
+    { "name": "drive", "url": "https://drivemcp.googleapis.com/mcp/v1" }
+  ],
+  "account": { "from": "idToken", "name": "/email", "id": "/sub" },
+  "resources": {
+    "sharedDrive": {
+      "one": "shared drive", "many": "shared drives",
+      "example": "a document by its id",
+      "list": { "tool": "drive/list_shared_drives", "arguments": { "pageSize": 100 }, "items": "/sharedDrives", "id": "/id", "name": "/name", "next": "/nextPageToken", "cursor": "pageToken" },
+      "matchedBy": ["id", "name"],
+      "named": [
+        { "tools": ["get_shared_drive_metadata"], "arguments": ["sharedDriveId"] },
+        { "arguments": ["documentId", "fileId"], "lookup": { "tool": "drive/get_file_metadata", "with": "fileId", "read": "/sharedDriveId" } }
+      ],
+      "inResults": [{ "fields": ["sharedDriveId"], "accountWideWhen": "mimeType" }]
+    },
+    "accountWide": { "says": "files outside every shared drive that are shared with CoWork's account" }
+  },
+  "writes": { "from": "readOnlyHint", "unknown": "write" },
+  "whoAsked": { "add_comment_reply": "/replyContent" },
+  "words": {
+    "read_doc": ["read the document {documentId}", "Read the document {documentId}"],
+    "update_doc": ["change the document {documentId}", "Changed the document {documentId}"],
+    "read_file_content": ["read the file {fileId}", "Read the file {fileId}"],
+    "get_file_metadata": ["read about the file {fileId}", "Read about the file {fileId}"],
+    "search_files": [["search Drive for {query}", "Searched Drive for {query}"], ["search Drive", "Searched Drive"]],
+    "list_shared_drives": ["list shared drives", "Listed shared drives"],
+    "add_comment_reply": ["reply to a comment on {fileId}", "Replied to a comment on {fileId}"],
+    "share_file": ["share the file {fileId}", "Shared the file {fileId}"],
+    "trash_file": ["trash the file {fileId}", "Trashed the file {fileId}"]
+  }
+}

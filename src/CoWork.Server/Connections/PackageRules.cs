@@ -30,7 +30,7 @@ public sealed class PackageRules(ConnectionPackage package)
 
     public ToolCallScope Scope(ToolCall call)
     {
-        var named = new List<string>(); var unclear = false;
+        var named = new List<string>(); var unclear = false; var lookups = new List<(string, PackageLookup)>();
         foreach (var rule in R.Named.Where(r => r.Tools is null || r.Tools.Contains(call.Tool)))
             foreach (var arg in rule.Arguments)
             {
@@ -38,13 +38,14 @@ public sealed class PackageRules(ConnectionPackage package)
                     : call.Arguments[arg] is JsonArray list ? list.Select(v => v is JsonValue j && j.TryGetValue<string>(out var s) ? s.Trim() : "").Where(s => s.Length > 0) : [];
                 foreach (var value in values)
                 {
-                    if (rule.Pattern is null) named.Add(value);
+                    if (rule.Lookup is { } lookup) { if (!lookups.Contains((value, lookup))) lookups.Add((value, lookup)); }
+                    else if (rule.Pattern is null) named.Add(value);
                     else if (Caught(rule.Pattern, value) is { } caught) named.Add(caught);
                     else unclear = true;
                 }
             }
         var writes = call.ReadOnlyHint is { } readOnly ? !readOnly : package.UnknownWrites;
-        return new ToolCallScope(named.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), writes, unclear);
+        return new ToolCallScope(named.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), writes, unclear, Lookups: lookups.Count == 0 ? null : lookups);
     }
 
     /// <summary>The resource a name means among <paramref name="reach"/>, by what the package says a name may match, in its order.</summary>
@@ -130,6 +131,7 @@ public sealed class PackageRules(ConnectionPackage package)
     Resource? ResourceOf(JsonObject o, IReadOnlyList<Resource> reach)
     {
         foreach (var rule in R.InResults)
+        {
             foreach (var field in rule.Fields)
             {
                 if (Str(o, field) is not { } value) continue;
@@ -137,6 +139,9 @@ public sealed class PackageRules(ConnectionPackage package)
                 if (named is null) continue;
                 return Resolve(named, reach) ?? new Resource(named, named, null, true, named);
             }
+            // an object of the kind the rule is about that names none of its fields: what names no resource, account-wide
+            if (rule.AccountWideWhen is { } marker && o.ContainsKey(marker) && R.AccountWide is not null) return Resource.AccountWide;
+        }
         return null;
     }
 

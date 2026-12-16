@@ -79,8 +79,10 @@ public sealed record ToolCall(string Tool, System.Text.Json.Nodes.JsonObject Arg
 /// resource it is in.
 /// <see cref="PlacedByService"/>: the kind can't tell from the call, and its connection service says which resources it touches (Place).
 /// <see cref="AlwaysAsks"/>: the tool asks whoever answers for the agent even where the project may use it (a connection service's tool
-/// declared with <c>asks</c>): only access allowed in this task lets it through.</summary>
-public sealed record ToolCallScope(IReadOnlyList<string> Named, bool Writes, bool Unclear = false, bool PlacedByService = false, bool AlwaysAsks = false);
+/// declared with <c>asks</c>): only access allowed in this task lets it through.
+/// <see cref="Lookups"/>: values the kind places by asking its service first (a file's id → its shared drive).</summary>
+public sealed record ToolCallScope(IReadOnlyList<string> Named, bool Writes, bool Unclear = false, bool PlacedByService = false, bool AlwaysAsks = false,
+    IReadOnlyList<(string Value, PackageLookup Lookup)>? Lookups = null);
 
 /// <summary>What a tool's result showed, after the gateway left out what the task may not read: the text, how many items were left out, and
 /// the resources a whole result was about when it was about one the task can't read (asking for it is then the answer).</summary>
@@ -93,8 +95,9 @@ public sealed record FilteredResult(string Text, int LeftOut, IReadOnlyList<stri
 /// </summary>
 public interface IToolKind : IConnectionKind
 {
-    /// <summary>The tool's own hosted MCP server.</summary>
-    Uri McpUrl { get; }
+    /// <summary>The service's own hosted MCP servers, by their names in its package (one for Linear; docs and drive for Google Docs); none for a
+    /// kind whose connection service carries out its tools.</summary>
+    IReadOnlyList<PackageMcpServer> McpServers { get; }
     /// <summary>How an agent names something in one of its resources, for the gateway's instructions ("an issue like LUM-142"), or null.</summary>
     string? Example { get; }
     /// <summary>What its account-wide resource stands for ("projects, documents …: what names no team"), or null when it has none.</summary>

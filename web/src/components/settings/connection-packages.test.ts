@@ -47,3 +47,20 @@ describe("a package with its own connection service, on the install sheet", () =
     expect(toolLine(ledger().tools[0], 'book')).toBe('reads · names its book (book)')
   })
 })
+
+describe('a package over several MCP servers with a lookup, on the install sheet', () => {
+  const google = (): PackageDeclares => ({
+    ...tracker(), id: 'google-docs', title: 'Google Docs', reaches: ['docsmcp.googleapis.com', 'drivemcp.googleapis.com'], account: null, accountFromSignIn: true,
+    resource: { one: 'shared drive', many: 'shared drives', listedBy: 'drive/list_shared_drives', matchedBy: ['id', 'name'], namedBy: ['sharedDriveId', 'documentId', 'fileId'], patterns: false,
+      accountWide: 'files outside every shared drive', lookups: [{ arguments: ['documentId', 'fileId'], tool: 'drive/get_file_metadata', read: 'sharedDriveId' }] },
+  })
+  it('says it reaches both servers', () => {
+    expect(row(google(), 'Reaches')).toBe('Its hosted MCP servers at docsmcp.googleapis.com and drivemcp.googleapis.com. Nothing of the package runs on this server.')
+  })
+  it('says a call that names a file is placed by asking first', () => {
+    expect(row(google(), 'How a call names one')).toContain('A call that names documentId and fileId is placed by asking drive/get_file_metadata first (its sharedDriveId), as the company, once per task; none there is account-wide.')
+  })
+  it('says its account is the one that signs in', () => {
+    expect(row(google(), 'Its account')).toContain('The account that signs in')
+  })
+})

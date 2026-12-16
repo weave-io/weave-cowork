@@ -36,7 +36,18 @@ public sealed class ConnectionPackages : IDisposable
     /// <summary>A package's kind: one its connection service carries out, or one over its hosted MCP server.</summary>
     IPackageKind KindOf(ConnectionPackage p) => p.Service
         ? new ServiceKind(p, _services ?? throw new InvalidOperationException("This server takes no connection services."))
-        : new PackageKind(_cfg?[$"COWORK_CONNECTIONPACKAGES:{p.Id}:ORIGIN"] is { Length: > 0 } origin ? p.At(origin) : p, _secrets, _http);
+        : new PackageKind(Moved(p), _secrets, _http);
+
+    /// <summary>The package with its addresses moved to a stand-in, as configuration says: <c>COWORK_CONNECTIONPACKAGES__{id}__ORIGIN</c> moves
+    /// every address (keeping each path), and <c>COWORK_CONNECTIONPACKAGES__{id}__MCP__{server}</c> one MCP server's to a whole address (for a
+    /// package whose servers share a path on different hosts). A package id's hyphens may be written as underscores (google_docs).</summary>
+    ConnectionPackage Moved(ConnectionPackage p)
+    {
+        string? Setting(string rest) => _cfg?[$"COWORK_CONNECTIONPACKAGES:{p.Id}:{rest}"] is { Length: > 0 } v ? v
+            : _cfg?[$"COWORK_CONNECTIONPACKAGES:{p.Id.Replace('-', '_')}:{rest}"] is { Length: > 0 } w ? w : null;
+        if (Setting("ORIGIN") is { } origin) p = p.At(origin);
+        return p with { Mcp = p.Mcp.Select(s => Setting($"MCP:{s.Name}") is { } url ? s with { Url = url } : s).ToList() };
+    }
 
     /// <summary>Every kind the packages declare: those that ship with CoWork, then the installed ones.</summary>
     public IReadOnlyList<IPackageKind> Kinds => [.. _shipped, .. _installed];

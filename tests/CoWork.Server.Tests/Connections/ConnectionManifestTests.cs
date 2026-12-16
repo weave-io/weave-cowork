@@ -152,4 +152,41 @@ public class ConnectionManifestTests
 
         Assert.Contains(Problems(manifest), p => p.StartsWith("\"tools.find_invoices\".input"));
     }
+
+    static JsonObject TheGoogleDocsExample() => GooglePackage.Manifest("https://google.example");
+
+    [Fact]
+    public void Read_TheGoogleDocsExample_IsOverTwoServersWithALookupAndItsAccountFromTheSignIn()
+    {
+        var google = Read(TheGoogleDocsExample());
+
+        Assert.Equal((2, true, "drive/get_file_metadata"), (google.Mcp.Count, google.Account!.FromIdToken, google.Resource.Named.Single(r => r.Lookup is not null).Lookup!.Tool));
+    }
+
+    [Fact]
+    public void Read_APackageWithTwoServersOfTheSameName_IsRefused()
+    {
+        var manifest = TheGoogleDocsExample();
+        manifest["mcp"]![1]!["name"] = "docs";
+
+        Assert.Contains("each of \"mcp\" has a name of its own", Problems(manifest));
+    }
+
+    [Fact]
+    public void Read_AnAccountFromTheSignInWithoutOpenId_SaysToAskForIt()
+    {
+        var manifest = TheGoogleDocsExample();
+        manifest["connect"]!["oauth"]!["scopes"] = "https://www.googleapis.com/auth/drive";
+
+        Assert.Contains(Problems(manifest), p => p.Contains("asks for openid"));
+    }
+
+    [Fact]
+    public void Read_ALookupOnAServerThePackageDoesNotHave_IsRefused()
+    {
+        var manifest = TheGoogleDocsExample();
+        manifest["resources"]!["sharedDrive"]!["named"]![1]!["lookup"]!["tool"] = "sheets/get_file_metadata";
+
+        Assert.Contains(Problems(manifest), p => p.StartsWith("\"resources.sharedDrive.named[1].lookup\""));
+    }
 }

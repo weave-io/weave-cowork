@@ -30,7 +30,7 @@ public sealed class ServiceKind(ConnectionPackage package, ConnectionServices se
     public string? Example => package.Resource.Example;
     public string? AccountWide => package.Resource.AccountWide;
     /// <summary>A service kind has no MCP server of its own: the tool gateway hands its calls to its connection service.</summary>
-    public Uri McpUrl => throw new NotSupportedException($"{Name}'s tools are carried out by {package.ServiceName}, not an MCP server.");
+    public IReadOnlyList<PackageMcpServer> McpServers => [];
 
     public IReadOnlyList<KindField> SetupFields => [];
     public string? CheckSetup(IReadOnlyDictionary<string, string> settings, string? secret) => null;

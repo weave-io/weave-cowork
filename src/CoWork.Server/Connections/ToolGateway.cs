@@ -32,13 +32,23 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
 {
     public const string Protocol = McpClient.Protocol;
     public static TimeSpan ToolsKeptFor = TimeSpan.FromMinutes(5);
-    readonly ConcurrentDictionary<long, Upstream> _upstreams = new();
+    readonly ConcurrentDictionary<string, Upstream> _upstreams = new();           // per connection and MCP server: "{connection}/{server}"
+    readonly ConcurrentDictionary<long, Tools> _tools = new();                     // per connection: its servers' tools, as the harness sees them
+    // what each lookup said, kept for the task: (thread, agent, connection, value) → the resource's id, or "" for none (account-wide)
+    readonly ConcurrentDictionary<(long Thread, long Agent, long Connection, string Value), string> _lookedUp = new();
+
+    /// <summary>A connection's tools across its package's MCP servers: as the harness sees them, and which server and tool each name is. A name
+    /// two servers share is given as {server}_{name} for both.</summary>
+    sealed class Tools
+    {
+        public JsonArray Listed = new();
+        public Dictionary<string, (string Server, string Tool)> Route = new(StringComparer.Ordinal);
+        public DateTime At;
+    }
 
     sealed class Upstream
     {
         public string? Session;
-        public JsonArray? Tools;
-        public DateTime ToolsAt;
         public readonly SemaphoreSlim Starting = new(1, 1);
     }
 
@@ -150,7 +160,9 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
         bool? hint = null;
         try { hint = (await ToolsOf(kind, setup, con, ct)).OfType<JsonObject>().FirstOrDefault(t => (string?)t["name"] == name)?["annotations"]?["readOnlyHint"]?.GetValue<bool>(); }
         catch (Exception e) when (e is ConnectionException or ToolServerError or InvalidOperationException) { }
-        var call = new ToolCall(name, args, hint);
+        // which of the package's MCP servers has the tool, and its own name there; a package's rules name tools as their servers do
+        var (server, tool) = RouteOf(kind, con, name);
+        var call = new ToolCall(tool, args, hint);
         var scope = kind.Scope(call);
         var level = scope.Writes ? "write" : "read";
         JsonObject Refuse(string text, IReadOnlyList<Resource>? teams = null, string outcome = "refused") { Record(task, con, kind, call, teams ?? [], level, outcome); return ToolError(text); }
@@ -169,6 +181,23 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
             try { placed = await services.PlaceAsync(service.Id, name, args, ct); }
             catch (ConnectionException e) { return Refuse(e.Message, null, "failed"); }
             scope = scope with { Named = placed, Unclear = placed.Count == 0 };
+        }
+
+        // what the call names that only the service can place (a file, by its id): ask it first, as the company, and keep the answer for the task
+        foreach (var (value, lookup) in scope.Lookups ?? [])
+        {
+            var key = (task.ThreadId, task.AgentId, con.Id, value);
+            if (!_lookedUp.TryGetValue(key, out var found))
+            {
+                var slash = lookup.Tool.IndexOf('/');
+                var (lookupServer, lookupTool) = slash > 0 ? (lookup.Tool[..slash], lookup.Tool[(slash + 1)..]) : (kind.McpServers.FirstOrDefault()?.Name ?? "", lookup.Tool);
+                try { found = PackageRules.StringAt(await CallAsCompany(kind, setup, con, lookupServer, lookupTool, new JsonObject { [lookup.With] = value }, ct), lookup.Read) ?? ""; }
+                catch (ConnectionException e) { return Refuse($"CoWork couldn't tell which {kind.Name} {kind.ResourceNoun.One} {value} is in, so it didn't send the call: {e.Message}", null, "failed"); }
+                _lookedUp[key] = found;
+            }
+            if (found.Length > 0) scope = scope with { Named = [.. scope.Named, found] };
+            else if (kind.AccountWide is not null) scope = scope with { Named = [.. scope.Named, Resource.AccountWideId] };
+            else scope = scope with { Unclear = true };
         }
 
         // the teams the call names: each one the connection reaches, and this task's access to it
@@ -200,7 +229,7 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
         var sent = scope.Writes ? kind.Attribute(call, Line(task)) : args;
         if (service is not null) return await CallService(task, con, service, call, sent, teams, reachable, level, ct);
         JsonNode result;
-        try { result = await Send(kind, setup, con, "tools/call", new JsonObject { ["name"] = name, ["arguments"] = sent.DeepClone() }, ct); }
+        try { result = await Send(kind, setup, con, server, "tools/call", new JsonObject { ["name"] = tool, ["arguments"] = sent.DeepClone() }, ct); }
         catch (Exception e) when (e is ConnectionException or ToolServerError)
         {
             log.LogWarning("tool gateway: {Kind} {Tool} for thread {Thread}: {Message}", kind.Name, name, task.ThreadId, e.Message);
@@ -344,24 +373,56 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
     async Task<JsonArray> ToolsOf(IToolKind kind, KindSetup setup, ConnectionRow con, CancellationToken ct)
     {
         if (kind is ServiceKind service) return service.ListTools();         // a connection service's tools: what its package declares
-        var u = _upstreams.GetOrAdd(con.Id, _ => new Upstream());
-        if (u.Tools is { } kept && DateTime.UtcNow - u.ToolsAt < ToolsKeptFor) return kept;
-        var res = await Send(kind, setup, con, "tools/list", new JsonObject(), ct);
-        u.Tools = res["tools"] as JsonArray ?? new JsonArray(); u.ToolsAt = DateTime.UtcNow;
-        return u.Tools;
+        if (_tools.TryGetValue(con.Id, out var kept) && DateTime.UtcNow - kept.At < ToolsKeptFor) return kept.Listed;
+        // every server's tools; a name two of them share is told apart by its server's name
+        var lists = new List<(string Server, JsonObject Tool)>();
+        foreach (var s in kind.McpServers)
+        {
+            var res = await Send(kind, setup, con, s.Name, "tools/list", new JsonObject(), ct);
+            lists.AddRange((res["tools"] as JsonArray ?? []).OfType<JsonObject>().Select(x => (s.Name, x)));
+        }
+        var shared = lists.GroupBy(x => (string?)x.Tool["name"] ?? "").Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+        var tools = new Tools { At = DateTime.UtcNow };
+        foreach (var (s, x) in lists)
+        {
+            var own = (string?)x["name"] ?? "";
+            var shown = shared.Contains(own) ? $"{s}_{own}" : own;
+            var copy = (JsonObject)x.DeepClone(); copy["name"] = shown;
+            tools.Listed.Add(copy); tools.Route[shown] = (s, own);
+        }
+        _tools[con.Id] = tools;
+        return tools.Listed;
+    }
+
+    /// <summary>The server and tool a name the harness used is: as listed, or, for a name it wasn't listed under, the first server's.</summary>
+    (string Server, string Tool) RouteOf(IToolKind kind, ConnectionRow con, string name) =>
+        _tools.TryGetValue(con.Id, out var t) && t.Route.TryGetValue(name, out var r) ? r : (kind.McpServers.FirstOrDefault()?.Name ?? "", name);
+
+    /// <summary>Calls one of the connection's MCP tools as the company, for CoWork itself (a lookup): the JSON its answer holds, from its text or
+    /// its structured content. A tool error is a <see cref="ConnectionException"/> saying what the server said.</summary>
+    public async Task<JsonNode?> CallAsCompany(IToolKind kind, KindSetup setup, ConnectionRow con, string server, string tool, JsonObject arguments, CancellationToken ct)
+    {
+        JsonNode result;
+        try { result = await Send(kind, setup, con, server, "tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments }, ct); }
+        catch (ToolServerError e) { throw new ConnectionException($"{kind.Name} said: {e.Message}"); }
+        var text = (result["content"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(c => (string?)c["type"] == "text")?["text"]?.GetValue<string>();
+        if ((bool?)result["isError"] == true) throw new ConnectionException($"{kind.Name}'s {tool} said: {text ?? "an error"}");
+        if (result["structuredContent"] is JsonObject structured) return structured.DeepClone();
+        try { return text is null ? null : JsonNode.Parse(text); } catch (JsonException) { return null; }
     }
 
     /// <summary>One request to the tool's MCP server, as the company: its session (started once, and again when the server forgets it), a
     /// short-lived token from the credential broker (a new one when the server refuses it), and the answer, as JSON or as an event stream.</summary>
-    async Task<JsonNode> Send(IToolKind kind, KindSetup setup, ConnectionRow con, string method, JsonNode @params, CancellationToken ct)
+    async Task<JsonNode> Send(IToolKind kind, KindSetup setup, ConnectionRow con, string server, string method, JsonNode @params, CancellationToken ct)
     {
-        var u = _upstreams.GetOrAdd(con.Id, _ => new Upstream());
+        var url = kind.McpServers.FirstOrDefault(s => s.Name == server)?.Url ?? throw new ConnectionException($"{kind.Name} has no MCP server {server}.");
+        var u = _upstreams.GetOrAdd($"{con.Id}/{server}", _ => new Upstream());
         var renew = false;
         for (var attempt = 0; ; attempt++)
         {
-            if (u.Session is null && method != "initialize") await Start(kind, setup, con, u, renew, ct);
+            if (u.Session is null && method != "initialize") await Start(kind, setup, con, url, u, renew, ct);
             var token = renew ? await kind.TokenAsync(setup, con, true, ct) : await broker.For(con.Id, "*", AccessLevel.Read, ct);
-            var (status, answer, session) = await Post(kind, token.Password, u.Session, method, @params, true, ct);
+            var (status, answer, session) = await Post(kind, url, token.Password, u.Session, method, @params, true, ct);
             if (status == HttpStatusCode.Unauthorized && attempt < 2) { broker.Forget(con.Id); renew = true; u.Session = null; continue; }
             if (status == HttpStatusCode.NotFound && u.Session is not null && attempt < 2) { u.Session = null; continue; }     // the server forgot the session
             if (status == HttpStatusCode.Unauthorized) throw new ConnectionException($"{kind.Name} refused CoWork's token for {con.Account}. An admin checks the connection in Connections.");
@@ -372,7 +433,7 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
         }
     }
 
-    async Task Start(IToolKind kind, KindSetup setup, ConnectionRow con, Upstream u, bool renew, CancellationToken ct)
+    async Task Start(IToolKind kind, KindSetup setup, ConnectionRow con, string url, Upstream u, bool renew, CancellationToken ct)
     {
         await u.Starting.WaitAsync(ct);
         try
@@ -380,15 +441,15 @@ public sealed class ToolGateway(Db db, ConnectionKinds kinds, ConnectionReach re
             if (u.Session is not null) return;
             var token = renew ? await kind.TokenAsync(setup, con, true, ct) : await broker.For(con.Id, "*", AccessLevel.Read, ct);
             var init = new JsonObject { ["protocolVersion"] = Protocol, ["capabilities"] = new JsonObject(), ["clientInfo"] = new JsonObject { ["name"] = "cowork-tool-gateway", ["version"] = "0.1" } };
-            var (status, answer, session) = await Post(kind, token.Password, null, "initialize", init, true, ct);
-            if (status == HttpStatusCode.Unauthorized) { broker.Forget(con.Id); token = await kind.TokenAsync(setup, con, true, ct); (status, answer, session) = await Post(kind, token.Password, null, "initialize", init, true, ct); }
+            var (status, answer, session) = await Post(kind, url, token.Password, null, "initialize", init, true, ct);
+            if (status == HttpStatusCode.Unauthorized) { broker.Forget(con.Id); token = await kind.TokenAsync(setup, con, true, ct); (status, answer, session) = await Post(kind, url, token.Password, null, "initialize", init, true, ct); }
             if ((int)status >= 400 || answer?["result"] is null) throw new ConnectionException($"{kind.Name}'s MCP server said {(int)status} to CoWork.");
             u.Session = session ?? "";
-            await Post(kind, token.Password, u.Session.Length == 0 ? null : u.Session, "notifications/initialized", null, false, ct);
+            await Post(kind, url, token.Password, u.Session.Length == 0 ? null : u.Session, "notifications/initialized", null, false, ct);
         }
         finally { u.Starting.Release(); }
     }
 
-    Task<(HttpStatusCode Status, JsonNode? Answer, string? Session)> Post(IToolKind kind, string token, string? session, string method, JsonNode? @params, bool request, CancellationToken ct) =>
-        McpClient.PostAsync(http.CreateClient("tool-gateway"), kind.McpUrl, kind.Name, token, session, method, @params, request, ct);
+    Task<(HttpStatusCode Status, JsonNode? Answer, string? Session)> Post(IToolKind kind, string url, string token, string? session, string method, JsonNode? @params, bool request, CancellationToken ct) =>
+        McpClient.PostAsync(http.CreateClient("tool-gateway"), new Uri(url), kind.Name, token, session, method, @params, request, ct);
 }

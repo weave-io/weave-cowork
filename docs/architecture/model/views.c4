@@ -285,6 +285,77 @@ views {
     cowork.connections.toolGateway.recordCall -> cowork.events 'OutsideToolCalled: issue_credit_note, done'
   }
 
+  dynamic view installConnectionPackage {
+    title 'Alex installs a connection package and connects it'
+    description 'Alex installs google-docs-1.0.0.zip in Connections → Packages, then connects Lumen Labs’ Google Docs with CoWork’s account in their Google Workspace; then, as a lead, gives Checkout app its Checkout shared drive.'
+    person -> cowork.web.connectionsScreen 'Alex: Packages, Install a package, google-docs-1.0.0.zip'
+    cowork.web.connectionsScreen -> cowork.connections.connectionPackages.packagesApi 'POST /api/connection-packages/check: what it declares'
+    cowork.web.connectionsScreen -> cowork.connections.connectionPackages.packagesApi 'POST /api/connection-packages: Install'
+    cowork.connections.connectionPackages.packagesApi -> cowork.connections.connectionPackages.installPackage 'Install connection package'
+    cowork.connections.connectionPackages.installPackage -> cowork.events 'ConnectionPackageInstalled, in connection-package-google-docs'
+    cowork.events.inlineProjections -> cowork.connections.connectionPackages.packageKinds 'Google Docs: a kind, its resource a shared drive'
+    person -> cowork.web.connectionsScreen 'Alex: Connect a service, Google Docs, its OAuth client (examples/connection-packages/google-docs)'
+    cowork.web.connectionsScreen -> cowork.connections.connectionList.setUpKind 'PUT /api/connections/kinds/google-docs'
+    cowork.connections.connectionList.setUpKind -> cowork.events 'ConnectionKindSetUp'
+    cowork.web.connectionsScreen -> cowork.connections.connectionList.connect 'GET /api/connections/google-docs/authorize'
+    cowork.connections.connectionList.connect -> cowork.connections.connectionList.kinds.packageKind 'the package’s authorize page'
+    cowork.connections.connectionList.kinds.packageKind -> outsideTools 'Google: sign in as cowork@lumenlabs.example, consent'
+    cowork.connections.connectionList.kinds.packageKind -> outsideTools 'the token endpoint: its ID token names the account (no tool says it)'
+    cowork.connections.connectionList.connect -> cowork.events 'ConnectionAdded: Google Docs, cowork@lumenlabs.example'
+    person -> cowork.web.projectScreens 'Alex, a lead: Tools, Add, Google Docs · Checkout shared drive'
+    cowork.web.projectScreens -> cowork.connections.connectionList.reach 'drive/list_shared_drives, through MCP: Checkout, Finance'
+    cowork.web.projectScreens -> cowork.projects.projectList.projectTools 'POST /api/projects/7/tools'
+    cowork.projects.projectList.projectTools -> cowork.events 'ProjectToolAdded: Checkout shared drive, read'
+    cowork.events.inlineProjections -> cowork.connections.access.standing 'standing access: read the Checkout shared drive'
+  }
+
+  dynamic view toolCallWithLookup {
+    title 'builder reads a Google Doc, then asks to change it'
+    description 'Rosa gives builder LUM-142. It reads the Refund rules doc: the call names only the file, so the gateway looks up its shared drive first, finds Checkout (standing, read) and lets it through. Changing the doc is a write, so it asks Rosa.'
+    harness -> cowork.connections.toolGateway 'tools/call read_doc { documentId }'
+    cowork.connections.toolGateway -> cowork.sandboxing.sandboxes.threadTokens 'which task?'
+    cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.packageKind 'which resource? the rule: documentId, a lookup'
+    cowork.connections.connectionList.kinds.packageKind -> outsideTools 'drive/get_file_metadata { fileId }, as the company: sharedDriveId = Checkout (none: account-wide)'
+    cowork.connections.toolGateway -> cowork.connections.access.perTask 'the Checkout shared drive: standing, read'
+    cowork.connections.toolGateway -> cowork.connections.broker 'a token for Lumen Labs’ Google Docs'
+    cowork.connections.toolGateway -> outsideTools 'read_doc, to Google’s Docs MCP server, as CoWork'
+    cowork.connections.toolGateway.recordCall -> cowork.events 'OutsideToolCalled: read_doc, done (a row in the thread)'
+    harness -> cowork.connections.toolGateway 'tools/call update_doc { documentId, requests }'
+    cowork.connections.toolGateway -> cowork.connections.connectionList.kinds.packageKind 'Checkout (kept for the task); update_doc writes'
+    cowork.connections.toolGateway -> cowork.connections.access.requestAccess 'write to the Checkout shared drive: Request access'
+    cowork.connections.access.requestAccess -> cowork.events 'AccessRequested: needs an answer'
+    cowork.connections.access.accessAsks -> cowork.conversation.dispatcher.asks 'Ask Rosa: "builder wants to change the document … in Google Docs"'
+    person -> cowork.web.conversationScreens 'Rosa allows it, for this task'
+    cowork.web.conversationScreens -> cowork.conversation.dispatcher.asks 'answer'
+    cowork.conversation.dispatcher.asks -> cowork.events 'PermissionGranted'
+    cowork.connections.access.accessDecisions -> cowork.connections.access.decideAccess 'Decide access'
+    cowork.connections.access.decideAccess -> cowork.events 'AccessGranted: write, until the task ends; builder told to try again'
+    harness -> cowork.connections.toolGateway 'tools/call update_doc, again'
+    cowork.connections.toolGateway -> outsideTools 'update_doc, as CoWork'
+    cowork.connections.toolGateway.recordCall -> cowork.events 'OutsideToolCalled: update_doc, done'
+  }
+
+  view connectionPackagesParts {
+    title 'Connection packages: the parts'
+    description 'Packages and their kinds, the connection hub and connection services, and what reads them.'
+    include
+      cowork.web.connectionsScreen,
+      cowork.web.projectScreens,
+      cowork.connections.connectionPackages,
+      cowork.connections.connectionPackages.*,
+      cowork.connections.connectionList.kinds,
+      cowork.connections.connectionList.kinds.*,
+      cowork.connections.connectionHub,
+      cowork.connections.connectionHub.*,
+      cowork.connections.toolGateway,
+      cowork.connections.access.standing,
+      cowork.events.inlineProjections,
+      harness,
+      outsideTools,
+      connectionService,
+      connectionOutside
+  }
+
   dynamic view connectTool {
     title 'Connecting an outside tool'
     description "Alex, an admin, connects Lumen Labs' Linear; then, as a lead of Checkout app, gives the project its Checkout team."
