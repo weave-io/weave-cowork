@@ -59,7 +59,7 @@ public static partial class Api
                 }
                 if (b.Quote is { CanvasId: { } canvasId } cq)
                 {
-                    if (b.ThreadId is null || Canvases.Find(c, canvasId) is not { } cv || cv.ThreadId != b.ThreadId || cq.Version < 1 || cq.Version > cv.Version) return Err(400, "That canvas isn't in this thread.");
+                    if (b.ThreadId is null || Canvases.Find(c, canvasId) is not { } cv || cv.ThreadId != b.ThreadId || !Quotable(c, cv, cq.Version)) return Err(400, "That canvas isn't in this thread.");
                     quote = new Dispatcher.Quote(null, cq.Version, cv.Title, null, canvasId, cv.Kind);
                 }
                 else if (b.Quote is { ArtifactId: { } artifactId } q)
@@ -149,6 +149,13 @@ public static partial class Api
             return ok ? Results.Ok(new { ok = true }) : Err(error == "forbidden" ? 403 : 400, error == "forbidden" ? "Only the agent's owner can answer this." : error!);
         });
     }
+
+    /// <summary>Whether a reply may quote a canvas at <paramref name="version"/>: one of its versions, or for a document one of its named versions,
+    /// 0 being the document as it is now (its canvas's version moves with every recorded batch of edits, so it's no version anyone sees).</summary>
+    static bool Quotable(Microsoft.Data.Sqlite.SqliteConnection c, CanvasRow canvas, int version) =>
+        canvas.Kind == DocumentCanvas.Id
+            ? version == 0 || c.ExecuteScalar<int>("SELECT COUNT(*) FROM document_versions WHERE canvas_id=@id AND number=@version", new { id = canvas.Id, version }) == 1
+            : version >= 1 && version <= canvas.Version;
 
     /// <summary>The text post a caller may delete or redact (they can see its channel, and wrote it, own the agent that wrote it, or are an admin), or the error to send.</summary>
     static (PostRow? Post, IResult? Error) Editable(Db db, long id, long me)

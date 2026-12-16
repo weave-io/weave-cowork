@@ -68,7 +68,8 @@ export const documentKind: CanvasKindDeclaration = {
         ...(d?.writers ?? []).map(a => ({ testid: 'document-stop-writer', label: `Stop ${memberById(a)?.handle ?? 'the agent'} writing directly`,
           run: async () => { await put(`/canvases/${c.id}/writers/${a}`, { allowed: false }); void loadCanvas(c.id, null, true) } })),
       ] : [],
-      quote: { canvasId: c.id, version: tab.version ?? c.version },
+      // a named version's number, or 0 for the document as it is now: its canvas's version moves with every recorded batch of edits
+      quote: { canvasId: c.id, version: tab.version ?? 0 },
     }
   },
 
