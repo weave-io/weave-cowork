@@ -19,6 +19,8 @@ export interface ServerCanvasKind {
   /** a service kind's canvas service (forge-service) */
   service?: string | null
   actions?: { name: string; description: string; asks: boolean }[]
+  /** its state is shared (canvas.json's "state": { "shared": true }): a Yjs document people write at once, live, with no versions to pick */
+  shared?: boolean
 }
 
 const firstName = (id: number | null | undefined) => {
@@ -31,6 +33,8 @@ export function frameKind(k: ServerCanvasKind): CanvasKindDeclaration {
     id: k.id,
     label: k.label,
     drawn: k.drawn === 'service' ? 'service' : 'frame',
+    // a shared state is written live by everyone at once: its edits aren't versions, so it says "live" where others have a version picker
+    live: k.shared === true,
 
     tab(tab) {
       const c = canvasData(tab.id, tab.version) ?? canvasData(tab.id)
@@ -51,7 +55,8 @@ export function frameKind(k: ServerCanvasKind): CanvasKindDeclaration {
         offline: waiting ? `${waiting.name} ${waiting.status === 'offline' ? 'offline' : 'not connected yet'}` : undefined,
         agent: opener?.kind === 'agent' ? opener.handle : 'the agent',
         version: c.version,
-        versions: c.versions.map(v => ({ version: v.version, label: `v${v.version} · by ${v.byService ?? firstName(v.by)}${v.change === 'closed' ? ' · closed' : ''}` })),
+        live: k.shared === true || undefined,
+        versions: k.shared ? [] : c.versions.map(v => ({ version: v.version, label: `v${v.version} · by ${v.byService ?? firstName(v.by)}${v.change === 'closed' ? ' · closed' : ''}` })),
         body: FrameView,
         props: { canvas: c, label: k.label, waiting },
         link: canvasThreadLink(place.origin, place.channelId, place.threadId, c.id, tab.version),

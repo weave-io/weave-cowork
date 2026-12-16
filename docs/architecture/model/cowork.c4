@@ -86,7 +86,7 @@ model {
           description 'the package’s own page and scripts, drawn from the canvas state, or from the file it shows as a viewer: Plan’s checklist, Diagram’s flowcharts (Canvas/Packages/*); the host’s end for a viewer is components/canvas/viewers/PackageViewer.vue'
         }
         canvasSdk = part 'Canvas SDK' {
-          description 'inline at the top of every frame kind’s page: connect, onState, write, reply, attention; the theme before the first paint (Canvas/Sdk/cowork-canvas.js)'
+          description 'inline at the top of every frame kind’s page: connect, onState, write, reply, attention; where and onPresence; shared state as Yjs updates for a kind that declares it (the page bundles Yjs); the theme before the first paint (Canvas/Sdk/cowork-canvas.js; examples/canvas-packages/notes uses all of it)'
         }
       }
       voiceRoom = part 'Voice room' {

@@ -17,7 +17,7 @@ model {
           description 'in-process: Artifact, with its viewers by file extension; no state, no actions (Canvas/ArtifactCanvas.cs). Document: written in together, its state shared, rich text that reads and writes Markdown or code in its language, new in CoWork (from text the opener gives) or from an artifact’s version in the thread, which it starts from, one per artifact in a thread (Canvas/DocumentCanvas.cs). Changes: an agent’s workspace in a thread against its branch base, live from its runner, so no state and no versions past the first; only an agent working in the thread opens it, keyed by that agent (Canvas/ChangesCanvas.cs). Preview: a dev server on a port in an agent’s workspace, live the same way, keyed by agent and port; its actions read, click and screenshot go to the agent’s runner, whose headless browser carries them out, and what the page says and the picture go back to the agent only (Canvas/PreviewCanvas.cs, Previews.Act)'
         }
         frameKinds = part 'Frame kinds' {
-          description 'FrameCanvas(manifest): checks input and state against the kind’s JSON schemas (CanvasSchema, a checked subset); no package code runs on the server. From the canvas packages: Plan and Diagram ship with CoWork; others an admin installs (Canvas/FrameCanvas.cs, Canvas/Packages/)'
+          description 'FrameCanvas(manifest): checks input and state against the kind’s JSON schemas (CanvasSchema, a checked subset), or, for a kind whose canvas.json says "state": { "shared": true }, has no schema and keeps its state as a Yjs document, as the Document kind does; no package code runs on the server. From the canvas packages: Plan and Diagram ship with CoWork; others an admin installs (Canvas/FrameCanvas.cs, Canvas/Packages/)'
         }
         serviceKinds = part 'Service kinds' {
           description 'ServiceCanvas(manifest), a package whose canvas.json says "view": { "frame", "service": true }: checked against its schemas like a frame kind, drawn by its frame, with actions (name, description, input schema, asks); only its canvas service changes its state, and its actions go to the service (Canvas/CanvasServices.cs)'
@@ -192,11 +192,13 @@ model {
 
   // A frame kind: the package's page in the sandbox, the canvas SDK to the host, the host to the canvas API as the person
   person -> cowork.web.packageFrame.packageView 'works in a frame kind’s view'
-  cowork.web.packageFrame.packageView -> cowork.web.packageFrame.canvasSdk 'reads and writes the state'
+  cowork.web.packageFrame.packageView -> cowork.web.packageFrame.canvasSdk 'reads and writes the state; a shared one as Yjs updates; says where its person is'
   cowork.web.packageFrame.canvasSdk -[contract]-> cowork.web.canvas.canvasHost 'canvas SDK' {
     technology 'postMessage, from its own frame only'
-    description 'connect → { input, state, version, me, theme, can, canvas, artifact (a viewer’s file, else null) }; onState; write(patch, { ifVersion }), a stale one rejected with the canvas as it is; reply(text) into the ask box, which the person sends; attention(label)'
+    description 'connect → { input, state, version, me, theme, can, canvas, artifact (a viewer’s file, else null), shared }; onState; write(patch, { ifVersion }), a stale one rejected with the canvas as it is; reply(text) into the ask box, which the person sends; attention(label). Presence: where(position), at most 2 KB, and onPresence(people). A kind whose state is shared (canvas.json "state": { "shared": true }): shared.state, shared.onUpdate(update), shared.update(update), Yjs updates, at most 256 KB each, which the host relays to the app hub (OpenDocument, Edit, canvas-update)'
   }
+  cowork.web.canvas.canvasHost -> cowork.web.canvas.followUi 'a frame’s where(position), merged into this person’s presence; everyone else’s, back to the frame'
+  cowork.artifacts.canvasRegistry.frameKinds -> cowork.artifacts.documents.sharedState 'a package kind whose state is shared'
   cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.origin.packageFiles 'shows a frame kind, sandboxed' {
     technology 'iframe sandbox="allow-scripts", GET /a/canvas/{signed}/{path}'
     description 'Signed for 30 minutes; theme colours in #theme= before the first paint, then as a message.'

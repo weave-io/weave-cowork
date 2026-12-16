@@ -7,6 +7,22 @@ import { canvases, canvasServices, type CanvasData } from '@/canvases'
 import { store } from '@/store'
 import type { Member } from '@/types'
 
+describe('a package kind whose state is shared', () => {
+  // Notes: canvas 32, "Launch retro", its state a Yjs document people write at once; DocumentEdited moved it to version 5
+  const NOTES: ServerCanvasKind = { id: 'notes', label: 'Notes', description: 'Sticky notes', drawn: 'frame', inputSchema: {}, stateSchema: null, key: '/name', maxStateBytes: null,
+    package: { id: 'notes', version: '0.1.0', shipsWithCoWork: false }, shared: true }
+  const tab: CanvasTab = { kind: 'notes', id: 32, version: null }
+  beforeEach(() => {
+    canvases.byKey['32@latest'] = { data: { id: 32, kind: 'notes', threadId: 1, channelId: 2, title: 'Launch retro', key: 'Launch retro', input: { name: 'Launch retro' }, state: null,
+      version: 5, latest: 5, status: 'open', openedBy: 5, behalf: null, by: 3, at: 0, can: { write: true }, frame: '/a/canvas/notes~0.1.0~9~sig/index.html', postId: 41, shared: true,
+      versions: [{ version: 1, change: 'opened', by: 5, behalf: null, at: 0 }] }, at: Date.now() }
+  })
+
+  it('is live: no versions to pick, since everyone writes it at once', () => {
+    expect([frameKind(NOTES).live, frameKind(NOTES).view(tab, IN_THE_THREAD)!.live, frameKind(NOTES).view(tab, IN_THE_THREAD)!.versions]).toEqual([true, true, []])
+  })
+})
+
 describe('a service kind', () => {
   // the Forge, whose state forge-service gives; canvas 31, "PR 42", opened by researcher (member 5), its state from forge-service since version 2
   const FORGE: ServerCanvasKind = { id: 'forge', label: 'Forge', description: 'A pull request', drawn: 'service', inputSchema: {}, stateSchema: {}, key: '/number', maxStateBytes: 65536,

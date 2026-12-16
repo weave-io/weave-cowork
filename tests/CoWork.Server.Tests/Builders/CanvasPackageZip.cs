@@ -95,14 +95,18 @@ public static class ExamplePackages
     public static byte[] ZippedService(string name)
     {
         var root = Path.Combine(Path.GetDirectoryName(Folder(name))!, "..", "canvas-services", name, "package");
+        // a package that's built (Notes) may have its build's node_modules here on a dev machine: never part of the package
         return CanvasPackageZip.Zip(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .Where(f => !Path.GetRelativePath(root, f).Replace('\\', '/').Split('/').Contains("node_modules"))
             .ToDictionary(f => $"{name}/{Path.GetRelativePath(root, f).Replace('\\', '/')}", File.ReadAllText));
     }
 
     public static byte[] Zipped(string name)
     {
         var root = Folder(name);
+        // a package that's built (Notes) may have its build's node_modules here on a dev machine: never part of the package
         return CanvasPackageZip.Zip(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .Where(f => !Path.GetRelativePath(root, f).Replace('\\', '/').Split('/').Contains("node_modules"))
             .ToDictionary(f => $"{name}/{Path.GetRelativePath(root, f).Replace('\\', '/')}", File.ReadAllText));
     }
 }
