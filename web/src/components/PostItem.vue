@@ -18,7 +18,8 @@ import ReactionPicker from './ReactionPicker.vue'
 import PostEditor from './PostEditor.vue'
 import EditHistory from './EditHistory.vue'
 import PostMenu from './PostMenu.vue'
-import { Pin } from 'lucide-vue-next'
+import { Pin, CircleStop } from 'lucide-vue-next'
+import { stoppedLineDetail } from '../sandbox-stopped'
 import { toast } from '../toast'
 import { statusLine } from '../status'
 
@@ -226,6 +227,9 @@ const lines = computed(() => store.privateLines.filter(l => l.postId === props.p
   <ArtifactCard v-else-if="post.kind === 'artifact'" :post="post" />
   <CanvasCard v-else-if="post.kind === 'canvas'" :post="post" />
 
+  <!-- a done thread's sandbox stopped at once: its slot is free, its workspace stays (ideas/thread-lifecycle) -->
+  <div v-else-if="post.kind === 'notice' && meta.sandboxStopped" class="my-1.5 ml-[54px] flex items-start gap-1.5 text-[12.5px] text-muted max-sm:ml-0" data-testid="sandbox-stopped">
+    <CircleStop :size="13" class="mt-[3px] shrink-0" aria-hidden="true" /><span><b class="font-semibold text-text">{{ post.body }}</b> {{ stoppedLineDetail(meta.pool) }}</span></div>
   <div v-else-if="post.kind === 'notice' && meta.accessEnded" class="my-1.5 ml-[54px] flex items-center gap-1.5 text-[12.5px] text-running-text" data-testid="access-ended"><Check :size="13" aria-hidden="true" />{{ post.body }}</div>
   <div v-else-if="post.kind === 'notice'" class="my-1 ml-[54px] text-[12.5px] text-muted italic" data-testid="notice" :data-budget="meta.budget ? meta.scope : undefined">{{ author?.displayName }}: {{ post.body }}
     <Button v-if="canRaise" size="sm" variant="outline" class="ml-1.5 h-6 px-2 text-xs not-italic" data-testid="raise-cap" @click="raise">Raise this thread's cap</Button></div>

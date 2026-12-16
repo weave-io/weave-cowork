@@ -904,4 +904,17 @@ views {
     cowork.artifacts.documents.writeBack -> cowork.connections.connectionList.kinds 'the description as CoWork, then a comment naming Alex and Rosa'
     cowork.artifacts.documents.writeBack -> cowork.events 'DocumentWrittenBack'
   }
+
+  dynamic view resolveFreesTheSlot {
+    title 'Resolving frees the sandbox’s slot'
+    description 'fixer resolves Rosa’s thread; once its turn ends, its sandbox on pool-01 stops at once and the volume stays, so a follow-up resumes it. Stop a done thread’s sandbox runs every second, after the resolve’s append.'
+    harness -> cowork.tools.resolve 'cowork_resolve_thread: Refunds go out once when the webhook retries'
+    cowork.tools.resolve -> cowork.events 'ThreadResolved'
+    cowork.events.inlineProjections -> cowork.agents.tasks.taskStates 'fixer’s task: done'
+    cowork.sandboxing.sandboxes.stopOnDone -> cowork.sandboxing.sandboxes.lifecycle 'Suspend sb-212, reason done'
+    cowork.sandboxing.sandboxes.lifecycle -> cowork.events 'SandboxSuspending, reason done: “fixer’s sandbox stopped: the thread is done.”'
+    cowork.sandboxing.sandboxes.lifecycle -> cowork.sandboxing.pools.poolHub 'SuspendSandbox'
+    cowork.sandboxing.pools.poolHub -> cowork.sandboxing.poolProcess.stopSandbox 'stop the container, keep the volume'
+    cowork.sandboxing.pools.poolHub -> cowork.events 'SandboxSuspended: pool-01 has a slot back'
+  }
 }
