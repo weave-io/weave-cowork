@@ -1,23 +1,24 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Brain, Menu, Pencil, Plus, Trash2 } from 'lucide-vue-next'
+import { Brain, GitMerge, Menu, Pencil, Plus, Trash2 } from 'lucide-vue-next'
 import { store } from '../store'
 import { isPhone, navOpen } from '../layout'
 import { toast } from '../toast'
 import {
-  addMemory, countLine, editMemory, forgetMemory, goneForGood, layerAbout, layerTitle, lifeBars, lifeLine, loadLayer, loadLayers, memoryTabs, restoreMemory, savedLine,
-  MAX_LENGTH, type LayerPage, type LayerSummary, type MemoryItem, type MemoryLayer,
+  addMemory, countLine, editMemory, forgetMemory, fromLine, goneForGood, keepMemory, layerAbout, layerTitle, lifeBars, lifeLine, loadLayer, loadLayers, memoryTabs, possessive, restoreMemory, savedLine,
+  MAX_LENGTH, type LayerPage, type LayerSummary, type MemoryItem, type MemoryLayer, type WaitingMemory,
 } from '../memory'
 import { threadPath } from '../threads'
 import YourMemory from '../components/memory/YourMemory.vue'
+import MoveMenu from '../components/memory/MoveMenu.vue'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Textarea } from '@/components/ui/textarea'
 
-// Memory (memory, slices 1 to 3; steps 5, 9 and 11 of mockups/cowork/memory.html): the layers this person may see. Yours first (only you ever
-// see it: <YourMemory>), a tab per project they see, a tab per private channel or group message they're in that has memories, then Agents with
-// a picker of the agents they see. Told and learned memories, the days of use a learned one has left, where it was learned (only if they may see
+// Memory (memory, slices 1 to 4; steps 5, 9, 11 and 12 of mockups/cowork/memory.html): the layers this person may see. Yours first (only you ever
+// see it: <YourMemory>), a tab per project they see, a tab per private channel or group message they're in that has memories, Agents with
+// a picker of the agents they see, then Lumen Labs' (everyone's; only admins keep what waits there, such as a lesson learned in two projects). Told and learned memories, the days of use a learned one has left, where it was learned (only if they may see
 // that thread), and how whoever saved it knows. Anyone in a project edits or forgets its memories; leads and admins add to it; only whoever
 // answers for an agent changes its own memory.
 const route = useRoute(), router = useRouter()
@@ -29,6 +30,7 @@ const agentId = ref<number | null>(typeof route.query.agent === 'string' && Numb
 const page = ref<LayerPage | null>(null), pageError = ref<string | null>(null)
 
 const selected = computed<{ layer: MemoryLayer; ownerId: number } | null>(() => {
+  if (tab.value === 'server') return { layer: 'server', ownerId: 0 }
   if (tab.value === 'agents') { const a = agents.value.find(x => x.ownerId === agentId.value) ?? agents.value[0]; return a ? { layer: 'agent', ownerId: a.ownerId } : null }
   const m = /^(project|channel)-(\d+)$/.exec(tab.value)
   return m ? { layer: m[1] as MemoryLayer, ownerId: Number(m[2]) } : null
@@ -73,6 +75,15 @@ async function add() {
   if (!s || !newText.value.trim()) return
   if (await act(() => addMemory(s.layer, s.ownerId, newText.value.trim()))) { newText.value = ''; adding.value = false; await loadPage(); await loadAll() }
 }
+// what waits to be kept: Keep (for a lesson learned in two projects, "Make it Lumen Labs'", which replaces both) or drop it
+async function keep(w: WaitingMemory) {
+  if (await act(() => keepMemory(w.memory.id))) { toast(w.learnedInTwoProjects ? `It's ${possessive(summary.value?.name ?? 'the server')} now: every project starts with it.` : 'Kept.'); await loadPage(); await loadAll() }
+}
+async function drop(w: WaitingMemory) {
+  if (await act(() => forgetMemory(w.memory.id))) { toast(w.learnedInTwoProjects ? 'Kept in the projects. It won\'t be suggested again.' : 'Dropped.'); await loadPage() }
+}
+const waitingFor = computed(() => summary.value?.layer === 'server' ? 'Waiting for an admin' : 'Waiting for a lead')
+const movable = (layer: MemoryLayer) => layer === 'project'
 const by = (m: MemoryItem) => m.kind === 'told' ? (m.toldBy?.name ?? m.savedBy.name) : m.savedBy.name
 const openThread = (m: MemoryItem) => { if (m.threadId != null && m.channelId != null) router.push(threadPath(m.channelId, m.threadId)) }
 </script>
@@ -122,8 +133,28 @@ const openThread = (m: MemoryItem) => { if (m.threadId != null && m.channelId !=
             </div>
           </div>
 
+          <section v-if="page.waiting?.length" class="mb-4" data-testid="memory-waiting">
+            <h4 class="m-0 mb-1 flex items-center gap-1.5 text-[12.5px] font-semibold text-muted">{{ waitingFor }}<span class="rounded-full bg-text/8 px-1.5 text-[11px] font-normal">{{ page.waiting.length }}</span></h4>
+            <div v-for="w in page.waiting" :key="w.memory.id" class="mb-1.5 grid grid-cols-[16px_minmax(0,1fr)] items-start gap-2.5 rounded-card border border-dashed px-3 py-2.5 sm:grid-cols-[16px_minmax(0,1fr)_auto]"
+              style="border-color: color-mix(in srgb, var(--idle) 45%, var(--border)); background: color-mix(in srgb, var(--idle) 5%, var(--card-bg))" data-testid="memory-suggestion" :data-memory="w.memory.id">
+              <component :is="w.learnedInTwoProjects ? GitMerge : Brain" :size="16" class="mt-0.5 text-idle" aria-hidden="true" />
+              <div class="grid min-w-0 gap-1">
+                <div class="text-[13.5px] break-words text-text" data-testid="memory-text"><b v-if="w.learnedInTwoProjects" class="font-semibold">Learned in two projects. </b>{{ w.memory.text }}</div>
+                <div v-if="w.takesThePlaceOf.length" class="flex flex-wrap gap-x-2.5 gap-y-1 text-[12px] text-muted">
+                  <span v-for="f in w.takesThePlaceOf" :key="f.id" class="rounded-full border border-border px-1.5" data-testid="memory-suggestion-from">{{ fromLine(f) }}</span>
+                </div>
+                <div v-if="w.learnedInTwoProjects" class="text-[12px] text-muted">Making it {{ possessive(summary.name) }} replaces both project memories.</div>
+                <div v-else class="flex flex-wrap gap-x-2.5 text-[12px] text-muted"><span>{{ w.memory.kind }}</span><span>suggested by {{ w.memory.savedBy.name ?? 'an agent' }}</span><span v-if="w.memory.how">· {{ w.memory.how }}</span></div>
+              </div>
+              <div class="col-span-2 flex flex-wrap gap-1.5 sm:col-span-1 sm:justify-end">
+                <Button size="sm" class="h-7 px-2.5 text-xs" :disabled="busy" data-testid="memory-keep" @click="keep(w)">{{ w.learnedInTwoProjects ? `Make it ${possessive(summary.name)}` : 'Keep' }}</Button>
+                <Button size="sm" variant="ghost" class="h-7 px-2.5 text-xs" :disabled="busy" data-testid="memory-drop" @click="drop(w)">{{ w.learnedInTwoProjects ? 'Keep in projects' : 'Drop' }}</Button>
+              </div>
+            </div>
+          </section>
+
           <EmptyState v-if="!page.memories.length" bordered :icon="Brain" title="Nothing yet"
-            :description="summary.layer === 'project' ? 'Agents remember what they learn in this project\'s channels, with Undo.' : summary.layer === 'channel' ? 'Agents remember what they learn here, with Undo.' : `Only whoever answers for ${summary.name} adds to its own memory.`" />
+            :description="summary.layer === 'server' ? (summary.canAdd ? 'Add what every agent everywhere should know. Agents and people suggest; you keep what goes in.' : 'Admins keep what goes in. Agents and people suggest.') : summary.layer === 'project' ? 'Agents remember what they learn in this project\'s channels, with Undo.' : summary.layer === 'channel' ? 'Agents remember what they learn here, with Undo.' : `Only whoever answers for ${summary.name} adds to its own memory.`" />
           <div v-for="m in page.memories" :key="m.id" class="grid grid-cols-[16px_minmax(0,1fr)_auto] items-start gap-2.5 border-b border-border px-1 py-3 last:border-b-0" data-testid="memory-row" :data-memory="m.id" :data-kind="m.kind">
             <Brain :size="16" class="mt-0.5 text-accent-text" aria-hidden="true" />
             <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
@@ -149,7 +180,8 @@ const openThread = (m: MemoryItem) => { if (m.threadId != null && m.channelId !=
               </div>
               <div v-if="m.how" class="text-[12.5px] text-muted" data-testid="memory-how">How {{ m.savedBy.name ?? 'it' }} knows: {{ m.how }}</div>
             </div>
-            <div v-if="summary.canChange && editing !== m.id" class="flex gap-0.5">
+            <div v-if="summary.canChange && editing !== m.id" class="flex items-center gap-0.5">
+              <MoveMenu v-if="movable(m.layer)" :memory-id="m.id" size="row" @moved="loadPage(); loadAll()" />
               <Button variant="toolbar-icon" size="toolbar" title="Edit" aria-label="Edit" data-testid="memory-row-edit" @click="startEdit(m)"><Pencil :size="14" /></Button>
               <Button variant="toolbar-icon" size="toolbar" title="Forget" aria-label="Forget" data-testid="memory-forget" @click="forget(m)"><Trash2 :size="14" /></Button>
             </div>

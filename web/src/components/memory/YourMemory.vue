@@ -14,6 +14,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { confirmAction } from '@/components/ui/confirm'
+import MoveMenu from './MoveMenu.vue'
 
 // Memory › Yours (memory, slice 2; step 11 of mockups/cowork/memory.html): your own memory, which only you see. What you told agents and what
 // they learned in your direct messages; where each was learned and last used; the switch that lets one go into shared threads you start; the
@@ -129,7 +130,8 @@ const openUsed = (m: YourMemory) => { const u = m.lastUsed; if (u?.threadId != n
         </div>
         <div v-if="m.memory.how" class="text-[12.5px] text-muted" data-testid="memory-how">How {{ m.memory.savedBy.name ?? 'it' }} knows: {{ m.memory.how }}</div>
       </div>
-      <div v-if="editing !== m.memory.id" class="flex gap-0.5">
+      <div v-if="editing !== m.memory.id" class="flex items-center gap-0.5">
+        <MoveMenu :memory-id="m.memory.id" size="row" note="Only you see it until it moves" @moved="load(); emit('changed')" />
         <Button variant="toolbar-icon" size="toolbar" title="Edit" aria-label="Edit" data-testid="memory-row-edit" @click="startEdit(m)"><Pencil :size="14" /></Button>
         <Button variant="toolbar-icon" size="toolbar" title="Forget" aria-label="Forget" data-testid="memory-forget" @click="forget(m)"><Trash2 :size="14" /></Button>
       </div>
