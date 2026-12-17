@@ -890,6 +890,21 @@ views {
     person -> cowork.web.canvas.whiteboardEditor 'Sam clicks a chip: the board goes to n4, ringed with a question mark'
   }
 
+  dynamic view sketchToDiagram {
+    title 'Rosa turns Happy path into a Diagram'
+    description 'Turn into is an ordinary mention from whoever picked it, quoting the parts; researcher opens a Diagram from them, which links back to the section. The sketch stays as it was.'
+    person -> cowork.web.canvas.whiteboardEditor 'Rosa selects Happy path: Turn into… A Diagram'
+    cowork.web.canvas.whiteboardEditor -> cowork.agents.tasks.giveWork '@researcher turn Happy path into a Diagram, quoting s1'
+    cowork.agents.tasks.giveWork -> cowork.events 'MessagePosted (quote.turnInto), TaskAccepted'
+    cowork.conversation.dispatcher.partsQuote -> harness 'parts="s1" turn-into="diagram"'
+    harness -> cowork.tools.boardReadTool 'cowork_board_read { canvasId: 51, section: s1 }'
+    harness -> cowork.tools.canvasOpenTool 'cowork_canvas_open: diagram Retry flow, from { canvasId: 51, parts: [s1] }'
+    cowork.tools.canvasOpenTool -> cowork.artifacts.canvases.openCanvas 'Open canvas, from whiteboard 51, section s1'
+    cowork.artifacts.canvases.openCanvas -> cowork.events 'CanvasOpened with from'
+    cowork.events.inlineProjections -> cowork.artifacts.whiteboards.madeFrom 'the Diagram, from s1 on board 51'
+    person -> cowork.web.canvas.canvasHost 'Sam: Made by researcher from Happy path on the whiteboard Retry flow, for Rosa. Open the section'
+  }
+
   dynamic view followAcrossCanvases {
     title 'Alex follows Rosa from the spec to the plan and back'
     description 'Rosa types in the split payments spec; Alex clicks her face and follows her to the Rollout plan and back. Her edits are relayed at once and recorded once she pauses (2 s quiet, at least every 10 s); where she is never is.'
