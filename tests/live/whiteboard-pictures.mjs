@@ -53,11 +53,13 @@ async function typeIn(p, text, end = 'Escape') {
   await p.keyboard.press(end)
   await p.waitForSelector(`${board} [data-testid=wb-editor]`, { state: 'detached' })
 }
+/** Click a part as drawn on the page: a section by its name, anything else in its middle. */
 async function clickPart(p, id) {
-  const b = await p.locator(`${board} [data-testid=wb-part][data-id="${id}"] > :first-child`).boundingBox()
-  await p.mouse.click(b.x + b.width / 2, b.y + 4)
+  const label = p.locator(`${board} [data-testid=wb-part][data-id="${id}"][data-kind=section] > text`)
+  const b = await (await label.count() ? label : p.locator(`${board} [data-testid=wb-part][data-id="${id}"] > :first-child`)).boundingBox()
+  await p.mouse.click(b.x + Math.min(b.width / 2, 30), b.y + b.height / 2)
 }
-const menu = async (p, item) => { await p.click('[data-testid=canvas-more]'); await p.click(`[data-testid=${item}]`) }
+const menu = async (p, item) => { await p.click('[data-testid=canvas-more]'); await p.click(`[data-testid=${item}]`); await p.waitForSelector(`[data-testid=${item}]`, { state: 'hidden' }) }
 const turnsEnded = () => cw.sql("select count(*) from events where type in ('TurnEnded','TurnFailed')")[0][0]
 const lastAgentPost = (handle) => cw.sql(`select p.body from posts p join members m on m.id=p.author_id where m.handle='${handle}' and p.kind='text' order by p.id desc limit 1`)[0]?.[0] ?? ''
 /** a photo of the whiteboard in the office, as a phone would take one: made in the page, pasted onto the board as a file */
@@ -139,14 +141,18 @@ try {
   await shot(r, 'whiteboard-image-dark')
 
   // --- Rosa asks researcher to check the happy path: it reads s1 as a picture ---
-  for (const p of [r]) { await p.click('[data-testid=canvas-full]'); await until('the thread beside the board', async () => (await boxOf(p)).width < 1000) }
-  await r.fill(`${threadView} [data-testid=composer]`, '@researcher please check the happy path on the whiteboard Retry flow. Look at section s1 as a picture (cowork_board_read with section "s1" and picture true) and tell me in two sentences what I circled.')
-  await r.keyboard.press('Enter')
-  await until('researcher\'s turn to end', async () => turnsEnded() >= 1, 300000)
-  console.log('  researcher said:\n' + lastAgentPost('researcher').split('\n').map(l => '    ' + l).join('\n'))
-  const reads = cw.sql("select json_extract(data,'$.detail.section'), json_extract(data,'$.detail.picture'), json_extract(data,'$.refused') from events where type='CoworkToolCalled' and json_extract(data,'$.tool')='cowork_board_read' order by position")
-  console.log('  its board reads (section, picture, refused): ' + JSON.stringify(reads))
-  expect(reads.some(([sec, pic, refused]) => sec === 's1' && pic && !refused), 'researcher reads section s1 as a picture: cowork_board_read { section: "s1", picture: true }')
+  await r.click('[data-testid=canvas-full]'); await until('the thread beside the board', async () => (await boxOf(r)).width < 1000)
+  await r.click(`${board} [data-testid=wb-fit]`)
+  // (SKIP_AGENT=1 leaves the agent out, to check the rest without a model)
+  if (!process.env.SKIP_AGENT) {
+    await r.fill(`${threadView} [data-testid=composer]`, '@researcher please check the happy path on the whiteboard Retry flow. Look at section s1 as a picture (cowork_board_read with section "s1" and picture true) and tell me in two sentences what I circled.')
+    await r.keyboard.press('Enter')
+    await until('researcher\'s turn to end', async () => turnsEnded() >= 1, 300000)
+    console.log('  researcher said:\n' + lastAgentPost('researcher').split('\n').map(l => '    ' + l).join('\n'))
+    const reads = cw.sql("select json_extract(data,'$.detail.section'), json_extract(data,'$.detail.picture'), json_extract(data,'$.refused') from events where type='CoworkToolCalled' and json_extract(data,'$.tool')='cowork_board_read' order by position")
+    console.log('  its board reads (section, picture, refused): ' + JSON.stringify(reads))
+    expect(reads.some(([sec, pic, refused]) => sec === 's1' && pic && !refused), 'researcher reads section s1 as a picture: cowork_board_read { section: "s1", picture: true }')
+  }
 
   // --- Rosa names a version; Sam opens it read only from the picker ---
   await menu(r, 'whiteboard-name-version')
