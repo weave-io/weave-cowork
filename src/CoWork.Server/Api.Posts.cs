@@ -72,7 +72,13 @@ public static partial class Api
                         if (picked.Length > Dispatcher.MaxQuotedParts || picked.Any(p => !BoardLines.IsId(p))) return Err(400, $"A reply quotes at most {Dispatcher.MaxQuotedParts} parts of a whiteboard, by their ids.");
                         parts = picked.Distinct().ToArray();
                     }
-                    quote = new Dispatcher.Quote(null, cq.Version, cv.Title, null, canvasId, cv.Kind, at, named, parts);
+                    // Turn into a Diagram or a Plan (whiteboard slice 4): an ordinary mention, quoting the parts, saying what to make of them
+                    if (cq.TurnInto is { } into)
+                    {
+                        if (!MadeFrom.Kinds.ContainsKey(into)) return Err(400, "A whiteboard's parts turn into a diagram or a plan.");
+                        if (parts is null) return Err(400, "Select the parts to turn into it first.");
+                    }
+                    quote = new Dispatcher.Quote(null, cq.Version, cv.Title, null, canvasId, cv.Kind, at, named, parts, cq.TurnInto);
                 }
                 else if (b.Quote is { ArtifactId: { } artifactId } q)
                 {

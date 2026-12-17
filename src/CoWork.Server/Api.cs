@@ -15,7 +15,9 @@ public record PostBody(string Body, long? ThreadId, QuoteBody? Quote = null, str
 /// <summary>A reply written under the canvas quotes what the person was looking at, and its version: an artifact, or another canvas.</summary>
 /// <summary>What a reply written under the canvas quotes: an artifact's version, or a canvas at a version (0: as it is now), and, for a
 /// whiteboard, the ids of the parts selected (whiteboard slice 2, decision 12).</summary>
-public record QuoteBody(long? ArtifactId, int Version, long? CanvasId = null, string[]? Parts = null);
+/// <summary>What a reply quotes: an artifact's version, or a canvas's; for a whiteboard the parts selected on it, and for Turn into a Diagram or a
+/// Plan what to make of them ("diagram" or "plan").</summary>
+public record QuoteBody(long? ArtifactId, int Version, long? CanvasId = null, string[]? Parts = null, string? TurnInto = null);
 public record AnswerBody(string? OptionId);
 /// <summary>An edit: the new words, and whether the agents this message was given to get them (on unless false).</summary>
 /// <summary>Who to talk to in a direct or group message (besides the caller).</summary>
