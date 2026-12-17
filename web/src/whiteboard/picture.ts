@@ -1,19 +1,20 @@
 // A picture of a whiteboard, or of some of it (whiteboard slice 3, decision 8): a standalone SVG made in the browser from the parts, which an
-// export downloads as it is or as a PNG, and which Post to thread sends to the thread as a PNG. It looks like the board: its colours (the board
-// tokens, resolved by the page for the theme it's in), sticky colours, pen strokes in each person's colour, arrows from edge to edge, and
-// images as the artifacts they show (inlined, so the file stands alone). No foreignObject, no CSS variables and nothing fetched: any SVG
-// viewer shows it, and a canvas draws it without being tainted. Pure: the page passes the colours, the images and how wide text is.
+// export downloads as it is or as a PNG, and which Post to thread sends to the thread as a PNG. It looks like the board in the light theme, as
+// the server's picture for agents does, so it reads the same for everyone: its colours, sticky colours, pen strokes in each person's colour,
+// arrows from edge to edge, and images as the artifacts they show (inlined, so the file stands alone). No foreignObject, no CSS variables and
+// nothing fetched: any SVG viewer shows it, and a canvas draws it without being tainted. Pure: the page passes the colours, the images and how
+// wide text is.
 import type { Part } from './layout'
 import { arrowEnds, boundsOfAll, centre, SECTION_LABEL, type Point, type Rect } from './geometry'
 import { penPath } from './pen'
 
-/** The board tokens, resolved to plain colours for the theme the picture is made in. */
+/** The board tokens as plain colours. */
 export interface BoardColors {
   board: string; ink: string; muted: string; shapeFill: string; shapeLine: string; sectionFill: string; sectionLine: string; stickyInk: string; frame: string
   sticky: Record<string, string>
 }
 
-/** The light theme's board, for a picture made without a page to read the tokens from (and tests). */
+/** The light theme's board: every picture's colours. */
 export const LIGHT: BoardColors = {
   board: '#f6f5f3', ink: '#1a1918', muted: '#6b6966', shapeFill: '#ffffff', shapeLine: 'rgba(26,25,24,0.42)', sectionFill: 'rgba(26,25,24,0.035)',
   sectionLine: 'rgba(26,25,24,0.16)', stickyInk: '#1a1918', frame: 'rgba(26,25,24,0.2)',

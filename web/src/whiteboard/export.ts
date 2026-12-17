@@ -1,44 +1,16 @@
 // A whiteboard's picture in the page (whiteboard slice 3, decision 8): export as PNG or SVG, made here in the browser, and Post to thread, which
 // sends the same PNG to the thread as an artifact (POST /api/canvases/{id}/whiteboard/pictures). The picture itself is ./picture (pure); this
-// gives it what only a page has: the board tokens resolved for the theme it's in, text measured in the board's font, the images' pictures and
-// the font itself inlined so the file stands alone.
+// gives it what only a page has: text measured in the board's font, the images' pictures and the font itself inlined so the file stands alone.
+// A picture is always in the light theme, as the server draws one for agents: it's read the same by everyone it's posted to, in either theme,
+// and in whatever document it's exported into.
 import interUrl from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
 import { avatarColor } from '@/avatarColors'
 import { memberById } from '@/store'
 import type { Part } from './layout'
-import { boardPicture, type BoardColors, type Picture } from './picture'
+import { boardPicture, LIGHT, type Picture } from './picture'
 
 /** An image part's picture, as the board shows it: the artifact's image, for whoever sees the thread. */
 export const imageUrl = (p: Pick<Part, 'artifact' | 'version'>) => `/api/artifacts/${p.artifact}/versions/${p.version ?? 1}/image`
-
-/** A colour as plain rgba, whatever CSS wrote it as (color-mix, a variable): drawn and read back. */
-function plain(css: string, probe: HTMLElement, ctx: CanvasRenderingContext2D): string {
-  probe.style.color = ''
-  probe.style.color = css
-  const computed = getComputedStyle(probe).color
-  ctx.clearRect(0, 0, 1, 1)
-  ctx.fillStyle = computed
-  ctx.fillRect(0, 0, 1, 1)
-  const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
-  return a === 255 ? `rgb(${r},${g},${b})` : `rgba(${r},${g},${b},${Math.round(a / 255 * 1000) / 1000})`
-}
-
-/** The board tokens as the board in `root` shows them now (its theme). */
-export function colorsOf(root: HTMLElement): BoardColors {
-  const probe = document.createElement('span')
-  probe.style.display = 'none'
-  root.appendChild(probe)
-  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-  const v = (name: string) => plain(`var(${name})`, probe, ctx)
-  try {
-    return {
-      board: v('--board'), ink: v('--board-ink'), muted: v('--muted'), shapeFill: v('--shape-fill'), shapeLine: v('--shape-line'),
-      sectionFill: v('--section-fill'), sectionLine: v('--section-line'), stickyInk: v('--sticky-ink'), frame: v('--border-strong'),
-      sticky: { yellow: v('--sticky-yellow'), pink: v('--sticky-pink'), green: v('--sticky-green'), lilac: v('--sticky-lilac') },
-    }
-  } finally { probe.remove() }
-}
 
 let measurer: CanvasRenderingContext2D | null = null
 /** How wide text is in the board's font. */
@@ -69,11 +41,11 @@ export async function imagesOf(parts: Part[]): Promise<Map<string, string>> {
 
 const nameOf = (id: number) => { const m = memberById(id); return m ? (m.kind === 'agent' ? m.handle : m.displayName.split(' ')[0]) : '' }
 
-/** The picture of `parts` as the board in `root` shows them, with its font and images inlined. */
-export async function pictureOf(parts: Part[], root: HTMLElement): Promise<Picture> {
+/** The picture of `parts`, in the light theme, with its font and images inlined. */
+export async function pictureOf(parts: Part[]): Promise<Picture> {
   const [images, font] = await Promise.all([imagesOf(parts), fetched(interUrl, 'font/woff2')])
   return boardPicture(parts, {
-    colors: colorsOf(root), measure, images, nameOf, personColor: avatarColor,
+    colors: LIGHT, measure, images, nameOf, personColor: avatarColor,
     fontFace: font ? `@font-face{font-family:'Inter Variable';font-weight:100 900;src:url(${font}) format('woff2')}` : undefined,
   })
 }
