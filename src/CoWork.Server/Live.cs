@@ -209,8 +209,9 @@ public sealed class ThreadViews
         return ThreadAgentStatus(c, rootId);
     }
 
+    // in the order they joined (rows go in as their events happen, so a rebuild keeps it): Turn into's default when no agent has posted
     List<object> ThreadAgentStatus(SqliteConnection c, long rootId) =>
-        c.Query<MemberRow>(Q.MemberSelect + " JOIN thread_agents ta ON ta.agent_id=m.id AND ta.thread_id=@rootId WHERE m.removed=0", new { rootId })
+        c.Query<MemberRow>(Q.MemberSelect + " JOIN thread_agents ta ON ta.agent_id=m.id AND ta.thread_id=@rootId WHERE m.removed=0 ORDER BY ta.rowid", new { rootId })
             .Select(a => (object)new
             {
                 id = a.Id, handle = a.Handle, displayName = a.DisplayName, online = a.IsTeamAgent ? _sandboxes.ConnectionOf(a.Id, rootId) is not null : _runners.IsOnline(a.Id),
