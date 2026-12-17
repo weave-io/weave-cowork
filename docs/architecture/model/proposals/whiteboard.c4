@@ -36,18 +36,10 @@ diff whiteboard 'Whiteboard: a board people and agents draw on together' {
   add {
     // built: the Whiteboards part and its Whiteboard kind (slice 1); Board lines, Board outline, Draw, Undo an agent’s change,
     // cowork_board_read, cowork_board_draw, Quoted parts, and in the editor Undo, ask about a selection, cites as chips and
-    // ringed open questions (slice 2): contexts/artifacts.c4, contexts/conversation.c4, cowork.c4.
-    // Still to come: a picture of a section, images, Turn into a Diagram or a Plan, Post to thread, PNG and SVG export.
-    extend cowork.artifacts.whiteboards {
-      boardPicture = part 'Board picture' {
-        #proposed
-        description 'a picture of one section or the whole board, drawn by the server from the shapes (SVG, made into a PNG), for an agent that asks (cowork_board_read { picture: true })'
-      }
-    }
-
-    cowork.web.canvas.whiteboardEditor -> cowork.artifacts.show 'an image put on the board; a section posted to the thread'
+    // ringed open questions (slice 2); Board picture, images, named versions, PNG and SVG export and Post to thread (slice 3):
+    // contexts/artifacts.c4, contexts/conversation.c4, cowork.c4.
+    // Still to come: Turn into a Diagram or a Plan (slice 4).
     cowork.web.canvas.whiteboardEditor -> cowork.agents.tasks.giveWork 'Turn into a Diagram or a Plan: a mention from whoever picked it'
-    cowork.tools.boardReadTool -> cowork.artifacts.whiteboards.boardPicture 'a section as a picture'
   }
 
   views {

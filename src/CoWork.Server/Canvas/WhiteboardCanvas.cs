@@ -67,18 +67,46 @@ public sealed record WhiteboardStepView(string Step, long AgentId, string Summar
 public static class WhiteboardApi
 {
     /// <summary>What GET /api/canvases/{id} says of a whiteboard (beside <c>archived</c>, which every shared kind says): its agents' latest steps, newest
-    /// first, and each part's words (its text, short, or what it is), for parts cited in the thread and quoted from the ask box.</summary>
-    public static object Info(Microsoft.Data.Sqlite.SqliteConnection c, CanvasRow row, SharedDocuments? docs)
+    /// first, each part's words (its text, short, or what it is), for parts cited in the thread and quoted from the ask box, and its named versions
+    /// (slice 3). With an earlier <paramref name="version"/> (a stream version, named or one its edits were grouped into), the board as it was then:
+    /// its shared state at that version, which the app shows read only.</summary>
+    public static object Info(Microsoft.Data.Sqlite.SqliteConnection c, CanvasRow row, SharedDocuments? docs, int? version = null)
     {
         Dictionary<string, object>? parts = null;
+        string? earlier = null;
         if (docs is not null)
-            try { parts = WhiteboardLayout.Read(docs.Open(row.Id).State).ToDictionary(p => p.Id, p => (object)new { kind = p.Kind, label = WhiteboardTools.Label(p) }); }
+            try
+            {
+                parts = WhiteboardLayout.Read(docs.Open(row.Id).State).ToDictionary(p => p.Id, p => (object)new { kind = p.Kind, label = WhiteboardTools.Label(p) });
+                if (version is { } v && v >= 1 && v <= row.Version) earlier = Convert.ToBase64String(docs.StateAt(row.Id, v));
+            }
             catch (EditRefusedException) { }
         return new
         {
             steps = WhiteboardSteps.Latest(c, row.Id, 5).Select(s => new WhiteboardStepView(s.Step, s.AgentId, s.Summary, s.At, s.UndoneBy, s.UndoneAt)),
             parts,
+            versions = DocumentVersions.Of(c, row.Id).Select(n => new { number = n.Number, name = n.Name, by = n.ById, at = n.At, version = n.Version }),
+            state = earlier,
         };
+    }
+
+    static async Task<IResult> Picture(long id, HttpContext ctx, Db db, WhiteboardPictures pictures, bool post)
+    {
+        var me = AppHub.MemberId(ctx.User);
+        using (var c = db.Open())
+            if (Canvases.Find(c, id) is not { Kind: WhiteboardCanvas.Id } row || !Access.CanSee(c, row.ChannelId, me)) return Results.Json(new { error = "No such whiteboard." }, statusCode: 404);
+        if (!ctx.Request.HasFormContentType) return Results.Json(new { error = "Send the image as a form." }, statusCode: 400);
+        var form = await ctx.Request.ReadFormAsync(ctx.RequestAborted);
+        if (form.Files.Count != 1) return Results.Json(new { error = "One image at a time." }, statusCode: 400);
+        var file = form.Files[0];
+        if (file.Length > WhiteboardPictures.MaxBytes) return Results.Json(new { error = $"That image is over {WhiteboardPictures.MaxBytes / 1024 / 1024} MB." }, statusCode: 400);
+        try
+        {
+            await using var s = file.OpenReadStream();
+            var shown = await pictures.Publish(id, me, s, file.FileName, post ? form["title"].ToString() : null, ctx.RequestAborted);
+            return Results.Ok(new { artifactId = shown.ArtifactId, version = shown.Version, title = shown.Title, entry = shown.Entry, type = shown.Type });
+        }
+        catch (CanvasRefusedException e) { return Results.Json(new { error = e.Message }, statusCode: e.Status); }
     }
 
     public static void Map(RouteGroupBuilder api)
@@ -92,6 +120,11 @@ public static class WhiteboardApi
             try { return Results.Ok(new { step, summary = await agents.Undo(id, step, me, redo: verb == "redo") }); }
             catch (CanvasRefusedException e) { return Results.Json(new { error = e.Message }, statusCode: e.Status); }
         });
+
+        // an image dropped or pasted on the board, and a picture of a section or a selection posted to the thread: an artifact of the thread each,
+        // by the person (WhiteboardPictures); the board then holds an image's reference, written by the browser like any part
+        api.MapPost("/canvases/{id:long}/whiteboard/images", (long id, HttpContext ctx, Db db, WhiteboardPictures pictures) => Picture(id, ctx, db, pictures, post: false)).DisableAntiforgery();
+        api.MapPost("/canvases/{id:long}/whiteboard/pictures", (long id, HttpContext ctx, Db db, WhiteboardPictures pictures) => Picture(id, ctx, db, pictures, post: true)).DisableAntiforgery();
 
         api.MapPost("/threads/{id:long}/whiteboards", (long id, OpenWhiteboardBody b, HttpContext ctx, Db db, Canvases canvases) =>
         {

@@ -19,6 +19,9 @@ public sealed class NamedVersionRow
 /// text as it is now, everything typed so far included (DocumentVersionNamed, in canvas-{id}: Markdown for rich text, or the code). For a
 /// document from an artifact, naming a version is saving it: the same append publishes the artifact's next version, by the person who named it.
 /// Anyone who sees the thread may name a version of an open document (the API checks that they see it).
+/// A whiteboard's version is named the same way (whiteboard slice 3, decision 8), with an event of its own, WhiteboardVersionNamed, which
+/// records the board as its lines (<see cref="BoardLines"/>): what search and the library read of a document's text doesn't apply to it, and the
+/// board itself, picture and all, is read back from its shared state at the version it names.
 /// </summary>
 public sealed class DocumentVersions(IEventStore store, Db db, SharedDocuments docs, DocumentArtifacts artifacts)
 {
@@ -44,6 +47,7 @@ public sealed class DocumentVersions(IEventStore store, Db db, SharedDocuments d
             if (Canvases.ArchivedRefusal(c, row) is { } archived) throw new CanvasRefusedException(409, archived);
         }
         if (row.Status != "open") throw new CanvasRefusedException(400, $"\"{row.Title}\" is closed, so it can't have a new version.");
+        if (row.Kind == WhiteboardCanvas.Id) return Board(row, person, words, state);
         var input = JsonNode.Parse(row.Input);
         var text = DocumentCanvas.Format(input) == "code" ? DocumentText.Code(state) : DocumentText.Markdown(state);
         var artifactId = (string?)input?["source"]?["kind"] == "artifact" ? (long?)input!["source"]!["artifact"] : null;
@@ -72,6 +76,25 @@ public sealed class DocumentVersions(IEventStore store, Db db, SharedDocuments d
             return named! with { Version = stored.Single(e => e.Type == "DocumentVersionNamed").Version };
         }
         finally { if (file is { } f) artifacts.Release(f.Sha); }
+    }
+
+    /// <summary>A whiteboard's named version: its lines as they are now (WhiteboardVersionNamed, in canvas-{id}).</summary>
+    Named Board(CanvasRow row, long person, string words, byte[] state)
+    {
+        string lines;
+        using (var c = db.Open())
+            lines = BoardLines.Print(WhiteboardLayout.Read(state), m => Q.Member(c, m) is { } x ? (x.Kind == "agent" ? x.Handle : x.DisplayName.Split(' ')[0]) : null);
+        Named? named = null;
+        var stored = store.Append(ctx =>
+        {
+            var number = ctx.Scalar<int>("SELECT COALESCE(MAX(number), 0) FROM document_versions WHERE canvas_id=@id", new { id = row.Id }) + 1;
+            named = new(number, words, null);
+            return [new NewEvent(Canvases.Stream(row.Id), "WhiteboardVersionNamed", new
+            {
+                canvasId = row.Id, threadId = row.ThreadId, channelId = row.ChannelId, number, name = words, text = lines,
+            }, person)];
+        });
+        return named! with { Version = stored.Single().Version };
     }
 
     public static IReadOnlyList<NamedVersionRow> Of(SqliteConnection c, long canvasId) =>

@@ -15,9 +15,10 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
   if (!res.ok) throw new ApiError(res.status, data?.error ?? `Something went wrong (${res.status}).`)
   return data as T
 }
-/** Sends a file as a form's `file` (multipart), and reads the JSON answer. */
-export async function upload<T = any>(path: string, file: Blob, name: string): Promise<T> {
+/** Sends a file as a form's `file` (multipart), with any other fields, and reads the JSON answer. */
+export async function upload<T = any>(path: string, file: Blob, name: string, fields: Record<string, string> = {}): Promise<T> {
   const form = new FormData()
+  for (const [k, v] of Object.entries(fields)) form.append(k, v)
   form.append('file', file, name)
   const res = await fetch('/api' + path, { method: 'POST', body: form, credentials: 'same-origin' })
   const text = await res.text()

@@ -14,7 +14,8 @@ public class BoardLinesTests
         WhiteboardLayout.Read(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "whiteboards", "retry-flow.yjs")));
 
     /// <summary>A part as lines carry it: a drawing's ink stays the board's.</summary>
-    static WhiteboardPart AsLinesCarryIt(WhiteboardPart p) => p.Kind == "stroke" ? p with { Points = null } : p;
+    /// <summary>A part as its line carries it: a drawing without its ink, an image without its artifact's version.</summary>
+    static WhiteboardPart AsLinesCarryIt(WhiteboardPart p) => p.Kind == "stroke" ? p with { Points = null } : p.Kind == "image" ? p with { ArtifactVersion = null } : p;
 
     const string RetryFlowLines = """
         section s1 "Happy path" (Rosa) at 50,60 size 790x400
@@ -25,6 +26,7 @@ public class BoardLinesTests
         shape b4 pill "Order paid" (Rosa) in s1 at 300,360 size 150x52
         shape b5 box "Email customer" (Rosa) in s1 at 650,360 size 160x56
         text t1 "3 tries? or 24 h?" (Rosa) in s1 at 560,110 size 160x24
+        image i1 "office-whiteboard.jpg" (Rosa) at 900,660 size 320x240 artifact 7
         shape b6 ellipse "Fraud check" (Rosa) at 120,520 size 140x80
         sticky n1 yellow "Customers get 3 emails for one decline" (Sam) at 900,90 size 170x130
         sticky n2 pink "Bank says \"do not honour\": retrying won't help" (Sam) at 1110,150 size 170x130
@@ -67,7 +69,7 @@ public class BoardLinesTests
         var reprinted = string.Concat(lines.Select(l => BoardLines.Print(l) + "\n"));
 
         Assert.Equal(Lines(RetryFlowLines).TrimEnd('\n') + "\n", reprinted);
-        Assert.Equal(19, parts.Count);
+        Assert.Equal(20, parts.Count);
     }
 
     [Fact]
@@ -86,6 +88,22 @@ public class BoardLinesTests
         var line = BoardLines.ParseLine("sticky n3 \"Card declined twice\" in s2", out _)!;
 
         Assert.Equal(("Card declined twice", "s2", null, null, null), (line.Text, line.Section, line.Style, line.At, line.Size));
+    }
+
+    [Fact]
+    public void Parse_AnImageLine_SaysItsNameAndTheArtifactItShows()
+    {
+        var line = BoardLines.ParseLine("image i2 \"office-whiteboard.jpg\" (Rosa) in s1 at 40,500 size 320x240 artifact 12", out _)!;
+
+        Assert.Equal(("image", "office-whiteboard.jpg", "s1", 12L), (line.Kind, line.Text, line.Section, line.Artifact));
+    }
+
+    [Fact]
+    public void Parse_AnArtifactOnAPartThatIsntAnImage_SaysOnlyAnImageShowsOne()
+    {
+        BoardLines.ParseLine("sticky n3 \"Card declined\" artifact 12", out var why);
+
+        Assert.Equal("only an image shows an artifact.", why);
     }
 
     [Fact]

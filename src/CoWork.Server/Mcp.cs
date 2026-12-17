@@ -216,7 +216,7 @@ public sealed class Mcp
                 case DocumentTools.ReadTool: r = _docs.Read(who, args); break;
                 case DocumentTools.EditTool: r = await _docs.Change(who, args, suggest: false); break;
                 case DocumentTools.SuggestTool: r = await _docs.Change(who, args, suggest: true); break;
-                case WhiteboardTools.ReadTool: await _views.CatchUpAsync(); r = _boards.Read(who, args); break;
+                case WhiteboardTools.ReadTool: { await _views.CatchUpAsync(); var (t, e, d, image) = _boards.Read(who, args); r = (t, e, d); png = image; break; }
                 case WhiteboardTools.DrawTool: r = await _boards.Draw(who, args); break;
                 case CanvasTools.OpenTool: r = await _canvas.Open(who, args); break;
                 case CanvasTools.ReadTool: await _views.CatchUpAsync(); r = await _canvas.Read(who, args); break;

@@ -33,5 +33,7 @@ export function retryFlow(): Y.Doc {
   // an arrow from a sticky to nowhere yet, and an ellipse Rosa hasn't put in a section
   addPart(doc, 'arrow', { from: 'n4', toX: 1400, toY: 600, by: SAM })
   addPart(doc, 'shape', { x: 120, y: 520, w: 140, h: 80, text: 'Fraud check', shape: 'ellipse', by: ROSA })
+  // Rosa's photo of the whiteboard in the office: artifact 7 of the thread, which the board names and never holds
+  addPart(doc, 'image', { x: 900, y: 660, w: 320, h: 240, text: 'office-whiteboard.jpg', artifact: 7, version: 1, by: ROSA })
   return doc
 }

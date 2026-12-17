@@ -19,6 +19,8 @@
     <EmbeddedResource Include="Agents\librarian-instructions.md" LogicalName="CoWork.Server.librarian-instructions.md" />
     <!-- brief 13: the font kit and the scheme script every shown page gets (PageKit.cs); the fonts' licences sit beside them -->
     <EmbeddedResource Include="PageKit\fonts\*.woff2;PageKit\fonts\fonts.css" LogicalName="CoWork.Server.PageKit.fonts.%(Filename)%(Extension)" />
+    <!-- whiteboard: the board's font (Inter, OFL; its licence beside it) for the pictures of boards the server draws for agents (Canvas/BoardPicture.cs) -->
+    <EmbeddedResource Include="Canvas\fonts\*.ttf" LogicalName="CoWork.Server.BoardFonts.%(Filename)%(Extension)" />
     <EmbeddedResource Include="PageKit\scheme.js" LogicalName="CoWork.Server.PageKit.scheme.js" />
     <!-- the canvas packages that ship with CoWork (Plan), each a folder with its canvas.json (Canvas/FrameCanvas.cs, CanvasPackages) -->
     <EmbeddedResource Include="Canvas\Packages\**\*" LogicalName="CoWork.Server.CanvasPackages/%(RecursiveDir)%(Filename)%(Extension)" />
@@ -36,6 +38,11 @@
     <PackageReference Include="YDotNet.Native.Linux" Version="0.7.0" />
     <PackageReference Include="YDotNet.Native.MacOS" Version="0.7.0" />
     <PackageReference Include="YDotNet.Native.Win32" Version="0.7.0" />
+    <!-- Whiteboard: a picture of a board for agents, drawn as SVG and rasterised on the server with no browser (Canvas/BoardPicture.cs). The
+         Linux natives without dependencies: the image (aspnet:10.0) has no fontconfig, and the picture's font is embedded, never a system one. -->
+    <PackageReference Include="Svg.Skia" Version="5.2.5" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
     <ProjectReference Include="..\CoWork.Contracts\CoWork.Contracts.csproj" />
   </ItemGroup>
   <!-- ONNX Runtime's package also has builds for phones (an .aar, an .xcframework zip) and Windows import libraries (.lib): a server never

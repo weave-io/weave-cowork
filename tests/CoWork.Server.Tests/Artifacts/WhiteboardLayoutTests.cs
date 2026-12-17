@@ -61,6 +61,12 @@ public class WhiteboardLayoutTests
     }
 
     [Fact]
+    public void Read_AnImage_GivesTheArtifactAndVersionItShows_NeverThePicture()
+    {
+        Assert.Equal(new WhiteboardPart("i1", "image", 2, 900, 660, 320, 240, Text: "office-whiteboard.jpg", Artifact: 7, ArtifactVersion: 1), Part("i1"));
+    }
+
+    [Fact]
     public void Read_ADeletedSticky_IsntOnTheBoard()
     {
         Assert.DoesNotContain(RetryFlow(), p => p.Id == "n5");
@@ -116,12 +122,12 @@ public class WhiteboardLayoutTests
         double? N(string k) => p.TryGetProperty(k, out var v) ? v.GetDouble() : null;
         var points = p.TryGetProperty("points", out var pts) ? string.Join(' ', pts.EnumerateArray().Select(xy => FormattableString.Invariant($"{xy[0].GetDouble()},{xy[1].GetDouble()}"))) : null;
         return Line(S("id"), S("kind"), N("by"), N("x"), N("y"), N("w"), N("h"), S("text"), S("color"), S("shape"), S("section"), S("from"), S("to"),
-            N("fromX"), N("fromY"), N("toX"), N("toY"), points);
+            N("fromX"), N("fromY"), N("toX"), N("toY"), points, N("artifact"), N("version"));
     }
 
     static string AsServerReadsIt(WhiteboardPart p) =>
         Line(p.Id, p.Kind, p.By, p.X, p.Y, p.W, p.H, p.Text, p.Color, p.Shape, p.Section, p.From, p.To, p.FromAt?.X, p.FromAt?.Y, p.ToAt?.X, p.ToAt?.Y,
-            p.Points is null ? null : string.Join(' ', p.Points.Select(xy => FormattableString.Invariant($"{xy.X},{xy.Y}"))));
+            p.Points is null ? null : string.Join(' ', p.Points.Select(xy => FormattableString.Invariant($"{xy.X},{xy.Y}"))), (double?)p.Artifact, (double?)p.ArtifactVersion);
 
     static string Line(params object?[] fields) => string.Join(" | ", fields.Select(f => f switch
     {

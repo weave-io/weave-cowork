@@ -118,6 +118,23 @@ public class BoardDrawTests
     }
 
     [Fact]
+    public void Move_AnImage_KeepsTheArtifactItShows()
+    {
+        var (board, _) = Draw("move i1 to 60,700");
+
+        var image = Part(Merged(board), "i1");
+        Assert.Equal((60d, 700d, 7L, 1), (image.X, image.Y, image.Artifact, image.ArtifactVersion));
+    }
+
+    [Fact]
+    public void ANewImage_IsRefused_ImagesComeFromPeopleDroppingThem()
+    {
+        var (_, outcome) = Draw("image i2 \"chart.png\" at 40,40 size 200x100 artifact 9");
+
+        Assert.Contains("drops or pastes", Assert.Single(outcome.Errors).Why);
+    }
+
+    [Fact]
     public void Connect_TwoParts_AddsAnArrowBetweenThem()
     {
         var (board, _) = Draw("connect n2 → b2 \"hard decline\"");
