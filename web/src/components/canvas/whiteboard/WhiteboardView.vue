@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import * as Y from 'yjs'
-import { MousePointer2, Hand, PenLine, Square, MoveUpRight, Type, Frame, Trash2, Pencil } from 'lucide-vue-next'
+import { MousePointer2, Hand, PenLine, Square, MoveUpRight, Type, Frame, Trash2, Pencil, Undo2, X } from 'lucide-vue-next'
 import { holdDocument, releaseDocument, REMOTE, type SharedDocument } from '@/documents'
 import type { CanvasData } from '@/canvases'
 import { memberById, store } from '@/store'
 import { avatarColor } from '@/avatarColors'
 import { isPhone } from '@/layout'
-import { entryOf, followingIn, othersOn } from '@/presence'
+import { entryOf, followingIn, othersOn, stopFollowing } from '@/presence'
 import { Spinner } from '@/components/ui/spinner'
 import { CANVAS_PRESENCE } from '../bridge'
 import { addPart, OwnParts, PARTS, readBoard, removeParts, SHAPE_KINDS, STICKY_COLORS, updateParts, type Part, type PartFields, type PartKind, type ShapeKind, type StickyColor } from '@/whiteboard/layout'
@@ -16,6 +16,12 @@ import {
   visible, zoomAt, type Point, type Rect, type View,
 } from '@/whiteboard/geometry'
 import { penPath } from '@/whiteboard/pen'
+import { boards, openQuestions, stepToShow, type BoardStep } from '@/whiteboard/agents'
+import { side } from '@/sideConversations'
+import { post } from '@/api'
+import { loadCanvas } from '@/canvases'
+import { toast } from '@/toast'
+import MemberAvatar from '@/components/MemberAvatar.vue'
 
 // The Whiteboard kind's body (ideas/whiteboard, slice 1; mockups/cowork/whiteboard.html): the board everyone draws on (its shared state, held
 // while this shows it), drawn as SVG over an endless dotted board. Tools down the left (along the bottom on a phone): select, move around, pen,
@@ -23,6 +29,9 @@ import { penPath } from '@/whiteboard/pen'
 // a trackpad's pinch or two fingers. Everyone else on the board shows as a cursor in their colour with their name (an agent's label a rounded
 // square); where this person looks and points is presence, never stored. Following someone, this view goes where theirs goes (PresenceStage
 // stops following on your own scroll, click or Esc). Undo and redo take back this person's own changes. Read only in an archived thread.
+// Agents (slice 2): what's selected is what the ask box quotes; an agent's latest step shows in a bar under the board with "Undo …'s change"
+// (and Redo), which anyone who sees the thread may click; the parts an agent's open questions in the thread are about are ringed in its colour
+// with a question mark until a person replies; a cite's chip in the thread brings this board to its part.
 const props = defineProps<{ canvas: CanvasData; tab: string; threadId: number }>()
 const presence = inject(CANVAS_PRESENCE, null)
 
@@ -131,6 +140,9 @@ watch(parts, ps => {
   if (editing.value && !ids.has(editing.value)) editing.value = null
 })
 function select(ids: string[], add = false) { selected.value = new Set(add ? [...selected.value, ...ids] : ids) }
+// what the ask box quotes (decision 12): this board's selection
+watch(selected, s => { boards.selection[props.canvas.id] = [...s] }, { immediate: true })
+onBeforeUnmount(() => { delete boards.selection[props.canvas.id] })
 
 // ---- gestures ----
 type Gesture =
@@ -412,10 +424,11 @@ function sayWhere() {
     board: { x: round(r.x), y: round(r.y), w: round(r.w), h: round(r.h) },
     pointer: pointer.value ? [round(pointer.value[0]), round(pointer.value[1])] : null,
     selected: [...selected.value].slice(0, 50),
+    ...(editing.value ? { editing: editing.value } : {}),
     ...(sectionHere.value ? { label: `in ${sectionHere.value}` } : {}),
   })
 }
-watch([view, () => size.w, () => size.h, selected, sectionHere], sayWhere, { deep: true })
+watch([view, () => size.w, () => size.h, selected, sectionHere, editing], sayWhere, { deep: true })
 const following = computed(() => followingIn(props.threadId))
 const followedBoard = computed(() => {
   if (following.value == null) return null
@@ -439,6 +452,54 @@ const cursors = computed(() => othersOn(props.threadId, props.tab, store.meId).f
   if (x < -40 || y < -40 || x > size.w + 40 || y > size.h + 40) return []
   return [{ id: m.id, x, y, name: m.kind === 'agent' ? m.handle : m.displayName.split(' ')[0], agent: m.kind === 'agent', color: avatarColor(m.id) }]
 }))
+
+// ---- agents: their latest step (Undo, Redo), their open questions (rings), a cite's chip (go to the part) ----
+const now = ref(Date.now())
+const clock = setInterval(() => { now.value = Date.now() }, 60_000)
+onBeforeUnmount(() => clearInterval(clock))
+const closedSteps = ref(new Set<string>())
+const step = computed<BoardStep | null>(() => stepToShow(props.canvas.whiteboard?.steps, now.value, closedSteps.value))
+const stepAgent = computed(() => step.value ? memberById(step.value.agentId) ?? null : null)
+const stepName = computed(() => stepAgent.value?.handle ?? 'the agent')
+const stepBusy = ref(false)
+async function undoStep(verb: 'undo' | 'redo') {
+  const s = step.value
+  if (!s || stepBusy.value) return
+  stepBusy.value = true
+  try { await post(`/canvases/${props.canvas.id}/whiteboard/steps/${encodeURIComponent(s.step)}/${verb}`); await loadCanvas(props.canvas.id, null, true) }
+  catch (e) { toast(e instanceof Error && e.message ? e.message : `Couldn't ${verb} ${stepName.value}'s change. Try again.`) }
+  finally { stepBusy.value = false }
+}
+const thread = computed(() => [store.feed.thread, side.feed?.thread].find(t => t?.rootId === props.threadId) ?? null)
+const questions = computed(() => {
+  const t = thread.value
+  if (!t) return []
+  const isAgent = (id: number) => memberById(id)?.kind === 'agent'
+  return openQuestions([t.root, ...t.replies], isAgent).flatMap(q => {
+    const p = byId.value.get(q.part)
+    return p ? [{ ...q, box: boundsOf(p, byId.value), top: p.kind === 'section' ? SECTION_LABEL : 0, color: avatarColor(q.agentId) }] : []
+  })
+})
+const flash = ref<string | null>(null)
+let flashTimer: ReturnType<typeof setTimeout> | undefined
+function focusPart(id: string) {
+  const p = byId.value.get(id)
+  if (!p) return false
+  const r = boundsOf(p, byId.value)
+  if (!r) return false
+  if (following.value != null) stopFollowing()
+  goToBoard({ x: r.x - 180, y: r.y - 140 - (p.kind === 'section' ? SECTION_LABEL : 0), w: r.w + 360, h: r.h + 280 })
+  if (selectable(p)) select([id])
+  flash.value = id
+  clearTimeout(flashTimer); flashTimer = setTimeout(() => { flash.value = null }, 1600)
+  return true
+}
+onBeforeUnmount(() => clearTimeout(flashTimer))
+// a chip asked for a part: once the board is open and has it
+watch([() => boards.focus, opened, parts], ([f]) => {
+  if (!f || f.canvasId !== props.canvas.id || !opened.value) return
+  if (focusPart(f.part) || parts.value.length) boards.focus = null
+}, { immediate: true })
 
 // ---- drawing ----
 const personColor = (id: number) => avatarColor(id)
@@ -508,6 +569,17 @@ const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind 
             <div xmlns="http://www.w3.org/1999/xhtml" class="wb-free-text">{{ p.text }}</div>
           </foreignObject>
         </template>
+        <!-- an agent's open questions: the parts they're about, ringed in its colour with a question mark until a person replies in the thread -->
+        <g v-for="q in questions" :key="`q-${q.part}`" class="pointer-events-none" data-testid="wb-question" :data-id="q.part" :data-agent="q.agentId">
+          <rect :x="q.box.x - 7" :y="q.box.y - 7 - q.top" :width="q.box.w + 14" :height="q.box.h + 14 + q.top" rx="10" fill="none" :stroke="q.color" stroke-width="2.5" vector-effect="non-scaling-stroke" />
+          <g :transform="`translate(${q.box.x + q.box.w + 7} ${q.box.y - 7 - q.top}) scale(${1 / Math.max(view.zoom, 0.4)})`">
+            <circle r="12" :fill="q.color" /><text y="5" text-anchor="middle" font-size="15" font-weight="700" fill="#fff" class="wb-q">?</text>
+          </g>
+        </g>
+        <rect v-if="flash && byId.get(flash)" :key="`f-${flash}`" class="wb-flash pointer-events-none" data-testid="wb-flash" :data-id="flash"
+          :x="boundsOf(byId.get(flash)!, byId).x - 12" :y="boundsOf(byId.get(flash)!, byId).y - 12 - (byId.get(flash)!.kind === 'section' ? SECTION_LABEL : 0)"
+          :width="boundsOf(byId.get(flash)!, byId).w + 24" :height="boundsOf(byId.get(flash)!, byId).h + 24 + (byId.get(flash)!.kind === 'section' ? SECTION_LABEL : 0)"
+          rx="12" fill="none" stroke="var(--accent)" stroke-width="4" vector-effect="non-scaling-stroke" />
         <path v-if="previewStroke" :d="previewStroke" :fill="personColor(me())" opacity=".92" />
         <rect v-if="preview && preview.kind !== 'arrow'" :x="preview.r.x" :y="preview.r.y" :width="preview.r.w" :height="preview.r.h" :rx="preview.kind === 'draw' ? 10 : 2"
           fill="color-mix(in srgb, var(--accent) 8%, transparent)" stroke="var(--accent)" stroke-width="1.2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" />
@@ -572,6 +644,22 @@ const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind 
       <button v-if="!isPhone" type="button" class="wb-zoom-btn px-1.5" data-testid="wb-fit" @click="fitAll">Fit</button>
     </div>
 
+    <!-- an agent's latest step: one change, taken back (and put back) by anyone who sees the thread -->
+    <div v-if="opened && step && editable && !error" data-board-chrome class="wb-step absolute bottom-3 left-1/2 z-[5] flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-full border border-border-strong bg-card-bg py-[5px] pr-1.5 pl-2.5 text-[12.5px] whitespace-nowrap shadow-(--menu-shadow)"
+      :class="isPhone && 'bottom-16'" data-testid="wb-step" :data-step="step.step" :data-undone="step.undoneAt ? '' : undefined" @pointerdown.stop>
+      <template v-if="step.undoneAt">
+        <Undo2 :size="14" class="shrink-0 text-muted" />
+        <span class="min-w-0 truncate">Undid <b class="font-semibold">{{ stepName }}'s</b> change. It's still in the board's history.</span>
+        <button type="button" class="wb-step-btn" :disabled="stepBusy" data-testid="wb-step-redo" @click="undoStep('redo')">Redo</button>
+      </template>
+      <template v-else>
+        <MemberAvatar :member="stepAgent" size="xs" class="shrink-0" />
+        <span class="min-w-0 truncate"><b class="font-semibold">{{ stepName }}</b> {{ step.summary }}</span>
+        <button type="button" class="wb-step-btn" :disabled="stepBusy" data-testid="wb-step-undo" @click="undoStep('undo')"><Undo2 :size="13" />{{ isPhone ? 'Undo' : `Undo ${stepName}'s change` }}</button>
+      </template>
+      <button type="button" class="wb-zoom-btn shrink-0" aria-label="Close" title="Close" data-testid="wb-step-close" @click="closedSteps = new Set([...closedSteps, step.step])"><X :size="13" /></button>
+    </div>
+
     <div v-if="opened && (!editable || error)" data-board-chrome class="absolute bottom-3 left-1/2 z-[5] flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-full border border-border-strong bg-card-bg px-3 py-[5px] text-[12.5px] whitespace-nowrap shadow-(--menu-shadow)" :class="isPhone && editable && 'bottom-16'" data-testid="wb-status">
       <span class="min-w-0 truncate" :class="error && 'text-error-text'">{{ error ?? (archived ? 'Read only: this thread is archived.' : 'Read only.') }}</span>
     </div>
@@ -601,5 +689,12 @@ const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind 
 .wb-swatch { width: 20px; height: 20px; margin: 0 2px; border-radius: 5px; border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); cursor: pointer; }
 .wb-swatch.on { box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 3.5px var(--accent); }
 .wb-cursor { transition: transform 140ms linear; }
+.wb-q { font-family: var(--font-sans-stack); }
+.wb-step-btn { height: 26px; display: inline-flex; align-items: center; gap: 5px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--card-bg); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; flex-shrink: 0; }
+.wb-step-btn:hover:not(:disabled) { background: var(--hover); }
+.wb-step-btn:disabled { opacity: .6; cursor: default; }
+.wb-flash { animation: wb-flash 1.6s ease-out forwards; }
+@keyframes wb-flash { 0%, 40% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wb-flash { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .wb-cursor { transition: none; } }
 </style>

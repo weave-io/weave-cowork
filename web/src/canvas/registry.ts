@@ -53,6 +53,9 @@ export interface CanvasView {
   byline?: string
   /** what it waits for, in place of the byline, with a ring ("forge-service offline") */
   offline?: string
+  /** the ask box's words, for a kind that says more than "Ask … to change this…": its placeholder, a line over it that says what the reply
+   *  quotes ("Quoting Retry flow as it is now · **3 selected:** 2 stickies and Retry in 1 h"), and the words under it */
+  ask?: { placeholder: string; line?: { lead: string; strong: string; rest: string } | null; under: string }
   /** more in the canvas's ⋯ menu, for this kind ("Show who wrote what") */
   menu?: { testid: string; label: string; run: () => unknown }[]
 }

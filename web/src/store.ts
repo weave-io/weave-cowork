@@ -11,7 +11,7 @@ import { artifactPostArrived, canvas } from './artifacts'
 import { connectPresence, followMeArrived, presenceArrived, presenceReconnected } from './presence'
 import { connectDocuments, documentUpdateArrived, documentsReconnected } from './documents'
 import { toast } from './toast'
-import { canvasArrived, loadCanvasKinds, loadCanvasServices, type CanvasUpdate } from './canvases'
+import { canvasArrived, loadCanvas, loadCanvasKinds, loadCanvasServices, type CanvasUpdate } from './canvases'
 import { workspaceTouched } from './workspace-canvases'
 import { clearOutgoing, settle, whenSent } from './sending'
 import { loadDrafts, loadSideFeed, side } from './sideState'
@@ -301,7 +301,10 @@ function startHub() {
     hub.on(evt, (p: any) => applyLive(evt, p))
   connectPresence((method, ...args) => hubInvoke(method, ...args))
   connectDocuments((method, ...args) => hubInvoke(method, ...args))
-  hub.on('canvas-update', (p: { canvasId: number; update: string }) => documentUpdateArrived(p))     // someone else's change to a shared document
+  hub.on('canvas-update', (p: { canvasId: number; update: string; step?: string | null }) => {
+    documentUpdateArrived(p)                                           // someone else's change to a shared document
+    if (p.step) void loadCanvas(p.canvasId, null, true)                // an agent's step on a whiteboard, or its undo: the board's bar and its parts' words
+  })
   hub.on('canvas-presence', (p: any) => presenceArrived(p))            // who is where in a thread's canvases (never stored)
   hub.on('follow-me', (p: { threadId: number; memberId: number; on: boolean }) => {
     const showing = canvas.host === p.threadId && canvas.threadId === p.threadId && canvas.tabs.length ? p.threadId : null
