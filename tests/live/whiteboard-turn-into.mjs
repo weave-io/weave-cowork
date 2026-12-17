@@ -51,6 +51,8 @@ async function typeIn(p, text, end = 'Escape') {
   await p.keyboard.type(text, { delay: 10 })
   await p.keyboard.press(end)
   await p.waitForSelector(`${board} [data-testid=wb-editor]`, { state: 'detached' })
+  // nothing stays selected, so the selection bar doesn't sit where the next part goes: a click on the empty board's corner
+  await tool(p, 'select'); await p.mouse.click(...await at(p, 30, 30))
 }
 /** Click the middle of a part, as drawn on the page. */
 async function clickPart(p, id, shift = false) {
