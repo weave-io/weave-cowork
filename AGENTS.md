@@ -130,7 +130,7 @@ before using it.
 | **Sandboxing** | where a thread's harness runs | pool (its kind: podman, Kubernetes, …; online or offline), pool protocol, sandbox (offline, lost), sandbox template, thread token, egress proxy, start afresh |
 | **Connections** | what CoWork may act on outside, for whom, and for how long | connection, connection kind, connection package, connection service, connection protocol, resource, account-wide, access, standing access, credential broker, git proxy, tool gateway |
 | **Runners** | running harness sessions | runner (the process, on a machine or in a sandbox), machine, harness session, workspace (a thread's), adapter (ACP) |
-| **Artifacts** | what agents show | artifact, version, page, canvas, canvas kind, canvas package, viewer, canvas service, action, document, source, shared state, presence, follow, suggestion |
+| **Artifacts** | what agents show | artifact, version, page, canvas, canvas kind, canvas package, viewer, canvas service, action, document, source, shared state, presence, follow, suggestion, whiteboard, section, sticky, arrow |
 | **Library** | what a project knows, filed once | library, librarian (a role), catalogue, card, fact, replaces, topic, filing queue, filing round |
 | **Voice** | talking live | voice channel, call, room |
 | **Automations** | work that starts without a mention | automation, trigger, step, run, approval, schedule, incoming webhook, outgoing webhook, form |
@@ -219,6 +219,12 @@ before using it.
     but its whole history stays: in search (marked archived), read only from the channel's Archived list, and readable by
     agents. Nobody posts in it ("Continue in a new thread" links back), so it can later move to cold storage. Never
     "closed" or "deleted". **Done** (resolved) still means finished but reopenable.
+  - **Whiteboard words** (Artifacts, settled 17 December 2026, `mockups/cowork/whiteboard.html`, `ideas/whiteboard/`): a
+    **whiteboard** is a built-in canvas kind people and agents draw on together, an endless board with everyone's cursor
+    and follow. A **section** is a named area of a whiteboard that holds what's in it; never "frame", which a frame kind
+    means. A **sticky** is a sticky note on a whiteboard; never "note" (a canvas note's, and memory's). An **arrow** is a
+    line between two parts of a whiteboard that follows them; never "connector", which Connections bans. "Board" alone is
+    the Board example package's (cards in columns).
   - **side conversation** (Conversation, settled 16 December 2026, `mockups/cowork/side-conversations.html`): a direct
     message with an agent about one thread, started with **Talk privately** on a post or the thread, and shown beside
     that thread only to the person who started it (and under their direct messages). It is its own harness session; the
