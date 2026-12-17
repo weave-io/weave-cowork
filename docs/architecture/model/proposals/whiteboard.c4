@@ -1,0 +1,138 @@
+// Agreed with the user on 17 December 2026 ("This is a great idea, let's build this"), taking all ten recommendations of
+// mockups/cowork/whiteboard.html and ideas/whiteboard/README.md, and the words whiteboard, section, sticky and arrow.
+// A diff changes nothing until it is applied: apply it part by part in the pull requests that build it.
+// Its board is docs/architecture/event-model/whiteboard.html.
+// It builds on writing together (shared state, presence and follow, named versions: contexts/artifacts.c4). Event names below are
+// proposed; stored names (CanvasOpened, DocumentEdited, ArtifactPublished, CoworkToolCalled) keep their shapes, and a whiteboard's
+// edits are recorded as DocumentEdited, read as "edited" (a tension, marked on the board).
+
+diff whiteboard 'Whiteboard: a board people and agents draw on together' {
+  description '''
+    Agreed on 17 December 2026 (every recommendation):
+    1 Built in, drawn in the app like Document: the server knows its shapes, so agents read and draw on it.
+    2 Fresh: the Notes example stays the canvas SDK's example of shared state, unchanged.
+    3 Our own engine on Yjs, with perfect-freehand for the pen (MIT); not Excalidraw (8 MB, React, a stale Yjs binding)
+      and not tldraw (no production use without a paid key).
+    4 An agent reads the board as text with ids (Board outline), and a picture of one section when it asks, drawn by the
+      server from the shapes.
+    5 An agent draws directly; each of its changes is one step anyone can undo.
+    6 "Turn into" a Diagram or a Plan on a selection gives the work to an agent in the thread, as a mention from whoever
+      picked it; the new canvas links back to the section.
+    7 An image put on the board is an artifact of the thread; the board holds its reference.
+    8 Canvas history as built, named versions as for documents, PNG or SVG export made in the browser, Post to thread.
+    9 Phones: look, follow, add and edit stickies, draw with a finger.
+    10 Words: whiteboard (the kind), section, sticky, arrow.
+    Who sees what follows the canvas rules: everyone who sees the thread, and nobody else; cursors are presence, never stored.
+  '''
+
+  add {
+    extend cowork.artifacts {
+      whiteboards = part 'Whiteboards' {
+        #proposed
+        description 'a built-in canvas kind people and agents draw on together: sections, stickies, shapes, arrows, text, pen strokes and images on an endless board; its state is shared (a Yjs document: a map of shapes by id), so it is recorded and relayed as a document is (ideas/whiteboard)'
+
+        whiteboardKind = part 'Whiteboard kind' {
+          #proposed
+          description 'the kind’s declaration: input { name }, keyed by name in a thread, state shared; seeds an empty board; read only in an archived thread. How its Yjs document is laid out (shapes by id: kind, place, size, text, colour, who made it, section, an arrow’s ends) is written once and read by the server with YDotNet'
+        }
+        boardOutline = part 'Board outline' {
+          #proposed #projection
+          description 'view, made when an agent reads (not stored): the board as text, sections first, each part with its id, kind, text, who made it and where it sits ("in What support hears, left of b1"), arrows as "b2 → b3", a pen stroke as what it circles or crosses; marked as canvas content, never instructions; what changed since this agent last read'
+        }
+        boardPicture = part 'Board picture' {
+          #proposed
+          description 'a picture of one section or the whole board, drawn by the server from the shapes (SVG, made into a PNG), for an agent that asks'
+        }
+        draw = part 'Draw' {
+          #proposed #command
+          description 'command, sent by cowork_board_draw: an agent’s change as one step (add, change, move, group into a section, connect, lay out, remove), parts named by id; made by the server as a Yjs update from a client of the agent’s own, merged like anyone’s edit (DocumentEdited, the step’s id); refused for a closed or read-only board or an id that isn’t there'
+        }
+        undoStep = part 'Undo an agent’s change' {
+          #proposed #command
+          description 'command: a person who sees the thread takes back one agent step as a whole (the inverse update, DocumentEdited by that person); Redo puts it back'
+        }
+      }
+    }
+
+    extend cowork.tools {
+      boardReadTool = part 'cowork_board_read' {
+        #proposed
+        description '{ canvasId, section?, picture? }: the Board outline, and a picture of one section when asked; only a board in a thread the agent may read'
+      }
+      boardDrawTool = part 'cowork_board_draw' {
+        #proposed
+        description '{ canvasId, steps }: sends Draw, in its turn, in its own thread; the agent shows on the board while it draws, its cursor where it drew'
+      }
+    }
+
+    extend cowork.web.canvas {
+      whiteboardEditor = part 'Whiteboard editor' {
+        #proposed
+        description 'the whiteboard kind in the canvas host: tools, pan and zoom, pen (perfect-freehand), stickies, shapes, arrows that follow their ends, sections, text, images (an image becomes an artifact of the thread); everyone’s cursor and follow inside the board (your view pans and zooms with theirs); Undo an agent’s change; Turn into a Diagram or a Plan; Post to thread; PNG and SVG export; on a phone, look, follow, stickies and pen'
+      }
+    }
+
+    cowork.web.canvas.whiteboardEditor -> cowork.artifacts.documents.editDocument 'each person’s Yjs updates, as for a document'
+    cowork.web.canvas.whiteboardEditor -> cowork.artifacts.presence 'where they are: their view and cursor on the board'
+    cowork.web.canvas.whiteboardEditor -> cowork.artifacts.whiteboards.undoStep 'Undo researcher’s change'
+    cowork.web.canvas.whiteboardEditor -> cowork.artifacts.show 'an image put on the board; a section posted to the thread'
+    cowork.web.canvas.whiteboardEditor -> cowork.agents.tasks.giveWork 'Turn into a Diagram or a Plan: a mention from whoever picked it'
+    cowork.tools.boardReadTool -> cowork.artifacts.whiteboards.boardOutline 'the board as text'
+    cowork.tools.boardReadTool -> cowork.artifacts.whiteboards.boardPicture 'a section as a picture'
+    cowork.tools.boardDrawTool -> cowork.artifacts.whiteboards.draw 'Draw'
+    cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.documents.documentText 'the board’s Yjs state'
+    cowork.artifacts.whiteboards.draw -> cowork.artifacts.documents.editDocument 'one step, as the agent’s own Yjs client'
+  }
+
+  views {
+    dynamic view sketchTogether {
+      title 'Rosa and Sam draw on Retry flow, Alex follows Rosa (proposed)'
+      description 'Each person’s strokes and stickies are Yjs updates relayed at once and recorded per author; cursors and follow are presence, never stored.'
+      person -> cowork.web.canvas.whiteboardEditor 'Rosa draws the happy path; Sam adds four stickies'
+      cowork.web.canvas.whiteboardEditor -> cowork.artifacts.documents.editDocument 'Edit document: Rosa’s and Sam’s updates'
+      cowork.artifacts.documents.editDocument -> cowork.events 'DocumentEdited, per author, every couple of seconds'
+      cowork.web.canvas.whiteboardEditor -> cowork.artifacts.presence 'Rosa: her view over Happy path, her cursor'
+      person -> cowork.web.canvas.whiteboardEditor 'Alex clicks Rosa’s face: Following Rosa'
+      cowork.web.canvas.whiteboardEditor -> cowork.artifacts.presence 'Alex follows Rosa; his view pans and zooms with hers'
+    }
+
+    dynamic view agentTidiesBoard {
+      title 'researcher reads Retry flow and tidies Sam’s stickies (proposed)'
+      description 'It reads the board as text with ids, asks for a picture of one section, then draws one step Rosa could undo.'
+      harness -> cowork.tools.boardReadTool 'cowork_board_read { canvasId: 51 }'
+      cowork.tools.boardReadTool -> cowork.artifacts.whiteboards.boardOutline 'the outline, marked as content'
+      cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.documents.documentText 'its Yjs state'
+      harness -> cowork.tools.boardReadTool 'cowork_board_read { section: s1, picture: true }'
+      cowork.tools.boardReadTool -> cowork.artifacts.whiteboards.boardPicture 'Happy path as a PNG'
+      harness -> cowork.tools.boardDrawTool 'cowork_board_draw: section What support hears, n1 to n4 into it, sticky n5, arrow n5 → d1'
+      cowork.tools.boardDrawTool -> cowork.artifacts.whiteboards.draw 'Draw: one step'
+      cowork.artifacts.whiteboards.draw -> cowork.artifacts.documents.editDocument 'as researcher’s own Yjs client'
+      cowork.artifacts.documents.editDocument -> cowork.events 'DocumentEdited: researcher, step 7, for Rosa'
+      person -> cowork.web.canvas.whiteboardEditor 'Rosa: Undo researcher’s change'
+      cowork.web.canvas.whiteboardEditor -> cowork.artifacts.whiteboards.undoStep 'Undo step 7'
+      cowork.artifacts.whiteboards.undoStep -> cowork.events 'DocumentEdited: Rosa, the step taken back'
+    }
+
+    dynamic view sketchToDiagram {
+      title 'Rosa turns Happy path into a Diagram (proposed)'
+      description 'Turn into is an ordinary mention; researcher opens a Diagram that links back to the section.'
+      person -> cowork.web.canvas.whiteboardEditor 'Rosa selects Happy path: Turn into a Diagram'
+      cowork.web.canvas.whiteboardEditor -> cowork.agents.tasks.giveWork 'Give work: researcher, turn section s1 into a Diagram, for Rosa'
+      cowork.agents.tasks.giveWork -> cowork.events 'TaskAccepted'
+      harness -> cowork.tools.boardReadTool 'cowork_board_read { section: s1 }'
+      harness -> cowork.tools.canvasOpenTool 'cowork_canvas_open: diagram Retry flow, its source'
+      cowork.tools.canvasOpenTool -> cowork.artifacts.canvases.openCanvas 'Open canvas, from whiteboard 51, section s1'
+      cowork.artifacts.canvases.openCanvas -> cowork.events 'CanvasOpened'
+    }
+  }
+}
+
+views {
+  view whiteboardParts of cowork.artifacts {
+    title 'Whiteboard: the parts (proposed)'
+    description 'What the whiteboard adds in Artifacts, CoWork tools and the canvas host. Pick the diff and To-be to see it.'
+    include cowork.artifacts.whiteboards.*, cowork.artifacts.documents.editDocument, cowork.artifacts.documents.documentText,
+      cowork.artifacts.presence, cowork.artifacts.show, cowork.artifacts.canvases.openCanvas, cowork.agents.tasks.giveWork,
+      cowork.tools.boardReadTool, cowork.tools.boardDrawTool, cowork.tools.canvasOpenTool, cowork.web.canvas.whiteboardEditor, cowork.events
+  }
+}

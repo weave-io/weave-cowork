@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whiteboard: a board people and agents draw on together</title>
+<style>
+  :root {
+    --bg: var(--fleet-bg, #f6f7f9); --surface: var(--fleet-surface, #fff); --text: var(--fleet-text, #1c2230);
+    --muted: var(--fleet-muted, #5d6678); --border: var(--fleet-border, #dde1e8); --accent: var(--fleet-accent, #3b5bdb);
+    --accent-surface: var(--fleet-accent-surface, #e8edfc); --radius: var(--fleet-radius, 8px);
+    --sans: var(--fleet-font-sans, system-ui, -apple-system, "Segoe UI", sans-serif); --mono: var(--fleet-font-mono, ui-monospace, Menlo, monospace);
+    --s-event: #ffb565; --s-command: #8ec5ff; --s-view: #a8e6a1; --s-auto: #d4b5f7; --s-ui: #ffffff; --s-ext: #f1e7c8; --s-hot: #ff9db5;
+    --s-ink: #1d1b16; --lane: rgba(60, 80, 140, .05); --lane-line: rgba(60, 80, 140, .18); --wire: #6b7590;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: var(--fleet-bg, #14171d); --surface: var(--fleet-surface, #1c2029); --text: var(--fleet-text, #e4e7ee);
+      --muted: var(--fleet-muted, #9aa3b5); --border: var(--fleet-border, #2c323e); --accent: var(--fleet-accent, #7c95f5);
+      --accent-surface: var(--fleet-accent-surface, #232b45);
+      --s-event: #e59a4c; --s-command: #6fa9e6; --s-view: #86c97e; --s-auto: #b796de; --s-ui: #e9ecf3; --s-ext: #d8cca4; --s-hot: #e27f99;
+      --lane: rgba(140, 160, 220, .05); --lane-line: rgba(140, 160, 220, .2); --wire: #8f9ab4;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); padding: 28px 16px 64px; }
+  main { max-width: 1120px; margin: 0 auto; display: grid; gap: 36px; }
+  h1, h2, h3 { text-wrap: balance; line-height: 1.25; margin: 0; }
+  h1 { font-size: 28px; } h2 { font-size: 20px; } h3 { font-size: 15px; }
+  p { margin: 0; max-width: 72ch; }
+  .lede { color: var(--muted); font-size: 16px; }
+  section { display: grid; gap: 14px; }
+  .eyebrow { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  code { font-family: var(--mono); font-size: .88em; background: var(--accent-surface); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 14px; height: 14px; border-radius: 2px; display: inline-block; border: 1px solid rgba(0,0,0,.15); }
+  .board-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  svg { display: block; }
+  .st { color: var(--s-ink); font: 12px/1.3 var(--sans); padding: 7px 9px; height: 100%; overflow: hidden; }
+  .st b { display: block; font-size: 12.5px; margin-bottom: 2px; }
+  .st span { opacity: .82; }
+  .lane-label { font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; fill: var(--muted); }
+  .slice-label { font: 600 11px var(--sans); fill: var(--muted); }
+
+  .rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+  .card p { font-size: 14px; }
+  .chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+  .chip { color: var(--s-ink); padding: 3px 8px; border-radius: 2px; font-weight: 600; }
+  .chain .to { color: var(--muted); }
+  .c-ui { background: var(--s-ui); border: 1px solid #9aa3b5; } .c-cmd { background: var(--s-command); } .c-ev { background: var(--s-event); }
+  .c-view { background: var(--s-view); } .c-auto { background: var(--s-auto); } .c-ext { background: var(--s-ext); }
+  .answer { background: var(--accent-surface); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 8px; }
+  ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 76ch; }
+  li { font-size: 14.5px; }
+</style>
+</head>
+<body>
+<main>
+
+<header style="display:grid;gap:10px">
+  <span class="eyebrow">Event model · agreed 17 December 2026 (every recommendation) · not built</span>
+  <h1>Whiteboard: a board people and agents draw on together</h1>
+  <p class="lede">Rosa opens the whiteboard Retry flow in her thread and draws the happy path while Sam adds stickies; Alex follows Rosa; Rosa mentions researcher, which reads the board as text and a picture of one section, then tidies Sam’s stickies in one step Rosa could undo; Rosa turns the Happy path section into a Diagram; she names a version and posts the section to the thread. Time runs left to right. The planned change is <code>whiteboard</code> in <code>docs/architecture/model/proposals/whiteboard.c4</code> (flows <code>sketchTogether</code>, <code>agentTidiesBoard</code>, <code>sketchToDiagram</code>; parts in <code>whiteboardParts</code>); the idea is <code>ideas/whiteboard/</code> and the prototype <code>mockups/cowork/whiteboard.html</code>.</p>
+</header>
+
+<section>
+  <div class="legend">
+    <span><i style="background:var(--s-ui)"></i>screen</span>
+    <span><i style="background:var(--s-auto)"></i>automation</span>
+    <span><i style="background:var(--s-ext)"></i>outside system</span>
+    <span><i style="background:var(--s-command)"></i>command</span>
+    <span><i style="background:var(--s-view)"></i>view</span>
+    <span><i style="background:var(--s-event)"></i>event</span>
+    <span><i style="background:var(--s-hot)"></i>tension</span>
+  </div>
+  <div class="board-wrap"><svg id="board" role="img" aria-label="Event model: a whiteboard people and agents draw on together"></svg></div>
+  <p style="color:var(--muted);font-size:13.5px">Scroll sideways to follow it. Dashed boxes are the other answers, and dashed arrows feed a screen or go to an outside system.</p>
+</section>
+
+<section>
+  <span class="eyebrow">What it adds</span>
+  <h2>A canvas kind on shared state, two tools for agents, and one undo</h2>
+  <ul>
+    <li><b>The whiteboard kind is built in</b> (decision 1), drawn in the app like Document, its state shared: a Yjs document holding the board’s shapes by id (kind, place, size, text, colour, who made it, its section, an arrow’s ends). People’s strokes, stickies and moves are <b>Edit document</b> as for a document: relayed at once to everyone who sees the thread and recorded per author as <code>DocumentEdited</code> every couple of seconds. Nothing new is stored for it.</li>
+    <li><b>Cursors and follow are presence</b>, never stored: where each person’s view is on the board and where their cursor is. Following someone pans and zooms your view with theirs until you move.</li>
+    <li><b>An agent reads the board as text</b> (decision 4): <code>cowork_board_read</code> gives the <i>Board outline</i>, made from the Shared documents view when it reads, every part with an id and where it sits, marked as canvas content, with what changed since it last read (<i>What each agent last read</i>, from <code>CoworkToolCalled</code>, as for <code>cowork_canvas_read</code>). With <code>section</code> and <code>picture</code> it also gets a picture of that section, drawn by the server from the shapes.</li>
+    <li><b>An agent draws directly</b> (decision 5): <code>cowork_board_draw</code> sends <b>Draw</b>, one step of changes named by id. The server makes it a Yjs update from the agent’s own client, as <code>DocumentAgents</code> does when an agent writes a document directly, and records it as <code>DocumentEdited</code> with the step’s id. <b>Undo an agent’s change</b> takes the whole step back, as an edit by the person who undid it.</li>
+    <li><b>Turn into a Diagram or a Plan</b> (decision 6) is <b>Give work</b>, a mention from whoever picked it, naming the board and the section. The agent opens the Diagram with <code>cowork_canvas_open</code> as any agent does, and the new canvas says where it came from.</li>
+    <li><b>Versions and posting</b> (decision 8): <b>Name version</b> as for documents; <b>Show</b> puts a section’s picture (and any image put on the board, decision 7) in the thread as an artifact, so it has the thread’s rule.</li>
+  </ul>
+  <h3>Tensions</h3>
+  <ul>
+    <li><b>A whiteboard’s edits are stored as <code>DocumentEdited</code></b>, a document’s word for any shared state’s edit (the Notes package’s too). Stored names stay; it’s read as “edited”. Whether a whiteboard’s named version reuses <code>DocumentVersionNamed</code> or gets its own event is the build’s choice.</li>
+    <li><b>Draw is decided in Artifacts, not in the page.</b> The page knows the shapes too; the server must lay the Yjs document out the same way, written once and tested from both sides, as <code>DocumentText</code> is for documents.</li>
+  </ul>
+  <h3>Notes</h3>
+  <ul>
+    <li><b>Inline is an optimisation.</b> Edits are relayed before they’re recorded, as for documents, so a stroke is on everyone’s screen at once. Draw is recorded at once, since no browser holds an agent’s change.</li>
+    <li><b>Who sees what.</b> Everyone who sees the thread sees its whiteboards, and nobody else, admins included; in a side conversation or a direct message, only those in it. An agent reads a board only in a thread it may read. An archived thread’s boards are read only.</li>
+  </ul>
+</section>
+
+</main>
+
+<script>
+(() => {
+  const W = 176, H = 86;
+  const lanes = [
+    { label: 'Screens, automations, outside', y: 34, h: 142 },
+    { label: 'Commands and views', y: 176, h: 136 },
+    { label: 'Artifacts', y: 312, h: 200 },
+    { label: 'Agents', y: 512, h: 124 },
+    { label: 'Conversation', y: 636, h: 124 },
+  ];
+  const LX = 150;
+  const col = i => LX + i * 204;
+  const row = { top: 62, mid: 202, c1: 332, c2: 420, ag: 530, cv: 654 };
+  const S = [
+    ['u0', 'ui', 0, row.top, 'Rosa · her thread', 'opens a whiteboard, Retry flow'],
+    ['c0', 'command', 0, row.mid, 'Open canvas', 'whiteboard { name: Retry flow }'],
+    ['e0', 'event', 0, row.c1, 'CanvasOpened', 'canvas-51 · whiteboard'],
+    ['u1', 'ui', 1, row.top, 'Rosa, Sam · Retry flow', 'boxes, arrows, a pen circle; four stickies'],
+    ['c1', 'command', 1, row.mid, 'Edit document', 'each person’s Yjs updates'],
+    ['e1', 'event', 1, row.c1, 'DocumentEdited ×2', 'canvas-51 · Rosa, Sam, batched'],
+    ['v2', 'view', 2, row.mid, 'Presence', 'Rosa’s view and cursor; never stored'],
+    ['u2', 'ui', 2, row.top, 'Alex · Retry flow', 'Following Rosa: his view moves with hers'],
+
+    ['u3', 'ui', 3, row.top, 'Rosa · the thread', '@researcher group Sam’s stickies'],
+    ['c3', 'command', 3, row.mid, 'Give work', 'researcher, for Rosa'],
+    ['e3', 'event', 3, row.ag, 'TaskAccepted', 'task-212-researcher'],
+
+    ['x4', 'ext', 4, row.top, 'researcher · its harness', 'cowork_board_read, then section s1 as a picture'],
+    ['v4', 'view', 4, row.mid, 'Board outline', 'made from Shared documents when it reads; ids, marked as content'],
+    ['e4', 'event', 4, row.ag, 'CoworkToolCalled', 'cowork_board_read · what it last read'],
+
+    ['x5', 'ext', 5, row.top, 'researcher · its harness', 'cowork_board_draw: a section, 4 moved, n5, arrow n5 → d1'],
+    ['c5', 'command', 5, row.mid, 'Draw', 'one step, as researcher’s own Yjs client'],
+    ['e5', 'event', 5, row.c1, 'DocumentEdited', 'canvas-51 · researcher, step 7'],
+    ['e5b', 'event', 5, row.c2 + 4, 'Refused', 'no such id, or the board is read only', W, 64, true],
+    ['h5', 'hot', 6, row.c1, 'A whiteboard’s edits are stored as DocumentEdited, a document’s word', '', W, 80],
+
+    ['u6', 'ui', 7, row.top, 'Rosa · Retry flow', 'Undo researcher’s change (or keep it)'],
+    ['c6', 'command', 7, row.mid, 'Undo an agent’s change', 'step 7, as a whole'],
+    ['e6', 'event', 7, row.c1, 'DocumentEdited', 'canvas-51 · Rosa, step 7 taken back'],
+
+    ['u7', 'ui', 8, row.top, 'Rosa · Happy path selected', 'Turn into a Diagram'],
+    ['c7', 'command', 8, row.mid, 'Give work', 'researcher: section s1 of board 51, for Rosa'],
+    ['e7', 'event', 8, row.ag, 'TaskAccepted', 'task-212-researcher'],
+    ['x8', 'ext', 9, row.top, 'researcher · its harness', 'cowork_canvas_open: diagram Retry flow'],
+    ['c8', 'command', 9, row.mid, 'Open canvas', 'diagram, from board 51, s1'],
+    ['e8', 'event', 9, row.c1, 'CanvasOpened', 'canvas-52 · diagram'],
+
+    ['u9', 'ui', 10, row.top, 'Rosa · Retry flow', 'Name this version; Post to thread'],
+    ['c9', 'command', 10, row.mid, 'Name version', 'Agreed with support'],
+    ['e9', 'event', 10, row.c1, 'Version named', 'canvas-51 · Rosa (name proposed)'],
+    ['c10', 'command', 11, row.mid, 'Show', 'Happy path as a picture'],
+    ['e10', 'event', 11, row.c1, 'ArtifactPublished', 'the picture, in thread 212'],
+    ['e10m', 'event', 11, row.cv, 'MessagePosted', 'thread-212 · Rosa, with the picture'],
+    ['v11', 'view', 12, row.mid, 'Thread 212', 'posts and canvases'],
+    ['u11', 'ui', 12, row.top, 'Sam · the thread', 'sees the picture; opens the version'],
+  ];
+  const A = [
+    ['u0', 'c0'], ['c0', 'e0'], ['u1', 'c1'], ['c1', 'e1'], ['u1', 'v2', true], ['v2', 'u2', true],
+    ['u3', 'c3'], ['c3', 'e3'],
+    ['x4', 'v4'], ['e1', 'v4'], ['x4', 'e4', true],
+    ['x5', 'c5'], ['c5', 'e5'], ['c5', 'e5b', true],
+    ['u6', 'c6'], ['c6', 'e6'],
+    ['u7', 'c7'], ['c7', 'e7'], ['x8', 'c8'], ['c8', 'e8'],
+    ['u9', 'c9'], ['c9', 'e9'], ['u9', 'c10'], ['c10', 'e10'], ['c10', 'e10m'], ['e10m', 'v11'], ['v11', 'u11', true],
+  ];
+  const fill = { ui: 'var(--s-ui)', command: 'var(--s-command)', event: 'var(--s-event)', view: 'var(--s-view)', auto: 'var(--s-auto)', ext: 'var(--s-ext)', hot: 'var(--s-hot)' };
+  const width = col(13) - 10, height = 780;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.getElementById('board');
+  svg.setAttribute('width', width); svg.setAttribute('height', height); svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  const el = (n, attrs, parent = svg) => { const e = document.createElementNS(ns, n); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+  const defs = el('defs', {});
+  const m = el('marker', { id: 'arr', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+  el('path', { d: 'M0,0 L10,5 L0,10 z', fill: 'var(--wire)' }, m);
+
+  lanes.forEach((l, i) => {
+    el('rect', { x: 0, y: l.y, width, height: l.h, fill: i % 2 ? 'transparent' : 'var(--lane)' });
+    el('line', { x1: 0, x2: width, y1: l.y, y2: l.y, stroke: 'var(--lane-line)' });
+    const t = el('text', { x: 14, y: l.y + 20, class: 'lane-label' }); t.textContent = l.label;
+  });
+  const slices = [[0, 2, 'Rosa and Sam draw, Alex follows'], [3, 3, 'researcher gets the work'], [4, 4, 'It reads the board'], [5, 6, 'It draws one step'], [7, 7, 'Rosa can undo it'], [8, 9, 'Turn into a Diagram'], [10, 12, 'Name it, post it']];
+  slices.forEach(([a, b, label], i) => {
+    const x = col(a) - 12;
+    const t = el('text', { x: x + 2, y: 22, class: 'slice-label' }); t.textContent = `${i + 1} · ${label}`;
+    if (i > 0) el('line', { x1: x, x2: x, y1: 8, y2: height - 6, stroke: 'var(--lane-line)', 'stroke-dasharray': '4 4' });
+  });
+
+  const box = {};
+  for (const [id, kind, c, y, title, detail, w = W, h = H, alt] of S) box[id] = { x: col(c), y, w, h, kind, title, detail, alt };
+
+  const edge = (b, tx, ty) => {     // where the line from b's centre towards (tx, ty) leaves b
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2, dx = tx - cx, dy = ty - cy;
+    const s = Math.min(Math.abs((b.w / 2) / (dx || 1e-9)), Math.abs((b.h / 2) / (dy || 1e-9)));
+    return [cx + dx * s, cy + dy * s];
+  };
+  for (const [f, t, faint] of A) {
+    const a = box[f], b = box[t];
+    const [x1, y1] = edge(a, b.x + b.w / 2, b.y + b.h / 2);
+    const [x2, y2] = edge(b, a.x + a.w / 2, a.y + a.h / 2);
+    el('line', { x1, y1, x2, y2, stroke: 'var(--wire)', 'stroke-width': 1.4, 'marker-end': 'url(#arr)', 'stroke-dasharray': faint ? '5 4' : '', opacity: faint ? .7 : 1 });
+  }
+  for (const id in box) {
+    const b = box[id];
+    const g = el('g', b.kind === 'hot' ? { transform: `rotate(-1.5 ${b.x + b.w / 2} ${b.y + b.h / 2})` } : {});
+    el('rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: b.kind === 'ui' ? 6 : 2, fill: fill[b.kind], stroke: b.kind === 'ui' ? '#9aa3b5' : (b.alt ? '#1d1b16' : 'rgba(0,0,0,.12)'), 'stroke-dasharray': b.alt ? '4 3' : '', opacity: b.alt ? .85 : 1 }, g);
+    const fo = el('foreignObject', { x: b.x, y: b.y, width: b.w, height: b.h }, g);
+    const d = document.createElement('div'); d.className = 'st';
+    if (b.kind === 'hot') d.textContent = b.title;
+    else { const t = document.createElement('b'); t.textContent = (b.kind === 'auto' ? '⚙ ' : '') + b.title; d.appendChild(t); if (b.detail) { const s = document.createElement('span'); s.textContent = b.detail; d.appendChild(s); } }
+    fo.appendChild(d);
+  }
+})();
+</script>
+</body>
+</html>
