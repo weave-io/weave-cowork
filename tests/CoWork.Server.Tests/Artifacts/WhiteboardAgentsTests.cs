@@ -255,7 +255,7 @@ public class WhiteboardAgentsTests
         var view = await w.Sam.Http.GetFromJsonAsync<JsonElement>($"/api/canvases/{w.Board}");
 
         var step = view.GetProperty("whiteboard").GetProperty("steps")[0];
-        Assert.Equal((w.Researcher, "made a section \"What support hears\", moved 3 stickies"), (step.GetProperty("agentId").GetInt64(), step.GetProperty("summary").GetString()));
+        Assert.Equal((w.Researcher, "made a section \"What support hears\", moved 4 stickies"), (step.GetProperty("agentId").GetInt64(), step.GetProperty("summary").GetString()));
     }
 
     // ---- asking about a selection ----
