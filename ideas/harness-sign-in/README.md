@@ -81,6 +81,21 @@ Tried on 14 December 2026: `@agentclientprotocol/claude-agent-acp` 0.117.1 runs 
 `ANTHROPIC_AUTH_TOKEN` it offers no sign-in methods and makes one streaming `POST {base}/v1/messages?beta=true` per turn with the
 token as a bearer, its usage in `message_start` and `message_delta`. It needs Claude Code's native binary (about 287 MB).
 
+On 17 December 2026 the user asked for their own Copilot plan in team agents now, ahead of the GitHub App, and chose from
+[copilot-on-this-machine.html](../../mockups/cowork/copilot-on-this-machine.html) (1A 2A):
+
+- **"Your Copilot plan, on this machine"** comes back to both add screens (Server settings → Models and New agent → Models) as a
+  fifth kind, under the stored kind `github-copilot`. It needs no key: the server reads the GitHub Copilot sign-in OpenCode keeps on
+  its own machine (`~/.local/share/opencode/auth.json` or `COWORK_COPILOT_AUTH`), as `CopilotKind` already does, and the sign-in never
+  reaches a sandbox. Before adding, it says whose plan it is (the GitHub login and plan, when GitHub says) and that every team agent on
+  it spends that plan; when the machine isn't signed in, it says to run `opencode auth login` there as the user CoWork runs as.
+- **1A:** it's always offered to admins, however many people the server has, saying whose plan it is.
+- **2A:** when others can give its agents work, it keeps working; Server settings → People (with the invite link) and Models say
+  whose plan the team agents use. In the list it's checked like any provider (it gains Check again) and carries a "<login>'s own
+  plan" pill instead of "Only while you're the only person here".
+- OpenAI's chat API only, so OpenCode team agents can use it and Claude Code ones can't, as before. The GitHub App route stays decided
+  and comes later; this kind then goes, or stays for one-person servers.
+
 ## Where it came from
 
 - The user, 4 December 2026: "make it easy … to set up an agent pool … credentials … API key … subscription …
@@ -92,3 +107,4 @@ token as a bearer, its usage in `message_start` and `message_delta`. It needs Cl
 
 - 2026-12-04 · shaping · researched; proposal and decisions written.
 - 2026-12-14 · agreed · own plans as your own sign-in, Copilot as a GitHub App; slice 1 (model providers and Claude Code) prototyped and its five options chosen.
+- 2026-12-17 · agreed · your own Copilot plan on the server's machine offered again for team agents, saying whose plan it is (1A 2A).
