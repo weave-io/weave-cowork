@@ -75,8 +75,8 @@ const isPick = (p: Pick) => JSON.stringify(p) === JSON.stringify(pick.value)
           <FileText :size="16" class="text-muted" /><span><b>New document</b><small>Markdown, or code</small></span></button>
         <div v-if="pick.kind === 'new'" class="ml-9 grid gap-2">
           <div class="flex gap-1.5" role="radiogroup" aria-label="What it is">
-            <Button size="toolbar" :variant="format === 'rich' ? 'default' : 'outline'" role="radio" :aria-checked="format === 'rich'" data-testid="open-document-rich" @click="format = 'rich'">Rich text (Markdown)</Button>
-            <Button size="toolbar" :variant="format === 'code' ? 'default' : 'outline'" role="radio" :aria-checked="format === 'code'" data-testid="open-document-code" @click="format = 'code'">Code</Button>
+            <Button size="sm" class="h-7 text-[12.5px]" :variant="format === 'rich' ? 'default' : 'outline'" role="radio" :aria-checked="format === 'rich'" data-testid="open-document-rich" @click="format = 'rich'">Rich text (Markdown)</Button>
+            <Button size="sm" class="h-7 text-[12.5px]" :variant="format === 'code' ? 'default' : 'outline'" role="radio" :aria-checked="format === 'code'" data-testid="open-document-code" @click="format = 'code'">Code</Button>
           </div>
           <input v-if="format === 'rich'" v-model="title" class="field" placeholder="Split payments spec" aria-label="Its title" data-testid="open-document-title" @keydown.enter="open" />
           <input v-else v-model="fileName" class="field font-mono" placeholder="split.ts" aria-label="Its file name (the language comes from it)" data-testid="open-document-file" @keydown.enter="open" />
