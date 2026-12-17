@@ -227,7 +227,7 @@ public sealed class Mcp
                 case WhiteboardTools.DrawTool: r = await _boards.Draw(who, args); break;
                 case CanvasTools.OpenTool: r = await _canvas.Open(who, args); break;
                 // a whiteboard read through the generic tool gives the board lines, as cowork_board_read does: agents that reach for it still see the board
-                case CanvasTools.ReadTool when IsWhiteboard(args): await _views.CatchUpAsync(); r = _boards.Read(who, args); break;
+                case CanvasTools.ReadTool when IsWhiteboard(args): { await _views.CatchUpAsync(); var (t, e, d, image) = _boards.Read(who, args); r = (t, e, d); png = image; break; }
                 case CanvasTools.ReadTool: await _views.CatchUpAsync(); r = await _canvas.Read(who, args); break;
                 case CanvasTools.WriteTool: r = _canvas.Write(who, args); break;
                 case CanvasTools.ActTool: { var (t, e, d, image) = await _canvas.Act(who, args); r = (t, e, d); png = image; break; }
