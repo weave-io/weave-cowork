@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import * as Y from 'yjs'
-import { MousePointer2, Hand, PenLine, Square, MoveUpRight, Type, Frame, Trash2, Pencil, Undo2, X } from 'lucide-vue-next'
+import { MousePointer2, Hand, PenLine, Square, MoveUpRight, Type, Frame, Trash2, Pencil, Undo2, X, Image as ImageIcon, Send, Download } from 'lucide-vue-next'
 import { holdDocument, releaseDocument, REMOTE, type SharedDocument } from '@/documents'
 import type { CanvasData } from '@/canvases'
 import { memberById, store } from '@/store'
@@ -17,8 +17,12 @@ import {
 } from '@/whiteboard/geometry'
 import { penPath } from '@/whiteboard/pen'
 import { boards, openQuestions, partLabel, stepToShow, type BoardStep } from '@/whiteboard/agents'
+import { fileName, pictureName, pictureParts } from '@/whiteboard/picture'
+import { download, imageUrl, pictureOf, placedSize, png } from '@/whiteboard/export'
 import { side } from '@/sideConversations'
-import { post } from '@/api'
+import { post, upload } from '@/api'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Button } from '@/components/ui/button'
 import { loadCanvas } from '@/canvases'
 import { toast } from '@/toast'
 import MemberAvatar from '@/components/MemberAvatar.vue'
@@ -32,7 +36,10 @@ import MemberAvatar from '@/components/MemberAvatar.vue'
 // Agents (slice 2): what's selected is what the ask box quotes; an agent's latest step shows in a bar under the board with "Undo …'s change"
 // (and Redo), which anyone who sees the thread may click; the parts an agent's open questions in the thread are about are ringed in its colour
 // with a question mark until a person replies; a cite's chip in the thread brings this board to its part.
-const props = defineProps<{ canvas: CanvasData; tab: string; threadId: number }>()
+// Pictures and versions (slice 3): an image dropped, pasted or picked with the image tool becomes an artifact of the thread, and the board holds
+// its reference; what's selected can be posted to the thread as a picture or exported as PNG or SVG (the whole board from the canvas's menu,
+// which also names a version); an earlier version (`earlier`: named, or one its edits were grouped into) shows read only, from its state then.
+const props = defineProps<{ canvas: CanvasData; tab: string; threadId: number; earlier?: { words: string; named: number | null; state: string | null } | null }>()
 const presence = inject(CANVAS_PRESENCE, null)
 
 /** This browser's own changes: what undo takes back. */
@@ -63,14 +70,28 @@ function hold(id: number | null) {
   d.doc.on('beforeTransaction', before); d.doc.on('afterTransaction', after)
   offs.push(() => { d.doc.off('beforeTransaction', before); d.doc.off('afterTransaction', after) })
 }
-watch(() => props.canvas.id, hold, { immediate: true })
+// an earlier version is shown from its state then, held by nobody; the board as it is now is held while it shows
+watch(() => props.earlier ? null : props.canvas.id, hold, { immediate: true })
 onBeforeUnmount(() => hold(null))
+const earlierDoc = shallowRef<Y.Doc | null>(null)
+watch(() => props.earlier?.state ?? null, state => {
+  earlierDoc.value?.destroy()
+  if (!state) { earlierDoc.value = null; return }
+  const d = new Y.Doc()
+  Y.applyUpdate(d, Uint8Array.from(atob(state), ch => ch.charCodeAt(0)))
+  earlierDoc.value = d
+}, { immediate: true })
+onBeforeUnmount(() => earlierDoc.value?.destroy())
 
-const opened = computed(() => { void tick.value; return !!shared.value?.opened })
-const error = computed(() => { void tick.value; return shared.value?.error ?? null })
-const parts = computed<Part[]>(() => { void tick.value; return shared.value?.opened ? readBoard(shared.value.doc) : [] })
+const opened = computed(() => { void tick.value; return props.earlier ? !!earlierDoc.value : !!shared.value?.opened })
+const error = computed(() => { void tick.value; return props.earlier ? null : shared.value?.error ?? null })
+const parts = computed<Part[]>(() => {
+  void tick.value
+  if (props.earlier) return earlierDoc.value ? readBoard(earlierDoc.value) : []
+  return shared.value?.opened ? readBoard(shared.value.doc) : []
+})
 const byId = computed(() => new Map(parts.value.map(p => [p.id, p])))
-const editable = computed(() => props.canvas.can.write && props.canvas.status === 'open')
+const editable = computed(() => !props.earlier && props.canvas.can.write && props.canvas.status === 'open')
 const archived = computed(() => !!props.canvas.archived)
 const doc = () => shared.value!.doc
 const me = () => store.meId ?? 0
@@ -115,15 +136,18 @@ const sx = (x: number) => (x - view.value.x) * view.value.zoom
 const sy = (y: number) => (y - view.value.y) * view.value.zoom
 
 // ---- tools ----
-type Tool = 'select' | 'hand' | 'pen' | 'sticky' | 'shape' | 'arrow' | 'text' | 'section'
+type Tool = 'select' | 'hand' | 'pen' | 'sticky' | 'shape' | 'arrow' | 'text' | 'section' | 'image'
 const tool = ref<Tool>('select')
 const TOOLS: { id: Tool; label: string; key: string; wide?: boolean }[] = [
   { id: 'select', label: 'Select', key: 'V' }, { id: 'hand', label: 'Move around', key: 'H', wide: true },
   { id: 'pen', label: 'Pen', key: 'P' }, { id: 'sticky', label: 'Sticky', key: 'S' },
   { id: 'shape', label: 'Shape', key: 'R', wide: true }, { id: 'arrow', label: 'Arrow', key: 'A', wide: true },
   { id: 'text', label: 'Text', key: 'T' }, { id: 'section', label: 'Section', key: 'F', wide: true },
+  // not a mode: it picks image files, put in the middle of the view
+  { id: 'image', label: 'Image', key: 'I', wide: true },
 ]
-const toolIcons = { select: MousePointer2, hand: Hand, pen: PenLine, shape: Square, arrow: MoveUpRight, text: Type, section: Frame } as const
+const toolIcons = { select: MousePointer2, hand: Hand, pen: PenLine, shape: Square, arrow: MoveUpRight, text: Type, section: Frame, image: ImageIcon } as const
+function pickTool(t: Tool) { if (t === 'image') imageInput.value?.click(); else tool.value = t }
 const shownTools = computed(() => TOOLS.filter(t => !(isPhone.value && t.wide)))
 const stickyColor = ref<StickyColor>('yellow')
 watch(isPhone, p => { if (p && TOOLS.find(t => t.id === tool.value)?.wide) tool.value = 'select' })
@@ -397,7 +421,7 @@ function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') { if (gesture.value) gesture.value = null; else if (tool.value !== 'select') tool.value = 'select'; else select([]); return }
   if (mod || e.altKey) return
   const picked = shownTools.value.find(x => x.key.toLowerCase() === e.key.toLowerCase())
-  if (picked && (editable.value || picked.id === 'select' || picked.id === 'hand')) tool.value = picked.id
+  if (picked && (editable.value || picked.id === 'select' || picked.id === 'hand')) pickTool(picked.id)
 }
 onMounted(() => { window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey) })
 onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey) })
@@ -505,6 +529,112 @@ watch([() => boards.focus, opened, parts], ([f]) => {
   if (focusPart(f.part) || parts.value.length) boards.focus = null
 }, { immediate: true })
 
+// ---- images: dropped, pasted or picked, each an artifact of the thread the board holds a reference to ----
+const imageInput = ref<HTMLInputElement | null>(null)
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
+const MAX_IMAGE = 10 * 1024 * 1024
+const putting = ref(0)
+/** where a new image goes: the pointer when it's on the board, else the middle of the view */
+const dropPoint = (): Point => pointer.value ?? centre(visible(view.value, size.w, size.h))
+async function putImages(files: File[], at: Point) {
+  const images = files.filter(f => IMAGE_TYPES.includes(f.type))
+  if (!images.length) { if (files.length) toast('A board takes PNG, JPEG, GIF or WebP images.'); return }
+  if (!editable.value) return
+  let [x, y] = at
+  const added: string[] = []
+  for (const file of images) {
+    if (file.size > MAX_IMAGE) { toast(`${file.name || 'That image'} is over 10 MB.`); continue }
+    putting.value++
+    try {
+      const [{ w, h }, shown] = await Promise.all([placedSize(file), upload<{ artifactId: number; version: number; entry: string }>(`/canvases/${props.canvas.id}/whiteboard/images`, file, file.name || 'image.png')])
+      if (!editable.value || !shared.value?.opened) continue
+      const id = add('image', { x: x - w / 2, y: y - h / 2, w, h, text: shown.entry, artifact: shown.artifactId, version: shown.version })
+      change(settle(withPart(id), [id]))
+      added.push(id)
+      x += 32; y += 32
+    } catch (e) { toast(e instanceof Error && e.message ? e.message : 'Couldn\'t put that image on the board. Try again.') }
+    finally { putting.value-- }
+  }
+  if (added.length) { tool.value = 'select'; select(added) }
+}
+function onPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const files = [...(input.files ?? [])]
+  input.value = ''
+  void putImages(files, centre(visible(view.value, size.w, size.h)))
+}
+function onPaste(e: ClipboardEvent) {
+  if (!root.value?.isConnected || !editable.value) return
+  const t = e.target as HTMLElement | null
+  if (t && (t.closest('input, textarea, select, [contenteditable="true"]') || t !== document.body && !root.value.contains(t))) return
+  const files = [...(e.clipboardData?.items ?? [])].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter((f): f is File => !!f)
+  if (!files.some(f => IMAGE_TYPES.includes(f.type))) return
+  e.preventDefault()
+  void putImages(files, dropPoint())
+}
+onMounted(() => window.addEventListener('paste', onPaste))
+onBeforeUnmount(() => window.removeEventListener('paste', onPaste))
+const dragging = ref(false)
+function onDragOver(e: DragEvent) { if (editable.value && e.dataTransfer?.types.includes('Files')) { e.preventDefault(); dragging.value = true } }
+function onDrop(e: DragEvent) {
+  dragging.value = false
+  if (!editable.value || !e.dataTransfer?.files.length) return
+  e.preventDefault()
+  void putImages([...e.dataTransfer.files], world(local(e)))
+}
+
+// ---- pictures: export (PNG, SVG) and Post to thread; naming a version ----
+const busyPicture = ref(false)
+/** the board's latest named version, when nothing has changed since it was named: a picture of it says so */
+const namedNow = computed(() => {
+  const n = props.canvas.whiteboard?.versions?.slice(-1)[0]
+  return !props.earlier && n && n.version === props.canvas.latest ? n : null
+})
+async function exportPicture(format: 'png' | 'svg', ids: string[] | null) {
+  if (!root.value || busyPicture.value) return
+  busyPicture.value = true
+  try {
+    const shown = pictureParts(parts.value, ids)
+    if (!shown.length) { toast('There\'s nothing on the board to export yet.'); return }
+    const picture = await pictureOf(shown, root.value)
+    const name = fileName([pictureName(parts.value, ids), props.canvas.title].filter(Boolean).join(' '))
+    download(format === 'svg' ? new Blob([picture.svg], { type: 'image/svg+xml' }) : await png(picture), `${name}.${format}`)
+  } catch (e) { toast(e instanceof Error && e.message ? e.message : 'Couldn\'t export it. Try again.') }
+  finally { busyPicture.value = false }
+}
+async function postToThread(ids: string[]) {
+  if (!root.value || busyPicture.value || !editable.value) return
+  busyPicture.value = true
+  try {
+    const what = pictureName(parts.value, ids) ?? 'The board'
+    const title = `${what} · ${props.canvas.title}${namedNow.value ? `, version “${namedNow.value.name}”` : ''}`
+    const picture = await pictureOf(pictureParts(parts.value, ids), root.value)
+    await upload(`/canvases/${props.canvas.id}/whiteboard/pictures`, await png(picture), `${fileName(title)}.png`, { title })
+    toast(`Posted ${what} to the thread.`)
+  } catch (e) { toast(e instanceof Error && e.message ? e.message : 'Couldn\'t post it. Try again.') }
+  finally { busyPicture.value = false }
+}
+const naming = ref(false), versionName = ref(''), namingBusy = ref(false)
+async function nameVersion() {
+  const n = versionName.value.trim()
+  if (!n || namingBusy.value) return
+  namingBusy.value = true
+  try {
+    const r = await post<{ number: number }>(`/canvases/${props.canvas.id}/versions`, { name: n })
+    naming.value = false; versionName.value = ''
+    toast(`Named version ${r.number}, “${n}”`)
+    void loadCanvas(props.canvas.id, null, true)
+  } catch (e) { toast(e instanceof Error && e.message ? e.message : 'Couldn\'t name it. Try again.') }
+  finally { namingBusy.value = false }
+}
+// the canvas's menu asks: name a version (only of the board as it is now), or export the whole board
+watch(() => boards.asked, a => {
+  if (!a || a.canvasId !== props.canvas.id) return
+  boards.asked = null
+  if (a.what === 'name') { if (editable.value) { naming.value = true; versionName.value = '' } }
+  else void exportPicture(a.what, null)
+})
+
 // ---- drawing ----
 const personColor = (id: number) => avatarColor(id)
 const nameOf = (id: number) => { const m = memberById(id); return m ? (m.kind === 'agent' ? m.handle : m.displayName.split(' ')[0]) : '' }
@@ -524,7 +654,7 @@ const preview = computed(() => {
   return null
 })
 const handleSize = computed(() => 9 / view.value.zoom)
-const resizable = computed(() => editable.value && single.value && ['sticky', 'shape', 'section'].includes(single.value.kind) && !(isPhone.value && single.value.kind !== 'sticky') ? single.value : null)
+const resizable = computed(() => editable.value && single.value && ['sticky', 'shape', 'section', 'image'].includes(single.value.kind) && !(isPhone.value && single.value.kind !== 'sticky') ? single.value : null)
 const corners = computed(() => { const p = resizable.value; return p ? [['nw', p.x, p.y], ['ne', p.x + p.w, p.y], ['sw', p.x, p.y + p.h], ['se', p.x + p.w, p.y + p.h]] as const : [] })
 const dotPattern = computed(() => { const g = 28 * view.value.zoom; return { size: g, x: -view.value.x * view.value.zoom % g, y: -view.value.y * view.value.zoom % g } })
 const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind === 'pan' ? (gesture.value?.kind === 'pan' ? 'cursor-grabbing' : 'cursor-grab') : tool.value === 'select' ? 'cursor-default' : 'cursor-crosshair')
@@ -533,7 +663,9 @@ const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind 
 <template>
   <div ref="root" class="wb relative -m-3 h-[calc(100%+1.5rem)] touch-none overflow-hidden outline-none select-none focus-visible:outline-none" tabindex="0" data-testid="whiteboard"
     :data-parts="parts.length" :data-tool="tool" :data-zoom="view.zoom.toFixed(3)" :data-view="`${Math.round(view.x)},${Math.round(view.y)}`" :data-readonly="editable ? undefined : ''" :class="cursorClass"
+    :data-earlier="earlier ? '' : undefined" :data-named="earlier?.named ?? undefined"
     @pointerdown="onDown" @pointermove="onMove" @pointerup="onUp" @pointercancel="onUp" @pointerleave="onLeave" @wheel.prevent="onWheel" @contextmenu.prevent
+    @dragover="onDragOver" @dragleave="dragging = false" @drop="onDrop"
     @dblclick="e => { const p = hit(world(local(e))); if (p && editable) { select([p.id]); startEditing(p.id) } }">
     <svg class="absolute inset-0 size-full touch-none" role="img" :aria-label="`The whiteboard ${canvas.title}`">
       <defs>
@@ -548,6 +680,10 @@ const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind 
           <g v-if="p.kind === 'section'" data-testid="wb-part" :data-id="p.id" data-kind="section">
             <rect :x="p.x" :y="p.y" :width="p.w" :height="p.h" rx="14" fill="var(--section-fill)" stroke="var(--section-line)" stroke-width="1.5" vector-effect="non-scaling-stroke" />
             <text v-if="editing !== p.id" class="wb-text" :x="p.x + 14" :y="p.y - 10" font-size="15" font-weight="600">{{ p.text || 'Section' }}</text>
+          </g>
+          <g v-else-if="p.kind === 'image'" data-testid="wb-part" :data-id="p.id" data-kind="image" :data-artifact="p.artifact">
+            <rect :x="p.x" :y="p.y" :width="p.w" :height="p.h" rx="6" fill="var(--card-bg)" stroke="var(--border-strong)" vector-effect="non-scaling-stroke" />
+            <image :x="p.x" :y="p.y" :width="p.w" :height="p.h" :href="imageUrl(p)" preserveAspectRatio="xMidYMid meet" :aria-label="p.text" />
           </g>
           <path v-else-if="p.kind === 'stroke'" :d="strokeD(p)" :fill="personColor(p.by)" opacity=".92" data-testid="wb-part" :data-id="p.id" data-kind="stroke" />
           <g v-else-if="p.kind === 'arrow' && arrowPath(p)" data-testid="wb-part" :data-id="p.id" data-kind="arrow">
@@ -625,16 +761,40 @@ const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind 
         <span class="mx-0.5 h-5 w-px bg-border" />
       </template>
       <button v-if="single && canEditText(single)" type="button" class="wb-bar-btn" aria-label="Edit text" title="Edit text (Enter)" data-testid="wb-edit" @click="startEditing(single.id)"><Pencil :size="14" /></button>
+      <span class="mx-0.5 h-5 w-px bg-border" />
+      <!-- what's selected as a picture: posted to the thread, or exported (a wider screen's) -->
+      <button type="button" class="wb-bar-btn wide" :disabled="busyPicture" title="Post to thread" data-testid="wb-post" @click="postToThread([...selected])"><Send :size="14" /><span v-if="!isPhone">Post to thread</span></button>
+      <DropdownMenu v-if="!isPhone">
+        <DropdownMenuTrigger as-child>
+          <button type="button" class="wb-bar-btn wide" :disabled="busyPicture" title="Export" data-testid="wb-export"><Download :size="14" />Export</button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" data-testid="wb-export-menu" @pointerdown.stop>
+          <DropdownMenuItem data-testid="wb-export-png" @select="exportPicture('png', [...selected])">As PNG</DropdownMenuItem>
+          <DropdownMenuItem data-testid="wb-export-svg" @select="exportPicture('svg', [...selected])">As SVG</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <span class="mx-0.5 h-5 w-px bg-border" />
       <button type="button" class="wb-bar-btn" aria-label="Delete" title="Delete" data-testid="wb-delete" @click="removeSelected"><Trash2 :size="14" /></button>
     </div>
 
     <div v-if="!opened" class="absolute inset-0 grid place-items-center"><Spinner /></div>
+    <input ref="imageInput" type="file" class="hidden" accept="image/png,image/jpeg,image/gif,image/webp" multiple data-testid="wb-image-input" @change="onPicked" />
+    <div v-if="dragging" class="pointer-events-none absolute inset-2 z-[4] grid place-items-center rounded-[14px] border-2 border-dashed border-accent bg-[color-mix(in_srgb,var(--accent)_6%,transparent)] text-[13px] font-medium text-accent-text">Drop an image on the board</div>
+
+    <!-- naming this version: a name anyone who sees the thread can go back to -->
+    <form v-if="naming && editable" data-board-chrome class="absolute top-2.5 left-1/2 z-[8] flex -translate-x-1/2 items-center gap-1.5 rounded-[10px] border border-border-strong bg-card-bg p-1.5 shadow-(--menu-shadow)"
+      data-testid="wb-name-version" @submit.prevent="nameVersion" @pointerdown.stop>
+      <input v-model="versionName" class="h-7 w-52 max-w-[50vw] rounded-[7px] border border-border bg-main-bg px-2 text-[12.5px] text-text outline-none focus:border-accent/60" placeholder="Agreed with support"
+        aria-label="The version's name" data-testid="wb-version-name" maxlength="80" autofocus @keydown.esc.prevent="naming = false" />
+      <Button type="submit" size="sm" class="h-7 px-2.5 text-[12.5px]" :disabled="!versionName.trim() || namingBusy" data-testid="wb-version-save">Name</Button>
+      <Button type="button" variant="ghost" size="sm" class="h-7 px-2.5 text-[12.5px]" @click="naming = false">Cancel</Button>
+    </form>
 
     <!-- the tools: down the left edge; along the bottom on a phone -->
     <div v-if="editable && opened" data-board-chrome class="wb-tools absolute z-[5] flex gap-0.5 rounded-[12px] border border-border-strong bg-card-bg p-1 shadow-(--menu-shadow)" :class="isPhone ? 'bottom-3 left-1/2 -translate-x-1/2 flex-row' : 'top-1/2 left-2.5 -translate-y-1/2 flex-col'" role="toolbar" aria-label="Tools" data-testid="wb-tools">
       <template v-for="(t, i) in shownTools" :key="t.id">
         <span v-if="!isPhone && (i === 2 || i === 4)" class="mx-1 my-[3px] h-px bg-border" />
-        <button type="button" class="wb-tool" :aria-pressed="tool === t.id" :aria-label="t.label" :title="`${t.label} (${t.key})`" :data-tool="t.id" data-testid="wb-tool" @click="tool = t.id">
+        <button type="button" class="wb-tool" :aria-pressed="tool === t.id" :aria-label="t.label" :title="`${t.label} (${t.key})`" :data-tool="t.id" data-testid="wb-tool" @click="pickTool(t.id)">
           <span v-if="t.id === 'sticky'" class="block size-4 -rotate-[4deg] rounded-[3px]" :style="{ background: `var(--sticky-${stickyColor})` }" />
           <component :is="toolIcons[t.id as keyof typeof toolIcons]" v-else :size="16" />
         </button>
@@ -667,8 +827,12 @@ const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind 
     </div>
     </div>
 
+    <div v-if="putting" data-board-chrome class="absolute top-2.5 left-1/2 z-[5] flex -translate-x-1/2 items-center gap-2 rounded-full border border-border-strong bg-card-bg px-3 py-[5px] text-[12.5px] shadow-(--menu-shadow)" data-testid="wb-putting">
+      <Spinner class="size-3.5" />Putting {{ putting === 1 ? 'the image' : `${putting} images` }} on the board…
+    </div>
+
     <div v-if="opened && (!editable || error)" data-board-chrome class="absolute bottom-3 left-1/2 z-[5] flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-full border border-border-strong bg-card-bg px-3 py-[5px] text-[12.5px] whitespace-nowrap shadow-(--menu-shadow)" :class="isPhone && editable && 'bottom-16'" data-testid="wb-status">
-      <span class="min-w-0 truncate" :class="error && 'text-error-text'">{{ error ?? (archived ? 'Read only: this thread is archived.' : 'Read only.') }}</span>
+      <span class="min-w-0 truncate" :class="error && 'text-error-text'">{{ error ?? (earlier ? `You're looking at ${earlier.words}, read only.` : archived ? 'Read only: this thread is archived.' : 'Read only.') }}</span>
     </div>
   </div>
 </template>
@@ -693,6 +857,8 @@ const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind 
 .wb-zoom-btn:hover { background: var(--hover); color: var(--text); }
 .wb-bar-btn { height: 28px; min-width: 28px; border: 0; background: none; border-radius: 7px; padding: 0 7px; display: inline-grid; place-items: center; cursor: pointer; color: var(--muted); }
 .wb-bar-btn:hover, .wb-bar-btn.on { background: var(--hover); color: var(--text); }
+.wb-bar-btn.wide { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; }
+.wb-bar-btn:disabled { opacity: .6; cursor: default; }
 .wb-swatch { width: 20px; height: 20px; margin: 0 2px; border-radius: 5px; border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); cursor: pointer; }
 .wb-swatch.on { box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 3.5px var(--accent); }
 .wb-cursor { transition: transform 140ms linear; }

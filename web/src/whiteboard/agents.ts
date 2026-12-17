@@ -12,9 +12,11 @@ export const boards = reactive({
   parts: {} as Record<number, Record<string, PartInfo>>,
   /** a chip was clicked: this board goes to this part and selects it (`at` tells one click from the next) */
   focus: null as { canvasId: number; part: string; at: number } | null,
+  /** the canvas's menu asked a board for something only its page can do: name a version, export the board */
+  asked: null as { canvasId: number; what: 'name' | 'png' | 'svg'; at: number } | null,
 })
 
-const EMPTY: Record<string, string> = { stroke: 'a drawing', arrow: 'an arrow', section: 'a section', shape: 'a shape', sticky: 'a sticky' }
+const EMPTY: Record<string, string> = { stroke: 'a drawing', arrow: 'an arrow', section: 'a section', shape: 'a shape', sticky: 'a sticky', image: 'an image' }
 /** A part in words, as the server says it (WhiteboardTools.Label): its text, short, or what it is. */
 export function partLabel(kind: string, text: string | null | undefined): string {
   const t = (text ?? '').replace(/\s+/g, ' ').trim()
@@ -26,6 +28,7 @@ export const partsOf = (canvasId: number, fromServer: Record<string, PartInfo> |
 
 const PLURAL: Record<string, [string, string]> = {
   section: ['section', 'sections'], sticky: ['sticky', 'stickies'], shape: ['shape', 'shapes'], arrow: ['arrow', 'arrows'], text: ['text', 'texts'], stroke: ['drawing', 'drawings'],
+  image: ['image', 'images'],
 }
 
 /** What's selected, in words, as the ask box quotes it: a kind with one part by its words, more by how many ("2 stickies and Retry in 1 h"). */
