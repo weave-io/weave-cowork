@@ -87,7 +87,8 @@ public class TurnIntoTests
 
         var text = (await w.T.Box.NextDelivery()).Text;
         Assert.Contains($"read them with cowork_board_read {{ canvasId: {w.Board}, section: &quot;s1&quot; }}", text, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains($"cowork_canvas_open {{ kind: &quot;plan&quot;, input: {{ name }}, state, from: {{ canvasId: {w.Board}, parts: [&quot;s1&quot;] }} }}", text);
+        Assert.Contains("cowork_canvas_open { kind: &quot;plan&quot;, input: { name }, state: { &quot;steps&quot;:", text);
+        Assert.Contains($"from: {{ canvasId: {w.Board}, parts: [&quot;s1&quot;] }} }}", text);
     }
 
     [Fact]

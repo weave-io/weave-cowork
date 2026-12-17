@@ -677,6 +677,14 @@ async function turnInto(kind: TurnIntoKind) {
   } catch (e) { toast(e instanceof Error && e.message ? e.message : `Couldn't give ${agent.handle} the work. Try again.`) }
   finally { turning.value = false }
 }
+/** where the menu opens: beside the selection, so what it turns into stays in sight; where the bar was when there's no room beside it */
+const turnMenuAt = computed(() => {
+  const r = selectionBox.value, bar = barAt.value
+  const top = (y: number) => Math.max(8, Math.min(y, size.h - 236))
+  if (r && sx(r.x + r.w) + 320 < size.w) return { left: Math.max(8, sx(r.x + r.w) + 12), top: top(sy(r.y - (single.value?.kind === 'section' ? SECTION_LABEL : 0))) }
+  if (r && sx(r.x) - 320 > 0) return { left: sx(r.x) - 312, top: top(sy(r.y - (single.value?.kind === 'section' ? SECTION_LABEL : 0))) }
+  return { left: Math.min(Math.max(8, (bar?.left ?? 0) - 150), size.w - 308), top: top(bar?.top ?? 8) }
+})
 /** what parts turned into, by the part it shows under: a section's name line, else above the first part */
 const turnedInto = computed(() => [...turnedIntoByPart(props.canvas.whiteboard?.turnedInto)].flatMap(([id, list]) => {
   const p = byId.value.get(id)
@@ -836,7 +844,7 @@ const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind 
     <!-- Turn into: a Diagram or a Plan, made by an agent in the thread from what's selected -->
     <div v-if="turnMenu && barAt && editable && selection.length && !isPhone" data-board-chrome role="menu" :aria-label="`Turn ${selectionName} into`"
       class="absolute z-[8] w-[300px] rounded-[12px] border border-border-strong bg-card-bg p-1.5 shadow-(--menu-shadow)"
-      :style="{ left: `${Math.min(Math.max(8, barAt.left - 150), size.w - 308)}px`, top: `${Math.max(8, Math.min(barAt.top, size.h - 236))}px` }" data-testid="wb-turn-menu" @pointerdown.stop>
+      :style="{ left: `${turnMenuAt.left}px`, top: `${turnMenuAt.top}px` }" data-testid="wb-turn-menu" @pointerdown.stop>
       <div class="truncate px-2 pt-1 pb-1.5 text-[11.5px] font-semibold text-muted">Turn {{ selectionName }} into</div>
       <button v-for="t in TURN_INTO" :key="t.kind" type="button" role="menuitem" class="wb-menu-item" :disabled="!turnAgent || turning" :data-kind="t.kind" data-testid="wb-turn-kind" @click="turnInto(t.kind)">
         <component :is="t.kind === 'diagram' ? Workflow : ListChecks" :size="16" class="mt-px shrink-0" />

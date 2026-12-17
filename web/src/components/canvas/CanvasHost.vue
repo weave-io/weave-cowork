@@ -185,8 +185,8 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
       </div>
       <div v-if="madeFrom" class="flex shrink-0 items-center gap-2 border-b border-border bg-accent-dim px-3 py-1.5 text-[12.5px] text-muted" data-testid="canvas-made-from" :data-board="madeFrom.canvasId">
         <PenLine :size="14" class="shrink-0 text-accent-text" aria-hidden="true" />
-        <span class="min-w-0 flex-1 truncate">Made<template v-if="madeFrom.by"> by {{ madeFrom.by }}</template> from <b class="font-semibold text-text">{{ madeFrom.what }}</b> on the whiteboard <b class="font-semibold text-text">{{ madeFrom.title }}</b><template v-if="madeFrom.for">, for {{ madeFrom.for }}</template></span>
-        <Button variant="outline" size="toolbar" class="shrink-0" data-testid="canvas-made-from-open" @click="backToTheBoard">{{ madeFrom.section ? 'Open the section' : 'Show on the board' }}</Button>
+        <span class="min-w-0 flex-1 leading-[1.4]">Made<template v-if="madeFrom.by"> by {{ madeFrom.by }}</template> from <b class="font-semibold text-text">{{ madeFrom.what }}</b> on the whiteboard <b class="font-semibold text-text">{{ madeFrom.title }}</b><template v-if="madeFrom.for">, for {{ madeFrom.for }}</template></span>
+        <Button variant="outline" size="sm" class="h-7 shrink-0 px-2.5 text-[12px]" data-testid="canvas-made-from-open" @click="backToTheBoard">{{ madeFrom.section ? 'Open the section' : 'Show on the board' }}</Button>
       </div>
       <PresenceStage :thread-id="threadId" :tab="canvas.active" :where="where"><component :is="view.body" :key="canvas.active ?? ''" v-bind="view.props" /></PresenceStage>
       <form v-if="!archived" class="grid shrink-0 gap-1.5 border-t border-border px-3 py-2.5" @submit.prevent="ask">

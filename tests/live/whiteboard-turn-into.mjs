@@ -201,15 +201,14 @@ try {
 
   // --- light ---
   await setTheme(s, 'light')
-  await s.waitForSelector(`[data-testid=canvas] [data-testid=canvas-made-from], ${board}`)
-  await s.click(`[data-testid=canvas-tab][data-canvas="${canvasId}"]`); await s.waitForSelector(`${board} [data-testid=wb-turned-into]`)
+  await s.goto(`${BASE}/c/${channel}/threads/${thread}?canvas=${canvasId}`); await s.waitForSelector(`${board} [data-testid=wb-turned-into]`)
   await s.click(`${board} [data-testid=wb-fit]`)
   await shot(s, 'whiteboard-section-turned-into-light')
-  await s.click(`[data-testid=canvas-tab][data-canvas="${diagram[0]}"]`); await s.waitForSelector('[data-testid=canvas-made-from]:has-text("Happy path")')
+  await s.click(`${board} [data-testid=wb-turned-into] [data-canvas="${diagram[0]}"]`); await s.waitForSelector('[data-testid=canvas-made-from]:has-text("Happy path")')
   await s.waitForTimeout(1500)
   await shot(s, 'whiteboard-turned-into-diagram-light')
   await setTheme(r, 'light')
-  await r.click(`[data-testid=canvas-tab][data-canvas="${canvasId}"]`); await r.waitForSelector(board)
+  await r.goto(`${BASE}/c/${channel}/threads/${thread}?canvas=${canvasId}`); await r.waitForSelector(board)
   await until('the board to load', async () => await partCount(r) > 0)
   await r.click('[data-testid=canvas-full]'); await until('the board to fill the screen', async () => (await boxOf(r)).width > 1000); await r.click(`${board} [data-testid=wb-fit]`)
   await clickSection(r, section); await r.click(`${board} [data-testid=wb-turn-into]`); await r.waitForSelector(`${board} [data-testid=wb-turn-menu]`)

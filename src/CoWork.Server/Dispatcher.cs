@@ -124,10 +124,11 @@ public sealed class Dispatcher
     {
         var section = parts.FirstOrDefault(p => BoardLines.IsId(p) && p[0] == 's');
         var ids = string.Join(", ", parts.Select(p => $"\"{p}\""));
-        return $"{name} asks you to turn the parts they selected on the whiteboard ({string.Join(" ", parts)}) into {MadeFrom.Kinds.GetValueOrDefault(into, into)}, " +
+        var (words, state) = MadeFrom.Kinds.TryGetValue(into, out var k) ? k : (into, "its state");
+        return $"{name} asks you to turn the parts they selected on the whiteboard ({string.Join(" ", parts)}) into {words}, " +
             $"a new canvas beside this thread. Read them with cowork_board_read {{ canvasId: {board}{(section is null ? "" : $", section: \"{section}\"")} }}; " +
-            $"then open it with cowork_canvas_open {{ kind: \"{into}\", input: {{ name }}, state, from: {{ canvasId: {board}, parts: [{ids}] }} }}, so it links back " +
-            "to them (cowork_canvas_kinds says what its state holds). Leave the whiteboard as it is. " + WhiteboardTools.CiteHow;
+            $"then open it with cowork_canvas_open {{ kind: \"{into}\", input: {{ name }}, state: {state}, from: {{ canvasId: {board}, parts: [{ids}] }} }}, " +
+            "so it links back to them (cowork_canvas_kinds says more about its state). Leave the whiteboard as it is. " + WhiteboardTools.CiteHow;
     }
     private static string Esc(string s) => s.Replace("&", "&amp;").Replace("\"", "&quot;").Replace("<", "&lt;");
 

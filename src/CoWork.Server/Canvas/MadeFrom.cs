@@ -18,8 +18,12 @@ public sealed record CanvasMadeFrom(long CanvasId, IReadOnlyList<string> Parts, 
 /// </summary>
 public static class MadeFrom
 {
-    /// <summary>What Turn into makes: a Diagram or a Plan, each a canvas kind of its own.</summary>
-    public static readonly IReadOnlyDictionary<string, string> Kinds = new Dictionary<string, string> { ["diagram"] = "a Diagram", ["plan"] = "a Plan" };
+    /// <summary>What Turn into makes: a Diagram or a Plan, each a canvas kind of its own, and what its state holds (the kind's own description says more).</summary>
+    public static readonly IReadOnlyDictionary<string, (string Words, string State)> Kinds = new Dictionary<string, (string, string)>
+    {
+        ["diagram"] = ("a Diagram", "{ \"source\": the flowchart as Mermaid text, every box and arrow of the parts in it }"),
+        ["plan"] = ("a Plan", "{ \"steps\": [{ \"text\", \"owner\", \"done\": false }, …], a step for each thing to do in the parts }"),
+    };
 
     /// <summary>cowork_canvas_open's <c>from</c> ({ canvasId, parts }) checked against the board as it is now: a whiteboard in this thread, and the parts
     /// still on it (those gone since are left out; none left is refused). Its section: the first section among the parts, else the one section
