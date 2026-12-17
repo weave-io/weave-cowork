@@ -74,8 +74,11 @@ public sealed class Dispatcher
     /// <summary>A reply about what the canvas shows: an artifact (the version the person was looking at, and the path it came from in the agent's
     /// workspace), or another canvas (its id, its kind and the version they were looking at).</summary>
     /// <summary>What a reply written under the canvas is about: an artifact's version, or a canvas at a version (its stream's), with when that
-    /// version was made (<see cref="At"/>) and, for a document, the named version it is, if it is one (<see cref="Named"/>, "v2 · Ready for review").</summary>
-    public sealed record Quote(long? ArtifactId, int Version, string Title, string? Path, long? CanvasId = null, string? Kind = null, long? At = null, string? Named = null);
+    /// version was made (<see cref="At"/>) and, for a document, the named version it is, if it is one (<see cref="Named"/>, "v2 · Ready for review").
+    /// For a whiteboard, the ids of the parts the person had selected (<see cref="Parts"/>, decision 12).</summary>
+    public sealed record Quote(long? ArtifactId, int Version, string Title, string? Path, long? CanvasId = null, string? Kind = null, long? At = null, string? Named = null,
+        IReadOnlyList<string>? Parts = null);
+    public const int MaxQuotedParts = 50;
 
     /// <summary>What a side conversation's message is about (Conversation): the thread it was started from, the post in it if it was started from
     /// one, and the channel that thread is in. The agent is told, not given them (rule 3). Once it has read the thread (slice 4), how far
@@ -102,6 +105,10 @@ public sealed class Dispatcher
         (quote switch
         {
             null => "",
+            { CanvasId: { } canvas, Kind: WhiteboardCanvas.Id } => $" canvas=\"{canvas}\" kind=\"whiteboard\" title=\"{Esc(quote.Title)}\"" +
+                (quote.Parts is { Count: > 0 } parts ? $" parts=\"{Esc(string.Join(' ', parts))}\"" : "") +
+                $" about=\"a reply about the whiteboard beside the thread, as it is now{(quote.Parts is { Count: > 0 } ps ? $", about the parts they had selected ({Esc(string.Join(' ', ps))})" : "")}; " +
+                $"read it as board lines with cowork_board_read and draw on it with cowork_board_draw. {Esc(WhiteboardTools.CiteHow)}\"",
             { CanvasId: { } canvas, Kind: DocumentCanvas.Id } => $" canvas=\"{canvas}\" kind=\"document\" title=\"{Esc(quote.Title)}\" about=\"a reply about the document beside the thread; read it with cowork_doc_read and change it with cowork_doc_suggest (or cowork_doc_edit where a person let you write directly)\"",
             { CanvasId: { } canvas, Version: 0 } => $" canvas=\"{canvas}\" kind=\"{Esc(quote.Kind ?? "")}\" title=\"{Esc(quote.Title)}\" about=\"a reply about the {Esc(quote.Kind ?? "canvas")} beside the thread, as it is now; read it with cowork_canvas_read\"",
             { CanvasId: { } canvas } => $" canvas=\"{canvas}\" kind=\"{Esc(quote.Kind ?? "")}\" title=\"{Esc(quote.Title)}\" version=\"{quote.Version}\" about=\"a reply about the {Esc(quote.Kind ?? "canvas")} beside the thread, as it was at version {quote.Version}; read it with cowork_canvas_read and change it with cowork_canvas_write\"",
@@ -228,7 +235,9 @@ public sealed class Dispatcher
                 var mentions = Mentions(body).ToArray();
                 object posted = quote is null ? new { postId, channelId, threadId, body = body, mentions, clientId }
                     : quote.CanvasId is { } canvasId
-                        ? new { postId, channelId, threadId, body = body, mentions, clientId, quote = (object)new { canvasId, kind = quote.Kind, version = quote.Version, title = quote.Title, at = quote.At, named = quote.Named } }
+                        ? new { postId, channelId, threadId, body = body, mentions, clientId, quote = quote.Parts is { Count: > 0 }
+                            ? (object)new { canvasId, kind = quote.Kind, version = quote.Version, title = quote.Title, at = quote.At, named = quote.Named, parts = quote.Parts }
+                            : new { canvasId, kind = quote.Kind, version = quote.Version, title = quote.Title, at = quote.At, named = quote.Named } }
                         : new { postId, channelId, threadId, body = body, mentions, clientId, quote = (object)new { artifactId = quote.ArtifactId, version = quote.Version, title = quote.Title, path = quote.Path } };
                 // files sent with it: the post carries them, and each agent it goes to is told where they are in its workspace
                 if (files is { Count: > 0 })

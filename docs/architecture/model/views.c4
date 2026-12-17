@@ -861,6 +861,35 @@ views {
       repoHost
   }
 
+  dynamic view agentTidiesBoard {
+    title 'researcher reads Retry flow and tidies Sam’s stickies'
+    description 'It reads the board as board lines with ids, then draws one step anyone who sees the thread can undo.'
+    harness -> cowork.tools.boardReadTool 'cowork_board_read { canvasId: 51 }'
+    cowork.tools.boardReadTool -> cowork.artifacts.whiteboards.boardOutline 'board lines, marked as content'
+    cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.documents.documentText 'its Yjs state'
+    harness -> cowork.tools.boardDrawTool 'cowork_board_draw: group n1 n2 n3 into s2 "What support hears"'
+    cowork.tools.boardDrawTool -> cowork.artifacts.whiteboards.draw 'Draw: one step'
+    cowork.artifacts.whiteboards.draw -> cowork.artifacts.documents.editDocument 'as researcher’s own Yjs client'
+    cowork.artifacts.documents.editDocument -> cowork.events 'DocumentEdited: researcher, step st-…, drawn'
+    person -> cowork.web.canvas.whiteboardEditor 'Rosa: Undo researcher’s change'
+    cowork.web.canvas.whiteboardEditor -> cowork.artifacts.whiteboards.undoStep 'Undo the step'
+    cowork.artifacts.whiteboards.undoStep -> cowork.events 'DocumentEdited: Rosa, the step undone'
+  }
+
+  dynamic view askAboutSelection {
+    title 'Sam asks researcher about three parts; it answers citing them and asks back'
+    description 'The reply quotes the parts by id; researcher reads the board and who is on it, then answers in the thread with cites and questions.'
+    person -> cowork.web.canvas.whiteboardEditor 'Sam selects n1, n3 and b2: @researcher what can you infer?'
+    cowork.web.canvas.whiteboardEditor -> cowork.conversation.posts.postsApi 'POST, quote: board 51 as it is now, parts n1, n3, b2'
+    cowork.conversation.posts.postsApi -> cowork.events 'MessagePosted: by Sam, quoting the parts'
+    cowork.conversation.dispatcher.partsQuote -> harness 'canvas="51" kind="whiteboard" parts="n1 n3 b2"'
+    harness -> cowork.tools.boardReadTool 'cowork_board_read { canvasId: 51 }'
+    cowork.tools.boardReadTool -> cowork.artifacts.whiteboards.boardOutline 'board lines, who is on it, what changed'
+    cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.presence 'Rosa on s1 with b2 selected'
+    harness -> cowork.conversation.posts 'its answer: cites [b2] [n1] [n3], questions about [b2] and [n4]'
+    person -> cowork.web.canvas.whiteboardEditor 'Sam clicks a chip: the board goes to n4, ringed with a question mark'
+  }
+
   dynamic view followAcrossCanvases {
     title 'Alex follows Rosa from the spec to the plan and back'
     description 'Rosa types in the split payments spec; Alex clicks her face and follows her to the Rollout plan and back. Her edits are relayed at once and recorded once she pauses (2 s quiet, at least every 10 s); where she is never is.'

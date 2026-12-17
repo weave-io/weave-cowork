@@ -27,8 +27,9 @@ public sealed class Mcp
     private readonly Automations _automations;
     private readonly Vectors _vectors;
     private readonly DocumentTools _docs;
-    public Mcp(Db db, IEventStore store, ProjectionRunner views, Artifacts artifacts, CanvasTools canvas, AccessTools access, Automations automations, DocumentTools docs, Vectors vectors, ILogger<Mcp> log)
-    { _vectors = vectors; _automations = automations; _db = db; _store = store; _views = views; _artifacts = artifacts; _canvas = canvas; _access = access; _docs = docs; _log = log; }
+    private readonly WhiteboardTools _boards;
+    public Mcp(Db db, IEventStore store, ProjectionRunner views, Artifacts artifacts, CanvasTools canvas, AccessTools access, Automations automations, DocumentTools docs, WhiteboardTools boards, Vectors vectors, ILogger<Mcp> log)
+    { _vectors = vectors; _automations = automations; _db = db; _store = store; _views = views; _artifacts = artifacts; _canvas = canvas; _access = access; _docs = docs; _boards = boards; _log = log; }
 
     public sealed record Caller(long AgentId, long ThreadId, string Handle);
 
@@ -165,7 +166,7 @@ public sealed class Mcp
         RemindTool.Definition(),
         DraftTool.Definition(),
         Forums.ToolDefinition(),
-        .. CanvasTools.Definitions(), .. DocumentTools.Definitions(), .. AccessTools.Definitions(), .. MemoryTools.Definitions()]);
+        .. CanvasTools.Definitions(), .. DocumentTools.Definitions(), .. WhiteboardTools.Definitions(), .. AccessTools.Definitions(), .. MemoryTools.Definitions()]);
 
     static JsonObject Tool(string name, string description, JsonObject props, params string[] required) => new()
     {
@@ -200,7 +201,7 @@ public sealed class Mcp
                 case FilingTools.FileTool: r = FilingTools.File(_db, _store, who, args); break;
                 case FilingTools.ConfirmTool: r = FilingTools.Confirm(_db, _store, who, args); break;
                 case FilingTools.SkipTool: r = FilingTools.Skip(_db, _store, who, args); break;
-                case "cowork_resolve_thread" or "cowork_show" or RemindTool.Name or DraftTool.Name or Forums.ToolName or CanvasTools.OpenTool or CanvasTools.WriteTool or CanvasTools.ActTool or DocumentTools.EditTool or DocumentTools.SuggestTool or MemoryTools.RememberTool or MemoryTools.ForgetTool or DraftReplies.Tool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
+                case "cowork_resolve_thread" or "cowork_show" or RemindTool.Name or DraftTool.Name or Forums.ToolName or CanvasTools.OpenTool or CanvasTools.WriteTool or CanvasTools.ActTool or DocumentTools.EditTool or DocumentTools.SuggestTool or WhiteboardTools.DrawTool or MemoryTools.RememberTool or MemoryTools.ForgetTool or DraftReplies.Tool when !InOpenTurn(who): r = OutsideATurn(who, name); break;
                 case "cowork_resolve_thread": r = Resolve(who, args); break;
                 case RemindTool.Name: r = RemindTool.Remind(_db, _store, who, args); break;
                 case MemoryTools.RememberTool: r = MemoryTools.Remember(_db, _store, who, args); break;
@@ -215,6 +216,8 @@ public sealed class Mcp
                 case DocumentTools.ReadTool: r = _docs.Read(who, args); break;
                 case DocumentTools.EditTool: r = await _docs.Change(who, args, suggest: false); break;
                 case DocumentTools.SuggestTool: r = await _docs.Change(who, args, suggest: true); break;
+                case WhiteboardTools.ReadTool: await _views.CatchUpAsync(); r = _boards.Read(who, args); break;
+                case WhiteboardTools.DrawTool: r = await _boards.Draw(who, args); break;
                 case CanvasTools.OpenTool: r = await _canvas.Open(who, args); break;
                 case CanvasTools.ReadTool: await _views.CatchUpAsync(); r = await _canvas.Read(who, args); break;
                 case CanvasTools.WriteTool: r = _canvas.Write(who, args); break;

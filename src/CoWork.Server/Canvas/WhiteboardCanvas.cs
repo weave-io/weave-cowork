@@ -48,7 +48,8 @@ public sealed class WhiteboardCanvas : ISharedCanvasKind
     public Task<CanvasOutcome> Act(CanvasAct act, CancellationToken ct = default) =>
         Task.FromResult(new CanvasOutcome(false, $"A whiteboard has no actions, so it can't {act.Action}."));
 
-    public string Read(CanvasReading canvas) => $"\"{canvas.Title}\", a whiteboard, version {canvas.Version}.";
+    public string Read(CanvasReading canvas) =>
+        $"\"{canvas.Title}\", a whiteboard. Read it as board lines with cowork_board_read (who is on it and what changed too), and draw on it with cowork_board_draw.";
 
     public JsonNode? Normalize(JsonNode? input) =>
         input?.DeepClone() is JsonObject o ? new JsonObject { ["name"] = NameOf((string?)o["name"]) } : input;
@@ -59,11 +60,39 @@ public sealed class WhiteboardCanvas : ISharedCanvasKind
 
 public sealed record OpenWhiteboardBody(string? Name);
 
+/// <summary>A whiteboard step as the app shows it: who drew it, what it did, and whether someone took it back.</summary>
+public sealed record WhiteboardStepView(string Step, long AgentId, string Summary, long At, long? UndoneBy, long? UndoneAt);
+
 /// <summary>Whiteboards for people: opening one in a thread by its name (an existing one by that name opens again).</summary>
 public static class WhiteboardApi
 {
+    /// <summary>What GET /api/canvases/{id} says of a whiteboard (beside <c>archived</c>, which every shared kind says): its agents' latest steps, newest
+    /// first, and each part's words (its text, short, or what it is), for parts cited in the thread and quoted from the ask box.</summary>
+    public static object Info(Microsoft.Data.Sqlite.SqliteConnection c, CanvasRow row, SharedDocuments? docs)
+    {
+        Dictionary<string, object>? parts = null;
+        if (docs is not null)
+            try { parts = WhiteboardLayout.Read(docs.Open(row.Id).State).ToDictionary(p => p.Id, p => (object)new { kind = p.Kind, label = WhiteboardTools.Label(p) }); }
+            catch (EditRefusedException) { }
+        return new
+        {
+            steps = WhiteboardSteps.Latest(c, row.Id, 5).Select(s => new WhiteboardStepView(s.Step, s.AgentId, s.Summary, s.At, s.UndoneBy, s.UndoneAt)),
+            parts,
+        };
+    }
+
     public static void Map(RouteGroupBuilder api)
     {
+        // Undo an agent's change, and Redo: anyone who sees the thread, for one step as a whole
+        api.MapPost("/canvases/{id:long}/whiteboard/steps/{step}/{verb:regex(^(undo|redo)$)}", async (long id, string step, string verb, HttpContext ctx, Db db, WhiteboardAgents agents) =>
+        {
+            var me = AppHub.MemberId(ctx.User);
+            using (var c = db.Open())
+                if (Canvases.Find(c, id) is not { } row || !Access.CanSee(c, row.ChannelId, me)) return Results.Json(new { error = "No such canvas." }, statusCode: 404);
+            try { return Results.Ok(new { step, summary = await agents.Undo(id, step, me, redo: verb == "redo") }); }
+            catch (CanvasRefusedException e) { return Results.Json(new { error = e.Message }, statusCode: e.Status); }
+        });
+
         api.MapPost("/threads/{id:long}/whiteboards", (long id, OpenWhiteboardBody b, HttpContext ctx, Db db, Canvases canvases) =>
         {
             var me = AppHub.MemberId(ctx.User);

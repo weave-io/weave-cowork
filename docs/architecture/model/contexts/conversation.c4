@@ -29,6 +29,9 @@ model {
         wrap = part "Say who's speaking" {
           description 'Wrap(): <cowork-message from=… >, with the artifact or canvas for a reply written under the canvas; when a prompt is sent; TurnStarted keeps it'
         }
+        partsQuote = part 'Quoted parts' {
+          description 'Wrap() on <cowork-message>: a reply from a whiteboard’s ask box quotes the board as it is now with the ids of the parts selected (parts="n1 n3 b2", decision 12), and its about says to read the board with cowork_board_read, draw with cowork_board_draw, and how to cite parts and ask about them (MessagePosted.quote.parts, Delivery.QuoteOf)'
+        }
         aboutWrap = part 'What it’s about' {
           description 'Wrap() on <cowork-message> for every message in a side conversation: about-thread and about-post from its first message’s MessagePosted.about (Delivery.AboutOf, from posts.meta), and, once its agent has read the thread, new-replies: how many came after what it read (lastRead), with a line saying to read only those with cowork_read_channel({ threadId, after }). No thread text goes in (rule 3)'
         }

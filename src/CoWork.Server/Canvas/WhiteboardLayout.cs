@@ -46,14 +46,15 @@ public static class WhiteboardLayout
         id.Length >= 2 && char.IsAsciiLetterLower(id[0]) && id[1] != '0' && int.TryParse(id.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
 
     /// <summary>Every part of a board, in drawing order.</summary>
-    public static IReadOnlyList<WhiteboardPart> Read(byte[] state)
+    public static IReadOnlyList<WhiteboardPart> Read(byte[] state) => Read(ReadRaw(state).Parts);
+
+    /// <summary>Every part of a board read from its fields (<see cref="ReadRaw"/>), in drawing order, leaving out what a reader can't use (an
+    /// unknown kind, an arrow whose part is gone; a section that isn't there is read as none).</summary>
+    public static IReadOnlyList<WhiteboardPart> Read(IReadOnlyDictionary<string, Dictionary<string, object>> raw)
     {
-        using var doc = DocumentText.Load(state);
-        var map = doc.Map(PartsName);
         var parts = new List<WhiteboardPart>();
-        using (var tx = doc.ReadTransaction())
-            foreach (var (id, value) in Entries(map, tx))
-                if (value.Tag == OutputTag.Map && ReadPart(tx, id, value.Map) is { } p) parts.Add(p);
+        foreach (var (id, fields) in raw)
+            if (PartOf(id, fields) is { } p) parts.Add(p);
         var ids = parts.ToDictionary(p => p.Id);
         return parts
             .Where(p => p.Kind != "arrow" || (p.From is null || ids.ContainsKey(p.From)) && (p.To is null || ids.ContainsKey(p.To)))
@@ -62,16 +63,43 @@ public static class WhiteboardLayout
             .ToList();
     }
 
+    /// <summary>A board's plain fields as they're stored: each part's (by its id: strings, doubles and longs; nested values left out) and the
+    /// board's own (<see cref="BoardName"/>: its layout and the highest number given for each letter).</summary>
+    public static (Dictionary<string, Dictionary<string, object>> Parts, Dictionary<string, object> Board) ReadRaw(byte[] state)
+    {
+        using var doc = DocumentText.Load(state);
+        var map = doc.Map(PartsName);
+        var board = doc.Map(BoardName);
+        var parts = new Dictionary<string, Dictionary<string, object>>();
+        using var tx = doc.ReadTransaction();
+        foreach (var (id, value) in Entries(map, tx))
+            if (value.Tag == OutputTag.Map) parts[id] = Plain(Entries(value.Map, tx));
+        return (parts, Plain(Entries(board, tx)));
+    }
+
+    static Dictionary<string, object> Plain(IEnumerable<(string Key, Output Value)> entries)
+    {
+        var f = new Dictionary<string, object>();
+        foreach (var (k, o) in entries)
+            switch (o.Tag)
+            {
+                case OutputTag.String: f[k] = o.String; break;
+                case OutputTag.Double: f[k] = o.Double; break;
+                case OutputTag.Long: f[k] = o.Long; break;
+            }
+        return f;
+    }
+
     static IEnumerable<(string Key, Output Value)> Entries(Map map, Transaction tx)
     {
         foreach (var e in map.Iterate(tx)) yield return (e.Key, e.Value);
     }
 
-    static WhiteboardPart? ReadPart(Transaction tx, string id, Map m)
+    /// <summary>One part from its fields, as the web's readPart reads it; null for one a reader can't use (an unknown kind).</summary>
+    public static WhiteboardPart? PartOf(string id, IReadOnlyDictionary<string, object> f)
     {
-        var f = Entries(m, tx).ToDictionary(e => e.Key, e => e.Value);
-        string? Str(string k) => f.TryGetValue(k, out var o) && o.Tag == OutputTag.String ? o.String : null;
-        double? Num(string k) => f.TryGetValue(k, out var o) ? o.Tag switch { OutputTag.Double => o.Double, OutputTag.Long => o.Long, _ => null } : null;
+        string? Str(string k) => f.TryGetValue(k, out var o) && o is string s ? s : null;
+        double? Num(string k) => f.TryGetValue(k, out var o) ? o switch { double d => d, long l => l, _ => null } : null;
         var kind = Str("kind");
         if (kind is null || !Kinds.Contains(kind)) return null;
         var color = kind == "sticky" ? (StickyColors.Contains(Str("color")) ? Str("color") : "yellow") : null;

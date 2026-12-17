@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { X, Maximize2, Minimize2, Link2, Check, ExternalLink, ChevronLeft, ArrowUp, MoreHorizontal, Users, Plus } from 'lucide-vue-next'
+import { X, Maximize2, Minimize2, Link2, Check, ExternalLink, ChevronLeft, ArrowUp, MoreHorizontal, Users, Plus, Quote } from 'lucide-vue-next'
 import { documentDialog } from '@/documents'
 import { post } from '@/api'
 import { isPhone } from '@/layout'
@@ -165,11 +165,16 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
       <PresenceStage :thread-id="threadId" :tab="canvas.active" :where="where"><component :is="view.body" :key="canvas.active ?? ''" v-bind="view.props" /></PresenceStage>
       <form v-if="!archived" class="grid shrink-0 gap-1.5 border-t border-border px-3 py-2.5" @submit.prevent="ask">
         <!-- the refresh's slim composer, like the thread's: a pill with a neutral border, the accent only while typing, a round send -->
-        <div class="flex min-h-11 items-center gap-2 rounded-composer border border-border-strong bg-card-bg py-[7px] pr-2 pl-4 transition-colors focus-within:border-accent/60">
-          <input ref="ask$" v-model="text" class="min-w-0 flex-1 border-0 bg-transparent text-sm text-text outline-none placeholder:text-muted" :placeholder="`Ask ${view.agent} to change this…`" :aria-label="`Ask ${view.agent} to change this`" data-testid="canvas-ask" />
-          <Button type="submit" size="icon-sm" class="size-7 rounded-full" :disabled="!text.trim() || sending" aria-label="Send" data-testid="canvas-send"><ArrowUp :size="15" /></Button>
+        <div class="rounded-composer border border-border-strong bg-card-bg transition-colors focus-within:border-accent/60">
+          <div v-if="view.ask?.line" class="flex min-w-0 items-center gap-1.5 border-b border-border px-4 pt-2 pb-1.5 text-[12px] text-muted" data-testid="canvas-ask-quote">
+            <Quote :size="12" class="shrink-0" /><span class="min-w-0 truncate">{{ view.ask.line.lead }} <b class="font-semibold text-text">{{ view.ask.line.strong }}</b> {{ view.ask.line.rest }}</span>
+          </div>
+          <div class="flex min-h-11 items-center gap-2 py-[7px] pr-2 pl-4">
+            <input ref="ask$" v-model="text" class="min-w-0 flex-1 border-0 bg-transparent text-sm text-text outline-none placeholder:text-muted" :placeholder="view.ask?.placeholder ?? `Ask ${view.agent} to change this…`" :aria-label="view.ask?.placeholder.replace(/…$/, '') ?? `Ask ${view.agent} to change this`" data-testid="canvas-ask" />
+            <Button type="submit" size="icon-sm" class="size-7 rounded-full" :disabled="!text.trim() || sending" aria-label="Send" data-testid="canvas-send"><ArrowUp :size="15" /></Button>
+          </div>
         </div>
-        <div class="px-2 text-[12px] text-muted" :class="error && 'text-error-text'">{{ error || `Goes into the thread as your reply, quoting “${view.title}” ${quoteWords}.` }}</div>
+        <div class="px-2 text-[12px] text-muted" :class="error && 'text-error-text'" data-testid="canvas-ask-under">{{ error || (view.ask?.under ?? `Goes into the thread as your reply, quoting “${view.title}” ${quoteWords}.`) }}</div>
       </form>
     </template>
     <div v-else class="grid flex-1 place-items-center"><Spinner /></div>

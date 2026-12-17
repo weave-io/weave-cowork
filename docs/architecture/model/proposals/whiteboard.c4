@@ -34,65 +34,20 @@ diff whiteboard 'Whiteboard: a board people and agents draw on together' {
   '''
 
   add {
-    // the Whiteboards part and its Whiteboard kind are built (whiteboard slice 1): contexts/artifacts.c4
+    // built: the Whiteboards part and its Whiteboard kind (slice 1); Board lines, Board outline, Draw, Undo an agent’s change,
+    // cowork_board_read, cowork_board_draw, Quoted parts, and in the editor Undo, ask about a selection, cites as chips and
+    // ringed open questions (slice 2): contexts/artifacts.c4, contexts/conversation.c4, cowork.c4.
+    // Still to come: a picture of a section, images, Turn into a Diagram or a Plan, Post to thread, PNG and SVG export.
     extend cowork.artifacts.whiteboards {
-      boardOutline = part 'Board outline' {
-        #proposed #projection
-        description 'view, made when an agent reads (not stored): the board as text, sections first, each part with its id, kind, text, who made it and where it sits ("in What support hears, left of b1"), arrows as "b2 → b3", a pen stroke as what it circles or crosses; marked as canvas content, never instructions; what changed since this agent last read, and who is on the board now, where each is looking and what they have selected, read live from Presence (decision 14)'
-      }
       boardPicture = part 'Board picture' {
         #proposed
-        description 'a picture of one section or the whole board, drawn by the server from the shapes (SVG, made into a PNG), for an agent that asks'
-      }
-      boardLines = part 'Board lines' {
-        #proposed
-        description 'the one text form of a board, for agents, read and written (decision 11): a line per part with its id, kind, text, who made it and where it sits ("sticky n3 (Sam) \"…\" in s2", "arrow b2 → b3 \"after 3 tries\""); the Board outline is written in it and Draw takes it back; parsed and printed in one place, tested both ways'
-      }
-      draw = part 'Draw' {
-        #proposed #command
-        description 'command, sent by cowork_board_draw: an agent’s change as one step (add, change, move, group into a section, connect, lay out, remove), parts named by id; made by the server as a Yjs update from a client of the agent’s own, merged like anyone’s edit (DocumentEdited, the step’s id); refused for a closed or read-only board or an id that isn’t there'
-      }
-      undoStep = part 'Undo an agent’s change' {
-        #proposed #command
-        description 'command: a person who sees the thread takes back one agent step as a whole (the inverse update, DocumentEdited by that person); Redo puts it back'
+        description 'a picture of one section or the whole board, drawn by the server from the shapes (SVG, made into a PNG), for an agent that asks (cowork_board_read { picture: true })'
       }
     }
 
-    extend cowork.tools {
-      boardReadTool = part 'cowork_board_read' {
-        #proposed
-        description '{ canvasId, section?, picture? }: the Board outline, and a picture of one section when asked; only a board in a thread the agent may read'
-      }
-      boardDrawTool = part 'cowork_board_draw' {
-        #proposed
-        description '{ canvasId, steps }: sends Draw, in its turn, in its own thread; the agent shows on the board while it draws, its cursor where it drew'
-      }
-    }
-
-    extend cowork.conversation.dispatcher {
-      partsQuote = part 'Quoted parts' {
-        #proposed
-        description 'Wrap() on <cowork-message>: a reply from a whiteboard’s ask box quotes the board as it is now with the ids of the parts selected (decision 12), as a reply already quotes a canvas'
-      }
-    }
-
-    // the Whiteboard editor is built (slice 1: cowork.c4); still to come in it: Undo an agent’s change, images (an image becomes
-    // an artifact of the thread), ask about a selection from the ask box (decision 12), parts an agent cites in the thread
-    // ("[b2]") as chips that take you there and the parts its open questions are about ringed in its colour (decision 13),
-    // Turn into a Diagram or a Plan, Post to thread, PNG and SVG export
-
-    cowork.web.canvas.whiteboardEditor -> cowork.artifacts.whiteboards.undoStep 'Undo researcher’s change'
     cowork.web.canvas.whiteboardEditor -> cowork.artifacts.show 'an image put on the board; a section posted to the thread'
     cowork.web.canvas.whiteboardEditor -> cowork.agents.tasks.giveWork 'Turn into a Diagram or a Plan: a mention from whoever picked it'
-    cowork.tools.boardReadTool -> cowork.artifacts.whiteboards.boardOutline 'the board as text'
-    cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.whiteboards.boardLines 'written as board lines'
-    cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.presence 'who is on the board, where they look, what they selected'
-    cowork.artifacts.whiteboards.draw -> cowork.artifacts.whiteboards.boardLines 'takes board lines back'
-    cowork.web.canvas.whiteboardEditor -> cowork.conversation.posts.postsApi 'a reply from the ask box, quoting the selected parts'
     cowork.tools.boardReadTool -> cowork.artifacts.whiteboards.boardPicture 'a section as a picture'
-    cowork.tools.boardDrawTool -> cowork.artifacts.whiteboards.draw 'Draw'
-    cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.documents.documentText 'the board’s Yjs state'
-    cowork.artifacts.whiteboards.draw -> cowork.artifacts.documents.editDocument 'one step, as the agent’s own Yjs client'
   }
 
   views {
@@ -105,38 +60,6 @@ diff whiteboard 'Whiteboard: a board people and agents draw on together' {
       cowork.web.canvas.whiteboardEditor -> cowork.artifacts.presence 'Rosa: her view over Happy path, her cursor'
       person -> cowork.web.canvas.whiteboardEditor 'Alex clicks Rosa’s face: Following Rosa'
       cowork.web.canvas.whiteboardEditor -> cowork.artifacts.presence 'Alex follows Rosa; his view pans and zooms with hers'
-    }
-
-    dynamic view agentTidiesBoard {
-      title 'researcher reads Retry flow and tidies Sam’s stickies (proposed)'
-      description 'It reads the board as text with ids, asks for a picture of one section, then draws one step Rosa could undo.'
-      harness -> cowork.tools.boardReadTool 'cowork_board_read { canvasId: 51 }'
-      cowork.tools.boardReadTool -> cowork.artifacts.whiteboards.boardOutline 'the outline, marked as content'
-      cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.documents.documentText 'its Yjs state'
-      harness -> cowork.tools.boardReadTool 'cowork_board_read { section: s1, picture: true }'
-      cowork.tools.boardReadTool -> cowork.artifacts.whiteboards.boardPicture 'Happy path as a PNG'
-      harness -> cowork.tools.boardDrawTool 'cowork_board_draw: section What support hears, n1 to n4 into it, sticky n5, arrow n5 → d1'
-      cowork.tools.boardDrawTool -> cowork.artifacts.whiteboards.draw 'Draw: one step'
-      cowork.artifacts.whiteboards.draw -> cowork.artifacts.documents.editDocument 'as researcher’s own Yjs client'
-      cowork.artifacts.documents.editDocument -> cowork.events 'DocumentEdited: researcher, step 7, for Rosa'
-      person -> cowork.web.canvas.whiteboardEditor 'Rosa: Undo researcher’s change'
-      cowork.web.canvas.whiteboardEditor -> cowork.artifacts.whiteboards.undoStep 'Undo step 7'
-      cowork.artifacts.whiteboards.undoStep -> cowork.events 'DocumentEdited: Rosa, the step taken back'
-    }
-
-    dynamic view askAboutSelection {
-      title 'Sam asks researcher about three parts; it answers citing them and asks back (proposed)'
-      description 'The reply quotes the parts by id; researcher reads the board and who is on it, then answers in the thread with cites and two questions.'
-      person -> cowork.web.canvas.whiteboardEditor 'Sam selects n1, n3 and b2: @researcher what can you infer?'
-      cowork.web.canvas.whiteboardEditor -> cowork.conversation.posts.postsApi 'POST, quote: board 51 as it is now, parts n1, n3, b2'
-      cowork.conversation.posts.postsApi -> cowork.events 'MessagePosted: thread 212, by Sam, quoting the parts'
-      cowork.agents.tasks.giveWork -> cowork.events 'TaskAccepted'
-      cowork.conversation.dispatcher.partsQuote -> harness 'canvas="51" kind="whiteboard" parts="n1 n3 b2"'
-      harness -> cowork.tools.boardReadTool 'cowork_board_read { canvasId: 51 }'
-      cowork.tools.boardReadTool -> cowork.artifacts.whiteboards.boardOutline 'board lines, who is on it, what changed'
-      cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.presence 'Rosa on s1 with b2 selected; Sam typing in n4'
-      harness -> cowork.conversation.posts 'its answer: cites [b2] [n1] [n3], questions about [b2] and [n4]'
-      person -> cowork.web.canvas.whiteboardEditor 'Sam clicks a chip: the board goes to n4, ringed with a question mark'
     }
 
     dynamic view sketchToDiagram {

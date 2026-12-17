@@ -6,7 +6,9 @@ the one place that says how that document is laid out. Three things follow it an
 
 - the web side's constants and readers/writers: `web/src/whiteboard/layout.ts`;
 - the server's reader: `src/CoWork.Server/Canvas/WhiteboardLayout.cs` (YDotNet, like `DocumentText.cs`), which turns a
-  board's state into typed parts (`WhiteboardPart`), for agents (slice 2's board lines);
+  board's state into typed parts (`WhiteboardPart`), for agents (board lines, `BoardLines.cs`);
+- the server's writer: `src/CoWork.Server/Canvas/BoardEdit.cs`, which makes an agent's step (`cowork_board_draw`) and its
+  undo as one Yjs update from a client id of its own, with the same fields, ids and counters;
 - the fixture both sides are tested on: `web/scripts/whiteboard-fixtures.mjs` writes
   `tests/CoWork.Server.Tests/Fixtures/whiteboards/retry-flow.yjs` with `layout.ts` and `retry-flow.json` (what it reads
   back); `WhiteboardLayoutTests` reads the same file on the server and expects the same parts.
@@ -40,7 +42,9 @@ that's higher).
 
 Two people can give the same id at the same moment (each saw `n3` as the last). Yjs keeps one of the two parts under
 `n3`; the browser whose part lost notices (its `Y.Map` is no longer in `parts`) and puts it back under the next free id
-(`layout.ts`'s `OwnParts`). Whatever else writes parts (the server, for an agent, in slice 2) does the same.
+(`layout.ts`'s `OwnParts`). The server, writing an agent's step, takes the next id from the board as it is when it
+writes; it doesn't yet move a part that lost such a race (the window is the few milliseconds between reading the board
+and merging the step).
 
 ## A part's fields
 

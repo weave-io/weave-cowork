@@ -30,6 +30,8 @@ export interface CanvasData {
   document?: import('./canvas/document-kind').DocumentInfo | null
   /** its thread is archived, so it's read only, whatever its kind (a plan, a package's kind, a document, a whiteboard) */
   archived?: boolean
+  /** a whiteboard's: its agents' latest steps, newest first, and each part's words (for cites and the ask box) */
+  whiteboard?: { steps?: import('./whiteboard/agents').BoardStep[]; parts?: Record<string, import('./whiteboard/agents').PartInfo> | null } | null
 }
 /** One canvas in a thread, as the live line tells it (Canvases in a thread). `fresh` with `opensFor`: this change made it new for whoever started the thread. */
 export interface CanvasUpdate {

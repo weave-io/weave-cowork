@@ -73,7 +73,7 @@ public static class DocumentChanges
     }
 
     /// <summary>A client id nobody has written with in this document.</summary>
-    static ulong NewClient(byte[] state)
+    internal static ulong NewClient(byte[] state)
     {
         var used = YjsStateVector.ClientsOf(state).ToHashSet();
         while (true) { var c = (ulong)Random.Shared.NextInt64(1, uint.MaxValue); if (!used.Contains(c)) return c; }

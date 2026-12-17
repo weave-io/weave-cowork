@@ -58,6 +58,9 @@ public sealed class CanvasProjection : IInlineProjection
                 if (e.Data.TryGetProperty("clients", out var clients))
                     foreach (var cl in clients.EnumerateArray())
                         x.Execute("INSERT OR IGNORE INTO document_authors(canvas_id, client_id, member_id) VALUES (@id,@client,@writer)", new { id, client = cl.GetInt64(), writer });
+                // a whiteboard's step: an agent's Draw, kept for taking it back; or one taken back, or put back
+                if (e.Data.TryGetProperty("step", out var step) && step.ValueKind == JsonValueKind.Object)
+                    WhiteboardSteps.Apply(x, id, step, e);
                 break;
             }
             case "DocumentVersionNamed":
@@ -161,6 +164,7 @@ public sealed class CanvasProjection : IInlineProjection
                 x.Execute("DELETE FROM document_writers WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
                 x.Execute("DELETE FROM document_sources WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
                 x.Execute("DELETE FROM document_editors WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
+                x.Execute("DELETE FROM whiteboard_steps WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
                 x.Execute("DELETE FROM canvases WHERE channel_id=@ch", new { ch });
                 x.Execute("DELETE FROM thread_canvases WHERE channel_id=@ch", new { ch });
                 break;
@@ -180,7 +184,7 @@ public sealed class CanvasProjection : IInlineProjection
 }
 
 /// <summary>
-/// What each agent last read: from <c>CoworkToolCalled</c> for <c>cowork_canvas_read</c> (the canvas and the version it read), so reading a
+/// What each agent last read: from <c>CoworkToolCalled</c> for <c>cowork_canvas_read</c> and <c>cowork_board_read</c> (the canvas and the version it read), so reading a
 /// canvas records nothing new and cowork_canvas_read can say what changed since. After the commit, from a checkpoint; the tool catches it up first.
 /// </summary>
 public sealed class CanvasReadProjection : IAsyncProjection
@@ -192,7 +196,7 @@ public sealed class CanvasReadProjection : IAsyncProjection
 
     public void Apply(ProjectionContext x, StoredEvent e)
     {
-        if (e.Type != "CoworkToolCalled" || e.Str("tool") != Tool || e.Bool("refused")) return;
+        if (e.Type != "CoworkToolCalled" || e.Str("tool") is not (Tool or WhiteboardTools.ReadTool) || e.Bool("refused")) return;
         if (!e.Data.TryGetProperty("detail", out var d) || d.ValueKind != JsonValueKind.Object) return;
         if (!d.TryGetProperty("canvasId", out var id) || !d.TryGetProperty("version", out var v) || !d.TryGetProperty("kind", out var kind)) return;
         x.Execute(@"INSERT INTO canvas_reads(agent_id, kind, canvas_id, version, at) VALUES (@a,@kind,@id,@v,@at)

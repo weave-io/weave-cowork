@@ -1,8 +1,9 @@
 // The built-in Whiteboard kind (the server's WhiteboardCanvas, ideas/whiteboard slice 1): an endless board people and agents draw on together,
 // its state shared (a Yjs document laid out as src/whiteboard/layout.md says, @/documents). It has no versions to pick yet (named versions come
-// with slice 3): the picker shows the board as it is now.
+// with slice 3): the picker shows the board as it is now. Its ask box quotes the parts selected on it, which agents read by id (slice 2).
 import { canvasData, canvasThreadLink, loadCanvas } from '@/canvases'
 import { memberById } from '@/store'
+import { boards, partsOf, selectionWords } from '@/whiteboard/agents'
 import WhiteboardView from '@/components/canvas/whiteboard/WhiteboardView.vue'
 import type { CanvasKindDeclaration } from './registry'
 
@@ -25,6 +26,8 @@ export const whiteboardKind: CanvasKindDeclaration = {
     const c = canvasData(tab.id)
     if (!c) return null
     const opener = memberById(c.openedBy)
+    // what the ask box quotes: the board as it is now, with the parts selected on it (decision 12)
+    const selected = boards.selection[c.id] ?? []
     return {
       title: c.title,
       by: firstName(c.openedBy),
@@ -37,7 +40,12 @@ export const whiteboardKind: CanvasKindDeclaration = {
       link: canvasThreadLink(place.origin, place.channelId, place.threadId, c.id, null),
       page: null,
       actions: [],
-      quote: { canvasId: c.id, version: 0 },
+      quote: { canvasId: c.id, version: 0, ...(selected.length ? { parts: selected } : {}) },
+      ask: {
+        placeholder: 'Ask about this whiteboard…',
+        line: selected.length ? { lead: `Quoting ${c.title} as it is now ·`, strong: `${selected.length} selected:`, rest: selectionWords(selected, partsOf(c.id, c.whiteboard?.parts)) } : null,
+        under: selected.length ? 'Goes into the thread as your reply, with the parts you selected.' : 'Goes into the thread as your reply.',
+      },
     }
   },
 

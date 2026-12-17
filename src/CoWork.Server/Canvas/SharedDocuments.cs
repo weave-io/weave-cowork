@@ -49,6 +49,8 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
     sealed class Batch
     {
         public required CanvasActor By;
+        /// <summary>A whiteboard step these updates are (an agent's Draw, or someone taking one back): recorded with them, alone.</summary>
+        public System.Text.Json.Nodes.JsonObject? Step;
         public readonly List<byte[]> Updates = [];
         /// <summary>The Yjs clients whose writing these updates carried first: theirs, for who wrote what.</summary>
         public readonly HashSet<ulong> Clients = [];
@@ -72,11 +74,15 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
     readonly ConcurrentDictionary<long, Live> _live = new();
     readonly object _loading = new();
 
-    /// <summary>The DocumentEdited event for one author's updates (Open canvas records a document's first state with it, too).</summary>
     /// <summary>The DocumentEdited event for one author's updates (Open canvas records a document's first state with it, too): the Yjs clients
     /// whose writing they carried first are the author's, or <paramref name="writtenBy"/>'s when someone else wrote the text (an artifact's).</summary>
-    public static NewEvent Edited(long canvasId, long threadId, long channelId, IReadOnlyList<byte[]> updates, CanvasActor by, IEnumerable<ulong> clients, long? writtenBy = null) =>
-        new(Canvases.Stream(canvasId), "DocumentEdited", new { canvasId, threadId, channelId, updates = updates.Select(Convert.ToBase64String).ToArray(), clients = clients.Order().ToArray(), writtenBy },
+    /// A whiteboard's step (an agent's Draw, or one taken back) is in <paramref name="step"/>: its id, what it did and each part's fields before
+    /// and after.</summary>
+    public static NewEvent Edited(long canvasId, long threadId, long channelId, IReadOnlyList<byte[]> updates, CanvasActor by, IEnumerable<ulong> clients, long? writtenBy = null,
+        System.Text.Json.Nodes.JsonObject? step = null) =>
+        new(Canvases.Stream(canvasId), "DocumentEdited", step is null
+                ? new { canvasId, threadId, channelId, updates = updates.Select(Convert.ToBase64String).ToArray(), clients = clients.Order().ToArray(), writtenBy }
+                : new { canvasId, threadId, channelId, updates = updates.Select(Convert.ToBase64String).ToArray(), clients = clients.Order().ToArray(), writtenBy, step },
             by.MemberId, by.OnBehalfOf, by.Correlation);
 
     /// <summary>A document's whole state now (everything recorded and everything still waiting to be), its canvas's version, and who wrote what
@@ -90,9 +96,12 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
     }
 
     /// <summary>Edit document: merges one author's update, relays it at once to everyone else who sees the thread (all but
-    /// <paramref name="fromConnection"/>), and keeps it for the author's next DocumentEdited.</summary>
-    public async Task Edit(long canvasId, CanvasActor by, byte[] update, string? fromConnection, bool system = false)
+    /// <paramref name="fromConnection"/>), and keeps it for the author's next DocumentEdited. A whiteboard's step (<paramref name="step"/>) is
+    /// recorded at once in a DocumentEdited of its own.</summary>
+    public async Task Edit(long canvasId, CanvasActor by, byte[] update, string? fromConnection, bool system = false, System.Text.Json.Nodes.JsonObject? step = null)
     {
+        // what the author wrote before the step is recorded first, so the step's event holds the step alone
+        if (step is not null && _live.TryGetValue(canvasId, out var had)) Record(canvasId, had, b => b.By.MemberId == by.MemberId && b.By.OnBehalfOf == by.OnBehalfOf);
         if (update.Length == 0) throw new EditRefusedException(400, "That edit is empty.");
         if (update.Length > MaxUpdateBytes) throw new EditRefusedException(400, $"One edit is at most {MaxUpdateBytes / 1024} KB; that one is {update.Length / 1024} KB.");
         var live = Load(canvasId, forWriting: true, system);
@@ -123,13 +132,14 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
             var key = (by.MemberId, by.OnBehalfOf);
             if (!live.Pending.TryGetValue(key, out var batch)) live.Pending[key] = batch = new Batch { By = by, Since = now };
             batch.Updates.Add(update);
+            batch.Step ??= step;
             batch.Clients.UnionWith(clients);
             batch.Last = now;
         }
         finally { Monitor.Exit(live); }
         // no browser holds it (an agent's): nothing would send it again if the server stopped before its batch was due
         if (fromConnection is null) Record(canvasId, live, b => b.By.MemberId == by.MemberId && b.By.OnBehalfOf == by.OnBehalfOf);
-        var payload = new { canvasId, threadId = live.ThreadId, update = Convert.ToBase64String(update), by = by.MemberId, clients };
+        var payload = new { canvasId, threadId = live.ThreadId, update = Convert.ToBase64String(update), by = by.MemberId, clients, step = (string?)step?["id"] };
         await (fromConnection is null ? rt.ToChannel(live.ChannelId, "canvas-update", payload) : rt.ToChannelExcept(live.ChannelId, fromConnection, "canvas-update", payload));
     }
 
@@ -179,7 +189,7 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
                 {
                     // gone with its channel: there's nothing to record it in
                     if (ctx.Query<long>("SELECT id FROM canvases WHERE id=@canvasId", new { canvasId }).Count == 0) return [];
-                    return [Edited(canvasId, live.ThreadId, live.ChannelId, b.Updates, b.By, b.Clients)];
+                    return [Edited(canvasId, live.ThreadId, live.ChannelId, b.Updates, b.By, b.Clients, step: b.Step)];
                 });
             }
             catch (Exception e) { log.LogError(e, "Couldn't record {Count} edits by member {Member} in document {Canvas}", b.Updates.Count, b.By.MemberId, canvasId); }

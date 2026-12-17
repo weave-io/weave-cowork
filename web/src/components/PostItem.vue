@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Zap, MessagesSquare, ClipboardList } from 'lucide-vue-next'
 import { runLine, type AutomationPostMeta, type ApprovalMeta } from '../automations'
@@ -46,7 +46,10 @@ import ThreadDot from './threads/ThreadDot.vue'
 import PrivateLine from './PrivateLine.vue'
 import { accessAskAnswered, accessAskWhy, lookupsOf, accessItems, accessLine } from './threads/access'
 import { turnUsageLine } from './threads/session'
-import { canvas as canvasState, openInCanvas } from '../artifacts'
+import { canvas as canvasState, openInCanvas, threadCanvases } from '../artifacts'
+import { canvasData, loadCanvas } from '../canvases'
+import { boardChip, boardChipsInto, boardCitesOf, boardOf, boards as boardFocus, partsOf } from '../whiteboard/agents'
+import { side } from '../sideConversations'
 import { threadPath } from '../threads'
 
 const props = defineProps<{ post: Post; inThread?: boolean }>()
@@ -57,15 +60,42 @@ const from = computed(() => author.value?.kind === 'service' ? fromLine(meta.val
 const time = computed(() => formatTime(props.post.createdAt))
 // an agent's answer in a side conversation (slice 3): the posts it cites ("[post 221]") come out of its text and show as chips under it
 const sideAbout = computed(() => authorById(props.post.authorId)?.kind === 'agent' ? aboutOf(props.post) : null)
-const html = computed(() => {
-  const about = sideAbout.value
-  if (!about) return renderBody(props.post.body, handles.value)
-  return chipsInto(renderBody(citesOf(props.post.body).text, handles.value), id => citeChip(id, about.threadId, authorById, formatTime))
+// an agent's post in a thread with a whiteboard (whiteboard slice 2): the parts it cites ("[b2]") show as chips that take you to them on the board
+const boardThread = computed(() => {
+  if (authorById(props.post.authorId)?.kind !== 'agent') return null
+  const id = sideAbout.value?.threadId ?? props.post.threadId
+  return [store.feed.thread, side.feed?.thread].find(t => t != null && t.rootId === id) ?? null
 })
-// a cite opens the post it names in the thread the side conversation is about (beside it: the Thread tab, lit)
+const threadBoards = computed(() => {
+  const t = boardThread.value
+  return t ? threadCanvases([t.root, ...t.replies]).filter(c => c.kind === 'whiteboard').map(c => ({ id: c.id, parts: partsOf(c.id, canvasData(c.id)?.whiteboard?.parts) })) : []
+})
+watch(() => threadBoards.value.map(b => b.id).join(), () => { for (const b of threadBoards.value) void loadCanvas(b.id) }, { immediate: true })
+const html = computed(() => {
+  const about = sideAbout.value, boards = threadBoards.value
+  let body = props.post.body
+  if (boards.length) body = boardCitesOf(body).text
+  if (about) body = citesOf(body).text
+  let out = renderBody(body, handles.value)
+  if (about) out = chipsInto(out, id => citeChip(id, about.threadId, authorById, formatTime))
+  if (boards.length) out = boardChipsInto(out, id => { const b = boardOf(id, boards); return boardChip(id, b, boards.find(x => x.id === b)?.parts?.[id]) })
+  return out
+})
+// a cite opens the post it names in the thread the side conversation is about (beside it: the Thread tab, lit); a board cite opens the board
+// beside its thread and goes to the part
 function onBodyClick(e: MouseEvent) {
-  const cite = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-cite]')
+  const el = e.target as HTMLElement | null
+  const part = el?.closest<HTMLElement>('[data-board-cite]')
+  if (part) { openBoardAt(part.dataset.boardCite!, part.dataset.board ? Number(part.dataset.board) : null); return }
+  const cite = el?.closest<HTMLElement>('[data-cite]')
   if (cite && sideAbout.value) openAbout(router, sideAbout.value.threadId, Number(cite.dataset.cite))
+}
+function openBoardAt(part: string, board: number | null) {
+  const t = boardThread.value
+  if (board == null || !t) return
+  boardFocus.focus = { canvasId: board, part, at: Date.now() }
+  if (canvasState.host === t.rootId) openInCanvas(t.rootId, board, null, 'whiteboard')
+  else router.push({ path: threadPath(t.root.channelId, t.rootId), query: { canvas: String(board) } })
 }
 const meta = computed(() => props.post.meta ?? {})
 const owner = computed(() => memberById(meta.value.ownerId))
