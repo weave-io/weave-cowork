@@ -162,7 +162,7 @@ public sealed class WhiteboardAgents(Db db, SharedDocuments docs, CanvasPresence
         var row = Canvases.Find(c, canvasId) ?? throw new CanvasRefusedException(404, $"There's no canvas {canvasId}.");
         if (row.Kind != WhiteboardCanvas.Id) throw new CanvasRefusedException(400, $"\"{row.Title}\" isn't a whiteboard.");
         if (row.Status != "open") throw new CanvasRefusedException(400, $"\"{row.Title}\" is closed, so it can't change.");
-        if (SharedDocuments.ArchivedRefusal(c, row) is { } archived) throw new CanvasRefusedException(409, archived);
+        if (Canvases.ArchivedRefusal(c, row) is { } archived) throw new CanvasRefusedException(409, archived);
         return row;
     }
 }

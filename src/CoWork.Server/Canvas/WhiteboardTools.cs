@@ -78,7 +78,7 @@ public sealed class WhiteboardTools(Db db, IEventStore store, SharedDocuments do
         if (section is not null && !board.Any(p => p.Id == section && p.Kind == "section"))
             return ($"There's no section {section} on \"{row.Title}\": read the whole board without section to see its sections.", true, new { canvasId = id });
 
-        var archived = SharedDocuments.InArchivedThread(c, row.ThreadId);
+        var archived = Canvases.InArchivedThread(c, row.ThreadId);
         var sb = new StringBuilder();
         sb.Append($"Whiteboard \"{row.Title}\": canvas {id} in thread {row.ThreadId}, as it is now, {board.Count} {(board.Count == 1 ? "part" : "parts")}");
         sb.Append(archived ? " (read only: its thread is archived).\n" : row.Status != "open" ? " (closed: it doesn't change).\n"
