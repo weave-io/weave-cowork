@@ -82,6 +82,9 @@ model {
         documentEditors = part 'Document editors' {
           description 'the Document kind: rich text (ProseMirror, the prosemirror-markdown schema with prosemirror-tables’ tables) and code (CodeMirror 6), each bound to the shared Yjs document (y-prosemirror, y-codemirror.next), others’ carets and selections in their colours from presence, "Show who wrote what", named versions read-only, a suggesting mode (a draft of one’s own, sent as one suggestion), suggestions underlined in place across paragraphs, and "Open a document" (documents.ts, canvas/document-kind.ts, components/canvas/document/*)'
         }
+        whiteboardEditor = part 'Whiteboard editor' {
+          description 'the Whiteboard kind, our own engine on the shared Yjs document: tools (select, hand, pen with perfect-freehand, sticky, shape, arrow, text, section), pan and zoom, select, move, resize, delete, edit text, undo and redo of your own edits; arrows follow their ends, sections hold what is in them; everyone’s cursor in their colour with their name, and follow inside the board (your view pans and zooms with theirs, through presence); on a phone, look, follow, stickies, text and pen; "Open a whiteboard" in the Open a document dialog (whiteboard/*, canvas/whiteboard-kind.ts, components/canvas/whiteboard/WhiteboardView.vue)'
+        }
         nativeViews = part 'Native views' {
           description 'built-in kinds drawn in CoWork’s look: the artifact viewers for a page, document, image, table, data, PDF, a Word file (read only, drawn as a document in the browser: decision 7), else the download (components/canvas/viewers/*, components/artifacts/ArtifactView.vue)'
         }
