@@ -5,10 +5,11 @@ import { openModal, store } from '../../store'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
 import { Spinner } from '@/components/ui/spinner'
-import { checkedAgo, worksWith, type HarnessProfile, type ModelProvider } from '../../modelProviders'
+import { checkedAgo, isCopilot, ownPlan, worksWith, type HarnessProfile, type ModelProvider } from '../../modelProviders'
 
 // Settings › Models: every model provider the server has, whether it works, which harnesses can use it and who uses it. Keys never
-// come back: a provider says only how its key ends. Adding or editing one opens its own dialog, which checks it before saving.
+// come back: a provider says only how its key ends. Adding or editing one opens its own dialog, which checks it before saving. Your Copilot plan,
+// on this machine is checked like the others and says whose plan it is (decided 17 December 2026, 2A); it has no key to edit.
 const providers = ref<ModelProvider[] | null>(null), profiles = ref<HarnessProfile[]>([])
 const error = ref(''), checking = ref<number | null>(null)
 async function load() {
@@ -30,7 +31,7 @@ async function remove(p: ModelProvider) {
 }
 /** a provider's mark: its first letters (A, O, GH) */
 const mark = (p: ModelProvider) => p.kind === 'github-copilot' ? 'GH' : p.kind.endsWith('-compatible') ? '◎' : p.name.trim().charAt(0).toUpperCase()
-const copilot = (p: ModelProvider) => p.kind === 'github-copilot'
+const copilot = isCopilot
 const used = (n: number) => n === 0 ? '' : ` · used by ${n} team agent${n === 1 ? '' : 's'}`
 const before = () => providers.value?.find(p => p.fromBefore)
 </script>
@@ -47,25 +48,22 @@ const before = () => providers.value?.find(p => p.fromBefore)
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2 text-[14px] font-semibold">
           {{ p.name }}
-          <span v-if="copilot(p)" class="pill warn"><span class="dot" />Only while you're the only person here</span>
-          <span v-else-if="p.works === true" class="pill ok" data-testid="provider-works"><span class="dot" />Works</span>
+          <span v-if="p.works === true" class="pill ok" data-testid="provider-works"><span class="dot" />Works</span>
           <span v-else-if="p.works === false" class="pill bad" data-testid="provider-fails"><span class="dot" />Doesn't work</span>
           <span v-else class="pill"><span class="dot" />Not checked</span>
+          <span v-if="copilot(p)" class="pill warn" data-testid="provider-own-plan"><span class="dot" />{{ ownPlan(p.account) }}</span>
         </div>
         <div class="meta" data-testid="provider-meta">
-          <template v-if="copilot(p)">Signed in with OpenCode on the server's machine</template>
-          <template v-else>{{ p.kindLabel }}<template v-if="p.baseUrl"> · <span class="font-mono">{{ p.baseUrl }}</span></template><template v-if="p.keyEnding"> · key ••••{{ p.keyEnding }}</template> · {{ checkedAgo(p.checkedAt) }}</template><template v-if="p.models.length"> · {{ p.models.length }} models</template>
+          {{ p.kindLabel }}<template v-if="copilot(p)"> · {{ p.copilotSignedIn === false ? "the server's machine isn't signed in to GitHub Copilot" : "signed in with OpenCode on the server's machine" }}</template><template v-if="p.baseUrl"> · <span class="font-mono">{{ p.baseUrl }}</span></template><template v-if="p.keyEnding"> · key ••••{{ p.keyEnding }}</template> · {{ checkedAgo(p.checkedAt) }}<template v-if="p.models.length"> · {{ p.models.length }} models</template>
         </div>
         <ErrorNote v-if="p.keyUnreadable" compact class="mt-1" message="Its key can't be read: this server's key ring was lost or replaced since it was saved. Edit it and enter the key again." />
         <div v-if="p.works === false && p.checkError" class="mt-1 text-[12.5px] text-error-text" data-testid="provider-error">{{ p.checkError }}</div>
-        <div class="uses">Works with <span v-for="h in worksWith(p, profiles).yes" :key="h" class="pill">{{ h }}</span><span v-for="n in worksWith(p, profiles).no" :key="n" class="pill dim">{{ n }}</span>{{ copilot(p) ? ' · goes when CoWork becomes a GitHub App' : '' }}{{ used(p.usedBy) }}</div>
+        <div class="uses">Works with <span v-for="h in worksWith(p, profiles).yes" :key="h" class="pill">{{ h }}</span><span v-for="n in worksWith(p, profiles).no" :key="n" class="pill dim">{{ n }}</span>{{ used(p.usedBy) }}</div>
       </div>
       <div class="flex shrink-0 gap-1.5">
-        <template v-if="!copilot(p)">
-          <Button variant="ghost" size="sm" :disabled="checking === p.id" data-testid="check-provider" @click="checkAgain(p)"><Spinner v-if="checking === p.id" size="xs" />Check again</Button>
-          <Button variant="outline" size="sm" data-testid="edit-provider" @click="openModal('model-provider', { id: p.id })">Edit</Button>
-        </template>
-        <Button v-else variant="outline" size="sm" :disabled="p.usedBy > 0" :title="p.usedBy > 0 ? 'Give its team agents another model provider first.' : undefined" @click="remove(p)">Remove</Button>
+        <Button variant="ghost" size="sm" :disabled="checking === p.id" data-testid="check-provider" @click="checkAgain(p)"><Spinner v-if="checking === p.id" size="xs" />Check again</Button>
+        <Button v-if="!copilot(p)" variant="outline" size="sm" data-testid="edit-provider" @click="openModal('model-provider', { id: p.id })">Edit</Button>
+        <Button v-else variant="outline" size="sm" :disabled="p.usedBy > 0" :title="p.usedBy > 0 ? 'Give its team agents another model provider first.' : undefined" data-testid="remove-provider" @click="remove(p)">Remove</Button>
       </div>
     </div>
     <div v-if="before()" class="mt-2 rounded-btn border border-border bg-text/3 px-3 py-2 text-[12.5px] text-muted" data-testid="provider-from-before">

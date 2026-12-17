@@ -9,19 +9,31 @@ export interface ModelProvider {
   hasKey: boolean; keyUnreadable: boolean; keyEnding: string | null
   checkedAt: number | null; works: boolean | null; checkError: string | null; models: string[]; usedBy: number
   copilotSignedIn: boolean | null; fromBefore: boolean
+  /** a kind that reads a sign-in on the server's machine: whose account it was, and its plan, at its last check */
+  account?: string | null; plan?: string | null
 }
 export interface ProviderKind { id: string; label: string; apis: GatewayApi[]; needsAddress: boolean; needsKey: boolean; keyRequired: boolean }
 export interface HarnessProfile { id: string; label: string; image: string; apis: GatewayApi[]; ownImage: boolean }
-export interface ProviderCheck { works: boolean; error: string | null; models: string[]; model: string | null }
+export interface ProviderCheck { works: boolean; error: string | null; models: string[]; model: string | null; account?: string | null; plan?: string | null }
+/** Whose sign-in the server's machine has, for a kind that reads one (your Copilot plan): never the token. */
+export interface MachineSignIn { signedIn: boolean; login: string | null; plan: string | null }
 
-/** What each kind is, in the add dialog (Copilot isn't offered: it comes back as its own kind with the GitHub App). */
+/** The kind that reads the GitHub Copilot sign-in OpenCode keeps on the server's machine (stored as `github-copilot`). */
+export const copilotKind = 'github-copilot'
+export const isCopilot = (p: { kind: string }) => p.kind === copilotKind
+/** "alex-lumen's own plan"; "One person's own plan" before a check said whose ("one person's…" inside a sentence). */
+export const ownPlan = (login: string | null | undefined, inSentence = false) => login ? `${login}'s own plan` : `${inSentence ? 'o' : 'O'}ne person's own plan`
+
+/** What each kind is, in the add screens. */
 export const kindHints: Record<string, string> = {
   anthropic: 'An API key from the Anthropic Console.',
   openai: 'An API key from the OpenAI platform.',
   'anthropic-compatible': "Any service that speaks Anthropic's messages API: your own gateway or proxy, a cloud's model service.",
   'openai-compatible': "Any service that speaks OpenAI's chat API: OpenRouter, a model on your own machine.",
+  [copilotKind]: "The GitHub Copilot sign-in OpenCode keeps on the server's machine. No key to paste.",
 }
-export const addableKinds = ['anthropic', 'openai', 'anthropic-compatible', 'openai-compatible']
+/** Offered to admins however many people the server has (decided 17 December 2026, 1A), saying whose plan it is. */
+export const addableKinds = ['anthropic', 'openai', 'anthropic-compatible', 'openai-compatible', copilotKind]
 
 /** What a harness profile says in the dialog. */
 export const profileHints: Record<string, string> = {
@@ -69,5 +81,7 @@ export function checkedAgo(at: number | null, now = Date.now()): string {
 export function checkSentence(check: ProviderCheck, apis: GatewayApi[], profiles: HarnessProfile[]): string {
   const who = worksWith({ apis }, profiles).yes
   const api = apis.length ? apiLabel(apis[0]!) : 'its API'
-  return `Asked for its models and sent one short message to ${check.model}. It speaks ${api}, so ${who.join(' and ') || 'no built-in harness'} can use it.`
+  const cant = profiles.filter(p => !p.ownImage && !fits(p, { apis }))
+    .map(p => ` ${harnessName(p)} can't (it speaks ${p.apis.length === 1 ? `${apiName(p.apis[0]!)} API` : 'other APIs'}).`).join('')
+  return `Asked for its models and sent one short message to ${check.model}. It speaks ${api}, so ${who.join(' and ') || 'no built-in harness'} can use it.${cant}`
 }

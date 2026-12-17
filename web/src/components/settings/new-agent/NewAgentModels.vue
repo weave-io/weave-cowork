@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { Plus, TriangleAlert } from 'lucide-vue-next'
 import { draft } from '../../../newAgent'
-import { whyNot, checkedAgo, type HarnessProfile, type ModelProvider, type ProviderKind } from '../../../modelProviders'
+import { whyNot, checkedAgo, isCopilot, ownPlan, type HarnessProfile, type ModelProvider, type ProviderKind } from '../../../modelProviders'
 import Field from '../../FormField.vue'
 import InlineProvider from './InlineProvider.vue'
 import { Button } from '@/components/ui/button'
@@ -32,8 +32,8 @@ function added(name: string) { adding.value = false; emit('added', name) }
     <div class="opts" role="radiogroup" aria-label="Models from">
       <button v-for="p in providers" :key="p.id" type="button" role="radio" :aria-checked="draft.providerId === p.id" class="opt" :class="{ on: draft.providerId === p.id, dis: !!why(p) }"
         :aria-disabled="!!why(p)" :data-provider="p.name" @click="pick(p)">
-        <span class="rad" /><span><b>{{ p.name }}</b> <span class="chip">{{ p.kindLabel }}</span>
-          <span class="s">{{ why(p) ? `${profile?.label} can't use it: ${why(p)}` : `${p.models.length} models${p.keyEnding ? ` · key ending ${p.keyEnding}` : ''}` }}</span></span>
+        <span class="rad" /><span><b>{{ p.name }}</b> <span class="chip">{{ isCopilot(p) ? 'Your Copilot plan' : p.kindLabel }}</span>
+          <span class="s">{{ why(p) ? `${profile?.label} can't use it: ${why(p)}` : `${p.models.length} models${p.keyEnding ? ` · key ending ${p.keyEnding}` : ''}${isCopilot(p) ? ` · ${ownPlan(p.account, true)}` : ''}` }}</span></span>
       </button>
     </div>
     <p v-if="!adding" class="m-0 mt-2"><button type="button" class="lnk" data-testid="add-provider" @click="adding = true"><Plus :size="13" />Add a model provider</button></p>
