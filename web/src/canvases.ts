@@ -30,12 +30,15 @@ export interface CanvasData {
   document?: import('./canvas/document-kind').DocumentInfo | null
   /** its thread is archived, so it's read only, whatever its kind (a plan, a package's kind, a document, a whiteboard) */
   archived?: boolean
-  /** a whiteboard's: its agents' latest steps, newest first, each part's words (for cites and the ask box), its named versions, and (asked for
-   *  an earlier version) the board as it was then, its shared state in base64 */
+  /** a whiteboard's: its agents' latest steps, newest first, each part's words (for cites and the ask box), its named versions, (asked for an
+   *  earlier version) the board as it was then, its shared state in base64, and what its parts turned into (Turn into a Diagram or a Plan) */
   whiteboard?: {
     steps?: import('./whiteboard/agents').BoardStep[]; parts?: Record<string, import('./whiteboard/agents').PartInfo> | null
     versions?: import('./canvas/history').NamedAt[]; state?: string | null
+    turnedInto?: import('./whiteboard/turnInto').TurnedInto[]
   } | null
+  /** made from parts of a whiteboard in the thread (Turn into a Diagram or a Plan): the board, the parts and their section, to go back to */
+  from?: { canvasId: number; title: string; parts: string[]; section: string | null } | null
 }
 /** One canvas in a thread, as the live line tells it (Canvases in a thread). `fresh` with `opensFor`: this change made it new for whoever started the thread. */
 export interface CanvasUpdate {
@@ -108,10 +111,19 @@ export function canvasArrived(u: CanvasUpdate, meId: number | null): boolean {
   if (u.kind === 'artifact') { if (canvas.tabs.some(t => t.kind === 'artifact' && t.id === u.id)) void loadArtifact(u.id, true) }
   // known, being read (an answer under way may be from before this change) or in a tab: read again
   else if (canvases.byKey[keyOf(u.id, null)] || inflight.has(keyOf(u.id, null)) || canvas.tabs.some(t => tabKey(t) === tabKey(u))) void loadCanvas(u.id, null, true)
+  // a new canvas may be made from a whiteboard's parts (Turn into a Diagram or a Plan): the thread's boards known here say what they turned into
+  for (const id of boardsToReadAgain(u)) void loadCanvas(id, null, true)
   if (!u.fresh || u.opensFor == null || u.opensFor !== meId) return false
   if (canvas.host === u.threadId) { openInCanvas(u.threadId, u.id, null, u.kind); return true }
   if (canvas.host == null && canvas.panel === u.threadId) { canvas.request = { threadId: u.threadId, kind: u.kind, id: u.id }; return true }
   return false
+}
+
+/** The whiteboards this browser knows in a thread where a canvas has just opened, which it may have been made from. */
+export function boardsToReadAgain(u: CanvasUpdate): number[] {
+  if (u.kind === 'artifact' || u.kind === 'whiteboard' || u.version > 1) return []
+  return Object.values(canvases.byKey).flatMap(e => e.data?.kind === 'whiteboard' && e.data.threadId === u.threadId && e.data.version === e.data.latest ? [e.data.id] : [])
+    .filter((id, i, all) => all.indexOf(id) === i)
 }
 
 /** A link to a canvas in its thread (it opens the canvas there), for "Copy link". An artifact's is ?a= (canvasLink in artifacts.ts). */

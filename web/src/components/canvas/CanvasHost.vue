@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { X, Maximize2, Minimize2, Link2, Check, ExternalLink, ChevronLeft, ArrowUp, MoreHorizontal, Users, Plus, Quote } from 'lucide-vue-next'
+import { X, Maximize2, Minimize2, Link2, Check, ExternalLink, ChevronLeft, ArrowUp, MoreHorizontal, Users, Plus, Quote, PenLine } from 'lucide-vue-next'
 import { documentDialog } from '@/documents'
 import { post } from '@/api'
 import { isPhone } from '@/layout'
@@ -16,6 +16,9 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { KindChip } from '@/components/ui/kind-chip'
 import { newClientId } from '../../sending'
+import { canvasData, loadCanvas } from '@/canvases'
+import { boards, partsOf } from '@/whiteboard/agents'
+import { madeFromPart, madeFromWords } from '@/whiteboard/turnInto'
 import { CANVAS_HOST } from './bridge'
 import CanvasFaces from './CanvasFaces.vue'
 import PresenceStage from './PresenceStage.vue'
@@ -27,6 +30,7 @@ import VersionPicker from './VersionPicker.vue'
 // Redact) and what a reply quotes; a frame kind's view may put words in the ask box and mark its tab (./bridge). On a phone it fills the
 // screen, with a back button. Presence and follow (writing together, slice 1) work the same on every kind: faces in the header, dots on the
 // tabs, and around the body (PresenceStage) pills, ticks, the follow bar and its frame; "Bring everyone here" is in the ⋯ menu.
+// A canvas made from parts of a whiteboard (Turn into a Diagram or a Plan) says where it came from, under its header, and takes you back there.
 // In an archived thread (`archived`) it's read only: nothing new opens, and nobody asks to change anything, since nobody posts there.
 const props = defineProps<{ channelId: number; threadId: number; archived?: boolean }>()
 const router = useRouter()
@@ -75,6 +79,23 @@ async function ask() {
   catch (e: any) { error.value = e?.message ?? 'Couldn\'t send it. Try again.' }
   finally { sending.value = false }
 }
+// ---- made from a whiteboard: "Made by researcher from Happy path on the whiteboard Retry flow, for Rosa" ----
+const shown = computed(() => tab.value && tab.value.kind !== 'artifact' ? canvasData(tab.value.id) : null)
+const madeFrom = computed(() => {
+  const c = shown.value, f = c?.from
+  if (!c || !f) return null
+  const name = (id: number | null) => { const m = id != null ? memberById(id) : null; return m ? (m.kind === 'agent' ? m.handle : m.displayName.split(' ')[0]) : null }
+  return { ...f, what: madeFromWords(f, partsOf(f.canvasId, canvasData(f.canvasId)?.whiteboard?.parts)), by: name(c.openedBy), for: c.behalf !== c.openedBy ? name(c.behalf) : null }
+})
+// the board's parts' words, for the section's name
+watch(() => madeFrom.value?.canvasId, id => { if (id != null) void loadCanvas(id) }, { immediate: true })
+function backToTheBoard() {
+  const f = madeFrom.value, part = f ? madeFromPart(f) : null
+  if (!f) return
+  openInCanvas(props.threadId, f.canvasId, null, 'whiteboard')
+  if (part) boards.focus = { canvasId: f.canvasId, part, at: Date.now() }
+}
+
 // ---- presence and follow ----
 const tabTitle = (key: string) => { const t = parseTab(key); return t ? tabName({ ...t, version: null }).title : '…' }
 const where = (key: string, label?: string) => label ?? `on ${tabTitle(key)}`
@@ -161,6 +182,11 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
           </DropdownMenu>
           <Button variant="outline" size="toolbar" aria-label="Close the canvas" title="Close" data-testid="canvas-close" @click="closeCanvas"><X :size="14" /></Button>
         </span>
+      </div>
+      <div v-if="madeFrom" class="flex shrink-0 items-center gap-2 border-b border-border bg-accent-dim px-3 py-1.5 text-[12.5px] text-muted" data-testid="canvas-made-from" :data-board="madeFrom.canvasId">
+        <PenLine :size="14" class="shrink-0 text-accent-text" aria-hidden="true" />
+        <span class="min-w-0 flex-1 truncate">Made<template v-if="madeFrom.by"> by {{ madeFrom.by }}</template> from <b class="font-semibold text-text">{{ madeFrom.what }}</b> on the whiteboard <b class="font-semibold text-text">{{ madeFrom.title }}</b><template v-if="madeFrom.for">, for {{ madeFrom.for }}</template></span>
+        <Button variant="outline" size="toolbar" class="shrink-0" data-testid="canvas-made-from-open" @click="backToTheBoard">{{ madeFrom.section ? 'Open the section' : 'Show on the board' }}</Button>
       </div>
       <PresenceStage :thread-id="threadId" :tab="canvas.active" :where="where"><component :is="view.body" :key="canvas.active ?? ''" v-bind="view.props" /></PresenceStage>
       <form v-if="!archived" class="grid shrink-0 gap-1.5 border-t border-border px-3 py-2.5" @submit.prevent="ask">

@@ -117,3 +117,24 @@ describe('canvasThreadLink', () => {
     expect(canvasThreadLink('https://cowork.lumen.example', 2, 1, 12, 3)).toBe('https://cowork.lumen.example/c/2/threads/1?canvas=12&v=3')
   })
 })
+
+describe('a canvas made from a whiteboard', () => {
+  beforeEach(() => { server.asked.length = 0 })
+  const retryFlow = (id: number, threadId = THREAD) => ({ id, kind: 'whiteboard', threadId, channelId: 2, title: 'Retry flow', version: 9, latest: 9 } as CanvasData)
+
+  it('reads the thread\'s whiteboard again when a new canvas opens in the thread, for what its parts turned into', async () => {
+    const read = loadCanvas(51); answer(0, retryFlow(51)); await read
+
+    canvasArrived(thePlan({ kind: 'diagram', id: 60, opensFor: null }), ROSA)
+
+    expect(server.asked.map(x => x.path)).toEqual(['/canvases/51', '/canvases/51'])
+  })
+
+  it('leaves another thread\'s whiteboard alone', async () => {
+    const read = loadCanvas(52); answer(0, retryFlow(52, 9)); await read
+
+    canvasArrived(thePlan({ kind: 'diagram', id: 61, opensFor: null }), ROSA)
+
+    expect(server.asked.filter(x => x.path === '/canvases/52')).toHaveLength(1)
+  })
+})
