@@ -50,7 +50,8 @@ async function write(id: unknown, patch: unknown, ifVersion: unknown) {
   } catch (e) {
     if (e instanceof ApiError && e.status === 409) {
       const now = await loadCanvas(c.id, null, true)
-      return answer(id, false, { stale: true, error: e.message, version: now?.version, state: now?.state })
+      // its thread was archived meanwhile: read only now, so trying again against the new version wouldn't help
+      return answer(id, false, { stale: !now?.archived, error: e.message, version: now?.version, state: now?.state })
     }
     answer(id, false, { error: e instanceof Error ? e.message : 'Couldn\'t change it. Try again.' })
   }
@@ -139,6 +140,7 @@ watch(resolved, () => post({ type: 'theme', theme: theme() }), { flush: 'post' }
       You're looking at {{ words ?? `v${canvas.version}` }}, read-only.
       <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-medium text-accent-text" data-testid="canvas-back-to-latest" @click="pickVersion(canvas.id, null, canvas.kind)">Back to now</button>
     </div>
+    <div v-else-if="canvas.archived" class="rounded-[8px] bg-text/6 px-2.5 py-1.5 text-[12.5px] text-muted" data-testid="canvas-archived">Read only: this thread is archived.</div>
     <div v-if="waiting" class="rounded-[8px] border border-idle/45 bg-idle/10 px-3 py-2.5 text-[13px]" role="status" data-testid="service-waiting">
       <b class="flex items-center gap-2 font-semibold text-idle-text"><span class="pulse size-2 shrink-0 rounded-full border-[1.5px] border-idle" aria-hidden="true" />Waiting for {{ waiting.name }}</b>
       <p class="m-0 mt-1 text-muted">{{ waiting.status === 'offline' ? `It's been gone since ${goneAt}.` : 'It hasn\'t connected yet.' }} The canvas shows its last state; its actions wait until it's back.</p>

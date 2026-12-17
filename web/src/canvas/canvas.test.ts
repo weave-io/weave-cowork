@@ -28,6 +28,37 @@ describe('a package kind whose state is shared', () => {
   })
 })
 
+describe('a frame kind\'s canvas in an archived thread', () => {
+  // Plan: canvas 12, "Q1 launch", opened by researcher (member 5) in Rosa's thread, which has since been archived
+  const PLAN: ServerCanvasKind = { id: 'plan', label: 'Plan', description: 'A checklist', drawn: 'frame', inputSchema: {}, stateSchema: {}, key: '/name', maxStateBytes: 65536,
+    package: { id: 'plan', version: '0.1.0', shipsWithCoWork: true } }
+  const aPlan = (archived: boolean): CanvasData => ({
+    id: 12, kind: 'plan', threadId: 1, channelId: 2, title: 'Q1 launch', key: 'Q1 launch', input: { name: 'Q1 launch' }, state: { steps: [] }, version: 3, latest: 3,
+    status: 'open', openedBy: 5, behalf: 3, by: 3, at: 0, can: { write: !archived }, frame: '/a/canvas/plan~0.1.0~9~sig/index.html', postId: 40, archived,
+    versions: [{ version: 1, change: 'opened', by: 5, behalf: 3, at: 0 }],
+  })
+  const planTab: CanvasTab = { kind: 'plan', id: 12, version: null }
+  beforeEach(() => {
+    for (const k of Object.keys(canvases.byKey)) delete canvases.byKey[k]
+    store.members = [{ id: 5, kind: 'agent', handle: 'researcher', displayName: 'researcher' }] as Member[]
+  })
+
+  it('says it\'s read only because its thread is archived', () => {
+    canvases.byKey['12@latest'] = { data: aPlan(true), at: Date.now() }
+    expect(frameKind(PLAN).view(planTab, IN_THE_THREAD)!.byline).toBe('read only: the thread is archived')
+  })
+
+  it('shows its latest version as it ended', () => {
+    canvases.byKey['12@latest'] = { data: aPlan(true), at: Date.now() }
+    expect(frameKind(PLAN).view(planTab, IN_THE_THREAD)!.versions[0].sub).toBe('as it ended')
+  })
+
+  it('says nothing of it in a thread that isn\'t archived', () => {
+    canvases.byKey['12@latest'] = { data: aPlan(false), at: Date.now() }
+    expect(frameKind(PLAN).view(planTab, IN_THE_THREAD)!.byline).toBeUndefined()
+  })
+})
+
 describe('the document kind', () => {
   // "Split payments spec", canvas 21, opened by Rosa (member 3) and written in since: its canvas is at version 37, one per recorded batch of
   // edits, and Rosa named one version, v1 "Ready for review"
