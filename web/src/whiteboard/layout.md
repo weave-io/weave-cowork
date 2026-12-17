@@ -13,7 +13,8 @@ the one place that says how that document is laid out. Three things follow it an
   `tests/CoWork.Server.Tests/Fixtures/whiteboards/retry-flow.yjs` with `layout.ts` and `retry-flow.json` (what it reads
   back); `WhiteboardLayoutTests` reads the same file on the server and expects the same parts.
 
-The layout's version is **1**. A change that old boards can't be read with gets a new version and a reader for both.
+The layout's version is **1**. A change that old boards can't be read with gets a new version and a reader for both. Adding a kind
+doesn't: readers keep and ignore kinds they don't know, so the image (slice 3, 17 December 2026) was added to version 1.
 
 ## The document
 
@@ -39,6 +40,7 @@ that's higher).
 | `arrow` | `a` | `a4` | a line between two parts that follows them |
 | `text` | `t` | `t1` | text on the board |
 | `stroke` | `k` | `k1` | a pen stroke ("a drawing" in words) |
+| `image` | `i` | `i1` | a picture someone dropped or pasted: an artifact of the board's thread, which the board names |
 
 Two people can give the same id at the same moment (each saw `n3` as the last). Yjs keeps one of the two parts under
 `n3`; the browser whose part lost notices (its `Y.Map` is no longer in `parts`) and puts it back under the next free id
@@ -53,17 +55,18 @@ and each field changes alone: Rosa moving a sticky while Sam types in it keeps b
 
 | Field | Type | Kinds | Meaning |
 |-------|------|-------|---------|
-| `kind` | string | all | `section`, `sticky`, `shape`, `arrow`, `text` or `stroke` |
+| `kind` | string | all | `section`, `sticky`, `shape`, `arrow`, `text`, `stroke` or `image` |
 | `by` | number | all | the member who made it |
 | `x`, `y` | number | all but arrows | its top left on the board, in board pixels (`y` grows downwards) |
 | `w`, `h` | number | all but arrows | its size; for text, what it measured when last edited; for a stroke, its points' extent |
-| `text` | string | section, sticky, shape, text, arrow | a section's name, a sticky's or shape's text, the text itself, an arrow's label (may be absent) |
+| `text` | string | section, sticky, shape, text, arrow, image | a section's name, a sticky's or shape's text, the text itself, an arrow's label (may be absent), an image's name (its file's) |
 | `color` | string | sticky | `yellow` (also when absent), `pink`, `green` or `lilac` |
 | `shape` | string | shape | `box` (also when absent), `pill`, `diamond` or `ellipse` |
-| `section` | string | sticky, shape, text, stroke | the id of the section that holds it; absent when none does |
+| `section` | string | sticky, shape, text, stroke, image | the id of the section that holds it; absent when none does |
 | `from`, `to` | string | arrow | the ids of the parts its ends follow |
 | `fromX`, `fromY`, `toX`, `toY` | number | arrow | where an end is on the board when it follows no part |
 | `points` | string | stroke | the pen's points, `"x,y x,y …"`, each relative to the stroke's `x`, `y`, one decimal |
+| `artifact`, `version` | number | image | the artifact the image shows and its version (`version` 1 when absent) |
 
 - **Sections hold what's in them.** A part is in the section whose area holds its middle when it's put down, and its
   `section` says so; moving a section moves everything that names it. Sections aren't in sections. An arrow is in no
@@ -71,7 +74,10 @@ and each field changes alone: Rosa moving a sticky while Sam types in it keeps b
 - **Arrows follow their ends.** An arrow is drawn from the edge of its `from` part towards its `to` part, wherever they
   are now. Deleting a part deletes the arrows that follow it, in the same change; an arrow whose part is gone anyway
   (two people at once) is left out by readers.
-- **Drawing order** is by kind (sections, strokes, arrows, shapes, stickies, text), then by number: later on top.
+- **Drawing order** is by kind (sections, images, strokes, arrows, shapes, stickies, text), then by number: later on top. Images are under
+  strokes, so a pen can circle what's in a photo.
+- **An image is a reference.** Its picture is an artifact of the board's thread (`POST /api/canvases/{id}/whiteboard/images` makes it, by the
+  person who dropped it), so whoever can't see the thread can't open it, and the board's state stays small. The board never holds the bytes.
 - **Colours for people** (a stroke's ink, a cursor) come from the member (`by`), never stored: each person has one colour
   everywhere.
-- **Unknown fields and kinds** are kept and ignored by readers, so a later slice can add them (an image's artifact, say).
+- **Unknown fields and kinds** are kept and ignored by readers, so a later slice can add them.

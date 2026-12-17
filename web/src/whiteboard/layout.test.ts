@@ -28,10 +28,16 @@ describe('the layout the server reads', () => {
 })
 
 describe('readBoard', () => {
-  it('reads parts in drawing order: sections first, then strokes, arrows, shapes, stickies and text, each by number', () => {
+  it('reads parts in drawing order: sections first, then images, strokes, arrows, shapes, stickies and text, each by number', () => {
     const order = readBoard(retryFlow()).map(p => p.id)
 
-    expect(order).toEqual(['s1', 'k1', 'a1', 'a2', 'a3', 'a4', 'a5', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'n1', 'n2', 'n3', 'n4', 'n6', 't1'])
+    expect(order).toEqual(['s1', 'i1', 'k1', 'a1', 'a2', 'a3', 'a4', 'a5', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'n1', 'n2', 'n3', 'n4', 'n6', 't1'])
+  })
+
+  it('reads an image as the artifact and version it names, never the picture itself', () => {
+    const image = readBoard(retryFlow()).find(p => p.id === 'i1')
+
+    expect(image).toEqual({ id: 'i1', kind: 'image', by: ROSA, x: 900, y: 660, w: 320, h: 240, text: 'office-whiteboard.jpg', artifact: 7, version: 1 })
   })
 
   it('reads a sticky with no colour as yellow and a shape with no shape as a box', () => {

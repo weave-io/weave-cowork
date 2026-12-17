@@ -8,7 +8,7 @@ export const PARTS = 'parts'
 /** The root map of the board's own fields: its layout version, and the highest number given for each id letter. */
 export const BOARD = 'board'
 
-export type PartKind = 'section' | 'sticky' | 'shape' | 'arrow' | 'text' | 'stroke'
+export type PartKind = 'section' | 'sticky' | 'shape' | 'arrow' | 'text' | 'stroke' | 'image'
 export type StickyColor = 'yellow' | 'pink' | 'green' | 'lilac'
 export type ShapeKind = 'box' | 'pill' | 'diamond' | 'ellipse'
 
@@ -16,10 +16,10 @@ export const STICKY_COLORS: StickyColor[] = ['yellow', 'pink', 'green', 'lilac']
 export const SHAPE_KINDS: ShapeKind[] = ['box', 'pill', 'diamond', 'ellipse']
 
 /** Each kind's id letter: s1, n3, b2. */
-export const LETTER: Record<PartKind, string> = { section: 's', sticky: 'n', shape: 'b', arrow: 'a', text: 't', stroke: 'k' }
+export const LETTER: Record<PartKind, string> = { section: 's', sticky: 'n', shape: 'b', arrow: 'a', text: 't', stroke: 'k', image: 'i' }
 const KIND_OF_LETTER: Record<string, PartKind> = Object.fromEntries(Object.entries(LETTER).map(([k, l]) => [l, k as PartKind]))
-/** Drawing order: sections at the bottom, text on top; within a kind, by number. */
-export const LAYER: PartKind[] = ['section', 'stroke', 'arrow', 'shape', 'sticky', 'text']
+/** Drawing order: sections at the bottom, then images (so a pen can circle what's in a photo), text on top; within a kind, by number. */
+export const LAYER: PartKind[] = ['section', 'image', 'stroke', 'arrow', 'shape', 'sticky', 'text']
 
 /** One part as read from the board. Fields a kind doesn't have are absent. */
 export interface Part {
@@ -35,6 +35,8 @@ export interface Part {
   fromX?: number; fromY?: number; toX?: number; toY?: number
   /** a stroke's points, relative to its x, y */
   points?: [number, number][]
+  /** an image's artifact (of the board's thread) and its version: the board holds the reference, never the picture */
+  artifact?: number; version?: number
 }
 
 /** The fields a part is written with (its id and kind aside). */
@@ -80,6 +82,7 @@ export function readPart(id: string, m: Y.Map<unknown>): Part | null {
     if (to) p.to = to; else { p.toX = num(m.get('toX')) ?? 0; p.toY = num(m.get('toY')) ?? 0 }
   }
   if (p.kind === 'stroke') p.points = parsePoints(str(m.get('points')))
+  if (p.kind === 'image') { p.artifact = num(m.get('artifact')) ?? 0; p.version = num(m.get('version')) ?? 1 }
   return p
 }
 

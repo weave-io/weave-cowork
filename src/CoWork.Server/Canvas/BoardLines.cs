@@ -16,12 +16,12 @@ public sealed record BoardBeside(string Relation, string Of);
 /// <summary>
 /// One line of a board (decision 11): a part as its kind, its id, and what a line says about it, each null when the line doesn't say it.
 /// <c>sticky n3 pink "Card declined twice" (Sam) in s2 at 900,90 size 170x130</c>; <c>arrow a4 b3 → b5 "after 3 tries" (Rosa)</c>;
-/// <c>drawing k1 (Rosa) in s1 at 480,162 size 230x120 circles b3</c>.
+/// <c>drawing k1 (Rosa) in s1 at 480,162 size 230x120 circles b3</c>; <c>image i1 "office-whiteboard.jpg" (Rosa) at 900,660 size 320x240 artifact 7</c>.
 /// </summary>
 public sealed record BoardLine(
     string Kind, string Id, string? Style = null, string? Text = null, string? By = null, string? Section = null,
     (double X, double Y)? At = null, (double W, double H)? Size = null, BoardEnd? From = null, BoardEnd? To = null,
-    IReadOnlyList<string>? Circles = null, IReadOnlyList<string>? Crosses = null, BoardBeside? Beside = null);
+    IReadOnlyList<string>? Circles = null, IReadOnlyList<string>? Crosses = null, BoardBeside? Beside = null, long? Artifact = null);
 
 /// <summary>A line that doesn't parse: which line (from 1) and why, in words an agent can act on.</summary>
 public sealed record BoardLineError(int Line, string Why)
@@ -34,7 +34,8 @@ public sealed record BoardLineError(int Line, string Why)
 /// (cowork_board_draw), printed and parsed here and nowhere else. A line per part, sections first, then each section's parts, then the parts in
 /// no section, then arrows: its kind word, its id, its colour or shape, its text (quoted, with \" \\ and \n escaped), who made it in brackets,
 /// the section it's in, where it sits and its size; an arrow's two ends (a part's id, or a point) with "→" between them; a pen stroke is
-/// "a drawing" with what it circles or crosses. Its ink (its points) stays the board's: lines don't carry it, and reading a line back leaves it
+/// "a drawing" with what it circles or crosses; an image says its name and the artifact of the thread it shows (its picture is never in a line:
+/// cowork_board_read's picture shows it). A drawing's ink (its points) stays the board's: lines don't carry it, and reading a line back leaves it
 /// as it is. Printing a board and parsing it gives the same board; parsing printed lines and printing them gives the same lines.
 /// </summary>
 public static class BoardLines
@@ -42,7 +43,7 @@ public static class BoardLines
     /// <summary>The word a line says for each kind (a stroke is "a drawing" in words).</summary>
     public static readonly IReadOnlyDictionary<string, string> Word = new Dictionary<string, string>
     {
-        ["section"] = "section", ["sticky"] = "sticky", ["shape"] = "shape", ["arrow"] = "arrow", ["text"] = "text", ["stroke"] = "drawing",
+        ["section"] = "section", ["sticky"] = "sticky", ["shape"] = "shape", ["arrow"] = "arrow", ["text"] = "text", ["stroke"] = "drawing", ["image"] = "image",
     };
     static readonly Dictionary<string, string> KindOfWord = Word.ToDictionary(kv => kv.Value, kv => kv.Key);
     public static readonly string[] StickyColors = ["yellow", "pink", "green", "lilac"];
@@ -85,7 +86,7 @@ public static class BoardLines
             return new BoardLine("arrow", p.Id, Text: p.Text, By: by, From: new BoardEnd(p.From, p.FromAt), To: new BoardEnd(p.To, p.ToAt));
         var (circles, crosses) = p.Kind == "stroke" ? BoardGeometry.Marks(p, board) : (null, null);
         return new BoardLine(p.Kind, p.Id, p.Color ?? p.Shape, p.Kind == "stroke" ? null : p.Text, by, p.Section, (p.X, p.Y), (p.W, p.H),
-            Circles: circles is { Count: > 0 } ? circles : null, Crosses: crosses is { Count: > 0 } ? crosses : null);
+            Circles: circles is { Count: > 0 } ? circles : null, Crosses: crosses is { Count: > 0 } ? crosses : null, Artifact: p.Artifact);
     }
 
     /// <summary>One line, as it's printed.</summary>
@@ -100,6 +101,7 @@ public static class BoardLines
         if (l.Beside is not null) sb.Append(' ').Append(l.Beside.Relation).Append(' ').Append(l.Beside.Of);
         if (l.At is { } at) sb.Append(" at ").Append(Num(at.X)).Append(',').Append(Num(at.Y));
         if (l.Size is { } size) sb.Append(" size ").Append(Num(size.W)).Append('x').Append(Num(size.H));
+        if (l.Artifact is { } artifact) sb.Append(" artifact ").Append(artifact.ToString(CultureInfo.InvariantCulture));
         if (l.Circles is { Count: > 0 }) sb.Append(" circles ").Append(string.Join(' ', l.Circles));
         if (l.Crosses is { Count: > 0 }) sb.Append(" crosses ").Append(string.Join(' ', l.Crosses));
         return sb.ToString();
@@ -185,8 +187,8 @@ public static class BoardLines
     static BoardLine? ParseLine(List<Tok> t, ref string? why)
     {
         if (why is not null) return null;
-        if (t.Count == 0 || t[0].Kind != T.Word) { why = "a line starts with what it is: section, sticky, shape, arrow, text or drawing."; return null; }
-        if (!KindOfWord.TryGetValue(t[0].Text.ToLowerInvariant(), out var kind)) { why = $"\"{t[0].Text}\" isn't a part of a board: a line starts with section, sticky, shape, arrow, text or drawing."; return null; }
+        if (t.Count == 0 || t[0].Kind != T.Word) { why = "a line starts with what it is: section, sticky, shape, arrow, text, drawing or image."; return null; }
+        if (!KindOfWord.TryGetValue(t[0].Text.ToLowerInvariant(), out var kind)) { why = $"\"{t[0].Text}\" isn't a part of a board: a line starts with section, sticky, shape, arrow, text, drawing or image."; return null; }
         if (t.Count < 2 || t[1].Kind != T.Word || !IsId(t[1].Text)) { why = $"a {Word[kind]} needs its id after the word, like {WhiteboardLayout.Letter[kind]}4."; return null; }
         var id = t[1].Text;
         if (id[0] != WhiteboardLayout.Letter[kind]) { why = $"{id} isn't a {Word[kind]}'s id: a {Word[kind]}'s id starts with {WhiteboardLayout.Letter[kind]}, like {WhiteboardLayout.Letter[kind]}4."; return null; }
@@ -203,7 +205,7 @@ public static class BoardLines
         return rest with { Kind = kind, Id = id, From = from, To = to };
     }
 
-    static bool IsKeyword(string w) => w is "in" or "at" or "size" or "circles" or "crosses" or "below" or "above" or "left" or "right";
+    static bool IsKeyword(string w) => w is "in" or "at" or "size" or "circles" or "crosses" or "below" or "above" or "left" or "right" or "artifact";
 
     /// <summary>A line's clauses after its head, in any order: a colour or a shape, its text, who made it, in, at, size, beside a part, and what a
     /// drawing circles or crosses.</summary>
@@ -231,6 +233,10 @@ public static class BoardLines
                 case "size":
                     if (Pair(Next(), 'x', '×') is not { } size || size.Item1 <= 0 || size.Item2 <= 0) { why = "\"size\" says how wide and how tall, like size 170x130."; return null; }
                     l = l with { Size = size }; i += 2; continue;
+                case "artifact":
+                    if (kind != "image") { why = "only an image shows an artifact."; return null; }
+                    if (!long.TryParse(Next(), NumberStyles.None, CultureInfo.InvariantCulture, out var artifact) || artifact <= 0) { why = "\"artifact\" names the artifact an image shows by its number, like artifact 7."; return null; }
+                    l = l with { Artifact = artifact }; i += 2; continue;
                 case "circles" or "crosses":
                 {
                     var ids = new List<string>();
@@ -257,7 +263,7 @@ public static class BoardLines
                 ? $"\"{tok.Text}\" isn't a sticky's colour: yellow, pink, green or lilac."
                 : kind == "shape" && i == 2 && w.All(char.IsLetter) && !IsKeyword(w)
                 ? $"\"{tok.Text}\" isn't a shape: box, pill, diamond or ellipse."
-                : $"\"{tok.Text}\" isn't something a line says: put text in quotes, and say in, at, size, below, above, left of, right of, circles or crosses.";
+                : $"\"{tok.Text}\" isn't something a line says: put text in quotes, and say in, at, size, below, above, left of, right of, circles, crosses or (for an image) artifact.";
             return null;
         }
         return l;
@@ -285,6 +291,6 @@ public static class BoardLines
         var (x, y) = l.At ?? (0, 0);
         var (w, h) = l.Size ?? (0, 0);
         return new WhiteboardPart(l.Id, l.Kind, by, x, y, w, h, Text: l.Text, Color: l.Kind == "sticky" ? l.Style ?? "yellow" : null,
-            Shape: l.Kind == "shape" ? l.Style ?? "box" : null, Section: l.Section is { Length: > 0 } s ? s : null);
+            Shape: l.Kind == "shape" ? l.Style ?? "box" : null, Section: l.Section is { Length: > 0 } s ? s : null, Artifact: l.Kind == "image" ? l.Artifact : null);
     }
 }

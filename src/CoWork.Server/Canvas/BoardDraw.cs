@@ -188,6 +188,7 @@ public static class BoardDraw
         {
             var p = b.Part(id)!;
             if (p.Kind != l.Kind) throw new Refused($"{id} is a {BoardLines.Word[p.Kind]}, not a {BoardLines.Word[l.Kind]}.");
+            if (l.Artifact is { } shows && shows != p.Artifact) throw new Refused($"{id} shows artifact {p.Artifact}: an image keeps the picture it shows (move it, resize it or remove it).");
             if (l.Text is { } text) b.Set(id, "text", text.Length == 0 && p.Kind == "arrow" ? null : text);
             if (l.Style is { } style) b.Set(id, p.Kind == "sticky" ? "color" : "shape", style);
             if (p.Kind == "arrow")
@@ -216,6 +217,7 @@ public static class BoardDraw
 
         void Add(BoardLine l)
         {
+            if (l.Kind == "image") throw new Refused("an image comes onto the board when someone drops or pastes one: you can move, resize or remove one that's there.");
             var letter = WhiteboardLayout.Letter[l.Kind];
             if (WhiteboardLayout.NumberOf(l.Id) <= b.Highest(letter))
                 throw new Refused($"{l.Id} isn't on the board (it was removed, or someone took its number): a new {BoardLines.Word[l.Kind]} takes {letter}{b.Highest(letter) + 1}.");

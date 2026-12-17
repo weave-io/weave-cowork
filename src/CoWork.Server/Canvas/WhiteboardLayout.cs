@@ -14,16 +14,18 @@ namespace CoWork.Server;
 /// <param name="Section">The id of the section that holds it.</param>
 /// <param name="From">The id of the part an arrow's start follows, or null when its start is a point (<paramref name="FromAt"/>).</param>
 /// <param name="Points">A stroke's points, relative to its <paramref name="X"/>, <paramref name="Y"/>.</param>
+/// <param name="Artifact">An image's artifact (one of the board's thread): the board holds the reference, never the picture.</param>
+/// <param name="ArtifactVersion">The version of <paramref name="Artifact"/> the image shows.</param>
 public sealed record WhiteboardPart(
     string Id, string Kind, long By, double X, double Y, double W, double H,
     string? Text = null, string? Color = null, string? Shape = null, string? Section = null,
     string? From = null, string? To = null, (double X, double Y)? FromAt = null, (double X, double Y)? ToAt = null,
-    IReadOnlyList<(double X, double Y)>? Points = null);
+    IReadOnlyList<(double X, double Y)>? Points = null, long? Artifact = null, int? ArtifactVersion = null);
 
 /// <summary>
 /// Reads a whiteboard's shared state (a Yjs document) without a browser, as the web's layout writes it (web/src/whiteboard/layout.ts, in words
 /// in layout.md beside it): the root map <see cref="PartsName"/> holds every part by its id, each a map of plain fields. It gives typed parts in
-/// drawing order (sections, strokes, arrows, shapes, stickies, text; each by number), leaving out what a reader can't use (an unknown kind, an
+/// drawing order (sections, images, strokes, arrows, shapes, stickies, text; each by number), leaving out what a reader can't use (an unknown kind, an
 /// arrow whose part is gone) as the web does. Board lines for agents (slice 2) are built on it.
 /// </summary>
 public static class WhiteboardLayout
@@ -32,11 +34,12 @@ public static class WhiteboardLayout
     public const string PartsName = "parts";
     public const string BoardName = "board";
 
-    public static readonly string[] Kinds = ["section", "stroke", "arrow", "shape", "sticky", "text"];
+    /// <summary>The kinds, in drawing order: images under strokes, so a pen can circle what's in a photo.</summary>
+    public static readonly string[] Kinds = ["section", "image", "stroke", "arrow", "shape", "sticky", "text"];
     /// <summary>Each kind's id letter.</summary>
     public static readonly IReadOnlyDictionary<string, char> Letter = new Dictionary<string, char>
     {
-        ["section"] = 's', ["sticky"] = 'n', ["shape"] = 'b', ["arrow"] = 'a', ["text"] = 't', ["stroke"] = 'k',
+        ["section"] = 's', ["sticky"] = 'n', ["shape"] = 'b', ["arrow"] = 'a', ["text"] = 't', ["stroke"] = 'k', ["image"] = 'i',
     };
     static readonly string[] StickyColors = ["yellow", "pink", "green", "lilac"];
     static readonly string[] ShapeKinds = ["box", "pill", "diamond", "ellipse"];
@@ -113,7 +116,8 @@ public static class WhiteboardLayout
             if (Str("to") is { Length: > 0 } b) to = b; else toAt = (Num("toX") ?? 0, Num("toY") ?? 0);
         }
         return new WhiteboardPart(id, kind, (long)(Num("by") ?? 0), Num("x") ?? 0, Num("y") ?? 0, Num("w") ?? 0, Num("h") ?? 0,
-            Str("text"), color, shape, section, from, to, fromAt, toAt, kind == "stroke" ? ParsePoints(Str("points")) : null);
+            Str("text"), color, shape, section, from, to, fromAt, toAt, kind == "stroke" ? ParsePoints(Str("points")) : null,
+            kind == "image" ? (long)(Num("artifact") ?? 0) : null, kind == "image" ? (int)(Num("version") ?? 1) : null);
     }
 
     /// <summary>"x,y x,y …" as points; anything that isn't a pair of numbers is skipped.</summary>
