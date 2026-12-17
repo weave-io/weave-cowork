@@ -13,7 +13,7 @@ namespace CoWork.Server;
 /// works for any canvas in a channel the agent takes part in. What an agent reads from a canvas was written by people and agents, so it comes
 /// back marked as the canvas's content, not as instructions. Nothing prompts an agent when a person changes a canvas (agents pull).
 /// </summary>
-public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registry, CanvasKinds kinds, CanvasActions actions, CanvasServices services, DocumentSources sources)
+public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registry, CanvasKinds kinds, CanvasActions actions, CanvasServices services, DocumentSources sources, SharedDocuments docs)
 {
     public const string KindsTool = "cowork_canvas_kinds", OpenTool = "cowork_canvas_open", ReadTool = CanvasReadProjection.Tool, WriteTool = "cowork_canvas_write",
         ActTool = "cowork_canvas_act";
@@ -36,6 +36,8 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
                 ["input"] = new JsonObject { ["type"] = "object", ["description"] = "What it opens with, matching the kind's input schema, like { \"name\": \"Q1 launch\" }." },
                 ["title"] = Prop("string", "A short title people see on its tab (default: its key, like the plan's name)."),
                 ["state"] = new JsonObject { ["description"] = "The state it starts with, matching the kind's state schema (default: the kind's empty state). For a plan: { \"steps\": [{ \"text\": …, \"owner\": \"rosa\", \"done\": false }] }." },
+                ["from"] = new JsonObject { ["type"] = "object", ["description"] = "Only when you make it from parts of a whiteboard in this thread (someone asked you to turn them into a diagram or a plan): " +
+                    "{ \"canvasId\": the whiteboard's id, \"parts\": the ids you were given, like [\"s1\"] }. The new canvas links back to them, and the whiteboard shows what they turned into; the whiteboard doesn't change." },
             }, "kind", "input"),
         Tool(ReadTool, "Read a canvas in a thread you take part in: its title, its state and its version, and what people changed in it since you last " +
             "read it, version by version. People's changes don't reach you any other way, so read a canvas before you rely on it or change it.",
@@ -103,12 +105,16 @@ public sealed class CanvasTools(Db db, Canvases canvases, CanvasRegistry registr
         {
             // a document from a repository is read first, through the project's connection
             var input = kind == DocumentCanvas.Id && args["input"] is JsonObject o ? await sources.Prepare(who.ThreadId, o) : args["input"];
-            var r = canvases.Open(who.ThreadId, Actor(who), kind, input, (string?)args["title"], args["state"]);
+            // made from parts of a whiteboard (Turn into a Diagram or a Plan): checked against the board as it is now
+            CanvasMadeFrom? from = null;
+            if (args["from"] is { } f) using (var c = db.Open()) from = MadeFrom.Resolve(c, docs, who.ThreadId, f);
+            var r = canvases.Open(who.ThreadId, Actor(who), kind, input, (string?)args["title"], args["state"], from);
             var text = r.Existing
                 ? $"There's already a {kind} \"{r.Title}\" open in this thread with the same key: canvas {r.CanvasId}, at version {r.Version}. Nothing changed. " +
                   "Read it with cowork_canvas_read before you change it with cowork_canvas_write."
                 : $"Opened {kind} \"{r.Title}\" beside this thread: canvas {r.CanvasId}, version {r.Version}. It opens for whoever started the thread if they're " +
-                  "looking at it; everyone in the thread can open it. People's changes don't reach you: read it with cowork_canvas_read when you need it.";
+                  "looking at it; everyone in the thread can open it. People's changes don't reach you: read it with cowork_canvas_read when you need it." +
+                  (from is null ? "" : $" It links back to {string.Join(" ", from.Parts)} on whiteboard {from.CanvasId}, which shows what they turned into.");
             return (text, false, new { canvasId = r.CanvasId, kind, version = r.Version, existing = r.Existing });
         }
         catch (CanvasRefusedException e) { return (e.Message, true, new { kind }); }

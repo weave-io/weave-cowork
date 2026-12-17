@@ -28,6 +28,13 @@ public sealed class Mcp
     private readonly Vectors _vectors;
     private readonly DocumentTools _docs;
     private readonly WhiteboardTools _boards;
+    /// <summary>Whether a cowork_canvas_read names a whiteboard (not an artifact by its own id).</summary>
+    private bool IsWhiteboard(JsonObject args)
+    {
+        if ((string?)args["kind"] == ArtifactCanvas.Id || args["canvasId"] is not JsonValue v || !v.TryGetValue<long>(out var id)) return false;
+        using var c = _db.Open();
+        return Canvases.Find(c, id)?.Kind == WhiteboardCanvas.Id;
+    }
     public Mcp(Db db, IEventStore store, ProjectionRunner views, Artifacts artifacts, CanvasTools canvas, AccessTools access, Automations automations, DocumentTools docs, WhiteboardTools boards, Vectors vectors, ILogger<Mcp> log)
     { _vectors = vectors; _automations = automations; _db = db; _store = store; _views = views; _artifacts = artifacts; _canvas = canvas; _access = access; _docs = docs; _boards = boards; _log = log; }
 
@@ -219,6 +226,8 @@ public sealed class Mcp
                 case WhiteboardTools.ReadTool: { await _views.CatchUpAsync(); var (t, e, d, image) = _boards.Read(who, args); r = (t, e, d); png = image; break; }
                 case WhiteboardTools.DrawTool: r = await _boards.Draw(who, args); break;
                 case CanvasTools.OpenTool: r = await _canvas.Open(who, args); break;
+                // a whiteboard read through the generic tool gives the board lines, as cowork_board_read does: agents that reach for it still see the board
+                case CanvasTools.ReadTool when IsWhiteboard(args): { await _views.CatchUpAsync(); var (t, e, d, image) = _boards.Read(who, args); r = (t, e, d); png = image; break; }
                 case CanvasTools.ReadTool: await _views.CatchUpAsync(); r = await _canvas.Read(who, args); break;
                 case CanvasTools.WriteTool: r = _canvas.Write(who, args); break;
                 case CanvasTools.ActTool: { var (t, e, d, image) = await _canvas.Act(who, args); r = (t, e, d); png = image; break; }

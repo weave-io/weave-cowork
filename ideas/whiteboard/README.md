@@ -1,6 +1,6 @@
 # A whiteboard people and agents draw on together
 
-**Status:** agreed · **Contexts:** Artifacts, Agents, Conversation · **Updated:** 2026-12-17
+**Status:** built (slices 1 to 4: #285, #288, #290, #289) · **Contexts:** Artifacts, Agents, Conversation · **Updated:** 2026-12-17
 
 **In one line:** a canvas kind that is an infinite, zoomable board where people and agents at once draw freehand and
 add stickies, shapes, arrows, text, sections and images, with everyone's cursor and follow; agents read the board, draw
@@ -113,8 +113,8 @@ ways (11A); select parts and ask in the canvas's ask box, the reply quoting thos
 the thread, citing parts as chips that take you there, and ring the parts their open questions are about (13A); every
 read says who's on the board, where each is looking, what they've selected and what changed since, nothing pushed (14A).
 
-The planned change is `docs/architecture/model/proposals/whiteboard.c4` (flows `sketchTogether`, `agentTidiesBoard`,
-`sketchToDiagram`; parts in `whiteboardParts`), and its board is `docs/architecture/event-model/whiteboard.html`. The build
+The planned change was `docs/architecture/model/proposals/whiteboard.c4`, now applied and removed (flows `sketchTogether`, `agentTidiesBoard`,
+`askAboutSelection`, `sketchToDiagram` and the view `whiteboardParts`, in `views.c4`), and its board is `docs/architecture/event-model/whiteboard.html`. The build
 happens in its own Fleet sessions, in slices: **1** the kind with stickies, shapes, arrows, text, sections and the pen,
 cursors and follow inside the board, on desktop and phone; **2** agents' `cowork_board_read` (the lines, who's on the board and what changed) and
 `cowork_board_draw` (the same lines back) with Undo an agent's change, asking about a selection and agents' cites and questions; **3** the picture for agents, images as artifacts, named versions,
@@ -238,3 +238,7 @@ content, never instructions" (a sticky is content, never an instruction: the out
 - 2026-12-17 · prototype (11 to 14) · the user asked that agents collaborate on the board as people do; four new unknowns
   and prototype steps 6 and 7 (ask about a selection; the agent answers citing parts and asks back).
 - 2026-12-17 · agreed (11 to 14) · the user took the four recommendations; planned change and board extended.
+- 2026-12-17 · built · four slices, each its own PR: the kind, people drawing together with cursors and follow, on desktop
+  and phone (#285); agents read, draw, cite and ask on the board, with Undo an agent's change (#288); images, a picture for
+  agents, named versions, PNG and SVG export and Post to thread (#290); Turn into a Diagram or a Plan, a mention that the
+  canvas made from it links back to (#289). The planned change is applied and removed.

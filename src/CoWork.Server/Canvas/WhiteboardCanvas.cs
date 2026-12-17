@@ -67,9 +67,9 @@ public sealed record WhiteboardStepView(string Step, long AgentId, string Summar
 public static class WhiteboardApi
 {
     /// <summary>What GET /api/canvases/{id} says of a whiteboard (beside <c>archived</c>, which every shared kind says): its agents' latest steps, newest
-    /// first, each part's words (its text, short, or what it is), for parts cited in the thread and quoted from the ask box, and its named versions
-    /// (slice 3). With an earlier <paramref name="version"/> (a stream version, named or one its edits were grouped into), the board as it was then:
-    /// its shared state at that version, which the app shows read only.</summary>
+    /// first, each part's words (its text, short, or what it is), for parts cited in the thread and quoted from the ask box, its named versions
+    /// (slice 3), and what its parts turned into (slice 4). With an earlier <paramref name="version"/> (a stream version, named or one its edits were
+    /// grouped into), the board as it was then: its shared state at that version, which the app shows read only.</summary>
     public static object Info(Microsoft.Data.Sqlite.SqliteConnection c, CanvasRow row, SharedDocuments? docs, int? version = null)
     {
         Dictionary<string, object>? parts = null;
@@ -87,6 +87,8 @@ public static class WhiteboardApi
             parts,
             versions = DocumentVersions.Of(c, row.Id).Select(n => new { number = n.Number, name = n.Name, by = n.ById, at = n.At, version = n.Version }),
             state = earlier,
+            // what its parts turned into (Turn into a Diagram or a Plan): the canvases made from them, to go to
+            turnedInto = MadeFrom.TurnedInto(c, row.Id),
         };
     }
 

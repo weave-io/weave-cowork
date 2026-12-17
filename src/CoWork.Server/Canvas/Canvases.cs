@@ -67,7 +67,9 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
 
     public static string Stream(long canvasId) => $"canvas-{canvasId}";
 
-    public CanvasOpenResult Open(long threadId, CanvasActor by, string kind, JsonNode? input, string? title = null, JsonNode? state = null)
+    /// <summary>Open canvas. <paramref name="from"/>: it is made from parts of a whiteboard in the same thread (Turn into a Diagram or a Plan), which
+    /// the canvas then links back to; recorded only on a new canvas, never on one with the same key already open.</summary>
+    public CanvasOpenResult Open(long threadId, CanvasActor by, string kind, JsonNode? input, string? title = null, JsonNode? state = null, CanvasMadeFrom? from = null)
     {
         var k = registry.Find(kind) ?? throw new CanvasRefusedException(400, $"There's no canvas kind called \"{kind}\". cowork_canvas_kinds lists the kinds this thread may open.");
         if (k is ArtifactCanvas) throw new CanvasRefusedException(400, "An artifact isn't opened as a canvas: write the file in your workspace and show it with cowork_show.");
@@ -102,6 +104,9 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
                 return [];
             }
             if (ThreadCommands.IsArchived(ctx, threadId)) throw new CanvasRefusedException(409, NothingOpensInAnArchivedThread);
+            if (from is not null && ctx.Query<(string Kind, long Thread)>("SELECT kind, thread_id FROM canvases WHERE id=@id", new { id = from.CanvasId }).FirstOrDefault() is var board
+                && (board.Kind != WhiteboardCanvas.Id || board.Thread != threadId))
+                throw new CanvasRefusedException(400, $"There's no whiteboard {from.CanvasId} in this thread to make it from.");
             // a shared kind has no JSON state: it starts from what its source holds (an artifact's text, say), recorded as its first edit
             var shared = k as ISharedCanvasKind;
             if (shared is not null && state is not null) throw new CanvasRefusedException(400, $"{Cap(k.Declaration.ALabel)}'s state is shared: it starts from its input, not a state.");
@@ -112,11 +117,15 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
             var id = ctx.NextId("canvases");
             var postId = ctx.NextId("posts");          // its card in the thread (Conversation's thread view builds it from CanvasOpened)
             var named = Title(title) ?? (workspace is not null ? Title(workspace.TitleFor(input!, branch)) : Title(seed?.Title) ?? key) ?? k.Declaration.Label;
-            NewEvent opened = new(Stream(id), "CanvasOpened", new
+            var data = JsonSerializer.SerializeToNode(new
             {
                 canvasId = id, threadId, channelId = place.Channel, projectId = place.Project, kind, key, title = named, postId,
                 input = input?.DeepClone() ?? new JsonObject(), state = first,
-            }, by.MemberId, by.OnBehalfOf, by.Correlation, ExpectedVersion: 0);
+            })!.AsObject();
+            // made from parts of a whiteboard: the board, the parts' ids and the section they are or are in
+            if (from is not null)
+                data["from"] = new JsonObject { ["canvasId"] = from.CanvasId, ["parts"] = new JsonArray(from.Parts.Select(p => (JsonNode)p).ToArray()), ["section"] = from.Section };
+            NewEvent opened = new(Stream(id), "CanvasOpened", data, by.MemberId, by.OnBehalfOf, by.Correlation, ExpectedVersion: 0);
             if (seed is not { State.Length: > 0 })
             {
                 result = new(id, kind, named, 1, Existing: false);

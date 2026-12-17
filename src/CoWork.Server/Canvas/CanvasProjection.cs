@@ -25,6 +25,11 @@ public sealed class CanvasProjection : IInlineProjection
                     VALUES (@id,@t,@ch,@pj,@kind,@key,@title,@input,@state,@v,'open',@by,@behalf,@by,@at,@at,@post)",
                     new { id, t, ch, pj = e.LongOrNull("projectId"), kind = e.Str("kind"), key = e.Str("key"), title, input = Raw(e, "input") ?? "{}", state, v = e.Version, by = e.ActorId, behalf = e.OnBehalfOf, at = e.OccurredAt, post = e.LongOrNull("postId") });
                 Version(x, e, id, "opened", state);
+                // opened from parts of a whiteboard (Turn into a Diagram or a Plan): where it came from, and on the board what they turned into
+                if (e.Data.TryGetProperty("from", out var from) && from.ValueKind == JsonValueKind.Object)
+                    x.Execute("INSERT OR REPLACE INTO canvases_made_from(canvas_id, board_id, parts, section) VALUES (@id,@board,@parts,@section)",
+                        new { id, board = from.GetProperty("canvasId").GetInt64(), parts = from.GetProperty("parts").GetRawText(),
+                            section = from.TryGetProperty("section", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null });
                 x.Execute(@"INSERT INTO thread_canvases(thread_id, channel_id, kind, canvas_id, title, version, status, by_id, opens, fresh_at, created_at, updated_at, position)
                     VALUES (@t,@ch,@kind,@id,@title,@v,'open',@by,1,@pos,@at,@at,@pos)",
                     new { t, ch, kind = e.Str("kind"), id, title, v = e.Version, by = e.ActorId, pos = e.Position, at = e.OccurredAt });
@@ -166,6 +171,7 @@ public sealed class CanvasProjection : IInlineProjection
                 x.Execute("DELETE FROM document_sources WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
                 x.Execute("DELETE FROM document_editors WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
                 x.Execute("DELETE FROM whiteboard_steps WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
+                x.Execute("DELETE FROM canvases_made_from WHERE canvas_id IN (SELECT id FROM canvases WHERE channel_id=@ch)", new { ch });
                 x.Execute("DELETE FROM canvases WHERE channel_id=@ch", new { ch });
                 x.Execute("DELETE FROM thread_canvases WHERE channel_id=@ch", new { ch });
                 break;

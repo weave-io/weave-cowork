@@ -75,9 +75,10 @@ public sealed class Dispatcher
     /// workspace), or another canvas (its id, its kind and the version they were looking at).</summary>
     /// <summary>What a reply written under the canvas is about: an artifact's version, or a canvas at a version (its stream's), with when that
     /// version was made (<see cref="At"/>) and, for a document, the named version it is, if it is one (<see cref="Named"/>, "v2 · Ready for review").
-    /// For a whiteboard, the ids of the parts the person had selected (<see cref="Parts"/>, decision 12).</summary>
+    /// For a whiteboard, the ids of the parts the person had selected (<see cref="Parts"/>, decision 12), and for Turn into a Diagram or a Plan
+    /// (decision 6) the kind to make of them (<see cref="TurnInto"/>: "diagram" or "plan", <see cref="MadeFrom.Kinds"/>).</summary>
     public sealed record Quote(long? ArtifactId, int Version, string Title, string? Path, long? CanvasId = null, string? Kind = null, long? At = null, string? Named = null,
-        IReadOnlyList<string>? Parts = null);
+        IReadOnlyList<string>? Parts = null, string? TurnInto = null);
     public const int MaxQuotedParts = 50;
 
     /// <summary>What a side conversation's message is about (Conversation): the thread it was started from, the post in it if it was started from
@@ -105,6 +106,8 @@ public sealed class Dispatcher
         (quote switch
         {
             null => "",
+            { CanvasId: { } canvas, Kind: WhiteboardCanvas.Id, Parts: { Count: > 0 } made, TurnInto: { } into } =>
+                $" canvas=\"{canvas}\" kind=\"whiteboard\" title=\"{Esc(quote.Title)}\" parts=\"{Esc(string.Join(' ', made))}\" turn-into=\"{Esc(into)}\" about=\"{Esc(TurnIntoAbout(name, canvas, made, into))}\"",
             { CanvasId: { } canvas, Kind: WhiteboardCanvas.Id } => $" canvas=\"{canvas}\" kind=\"whiteboard\" title=\"{Esc(quote.Title)}\"" +
                 (quote.Parts is { Count: > 0 } parts ? $" parts=\"{Esc(string.Join(' ', parts))}\"" : "") +
                 $" about=\"a reply about the whiteboard beside the thread, as it is now{(quote.Parts is { Count: > 0 } ps ? $", about the parts they had selected ({Esc(string.Join(' ', ps))})" : "")}; " +
@@ -115,6 +118,18 @@ public sealed class Dispatcher
             _ => $" artifact=\"{Esc(quote.Title)}\" version=\"{quote.Version}\" path=\"{Esc(quote.Path ?? "")}\" about=\"a reply about the artifact you showed from {Esc(quote.Path ?? "")}; if you change it, call cowork_show with that path again so people see the new version\"",
         }) +
         $">{text.Replace("</cowork-message", "&lt;/cowork-message")}</cowork-message>";
+    /// <summary>What a Turn into a Diagram or a Plan asks of the agent (decision 6), in plain words: read the parts, open the canvas from them so it links
+    /// back, leave the board as it is.</summary>
+    internal static string TurnIntoAbout(string name, long board, IReadOnlyList<string> parts, string into)
+    {
+        var section = parts.FirstOrDefault(p => BoardLines.IsId(p) && p[0] == 's');
+        var ids = string.Join(", ", parts.Select(p => $"\"{p}\""));
+        var (words, state) = MadeFrom.Kinds.TryGetValue(into, out var k) ? k : (into, "its state");
+        return $"{name} asks you to turn the parts they selected on the whiteboard ({string.Join(" ", parts)}) into {words}, " +
+            $"a new canvas beside this thread. Read them with cowork_board_read {{ canvasId: {board}{(section is null ? "" : $", section: \"{section}\"")} }}; " +
+            $"then open it with cowork_canvas_open {{ kind: \"{into}\", input: {{ name }}, state: {state}, from: {{ canvasId: {board}, parts: [{ids}] }} }}, " +
+            "so it links back to them (cowork_canvas_kinds says more about its state). Leave the whiteboard as it is. " + WhiteboardTools.CiteHow;
+    }
     private static string Esc(string s) => s.Replace("&", "&amp;").Replace("\"", "&quot;").Replace("<", "&lt;");
 
     /// <summary>A direct or group message's channel, for Agents' <see cref="Tasks.Refusal"/>; null for any other channel.</summary>
@@ -239,6 +254,13 @@ public sealed class Dispatcher
                             ? (object)new { canvasId, kind = quote.Kind, version = quote.Version, title = quote.Title, at = quote.At, named = quote.Named, parts = quote.Parts }
                             : new { canvasId, kind = quote.Kind, version = quote.Version, title = quote.Title, at = quote.At, named = quote.Named } }
                         : new { postId, channelId, threadId, body = body, mentions, clientId, quote = (object)new { artifactId = quote.ArtifactId, version = quote.Version, title = quote.Title, path = quote.Path } };
+                // Turn into a Diagram or a Plan: the quote says what to make of the parts
+                if (quote?.TurnInto is { } into)
+                {
+                    var node = JsonSerializer.SerializeToNode(posted, WebJson)!.AsObject();
+                    node["quote"]!["turnInto"] = into;
+                    posted = node;
+                }
                 // files sent with it: the post carries them, and each agent it goes to is told where they are in its workspace
                 if (files is { Count: > 0 })
                 {

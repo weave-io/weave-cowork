@@ -861,6 +861,29 @@ views {
       repoHost
   }
 
+  // ---- Whiteboard (agreed 17 December 2026, built in slices 1 to 4: #285, #288, #290, #289; ideas/whiteboard/, the board
+  //      docs/architecture/event-model/whiteboard.html) ----
+
+  view whiteboardParts of cowork.artifacts {
+    title 'Whiteboard: the parts'
+    description 'What the whiteboard adds in Artifacts, CoWork tools, the canvas host and Give work (Turn into).'
+    include cowork.artifacts.whiteboards.*, cowork.artifacts.documents.editDocument, cowork.artifacts.documents.documentText,
+      cowork.artifacts.presence, cowork.artifacts.show, cowork.artifacts.canvases.openCanvas, cowork.agents.tasks.giveWork,
+      cowork.tools.boardReadTool, cowork.tools.boardDrawTool, cowork.tools.canvasOpenTool, cowork.web.canvas.whiteboardEditor, cowork.web.canvas.canvasHost, cowork.events,
+      cowork.conversation.dispatcher.partsQuote, cowork.conversation.posts.postsApi
+  }
+
+  dynamic view sketchTogether {
+    title 'Rosa and Sam draw on Retry flow, Alex follows Rosa'
+    description 'Each person’s strokes and stickies are Yjs updates relayed at once and recorded per author; cursors and follow are presence, never stored.'
+    person -> cowork.web.canvas.whiteboardEditor 'Rosa draws the happy path; Sam adds four stickies'
+    cowork.web.canvas.whiteboardEditor -> cowork.artifacts.documents.editDocument 'Edit document: Rosa’s and Sam’s updates'
+    cowork.artifacts.documents.editDocument -> cowork.events 'DocumentEdited, per author, every couple of seconds'
+    cowork.web.canvas.whiteboardEditor -> cowork.artifacts.presence 'Rosa: where she looks (Happy path) and points'
+    person -> cowork.web.canvas.whiteboardEditor 'Alex clicks Rosa’s face: Following Rosa'
+    cowork.web.canvas.whiteboardEditor -> cowork.artifacts.presence 'Alex follows Rosa; Alex’s view pans and zooms with Rosa’s'
+  }
+
   dynamic view agentTidiesBoard {
     title 'researcher reads Retry flow and tidies Sam’s stickies'
     description 'It reads the board as board lines with ids, then draws one step anyone who sees the thread can undo.'
@@ -888,6 +911,21 @@ views {
     cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.presence 'Rosa on s1 with b2 selected'
     harness -> cowork.conversation.posts 'its answer: cites [b2] [n1] [n3], questions about [b2] and [n4]'
     person -> cowork.web.canvas.whiteboardEditor 'Sam clicks a chip: the board goes to n4, ringed with a question mark'
+  }
+
+  dynamic view sketchToDiagram {
+    title 'Rosa turns Happy path into a Diagram'
+    description 'Turn into is an ordinary mention from whoever picked it, quoting the parts; researcher opens a Diagram from them, which links back to the section. The sketch stays as it was.'
+    person -> cowork.web.canvas.whiteboardEditor 'Rosa selects Happy path: Turn into… A Diagram'
+    cowork.web.canvas.whiteboardEditor -> cowork.agents.tasks.giveWork '@researcher turn Happy path into a Diagram, quoting s1'
+    cowork.agents.tasks.giveWork -> cowork.events 'MessagePosted (quote.turnInto), TaskAccepted'
+    cowork.conversation.dispatcher.partsQuote -> harness 'parts="s1" turn-into="diagram"'
+    harness -> cowork.tools.boardReadTool 'cowork_board_read { canvasId: 51, section: s1 }'
+    harness -> cowork.tools.canvasOpenTool 'cowork_canvas_open: diagram Retry flow, from { canvasId: 51, parts: [s1] }'
+    cowork.tools.canvasOpenTool -> cowork.artifacts.canvases.openCanvas 'Open canvas, from whiteboard 51, section s1'
+    cowork.artifacts.canvases.openCanvas -> cowork.events 'CanvasOpened with from'
+    cowork.events.inlineProjections -> cowork.artifacts.whiteboards.madeFrom 'the Diagram, from s1 on board 51'
+    person -> cowork.web.canvas.canvasHost 'Sam: Made by researcher from Happy path on the whiteboard Retry flow, for Rosa. Open the section'
   }
 
   dynamic view followAcrossCanvases {

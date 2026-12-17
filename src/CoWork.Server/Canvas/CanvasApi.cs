@@ -128,6 +128,8 @@ public static class CanvasApi
             // a document's source, format and named versions, and the text of the version asked for (a stream version, named or not)
             // its thread is archived: read only, whatever its kind (the canvas says so, and why)
             archived,
+            // made from parts of a whiteboard in the thread (Turn into a Diagram or a Plan): where it came from, to go back to
+            from = MadeFrom.Of(c, row.Id),
             // a whiteboard's agents' latest steps (to undo one), and each part's words (for parts cited in the thread and quoted from the ask box)
             whiteboard = row.Kind == WhiteboardCanvas.Id ? WhiteboardApi.Info(c, row, docs, version) : null,
             document = row.Kind == DocumentCanvas.Id ? DocumentApi.Info(c, row, version, me, docs is null ? null : v => docs.StateAt(row.Id, v)) : null,

@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { CornerDownRight } from 'lucide-vue-next'
+import { CornerDownRight, WandSparkles } from 'lucide-vue-next'
 import type { Post } from '@/types'
 import { canvas, openInCanvas } from '@/artifacts'
 import { threadPath } from '@/threads'
 import { dayOf, timeOf } from '@/canvas/history'
 import { canvasData } from '@/canvases'
-import { partsOf, selectionWords } from '@/whiteboard/agents'
+import { boards, partsOf, selectionWords } from '@/whiteboard/agents'
+import { TURN_INTO } from '@/whiteboard/turnInto'
 
 const quoteTime = (at: number, now: number) => { const d = dayOf(at, now); return d === 'Today' ? timeOf(at) : `${d === 'Yesterday' ? 'yesterday' : d} ${timeOf(at)}` }
 
@@ -27,19 +28,28 @@ const which = computed(() => q.value.canvasId != null && q.value.named ? String(
 // a whiteboard quoted with the parts its author had selected (whiteboard slice 2): "3 selected: 2 stickies and Retry in 1 h"
 const parts = computed<string[]>(() => Array.isArray(q.value.parts) ? q.value.parts : [])
 const selectedWords = computed(() => parts.value.length ? selectionWords(parts.value, partsOf(Number(q.value.canvasId), canvasData(Number(q.value.canvasId))?.whiteboard?.parts)) : '')
+// Turn into a Diagram or a Plan (whiteboard slice 4): the mention says what it asks; the quote says of what, and takes you to those parts
+const turnInto = computed(() => TURN_INTO.find(t => t.kind === q.value.turnInto) ?? null)
 function open() {
   const root = props.post.threadId
   if (root == null) return
   const kind = q.value.canvasId != null ? String(q.value.kind) : 'artifact'
   const id = Number(q.value.canvasId ?? q.value.artifactId)
   const version = now.value ? null : Number(q.value.version)
+  if (turnInto.value && parts.value.length) boards.focus = { canvasId: id, part: parts.value[0], at: Date.now() }
   if (canvas.host === root) openInCanvas(root, id, version, kind)
   else router.push({ path: threadPath(props.post.channelId, root), query: { [kind === 'artifact' ? 'a' : 'canvas']: String(id), ...(version != null ? { v: String(version) } : {}) } })
 }
 </script>
 <template>
   <button type="button" class="mt-0.5 mb-0.5 flex max-w-full cursor-pointer items-center gap-1 rounded-[6px] border-0 bg-transparent p-0 text-left text-[12.5px] text-muted hover:text-accent-text" data-testid="post-quote" @click="open">
+    <template v-if="turnInto">
+      <WandSparkles :size="13" class="shrink-0" aria-hidden="true" />
+      <span class="min-w-0 truncate" data-testid="post-quote-turn-into">Turn into {{ turnInto.label.replace(/^A /, 'a ') }} · from <b class="font-semibold text-text">{{ selectedWords }}</b> on <b class="font-semibold text-text">{{ q.title }}</b></span>
+    </template>
+    <template v-else>
     <CornerDownRight :size="13" class="shrink-0" aria-hidden="true" />
     <span class="min-w-0 truncate">About <b class="font-semibold text-text">{{ q.title }}</b><template v-if="!now"> · {{ which }}</template><template v-if="parts.length"> · <span data-testid="post-quote-parts">{{ parts.length }} selected: {{ selectedWords }}</span></template></span>
+    </template>
   </button>
 </template>

@@ -103,6 +103,10 @@ model {
           #projection
           description 'built from DocumentEdited with a step: each agent step on a whiteboard, who drew it, for whom, its summary and parts, and whether someone undid it; the bar under the board and Undo read it (Canvas/WhiteboardAgents.cs: WhiteboardSteps, whiteboard_steps)'
         }
+        madeFrom = part 'Canvases made from' {
+          #projection
+          description 'built from CanvasOpened with from (Turn into a Diagram or a Plan, whiteboard slice 4): each canvas an agent opened from parts of a whiteboard in the same thread, the board, the parts and the section they are or are in; the new canvas says where it came from and the board what its parts turned into, each taking you to the other; the board itself never changes (Canvas/MadeFrom.cs, canvases_made_from)'
+        }
       }
 
       presence = part 'Presence' {
@@ -270,7 +274,7 @@ model {
     description 'Every call checks that the person sees the canvas’s thread. An update is a Yjs update (v1, base64), relayed at once to everyone else who sees the thread; after a reconnect the browser opens it again and sends whatever in its state the server hasn’t got (merging is idempotent). A browser never sends an edit over maxEditBytes: it says why in the server’s words and takes it back, as one the server refused, since a message over the hub’s 512 KB would close the connection before the server could.'
   }
   cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'whiteboards' {
-    technology 'POST /api/threads/{id}/whiteboards { name } → { canvasId, kind, title, version, existing }; GET /api/canvases/{id}[?version=N] has archived (its thread is, so its canvas is read only, whatever its kind) and whiteboard { steps, parts, versions, state (the board at version N, base64) }; POST /api/canvases/{id}/whiteboard/steps/{step}/undo | redo → { step, summary }; POST /api/canvases/{id}/whiteboard/images and …/pictures (multipart file, title) → { artifactId, version, title, entry, type }; POST /api/canvases/{id}/versions { name }; GET /api/artifacts/{id}/versions/{v}/image'
+    technology 'POST /api/threads/{id}/whiteboards { name } → { canvasId, kind, title, version, existing }; GET /api/canvases/{id}[?version=N] has archived (its thread is, so its canvas is read only, whatever its kind), from (made from a whiteboard’s parts: { canvasId, title, parts, section }) and whiteboard { steps, parts, versions, state (the board at version N, base64), turnedInto }; POST /api/canvases/{id}/whiteboard/steps/{step}/undo | redo → { step, summary }; POST /api/canvases/{id}/whiteboard/images and …/pictures (multipart file, title) → { artifactId, version, title, entry, type }; POST /api/canvases/{id}/versions { name }; GET /api/artifacts/{id}/versions/{v}/image'
     description 'Only someone who sees the thread; the same name in a thread opens the one already there; refused (409) in an archived thread.'
   }
   cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'documents' {
@@ -324,6 +328,10 @@ model {
   cowork.artifacts.whiteboards.undoStep -> cowork.artifacts.whiteboards.boardSteps 'the step, and whether it was undone'
   cowork.artifacts.whiteboards.undoStep -> cowork.artifacts.documents.editDocument 'the step taken back, as that person'
   cowork.events.inlineProjections -> cowork.artifacts.whiteboards.boardSteps 'DocumentEdited with a step'
+  cowork.events.inlineProjections -> cowork.artifacts.whiteboards.madeFrom 'CanvasOpened with from'
+  cowork.tools.canvasOpenTool -> cowork.artifacts.documents.documentText 'from: the parts checked against the board as it is now (WhiteboardLayout.Read)'
+  cowork.web.canvas.whiteboardEditor -> cowork.agents.tasks.giveWork 'Turn into a Diagram or a Plan: a mention from whoever picked it, quoting the parts (a reply, quote.turnInto)'
+  cowork.web.canvas.canvasHost -> cowork.artifacts.whiteboards.madeFrom 'Made by … from Happy path on the whiteboard Retry flow; Open the section'
   cowork.web.canvas.documentEditors -> cowork.web.canvas.canvasHost 'Yjs updates and carets'
   cowork.web.canvas.kindRegistry -> cowork.web.canvas.documentEditors 'the Document kind, by format'
   cowork.web.canvas.followUi -> cowork.web.canvas.canvasHost 'which tab, where in it'

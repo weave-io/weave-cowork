@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import * as Y from 'yjs'
-import { MousePointer2, Hand, PenLine, Square, MoveUpRight, Type, Frame, Trash2, Pencil, Undo2, X, Image as ImageIcon, Send, Download } from 'lucide-vue-next'
+import { MousePointer2, Hand, PenLine, Square, MoveUpRight, Type, Frame, Trash2, Pencil, Undo2, X, Image as ImageIcon, Send, Download, WandSparkles, Workflow, ListChecks } from 'lucide-vue-next'
 import { holdDocument, releaseDocument, REMOTE, type SharedDocument } from '@/documents'
 import type { CanvasData } from '@/canvases'
 import { memberById, store } from '@/store'
@@ -16,9 +16,12 @@ import {
   visible, zoomAt, type Point, type Rect, type View,
 } from '@/whiteboard/geometry'
 import { penPath } from '@/whiteboard/pen'
-import { boards, openQuestions, partLabel, stepToShow, type BoardStep } from '@/whiteboard/agents'
+import { boards, openQuestions, partLabel, selectionWords, stepToShow, type BoardStep } from '@/whiteboard/agents'
 import { fileName, pictureName, pictureParts } from '@/whiteboard/picture'
 import { download, imageUrl, pictureOf, placedSize, png } from '@/whiteboard/export'
+import { TURN_INTO, turnedIntoByPart, turnIntoAgent, turnIntoBody, type TurnIntoKind } from '@/whiteboard/turnInto'
+import { openInCanvas } from '@/artifacts'
+import { newClientId } from '@/sending'
 import { side } from '@/sideConversations'
 import { post, upload } from '@/api'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -39,6 +42,8 @@ import MemberAvatar from '@/components/MemberAvatar.vue'
 // Pictures and versions (slice 3): an image dropped, pasted or picked with the image tool becomes an artifact of the thread, and the board holds
 // its reference; what's selected can be posted to the thread as a picture or exported as PNG or SVG (the whole board from the canvas's menu,
 // which also names a version); an earlier version (`earlier`: named, or one its edits were grouped into) shows read only, from its state then.
+// Turn into (slice 4): on a selection, "Turn into…" a Diagram or a Plan gives the work to an agent in the thread as this person's mention, quoting
+// the parts; what parts turned into shows by them (under a section's name), and takes you to it.
 const props = defineProps<{ canvas: CanvasData; tab: string; threadId: number; earlier?: { words: string; named: number | null; state: string | null } | null }>()
 const presence = inject(CANVAS_PRESENCE, null)
 
@@ -412,6 +417,7 @@ function onKey(e: KeyboardEvent) {
   if (t && (t.closest('input, textarea, select, [contenteditable="true"]') || t !== document.body && !root.value.contains(t))) return
   if (e.key === ' ') { spaceDown = e.type === 'keydown'; if (e.type === 'keydown') e.preventDefault(); return }
   if (e.type !== 'keydown') return
+  if (e.key === 'Escape' && turnMenu.value) { turnMenu.value = false; return }
   const mod = e.metaKey || e.ctrlKey
   if (mod && e.key.toLowerCase() === 'z' && editable.value) { e.preventDefault(); if (e.shiftKey) undo?.redo(); else undo?.undo(); return }
   if (mod && e.key.toLowerCase() === 'y' && editable.value) { e.preventDefault(); undo?.redo(); return }
@@ -647,6 +653,48 @@ watch(() => boards.asked, a => {
   else void exportPicture(a.what, null)
 })
 
+// ---- Turn into a Diagram or a Plan (decision 6): a mention from this person, quoting the parts; and what parts turned into ----
+const turnMenu = ref(false)
+watch(selected, () => { turnMenu.value = false })
+const threadAgents = computed(() => thread.value?.agents ?? [])
+const pickedAgent = ref<number | null>(null)
+const turnAgent = computed(() => threadAgents.value.find(a => a.id === pickedAgent.value) ?? turnIntoAgent(threadAgents.value, thread.value?.replies ?? []))
+// the menu opens on the agent that makes it by default, which the person may change when the thread has more than one
+watch(turnMenu, open => { if (open) pickedAgent.value = turnIntoAgent(threadAgents.value, thread.value?.replies ?? [])?.id ?? null })
+const selectionName = computed(() => selectionWords([...selected.value], boards.parts[props.canvas.id]))
+const turning = ref(false)
+async function turnInto(kind: TurnIntoKind) {
+  const agent = turnAgent.value
+  if (!agent || turning.value || !selected.value.size) return
+  turning.value = true
+  try {
+    await post(`/channels/${props.canvas.channelId}/posts`, {
+      body: turnIntoBody(agent.handle, selectionName.value, kind), threadId: props.threadId, clientId: newClientId(),
+      quote: { canvasId: props.canvas.id, version: 0, parts: [...selected.value].slice(0, 50), turnInto: kind },
+    })
+    turnMenu.value = false
+    toast(`Gave ${agent.handle} the work in the thread. The sketch stays as it is.`)
+  } catch (e) { toast(e instanceof Error && e.message ? e.message : `Couldn't give ${agent.handle} the work. Try again.`) }
+  finally { turning.value = false }
+}
+/** where the menu opens: beside the selection, so what it turns into stays in sight; where the bar was when there's no room beside it */
+const turnMenuAt = computed(() => {
+  const r = selectionBox.value, bar = barAt.value
+  const top = (y: number) => Math.max(8, Math.min(y, size.h - 236))
+  if (r && sx(r.x + r.w) + 320 < size.w) return { left: Math.max(8, sx(r.x + r.w) + 12), top: top(sy(r.y - (single.value?.kind === 'section' ? SECTION_LABEL : 0))) }
+  if (r && sx(r.x) - 320 > 0) return { left: sx(r.x) - 312, top: top(sy(r.y - (single.value?.kind === 'section' ? SECTION_LABEL : 0))) }
+  return { left: Math.min(Math.max(8, (bar?.left ?? 0) - 150), size.w - 308), top: top(bar?.top ?? 8) }
+})
+/** what parts turned into, by the part it shows under: a section's name line, else above the first part */
+const turnedInto = computed(() => [...turnedIntoByPart(props.canvas.whiteboard?.turnedInto)].flatMap(([id, list]) => {
+  const p = byId.value.get(id)
+  const r = p ? boundsOf(p, byId.value) : null
+  if (!p || !r) return []
+  const top = sy(r.y - (p.kind === 'section' ? SECTION_LABEL : 0))
+  return [{ id, list, left: sx(r.x + r.w), top: p.kind === 'section' ? top + 4 : top - 30 }]
+}))
+const openMade = (t: { canvasId: number; kind: string }) => openInCanvas(props.threadId, t.canvasId, null, t.kind)
+
 // ---- drawing ----
 const personColor = (id: number) => avatarColor(id)
 const nameOf = (id: number) => { const m = memberById(id); return m ? (m.kind === 'agent' ? m.handle : m.displayName.split(' ')[0]) : '' }
@@ -758,8 +806,12 @@ const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind 
       @input="onDraft" @blur="finishEditing" @keydown="onEditorKey" @pointerdown.stop />
 
     <!-- the bar over what's selected -->
-    <div v-if="barAt && editable && selection.length" ref="barEl" data-board-chrome class="absolute z-[7] flex -translate-x-1/2 items-center gap-0.5 rounded-[10px] border border-border-strong bg-card-bg p-[3px] shadow-(--menu-shadow)"
+    <div v-if="barAt && editable && selection.length && !turnMenu" ref="barEl" data-board-chrome class="absolute z-[7] flex -translate-x-1/2 items-center gap-0.5 rounded-[10px] border border-border-strong bg-card-bg p-[3px] shadow-(--menu-shadow)"
       :style="{ left: `${barAt.left}px`, top: `${barAt.top}px` }" data-testid="wb-bar" @pointerdown.stop>
+      <template v-if="!isPhone">
+        <button type="button" class="wb-bar-btn wide" :class="turnMenu && 'on'" aria-haspopup="menu" :aria-expanded="turnMenu" data-testid="wb-turn-into" @click="turnMenu = !turnMenu"><WandSparkles :size="14" />Turn into…</button>
+        <span class="mx-0.5 h-5 w-px bg-border" />
+      </template>
       <template v-if="allOf('sticky')">
         <button v-for="c in STICKY_COLORS" :key="c" type="button" class="wb-swatch" :class="selection.every(p => p.color === c) && 'on'" :style="{ background: `var(--sticky-${c})` }" :aria-label="`${c[0].toUpperCase()}${c.slice(1)}`" :title="`${c[0].toUpperCase()}${c.slice(1)}`" data-testid="wb-color" :data-color="c" @click="setColor(c)" />
         <span class="mx-0.5 h-5 w-px bg-border" />
@@ -787,6 +839,34 @@ const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind 
       </DropdownMenu>
       <span class="mx-0.5 h-5 w-px bg-border" />
       <button type="button" class="wb-bar-btn" aria-label="Delete" title="Delete" data-testid="wb-delete" @click="removeSelected"><Trash2 :size="14" /></button>
+    </div>
+
+    <!-- Turn into: a Diagram or a Plan, made by an agent in the thread from what's selected -->
+    <div v-if="turnMenu && barAt && editable && selection.length && !isPhone" data-board-chrome role="menu" :aria-label="`Turn ${selectionName} into`"
+      class="absolute z-[8] w-[300px] rounded-[12px] border border-border-strong bg-card-bg p-1.5 shadow-(--menu-shadow)"
+      :style="{ left: `${turnMenuAt.left}px`, top: `${turnMenuAt.top}px` }" data-testid="wb-turn-menu" @pointerdown.stop>
+      <div class="truncate px-2 pt-1 pb-1.5 text-[11.5px] font-semibold text-muted">Turn {{ selectionName }} into</div>
+      <button v-for="t in TURN_INTO" :key="t.kind" type="button" role="menuitem" class="wb-menu-item" :disabled="!turnAgent || turning" :data-kind="t.kind" data-testid="wb-turn-kind" @click="turnInto(t.kind)">
+        <component :is="t.kind === 'diagram' ? Workflow : ListChecks" :size="16" class="mt-px shrink-0" />
+        <span class="grid min-w-0 gap-px">{{ t.label }}<small>{{ t.what }}</small></span>
+      </button>
+      <hr class="mx-1 my-1.5 border-0 border-t border-border">
+      <div v-if="turnAgent" class="px-2 pb-1 text-[12px] leading-[1.45] text-muted" data-testid="wb-turn-note">
+        Gives the work to
+        <select v-if="threadAgents.length > 1" v-model="pickedAgent" class="wb-agent-pick" aria-label="The agent that makes it" data-testid="wb-turn-agent">
+          <option v-for="a in threadAgents" :key="a.id" :value="a.id">{{ a.handle }}</option>
+        </select>
+        <b v-else class="font-semibold text-text">{{ turnAgent.handle }}</b>
+        in this thread, as your mention. The sketch stays as it is.
+      </div>
+      <div v-else class="px-2 pb-1 text-[12px] leading-[1.45] text-muted" data-testid="wb-turn-note">No agent is in this thread yet: mention one in the thread first.</div>
+    </div>
+
+    <!-- what parts turned into: by a section's name, or above the parts; each opens it -->
+    <div v-for="t in turnedInto" :key="`ti-${t.id}`" data-board-chrome class="absolute z-[4] flex -translate-x-full gap-1" :style="{ left: `${t.left}px`, top: `${t.top}px` }" data-testid="wb-turned-into" :data-id="t.id" @pointerdown.stop>
+      <button v-for="c in t.list" :key="c.canvasId" type="button" class="wb-made" :data-canvas="c.canvasId" :title="`Open the ${c.kind === 'plan' ? 'Plan' : c.kind === 'diagram' ? 'Diagram' : 'canvas'} made from this`" @click="openMade(c)">
+        <component :is="c.kind === 'plan' ? ListChecks : Workflow" :size="13" class="shrink-0" /><span class="truncate">{{ c.title }}</span>
+      </button>
     </div>
 
     <div v-if="!opened" class="absolute inset-0 grid place-items-center"><Spinner /></div>
@@ -878,6 +958,13 @@ const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind 
 .wb-step-btn { height: 26px; display: inline-flex; align-items: center; gap: 5px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--card-bg); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; flex-shrink: 0; }
 .wb-step-btn:hover:not(:disabled) { background: var(--hover); }
 .wb-step-btn:disabled { opacity: .6; cursor: default; }
+.wb-menu-item { display: flex; width: 100%; align-items: flex-start; gap: 10px; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: var(--text); font-size: 13px; font-weight: 500; text-align: left; cursor: pointer; }
+.wb-menu-item small { font-size: 11.5px; font-weight: 400; color: var(--muted); }
+.wb-menu-item:hover:not(:disabled), .wb-menu-item:focus-visible { background: var(--hover); }
+.wb-menu-item:disabled { opacity: .55; cursor: default; }
+.wb-agent-pick { font: inherit; font-weight: 600; color: var(--text); background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 6px; padding: 0 4px; height: 22px; }
+.wb-made { display: inline-flex; max-width: 220px; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--card-bg); color: var(--accent-text); font-size: 12px; font-weight: 500; cursor: pointer; box-shadow: var(--menu-shadow); }
+.wb-made:hover { background: var(--hover); }
 .wb-flash { animation: wb-flash 1.6s ease-out forwards; }
 @keyframes wb-flash { 0%, 40% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wb-flash { animation: none; } }

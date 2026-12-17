@@ -77,6 +77,17 @@ public class WhiteboardAgentsTests
     }
 
     [Fact]
+    public async Task CanvasRead_OfAWhiteboard_GivesTheBoardAsLines()
+    {
+        await using var w = await RetryFlowWithResearcher.Drawn();
+
+        var (text, error) = await McpCall.Tool(w.App, w.T.Token, CanvasTools.ReadTool, new { canvasId = w.Board });
+
+        Assert.False(error, text);
+        Assert.Contains("shape b3 box \"Retry in 1 h\" (Rosa) in s1 at 520,190 size 150x62", text);
+    }
+
+    [Fact]
     public async Task BoardRead_SaysWhoIsOnTheBoard_WhereTheyLook_AndWhatTheyveSelected()
     {
         await using var w = await RetryFlowWithResearcher.Drawn();
