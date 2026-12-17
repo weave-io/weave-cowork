@@ -14,7 +14,7 @@ model {
       canvasRegistry = part 'Canvas registry' {
         description 'ICanvasKind: Declaration, CheckInput(), CheckState(), Act(), Read(). What the commands ask about a kind; holds no state (Canvas/CanvasKind.cs: CanvasRegistry)'
         builtinKinds = part 'Built-in kinds' {
-          description 'in-process: Artifact, with its viewers by file extension (a .docx is a Word file, read only: decision 7); no state, no actions (Canvas/ArtifactCanvas.cs). Document: written in together, its state shared, rich text that reads and writes Markdown or code in its language, new in CoWork (from text the opener gives) or from an artifact’s version in the thread, which it starts from, one per artifact in a thread (Canvas/DocumentCanvas.cs). Changes: an agent’s workspace in a thread against its branch base, live from its runner, so no state and no versions past the first; only an agent working in the thread opens it, keyed by that agent (Canvas/ChangesCanvas.cs). Preview: a dev server on a port in an agent’s workspace, live the same way, keyed by agent and port; its actions read, click and screenshot go to the agent’s runner, whose headless browser carries them out, and what the page says and the picture go back to the agent only (Canvas/PreviewCanvas.cs, Previews.Act)'
+          description 'in-process: Artifact, with its viewers by file extension (a .docx is a Word file, read only: decision 7); no state, no actions (Canvas/ArtifactCanvas.cs). Document: written in together, its state shared, rich text that reads and writes Markdown or code in its language, new in CoWork (from text the opener gives) or from an artifact’s version in the thread, which it starts from, one per artifact in a thread (Canvas/DocumentCanvas.cs). Changes: an agent’s workspace in a thread against its branch base, live from its runner, so no state and no versions past the first; only an agent working in the thread opens it, keyed by that agent (Canvas/ChangesCanvas.cs). Whiteboard: drawn on together, its state shared, one per name in a thread (Canvas/WhiteboardCanvas.cs). Preview: a dev server on a port in an agent’s workspace, live the same way, keyed by agent and port; its actions read, click and screenshot go to the agent’s runner, whose headless browser carries them out, and what the page says and the picture go back to the agent only (Canvas/PreviewCanvas.cs, Previews.Act)'
         }
         frameKinds = part 'Frame kinds' {
           description 'FrameCanvas(manifest): checks input and state against the kind’s JSON schemas (CanvasSchema, a checked subset), or, for a kind whose canvas.json says "state": { "shared": true }, has no schema and keeps its state as a Yjs document, as the Document kind does; no package code runs on the server. From the canvas packages: Plan and Diagram ship with CoWork; others an admin installs (Canvas/FrameCanvas.cs, Canvas/Packages/)'
@@ -72,6 +72,13 @@ model {
         documentText = part 'Document text' {
           #projection
           description 'per document: its Yjs state as a snapshot (canvas_documents) and a tail of the updates recorded since (document_updates), which DocumentEdited appends to and which is folded into the snapshot once it holds more than 2000 updates or more bytes than the snapshot; what it opens from and an agent reads is the two merged (SharedDocuments.State), and its state at a version of its stream is the snapshot and the tail up to it, or its DocumentEdited replayed up to it when the snapshot holds later ones (SharedDocuments.StateAt); who wrote what (document_authors: the member each Yjs client is), its named versions (document_versions), its suggestions and the agents let write directly (document_suggestions, document_writers); read as Markdown (GFM pipe tables as table nodes) or code with DocumentText, the same node names as the browser’s editor (Canvas/DocumentText.cs, YjsAttributes.cs)'
+        }
+      }
+
+      whiteboards = part 'Whiteboards' {
+        description 'a built-in canvas kind people and agents draw on together: sections, stickies, shapes, arrows, text and pen strokes on an endless board; its state is shared (a Yjs document: a map of parts by id), so it is recorded and relayed as a document is (Edit document, Document text; ideas/whiteboard, whiteboard slice 1)'
+        whiteboardKind = part 'Whiteboard kind' {
+          description 'the kind’s declaration: input { name }, keyed by name in a thread, state shared; seeds an empty board; read only in an archived thread (no new one opens there, Edit document refuses it, GET /api/canvases/{id} says can.write false). How its Yjs document is laid out (parts by id: s section, n sticky, b shape, a arrow, t text, k stroke, never reused; kind, place, size, text, colour, who made it, section, an arrow’s ends, a stroke’s points) is written once in web/src/whiteboard/layout.md and read by the server with YDotNet, tested against a board the web wrote (Canvas/WhiteboardCanvas.cs, Canvas/WhiteboardLayout.cs: WhiteboardLayout.Read)'
         }
       }
 
@@ -239,6 +246,10 @@ model {
     technology 'SignalR /hubs/app: OpenDocument(canvasId) → { state, version, authors, maxEditBytes }, Edit(canvasId, update); server → browser: canvas-update { canvasId, update, by, clients }'
     description 'Every call checks that the person sees the canvas’s thread. An update is a Yjs update (v1, base64), relayed at once to everyone else who sees the thread; after a reconnect the browser opens it again and sends whatever in its state the server hasn’t got (merging is idempotent). A browser never sends an edit over maxEditBytes: it says why in the server’s words and takes it back, as one the server refused, since a message over the hub’s 512 KB would close the connection before the server could.'
   }
+  cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'whiteboards' {
+    technology 'POST /api/threads/{id}/whiteboards { name } → { canvasId, kind, title, version, existing }; GET /api/canvases/{id} has whiteboard { archived }'
+    description 'Only someone who sees the thread; the same name in a thread opens the one already there; refused (409) in an archived thread.'
+  }
   cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'documents' {
     technology 'POST /api/threads/{id}/documents { title, input }, GET /api/threads/{id}/repositories, POST /api/canvases/{id}/source/check|bring-in|commit, POST /api/canvases/{id}/versions { name }, POST /api/canvases/{id}/suggestions { find, replace, before?, after? }, POST /api/canvases/{id}/suggestions/{n}/accept|reject, PUT /api/canvases/{id}/writers/{agentId} { allowed }; GET /api/canvases/{id} has document { source, format, language, versions, writers, suggestions, text }'
   }
@@ -266,6 +277,11 @@ model {
   cowork.tools.docEditTool -> cowork.artifacts.documents.suggestChange 'Suggest change, or edit where let'
   cowork.web.canvas.documentEditors -> cowork.artifacts.documents.decideSuggestion 'Accept, Reject; Let researcher write directly'
   cowork.artifacts.canvasRegistry.builtinKinds -> cowork.artifacts.documents.sharedState 'Document: its state is shared'
+  cowork.artifacts.canvasRegistry.builtinKinds -> cowork.artifacts.whiteboards.whiteboardKind 'Whiteboard'
+  cowork.artifacts.whiteboards.whiteboardKind -> cowork.artifacts.documents.sharedState 'its state is shared'
+  cowork.artifacts.whiteboards.whiteboardKind -> cowork.artifacts.documents.documentText 'WhiteboardLayout.Read: the board’s parts'
+  cowork.web.canvas.whiteboardEditor -> cowork.web.canvas.canvasHost 'Yjs updates; where they look, their cursor and what they selected'
+  cowork.web.canvas.kindRegistry -> cowork.web.canvas.whiteboardEditor 'the Whiteboard kind'
   cowork.web.canvas.documentEditors -> cowork.web.canvas.canvasHost 'Yjs updates and carets'
   cowork.web.canvas.kindRegistry -> cowork.web.canvas.documentEditors 'the Document kind, by format'
   cowork.web.canvas.followUi -> cowork.web.canvas.canvasHost 'which tab, where in it'

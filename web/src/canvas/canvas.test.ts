@@ -129,8 +129,8 @@ describe('viewerFor', () => {
 })
 
 describe('the canvas kinds', () => {
-  it('has the built-in kinds: Artifact, Changes, Preview and Document', () => {
-    expect(declaredCanvasKinds().map(k => [k.id, k.label, k.drawn])).toEqual([['artifact', 'Artifact', 'built-in'], ['changes', 'Changes', 'built-in'], ['preview', 'Preview', 'built-in'], ['document', 'Document', 'built-in']])
+  it('has the built-in kinds: Artifact, Changes, Preview, Document and Whiteboard', () => {
+    expect(declaredCanvasKinds().map(k => [k.id, k.label, k.drawn])).toEqual([['artifact', 'Artifact', 'built-in'], ['changes', 'Changes', 'built-in'], ['preview', 'Preview', 'built-in'], ['document', 'Document', 'built-in'], ['whiteboard', 'Whiteboard', 'built-in']])
   })
 
   it('refuses a kind nobody declared', () => {

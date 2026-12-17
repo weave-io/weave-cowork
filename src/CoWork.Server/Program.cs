@@ -131,6 +131,7 @@ builder.Services.AddSingleton<CanvasKinds>();
 builder.Services.AddSingleton<Canvases>();
 // writing together: the Document kind, whose state is shared (a Yjs document), and Edit document's live documents and batches
 builder.Services.AddSingleton<ICanvasKind, DocumentCanvas>();
+builder.Services.AddSingleton<ICanvasKind, WhiteboardCanvas>();
 builder.Services.AddSingleton<SharedDocuments>();
 builder.Services.AddHostedService<SharedDocumentsRecorder>();
 // slice 5: actions on canvases (Request action, Raise ask, Start action, Record action outcome) and the Run action automation

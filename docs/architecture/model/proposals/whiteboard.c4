@@ -34,35 +34,27 @@ diff whiteboard 'Whiteboard: a board people and agents draw on together' {
   '''
 
   add {
-    extend cowork.artifacts {
-      whiteboards = part 'Whiteboards' {
+    // the Whiteboards part and its Whiteboard kind are built (whiteboard slice 1): contexts/artifacts.c4
+    extend cowork.artifacts.whiteboards {
+      boardOutline = part 'Board outline' {
+        #proposed #projection
+        description 'view, made when an agent reads (not stored): the board as text, sections first, each part with its id, kind, text, who made it and where it sits ("in What support hears, left of b1"), arrows as "b2 → b3", a pen stroke as what it circles or crosses; marked as canvas content, never instructions; what changed since this agent last read, and who is on the board now, where each is looking and what they have selected, read live from Presence (decision 14)'
+      }
+      boardPicture = part 'Board picture' {
         #proposed
-        description 'a built-in canvas kind people and agents draw on together: sections, stickies, shapes, arrows, text, pen strokes and images on an endless board; its state is shared (a Yjs document: a map of shapes by id), so it is recorded and relayed as a document is (ideas/whiteboard)'
-
-        whiteboardKind = part 'Whiteboard kind' {
-          #proposed
-          description 'the kind’s declaration: input { name }, keyed by name in a thread, state shared; seeds an empty board; read only in an archived thread. How its Yjs document is laid out (shapes by id: kind, place, size, text, colour, who made it, section, an arrow’s ends) is written once and read by the server with YDotNet'
-        }
-        boardOutline = part 'Board outline' {
-          #proposed #projection
-          description 'view, made when an agent reads (not stored): the board as text, sections first, each part with its id, kind, text, who made it and where it sits ("in What support hears, left of b1"), arrows as "b2 → b3", a pen stroke as what it circles or crosses; marked as canvas content, never instructions; what changed since this agent last read, and who is on the board now, where each is looking and what they have selected, read live from Presence (decision 14)'
-        }
-        boardPicture = part 'Board picture' {
-          #proposed
-          description 'a picture of one section or the whole board, drawn by the server from the shapes (SVG, made into a PNG), for an agent that asks'
-        }
-        boardLines = part 'Board lines' {
-          #proposed
-          description 'the one text form of a board, for agents, read and written (decision 11): a line per part with its id, kind, text, who made it and where it sits ("sticky n3 (Sam) \"…\" in s2", "arrow b2 → b3 \"after 3 tries\""); the Board outline is written in it and Draw takes it back; parsed and printed in one place, tested both ways'
-        }
-        draw = part 'Draw' {
-          #proposed #command
-          description 'command, sent by cowork_board_draw: an agent’s change as one step (add, change, move, group into a section, connect, lay out, remove), parts named by id; made by the server as a Yjs update from a client of the agent’s own, merged like anyone’s edit (DocumentEdited, the step’s id); refused for a closed or read-only board or an id that isn’t there'
-        }
-        undoStep = part 'Undo an agent’s change' {
-          #proposed #command
-          description 'command: a person who sees the thread takes back one agent step as a whole (the inverse update, DocumentEdited by that person); Redo puts it back'
-        }
+        description 'a picture of one section or the whole board, drawn by the server from the shapes (SVG, made into a PNG), for an agent that asks'
+      }
+      boardLines = part 'Board lines' {
+        #proposed
+        description 'the one text form of a board, for agents, read and written (decision 11): a line per part with its id, kind, text, who made it and where it sits ("sticky n3 (Sam) \"…\" in s2", "arrow b2 → b3 \"after 3 tries\""); the Board outline is written in it and Draw takes it back; parsed and printed in one place, tested both ways'
+      }
+      draw = part 'Draw' {
+        #proposed #command
+        description 'command, sent by cowork_board_draw: an agent’s change as one step (add, change, move, group into a section, connect, lay out, remove), parts named by id; made by the server as a Yjs update from a client of the agent’s own, merged like anyone’s edit (DocumentEdited, the step’s id); refused for a closed or read-only board or an id that isn’t there'
+      }
+      undoStep = part 'Undo an agent’s change' {
+        #proposed #command
+        description 'command: a person who sees the thread takes back one agent step as a whole (the inverse update, DocumentEdited by that person); Redo puts it back'
       }
     }
 
@@ -84,15 +76,11 @@ diff whiteboard 'Whiteboard: a board people and agents draw on together' {
       }
     }
 
-    extend cowork.web.canvas {
-      whiteboardEditor = part 'Whiteboard editor' {
-        #proposed
-        description 'the whiteboard kind in the canvas host: tools, pan and zoom, pen (perfect-freehand), stickies, shapes, arrows that follow their ends, sections, text, images (an image becomes an artifact of the thread); everyone’s cursor and follow inside the board (your view pans and zooms with theirs); Undo an agent’s change; ask about a selection from the ask box (decision 12); parts an agent cites in the thread (“[b2]”) as chips that take you there, and the parts its open questions are about ringed in its colour (decision 13); Turn into a Diagram or a Plan; Post to thread; PNG and SVG export; on a phone, look, follow, stickies and pen'
-      }
-    }
+    // the Whiteboard editor is built (slice 1: cowork.c4); still to come in it: Undo an agent’s change, images (an image becomes
+    // an artifact of the thread), ask about a selection from the ask box (decision 12), parts an agent cites in the thread
+    // ("[b2]") as chips that take you there and the parts its open questions are about ringed in its colour (decision 13),
+    // Turn into a Diagram or a Plan, Post to thread, PNG and SVG export
 
-    cowork.web.canvas.whiteboardEditor -> cowork.artifacts.documents.editDocument 'each person’s Yjs updates, as for a document'
-    cowork.web.canvas.whiteboardEditor -> cowork.artifacts.presence 'where they are: their view and cursor on the board'
     cowork.web.canvas.whiteboardEditor -> cowork.artifacts.whiteboards.undoStep 'Undo researcher’s change'
     cowork.web.canvas.whiteboardEditor -> cowork.artifacts.show 'an image put on the board; a section posted to the thread'
     cowork.web.canvas.whiteboardEditor -> cowork.agents.tasks.giveWork 'Turn into a Diagram or a Plan: a mention from whoever picked it'

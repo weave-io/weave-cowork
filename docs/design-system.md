@@ -109,6 +109,13 @@ colour. A **service** (a CI job, not a member) is a **hexagon** in one slate for
 Syntax colours are `--code-key`, `--code-str`, `--code-num`, `--code-com`, `--code-fn`, `--code-type`, `--code-tag`
 in `app.css`, with a darker set for the two light themes.
 
+### A whiteboard
+
+A whiteboard draws with its own tokens in `app.css`: `--board` (the board, a little off `--main-bg`) with a dot grid in
+`--board-dot`, `--board-ink` for pen strokes and arrows, `--shape-fill` and `--shape-line` for shapes, `--section-fill`
+and `--section-line` for sections, and four sticky colours, `--sticky-yellow`, `--sticky-pink`, `--sticky-green` and
+`--sticky-lilac`, always with `--sticky-ink` text (paler stickies and a `--card-bg` shape fill in the two light themes).
+
 ## Themes
 
 Ten themes, the same ids and names as Fleet's, plus **System** (follows the operating system, resolves to Default dark or
@@ -473,6 +480,16 @@ top (12px on `--private-dim` with a `--private-line` hairline) and "Only you see
 20px pill chips where it wrote them in its answer, so the sentence still reads (a `--border-strong` hairline, a 14px
 face, "Sam Okafor · 10:26"). Under Direct
 messages, a row with a side conversation adds a second 11.5px `--muted` line: a lock and "about …".
+
+### A whiteboard's chrome
+
+On a whiteboard (`components/canvas/whiteboard/WhiteboardView.vue`) everything that isn't the drawing floats on it as a
+`--card-bg` tray with a `--border-strong` hairline and `--menu-shadow`: the tools down the left edge (a 12px radius, 34px
+buttons, the pressed one on `--accent-dim` in `--accent-text`), along the bottom on a phone with only select, pen, sticky
+and text; the zoom (−, the percentage, +, Fit) bottom right, top right on a phone; a selection's bar (colours, shapes,
+Edit text, Delete) over what's selected. Others' cursors are an arrow in their colour with a name label: a person's
+label rounded 10px, an agent's 5px, as faces are. A read-only board says why in a pill at the bottom ("Read only: this
+thread is archived.") and shows no tools.
 
 ### Bars
 

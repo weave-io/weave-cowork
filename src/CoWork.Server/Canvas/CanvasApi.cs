@@ -18,6 +18,7 @@ public static class CanvasApi
     {
         var api = app.MapGroup("/api").RequireAuthorization();
         DocumentApi.Map(api);
+        WhiteboardApi.Map(api);
         // the kinds this server has (to draw any canvas), or those a project's threads may open
         // the kinds this server has (to draw any canvas, a removed package's too), or those a project's threads may open (the Canvas kinds view)
         api.MapGet("/canvas-kinds", (long? projectId, HttpContext ctx, Db db, CanvasRegistry registry, CanvasKinds kinds) =>
@@ -117,12 +118,15 @@ public static class CanvasApi
             // a shared kind's canvas is written by edits (Edit document on the app hub), whatever version it's at
             can = new { write = row.Status == "open" && kind?.Declaration.Package is not { Removed: true }
                 && !(kind is DocumentCanvas && DocumentCanvas.IsReadOnly(JsonNode.Parse(row.Input)))
+                && !(kind is WhiteboardCanvas && WhiteboardCanvas.IsReadOnly(c, row.ThreadId))
                 && (kind?.Declaration.Shared == true || shown == row.Version && kind?.Declaration.StateSchema is not null && kind is not ServiceCanvas) },
             shared = kind?.Declaration.Shared == true,
             removed = kind?.Declaration.Package is { Removed: true },
             // a frame kind's page, at a signed address on the artifact origin (30 minutes; asked for again before then)
             frame = kind is null ? null : frames.Address(kind.Declaration), postId = row.PostId,
             // a document's source, format and named versions, and the text of the version asked for (a stream version, named or not)
+            // a whiteboard says when it's read only because its thread is archived
+            whiteboard = row.Kind == WhiteboardCanvas.Id ? new { archived = WhiteboardCanvas.IsReadOnly(c, row.ThreadId) } : null,
             document = row.Kind == DocumentCanvas.Id ? DocumentApi.Info(c, row, version, me, docs is null ? null : v => docs.StateAt(row.Id, v)) : null,
         };
     });

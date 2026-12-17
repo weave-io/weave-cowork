@@ -1,0 +1,21 @@
+[
+  {"id":"s1","kind":"section","by":2,"x":50,"y":60,"w":790,"h":400,"text":"Happy path"},
+  {"id":"k1","kind":"stroke","by":2,"x":480,"y":162,"w":230,"h":120,"section":"s1","points":[[5,60],[60,8.5],[170,4],[226,58],[168,115.2],[55,112],[5,60]]},
+  {"id":"a1","kind":"arrow","by":2,"x":0,"y":0,"w":0,"h":0,"from":"b1","to":"b2"},
+  {"id":"a2","kind":"arrow","by":2,"x":0,"y":0,"w":0,"h":0,"text":"yes","from":"b2","to":"b3"},
+  {"id":"a3","kind":"arrow","by":2,"x":0,"y":0,"w":0,"h":0,"text":"no","from":"b2","to":"b4"},
+  {"id":"a4","kind":"arrow","by":2,"x":0,"y":0,"w":0,"h":0,"text":"after 3 tries","from":"b3","to":"b5"},
+  {"id":"a5","kind":"arrow","by":3,"x":0,"y":0,"w":0,"h":0,"from":"n4","toX":1400,"toY":600},
+  {"id":"b1","kind":"shape","by":2,"x":90,"y":190,"w":150,"h":62,"text":"Charge card","shape":"box","section":"s1"},
+  {"id":"b2","kind":"shape","by":2,"x":300,"y":166,"w":150,"h":110,"text":"Declined?","shape":"diamond","section":"s1"},
+  {"id":"b3","kind":"shape","by":2,"x":520,"y":190,"w":150,"h":62,"text":"Retry in 1 h","shape":"box","section":"s1"},
+  {"id":"b4","kind":"shape","by":2,"x":300,"y":360,"w":150,"h":52,"text":"Order paid","shape":"pill","section":"s1"},
+  {"id":"b5","kind":"shape","by":2,"x":650,"y":360,"w":160,"h":56,"text":"Email customer","shape":"box","section":"s1"},
+  {"id":"b6","kind":"shape","by":2,"x":120,"y":520,"w":140,"h":80,"text":"Fraud check","shape":"ellipse"},
+  {"id":"n1","kind":"sticky","by":3,"x":900,"y":90,"w":170,"h":130,"text":"Customers get 3 emails for one decline","color":"yellow"},
+  {"id":"n2","kind":"sticky","by":3,"x":1110,"y":150,"w":170,"h":130,"text":"Bank says \"do not honour\": retrying won't help","color":"pink"},
+  {"id":"n3","kind":"sticky","by":3,"x":950,"y":300,"w":170,"h":130,"text":"Support can't see which retry failed","color":"yellow"},
+  {"id":"n4","kind":"sticky","by":3,"x":1180,"y":330,"w":170,"h":130,"text":"They update the card and we retry the old one","color":"green"},
+  {"id":"n6","kind":"sticky","by":3,"x":1120,"y":500,"w":170,"h":130,"text":"Ask the bank about retry windows","color":"lilac"},
+  {"id":"t1","kind":"text","by":2,"x":560,"y":110,"w":160,"h":24,"text":"3 tries? or 24 h?","section":"s1"}
+]

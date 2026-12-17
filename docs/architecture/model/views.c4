@@ -848,6 +848,7 @@ views {
     include
       cowork.artifacts.presence,
       cowork.artifacts.documents.*,
+      cowork.artifacts.whiteboards.*,
       cowork.artifacts.canvasRegistry.builtinKinds,
       cowork.web.canvas.*,
       cowork.web.packageFrame.canvasSdk,

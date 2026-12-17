@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { FileText, FileCode, Upload, GitBranch, CircleDot } from 'lucide-vue-next'
+import { FileText, FileCode, Upload, GitBranch, CircleDot, Presentation } from 'lucide-vue-next'
 import { get, post } from '@/api'
 import { artifactById, loadArtifact, openInCanvas, threadCanvases } from '@/artifacts'
 import { store } from '@/store'
@@ -10,13 +10,13 @@ import { languageOfFile } from './code'
 
 // "Open a document in this thread" (writing together, slice 1): a new one in CoWork (rich text that reads and writes Markdown, or code by its
 // file name), one from a markdown or code artifact the thread shows (naming a version saves the artifact's next one), or a file from this
-// computer. Everyone who sees the thread can open it, see who's in it and follow them; agents in the thread can read it.
+// computer; or a new whiteboard by its name (the Whiteboard kind). Everyone who sees the thread can open it, see who's in it and follow them; agents in the thread can read it.
 const props = defineProps<{ threadId: number }>()
 const emit = defineEmits<{ close: [] }>()
 
-type Pick = { kind: 'new' } | { kind: 'artifact'; id: number } | { kind: 'upload' } | { kind: 'repository' } | { kind: 'outside'; service: string; doc: string }
+type Pick = { kind: 'new' } | { kind: 'whiteboard' } | { kind: 'artifact'; id: number } | { kind: 'upload' } | { kind: 'repository' } | { kind: 'outside'; service: string; doc: string }
 const pick = ref<Pick>({ kind: 'new' })
-const title = ref(''), format = ref<'rich' | 'code'>('rich'), fileName = ref('')
+const title = ref(''), boardName = ref(''), format = ref<'rich' | 'code'>('rich'), fileName = ref('')
 const upload = ref<{ name: string; text: string } | null>(null)
 const error = ref(''), busy = ref(false)
 const MAX_UPLOAD = 256 * 1024
@@ -43,12 +43,21 @@ async function chosen(e: Event) {
   upload.value = { name: f.name, text: await f.text() }
 }
 
-const ready = computed(() => pick.value.kind === 'outside' ? !!outsideId.value.trim() : pick.value.kind === 'repository' ? !!repo.value && !!path.value.trim() : pick.value.kind === 'new' ? (format.value === 'rich' ? !!title.value.trim() : !!fileName.value.trim()) : pick.value.kind === 'upload' ? !!upload.value : true)
+const ready = computed(() => pick.value.kind === 'whiteboard' ? !!boardName.value.trim() : pick.value.kind === 'outside' ? !!outsideId.value.trim() : pick.value.kind === 'repository' ? !!repo.value && !!path.value.trim() : pick.value.kind === 'new' ? (format.value === 'rich' ? !!title.value.trim() : !!fileName.value.trim()) : pick.value.kind === 'upload' ? !!upload.value : true)
 
 async function open() {
   if (!ready.value || busy.value) return
   busy.value = true; error.value = ''
   const p = pick.value
+  if (p.kind === 'whiteboard') {
+    try {
+      const r = await post<{ canvasId: number }>(`/threads/${props.threadId}/whiteboards`, { name: boardName.value.trim() })
+      openInCanvas(props.threadId, r.canvasId, null, 'whiteboard')
+      emit('close')
+    } catch (e) { error.value = e instanceof Error ? e.message : 'Couldn\'t open it. Try again.' }
+    finally { busy.value = false }
+    return
+  }
   // a new rich document starts with its title as its heading, so it's never empty (two browsers opening an empty one would each add a line)
   const body = p.kind === 'outside' ? { input: { source: { kind: p.doc, service: p.service, id: outsideId.value.trim() } } }
     : p.kind === 'repository' ? { input: { source: { kind: 'repository', repository: repo.value, branch: branch.value.trim() || undefined, path: path.value.trim().replace(/^\//, '') } } }
@@ -67,7 +76,7 @@ const formatOf = (name: string) => /\.(md|markdown|txt)$/i.test(name) || !langua
 const isPick = (p: Pick) => JSON.stringify(p) === JSON.stringify(pick.value)
 </script>
 <template>
-  <AppDialog title="Open a document in this thread" description="Everyone who sees the thread can open it, see who's in it, and follow them. Agents in the thread can read it." wide @close="emit('close')">
+  <AppDialog title="Open a document or a whiteboard in this thread" description="Everyone who sees the thread can open it, see who's in it, and follow them. Agents in the thread can read it." wide @close="emit('close')">
     <div class="grid gap-3" data-testid="open-document">
       <div class="grid gap-1.5">
         <div class="text-[12px] text-muted">New</div>
@@ -80,6 +89,11 @@ const isPick = (p: Pick) => JSON.stringify(p) === JSON.stringify(pick.value)
           </div>
           <input v-if="format === 'rich'" v-model="title" class="field" placeholder="Split payments spec" aria-label="Its title" data-testid="open-document-title" @keydown.enter="open" />
           <input v-else v-model="fileName" class="field font-mono" placeholder="split.ts" aria-label="Its file name (the language comes from it)" data-testid="open-document-file" @keydown.enter="open" />
+        </div>
+        <button type="button" class="opt" :class="isPick({ kind: 'whiteboard' }) && 'on'" data-testid="open-whiteboard" @click="pick = { kind: 'whiteboard' }">
+          <Presentation :size="16" class="text-muted" /><span><b>New whiteboard</b><small>Stickies, shapes, arrows and drawing, together</small></span></button>
+        <div v-if="pick.kind === 'whiteboard'" class="ml-9 grid gap-2">
+          <input v-model="boardName" class="field" placeholder="Retry flow" aria-label="Its name" data-testid="open-whiteboard-name" @keydown.enter="open" />
         </div>
       </div>
       <div v-if="candidates.length" class="grid gap-1.5">
