@@ -329,8 +329,9 @@ public sealed class Mcp
             var thread = replies.Prepend(root).ToList();
             var threadReactions = Reactions.Of(c, thread.Select(p => p.Id));
             string Said(PostRow p) => p.Kind switch { "outcome" => "(outcome) " + p.Body, "artifact" => Shown(p), "canvas" => Opened(p), _ => p.Body };
+            string Post(PostRow p) => TextLines.Entry($"[{When(p.CreatedAt)}] (post {p.Id}) {Name(p.AuthorId)}: {Said(p)}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
             if (args["around"] is JsonArray around)
-                return Around(threadId, tch, thread, around, behalf?.Id, p => $"[{When(p.CreatedAt)}] (post {p.Id}) {Name(p.AuthorId)}: {Said(p)}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
+                return Around(threadId, tch, thread, around, behalf?.Id, Post);
             // after: only what came after a post (a side conversation's agent told new-replies reads only those)
             var after = (long?)args["after"];
             var shown = after is { } a ? thread.Where(p => p.Id > a).ToList() : thread;
@@ -341,7 +342,7 @@ public sealed class Mcp
             sb.Line(after is null ? $"Thread {threadId} in #{tch.Name}{archived}, oldest first. {CiteHow} {MentionHow}"
                 : $"Thread {threadId} in #{tch.Name}{archived}: the {shown.Count} {(shown.Count == 1 ? "post" : "posts")} after post {after}, oldest first. {CiteHow} {MentionHow}");
             foreach (var p in shown)
-                sb.Line($"[{When(p.CreatedAt)}] (post {p.Id}) {Name(p.AuthorId)}: {Said(p)}{Reacted(threadReactions.GetValueOrDefault(p.Id), Name)}");
+                sb.Line(Post(p));
             return (sb.ToString().TrimEnd(), false, detail);
         }
         if (args["around"] is JsonArray)
@@ -359,7 +360,7 @@ public sealed class Mcp
         var reactions = Reactions.Of(c, posts.Select(p => p.Id));
         foreach (var p in posts)
         {
-            sb.Append($"[{When(p.CreatedAt)}] {Name(p.AuthorId)}: {p.Body}{Reacted(reactions.GetValueOrDefault(p.Id), Name)}");
+            sb.Append(TextLines.Entry($"[{When(p.CreatedAt)}] {Name(p.AuthorId)}: {p.Body}{Reacted(reactions.GetValueOrDefault(p.Id), Name)}"));
             if (p.ReplyCount > 0 || p.HasThread) sb.Append($"  (thread {p.Id}, {p.ReplyCount} {(p.ReplyCount == 1 ? "reply" : "replies")}{(ThreadStatus.Of(c, p.Id)?.State is "done" ? ", done" : "")})");
             sb.Line();
         }
@@ -423,7 +424,8 @@ public sealed class Mcp
         if (q.IsEmpty) return ("Say what to search for.", true, new { query });
         var vector = _vectors.Query(q.Terms);
         var res = System.Text.Json.JsonSerializer.SerializeToNode(Search.Run(c, who.AgentId, q, limit, 0, FilingTools.Visibility(c, who), vector))!;      // and in a filing round, its audience only
-        string Clean(string? s) => (s ?? "").Replace(Search.HitStart.ToString(), "").Replace(Search.HitEnd.ToString(), "");
+        // what was found, without its match marks, and indented under its find's line (TextLines.Entry)
+        string Clean(string? s) => TextLines.Entry((s ?? "").Replace(Search.HitStart.ToString(), "").Replace(Search.HitEnd.ToString(), ""));
         var sb = new StringBuilder();
         var outcomes = res["outcomes"]!["items"]!.AsArray(); var documents = res["documents"]!["items"]!.AsArray();
         var threads = res["threads"]!["items"]!.AsArray(); var messages = res["messages"]!["items"]!.AsArray();
