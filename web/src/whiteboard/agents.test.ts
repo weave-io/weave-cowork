@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boardChip, boardChipsInto, boardCitesOf, boardOf, openQuestions, selectionWords, STEP_SHOWN_MS, stepToShow, type BoardStep, type PartInfo } from './agents'
+import { boardChip, boardChipsInto, boardCitesOf, boardOf, openQuestions, partLabel, selectionWords, STEP_SHOWN_MS, stepToShow, type BoardStep, type PartInfo } from './agents'
 
 const RETRY_FLOW: Record<string, PartInfo> = {
   s1: { kind: 'section', label: 'Happy path' },
@@ -21,6 +21,18 @@ describe('selectionWords', () => {
   })
   it('says a part the page does not know yet by its id', () => {
     expect(selectionWords(['n9'], null)).toBe('n9')
+  })
+})
+
+describe('partLabel', () => {
+  it('says a part by its text on one line', () => {
+    expect(partLabel('sticky', 'Support can\'t see\nwhich retry failed')).toBe('Support can\'t see which retry failed')
+  })
+  it('shortens long text to 48 characters', () => {
+    expect(partLabel('sticky', 'x'.repeat(60))).toBe(`${'x'.repeat(47)}…`)
+  })
+  it('says what a part without text is', () => {
+    expect(partLabel('stroke', '')).toBe('a drawing')
   })
 })
 

@@ -5,12 +5,24 @@ import { reactive } from 'vue'
 
 export interface PartInfo { kind: string; label: string }
 
-/** What the board pages share: each board's selection, and where a chip asked a board to go. */
+/** What the board pages share: each open board's selection and its parts' words (live from its shared state), and where a chip asked a board
+ *  to go. */
 export const boards = reactive({
   selection: {} as Record<number, string[]>,
+  parts: {} as Record<number, Record<string, PartInfo>>,
   /** a chip was clicked: this board goes to this part and selects it (`at` tells one click from the next) */
   focus: null as { canvasId: number; part: string; at: number } | null,
 })
+
+const EMPTY: Record<string, string> = { stroke: 'a drawing', arrow: 'an arrow', section: 'a section', shape: 'a shape', sticky: 'a sticky' }
+/** A part in words, as the server says it (WhiteboardTools.Label): its text, short, or what it is. */
+export function partLabel(kind: string, text: string | null | undefined): string {
+  const t = (text ?? '').replace(/\s+/g, ' ').trim()
+  if (!t) return EMPTY[kind] ?? 'some text'
+  return t.length > 48 ? `${t.slice(0, 47).trimEnd()}…` : t
+}
+/** The words for a board's parts: live from the board when it's open here, else as the server last said. */
+export const partsOf = (canvasId: number, fromServer: Record<string, PartInfo> | null | undefined) => boards.parts[canvasId] ?? fromServer ?? null
 
 const PLURAL: Record<string, [string, string]> = {
   section: ['section', 'sections'], sticky: ['sticky', 'stickies'], shape: ['shape', 'shapes'], arrow: ['arrow', 'arrows'], text: ['text', 'texts'], stroke: ['drawing', 'drawings'],

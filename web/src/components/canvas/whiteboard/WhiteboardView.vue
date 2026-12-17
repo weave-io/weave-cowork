@@ -16,7 +16,7 @@ import {
   visible, zoomAt, type Point, type Rect, type View,
 } from '@/whiteboard/geometry'
 import { penPath } from '@/whiteboard/pen'
-import { boards, openQuestions, stepToShow, type BoardStep } from '@/whiteboard/agents'
+import { boards, openQuestions, partLabel, stepToShow, type BoardStep } from '@/whiteboard/agents'
 import { side } from '@/sideConversations'
 import { post } from '@/api'
 import { loadCanvas } from '@/canvases'
@@ -142,7 +142,9 @@ watch(parts, ps => {
 function select(ids: string[], add = false) { selected.value = new Set(add ? [...selected.value, ...ids] : ids) }
 // what the ask box quotes (decision 12): this board's selection
 watch(selected, s => { boards.selection[props.canvas.id] = [...s] }, { immediate: true })
-onBeforeUnmount(() => { delete boards.selection[props.canvas.id] })
+// its parts' words, live, for the ask box and cites' chips
+watch(parts, ps => { if (opened.value) boards.parts[props.canvas.id] = Object.fromEntries(ps.map(p => [p.id, { kind: p.kind, label: partLabel(p.kind, p.text) }])) }, { immediate: true })
+onBeforeUnmount(() => { delete boards.selection[props.canvas.id]; delete boards.parts[props.canvas.id] })
 
 // ---- gestures ----
 type Gesture =
@@ -462,6 +464,8 @@ const step = computed<BoardStep | null>(() => stepToShow(props.canvas.whiteboard
 const stepAgent = computed(() => step.value ? memberById(step.value.agentId) ?? null : null)
 const stepName = computed(() => stepAgent.value?.handle ?? 'the agent')
 const stepBusy = ref(false)
+/** a board too narrow for the bar's words and "Undo researcher's change" side by side (a phone, or the canvas beside a thread) */
+const narrowBar = computed(() => isPhone.value || size.w < 900)
 async function undoStep(verb: 'undo' | 'redo') {
   const s = step.value
   if (!s || stepBusy.value) return
@@ -645,8 +649,10 @@ const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind 
     </div>
 
     <!-- an agent's latest step: one change, taken back (and put back) by anyone who sees the thread -->
-    <div v-if="opened && step && editable && !error" data-board-chrome class="wb-step absolute bottom-3 left-1/2 z-[5] flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-full border border-border-strong bg-card-bg py-[5px] pr-1.5 pl-2.5 text-[12.5px] whitespace-nowrap shadow-(--menu-shadow)"
-      :class="isPhone && 'bottom-16'" data-testid="wb-step" :data-step="step.step" :data-undone="step.undoneAt ? '' : undefined" @pointerdown.stop>
+    <!-- (between the tools and the zoom on a desktop; over the tools on a phone, whose zoom is at the top) -->
+    <div v-if="opened && step && editable && !error" class="pointer-events-none absolute z-[5] flex justify-center" :class="isPhone ? 'right-3 bottom-16 left-3' : 'right-[150px] bottom-2.5 left-14'">
+    <div data-board-chrome class="wb-step pointer-events-auto flex max-w-full min-w-0 items-center gap-2 rounded-full border border-border-strong bg-card-bg py-[5px] pr-1.5 pl-2.5 text-[12.5px] whitespace-nowrap shadow-(--menu-shadow)"
+      data-testid="wb-step" :data-step="step.step" :data-undone="step.undoneAt ? '' : undefined" @pointerdown.stop>
       <template v-if="step.undoneAt">
         <Undo2 :size="14" class="shrink-0 text-muted" />
         <span class="min-w-0 truncate">Undid <b class="font-semibold">{{ stepName }}'s</b> change. It's still in the board's history.</span>
@@ -655,9 +661,10 @@ const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind 
       <template v-else>
         <MemberAvatar :member="stepAgent" size="xs" class="shrink-0" />
         <span class="min-w-0 truncate"><b class="font-semibold">{{ stepName }}</b> {{ step.summary }}</span>
-        <button type="button" class="wb-step-btn" :disabled="stepBusy" data-testid="wb-step-undo" @click="undoStep('undo')"><Undo2 :size="13" />{{ isPhone ? 'Undo' : `Undo ${stepName}'s change` }}</button>
+        <button type="button" class="wb-step-btn" :disabled="stepBusy" data-testid="wb-step-undo" :aria-label="`Undo ${stepName}'s change`" :title="`Undo ${stepName}'s change`" @click="undoStep('undo')"><Undo2 :size="13" />{{ narrowBar ? 'Undo' : `Undo ${stepName}'s change` }}</button>
       </template>
       <button type="button" class="wb-zoom-btn shrink-0" aria-label="Close" title="Close" data-testid="wb-step-close" @click="closedSteps = new Set([...closedSteps, step.step])"><X :size="13" /></button>
+    </div>
     </div>
 
     <div v-if="opened && (!editable || error)" data-board-chrome class="absolute bottom-3 left-1/2 z-[5] flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-full border border-border-strong bg-card-bg px-3 py-[5px] text-[12.5px] whitespace-nowrap shadow-(--menu-shadow)" :class="isPhone && editable && 'bottom-16'" data-testid="wb-status">

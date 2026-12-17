@@ -7,7 +7,7 @@ import { canvas, openInCanvas } from '@/artifacts'
 import { threadPath } from '@/threads'
 import { dayOf, timeOf } from '@/canvas/history'
 import { canvasData } from '@/canvases'
-import { selectionWords } from '@/whiteboard/agents'
+import { partsOf, selectionWords } from '@/whiteboard/agents'
 
 const quoteTime = (at: number, now: number) => { const d = dayOf(at, now); return d === 'Today' ? timeOf(at) : `${d === 'Yesterday' ? 'yesterday' : d} ${timeOf(at)}` }
 
@@ -26,7 +26,7 @@ const which = computed(() => q.value.canvasId != null && q.value.named ? String(
   : `v${q.value.version}`)
 // a whiteboard quoted with the parts its author had selected (whiteboard slice 2): "3 selected: 2 stickies and Retry in 1 h"
 const parts = computed<string[]>(() => Array.isArray(q.value.parts) ? q.value.parts : [])
-const selectedWords = computed(() => parts.value.length ? selectionWords(parts.value, canvasData(Number(q.value.canvasId))?.whiteboard?.parts) : '')
+const selectedWords = computed(() => parts.value.length ? selectionWords(parts.value, partsOf(Number(q.value.canvasId), canvasData(Number(q.value.canvasId))?.whiteboard?.parts)) : '')
 function open() {
   const root = props.post.threadId
   if (root == null) return

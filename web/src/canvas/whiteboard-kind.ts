@@ -3,7 +3,7 @@
 // with slice 3): the picker shows the board as it is now. Its ask box quotes the parts selected on it, which agents read by id (slice 2).
 import { canvasData, canvasThreadLink, loadCanvas } from '@/canvases'
 import { memberById } from '@/store'
-import { boards, selectionWords } from '@/whiteboard/agents'
+import { boards, partsOf, selectionWords } from '@/whiteboard/agents'
 import WhiteboardView from '@/components/canvas/whiteboard/WhiteboardView.vue'
 import type { CanvasKindDeclaration } from './registry'
 
@@ -43,7 +43,7 @@ export const whiteboardKind: CanvasKindDeclaration = {
       quote: { canvasId: c.id, version: 0, ...(selected.length ? { parts: selected } : {}) },
       ask: {
         placeholder: 'Ask about this whiteboard…',
-        line: selected.length ? { lead: `Quoting ${c.title} as it is now ·`, strong: `${selected.length} selected:`, rest: selectionWords(selected, c.whiteboard?.parts) } : null,
+        line: selected.length ? { lead: `Quoting ${c.title} as it is now ·`, strong: `${selected.length} selected:`, rest: selectionWords(selected, partsOf(c.id, c.whiteboard?.parts)) } : null,
         under: selected.length ? 'Goes into the thread as your reply, with the parts you selected.' : 'Goes into the thread as your reply.',
       },
     }

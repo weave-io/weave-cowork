@@ -48,7 +48,7 @@ import { accessAskAnswered, accessAskWhy, lookupsOf, accessItems, accessLine } f
 import { turnUsageLine } from './threads/session'
 import { canvas as canvasState, openInCanvas, threadCanvases } from '../artifacts'
 import { canvasData, loadCanvas } from '../canvases'
-import { boardChip, boardChipsInto, boardCitesOf, boardOf, boards as boardFocus } from '../whiteboard/agents'
+import { boardChip, boardChipsInto, boardCitesOf, boardOf, boards as boardFocus, partsOf } from '../whiteboard/agents'
 import { side } from '../sideConversations'
 import { threadPath } from '../threads'
 
@@ -68,7 +68,7 @@ const boardThread = computed(() => {
 })
 const threadBoards = computed(() => {
   const t = boardThread.value
-  return t ? threadCanvases([t.root, ...t.replies]).filter(c => c.kind === 'whiteboard').map(c => ({ id: c.id, parts: canvasData(c.id)?.whiteboard?.parts ?? null })) : []
+  return t ? threadCanvases([t.root, ...t.replies]).filter(c => c.kind === 'whiteboard').map(c => ({ id: c.id, parts: partsOf(c.id, canvasData(c.id)?.whiteboard?.parts) })) : []
 })
 watch(() => threadBoards.value.map(b => b.id).join(), () => { for (const b of threadBoards.value) void loadCanvas(b.id) }, { immediate: true })
 const html = computed(() => {
