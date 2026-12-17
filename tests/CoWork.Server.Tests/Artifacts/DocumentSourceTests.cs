@@ -58,6 +58,22 @@ public class DocumentSourceTests
 
         public Task<HttpResponseMessage> Commit(Person who, long doc) => who.Http.PostAsync($"/api/canvases/{doc}/source/commit", null);
 
+        /// <summary>The researcher's turn ends, and CoWork archives Rosa's thread, as its timers do for a quiet one: from then on it's read only.</summary>
+        public async Task ArchiveTheThread()
+        {
+            await T.Box.End();
+            await Wait.Until(() => App.Events("TurnEnded").Count == 1, "the researcher's turn to end");
+            App.Services.GetRequiredService<IEventStore>().Append(ctx =>
+            {
+                var batch = new Batch();
+                Assert.Null(ThreadCommands.ArchiveThread(ctx, batch, T.Thread, null, "quiet"));
+                return batch.Events;
+            });
+        }
+
+        public void ChangeSplitTsOnTheBranch() =>
+            GitHub.Put("checkout-app", "rosa/split-payments", "src/checkout/split.ts", Split.Replace("total / 2, total / 2", "Math.ceil(total / 2), Math.floor(total / 2)"));
+
         public async ValueTask DisposeAsync() { await T.DisposeAsync(); await A.DisposeAsync(); }
     }
 
@@ -129,7 +145,47 @@ public class DocumentSourceTests
         Assert.Empty(w.App.Events("SourceChanged"));
     }
 
+    [Fact]
+    public async Task CheckSources_OfADocumentInAnArchivedThread_NotesNothing()
+    {
+        await using var w = await RosasBranch.WithSplitTs();
+        await w.Opened();
+        await w.ArchiveTheThread();
+        w.ChangeSplitTsOnTheBranch();
+
+        await w.Sources.CheckAll();
+
+        Assert.Empty(w.App.Events("SourceChanged"));
+    }
+
     // ---- bringing a change in ----
+
+    [Fact]
+    public async Task BringIn_WhenTheThreadIsArchived_IsRefused_AndLeavesTheDocumentAsItEnded()
+    {
+        await using var w = await RosasBranch.WithSplitTs();
+        var doc = await w.Opened();
+        w.ChangeSplitTsOnTheBranch();
+        await w.Sources.CheckAll();
+        await w.ArchiveTheThread();
+
+        var r = await w.Rosa.Http.PostAsync($"/api/canvases/{doc}/source/bring-in", null);
+
+        Assert.Equal((HttpStatusCode.Conflict, Split), (r.StatusCode, w.Text(doc)));
+    }
+
+    [Fact]
+    public async Task Commit_WhenTheThreadIsArchived_IsRefused()
+    {
+        await using var w = await RosasBranch.WithSplitTs();
+        var doc = await w.Opened();
+        await w.RosaTypes(doc, "// the cent goes first\n");
+        await w.ArchiveTheThread();
+
+        var r = await w.Commit(w.Rosa, doc);
+
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+    }
 
     [Fact]
     public async Task BringIn_MakesTheChangeOnTheBranchInTheDocument_KeepingWhatWasWrittenHere()

@@ -100,6 +100,38 @@ public class DocumentApiTests
     }
 
     [Fact]
+    public async Task NameAVersion_WhenTheThreadIsArchived_IsRefused()
+    {
+        await using var w = await SplitPaymentsSpec.OpenedByRosa();
+        w.ArchiveTheThread();
+
+        var r = await NameAVersion(w.Rosa, w.Document, "Ready for review");
+
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+    }
+
+    [Fact]
+    public async Task TheCanvas_OfADocumentInAnArchivedThread_SaysItCantBeWrittenAndWhy()
+    {
+        await using var w = await SplitPaymentsSpec.OpenedByRosa();
+        w.ArchiveTheThread();
+
+        var view = await w.Sam.Http.GetFromJsonAsync<JsonElement>($"/api/canvases/{w.Document}");
+
+        Assert.Equal((false, true), (view.GetProperty("can").GetProperty("write").GetBoolean(), view.GetProperty("archived").GetBoolean()));
+    }
+
+    [Fact]
+    public async Task TheCanvas_OfADocumentInAnOpenThread_IsWrittenByEveryoneWhoSeesIt()
+    {
+        await using var w = await SplitPaymentsSpec.OpenedByRosa();
+
+        var view = await w.Sam.Http.GetFromJsonAsync<JsonElement>($"/api/canvases/{w.Document}");
+
+        Assert.Equal((true, false), (view.GetProperty("can").GetProperty("write").GetBoolean(), view.GetProperty("archived").GetBoolean()));
+    }
+
+    [Fact]
     public async Task TheCanvas_OfADocument_ListsItsNamedVersions()
     {
         await using var w = await SplitPaymentsSpec.OpenedByRosa();

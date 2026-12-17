@@ -53,6 +53,14 @@ sealed class SplitPaymentsSpec : IAsyncDisposable
 
     public List<StoredEvent> Edits => App.Events("DocumentEdited");
 
+    /// <summary>CoWork archives Rosa's thread, as its timers do for a quiet one: from then on it's read only.</summary>
+    public void ArchiveTheThread() => App.Services.GetRequiredService<IEventStore>().Append(ctx =>
+    {
+        var batch = new Batch();
+        Assert.Null(ThreadCommands.ArchiveThread(ctx, batch, Thread, null, "quiet"));
+        return batch.Events;
+    });
+
     public async ValueTask DisposeAsync()
     {
         await RosasBrowser.DisposeAsync(); await SamsBrowser.DisposeAsync();

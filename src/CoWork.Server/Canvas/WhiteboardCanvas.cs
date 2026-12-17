@@ -7,7 +7,7 @@ namespace CoWork.Server;
 /// shapes, arrows that follow their ends, text and pen strokes, drawn in the app. Its input is its name, which keys it in a thread (the same name
 /// in a thread is the same whiteboard). Its state is shared, as a document's is (a Yjs document: <see cref="WhiteboardLayout"/> reads it, and
 /// web/src/whiteboard/layout.md says how it's laid out); a new one is an empty board. Everyone who sees the thread sees it, and nobody else. In an
-/// archived thread it is read only: nobody draws on it and none opens there (<see cref="IsReadOnly"/>).
+/// archived thread it is read only: nobody draws on it and none opens there (<see cref="SharedDocuments.ArchivedRefusal"/>).
 /// </summary>
 public sealed class WhiteboardCanvas : ISharedCanvasKind
 {
@@ -59,10 +59,6 @@ public sealed class WhiteboardCanvas : ISharedCanvasKind
         if (ThreadCommands.IsArchived(ctx, threadId)) throw new CanvasRefusedException(409, "This thread is archived, so nothing new opens in it: continue in a new thread.");
         return new SharedSeed([], NameOf((string?)input?["name"]));
     }
-
-    /// <summary>Whether a whiteboard in this thread is read only: its thread is archived.</summary>
-    public static bool IsReadOnly(Microsoft.Data.Sqlite.SqliteConnection c, long threadId) =>
-        Dapper.SqlMapper.ExecuteScalar<long?>(c, "SELECT archived_at FROM threads WHERE root_id=@threadId", new { threadId }) is not null;
 }
 
 public sealed record OpenWhiteboardBody(string? Name);

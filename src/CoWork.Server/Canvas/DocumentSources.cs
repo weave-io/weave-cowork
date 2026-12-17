@@ -151,7 +151,7 @@ public sealed class DocumentSources(Db db, IEventStore store, ConnectionKinds ki
     {
         List<DocumentSourceRow> open;
         using (var c = db.Open())
-            open = c.Query<DocumentSourceRow>(RowsSql + " JOIN canvases cv ON cv.id=s.canvas_id WHERE cv.status='open'").ToList();
+            open = c.Query<DocumentSourceRow>(RowsSql + " JOIN canvases cv ON cv.id=s.canvas_id JOIN threads t ON t.root_id=cv.thread_id WHERE cv.status='open' AND t.archived_at IS NULL").ToList();
         var noted = 0;
         foreach (var row in open)
         {
@@ -164,7 +164,12 @@ public sealed class DocumentSources(Db db, IEventStore store, ConnectionKinds ki
     public async Task<bool> CheckNow(long canvasId, CancellationToken ct = default)
     {
         DocumentSourceRow? row;
-        using (var c = db.Open()) row = Row(c, canvasId);
+        using (var c = db.Open())
+        {
+            row = Row(c, canvasId);
+            // an archived thread's document stays as it ended: nothing outside changes it now
+            if (Canvases.Find(c, canvasId) is { } cv && SharedDocuments.InArchivedThread(c, cv.ThreadId)) return false;
+        }
         return row is not null && await Check(row, ct);
     }
 
@@ -214,6 +219,7 @@ public sealed class DocumentSources(Db db, IEventStore store, ConnectionKinds ki
         {
             cv = Canvases.Find(c, canvasId) ?? throw new CanvasRefusedException(404, "No such document.");
             row = Row(c, canvasId) ?? throw new CanvasRefusedException(400, $"\"{cv.Title}\" lives in CoWork: nothing changes it outside.");
+            if (SharedDocuments.ArchivedRefusal(c, cv) is { } archived) throw new CanvasRefusedException(409, archived);
             format = DocumentCanvas.Format(JsonNode.Parse(cv.Input));
         }
         if (row.OutsideRev is null || row.OutsideText is null) throw new CanvasRefusedException(409, "Nothing changed outside since it was last read.");
@@ -244,6 +250,7 @@ public sealed class DocumentSources(Db db, IEventStore store, ConnectionKinds ki
             cv = Canvases.Find(c, canvasId) ?? throw new CanvasRefusedException(404, "No such document.");
             row = Row(c, canvasId) ?? throw new CanvasRefusedException(400, $"\"{cv.Title}\" lives in CoWork: name a version instead.");
             if (cv.Status != "open") throw new CanvasRefusedException(400, $"\"{cv.Title}\" is closed.");
+            if (SharedDocuments.ArchivedRefusal(c, cv) is { } archived) throw new CanvasRefusedException(409, archived);
             format = DocumentCanvas.Format(JsonNode.Parse(cv.Input));
             project = cv.ProjectId;
             var host = kinds.Find(ConnectionKinds.Get(c, row.ConnectionId)?.Kind)?.GitHost;
