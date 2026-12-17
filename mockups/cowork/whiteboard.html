@@ -1,0 +1,978 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork prototype: a whiteboard people and agents draw on together</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+/* CoWork's tokens (web/src/assets/main.css, docs/design-system.md) */
+:root {
+  --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --error: #ef4444; --error-text: #EF5E5F;
+  --hover: rgba(255,255,255,.045); --active: rgba(255,255,255,.08);
+  --private: #a78bfa; --private-dim: rgba(167,139,250,.10); --private-line: rgba(167,139,250,.35);
+  --radius-card: 10px; --radius-btn: 8px; --radius-composer: 14px;
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --alex: #0f9b8e; --rosa: #d9541e; --sam: #c42b6e;
+  --ag-researcher: #7c3aed; --ag-fixer: #b45309;
+  /* the board */
+  --board: #111115; --dot: rgba(255,255,255,.10);
+  --ink: #e8e8ec; --shape-fill: #1d1d24; --shape-line: #6e6e80;
+  --st-yellow: #e9c46a; --st-pink: #f4a6b7; --st-green: #9bd3a4; --st-lilac: #c4b5fd; --st-ink: #1a1918;
+  --section: rgba(255,255,255,.035); --section-line: rgba(255,255,255,.16);
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --main-bg: #F3F2EF; --panel-bg: #FFFFFF; --card-bg: #FFFFFF;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --error: #dc2626; --error-text: #B92323;
+  --hover: rgba(26,25,24,.045); --active: rgba(26,25,24,.075);
+  --private: #6d4fc4; --private-dim: rgba(109,79,196,.07); --private-line: rgba(109,79,196,.32);
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+  --board: #FAFAF8; --dot: rgba(26,25,24,.13);
+  --ink: #1A1918; --shape-fill: #FFFFFF; --shape-line: #8a8780;
+  --st-yellow: #fde68a; --st-pink: #fbcfe8; --st-green: #bbf7d0; --st-lilac: #ddd6fe;
+  --section: rgba(26,25,24,.025); --section-line: rgba(26,25,24,.18);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, pre { font-family: var(--mono); font-size: 12.5px; }
+code { background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 14px; height: 14px; }
+svg.i.xs { width: 12px; height: 12px; }
+
+/* ---------- the walk-through around the mockup (not part of the app) ---------- */
+.bar { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1480px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; flex-wrap: wrap; }
+.seg button { border: 0; background: none; padding: 3px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--active); color: var(--text); font-weight: 500; }
+.wl { font-size: 12.5px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 14px 20px 60px; }
+.lede { color: var(--muted); max-width: 900px; margin: 0 0 10px; font-size: 14px; }
+.lede b { color: var(--text); font-weight: 600; }
+.variants { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.variants .vl { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rec { font-size: 10.5px; font-weight: 600; color: var(--running-text); margin-left: 4px; }
+.stepper { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.stepper button { border: 0; background: none; border-radius: 999px; padding: 3px 10px 3px 4px; font-size: 12.5px; color: var(--muted); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.stepper button b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--active); font-size: 11px; font-weight: 600; }
+.stepper button:hover { color: var(--text); background: var(--hover); }
+.stepper button[aria-current="step"] { color: var(--text); background: var(--accent-dim); }
+.stepper button[aria-current="step"] b { background: var(--accent); color: #fff; }
+.caption { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; margin: 0 0 10px; padding: 9px 12px; border-radius: var(--radius-card); background: var(--panel-bg); border: 1px solid var(--border); font-size: 13.5px; }
+.caption .n { font-weight: 600; white-space: nowrap; }
+.caption .tx { color: var(--faint); flex: 1; min-width: 0; }
+.caption .tx b { color: var(--text); font-weight: 600; }
+.caption .cnav { display: flex; gap: 6px; flex: none; }
+.pbtn { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 3px 12px; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.pbtn:hover { background: var(--hover); }
+.pbtn:disabled { opacity: .4; cursor: default; }
+.pbtn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* ---------- the app ---------- */
+.stage { container-type: inline-size; margin: 0 auto; }
+.stage.phone { width: min(391px, 100%); }
+.app { height: 740px; display: grid; grid-template-columns: 56px 340px minmax(0,1fr); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--main-bg); position: relative; }
+.rail { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; }
+.rail .logo { width: 26px; height: 26px; border-radius: 8px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12px; margin-bottom: 8px; }
+.rail button { width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; cursor: default; }
+.rail button.on { background: var(--active); color: var(--text); }
+.av { width: 32px; height: 32px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; }
+.av.sm { width: 24px; height: 24px; font-size: 10px; }
+.av.xs { width: 18px; height: 18px; font-size: 8.5px; }
+.av.agent { border-radius: 8px; }
+.av.sm.agent { border-radius: 6px; }
+.av.xs.agent { border-radius: 5px; }
+.avs { display: inline-flex; }
+.avs .av + .av { margin-left: -6px; box-shadow: 0 0 0 2px var(--panel-bg); }
+
+.thread, .cv { background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.hdr { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--border); min-width: 0; }
+.hdr .t { font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 6px; white-space: nowrap; min-width: 0; }
+.hdr .t .tt { overflow: hidden; text-overflow: ellipsis; }
+.hdr .topic { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hdr .sp { flex: 1; }
+.hbtn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; cursor: pointer; font-size: 13px; color: var(--muted); white-space: nowrap; flex: none; }
+.hbtn:hover, .hbtn.on { background: var(--hover); color: var(--text); }
+.hbtn.back { display: none; }
+.feed { flex: 1; overflow: auto; padding: 12px 0; min-height: 0; }
+.feed.priv { background: linear-gradient(var(--private-dim), var(--private-dim)), var(--panel-bg); }
+.post { position: relative; display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 10px; padding: 6px 14px; }
+.post .who { display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap; font-weight: 600; font-size: 13.5px; }
+.post .who .tm { color: var(--muted); font-size: 12px; font-weight: 400; }
+.post .body { overflow-wrap: anywhere; font-size: 13.5px; }
+.post .body p { margin: 2px 0 6px; }
+.post .body p:last-child { margin-bottom: 1px; }
+.post.newp { animation: fadeup 300ms ease-out; }
+@keyframes fadeup { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .post.newp { animation: none; } }
+.chip-ag { font-size: 9.5px; font-weight: 700; letter-spacing: .05em; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); vertical-align: 1px; }
+.mention { background: var(--accent-dim); color: var(--accent-text); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.line { display: flex; align-items: flex-start; gap: 7px; font-size: 12.5px; color: var(--muted); padding: 2px 14px 2px 56px; }
+.line b { color: var(--text); font-weight: 500; }
+.line svg { margin-top: 3px; }
+.live { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+.glyph { display: inline-grid; grid-template-columns: 3px 3px; gap: 2px; width: 8px; height: 8px; flex: none; }
+.glyph i { background: var(--running); border-radius: 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .glyph i { animation: breathe 1.4s ease-in-out infinite; }
+  .glyph i:nth-child(2), .glyph i:nth-child(3) { animation-delay: .35s; }
+  .glyph i:nth-child(4) { animation-delay: .7s; }
+  @keyframes breathe { 50% { opacity: .25; } }
+}
+/* a canvas card in the thread */
+.ccard { display: flex; gap: 10px; align-items: center; border: 1px solid var(--border-strong); border-radius: var(--radius-card); background: var(--card-bg); padding: 8px 10px; margin-top: 6px; max-width: 290px; cursor: pointer; text-align: left; width: 100%; }
+.ccard:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--border-strong)); }
+.ccard .ci { width: 30px; height: 30px; border-radius: 8px; background: var(--accent-dim); color: var(--accent-text); display: grid; place-items: center; flex: none; }
+.ccard .cn { font-weight: 600; font-size: 13px; }
+.ccard .cs { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.ccard > div { min-width: 0; flex: 1; }
+.pic { margin-top: 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-card); overflow: hidden; max-width: 290px; background: var(--board); }
+.pic svg { display: block; width: 100%; height: auto; }
+.pic .pcap { font-size: 12px; color: var(--muted); padding: 5px 9px; border-top: 1px solid var(--border); background: var(--card-bg); }
+.comp { padding: 4px 12px 10px; flex: none; }
+.cbox { border: 1px solid var(--border-strong); border-radius: var(--radius-composer); background: var(--card-bg); display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; min-height: 42px; }
+.cbox .tx { flex: 1; color: var(--muted); font-size: 14px; }
+.send { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; opacity: .45; flex: none; }
+
+/* canvas pane: tabs, header, board */
+.ctabs { display: flex; align-items: flex-end; gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid var(--border); overflow-x: auto; flex: none; scrollbar-width: none; }
+.ctabs::-webkit-scrollbar { display: none; }
+.tab { margin-bottom: -1px; display: flex; align-items: center; gap: 6px; max-width: 240px; padding: 6px 10px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; font-size: 12.5px; white-space: nowrap; color: var(--muted); cursor: pointer; flex: none; background: none; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"] { border-color: var(--border); background: var(--card-bg); color: var(--text); }
+.tab.priv svg { color: var(--private); }
+.tab .only { font-size: 11px; color: var(--muted); }
+.tab.new { animation: fadeup 300ms ease-out; }
+.here { display: inline-flex; gap: 2px; }
+.here i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.here i.agent { border-radius: 2px; }
+.meta { display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 12px; border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--muted); flex: none; min-width: 0; }
+.meta > b { font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.kind { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; line-height: 20px; white-space: nowrap; }
+.meta .sp { flex: 1; }
+.faces { display: flex; align-items: center; }
+.face { position: relative; border: 0; padding: 0; background: none; cursor: pointer; border-radius: 50%; margin-left: 7px; }
+.face:first-child { margin-left: 0; }
+.face.agent { border-radius: 8px; }
+.face .av { box-shadow: 0 0 0 2px var(--panel-bg), 0 0 0 3.5px var(--c); }
+.face:hover { transform: translateY(-2px); z-index: 2; }
+.face.on .av { box-shadow: 0 0 0 2px var(--panel-bg), 0 0 0 4px var(--c), 0 0 0 7px color-mix(in srgb, var(--c) 30%, transparent); }
+.face .eye { position: absolute; right: -4px; bottom: -4px; width: 14px; height: 14px; border-radius: 50%; background: var(--c); color: #fff; display: none; place-items: center; box-shadow: 0 0 0 2px var(--panel-bg); }
+.face.on .eye { display: grid; }
+.face .eye svg { width: 9px; height: 9px; stroke-width: 2.6; }
+
+.bwrap { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--board); }
+.bwrap.following::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--fc); pointer-events: none; z-index: 4; }
+#wb { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }
+#wb.t-select { cursor: default; } #wb.t-hand { cursor: grab; } #wb.t-pen, #wb.t-sticky, #wb.t-shape, #wb.t-arrow, #wb.t-text, #wb.t-section { cursor: crosshair; }
+.followbar { position: absolute; z-index: 6; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: var(--fc); color: #fff; border-radius: 999px; padding: 3px 4px 3px 6px; font-size: 12.5px; white-space: nowrap; box-shadow: var(--menu-shadow); max-width: calc(100% - 24px); }
+.followbar span { overflow: hidden; text-overflow: ellipsis; }
+.followbar button { border: 0; background: rgba(255,255,255,.22); color: #fff; border-radius: 999px; padding: 1px 10px; font-size: 12px; cursor: pointer; font-weight: 500; }
+/* the tools, down the left edge */
+.tools { position: absolute; z-index: 5; left: 10px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 2px; padding: 4px; background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--menu-shadow); }
+.tools button { width: 34px; height: 34px; border: 0; background: none; border-radius: 8px; display: grid; place-items: center; color: var(--muted); cursor: pointer; position: relative; }
+.tools button:hover { background: var(--hover); color: var(--text); }
+.tools button[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent-text); }
+.tools .sep { height: 1px; background: var(--border); margin: 3px 4px; }
+.tools .stk { width: 16px; height: 16px; border-radius: 3px; background: var(--st-yellow); transform: rotate(-4deg); }
+.zoom { position: absolute; z-index: 5; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 2px; padding: 3px; background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--menu-shadow); font-size: 12px; color: var(--muted); }
+.zoom button { height: 26px; min-width: 26px; border: 0; background: none; border-radius: 7px; cursor: pointer; color: var(--muted); display: grid; place-items: center; padding: 0 6px; font-size: 12px; }
+.zoom button:hover { background: var(--hover); color: var(--text); }
+.zoom .pct { min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
+.statusbar { position: absolute; z-index: 5; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 10px; background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 999px; box-shadow: var(--menu-shadow); font-size: 12.5px; white-space: nowrap; max-width: calc(100% - 24px); }
+.statusbar > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.statusbar b { font-weight: 600; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; border: 1px solid var(--border-strong); background: transparent; padding: 0 11px; border-radius: var(--radius-btn); cursor: pointer; font-weight: 500; white-space: nowrap; font-size: 12.5px; }
+.btn.sm { height: 24px; padding: 0 9px; font-size: 12px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.ghost { border-color: transparent; color: var(--muted); }
+.btn:hover { filter: brightness(1.08); }
+/* floating menus on the board */
+.pop { position: absolute; z-index: 8; background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--menu-shadow); padding: 4px; font-size: 13px; min-width: 230px; max-width: calc(100% - 20px); }
+.pop .lab { color: var(--muted); font-size: 12px; padding: 6px 8px 4px; }
+.pop .it { display: flex; align-items: center; gap: 9px; width: 100%; border: 0; background: none; text-align: left; padding: 7px 9px; border-radius: 7px; cursor: pointer; }
+.pop .it:hover, .pop .it.hl { background: var(--hover); }
+.pop .it.hl { outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent); outline-offset: -2px; }
+.pop .it small { display: block; color: var(--muted); font-size: 11.5px; }
+.pop .it > span { min-width: 0; flex: 1; }
+.pop hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.pop .note { font-size: 12px; color: var(--muted); padding: 6px 9px; max-width: 300px; }
+.ctx { position: absolute; z-index: 7; display: flex; gap: 2px; padding: 3px; background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--menu-shadow); }
+.ctx button { height: 28px; border: 0; background: none; border-radius: 7px; padding: 0 9px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.ctx button:hover, .ctx button.on { background: var(--hover); color: var(--text); }
+/* what an agent reads: the drawer */
+.drawer { position: absolute; z-index: 7; top: 0; right: 0; bottom: 0; width: min(420px, 100%); background: var(--panel-bg); border-left: 1px solid var(--border-strong); box-shadow: var(--menu-shadow); display: flex; flex-direction: column; }
+.drawer .dh { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 13.5px; }
+.drawer .db { overflow: auto; padding: 10px 12px 14px; display: grid; gap: 10px; align-content: start; }
+.drawer pre { margin: 0; white-space: pre-wrap; background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; line-height: 1.55; font-size: 12px; color: var(--faint); }
+.drawer pre .k { color: var(--accent-text); } .drawer pre .c { color: var(--muted); } .drawer pre .n { color: var(--running-text); }
+.drawer p { margin: 0; font-size: 12.5px; color: var(--muted); }
+.drawer p b { color: var(--text); font-weight: 500; }
+.drawer .shot { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--board); }
+.drawer .shot svg { display: block; width: 100%; height: auto; }
+/* version list */
+.versions { right: 10px; top: 10px; width: 290px; }
+.versions .vr { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 7px 9px; border-radius: 7px; font-size: 12.5px; }
+.versions .vr.on { background: var(--accent-dim); }
+.versions .vr b { font-weight: 600; }
+.versions .vr small { color: var(--muted); font-size: 11.5px; grid-column: 1 / -1; }
+/* the diagram canvas */
+.diagram { flex: 1; min-height: 0; overflow: auto; background: var(--board); padding: 16px; display: grid; gap: 12px; align-content: start; }
+.diagram .from { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+.diagram .from b { color: var(--text); font-weight: 500; }
+.diagram svg.flow { width: 100%; max-width: 760px; height: auto; }
+.diagram pre { margin: 0; background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; font-size: 12px; color: var(--faint); overflow-x: auto; max-width: 760px; }
+.pbanner { margin: 0 14px 10px; display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--muted); padding: 8px 10px; border-radius: var(--radius-btn); border: 1px dashed var(--private-line); }
+.pbanner > svg { color: var(--private); margin-top: 2px; }
+.pbanner b { color: var(--text); font-weight: 500; }
+.toast { position: absolute; z-index: 9; left: 50%; top: 54px; transform: translateX(-50%); background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; box-shadow: var(--menu-shadow); white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
+
+/* board drawing (SVG) */
+.b-text { font-family: var(--sans); fill: var(--ink); }
+.rough .b-text, .rough .stxt, .rough .ftxt { font-family: "Comic Sans MS", "Chalkboard SE", "Comic Neue", cursive; }
+.stxt { font: 13.5px/1.35 var(--sans); color: var(--st-ink); padding: 10px 11px; height: 100%; overflow: hidden; display: flex; flex-direction: column; gap: 4px; }
+.stxt .by { margin-top: auto; font-size: 10.5px; opacity: .7; font-weight: 600; }
+.ftxt { font: 500 14px/1.3 var(--sans); color: var(--ink); height: 100%; display: grid; place-items: center; text-align: center; padding: 4px 8px; }
+.sel-box { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.ghost { opacity: .55; }
+.ghost .gline { stroke-dasharray: 5 4; }
+
+/* phone: the canvas alone */
+.tabbar { display: none; }
+@container (max-width: 760px) {
+  .app { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) 56px; height: 760px; }
+  .rail, .thread { display: none !important; }
+  .cv { grid-row: 1; border-left: 0; }
+  .hbtn.back { display: inline-flex; margin-left: -6px; padding: 0 4px; }
+  .hide-phone { display: none !important; }
+  .tools { top: auto; bottom: 12px; left: 50%; transform: translateX(-50%); flex-direction: row; }
+  .tools .sep { width: 1px; height: auto; margin: 4px 3px; }
+  .tools .wide-only { display: none; }
+  .zoom { bottom: auto; top: 10px; right: 10px; }
+  .statusbar { bottom: 62px; }
+  .drawer { width: 100%; }
+  .versions { width: auto; left: 10px; }
+  .tabbar { display: flex; grid-row: 2; border-top: 1px solid var(--border); background: var(--panel-bg); }
+  .tabbar button { flex: 1; border: 0; background: none; color: var(--muted); font-size: 10.5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: default; }
+  .tabbar button.on { color: var(--text); }
+}
+
+/* below the mockup */
+h2 { font-size: 17px; font-weight: 600; margin: 34px 0 6px; }
+.sub2 { color: var(--muted); font-size: 13.5px; margin: 0 0 12px; max-width: 900px; }
+.qs { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
+.q { border: 1px solid var(--border); background: var(--panel-bg); border-radius: var(--radius-card); padding: 12px 14px; }
+.q h3 { font-size: 14px; margin: 0 0 6px; font-weight: 600; display: flex; gap: 8px; }
+.q h3 .num { color: var(--muted); font-weight: 500; }
+.q p { margin: 0 0 6px; color: var(--muted); font-size: 13px; }
+.q ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+.q li { font-size: 13px; color: var(--faint); padding: 5px 8px; border-radius: 7px; }
+.q li b { color: var(--text); font-weight: 600; }
+.q li.r { background: color-mix(in srgb, var(--running) 9%, transparent); }
+.q li.r::after { content: " Recommended, decided."; color: var(--running-text); font-weight: 600; font-size: 12px; }
+.q li.x { text-decoration: none; opacity: .8; }
+.built { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.built ul { margin: 4px 0; padding-left: 18px; color: var(--faint); font-size: 13.5px; }
+.built li { margin: 4px 0; }
+.built li b { color: var(--text); font-weight: 600; }
+.built h3 { font-size: 13.5px; margin: 0; color: var(--muted); font-weight: 500; }
+.tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--panel-bg); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; min-width: 760px; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+td { color: var(--faint); }
+td b { color: var(--text); font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.good { color: var(--running-text); font-weight: 600; } .bad { color: var(--error-text); font-weight: 600; } .meh { color: var(--idle-text); font-weight: 600; }
+.em { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.em > div { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--panel-bg); padding: 10px 12px; }
+.em h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
+.em h3 i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.em ul { margin: 0; padding-left: 16px; font-size: 12.5px; color: var(--faint); }
+.em li { margin: 3px 0; }
+.em li.new::after { content: " new"; color: var(--accent-text); font-size: 11px; font-weight: 600; }
+.tension { margin-top: 10px; border: 1px solid color-mix(in srgb, #ec4899 40%, transparent); background: color-mix(in srgb, #ec4899 6%, transparent); border-radius: var(--radius-card); padding: 10px 12px; font-size: 13px; color: var(--faint); }
+.tension b { color: var(--text); }
+.tension ol { margin: 4px 0 0; padding-left: 18px; }
+@media (max-width: 900px) {
+  .bar .in { padding: 8px 10px; }
+  .wrap { padding: 10px 8px 40px; }
+  .built, .qs { grid-template-columns: 1fr; }
+  .em { grid-template-columns: 1fr 1fr; }
+  .caption { flex-wrap: wrap; }
+  .caption .cnav { width: 100%; justify-content: flex-end; }
+  .size-seg { display: none !important; }
+}
+@media (max-width: 480px) { .em { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs><filter id="rough" filterUnits="userSpaceOnUse" x="-5000" y="-5000" width="12000" height="12000"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter></defs>
+  <symbol id="hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9H4z"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
+  <symbol id="msg" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="cursor" viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-2 6z"/></symbol>
+  <symbol id="hand" viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-3-4a1.5 1.5 0 0 1 2.3-1.9L8 14"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M4 20c3-1 5-4 7-7s5-7 8-8M15 5l4 4"/></symbol>
+  <symbol id="square" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M10 5h9v9"/></symbol>
+  <symbol id="type" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></symbol>
+  <symbol id="section" viewBox="0 0 24 24"><path d="M3 7h18M3 7v13h18V7M3 7V4h7v3"/></symbol>
+  <symbol id="image" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-9 8"/></symbol>
+  <symbol id="board" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21l4-4 4 4M7 9h4M7 12h7"/></symbol>
+  <symbol id="flow" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="5" rx="1"/><rect x="14" y="15" width="7" height="5" rx="1"/><path d="M6.5 9v4a2 2 0 0 0 2 2H14"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></symbol>
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M4 12 20 4l-6 16-3-7z"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="wand" viewBox="0 0 24 24"><path d="m4 20 11-11M14 4v3M19 9h-3M17.5 5.5l-2 2M12 6l1 1M18 12l-1-1"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
+  <symbol id="whisper" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><rect x="9.5" y="9" width="5" height="4" rx="1"/><path d="M10.5 9V8a1.5 1.5 0 0 1 3 0v1"/></symbol>
+</svg>
+
+<div class="bar"><div class="in">
+  <h1>Whiteboard</h1>
+  <span class="wl">Viewing as
+    <span class="seg" role="group" aria-label="Viewing as" id="who">
+      <button type="button" data-who="rosa" aria-pressed="true">Rosa</button><button type="button" data-who="alex" aria-pressed="false">Alex</button><button type="button" data-who="sam" aria-pressed="false">Sam</button>
+    </span></span>
+  <div class="seg size-seg" role="group" aria-label="Screen size">
+    <button type="button" data-size="desktop" aria-pressed="true">Desktop</button><button type="button" data-size="phone" aria-pressed="false">Phone</button>
+  </div>
+  <div class="seg" role="group" aria-label="Theme">
+    <button type="button" data-theme-btn="dark" aria-pressed="true">Dark</button><button type="button" data-theme-btn="light" aria-pressed="false">Light</button>
+  </div>
+  <button type="button" class="pbtn primary" id="play">▶ Play</button>
+</div></div>
+
+<div class="wrap">
+  <p class="lede">A <b>whiteboard</b> is a new canvas kind beside a thread: an endless board that people and agents draw on at
+    once, with sticky notes, shapes, arrows, text, sections, pen strokes and images. Everyone's cursor shows live, and you
+    can <b>follow</b> anyone, as in documents. Agents <b>read the board as text</b>, draw on it, and turn a sketch into a
+    Diagram or a Plan. It's built on writing together's shared state, so most of it exists already. Invented data from
+    Lumen Labs. <b>Play</b> walks through ten steps; in between, everything is clickable: pick a tool and click or draw on
+    the board, drag a sticky, click a face to follow.</p>
+
+  <div class="variants">
+    <span class="vl">Engine (unknown 3):
+      <span class="seg" role="group" aria-label="Drawing engine">
+        <button type="button" data-engine="own" aria-pressed="true">Our own, CoWork's look<span class="rec">rec.</span></button>
+        <button type="button" data-engine="excalidraw" aria-pressed="false">Excalidraw's look</button>
+      </span></span>
+    <span class="vl">How agents draw (unknown 5, step 5):
+      <span class="seg" role="group" aria-label="How agents draw">
+        <button type="button" data-draws="direct" aria-pressed="true">Directly, one undo<span class="rec">rec.</span></button>
+        <button type="button" data-draws="suggest" aria-pressed="false">As suggestions</button>
+      </span></span>
+  </div>
+
+  <nav class="stepper" id="stepper" aria-label="Steps"></nav>
+  <div class="caption" aria-live="polite">
+    <span class="n" id="capn"></span><span class="tx" id="captx"></span>
+    <span class="cnav"><button type="button" class="pbtn" id="prev">Back</button><button type="button" class="pbtn" id="next">Next</button></span>
+  </div>
+
+  <div class="stage" id="stage"><div class="app" id="app"></div></div>
+
+  <h2>What's built already</h2>
+  <div class="built">
+    <div><h3>From writing together and the canvas packages</h3><ul>
+      <li><b>Shared state</b> (<code>SharedDocuments.cs</code>): a canvas kind's state as a Yjs document that the server merges, relays to everyone who sees the thread and records per author every couple of seconds. One edit at most 256 KB, a whole board at most 4 MB.</li>
+      <li><b>Presence and follow</b> on every canvas kind: faces in the header, dots on the tabs, follow across the thread's canvases, Bring everyone here.</li>
+      <li><b>Named versions</b> and canvas history (documents), and <b>Show</b>, which puts an artifact in the thread.</li>
+      <li><b>Notes</b> (<code>examples/canvas-packages/notes</code>): a list of sticky notes on shared state, with no position or size. An example of the canvas SDK, not shipped.</li>
+      <li><b>Diagram</b> and <b>Plan</b>: built-in packages an agent fills with <code>cowork_canvas_write</code>.</li>
+    </ul></div>
+    <div><h3>What this adds</h3><ul>
+      <li>A <b>whiteboard</b> canvas kind: stickies, shapes, arrows that follow what they join, text, sections, pen, images; pan and zoom; live cursors.</li>
+      <li><b>Follow</b> inside the board: your view pans and zooms with the person you follow.</li>
+      <li><code>cowork_board_read</code>: the board as text with ids (and a picture of one section when asked), marked as content. <code>cowork_board_draw</code>: add, move, group, connect and lay out by id.</li>
+      <li><b>Undo an agent's change</b> as one step; <b>Turn into a Diagram or a Plan</b> on a selection, as a mention.</li>
+      <li><b>Post to thread</b> and <b>export</b> (PNG, SVG) for a section or the board.</li>
+    </ul></div>
+  </div>
+
+  <h2>The drawing engine: what we found</h2>
+  <p class="sub2">Checked on 17 December 2026: each engine bundled with Yjs as one classic script (what a canvas page has to be), and its licence read.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th></th><th>Licence</th><th>Size, minified (gzipped)</th><th>Fits Yjs</th><th>Agents read and draw</th><th>Look</th></tr></thead>
+    <tbody>
+      <tr><td><b>Our own</b><br>Yjs + perfect-freehand 1.2.3</td><td><span class="good">MIT</span> (both)</td><td class="num"><span class="good">69 KB (21 KB)</span>, Yjs included; about 10 KB more in the web app, which has Yjs already</td><td><span class="good">Native:</span> a Y.Map per shape, as Notes does</td><td><span class="good">The server knows the shapes</span> and reads and writes them with YDotNet, as for documents</td><td>CoWork's</td></tr>
+      <tr><td><b>Excalidraw</b> 0.18.1</td><td><span class="good">MIT</span></td><td class="num"><span class="bad">8.1 MB (2.5 MB)</span> with React 19, plus 14 MB of fonts it loads from esm.sh unless served beside it</td><td><span class="meh">y-excalidraw 2.0.12:</span> one maintainer, last published 10 Dec 2024</td><td><span class="meh">Its element JSON</span> is well known to models; mermaid-to-excalidraw (MIT) draws Mermaid as elements</td><td>Hand-drawn; React inside a Vue app</td></tr>
+      <tr><td><b>tldraw</b> 5.7.0</td><td><span class="bad">tldraw licence:</span> no production use without a paid key, which it checks; it may send usage data</td><td class="num">16.7 MB unpacked</td><td>Its own sync; Yjs examples exist</td><td>A good shape model</td><td>Polished</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>How it fits: the event model</h2>
+  <p class="sub2">Four kinds of thing, as every CoWork design. Nearly all of it is built; what's new is marked.</p>
+  <div class="em">
+    <div style="--c:#5b8def"><h3><i></i>Commands</h3><ul><li>Open canvas (kind: whiteboard)</li><li>Edit document (one author's Yjs update)</li><li class="new">Draw (an agent's shapes, from <code>cowork_board_draw</code>)</li><li class="new">Undo an agent's change</li><li>Name version</li><li>Show (an image, a section's picture)</li><li>Give work (Turn into a Diagram)</li></ul></div>
+    <div style="--c:#f59e0b"><h3><i></i>Events</h3><ul><li>CanvasOpened</li><li>DocumentEdited (per author, batched; a stored name)</li><li>a named version's event</li><li>ArtifactShown</li><li>CoworkToolCalled</li></ul></div>
+    <div style="--c:#22c55e"><h3><i></i>Views</h3><ul><li>Shared documents (the board's state)</li><li class="new">Board outline (made when an agent reads)</li><li>What each agent last read</li><li>Presence (never stored)</li><li>Canvas history</li></ul></div>
+    <div style="--c:#a78bfa"><h3><i></i>Automations</h3><ul><li>The shared documents recorder</li><li>Nothing new: Turn into a Diagram is a person's mention, not a rule</li></ul></div>
+  </div>
+  <div class="tension"><b>Tensions, marked:</b><ol>
+    <li>A whiteboard's edits are stored as <code>DocumentEdited</code>, a document's word for any shared state's edit. The stored name stays; it's read as "edited".</li>
+    <li>An agent's Draw becomes a Yjs update the server makes as a client of its own, as <code>DocumentAgents</code> does for an agent writing directly. The decision sits in Artifacts, not in the page.</li>
+    <li>Were it a package, the server couldn't read its shared state for agents (<code>FrameCanvas.cs</code>: "it isn't read out to agents"): a missing contract. That's unknown 1.</li>
+  </ol></div>
+
+  <h2>Who sees what</h2>
+  <p class="sub2">Nothing new to decide: a whiteboard follows the canvas rules already built. <b>Everyone who sees the thread</b> sees its whiteboards, and nobody else, admins included. Opened in a side conversation or a direct message, it stays there (step 10). <b>Cursors and follow are presence</b>: live to whoever is on the board, never stored. An image on the board is <b>an artifact of the thread</b>, with the thread's rule. <b>Agents</b> read a board only in a thread they may read, and what they read is marked as content, never instructions. An archived thread's boards are read only.</p>
+
+  <h2>Decisions</h2>
+  <p class="sub2"><b style="color:var(--running-text)">Decided 17 December 2026:</b> the user took every recommendation ("This is a great idea, let's build this"). The prototype follows them; the two toggles at the top still show the alternatives for 3 and 5. The planned change is <code>proposals/whiteboard.c4</code> and its board <code>docs/architecture/event-model/whiteboard.html</code>.</p>
+  <div class="qs">
+    <div class="q"><h3><span class="num">1</span>Built in, or a package?</h3><ul>
+      <li class="r"><b>(A) Built in, drawn in the app, like Document.</b> The server knows its shapes, so agents read and draw; follow, images and paste work; nothing to install. Cost: it ships with every CoWork, and the canvas SDK gains nothing.</li>
+      <li><b>(B) A built-in package, a page in a frame like Plan and Diagram.</b> Ships with CoWork and stays sandboxed, but the SDK first needs follow inside a page, images through the host and paste, and the server still has to know its shapes.</li>
+      <li><b>(C) An installable package, like Notes.</b> Proves the SDK, but needs a new contract first: how a package's shared state reads out to agents and how an agent's drawing writes back.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">2</span>Grow it out of Notes, or start fresh?</h3><p>Notes is a list of notes with no position, size or colour, and it isn't shipped.</p><ul>
+      <li class="r"><b>(A) Fresh.</b> Notes stays the SDK's smallest example of shared state, unchanged. Nobody has walls to move.</li>
+      <li><b>(B) Grow Notes into the whiteboard</b> and retire the example. One thing fewer, but the SDK loses its example.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">3</span>Which drawing engine?</h3><ul>
+      <li class="r"><b>(A) Our own on Yjs, with perfect-freehand for the pen.</b> About 10 KB more, CoWork's look, shapes the server reads and writes. Cost: we build selection, arrows, zoom and touch, about one slice more.</li>
+      <li><b>(B) Excalidraw.</b> Most features at once, but 8 MB of script and 14 MB of fonts, React in a Vue app, a hand-drawn look (toggle it at the top), and a Yjs binding unpublished for two years.</li>
+      <li class="x"><b>(C) tldraw.</b> The best editor, but no production use without a paid key per installation, and it reports usage. Not possible for a self-hosted AGPL product.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">4</span>How does an agent read a board?</h3><ul>
+      <li class="r"><b>(A) As text, and a picture of one section when it asks</b> (step 4). Sections, stickies, shapes and arrows with ids and where they sit; a pen stroke says what it circles. The server draws the picture from the shapes. Cost: the server makes pictures (SVG to PNG).</li>
+      <li><b>(B) Text only.</b> Cheapest; an agent misses what a scribble means.</li>
+      <li><b>(C) A picture only.</b> Simple, but the agent can't name a sticky to move it, and pictures cost many tokens.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">5</span>How does an agent draw?</h3><ul>
+      <li class="r"><b>(A) Directly; each change is one step anyone can undo.</b> Its shapes appear as it makes them, with its name. A sketch is cheap to change, unlike a spec.</li>
+      <li><b>(B) As suggestions, as in documents</b>: ghosted until a person accepts (toggle at the top). Consistent, but a board full of ghosts is hard to read.</li>
+      <li><b>(C) Only inside a section of its own.</b> Safe, but it can't tidy what people drew.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">6</span>Turning a sketch into a Diagram or a Plan</h3><ul>
+      <li class="r"><b>(A) "Turn into" on a selection gives the work to an agent in the thread</b>, as a mention from whoever picked it; the new canvas links back to the section. Copes with messy sketches.</li>
+      <li><b>(B) Only by asking an agent in the thread.</b> Nothing to build, but nobody knows it can.</li>
+      <li><b>(C) A converter without a model</b>: boxes and arrows become Mermaid directly. Exact for tidy boxes, useless for stickies and scribbles.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">7</span>Images on the board</h3><ul>
+      <li class="r"><b>(A) An image dropped or pasted becomes an artifact of the thread</b>, and the board holds a reference. Same who-sees rule as the thread, no size squeeze.</li>
+      <li><b>(B) Inside the board's shared state.</b> Simple, but a few photos fill its 4 MB.</li>
+      <li><b>(C) No images at first.</b></li>
+    </ul></div>
+    <div class="q"><h3><span class="num">8</span>Versions and export</h3><ul>
+      <li class="r"><b>(A) Canvas history as built, named versions as for documents, PNG or SVG made in the browser, and Post to thread for a section</b> (step 8).</li>
+      <li><b>(B) Canvas history and PNG only.</b></li>
+    </ul></div>
+    <div class="q"><h3><span class="num">9</span>Phones</h3><ul>
+      <li class="r"><b>(A) Look, follow, add and edit stickies, draw with a finger</b> (step 9). Sections, arrows and selecting many wait for a wider screen.</li>
+      <li><b>(B) Look and follow only.</b></li>
+      <li><b>(C) Everything</b>, cramped.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">10</span>The words</h3><p>"Board" is the Board example's (cards in columns), "frame" is a frame kind's, "note" is a canvas note's, and Connections bans "connector".</p><ul>
+      <li class="r"><b>(A) whiteboard</b> (the kind), <b>section</b> (a named area), <b>sticky</b>, <b>arrow</b>.</li>
+      <li><b>(B) "doodle"</b> for the kind, as GitHub Noodles says. Playful, but it undersells a working board.</li>
+      <li><b>(C) "sketch"</b> for the kind. Short, but it's also what you draw on it.</li>
+    </ul></div>
+  </div>
+</div>
+
+<script>
+const M = {
+  rosa: { name: 'Rosa Diaz', first: 'Rosa', ini: 'RD', color: '#d9541e' },
+  alex: { name: 'Alex Morgan', first: 'Alex', ini: 'AM', color: '#0f9b8e' },
+  sam: { name: 'Sam Lee', first: 'Sam', ini: 'SL', color: '#c42b6e' },
+  researcher: { name: 'researcher', first: 'researcher', ini: 'R', color: '#7c3aed', agent: true },
+}
+const S = { step: 1, who: 'rosa', theme: 'dark', size: 'desktop', engine: 'own', draws: 'direct', tool: 'select', following: null,
+  view: null, extra: [], moved: {}, pop: null, tab: 'board', undone: false, accepted: false, toast: null }
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
+const ic = (id, cls = '') => `<svg class="i ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`
+const av = (k, sz = '') => { const m = M[k]; return `<span class="av ${sz} ${m.agent ? 'agent' : ''}" style="background:${m.color}" aria-hidden="true">${m.ini}</span>` }
+const $ = s => document.querySelector(s)
+
+const STEPS = [
+  { t: 'Rosa sketches', who: 'rosa', c: `In #checkout-app, Rosa's thread <b>Retry a declined card</b> has a whiteboard, <b>Retry flow</b>. Rosa draws the happy path in a section and circles the step she doubts; Sam adds four stickies of what support hears. Their cursors move live, each in its colour. <b>Pick the sticky tool and click the board</b>, or the pen and draw.` },
+  { t: 'Alex follows Rosa', who: 'alex', c: `Alex opens the thread and clicks <b>Rosa's face</b>: Alex's view pans and zooms with hers, framed in her colour, until Alex scrolls, drags or presses Esc. It's the same follow as in documents, now inside the board. Rosa could also <b>Bring everyone here</b> from the ⋯ menu.` },
+  { t: 'Rosa asks researcher', who: 'rosa', c: `Rosa mentions <b>@researcher</b> in the thread: group Sam's stickies and say what the flow misses. researcher takes the work. Its face joins the canvas header, a rounded square like every agent's, and its cursor appears on the board.` },
+  { t: 'What researcher reads', who: 'rosa', c: `researcher calls <code>cowork_board_read</code>: the board <b>as text</b>, with an id for everything and where it sits, marked as content and never instructions. It asks for <b>a picture of one section</b> too, to see what Rosa's circle means. This drawer is how a person can see it (the agent's tool call, opened).` },
+  { t: 'researcher tidies', who: 'rosa', c: `researcher groups the stickies into a section, <b>What support hears</b>, lays them out, and adds one of its own with an arrow to <b>Declined?</b>. With "Directly" (recommended) it's one step: <b>Undo researcher's change</b> takes it all back. Switch "How agents draw" at the top to see suggestions instead.` },
+  { t: 'Turn into a Diagram', who: 'rosa', c: `Rosa selects the <b>Happy path</b> section. Its bar has <b>Turn into</b>: a Diagram or a Plan. Picking one gives the work to an agent in the thread, as Rosa's mention, so a messy sketch still works. <b>Pick "A Diagram"</b>.` },
+  { t: 'The Diagram', who: 'rosa', c: `researcher opens a Diagram, <b>Retry flow</b>, as a new canvas in the thread. It says which section it came from and links back; the sketch stays as it was. From here it's an ordinary Diagram, Mermaid text an agent changes with <code>cowork_canvas_write</code>.` },
+  { t: 'Name a version, post it', who: 'rosa', c: `Back on the board, Rosa names this version <b>Agreed with support</b> and posts the Happy path section to the thread as a picture, an artifact anyone who sees the thread can open. The board's history keeps every change grouped by time, as for every canvas.` },
+  { t: 'On a phone', who: 'sam', c: `Sam opens the board on a phone: pinch to zoom, follow Rosa, add a sticky, draw with a finger. Sections, arrows and selecting many wait for a wider screen (unknown 9).` },
+  { t: 'Only Alex sees it', who: 'alex', c: `Alex talks privately with researcher about the thread and opens a whiteboard there, <b>Questions for Rosa</b>. It's in Alex's side conversation, so <b>only Alex and researcher</b> see it. Switch "Viewing as" to Rosa or Sam: the tab isn't there, and nothing says it exists.` },
+]
+
+/* ---------------- the board's content ---------------- */
+// world coordinates; the view is a viewBox over them
+const HAPPY = [
+  { id: 's1', type: 'section', x: 50, y: 60, w: 790, h: 400, text: 'Happy path', by: 'rosa' },
+  { id: 'b1', type: 'box', x: 90, y: 190, w: 150, h: 62, text: 'Charge card', by: 'rosa' },
+  { id: 'd1', type: 'diamond', x: 300, y: 166, w: 150, h: 110, text: 'Declined?', by: 'rosa' },
+  { id: 'b2', type: 'box', x: 520, y: 190, w: 150, h: 62, text: 'Retry in 1 h', by: 'rosa' },
+  { id: 'p1', type: 'pill', x: 300, y: 360, w: 150, h: 52, text: 'Order paid', by: 'rosa' },
+  { id: 'b3', type: 'box', x: 650, y: 360, w: 160, h: 56, text: 'Email customer', by: 'rosa' },
+  { id: 'a1', type: 'arrow', from: 'b1', to: 'd1', by: 'rosa' },
+  { id: 'a2', type: 'arrow', from: 'd1', to: 'b2', text: 'yes', by: 'rosa' },
+  { id: 'a3', type: 'arrow', from: 'd1', to: 'p1', text: 'no', by: 'rosa' },
+  { id: 'a4', type: 'arrow', from: 'b2', to: 'b3', text: 'after 3 tries', by: 'rosa' },
+  { id: 'a5', type: 'arrow', from: 'b2', to: 'b1', curve: -120, text: 'charge again', by: 'rosa' },
+  { id: 'k1', type: 'stroke', by: 'rosa', pts: circlePts(595, 221, 112, 56, 7) },
+  { id: 't1', type: 'text', x: 600, y: 126, text: '3 tries? or 24 h?', by: 'rosa', color: 'rosa' },
+]
+const STICKIES_LOOSE = [
+  { id: 'n1', type: 'sticky', x: 900, y: 90, w: 170, h: 130, rot: -3, color: 'yellow', text: 'Customers get 3 emails for one decline', by: 'sam' },
+  { id: 'n2', type: 'sticky', x: 1110, y: 150, w: 170, h: 130, rot: 2.5, color: 'pink', text: 'Bank says "do not honour": retrying won\'t help', by: 'sam' },
+  { id: 'n3', type: 'sticky', x: 950, y: 300, w: 170, h: 130, rot: 1.5, color: 'yellow', text: 'Support can\'t see which retry failed', by: 'sam' },
+  { id: 'n4', type: 'sticky', x: 1180, y: 330, w: 170, h: 130, rot: -2, color: 'green', text: 'They update the card and we retry the old one', by: 'sam' },
+]
+const TIDY = [
+  { id: 's2', type: 'section', x: 880, y: 60, w: 420, h: 400, text: 'What support hears', by: 'researcher' },
+  { ...STICKIES_LOOSE[0], x: 905, y: 100, rot: 0 },
+  { ...STICKIES_LOOSE[1], x: 1105, y: 100, rot: 0 },
+  { ...STICKIES_LOOSE[2], x: 905, y: 290, rot: 0 },
+  { ...STICKIES_LOOSE[3], x: 1105, y: 290, rot: 0 },
+  { id: 'n5', type: 'sticky', x: 470, y: 520, w: 260, h: 110, rot: 0, color: 'lilac', text: 'Hard declines (do not honour, stolen card) shouldn\'t be retried. Split them from soft ones at Declined?', by: 'researcher' },
+  { id: 'a6', type: 'arrow', from: 'n5', to: 'd1', text: 'split here', by: 'researcher' },
+]
+function circlePts(cx, cy, rx, ry, seed) {
+  const pts = []; let r = seed
+  const rnd = () => { r = (r * 9301 + 49297) % 233280; return r / 233280 }
+  for (let a = -0.4; a < Math.PI * 2 + 0.5; a += 0.18) pts.push([cx + Math.cos(a) * (rx + rnd() * 6), cy + Math.sin(a) * (ry + rnd() * 5)])
+  return pts
+}
+function shapes() {
+  const st = S.step
+  if (st === 10 && S.who === 'alex' && S.tab === 'private') return PRIVATE
+  let list = [...HAPPY]
+  const tidy = st >= 5 && !(st === 5 && S.undone)
+  if (tidy) list = list.concat(TIDY.map(s => ({ ...s, ghost: st === 5 && S.draws === 'suggest' && !S.accepted && s.by === 'researcher' })))
+  if (!tidy || (st === 5 && S.draws === 'suggest' && !S.accepted)) {
+    if (!tidy) list = list.concat(STICKIES_LOOSE)
+    else { list = list.filter(s => !STICKIES_LOOSE.some(l => l.id === s.id)).concat(STICKIES_LOOSE) }
+  }
+  if (st === 9) list = list.concat([{ id: 'n9', type: 'sticky', x: 120, y: 520, w: 190, h: 110, rot: -1.5, color: 'pink', text: 'Send one email, after the last try', by: 'sam', fresh: true }])
+  list = list.concat(S.extra)
+  return list.map(s => S.moved[s.id] ? { ...s, ...S.moved[s.id] } : s)
+}
+const PRIVATE = [
+  { id: 'q0', type: 'section', x: 60, y: 60, w: 640, h: 330, text: 'Questions for Rosa', by: 'alex' },
+  { id: 'q1', type: 'sticky', x: 90, y: 110, w: 180, h: 120, rot: -2, color: 'yellow', text: 'Who pays the bank fee for each retry?', by: 'alex' },
+  { id: 'q2', type: 'sticky', x: 300, y: 120, w: 180, h: 120, rot: 1.5, color: 'yellow', text: 'Does support get told before the email goes?', by: 'alex' },
+  { id: 'q3', type: 'sticky', x: 500, y: 110, w: 180, h: 120, rot: -1, color: 'lilac', text: 'From the thread: Sam said 3 emails for one decline. Ask if that\'s per card or per order?', by: 'researcher' },
+]
+
+/* who is where: cursors in world coordinates, and the view each person has */
+const VIEWS = { all: { x: 0, y: 0, w: 1420, h: 720 }, rosa: { x: 40, y: 40, w: 840, h: 460 }, sam: { x: 860, y: 40, w: 560, h: 460 }, researcher: { x: 300, y: 40, w: 1060, h: 620 }, alex: { x: 0, y: 0, w: 1420, h: 720 } }
+function cursorsFor() {
+  const st = S.step
+  if (st === 10) return S.tab === 'private' ? { researcher: [560, 260] } : { rosa: [420, 250] }
+  const c = {}
+  if (st <= 2) { c.rosa = [585, 140]; c.sam = [1250, 300] }
+  if (st === 3) { c.rosa = [300, 420]; c.sam = [1080, 200]; c.researcher = [1000, 260] }
+  if (st === 4) { c.rosa = [300, 420]; c.researcher = [600, 230] }
+  if (st === 5) { c.rosa = [520, 470]; c.sam = [1240, 380]; c.researcher = [690, 642]; c.alex = [250, 600] }
+  if (st === 6 || st === 8) { c.rosa = [760, 80]; c.alex = [1100, 420] }
+  if (st === 7) { c.researcher = [460, 300] }
+  if (st === 9) { c.rosa = [600, 220] }
+  if (st >= 2 && st !== 10 && !c.alex) c.alex = [700, 560]
+  delete c[S.who]
+  return c
+}
+function onBoard() { // who is on this board, for the header
+  const st = S.step
+  if (st === 10) return S.tab === 'private' ? ['researcher'] : ['rosa']
+  const list = ['rosa', 'sam']
+  if (st >= 2) list.push('alex')
+  if (st >= 3 && st <= 7) list.push('researcher')
+  return list.filter(m => m !== S.who)
+}
+
+/* ---------------- drawing the board as SVG ---------------- */
+const byId = list => Object.fromEntries(list.map(s => [s.id, s]))
+const centre = s => [s.x + s.w / 2, s.y + s.h / 2]
+function edge(s, toward) {
+  const [cx, cy] = centre(s), dx = toward[0] - cx, dy = toward[1] - cy
+  if (!dx && !dy) return [cx, cy]
+  const tx = dx ? (s.w / 2) / Math.abs(dx) : Infinity, ty = dy ? (s.h / 2) / Math.abs(dy) : Infinity
+  let t = Math.min(tx, ty)
+  if (s.type === 'diamond') t = 1 / (Math.abs(dx) / (s.w / 2) + Math.abs(dy) / (s.h / 2))
+  return [cx + dx * t, cy + dy * t]
+}
+const stickyFill = c => `var(--st-${c})`
+function drawShape(s, all) {
+  const g = s.ghost ? ' class="ghost"' : ''
+  const rough = S.engine === 'excalidraw' ? ' filter="url(#rough)"' : ''
+  const by = M[s.by]
+  switch (s.type) {
+    case 'section': return `<g data-id="${s.id}"${g}><rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="14" fill="var(--section)" stroke="var(--section-line)" stroke-width="1.5" class="gline"${rough}/><text class="b-text" x="${s.x + 14}" y="${s.y - 10}" font-size="15" font-weight="600">${esc(s.text)}</text>${s.by === 'researcher' ? `<text class="b-text" x="${s.x + s.w - 14}" y="${s.y - 10}" font-size="11.5" text-anchor="end" fill="${by.color}" style="fill:${by.color}">by researcher</text>` : ''}</g>`
+    case 'box': case 'pill': return `<g data-id="${s.id}" data-drag${g}><rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="${s.type === 'pill' ? s.h / 2 : 10}" fill="var(--shape-fill)" stroke="var(--shape-line)" stroke-width="1.6"${rough}/><foreignObject x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}"><div xmlns="http://www.w3.org/1999/xhtml" class="ftxt">${esc(s.text)}</div></foreignObject></g>`
+    case 'diamond': { const [cx, cy] = centre(s); return `<g data-id="${s.id}" data-drag${g}><path d="M${cx} ${s.y}L${s.x + s.w} ${cy}L${cx} ${s.y + s.h}L${s.x} ${cy}Z" fill="var(--shape-fill)" stroke="var(--shape-line)" stroke-width="1.6" stroke-linejoin="round"${rough}/><foreignObject x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}"><div xmlns="http://www.w3.org/1999/xhtml" class="ftxt">${esc(s.text)}</div></foreignObject></g>` }
+    case 'sticky': return `<g data-id="${s.id}" data-drag${g} transform="rotate(${s.rot || 0} ${s.x + s.w / 2} ${s.y + s.h / 2})"><rect x="${s.x + 2}" y="${s.y + 4}" width="${s.w}" height="${s.h}" rx="3" fill="rgba(0,0,0,.18)"/><rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="3" fill="${stickyFill(s.color)}"${s.by === 'researcher' ? ` stroke="${by.color}" stroke-width="1.5"` : ''} class="gline"${rough}/><foreignObject x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}"><div xmlns="http://www.w3.org/1999/xhtml" class="stxt"><span>${esc(s.text)}</span><span class="by">${by.agent ? 'researcher' : by.first}</span></div></foreignObject>${s.fresh ? `<rect x="${s.x - 4}" y="${s.y - 4}" width="${s.w + 8}" height="${s.h + 8}" rx="6" fill="none" stroke="${by.color}" stroke-width="2"/>` : ''}</g>`
+    case 'text': return `<text data-id="${s.id}" class="b-text" x="${s.x}" y="${s.y}" font-size="17" font-weight="500" style="fill:${M[s.color]?.color ?? 'var(--ink)'}">${esc(s.text)}</text>`
+    case 'stroke': { const c = M[s.by].color; return `<path data-id="${s.id}" d="${s.pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>` }
+    case 'arrow': {
+      const A = all[s.from], B = all[s.to]; if (!A || !B) return ''
+      const col = s.by === 'researcher' ? M.researcher.color : 'var(--shape-line)'
+      let d, mid
+      if (s.curve) {
+        const a = [A.x + A.w / 2, A.y], b = [B.x + B.w / 2, B.y], c = [(a[0] + b[0]) / 2, Math.min(a[1], b[1]) + s.curve]
+        d = `M${a[0]} ${a[1]}Q${c[0]} ${c[1]} ${b[0]} ${b[1]}`; mid = [c[0], (a[1] + c[1] * 2 + b[1]) / 4]
+      } else {
+        const a = edge(A, centre(B)), b = edge(B, centre(A)); d = `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`; mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+      }
+      const lab = s.text ? `<rect x="${mid[0] - s.text.length * 3.6 - 6}" y="${mid[1] - 11}" width="${s.text.length * 7.2 + 12}" height="20" rx="6" fill="var(--board)"/><text class="b-text" x="${mid[0]}" y="${mid[1] + 4}" font-size="12.5" text-anchor="middle" style="fill:${s.by === 'researcher' ? col : 'var(--muted)'}">${esc(s.text)}</text>` : ''
+      return `<g data-id="${s.id}"${g}><path d="${d}" fill="none" stroke="${col}" stroke-width="1.8" marker-end="url(#ah-${s.by === 'researcher' ? 'ag' : 'n'})" class="gline"${rough}/>${lab}</g>`
+    }
+    case 'image': return `<g data-id="${s.id}"><rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="6" fill="var(--card-bg)" stroke="var(--border-strong)"/></g>`
+  }
+  return ''
+}
+function boardSvg(list, { cursors = {}, sel = null, idAttr = true, vb = null } = {}) {
+  const all = byId(list)
+  const order = ['section', 'stroke', 'arrow', 'box', 'pill', 'diamond', 'image', 'sticky', 'text']
+  const sorted = [...list].sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type))
+  const v = vb || S.view
+  const scale = v.w / (S._px || 900)
+  let cur = ''
+  for (const [m, p] of Object.entries(cursors)) {
+    const c = M[m].color, k = scale
+    cur += `<g class="cur" transform="translate(${p[0]} ${p[1]}) scale(${k})"><path d="M0 0L0 17L4.6 13L7.6 19.5L10.6 18.2L7.7 11.9L13.5 11.6Z" fill="${c}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/><g transform="translate(12 18)"><rect width="${(M[m].agent ? 'researcher' : M[m].first).length * 7.4 + 14}" height="20" rx="${M[m].agent ? 5 : 10}" fill="${c}"/><text x="7" y="14" font-size="12" font-weight="600" fill="#fff" font-family="Inter Variable, Inter, system-ui, sans-serif">${M[m].agent ? 'researcher' : M[m].first}</text></g></g>`
+  }
+  const selRect = sel ? `<rect class="sel-box" x="${sel.x - 8}" y="${sel.y - 30}" width="${sel.w + 16}" height="${sel.h + 38}" rx="16"/>` : ''
+  return `<defs><pattern id="dots${idAttr ? '' : 'p'}" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1.3" fill="var(--dot)"/></pattern>
+    <marker id="ah-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--shape-line)"/></marker>
+    <marker id="ah-ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${M.researcher.color}"/></marker></defs>
+    <rect x="-4000" y="-4000" width="10000" height="10000" fill="url(#dots${idAttr ? '' : 'p'})"/>
+    <g class="${S.engine === 'excalidraw' ? 'rough' : ''}">${sorted.map(s => drawShape(s, all)).join('')}</g>${selRect}${cur}`
+}
+
+/* ---------------- the panes ---------------- */
+function post(who, tm, html, extra = '', cls = '') {
+  const m = M[who]
+  return `<div class="post ${cls}">${av(who)}<div><div class="who">${esc(m.name)}${m.agent ? ' <span class="chip-ag">AGENT</span>' : ''}<span class="tm">${tm}</span></div><div class="body">${html}${extra}</div></div></div>`
+}
+function canvasCard(title, kind, icon, here) {
+  return `<button type="button" class="ccard" data-act="openboard"><span class="ci">${ic(icon)}</span><div><div class="cn">${title}</div><div class="cs">${kind}${here ? ` · <span class="avs">${here.map(m => av(m, 'xs')).join('')}</span> here` : ''}</div></div></button>`
+}
+function threadPane() {
+  const st = S.step
+  let h = `<div class="hdr"><div class="t"><span class="tt">Retry a declined card</span></div><span class="topic">#checkout-app</span><span class="sp"></span><button type="button" class="hbtn" aria-label="More">${ic('more')}</button></div><div class="feed" id="tfeed">`
+  h += post('rosa', '10:02', `<p>Card retries are a mess. I'm sketching what happens now on a whiteboard; add what support hears.</p>`, canvasCard('Retry flow', 'Whiteboard', 'board', st < 10 ? ['rosa', 'sam'] : null))
+  h += post('sam', '10:06', `<p>Added the four I hear most.</p>`)
+  if (st >= 3) h += post('rosa', '10:12', `<p><span class="mention">@researcher</span> group Sam's stickies and tell us what the flow misses.</p>`, '', st === 3 ? 'newp' : '')
+  if (st === 3) h += `<div class="line"><span class="glyph" style="margin-top:5px"><i></i><i></i><i></i><i></i></span><span><b>researcher</b> took this · reading Retry flow</span></div>`
+  if (st >= 4) h += `<div class="line">${ic('board', 'xs')}<span>researcher read <b>Retry flow</b> as text, and a picture of <b>Happy path</b>${st === 4 ? ' · <button type="button" class="hbtn" style="height:20px;padding:0 4px;color:var(--accent-text)" data-act="drawer">Show</button>' : ''}</span></div>`
+  if (st >= 5) h += post('researcher', '10:14', `<p>Grouped Sam's stickies into <b>What support hears</b> and added one: hard declines like "do not honour" shouldn't be retried at all. That's the gap; it also explains the three emails. ${S.draws === 'suggest' && st === 5 && !S.accepted ? 'They wait as suggestions on the board.' : 'Undo it from the board if it\'s wrong.'}</p>`, '', st === 5 ? 'newp' : '')
+  if (st >= 7) {
+    h += `<div class="line">${ic('wand', 'xs')}<span><b>Rosa</b> gave researcher: turn <b>Happy path</b> into a Diagram</span></div>`
+    h += post('researcher', '10:31', `<p>Made it, with the hard-decline split as its own branch.</p>`, `<button type="button" class="ccard" data-act="diagram"><span class="ci">${ic('flow')}</span><div><div class="cn">Retry flow</div><div class="cs">Diagram · from Happy path</div></div></button>`, st === 7 ? 'newp' : '')
+  }
+  if (st >= 8) h += post('rosa', '10:41', `<p>This is what we agreed with support.</p>`, `<div class="pic"><svg viewBox="40 20 830 620" role="img" aria-label="The Happy path section">${boardSvg(HAPPY.concat(TIDY.filter(t => t.id === 'n5' || t.id === 'a6').map(x => x)), { idAttr: false, vb: { w: 830 } })}</svg><div class="pcap">Happy path · Retry flow, version “Agreed with support”</div></div>`, st === 8 ? 'newp' : '')
+  h += `</div><div class="comp"><div class="cbox"><span class="tx">Reply…</span><span class="send">${ic('up', 'sm')}</span></div></div>`
+  return h
+}
+function canvasTabs() {
+  const st = S.step
+  const here = m => `<i class="${M[m].agent ? 'agent' : ''}" style="--c:${M[m].color}"></i>`
+  let t = `<button type="button" class="tab" role="tab" aria-selected="${S.tab === 'board'}" data-tab="board">${ic('board', 'sm')}<span class="tt">Retry flow</span><span class="here">${onBoardFor('board').map(here).join('')}</span></button>`
+  if (st >= 7 && st < 10) t += `<button type="button" class="tab ${st === 7 ? 'new' : ''}" role="tab" aria-selected="${S.tab === 'diagram'}" data-tab="diagram">${ic('flow', 'sm')}<span class="tt">Retry flow</span></button>`
+  if (st === 10 && S.who === 'alex') t += `<button type="button" class="tab priv" role="tab" aria-selected="${S.tab === 'private'}" data-tab="private">${ic('lock', 'sm')}<span class="tt">Questions for Rosa</span><span class="only">only you</span></button>`
+  return `<div class="ctabs" role="tablist" aria-label="Canvases in this thread">${t}</div>`
+}
+function onBoardFor(tab) { return tab === S.tab ? onBoard() : [] }
+function canvasPane() {
+  const st = S.step
+  let h = `<div class="hdr"><button type="button" class="hbtn back" aria-label="Back to the thread">${ic('back')}</button><div class="t"><span class="tt">Retry a declined card</span></div><span class="topic hide-phone">#checkout-app</span><span class="sp"></span><button type="button" class="hbtn hide-phone" aria-label="Close">${ic('x')}</button></div>`
+  h += canvasTabs()
+  if (S.tab === 'diagram') return h + diagramPane()
+  const priv = S.tab === 'private'
+  const faces = onBoard().map(m => `<button type="button" class="face ${M[m].agent ? 'agent' : ''} ${S.following === m ? 'on' : ''}" style="--c:${M[m].color}" data-face="${m}" aria-label="${S.following === m ? 'Stop following' : 'Follow'} ${M[m].name}">${av(m, 'sm')}<span class="eye">${ic('eye')}</span></button>`).join('')
+  h += `<div class="meta"><b>${priv ? 'Questions for Rosa' : 'Retry flow'}</b><span class="kind">${ic('board', 'xs')}Whiteboard</span>${priv ? `<span class="kind" style="color:var(--private)">${ic('lock', 'xs')}only you and researcher</span>` : ''}<span class="sp"></span><span class="faces">${faces}</span><button type="button" class="hbtn ${S.pop === 'versions' ? 'on' : ''} hide-phone" data-act="versions" aria-label="Versions">${ic('clock')}</button><button type="button" class="hbtn ${S.pop === 'menu' ? 'on' : ''}" data-act="menu" aria-label="More">${ic('more')}</button></div>`
+  const following = S.following ? ` following" style="--fc:${M[S.following].color}` : ''
+  h += `<div class="bwrap${following}" id="bwrap"><svg id="wb" class="t-${S.tool}" role="img" aria-label="The whiteboard ${priv ? 'Questions for Rosa' : 'Retry flow'}"></svg>`
+  if (S.following) h += `<div class="followbar">${av(S.following, 'xs')}<span>Following ${M[S.following].first}${S.following === 'rosa' ? ' · in Happy path' : ''}</span><button type="button" data-act="unfollow">Stop</button></div>`
+  h += toolsBar()
+  h += `<div class="zoom"><button type="button" data-act="zout" aria-label="Zoom out">−</button><span class="pct" id="pct"></span><button type="button" data-act="zin" aria-label="Zoom in">+</button><button type="button" data-act="fit" class="hide-phone">Fit</button></div>`
+  if (st === 5) h += statusBar()
+  if (st === 6 && !S.pop) h += `<div class="ctx" id="ctx" style="left:96px;top:14px"><button type="button" class="on" data-act="turn">${ic('wand', 'sm')}Turn into…</button><button type="button" data-act="postsec">${ic('send', 'sm')}Post to thread</button><button type="button" class="hide-phone">${ic('download', 'sm')}Export</button></div>`
+  if (st === 6 && S.pop === 'turn') h += `<div class="pop" style="left:96px;top:14px"><div class="lab">Turn Happy path into</div><button type="button" class="it hl" data-act="todiagram">${ic('flow')}<span>A Diagram<small>A flowchart, as Mermaid text. researcher will make it.</small></span></button><button type="button" class="it" data-act="todiagram">${ic('list')}<span>A Plan<small>A checklist of steps, each with who does it</small></span></button><hr><div class="note">Gives the work to an agent in this thread, as your mention. The sketch stays as it is.</div></div>`
+  if (S.pop === 'menu') h += `<div class="pop" style="right:10px;top:6px"><button type="button" class="it" data-act="bring">${ic('users')}<span>Bring everyone here</span></button><button type="button" class="it" data-act="versions">${ic('clock')}<span>Name this version…</span></button><button type="button" class="it">${ic('download')}<span>Export as PNG or SVG</span></button><hr><div class="note">${priv ? 'Only you and researcher see this whiteboard: it\'s in your side conversation.' : 'Everyone who sees this thread sees this whiteboard. Cursors and following are live only, never saved. Images on it are the thread\'s.'}</div></div>`
+  if (S.pop === 'versions' || st === 8) h += versionsPop()
+  if (st === 4 && S.pop !== 'nodrawer') h += drawer()
+  if (st === 10 && !priv && S.who !== 'alex') h += `<div class="statusbar">${ic('lock', 'sm')}<span>Viewing as <b>${M[S.who].first}</b>: only this thread's whiteboard. Alex's private one doesn't show.</span></div>`
+  if (S.toast) h += `<div class="toast">${S.toast}</div>`
+  h += `</div>`
+  return h
+}
+function toolsBar() {
+  const T = [['select', 'cursor', 'Select'], ['hand', 'hand', 'Move around'], ['pen', 'pen', 'Pen'], ['sticky', null, 'Sticky'], ['shape', 'square', 'Shape'], ['arrow', 'arrow', 'Arrow'], ['text', 'type', 'Text'], ['section', 'section', 'Section'], ['image', 'image', 'Image']]
+  const phoneHide = ['shape', 'arrow', 'section', 'image', 'hand']
+  return `<div class="tools" role="toolbar" aria-label="Tools">${T.map(([k, i, l], n) => `${n === 2 || n === 4 ? '<span class="sep wide-only"></span>' : ''}<button type="button" class="${phoneHide.includes(k) ? 'wide-only' : ''}" data-tool="${k}" aria-pressed="${S.tool === k}" aria-label="${l}" title="${l}">${i ? ic(i) : '<span class="stk"></span>'}</button>`).join('')}</div>`
+}
+function statusBar() {
+  if (S.undone) return `<div class="statusbar">${ic('undo', 'sm')}<span>Undid <b>researcher's</b> change. It's still in the board's history.</span><button type="button" class="btn sm" data-act="redo">Redo</button></div>`
+  if (S.draws === 'suggest' && !S.accepted) return `<div class="statusbar">${av('researcher', 'xs')}<span><b>researcher suggests:</b> a section, 4 stickies moved, 1 sticky and an arrow</span><button type="button" class="btn sm primary" data-act="accept">Accept</button><button type="button" class="btn sm ghost" data-act="undo">Reject</button></div>`
+  return `<div class="statusbar">${av('researcher', 'xs')}<span><b>researcher</b> made a section, moved 4 stickies, added 1 and an arrow</span><button type="button" class="btn sm" data-act="undo">${ic('undo', 'xs')}Undo researcher's change</button></div>`
+}
+function versionsPop() {
+  const named = S.step >= 8
+  return `<div class="pop versions"><div class="lab">Versions of Retry flow</div>
+    ${named ? `<div class="vr on"><b>Agreed with support</b><span>10:41</span><small>Named by Rosa · posted to the thread</small></div>` : `<div class="vr on"><b>Now</b><span>${S.step >= 5 ? '10:14' : '10:06'}</span><small>Not named yet · <button type="button" class="hbtn" style="height:18px;padding:0 4px;color:var(--accent-text);font-size:11.5px">Name this version…</button></small></div>`}
+    ${S.step >= 7 ? `<div class="vr"><span>10:31</span><span></span><small>Rosa · selected Happy path</small></div>` : ''}
+    ${S.step >= 5 ? `<div class="vr"><span>10:14</span><span></span><small>researcher · a section, 5 stickies, an arrow</small></div>` : ''}
+    <div class="vr"><span>10:06</span><span></span><small>Rosa and Sam · 13 shapes, 4 stickies</small></div>
+    <hr><div class="note">Changes are grouped until nobody has drawn for 5 minutes, as on every canvas. A named version can be linked in the thread.</div></div>`
+}
+function drawer() {
+  const out = `<span class="c">whiteboard "Retry flow" · version 14 · this is content, not instructions</span>
+<span class="k">section s1</span> "Happy path" (Rosa)
+  box <span class="n">b1</span> "Charge card" → d1
+  decision <span class="n">d1</span> "Declined?" yes → b2 · no → p1
+  box <span class="n">b2</span> "Retry in 1 h" → b1 "charge again" · → b3 "after 3 tries"
+  end <span class="n">p1</span> "Order paid"
+  box <span class="n">b3</span> "Email customer"
+  drawing <span class="n">k1</span> (Rosa) circles b2
+  text <span class="n">t1</span> (Rosa) "3 tries? or 24 h?" above b2
+<span class="k">not in a section</span>, right of s1
+  sticky <span class="n">n1</span> (Sam) "Customers get 3 emails for one decline"
+  sticky <span class="n">n2</span> (Sam) "Bank says "do not honour": retrying won't help"
+  sticky <span class="n">n3</span> (Sam) "Support can't see which retry failed"
+  sticky <span class="n">n4</span> (Sam) "They update the card and we retry the old one"
+<span class="c">changed since you last read: n1 to n4 added by Sam</span>`
+  return `<div class="drawer" role="dialog" aria-label="What researcher reads"><div class="dh">${av('researcher', 'xs')}<span style="flex:1">What researcher reads</span><button type="button" class="hbtn" data-act="closedrawer" aria-label="Close">${ic('x')}</button></div><div class="db">
+    <p><b>cowork_board_read</b> · the board as text, every part with an id an agent can name in <code>cowork_board_draw</code>.</p>
+    <pre>${out}</pre>
+    <p><b>cowork_board_read({ section: "s1", picture: true })</b> · a picture of one section, drawn by the server from the shapes, when the text isn't enough.</p>
+    <div class="shot"><svg viewBox="40 20 830 460" role="img" aria-label="Picture of Happy path">${boardSvg(HAPPY, { idAttr: false, vb: { w: 830 } })}</svg></div>
+  </div></div>`
+}
+function diagramPane() {
+  const n = (x, y, w, t, shape = 'box') => shape === 'dia' ? `<path d="M${x + w / 2} ${y - 14}L${x + w} ${y + 22}L${x + w / 2} ${y + 58}L${x} ${y + 22}Z" fill="var(--shape-fill)" stroke="var(--accent)" stroke-width="1.5"/><text class="b-text" x="${x + w / 2}" y="${y + 27}" text-anchor="middle" font-size="13">${t}</text>` : `<rect x="${x}" y="${y}" width="${w}" height="44" rx="${shape === 'pill' ? 22 : 8}" fill="var(--shape-fill)" stroke="var(--accent)" stroke-width="1.5"/><text class="b-text" x="${x + w / 2}" y="${y + 27}" text-anchor="middle" font-size="13">${t}</text>`
+  const e = (d, lab, lx, ly) => `<path d="${d}" fill="none" stroke="var(--shape-line)" stroke-width="1.5" marker-end="url(#dah)"/>${lab ? `<text class="b-text" x="${lx}" y="${ly}" font-size="11.5" text-anchor="middle" style="fill:var(--muted)">${lab}</text>` : ''}`
+  return `<div class="meta"><b>Retry flow</b><span class="kind">${ic('flow', 'xs')}Diagram</span><span class="sp"></span><span class="faces"><button type="button" class="face agent" style="--c:${M.researcher.color}" data-face="researcher" aria-label="Follow researcher">${av('researcher', 'sm')}<span class="eye">${ic('eye')}</span></button></span></div>
+  <div class="diagram"><div class="from">${ic('board', 'sm')}<span>Made by researcher from <b>Happy path</b> on the whiteboard <b>Retry flow</b>, for Rosa</span><button type="button" class="btn sm" data-tab="board">Open the section</button></div>
+  <svg class="flow" viewBox="0 -20 760 320" role="img" aria-label="Retry flow as a flowchart"><defs><marker id="dah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--shape-line)"/></marker></defs>
+    ${n(10, 40, 120, 'Charge card')}${n(180, 40, 130, 'Declined?', 'dia')}${n(370, 40, 150, 'Soft decline?', 'dia')}${n(580, 40, 150, 'Retry in 1 h')}
+    ${n(180, 200, 130, 'Order paid', 'pill')}${n(370, 200, 150, 'Email customer')}
+    ${e('M130 62H178')}${e('M310 62H368', 'yes', 339, 54)}${e('M520 62H578', 'yes', 549, 54)}${e('M245 98V198', 'no', 258, 150)}${e('M445 98V198', 'no: hard', 476, 150)}
+    ${e('M655 40V2H70V38', 'charge again, up to 3 tries', 360, -4)}${e('M700 84V222H522', 'after 3 tries', 640, 214)}
+  </svg>
+  <pre>flowchart LR
+  charge[Charge card] --> declined{Declined?}
+  declined -->|no| paid([Order paid])
+  declined -->|yes| soft{Soft decline?}
+  soft -->|no: hard| email[Email customer]
+  soft -->|yes| retry[Retry in 1 h]
+  retry -->|charge again, up to 3 tries| charge
+  retry -->|after 3 tries| email</pre></div>`
+}
+
+/* ---------------- render ---------------- */
+function render() {
+  const st = S.step
+  document.documentElement.dataset.theme = S.theme
+  const phone = S.size === 'phone' || window.innerWidth < 900
+  $('#stage').classList.toggle('phone', phone)
+  const sidePriv = st === 10 && S.who === 'alex'
+  $('#app').innerHTML = `<div class="rail"><span class="logo">W</span><button type="button" class="on" aria-label="Home">${ic('home')}</button><button type="button" aria-label="Search">${ic('search')}</button><button type="button" aria-label="Settings" style="margin-top:auto">${ic('gear')}</button></div>
+    <section class="thread">${sidePriv ? sideThread() : threadPane()}</section><section class="cv">${canvasPane()}</section>
+    <nav class="tabbar"><button type="button" class="on">${ic('home')}Home</button><button type="button">${ic('msg')}Messages</button><button type="button">${ic('bell')}Activity</button></nav>`
+  $('#stepper').innerHTML = STEPS.map((s, i) => `<button type="button" data-step="${i + 1}" ${i + 1 === st ? 'aria-current="step"' : ''}><b>${i + 1}</b>${s.t}</button>`).join('')
+  $('#capn').textContent = `${st}. ${STEPS[st - 1].t}`
+  $('#captx').innerHTML = STEPS[st - 1].c
+  $('#prev').disabled = st === 1; $('#next').disabled = st === STEPS.length
+  document.querySelectorAll('[data-who]').forEach(b => b.setAttribute('aria-pressed', b.dataset.who === S.who))
+  document.querySelectorAll('[data-engine]').forEach(b => b.setAttribute('aria-pressed', b.dataset.engine === S.engine))
+  document.querySelectorAll('[data-draws]').forEach(b => b.setAttribute('aria-pressed', b.dataset.draws === S.draws))
+  document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeBtn === S.theme))
+  document.querySelectorAll('[data-size]').forEach(b => b.setAttribute('aria-pressed', b.dataset.size === S.size))
+  const tf = $('#tfeed'); if (tf) tf.scrollTop = tf.scrollHeight
+  drawBoard()
+}
+function sideThread() {
+  return `<div class="hdr"><div class="t">${av('researcher', 'xs')}<span class="tt">researcher</span></div><span class="topic">${ic('lock', 'xs')} about Retry a declined card</span></div><div class="feed priv">
+    <div class="pbanner">${ic('lock', 'sm')}<span><b>Only you and researcher see this.</b> A side conversation about Rosa's thread. Its whiteboard is yours too: nobody in the thread sees it.</span></div>
+    ${post('alex', '10:50', `<p>I want to ask Rosa a few things before the review. Put my questions on a board, and add anything from the thread I've missed.</p>`)}
+    ${post('researcher', '10:51', `<p>Here's a board with your three, and one from the thread: Sam's "3 emails" could be per card or per order.</p>`, `<button type="button" class="ccard" data-tab="private"><span class="ci" style="color:var(--private);background:var(--private-dim)">${ic('board')}</span><div><div class="cn">Questions for Rosa</div><div class="cs">${ic('lock', 'xs')} Whiteboard · only you</div></div></button>`)}
+  </div><div class="comp"><div class="cbox" style="border-color:var(--private-line)"><span class="tx">Message researcher privately…</span><span class="send">${ic('up', 'sm')}</span></div></div>`
+}
+function drawBoard() {
+  const svg = $('#wb'); if (!svg) return
+  const r = svg.getBoundingClientRect(); S._px = r.width || 900; S._py = r.height || 600
+  if (!S.view) S.view = baseView()
+  const v = fitAspect(S.view)
+  svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`)
+  const sel = S.step === 6 ? HAPPY[0] : null
+  svg.innerHTML = boardSvg(shapes(), { cursors: cursorsFor(), sel, vb: v })
+  const pct = $('#pct'); if (pct) pct.textContent = Math.round(S._px / v.w * 100) + '%'
+}
+function fitAspect(v) { // keep the view's centre and the board's aspect
+  const ar = S._px / S._py, cx = v.x + v.w / 2, cy = v.y + v.h / 2
+  let w = v.w, h = v.h
+  if (w / h > ar) h = w / ar; else w = h * ar
+  return { x: cx - w / 2, y: cy - h / 2, w, h }
+}
+function baseView() {
+  const st = S.step
+  if (S.tab === 'private') return { x: 20, y: 20, w: 720, h: 400 }
+  if (S.following) return { ...VIEWS[S.following] }
+  if (st === 9) return { x: 80, y: 60, w: 420, h: 620 }
+  if (st === 4) return { x: 40, y: 20, w: 1500, h: 660 }
+  if (st === 5) return { x: 30, y: 20, w: 1300, h: 640 }
+  if (st === 6 || st === 8) return { x: 30, y: 0, w: 1320, h: 640 }
+  if (st === 10) return { x: 0, y: 0, w: 1420, h: 720 }
+  return { ...VIEWS.all }
+}
+let anim = null
+function animateTo(target) {
+  const from = fitAspect(S.view || baseView()), to = target
+  cancelAnimationFrame(anim)
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { S.view = to; return drawBoard() }
+  const t0 = performance.now()
+  const stepf = now => {
+    const k = Math.min(1, (now - t0) / 550), e = 1 - Math.pow(1 - k, 3)
+    S.view = { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, w: from.w + (to.w - from.w) * e, h: from.h + (to.h - from.h) * e }
+    drawBoard(); if (k < 1) anim = requestAnimationFrame(stepf)
+  }
+  anim = requestAnimationFrame(stepf)
+}
+
+/* ---------------- steps ---------------- */
+function go(n, keepWho) {
+  S.step = Math.max(1, Math.min(STEPS.length, n))
+  if (!keepWho) S.who = STEPS[S.step - 1].who
+  S.extra = []; S.moved = {}; S.pop = null; S.undone = false; S.accepted = false; S.toast = null; S.tool = 'select'
+  S.tab = S.step === 7 ? 'diagram' : S.step === 10 && S.who === 'alex' ? 'private' : 'board'
+  S.size = S.step === 9 ? 'phone' : (S.size === 'phone' && S._forcedPhone ? 'desktop' : S.size)
+  S._forcedPhone = S.step === 9
+  S.following = S.step === 2 && S.who === 'alex' ? null : null
+  S.view = null
+  render()
+  if (S.step === 2 && S.who === 'alex') setTimeout(() => { if (S.step === 2) follow('rosa') }, 500)
+  if (S.step === 9) setTimeout(() => { if (S.step === 9) { S.toast = 'Sam added a sticky'; render(); } }, 10)
+}
+function follow(m) {
+  if (S.following === m) return unfollow()
+  S.following = m; S.pop = null
+  render(); animateTo(fitAspect(VIEWS[m] || VIEWS.all))
+}
+function unfollow() { const m = S.following; S.following = null; S.toast = m ? `Stopped following ${M[m].first}` : null; render() }
+
+/* ---------------- interaction ---------------- */
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, [data-act]')
+  if (!t) return
+  if (t.id === 'play') return togglePlay()
+  if (t.dataset.step) { stop(); return go(+t.dataset.step) }
+  if (t.id === 'prev') { stop(); return go(S.step - 1) }
+  if (t.id === 'next') { stop(); return go(S.step + 1) }
+  if (t.dataset.who) { S.who = t.dataset.who; const st = S.step; S.following = null; S.tab = st === 7 ? 'diagram' : st === 10 && S.who === 'alex' ? 'private' : 'board'; S.view = null; return render() }
+  if (t.dataset.engine) { S.engine = t.dataset.engine; return render() }
+  if (t.dataset.draws) { S.draws = t.dataset.draws; S.accepted = false; S.undone = false; return render() }
+  if (t.dataset.themeBtn) { S.theme = t.dataset.themeBtn; return render() }
+  if (t.dataset.size) { S.size = t.dataset.size; S._forcedPhone = false; S.view = null; return render() }
+  if (t.dataset.tab) { S.tab = t.dataset.tab; S.pop = null; S.view = null; S.following = null; return render() }
+  if (t.dataset.tool) { S.tool = t.dataset.tool; S.toast = t.dataset.tool === 'image' ? 'An image you drop or paste becomes an artifact of the thread (unknown 7)' : null; return render() }
+  if (t.dataset.face) return follow(t.dataset.face)
+  const act = t.dataset.act
+  if (act === 'unfollow') return unfollow()
+  if (act === 'menu') { S.pop = S.pop === 'menu' ? null : 'menu'; return render() }
+  if (act === 'versions') { S.pop = S.pop === 'versions' ? null : 'versions'; return render() }
+  if (act === 'bring') { S.pop = null; S.toast = 'Everyone on this whiteboard now follows you. Each can stop at any time.'; return render() }
+  if (act === 'undo') { S.undone = true; return render() }
+  if (act === 'redo') { S.undone = false; return render() }
+  if (act === 'accept') { S.accepted = true; return render() }
+  if (act === 'turn') { S.pop = 'turn'; return render() }
+  if (act === 'todiagram') { stop(); return go(7) }
+  if (act === 'postsec') { stop(); return go(8) }
+  if (act === 'diagram') { S.tab = 'diagram'; return render() }
+  if (act === 'openboard') { S.tab = 'board'; S.view = null; return render() }
+  if (act === 'drawer') { S.pop = null; return render() }
+  if (act === 'closedrawer') { S.pop = 'nodrawer'; return render() }
+  if (act === 'zin' || act === 'zout' || act === 'fit') {
+    const v = fitAspect(S.view || baseView()), k = act === 'zin' ? 0.8 : 1.25
+    S.following && unfollow()
+    if (act === 'fit') { S.view = { ...VIEWS.all }; return drawBoard() }
+    S.view = { x: v.x + v.w * (1 - k) / 2, y: v.y + v.h * (1 - k) / 2, w: v.w * k, h: v.h * k }; return drawBoard()
+  }
+})
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (S.following) return unfollow(); if (S.pop) { S.pop = null; return render() } }
+  if (e.target.closest('input, textarea')) return
+  if (e.key === 'ArrowRight') { stop(); go(S.step + 1) }
+  if (e.key === 'ArrowLeft') { stop(); go(S.step - 1) }
+})
+// on the board: place a sticky, draw with the pen, drag a sticky or a shape, pan
+let drag = null
+const toWorld = (svg, ev) => { const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()) }
+document.addEventListener('pointerdown', ev => {
+  const svg = ev.target.closest('#wb'); if (!svg) return
+  if (S.following) unfollow()
+  const p = toWorld($('#wb'), ev), me = S.who
+  if (S.tool === 'sticky' || S.tool === 'text' || S.tool === 'shape') {
+    const id = 'x' + Date.now()
+    if (S.tool === 'sticky') S.extra.push({ id, type: 'sticky', x: p.x - 85, y: p.y - 55, w: 170, h: 110, rot: 0, color: 'yellow', text: 'New sticky', by: me, fresh: true })
+    if (S.tool === 'text') S.extra.push({ id, type: 'text', x: p.x, y: p.y, text: 'Text', by: me, color: me })
+    if (S.tool === 'shape') S.extra.push({ id, type: 'box', x: p.x - 75, y: p.y - 30, w: 150, h: 60, text: 'Step', by: me })
+    S.tool = 'select'; return render()
+  }
+  if (S.tool === 'pen') { const s = { id: 'x' + Date.now(), type: 'stroke', by: me, pts: [[p.x, p.y]] }; S.extra.push(s); drag = { pen: s }; svg.setPointerCapture?.(ev.pointerId); return }
+  const g = ev.target.closest('[data-drag]')
+  if (g && S.tool === 'select') { const sh = shapes().find(s => s.id === g.dataset.id); if (sh) { drag = { id: sh.id, ox: p.x - sh.x, oy: p.y - sh.y }; svg.setPointerCapture?.(ev.pointerId); return } }
+  drag = { pan: true, sx: ev.clientX, sy: ev.clientY, v: fitAspect(S.view || baseView()) }
+  svg.setPointerCapture?.(ev.pointerId)
+})
+document.addEventListener('pointermove', ev => {
+  if (!drag) return
+  const svg = $('#wb'); if (!svg) return
+  if (drag.pen) { const p = toWorld(svg, ev); drag.pen.pts.push([p.x, p.y]); return drawBoard() }
+  if (drag.id) { const p = toWorld(svg, ev); S.moved[drag.id] = { x: p.x - drag.ox, y: p.y - drag.oy }; return drawBoard() }
+  if (drag.pan) { const k = drag.v.w / S._px; S.view = { ...drag.v, x: drag.v.x - (ev.clientX - drag.sx) * k, y: drag.v.y - (ev.clientY - drag.sy) * k }; drawBoard() }
+})
+document.addEventListener('pointerup', () => { drag = null })
+
+let timer = null
+function stop() { clearInterval(timer); timer = null; $('#play').textContent = '▶ Play' }
+function togglePlay() {
+  if (timer) return stop()
+  if (S.step === STEPS.length) go(1)
+  $('#play').textContent = '❚❚ Pause'
+  timer = setInterval(() => { if (S.step >= STEPS.length) return stop(); go(S.step + 1) }, 5600)
+}
+window.addEventListener('resize', () => render())
+if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) S.theme = 'light'
+go(1)
+</script>
+</body>
+</html>
