@@ -83,7 +83,7 @@ model {
           description 'the Document kind: rich text (ProseMirror, the prosemirror-markdown schema with prosemirror-tables’ tables) and code (CodeMirror 6), each bound to the shared Yjs document (y-prosemirror, y-codemirror.next), others’ carets and selections in their colours from presence, "Show who wrote what", named versions read-only, a suggesting mode (a draft of one’s own, sent as one suggestion), suggestions underlined in place across paragraphs, and "Open a document" (documents.ts, canvas/document-kind.ts, components/canvas/document/*)'
         }
         whiteboardEditor = part 'Whiteboard editor' {
-          description 'the Whiteboard kind, our own engine on the shared Yjs document: tools (select, hand, pen with perfect-freehand, sticky, shape, arrow, text, section), pan and zoom, select, move, resize, delete, edit text, undo and redo of your own edits; arrows follow their ends, sections hold what is in them; everyone’s cursor in their colour with their name, and follow inside the board (your view pans and zooms with theirs, through presence); on a phone, look, follow, stickies, text and pen; "Open a whiteboard" in the Open a document dialog (whiteboard/*, canvas/whiteboard-kind.ts, components/canvas/whiteboard/WhiteboardView.vue)'
+          description 'the Whiteboard kind, our own engine on the shared Yjs document: tools (select, hand, pen with perfect-freehand, sticky, shape, arrow, text, section), pan and zoom, select, move, resize, delete, edit text, undo and redo of your own edits; an agent’s latest step in a bar under the board with Undo (and Redo) for anyone who sees the thread; what is selected is what the ask box quotes; the parts an agent’s open questions are about (a line of its post in the thread with a ? that cites them) ringed in its colour with a question mark until a person replies, and a cite’s chip in the thread ([b2], PostItem) brings the board to its part; arrows follow their ends, sections hold what is in them; everyone’s cursor in their colour with their name, and follow inside the board (your view pans and zooms with theirs, through presence); on a phone, look, follow, stickies, text and pen; "Open a whiteboard" in the Open a document dialog (whiteboard/*, canvas/whiteboard-kind.ts, components/canvas/whiteboard/WhiteboardView.vue)'
         }
         nativeViews = part 'Native views' {
           description 'built-in kinds drawn in CoWork’s look: the artifact viewers for a page, document, image, table, data, PDF, a Word file (read only, drawn as a document in the browser: decision 7), else the download (components/canvas/viewers/*, components/artifacts/ArtifactView.vue)'
@@ -173,6 +173,12 @@ model {
       }
       docEditTool = part 'cowork_doc_edit, cowork_doc_suggest' {
         description '{ canvasId, find, replace, before?, after? }: the text named by a quote with what’s around it, never an offset; a suggestion unless a person let this agent write directly in that document (cowork_doc_edit suggests then); in its turn, in its own thread. The agent shows in the document while it writes, its caret where it wrote'
+      }
+      boardReadTool = part 'cowork_board_read' {
+        description '{ canvasId, section? }: the Board outline: the board as board lines marked as canvas content, what changed since this agent last read and by whom, and who is on the board now; only a board in a thread the agent may read (Canvas/WhiteboardTools.cs). A picture of one section (picture) is still to come'
+      }
+      boardDrawTool = part 'cowork_board_draw' {
+        description '{ canvasId, steps }: sends Draw, in its turn, in its own thread; says what changed, or each line it refused and why'
       }
       findResources = part 'cowork_find_resources' {
         description "what the company's connections reach, and whether this task may use each, is waiting, or would ask (Connections/AccessTools.cs)"

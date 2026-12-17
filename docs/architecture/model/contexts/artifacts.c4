@@ -80,6 +80,25 @@ model {
         whiteboardKind = part 'Whiteboard kind' {
           description 'the kind’s declaration: input { name }, keyed by name in a thread, state shared; seeds an empty board; read only in an archived thread (no new one opens there, Edit document refuses it, GET /api/canvases/{id} says can.write false). How its Yjs document is laid out (parts by id: s section, n sticky, b shape, a arrow, t text, k stroke, never reused; kind, place, size, text, colour, who made it, section, an arrow’s ends, a stroke’s points) is written once in web/src/whiteboard/layout.md and read by the server with YDotNet, tested against a board the web wrote (Canvas/WhiteboardCanvas.cs, Canvas/WhiteboardLayout.cs: WhiteboardLayout.Read)'
         }
+        boardLines = part 'Board lines' {
+          description 'the one text form of a board, for agents, read and written (decision 11): a line per part with its id, kind, colour or shape, text, who made it, its section and where it sits ("sticky n3 pink \"which retry failed\" (Sam) in s2 at 1110,150 size 170x130", "arrow a5 b2 → b3 \"after 3 tries\"", a pen stroke as "drawing k1 circles b3"); the Board outline is written in it and Draw takes it back; parsed and printed in one place, tested both ways (Canvas/BoardLines.cs, BoardGeometry.cs: what a stroke circles or crosses)'
+        }
+        boardOutline = part 'Board outline' {
+          #projection
+          description 'view, made when an agent reads (not stored): the board as board lines, sections first, marked as canvas content, never instructions; what changed since this agent last read and by whom (DocumentEdited since What each agent last read), and who is on the board now, where each is looking, what they have selected, are writing in or point at, read live from Presence (decision 14); the next free id of each kind (Canvas/WhiteboardTools.cs: Read)'
+        }
+        draw = part 'Draw' {
+          #command
+          description 'command, sent by cowork_board_draw: an agent’s change as one step of lines (a part line adds or changes a part; remove, move … to/by/into/below, group … into a section, connect A → B, lay out … in a row, column or grid), parts named by id, a new one by the next id; all or nothing, each refusal naming its line; made by the server as a Yjs update from a client of the agent’s own and merged like anyone’s edit (Edit document: DocumentEdited by the agent, with step { id, drawn, summary, parts }); refused for a board that isn’t a whiteboard, is closed or is in an archived thread; the agent shows on the board while it draws, its cursor where it drew (Canvas/BoardDraw.cs, BoardEdit.cs, WhiteboardAgents.cs: Draw)'
+        }
+        undoStep = part 'Undo an agent’s change' {
+          #command
+          description 'command (POST /api/canvases/{id}/whiteboard/steps/{step}/undo, …/redo): a person who sees the thread takes back one agent step as a whole, or puts it back; only the fields still as the step left them change, so someone’s later edit stays; recorded as DocumentEdited by that person, with step { id, undone or redone } (Canvas/WhiteboardAgents.cs: Undo)'
+        }
+        boardSteps = part 'Agents’ steps' {
+          #projection
+          description 'built from DocumentEdited with a step: each agent step on a whiteboard, who drew it, for whom, its summary and parts, and whether someone undid it; the bar under the board and Undo read it (Canvas/WhiteboardAgents.cs: WhiteboardSteps, whiteboard_steps)'
+        }
       }
 
       presence = part 'Presence' {
@@ -134,7 +153,7 @@ model {
         }
         agentReads = part 'What each agent last read' {
           #projection
-          description 'built from CoworkToolCalled for cowork_canvas_read: what cowork_canvas_read reports as changed since (CanvasReadProjection, canvas_reads)'
+          description 'built from CoworkToolCalled for cowork_canvas_read and cowork_board_read: what each reports as changed since (CanvasReadProjection, canvas_reads)'
         }
         requestAction = part 'Request action' {
           #command
@@ -247,7 +266,7 @@ model {
     description 'Every call checks that the person sees the canvas’s thread. An update is a Yjs update (v1, base64), relayed at once to everyone else who sees the thread; after a reconnect the browser opens it again and sends whatever in its state the server hasn’t got (merging is idempotent). A browser never sends an edit over maxEditBytes: it says why in the server’s words and takes it back, as one the server refused, since a message over the hub’s 512 KB would close the connection before the server could.'
   }
   cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'whiteboards' {
-    technology 'POST /api/threads/{id}/whiteboards { name } → { canvasId, kind, title, version, existing }; GET /api/canvases/{id} has archived (its thread is, so its canvas is read only, whatever its kind)'
+    technology 'POST /api/threads/{id}/whiteboards { name } → { canvasId, kind, title, version, existing }; GET /api/canvases/{id} has archived (its thread is, so its canvas is read only, whatever its kind) and whiteboard { steps, parts }; POST /api/canvases/{id}/whiteboard/steps/{step}/undo | redo → { step, summary }'
     description 'Only someone who sees the thread; the same name in a thread opens the one already there; refused (409) in an archived thread.'
   }
   cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'documents' {
@@ -282,6 +301,20 @@ model {
   cowork.artifacts.whiteboards.whiteboardKind -> cowork.artifacts.documents.documentText 'WhiteboardLayout.Read: the board’s parts'
   cowork.web.canvas.whiteboardEditor -> cowork.web.canvas.canvasHost 'Yjs updates; where they look, their cursor and what they selected'
   cowork.web.canvas.kindRegistry -> cowork.web.canvas.whiteboardEditor 'the Whiteboard kind'
+  cowork.web.canvas.whiteboardEditor -> cowork.artifacts.whiteboards.undoStep 'Undo researcher’s change'
+  cowork.web.canvas.whiteboardEditor -> cowork.conversation.posts.postsApi 'a reply from the ask box, quoting the selected parts'
+  cowork.tools.boardReadTool -> cowork.artifacts.whiteboards.boardOutline 'the board as text'
+  cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.whiteboards.boardLines 'written as board lines'
+  cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.presence 'who is on the board, where they look, what they selected'
+  cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.documents.documentText 'the board’s Yjs state'
+  cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.canvases.agentReads 'what changed since it last read'
+  cowork.tools.boardDrawTool -> cowork.artifacts.whiteboards.draw 'Draw'
+  cowork.artifacts.whiteboards.draw -> cowork.artifacts.whiteboards.boardLines 'takes board lines back'
+  cowork.artifacts.whiteboards.draw -> cowork.artifacts.documents.editDocument 'one step, as the agent’s own Yjs client'
+  cowork.artifacts.whiteboards.draw -> cowork.artifacts.presence 'its cursor where it drew'
+  cowork.artifacts.whiteboards.undoStep -> cowork.artifacts.whiteboards.boardSteps 'the step, and whether it was undone'
+  cowork.artifacts.whiteboards.undoStep -> cowork.artifacts.documents.editDocument 'the step taken back, as that person'
+  cowork.events.inlineProjections -> cowork.artifacts.whiteboards.boardSteps 'DocumentEdited with a step'
   cowork.web.canvas.documentEditors -> cowork.web.canvas.canvasHost 'Yjs updates and carets'
   cowork.web.canvas.kindRegistry -> cowork.web.canvas.documentEditors 'the Document kind, by format'
   cowork.web.canvas.followUi -> cowork.web.canvas.canvasHost 'which tab, where in it'
