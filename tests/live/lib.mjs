@@ -168,7 +168,7 @@ export async function leaveSettings(page) {
 }
 
 /** Settings › Models for a check: the one provider as the screen before there were several set it (PUT /api/settings/models, kept as an
- *  alias), by default GitHub Copilot on this machine, which the dev machine is signed in to and the Add dialog doesn't offer. */
+ *  alias), by default your Copilot plan on this machine, which the dev machine is signed in to (copilot-on-this-machine.mjs adds it as a person does). */
 export async function setModels(page, body = { kind: 'github-copilot' }) {
   const status = await page.evaluate(async b => (await fetch('/api/settings/models', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })).status, body)
   if (status !== 200) throw new Error(`FAILED: setting the model provider answered ${status}`)
