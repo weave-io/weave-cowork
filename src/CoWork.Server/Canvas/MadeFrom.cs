@@ -26,11 +26,17 @@ public static class MadeFrom
     /// every part is in.</summary>
     public static CanvasMadeFrom Resolve(SqliteConnection c, SharedDocuments docs, long threadId, JsonNode? from)
     {
-        if (from is not JsonObject o || (long?)o["canvasId"] is not { } boardId)
+        // models send ids as numbers or as text ("51"), and parts as a list or as one string ("s1 b2"): either is the same
+        if (from is not JsonObject o || IdOf(o["canvasId"]) is not { } boardId)
             throw new CanvasRefusedException(400, "from says which whiteboard it's made from: { \"canvasId\": 51, \"parts\": [\"s1\"] }.");
         if (Canvases.Find(c, boardId) is not { Kind: WhiteboardCanvas.Id } board || board.ThreadId != threadId)
             throw new CanvasRefusedException(400, $"There's no whiteboard {boardId} in this thread to make it from.");
-        var asked = (o["parts"] as JsonArray)?.Select(p => p is JsonValue v && v.TryGetValue<string>(out var s) ? s : null).OfType<string>().Distinct().ToList() ?? [];
+        var asked = (o["parts"] switch
+        {
+            JsonArray list => list.Select(p => p is JsonValue v && v.TryGetValue<string>(out var id) ? id.Trim() : null).OfType<string>(),
+            JsonValue one when one.TryGetValue<string>(out var text) => text.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries),
+            _ => [],
+        }).Distinct().ToList();
         if (asked.Count == 0 || asked.Count > Dispatcher.MaxQuotedParts || asked.Any(p => !BoardLines.IsId(p)))
             throw new CanvasRefusedException(400, $"from names the parts it's made from by their ids, at most {Dispatcher.MaxQuotedParts}, like [\"s1\"].");
         IReadOnlyList<WhiteboardPart> parts;
@@ -40,6 +46,10 @@ public static class MadeFrom
         if (on.Count == 0) throw new CanvasRefusedException(400, $"None of {string.Join(" ", asked)} is on \"{board.Title}\" now: read it again with cowork_board_read.");
         return new CanvasMadeFrom(boardId, on, SectionOf(parts, on));
     }
+
+    static long? IdOf(JsonNode? n) => n is JsonValue v
+        ? v.TryGetValue<long>(out var id) ? id : v.TryGetValue<string>(out var text) && long.TryParse(text.Trim(), out var parsed) ? parsed : null
+        : null;
 
     /// <summary>The section some parts are, or are in: the first section among them, else the one section all of them are in, else none.</summary>
     public static string? SectionOf(IReadOnlyList<WhiteboardPart> board, IReadOnlyList<string> ids)

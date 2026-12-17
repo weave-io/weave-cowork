@@ -184,6 +184,22 @@ public class TurnIntoTests
     }
 
     [Fact]
+    public async Task ACanvasOpenedFromTheBoard_NamedAsText_StillLinksBack()
+    {
+        await using var w = await RetryFlow.Drawn();
+        var (text, error) = await McpCall.Tool(w.App, w.T.Token, CanvasTools.OpenTool, new
+        {
+            kind = "diagram", input = new { name = "Retry flow" }, from = new { canvasId = w.Board.ToString(), parts = "s1" },
+        });
+        Assert.False(error, text);
+        var diagram = w.App.Events("CanvasOpened").Last().Data.GetProperty("canvasId").GetInt64();
+
+        var from = (await w.Canvas(w.Rosa, diagram)).GetProperty("from");
+
+        Assert.Equal((w.Board, "s1"), (from.GetProperty("canvasId").GetInt64(), from.GetProperty("section").GetString()));
+    }
+
+    [Fact]
     public async Task OpeningFromPartsNoLongerOnTheBoard_IsRefused()
     {
         await using var w = await RetryFlow.Drawn();
