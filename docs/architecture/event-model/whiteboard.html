@@ -63,7 +63,7 @@
 <header style="display:grid;gap:10px">
   <span class="eyebrow">Event model · agreed 17 December 2026 (every recommendation) · not built</span>
   <h1>Whiteboard: a board people and agents draw on together</h1>
-  <p class="lede">Rosa opens the whiteboard Retry flow in her thread and draws the happy path while Sam adds stickies; Alex follows Rosa; Rosa mentions researcher, which reads the board as text and a picture of one section, then tidies Sam’s stickies in one step Rosa could undo; Rosa turns the Happy path section into a Diagram; she names a version and posts the section to the thread. Time runs left to right. The planned change is <code>whiteboard</code> in <code>docs/architecture/model/proposals/whiteboard.c4</code> (flows <code>sketchTogether</code>, <code>agentTidiesBoard</code>, <code>sketchToDiagram</code>; parts in <code>whiteboardParts</code>); the idea is <code>ideas/whiteboard/</code> and the prototype <code>mockups/cowork/whiteboard.html</code>.</p>
+  <p class="lede">Rosa opens the whiteboard Retry flow in her thread and draws the happy path while Sam adds stickies; Alex follows Rosa; Rosa mentions researcher, which reads the board as text and a picture of one section, then tidies Sam’s stickies in one step Rosa could undo; Sam selects three parts and asks researcher what it can infer, and it answers in the thread citing them and asks two questions; Rosa turns the Happy path section into a Diagram; she names a version and posts the section to the thread. Time runs left to right. The planned change is <code>whiteboard</code> in <code>docs/architecture/model/proposals/whiteboard.c4</code> (flows <code>sketchTogether</code>, <code>agentTidiesBoard</code>, <code>askAboutSelection</code>, <code>sketchToDiagram</code>; parts in <code>whiteboardParts</code>); the idea is <code>ideas/whiteboard/</code> and the prototype <code>mockups/cowork/whiteboard.html</code>.</p>
 </header>
 
 <section>
@@ -88,6 +88,9 @@
     <li><b>Cursors and follow are presence</b>, never stored: where each person’s view is on the board and where their cursor is. Following someone pans and zooms your view with theirs until you move.</li>
     <li><b>An agent reads the board as text</b> (decision 4): <code>cowork_board_read</code> gives the <i>Board outline</i>, made from the Shared documents view when it reads, every part with an id and where it sits, marked as canvas content, with what changed since it last read (<i>What each agent last read</i>, from <code>CoworkToolCalled</code>, as for <code>cowork_canvas_read</code>). With <code>section</code> and <code>picture</code> it also gets a picture of that section, drawn by the server from the shapes.</li>
     <li><b>An agent draws directly</b> (decision 5): <code>cowork_board_draw</code> sends <b>Draw</b>, one step of changes named by id. The server makes it a Yjs update from the agent’s own client, as <code>DocumentAgents</code> does when an agent writes a document directly, and records it as <code>DocumentEdited</code> with the step’s id. <b>Undo an agent’s change</b> takes the whole step back, as an edit by the person who undid it.</li>
+    <li><b>One board, two ways to see it</b> (decision 11): people see the drawing; agents read and write the same board as <i>board lines</i>, a line per part with its id (<code>sticky n3 (Sam) "…" in s2</code>, <code>arrow b2 → b3</code>). The outline is written in them and Draw takes them back, so nothing is translated twice.</li>
+    <li><b>Ask about a selection</b> (decision 12) is an ordinary <b>Post message</b> from the canvas’s ask box, whose quote names the board, its version and the selected ids; the wrap says them (<code>parts="n1 n3 b2"</code>). <b>An agent points back</b> (decision 13) by citing parts in its answer (<code>[b2]</code>, plain text any harness can write), which the web turns into chips that take you to the part; the parts its open questions are about are ringed on the board. No new event.</li>
+    <li><b>What an agent sees of what’s happening</b> (decision 14): every read adds who’s on the board now, where each is looking and what they’ve selected, read live from Presence and never stored, and what changed since it last read, by whom. Nothing is pushed into its harness session (rule 3).</li>
     <li><b>Turn into a Diagram or a Plan</b> (decision 6) is <b>Give work</b>, a mention from whoever picked it, naming the board and the section. The agent opens the Diagram with <code>cowork_canvas_open</code> as any agent does, and the new canvas says where it came from.</li>
     <li><b>Versions and posting</b> (decision 8): <b>Name version</b> as for documents; <b>Show</b> puts a section’s picture (and any image put on the board, decision 7) in the thread as an artifact, so it has the thread’s rule.</li>
   </ul>
@@ -146,21 +149,27 @@
     ['c6', 'command', 7, row.mid, 'Undo an agent’s change', 'step 7, as a whole'],
     ['e6', 'event', 7, row.c1, 'DocumentEdited', 'canvas-51 · Rosa, step 7 taken back'],
 
-    ['u7', 'ui', 8, row.top, 'Rosa · Happy path selected', 'Turn into a Diagram'],
-    ['c7', 'command', 8, row.mid, 'Give work', 'researcher: section s1 of board 51, for Rosa'],
-    ['e7', 'event', 8, row.ag, 'TaskAccepted', 'task-212-researcher'],
-    ['x8', 'ext', 9, row.top, 'researcher · its harness', 'cowork_canvas_open: diagram Retry flow'],
-    ['c8', 'command', 9, row.mid, 'Open canvas', 'diagram, from board 51, s1'],
-    ['e8', 'event', 9, row.c1, 'CanvasOpened', 'canvas-52 · diagram'],
+    ['u7', 'ui', 10, row.top, 'Rosa · Happy path selected', 'Turn into a Diagram'],
+    ['c7', 'command', 10, row.mid, 'Give work', 'researcher: section s1 of board 51, for Rosa'],
+    ['e7', 'event', 10, row.ag, 'TaskAccepted', 'task-212-researcher'],
+    ['x8', 'ext', 11, row.top, 'researcher · its harness', 'cowork_canvas_open: diagram Retry flow'],
+    ['c8', 'command', 11, row.mid, 'Open canvas', 'diagram, from board 51, s1'],
+    ['e8', 'event', 11, row.c1, 'CanvasOpened', 'canvas-52 · diagram'],
 
-    ['u9', 'ui', 10, row.top, 'Rosa · Retry flow', 'Name this version; Post to thread'],
-    ['c9', 'command', 10, row.mid, 'Name version', 'Agreed with support'],
-    ['e9', 'event', 10, row.c1, 'Version named', 'canvas-51 · Rosa (name proposed)'],
-    ['c10', 'command', 11, row.mid, 'Show', 'Happy path as a picture'],
-    ['e10', 'event', 11, row.c1, 'ArtifactPublished', 'the picture, in thread 212'],
-    ['e10m', 'event', 11, row.cv, 'MessagePosted', 'thread-212 · Rosa, with the picture'],
-    ['v11', 'view', 12, row.mid, 'Thread 212', 'posts and canvases'],
-    ['u11', 'ui', 12, row.top, 'Sam · the thread', 'sees the picture; opens the version'],
+    ['u9', 'ui', 12, row.top, 'Rosa · Retry flow', 'Name this version; Post to thread'],
+    ['c9', 'command', 12, row.mid, 'Name version', 'Agreed with support'],
+    ['e9', 'event', 12, row.c1, 'Version named', 'canvas-51 · Rosa (name proposed)'],
+    ['c10', 'command', 13, row.mid, 'Show', 'Happy path as a picture'],
+    ['e10', 'event', 13, row.c1, 'ArtifactPublished', 'the picture, in thread 212'],
+    ['e10m', 'event', 13, row.cv, 'MessagePosted', 'thread-212 · Rosa, with the picture'],
+    ['v11', 'view', 14, row.mid, 'Thread 212', 'posts and canvases'],
+    ['u11', 'ui', 14, row.top, 'Sam · the thread', 'sees the picture; opens the version'],
+    ['u12', 'ui', 8, row.top, 'Sam · Retry flow', 'selects n1, n3, b2; asks in the ask box: what can you infer?'],
+    ['c12', 'command', 8, row.mid, 'Post message', 'quote: board 51 as it is now, parts n1 n3 b2'],
+    ['e12', 'event', 8, row.cv, 'MessagePosted', 'thread-212 · Sam, quoting three parts'],
+    ['x13', 'ext', 9, row.top, 'researcher · its harness', 'reads board lines and who’s on it; answers'],
+    ['v13', 'command', 9, row.mid, 'Post message', 'researcher: cites [b2] [n1] [n3]; asks about [b2], [n4]'],
+    ['e13', 'event', 9, row.cv + 0, 'MessagePosted', 'thread-212 · researcher, cites and 2 questions', W, 70],
   ];
   const A = [
     ['u0', 'c0'], ['c0', 'e0'], ['u1', 'c1'], ['c1', 'e1'], ['u1', 'v2', true], ['v2', 'u2', true],
@@ -168,11 +177,12 @@
     ['x4', 'v4'], ['e1', 'v4'], ['x4', 'e4', true],
     ['x5', 'c5'], ['c5', 'e5'], ['c5', 'e5b', true],
     ['u6', 'c6'], ['c6', 'e6'],
+    ['u12', 'c12'], ['c12', 'e12'], ['x13', 'v13'], ['v13', 'e13'],
     ['u7', 'c7'], ['c7', 'e7'], ['x8', 'c8'], ['c8', 'e8'],
     ['u9', 'c9'], ['c9', 'e9'], ['u9', 'c10'], ['c10', 'e10'], ['c10', 'e10m'], ['e10m', 'v11'], ['v11', 'u11', true],
   ];
   const fill = { ui: 'var(--s-ui)', command: 'var(--s-command)', event: 'var(--s-event)', view: 'var(--s-view)', auto: 'var(--s-auto)', ext: 'var(--s-ext)', hot: 'var(--s-hot)' };
-  const width = col(13) - 10, height = 780;
+  const width = col(15) - 10, height = 780;
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.getElementById('board');
   svg.setAttribute('width', width); svg.setAttribute('height', height); svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
@@ -186,7 +196,7 @@
     el('line', { x1: 0, x2: width, y1: l.y, y2: l.y, stroke: 'var(--lane-line)' });
     const t = el('text', { x: 14, y: l.y + 20, class: 'lane-label' }); t.textContent = l.label;
   });
-  const slices = [[0, 2, 'Rosa and Sam draw, Alex follows'], [3, 3, 'researcher gets the work'], [4, 4, 'It reads the board'], [5, 6, 'It draws one step'], [7, 7, 'Rosa can undo it'], [8, 9, 'Turn into a Diagram'], [10, 12, 'Name it, post it']];
+  const slices = [[0, 2, 'Rosa and Sam draw, Alex follows'], [3, 3, 'researcher gets the work'], [4, 4, 'It reads the board'], [5, 6, 'It draws one step'], [7, 7, 'Rosa can undo it'], [8, 9, 'Ask about a selection'], [10, 11, 'Turn into a Diagram'], [12, 14, 'Name it, post it']];
   slices.forEach(([a, b, label], i) => {
     const x = col(a) - 12;
     const t = el('text', { x: x + 2, y: 22, class: 'slice-label' }); t.textContent = `${i + 1} · ${label}`;

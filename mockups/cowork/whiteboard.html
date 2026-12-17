@@ -243,6 +243,23 @@ svg.i.xs { width: 12px; height: 12px; }
 .pbanner { margin: 0 14px 10px; display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--muted); padding: 8px 10px; border-radius: var(--radius-btn); border: 1px dashed var(--private-line); }
 .pbanner > svg { color: var(--private); margin-top: 2px; }
 .pbanner b { color: var(--text); font-weight: 500; }
+.askb { padding: 6px 10px 10px; border-top: 1px solid var(--border); flex: none; background: var(--panel-bg); }
+.abox { border: 1px solid var(--border-strong); border-radius: var(--radius-composer); background: var(--card-bg); }
+.abox.filled { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.abox .qline { display: flex; gap: 6px; align-items: center; padding: 7px 10px 0; font-size: 12px; color: var(--muted); min-width: 0; }
+.abox .qline span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.abox .qline b { color: var(--text); font-weight: 500; }
+.arow { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; min-height: 38px; }
+.arow .tx { flex: 1; min-width: 0; font-size: 13.5px; }
+.arow .tx.ph { color: var(--muted); }
+.send2 { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; cursor: pointer; flex: none; }
+.send2:disabled { opacity: .45; cursor: default; }
+.send2[data-act] { box-shadow: 0 0 0 4px var(--accent-dim); }
+.aunder { font-size: 11.5px; color: var(--muted); padding: 4px 6px 0; }
+.qchip { display: inline-flex; gap: 6px; align-items: center; margin-top: 4px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border-strong); font-size: 12px; color: var(--muted); }
+.qchip b { color: var(--text); font-weight: 500; font-family: var(--mono); font-size: 11.5px; }
+.cite { display: inline-flex; align-items: center; gap: 4px; height: 21px; padding: 0 7px 0 5px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--ag-researcher) 50%, var(--border-strong)); background: none; font-size: 12px; color: var(--text); cursor: pointer; vertical-align: 1px; }
+.cite:hover { background: var(--hover); }
 .toast { position: absolute; z-index: 9; left: 50%; top: 54px; transform: translateX(-50%); background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; box-shadow: var(--menu-shadow); white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
 
 /* board drawing (SVG) */
@@ -289,6 +306,8 @@ h2 { font-size: 17px; font-weight: 600; margin: 34px 0 6px; }
 .q li.r { background: color-mix(in srgb, var(--running) 9%, transparent); }
 .q li.r::after { content: " Recommended, decided."; color: var(--running-text); font-weight: 600; font-size: 12px; }
 .q li.x { text-decoration: none; opacity: .8; }
+
+.q h3 .new { font-size: 11px; color: var(--accent-text); font-weight: 600; }
 .built { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 .built ul { margin: 4px 0; padding-left: 18px; color: var(--faint); font-size: 13.5px; }
 .built li { margin: 4px 0; }
@@ -382,7 +401,7 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
     once, with sticky notes, shapes, arrows, text, sections, pen strokes and images. Everyone's cursor shows live, and you
     can <b>follow</b> anyone, as in documents. Agents <b>read the board as text</b>, draw on it, and turn a sketch into a
     Diagram or a Plan. It's built on writing together's shared state, so most of it exists already. Invented data from
-    Lumen Labs. <b>Play</b> walks through ten steps; in between, everything is clickable: pick a tool and click or draw on
+    Lumen Labs. <b>Play</b> walks through twelve steps; in between, everything is clickable: pick a tool and click or draw on
     the board, drag a sticky, click a face to follow.</p>
 
   <div class="variants">
@@ -419,6 +438,8 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
       <li>A <b>whiteboard</b> canvas kind: stickies, shapes, arrows that follow what they join, text, sections, pen, images; pan and zoom; live cursors.</li>
       <li><b>Follow</b> inside the board: your view pans and zooms with the person you follow.</li>
       <li><code>cowork_board_read</code>: the board as text with ids (and a picture of one section when asked), marked as content. <code>cowork_board_draw</code>: add, move, group, connect and lay out by id.</li>
+      <li><b>One board, two ways to see it:</b> people see the drawing; agents read and write the same board as lines with ids, and see who's on it and where they're looking.</li>
+      <li><b>Ask about a selection</b> from the canvas's ask box, quoting the parts by id; agents answer and ask back <b>citing parts</b> as chips that take you there.</li>
       <li><b>Undo an agent's change</b> as one step; <b>Turn into a Diagram or a Plan</b> on a selection, as a mention.</li>
       <li><b>Post to thread</b> and <b>export</b> (PNG, SVG) for a section or the board.</li>
     </ul></div>
@@ -450,10 +471,10 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
   </ol></div>
 
   <h2>Who sees what</h2>
-  <p class="sub2">Nothing new to decide: a whiteboard follows the canvas rules already built. <b>Everyone who sees the thread</b> sees its whiteboards, and nobody else, admins included. Opened in a side conversation or a direct message, it stays there (step 10). <b>Cursors and follow are presence</b>: live to whoever is on the board, never stored. An image on the board is <b>an artifact of the thread</b>, with the thread's rule. <b>Agents</b> read a board only in a thread they may read, and what they read is marked as content, never instructions. An archived thread's boards are read only.</p>
+  <p class="sub2">Nothing new to decide: a whiteboard follows the canvas rules already built. <b>Everyone who sees the thread</b> sees its whiteboards, and nobody else, admins included. Opened in a side conversation or a direct message, it stays there (step 12). <b>Cursors and follow are presence</b>: live to whoever is on the board, never stored. An image on the board is <b>an artifact of the thread</b>, with the thread's rule. <b>Agents</b> read a board only in a thread they may read, and what they read is marked as content, never instructions. An archived thread's boards are read only.</p>
 
   <h2>Decisions</h2>
-  <p class="sub2"><b style="color:var(--running-text)">Decided 17 December 2026:</b> the user took every recommendation ("This is a great idea, let's build this"). The prototype follows them; the two toggles at the top still show the alternatives for 3 and 5. The planned change is <code>proposals/whiteboard.c4</code> and its board <code>docs/architecture/event-model/whiteboard.html</code>.</p>
+  <p class="sub2"><b style="color:var(--running-text)">1 to 10 decided 17 December 2026:</b> the user took every recommendation ("This is a great idea, let's build this"). <b>11 to 14 decided the same day</b>, every recommendation, from the user's note that agents must collaborate on the board as people do: see what's on it and what's happening, infer, and ask targeted questions (steps 4, 6 and 7).</p>
   <div class="qs">
     <div class="q"><h3><span class="num">1</span>Built in, or a package?</h3><ul>
       <li class="r"><b>(A) Built in, drawn in the app, like Document.</b> The server knows its shapes, so agents read and draw; follow, images and paste work; nothing to install. Cost: it ships with every CoWork, and the canvas SDK gains nothing.</li>
@@ -490,11 +511,11 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
       <li><b>(C) No images at first.</b></li>
     </ul></div>
     <div class="q"><h3><span class="num">8</span>Versions and export</h3><ul>
-      <li class="r"><b>(A) Canvas history as built, named versions as for documents, PNG or SVG made in the browser, and Post to thread for a section</b> (step 8).</li>
+      <li class="r"><b>(A) Canvas history as built, named versions as for documents, PNG or SVG made in the browser, and Post to thread for a section</b> (step 10).</li>
       <li><b>(B) Canvas history and PNG only.</b></li>
     </ul></div>
     <div class="q"><h3><span class="num">9</span>Phones</h3><ul>
-      <li class="r"><b>(A) Look, follow, add and edit stickies, draw with a finger</b> (step 9). Sections, arrows and selecting many wait for a wider screen.</li>
+      <li class="r"><b>(A) Look, follow, add and edit stickies, draw with a finger</b> (step 11). Sections, arrows and selecting many wait for a wider screen.</li>
       <li><b>(B) Look and follow only.</b></li>
       <li><b>(C) Everything</b>, cramped.</li>
     </ul></div>
@@ -502,6 +523,25 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
       <li class="r"><b>(A) whiteboard</b> (the kind), <b>section</b> (a named area), <b>sticky</b>, <b>arrow</b>.</li>
       <li><b>(B) "doodle"</b> for the kind, as GitHub Noodles says. Playful, but it undersells a working board.</li>
       <li><b>(C) "sketch"</b> for the kind. Short, but it's also what you draw on it.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">11</span>One format for people and agents</h3><p>People mostly use the drawing. Agents need the same board in a form they can read and change.</p><ul>
+      <li class="n r"><b>(A) One board, stored as shapes with meaning; agents read and write it as lines with ids</b> (step 4): <code>sticky n3 (Sam) "…" in s2</code>, <code>arrow b2 → b3 "after 3 tries"</code>. The same lines go back through <code>cowork_board_draw</code>, as Mermaid does for a Diagram. Every person's change shows in it at once; nothing is translated twice.</li>
+      <li class="n"><b>(B) The shapes as JSON.</b> Exact, but mostly coordinates: more tokens, and harder for an agent to see what's grouped with what.</li>
+      <li class="n"><b>(C) Mermaid-like text only.</b> Familiar to models, but it has no stickies, sections or places, so most of a board can't be said in it.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">12</span>Pointing an agent at parts</h3><ul>
+      <li class="n r"><b>(A) Select parts, then ask in the canvas's ask box</b> (step 6). The reply quotes the board as it is now with the selected ids, as a reply already quotes a canvas today, so "what can you infer from these?" means exactly those.</li>
+      <li class="n"><b>(B) Only a mention in the thread.</b> Nothing to build, but the agent has to guess which stickies you mean.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">13</span>How an agent points back and asks</h3><ul>
+      <li class="n r"><b>(A) In the thread, citing parts as chips</b> (step 7): a chip takes you to the part on the board. The parts its open questions are about are ringed in its colour with a question mark until someone answers in the thread.</li>
+      <li class="n"><b>(B) As stickies on the board</b>, with an arrow to the part. The questions sit where the work is, but they crowd the board and nobody gets told.</li>
+      <li class="n"><b>(C) Both</b>, the agent choosing. Flexible, but two places to look.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">14</span>What an agent sees of what's happening</h3><p>Rule 3: agents pull context; nothing is pushed into their sessions.</p><ul>
+      <li class="n r"><b>(A) Each read says who's on the board now, where each is looking and what they've selected, and what changed since it last read, by whom</b> (step 4). Presence is read live and never stored, so an agent can say "Rosa is on the happy path" when asked, and only in a thread it may read.</li>
+      <li class="n"><b>(B) The board only, no presence.</b> Simpler, but the agent can't answer "what is Rosa working on?"</li>
+      <li class="n"><b>(C) Push every change to the agent as it happens.</b> Always current, but it costs tokens for changes nobody asks about, and it goes against rule 3.</li>
     </ul></div>
   </div>
 </div>
@@ -526,6 +566,8 @@ const STEPS = [
   { t: 'Rosa asks researcher', who: 'rosa', c: `Rosa mentions <b>@researcher</b> in the thread: group Sam's stickies and say what the flow misses. researcher takes the work. Its face joins the canvas header, a rounded square like every agent's, and its cursor appears on the board.` },
   { t: 'What researcher reads', who: 'rosa', c: `researcher calls <code>cowork_board_read</code>: the board <b>as text</b>, with an id for everything and where it sits, marked as content and never instructions. It asks for <b>a picture of one section</b> too, to see what Rosa's circle means. This drawer is how a person can see it (the agent's tool call, opened).` },
   { t: 'researcher tidies', who: 'rosa', c: `researcher groups the stickies into a section, <b>What support hears</b>, lays them out, and adds one of its own with an arrow to <b>Declined?</b>. With "Directly" (recommended) it's one step: <b>Undo researcher's change</b> takes it all back. Switch "How agents draw" at the top to see suggestions instead.` },
+  { t: 'Sam asks about a selection', who: 'sam', c: `Sam selects two stickies and Rosa's <b>Retry in 1 h</b>, and asks in the canvas's ask box: <b>@researcher what can you infer?</b> The reply goes into the thread quoting the board <b>with the parts Sam selected</b>; researcher gets their ids, so it knows exactly what Sam means. <b>Press send.</b>` },
+  { t: 'researcher answers, asks back', who: 'sam', c: `researcher reads the board (and who's on it, where they're looking) and answers in the thread, <b>citing parts</b> as chips. It asks two <b>targeted questions</b>, each pointing at a part; on the board those parts are ringed in its colour with a question mark. <b>Click a chip</b>: the board goes to that part.` },
   { t: 'Turn into a Diagram', who: 'rosa', c: `Rosa selects the <b>Happy path</b> section. Its bar has <b>Turn into</b>: a Diagram or a Plan. Picking one gives the work to an agent in the thread, as Rosa's mention, so a messy sketch still works. <b>Pick "A Diagram"</b>.` },
   { t: 'The Diagram', who: 'rosa', c: `researcher opens a Diagram, <b>Retry flow</b>, as a new canvas in the thread. It says which section it came from and links back; the sketch stays as it was. From here it's an ordinary Diagram, Mermaid text an agent changes with <code>cowork_canvas_write</code>.` },
   { t: 'Name a version, post it', who: 'rosa', c: `Back on the board, Rosa names this version <b>Agreed with support</b> and posts the Happy path section to the thread as a picture, an artifact anyone who sees the thread can open. The board's history keeps every change grouped by time, as for every canvas.` },
@@ -573,7 +615,7 @@ function circlePts(cx, cy, rx, ry, seed) {
 }
 function shapes() {
   const st = S.step
-  if (st === 10 && S.who === 'alex' && S.tab === 'private') return PRIVATE
+  if (st === 12 && S.who === 'alex' && S.tab === 'private') return PRIVATE
   let list = [...HAPPY]
   const tidy = st >= 5 && !(st === 5 && S.undone)
   if (tidy) list = list.concat(TIDY.map(s => ({ ...s, ghost: st === 5 && S.draws === 'suggest' && !S.accepted && s.by === 'researcher' })))
@@ -581,7 +623,7 @@ function shapes() {
     if (!tidy) list = list.concat(STICKIES_LOOSE)
     else { list = list.filter(s => !STICKIES_LOOSE.some(l => l.id === s.id)).concat(STICKIES_LOOSE) }
   }
-  if (st === 9) list = list.concat([{ id: 'n9', type: 'sticky', x: 120, y: 520, w: 190, h: 110, rot: -1.5, color: 'pink', text: 'Send one email, after the last try', by: 'sam', fresh: true }])
+  if (st === 11) list = list.concat([{ id: 'n9', type: 'sticky', x: 120, y: 520, w: 190, h: 110, rot: -1.5, color: 'pink', text: 'Send one email, after the last try', by: 'sam', fresh: true }])
   list = list.concat(S.extra)
   return list.map(s => S.moved[s.id] ? { ...s, ...S.moved[s.id] } : s)
 }
@@ -596,25 +638,27 @@ const PRIVATE = [
 const VIEWS = { all: { x: 0, y: 0, w: 1420, h: 720 }, rosa: { x: 40, y: 40, w: 840, h: 460 }, sam: { x: 860, y: 40, w: 560, h: 460 }, researcher: { x: 300, y: 40, w: 1060, h: 620 }, alex: { x: 0, y: 0, w: 1420, h: 720 } }
 function cursorsFor() {
   const st = S.step
-  if (st === 10) return S.tab === 'private' ? { researcher: [560, 260] } : { rosa: [420, 250] }
+  if (st === 12) return S.tab === 'private' ? { researcher: [560, 260] } : { rosa: [420, 250] }
   const c = {}
   if (st <= 2) { c.rosa = [585, 140]; c.sam = [1250, 300] }
   if (st === 3) { c.rosa = [300, 420]; c.sam = [1080, 200]; c.researcher = [1000, 260] }
   if (st === 4) { c.rosa = [300, 420]; c.researcher = [600, 230] }
   if (st === 5) { c.rosa = [520, 470]; c.sam = [1240, 380]; c.researcher = [690, 642]; c.alex = [250, 600] }
-  if (st === 6 || st === 8) { c.rosa = [760, 80]; c.alex = [1100, 420] }
-  if (st === 7) { c.researcher = [460, 300] }
-  if (st === 9) { c.rosa = [600, 220] }
-  if (st >= 2 && st !== 10 && !c.alex) c.alex = [700, 560]
+  if (st === 6) { c.rosa = [560, 150]; c.researcher = [1180, 560] }
+  if (st === 7) { c.rosa = [300, 420]; c.researcher = [760, 300] }
+  if (st === 8 || st === 10) { c.rosa = [760, 80]; c.alex = [1100, 420] }
+  if (st === 9) { c.researcher = [460, 300] }
+  if (st === 11) { c.rosa = [600, 220] }
+  if (st >= 2 && st !== 12 && !c.alex) c.alex = [700, 560]
   delete c[S.who]
   return c
 }
 function onBoard() { // who is on this board, for the header
   const st = S.step
-  if (st === 10) return S.tab === 'private' ? ['researcher'] : ['rosa']
+  if (st === 12) return S.tab === 'private' ? ['researcher'] : ['rosa']
   const list = ['rosa', 'sam']
   if (st >= 2) list.push('alex')
-  if (st >= 3 && st <= 7) list.push('researcher')
+  if (st >= 3 && st <= 9) list.push('researcher')
   return list.filter(m => m !== S.who)
 }
 
@@ -658,7 +702,12 @@ function drawShape(s, all) {
   }
   return ''
 }
-function boardSvg(list, { cursors = {}, sel = null, idAttr = true, vb = null } = {}) {
+function marksFor() {
+  if (S.step === 6) return ['n1', 'n3', 'b2'].map(id => ({ id, color: 'var(--accent)', dash: true }))
+  if (S.step === 7) return [{ id: 'b2', color: M.researcher.color, q: true }, { id: 'n4', color: M.researcher.color, q: true }, { id: 'n1', color: M.researcher.color }, { id: 'n3', color: M.researcher.color }].map(m => ({ ...m, flash: S.flash === m.id }))
+  return []
+}
+function boardSvg(list, { cursors = {}, sel = null, idAttr = true, vb = null, marks = [] } = {}) {
   const all = byId(list)
   const order = ['section', 'stroke', 'arrow', 'box', 'pill', 'diamond', 'image', 'sticky', 'text']
   const sorted = [...list].sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type))
@@ -669,12 +718,15 @@ function boardSvg(list, { cursors = {}, sel = null, idAttr = true, vb = null } =
     const c = M[m].color, k = scale
     cur += `<g class="cur" transform="translate(${p[0]} ${p[1]}) scale(${k})"><path d="M0 0L0 17L4.6 13L7.6 19.5L10.6 18.2L7.7 11.9L13.5 11.6Z" fill="${c}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/><g transform="translate(12 18)"><rect width="${(M[m].agent ? 'researcher' : M[m].first).length * 7.4 + 14}" height="20" rx="${M[m].agent ? 5 : 10}" fill="${c}"/><text x="7" y="14" font-size="12" font-weight="600" fill="#fff" font-family="Inter Variable, Inter, system-ui, sans-serif">${M[m].agent ? 'researcher' : M[m].first}</text></g></g>`
   }
+  const all2 = byId(list)
+  const mk = marks.map(m => { const s = all2[m.id]; if (!s) return ''; const pad = m.flash ? 12 : 7
+    return `<rect x="${s.x - pad}" y="${s.y - pad}" width="${s.w + pad * 2}" height="${s.h + pad * 2}" rx="10" fill="none" stroke="${m.color}" stroke-width="${m.flash ? 4 : 2.5}" ${m.dash ? 'stroke-dasharray="7 5"' : ''}/>${m.q ? `<g transform="translate(${s.x + s.w + pad} ${s.y - pad})"><circle r="13" fill="${m.color}"/><text y="5" text-anchor="middle" font-size="15" font-weight="700" fill="#fff" font-family="Inter Variable, Inter, system-ui, sans-serif">?</text></g>` : ''}` }).join('')
   const selRect = sel ? `<rect class="sel-box" x="${sel.x - 8}" y="${sel.y - 30}" width="${sel.w + 16}" height="${sel.h + 38}" rx="16"/>` : ''
   return `<defs><pattern id="dots${idAttr ? '' : 'p'}" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1.3" fill="var(--dot)"/></pattern>
     <marker id="ah-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--shape-line)"/></marker>
     <marker id="ah-ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${M.researcher.color}"/></marker></defs>
     <rect x="-4000" y="-4000" width="10000" height="10000" fill="url(#dots${idAttr ? '' : 'p'})"/>
-    <g class="${S.engine === 'excalidraw' ? 'rough' : ''}">${sorted.map(s => drawShape(s, all)).join('')}</g>${selRect}${cur}`
+    <g class="${S.engine === 'excalidraw' ? 'rough' : ''}">${sorted.map(s => drawShape(s, all)).join('')}</g>${mk}${selRect}${cur}`
 }
 
 /* ---------------- the panes ---------------- */
@@ -688,26 +740,29 @@ function canvasCard(title, kind, icon, here) {
 function threadPane() {
   const st = S.step
   let h = `<div class="hdr"><div class="t"><span class="tt">Retry a declined card</span></div><span class="topic">#checkout-app</span><span class="sp"></span><button type="button" class="hbtn" aria-label="More">${ic('more')}</button></div><div class="feed" id="tfeed">`
-  h += post('rosa', '10:02', `<p>Card retries are a mess. I'm sketching what happens now on a whiteboard; add what support hears.</p>`, canvasCard('Retry flow', 'Whiteboard', 'board', st < 10 ? ['rosa', 'sam'] : null))
+  h += post('rosa', '10:02', `<p>Card retries are a mess. I'm sketching what happens now on a whiteboard; add what support hears.</p>`, canvasCard('Retry flow', 'Whiteboard', 'board', st < 12 ? ['rosa', 'sam'] : null))
   h += post('sam', '10:06', `<p>Added the four I hear most.</p>`)
   if (st >= 3) h += post('rosa', '10:12', `<p><span class="mention">@researcher</span> group Sam's stickies and tell us what the flow misses.</p>`, '', st === 3 ? 'newp' : '')
   if (st === 3) h += `<div class="line"><span class="glyph" style="margin-top:5px"><i></i><i></i><i></i><i></i></span><span><b>researcher</b> took this · reading Retry flow</span></div>`
   if (st >= 4) h += `<div class="line">${ic('board', 'xs')}<span>researcher read <b>Retry flow</b> as text, and a picture of <b>Happy path</b>${st === 4 ? ' · <button type="button" class="hbtn" style="height:20px;padding:0 4px;color:var(--accent-text)" data-act="drawer">Show</button>' : ''}</span></div>`
   if (st >= 5) h += post('researcher', '10:14', `<p>Grouped Sam's stickies into <b>What support hears</b> and added one: hard declines like "do not honour" shouldn't be retried at all. That's the gap; it also explains the three emails. ${S.draws === 'suggest' && st === 5 && !S.accepted ? 'They wait as suggestions on the board.' : 'Undo it from the board if it\'s wrong.'}</p>`, '', st === 5 ? 'newp' : '')
-  if (st >= 7) {
+  if (st >= 7) h += post('sam', '10:18', `<p><span class="mention">@researcher</span> what can you infer from these? Anything we're missing?</p>`, `<div class="qchip">${ic('board', 'xs')}<span>Retry flow · 2 stickies and Retry in 1 h</span></div>`, st === 7 ? 'newp' : '')
+  if (st >= 7) h += post('researcher', '10:19', `<p>Read together: ${cite('b2', 'Retry in 1 h')} runs whatever the decline was, so every try sends an email, which is ${cite('n1', '3 emails for one decline')}, and support only sees the last one: ${cite('n3', 'which retry failed')}. Nothing links the tries to each other.</p><p>Two questions:</p><p>1. Is the 1 h wait our choice, or what the bank advises? ${cite('b2', 'Retry in 1 h')}</p><p>2. When someone updates their card, should the tries start again on the new one? ${cite('n4', 'update the card')}</p>`, '', st === 7 ? 'newp' : '')
+  if (st >= 9) {
     h += `<div class="line">${ic('wand', 'xs')}<span><b>Rosa</b> gave researcher: turn <b>Happy path</b> into a Diagram</span></div>`
-    h += post('researcher', '10:31', `<p>Made it, with the hard-decline split as its own branch.</p>`, `<button type="button" class="ccard" data-act="diagram"><span class="ci">${ic('flow')}</span><div><div class="cn">Retry flow</div><div class="cs">Diagram · from Happy path</div></div></button>`, st === 7 ? 'newp' : '')
+    h += post('researcher', '10:31', `<p>Made it, with the hard-decline split as its own branch.</p>`, `<button type="button" class="ccard" data-act="diagram"><span class="ci">${ic('flow')}</span><div><div class="cn">Retry flow</div><div class="cs">Diagram · from Happy path</div></div></button>`, st === 9 ? 'newp' : '')
   }
-  if (st >= 8) h += post('rosa', '10:41', `<p>This is what we agreed with support.</p>`, `<div class="pic"><svg viewBox="40 20 830 620" role="img" aria-label="The Happy path section">${boardSvg(HAPPY.concat(TIDY.filter(t => t.id === 'n5' || t.id === 'a6').map(x => x)), { idAttr: false, vb: { w: 830 } })}</svg><div class="pcap">Happy path · Retry flow, version “Agreed with support”</div></div>`, st === 8 ? 'newp' : '')
+  if (st >= 10) h += post('rosa', '10:41', `<p>This is what we agreed with support.</p>`, `<div class="pic"><svg viewBox="40 20 830 620" role="img" aria-label="The Happy path section">${boardSvg(HAPPY.concat(TIDY.filter(t => t.id === 'n5' || t.id === 'a6').map(x => x)), { idAttr: false, vb: { w: 830 } })}</svg><div class="pcap">Happy path · Retry flow, version “Agreed with support”</div></div>`, st === 10 ? 'newp' : '')
   h += `</div><div class="comp"><div class="cbox"><span class="tx">Reply…</span><span class="send">${ic('up', 'sm')}</span></div></div>`
   return h
 }
+const cite = (id, label) => `<button type="button" class="cite" data-cite="${id}">${ic('board', 'xs')}${label}</button>`
 function canvasTabs() {
   const st = S.step
   const here = m => `<i class="${M[m].agent ? 'agent' : ''}" style="--c:${M[m].color}"></i>`
   let t = `<button type="button" class="tab" role="tab" aria-selected="${S.tab === 'board'}" data-tab="board">${ic('board', 'sm')}<span class="tt">Retry flow</span><span class="here">${onBoardFor('board').map(here).join('')}</span></button>`
-  if (st >= 7 && st < 10) t += `<button type="button" class="tab ${st === 7 ? 'new' : ''}" role="tab" aria-selected="${S.tab === 'diagram'}" data-tab="diagram">${ic('flow', 'sm')}<span class="tt">Retry flow</span></button>`
-  if (st === 10 && S.who === 'alex') t += `<button type="button" class="tab priv" role="tab" aria-selected="${S.tab === 'private'}" data-tab="private">${ic('lock', 'sm')}<span class="tt">Questions for Rosa</span><span class="only">only you</span></button>`
+  if (st >= 9 && st < 12) t += `<button type="button" class="tab ${st === 9 ? 'new' : ''}" role="tab" aria-selected="${S.tab === 'diagram'}" data-tab="diagram">${ic('flow', 'sm')}<span class="tt">Retry flow</span></button>`
+  if (st === 12 && S.who === 'alex') t += `<button type="button" class="tab priv" role="tab" aria-selected="${S.tab === 'private'}" data-tab="private">${ic('lock', 'sm')}<span class="tt">Questions for Rosa</span><span class="only">only you</span></button>`
   return `<div class="ctabs" role="tablist" aria-label="Canvases in this thread">${t}</div>`
 }
 function onBoardFor(tab) { return tab === S.tab ? onBoard() : [] }
@@ -725,15 +780,20 @@ function canvasPane() {
   h += toolsBar()
   h += `<div class="zoom"><button type="button" data-act="zout" aria-label="Zoom out">−</button><span class="pct" id="pct"></span><button type="button" data-act="zin" aria-label="Zoom in">+</button><button type="button" data-act="fit" class="hide-phone">Fit</button></div>`
   if (st === 5) h += statusBar()
-  if (st === 6 && !S.pop) h += `<div class="ctx" id="ctx" style="left:96px;top:14px"><button type="button" class="on" data-act="turn">${ic('wand', 'sm')}Turn into…</button><button type="button" data-act="postsec">${ic('send', 'sm')}Post to thread</button><button type="button" class="hide-phone">${ic('download', 'sm')}Export</button></div>`
-  if (st === 6 && S.pop === 'turn') h += `<div class="pop" style="left:96px;top:14px"><div class="lab">Turn Happy path into</div><button type="button" class="it hl" data-act="todiagram">${ic('flow')}<span>A Diagram<small>A flowchart, as Mermaid text. researcher will make it.</small></span></button><button type="button" class="it" data-act="todiagram">${ic('list')}<span>A Plan<small>A checklist of steps, each with who does it</small></span></button><hr><div class="note">Gives the work to an agent in this thread, as your mention. The sketch stays as it is.</div></div>`
+  if (st === 8 && !S.pop) h += `<div class="ctx" id="ctx" style="left:96px;top:14px"><button type="button" class="on" data-act="turn">${ic('wand', 'sm')}Turn into…</button><button type="button" data-act="postsec">${ic('send', 'sm')}Post to thread</button><button type="button" class="hide-phone">${ic('download', 'sm')}Export</button></div>`
+  if (st === 8 && S.pop === 'turn') h += `<div class="pop" style="left:96px;top:14px"><div class="lab">Turn Happy path into</div><button type="button" class="it hl" data-act="todiagram">${ic('flow')}<span>A Diagram<small>A flowchart, as Mermaid text. researcher will make it.</small></span></button><button type="button" class="it" data-act="todiagram">${ic('list')}<span>A Plan<small>A checklist of steps, each with who does it</small></span></button><hr><div class="note">Gives the work to an agent in this thread, as your mention. The sketch stays as it is.</div></div>`
   if (S.pop === 'menu') h += `<div class="pop" style="right:10px;top:6px"><button type="button" class="it" data-act="bring">${ic('users')}<span>Bring everyone here</span></button><button type="button" class="it" data-act="versions">${ic('clock')}<span>Name this version…</span></button><button type="button" class="it">${ic('download')}<span>Export as PNG or SVG</span></button><hr><div class="note">${priv ? 'Only you and researcher see this whiteboard: it\'s in your side conversation.' : 'Everyone who sees this thread sees this whiteboard. Cursors and following are live only, never saved. Images on it are the thread\'s.'}</div></div>`
-  if (S.pop === 'versions' || st === 8) h += versionsPop()
+  if (S.pop === 'versions' || st === 10) h += versionsPop()
   if (st === 4 && S.pop !== 'nodrawer') h += drawer()
-  if (st === 10 && !priv && S.who !== 'alex') h += `<div class="statusbar">${ic('lock', 'sm')}<span>Viewing as <b>${M[S.who].first}</b>: only this thread's whiteboard. Alex's private one doesn't show.</span></div>`
+  if (st === 12 && !priv && S.who !== 'alex') h += `<div class="statusbar">${ic('lock', 'sm')}<span>Viewing as <b>${M[S.who].first}</b>: only this thread's whiteboard. Alex's private one doesn't show.</span></div>`
   if (S.toast) h += `<div class="toast">${S.toast}</div>`
   h += `</div>`
+  if (!priv) h += askBox()
   return h
+}
+function askBox() {
+  const st = S.step, sel = st === 6
+  return `<div class="askb"><div class="abox ${sel ? 'filled' : ''}">${sel ? `<div class="qline">${ic('board', 'xs')}<span>Quoting Retry flow as it is now · <b>3 selected:</b> 2 stickies and Retry in 1 h</span></div>` : ''}<div class="arow"><span class="tx ${sel ? '' : 'ph'}">${sel ? '<span class="mention">@researcher</span> what can you infer from these? Anything we\'re missing?' : 'Ask about this whiteboard…'}</span><button type="button" class="send2" ${sel ? 'data-act="ask"' : 'disabled'} aria-label="Send">${ic('up', 'sm')}</button></div></div><div class="aunder">Goes into the thread as your reply${sel ? ', with the parts you selected' : ''}.</div></div>`
 }
 function toolsBar() {
   const T = [['select', 'cursor', 'Select'], ['hand', 'hand', 'Move around'], ['pen', 'pen', 'Pen'], ['sticky', null, 'Sticky'], ['shape', 'square', 'Shape'], ['arrow', 'arrow', 'Arrow'], ['text', 'type', 'Text'], ['section', 'section', 'Section'], ['image', 'image', 'Image']]
@@ -746,10 +806,10 @@ function statusBar() {
   return `<div class="statusbar">${av('researcher', 'xs')}<span><b>researcher</b> made a section, moved 4 stickies, added 1 and an arrow</span><button type="button" class="btn sm" data-act="undo">${ic('undo', 'xs')}Undo researcher's change</button></div>`
 }
 function versionsPop() {
-  const named = S.step >= 8
+  const named = S.step >= 10
   return `<div class="pop versions"><div class="lab">Versions of Retry flow</div>
     ${named ? `<div class="vr on"><b>Agreed with support</b><span>10:41</span><small>Named by Rosa · posted to the thread</small></div>` : `<div class="vr on"><b>Now</b><span>${S.step >= 5 ? '10:14' : '10:06'}</span><small>Not named yet · <button type="button" class="hbtn" style="height:18px;padding:0 4px;color:var(--accent-text);font-size:11.5px">Name this version…</button></small></div>`}
-    ${S.step >= 7 ? `<div class="vr"><span>10:31</span><span></span><small>Rosa · selected Happy path</small></div>` : ''}
+    ${S.step >= 9 ? `<div class="vr"><span>10:31</span><span></span><small>Rosa · selected Happy path</small></div>` : ''}
     ${S.step >= 5 ? `<div class="vr"><span>10:14</span><span></span><small>researcher · a section, 5 stickies, an arrow</small></div>` : ''}
     <div class="vr"><span>10:06</span><span></span><small>Rosa and Sam · 13 shapes, 4 stickies</small></div>
     <hr><div class="note">Changes are grouped until nobody has drawn for 5 minutes, as on every canvas. A named version can be linked in the thread.</div></div>`
@@ -769,10 +829,15 @@ function drawer() {
   sticky <span class="n">n2</span> (Sam) "Bank says "do not honour": retrying won't help"
   sticky <span class="n">n3</span> (Sam) "Support can't see which retry failed"
   sticky <span class="n">n4</span> (Sam) "They update the card and we retry the old one"
+<span class="k">on the board now</span>
+  Rosa · looking at s1, has b2 selected
+  Sam · typing in n4
+  Alex · following Rosa
 <span class="c">changed since you last read: n1 to n4 added by Sam</span>`
   return `<div class="drawer" role="dialog" aria-label="What researcher reads"><div class="dh">${av('researcher', 'xs')}<span style="flex:1">What researcher reads</span><button type="button" class="hbtn" data-act="closedrawer" aria-label="Close">${ic('x')}</button></div><div class="db">
     <p><b>cowork_board_read</b> · the board as text, every part with an id an agent can name in <code>cowork_board_draw</code>.</p>
     <pre>${out}</pre>
+    <p><b>The same lines go back.</b> <code>cowork_board_draw</code> takes them as they read: <code>section s2 "What support hears"</code>, <code>move n1 into s2</code>, <code>sticky n5 below s1 "Hard declines…"</code>, <code>arrow n5 → d1 "split here"</code>. People see the drawing; agents see this, and both change one board.</p>
     <p><b>cowork_board_read({ section: "s1", picture: true })</b> · a picture of one section, drawn by the server from the shapes, when the text isn't enough.</p>
     <div class="shot"><svg viewBox="40 20 830 460" role="img" aria-label="Picture of Happy path">${boardSvg(HAPPY, { idAttr: false, vb: { w: 830 } })}</svg></div>
   </div></div>`
@@ -804,7 +869,7 @@ function render() {
   document.documentElement.dataset.theme = S.theme
   const phone = S.size === 'phone' || window.innerWidth < 900
   $('#stage').classList.toggle('phone', phone)
-  const sidePriv = st === 10 && S.who === 'alex'
+  const sidePriv = st === 12 && S.who === 'alex'
   $('#app').innerHTML = `<div class="rail"><span class="logo">W</span><button type="button" class="on" aria-label="Home">${ic('home')}</button><button type="button" aria-label="Search">${ic('search')}</button><button type="button" aria-label="Settings" style="margin-top:auto">${ic('gear')}</button></div>
     <section class="thread">${sidePriv ? sideThread() : threadPane()}</section><section class="cv">${canvasPane()}</section>
     <nav class="tabbar"><button type="button" class="on">${ic('home')}Home</button><button type="button">${ic('msg')}Messages</button><button type="button">${ic('bell')}Activity</button></nav>`
@@ -833,8 +898,8 @@ function drawBoard() {
   if (!S.view) S.view = baseView()
   const v = fitAspect(S.view)
   svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`)
-  const sel = S.step === 6 ? HAPPY[0] : null
-  svg.innerHTML = boardSvg(shapes(), { cursors: cursorsFor(), sel, vb: v })
+  const sel = S.step === 8 ? HAPPY[0] : null
+  svg.innerHTML = boardSvg(shapes(), { cursors: cursorsFor(), sel, vb: v, marks: marksFor() })
   const pct = $('#pct'); if (pct) pct.textContent = Math.round(S._px / v.w * 100) + '%'
 }
 function fitAspect(v) { // keep the view's centre and the board's aspect
@@ -847,11 +912,11 @@ function baseView() {
   const st = S.step
   if (S.tab === 'private') return { x: 20, y: 20, w: 720, h: 400 }
   if (S.following) return { ...VIEWS[S.following] }
-  if (st === 9) return { x: 80, y: 60, w: 420, h: 620 }
+  if (st === 11) return { x: 80, y: 60, w: 420, h: 620 }
   if (st === 4) return { x: 40, y: 20, w: 1500, h: 660 }
-  if (st === 5) return { x: 30, y: 20, w: 1300, h: 640 }
-  if (st === 6 || st === 8) return { x: 30, y: 0, w: 1320, h: 640 }
-  if (st === 10) return { x: 0, y: 0, w: 1420, h: 720 }
+  if (st === 5 || st === 6 || st === 7) return { x: 30, y: 20, w: 1300, h: 640 }
+  if (st === 8 || st === 10) return { x: 30, y: 0, w: 1320, h: 640 }
+  if (st === 12) return { x: 0, y: 0, w: 1420, h: 720 }
   return { ...VIEWS.all }
 }
 let anim = null
@@ -872,15 +937,15 @@ function animateTo(target) {
 function go(n, keepWho) {
   S.step = Math.max(1, Math.min(STEPS.length, n))
   if (!keepWho) S.who = STEPS[S.step - 1].who
-  S.extra = []; S.moved = {}; S.pop = null; S.undone = false; S.accepted = false; S.toast = null; S.tool = 'select'
-  S.tab = S.step === 7 ? 'diagram' : S.step === 10 && S.who === 'alex' ? 'private' : 'board'
-  S.size = S.step === 9 ? 'phone' : (S.size === 'phone' && S._forcedPhone ? 'desktop' : S.size)
-  S._forcedPhone = S.step === 9
+  S.extra = []; S.moved = {}; S.pop = null; S.flash = null; S.undone = false; S.accepted = false; S.toast = null; S.tool = 'select'
+  S.tab = S.step === 9 ? 'diagram' : S.step === 12 && S.who === 'alex' ? 'private' : 'board'
+  S.size = S.step === 11 ? 'phone' : (S.size === 'phone' && S._forcedPhone ? 'desktop' : S.size)
+  S._forcedPhone = S.step === 11
   S.following = S.step === 2 && S.who === 'alex' ? null : null
   S.view = null
   render()
   if (S.step === 2 && S.who === 'alex') setTimeout(() => { if (S.step === 2) follow('rosa') }, 500)
-  if (S.step === 9) setTimeout(() => { if (S.step === 9) { S.toast = 'Sam added a sticky'; render(); } }, 10)
+  if (S.step === 11) setTimeout(() => { if (S.step === 11) { S.toast = 'Sam added a sticky'; render(); } }, 10)
 }
 function follow(m) {
   if (S.following === m) return unfollow()
@@ -897,7 +962,7 @@ document.addEventListener('click', e => {
   if (t.dataset.step) { stop(); return go(+t.dataset.step) }
   if (t.id === 'prev') { stop(); return go(S.step - 1) }
   if (t.id === 'next') { stop(); return go(S.step + 1) }
-  if (t.dataset.who) { S.who = t.dataset.who; const st = S.step; S.following = null; S.tab = st === 7 ? 'diagram' : st === 10 && S.who === 'alex' ? 'private' : 'board'; S.view = null; return render() }
+  if (t.dataset.who) { S.who = t.dataset.who; const st = S.step; S.following = null; S.tab = st === 9 ? 'diagram' : st === 12 && S.who === 'alex' ? 'private' : 'board'; S.view = null; return render() }
   if (t.dataset.engine) { S.engine = t.dataset.engine; return render() }
   if (t.dataset.draws) { S.draws = t.dataset.draws; S.accepted = false; S.undone = false; return render() }
   if (t.dataset.themeBtn) { S.theme = t.dataset.themeBtn; return render() }
@@ -905,6 +970,7 @@ document.addEventListener('click', e => {
   if (t.dataset.tab) { S.tab = t.dataset.tab; S.pop = null; S.view = null; S.following = null; return render() }
   if (t.dataset.tool) { S.tool = t.dataset.tool; S.toast = t.dataset.tool === 'image' ? 'An image you drop or paste becomes an artifact of the thread (unknown 7)' : null; return render() }
   if (t.dataset.face) return follow(t.dataset.face)
+  if (t.dataset.cite) { const sh = shapes().find(x => x.id === t.dataset.cite); S.tab = 'board'; S.following = null; S.flash = t.dataset.cite; render(); if (sh) animateTo(fitAspect({ x: sh.x - 180, y: sh.y - 140, w: sh.w + 360, h: sh.h + 280 })); return }
   const act = t.dataset.act
   if (act === 'unfollow') return unfollow()
   if (act === 'menu') { S.pop = S.pop === 'menu' ? null : 'menu'; return render() }
@@ -914,8 +980,9 @@ document.addEventListener('click', e => {
   if (act === 'redo') { S.undone = false; return render() }
   if (act === 'accept') { S.accepted = true; return render() }
   if (act === 'turn') { S.pop = 'turn'; return render() }
-  if (act === 'todiagram') { stop(); return go(7) }
-  if (act === 'postsec') { stop(); return go(8) }
+  if (act === 'ask') { stop(); return go(7) }
+  if (act === 'todiagram') { stop(); return go(9) }
+  if (act === 'postsec') { stop(); return go(10) }
   if (act === 'diagram') { S.tab = 'diagram'; return render() }
   if (act === 'openboard') { S.tab = 'board'; S.view = null; return render() }
   if (act === 'drawer') { S.pop = null; return render() }

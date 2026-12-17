@@ -22,6 +22,14 @@ diff whiteboard 'Whiteboard: a board people and agents draw on together' {
     8 Canvas history as built, named versions as for documents, PNG or SVG export made in the browser, Post to thread.
     9 Phones: look, follow, add and edit stickies, draw with a finger.
     10 Words: whiteboard (the kind), section, sticky, arrow.
+    And, the same day (agents collaborate on the board as people do):
+    11 One board: people see the drawing, agents read and write it as lines with ids, the same lines both ways (as Mermaid
+       is for a Diagram).
+    12 Select parts and ask in the canvas's ask box: the reply quotes the board with the selected ids.
+    13 Agents answer and ask in the thread, citing parts as chips that take you there; the parts their open questions are
+       about are ringed on the board.
+    14 Each read says who is on the board, where each is looking, what they've selected and what changed since, by whom;
+       presence is read live, never stored, and nothing is pushed into a harness session (rule 3).
     Who sees what follows the canvas rules: everyone who sees the thread, and nobody else; cursors are presence, never stored.
   '''
 
@@ -37,11 +45,15 @@ diff whiteboard 'Whiteboard: a board people and agents draw on together' {
         }
         boardOutline = part 'Board outline' {
           #proposed #projection
-          description 'view, made when an agent reads (not stored): the board as text, sections first, each part with its id, kind, text, who made it and where it sits ("in What support hears, left of b1"), arrows as "b2 → b3", a pen stroke as what it circles or crosses; marked as canvas content, never instructions; what changed since this agent last read'
+          description 'view, made when an agent reads (not stored): the board as text, sections first, each part with its id, kind, text, who made it and where it sits ("in What support hears, left of b1"), arrows as "b2 → b3", a pen stroke as what it circles or crosses; marked as canvas content, never instructions; what changed since this agent last read, and who is on the board now, where each is looking and what they have selected, read live from Presence (decision 14)'
         }
         boardPicture = part 'Board picture' {
           #proposed
           description 'a picture of one section or the whole board, drawn by the server from the shapes (SVG, made into a PNG), for an agent that asks'
+        }
+        boardLines = part 'Board lines' {
+          #proposed
+          description 'the one text form of a board, for agents, read and written (decision 11): a line per part with its id, kind, text, who made it and where it sits ("sticky n3 (Sam) \"…\" in s2", "arrow b2 → b3 \"after 3 tries\""); the Board outline is written in it and Draw takes it back; parsed and printed in one place, tested both ways'
         }
         draw = part 'Draw' {
           #proposed #command
@@ -65,10 +77,17 @@ diff whiteboard 'Whiteboard: a board people and agents draw on together' {
       }
     }
 
+    extend cowork.conversation.dispatcher {
+      partsQuote = part 'Quoted parts' {
+        #proposed
+        description 'Wrap() on <cowork-message>: a reply from a whiteboard’s ask box quotes the board as it is now with the ids of the parts selected (decision 12), as a reply already quotes a canvas'
+      }
+    }
+
     extend cowork.web.canvas {
       whiteboardEditor = part 'Whiteboard editor' {
         #proposed
-        description 'the whiteboard kind in the canvas host: tools, pan and zoom, pen (perfect-freehand), stickies, shapes, arrows that follow their ends, sections, text, images (an image becomes an artifact of the thread); everyone’s cursor and follow inside the board (your view pans and zooms with theirs); Undo an agent’s change; Turn into a Diagram or a Plan; Post to thread; PNG and SVG export; on a phone, look, follow, stickies and pen'
+        description 'the whiteboard kind in the canvas host: tools, pan and zoom, pen (perfect-freehand), stickies, shapes, arrows that follow their ends, sections, text, images (an image becomes an artifact of the thread); everyone’s cursor and follow inside the board (your view pans and zooms with theirs); Undo an agent’s change; ask about a selection from the ask box (decision 12); parts an agent cites in the thread (“[b2]”) as chips that take you there, and the parts its open questions are about ringed in its colour (decision 13); Turn into a Diagram or a Plan; Post to thread; PNG and SVG export; on a phone, look, follow, stickies and pen'
       }
     }
 
@@ -78,6 +97,10 @@ diff whiteboard 'Whiteboard: a board people and agents draw on together' {
     cowork.web.canvas.whiteboardEditor -> cowork.artifacts.show 'an image put on the board; a section posted to the thread'
     cowork.web.canvas.whiteboardEditor -> cowork.agents.tasks.giveWork 'Turn into a Diagram or a Plan: a mention from whoever picked it'
     cowork.tools.boardReadTool -> cowork.artifacts.whiteboards.boardOutline 'the board as text'
+    cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.whiteboards.boardLines 'written as board lines'
+    cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.presence 'who is on the board, where they look, what they selected'
+    cowork.artifacts.whiteboards.draw -> cowork.artifacts.whiteboards.boardLines 'takes board lines back'
+    cowork.web.canvas.whiteboardEditor -> cowork.conversation.posts.postsApi 'a reply from the ask box, quoting the selected parts'
     cowork.tools.boardReadTool -> cowork.artifacts.whiteboards.boardPicture 'a section as a picture'
     cowork.tools.boardDrawTool -> cowork.artifacts.whiteboards.draw 'Draw'
     cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.documents.documentText 'the board’s Yjs state'
@@ -113,6 +136,21 @@ diff whiteboard 'Whiteboard: a board people and agents draw on together' {
       cowork.artifacts.whiteboards.undoStep -> cowork.events 'DocumentEdited: Rosa, the step taken back'
     }
 
+    dynamic view askAboutSelection {
+      title 'Sam asks researcher about three parts; it answers citing them and asks back (proposed)'
+      description 'The reply quotes the parts by id; researcher reads the board and who is on it, then answers in the thread with cites and two questions.'
+      person -> cowork.web.canvas.whiteboardEditor 'Sam selects n1, n3 and b2: @researcher what can you infer?'
+      cowork.web.canvas.whiteboardEditor -> cowork.conversation.posts.postsApi 'POST, quote: board 51 as it is now, parts n1, n3, b2'
+      cowork.conversation.posts.postsApi -> cowork.events 'MessagePosted: thread 212, by Sam, quoting the parts'
+      cowork.agents.tasks.giveWork -> cowork.events 'TaskAccepted'
+      cowork.conversation.dispatcher.partsQuote -> harness 'canvas="51" kind="whiteboard" parts="n1 n3 b2"'
+      harness -> cowork.tools.boardReadTool 'cowork_board_read { canvasId: 51 }'
+      cowork.tools.boardReadTool -> cowork.artifacts.whiteboards.boardOutline 'board lines, who is on it, what changed'
+      cowork.artifacts.whiteboards.boardOutline -> cowork.artifacts.presence 'Rosa on s1 with b2 selected; Sam typing in n4'
+      harness -> cowork.conversation.posts 'its answer: cites [b2] [n1] [n3], questions about [b2] and [n4]'
+      person -> cowork.web.canvas.whiteboardEditor 'Sam clicks a chip: the board goes to n4, ringed with a question mark'
+    }
+
     dynamic view sketchToDiagram {
       title 'Rosa turns Happy path into a Diagram (proposed)'
       description 'Turn into is an ordinary mention; researcher opens a Diagram that links back to the section.'
@@ -133,6 +171,7 @@ views {
     description 'What the whiteboard adds in Artifacts, CoWork tools and the canvas host. Pick the diff and To-be to see it.'
     include cowork.artifacts.whiteboards.*, cowork.artifacts.documents.editDocument, cowork.artifacts.documents.documentText,
       cowork.artifacts.presence, cowork.artifacts.show, cowork.artifacts.canvases.openCanvas, cowork.agents.tasks.giveWork,
-      cowork.tools.boardReadTool, cowork.tools.boardDrawTool, cowork.tools.canvasOpenTool, cowork.web.canvas.whiteboardEditor, cowork.events
+      cowork.tools.boardReadTool, cowork.tools.boardDrawTool, cowork.tools.canvasOpenTool, cowork.web.canvas.whiteboardEditor, cowork.events,
+      cowork.conversation.dispatcher.partsQuote, cowork.conversation.posts.postsApi
   }
 }

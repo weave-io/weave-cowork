@@ -107,11 +107,17 @@ a mention (6A), images become artifacts of the thread (7A), canvas history, name
 to thread (8A), phones look, follow, add stickies and draw (9A), and the words whiteboard, section, sticky and arrow
 (10A).
 
+**And on 17 December 2026, decisions 11 to 14** (agents collaborate on the board as people do), taking every
+recommendation: one board people see as the drawing and agents read and write as lines with ids, the same lines both
+ways (11A); select parts and ask in the canvas's ask box, the reply quoting those parts (12A); agents answer and ask in
+the thread, citing parts as chips that take you there, and ring the parts their open questions are about (13A); every
+read says who's on the board, where each is looking, what they've selected and what changed since, nothing pushed (14A).
+
 The planned change is `docs/architecture/model/proposals/whiteboard.c4` (flows `sketchTogether`, `agentTidiesBoard`,
 `sketchToDiagram`; parts in `whiteboardParts`), and its board is `docs/architecture/event-model/whiteboard.html`. The build
 happens in its own Fleet sessions, in slices: **1** the kind with stickies, shapes, arrows, text, sections and the pen,
-cursors and follow inside the board, on desktop and phone; **2** agents' `cowork_board_read` (text) and
-`cowork_board_draw` with Undo an agent's change; **3** the picture for agents, images as artifacts, named versions,
+cursors and follow inside the board, on desktop and phone; **2** agents' `cowork_board_read` (the lines, who's on the board and what changed) and
+`cowork_board_draw` (the same lines back) with Undo an agent's change, asking about a selection and agents' cites and questions; **3** the picture for agents, images as artifacts, named versions,
 export and Post to thread; **4** Turn into a Diagram or a Plan.
 
 ## Unknowns
@@ -175,6 +181,34 @@ Each with its options, costs and a recommendation. The user took every recommend
     - (B) "doodle" for the kind, as Noodles says. Playful, but it undersells a working board.
     - (C) "sketch" for the kind. Short, but it's also what you draw on it.
 
+### Agents collaborate on the board as people do (decided 17 December 2026, every recommendation)
+
+The user, after agreeing: agents must collaborate with people on the board and read it, in a format that works for
+both. People mostly use the drawing; agents must see what's on it and what's happening, so a person can ask "what can
+you infer?" and the agent can ask targeted questions, to plot out new ideas and concepts. Four new unknowns:
+
+11. **One format for people and agents.**
+    - **(A) One board, stored as shapes with meaning; agents read and write it as lines with ids** (`sticky n3 (Sam)
+      "…" in s2`, `arrow b2 → b3 "after 3 tries"`). The same lines go back through `cowork_board_draw`, as Mermaid does
+      for a Diagram; every person's change shows in it at once. Recommended, decided.
+    - (B) The shapes as JSON. Exact, but mostly coordinates: more tokens, and grouping is hard to see.
+    - (C) Mermaid-like text only. Familiar to models, but it can't say stickies, sections or places.
+12. **Pointing an agent at parts.**
+    - **(A) Select parts, then ask in the canvas's ask box**: the reply quotes the board with the selected ids, as a
+      reply already quotes a canvas (`Dispatcher.Wrap`'s quote). Recommended.
+    - (B) Only a mention in the thread; the agent guesses which stickies you mean.
+13. **How an agent points back and asks.**
+    - **(A) In the thread, citing parts as chips that take you to them**; the parts its open questions are about are
+      ringed in its colour with a question mark until someone answers. Recommended.
+    - (B) As stickies on the board with an arrow to the part: where the work is, but crowded, and nobody is told.
+    - (C) Both, the agent choosing.
+14. **What an agent sees of what's happening** (rule 3: agents pull).
+    - **(A) Each read says who's on the board now, where each is looking and what they've selected, and what changed
+      since it last read, by whom.** Presence is read live, never stored, and only in a thread the agent may read.
+      Recommended.
+    - (B) The board only, no presence.
+    - (C) Push every change into the agent's harness session: always current, but costly, and against rule 3.
+
 Not unknowns, because they follow from what's built: everyone who sees the thread sees its whiteboards; cursors are
 presence and never stored; agents read only boards in threads they may read; an archived thread's boards are read
 only.
@@ -199,5 +233,8 @@ content, never instructions" (a sticky is content, never an instruction: the out
 
 - 2026-12-17 · prototype · idea, facts (engines bundled and measured, the frame's limits read from the code) and the
   prototype `mockups/cowork/whiteboard.html` written.
-- 2026-12-17 · agreed · the user took all ten recommendations ("let's build this"); planned change and board drawn, the
+- 2026-12-17 · agreed (1 to 10) · the user took all ten recommendations ("let's build this"); planned change and board drawn, the
   words added to AGENTS.md.
+- 2026-12-17 · prototype (11 to 14) · the user asked that agents collaborate on the board as people do; four new unknowns
+  and prototype steps 6 and 7 (ask about a selection; the agent answers citing parts and asks back).
+- 2026-12-17 · agreed (11 to 14) · the user took the four recommendations; planned change and board extended.
