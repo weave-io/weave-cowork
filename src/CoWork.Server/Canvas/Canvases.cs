@@ -7,11 +7,13 @@ using Microsoft.Data.Sqlite;
 namespace CoWork.Server;
 
 /// <summary>A canvas command refused: nothing was recorded. <see cref="Status"/> is the HTTP status the API answers with (404: no such canvas,
-/// 409: a stale version, 400: anything else); <see cref="Version"/> is the canvas's version now, when that's why.</summary>
+/// 409: a stale version or an archived thread, 400: anything else); <see cref="Version"/> is the canvas's version now, when that's why.</summary>
 public sealed class CanvasRefusedException(int status, string why, int? version = null) : Exception(why)
 {
     public int Status { get; } = status;
     public int? Version { get; } = version;
+    /// <summary>It was refused because someone changed the canvas since (a stale version): read it again and the same change may go through.</summary>
+    public bool Stale { get; init; }
 }
 
 /// <summary>Who sends a canvas command: a person, an agent in its turn (for whoever it acts for), or a canvas service (<see cref="Service"/>, its
@@ -55,6 +57,8 @@ public sealed class CanvasVersionRow
 /// schema and size. A stale one is refused (409) and nothing is recorded or overwritten.</item>
 /// <item>Close canvas: it stays readable in its versions.</item>
 /// </list>
+/// In an archived thread none of them goes through (<see cref="ArchivedRefusal(IDecisionContext, CanvasRow)"/>), nor does anything else that
+/// writes a canvas there: an action, a shared kind's edit.
 /// Who may send them (sees the thread, is in a turn) is checked by the API and the tools before they're sent.
 /// </summary>
 public sealed class Canvases(IEventStore store, CanvasRegistry registry)
@@ -97,6 +101,7 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
                 result = new(same.Id, same.Kind, same.Title, same.Version, Existing: true);
                 return [];
             }
+            if (ThreadCommands.IsArchived(ctx, threadId)) throw new CanvasRefusedException(409, NothingOpensInAnArchivedThread);
             // a shared kind has no JSON state: it starts from what its source holds (an artifact's text, say), recorded as its first edit
             var shared = k as ISharedCanvasKind;
             if (shared is not null && state is not null) throw new CanvasRefusedException(400, $"{Cap(k.Declaration.ALabel)}'s state is shared: it starts from its input, not a state.");
@@ -142,6 +147,7 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
                 var row = ctx.Query<CanvasRow>("SELECT * FROM canvases WHERE id=@canvasId", new { canvasId }).FirstOrDefault()
                     ?? throw new CanvasRefusedException(404, $"There's no canvas {canvasId}.");
                 if (row.Status != "open") throw new CanvasRefusedException(400, $"\"{row.Title}\" is closed, so it can't change.", row.Version);
+                if (ArchivedRefusal(ctx, row) is { } archived) throw new CanvasRefusedException(409, archived, row.Version);
                 var k = registry.Find(row.Kind) ?? throw new CanvasRefusedException(400, $"\"{row.Title}\" is a {row.Kind}, a kind this server no longer has.", row.Version);
                 if (k.Declaration.Package is { Removed: true })
                     throw new CanvasRefusedException(400, $"{k.Declaration.Label} was removed from this server, so \"{row.Title}\" is read-only now.", row.Version);
@@ -151,7 +157,7 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
                 if (k is ServiceCanvas sk && by.Service != sk.PackageId)
                     throw new CanvasRefusedException(400, $"{Cap(k.Declaration.ALabel)}'s state comes from {k.Declaration.Service}: change it through its actions (cowork_canvas_act).", row.Version);
                 if (row.Version != ifVersion)
-                    throw new CanvasRefusedException(409, $"\"{row.Title}\" is at version {row.Version} now, not {ifVersion}: someone changed it since. Read it again and make the change against version {row.Version}.", row.Version);
+                    throw new CanvasRefusedException(409, $"\"{row.Title}\" is at version {row.Version} now, not {ifVersion}: someone changed it since. Read it again and make the change against version {row.Version}.", row.Version) { Stale = true };
                 JsonNode? next;
                 try { next = JsonPatch.Apply(row.State is null ? null : JsonNode.Parse(row.State), patch); }
                 catch (JsonPatchException e) { throw new CanvasRefusedException(400, e.Message, row.Version); }
@@ -164,7 +170,7 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
                         by.MemberId, by.OnBehalfOf, by.Correlation, ExpectedVersion: ifVersion)];
             });
         }
-        catch (ConcurrencyException) { throw new CanvasRefusedException(409, "Someone changed it at the same moment. Read it again and make the change against its new version."); }
+        catch (ConcurrencyException) { throw new CanvasRefusedException(409, "Someone changed it at the same moment. Read it again and make the change against its new version.") { Stale = true }; }
         return version;
     }
 
@@ -175,6 +181,7 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
             var row = ctx.Query<CanvasRow>("SELECT * FROM canvases WHERE id=@canvasId", new { canvasId }).FirstOrDefault()
                 ?? throw new CanvasRefusedException(404, $"There's no canvas {canvasId}.");
             if (row.Status != "open") return [];
+            if (ArchivedRefusal(ctx, row) is { } archived) throw new CanvasRefusedException(409, archived, row.Version);
             return [new NewEvent(Stream(canvasId), "CanvasClosed", new { canvasId, threadId = row.ThreadId, channelId = row.ChannelId }, by.MemberId, by.OnBehalfOf, by.Correlation)];
         });
     }
@@ -194,6 +201,25 @@ public sealed class Canvases(IEventStore store, CanvasRegistry registry)
         var t = System.Text.RegularExpressions.Regex.Replace(title ?? "", @"\s+", " ").Trim();
         return t.Length == 0 ? null : t.Length > MaxTitle ? t[..MaxTitle].TrimEnd() + "…" : t;
     }
+
+    // ---- an archived thread is read only ----
+
+    public const string NothingOpensInAnArchivedThread = "This thread is archived, so nothing new opens in it: continue in a new thread.";
+
+    /// <summary>Why a canvas can't be written because its thread is archived, or null when it isn't. An archived thread is read only and its
+    /// history stays as it ended, so nothing writes a canvas in it, whatever its kind: no change to its state (a person's, an agent's, its canvas
+    /// service's), no action, no close, no edit, suggestion or named version of a shared one. Every write to a canvas asks here (or, inside a
+    /// decision, <see cref="ArchivedRefusal(IDecisionContext, CanvasRow)"/>): one rule.</summary>
+    public static string? ArchivedRefusal(SqliteConnection c, CanvasRow row) => InArchivedThread(c, row.ThreadId) ? ReadOnlyWhenArchived(row) : null;
+
+    /// <summary><see cref="ArchivedRefusal(SqliteConnection, CanvasRow)"/>, inside a command's decision.</summary>
+    public static string? ArchivedRefusal(IDecisionContext ctx, CanvasRow row) => ThreadCommands.IsArchived(ctx, row.ThreadId) ? ReadOnlyWhenArchived(row) : null;
+
+    /// <summary>Whether a thread is archived, so its canvases are read only (and say so: the canvas's <c>archived</c>).</summary>
+    public static bool InArchivedThread(SqliteConnection c, long threadId) =>
+        c.ExecuteScalar<long?>("SELECT archived_at FROM threads WHERE root_id=@threadId", new { threadId }) is not null;
+
+    static string ReadOnlyWhenArchived(CanvasRow row) => $"\"{row.Title}\" is read only: its thread is archived.";
 
     // ---- reading Canvas state ----
 

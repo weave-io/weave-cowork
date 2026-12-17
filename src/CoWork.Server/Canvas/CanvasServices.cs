@@ -189,7 +189,10 @@ public sealed class CanvasServices : IDisposable
     {
         if (KindOf(packageId) is not { } kind) return;
         List<long> open;
-        using (var c = _db.Open()) open = c.Query<long>("SELECT id FROM canvases WHERE kind=@packageId AND status='open' ORDER BY id", new { packageId }).ToList();
+        // an archived thread's canvases stay as they ended: their service isn't asked for their state again
+        using (var c = _db.Open())
+            open = c.Query<long>("SELECT cv.id FROM canvases cv JOIN threads t ON t.root_id=cv.thread_id WHERE cv.kind=@packageId AND cv.status='open' AND t.archived_at IS NULL ORDER BY cv.id",
+                new { packageId }).ToList();
         foreach (var id in open) await Open(kind, id);
     }
 
@@ -218,7 +221,7 @@ public sealed class CanvasServices : IDisposable
         // the answer is the state as of the version Open was sent at: only the service changes its kind's state, so a newer version is one it
         // pushed since, which its answer mustn't undo
         try { _canvases.ChangeState(canvasId, CanvasActor.OfService(kind.PackageId), new JsonArray(new JsonObject { ["op"] = "replace", ["path"] = "", ["value"] = next?.DeepClone() }), row.Version); }
-        catch (CanvasRefusedException e) when (e.Status == 409) { _log.LogInformation("{Service} pushed canvas {Canvas}'s state while it answered Open: its push stands", kind.Declaration.Service, canvasId); }
+        catch (CanvasRefusedException e) when (e.Stale) { _log.LogInformation("{Service} pushed canvas {Canvas}'s state while it answered Open: its push stands", kind.Declaration.Service, canvasId); }
         catch (CanvasRefusedException e) { _log.LogWarning("{Service}'s state for canvas {Canvas} was refused: {Why}", kind.Declaration.Service, canvasId, e.Message); }
     }
 
@@ -262,7 +265,7 @@ public sealed class CanvasServices : IDisposable
             var v = _canvases.ChangeState(p.CanvasId, CanvasActor.OfService(packageId), JsonNode.Parse(p.Patch.GetRawText()), p.IfVersion);
             return new(true, v);
         }
-        catch (CanvasRefusedException e) { return new(false, e.Version ?? 0, e.Message, Stale: e.Status == 409); }
+        catch (CanvasRefusedException e) { return new(false, e.Version ?? 0, e.Message, Stale: e.Stale); }
     }
 
     /// <summary>Outcome: Record action outcome, for an action on a canvas of its own kind that it was sent.</summary>

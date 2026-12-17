@@ -30,7 +30,7 @@ public sealed record CanvasActionRequest(long ActionId, long CanvasId, string Ti
 /// The commands on a canvas's actions (docs/architecture/event-model/canvas-service-action.html). An action is a fact first, with its facts in
 /// its own stream, <c>canvas-action-{id}</c> (so a canvas's version stays the version of its state):
 /// <list type="bullet">
-/// <item>Request action: the canvas is open, its kind declares the action and the input matches the action's schema. Records
+/// <item>Request action: the canvas is open (and its thread isn't archived), its kind declares the action and the input matches the action's schema. Records
 /// CanvasActionRequested and nothing more; one an agent asks for, declared with <c>asks</c>, waits for whoever answers for the agent.</item>
 /// <item>Raise ask (from Run action): the Ask contract into Conversation's asks, PermissionRequested on the thread's stream, answered by
 /// PermissionGranted or PermissionDenied.</item>
@@ -72,6 +72,7 @@ public sealed class CanvasActions(Db db, IEventStore store, CanvasRegistry regis
             var row = ctx.Query<CanvasRow>("SELECT * FROM canvases WHERE id=@canvasId", new { canvasId }).FirstOrDefault()
                 ?? throw new CanvasRefusedException(404, $"There's no canvas {canvasId}.");
             if (row.Status != "open") throw new CanvasRefusedException(400, $"\"{row.Title}\" is closed, so nothing runs on it.", row.Version);
+            if (Canvases.ArchivedRefusal(ctx, row) is { } archived) throw new CanvasRefusedException(409, archived, row.Version);
             var k = registry.Find(row.Kind) ?? throw new CanvasRefusedException(400, $"\"{row.Title}\" is a {row.Kind}, a kind this server no longer has.", row.Version);
             var label = k.Declaration.ALabel;
             if (k.Declaration.Package is { Removed: true })

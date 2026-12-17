@@ -160,7 +160,7 @@ public sealed class DocumentAgents(IEventStore store, Db db, SharedDocuments doc
         if (row.Kind != DocumentCanvas.Id) throw new CanvasRefusedException(400, $"\"{row.Title}\" isn't a document: change it with cowork_canvas_write.");
         if (row.Status != "open") throw new CanvasRefusedException(400, $"\"{row.Title}\" is closed, so it can't change.");
         if (DocumentCanvas.IsReadOnly(JsonNode.Parse(row.Input))) throw new CanvasRefusedException(400, $"\"{row.Title}\" is read only here: it's written in its own service. Read it with cowork_doc_read.");
-        if (SharedDocuments.ArchivedRefusal(c, row) is { } archived) throw new CanvasRefusedException(409, archived + " Read it with cowork_doc_read.");
+        if (Canvases.ArchivedRefusal(c, row) is { } archived) throw new CanvasRefusedException(409, archived + " Read it with cowork_doc_read.");
         return (row, DocumentCanvas.Format(JsonNode.Parse(row.Input)));
     }
 

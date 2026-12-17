@@ -200,7 +200,7 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
         if (forWriting && !system && k is DocumentCanvas && DocumentCanvas.IsReadOnly(System.Text.Json.Nodes.JsonNode.Parse(row.Input)))
             throw new EditRefusedException(400, $"\"{row.Title}\" is read only here: it's written in its own service.");
         // a shared canvas in an archived thread is read only, whatever its kind (and whoever writes: CoWork too, for a page that follows its service)
-        if (forWriting && ArchivedRefusal(c, row) is { } archived) throw new EditRefusedException(409, archived);
+        if (forWriting && Canvases.ArchivedRefusal(c, row) is { } archived) throw new EditRefusedException(409, archived);
         if (_live.TryGetValue(canvasId, out have)) return have;
         lock (_loading)
         {
@@ -219,16 +219,6 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
             return live;
         }
     }
-
-    /// <summary>Why a shared canvas can't be written because its thread is archived, or null when it isn't. An archived thread is read only and its
-    /// history stays as it ended, so nothing writes a shared canvas in it, whatever its kind: no edit (a person's, an agent's, a source's), no
-    /// suggestion, no named version. Every write to a shared canvas asks here.</summary>
-    public static string? ArchivedRefusal(SqliteConnection c, CanvasRow row) =>
-        InArchivedThread(c, row.ThreadId) ? $"\"{row.Title}\" is read only: its thread is archived." : null;
-
-    /// <summary>Whether a thread is archived, so its shared canvases are read only (and say so: the canvas's <c>archived</c>).</summary>
-    public static bool InArchivedThread(SqliteConnection c, long threadId) =>
-        c.ExecuteScalar<long?>("SELECT archived_at FROM threads WHERE root_id=@threadId", new { threadId }) is not null;
 
     static byte[] Encode(Doc doc)
     {

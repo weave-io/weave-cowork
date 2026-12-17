@@ -41,7 +41,7 @@ public sealed class DocumentVersions(IEventStore store, Db db, SharedDocuments d
         using (var c = db.Open())
         {
             row = Canvases.Find(c, canvasId) ?? throw new CanvasRefusedException(404, $"There's no canvas {canvasId}.");
-            if (SharedDocuments.ArchivedRefusal(c, row) is { } archived) throw new CanvasRefusedException(409, archived);
+            if (Canvases.ArchivedRefusal(c, row) is { } archived) throw new CanvasRefusedException(409, archived);
         }
         if (row.Status != "open") throw new CanvasRefusedException(400, $"\"{row.Title}\" is closed, so it can't have a new version.");
         var input = JsonNode.Parse(row.Input);

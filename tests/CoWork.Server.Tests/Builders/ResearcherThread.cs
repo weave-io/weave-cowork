@@ -1,4 +1,5 @@
 using Dapper;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CoWork.Server.Tests;
 
@@ -47,6 +48,21 @@ public sealed record ResearcherThread(TeamAgentWorld W, long Thread, FakeSandbox
         await Box.Say("Finance wants partial refunds by January.");
         var (_, error) = await McpCall.Tool(W.App, Token, "cowork_resolve_thread", new { title = "What finance wants", summary = "- Partial refunds by January.\n- The tax step rounds per line, so refunds drift by a cent." });
         Assert.False(error);
+    }
+
+    /// <summary>The researcher's turn ends, and CoWork archives the thread, as its timers do for a quiet one: from then on it's read only. What
+    /// the researcher asks for afterwards goes to the commands themselves (an archived thread's sandbox stops, and its thread token with it, on
+    /// the server's own time).</summary>
+    public async Task Archive()
+    {
+        await Box.End();
+        await Wait.Until(() => W.App.Sql().ExecuteScalar<int>("SELECT COUNT(*) FROM events WHERE type='TurnEnded'") >= 1, "the researcher's turn to end");
+        W.App.Services.GetRequiredService<IEventStore>().Append(ctx =>
+        {
+            var batch = new Batch();
+            Assert.Null(ThreadCommands.ArchiveThread(ctx, batch, Thread, null, "quiet"));
+            return batch.Events;
+        });
     }
 
     public async ValueTask DisposeAsync() { await Box.DisposeAsync(); await W.DisposeAsync(); }
