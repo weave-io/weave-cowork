@@ -35,7 +35,7 @@ model {
         }
         editDocument = part 'Edit document' {
           #command
-          description 'one author’s change (a Yjs update), accepted whatever the state, since the CRDT merges it: refuses only a closed or read-only document, one in an archived thread (any shared kind: SharedDocuments.ArchivedRefusal, 409), a kind that isn’t shared, an edit over 256 KB or a document over 4 MB; recorded as one DocumentEdited per author once they’ve been quiet for 2 s, at most every 10 s while they keep typing, when they leave and when the server stops (after a reconnect a browser sends again whatever the server hasn’t got), and at once for an edit no browser holds (an agent’s), with the Yjs clients it carried first (who wrote what) (SharedDocuments.Edit, SharedDocumentsRecorder)'
+          description 'one author’s change (a Yjs update), accepted whatever the state, since the CRDT merges it: refuses only a closed or read-only document, one in an archived thread (any kind: Canvases.ArchivedRefusal, 409), a kind that isn’t shared, an edit over 256 KB or a document over 4 MB; recorded as one DocumentEdited per author once they’ve been quiet for 2 s, at most every 10 s while they keep typing, when they leave and when the server stops (after a reconnect a browser sends again whatever the server hasn’t got), and at once for an edit no browser holds (an agent’s), with the Yjs clients it carried first (who wrote what) (SharedDocuments.Edit, SharedDocumentsRecorder)'
         }
         nameVersion = part 'Name version' {
           #command
@@ -103,18 +103,18 @@ model {
       }
 
       canvases = part 'Canvases' {
-        description 'one stream per canvas, canvas-{id}, whose version is the canvas’s version; the commands that decide on it and the views built from it (Canvas/Canvases.cs, CanvasProjection.cs)'
+        description 'one stream per canvas, canvas-{id}, whose version is the canvas’s version; the commands that decide on it and the views built from it (Canvas/Canvases.cs, CanvasProjection.cs). In an archived thread every canvas is read only, whatever its kind: one rule, Canvases.ArchivedRefusal, that every write asks (opening, changing state, closing, an action, a shared kind’s edits), refusing with 409; GET /api/canvases/{id} says archived and can.write false'
         openCanvas = part 'Open canvas' {
           #command
-          description 'kind enabled in the thread’s project? input valid? The same key in a thread is the same canvas: no second CanvasOpened. An artifact opens with cowork_show instead'
+          description 'kind enabled in the thread’s project? input valid? The same key in a thread is the same canvas: no second CanvasOpened. Nothing new opens in an archived thread (409). An artifact opens with cowork_show instead'
         }
         changeState = part 'Change canvas state' {
           #command
-          description 'a JSON Patch with the version it expects (ExpectedVersion on canvas-{id}); the result must match the state schema and size. A stale one is refused (409), nothing recorded. By a person or an agent'
+          description 'a JSON Patch with the version it expects (ExpectedVersion on canvas-{id}); the result must match the state schema and size. A stale one is refused (409, stale), nothing recorded, and so is any in an archived thread (409, not stale). By a person, an agent or its kind’s canvas service'
         }
         closeCanvas = part 'Close canvas' {
           #command
-          description 'whoever may see the thread; the canvas stays readable in its versions'
+          description 'whoever may see the thread, unless it’s archived (409); the canvas stays readable in its versions'
         }
         canvasState = part 'Canvas state' {
           #projection
@@ -138,7 +138,7 @@ model {
         }
         requestAction = part 'Request action' {
           #command
-          description 'by a person or an agent: is the canvas open, the action declared, its input valid against the action’s schema? Records CanvasActionRequested in the action’s own stream, canvas-action-{id}, and nothing more; an agent’s, declared with asks, waits for an ask (Canvas/CanvasActions.cs)'
+          description 'by a person or an agent: is the canvas open and its thread not archived, the action declared, its input valid against the action’s schema? Records CanvasActionRequested in the action’s own stream, canvas-action-{id}, and nothing more; an agent’s, declared with asks, waits for an ask (Canvas/CanvasActions.cs)'
         }
         startAction = part 'Start action' {
           #command
@@ -247,7 +247,7 @@ model {
     description 'Every call checks that the person sees the canvas’s thread. An update is a Yjs update (v1, base64), relayed at once to everyone else who sees the thread; after a reconnect the browser opens it again and sends whatever in its state the server hasn’t got (merging is idempotent). A browser never sends an edit over maxEditBytes: it says why in the server’s words and takes it back, as one the server refused, since a message over the hub’s 512 KB would close the connection before the server could.'
   }
   cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'whiteboards' {
-    technology 'POST /api/threads/{id}/whiteboards { name } → { canvasId, kind, title, version, existing }; GET /api/canvases/{id} has archived (its thread is, so a shared kind’s canvas is read only)'
+    technology 'POST /api/threads/{id}/whiteboards { name } → { canvasId, kind, title, version, existing }; GET /api/canvases/{id} has archived (its thread is, so its canvas is read only, whatever its kind)'
     description 'Only someone who sees the thread; the same name in a thread opens the one already there; refused (409) in an archived thread.'
   }
   cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'documents' {

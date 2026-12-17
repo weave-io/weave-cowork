@@ -490,7 +490,9 @@ and text; the zoom (−, the percentage, +, Fit) bottom right, top right on a ph
 Edit text, Delete) over what's selected. Others' cursors are an arrow in their colour with a name label: a person's
 label rounded 10px, an agent's 5px, as faces are. A read-only board says why in a pill at the bottom ("Read only: this
 thread is archived.") and shows no tools. A document in an archived thread says the same in its foot, in `--muted`, with
-no toolbar and no "Name a version"; in an archived thread the canvas has no "Ask … to change this…" and no "+".
+no toolbar and no "Name a version". A package's canvas (a plan, a frame or service kind) in an archived thread says it in a
+`--muted` line on 6% `--text` above its page, its byline says "read only: the thread is archived" and the page gets
+`can.write` false; in an archived thread the canvas has no "Ask … to change this…" and no "+".
 
 ### Bars
 
