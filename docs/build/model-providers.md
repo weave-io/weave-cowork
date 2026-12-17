@@ -16,7 +16,11 @@ that thread only. The call is counted against Rosa's thread, and the key never e
 ## The decisions (all from the prototype's step 7)
 
 1. **Several model providers; each team agent picks one.** Kinds: Anthropic (a key), OpenAI (a key), Anthropic-compatible address,
-   OpenAI-compatible address, and GitHub Copilot on this machine. That last kind stays until the GitHub App slice.
+   OpenAI-compatible address, and "Your Copilot plan, on this machine" (stored kind `github-copilot`). That last one is one
+   person's own plan: since 17 December 2026 (choices 1A 2A in `mockups/cowork/copilot-on-this-machine.html`) both add screens
+   offer it to admins however many people the server has, say whose plan it is (GitHub's login and plan), keep it working when
+   others join, and say in Models and People whose plan the team agents spend. It goes, or stays for one-person servers, when
+   Copilot comes through CoWork as a GitHub App.
 2. **No translation between Anthropic's and OpenAI's APIs.** A provider that doesn't serve a harness's API is shown greyed in the
    team agent dialog, with the reason.
 3. **One sandbox template per harness:** `cowork-sandbox-claude-code` beside `cowork-sandbox-opencode`.

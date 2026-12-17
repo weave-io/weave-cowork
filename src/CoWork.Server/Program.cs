@@ -83,9 +83,11 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<FilingRoundTimer>(
 builder.Services.AddHostedService<SandboxReaper>();
 if (int.TryParse(builder.Configuration["COWORK_POOL_GRACE_SECONDS"], out var graceSeconds) && graceSeconds > 0) Sandboxes.PoolGrace = TimeSpan.FromSeconds(graceSeconds);
 // model providers: any number, each of one kind behind IModelProviderKind; the gateway forwards a team agent's calls to its own provider
-builder.Services.AddSingleton(sp => new ModelProviderKinds(ModelProviderKinds.BuiltIn(
-    new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan },
-    sp.GetRequiredService<ILoggerFactory>().CreateLogger("CoWork.Server.ModelProviders"), builder.Configuration)));
+var modelHttp = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan };
+// your Copilot plan on this machine: the sign-in OpenCode keeps there (COWORK_COPILOT_AUTH), and GitHub's API (COWORK_COPILOT_GITHUB_API: a stand-in)
+builder.Services.AddSingleton(sp => new CopilotSignIn(modelHttp, sp.GetRequiredService<ILoggerFactory>().CreateLogger("CoWork.Server.ModelProviders"),
+    builder.Configuration["COWORK_COPILOT_AUTH"], builder.Configuration["COWORK_COPILOT_GITHUB_API"]));
+builder.Services.AddSingleton(sp => new ModelProviderKinds(ModelProviderKinds.BuiltIn(modelHttp, sp.GetRequiredService<CopilotSignIn>(), builder.Configuration)));
 builder.Services.AddSingleton<ModelProviders>();
 builder.Services.AddSingleton<Gateway>();
 builder.Services.AddSingleton<Mcp>();

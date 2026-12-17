@@ -2,7 +2,9 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { Check, X } from 'lucide-vue-next'
 import { del, get, post, put, ApiError } from '../../api'
-import { closeModal } from '../../store'
+import { closeModal, me } from '../../store'
+import { useMachineSignIn } from '../../machineSignIn'
+import MachineSignInNote from '../settings/MachineSignInNote.vue'
 import AppDialog from '../AppDialog.vue'
 import Field from '../FormField.vue'
 import { Button } from '@/components/ui/button'
@@ -12,6 +14,7 @@ import { addableKinds, checkSentence, kindHints, type HarnessProfile, type Model
 
 // Add (or edit) a model provider, from Settings › Models: its kind, a name, an address when the kind needs one, and its key. CoWork
 // checks it (lists its models, sends one tiny message) and saves nothing until a check passes; a failed check says what the provider answered.
+// Your Copilot plan, on this machine takes no key: it says whose sign-in the server's machine has first, or how to sign it in.
 const props = defineProps<{ id?: number }>()
 const kinds = ref<ProviderKind[]>([]), profiles = ref<HarnessProfile[]>([]), editing = ref<ModelProvider | null>(null)
 const kind = ref('anthropic'), name = ref(''), baseUrl = ref(''), apiKey = ref('')
@@ -28,14 +31,20 @@ onMounted(async () => {
 })
 const theKind = computed(() => kinds.value.find(k => k.id === kind.value))
 const offered = computed(() => addableKinds.map(id => kinds.value.find(k => k.id === id)).filter((k): k is ProviderKind => !!k))
+const machine = useMachineSignIn(computed(() => editing.value ? undefined : theKind.value))
+const { signIn, loading: signInLoading, error: signInError, load: loadSignIn } = machine
+const notSignedIn = computed(() => signIn.value?.signedIn === false)
+const firstName = computed(() => me.value?.displayName.split(' ')[0] || 'My')
 // what was checked: anything changed since means the result is about something else
 watch([kind, baseUrl, apiKey], () => { check.value = null })
-const ready = computed(() => !!name.value.trim() && (!theKind.value?.needsAddress || !!baseUrl.value.trim()) && (!theKind.value?.keyRequired || !!apiKey.value.trim() || !!editing.value?.hasKey))
+const ready = computed(() => !!name.value.trim() && !notSignedIn.value && (!theKind.value?.needsAddress || !!baseUrl.value.trim()) && (!theKind.value?.keyRequired || !!apiKey.value.trim() || !!editing.value?.hasKey))
 const body = () => ({ kind: kind.value, name: name.value, baseUrl: baseUrl.value, apiKey: apiKey.value || undefined })
 // closing it goes back to whatever opened it (Settings › Models), with the list read again
 const back = () => closeModal()
 
 async function checkIt() {
+  // the machine wasn't signed in: look again for its sign-in before checking anything
+  if (notSignedIn.value) { busy.value = 'check'; try { await loadSignIn() } finally { busy.value = '' } return }
   busy.value = 'check'; error.value = ''
   try { check.value = (await post<{ check: ProviderCheck }>(`/settings/models/providers/check${editing.value ? `?providerId=${editing.value.id}` : ''}`, body())).check }
   catch (e) { error.value = e instanceof ApiError ? e.message : 'Try again.' } finally { busy.value = '' }
@@ -65,13 +74,14 @@ async function remove() {
             <span><b class="font-medium">{{ k.label }}</b><span class="block text-[12.5px] text-muted">{{ kindHints[k.id] }}</span></span>
           </label>
         </div>
-        <p class="m-0 mt-1 text-xs text-muted">Copilot comes as its own kind when CoWork becomes a GitHub App.</p>
       </div>
+      <MachineSignInNote v-if="signIn || signInLoading" :sign-in="signIn" :loading="signInLoading" />
+      <ErrorNote v-if="signInError" :message="signInError" class="mb-3" />
       <div class="grid gap-x-3 sm:grid-cols-2">
-        <Field name="providerName" label="Name" v-model="name" :placeholder="kind.endsWith('-compatible') ? 'Own proxy' : 'Lumen Labs Anthropic'" />
+        <Field name="providerName" label="Name" v-model="name" :placeholder="kind.endsWith('-compatible') ? 'Own proxy' : signIn ? `${firstName}'s Copilot` : 'Lumen Labs Anthropic'" />
         <Field v-if="theKind?.needsAddress" name="providerUrl" label="Base URL" v-model="baseUrl" mono :placeholder="kind === 'openai-compatible' ? 'https://openrouter.ai/api/v1' : 'https://ai-proxy.example.com'" />
       </div>
-      <Field name="providerKey" label="API key" v-model="apiKey" type="password" mono autocomplete="off"
+      <Field v-if="theKind?.needsKey !== false" name="providerKey" label="API key" v-model="apiKey" type="password" mono autocomplete="off"
         :placeholder="editing?.hasKey ? `Saved (••••${editing.keyEnding ?? ''}). Type a new one to replace it.` : theKind?.keyRequired ? 'sk-…' : 'Optional'"
         hint="Kept encrypted in the server's secrets. Never shown again, never sent to a sandbox." />
       <div v-if="check?.works" class="result ok" data-testid="check-works">
@@ -86,8 +96,9 @@ async function remove() {
       <div class="flex items-center justify-end gap-2">
         <Button v-if="editing" type="button" variant="ghost" class="mr-auto text-error-text" :disabled="!!busy || editing.usedBy > 0" :title="editing.usedBy > 0 ? 'Give its team agents another model provider first.' : undefined" data-testid="remove-provider" @click="remove">Remove</Button>
         <Button type="button" variant="ghost" @click="back">Cancel</Button>
-        <Button type="button" :variant="check && !check.works ? 'default' : 'outline'" :disabled="!!busy || !ready" data-testid="check-provider-dialog" @click="checkIt"><Spinner v-if="busy === 'check'" size="xs" />Check again</Button>
-        <Button v-if="!check || check.works" type="submit" :disabled="!!busy || !ready" data-testid="save-provider"><Spinner v-if="busy === 'save'" size="xs" />{{ editing ? 'Save' : 'Add' }}</Button>
+        <Button type="button" :variant="(check && !check.works) || notSignedIn ? 'default' : 'outline'" :disabled="!!busy || (!ready && !notSignedIn)" data-testid="check-provider-dialog" @click="checkIt"><Spinner v-if="busy === 'check'" size="xs" />Check again</Button>
+        <Button v-if="notSignedIn" type="submit" disabled variant="outline" data-testid="save-provider">Add</Button>
+        <Button v-else-if="!check || check.works" type="submit" :disabled="!!busy || !ready" data-testid="save-provider"><Spinner v-if="busy === 'save'" size="xs" />{{ editing ? 'Save' : 'Add' }}</Button>
         <Button v-else type="submit" disabled variant="outline" data-testid="save-provider">{{ editing ? 'Save' : 'Add' }}</Button>
       </div>
     </form>

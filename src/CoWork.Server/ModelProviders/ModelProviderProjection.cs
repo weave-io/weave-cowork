@@ -39,8 +39,10 @@ public sealed class ModelProviderProjection : IInlineProjection
             {
                 // a failed check that couldn't list the models keeps the ones the last check listed
                 var models = e.Data.TryGetProperty("models", out var m) && m.ValueKind == JsonValueKind.Array && m.GetArrayLength() > 0 ? m.GetRawText() : null;
-                x.Execute("UPDATE model_providers SET checked_at=@at, works=@works, check_error=@error, models=COALESCE(@models, models) WHERE id=@id",
-                    new { id = e.Long("providerId"), at = e.OccurredAt, works = e.Bool("works") ? 1 : 0, error = e.Str("error"), models });
+                // and whose account a sign-in on the server's machine is (a check that couldn't ask keeps the one it knew)
+                x.Execute(@"UPDATE model_providers SET checked_at=@at, works=@works, check_error=@error, models=COALESCE(@models, models),
+                            account=COALESCE(@account, account), plan=COALESCE(@plan, plan) WHERE id=@id",
+                    new { id = e.Long("providerId"), at = e.OccurredAt, works = e.Bool("works") ? 1 : 0, error = e.Str("error"), models, account = e.Str("account"), plan = e.Str("plan") });
                 break;
             }
             case "ModelProviderRemoved":

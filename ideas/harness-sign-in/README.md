@@ -108,3 +108,6 @@ On 17 December 2026 the user asked for their own Copilot plan in team agents now
 - 2026-12-04 · shaping · researched; proposal and decisions written.
 - 2026-12-14 · agreed · own plans as your own sign-in, Copilot as a GitHub App; slice 1 (model providers and Claude Code) prototyped and its five options chosen.
 - 2026-12-17 · agreed · your own Copilot plan on the server's machine offered again for team agents, saying whose plan it is (1A 2A).
+- 2026-12-17 · built · your own Copilot plan on the server's machine: offered again in both add screens with no key, saying whose plan it is
+  (GitHub's login and plan) or how to sign the machine in; checked like any provider in Models, with a "<login>'s own plan" pill; People tells
+  admins whose plan the team agents use.

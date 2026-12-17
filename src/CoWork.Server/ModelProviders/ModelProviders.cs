@@ -15,13 +15,16 @@ public sealed class ModelProviderRow
     public bool? Works { get; set; }
     public string? CheckError { get; set; }
     public string? Models { get; set; }
+    /// <summary>For a kind that reads a sign-in on the server's machine: whose account it was, and its plan, when it was last checked.</summary>
+    public string? Account { get; set; }
+    public string? Plan { get; set; }
     public bool Removed { get; set; }
 
     public IReadOnlyList<string> ModelList => Models is null ? [] : JsonSerializer.Deserialize<string[]>(Models) ?? [];
 
     /// <summary>Its name, or for the provider set before there were several, one made from its kind and address ("openrouter.ai").</summary>
     public string DisplayName => !string.IsNullOrWhiteSpace(Name) ? Name
-        : Kind == Gateway.Copilot ? "GitHub Copilot on this machine"
+        : Kind == Gateway.Copilot ? "Your Copilot plan, on this machine"
         : Uri.TryCreate(BaseUrl, UriKind.Absolute, out var u) ? u.Host : Kind;
 }
 
@@ -81,10 +84,15 @@ public sealed class ModelProviders(Db db, IEventStore store, ServerSecrets secre
         catch (ModelProviderException e) { return new(null, null, e.Message, 400); }
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(CheckTimeout);
-        try { return new(existing, await kind.Check(access, limit.Token)); }
+        try { return new(existing, await Whose(kind, await kind.Check(access, limit.Token), limit.Token)); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         { return new(existing, ProviderCheck.Failed($"{access.BaseUrl} didn't answer within {CheckTimeout.TotalSeconds:0} seconds.")); }
     }
+
+    /// <summary>A check of a kind that reads a sign-in on the server's machine says whose account it is, so the list and People can say whose plan
+    /// the team agents spend.</summary>
+    static async Task<ProviderCheck> Whose(IModelProviderKind kind, ProviderCheck check, CancellationToken ct) =>
+        await kind.SignIn(ct) is { SignedIn: true } s ? check with { Account = s.Login, Plan = s.Plan } : check;
 
     /// <summary>How long a check may take before it counts as not working.</summary>
     public static TimeSpan CheckTimeout = TimeSpan.FromSeconds(30);
@@ -186,5 +194,5 @@ public sealed class ModelProviders(Db db, IEventStore store, ServerSecrets secre
     }
 
     static NewEvent Checked(long id, ProviderCheck check, long? by, int? causedBy = null) =>
-        new($"model-provider-{id}", "ModelProviderChecked", new { providerId = id, works = check.Works, error = check.Error, models = check.Models, model = check.Model }, by, CausedByIndex: causedBy);
+        new($"model-provider-{id}", "ModelProviderChecked", new { providerId = id, works = check.Works, error = check.Error, models = check.Models, model = check.Model, account = check.Account, plan = check.Plan }, by, CausedByIndex: causedBy);
 }

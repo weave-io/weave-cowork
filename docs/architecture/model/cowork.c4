@@ -232,8 +232,8 @@ model {
   cowork.events.upcasting -> cowork.events.asyncProjections 'every event read'
   cowork.web.settingsScreens -[contract]-> cowork.sandboxing.gateway.providers.addProvider 'model providers' {
    
-    technology 'HTTP GET, POST /api/settings/models/providers; POST …/check (the dialog, nothing saved); PUT …/{id}; POST …/{id}/check; DELETE …/{id}; PUT /api/settings/models kept as an alias'
-    description 'ModelProviderAdded, ModelProviderEdited, ModelProviderChecked, ModelProviderRemoved. The key goes in once and never comes back; the list shows only its last four characters.'
+    technology 'HTTP GET, POST /api/settings/models/providers; POST …/check (the dialog, nothing saved); PUT …/{id}; POST …/{id}/check; DELETE …/{id}; GET /api/settings/models/kinds/{kind}/sign-in (whose sign-in on the server’s machine, never the token); PUT /api/settings/models kept as an alias'
+    description 'ModelProviderAdded, ModelProviderEdited, ModelProviderChecked (with whose account a sign-in on the server’s machine is, and its plan), ModelProviderRemoved. The key goes in once and never comes back; the list shows only its last four characters.'
   }
   cowork.web.settingsScreens -> cowork.sandboxing.gateway.providers.modelsSettings 'Settings › Models'
   cowork.web.settingsScreens -> cowork.sandboxing.gateway.providers.forHarness 'New agent, a team agent: harness, provider, model'

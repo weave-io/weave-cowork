@@ -88,7 +88,7 @@ model {
         }
         kinds = part 'Model provider kinds' {
          
-          description 'one interface (IModelProviderKind): the APIs it serves, Check(), Models(), Forward(); built in: Anthropic, OpenAI, OpenAI-compatible address, Anthropic-compatible address, GitHub Copilot on this machine (until the GitHub App)'
+          description 'one interface (IModelProviderKind): the APIs it serves, Check(), Models(), Forward(); built in: Anthropic, OpenAI, OpenAI-compatible address, Anthropic-compatible address, your Copilot plan on this machine (CopilotKind, no key: the GitHub Copilot sign-in OpenCode keeps on the server’s machine, read by CopilotSignIn, which says whose login and plan it is; never in a sandbox)'
         }
         messagesApi = part 'Anthropic messages' {
          
