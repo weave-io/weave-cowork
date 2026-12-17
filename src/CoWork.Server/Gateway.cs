@@ -39,9 +39,6 @@ public sealed class Gateway
     private readonly ModelProviders _providers;
     private readonly HttpClient _http = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan };
 
-    /// <summary>Where GitHub's API is (tests point it elsewhere).</summary>
-    public static string GitHubApi = "https://api.github.com";
-
     public Gateway(Db db, IEventStore store, ModelProviders providers, ILogger<Gateway> log) { _db = db; _store = store; _providers = providers; _log = log; }
 
     public static void Map(WebApplication app)
@@ -50,29 +47,6 @@ public sealed class Gateway
         app.MapPost("/gateway/v1/messages", (HttpContext ctx, Gateway g) => g.Messages(ctx));                    // with ?beta=true, as Claude Code calls it
         app.MapPost("/gateway/v1/messages/count_tokens", (HttpContext ctx, Gateway g) => g.CountTokens(ctx));
         app.MapGet("/gateway/v1/models", (HttpContext ctx, Gateway g) => g.Models(ctx));
-    }
-
-    /// <summary>Where the Copilot sign-in is read from: COWORK_COPILOT_AUTH, else OpenCode's data folder of the user the server runs as.</summary>
-    public static string CopilotAuthPath()
-    {
-        var own = Environment.GetEnvironmentVariable("COWORK_COPILOT_AUTH");
-        if (!string.IsNullOrEmpty(own)) return own;
-        var xdg = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
-        var data = string.IsNullOrEmpty(xdg) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share") : xdg;
-        return Path.Combine(data, "opencode", "auth.json");
-    }
-
-    /// <summary>The GitHub token of the Copilot sign-in, or null when this machine isn't signed in.</summary>
-    public static string? CopilotGitHubToken()
-    {
-        try
-        {
-            var path = CopilotAuthPath();
-            if (!File.Exists(path)) return null;
-            var node = JsonNode.Parse(File.ReadAllText(path))?["github-copilot"];
-            return (string?)node?["refresh"] is { Length: > 0 } r ? r : (string?)node?["access"];
-        }
-        catch { return null; }
     }
 
     private ThreadTokenRow? Caller(HttpContext ctx)

@@ -22,9 +22,9 @@ public static class GatewayApis
 /// <summary>Where a provider is called and with which key, once its kind has worked it out (Copilot's address is asked of GitHub).</summary>
 public sealed record ProviderAccess(string BaseUrl, string Key);
 
-/// <summary>What a check found: whether the provider works, what it said when it didn't (in its own words), its models, and the model the tiny
-/// message went to.</summary>
-public sealed record ProviderCheck(bool Works, string? Error, IReadOnlyList<string> Models, string? Model)
+/// <summary>What a check found: whether the provider works, what it said when it didn't (in its own words), its models, the model the tiny
+/// message went to, and for a kind that reads a sign-in on the server's machine, whose account and plan it is.</summary>
+public sealed record ProviderCheck(bool Works, string? Error, IReadOnlyList<string> Models, string? Model, string? Account = null, string? Plan = null)
 {
     public static ProviderCheck Failed(string error) => new(false, error, [], null);
 }
@@ -36,8 +36,8 @@ public sealed record GatewayCall(string Api, string Path, string Query, JsonObje
 /// <summary>Why a kind couldn't do something, in words an admin can act on.</summary>
 public sealed class ModelProviderException(string message) : Exception(message);
 
-/// <summary>One kind of model provider. Built in: Anthropic, OpenAI, an Anthropic-compatible address, an OpenAI-compatible address, and GitHub
-/// Copilot on this machine (until CoWork is a GitHub App).</summary>
+/// <summary>One kind of model provider. Built in: Anthropic, OpenAI, an Anthropic-compatible address, an OpenAI-compatible address, and your
+/// Copilot plan on this machine.</summary>
 public interface IModelProviderKind
 {
     /// <summary>Its stored name: <c>anthropic</c>, <c>openai-compatible</c>, … (never changes).</summary>
@@ -53,6 +53,8 @@ public interface IModelProviderKind
     /// <summary>Whether that key must be given: an address may take none (a model on your own machine).</summary>
     bool KeyRequired { get; }
 
+    /// <summary>For a kind that reads a sign-in on the server's machine instead of a key, whose it is (signed in or not); null for the others.</summary>
+    Task<MachineSignIn?> SignIn(CancellationToken ct);
     /// <summary>Where to call it and with which key, from what the admin entered.</summary>
     Task<ProviderAccess> Access(string? baseUrl, string? key, CancellationToken ct);
     /// <summary>Lists its models, then sends one tiny message to one of them. Never throws: a failure is in the check, in the provider's words.</summary>
@@ -70,11 +72,11 @@ public sealed class ModelProviderKinds(IEnumerable<IModelProviderKind> kinds)
 
     /// <summary>The built-in kinds, sharing one HTTP client. <paramref name="cfg"/> may move Anthropic's and OpenAI's own APIs elsewhere
     /// (COWORK_ANTHROPIC_API, COWORK_OPENAI_API: tests, or a company's egress gateway in front of them).</summary>
-    public static IEnumerable<IModelProviderKind> BuiltIn(HttpClient http, ILogger log, IConfiguration? cfg = null) =>
+    public static IEnumerable<IModelProviderKind> BuiltIn(HttpClient http, CopilotSignIn copilot, IConfiguration? cfg = null) =>
     [
         new AnthropicKind(http, compatible: false, cfg?["COWORK_ANTHROPIC_API"]), new AnthropicKind(http, compatible: true),
         new OpenAiKind(http, compatible: false, cfg?["COWORK_OPENAI_API"]), new OpenAiKind(http, compatible: true),
-        new CopilotKind(http, log),
+        new CopilotKind(http, copilot),
     ];
 }
 
@@ -89,6 +91,7 @@ public abstract class ModelProviderKind(HttpClient http) : IModelProviderKind
     public virtual bool NeedsAddress => false;
     public virtual bool NeedsKey => true;
     public virtual bool KeyRequired => NeedsKey && !NeedsAddress;
+    public virtual Task<MachineSignIn?> SignIn(CancellationToken ct) => Task.FromResult<MachineSignIn?>(null);
 
     public abstract Task<ProviderAccess> Access(string? baseUrl, string? key, CancellationToken ct);
     public abstract HttpRequestMessage Forward(ProviderAccess access, GatewayCall call);
@@ -288,46 +291,30 @@ public sealed class OpenAiKind(HttpClient http, bool compatible, string? api = n
 }
 
 /// <summary>
-/// GitHub Copilot signed in on the server's own machine, for a server only its owner uses (it goes once CoWork is a GitHub App, decided
-/// 14 December 2026). The server reads the GitHub sign-in OpenCode keeps (<c>~/.local/share/opencode/auth.json</c>, read only) and calls Copilot
-/// the way OpenCode 2.4.1 does: the GitHub token as the bearer, Copilot's API address from <c>copilot_internal/user</c>.
+/// "Your Copilot plan, on this machine" (decided 17 December 2026, 1A 2A): the GitHub Copilot sign-in OpenCode keeps on the server's own machine
+/// (<see cref="CopilotSignIn"/>, read only), one person's own plan that every team agent on it spends, whoever gives it work. It's offered to
+/// admins however many people the server has, and says whose plan it is. The server calls Copilot the way OpenCode 2.4.1 does: the GitHub token
+/// as the bearer, Copilot's API address as GitHub gives it for that sign-in. The sign-in never reaches a sandbox or a browser.
 /// </summary>
-public sealed class CopilotKind(HttpClient http, ILogger log) : ModelProviderKind(http)
+public sealed class CopilotKind(HttpClient http, CopilotSignIn signIn) : ModelProviderKind(http)
 {
     const string CopilotApiVersion = "2026-08-01";          // what OpenCode 2.4.1 sends
-    private (string TokenHash, string Api, DateTime At)? _api;
 
     public override string Id => Gateway.Copilot;
-    public override string Label => "GitHub Copilot on this machine";
+    public override string Label => "Your Copilot plan, on this machine";
     public override IReadOnlyList<string> Apis => [GatewayApis.OpenAiChat];
     public override bool NeedsKey => false;
 
+    public override async Task<MachineSignIn?> SignIn(CancellationToken ct) => await signIn.Whose(ct);
+
     public override async Task<ProviderAccess> Access(string? baseUrl, string? key, CancellationToken ct)
     {
-        var gh = Gateway.CopilotGitHubToken() ?? throw new ModelProviderException("This machine isn't signed in to GitHub Copilot in OpenCode (opencode auth login).");
-        return new ProviderAccess(await CopilotApi(gh, ct), gh);
+        var gh = signIn.GitHubToken() ?? throw new ModelProviderException(NotSignedIn);
+        return new ProviderAccess((await signIn.User(gh, ct)).Api, gh);
     }
 
-    /// <summary>Copilot's API address for this sign-in (an individual, business or enterprise plan each have their own), asked once an hour.</summary>
-    async Task<string> CopilotApi(string gh, CancellationToken ct)
-    {
-        var hash = Tokens.Hash(gh);
-        if (_api is { } cached && cached.TokenHash == hash && DateTime.UtcNow - cached.At < TimeSpan.FromHours(1)) return cached.Api;
-        var api = "https://api.githubcopilot.com";
-        try
-        {
-            using var req = new HttpRequestMessage(HttpMethod.Get, Gateway.GitHubApi.TrimEnd('/') + "/copilot_internal/user");
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", gh);
-            req.Headers.TryAddWithoutValidation("User-Agent", "cowork-gateway/0.1");
-            req.Headers.TryAddWithoutValidation("X-GitHub-Api-Version", "2025-04-01");
-            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-            using var res = await Http.SendAsync(req, ct);
-            if (res.IsSuccessStatusCode && JsonNode.Parse(await res.Content.ReadAsStringAsync(ct))?["endpoints"]?["api"] is JsonValue v && v.TryGetValue<string>(out var a) && a.Length > 0) api = a.TrimEnd('/');
-        }
-        catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("couldn't ask GitHub where Copilot's API is ({Message}); using {Api}", e.Message, api); }
-        _api = (hash, api, DateTime.UtcNow);
-        return api;
-    }
+    /// <summary>What to do when the server's machine isn't signed in.</summary>
+    public const string NotSignedIn = "The server's machine isn't signed in to GitHub Copilot: there, as the user CoWork runs as, run opencode auth login and pick GitHub Copilot.";
 
     HttpRequestMessage Copilot(HttpMethod method, ProviderAccess a, string path, JsonNode? body, string initiator)
     {

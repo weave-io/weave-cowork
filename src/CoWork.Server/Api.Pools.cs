@@ -154,7 +154,7 @@ public static partial class Api
         });
 
         // Server settings: the first model provider (as the screen before there were several shows it), and how long a sandbox may sit idle
-        authed.MapGet("/settings/server", (HttpContext ctx, Db db, ServerSecrets secrets) =>
+        authed.MapGet("/settings/server", (HttpContext ctx, Db db, ServerSecrets secrets, CopilotSignIn copilot) =>
         {
             using var c = db.Open();
             if (!Access.IsAdmin(c, Me(ctx))) return Err(403, "Only admins can do that.");
@@ -164,7 +164,7 @@ public static partial class Api
             return Results.Ok(new
             {
                 models = new { kind = first?.Kind, baseUrl = first?.BaseUrl ?? "", hasKey = key.Value is not null, keyUnreadable = key.Unreadable,
-                    copilotSignedIn = Gateway.CopilotGitHubToken() is not null },
+                    copilotSignedIn = copilot.GitHubToken() is not null },
                 sandboxes = new { idleSeconds = int.TryParse(S("sandbox_idle_seconds"), out var s) ? s : Sandboxes.DefaultIdleSeconds,
                     archiveDoneSeconds = ArchiveTimers.DoneSeconds(c) },
             });
@@ -172,7 +172,7 @@ public static partial class Api
 
         // the one provider, as the screen before there were several sets it: provider 1 (ModelProviderSet, its stored name). Kept as an alias for
         // a release; Server settings → Models now adds providers through /settings/models/providers.
-        authed.MapPut("/settings/models", (ModelsBody b, HttpContext ctx, Db db, IEventStore store, ServerSecrets secrets) =>
+        authed.MapPut("/settings/models", (ModelsBody b, HttpContext ctx, Db db, IEventStore store, ServerSecrets secrets, CopilotSignIn copilot) =>
         {
             var me = Me(ctx);
             using (var c = db.Open()) if (!Access.IsAdmin(c, me)) return Err(403, "Only admins can do that.");
@@ -180,7 +180,7 @@ public static partial class Api
             if (kind is not (Gateway.OpenAiCompatible or Gateway.Copilot)) return Err(400, "Pick an OpenAI-compatible provider or GitHub Copilot on this machine.");
             var baseUrl = (b.BaseUrl ?? "").Trim().TrimEnd('/');
             if (kind == Gateway.OpenAiCompatible && !Uri.TryCreate(baseUrl, UriKind.Absolute, out _)) return Err(400, "Add the provider's base URL, like https://openrouter.ai/api/v1.");
-            if (kind == Gateway.Copilot && Gateway.CopilotGitHubToken() is null) return Err(400, "This machine isn't signed in to GitHub Copilot in OpenCode (opencode auth login).");
+            if (kind == Gateway.Copilot && copilot.GitHubToken() is null) return Err(400, CopilotKind.NotSignedIn);
             // the key goes to the server's secrets, encrypted, and never into an event
             var key = kind == Gateway.OpenAiCompatible && !string.IsNullOrWhiteSpace(b.ApiKey) ? secrets.Protect(ServerSecrets.ModelApiKey, b.ApiKey.Trim()) : null;
             store.Append(d =>
