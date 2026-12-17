@@ -129,7 +129,7 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
         <span v-if="attention[tabKey(t)]" class="size-1.5 shrink-0 rounded-full bg-accent" :aria-label="attention[tabKey(t)]" data-testid="canvas-tab-attention" />
         <button type="button" class="ml-0.5 grid size-4 cursor-pointer place-items-center rounded-[4px] border-0 bg-transparent p-0 text-muted opacity-70 hover:bg-text/8 hover:opacity-100" :aria-label="`Close ${tabName(t).title}`" data-testid="canvas-tab-close" @click.stop="closeTab(tabKey(t))"><X :size="12" /></button>
       </div>
-      <button type="button" class="mb-1 ml-1 grid size-7 shrink-0 cursor-pointer place-items-center self-center rounded-btn border-0 bg-transparent text-muted hover:bg-text/6 hover:text-text" aria-label="Open a document" title="Open a document" data-testid="canvas-open-document" @click="documentDialog.threadId = threadId"><Plus :size="15" /></button>
+      <button type="button" class="mb-1 ml-1 grid size-7 shrink-0 cursor-pointer place-items-center self-center rounded-btn border-0 bg-transparent text-muted hover:bg-text/6 hover:text-text" aria-label="Open a document or a whiteboard" title="Open a document or a whiteboard" data-testid="canvas-open-document" @click="documentDialog.threadId = threadId"><Plus :size="15" /></button>
     </div>
     <template v-if="view">
       <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-[12.5px] text-muted">

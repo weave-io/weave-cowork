@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { FileDiff, FileText, Globe, ListChecks, PanelsTopLeft } from 'lucide-vue-next'
+import { FileDiff, FileText, Globe, ListChecks, PanelsTopLeft, Presentation } from 'lucide-vue-next'
 import { othersOn } from '@/presence'
 import { memberById, store } from '@/store'
 import MemberAvatar from '../MemberAvatar.vue'
@@ -21,7 +21,7 @@ const router = useRouter()
 const m = computed(() => props.post.meta ?? {})
 const id = computed(() => Number(m.value.canvasId))
 const kind = computed(() => String(m.value.kind ?? 'canvas'))
-const icon = computed(() => kind.value === 'plan' ? ListChecks : kind.value === 'changes' ? FileDiff : kind.value === 'preview' ? Globe : kind.value === 'document' ? FileText : PanelsTopLeft)
+const icon = computed(() => kind.value === 'plan' ? ListChecks : kind.value === 'changes' ? FileDiff : kind.value === 'preview' ? Globe : kind.value === 'document' ? FileText : kind.value === 'whiteboard' ? Presentation : PanelsTopLeft)
 // who's in it now (presence), as on the canvas's tab
 const here = computed(() => props.post.threadId == null ? [] : othersOn(props.post.threadId, `${kind.value}:${id.value}`, store.meId).flatMap(e => { const x = memberById(e.memberId); return x ? [x] : [] }))
 // a document's versions are the ones someone named: "v2 · Ready for review", or that it's being written
@@ -50,6 +50,7 @@ function open() {
       <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
         <KindChip :label="kind" />
         <span v-if="kind === 'document'" data-testid="canvas-card-meta">{{ named ?? 'written together' }}<template v-if="m.status === 'closed'"> · closed</template><template v-else-if="when"> · {{ named ? 'named' : 'opened' }} {{ when }}</template></span>
+        <span v-else-if="kind === 'whiteboard'" data-testid="canvas-card-meta">drawn together<template v-if="m.status === 'closed'"> · closed</template><template v-else-if="when"> · opened {{ when }}</template></span>
         <span v-else data-testid="canvas-card-meta">{{ kind }}<template v-if="live"> · live</template><template v-if="m.status === 'closed'"> · closed</template><template v-else-if="when"> · {{ !live && (m.version ?? 1) > 1 ? 'updated' : 'opened' }} {{ when }}</template></span>
         <span v-if="here.length" class="flex items-center gap-1" data-testid="canvas-card-here"><span class="flex -space-x-1"><MemberAvatar v-for="x in here.slice(0, 4)" :key="x.id" :member="x" size="xs" class="ring-2 ring-card-bg" /></span>{{ here.length }} here</span>
       </div>

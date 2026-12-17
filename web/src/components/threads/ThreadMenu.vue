@@ -42,7 +42,7 @@ function closed(e: Event) { if (renaming) { e.preventDefault(); renaming = false
     <DropdownMenuContent align="end" class="w-60" @close-auto-focus="closed">
       <DropdownMenuItem v-if="canRename" data-testid="rename-thread" @select="renaming = true"><Pencil />Rename thread</DropdownMenuItem>
       <DropdownMenuItem data-testid="copy-thread-link" @select="copyLink"><Link />Copy link to thread</DropdownMenuItem>
-      <DropdownMenuItem data-testid="open-a-document" @select="documentDialog.threadId = thread.rootId"><FilePlus />Open a document…</DropdownMenuItem>
+      <DropdownMenuItem data-testid="open-a-document" @select="documentDialog.threadId = thread.rootId"><FilePlus />Open a document or a whiteboard…</DropdownMenuItem>
       <DropdownMenuSub v-if="!direct">
         <DropdownMenuSubTrigger data-testid="thread-talk-privately"><MessageSquareLock />Talk privately</DropdownMenuSubTrigger>
         <DropdownMenuSubContent class="w-[290px]">

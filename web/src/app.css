@@ -34,6 +34,12 @@ mark { background: color-mix(in srgb, var(--idle) 28%, transparent); color: inhe
 /* Markdown in posts and documents (brief 9): GitHub-flavoured, sized for a conversation. Headings stay modest so a post doesn't shout. */
 :root { --code-key: #c792ea; --code-str: #a5d68a; --code-num: #f2a66c; --code-com: #7c8197; --code-fn: #82aaff; --code-type: #e6c07b; --code-tag: #f07178; }
 :root[data-theme="light"], :root[data-theme="solarized-light"] { --code-key: #8a3fb8; --code-str: #3c7a1f; --code-num: #a6530f; --code-com: #6b7080; --code-fn: #2f5fbf; --code-type: #8a6400; --code-tag: #b4313f; }
+/* the whiteboard (canvas kind): the board, its dots, shapes, sections and stickies' fills; a darker ink and paler stickies for the light themes */
+:root { --board: color-mix(in srgb, var(--main-bg) 82%, var(--panel-bg)); --board-dot: color-mix(in srgb, var(--text) 11%, transparent); --board-ink: var(--text);
+  --shape-fill: color-mix(in srgb, var(--card-bg) 88%, var(--text)); --shape-line: color-mix(in srgb, var(--text) 42%, transparent);
+  --section-fill: color-mix(in srgb, var(--text) 3.5%, transparent); --section-line: color-mix(in srgb, var(--text) 16%, transparent);
+  --sticky-yellow: #e9c46a; --sticky-pink: #f4a6b7; --sticky-green: #9bd3a4; --sticky-lilac: #c4b5fd; --sticky-ink: #1a1918; }
+:root[data-theme="light"], :root[data-theme="solarized-light"] { --shape-fill: var(--card-bg); --sticky-yellow: #fde68a; --sticky-pink: #fbcfe8; --sticky-green: #bbf7d0; --sticky-lilac: #ddd6fe; }
 .body h1, .body h2, .body h3, .body h4, .body h5, .body h6, .doc h1, .doc h2, .doc h3, .doc h4 { font-weight: 650; line-height: 1.3; margin: 10px 0 4px; }
 .body h1 { font-size: 17px; } .body h2 { font-size: 16px; } .body h3 { font-size: 14.5px; } .body h4, .body h5, .body h6 { font-size: 14px; }
 .body > :first-child, .doc > :first-child { margin-top: 0; }

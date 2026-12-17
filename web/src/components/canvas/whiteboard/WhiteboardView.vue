@@ -1,0 +1,605 @@
+<script setup lang="ts">
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import * as Y from 'yjs'
+import { MousePointer2, Hand, PenLine, Square, MoveUpRight, Type, Frame, Trash2, Pencil } from 'lucide-vue-next'
+import { holdDocument, releaseDocument, REMOTE, type SharedDocument } from '@/documents'
+import type { CanvasData } from '@/canvases'
+import { memberById, store } from '@/store'
+import { avatarColor } from '@/avatarColors'
+import { isPhone } from '@/layout'
+import { entryOf, followingIn, othersOn } from '@/presence'
+import { Spinner } from '@/components/ui/spinner'
+import { CANVAS_PRESENCE } from '../bridge'
+import { addPart, OwnParts, PARTS, readBoard, removeParts, SHAPE_KINDS, STICKY_COLORS, updateParts, type Part, type PartFields, type PartKind, type ShapeKind, type StickyColor } from '@/whiteboard/layout'
+import {
+  arrowEnds, boundsOf, boundsOfAll, centre, fit, gather, hitTest, inside, moveBy, rectFrom, SECTION_LABEL, sectionNameAt, settle, strokeOf, toScreen, toWorld,
+  visible, zoomAt, type Point, type Rect, type View,
+} from '@/whiteboard/geometry'
+import { penPath } from '@/whiteboard/pen'
+
+// The Whiteboard kind's body (ideas/whiteboard, slice 1; mockups/cowork/whiteboard.html): the board everyone draws on (its shared state, held
+// while this shows it), drawn as SVG over an endless dotted board. Tools down the left (along the bottom on a phone): select, move around, pen,
+// sticky, shape, arrow, text, section. Pan with the hand, space, a drag on the empty board on a phone, or the wheel; zoom with ctrl and the wheel,
+// a trackpad's pinch or two fingers. Everyone else on the board shows as a cursor in their colour with their name (an agent's label a rounded
+// square); where this person looks and points is presence, never stored. Following someone, this view goes where theirs goes (PresenceStage
+// stops following on your own scroll, click or Esc). Undo and redo take back this person's own changes. Read only in an archived thread.
+const props = defineProps<{ canvas: CanvasData; tab: string; threadId: number }>()
+const presence = inject(CANVAS_PRESENCE, null)
+
+/** This browser's own changes: what undo takes back. */
+const LOCAL = Symbol('whiteboard-local')
+
+// ---- the board's shared state ----
+const shared = shallowRef<SharedDocument | null>(null)
+const tick = ref(0)
+let undo: Y.UndoManager | null = null
+let own: OwnParts | null = null
+let offs: (() => void)[] = []
+function hold(id: number | null) {
+  for (const off of offs) off()
+  offs = []
+  undo?.destroy(); undo = null; own = null
+  if (shared.value) { releaseDocument(shared.value.canvasId); shared.value = null }
+  if (id == null) return
+  const d = holdDocument(id)
+  shared.value = d
+  const parts = d.doc.getMap(PARTS)
+  const changed = () => { tick.value++ }
+  parts.observeDeep(changed)
+  offs.push(() => parts.unobserveDeep(changed), d.onChange(changed))
+  undo = new Y.UndoManager(parts, { trackedOrigins: new Set([LOCAL]), captureTimeout: 600 })
+  const mine = own = new OwnParts(d.doc)
+  const before = (tr: Y.Transaction) => { if (tr.origin === REMOTE) mine.before() }
+  const after = (tr: Y.Transaction) => { if (tr.origin === REMOTE) queueMicrotask(() => { const moved = mine.rescue(LOCAL); renamed(moved) }) }
+  d.doc.on('beforeTransaction', before); d.doc.on('afterTransaction', after)
+  offs.push(() => { d.doc.off('beforeTransaction', before); d.doc.off('afterTransaction', after) })
+}
+watch(() => props.canvas.id, hold, { immediate: true })
+onBeforeUnmount(() => hold(null))
+
+const opened = computed(() => { void tick.value; return !!shared.value?.opened })
+const error = computed(() => { void tick.value; return shared.value?.error ?? null })
+const parts = computed<Part[]>(() => { void tick.value; return shared.value?.opened ? readBoard(shared.value.doc) : [] })
+const byId = computed(() => new Map(parts.value.map(p => [p.id, p])))
+const editable = computed(() => props.canvas.can.write && props.canvas.status === 'open')
+const archived = computed(() => !!props.canvas.whiteboard?.archived)
+const doc = () => shared.value!.doc
+const me = () => store.meId ?? 0
+
+function add(kind: PartKind, fields: PartFields): string {
+  const id = addPart(doc(), kind, { ...fields, by: me() }, LOCAL)
+  own?.added(id)
+  return id
+}
+const change = (changes: Record<string, PartFields>) => { if (Object.keys(changes).length) updateParts(doc(), changes, LOCAL) }
+/** a part of this browser's came back under another id (someone took its id at the same moment): follow it */
+function renamed(moved: Record<string, string>) {
+  if (!Object.keys(moved).length) return
+  selected.value = new Set([...selected.value].map(id => moved[id] ?? id))
+  if (editing.value && moved[editing.value]) editing.value = moved[editing.value]
+}
+
+// ---- the view: pan and zoom ----
+const root = ref<HTMLElement | null>(null)
+const size = reactive({ w: 800, h: 600 })
+const view = ref<View>({ x: -60, y: -60, zoom: 1 })
+let fitted = false
+let ro: ResizeObserver | null = null
+onMounted(() => {
+  const measure = () => { const r = root.value?.getBoundingClientRect(); if (r && r.width) { size.w = r.width; size.h = r.height } }
+  measure()
+  if (typeof ResizeObserver !== 'undefined' && root.value) { ro = new ResizeObserver(measure); ro.observe(root.value) }
+})
+onBeforeUnmount(() => ro?.disconnect())
+/** the whole board in view, no closer than 100% */
+function fitAll() {
+  const r = boundsOfAll(parts.value, byId.value)
+  if (!r) { view.value = { x: -size.w / 2 + 200, y: -size.h / 2 + 150, zoom: 1 }; return }
+  const v = fit({ x: r.x, y: r.y - SECTION_LABEL, w: r.w, h: r.h + SECTION_LABEL }, size.w, size.h, isPhone.value ? 24 : 60)
+  view.value = v.zoom > 1 ? fit({ ...r, x: r.x + r.w / 2 - size.w / 2, y: r.y + r.h / 2 - size.h / 2, w: size.w, h: size.h }, size.w, size.h) : v
+}
+watch(opened, o => { if (o && !fitted) { fitted = true; void nextTick(fitAll) } }, { immediate: true })
+const zoomBy = (factor: number) => { view.value = zoomAt(view.value, size.w / 2, size.h / 2, factor) }
+const pct = computed(() => `${Math.round(view.value.zoom * 100)}%`)
+const worldTransform = computed(() => `scale(${view.value.zoom}) translate(${-view.value.x} ${-view.value.y})`)
+const sx = (x: number) => (x - view.value.x) * view.value.zoom
+const sy = (y: number) => (y - view.value.y) * view.value.zoom
+
+// ---- tools ----
+type Tool = 'select' | 'hand' | 'pen' | 'sticky' | 'shape' | 'arrow' | 'text' | 'section'
+const tool = ref<Tool>('select')
+const TOOLS: { id: Tool; label: string; key: string; wide?: boolean }[] = [
+  { id: 'select', label: 'Select', key: 'V' }, { id: 'hand', label: 'Move around', key: 'H', wide: true },
+  { id: 'pen', label: 'Pen', key: 'P' }, { id: 'sticky', label: 'Sticky', key: 'S' },
+  { id: 'shape', label: 'Shape', key: 'R', wide: true }, { id: 'arrow', label: 'Arrow', key: 'A', wide: true },
+  { id: 'text', label: 'Text', key: 'T' }, { id: 'section', label: 'Section', key: 'F', wide: true },
+]
+const toolIcons = { select: MousePointer2, hand: Hand, pen: PenLine, shape: Square, arrow: MoveUpRight, text: Type, section: Frame } as const
+const shownTools = computed(() => TOOLS.filter(t => !(isPhone.value && t.wide)))
+const stickyColor = ref<StickyColor>('yellow')
+watch(isPhone, p => { if (p && TOOLS.find(t => t.id === tool.value)?.wide) tool.value = 'select' })
+
+// ---- selection and editing ----
+const selected = ref(new Set<string>())
+const editing = ref<string | null>(null)
+const selection = computed(() => parts.value.filter(p => selected.value.has(p.id)))
+// on a phone: stickies, text, shapes and drawings; sections and arrows wait for a wider screen
+const selectable = (p: Part) => !isPhone.value || p.kind !== 'section' && p.kind !== 'arrow'
+watch(parts, ps => {
+  const ids = new Set(ps.map(p => p.id))
+  if ([...selected.value].some(id => !ids.has(id))) selected.value = new Set([...selected.value].filter(id => ids.has(id)))
+  if (editing.value && !ids.has(editing.value)) editing.value = null
+})
+function select(ids: string[], add = false) { selected.value = new Set(add ? [...selected.value, ...ids] : ids) }
+
+// ---- gestures ----
+type Gesture =
+  | { kind: 'pan'; start: Point; from: View }
+  | { kind: 'move'; start: Point; ids: string[]; base: Part[]; moved: boolean }
+  | { kind: 'resize'; id: string; corner: 'nw' | 'ne' | 'sw' | 'se'; base: Part }
+  | { kind: 'marquee'; start: Point; now: Point }
+  | { kind: 'pen'; points: Point[] }
+  | { kind: 'draw'; tool: 'shape' | 'section'; start: Point; now: Point }
+  | { kind: 'arrow'; from: string | null; start: Point; now: Point }
+  | { kind: 'place'; tool: 'sticky' | 'text'; at: Point; screen: Point }
+  | { kind: 'tap'; part: string; screen: Point }
+const gesture = shallowRef<Gesture | null>(null)
+const pointers = new Map<number, Point>()
+let pinch: { dist: number; mid: Point; from: View } | null = null
+let spaceDown = false
+const pointer = ref<Point | null>(null)
+
+const local = (e: PointerEvent | WheelEvent | MouseEvent): Point => { const r = root.value!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
+const world = (s: Point): Point => toWorld(view.value, s[0], s[1])
+const slop = () => 6 / view.value.zoom
+const hit = (w: Point) => { const p = hitTest(parts.value, w, slop()); return p && selectable(p) ? p : null }
+
+function startPinch() {
+  const [a, b] = [...pointers.values()]
+  pinch = { dist: Math.hypot(a[0] - b[0], a[1] - b[1]), mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], from: { ...view.value } }
+  gesture.value = null
+}
+
+function onDown(e: PointerEvent) {
+  if (!opened.value || (e.target as Element).closest('[data-board-chrome]')) return
+  if (editing.value) finishEditing()
+  root.value?.focus({ preventScroll: true })
+  const s = local(e)
+  pointers.set(e.pointerId, s)
+  root.value?.setPointerCapture?.(e.pointerId)
+  if (pointers.size === 2) { startPinch(); return }
+  if (pointers.size > 2) return
+  const w = world(s)
+  const touch = e.pointerType === 'touch'
+  if (e.button === 1 || e.button === 2 || spaceDown || tool.value === 'hand' || !editable.value && tool.value !== 'select') {
+    gesture.value = { kind: 'pan', start: s, from: { ...view.value } }; return
+  }
+  undo?.stopCapturing()
+  switch (tool.value) {
+    case 'pen': gesture.value = { kind: 'pen', points: [w] }; return
+    case 'sticky': case 'text': gesture.value = { kind: 'place', tool: tool.value, at: w, screen: s }; return
+    case 'shape': case 'section': gesture.value = { kind: 'draw', tool: tool.value, start: w, now: w }; return
+    case 'arrow': {
+      const from = hitTest(parts.value, w, slop())
+      gesture.value = { kind: 'arrow', from: from && from.kind !== 'arrow' ? from.id : null, start: w, now: w }; return
+    }
+  }
+  // select
+  const handle = (e.target as Element).closest('[data-handle]')?.getAttribute('data-handle') as 'nw' | 'ne' | 'sw' | 'se' | null
+  if (handle && selection.value.length === 1 && editable.value) { gesture.value = { kind: 'resize', id: selection.value[0].id, corner: handle, base: { ...selection.value[0] } }; return }
+  const p = hit(w)
+  if (!p) {
+    if (!e.shiftKey) select([])
+    gesture.value = touch || isPhone.value ? { kind: 'pan', start: s, from: { ...view.value } } : { kind: 'marquee', start: w, now: w }
+    return
+  }
+  if (e.shiftKey && !isPhone.value) { const now = new Set(selected.value); if (now.has(p.id)) now.delete(p.id); else now.add(p.id); selected.value = now; return }
+  // on a touch screen a drag on something not selected moves the board, so looking around never moves a sticky by mistake
+  if (touch && !selected.value.has(p.id)) { select([p.id]); gesture.value = { kind: 'pan', start: s, from: { ...view.value } }; return }
+  // a touch on the one thing already selected, without moving, edits its text
+  const onlyThis = selected.value.has(p.id) && selected.value.size === 1
+  if (!selected.value.has(p.id)) select([p.id])
+  if (!editable.value) return
+  gesture.value = touch && onlyThis ? { kind: 'tap', part: p.id, screen: s } : { kind: 'move', start: w, ids: [...selected.value], base: parts.value, moved: false }
+}
+
+function onMove(e: PointerEvent) {
+  const s = local(e)
+  if (e.pointerType === 'mouse' || pointers.has(e.pointerId)) { pointer.value = world(s); sayWhere() }
+  if (!pointers.has(e.pointerId)) return
+  pointers.set(e.pointerId, s)
+  if (pinch && pointers.size >= 2) {
+    const [a, b] = [...pointers.values()]
+    const dist = Math.hypot(a[0] - b[0], a[1] - b[1]), mid: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+    const zoomed = zoomAt(pinch.from, pinch.mid[0], pinch.mid[1], dist / Math.max(pinch.dist, 1))
+    view.value = { ...zoomed, x: zoomed.x - (mid[0] - pinch.mid[0]) / zoomed.zoom, y: zoomed.y - (mid[1] - pinch.mid[1]) / zoomed.zoom }
+    return
+  }
+  const g = gesture.value
+  if (!g) return
+  const w = world(s)
+  switch (g.kind) {
+    case 'pan': view.value = { ...g.from, x: g.from.x - (s[0] - g.start[0]) / g.from.zoom, y: g.from.y - (s[1] - g.start[1]) / g.from.zoom }; break
+    case 'pen': { const last = g.points[g.points.length - 1]; if (Math.hypot(w[0] - last[0], w[1] - last[1]) * view.value.zoom >= 1.5) gesture.value = { ...g, points: [...g.points, w] }; break }
+    case 'marquee': case 'draw': case 'arrow': gesture.value = { ...g, now: w }; break
+    case 'tap': if (Math.hypot(s[0] - g.screen[0], s[1] - g.screen[1]) > 6) gesture.value = { kind: 'move', start: world(g.screen), ids: [g.part], base: parts.value, moved: false }; break
+    case 'move': {
+      const dx = w[0] - g.start[0], dy = w[1] - g.start[1]
+      if (!g.moved && Math.hypot(dx, dy) * view.value.zoom < 3) break
+      g.moved = true
+      change(moveBy(g.base, g.ids, dx, dy))
+      break
+    }
+    case 'resize': {
+      const b = g.base, min = b.kind === 'section' ? 80 : 40
+      let { x, y, w: width, h } = b
+      if (g.corner.includes('e')) width = Math.max(min, w[0] - b.x)
+      if (g.corner.includes('s')) h = Math.max(min, w[1] - b.y)
+      if (g.corner.includes('w')) { width = Math.max(min, b.x + b.w - w[0]); x = b.x + b.w - width }
+      if (g.corner.includes('n')) { h = Math.max(min, b.y + b.h - w[1]); y = b.y + b.h - h }
+      change({ [b.id]: { x, y, w: width, h } })
+      break
+    }
+  }
+}
+
+function onUp(e: PointerEvent) {
+  if (!pointers.delete(e.pointerId)) return
+  if (pinch) { if (pointers.size < 2) pinch = null; gesture.value = null; return }
+  const g = gesture.value
+  gesture.value = null
+  if (!g) return
+  undo?.stopCapturing()
+  switch (g.kind) {
+    case 'pen': {
+      if (g.points.length < 2) { const [x, y] = g.points[0]; g.points.push([x + 0.5, y + 0.5]) }
+      const st = strokeOf(g.points, 3)
+      const id = add('stroke', st)
+      change(settle(withPart(id), [id]))
+      break
+    }
+    case 'place': {
+      const [x, y] = g.at
+      if (g.tool === 'sticky') {
+        const id = add('sticky', { x: x - 85, y: y - 65, w: 170, h: 130, color: stickyColor.value, text: '' })
+        change(settle(withPart(id), [id])); select([id]); startEditing(id)
+      } else {
+        const id = add('text', { x, y: y - 14, w: 120, h: 28, text: '' })
+        change(settle(withPart(id), [id])); select([id]); startEditing(id)
+      }
+      tool.value = 'select'
+      break
+    }
+    case 'draw': {
+      let r = rectFrom(g.start, g.now)
+      const small = r.w * view.value.zoom < 12 && r.h * view.value.zoom < 12
+      if (g.tool === 'shape') {
+        if (small) r = { x: g.start[0] - 80, y: g.start[1] - 36, w: 160, h: 72 }
+        const id = add('shape', { ...r, w: Math.max(r.w, 40), h: Math.max(r.h, 30), shape: 'box', text: '' })
+        change(settle(withPart(id), [id])); select([id]); startEditing(id)
+      } else {
+        if (small) r = { x: g.start[0], y: g.start[1], w: 480, h: 320 }
+        const id = add('section', { ...r, w: Math.max(r.w, 120), h: Math.max(r.h, 80), text: 'Section' })
+        change(gather(withPart(id), id, byId.value.get(id) ?? r)); select([id]); startEditing(id)
+      }
+      tool.value = 'select'
+      break
+    }
+    case 'arrow': {
+      const target = hitTest(parts.value, g.now, slop())
+      const to = target && target.kind !== 'arrow' && target.id !== g.from ? target.id : null
+      if (!to && Math.hypot(g.now[0] - g.start[0], g.now[1] - g.start[1]) * view.value.zoom < 12) break
+      const id = add('arrow', { ...(g.from ? { from: g.from } : { fromX: g.start[0], fromY: g.start[1] }), ...(to ? { to } : { toX: g.now[0], toY: g.now[1] }) })
+      select([id])
+      tool.value = 'select'
+      break
+    }
+    case 'marquee': {
+      const box = rectFrom(g.start, g.now)
+      if (box.w * view.value.zoom > 3 || box.h * view.value.zoom > 3) select(inside(parts.value, box).filter(selectable).map(p => p.id), e.shiftKey)
+      break
+    }
+    case 'move': if (g.moved) change(settle(parts.value, new Set([...g.ids, ...Object.keys(moveBy(g.base, g.ids, 0, 0))]))); break
+    case 'resize': { const p = byId.value.get(g.id); if (p?.kind === 'section') change(gather(parts.value, p.id, p)); else if (p) change(settle(parts.value, [p.id])); break }
+    case 'tap': if (canEditText(byId.value.get(g.part))) startEditing(g.part); break
+  }
+}
+/** the board as it is now, with what was just added (the parts computed catches up only after the observer has run) */
+const withPart = (_id: string) => readBoard(doc())
+
+function onWheel(e: WheelEvent) {
+  if (!opened.value) return
+  const s = local(e)
+  if (e.ctrlKey || e.metaKey) view.value = zoomAt(view.value, s[0], s[1], Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0025)))
+  else { const k = e.deltaMode === 1 ? 16 : 1; view.value = { ...view.value, x: view.value.x + (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * k / view.value.zoom, y: view.value.y + (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * k / view.value.zoom } }
+}
+function onLeave() { pointer.value = null; sayWhere() }
+
+// ---- text ----
+const canEditText = (p: Part | undefined) => !!p && editable.value && ['sticky', 'shape', 'text', 'section', 'arrow'].includes(p.kind) && selectable(p)
+const draft = ref('')
+const textarea = ref<HTMLTextAreaElement | null>(null)
+function startEditing(id: string) {
+  const p = byId.value.get(id) ?? readBoard(doc()).find(x => x.id === id)
+  if (!p || !canEditText(p)) return
+  editing.value = id
+  draft.value = p.text ?? ''
+  void nextTick(() => { textarea.value?.focus(); textarea.value?.select() })
+}
+function onDraft() {
+  if (!editing.value) return
+  const p = byId.value.get(editing.value)
+  change({ [editing.value]: p?.kind === 'text' ? { text: draft.value, ...measure(draft.value) } : { text: draft.value } })
+}
+function finishEditing() {
+  const id = editing.value
+  editing.value = null
+  if (!id) return
+  const p = byId.value.get(id)
+  if (p?.kind === 'text' && !draft.value.trim()) removeParts(doc(), [id], LOCAL)
+  undo?.stopCapturing()
+}
+const TEXT_FONT = 18, TEXT_LINE = 24
+let measurer: CanvasRenderingContext2D | null = null
+function measure(text: string): { w: number; h: number } {
+  measurer ??= document.createElement('canvas').getContext('2d')
+  const lines = (text || ' ').split('\n')
+  if (measurer) measurer.font = `500 ${TEXT_FONT}px Inter Variable, Inter, system-ui, sans-serif`
+  const w = Math.max(...lines.map(l => measurer?.measureText(l).width ?? l.length * 9.5))
+  return { w: Math.ceil(w) + 8, h: lines.length * TEXT_LINE + 4 }
+}
+const editingPart = computed(() => editing.value ? byId.value.get(editing.value) ?? null : null)
+/** where the text box sits, on screen: over the part's text */
+const editorBox = computed(() => {
+  const p = editingPart.value
+  if (!p) return null
+  const z = view.value.zoom
+  if (p.kind === 'section') return { left: sx(p.x), top: sy(p.y - SECTION_LABEL), width: Math.max(160, p.w * z * 0.6), height: 24 * z, font: 15 * z, align: 'left' as const, pad: 0 }
+  if (p.kind === 'arrow') {
+    const e = arrowEnds(p, byId.value); if (!e) return null
+    const [mx, my] = [(e[0][0] + e[1][0]) / 2, (e[0][1] + e[1][1]) / 2]
+    return { left: sx(mx) - 70 * z, top: sy(my) - 12 * z, width: 140 * z, height: 24 * z, font: 12.5 * z, align: 'center' as const, pad: 2 * z }
+  }
+  if (p.kind === 'text') return { left: sx(p.x), top: sy(p.y), width: Math.max(p.w, 160) * z, height: Math.max(p.h, TEXT_LINE) * z + 8, font: TEXT_FONT * z, align: 'left' as const, pad: 2 * z }
+  return { left: sx(p.x), top: sy(p.y), width: p.w * z, height: p.h * z, font: (p.kind === 'sticky' ? 13.5 : 14) * z, align: p.kind === 'shape' ? 'center' as const : 'left' as const, pad: (p.kind === 'sticky' ? 10 : 6) * z }
+})
+function onEditorKey(e: KeyboardEvent) {
+  if (e.key === 'Escape' || e.key === 'Enter' && (e.metaKey || e.ctrlKey || editingPart.value?.kind === 'section' || editingPart.value?.kind === 'arrow')) { e.preventDefault(); e.stopPropagation(); finishEditing(); root.value?.focus() }
+}
+
+// ---- keys ----
+function onKey(e: KeyboardEvent) {
+  if (!root.value?.isConnected) return
+  const t = e.target as HTMLElement | null
+  if (t && (t.closest('input, textarea, select, [contenteditable="true"]') || t !== document.body && !root.value.contains(t))) return
+  if (e.key === ' ') { spaceDown = e.type === 'keydown'; if (e.type === 'keydown') e.preventDefault(); return }
+  if (e.type !== 'keydown') return
+  const mod = e.metaKey || e.ctrlKey
+  if (mod && e.key.toLowerCase() === 'z' && editable.value) { e.preventDefault(); if (e.shiftKey) undo?.redo(); else undo?.undo(); return }
+  if (mod && e.key.toLowerCase() === 'y' && editable.value) { e.preventDefault(); undo?.redo(); return }
+  if (mod && e.key.toLowerCase() === 'a' && !isPhone.value) { e.preventDefault(); select(parts.value.filter(selectable).map(p => p.id)); return }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selected.value.size && editable.value) { e.preventDefault(); removeSelected(); return }
+  if (e.key === 'Enter' && selection.value.length === 1 && canEditText(selection.value[0])) { e.preventDefault(); startEditing(selection.value[0].id); return }
+  if (e.key === 'Escape') { if (gesture.value) gesture.value = null; else if (tool.value !== 'select') tool.value = 'select'; else select([]); return }
+  if (mod || e.altKey) return
+  const picked = shownTools.value.find(x => x.key.toLowerCase() === e.key.toLowerCase())
+  if (picked && (editable.value || picked.id === 'select' || picked.id === 'hand')) tool.value = picked.id
+}
+onMounted(() => { window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey) })
+onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey) })
+function removeSelected() { removeParts(doc(), [...selected.value], LOCAL); select([]) }
+
+// ---- the bar over a selection ----
+const selectionBox = computed<Rect | null>(() => boundsOfAll(selection.value, byId.value))
+const single = computed(() => selection.value.length === 1 ? selection.value[0] : null)
+const barAt = computed(() => {
+  const r = selectionBox.value
+  if (!r || editing.value || gesture.value) return null
+  const top = sy(r.y - (single.value?.kind === 'section' ? SECTION_LABEL : 0)) - 46
+  return { left: Math.min(Math.max(8, sx(r.x + r.w / 2)), size.w - 8), top: top < 8 ? sy(r.y + r.h) + 12 : top }
+})
+const setColor = (c: StickyColor) => { stickyColor.value = c; change(Object.fromEntries(selection.value.filter(p => p.kind === 'sticky').map(p => [p.id, { color: c }]))) }
+const setShape = (s: ShapeKind) => change(Object.fromEntries(selection.value.filter(p => p.kind === 'shape').map(p => [p.id, { shape: s }])))
+const allOf = (k: PartKind) => selection.value.length > 0 && selection.value.every(p => p.kind === k)
+const SHAPE_WORDS: Record<ShapeKind, string> = { box: 'Box', pill: 'Pill', diamond: 'Diamond', ellipse: 'Ellipse' }
+
+// ---- presence: where this person looks and points; everyone else's cursors; following ----
+const sectionHere = computed(() => { const r = visible(view.value, size.w, size.h); return sectionNameAt(parts.value, centre(r)) })
+function sayWhere() {
+  const r = visible(view.value, size.w, size.h)
+  const round = (n: number) => Math.round(n)
+  presence?.report({
+    board: { x: round(r.x), y: round(r.y), w: round(r.w), h: round(r.h) },
+    pointer: pointer.value ? [round(pointer.value[0]), round(pointer.value[1])] : null,
+    selected: [...selected.value].slice(0, 50),
+    ...(sectionHere.value ? { label: `in ${sectionHere.value}` } : {}),
+  })
+}
+watch([view, () => size.w, () => size.h, selected, sectionHere], sayWhere, { deep: true })
+const following = computed(() => followingIn(props.threadId))
+const followedBoard = computed(() => {
+  if (following.value == null) return null
+  const f = entryOf(props.threadId, following.value)
+  const b = f?.tab === props.tab ? (f.position as { board?: Rect } | null)?.board : null
+  return b && [b.x, b.y, b.w, b.h].every(Number.isFinite) ? b : null
+})
+const goToBoard = (b: Rect) => { view.value = fit(b, size.w, size.h) }
+watch(followedBoard, b => { if (b) goToBoard(b) })
+onMounted(() => {
+  presence?.goTo(p => { const b = (p as { board?: Rect }).board; if (!b) return false; goToBoard(b); return true })
+  presence?.locate(() => ({ edge: 'in', at: 0 }))
+  sayWhere()
+})
+onBeforeUnmount(() => { presence?.goTo(null); presence?.locate(null); presence?.report(null) })
+const cursors = computed(() => othersOn(props.threadId, props.tab, store.meId).flatMap(e => {
+  const pt = (e.position as { pointer?: Point } | null)?.pointer
+  const m = memberById(e.memberId)
+  if (!m || !Array.isArray(pt)) return []
+  const [x, y] = toScreen(view.value, pt[0], pt[1])
+  if (x < -40 || y < -40 || x > size.w + 40 || y > size.h + 40) return []
+  return [{ id: m.id, x, y, name: m.kind === 'agent' ? m.handle : m.displayName.split(' ')[0], agent: m.kind === 'agent', color: avatarColor(m.id) }]
+}))
+
+// ---- drawing ----
+const personColor = (id: number) => avatarColor(id)
+const nameOf = (id: number) => { const m = memberById(id); return m ? (m.kind === 'agent' ? m.handle : m.displayName.split(' ')[0]) : '' }
+const tilt = (id: string) => (((id.charCodeAt(id.length - 1) * 37) % 7) - 3) * 0.6
+const strokeD = (p: Part) => penPath((p.points ?? []).map(([x, y]): Point => [p.x + x, p.y + y]))
+const previewStroke = computed(() => gesture.value?.kind === 'pen' ? penPath(gesture.value.points) : '')
+const arrowPath = (p: Part) => { const e = arrowEnds(p, byId.value); return e ? { d: `M${e[0][0]} ${e[0][1]}L${e[1][0]} ${e[1][1]}`, mid: [(e[0][0] + e[1][0]) / 2, (e[0][1] + e[1][1]) / 2] as Point } : null }
+const diamondD = (p: Part) => { const [cx, cy] = centre(p); return `M${cx} ${p.y}L${p.x + p.w} ${cy}L${cx} ${p.y + p.h}L${p.x} ${cy}Z` }
+const preview = computed(() => {
+  const g = gesture.value
+  if (g?.kind === 'marquee' || g?.kind === 'draw') return { kind: g.kind, r: rectFrom(g.start, g.now) }
+  if (g?.kind === 'arrow') {
+    const from = g.from ? byId.value.get(g.from) : null
+    const start = from ? centre(from) : g.start
+    return { kind: 'arrow' as const, d: `M${start[0]} ${start[1]}L${g.now[0]} ${g.now[1]}` }
+  }
+  return null
+})
+const handleSize = computed(() => 9 / view.value.zoom)
+const resizable = computed(() => editable.value && single.value && ['sticky', 'shape', 'section'].includes(single.value.kind) && !(isPhone.value && single.value.kind !== 'sticky') ? single.value : null)
+const corners = computed(() => { const p = resizable.value; return p ? [['nw', p.x, p.y], ['ne', p.x + p.w, p.y], ['sw', p.x, p.y + p.h], ['se', p.x + p.w, p.y + p.h]] as const : [] })
+const dotPattern = computed(() => { const g = 28 * view.value.zoom; return { size: g, x: -view.value.x * view.value.zoom % g, y: -view.value.y * view.value.zoom % g } })
+const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind === 'pan' ? (gesture.value?.kind === 'pan' ? 'cursor-grabbing' : 'cursor-grab') : tool.value === 'select' ? 'cursor-default' : 'cursor-crosshair')
+</script>
+
+<template>
+  <div ref="root" class="wb relative -m-3 h-[calc(100%+1.5rem)] touch-none overflow-hidden outline-none select-none focus-visible:outline-none" tabindex="0" data-testid="whiteboard"
+    :data-parts="parts.length" :data-tool="tool" :data-zoom="view.zoom.toFixed(3)" :data-view="`${Math.round(view.x)},${Math.round(view.y)}`" :data-readonly="editable ? undefined : ''" :class="cursorClass"
+    @pointerdown="onDown" @pointermove="onMove" @pointerup="onUp" @pointercancel="onUp" @pointerleave="onLeave" @wheel.prevent="onWheel" @contextmenu.prevent
+    @dblclick="e => { const p = hit(world(local(e))); if (p && editable) { select([p.id]); startEditing(p.id) } }">
+    <svg class="absolute inset-0 size-full touch-none" role="img" :aria-label="`The whiteboard ${canvas.title}`">
+      <defs>
+        <pattern :id="`wb-dots-${canvas.id}`" :width="dotPattern.size" :height="dotPattern.size" patternUnits="userSpaceOnUse" :x="dotPattern.x" :y="dotPattern.y">
+          <circle :cx="1.5" :cy="1.5" :r="Math.max(0.8, 1.3 * Math.min(view.zoom, 1.4))" fill="var(--board-dot)" />
+        </pattern>
+        <marker :id="`wb-head-${canvas.id}`" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--shape-line)" /></marker>
+      </defs>
+      <rect width="100%" height="100%" :fill="`url(#wb-dots-${canvas.id})`" />
+      <g v-if="opened" :transform="worldTransform">
+        <template v-for="p in parts" :key="p.id">
+          <g v-if="p.kind === 'section'" data-testid="wb-part" :data-id="p.id" data-kind="section">
+            <rect :x="p.x" :y="p.y" :width="p.w" :height="p.h" rx="14" fill="var(--section-fill)" stroke="var(--section-line)" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+            <text v-if="editing !== p.id" class="wb-text" :x="p.x + 14" :y="p.y - 10" font-size="15" font-weight="600">{{ p.text || 'Section' }}</text>
+          </g>
+          <path v-else-if="p.kind === 'stroke'" :d="strokeD(p)" :fill="personColor(p.by)" opacity=".92" data-testid="wb-part" :data-id="p.id" data-kind="stroke" />
+          <g v-else-if="p.kind === 'arrow' && arrowPath(p)" data-testid="wb-part" :data-id="p.id" data-kind="arrow">
+            <path :d="arrowPath(p)!.d" fill="none" stroke="var(--shape-line)" stroke-width="1.8" :marker-end="`url(#wb-head-${canvas.id})`" />
+            <path :d="arrowPath(p)!.d" fill="none" stroke="transparent" stroke-width="12" />
+            <template v-if="p.text && editing !== p.id">
+              <rect :x="arrowPath(p)!.mid[0] - p.text.length * 3.6 - 6" :y="arrowPath(p)!.mid[1] - 11" :width="p.text.length * 7.2 + 12" height="20" rx="6" fill="var(--board)" />
+              <text class="wb-text" :x="arrowPath(p)!.mid[0]" :y="arrowPath(p)!.mid[1] + 4" font-size="12.5" text-anchor="middle" style="fill: var(--muted)">{{ p.text }}</text>
+            </template>
+          </g>
+          <g v-else-if="p.kind === 'shape'" data-testid="wb-part" :data-id="p.id" data-kind="shape" :data-shape="p.shape">
+            <path v-if="p.shape === 'diamond'" :d="diamondD(p)" fill="var(--shape-fill)" stroke="var(--shape-line)" stroke-width="1.6" stroke-linejoin="round" />
+            <ellipse v-else-if="p.shape === 'ellipse'" :cx="p.x + p.w / 2" :cy="p.y + p.h / 2" :rx="p.w / 2" :ry="p.h / 2" fill="var(--shape-fill)" stroke="var(--shape-line)" stroke-width="1.6" />
+            <rect v-else :x="p.x" :y="p.y" :width="p.w" :height="p.h" :rx="p.shape === 'pill' ? p.h / 2 : 10" fill="var(--shape-fill)" stroke="var(--shape-line)" stroke-width="1.6" />
+            <foreignObject v-if="editing !== p.id" :x="p.x" :y="p.y" :width="p.w" :height="p.h"><div xmlns="http://www.w3.org/1999/xhtml" class="wb-shape-text">{{ p.text }}</div></foreignObject>
+          </g>
+          <g v-else-if="p.kind === 'sticky'" data-testid="wb-part" :data-id="p.id" data-kind="sticky" :data-color="p.color" :transform="`rotate(${selected.has(p.id) ? 0 : tilt(p.id)} ${p.x + p.w / 2} ${p.y + p.h / 2})`">
+            <rect :x="p.x + 2" :y="p.y + 4" :width="p.w" :height="p.h" rx="3" fill="rgba(0,0,0,.18)" />
+            <rect :x="p.x" :y="p.y" :width="p.w" :height="p.h" rx="3" :fill="`var(--sticky-${p.color})`" />
+            <foreignObject :x="p.x" :y="p.y" :width="p.w" :height="p.h"><div xmlns="http://www.w3.org/1999/xhtml" class="wb-sticky-text"><span v-if="editing !== p.id">{{ p.text }}</span><span class="by">{{ nameOf(p.by) }}</span></div></foreignObject>
+          </g>
+          <foreignObject v-else-if="p.kind === 'text' && editing !== p.id" :x="p.x" :y="p.y" :width="Math.max(p.w, 20)" :height="Math.max(p.h, 24)" data-testid="wb-part" :data-id="p.id" data-kind="text">
+            <div xmlns="http://www.w3.org/1999/xhtml" class="wb-free-text">{{ p.text }}</div>
+          </foreignObject>
+        </template>
+        <path v-if="previewStroke" :d="previewStroke" :fill="personColor(me())" opacity=".92" />
+        <rect v-if="preview && preview.kind !== 'arrow'" :x="preview.r.x" :y="preview.r.y" :width="preview.r.w" :height="preview.r.h" :rx="preview.kind === 'draw' ? 10 : 2"
+          fill="color-mix(in srgb, var(--accent) 8%, transparent)" stroke="var(--accent)" stroke-width="1.2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" />
+        <path v-if="preview?.kind === 'arrow'" :d="preview.d" fill="none" stroke="var(--accent)" stroke-width="1.8" :marker-end="`url(#wb-head-${canvas.id})`" />
+        <template v-if="selectionBox && !editing">
+          <rect :x="selectionBox.x - 6" :y="selectionBox.y - 6 - (single?.kind === 'section' ? SECTION_LABEL : 0)" :width="selectionBox.w + 12" :height="selectionBox.h + 12 + (single?.kind === 'section' ? SECTION_LABEL : 0)" rx="8"
+            fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" data-testid="wb-selection" />
+          <rect v-for="[c, x, y] in corners" :key="c" :x="x - handleSize / 2" :y="y - handleSize / 2" :width="handleSize" :height="handleSize" :rx="2 / view.zoom"
+            fill="var(--card-bg)" stroke="var(--accent)" stroke-width="1.5" vector-effect="non-scaling-stroke" :data-handle="c" :class="c === 'nw' || c === 'se' ? 'cursor-nwse-resize' : 'cursor-nesw-resize'" />
+        </template>
+      </g>
+    </svg>
+
+    <!-- everyone else's cursor, in their colour with their name; an agent's label is a rounded square -->
+    <div v-for="c in cursors" :key="c.id" class="wb-cursor pointer-events-none absolute top-0 left-0 z-[3]" :style="{ transform: `translate(${c.x}px, ${c.y}px)` }" data-testid="wb-cursor" :data-member="c.id">
+      <svg width="16" height="22" viewBox="0 0 16 22" aria-hidden="true"><path d="M1 1L1 18L5.6 14L8.6 20.5L11.6 19.2L8.7 12.9L14.5 12.6Z" :fill="c.color" stroke="#fff" stroke-width="1.3" stroke-linejoin="round" /></svg>
+      <span class="absolute top-[18px] left-3 px-[7px] text-[12px] leading-5 font-semibold whitespace-nowrap text-white" :class="c.agent ? 'rounded-[5px]' : 'rounded-[10px]'" :style="{ background: c.color }">{{ c.name }}</span>
+    </div>
+
+    <textarea v-if="editingPart && editorBox" ref="textarea" v-model="draft" data-board-chrome data-testid="wb-editor" class="wb-editor absolute z-[6] resize-none overflow-hidden border-0 outline-none"
+      :class="[`k-${editingPart.kind}`]"
+      :style="{ left: `${editorBox.left}px`, top: `${editorBox.top}px`, width: `${editorBox.width}px`, height: `${editorBox.height}px`, fontSize: `${editorBox.font}px`, padding: `${editorBox.pad}px`, textAlign: editorBox.align }"
+      :placeholder="editingPart.kind === 'section' ? 'Section name' : editingPart.kind === 'arrow' ? 'Label' : 'Type…'" :aria-label="`Text of ${editingPart.id}`"
+      @input="onDraft" @blur="finishEditing" @keydown="onEditorKey" @pointerdown.stop />
+
+    <!-- the bar over what's selected -->
+    <div v-if="barAt && editable && selection.length" data-board-chrome class="absolute z-[7] flex -translate-x-1/2 items-center gap-0.5 rounded-[10px] border border-border-strong bg-card-bg p-[3px] shadow-(--menu-shadow)"
+      :style="{ left: `${barAt.left}px`, top: `${barAt.top}px` }" data-testid="wb-bar" @pointerdown.stop>
+      <template v-if="allOf('sticky')">
+        <button v-for="c in STICKY_COLORS" :key="c" type="button" class="wb-swatch" :class="selection.every(p => p.color === c) && 'on'" :style="{ background: `var(--sticky-${c})` }" :aria-label="`${c[0].toUpperCase()}${c.slice(1)}`" :title="`${c[0].toUpperCase()}${c.slice(1)}`" data-testid="wb-color" :data-color="c" @click="setColor(c)" />
+        <span class="mx-0.5 h-5 w-px bg-border" />
+      </template>
+      <template v-if="allOf('shape')">
+        <button v-for="s in SHAPE_KINDS" :key="s" type="button" class="wb-bar-btn" :class="selection.every(p => p.shape === s) && 'on'" :aria-label="SHAPE_WORDS[s]" :title="SHAPE_WORDS[s]" data-testid="wb-shape" :data-shape="s" @click="setShape(s)">
+          <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+            <rect v-if="s === 'box'" x="1.5" y="2" width="13" height="10" rx="2" /><rect v-else-if="s === 'pill'" x="1" y="3" width="14" height="8" rx="4" />
+            <path v-else-if="s === 'diamond'" d="M8 1L15 7L8 13L1 7Z" /><ellipse v-else cx="8" cy="7" rx="7" ry="5" /></svg>
+        </button>
+        <span class="mx-0.5 h-5 w-px bg-border" />
+      </template>
+      <button v-if="single && canEditText(single)" type="button" class="wb-bar-btn" aria-label="Edit text" title="Edit text (Enter)" data-testid="wb-edit" @click="startEditing(single.id)"><Pencil :size="14" /></button>
+      <button type="button" class="wb-bar-btn" aria-label="Delete" title="Delete" data-testid="wb-delete" @click="removeSelected"><Trash2 :size="14" /></button>
+    </div>
+
+    <div v-if="!opened" class="absolute inset-0 grid place-items-center"><Spinner /></div>
+
+    <!-- the tools: down the left edge; along the bottom on a phone -->
+    <div v-if="editable && opened" data-board-chrome class="wb-tools absolute z-[5] flex gap-0.5 rounded-[12px] border border-border-strong bg-card-bg p-1 shadow-(--menu-shadow)" :class="isPhone ? 'bottom-3 left-1/2 -translate-x-1/2 flex-row' : 'top-1/2 left-2.5 -translate-y-1/2 flex-col'" role="toolbar" aria-label="Tools" data-testid="wb-tools">
+      <template v-for="(t, i) in shownTools" :key="t.id">
+        <span v-if="!isPhone && (i === 2 || i === 4)" class="mx-1 my-[3px] h-px bg-border" />
+        <button type="button" class="wb-tool" :aria-pressed="tool === t.id" :aria-label="t.label" :title="`${t.label} (${t.key})`" :data-tool="t.id" data-testid="wb-tool" @click="tool = t.id">
+          <span v-if="t.id === 'sticky'" class="block size-4 -rotate-[4deg] rounded-[3px]" :style="{ background: `var(--sticky-${stickyColor})` }" />
+          <component :is="toolIcons[t.id as keyof typeof toolIcons]" v-else :size="16" />
+        </button>
+      </template>
+    </div>
+
+    <div v-if="opened" data-board-chrome class="absolute z-[5] flex items-center gap-0.5 rounded-[10px] border border-border-strong bg-card-bg p-[3px] text-[12px] text-muted shadow-(--menu-shadow)" :class="isPhone ? 'top-2.5 right-2.5' : 'right-2.5 bottom-2.5'" data-testid="wb-zoom">
+      <button type="button" class="wb-zoom-btn" aria-label="Zoom out" data-testid="wb-zoom-out" @click="zoomBy(0.8)">−</button>
+      <span class="min-w-10 text-center tabular-nums" data-testid="wb-zoom-pct">{{ pct }}</span>
+      <button type="button" class="wb-zoom-btn" aria-label="Zoom in" data-testid="wb-zoom-in" @click="zoomBy(1.25)">+</button>
+      <button v-if="!isPhone" type="button" class="wb-zoom-btn px-1.5" data-testid="wb-fit" @click="fitAll">Fit</button>
+    </div>
+
+    <div v-if="opened && (!editable || error)" data-board-chrome class="absolute bottom-3 left-1/2 z-[5] flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-full border border-border-strong bg-card-bg px-3 py-[5px] text-[12.5px] whitespace-nowrap shadow-(--menu-shadow)" :class="isPhone && editable && 'bottom-16'" data-testid="wb-status">
+      <span class="min-w-0 truncate" :class="error && 'text-error-text'">{{ error ?? (archived ? 'Read only: this thread is archived.' : 'Read only.') }}</span>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.wb { background: var(--board); }
+.wb-text { font-family: var(--font-sans-stack); fill: var(--board-ink); }
+.wb-shape-text { font: 500 14px/1.3 var(--font-sans-stack); color: var(--board-ink); height: 100%; display: grid; place-items: center; text-align: center; padding: 4px 8px; overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; }
+.wb-sticky-text { font: 13.5px/1.35 var(--font-sans-stack); color: var(--sticky-ink); padding: 10px 11px; height: 100%; overflow: hidden; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.wb-sticky-text .by { margin-top: auto; font-size: 10.5px; opacity: .7; font-weight: 600; }
+.wb-free-text { font: 500 18px/24px var(--font-sans-stack); color: var(--board-ink); white-space: pre; padding: 2px; }
+.wb-editor { background: transparent; color: var(--board-ink); font-family: var(--font-sans-stack); line-height: 1.35; box-shadow: 0 0 0 2px var(--accent); border-radius: 4px; }
+.wb-editor.k-sticky { color: var(--sticky-ink); }
+.wb-editor.k-text { font-weight: 500; line-height: 1.33; white-space: pre; }
+.wb-editor.k-section { font-weight: 600; background: var(--card-bg); }
+.wb-editor.k-arrow { background: var(--card-bg); }
+.wb-editor.k-shape { font-weight: 500; display: grid; align-content: center; }
+.wb-tool { width: 34px; height: 34px; border: 0; background: none; border-radius: 8px; display: grid; place-items: center; color: var(--muted); cursor: pointer; }
+.wb-tool:hover { background: var(--hover); color: var(--text); }
+.wb-tool[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent-text); }
+.wb-zoom-btn { height: 26px; min-width: 26px; border: 0; background: none; border-radius: 7px; cursor: pointer; color: var(--muted); display: grid; place-items: center; font-size: 12px; }
+.wb-zoom-btn:hover { background: var(--hover); color: var(--text); }
+.wb-bar-btn { height: 28px; min-width: 28px; border: 0; background: none; border-radius: 7px; padding: 0 7px; display: inline-grid; place-items: center; cursor: pointer; color: var(--muted); }
+.wb-bar-btn:hover, .wb-bar-btn.on { background: var(--hover); color: var(--text); }
+.wb-swatch { width: 20px; height: 20px; margin: 0 2px; border-radius: 5px; border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); cursor: pointer; }
+.wb-swatch.on { box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 3.5px var(--accent); }
+.wb-cursor { transition: transform 140ms linear; }
+@media (prefers-reduced-motion: reduce) { .wb-cursor { transition: none; } }
+</style>
