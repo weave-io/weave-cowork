@@ -199,6 +199,9 @@ public sealed class SharedDocuments(IEventStore store, Db db, CanvasRegistry reg
         // a page read only here (decision 8) follows its service: only CoWork itself changes it, as the page changes there
         if (forWriting && !system && k is DocumentCanvas && DocumentCanvas.IsReadOnly(System.Text.Json.Nodes.JsonNode.Parse(row.Input)))
             throw new EditRefusedException(400, $"\"{row.Title}\" is read only here: it's written in its own service.");
+        // a whiteboard in an archived thread is read only: its history stays as it ended
+        if (forWriting && k is WhiteboardCanvas && WhiteboardCanvas.IsReadOnly(c, row.ThreadId))
+            throw new EditRefusedException(400, $"\"{row.Title}\" is read only: its thread is archived.");
         if (_live.TryGetValue(canvasId, out have)) return have;
         lock (_loading)
         {
