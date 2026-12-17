@@ -70,7 +70,7 @@ public sealed class ThreadProjection : IInlineProjection
                     Meta(x, changed, e.Position, m => { m["version"] = e.Version; m["by"] = e.ActorId; m["byService"] = e.Str("service"); m["at"] = e.OccurredAt; if (e.Type == "CanvasClosed") m["status"] = "closed"; });
                 break;
             // a document's named version: its card says the newest ("v2 · Ready for review")
-            case "DocumentVersionNamed":
+            case "DocumentVersionNamed": case "WhiteboardVersionNamed":
                 if (CardOf(x, e.Long("canvasId")) is { } named)
                     Meta(x, named, e.Position, m => { m["named"] = e.Long("number"); m["name"] = e.Str("name"); m["by"] = e.ActorId; m["at"] = e.OccurredAt; });
                 break;

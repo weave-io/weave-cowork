@@ -44,7 +44,7 @@ public static class DocumentApi
             var me = AppHub.MemberId(ctx.User);
             using (var c = db.Open())
                 if (Canvases.Find(c, id) is not { } row || !Access.CanSee(c, row.ChannelId, me)) return Results.Json(new { error = "No such canvas." }, statusCode: 404);
-                else if (row.Kind != DocumentCanvas.Id) return Results.Json(new { error = $"\"{row.Title}\" isn't a document: its versions come with its changes." }, statusCode: 400);
+                else if (row.Kind is not (DocumentCanvas.Id or WhiteboardCanvas.Id)) return Results.Json(new { error = $"\"{row.Title}\" isn't a document or a whiteboard: its versions come with its changes." }, statusCode: 400);
             try
             {
                 var named = await versions.Name(id, me, b.Name, ctx.RequestAborted);

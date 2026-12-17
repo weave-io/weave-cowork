@@ -64,8 +64,9 @@ public sealed class CanvasProjection : IInlineProjection
                 break;
             }
             case "DocumentVersionNamed":
+            case "WhiteboardVersionNamed":
             {
-                // a document's named version: its text then, to go back to; its card and the thread's canvases say it
+                // a document's named version: its text then, to go back to; its card and the thread's canvases say it (a whiteboard's: its lines)
                 var id = e.Long("canvasId");
                 // a name on one of the canvas's versions: the stream version it was named at
                 x.Execute(@"INSERT INTO document_versions(canvas_id, number, name, text, by_id, at, artifact_version, version) VALUES (@id,@n,@name,@text,@by,@at,@av,@v)",
