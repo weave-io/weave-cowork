@@ -159,6 +159,9 @@ Each with its options, costs and a recommendation. The user took every recommend
 6. **Turning a sketch into a Diagram or a Plan.**
    - **(A) "Turn into a Diagram" or "a Plan" on a selection gives the work to an agent in the thread**, as a mention
      from the person who picked it; the new canvas links back to the section. Recommended: it copes with messy sketches.
+     Detail (decided 17 December 2026): the work goes to an agent already in the thread, by default the one that last posted
+     there, else the first that joined. With more than one, the menu has a picker ("Gives the work to [researcher ▾]");
+     with none, both items are disabled with "No agent is in this thread yet: mention one in the thread first."
    - (B) Only by asking an agent in the thread. Nothing new to build, but nobody knows it can.
    - (C) A converter without a model: boxes and arrows become Mermaid directly. Exact for tidy boxes, useless for
      stickies and scribbles.
