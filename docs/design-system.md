@@ -489,7 +489,8 @@ buttons, the pressed one on `--accent-dim` in `--accent-text`), along the bottom
 and text; the zoom (−, the percentage, +, Fit) bottom right, top right on a phone; a selection's bar (colours, shapes,
 Edit text, Delete) over what's selected. Others' cursors are an arrow in their colour with a name label: a person's
 label rounded 10px, an agent's 5px, as faces are. A read-only board says why in a pill at the bottom ("Read only: this
-thread is archived.") and shows no tools.
+thread is archived.") and shows no tools. A document in an archived thread says the same in its foot, in `--muted`, with
+no toolbar and no "Name a version"; in an archived thread the canvas has no "Ask … to change this…" and no "+".
 
 ### Bars
 
