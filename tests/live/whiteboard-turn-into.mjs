@@ -68,7 +68,8 @@ const turnsEnded = () => cw.sql("select count(*) from events where type in ('Tur
 const waitTurns = (n) => until(`researcher's turn ${n} to end`, async () => turnsEnded() >= n, 300000)
 const lastAgentPost = (handle) => cw.sql(`select p.body from posts p join members m on m.id=p.author_id where m.handle='${handle}' and p.kind='text' order by p.id desc limit 1`)[0]?.[0] ?? ''
 const opened = (kind) => cw.sql(`select json_extract(data,'$.canvasId'), json_extract(data,'$.title'), json_extract(data,'$.from') from events where type='CanvasOpened' and json_extract(data,'$.kind')='${kind}' order by position desc limit 1`)[0]
-const toolCalls = (t) => cw.sql(`select json_extract(data,'$.refused') from events where type='CoworkToolCalled' and json_extract(data,'$.tool')='${t}' order by position`)
+// reading the board: cowork_board_read, or cowork_canvas_read of a whiteboard, which gives the same board lines
+const boardReads = () => cw.sql("select json_extract(data,'$.tool'), json_extract(data,'$.refused') from events where type='CoworkToolCalled' and json_extract(data,'$.detail.kind')='whiteboard' and json_extract(data,'$.tool') in ('cowork_board_read','cowork_canvas_read') order by position")
 const boardEditsByResearcher = () => cw.sql("select count(*) from events e join members m on m.id=e.actor_id where e.type='DocumentEdited' and m.handle='researcher'")[0][0]
 
 /** Turn what's selected into a Diagram or a Plan, from the bar over the selection. */
@@ -148,8 +149,8 @@ try {
   // --- researcher reads the section and opens a Diagram from it, which links back ---
   await waitTurns(2)
   console.log('  researcher said:\n' + lastAgentPost('researcher').split('\n').map(l => '    ' + l).join('\n'))
-  const reads = toolCalls('cowork_board_read')
-  expect(reads.some(([refused]) => !refused), `it read the board: cowork_board_read ×${reads.length}`)
+  const reads = boardReads()
+  expect(reads.some(([, refused]) => !refused), `it read the board: ${reads.map(([t]) => t).join(', ')}`)
   const diagram = opened('diagram')
   expect(!!diagram && JSON.parse(diagram[2] ?? 'null')?.canvasId === canvasId, `it opened the Diagram "${diagram?.[1]}" (canvas ${diagram?.[0]}) from ${diagram?.[2]}`)
   const from = JSON.parse(diagram[2])
