@@ -40,7 +40,17 @@ public class BoardDrawTests
     {
         var (_, outcome) = Draw("group n1 n2 n3 n4 into s2 \"What support hears\"");
 
-        Assert.Equal("made a section \"What support hears\", moved 3 stickies", outcome.Summary);
+        Assert.Equal("made a section \"What support hears\", moved 4 stickies", outcome.Summary);
+    }
+
+    [Fact]
+    public void Summary_OfAStickyThatOnlyWentIntoASection_SaysItMoved()
+    {
+        var changes = new[] { new PartChange("n1", new() { ["section"] = "" }, new() { ["section"] = "s2" }) };
+
+        var summary = BoardDraw.Summary(changes, _ => "sticky");
+
+        Assert.Equal("moved a sticky", summary);
     }
 
     [Fact]

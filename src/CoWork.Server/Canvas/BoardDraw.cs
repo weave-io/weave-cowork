@@ -515,7 +515,8 @@ public static class BoardDraw
         else if (sections.Count > 1) said.Add($"made {sections.Count} sections");
         if (added.Count > sections.Count) said.Add("added " + Count(added.Where(c => KindOf(c) != "section")));
         var changed = changes.Where(c => c.Before is not null && c.After is not null).ToList();
-        var moved = changed.Where(c => c.After!.ContainsKey("x") || c.After.ContainsKey("y")).ToList();
+        // moved: put somewhere else, or into or out of a section (a part already where a section's layout puts it moved into it all the same)
+        var moved = changed.Where(c => c.After!.ContainsKey("x") || c.After.ContainsKey("y") || c.After.ContainsKey("section") || c.Before!.ContainsKey("section")).ToList();
         if (moved.Count > 0) said.Add("moved " + Count(moved));
         var rest = changed.Except(moved).Where(c => c.After!.Keys.Concat(c.Before!.Keys).Any(k => k != "section")).ToList();
         if (rest.Count > 0) said.Add("changed " + Count(rest));
