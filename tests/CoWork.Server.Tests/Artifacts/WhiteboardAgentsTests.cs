@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Dapper;
 using Microsoft.Extensions.DependencyInjection;
+using SkiaSharp;
 
 namespace CoWork.Server.Tests.Artifacts;
 
@@ -36,6 +38,9 @@ public class WhiteboardAgentsTests
         }
 
         public Task<(string Text, bool Error)> Read(long? board = null) => McpCall.Tool(App, T.Token, WhiteboardTools.ReadTool, new { canvasId = board ?? Board });
+        /// <summary>The read as the harness gets it: its content (its text, and a picture when it asked for one).</summary>
+        public async Task<JsonArray> ReadAll(object args) =>
+            (JsonArray)(await McpCall.Send(App, T.Token, "tools/call", new { name = WhiteboardTools.ReadTool, arguments = args })).Body!["result"]!["content"]!;
         public Task<(string Text, bool Error)> Draw(string steps) => McpCall.Tool(App, T.Token, WhiteboardTools.DrawTool, new { canvasId = Board, steps });
         public Task<HttpResponseMessage> Undo(Person who, string step, string verb = "undo") => who.Http.PostAsync($"/api/canvases/{Board}/whiteboard/steps/{step}/{verb}", null);
         public string LastStep => App.Events("DocumentEdited").Last(e => e.ActorId == Researcher).Data.GetProperty("step").GetProperty("id").GetString()!;
@@ -118,6 +123,102 @@ public class WhiteboardAgentsTests
 
         Assert.True(error);
         Assert.Contains($"There's no whiteboard {secret}", text);
+    }
+
+    // ---- its picture ----
+
+    [Fact]
+    public async Task BoardRead_WithPicture_GivesAPngBesideItsText()
+    {
+        await using var w = await RetryFlowWithResearcher.Drawn();
+
+        var content = await w.ReadAll(new { canvasId = w.Board, section = "s1", picture = true });
+
+        Assert.Equal(("image", "image/png"), ((string?)content[1]!["type"], (string?)content[1]!["mimeType"]));
+    }
+
+    [Fact]
+    public async Task BoardRead_WithPicture_SaysWhatThePictureIsOfAndItsSize()
+    {
+        await using var w = await RetryFlowWithResearcher.Drawn();
+
+        var content = await w.ReadAll(new { canvasId = w.Board, section = "s1", picture = true });
+
+        Assert.Contains("With a picture of section s1 \"Happy path\", 1600×948.\n", (string?)content[0]!["text"]);
+    }
+
+    [Fact]
+    public async Task BoardRead_WithoutPicture_GivesOnlyItsText()
+    {
+        await using var w = await RetryFlowWithResearcher.Drawn();
+
+        var content = await w.ReadAll(new { canvasId = w.Board, section = "s1" });
+
+        Assert.Equal(["text"], content.Select(c => (string?)c!["type"]));
+    }
+
+    [Fact]
+    public async Task BoardRead_WithPicture_IsRecordedAsHavingGivenOne()
+    {
+        await using var w = await RetryFlowWithResearcher.Drawn();
+
+        await w.ReadAll(new { canvasId = w.Board, picture = true });
+
+        var called = w.App.Events("CoworkToolCalled").Last(e => e.Data.GetProperty("tool").GetString() == WhiteboardTools.ReadTool);
+        Assert.True(called.Data.GetProperty("detail").GetProperty("picture").GetBoolean());
+    }
+
+    /// <summary>A picture the researcher showed in <paramref name="thread"/> (an artifact with one version, the picture its file).</summary>
+    static async Task<long> APictureShownIn(RetryFlowWithResearcher w, long thread, bool redacted = false)
+    {
+        using var bitmap = new SKBitmap(8, 6);
+        bitmap.Erase(SKColors.SteelBlue);
+        var png = SKImage.FromBitmap(bitmap).Encode(SKEncodedImageFormat.Png, 100).ToArray();
+        var (sha, size) = await w.App.Services.GetRequiredService<ArtifactStore>().Save(new MemoryStream(png), long.MaxValue);
+        using var c = w.App.Sql();
+        var channel = c.ExecuteScalar<long>("SELECT channel_id FROM posts WHERE id=@thread", new { thread = w.T.Thread });
+        var id = c.ExecuteScalar<long>(@"INSERT INTO artifacts(thread_id, channel_id, agent_id, path, title, kind, version, created_at, updated_at)
+            VALUES (@thread, @channel, @agent, 'office-whiteboard.png', 'office-whiteboard.png', 'image', 1, 0, 0) RETURNING id", new { thread, channel, agent = w.Researcher });
+        c.Execute(@"INSERT INTO artifact_versions(artifact_id, version, title, kind, entry, size, files, published_by, created_at, redacted)
+            VALUES (@id, 1, 'office-whiteboard.png', 'image', 'office-whiteboard.png', @size, 1, @agent, 0, @redacted)", new { id, size, agent = w.Researcher, redacted });
+        c.Execute("INSERT INTO artifact_files(artifact_id, version, path, sha256, size, type) VALUES (@id, 1, 'office-whiteboard.png', @sha, @size, 'image/png')", new { id, sha, size });
+        return id;
+    }
+
+    static WhiteboardPart AnImageOf(long artifact) => new("i1", "image", 2, 900, 660, 320, 240, Text: "office-whiteboard.png", Artifact: artifact, ArtifactVersion: 1);
+
+    [Fact]
+    public async Task ImageOf_APictureShownInTheBoardsThread_IsThatPicture()
+    {
+        await using var w = await RetryFlowWithResearcher.Drawn();
+        var artifact = await APictureShownIn(w, w.T.Thread);
+
+        var image = w.App.Services.GetRequiredService<WhiteboardTools>().ImageOf(w.T.Thread, AnImageOf(artifact));
+
+        Assert.Equal("image/png", BoardPicture.Sniff(image!.Bytes));
+    }
+
+    [Fact]
+    public async Task ImageOf_APictureShownInAnotherThread_IsNone()
+    {
+        await using var w = await RetryFlowWithResearcher.Drawn();
+        var anotherThread = (await w.Rosa.Post(w.T.W.Channel, "Another thread")).GetProperty("id").GetInt64();
+        var artifact = await APictureShownIn(w, anotherThread);
+
+        var image = w.App.Services.GetRequiredService<WhiteboardTools>().ImageOf(w.T.Thread, AnImageOf(artifact));
+
+        Assert.Null(image);
+    }
+
+    [Fact]
+    public async Task ImageOf_ARedactedPicture_IsNone()
+    {
+        await using var w = await RetryFlowWithResearcher.Drawn();
+        var artifact = await APictureShownIn(w, w.T.Thread, redacted: true);
+
+        var image = w.App.Services.GetRequiredService<WhiteboardTools>().ImageOf(w.T.Thread, AnImageOf(artifact));
+
+        Assert.Null(image);
     }
 
     // ---- drawing ----

@@ -13,11 +13,13 @@ namespace CoWork.Server;
 /// with who is on the board now (where each is looking, what they've selected, what they're writing in, whom they follow: read live from
 /// Presence, never stored), and what changed since this agent last read it, by whom (What each agent last read, and the board's DocumentEdited
 /// since). Only a board in a channel the agent may read from its thread.</item>
+/// <item>With picture, the read also gives a picture of the section (or the whole board), drawn by the server from the parts with each part's id
+/// (<see cref="BoardPicture"/>); an image in it is only ever one of the board's own thread's artifacts.</item>
 /// <item>cowork_board_draw sends Draw: the same lines back, as one step, in the agent's turn in its own thread (<see cref="WhiteboardAgents"/>).</item>
 /// </list>
 /// Nothing is pushed into a harness session when people draw (rule 3): an agent reads the board when it needs to.
 /// </summary>
-public sealed class WhiteboardTools(Db db, IEventStore store, SharedDocuments docs, WhiteboardAgents agents, CanvasPresence presence)
+public sealed class WhiteboardTools(Db db, IEventStore store, SharedDocuments docs, WhiteboardAgents agents, CanvasPresence presence, ArtifactStore blobs)
 {
     public const string ReadTool = "cowork_board_read", DrawTool = "cowork_board_draw";
 
@@ -37,6 +39,8 @@ public sealed class WhiteboardTools(Db db, IEventStore store, SharedDocuments do
             {
                 ["canvasId"] = Prop("integer", "The whiteboard's canvas id."),
                 ["section"] = Prop("string", "Only this section (its id, like s1): its line, what it holds and the arrows to and from them."),
+                ["picture"] = Prop("boolean", "Also a picture of the section (or the whole board without section), drawn from the shapes, with each part's id: " +
+                    "to see what a drawing circles or what's in a photo. Pictures cost many tokens: ask for one only when the lines aren't enough."),
             }, "canvasId"),
         Tool(DrawTool, "Draw on a whiteboard in this thread, as one step people see at once as yours and anyone can undo as a whole. Write board lines, " +
             "one per line, naming parts by id (never by a place alone):\n" +
@@ -56,19 +60,26 @@ public sealed class WhiteboardTools(Db db, IEventStore store, SharedDocuments do
             }, "canvasId", "steps"),
     ];
 
-    public (string, bool, object) Read(Mcp.Caller who, JsonObject args)
+    /// <summary>The read, and its picture as a PNG in base64 when it asked for one (picture: true).</summary>
+    public (string Text, bool Error, object Detail, string? Png) Read(Mcp.Caller who, JsonObject args)
     {
-        if ((long?)args["canvasId"] is not { } id) return ("Say which whiteboard: canvasId.", true, new { });
+        var (text, error, detail, png) = ReadBoard(who, args);
+        return (text, error, detail, png is null ? null : Convert.ToBase64String(png.Bytes));
+    }
+
+    (string, bool, object, BoardPng?) ReadBoard(Mcp.Caller who, JsonObject args)
+    {
+        if ((long?)args["canvasId"] is not { } id) return ("Say which whiteboard: canvasId.", true, new { }, null);
         CanvasRow? row;
         using (var c0 = db.Open()) row = Canvases.Find(c0, id);
         using var c = db.Open();
         if (row is null || row.Kind != WhiteboardCanvas.Id || !AgentReads.Reads(c, who.ThreadId, who.AgentId, row.ChannelId))
-            return ($"There's no whiteboard {id} in a channel {who.Handle} takes part in.", true, new { canvasId = id });
+            return ($"There's no whiteboard {id} in a channel {who.Handle} takes part in.", true, new { canvasId = id }, null);
         // everyone's edits so far count: what changed since is read from what's recorded
         docs.FlushDocument(id);
         byte[] state;
         try { state = docs.Open(id).State; }
-        catch (EditRefusedException e) { return (e.Message, true, new { canvasId = id }); }
+        catch (EditRefusedException e) { return (e.Message, true, new { canvasId = id }, null); }
         var version = c.ExecuteScalar<int>("SELECT version FROM canvases WHERE id=@id", new { id });
         var board = WhiteboardLayout.Read(state);
         string? Name(long m) => m == who.AgentId ? who.Handle : Q.Member(c, m) is { } x ? (x.Kind == "agent" ? x.Handle : x.DisplayName.Split(' ')[0]) : null;
@@ -76,7 +87,7 @@ public sealed class WhiteboardTools(Db db, IEventStore store, SharedDocuments do
 
         var section = (string?)args["section"];
         if (section is not null && !board.Any(p => p.Id == section && p.Kind == "section"))
-            return ($"There's no section {section} on \"{row.Title}\": read the whole board without section to see its sections.", true, new { canvasId = id });
+            return ($"There's no section {section} on \"{row.Title}\": read the whole board without section to see its sections.", true, new { canvasId = id }, null);
 
         var archived = Canvases.InArchivedThread(c, row.ThreadId);
         var sb = new StringBuilder();
@@ -85,11 +96,13 @@ public sealed class WhiteboardTools(Db db, IEventStore store, SharedDocuments do
             : row.ThreadId == who.ThreadId ? "; draw on it with cowork_board_draw.\n" : "; you draw on it only from its own thread.\n");
         sb.Append(OnTheBoard(row, board, who, Who));
         sb.Append(Changed(c, row, version, who, Who));
-        Func<WhiteboardPart, bool>? only = null;
-        if (section is not null)
+        var only = section is null ? null : BoardPicture.InSection(board, section);
+        BoardPng? png = null;
+        if (args["picture"] is JsonValue pv && pv.TryGetValue<bool>(out var wanted) && wanted)
         {
-            var held = board.Where(p => p.Id == section || p.Section == section).Select(p => p.Id).ToHashSet();
-            only = p => held.Contains(p.Id) || p.Kind == "arrow" && (p.From is { } f && held.Contains(f) || p.To is { } t && held.Contains(t));
+            png = BoardPicture.Png(BoardPicture.Svg(board, section, Name, p => ImageOf(row.ThreadId, p)));
+            var of = section is null ? "the whole board" : $"section {section} \"{Label(board.First(p => p.Id == section))}\"";
+            sb.Append($"With a picture of {of}, {png.Width}×{png.Height}.\n");
         }
         var lines = BoardLines.Print(board, Name, only);
         sb.Append($"<canvas-content canvas=\"{id}\" kind=\"whiteboard\" version=\"{version}\">\n{(lines.Length == 0 ? "(an empty board)\n" : lines)}</canvas-content>\n");
@@ -99,7 +112,24 @@ public sealed class WhiteboardTools(Db db, IEventStore store, SharedDocuments do
             sb.Append("A new part takes the next id for its kind: " + string.Join(", ", WhiteboardLayout.Letter.Select(kv => $"{BoardLines.Word[kv.Key]} {kv.Value}{edit.Highest(kv.Value) + 1}")) + ".\n");
         }
         sb.Append(CiteHow).Append('\n').Append(CanvasTools.ContentNote);
-        return (sb.ToString(), false, new { canvasId = id, kind = WhiteboardCanvas.Id, version, section });
+        return (sb.ToString(), false, new { canvasId = id, kind = WhiteboardCanvas.Id, version, section, picture = png is not null }, png);
+    }
+
+    sealed record ImageFile(string Sha256, string Type, long Size);
+
+    /// <summary>An image part's picture for the board's picture: only an artifact of the board's own thread (a version not redacted, its file
+    /// here), so a reference can never show another thread's picture; anything else is drawn as its placeholder.</summary>
+    public BoardImage? ImageOf(long threadId, WhiteboardPart p)
+    {
+        if (p.Kind != "image" || p.Artifact is not { } artifact) return null;
+        using var c = db.Open();
+        var file = c.QueryFirstOrDefault<ImageFile>(
+            @"SELECT f.sha256, f.type, f.size FROM artifacts a
+              JOIN artifact_versions v ON v.artifact_id = a.id AND v.version = @version AND v.redacted = 0
+              JOIN artifact_files f ON f.artifact_id = v.artifact_id AND f.version = v.version AND f.path = v.entry
+              WHERE a.id = @artifact AND a.thread_id = @threadId", new { artifact, version = p.ArtifactVersion ?? 1, threadId });
+        if (file is null || file.Size > BoardPicture.MaxImageBytes || !blobs.Has(file.Sha256)) return null;
+        return new BoardImage(File.ReadAllBytes(blobs.PathOf(file.Sha256)), file.Type);
     }
 
     /// <summary>Who is on the board now, read live from Presence: where each is looking, what they've selected, what they're writing in, whom they
