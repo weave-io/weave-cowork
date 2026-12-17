@@ -135,7 +135,7 @@ public sealed class BoardEdit
         _ => v,
     };
 
-    static bool Same(object? a, object? b) => a switch
+    internal static bool Same(object? a, object? b) => a switch
     {
         null => b is null,
         string s => b is string t && s == t,

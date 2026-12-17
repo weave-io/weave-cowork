@@ -196,7 +196,8 @@ public sealed class Delivery(Db db, IEventStore store, RunnerRegistry runners, I
     {
         if (meta is null || JsonNode.Parse(meta)?["quote"] is not JsonObject q) return null;
         return (long?)q["canvasId"] is { } canvas
-            ? new Dispatcher.Quote(null, (int?)q["version"] ?? 0, (string?)q["title"] ?? "", null, canvas, (string?)q["kind"])
+            ? new Dispatcher.Quote(null, (int?)q["version"] ?? 0, (string?)q["title"] ?? "", null, canvas, (string?)q["kind"],
+                Parts: q["parts"] is JsonArray parts ? parts.Select(p => (string?)p).OfType<string>().ToList() : null)
             : new Dispatcher.Quote((long?)q["artifactId"], (int?)q["version"] ?? 0, (string?)q["title"] ?? "", (string?)q["path"]);
     }
 

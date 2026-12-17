@@ -64,7 +64,15 @@ public static partial class Api
                     var at = cq.Version == 0 ? null : c.ExecuteScalar<long?>("SELECT occurred_at FROM events WHERE stream_id=@stream AND version=@v", new { stream = Canvases.Stream(canvasId), v = cq.Version });
                     var named = c.Query<(long Number, string Name)>("SELECT number, name FROM document_versions WHERE canvas_id=@canvasId AND version=@v", new { canvasId, v = cq.Version })
                         .Select(n => $"v{n.Number} · {n.Name}").FirstOrDefault();
-                    quote = new Dispatcher.Quote(null, cq.Version, cv.Title, null, canvasId, cv.Kind, at, named);
+                    // a whiteboard's selected parts: ids as the board gives them, each once
+                    string[]? parts = null;
+                    if (cq.Parts is { Length: > 0 } picked)
+                    {
+                        if (cv.Kind != WhiteboardCanvas.Id) return Err(400, "Only a whiteboard's parts can be quoted.");
+                        if (picked.Length > Dispatcher.MaxQuotedParts || picked.Any(p => !BoardLines.IsId(p))) return Err(400, $"A reply quotes at most {Dispatcher.MaxQuotedParts} parts of a whiteboard, by their ids.");
+                        parts = picked.Distinct().ToArray();
+                    }
+                    quote = new Dispatcher.Quote(null, cq.Version, cv.Title, null, canvasId, cv.Kind, at, named, parts);
                 }
                 else if (b.Quote is { ArtifactId: { } artifactId } q)
                 {

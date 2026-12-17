@@ -27,6 +27,8 @@ builder.Services.AddSingleton<DocumentAgents>();
 builder.Services.AddSingleton<DocumentSources>();
 builder.Services.AddHostedService<DocumentSourcesChecker>();
 builder.Services.AddSingleton<DocumentTools>();
+builder.Services.AddSingleton<WhiteboardAgents>();
+builder.Services.AddSingleton<WhiteboardTools>();
 builder.Services.AddSingleton(VoiceOptions.From(builder.Configuration));
 builder.Services.AddSingleton<IInlineProjection, DirectoryProjection>();        // projections run in this order, inside the transaction that appended the event
 builder.Services.AddSingleton<IInlineProjection, ProjectProjection>();

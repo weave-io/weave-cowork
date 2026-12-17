@@ -13,7 +13,9 @@ public record ChannelBody(string? Name, string? Topic, bool? IsPrivate, string? 
 /// <param name="ClientId">The id the browser gave the message before sending it: sent again with the same one, it is the same post.</param>
 public record PostBody(string Body, long? ThreadId, QuoteBody? Quote = null, string? ClientId = null, string[]? FileIds = null, string? Title = null, string[]? Tags = null);
 /// <summary>A reply written under the canvas quotes what the person was looking at, and its version: an artifact, or another canvas.</summary>
-public record QuoteBody(long? ArtifactId, int Version, long? CanvasId = null);
+/// <summary>What a reply written under the canvas quotes: an artifact's version, or a canvas at a version (0: as it is now), and, for a
+/// whiteboard, the ids of the parts selected (whiteboard slice 2, decision 12).</summary>
+public record QuoteBody(long? ArtifactId, int Version, long? CanvasId = null, string[]? Parts = null);
 public record AnswerBody(string? OptionId);
 /// <summary>An edit: the new words, and whether the agents this message was given to get them (on unless false).</summary>
 /// <summary>Who to talk to in a direct or group message (besides the caller).</summary>
