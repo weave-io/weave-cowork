@@ -132,7 +132,7 @@ function showAll() {
     <StartedWithPanel v-if="memoryOpen && t" :thread-id="t.rootId" class="border-border" :class="isPhone ? 'fixed inset-0 z-40 w-full' : 'w-[340px] shrink-0 border-l'" @close="memoryOpen = false" />
     <ResizeHandle v-if="open && t && channel && !isPhone && !canvas.full" :panel="canvasWidth" />
     <OpenDocument v-if="t && documentDialog.threadId === t.rootId" :thread-id="t.rootId" @close="documentDialog.threadId = null" />
-    <CanvasHost v-if="open && t && channel" :channel-id="channel.id" :thread-id="t.rootId"
+    <CanvasHost v-if="open && t && channel" :channel-id="channel.id" :thread-id="t.rootId" :archived="!!t.summary?.archived"
       class="border-border" :class="isPhone ? 'fixed inset-0 z-40 w-full' : canvas.full ? 'min-w-0 flex-1' : 'w-(--canvas-w) shrink-0 border-l'" />
   </div>
 </template>

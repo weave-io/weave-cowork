@@ -28,8 +28,8 @@ export interface CanvasData {
   postId: number | null
   /** a Document's source, format, named versions and who may write directly (the Document kind, ./canvas/document-kind) */
   document?: import('./canvas/document-kind').DocumentInfo | null
-  /** a whiteboard's: read only because its thread is archived */
-  whiteboard?: { archived: boolean } | null
+  /** its thread is archived, so it's read only (a shared kind's canvas: a document, a whiteboard) */
+  archived?: boolean
 }
 /** One canvas in a thread, as the live line tells it (Canvases in a thread). `fresh` with `opensFor`: this change made it new for whoever started the thread. */
 export interface CanvasUpdate {

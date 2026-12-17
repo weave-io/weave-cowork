@@ -28,10 +28,10 @@ export const whiteboardKind: CanvasKindDeclaration = {
     return {
       title: c.title,
       by: firstName(c.openedBy),
-      byline: c.whiteboard?.archived ? 'read only: the thread is archived' : 'drawn together',
+      byline: c.archived ? 'read only: the thread is archived' : 'drawn together',
       agent: opener?.kind === 'agent' ? opener.handle : 'an agent',
       version: 0,
-      versions: [{ version: 0, label: 'Now', sub: 'everyone drawing', mark: 'now' }],
+      versions: [{ version: 0, label: 'Now', sub: c.archived ? 'as it ended' : 'everyone drawing', mark: 'now' }],
       body: WhiteboardView,
       props: { canvas: c, tab: `whiteboard:${c.id}`, threadId: place.threadId },
       link: canvasThreadLink(place.origin, place.channelId, place.threadId, c.id, null),

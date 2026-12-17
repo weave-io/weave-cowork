@@ -43,6 +43,8 @@ const opened = computed(() => { void tick.value; return !!shared.value?.opened }
 const saving = computed(() => { void tick.value; return !!shared.value?.saving })
 const error = computed(() => { void tick.value; return shared.value?.error ?? null })
 const editable = computed(() => props.canvas.can.write && props.canvas.status === 'open')
+// an archived thread is read only: its documents stay as they ended
+const archived = computed(() => !!props.canvas.archived)
 const html = computed(() => props.earlier && doc.value?.format !== 'code' ? renderDocument(doc.value?.text ?? '', null, handles.value) : '')
 
 // ---- naming a version ----
@@ -82,6 +84,7 @@ async function nameIt() {
       <RichEditor v-else :shared="shared" :thread-id="threadId" :tab="tab" :title="canvas.title" :editable="editable" :suggestions="doc?.suggestions ?? []" :canvas-id="canvas.id" class="min-h-0 flex-1" />
       <div class="mt-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-muted" data-testid="document-foot">
         <span v-if="error" class="text-error-text" data-testid="document-error">{{ error }}</span>
+        <span v-else-if="archived" data-testid="document-read-only">Read only: this thread is archived.</span>
         <template v-else-if="opened">
           <span v-if="saving" data-testid="document-saving">Saving…</span>
           <span v-else class="inline-flex items-center gap-1 text-running-text" data-testid="document-saved"><Check :size="12" />Saved</span>

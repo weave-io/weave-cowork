@@ -27,7 +27,8 @@ import VersionPicker from './VersionPicker.vue'
 // Redact) and what a reply quotes; a frame kind's view may put words in the ask box and mark its tab (./bridge). On a phone it fills the
 // screen, with a back button. Presence and follow (writing together, slice 1) work the same on every kind: faces in the header, dots on the
 // tabs, and around the body (PresenceStage) pills, ticks, the follow bar and its frame; "Bring everyone here" is in the ⋯ menu.
-const props = defineProps<{ channelId: number; threadId: number }>()
+// In an archived thread (`archived`) it's read only: nothing new opens, and nobody asks to change anything, since nobody posts there.
+const props = defineProps<{ channelId: number; threadId: number; archived?: boolean }>()
 const router = useRouter()
 // a kind whose declaration hasn't arrived from the server yet draws nothing until it has
 const kindOf = (t: CanvasTab) => findCanvasKind(t.kind)
@@ -129,7 +130,7 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
         <span v-if="attention[tabKey(t)]" class="size-1.5 shrink-0 rounded-full bg-accent" :aria-label="attention[tabKey(t)]" data-testid="canvas-tab-attention" />
         <button type="button" class="ml-0.5 grid size-4 cursor-pointer place-items-center rounded-[4px] border-0 bg-transparent p-0 text-muted opacity-70 hover:bg-text/8 hover:opacity-100" :aria-label="`Close ${tabName(t).title}`" data-testid="canvas-tab-close" @click.stop="closeTab(tabKey(t))"><X :size="12" /></button>
       </div>
-      <button type="button" class="mb-1 ml-1 grid size-7 shrink-0 cursor-pointer place-items-center self-center rounded-btn border-0 bg-transparent text-muted hover:bg-text/6 hover:text-text" aria-label="Open a document or a whiteboard" title="Open a document or a whiteboard" data-testid="canvas-open-document" @click="documentDialog.threadId = threadId"><Plus :size="15" /></button>
+      <button v-if="!archived" type="button" class="mb-1 ml-1 grid size-7 shrink-0 cursor-pointer place-items-center self-center rounded-btn border-0 bg-transparent text-muted hover:bg-text/6 hover:text-text" aria-label="Open a document or a whiteboard" title="Open a document or a whiteboard" data-testid="canvas-open-document" @click="documentDialog.threadId = threadId"><Plus :size="15" /></button>
     </div>
     <template v-if="view">
       <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-[12.5px] text-muted">
@@ -162,7 +163,7 @@ watch(tab, t => { if (t) kindOf(t)?.load(t) }, { immediate: true })
         </span>
       </div>
       <PresenceStage :thread-id="threadId" :tab="canvas.active" :where="where"><component :is="view.body" :key="canvas.active ?? ''" v-bind="view.props" /></PresenceStage>
-      <form class="grid shrink-0 gap-1.5 border-t border-border px-3 py-2.5" @submit.prevent="ask">
+      <form v-if="!archived" class="grid shrink-0 gap-1.5 border-t border-border px-3 py-2.5" @submit.prevent="ask">
         <!-- the refresh's slim composer, like the thread's: a pill with a neutral border, the accent only while typing, a round send -->
         <div class="flex min-h-11 items-center gap-2 rounded-composer border border-border-strong bg-card-bg py-[7px] pr-2 pl-4 transition-colors focus-within:border-accent/60">
           <input ref="ask$" v-model="text" class="min-w-0 flex-1 border-0 bg-transparent text-sm text-text outline-none placeholder:text-muted" :placeholder="`Ask ${view.agent} to change this…`" :aria-label="`Ask ${view.agent} to change this`" data-testid="canvas-ask" />
