@@ -320,6 +320,7 @@ public sealed class Artifacts
         var authed = app.MapGroup("/api").RequireAuthorization();
         authed.MapGet("/artifacts/{id:long}", (long id, HttpContext ctx, Artifacts a) => a.Describe(id, AppHub.MemberId(ctx.User)) is { } d ? Results.Ok(d) : NotFound());
         authed.MapGet("/artifacts/{id:long}/versions/{v:int}/raw/{**path}", (long id, int v, string? path, HttpContext ctx, Artifacts a) => a.Raw(id, v, path, AppHub.MemberId(ctx.User), ctx));
+        authed.MapGet("/artifacts/{id:long}/versions/{v:int}/image", (long id, int v, HttpContext ctx, Artifacts a) => a.Image(id, v, AppHub.MemberId(ctx.User), ctx));
         authed.MapGet("/artifacts/{id:long}/versions/{v:int}/download", (long id, int v, HttpContext ctx, Artifacts a) => a.Download(id, v, AppHub.MemberId(ctx.User), ctx));
         authed.MapPost("/artifacts/{id:long}/redact", (long id, RedactArtifactBody? b, HttpContext ctx, Artifacts a) => a.Redact(id, b?.Version, AppHub.MemberId(ctx.User)));
     }
@@ -471,7 +472,7 @@ public sealed class Artifacts
         return new
         {
             id = a.Id, threadId = a.ThreadId, channelId = a.ChannelId, agentId = a.AgentId, path = a.Path, title = a.Title, kind = a.Kind, version = a.Version, createdAt = a.CreatedAt,
-            canRedact = owner == me || Access.IsAdmin(c, me), versions,
+            canRedact = owner == me || a.AgentId == me || Access.IsAdmin(c, me), versions,
             // a canvas package that's the viewer for its file type, if one is on in its project: it draws the file in its own frame
             viewer = _viewers?.For(c, a.ProjectId, a.Path),
         };
@@ -531,6 +532,22 @@ public sealed class Artifacts
     internal static bool SameHost(HttpRequest r, string origin) => Uri.TryCreate(origin, UriKind.Absolute, out var u) && string.Equals(r.Host.Host, u.Host, StringComparison.OrdinalIgnoreCase) && (u.IsDefaultPort || r.Host.Port == u.Port);
 
     /// <summary>A file's bytes for the app itself (a CSV or JSON table, a markdown document): never rendered at the app's origin.</summary>
+    /// <summary>An image artifact's picture, as an image (a whiteboard's image shows it, whiteboard slice 3): only to someone who sees its thread,
+    /// and only a raster image (PNG, JPEG, GIF, WebP) told by its bytes, never SVG; anything else is a 404. It never changes, so it's kept.</summary>
+    private IResult Image(long id, int version, long me, HttpContext ctx)
+    {
+        using var c = _db.Open();
+        if (Visible(c, id, me) is null) return NotFound();
+        var v = c.QueryFirstOrDefault<VersionRow>("SELECT * FROM artifact_versions WHERE artifact_id=@id AND version=@version AND redacted=0", new { id, version });
+        if (v is null) return NotFound();
+        var file = c.QueryFirstOrDefault<FileRow>("SELECT path, sha256, size, type FROM artifact_files WHERE artifact_id=@id AND version=@version AND path=@p", new { id, version, p = v.Entry });
+        if (file is null || !_blobs.Has(file.Sha256) || WhiteboardPictures.TypeOf(_blobs.PathOf(file.Sha256)) is not { } type) return NotFound();
+        ctx.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+        ctx.Response.Headers.XContentTypeOptions = "nosniff";
+        ctx.Response.Headers.CacheControl = "private, max-age=86400, immutable";
+        return Results.File(_blobs.PathOf(file.Sha256), type);
+    }
+
     private IResult Raw(long id, int version, string? path, long me, HttpContext ctx)
     {
         using var c = _db.Open();
@@ -579,7 +596,7 @@ public sealed class Artifacts
             var a = Visible(c, id, me);
             if (a is null) return NotFound();
             var owner = c.ExecuteScalar<long?>("SELECT owner_id FROM agents WHERE member_id=@x", new { x = a.AgentId });
-            if (owner != me && !Access.IsAdmin(c, me)) return Results.Json(new { error = "Only the agent's owner or an admin can redact it." }, statusCode: 403);
+            if (owner != me && a.AgentId != me && !Access.IsAdmin(c, me)) return Results.Json(new { error = "Only whoever showed it, the agent's owner or an admin can redact it." }, statusCode: 403);
             if (version is { } vv && c.ExecuteScalar<int>("SELECT COUNT(*) FROM artifact_versions WHERE artifact_id=@id AND version=@vv", new { id, vv }) == 0) return NotFound();
             _store.Append(new[] { new NewEvent($"thread-{a.ThreadId}", "ArtifactRedacted", new { artifactId = id, version, channelId = a.ChannelId, title = a.Title }, me) });
         }
