@@ -430,11 +430,23 @@ function removeSelected() { removeParts(doc(), [...selected.value], LOCAL); sele
 // ---- the bar over a selection ----
 const selectionBox = computed<Rect | null>(() => boundsOfAll(selection.value, byId.value))
 const single = computed(() => selection.value.length === 1 ? selection.value[0] : null)
+/** the bar's own width, so it stays clear of the board's edges and, on a desktop, of the tools */
+const barEl = ref<HTMLElement | null>(null)
+const barWidth = ref(0)
+let barRo: ResizeObserver | null = null
+watch(barEl, el => {
+  barRo?.disconnect(); barRo = null
+  if (!el || typeof ResizeObserver === 'undefined') return
+  barRo = new ResizeObserver(() => { barWidth.value = el.offsetWidth }); barRo.observe(el)
+})
+onBeforeUnmount(() => barRo?.disconnect())
+const TOOLS_EDGE = 62
 const barAt = computed(() => {
   const r = selectionBox.value
   if (!r || editing.value || gesture.value) return null
   const top = sy(r.y - (single.value?.kind === 'section' ? SECTION_LABEL : 0)) - 46
-  return { left: Math.min(Math.max(8, sx(r.x + r.w / 2)), size.w - 8), top: top < 8 ? sy(r.y + r.h) + 12 : top }
+  const half = barWidth.value / 2, from = (isPhone.value ? 8 : TOOLS_EDGE) + half, to = size.w - 8 - half
+  return { left: to < from ? size.w / 2 : Math.min(Math.max(from, sx(r.x + r.w / 2)), to), top: top < 8 ? sy(r.y + r.h) + 12 : top }
 })
 const setColor = (c: StickyColor) => { stickyColor.value = c; change(Object.fromEntries(selection.value.filter(p => p.kind === 'sticky').map(p => [p.id, { color: c }]))) }
 const setShape = (s: ShapeKind) => change(Object.fromEntries(selection.value.filter(p => p.kind === 'shape').map(p => [p.id, { shape: s }])))
@@ -596,7 +608,7 @@ async function exportPicture(format: 'png' | 'svg', ids: string[] | null) {
   try {
     const shown = pictureParts(parts.value, ids)
     if (!shown.length) { toast('There\'s nothing on the board to export yet.'); return }
-    const picture = await pictureOf(shown, root.value)
+    const picture = await pictureOf(shown)
     const name = fileName([pictureName(parts.value, ids), props.canvas.title].filter(Boolean).join(' '))
     download(format === 'svg' ? new Blob([picture.svg], { type: 'image/svg+xml' }) : await png(picture), `${name}.${format}`)
   } catch (e) { toast(e instanceof Error && e.message ? e.message : 'Couldn\'t export it. Try again.') }
@@ -608,7 +620,7 @@ async function postToThread(ids: string[]) {
   try {
     const what = pictureName(parts.value, ids) ?? 'The board'
     const title = `${what} · ${props.canvas.title}${namedNow.value ? `, version “${namedNow.value.name}”` : ''}`
-    const picture = await pictureOf(pictureParts(parts.value, ids), root.value)
+    const picture = await pictureOf(pictureParts(parts.value, ids))
     await upload(`/canvases/${props.canvas.id}/whiteboard/pictures`, await png(picture), `${fileName(title)}.png`, { title })
     toast(`Posted ${what} to the thread.`)
   } catch (e) { toast(e instanceof Error && e.message ? e.message : 'Couldn\'t post it. Try again.') }
@@ -746,7 +758,7 @@ const cursorClass = computed(() => tool.value === 'hand' || gesture.value?.kind 
       @input="onDraft" @blur="finishEditing" @keydown="onEditorKey" @pointerdown.stop />
 
     <!-- the bar over what's selected -->
-    <div v-if="barAt && editable && selection.length" data-board-chrome class="absolute z-[7] flex -translate-x-1/2 items-center gap-0.5 rounded-[10px] border border-border-strong bg-card-bg p-[3px] shadow-(--menu-shadow)"
+    <div v-if="barAt && editable && selection.length" ref="barEl" data-board-chrome class="absolute z-[7] flex -translate-x-1/2 items-center gap-0.5 rounded-[10px] border border-border-strong bg-card-bg p-[3px] shadow-(--menu-shadow)"
       :style="{ left: `${barAt.left}px`, top: `${barAt.top}px` }" data-testid="wb-bar" @pointerdown.stop>
       <template v-if="allOf('sticky')">
         <button v-for="c in STICKY_COLORS" :key="c" type="button" class="wb-swatch" :class="selection.every(p => p.color === c) && 'on'" :style="{ background: `var(--sticky-${c})` }" :aria-label="`${c[0].toUpperCase()}${c.slice(1)}`" :title="`${c[0].toUpperCase()}${c.slice(1)}`" data-testid="wb-color" :data-color="c" @click="setColor(c)" />
