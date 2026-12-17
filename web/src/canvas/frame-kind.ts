@@ -31,7 +31,7 @@ const firstName = (id: number | null | undefined) => {
 
 /** A frame or service kind's canvas's versions for the picker: the canvas now, then its changes grouped by quiet gaps (Canvas history). */
 const versionsOf = (c: CanvasData) => canvasVersions({ history: c.history ?? [], latest: c.latest, nowVersion: c.latest, now: Date.now(), nameOf: firstName,
-  current: { version: c.latest, label: 'Now', sub: c.status === 'closed' ? 'closed' : 'as it is now' } })
+  current: { version: c.latest, label: 'Now', sub: c.status === 'closed' ? 'closed' : c.archived ? 'as it ended' : 'as it is now' } })
 
 export function frameKind(k: ServerCanvasKind): CanvasKindDeclaration {
   return {
@@ -56,7 +56,8 @@ export function frameKind(k: ServerCanvasKind): CanvasKindDeclaration {
       return {
         title: c.title,
         by: c.byService ?? firstName(c.by),
-        byline: service ? (waiting ? undefined : `from ${service}`) : undefined,
+        // in an archived thread it's read only, whatever its kind
+        byline: [service && !waiting ? `from ${service}` : null, c.archived ? 'read only: the thread is archived' : null].filter(Boolean).join(' · ') || undefined,
         offline: waiting ? `${waiting.name} ${waiting.status === 'offline' ? 'offline' : 'not connected yet'}` : undefined,
         agent: opener?.kind === 'agent' ? opener.handle : 'the agent',
         version: c.version,
