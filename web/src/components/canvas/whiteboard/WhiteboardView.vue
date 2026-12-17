@@ -62,7 +62,7 @@ const error = computed(() => { void tick.value; return shared.value?.error ?? nu
 const parts = computed<Part[]>(() => { void tick.value; return shared.value?.opened ? readBoard(shared.value.doc) : [] })
 const byId = computed(() => new Map(parts.value.map(p => [p.id, p])))
 const editable = computed(() => props.canvas.can.write && props.canvas.status === 'open')
-const archived = computed(() => !!props.canvas.whiteboard?.archived)
+const archived = computed(() => !!props.canvas.archived)
 const doc = () => shared.value!.doc
 const me = () => store.meId ?? 0
 

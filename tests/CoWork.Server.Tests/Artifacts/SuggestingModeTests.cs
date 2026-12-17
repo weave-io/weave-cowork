@@ -38,6 +38,18 @@ public class SuggestingModeTests
     }
 
     [Fact]
+    public async Task Suggest_ByAPerson_WhenTheThreadIsArchived_IsRefused()
+    {
+        var (w, doc) = await TheSpec();
+        await using var _ = w;
+        w.ArchiveTheThread();
+
+        var r = await Suggest(w.Rosa, doc, "The cent goes on the first card.", "The cent goes on the card with the larger share.");
+
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+    }
+
+    [Fact]
     public async Task Suggest_OfTextThatIsntThere_IsRefused()
     {
         var (w, doc) = await TheSpec();

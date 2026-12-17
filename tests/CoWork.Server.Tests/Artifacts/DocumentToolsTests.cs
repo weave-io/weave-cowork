@@ -38,6 +38,24 @@ public class DocumentToolsTests
         public Task<HttpResponseMessage> Accept(int number) => Rosa.Http.PostAsync($"/api/canvases/{Doc}/suggestions/{number}/accept", null);
         public Task<HttpResponseMessage> Reject(int number) => Rosa.Http.PostAsync($"/api/canvases/{Doc}/suggestions/{number}/reject", null);
 
+        /// <summary>The researcher's turn ends, and CoWork archives Rosa's thread, as its timers do for a quiet one: from then on it's read only.</summary>
+        public async Task ArchiveTheThread()
+        {
+            await T.Box.End();
+            await Wait.Until(() => App.Events("TurnEnded").Count == 1, "the researcher's turn to end");
+            App.Services.GetRequiredService<IEventStore>().Append(ctx =>
+            {
+                var batch = new Batch();
+                Assert.Null(ThreadCommands.ArchiveThread(ctx, batch, T.Thread, null, "quiet"));
+                return batch.Events;
+            });
+        }
+
+        /// <summary>What cowork_doc_edit and cowork_doc_suggest ask for, as the researcher, whatever its thread token's state (an archived thread's
+        /// sandbox is stopped, and its token with it, on the server's own time).</summary>
+        public Task<DocumentAgents.Outcome> ResearcherChanges(string find, string replace, bool suggest) =>
+            App.Services.GetRequiredService<DocumentAgents>().Change(Doc, new CanvasActor(Researcher), new QuotedChange(find, replace, null, null), suggest);
+
         public ValueTask DisposeAsync() => T.DisposeAsync();
     }
 
@@ -192,6 +210,43 @@ public class DocumentToolsTests
 
         var s = Assert.Single(doc.GetProperty("suggestions").EnumerateArray());
         Assert.Equal((w.Researcher, "The cent goes on the first card."), (s.GetProperty("by").GetInt64(), s.GetProperty("find").GetString()));
+    }
+
+    // ---- in an archived thread: read only ----
+
+    [Fact]
+    public async Task DocSuggest_WhenTheThreadIsArchived_IsRefused()
+    {
+        await using var w = await SpecWithResearcher.Open();
+        await w.ArchiveTheThread();
+
+        var refused = await Assert.ThrowsAsync<CanvasRefusedException>(() => w.ResearcherChanges("The cent goes on the first card.", "The cent goes on the larger share.", suggest: true));
+
+        Assert.Contains("read only: its thread is archived", refused.Message);
+    }
+
+    [Fact]
+    public async Task DocEdit_WhereAPersonLetTheAgentWrite_WhenTheThreadIsArchived_IsRefused()
+    {
+        await using var w = await SpecWithResearcher.Open();
+        (await w.LetResearcherWrite()).EnsureSuccessStatusCode();
+        await w.ArchiveTheThread();
+
+        await Assert.ThrowsAsync<CanvasRefusedException>(() => w.ResearcherChanges("The cent goes on the first card.", "The cent goes on the larger share.", suggest: false));
+
+        Assert.Contains("The cent goes on the first card.", w.Text);
+    }
+
+    [Fact]
+    public async Task AcceptSuggestion_WhenTheThreadIsArchived_IsRefused()
+    {
+        await using var w = await SpecWithResearcher.Open();
+        await w.ResearcherChanges("The cent goes on the first card.", "The cent goes on the larger share.", suggest: true);
+        await w.ArchiveTheThread();
+
+        var r = await w.Accept(1);
+
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
     }
 
     // ---- writing directly ----

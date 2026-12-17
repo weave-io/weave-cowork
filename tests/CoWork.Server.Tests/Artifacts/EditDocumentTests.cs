@@ -64,6 +64,32 @@ public class EditDocumentTests
     }
 
     [Fact]
+    public async Task Edit_WhenTheThreadIsArchived_IsRefused()
+    {
+        await using var w = await SplitPaymentsSpec.OpenedByRosa();
+        w.ArchiveTheThread();
+        using var sams = Editor.Empty();
+
+        var refused = await Assert.ThrowsAsync<HubException>(() => w.SamsBrowser.Edit(w.Document, sams.Type("too late")));
+
+        Assert.Contains("read only: its thread is archived", refused.Message);
+    }
+
+    [Fact]
+    public async Task Edit_WhenTheThreadIsArchived_LeavesTheDocumentAsItEnded()
+    {
+        await using var w = await SplitPaymentsSpec.OpenedByRosa();
+        using var rosas = Editor.Empty(); using var sams = Editor.Empty();
+        await w.RosasBrowser.Edit(w.Document, rosas.Type("export function split() {}"));
+        w.ArchiveTheThread();
+
+        await Assert.ThrowsAsync<HubException>(() => w.SamsBrowser.Edit(w.Document, sams.Type("// too late")));
+
+        using var now = Editor.From((await w.RosasBrowser.Open(w.Document)).State);
+        Assert.Equal("export function split() {}", now.Text);
+    }
+
+    [Fact]
     public async Task Edit_OfAPlan_IsRefusedAsItsStateIsntShared()
     {
         await using var w = await SplitPaymentsSpec.OpenedByRosa();

@@ -106,6 +106,7 @@ public static class CanvasApi
         var shown = version is { } v && v >= 1 && v <= row.Version ? v : row.Version;
         var at = versions.LastOrDefault(x => x.Version <= shown);
         var kind = registry.Find(row.Kind);
+        var archived = SharedDocuments.InArchivedThread(c, row.ThreadId);
         return new
         {
             id = row.Id, kind = row.Kind, threadId = row.ThreadId, channelId = row.ChannelId, title = row.Title, key = row.Key,
@@ -118,15 +119,15 @@ public static class CanvasApi
             // a shared kind's canvas is written by edits (Edit document on the app hub), whatever version it's at
             can = new { write = row.Status == "open" && kind?.Declaration.Package is not { Removed: true }
                 && !(kind is DocumentCanvas && DocumentCanvas.IsReadOnly(JsonNode.Parse(row.Input)))
-                && !(kind is WhiteboardCanvas && WhiteboardCanvas.IsReadOnly(c, row.ThreadId))
+                && !(kind?.Declaration.Shared == true && archived)
                 && (kind?.Declaration.Shared == true || shown == row.Version && kind?.Declaration.StateSchema is not null && kind is not ServiceCanvas) },
             shared = kind?.Declaration.Shared == true,
             removed = kind?.Declaration.Package is { Removed: true },
             // a frame kind's page, at a signed address on the artifact origin (30 minutes; asked for again before then)
             frame = kind is null ? null : frames.Address(kind.Declaration), postId = row.PostId,
             // a document's source, format and named versions, and the text of the version asked for (a stream version, named or not)
-            // a whiteboard says when it's read only because its thread is archived
-            whiteboard = row.Kind == WhiteboardCanvas.Id ? new { archived = WhiteboardCanvas.IsReadOnly(c, row.ThreadId) } : null,
+            // its thread is archived: read only (a shared kind's canvas says so, and why)
+            archived,
             document = row.Kind == DocumentCanvas.Id ? DocumentApi.Info(c, row, version, me, docs is null ? null : v => docs.StateAt(row.Id, v)) : null,
         };
     });

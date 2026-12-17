@@ -35,7 +35,7 @@ model {
         }
         editDocument = part 'Edit document' {
           #command
-          description 'one author’s change (a Yjs update), accepted whatever the state, since the CRDT merges it: refuses only a closed or read-only document, a kind that isn’t shared, an edit over 256 KB or a document over 4 MB; recorded as one DocumentEdited per author once they’ve been quiet for 2 s, at most every 10 s while they keep typing, when they leave and when the server stops (after a reconnect a browser sends again whatever the server hasn’t got), and at once for an edit no browser holds (an agent’s), with the Yjs clients it carried first (who wrote what) (SharedDocuments.Edit, SharedDocumentsRecorder)'
+          description 'one author’s change (a Yjs update), accepted whatever the state, since the CRDT merges it: refuses only a closed or read-only document, one in an archived thread (any shared kind: SharedDocuments.ArchivedRefusal, 409), a kind that isn’t shared, an edit over 256 KB or a document over 4 MB; recorded as one DocumentEdited per author once they’ve been quiet for 2 s, at most every 10 s while they keep typing, when they leave and when the server stops (after a reconnect a browser sends again whatever the server hasn’t got), and at once for an edit no browser holds (an agent’s), with the Yjs clients it carried first (who wrote what) (SharedDocuments.Edit, SharedDocumentsRecorder)'
         }
         nameVersion = part 'Name version' {
           #command
@@ -55,7 +55,7 @@ model {
         }
         writeBack = part 'Write back to source' {
           #command
-          description 'Commit to branch (decision 12, 15 December 2026): a repository’s file commits straight to the branch it came from, as CoWork, naming everyone who edited it since (Co-authored-by); to the thread’s own branch, cowork/<thread>, with a pull request into it, when that branch is the default or a protected one; without the project’s standing access, a request to a lead (CommitRequested), whose commit it then is. An issue (slice 3): Save to Linear (or GitHub) saves its description through its connection kind, as CoWork, then leaves a comment naming who edited it (decided by recommendation, 15 December 2026); a page from a service is read only here (decision 8). Refused while the source has a change nobody brought in (Canvas/DocumentSources.cs)'
+          description 'Commit to branch (decision 12, 15 December 2026): a repository’s file commits straight to the branch it came from, as CoWork, naming everyone who edited it since (Co-authored-by); to the thread’s own branch, cowork/<thread>, with a pull request into it, when that branch is the default or a protected one; without the project’s standing access, a request to a lead (CommitRequested), whose commit it then is. An issue (slice 3): Save to Linear (or GitHub) saves its description through its connection kind, as CoWork, then leaves a comment naming who edited it (decided by recommendation, 15 December 2026); a page from a service is read only here (decision 8). Refused while the source has a change nobody brought in, and in an archived thread, whose documents aren’t checked either (Canvas/DocumentSources.cs)'
         }
         noteOutsideChange = part 'Note outside change' {
           #command
@@ -247,7 +247,7 @@ model {
     description 'Every call checks that the person sees the canvas’s thread. An update is a Yjs update (v1, base64), relayed at once to everyone else who sees the thread; after a reconnect the browser opens it again and sends whatever in its state the server hasn’t got (merging is idempotent). A browser never sends an edit over maxEditBytes: it says why in the server’s words and takes it back, as one the server refused, since a message over the hub’s 512 KB would close the connection before the server could.'
   }
   cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'whiteboards' {
-    technology 'POST /api/threads/{id}/whiteboards { name } → { canvasId, kind, title, version, existing }; GET /api/canvases/{id} has whiteboard { archived }'
+    technology 'POST /api/threads/{id}/whiteboards { name } → { canvasId, kind, title, version, existing }; GET /api/canvases/{id} has archived (its thread is, so a shared kind’s canvas is read only)'
     description 'Only someone who sees the thread; the same name in a thread opens the one already there; refused (409) in an archived thread.'
   }
   cowork.web.canvas.canvasHost -[contract]-> cowork.artifacts.canvasApi 'documents' {

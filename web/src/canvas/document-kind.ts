@@ -39,7 +39,7 @@ const firstName = (id: number | null | undefined) => {
  *  first. Each is a stream version of the canvas; "Now" is 0, the document being written. */
 const versionsOf = (c: CanvasData) => canvasVersions({
   history: c.history ?? [], named: c.document?.versions ?? [], latest: c.latest, nowVersion: 0, now: Date.now(), nameOf: firstName,
-  current: { version: 0, label: 'Now', sub: 'everyone writing' },
+  current: { version: 0, label: 'Now', sub: c.archived ? 'as it ended' : 'everyone writing' },
 })
 
 export const documentKind: CanvasKindDeclaration = {
@@ -64,7 +64,7 @@ export const documentKind: CanvasKindDeclaration = {
     return {
       title: c.title,
       by: firstName(named?.by ?? earlier?.by?.[0] ?? c.openedBy),
-      byline: sourceWords(d?.source, d?.versions),
+      byline: c.archived ? `${sourceWords(d?.source, d?.versions)} · read only: the thread is archived` : sourceWords(d?.source, d?.versions),
       agent: opener?.kind === 'agent' ? opener.handle : 'an agent',
       version: tab.version ?? 0,
       versions,

@@ -213,7 +213,7 @@ public class WhiteboardCanvasTests
 
         var view = await w.Sam.Http.GetFromJsonAsync<JsonElement>($"/api/canvases/{canvas}");
 
-        Assert.Equal((false, true), (view.GetProperty("can").GetProperty("write").GetBoolean(), view.GetProperty("whiteboard").GetProperty("archived").GetBoolean()));
+        Assert.Equal((false, true), (view.GetProperty("can").GetProperty("write").GetBoolean(), view.GetProperty("archived").GetBoolean()));
     }
 
     [Fact]
@@ -224,6 +224,6 @@ public class WhiteboardCanvasTests
 
         var view = await w.Sam.Http.GetFromJsonAsync<JsonElement>($"/api/canvases/{canvas}");
 
-        Assert.Equal((true, false), (view.GetProperty("can").GetProperty("write").GetBoolean(), view.GetProperty("whiteboard").GetProperty("archived").GetBoolean()));
+        Assert.Equal((true, false), (view.GetProperty("can").GetProperty("write").GetBoolean(), view.GetProperty("archived").GetBoolean()));
     }
 }
