@@ -1,6 +1,6 @@
 # Agents answer only when mentioned: a thread works like a channel
 
-**Status:** built (#PRNUM) · **Contexts:** Conversation, Agents, Runners · **Updated:** 2026-12-22
+**Status:** built (#293) · **Contexts:** Conversation, Agents, Runners · **Updated:** 2026-12-22
 
 **In one line:** in a thread, an agent gets a reply only if the reply mentions it, so people can talk to each other there
 without an agent answering.
@@ -90,4 +90,4 @@ The user, 22 December 2026. The code: `src/CoWork.Server/Dispatcher.cs` (`Mentio
 
 - 2026-12-22 · prototype · the user set the rule; prototype and the four unknowns put to the user.
 - 2026-12-22 · agreed · the user answered all four; to be built in its own session.
-- 2026-12-22 · built · in #PRNUM.
+- 2026-12-22 · built · in #293.
