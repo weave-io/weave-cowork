@@ -103,7 +103,7 @@ try {
   await tool(r, 'arrow'); await drag(r, [190, 210], [430, 210])
   await tool(s, 'sticky'); await s.mouse.click(...await at(s, 680, 150)); await typeIn(s, 'Customers get 3 emails for one decline')
   await tool(s, 'sticky'); await s.mouse.click(...await at(s, 680, 330)); await typeIn(s, 'Support can\'t see which retry failed')
-  await tool(s, 'sticky'); await s.mouse.click(...await at(s, 880, 240)); await typeIn(s, 'A new card still gets retried on the old one')
+  await tool(s, 'sticky'); await s.mouse.click(...await at(s, 880, 420)); await typeIn(s, 'A new card still gets retried on the old one')
   await until('both boards to show all seven parts', async () => await partCount(r) === 7 && await partCount(s) === 7)
   ok('Rosa draws Happy path (s1) with Card declined (b1) → Retry in 1 h (b2); Sam adds three stickies (n1, n2, n3) beside it')
 
