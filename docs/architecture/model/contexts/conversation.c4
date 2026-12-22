@@ -233,7 +233,7 @@ model {
   cowork.events.asyncProjections -> cowork.conversation.search.searchIndex 'ThreadArchived: marked archived, nothing removed'
   cowork.web.conversationScreens -[contract]-> cowork.conversation.posts.postsApi 'posts and reads' {
     technology 'HTTP /api/channels/{id}/posts, /api/threads/{rootId}, /api/posts/{id}'
-    description 'POST {body, threadId, clientId, quote}. The same client id from the same author is the same post.'
+    description 'POST {body, threadId, clientId, quote}. The same client id from the same author is the same post. GET /api/posts/{id}: the post an agent’s cite names ([post 221]), as {id, channelId, threadId, authorId, createdAt}, never its text; 404 alike for one that isn’t there and one the person can’t see (cites.ts shows a chip that opens it, or only its id).'
   }
   cowork.web.conversationScreens -[contract]-> cowork.conversation.edits.editCommand 'edits' {
     technology 'HTTP PUT /api/posts/{id} {body, tellAgents}, GET /api/posts/{id}/history'

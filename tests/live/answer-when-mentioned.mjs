@@ -143,6 +143,11 @@ try {
   const reads = sql(`select data from events where type='CoworkToolCalled' and stream_id='thread-${t}'`).map(e => JSON.parse(e.data)).filter(e => e.tool === 'cowork_read_channel' && e.detail?.threadId === t)
   expect(reads.length >= 1 && reads.every(e => !e.refused), `fixer read the thread itself: ${JSON.stringify(reads.map(e => e.detail))}`)
   expect(/HERON/i.test(said(t)), `and used what Sam said while it wasn't listening: "${said(t)}"`)
+  // the read's output tells it to cite posts as [post <id>]: whatever it cited shows as a chip, never as raw text
+  const answer = r.locator(`${view} [data-post]:has-text("HERON")`).last()
+  const cited = [...said(t).matchAll(/\[post[\s:#]*(\d+)\]/gi)].map(m => Number(m[1]))
+  for (const id of cited) await answer.locator(`[data-cite="${id}"]`).first().waitFor()
+  expect(!/\[post[\s:#]*\d+\]/i.test(await answer.textContent()), cited.length ? `its cites (${cited.join(', ')}) are chips: "${clean(await answer.textContent())}"` : 'it cited no post this time')
   await r.mouse.move(1, 1); await shots(r, '3-back-in-the-thread')
 
   // --- 4. a forgotten mention, added by editing the reply ---
