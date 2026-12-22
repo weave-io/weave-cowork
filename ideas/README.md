@@ -35,6 +35,7 @@ stages are in `mockups/cowork/foundations-roadmap.html`, and agreed work becomes
 | [Enterprise admin and compliance](enterprise-admin/README.md) | prototype | Identity, Agents, Connections, Hosting, Compliance (new) | The whole-product map, 14 Dec 2026 |
 | [Harness sign-in: subscriptions and keys, safely](harness-sign-in/README.md) | agreed (slice 1) | Agents, Sandboxing, Runners | The user, 4 Dec 2026 |
 | [A mention that can't reach the agent](mentions-that-cant-reach/README.md) | built | Conversation, Agents, Projects | The user, 12 Dec 2026 |
+| [Agents answer only when mentioned: a thread works like a channel](agents-answer-when-mentioned/README.md) | prototype | Conversation, Agents, Runners | The user, 22 Dec 2026 |
 | [Which version runs, and how its updates went](version-and-updates/README.md) | agreed | Hosting, Runners, Sandboxing | The user, 14 Dec 2026 |
 | [Writing together: documents with presence and follow](writing-together/README.md) | built | Artifacts, Conversation, Connections, Agents | The user, 14 Dec 2026 |
 | [Working with other organisations: guests, shared channels, enquiries](other-organisations/README.md) | prototype | Identity, Conversation, Agents, Partners (new) | The whole product's map, 14 Dec 2026 |

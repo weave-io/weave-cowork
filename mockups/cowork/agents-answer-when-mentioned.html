@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWork prototype: agents answer only when mentioned</title>
+<style>
+@font-face { font-family: "Inter Variable"; src: url(refresh/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono Variable"; src: url(refresh/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
+/* CoWork's tokens (web/src/assets/main.css, docs/design-system.md) */
+:root {
+  --main-bg: #0d0d10; --panel-bg: #141418; --card-bg: #1b1b20;
+  --border: rgba(255,255,255,.075); --border-strong: rgba(255,255,255,.14);
+  --text: #e8e8ec; --muted: #8e8e9a; --faint: color-mix(in srgb, var(--text) 62%, transparent);
+  --accent: #6365f1; --accent-text: #8284F4; --accent-dim: rgba(99,102,241,.15);
+  --running: #22c55e; --running-text: #22c55e; --idle: #f59e0b; --idle-text: #f59e0b;
+  --complete: #3b82f6; --complete-text: #4F8FF7; --error: #ef4444; --error-text: #EF5E5F;
+  --hover: rgba(255,255,255,.045); --active: rgba(255,255,255,.08);
+  --private: #a78bfa; --private-dim: rgba(167,139,250,.10); --private-line: rgba(167,139,250,.35);
+  --radius-card: 10px; --radius-btn: 8px; --radius-composer: 14px;
+  --menu-shadow: 0 16px 40px -12px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.25);
+  --sans: "Inter Variable", Inter, system-ui, sans-serif; --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --alex: #0f9b8e; --rosa: #d9541e; --sam: #c42b6e;
+  --ag-reviewer: #4d7c0f; --ag-fixer: #b45309; --ag-researcher: #7c3aed;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --main-bg: #F3F2EF; --panel-bg: #FFFFFF; --card-bg: #FFFFFF;
+  --border: rgba(26,25,24,.09); --border-strong: rgba(26,25,24,.2);
+  --text: #1A1918; --muted: #67645F;
+  --accent: #5B6EC7; --accent-text: #4D5EA9; --accent-dim: rgba(91,110,199,.12);
+  --running: #16A149; --running-text: #107435; --idle: #D27306; --idle-text: #975304;
+  --complete: #2563eb; --complete-text: #2159D4; --error: #dc2626; --error-text: #B92323;
+  --hover: rgba(26,25,24,.045); --active: rgba(26,25,24,.075);
+  --private: #6d4fc4; --private-dim: rgba(109,79,196,.07); --private-line: rgba(109,79,196,.32);
+  --menu-shadow: 0 16px 40px -12px rgba(26,25,24,.22), 0 2px 6px rgba(26,25,24,.06);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--main-bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--accent-dim); padding: 1px 5px; border-radius: 5px; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 14px; height: 14px; }
+svg.i.xs { width: 12px; height: 12px; }
+
+/* ---------- the walk-through around the mockup (not part of the app) ---------- */
+.bar { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--main-bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.bar .in { max-width: 1480px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.bar h1 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 3px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--active); color: var(--text); font-weight: 500; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 14px 20px 60px; }
+.lede { color: var(--muted); max-width: 900px; margin: 0 0 10px; font-size: 14px; }
+.lede b { color: var(--text); font-weight: 600; }
+.variants { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.variants .vl { display: inline-flex; gap: 8px; align-items: center; }
+.rec { font-size: 10.5px; font-weight: 600; color: var(--running-text); margin-left: 4px; }
+.stepper { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.stepper button { border: 0; background: none; border-radius: 999px; padding: 3px 10px 3px 4px; font-size: 12.5px; color: var(--muted); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.stepper button b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--active); font-size: 11px; font-weight: 600; }
+.stepper button:hover { color: var(--text); background: var(--hover); }
+.stepper button[aria-current="step"] { color: var(--text); background: var(--accent-dim); }
+.stepper button[aria-current="step"] b { background: var(--accent); color: #fff; }
+.caption { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; margin: 0 0 10px; padding: 9px 12px; border-radius: var(--radius-card); background: var(--panel-bg); border: 1px solid var(--border); font-size: 13.5px; }
+.caption .n { font-weight: 600; white-space: nowrap; }
+.caption .tx { color: var(--faint); flex: 1; min-width: 0; }
+.caption .tx b { color: var(--text); font-weight: 600; }
+.caption .cnav { display: flex; gap: 6px; flex: none; }
+.pbtn { border: 1px solid var(--border-strong); background: none; border-radius: 999px; padding: 3px 12px; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.pbtn:hover { background: var(--hover); }
+.pbtn:disabled { opacity: .4; cursor: default; }
+
+/* ---------- the app ---------- */
+.stage { container-type: inline-size; margin: 0 auto; }
+.stage.phone { width: min(391px, 100%); }
+.app { height: 720px; display: grid; grid-template-columns: 56px 236px minmax(0,1fr) 420px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--main-bg); position: relative; }
+.rail { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; }
+.rail .logo { width: 26px; height: 26px; border-radius: 8px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12px; margin-bottom: 8px; }
+.rail button { width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; cursor: default; }
+.rail button.on { background: var(--active); color: var(--text); }
+.side { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ws { padding: 12px 14px 10px 10px; font-weight: 600; font-size: 14px; }
+.nav { flex: 1; overflow: auto; padding: 0 8px 8px 0; }
+.row { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 8px; border-radius: 8px; font-size: 13px; color: var(--faint); white-space: nowrap; min-width: 0; border: 0; background: none; width: 100%; text-align: left; cursor: default; }
+.row.open { background: var(--active); color: var(--text); }
+.row .ico { color: var(--muted); display: grid; place-items: center; width: 16px; flex: none; }
+.row .name { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.row .sub { display: block; font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.row.two { padding-top: 4px; padding-bottom: 4px; align-items: flex-start; }
+.row.two .ico { margin-top: 2px; }
+.row.new { animation: fadeup 300ms ease-out; }
+.group { padding: 14px 8px 4px 8px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.me { display: flex; align-items: center; gap: 9px; padding: 10px 14px 12px 10px; font-size: 13px; }
+.me .st { display: block; font-size: 11.5px; color: var(--muted); }
+
+.av { width: 32px; height: 32px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; }
+.av.sm { width: 22px; height: 22px; font-size: 9.5px; }
+.av.xs { width: 18px; height: 18px; font-size: 8.5px; }
+.av.agent { border-radius: 8px; }
+.av.sm.agent { border-radius: 6px; }
+.av.xs.agent { border-radius: 5px; }
+.avs { display: inline-flex; }
+.avs .av + .av { margin-left: -6px; box-shadow: 0 0 0 2px var(--panel-bg); }
+
+.main, .right { background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.hdr { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--border); min-width: 0; }
+.hdr .t { font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 6px; white-space: nowrap; min-width: 0; }
+.hdr .t .tt { overflow: hidden; text-overflow: ellipsis; }
+.hdr .topic { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hdr .sp { flex: 1; }
+.hbtn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; cursor: pointer; font-size: 13px; color: var(--muted); white-space: nowrap; flex: none; }
+.hbtn:hover { background: var(--hover); color: var(--text); }
+.hbtn.back { display: none; }
+
+.feed { flex: 1; overflow: auto; padding: 12px 0; min-height: 0; }
+.feed.priv { background: linear-gradient(var(--private-dim), var(--private-dim)), var(--panel-bg); }
+.post { position: relative; display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 12px; padding: 6px 16px; border-radius: 8px; }
+.post:hover { background: color-mix(in srgb, var(--text) 2.5%, transparent); }
+.post .who { display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap; font-weight: 600; font-size: 13.5px; }
+.post .who .tm { color: var(--muted); font-size: 12px; font-weight: 400; }
+.post .body { overflow-wrap: anywhere; }
+.post .body p { margin: 2px 0 6px; }
+.post .body p:last-child { margin-bottom: 1px; }
+.post.flash { background: var(--accent-dim); transition: background 1.2s; }
+.post.newp { animation: fadeup 300ms ease-out; }
+@keyframes fadeup { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .post.newp, .row.new { animation: none; } }
+.chip-ag { font-size: 9.5px; font-weight: 700; letter-spacing: .05em; padding: 0 5px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text); vertical-align: 1px; }
+.chip-own { font-size: 11.5px; font-weight: 400; color: var(--muted); }
+.mention { background: var(--accent-dim); color: var(--accent-text); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.daysep { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; padding: 6px 16px; }
+.daysep::before, .daysep::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.tline { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 3px 8px 3px 6px; margin-left: -6px; border-radius: 6px; font-size: 13px; color: var(--muted); max-width: 100%; border: 0; background: none; cursor: pointer; text-align: left; }
+.tline:hover { background: var(--hover); }
+.tline .tn { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tline .rc { color: var(--accent-text); white-space: nowrap; }
+.glyph { display: inline-grid; grid-template-columns: 3px 3px; gap: 2px; width: 8px; height: 8px; flex: none; }
+.glyph i { background: var(--running); border-radius: 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .glyph i { animation: breathe 1.4s ease-in-out infinite; }
+  .glyph i:nth-child(2), .glyph i:nth-child(3) { animation-delay: .35s; }
+  .glyph i:nth-child(4) { animation-delay: .7s; }
+  @keyframes breathe { 50% { opacity: .25; } }
+}
+.rx { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--border); background: var(--hover); font-size: 12px; margin-top: 4px; }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; border: 1px solid var(--border-strong); background: transparent; padding: 0 11px; border-radius: var(--radius-btn); cursor: pointer; font-weight: 500; white-space: nowrap; font-size: 12.5px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.ghost { border-color: transparent; color: var(--muted); }
+.btn:not(:disabled):hover { filter: brightness(1.08); }
+.hl { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; border-radius: 8px; }
+@media (prefers-reduced-motion: no-preference) { .hl { animation: hlp 1.6s ease-out 1; } @keyframes hlp { from { outline-color: var(--accent); outline-offset: 6px; } } }
+
+/* composer */
+.comp { padding: 4px 12px 10px; flex: none; }
+.cbox { border: 1px solid var(--border-strong); border-radius: var(--radius-composer); background: var(--card-bg); }
+.cbox.privbox { border-color: var(--private-line); }
+.cbox.filled { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.cabout { display: flex; align-items: center; gap: 6px; padding: 7px 10px 0; font-size: 12px; color: var(--muted); min-width: 0; }
+.cabout .ac { display: inline-flex; align-items: center; gap: 5px; border-radius: 6px; padding: 1px 7px 1px 5px; background: var(--private-dim); border: 1px solid var(--private-line); color: var(--faint); min-width: 0; max-width: 100%; }
+.cabout .ac span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cabout .ac svg { color: var(--private); }
+.crow { display: flex; align-items: flex-end; gap: 6px; padding: 6px 6px 6px 12px; min-height: 42px; }
+.crow .tx { flex: 1; min-width: 0; color: var(--text); font-size: 14px; padding: 3px 0; white-space: pre-wrap; }
+.crow .tx.ph { color: var(--muted); }
+.send { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; cursor: pointer; flex: none; }
+.send:disabled { opacity: .45; cursor: default; }
+.send.pulse { box-shadow: 0 0 0 4px var(--accent-dim); }
+.under { display: flex; gap: 5px; align-items: center; padding: 5px 8px 0; font-size: 12px; color: var(--muted); }
+.under svg { color: var(--private); }
+
+/* phone tab bar */
+.tabbar { display: none; }
+
+/* below the mockup */
+h2 { font-size: 17px; font-weight: 600; margin: 34px 0 6px; }
+.sub2 { color: var(--muted); font-size: 13.5px; margin: 0 0 12px; max-width: 900px; }
+.qs { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
+.q { border: 1px solid var(--border); background: var(--panel-bg); border-radius: var(--radius-card); padding: 12px 14px; }
+.q h3 { font-size: 14px; margin: 0 0 6px; font-weight: 600; display: flex; gap: 8px; }
+.q h3 .num { color: var(--muted); font-weight: 500; }
+.q p { margin: 0 0 6px; color: var(--muted); font-size: 13px; }
+.q ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+.q li { font-size: 13px; color: var(--faint); padding: 5px 8px; border-radius: 7px; }
+.q li b { color: var(--text); font-weight: 600; }
+.q li.r { background: color-mix(in srgb, var(--running) 9%, transparent); }
+.q li.r::after { content: " Recommended."; color: var(--running-text); font-weight: 600; font-size: 12px; }
+.built { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.built ul { margin: 4px 0; padding-left: 18px; color: var(--faint); font-size: 13.5px; }
+.built li { margin: 4px 0; }
+.built li b { color: var(--text); font-weight: 600; }
+.built h3 { font-size: 13.5px; margin: 0; color: var(--muted); font-weight: 500; }
+
+/* ---------- phone: one pane at a time ---------- */
+@container (max-width: 760px) {
+  .app { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) 56px; height: 760px; }
+  .rail, .side, .main { display: none !important; }
+  .right { grid-row: 1; border-left: 0; }
+  .hbtn.back { display: inline-flex; margin-left: -6px; padding: 0 4px; }
+  .hdr { padding: 0 6px 0 10px; }
+  .hdr .topic, .hide-phone { display: none !important; }
+  .post { padding: 6px 12px; gap: 10px; }
+  .line { padding-left: 54px; padding-right: 12px; }
+  .pbanner { margin-left: 12px; margin-right: 12px; }
+  .comp { padding: 4px 8px 8px; }
+  .menu { right: 8px !important; left: 8px !important; width: auto; }
+  .tabbar { display: flex; grid-row: 2; border-top: 1px solid var(--border); background: var(--panel-bg); }
+  .tabbar button { flex: 1; border: 0; background: none; color: var(--muted); font-size: 10.5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: default; }
+  .tabbar button.on { color: var(--text); }
+}
+@media (max-width: 900px) {
+  .bar .in { padding: 8px 10px; }
+  .wrap { padding: 10px 8px 40px; }
+  .built { grid-template-columns: 1fr; }
+  .qs { grid-template-columns: 1fr; }
+  .caption { flex-wrap: wrap; }
+  .caption .cnav { width: 100%; justify-content: flex-end; }
+  .size-seg { display: none !important; }
+}
+/* this prototype: a thread in the main area, as ThreadView shows it */
+.app { grid-template-columns: 56px 236px minmax(0,1fr); }
+.app.withcanvas { grid-template-columns: 56px 236px minmax(0,1fr) minmax(0,1fr); }
+.col { width: 100%; max-width: 860px; margin: 0 auto; }
+.row.th { padding-left: 24px; }
+.crumb { color: var(--muted); }
+.pill { font-size: 11.5px; font-weight: 500; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--running) 14%, transparent); color: var(--running-text); }
+.crow { padding-left: 12px; }
+.crow textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--text); font: 14px/1.5 var(--sans); padding: 3px 0; field-sizing: content; max-height: 140px; }
+.crow textarea::placeholder { color: var(--muted); opacity: 1; }
+.cbox:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.gets { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; padding: 7px 8px 0; font-size: 12.5px; color: var(--muted); min-height: 31px; }
+.gets b { color: var(--text); font-weight: 500; }
+.gets.agent > svg { color: var(--accent-text); }
+.nm { height: 24px; border: 1px solid var(--border-strong); border-radius: 999px; background: none; padding: 0 9px; font-size: 12.5px; font-weight: 500; color: var(--accent-text); cursor: pointer; }
+.nm:hover { background: var(--accent-dim); }
+.sess { display: flex; flex-wrap: wrap; gap: 2px 6px; padding: 5px 8px 0; font-size: 12.5px; color: var(--muted); align-items: center; }
+.sess b { color: var(--faint); font-weight: 500; }
+.sess .st { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--running); }
+.tool { display: flex; align-items: center; gap: 8px; margin: 3px 16px 3px 60px; max-width: 560px; padding: 5px 10px; border: 1px solid var(--border); border-radius: var(--radius-card); font-size: 12.5px; color: var(--muted); }
+.tool code { background: none; padding: 0; color: var(--text); font-size: 12px; }
+.tool svg.ok { margin-left: auto; color: var(--running-text); }
+.live { display: flex; align-items: center; gap: 8px; padding: 6px 16px 6px 60px; font-size: 13px; color: var(--muted); }
+.post.noise { background: color-mix(in srgb, var(--idle) 8%, transparent); }
+.noise .why { font-size: 12px; color: var(--idle-text); font-weight: 400; }
+.editbox { border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); border-radius: var(--radius-btn); background: var(--card-bg); padding: 6px 10px; margin: 3px 0 6px; }
+.editbox textarea { width: 100%; border: 0; outline: 0; background: none; color: var(--text); font: 14px/1.5 var(--sans); resize: none; }
+.acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.quote { border-left: 3px solid var(--border-strong); padding: 1px 0 1px 9px; margin: 3px 0; font-size: 12.5px; color: var(--muted); }
+.canvas { background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.page { flex: 1; overflow: auto; padding: 18px 20px; }
+.page h4 { margin: 0 0 4px; font-size: 16px; }
+.page p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.page table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.page th, .page td { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--border); }
+.page th { color: var(--muted); font-weight: 500; }
+@media (min-width: 901px) { .qs { grid-template-columns: 1fr 1fr; } }
+@container (max-width: 760px) {
+  .app, .app.withcanvas { grid-template-columns: minmax(0,1fr); }
+  .main { display: flex !important; grid-row: 1; border-left: 0; }
+  .app.withcanvas { grid-template-rows: minmax(0,1fr) minmax(0,.8fr) 56px; }
+  .canvas { grid-row: 2; border-left: 0; border-top: 1px solid var(--border); }
+  .app.withcanvas .tabbar { grid-row: 3; }
+  .tool, .live { margin-left: 54px; margin-right: 12px; }
+  .live { margin: 0; padding-left: 54px; }
+  .crumb { display: none; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
+  <symbol id="bookmark" viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9H4z"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></symbol>
+  <symbol id="reply" viewBox="0 0 24 24"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></symbol>
+  <symbol id="whisper" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><rect x="9.5" y="9" width="5" height="4" rx="1"/><path d="M10.5 9V8a1.5 1.5 0 0 1 3 0v1"/></symbol>
+  <symbol id="msg" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="arrowl" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+</svg>
+
+<div class="bar"><div class="in">
+  <h1>Agents answer only when mentioned</h1>
+  <div class="seg size-seg" role="group" aria-label="Screen size">
+    <button type="button" data-size="desktop" aria-pressed="true">Desktop</button>
+    <button type="button" data-size="phone" aria-pressed="false">Phone</button>
+  </div>
+  <div class="seg" role="group" aria-label="Theme">
+    <button type="button" data-theme-btn="dark" aria-pressed="true">Dark</button>
+    <button type="button" data-theme-btn="light" aria-pressed="false">Light</button>
+  </div>
+</div></div>
+
+<div class="wrap">
+  <p class="lede">Today a channel message reaches an agent only if it mentions it, but <b>every reply in a thread goes to every agent in it</b>.
+    So agents answer things people say to each other. Here a thread works like a channel: an agent gets a reply only if the reply mentions it.
+    You're <b>Rosa</b>. The reply box is live, so type in it and see who answers.</p>
+
+  <div class="variants">
+    <span class="vl">The reply box (step 4):
+      <span class="seg" role="group" aria-label="The reply box">
+        <button type="button" data-box="chips" aria-pressed="true">Names to press<span class="rec">rec.</span></button>
+        <button type="button" data-box="prefill" aria-pressed="false">Starts with the mention</button>
+      </span></span>
+    <span class="vl">Direct messages (step 8):
+      <span class="seg" role="group" aria-label="Direct messages">
+        <button type="button" data-dm="free" aria-pressed="true">No mention needed<span class="rec">rec.</span></button>
+        <button type="button" data-dm="strict" aria-pressed="false">Mention there too</button>
+      </span></span>
+  </div>
+
+  <nav class="stepper" id="stepper" aria-label="Steps"></nav>
+  <div class="caption" aria-live="polite">
+    <span class="n" id="capn"></span><span class="tx" id="captx"></span>
+    <span class="cnav"><button type="button" class="pbtn" id="reset">Start this step again</button><button type="button" class="pbtn" id="prev">Back</button><button type="button" class="pbtn" id="next">Next</button></span>
+  </div>
+
+  <div class="stage" id="stage"><div class="app" id="app"></div></div>
+
+  <h2>Your decisions</h2>
+  <p class="sub2">The rule itself is decided: in a thread, no mention means no answer. These four are what it leaves open.</p>
+  <div class="qs">
+    <div class="q"><h3><span class="num">1</span>How do you follow up with an agent?</h3>
+      <p>The cost of the rule: every follow-up needs a mention, even when you're alone with one agent in a thread or answering its question.</p><ul>
+      <li class="r"><b>(A) Names to press.</b> The box says who gets the reply, and each agent's name is one press away.</li>
+      <li><b>(B) The box starts with the mention</b> when an agent's answer to you is the last thing in the thread. Faster with one agent, but forget to remove it and the agent answers people again.</li>
+      <li><b>(C) An agent that asked a question gets the next reply.</b> No pressing, but it's a guess about who you're talking to, which is the problem you described.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">2</span>A direct message with one agent</h3>
+      <p>Only you and the agent are in it. The same goes for a side conversation.</p><ul>
+      <li class="r"><b>(A) No mention needed.</b> There's nobody else you could be talking to. A group message needs one, like a channel.</li>
+      <li><b>(B) Mention there too.</b> One rule with no exceptions, but a direct message without a mention gets silence.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">3</span>What a mentioned agent knows of what it missed</h3>
+      <p>It no longer hears what people say in between.</p><ul>
+      <li class="r"><b>(A) It's told how many replies are new, and reads them itself</b> if it needs to. Side conversations work this way already.</li>
+      <li><b>(B) The missed replies are pasted into its prompt.</b> It always has them, but you pay for all of them each time.</li>
+      <li><b>(C) Nothing.</b> Cheapest, but "do what Sam said" makes no sense to it.</li>
+    </ul></div>
+    <div class="q"><h3><span class="num">4</span>Agents someone set to answer without a mention</h3>
+      <p>A forum can have an agent that answers every new post first, and an automation can give an agent work.</p><ul>
+      <li class="r"><b>(A) Keep both for the first answer.</b> Someone turned them on for that. Replies after it need a mention.</li>
+      <li><b>(B) Remove both.</b> Nothing ever answers unmentioned, but those two features go.</li>
+    </ul></div>
+  </div>
+
+  <h2>What else changes</h2>
+  <div class="built">
+    <div><h3>Follows from the rule</h3><ul>
+      <li><b>Talking while an agent works</b> no longer queues prompts for it.</li>
+      <li><b>Talking in a done thread</b> no longer reopens it. Mentioning an agent does.</li>
+      <li><b>A canvas's "Ask fixer to change this…" box</b> posts your words with the mention. Today it posts without one, so it would stop working.</li>
+      <li>It applies to <b>every thread at once</b>, old ones too.</li>
+    </ul></div>
+    <div><h3>Stays as it is</h3><ul>
+      <li><b>Forgot the mention?</b> Edit your reply and add it: the agent takes it then. That works today.</li>
+      <li><b>An agent that mentions another agent</b> gives it work, at most 3 agent turns in a row without a person.</li>
+      <li><b>✅ and 🛑 reactions</b>, and answering an agent's permission request, need no mention.</li>
+      <li>Everyone still sees every reply. Only who it's handed to changes.</li>
+    </ul></div>
+  </div>
+</div>
+
+<script>
+const M = {
+  alex: { name: 'Alex Morgan', ini: 'AM', color: 'var(--alex)' },
+  rosa: { name: 'Rosa Delgado', ini: 'RD', color: 'var(--rosa)' },
+  sam: { name: 'Sam Okafor', ini: 'SO', color: 'var(--sam)' },
+  fixer: { name: 'fixer', ini: 'F', color: 'var(--ag-fixer)', agent: true },
+  reviewer: { name: 'reviewer', ini: 'R', color: 'var(--ag-reviewer)', agent: true },
+}
+const S = { step: 1, box: 'chips', dm: 'free', theme: 'dark', size: 'desktop', posts: [], busy: null, editing: false, text: '', ask: '', timers: [] }
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+const ic = (id, cls = '') => `<svg class="i ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`
+const av = (k, sz = '') => { const m = M[k]; return `<span class="av ${sz} ${m.agent ? 'agent' : ''}" style="background:${m.color}" aria-hidden="true">${m.ini}</span>` }
+const words = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/(^|[^\w@])@(fixer|reviewer|sam|rosa|alex)\b/g, '$1<span class="mention">@$2</span>')
+const names = s => ['fixer', 'reviewer'].filter(a => new RegExp(`(^|[^\\w@])@${a}\\b`, 'i').test(s))
+
+const STEPS = [
+  { t: 'Today', c: `Rosa asked fixer for one thing and got it. Then Rosa and Sam talk to each other, and <b>fixer answers every message</b>, because each reply in the thread is handed to it. Write anything in the box: fixer answers that too.` },
+  { t: 'The new rule', c: `The same talk. Nobody mentions fixer, so <b>fixer isn't given these messages and stays quiet</b>. Under the box it says who gets what you write. Send something with and without <b>@fixer</b>.` },
+  { t: 'Bring it back', c: `Now Rosa wants fixer again, so the reply mentions it. fixer is told how many replies it missed and reads them itself. <b>Press send.</b>` },
+  { t: 'It asked you something', c: `fixer ends with a question. Your answer needs its name too: <b>press @fixer</b> under the box, then type. Or switch "The reply box" at the top to see the box start with the mention.` },
+  { t: 'Forgot the mention', c: `Rosa answered without the mention, so fixer didn't get it. <b>Press Edit</b>, add the name and save: fixer takes it then. This works today.` },
+  { t: 'While it works', c: `fixer is busy. Rosa and Sam talk, and <b>nothing is queued for fixer</b>. Mention it and your reply waits until it finishes, as now.` },
+  { t: 'On a canvas', c: `The box under a canvas is addressed to the agent that made it. It keeps working: your words are posted <b>with the mention</b>, so everyone sees who was asked. <b>Press send</b> under the page.` },
+  { t: 'Direct message', c: `Only Rosa and reviewer are here, so every message is for reviewer and <b>no mention is needed</b>. Write something. The toggle at the top shows the stricter way.` },
+]
+const p = (who, tm, text, o = {}) => ({ who, tm, text, ...o })
+const ASKED = [
+  p('rosa', '10:12', '@fixer order 4471 paid €47.83 and got €47.84 back. Can you find out why?', { eyes: 'fixer' }),
+  p('fixer', '10:14', 'Found it. The cart rounds VAT per line, but `refunds/calc.ts` rounds once on the total. The fix is on this thread\'s branch, with a test for order 4471.'),
+]
+const TALK = [
+  p('sam', '10:20', 'Is this what finance complained about last month?'),
+  p('rosa', '10:21', 'I think so. Ten minutes after lunch to go through it?'),
+  p('sam', '10:22', '1:30 works. I\'ll bring the export.'),
+]
+const NOISE = [
+  p('fixer', '10:20', 'I can\'t see finance\'s complaint from here. Could you share it? Then I can compare it with order 4471.', { noise: 'Sam' }),
+  p('fixer', '10:21', 'I can\'t join a call, but I can prepare a summary for you to go through. Shall I?', { noise: 'Rosa' }),
+  p('fixer', '10:22', 'Sounds good! Which export will you bring? If it\'s the VAT return, it may need the same fix.', { noise: 'Sam' }),
+]
+const BACK = p('rosa', '13:52', '@fixer finance wants the new rounding from 1 October only. Can you add that?', { eyes: 'fixer' })
+const QUESTION = p('fixer', '13:54', 'Added: orders before 1 October keep the old rounding. One question: a September order refunded in October, the old way or the new way?')
+const read = n => ({ tool: true, text: n })
+const DM = [
+  p('rosa', '14:05', 'Which of my pull requests are waiting for a review?', {}),
+  p('reviewer', '14:05', 'Two: "Round refunds per line" since this morning, and "Cart copy" since Monday.'),
+]
+
+function preset(n) {
+  S.timers.forEach(clearTimeout); S.timers = []; S.busy = null; S.editing = false; S.text = ''; S.ask = ''
+  const base = [...ASKED, ...TALK]
+  if (n === 1) S.posts = [...ASKED, TALK[0], NOISE[0], TALK[1], NOISE[1], TALK[2], NOISE[2]]
+  if (n === 2) S.posts = base
+  if (n === 3) { S.posts = base; S.text = BACK.text }
+  if (n === 4) { S.posts = [...base, BACK, read(3), QUESTION]; S.text = S.box === 'prefill' ? '@fixer ' : '' }
+  if (n === 5) S.posts = [...base, BACK, read(3), QUESTION, p('rosa', '13:58', 'The old way, the same as they were charged.', { edit: true })]
+  if (n === 6) { S.posts = [...ASKED, p('rosa', '10:18', '@fixer check the other refund paths too, please.', { eyes: 'fixer' }), { ...TALK[0], tm: '10:20' }, TALK[1], TALK[2]]; S.busy = 'fixer' }
+  if (n === 7) { S.posts = [...ASKED, p('fixer', '10:31', 'Here\'s every order it touched in September, 38 of them, beside this thread.'), p('sam', '10:34', 'Fewer than I feared.')]; S.ask = 'Add when each one was refunded' }
+  if (n === 8) S.posts = [...DM]
+  S.posts = S.posts.map(x => ({ ...x }))
+}
+
+const missed = a => { let n = 0; for (let i = S.posts.length - 1; i >= 0; i--) { const x = S.posts[i]; if (x.who === a) break; if (!x.tool) n++ } return n }
+const now = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+
+function gives(text) {                       // which agents get this
+  if (S.step === 1) return ['fixer']
+  if (S.step === 8) return S.dm === 'free' ? ['reviewer'] : names(text).filter(a => a === 'reviewer')
+  return names(text)
+}
+function reply(agent, text, before) {
+  if (S.busy) return
+  S.busy = agent; draw()
+  S.timers.push(setTimeout(() => {
+    S.busy = null
+    if (before > 0 && S.step !== 1 && S.step !== 8) S.posts.push(read(before))
+    S.posts.push(p(agent, now(), text, S.step === 1 ? { noise: 'Rosa' } : {}))
+    draw()
+  }, 1300))
+}
+function answerTo(agent, text) {
+  if (S.step === 1) return 'Happy to help with that! Could you tell me more about what you need?'
+  if (S.step === 3) return QUESTION.text
+  if (S.step === 4 || S.step === 5) return 'The old way it is: the rounding goes by order date. Test added for a September order refunded in October.'
+  if (S.step === 7) return 'Added the date each one was refunded. The page beside the thread is on version 2.'
+  if (S.step === 8) return 'On it. I\'ll answer here.'
+  return agent === 'reviewer' ? 'I\'ve read the thread. Looking at the change now.' : 'Got it. On it now.'
+}
+function send(text, extra = {}) {
+  text = text.trim(); if (!text) return
+  const to = gives(text)
+  const before = to.length ? missed(to[0]) : 0
+  const queued = S.busy
+  S.posts.push(p('rosa', now(), text, { eyes: S.step === 1 ? null : to[0], ...extra }))
+  S.text = ''
+  draw()
+  if (to.length && queued && S.step === 6) { S.posts[S.posts.length - 1].queued = to[0]; draw(); S.timers.push(setTimeout(() => { S.busy = null; S.posts.push(p('fixer', now(), 'The other refund paths are fine: they all go through `refunds/calc.ts`.')); draw(); reply(to[0], answerTo(to[0], text), 0) }, 2600)) }
+  else if (to.length) reply(to[0], answerTo(to[0], text), before)
+}
+
+function postHtml(x, i) {
+  if (x.tool) return `<div class="tool">${ic('book', 'xs')}<span>read <code>${x.text} new ${x.text === 1 ? 'reply' : 'replies'} in this thread</code></span>${ic('check', 'xs ok')}</div>`
+  const m = M[x.who]
+  let extra = ''
+  if (x.quote) extra += `<div class="quote">About <b>Refunds a cent off, September</b> · version 1</div>`
+  let body = `<p>${words(x.text)}${x.edited ? ' <span class="chip-own">(edited)</span>' : ''}</p>`
+  if (x.edit && S.editing) body = `<div class="editbox"><textarea id="edit" rows="2" aria-label="Edit your reply">@fixer ${esc(x.text)}</textarea></div><div class="acts"><button type="button" class="btn primary" data-act="save">Save</button><button type="button" class="btn ghost" data-act="cancel">Cancel</button></div>`
+  else if (x.edit) body += `<div class="acts"><button type="button" class="btn" data-act="edit">${ic('pencil', 'xs')}Edit</button></div>`
+  const eyes = x.eyes ? `<span class="rx" title="${x.eyes} took it">👀 <span style="color:var(--muted)">1</span></span>` : ''
+  const queued = x.queued ? ` <span class="chip-own">${x.queued} gets this when it finishes</span>` : ''
+  return `<div class="post ${x.noise ? 'noise' : ''} ${i >= S.seen ? 'newp' : ''}">${av(x.who)}<div><div class="who">${m.name}${m.agent ? ' <span class="chip-ag">AGENT</span>' : ''}<span class="tm">${x.tm}</span>${x.noise ? `<span class="why">nobody asked it: this was ${x.noise} talking to ${x.noise === 'Sam' ? 'Rosa' : 'Sam'}</span>` : ''}${queued}</div><div class="body">${extra}${body}</div>${eyes}</div></div>`
+}
+const agentsHere = () => S.step === 8 ? ['reviewer'] : S.step === 2 || S.step === 6 ? ['fixer', 'reviewer'] : ['fixer']
+
+function getsHtml() {
+  if (S.step === 1) return ''
+  if (S.step === 8 && S.dm === 'free') return ''
+  const to = names(S.text).filter(a => agentsHere().includes(a) || S.step !== 8)
+  const rest = agentsHere().filter(a => !to.includes(a))
+  if (to.length) {
+    const n = missed(to[0])
+    const who = to.map(a => `<b>${a}</b>`).join(' and ')
+    const get = to.length > 1 ? 'get' : 'gets'
+    return `<div class="gets agent">${ic('msg', 'xs')}<span>${who} ${get} this${S.busy ? ' when it finishes' : ''}${n > 0 && !S.busy ? `, and ${to.length > 1 ? 'are' : 'is'} told ${n} ${n === 1 ? 'reply is' : 'replies are'} new` : ''}.</span></div>`
+  }
+  return `<div class="gets">${ic('users', 'xs')}<span>${S.step === 8 ? 'reviewer doesn\'t get this. Give it to' : 'Only people get this. Give it to'}</span>${rest.map(a => `<button type="button" class="nm" data-name="${a}">@${a}</button>`).join('')}</div>`
+}
+function composerHtml() {
+  const place = S.step === 8 ? 'Message reviewer' : S.step === 1 && S.busy ? 'Queue a reply for when fixer finishes…' : 'Reply in thread…'
+  const sess = agentsHere().map(a => `<div class="sess"><b>@${a}</b> <span>· team agent · sandbox on pool-01</span><span class="st">${S.busy === a ? '<span class="dot"></span>working…' : 'idle'}</span></div>`).join('')
+  return `<div class="comp"><div class="col"><div class="cbox"><div class="crow"><textarea id="box" rows="1" placeholder="${place}" aria-label="Message">${esc(S.text)}</textarea><button type="button" class="send" id="send" aria-label="Send" ${S.text.trim() ? '' : 'disabled'}>${ic('up', 'sm')}</button></div></div><div id="gets">${getsHtml()}</div>${S.step === 8 ? '' : sess}</div></div>`
+}
+function draw() {
+  const el = document.getElementById('box'), had = document.activeElement === el
+  const st = S.step, dm = st === 8
+  const n = S.posts.filter(x => !x.tool).length - 1
+  const feed = S.posts.map((x, i) => postHtml(x, i) + (i === 0 && !dm ? `<div class="daysep">${n} ${n === 1 ? 'reply' : 'replies'}</div>` : '')).join('')
+  const live = S.busy ? `<div class="live"><span class="glyph"><i></i><i></i><i></i><i></i></span><span>${S.busy} is working</span></div>` : ''
+  const app = document.getElementById('app')
+  app.classList.toggle('withcanvas', st === 7)
+  const head = dm ? `<div class="t">${av('reviewer', 'xs')}<span class="tt">reviewer</span></div><span class="topic">Direct message · only you and reviewer</span>`
+    : `<div class="t"><span class="crumb">${ic('hash', 'xs')} checkout-app ›</span><span class="tt">Refunds a cent off the cart</span></div>${S.busy ? '<span class="pill">working</span>' : ''}`
+  const canvas = st === 7 ? `<section class="canvas" aria-label="Canvas"><div class="hdr"><div class="t"><span class="tt">Refunds a cent off, September</span></div><span class="topic">by fixer</span><span class="sp"></span><button type="button" class="hbtn" aria-label="Close">${ic('x')}</button></div>
+    <div class="page"><h4>Refunds a cent off, September</h4><p>38 orders, €0.38 in all. The first five:</p><table><tr><th>Order</th><th>Paid</th><th>Refunded</th></tr><tr><td>4471</td><td>€47.83</td><td>€47.84</td></tr><tr><td>4502</td><td>€112.10</td><td>€112.09</td></tr><tr><td>4519</td><td>€18.45</td><td>€18.46</td></tr><tr><td>4533</td><td>€63.27</td><td>€63.28</td></tr><tr><td>4560</td><td>€29.91</td><td>€29.90</td></tr></table></div>
+    <div class="comp"><div class="cbox"><div class="crow"><textarea id="ask" rows="1" placeholder="Ask fixer to change this…" aria-label="Ask fixer to change this">${esc(S.ask)}</textarea><button type="button" class="send" id="asksend" aria-label="Send to fixer" ${S.ask.trim() ? '' : 'disabled'}>${ic('up', 'sm')}</button></div></div><div class="gets agent">${ic('msg', 'xs')}<span>Posts in the thread as <b>@fixer</b> and your words.</span></div></div></section>` : ''
+  app.innerHTML = `<div class="rail"><span class="logo">W</span><button type="button" class="on" aria-label="Home">${ic('home')}</button><button type="button" aria-label="Search">${ic('search')}</button><button type="button" aria-label="Settings" style="margin-top:auto">${ic('gear')}</button></div>
+    <aside class="side"><div class="ws">Lumen Labs</div><div class="nav">
+      <div class="row"><span class="ico">${ic('bell', 'sm')}</span><span class="name">Activity</span></div>
+      <div class="row"><span class="ico">${ic('bookmark', 'sm')}</span><span class="name">Later</span></div>
+      <div class="group">Checkout app</div>
+      <div class="row"><span class="ico">${ic('hash', 'sm')}</span><span class="name">checkout-app</span></div>
+      <div class="row th ${dm ? '' : 'open'}"><span class="ico">${av('fixer', 'xs')}</span><span class="name">Refunds a cent off the cart</span></div>
+      <div class="row"><span class="ico">${ic('hash', 'sm')}</span><span class="name">releases</span></div>
+      <div class="group">Direct messages</div>
+      <div class="row"><span class="ico">${av('sam', 'xs')}</span><span class="name">Sam Okafor</span></div>
+      <div class="row ${dm ? 'open' : ''}"><span class="ico">${av('reviewer', 'xs')}</span><span class="name">reviewer</span></div>
+    </div><div class="me">${av('rosa', 'sm')}<span>Rosa Delgado<span class="st">Online</span></span></div></aside>
+    <section class="main"><div class="hdr"><button type="button" class="hbtn back" aria-label="Back">${ic('back')}</button>${head}<span class="sp"></span><button type="button" class="hbtn" aria-label="More">${ic('more')}</button></div>
+      <div class="feed" id="feed"><div class="col">${feed}${live}</div></div>${composerHtml()}</section>${canvas}
+    <nav class="tabbar" aria-label="App"><button type="button" class="on">${ic('home')}Home</button><button type="button">${ic('msg')}Messages</button><button type="button">${ic('bell')}Activity</button></nav>`
+  S.seen = S.posts.length
+  const f = document.getElementById('feed'); f.scrollTop = f.scrollHeight
+  if (had) focusBox()
+}
+function focusBox() { const b = document.getElementById('box'); b.focus({ preventScroll: true }); b.setSelectionRange(b.value.length, b.value.length) }
+function chrome() {
+  document.documentElement.dataset.theme = S.theme
+  document.getElementById('stage').classList.toggle('phone', S.size === 'phone' || window.innerWidth < 900)
+  document.getElementById('stepper').innerHTML = STEPS.map((s, i) => `<button type="button" data-step="${i + 1}" ${i + 1 === S.step ? 'aria-current="step"' : ''}><b>${i + 1}</b>${s.t}</button>`).join('')
+  document.getElementById('capn').textContent = `${S.step}. ${STEPS[S.step - 1].t}`
+  document.getElementById('captx').innerHTML = STEPS[S.step - 1].c
+  document.getElementById('prev').disabled = S.step === 1
+  document.getElementById('next').disabled = S.step === STEPS.length
+  for (const [k, v] of [['box', S.box], ['dm', S.dm], ['themeBtn', S.theme], ['size', S.size]])
+    document.querySelectorAll(`[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}]`).forEach(b => b.setAttribute('aria-pressed', b.dataset[k] === v))
+}
+function go(n) { S.step = Math.max(1, Math.min(STEPS.length, n)); preset(S.step); S.seen = S.posts.length; chrome(); draw() }
+
+document.addEventListener('input', e => {
+  if (e.target.id === 'box') { S.text = e.target.value; document.getElementById('gets').innerHTML = getsHtml(); document.getElementById('send').disabled = !S.text.trim() }
+  if (e.target.id === 'ask') { S.ask = e.target.value; document.getElementById('asksend').disabled = !S.ask.trim() }
+})
+function sendAsk() { const t = S.ask.trim(); if (!t) return; S.ask = ''; send(`@fixer ${t[0].toLowerCase()}${t.slice(1)}`, { quote: true }) }
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return
+  if (t.dataset.step) return go(+t.dataset.step)
+  if (t.id === 'prev') return go(S.step - 1)
+  if (t.id === 'next') return go(S.step + 1)
+  if (t.id === 'reset') return go(S.step)
+  if (t.dataset.box) { S.box = t.dataset.box; return go(4) }
+  if (t.dataset.dm) { S.dm = t.dataset.dm; return go(8) }
+  if (t.dataset.themeBtn) { S.theme = t.dataset.themeBtn; return chrome() }
+  if (t.dataset.size) { S.size = t.dataset.size; return chrome() }
+  if (t.dataset.name) { S.text = `@${t.dataset.name} ${S.text}`; draw(); return focusBox() }
+  if (t.id === 'send') { send(S.text); return focusBox() }
+  if (t.id === 'asksend') return sendAsk()
+  if (t.dataset.act === 'edit') { S.editing = true; draw(); return document.getElementById('edit').focus() }
+  if (t.dataset.act === 'cancel') { S.editing = false; return draw() }
+  if (t.dataset.act === 'save') {
+    const x = S.posts.find(y => y.edit); const v = document.getElementById('edit').value.trim() || x.text
+    S.editing = false; x.edited = v !== x.text; x.text = v
+    if (names(v).includes('fixer')) { x.edit = false; x.eyes = 'fixer'; reply('fixer', answerTo('fixer', v), 0) } else draw()
+  }
+})
+document.addEventListener('keydown', e => {
+  if (e.target.id === 'box' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(S.text); return focusBox() }
+  if (e.target.id === 'ask' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); return sendAsk() }
+  if (e.target.closest('input, textarea')) return
+  if (e.key === 'ArrowRight') go(S.step + 1)
+  if (e.key === 'ArrowLeft') go(S.step - 1)
+})
+window.addEventListener('resize', chrome)
+if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) S.theme = 'light'
+go(1)
+</script>
+</body>
+</html>
