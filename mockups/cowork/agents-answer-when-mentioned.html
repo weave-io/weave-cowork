@@ -189,7 +189,7 @@ h2 { font-size: 17px; font-weight: 600; margin: 34px 0 6px; }
 .q li { font-size: 13px; color: var(--faint); padding: 5px 8px; border-radius: 7px; }
 .q li b { color: var(--text); font-weight: 600; }
 .q li.r { background: color-mix(in srgb, var(--running) 9%, transparent); }
-.q li.r::after { content: " Recommended."; color: var(--running-text); font-weight: 600; font-size: 12px; }
+.q li.r::after { content: " Chosen."; color: var(--running-text); font-weight: 600; font-size: 12px; }
 .built { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 .built ul { margin: 4px 0; padding-left: 18px; color: var(--faint); font-size: 13.5px; }
 .built li { margin: 4px 0; }
@@ -319,12 +319,12 @@ h2 { font-size: 17px; font-weight: 600; margin: 34px 0 6px; }
   <div class="variants">
     <span class="vl">The reply box (step 4):
       <span class="seg" role="group" aria-label="The reply box">
-        <button type="button" data-box="chips" aria-pressed="true">Names to press<span class="rec">rec.</span></button>
+        <button type="button" data-box="chips" aria-pressed="true">Names to press<span class="rec">chosen</span></button>
         <button type="button" data-box="prefill" aria-pressed="false">Starts with the mention</button>
       </span></span>
     <span class="vl">Direct messages (step 8):
       <span class="seg" role="group" aria-label="Direct messages">
-        <button type="button" data-dm="free" aria-pressed="true">No mention needed<span class="rec">rec.</span></button>
+        <button type="button" data-dm="free" aria-pressed="true">No mention needed<span class="rec">chosen</span></button>
         <button type="button" data-dm="strict" aria-pressed="false">Mention there too</button>
       </span></span>
   </div>
@@ -337,11 +337,11 @@ h2 { font-size: 17px; font-weight: 600; margin: 34px 0 6px; }
 
   <div class="stage" id="stage"><div class="app" id="app"></div></div>
 
-  <h2>Your decisions</h2>
-  <p class="sub2">The rule itself is decided: in a thread, no mention means no answer. These four are what it leaves open.</p>
+  <h2>Decided</h2>
+  <p class="sub2">Settled on 22 December 2026: in a thread, no mention means no answer, and the four choices below. The toggles at the top still show what was turned down.</p>
   <div class="qs">
     <div class="q"><h3><span class="num">1</span>How do you follow up with an agent?</h3>
-      <p>The cost of the rule: every follow-up needs a mention, even when you're alone with one agent in a thread or answering its question.</p><ul>
+      <p>Every follow-up needs a mention, even when you're alone with one agent in a thread or answering its question.</p><ul>
       <li class="r"><b>(A) Names to press.</b> The box says who gets the reply, and each agent's name is one press away.</li>
       <li><b>(B) The box starts with the mention</b> when an agent's answer to you is the last thing in the thread. Faster with one agent, but forget to remove it and the agent answers people again.</li>
       <li><b>(C) An agent that asked a question gets the next reply.</b> No pressing, but it's a guess about who you're talking to, which is the problem you described.</li>
@@ -353,7 +353,7 @@ h2 { font-size: 17px; font-weight: 600; margin: 34px 0 6px; }
     </ul></div>
     <div class="q"><h3><span class="num">3</span>What a mentioned agent knows of what it missed</h3>
       <p>It no longer hears what people say in between.</p><ul>
-      <li class="r"><b>(A) It's told how many replies are new, and reads them itself</b> if it needs to. Side conversations work this way already.</li>
+      <li class="r"><b>(A) Each mention tells it that it can read the whole thread, and how many replies are new.</b> It reads as much as it needs, from the first post on.</li>
       <li><b>(B) The missed replies are pasted into its prompt.</b> It always has them, but you pay for all of them each time.</li>
       <li><b>(C) Nothing.</b> Cheapest, but "do what Sam said" makes no sense to it.</li>
     </ul></div>
@@ -399,7 +399,7 @@ const names = s => ['fixer', 'reviewer'].filter(a => new RegExp(`(^|[^\\w@])@${a
 const STEPS = [
   { t: 'Today', c: `Rosa asked fixer for one thing and got it. Then Rosa and Sam talk to each other, and <b>fixer answers every message</b>, because each reply in the thread is handed to it. Write anything in the box: fixer answers that too.` },
   { t: 'The new rule', c: `The same talk. Nobody mentions fixer, so <b>fixer isn't given these messages and stays quiet</b>. Under the box it says who gets what you write. Send something with and without <b>@fixer</b>.` },
-  { t: 'Bring it back', c: `Now Rosa wants fixer again, so the reply mentions it. fixer is told how many replies it missed and reads them itself. <b>Press send.</b>` },
+  { t: 'Bring it back', c: `Now Rosa wants fixer again, so the reply mentions it. fixer is told it can read the whole thread, and that 3 replies are new. It reads what it needs. <b>Press send.</b>` },
   { t: 'It asked you something', c: `fixer ends with a question. Your answer needs its name too: <b>press @fixer</b> under the box, then type. Or switch "The reply box" at the top to see the box start with the mention.` },
   { t: 'Forgot the mention', c: `Rosa answered without the mention, so fixer didn't get it. <b>Press Edit</b>, add the name and save: fixer takes it then. This works today.` },
   { t: 'While it works', c: `fixer is busy. Rosa and Sam talk, and <b>nothing is queued for fixer</b>. Mention it and your reply waits until it finishes, as now.` },
@@ -482,7 +482,7 @@ function send(text, extra = {}) {
 }
 
 function postHtml(x, i) {
-  if (x.tool) return `<div class="tool">${ic('book', 'xs')}<span>read <code>${x.text} new ${x.text === 1 ? 'reply' : 'replies'} in this thread</code></span>${ic('check', 'xs ok')}</div>`
+  if (x.tool) return `<div class="tool">${ic('book', 'xs')}<span>read <code>this thread, ${x.text} new ${x.text === 1 ? 'reply' : 'replies'}</code></span>${ic('check', 'xs ok')}</div>`
   const m = M[x.who]
   let extra = ''
   if (x.quote) extra += `<div class="quote">About <b>Refunds a cent off, September</b> · version 1</div>`
@@ -504,7 +504,7 @@ function getsHtml() {
     const n = missed(to[0])
     const who = to.map(a => `<b>${a}</b>`).join(' and ')
     const get = to.length > 1 ? 'get' : 'gets'
-    return `<div class="gets agent">${ic('msg', 'xs')}<span>${who} ${get} this${S.busy ? ' when it finishes' : ''}${n > 0 && !S.busy ? `, and ${to.length > 1 ? 'are' : 'is'} told ${n} ${n === 1 ? 'reply is' : 'replies are'} new` : ''}.</span></div>`
+    return `<div class="gets agent">${ic('msg', 'xs')}<span>${who} ${get} this${S.busy ? ' when it finishes' : ''}${n > 0 && !S.busy ? `, and ${to.length > 1 ? 'are' : 'is'} told ${n} ${n === 1 ? 'reply is' : 'replies are'} new in the thread` : ''}.</span></div>`
   }
   return `<div class="gets">${ic('users', 'xs')}<span>${S.step === 8 ? 'reviewer doesn\'t get this. Give it to' : 'Only people get this. Give it to'}</span>${rest.map(a => `<button type="button" class="nm" data-name="${a}">@${a}</button>`).join('')}</div>`
 }

@@ -1,6 +1,6 @@
 # Agents answer only when mentioned: a thread works like a channel
 
-**Status:** prototype · **Contexts:** Conversation, Agents, Runners · **Updated:** 2026-12-22
+**Status:** agreed · **Contexts:** Conversation, Agents, Runners · **Updated:** 2026-12-22
 
 **In one line:** in a thread, an agent gets a reply only if the reply mentions it, so people can talk to each other there
 without an agent answering.
@@ -21,7 +21,7 @@ Its reply box is live.
 
 1. Today: Rosa and Sam talk in a thread, and fixer answers every message.
 2. The new rule: the same talk, and fixer stays quiet. Under the reply box: "Only people get this. Give it to @fixer".
-3. Rosa mentions fixer again. It's told 3 replies are new, reads them, and answers.
+3. Rosa mentions fixer again. It's told it can read the whole thread and that 3 replies are new, reads, and answers.
 4. fixer asks a question. Rosa presses its name under the box and answers.
 5. Rosa forgot the mention: editing the reply to add it gives fixer the work.
 6. While fixer works, people talk and nothing is queued for it.
@@ -36,8 +36,10 @@ Its reply box is live.
   such a thread, side conversations included, reaches the agent only through the rule that goes, so it has to be added there.
 - **The canvas's reply box** (`CanvasHost.vue`, "Ask researcher to change this…") posts with no mention and relies on the
   rule that goes. It has to post the mention, as Turn into already does. A canvas kind's `reply(text)` uses the same box.
-- **What it missed:** the prompt gets a `new-replies` count and the post to read after, as a side conversation's does
-  (`Dispatcher.About`), and the agent reads them with `cowork_read_channel({ threadId, after })` (AGENTS.md rule 3).
+- **What it can read:** on every mention in a thread, the prompt says the agent can read the whole thread with
+  `cowork_read_channel({ threadId })`, and how many replies are new since its last turn there and the post to read after for
+  only those, as a side conversation's does (`Dispatcher.About`). Nothing is pasted (AGENTS.md rule 3). The tool returns every
+  post of a thread, with no limit (`Mcp.Read`; its `limit` is for channels), so nothing more is needed to reach the start.
 - **A done thread** reopens when a task takes a reply (`Tasks.TakeReply`), so talk between people no longer reopens it.
 - **Words that describe the old rule:** AGENTS.md ("Every reply in the thread is a prompt to that session"), `README.md`,
   the reply box's "Queue a reply for when researcher finishes…", and the model's Take reply contract
@@ -51,17 +53,16 @@ a row; ✅ and 🛑; answering an ask.
 
 None.
 
-## Unknowns
+## Decided (22 December 2026)
 
-1. **How do you follow up with an agent?** (A, recommended) the reply box says who gets the reply, with each agent's name to
-   press. (B) The box starts with the mention when an agent's answer to you is last; faster with one agent, but left in by
-   mistake it brings the noise back. (C) An agent that asked a question gets the next reply; a guess about who is meant.
-2. **A direct message with one agent, or a side conversation?** (A, recommended) no mention needed; a group message needs
-   one. (B) A mention there too: no exceptions, but silence without one.
-3. **What does a mentioned agent know of what it missed?** (A, recommended) how many replies are new, and it reads them.
-   (B) The replies pasted into its prompt, paid for each time. (C) Nothing.
-4. **Agents someone set to answer without a mention** (a forum's "answers every new post first", an automation)? (A,
-   recommended) keep both for the first answer; replies after it need a mention. (B) Remove both.
+1. **Every follow-up needs a mention**, an answer to an agent's own question included. The reply box says who gets the
+   reply, with each agent's name to press. It never starts with a mention, and an agent that asked a question doesn't get the
+   next reply by itself.
+2. **A direct message with one agent, and a side conversation, need no mention.** A group message does.
+3. **A mentioned agent can read the entire conversation, on every mention**: it is told so each time, with how many replies
+   are new. The replies aren't pasted into its prompt.
+4. **A forum's "answers every new post first" and automations still start an agent without a mention**, for the first answer.
+   Replies after it need one.
 
 ## Where it came from
 
@@ -71,3 +72,4 @@ The user, 22 December 2026. The code: `src/CoWork.Server/Dispatcher.cs` (`Mentio
 ## History
 
 - 2026-12-22 · prototype · the user set the rule; prototype and the four unknowns put to the user.
+- 2026-12-22 · agreed · the user answered all four; to be built in its own session.
